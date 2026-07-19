@@ -16,5 +16,15 @@ file exists it falls back to route footage.
 > painterly-real like a Transport Fever 2 cover. Muted documentary color
 > grade, deep blacks — the image will sit under a dark UI scrim.
 
-Notes: avoid readable branding/logos (fictional-neutral liveries), keep the
-lower third calm (wordmark sits there), 16:9, darkish exposure preferred.
+## Spec
+
+- File: exactly `assets/hero.jpg` (JPEG) — the CSS references this path.
+- 16:9 · minimum 2560×1440, ideal 3840×2160 (rendered `cover` + ~1.05× Ken
+  Burns drift ⇒ ~5% overscan).
+- Weight ≤ 1.5 MB (quality ~80) — it's the app's first paint.
+- Safe areas: `cover` crops edges at non-16:9 windows → keep the trains in
+  the central ~70% horizontally. Lower third calm (splash wordmark + "press
+  any key" live there); avoid a bright focal point bottom-left (menu items).
+- Grade: dark exposure, deep blacks — a dark scrim (72–90%) sits on top, so
+  bright images go muddy. Golden-hour warmth matches the accent palette.
+- No readable branding/lettering: fictional-neutral liveries.
