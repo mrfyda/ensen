@@ -62,10 +62,16 @@ class Clusters:
     def __init__(self):
         self.templates, self.counts = [], []
     def assign(self, g, thresh=0.18):
+        # best match, not first-within-threshold: a blurred '3' must not land on
+        # '8' just because '8' was clustered earlier
+        best, bd = -1, thresh
         for i, t in enumerate(self.templates):
-            if np.mean(np.abs(g - t)) < thresh:
-                self.counts[i] += 1
-                return i
+            d = np.mean(np.abs(g - t))
+            if d < bd:
+                best, bd = i, d
+        if best >= 0:
+            self.counts[best] += 1
+            return best
         self.templates.append(g); self.counts.append(1)
         return len(self.templates) - 1
 
@@ -104,6 +110,17 @@ def clean_series(vals_per_sec, max_gap_s=5):
             med[i] = np.median(w)
     bad = ~np.isnan(v) & (np.abs(v - med) > 10)
     v[bad] = np.nan; flags[bad] = 'reject'
+    # physical rate limit: a train can't change speed >8 km/h in 1 s (~2.2 m/s^2).
+    # Catches SUSTAINED misreads that defeat the rolling median (e.g. 130,155,181,181).
+    # Forward pass against the last accepted value, gap-scaled.
+    last_i = None
+    for i in range(len(v)):
+        if np.isnan(v[i]):
+            continue
+        if last_i is not None and abs(v[i] - v[last_i]) > 8 * (i - last_i):
+            v[i] = np.nan; flags[i] = 'reject'
+        else:
+            last_i = i
     # interpolate short interior gaps
     isn = np.isnan(v)
     idx = np.where(~isn)[0]

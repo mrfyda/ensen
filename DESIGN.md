@@ -123,12 +123,18 @@ both.
    teleport-back (D4).
 
 ## Technical backlog (capabilities, not user features)
-- **Streaming demux for `VideoSource`** — progressively feed mp4box from a `fetch`
-  stream, keep only chunks near the cursor (drop behind), and re-fetch / byte-range
-  on seek. The current full-buffer load (whole file → ArrayBuffer → all chunks) is
-  fine for the segment and *may* be fine for this one route, but **every future 1h+
-  or large Route will exceed it** — so this is a needed capability regardless of how
-  the current file lands. Tracked here so it isn't rediscovered per-route.
+- ✅ **Streaming demux for `VideoSource`** (done 2026-07-19) — mp4box fed
+  progressively from a `fetch` stream; compressed chunks kept only in a ~30 s
+  window around the cursor (byte-based backpressure from the sample table);
+  discrete seek = byte-range re-fetch from the RAP before the target
+  (`trak.nextSample` after `file.seek`). Verified in-browser on the 1.1 GB
+  route: ~30 MB steady heap (was ≥1.1 GB), all seek classes 30–105 ms, zero
+  frame lag at warp. Requires a Range-capable server → `tools/serve.py`
+  (plain `http.server` falls back to read-and-discard, correct but slow).
+  Invariants: Recording must be `+faststart` and `-bf 0` (ADR-0004; violations
+  detected + warned). Note for the teleport-back feature: `seek(idx)` must be
+  called with the frame the sim cursor will actually play from, and position
+  audio triggers currently re-fire when jumping over them (re-arm is R-only).
   (Relates to ADR-0003.)
 - **Telemetry accuracy at speed** — the near-band optical flow under-reads above
   ~40 km/h: the close track bed motion-blurs to mush, so measured flow saturates and

@@ -88,7 +88,9 @@ telemetry — it's wrong on the slow stretches.
 
 ## TEST 1 — validate the depth telemetry (the decisive one)
 When the build finishes:
-1. Restart the LAN server if dead: `python3 -m http.server 8137 --bind 0.0.0.0 --directory /Users/rafaelcortes/code/sim`
+1. Restart the LAN server if dead: `python3 tools/serve.py 8137` (Range-capable —
+   the streaming VideoSource needs it for instant seeks; plain `http.server` works
+   but seeks re-read from byte 0)
 2. Open **http://localhost:8137/route.html** (NOT file:// — WebCodecs needs fetch).
 3. Drive the full route and check:
    - Express stretches (esp. ~route-time 1400 s, the fastest) now feel **fast** (~80–90),
