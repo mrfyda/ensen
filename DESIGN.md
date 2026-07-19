@@ -178,6 +178,12 @@ both.
   the UI layer actually demands it.
 
 ## Telemetry — CONCLUDED (good enough for the POC; 2026-06-23)
+**SCORED against GPS ground truth 2026-07-19** (docs/adr-0006-scorecard.md): the new
+Rail World PT Alcântara→Castanheira video has an on-screen GPS speedo; its OCR'd
+profile grades ADR-0006 at **+6.5% global** (the ~26 km anchor is wrong — truth is
+24 372 m; one-constant fix ×0.9387) with **per-segment scale 1.00 on departure and
+express, +8…+26% over-read on the curvy Cintura segments** — the logged
+curve/platform over-read, now quantified.
 Stopped here deliberately. Best result = gauge-anchored far-field tracking + 5s Gaussian
 smoothing + 1.0 m/s² clamp + 26 km anchor (ADR-0006): smooth, blur-beating, correct average
 (~62 km/h) and correct distribution (departure ~30, express ~90–109). Loaded in `route.html`;
