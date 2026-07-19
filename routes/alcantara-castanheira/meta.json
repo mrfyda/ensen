@@ -1,0 +1,37 @@
+{
+  "id": "alcantara-castanheira",
+  "title": "Alcântara-Terra → Castanheira do Ribatejo",
+  "type": "Cab ride (Driver's Eye View)",
+  "status": "telemetry only — recording not ingested yet",
+  "railway": {
+    "operator": "CP – Comboios de Portugal",
+    "unit": "UQE Série 3500 (EMU)",
+    "lines": ["Linha de Cintura", "Linha do Norte"],
+    "from": "Alcântara-Terra",
+    "to": "Castanheira do Ribatejo",
+    "region": "Lisbon metropolitan area",
+    "country": "Portugal",
+    "note": "supersets the campolide-alverca route — passes Campolide (aqueduct ~t300s) and Alverca; ~16 station stops"
+  },
+  "source": {
+    "platform": "YouTube",
+    "channel": "Rail World PT",
+    "url": "https://www.youtube.com/watch?v=bg64rdnJw_g",
+    "title": "Cabride: Alcântara-Terra - Castanheira do Ribatejo | UQE 3500 [4K]",
+    "sourceResolution": "4K Ultra HD (3840×2160)",
+    "fps": 30,
+    "fullDurationS": 3294,
+    "attribution": "© Rail World PT — NO permission arranged yet (telemetry research only; video not redistributed). Same channel as campolide-alverca, which is used with permission."
+  },
+  "telemetry": {
+    "method": "on-screen GPS speedometer OCR (tools/ocr_speed.py) — the video has a 1 Hz km/h overlay baked in; no CV needed",
+    "file": "speed-ocr.csv (t_s, v_kmh cleaned, v_raw_kmh, flag)",
+    "coverage": "96.4% of 3294 s (missing = intro/outro + short gaps ≤5 s interpolated)",
+    "totalDistanceKm": 38.0,
+    "avgMovingKmh": 54.5,
+    "maxKmh": 131,
+    "absoluteScale": "exact (GPS ground truth, ±1-2 km/h)",
+    "validation": "6 random timestamps spot-checked frame-vs-CSV incl. the 130-131 peak; 16 zero-runs ≥10 s ≈ the line's station stops; 1-4 s zero-flaps at crawl speed remain in the data",
+    "useAlso": "per-stretch ground truth to validate ADR-0006 gauge telemetry on the overlapping campolide-alverca section (align by position, not time)"
+  }
+}
