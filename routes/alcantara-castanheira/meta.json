@@ -43,5 +43,12 @@
     "file": "recording.mp4 (1080p30, trimmed 20s-3282s of source; ADR-0004 recipe + -maxrate 6M cap, no audio)",
     "frameCount": 97860,
     "note": "reconstitute: yt-dlp bg64rdnJw_g -f \"bv*[height=1080]\" then: ffmpeg -ss 20 -t 3262 -i src.mp4 -c:v libx264 -preset veryfast -g 30 -keyint_min 30 -sc_threshold 0 -bf 0 -crf 23 -maxrate 6M -bufsize 12M -an -movflags +faststart recording.mp4 (uncapped crf 23 ballooned to 4.7 GB on this footage)"
+  },
+  "play": {
+    "page": "route-alcantara.html",
+    "durationS": 3262,
+    "distanceKm": 38.4,
+    "stops": 16,
+    "note": "stopping service, 16 stations"
   }
 }

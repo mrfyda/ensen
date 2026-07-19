@@ -5,7 +5,10 @@
   "railway": {
     "operator": "CP – Comboios de Portugal",
     "unit": "2× UQE 2300 (EMU)",
-    "lines": ["Linha de Cintura", "Linha do Norte"],
+    "lines": [
+      "Linha de Cintura",
+      "Linha do Norte"
+    ],
     "from": "Campolide",
     "to": "Alverca",
     "region": "Lisbon metropolitan area",
@@ -32,10 +35,16 @@
     "frames": 2400
   },
   "telemetry": {
-    "method": "visual odometry (optical flow + 0.6 m sleeper-spacing scale)",
-    "cruiseKmh": 30,
-    "totalDistanceM": 485,
-    "absoluteScaleUncertainty": "±25%",
-    "note": "shape exact; absolute scale approximate — see ADR-0002"
+    "method": "gauge-anchored far-field tracking (ADR-0006), GPS re-anchored ×0.93872",
+    "totalDistanceM": 24372,
+    "absoluteScale": "GPS-verified at 8 station anchors (docs/adr-0006-scorecard.md)",
+    "note": "segment-era VO telemetry (±25%) superseded 2026-06→07; residual +8…+26% shape over-read on the curvy Cintura segments"
+  },
+  "play": {
+    "page": "route.html",
+    "durationS": 1450,
+    "distanceKm": 24.4,
+    "stops": 0,
+    "note": "non-stop run Campolide→Alverca"
   }
 }

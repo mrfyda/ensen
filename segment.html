@@ -1,0 +1,23 @@
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Train-Sim POC — free-driving warp</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  #wrap { display: flex; align-items: center; justify-content: center; height: 100vh; }
+  #view { width: min(100vw, 177.8vh); height: min(56.25vw, 100vh); background: #111; display: block; }
+  #status {
+    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+    color: #cde; font: 600 20px ui-monospace, Menlo, monospace; background: #000;
+  }
+</style>
+<div id="wrap">
+  <canvas id="view" width="1920" height="1080"></canvas>
+</div>
+<div id="status">loading frames…</div>
+<script src="vendor/mp4box.all.min.js?v=20260719"></script>
+<script src="config.js?v=20260719"></script><!-- ROUTE config (the recording) -->
+<script src="trains/cp-uqe-2300/profile.js?v=20260719"></script><!-- TRAIN: physics + audio + hud -->
+<script src="trains/cp-uqe-2300/hud-skin.js?v=20260719"></script>
+<script src="webcodec-source.js?v=20260719"></script>
+<script src="audio.js?v=20260719"></script>
+<script src="sim.js?v=20260719"></script>

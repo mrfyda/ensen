@@ -129,8 +129,11 @@ both.
    Unit comes with it. DECIDED (2026-07-19): **AUTHENTIC ONLY** — the Route
    declares its real unit (`ROUTE.unit`, engine reads it as the default);
    `?train=` stays as a dev/debug override only. Menu = Route picker.
-   STATUS: seam + pairing done; menu itself not built (route pages are static:
-   route.html = Campolide/2300, route-alcantara.html = Alcântara/3500).
+   STATUS: ✅ built (2026-07-19) — `index.html` is the app shell: route cards
+   rendered from each route's `meta.json` + `thumb.jpg` (registry = ROUTE_IDS
+   list; ingestion adds an id). Esc in the cab returns to the menu; keys 1/2
+   quick-select. Segment POC moved to `segment.html` (dev link in the footer).
+   Verified: menu → card → authentic unit loads → Esc → menu, on both routes.
 5. **Ingestion productization** — one-command `ingest <recording>` → Route package
    (ADR-0004); feeds the selection menu with content.
    PROGRESS (2026-07-19): second route ingested BY HAND end-to-end

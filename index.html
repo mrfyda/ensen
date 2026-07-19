@@ -1,23 +1,80 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Train-Sim POC — free-driving warp</title>
+<title>Train-Sim — Routes</title>
 <style>
-  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
-  #wrap { display: flex; align-items: center; justify-content: center; height: 100vh; }
-  #view { width: min(100vw, 177.8vh); height: min(56.25vw, 100vh); background: #111; display: block; }
-  #status {
-    position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
-    color: #cde; font: 600 20px ui-monospace, Menlo, monospace; background: #000;
-  }
+  :root { color-scheme: dark; }
+  html, body { margin: 0; min-height: 100%; background: #0b0d10; color: #e9eef5;
+               font: 400 16px/1.45 -apple-system, system-ui, Segoe UI, Arial, sans-serif; }
+  .wrap { max-width: 1060px; margin: 0 auto; padding: 48px 24px 64px; }
+  h1 { font-size: 28px; font-weight: 700; margin: 0 0 4px; letter-spacing: 0.2px; }
+  .sub { color: #8a93a0; margin: 0 0 36px; font-size: 15px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 24px; }
+  a.card { display: block; text-decoration: none; color: inherit; background: #14181d;
+           border: 1px solid #232a32; border-radius: 12px; overflow: hidden;
+           transition: transform 0.12s ease, border-color 0.12s ease; }
+  a.card:hover { transform: translateY(-2px); border-color: #3b6ea5; }
+  .thumb { width: 100%; aspect-ratio: 16/9; object-fit: cover; display: block; background: #000; }
+  .body { padding: 16px 18px 18px; }
+  .title { font-size: 18px; font-weight: 650; margin: 0 0 2px; }
+  .line { color: #9aa4b0; font-size: 13.5px; margin: 0 0 12px; }
+  .badges { display: flex; flex-wrap: wrap; gap: 8px; }
+  .badge { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 20px;
+           background: #1d242c; color: #aeb9c5; border: 1px solid #2a333d; }
+  .badge.unit { background: #14251a; color: #7CFC9B; border-color: #23492f; }
+  .key { display: inline-block; min-width: 17px; text-align: center; border: 1px solid #333c46;
+         border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; margin-right: 10px;
+         font: 600 12px ui-monospace, Menlo, monospace; color: #8a93a0; }
+  footer { margin-top: 48px; padding-top: 18px; border-top: 1px solid #1b2129;
+           color: #6b7480; font-size: 13px; }
+  footer a { color: #8fa7c0; text-decoration: none; }
+  footer a:hover { text-decoration: underline; }
 </style>
-<div id="wrap">
-  <canvas id="view" width="1920" height="1080"></canvas>
+<div class="wrap">
+  <h1>Train-Sim</h1>
+  <p class="sub">Real cab footage, time-warped to your driving. Pick a route — you drive its real unit.</p>
+  <div class="cards" id="cards">loading routes…</div>
+  <footer>
+    In the cab: <span class="key">↑</span><span class="key">↓</span> master controller ·
+    <span class="key">H</span> horn · <span class="key">P</span> pause ·
+    <span class="key">R</span> reset · <span class="key">esc</span> back to this menu
+    &nbsp;&nbsp;·&nbsp;&nbsp; dev: <a href="segment.html">80 s segment</a> ·
+    <a href="speed-profile.html">speed profile</a> · <a href="audio-test.html">audio test</a>
+  </footer>
 </div>
-<div id="status">loading frames…</div>
-<script src="vendor/mp4box.all.min.js?v=20260719"></script>
-<script src="config.js?v=20260719"></script><!-- ROUTE config (the recording) -->
-<script src="trains/cp-uqe-2300/profile.js?v=20260719"></script><!-- TRAIN: physics + audio + hud -->
-<script src="trains/cp-uqe-2300/hud-skin.js?v=20260719"></script>
-<script src="webcodec-source.js?v=20260719"></script>
-<script src="audio.js?v=20260719"></script>
-<script src="sim.js?v=20260719"></script>
+<script>
+// Route registry: ingestion (ADR-0004) adds an id here; cards render from each
+// route's own meta.json (title, unit, play block, thumb.jpg).
+const ROUTE_IDS = ["campolide-alverca", "alcantara-castanheira"];
+
+(async () => {
+  const el = document.getElementById("cards");
+  const metas = await Promise.all(ROUTE_IDS.map(async (id) => {
+    const m = await (await fetch(`routes/${id}/meta.json`)).json();
+    return { id, m };
+  }));
+  el.innerHTML = "";
+  metas.forEach(({ id, m }, i) => {
+    const mins = Math.round((m.play?.durationS ?? 0) / 60);
+    const stops = m.play?.stops;
+    const a = document.createElement("a");
+    a.className = "card";
+    a.href = m.play?.page ?? "#";
+    a.innerHTML = `
+      <img class="thumb" src="routes/${id}/thumb.jpg" alt="">
+      <div class="body">
+        <p class="title">${m.title}</p>
+        <p class="line">${m.railway?.lines?.join(" · ") ?? ""} — ${m.railway?.region ?? ""}</p>
+        <div class="badges">
+          <span class="badge unit">${(m.railway?.unit ?? "").split("(")[0].replace(/—.*/, "").trim()}</span>
+          <span class="badge">${m.play?.distanceKm ?? "?"} km</span>
+          <span class="badge">${mins} min</span>
+          <span class="badge">${stops ? stops + " stops" : "non-stop"}</span>
+        </div>
+      </div>`;
+    el.appendChild(a);
+    addEventListener("keydown", (e) => { if (e.key === String(i + 1)) location.href = a.href; });
+  });
+})().catch((e) => {
+  document.getElementById("cards").textContent = "couldn't load route metadata: " + e.message;
+});
+</script>

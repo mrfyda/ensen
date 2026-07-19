@@ -140,6 +140,7 @@ addEventListener("keydown", (e) => {
   if (e.key.toLowerCase() === "m") { audio.toggleMute(); }
   if (e.key.toLowerCase() === "p") { paused = !paused; }
   if (e.key.toLowerCase() === "d") { debug = !debug; }
+  if (e.key === "Escape") { location.href = "index.html"; } // back to the route menu
   // frame scrub while paused (for pinning switch crossings)
   if (paused && e.key === ".") { stepFrame(+1); e.preventDefault(); }
   if (paused && e.key === ",") { stepFrame(-1); e.preventDefault(); }
@@ -228,7 +229,7 @@ function hud(frameIdx) {
   const helpAlpha = debug ? 1 : Math.max(0, Math.min(1, 1 - (nowMs - bootMs - 9000) / 1500));
   if (helpAlpha > 0) {
     ctx.fillStyle = `rgba(255,255,255,${0.75 * helpAlpha})`;
-    ctx.fillText("↑/↓ notch   space coast   H horn   P pause   R reset   M mute   D debug", 16, 26);
+    ctx.fillText("↑/↓ notch   space coast   H horn   P pause   R reset   M mute   D debug   esc menu", 16, 26);
   }
   if (!audio.started) {
     ctx.fillStyle = "rgba(159,255,238,0.9)";
