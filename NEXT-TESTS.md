@@ -107,8 +107,9 @@ When the build finishes:
   departure should read ~30 km/h; the express ~80–90. If a stretch is systematically
   off, the depth *shape* may still slightly compress at the extreme → consider a mild
   non-uniform correction, OR the gauge anchor (Test 3).
-- Confirm the real Campolide→Alverca distance (used 26 km from rome2rio; verify against
-  CP/IP km markers — Alverca is ~km 25 of the Linha do Norte).
+- ✅ ANSWERED (2026-07-19): real Campolide→Alverca = **24 372 m** from the GPS-overlay
+  cab video (docs/adr-0006-scorecard.md); telemetry-route.js re-anchored ×0.93872.
+  (rome2rio's 26 km was 6.5% high.)
 
 ## TEST 3 — gauge-based scale anchor (deeper; research open-Q #2)
 - Instead of (or alongside) the 26 km anchor: detect the two running rails near the

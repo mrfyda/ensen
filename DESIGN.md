@@ -185,8 +185,9 @@ profile grades ADR-0006 at **+6.5% global** (the ~26 km anchor is wrong — trut
 express, +8…+26% over-read on the curvy Cintura segments** — the logged
 curve/platform over-read, now quantified.
 Stopped here deliberately. Best result = gauge-anchored far-field tracking + 5s Gaussian
-smoothing + 1.0 m/s² clamp + 26 km anchor (ADR-0006): smooth, blur-beating, correct average
-(~62 km/h) and correct distribution (departure ~30, express ~90–109). Loaded in `route.html`;
+smoothing + 1.0 m/s² clamp + GPS-verified 24 372 m anchor (ADR-0006; re-anchored ×0.93872
+on 2026-07-19, was 26 km): smooth, blur-beating, correct average (~58 km/h) and correct
+distribution (departure ~28, express ~85–102). Loaded in `route.html`;
 `speed-profile.html` is a Strava-style view of it.
 FUNDAMENTAL LIMITER (why we stopped): a SINGLE 30fps golden-hour video under-determines
 absolute per-stretch calibration. Beating blur gives the *shape*; pinning absolute speed and
