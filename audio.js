@@ -188,7 +188,35 @@ function createAudioEngine(train, route) {
     });
   }
 
-  function fireTrigger(kind, velMs) {
+  // Flange squeal — MEASURED in the UQE 3500 recording (Campolide arrival
+  // throat, ~30 km/h): a narrowband ~2850 Hz tone holding ~0.6 s. Synth =
+  // vibrato sine + high-Q noise ring at the same centre. Fires only on
+  // switch triggers authored with `squeal: true` (tight/diverging moves).
+  function squeal(start) {
+    const f0 = 2850, dur = 0.65;
+    const o = ctx.createOscillator(), g = ctx.createGain();
+    o.type = "sine"; o.frequency.value = f0;
+    const lfo = ctx.createOscillator(), lg = ctx.createGain();
+    lfo.type = "sine"; lfo.frequency.value = 7.5; lg.gain.value = 28;   // warble
+    lfo.connect(lg); lg.connect(o.frequency);
+    o.connect(g); g.connect(master);
+    g.gain.setValueAtTime(0.0001, start);
+    g.gain.exponentialRampToValueAtTime(0.05, start + 0.12);
+    g.gain.setValueAtTime(0.05, start + dur - 0.25);
+    g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+    const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+    const bp = ctx.createBiquadFilter(); bp.type = "bandpass";
+    bp.frequency.value = f0; bp.Q.value = 22;
+    const ng = ctx.createGain(); src.connect(bp); bp.connect(ng); ng.connect(master);
+    ng.gain.setValueAtTime(0.0001, start);
+    ng.gain.exponentialRampToValueAtTime(0.055, start + 0.1);
+    ng.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+    o.start(start); o.stop(start + dur + 0.05);
+    lfo.start(start); lfo.stop(start + dur + 0.05);
+    src.start(start); src.stop(start + dur + 0.05);
+  }
+
+  function fireTrigger(kind, velMs, trg) {
     if (!ctx) return;
     const now = ctx.currentTime;
     const tone = (type, f, start, dur, peak) => {
@@ -218,6 +246,7 @@ function createAudioEngine(train, route) {
         const amp = 0.45 * Math.pow(0.6, i);
         if (d / v < 6) pair(d, amp);                      // cap scheduling horizon
       }
+      if (trg && trg.squeal) squeal(now + 0.05);          // authored tight/diverging move
     }
   }
 
@@ -265,7 +294,7 @@ function createAudioEngine(train, route) {
       if (srcTime < lastSrcTime - 0.5) firedTriggers.clear(); // reset/back-jump → re-arm
       ENV.triggers.forEach((trg, i) => {
         if (!firedTriggers.has(i) && lastSrcTime < trg.t && trg.t <= srcTime) {
-          fireTrigger(trg.kind, velMs); firedTriggers.add(i);
+          fireTrigger(trg.kind, velMs, trg); firedTriggers.add(i);
           lastTrig = `${trg.kind}@${srcTime.toFixed(0)}s`;
           console.log(`[audio] trigger ${trg.kind} @ srcTime ${srcTime.toFixed(1)}s, ${(velMs * KMH).toFixed(0)} km/h`);
         }

@@ -84,9 +84,9 @@ const ROUTE = {
       // field frame inspection), NOT when they first appear up ahead. Two clusters:
       // ~t20–24 and ~t35–43; verified plain track from t45 to the segment end.
       // Clunk cadence then scales with the player's speed.
-      { t: 23, kind: "switch" },
+      { t: 23, kind: "switch", squeal: true },
       { t: 27, kind: "switch" },
-      { t: 38, kind: "switch" },
+      { t: 38, kind: "switch", squeal: true },
       { t: 42, kind: "switch" },
       { t: 45, kind: "switch" },
       // { t: ___, kind: "crossing_bell" },  // ← author from the footage
