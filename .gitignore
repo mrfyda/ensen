@@ -1,0 +1,9 @@
+# Heavy media — recordings stay out of the repo (DESIGN.md tech backlog);
+# reconstitute via yt-dlp/ffmpeg, see NEXT-TESTS.md "EPHEMERAL STATE"
+frames/
+*.mp4
+
+# Scratch artifacts
+*.bak
+.DS_Store
+venv/

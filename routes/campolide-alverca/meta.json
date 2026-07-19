@@ -1,0 +1,41 @@
+{
+  "id": "campolide-alverca",
+  "title": "Campolide → Alverca",
+  "type": "Cab ride (Driver's Eye View)",
+  "railway": {
+    "operator": "CP – Comboios de Portugal",
+    "unit": "2× UQE 2300 (EMU)",
+    "lines": ["Linha de Cintura", "Linha do Norte"],
+    "from": "Campolide",
+    "to": "Alverca",
+    "region": "Lisbon metropolitan area",
+    "country": "Portugal"
+  },
+  "source": {
+    "platform": "YouTube",
+    "channel": "Rail World PT",
+    "url": "https://www.youtube.com/watch?v=0Xwnh6quADk",
+    "title": "Cabview Campolide ➔ Alverca | Viagem na Cabine do Comboio [4K]",
+    "sourceResolution": "4K Ultra HD (3840×2160)",
+    "fullDurationS": 1521,
+    "attribution": "© Rail World PT — used with permission (personal/unpublished)"
+  },
+  "recording": {
+    "fps": 30,
+    "playbackResolution": "1080p",
+    "note": "POC plays frames from /frames; full Route package will bundle recording.mp4"
+  },
+  "segment": {
+    "label": "Campolide departure",
+    "sourceStartTimecode": "00:01:10",
+    "durationS": 80,
+    "frames": 2400
+  },
+  "telemetry": {
+    "method": "visual odometry (optical flow + 0.6 m sleeper-spacing scale)",
+    "cruiseKmh": 30,
+    "totalDistanceM": 485,
+    "absoluteScaleUncertainty": "±25%",
+    "note": "shape exact; absolute scale approximate — see ADR-0002"
+  }
+}

@@ -1,0 +1,210 @@
+# DESIGN — train-sim, POC → product modeling
+
+Decision log from the design grilling. The POC spec is in `HANDOFF.md`; the
+working prototype is `index.html` / `sim.js` / `config.js`. This file records
+*product/architecture* decisions, not the POC mechanics.
+
+Status legend: ✅ decided · 🔜 deferred (revisit) · ❓ open
+
+## Decisions
+
+**D1 — Core mechanic: PASS ✅**
+The time-warped real-cab-video "free-driving warp" feels like driving and the
+world reads as the HUD speed (the dealbreaker). Verified by the user driving the
+build + A/B vs JR East. Everything below is licensed by this being true.
+
+**D2 — Audience: enthusiast-first, UGC-scalable underneath ✅**
+Beachhead = train-sim enthusiasts / railfans (proven willingness to pay; crave
+real-route authenticity). Architect around the **auto-telemetry pipeline**
+(speed extracted from the video itself via optical flow) as the long-term moat,
+enabling a UGC/scalable model later. Casual/relaxation is a maybe-later funnel.
+
+**D3 — Commercialization & content rights: deferred 🔜**
+Not published; personal use only, using footage the user has permission for.
+The licensing / UGC-moderation / trademark tree is correctly parked until there
+is intent to distribute. (Note: the right that matters is *video copyright* from
+the filmer, not railway trademark.)
+
+**D4 — Game vs experience: EXPERIENCE first ✅**
+Freeform immersive driving of a real route, no objectives/scoring yet. Gameplay
+(the JR-East precision-stop + speed-adherence loop, which best exploits the
+validated speed-control precision) is deferred until the experience is solid.
+
+**D5 — Route unit: full real routes, JR-East model ✅**
+Routes are whole real lines, potentially 1h+ (cf. JR East Train Simulator:
+Keihin-Tōhoku ~90min, Tōkaidō 104km, sold per-line). Player can drive the full
+recording OR a curated interesting subsection. JR East / Ongakukan is itself a
+real-*video* sim → validates the approach; their moat is operator partnerships
+for clean recordings. **The binding constraint is acquiring recordings**, not
+the playback unit.
+
+**D6 — Playback architecture: WebCodecs `VideoDecoder` ✅**
+Commit to frame-accurate decode from the compressed video (NOT `video.currentTime`
+seeking, which the handoff rightly rejected as imprecise; WebCodecs is exact).
+Rationale: a 1h route is ~160k JPEGs (~30GB) as a frame folder vs ~1–2GB as
+compressed video; WebCodecs streams GOPs around the cursor with bounded memory.
+Implications to design through:
+- Needs an MP4 **demuxer** in JS (likely `mp4box.js`) to produce
+  `EncodedVideoChunk`s + codec config; WebCodecs decodes but does not demux.
+- Browser support: Chromium full; Safari 16.4+; Firefox recent. Fine for a
+  personal build on Chrome.
+- Seeking = decode forward from nearest keyframe → manage GOP/keyframe interval
+  at encode time (shorter GOP = faster seeks, bigger file).
+
+**D7 — Driving is forward-only ✅**
+`vel ≥ 0`; the frame index is monotonic. The WebCodecs decoder is a forward
+streamer. Backward is only ever a *discrete* seek: `R` reset, and the future
+"teleport-back" overrun-recovery (JR East: overrun a stop/signal → message →
+teleport to a prior point) — re-seek to the nearest earlier keyframe, resume
+forward. Never continuous reverse. (Folded into ADR-0003.)
+
+**D8 — Offline ingestion → self-contained Route package ✅**
+Raw Recording → (mark Segments) → optical-flow Telemetry → re-encode for WebCodecs
+→ package `routes/<id>/{recording.mp4, telemetry.json, meta.json}`. Heavy production
+offline; light playback in-browser. `meta.json` carries railway data lifted from the
+Recording's own description. (ADR-0004; see `routes/campolide-alverca/meta.json`.)
+
+**D9 — Audio: synthesized & speed-linked ✅**
+Traction hum + rail clatter generated from the Player's speed + notch (Web Audio),
+not warped source (pitch-shifts; carries the Driver's speed) and not silent. Matches
+the warp by construction. Build = later polish pass. (ADR-0005.)
+
+**D10 — Train is a profile, decoupled from Route ✅**
+The unit you drive (physics feel + cab audio voice + HUD skin) is data separate
+from the recording, in `trains/<id>/profile.js`; the engine loads it by id
+(`?train=`, default `cp-uqe-2300`). Audio forced the seam (motor/brake character
+is per-unit), and physics + HUD are per-unit too. Engine stays generic; a new
+unit = a new profile, no engine change. The clatter *rate* stays on the Route
+(`sleeperSpacingM`) — track rhythm, unit voice. (ADR-0007.) Open product call
+(authentic vs any-unit-any-route) deferred to roadmap item 4 — the seam supports
+both.
+
+## Roadmap (committed order)
+1. **WebCodecs rebuild** — drive the full Campolide→Alverca end-to-end (ADR-0003).
+   Forward streamer + discrete seeks; the critical path from vignette → real
+   experience. Recording already in hand, so the gate is satisfied.
+   STATUS: engine built — `webcodec-source.js` (mp4box demux → VideoDecoder,
+   decode-ahead + evict-behind, `R` = discrete seek), pluggable via `CONFIG.source`.
+   ✅ validated on the 80 s `segment.mp4`. Phase 2: full route built — `route.mp4`
+   (1.1 GB, 45.6k frames) + `telemetry-route.js`, on a separate `route.html`.
+   Plays, but ROUGH on two fronts: (a) full-buffer load of 1.1 GB is heavy
+   (→ streaming demux, backlog); (b) telemetry under-reads at speed (8 km measured
+   vs ~25 km real, backlog). The engine scales fine; the open work is memory +
+   telemetry accuracy.
+2. **Audio** — synthesized (ADR-0005). STATUS: 🚧 built. Two families split on
+   the Train/Route seam (ADR-0007):
+   - TRAIN (speed+notch-linked, `TRAIN.audio`): aux idle / rumble / GTO traction
+     whine (regen down-sweep) / clatter (rate from `ROUTE.sleeperSpacingM`) / brake
+     hiss / horn (`H`).
+   - ENVIRONMENT (`ROUTE.environment`): wind (speed-linked); ambience bed that
+     morphs by POSITION (station→open); position-TRIGGERED one-shots — `departure_chime`,
+     `switch` (turnout clunk; cadence scales with player speed + `TRAIN.bogie`
+     layout), `crossing_bell` (type ready). Position-linked so events fire where
+     they are regardless of the warp. Switches placed in the Campolide departure
+     throat (grounded by the documented telemetry-over-read turnouts), positions
+     approximate pending footage authoring.
+   Unlocks on first keypress; `M` mutes. Open: tune by ear; author real
+   crossing/announcement trigger timestamps from the footage (ingestion); GTO
+   timbre not yet sample-matched to the reference clip.
+3. **Realistic synthesized cab HUD** — replace the minimal speed/notch text with a
+   rendered cab dashboard (speedometer, notch/handle). The footage has no cab
+   interior, so the cab is synthesized. Per-Unit styling arrives with train select.
+   STATUS: seam ready — `TRAIN.hud` skin slot stubbed in `trains/<id>/hud-skin.js`
+   (`draw(ctx, state)` to implement); engine falls back to text HUD until filled.
+4. **Game wrapper + Route & Train selection** — app shell: pick a Route and a Unit;
+   the Unit drives the cab HUD style + the physics profile (accel/brake feel).
+   STATUS: Train seam done (ADR-0007) — `TRAINS` registry + `?train=` selection;
+   menu replaces the static pick. OPEN (decide here): must the selected Unit match
+   the Recording's real Unit (authentic), or is it a decoupled profile over any
+   Route (gamey, more replay)? The seam supports both.
+5. **Ingestion productization** — one-command `ingest <recording>` → Route package
+   (ADR-0004); feeds the selection menu with content.
+6. **Explore gameplay elements** — precision-stop, speed adherence, overrun →
+   teleport-back (D4).
+
+## Technical backlog (capabilities, not user features)
+- **Streaming demux for `VideoSource`** — progressively feed mp4box from a `fetch`
+  stream, keep only chunks near the cursor (drop behind), and re-fetch / byte-range
+  on seek. The current full-buffer load (whole file → ArrayBuffer → all chunks) is
+  fine for the segment and *may* be fine for this one route, but **every future 1h+
+  or large Route will exceed it** — so this is a needed capability regardless of how
+  the current file lands. Tracked here so it isn't rediscovered per-route.
+  (Relates to ADR-0003.)
+- **Telemetry accuracy at speed** — the near-band optical flow under-reads above
+  ~40 km/h: the close track bed motion-blurs to mush, so measured flow saturates and
+  the speed *shape* compresses. Full route read **8 km vs ~25 km real**.
+  Tried: a farther/less-blurred band — REJECTED (experiment: near band has the best
+  fast/slow ratio 2.6; far band 0.59, reads fast as slower than slow). So a band move
+  doesn't fix it. Current stopgap: **rescale the whole profile so total distance =
+  real route length (~24 km)** — fixes the average and the worst fast-forward wraps,
+  but leaves residual shape-compression. **Key finding:** flow post-processing
+  *cannot* fix this — a genuinely-slow stretch and a blurred-fast stretch read the
+  *same* flow value, so they're inseparable from flow alone (any rescale that fixes
+  one breaks the other). **Audio was tried and failed** on this clip: spectral
+  centroid/RMS/low-band correlate ~0 with speed (constant music/ambient bed — no clean
+  speed signal). **RAFT was tested and RULED OUT**: on the genuine fastest stretch
+  (route t≈1401 s), RAFT and Farneback agree (median 44 vs 40, max 83 vs 84 km/h)
+  when compared fairly at 30 fps — a better *algorithm* doesn't recover blur-destroyed
+  motion. Verified the route is **~26 km / 25 min ⇒ ~62 km/h avg**, so flow's 8 km is a
+  genuine ~3× under-read on the late express — **no fix within the optical-flow family**
+  (flow reads blurred *texture*). A 60 fps source would help (shorter exposure), but is
+  not required — see the solution below.
+  ⚠️ Monocular metric-depth differencing (Depth Anything V2) — got the average right but
+  the DISTRIBUTION wrong (read ~100 km/h over the slow departure turnouts; spurious Δdepth
+  at turnouts/bridges). REJECTED as built. Kept as a lead, not the answer.
+  ✅ **SOLVED — gauge-anchored far-field tracking (ADR-0006).** Rails (1.668 m gauge) fix the
+  metric scale via a row→metres map `Z(y)=K/(y−v_h)`; features tracked in the SHARP far field
+  (near the vanishing point, where pixel motion is small so blur barely bites even at speed)
+  give metric speed. Validated on BOTH ends: departure ~23–30, express ~73–86, fast/slow
+  ratio **3.2** (truth ~3.0; flow gave 1.5, depth-differencing got the average but wrong
+  shape). Distribution is finally correct. Cheap (LK, no NN → minutes). Tooling
+  `tools/gauge_calib.py` + `tools/route_gauge.py`. (See ADR-0006; relates to ADR-0002.)
+- **Version control** — not a git repo yet. Init one + a `.gitignore` that excludes
+  the heavy media (`frames/`, `*.mp4`) and scratch artifacts; media stays out of the
+  repo (or git-lfs) — `route.mp4` alone is ~1 GB. Commit the code + docs + `tools/`.
+- **Revisit the stack: is standalone HTML + vanilla JS the right base?** — zero-build
+  vanilla is ideal for the *engine* (Canvas + WebCodecs are vanilla APIs; a framework
+  adds nothing to the render loop). The real decision point is the UI-heavy milestones
+  — game wrapper, Route/Train selection, realistic HUD (roadmap 3–4): that's where a
+  light bundler + TypeScript (e.g. Vite + TS, no heavy framework) would buy module
+  structure and type safety for the decoder/telemetry. Decide then; keep vanilla until
+  the UI layer actually demands it.
+
+## Telemetry — CONCLUDED (good enough for the POC; 2026-06-23)
+Stopped here deliberately. Best result = gauge-anchored far-field tracking + 5s Gaussian
+smoothing + 1.0 m/s² clamp + 26 km anchor (ADR-0006): smooth, blur-beating, correct average
+(~62 km/h) and correct distribution (departure ~30, express ~90–109). Loaded in `route.html`;
+`speed-profile.html` is a Strava-style view of it.
+FUNDAMENTAL LIMITER (why we stopped): a SINGLE 30fps golden-hour video under-determines
+absolute per-stretch calibration. Beating blur gives the *shape*; pinning absolute speed and
+fixing curves/platforms wants known ground truth (published line speeds / GPS / 60fps source)
+or multiple videos to cross-check. Not worth more effort for a de-risk POC — the dealbreaker
+(speed legibility) already PASSED. Residual curve/platform over-reads + the rail-following fix
+remain logged in NEXT-TESTS.md for if/when a real route is built with better source footage.
+MOAT NOTE: auto-telemetry quality is gated by SOURCE FOOTAGE (60fps, clean audio, known
+length), not by the CV algorithm — bake this into how routes are sourced.
+
+## Train profiles — sourced, not invented (2026-06-23)
+A Train profile (ADR-0007) must be GROUNDED in real unit data, not plausible-sounding
+guesses. Findings for the first unit, CP Série 2300 / UQE 2300 (now in
+`trains/cp-uqe-2300/profile.js` with cited sources):
+- **Spec data exists** and is multi-source (trainlogistic.eu datasheet + PT Wikipedia):
+  120 km/h, 3100 kW, 277 kN starting TE (tapers to 92.5 kN @ line speed), 180.4 t,
+  4-car M-T-T-M, 1668 mm Iberian gauge (independently corroborates ADR-0006's gauge anchor).
+- **Propulsion drives the audio model**: 1992 Siemens GTO VVVF (3-phase async) → rising
+  inverter whine + regen down-sweep, NOT a DC motor-roar/contactor unit. The audio synth
+  is voiced to this type (timbre not yet sample-matched to the reference clip).
+- **Accel/decel are NOT published** for this unit anywhere — derived from TE ÷ mass and
+  service-derated (≈0.9 / 1.0 m/s²; cf. comparable RENFE 447). Flagged as estimates.
+- **No ready-made sim profile** (OpenRails/MSTS, BVE/OpenBVE, Zusi, TSW) exists for the
+  2300 — the "profile database" hope doesn't pan out for this unit. The CPV OpenRails repo
+  (github.com/cpvirtual/OR_CPV) has sibling CP EMUs (2240/2500/…) whose plain-text `.eng`
+  physics blocks are usable as a STRUCTURAL TEMPLATE only.
+MOAT IMPLICATION: train profiles are AUTHORED from spec sheets + propulsion type + a
+reference recording — a per-unit research step in ingestion, not a download. Parallels the
+route-footage sourcing constraint above.
+
+## Done
+- ✅ 1080p playback upgrade (frames + canvas 1920×1080 + aligned telemetry).
+- ✅ Telemetry R&D (flow→RAFT→audio→depth→gauge far-field→VO); concluded as above.
+- ✅ Strava-style speed-profile artifact (`speed-profile.html`).

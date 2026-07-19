@@ -1,0 +1,140 @@
+# NEXT TESTS — resume here (telemetry validation)
+
+Context: see `DESIGN.md` (decisions D1–D9 + roadmap + the long "Telemetry accuracy at
+speed" backlog entry). Short version: optical flow / RAFT / audio all FAILED to read
+the fast (motion-blurred) express stretches; **monocular metric-depth differencing
+(Depth Anything V2) is the breakthrough** — it reads scene *structure* not blurred
+*texture*, recovering the speed SHAPE (fast/slow ratio 2.6 vs flow's 1.5, true ~3.0).
+Absolute scale anchored to the **verified 26 km** route distance.
+
+## ✅ TELEMETRY SOLVED — gauge-anchored far-field tracking (ADR-0006)
+Rails (1.668 m gauge) → metric row→Z map; track features in the SHARP far field (near
+vanishing point) → metric speed; anchor total to 26 km. Validated: departure ~23–30,
+express ~73–86, ratio 3.2 (truth ~3.0). Fixes the distribution bug (slow start no longer
+reads 100). Tooling: `tools/gauge_calib.py` (calibration+overlay), `tools/route_gauge.py`
+(full route). Calibration constants for THIS recording: vh=246.7, K=8299 (from cal_1050.jpg
+rails + cal_slow.jpg sleeper period 33px). Full-route build = task `bswk7kt9v` → writes
+`telemetry-route.js`.
+CURRENT BEST telemetry = far-field + physics filter (4s median + 1.3 m/s² accel limit +
+26 km anchor). dep t12-18 = [9,13,18,19] (slow ramp ✓), express ~90. Backup:
+`telemetry-route-farfield.bak`. Regenerate from scratchpad `speed_gauge.npy` if lost.
+
+RESIDUAL (known, unsolved): over-reads at non-stop PLATFORMS and on CURVES. The physics
+filter kills transient spikes but a sustained curve over-read survives. Root cause: the
+fixed straight-track far-field band/warp picks up off-track features when the track curves
+or a platform intrudes.
+
+TRIED & REJECTED for the residual:
+- Physics post-filter (4s median + accel limit): helps transient spikes only — KEPT, but
+  not a full fix.
+- Gauge-scaled ground-plane VO (bird's-eye homography + phase correlation, `tools/route_vo.py`,
+  `tools/vo_build.py`): comparable elsewhere but WORSE at the Campolide departure turnout
+  (read 54-106 where truth ~30) — the fixed straight-track warp breaks at turnouts/platforms.
+  Reverted. Not the answer with a fixed homography.
+
+PER-FRAME RAIL-FOLLOWING — ATTEMPTED, detection FAILED verification (`tools/railfollow.py`).
+Approach: walk up from a bottom seed, per-row brightness-argmax in a local window to find
+each rail, build a track-corridor mask. Overlay test (railfollow_overlay_*.jpg) showed it
+grabs sunlit BALLAST, not the rails; track-point count swung 1→197 across frames. Root
+issue: rail/ballast contrast is low in this golden-hour footage, so brightness-argmax is
+inadequate. Did NOT proceed to speed (broken detection → meaningless speed).
+  Robust rail detection needs one of:
+  - matched-filter RIDGE detection (thin-bright-line kernel per row) + polynomial/curve fit
+    of the centerline — cheap next attempt, may work, but must be validated across tunnels,
+    sun glare, stations, turnouts (the hard frames), not one clean frame;
+  - a LEARNED rail-segmentation model (e.g. trained on RailSem19 / a RailNet-style net) —
+    robust but a real dependency + GPU.
+  This is a genuine CV sub-project, not a quick patch. The rail-following CONCEPT is still
+  the right curve fix (rails are sharp under blur); only the detector needs to be real.
+
+CURRENT SHIPPING TELEMETRY remains far-field + physics filter (best validated). For an
+EXPERIENCE POC, recommend driving it and deciding whether curve/platform over-reads actually
+break immersion before investing in robust rail detection.
+
+## (superseded) depth telemetry FAILED — kept for history
+Built fast (0.18 s/frame, streaming) and the AVERAGE is right (62 vs real 62), but the
+DISTRIBUTION is wrong: it reads **~100 km/h over the Campolide departure turnouts where
+the validated truth is ~30**. The uniform 26 km anchor fixes the average, not the shape;
+depth-differencing's shape is unreliable on the full route (small model + 3 fps + complex
+turnout/bridge/platform geometry → spurious large Δdepth). The earlier 2-stretch test
+(ratio 2.6) was misleadingly clean. So depth-differencing as built is NOT a solution.
+Tally: optical flow, RAFT, audio, depth-differencing all fail to give reliable PER-STRETCH
+absolute speed on this 30 fps blurred clip.
+
+WHAT MIGHT ACTUALLY WORK (real R&D, unvalidated — try before claiming):
+- **Gauge-anchored per-frame scale** (research open-Q): detect the two rails, fit the known
+  1.668 m gauge → recover true metric depth scale *locally*, fixing the distribution (not
+  just the average). The one principled lever untried.
+- **Proper metric VO/SLAM** (DROID-SLAM/DPVO + gauge scale) instead of naive per-frame
+  depth-differencing — bundle adjustment is far more robust than median-Δdepth.
+- **60 fps source** — sidesteps the blur that started all this.
+- Larger depth model + higher fps + robust outlier rejection might help, but is uncertain.
+
+PRAGMATIC FALLBACK (recommended unless telemetry is a hard requirement): the SEGMENT
+(`index.html`, validated ~30 km/h, accurate) is the real deliverable; treat the full route
+as a rough demo; get 60 fps footage for future routes. Don't ship the current full-route
+telemetry — it's wrong on the slow stretches.
+
+## (history) IN FLIGHT — now complete
+- Background job **`buh5w09zx`** = full-route depth telemetry build
+  (`tools/route_depth_telemetry.py` / scratchpad `route_depth2.py`): streams
+  `route_trim.mp4` at 3 fps, runs Depth-Anything-V2-Metric-Outdoor (small→base→large
+  fallback) on MPS, depth-differences tracked features → speed, anchors total to 26 km,
+  writes **`telemetry-route.js`** (in the repo — persists) + `speed_depth.npy` (scratchpad).
+  - Check: `tail` the task output; look for `DONE-ROUTE-DEPTH2` and the final
+    `median-moving / max km/h` line, and the `… N (X s/frame)` rate.
+  - Earlier full-Large run was killed: it slurped ~9 GB of frames into RAM → swap thrash.
+    The new one streams (bounded RAM). If still slow, drop to 2 fps or the small model.
+
+## TEST 1 — validate the depth telemetry (the decisive one)
+When the build finishes:
+1. Restart the LAN server if dead: `python3 -m http.server 8137 --bind 0.0.0.0 --directory /Users/rafaelcortes/code/sim`
+2. Open **http://localhost:8137/route.html** (NOT file:// — WebCodecs needs fetch).
+3. Drive the full route and check:
+   - Express stretches (esp. ~route-time 1400 s, the fastest) now feel **fast** (~80–90),
+     NOT fast-forward-wrapping.
+   - Urban/Cintura parts ~30; station-ish slowdowns preserved.
+   - Profile is **smooth** (no per-keyframe jitter) — if jittery, increase smoothing
+     in the script (currently ~3 s window) or the keyframe interval.
+   - SUCCESS = drives at believable speeds throughout, matching the footage. If so →
+     write **ADR-0006 "Telemetry via monocular metric-depth differencing"** and close
+     the telemetry problem (it's currently flagged "deserves its own ADR" in DESIGN).
+
+## TEST 2 — tighten the absolute scale (if Test 1 is close but off)
+- The 26 km total-distance anchor is uniform. Cross-check per-stretch: the validated
+  departure should read ~30 km/h; the express ~80–90. If a stretch is systematically
+  off, the depth *shape* may still slightly compress at the extreme → consider a mild
+  non-uniform correction, OR the gauge anchor (Test 3).
+- Confirm the real Campolide→Alverca distance (used 26 km from rome2rio; verify against
+  CP/IP km markers — Alverca is ~km 25 of the Linha do Norte).
+
+## TEST 3 — gauge-based scale anchor (deeper; research open-Q #2)
+- Instead of (or alongside) the 26 km anchor: detect the two running rails near the
+  vanishing point, fit the known **1.668 m Iberian gauge** → recover the true per-frame
+  metric depth scale, re-anchoring the depth model's (wrong, car-trained) absolute scale.
+  Test whether this beats the total-distance anchor for per-stretch accuracy.
+
+## TEST 4 — cross-check / alternatives (optional, only if Test 1 fails)
+- "Image as an IMU" (arXiv:2503.17358, code at jerredchen.github.io/image-as-imu):
+  single-blurred-image flow+depth → velocity. Run on the fast stretch; does it agree
+  with depth-differencing (~80–90)? Independent confirmation that blur→speed is real.
+- Depth model size sweep: small vs base vs large — accuracy/speed tradeoff for the full
+  route (large is ~5× slower; small may suffice for the shape).
+
+## ⚠ EPHEMERAL STATE (scratchpad may be wiped on a new session)
+Path: `/private/tmp/claude-501/-Users-rafaelcortes-code-sim/b3f2382f-6eef-40e9-8a67-ef5b6aebf590/scratchpad`
+Holds (NOT in the repo): the **venv** (torch+torchvision+transformers+opencv+numpy),
+`route_trim.mp4` (trimmed journey), `cabview1080.mp4` (full 1080p source), `route.mp4`,
+`speed_route.npy` (flow), `speed_depth.npy` (depth, when done).
+To reconstitute in a fresh session:
+- venv: `python3 -m venv venv && venv/bin/pip install numpy opencv-python-headless torch torchvision transformers`
+- source video: re-`yt-dlp -f 137 youtube.com/watch?v=0Xwnh6quADk`
+- `route_trim.mp4`: `ffmpeg -i cabview1080.mp4 -ss 68 -t 1450 -c:v libx264 -preset veryfast -g 30 -keyint_min 30 -sc_threshold 0 -bf 0 -crf 23 -an -movflags +faststart route_trim.mp4` (then copy to repo as `route.mp4` for playback)
+- R&D scripts are preserved in the repo at `tools/` (route_depth_telemetry.py, route_telemetry.py, absflow.py, calib.py, mkkeys.py, depth_test.py, raft_test2.py).
+- Full cited research report: was task `wabthteo0` (deep-research); key leads = Metric3D v2,
+  UniDepth V2, Image-as-IMU (ICCV'25). RAFT/audio/flow ruled out (see DESIGN).
+
+## After telemetry is closed — resume the roadmap (DESIGN.md)
+Audio (synth, speed-linked) → realistic synth HUD → menu + route/train selection →
+ingestion productization → gameplay. Plus tech backlog: streaming demux (large routes),
+git init + .gitignore (exclude `frames/`, `*.mp4`), revisit vanilla-JS vs bundler+TS.

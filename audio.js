@@ -1,0 +1,297 @@
+// ─────────────────────────────────────────────────────────────────────────
+//  CAB AUDIO ENGINE — synthesized   (ADR-0005, roadmap #2)
+//
+//  Two families, split along the Train/Route seam (ADR-0007):
+//
+//  TRAIN sounds — the ego-vehicle, SPEED+NOTCH linked (match the warp by
+//  construction). From train.audio:
+//    aux      always-on filtered-noise bed (HVAC/converter air) — idle hum
+//    rumble   low body (filtered triangle), grows with speed
+//    whine    GTO inverter traction whine — detuned pair, sweeps up with motion,
+//             regen down-sweep on brake
+//    clatter  noise pulsed at the sleeper-pass frequency
+//    hiss     brake air
+//    horn     player-triggered two-tone (H key)
+//
+//  ENVIRONMENT sounds — the world, from route.environment:
+//    wind      air-rush, SPEED-linked (rises as you go faster) — route-agnostic
+//    ambience  bed that morphs by POSITION (source-video time) — station/open/…
+//    triggers  one-shots fired when you CROSS a position (departure chime,
+//              crossing bell, …) — position-linked, so they fire where the
+//              event is regardless of how fast the warp took you there
+//
+//  Never the recording's own audio (warps/pitch-shifts; ADR-0005). Web Audio
+//  needs a user gesture: call start() from the first keydown.
+//  ⚠ Voicings tuned by ear; the GTO model is type-grounded (see profile sources).
+// ─────────────────────────────────────────────────────────────────────────
+
+function createAudioEngine(train, route) {
+  const A = train.audio;
+  const ENV = route.environment || {};
+  const SLEEPER = route.sleeperSpacingM || 0.6;
+  const KMH = 3.6;
+
+  let ctx = null, master = null, started = false, muted = false;
+  let noiseBuf = null; // shared noise, reused by fireTrigger's clacks
+  // train layers
+  let auxGain, rumbleOsc, rumbleGain, whineOsc, whineOsc2, whineGain;
+  let clatterBP, clatterGain, clatterLFO, clatterLFOGain, hissGain;
+  let hornGain, hornOn = false;
+  // environment layers
+  let windGain, windLP, ambBP, ambGain;
+  let lastSrcTime = 0, lastTrig = "—";
+  const firedTriggers = new Set();
+
+  // Ambience bed recipes (filtered-noise character per zone).
+  const BEDS = {
+    station: { color: 500, q: 0.6, gain: 0.10 },
+    open:    { color: 900, q: 0.4, gain: 0.045 },
+    urban:   { color: 700, q: 0.5, gain: 0.07 },
+    tunnel:  { color: 300, q: 1.2, gain: 0.14 },
+  };
+
+  function noiseBuffer(c) {
+    const len = c.sampleRate * 2;
+    const buf = c.createBuffer(1, len, c.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    return buf;
+  }
+  function bandNoise(c, buf, type, freq, q, dest) {
+    const f = c.createBiquadFilter();
+    f.type = type; f.frequency.value = freq; if (q != null) f.Q.value = q; f.connect(dest);
+    const n = c.createBufferSource(); n.buffer = buf; n.loop = true; n.connect(f); n.start();
+    return f;
+  }
+
+  function start() {
+    if (started) return;
+    started = true;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) { console.warn("[audio] Web Audio unavailable"); return; }
+    ctx = new AC();
+    noiseBuf = noiseBuffer(ctx);
+    const noise = noiseBuf;
+
+    master = ctx.createGain();
+    master.gain.value = muted ? 0 : 0.9;
+    master.connect(ctx.destination);
+
+    // ── TRAIN ───────────────────────────────────────────────────────────────
+    // Aux air (idle hum)
+    auxGain = ctx.createGain(); auxGain.gain.value = 0; auxGain.connect(master);
+    bandNoise(ctx, noise, "bandpass", A.aux.color, 0.7, auxGain);
+
+    // Rumble body
+    rumbleGain = ctx.createGain(); rumbleGain.gain.value = 0; rumbleGain.connect(master);
+    const rumbleLP = ctx.createBiquadFilter();
+    rumbleLP.type = "lowpass"; rumbleLP.frequency.value = 260; rumbleLP.connect(rumbleGain);
+    rumbleOsc = ctx.createOscillator(); rumbleOsc.type = "triangle";
+    rumbleOsc.frequency.value = A.rumble.hz; rumbleOsc.connect(rumbleLP); rumbleOsc.start();
+
+    // Traction whine (detuned triangle pair → lowpass)
+    whineGain = ctx.createGain(); whineGain.gain.value = 0; whineGain.connect(master);
+    const whineLP = ctx.createBiquadFilter();
+    whineLP.type = "lowpass"; whineLP.frequency.value = 1400; whineLP.Q.value = 0.5; whineLP.connect(whineGain);
+    whineOsc = ctx.createOscillator(); whineOsc.type = "triangle";
+    whineOsc.frequency.value = A.whine.hzIdle; whineOsc.connect(whineLP); whineOsc.start();
+    whineOsc2 = ctx.createOscillator(); whineOsc2.type = "triangle";
+    whineOsc2.frequency.value = A.whine.hzIdle + A.whine.detuneHz; whineOsc2.connect(whineLP); whineOsc2.start();
+
+    // Rail clatter (noise pulsed by LFO at sleeper rate)
+    clatterGain = ctx.createGain(); clatterGain.gain.value = 0; clatterGain.connect(master);
+    clatterBP = bandNoise(ctx, noise, "bandpass", A.clatter.color, 0.8, clatterGain);
+    clatterLFO = ctx.createOscillator(); clatterLFO.type = "triangle"; clatterLFO.frequency.value = 0;
+    clatterLFOGain = ctx.createGain(); clatterLFOGain.gain.value = 0;
+    clatterLFO.connect(clatterLFOGain); clatterLFOGain.connect(clatterGain.gain); clatterLFO.start();
+
+    // Brake hiss
+    hissGain = ctx.createGain(); hissGain.gain.value = 0; hissGain.connect(master);
+    bandNoise(ctx, noise, "bandpass", A.brakeHiss.color, 0.5, hissGain);
+
+    // Horn (two detuned saws → lowpass; persistent, gain 0 until H held)
+    if (A.horn) {
+      hornGain = ctx.createGain(); hornGain.gain.value = 0; hornGain.connect(master);
+      const hornLP = ctx.createBiquadFilter();
+      hornLP.type = "lowpass"; hornLP.frequency.value = 2500; hornLP.connect(hornGain);
+      const h1 = ctx.createOscillator(); h1.type = "sawtooth"; h1.frequency.value = A.horn.hz1; h1.connect(hornLP); h1.start();
+      const h2 = ctx.createOscillator(); h2.type = "sawtooth"; h2.frequency.value = A.horn.hz2; h2.connect(hornLP); h2.start();
+    }
+
+    // ── ENVIRONMENT ──────────────────────────────────────────────────────────
+    // Wind / air-rush (speed-linked)
+    if (ENV.wind) {
+      windGain = ctx.createGain(); windGain.gain.value = 0; windGain.connect(master);
+      windLP = bandNoise(ctx, noise, "lowpass", ENV.wind.colorBase || 450, null, windGain);
+    }
+    // Ambience bed (morphs by position)
+    if (ENV.ambience && ENV.ambience.length) {
+      ambGain = ctx.createGain(); ambGain.gain.value = 0; ambGain.connect(master);
+      const first = BEDS[ENV.ambience[0].bed] || BEDS.open;
+      ambBP = bandNoise(ctx, noise, "bandpass", first.color, first.q, ambGain);
+    }
+
+    // Unlock blip (diagnostic)
+    const blip = ctx.createOscillator(), bg = ctx.createGain();
+    blip.type = "sine"; blip.frequency.value = 660; blip.connect(bg); bg.connect(master);
+    const t0 = ctx.currentTime;
+    bg.gain.setValueAtTime(0.0001, t0);
+    bg.gain.exponentialRampToValueAtTime(0.22, t0 + 0.02);
+    bg.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.18);
+    blip.start(t0); blip.stop(t0 + 0.2);
+
+    if (ctx.state === "suspended") ctx.resume();
+    console.log("[audio] started — state:", ctx.state, "sampleRate:", ctx.sampleRate);
+  }
+
+  // Bogie-over-rail-gap "clunk": a steel CLANG — inharmonic metallic partials
+  // (the ring) + a bright impact transient + a touch of low body. Metallic, not
+  // a dry thump. `peak` scales the whole hit.
+  function clack(start, peak) {
+    // bright impact transient (the "tk" — wheel/gap edge): hard, fast attack
+    const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+    const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 1800;
+    const ng = ctx.createGain(); src.connect(hp); hp.connect(ng); ng.connect(master);
+    ng.gain.setValueAtTime(0.0001, start);
+    ng.gain.exponentialRampToValueAtTime(peak * 1.25, start + 0.001); // near-instant attack
+    ng.gain.exponentialRampToValueAtTime(0.0001, start + 0.028);      // snappy decay
+    src.start(start); src.stop(start + 0.04);
+    // metallic ring: inharmonic partials, louder, sharp attack + quick decay
+    const partials = [1860, 3050, 4720], amps = [1.0, 0.7, 0.5];
+    partials.forEach((f, i) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = "sine"; o.frequency.value = f; o.connect(g); g.connect(master);
+      g.gain.setValueAtTime(0.0001, start);
+      g.gain.exponentialRampToValueAtTime(peak * 0.7 * amps[i], start + 0.0015);
+      g.gain.exponentialRampToValueAtTime(0.0001, start + 0.10);
+      o.start(start); o.stop(start + 0.12);
+    });
+    // low body — short, punchy
+    const ob = ctx.createOscillator(), gb = ctx.createGain();
+    ob.type = "sine"; ob.frequency.setValueAtTime(160, start);
+    ob.frequency.exponentialRampToValueAtTime(85, start + 0.04);
+    ob.connect(gb); gb.connect(master);
+    gb.gain.setValueAtTime(0.0001, start);
+    gb.gain.exponentialRampToValueAtTime(peak * 0.6, start + 0.002);
+    gb.gain.exponentialRampToValueAtTime(0.0001, start + 0.06);
+    ob.start(start); ob.stop(start + 0.08);
+  }
+
+  function fireTrigger(kind, velMs) {
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const tone = (type, f, start, dur, peak) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.type = type; o.frequency.value = f; o.connect(g); g.connect(master);
+      g.gain.setValueAtTime(0.0001, start);
+      g.gain.exponentialRampToValueAtTime(peak, start + 0.012);
+      g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
+      o.start(start); o.stop(start + dur + 0.02);
+    };
+    if (kind === "departure_chime") {
+      tone("sine", 784, now, 0.5, 0.2);          // G5
+      tone("sine", 1047, now + 0.18, 0.5, 0.2);  // C6
+    } else if (kind === "crossing_bell") {
+      for (let i = 0; i < 8; i++) tone("triangle", i % 2 ? 660 : 740, now + i * 0.22, 0.2, 0.16);
+    } else if (kind === "switch") {
+      // Bogies crossing the points, from the CAB: cab car's two bogies (each =
+      // 2 axles → "du-dut"), then a fading tail from following bogies. Cadence
+      // scales with the PLAYER's speed (warp-correct): clunk at now + offset/v.
+      const v = Math.min(Math.max(velMs || 0, 1.5), 45); // clamp for sane scheduling
+      const b = train.bogie || { axleGapM: 2.5, bogieGapM: 16, tail: 4 };
+      let d = 0;
+      const pair = (off, amp) => { clack(now + off / v, amp); clack(now + (off + b.axleGapM) / v, amp); };
+      pair(0, 0.5); pair(b.bogieGapM, 0.45);              // cab car: leading + trailing bogie
+      for (let i = 1; i <= b.tail; i++) {                 // following cars, fading
+        d = b.bogieGapM * (i + 1);
+        const amp = 0.45 * Math.pow(0.6, i);
+        if (d / v < 6) pair(d, amp);                      // cap scheduling horizon
+      }
+    }
+  }
+
+  function update(velMs, notch, srcTime) {
+    if (!started || !ctx) return;
+    const kmh = velMs * KMH;
+    const t = ctx.currentTime, tc = 0.1;
+    const set = (param, val, k) => param.setTargetAtTime(val, t, k || tc);
+    const speedFrac = Math.min(1, kmh / 100);
+    const power = notch > 0 ? notch / 4 : 0;
+    const braking = notch < 0 ? -notch / 4 : 0;
+
+    // ── TRAIN ──
+    set(auxGain.gain, A.aux.gainIdle + (A.aux.gainCruise - A.aux.gainIdle) * speedFrac);
+    set(rumbleOsc.frequency, A.rumble.hz + A.rumble.hzPerKmh * kmh);
+    set(rumbleGain.gain, A.rumble.gainIdle + (A.rumble.gainCruise - A.rumble.gainIdle) * speedFrac);
+
+    const wf = Math.min(A.whine.hzMax, A.whine.hzIdle + A.whine.hzPerKmh * kmh);
+    set(whineOsc.frequency, wf);
+    set(whineOsc2.frequency, wf + A.whine.detuneHz);
+    let wg = A.whine.gainIdle + (A.whine.gainCruise - A.whine.gainIdle) * speedFrac;
+    wg += A.whine.powerBoost * power + (A.whine.brakeBoost || 0) * braking;
+    set(whineGain.gain, wg);
+
+    set(clatterLFO.frequency, Math.min(velMs / SLEEPER, 80));
+    const cg = A.clatter.gain * speedFrac;
+    set(clatterGain.gain, cg);
+    set(clatterLFOGain.gain, cg * 0.9);
+
+    set(hissGain.gain, A.brakeHiss.gain * braking * (0.3 + 0.7 * speedFrac));
+
+    // ── ENVIRONMENT ──
+    if (windGain) {
+      set(windGain.gain, Math.min(ENV.wind.maxGain, (ENV.wind.gainPerKmh || 0) * kmh));
+      set(windLP.frequency, (ENV.wind.colorBase || 450) + (ENV.wind.colorPerKmh || 9) * kmh);
+    }
+    if (ambGain && srcTime != null) {
+      let bed = BEDS[ENV.ambience[0].bed] || BEDS.open;
+      for (const z of ENV.ambience) if (srcTime >= z.t) bed = BEDS[z.bed] || bed;
+      set(ambBP.frequency, bed.color, 0.6);
+      set(ambBP.Q, bed.q, 0.6);
+      set(ambGain.gain, bed.gain, 0.6); // slow morph across zones
+    }
+    if (ENV.triggers && ENV.triggers.length && srcTime != null) {
+      if (srcTime < lastSrcTime - 0.5) firedTriggers.clear(); // reset/back-jump → re-arm
+      ENV.triggers.forEach((trg, i) => {
+        if (!firedTriggers.has(i) && lastSrcTime < trg.t && trg.t <= srcTime) {
+          fireTrigger(trg.kind, velMs); firedTriggers.add(i);
+          lastTrig = `${trg.kind}@${srcTime.toFixed(0)}s`;
+          console.log(`[audio] trigger ${trg.kind} @ srcTime ${srcTime.toFixed(1)}s, ${(velMs * KMH).toFixed(0)} km/h`);
+        }
+      });
+      lastSrcTime = srcTime;
+    }
+  }
+
+  function horn(on) {
+    if (!started || !ctx || !hornGain || hornOn === on) return;
+    hornOn = on;
+    hornGain.gain.setTargetAtTime(on ? (A.horn.gain ?? 0.18) : 0, ctx.currentTime, on ? 0.015 : 0.08);
+  }
+
+  function toggleMute() {
+    muted = !muted;
+    if (master) master.gain.setTargetAtTime(muted ? 0 : 0.9, ctx.currentTime, 0.05);
+    return muted;
+  }
+
+  function stats() {
+    if (!ctx) return { state: "not started" };
+    return {
+      state: ctx.state,
+      whineHz: Math.round(whineOsc.frequency.value),
+      whineG: +whineGain.gain.value.toFixed(3),
+      clatterHz: +clatterLFO.frequency.value.toFixed(1),
+      windG: windGain ? +windGain.gain.value.toFixed(3) : 0,
+      ambG: ambGain ? +ambGain.gain.value.toFixed(3) : 0,
+      horn: hornOn ? "ON" : "—",
+      trig: lastTrig,
+    };
+  }
+
+  return {
+    start, update, horn, toggleMute, stats,
+    get started() { return started; },
+    get muted() { return muted; },
+  };
+}
