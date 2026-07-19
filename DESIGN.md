@@ -106,6 +106,14 @@ both.
    Unlocks on first keypress; `M` mutes. Open: tune by ear; author real
    crossing/announcement trigger timestamps from the footage (ingestion); GTO
    timbre not yet sample-matched to the reference clip.
+   UPDATE 2026-07-19 — first SAMPLE-MATCHED voicing: the GPS-synced 3500
+   recording enabled spectral analysis vs ground-truth speed (corr RMS↔speed
+   0.78). New `trains/cp-uqe-3500/profile.js` voiced from measurement (whine
+   4.6 Hz/km/h dominant family; rumble 94→129 Hz; aux 340–580 Hz cluster), and
+   the engine's switch CLACK retuned to real under-cab impacts (66–87% of
+   energy in 100–400 Hz, τ 20–60 ms → thump-dominant, not steel clang) —
+   benefits the 2300 too. Ear-tune pass still pending (analysis ≠ listening);
+   the 2300's GTO timbre still needs a 2300 recording with clean audio.
 3. **Realistic synthesized cab HUD** — replace the minimal speed/notch text with a
    rendered cab dashboard (speedometer, notch/handle). The footage has no cab
    interior, so the cab is synthesized. Per-Unit styling arrives with train select.

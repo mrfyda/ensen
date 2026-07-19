@@ -144,37 +144,48 @@ function createAudioEngine(train, route) {
     console.log("[audio] started — state:", ctx.state, "sampleRate:", ctx.sampleRate);
   }
 
-  // Bogie-over-rail-gap "clunk": a steel CLANG — inharmonic metallic partials
-  // (the ring) + a bright impact transient + a touch of low body. Metallic, not
-  // a dry thump. `peak` scales the whole hit.
+  // Bogie-over-rail-gap "clunk" — TUNED TO MEASUREMENT (2026-07-19): real
+  // under-cab switch impacts in the UQE 3500 recording (Campolide throat,
+  // t≈420–424 s) put 66–87% of energy in 100–400 Hz (centroid ~270–570 Hz,
+  // decay τ 20–60 ms) with only 1–6% above 1500 Hz. So: a dominant low THUMP
+  // + a modest mid knock + a faint tick/ring — not the bright steel clang
+  // this used to be. `peak` scales the whole hit.
   function clack(start, peak) {
-    // bright impact transient (the "tk" — wheel/gap edge): hard, fast attack
+    // low body thump — the bulk of the hit (100–400 Hz band)
+    const ob = ctx.createOscillator(), gb = ctx.createGain();
+    ob.type = "sine"; ob.frequency.setValueAtTime(190, start);
+    ob.frequency.exponentialRampToValueAtTime(95, start + 0.05);
+    ob.connect(gb); gb.connect(master);
+    gb.gain.setValueAtTime(0.0001, start);
+    gb.gain.exponentialRampToValueAtTime(peak * 1.4, start + 0.003);
+    gb.gain.exponentialRampToValueAtTime(0.0001, start + 0.07);
+    ob.start(start); ob.stop(start + 0.09);
+    // mid knock (400–1500 Hz share): short bandpassed noise burst
     const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
-    const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 1800;
-    const ng = ctx.createGain(); src.connect(hp); hp.connect(ng); ng.connect(master);
+    const bp = ctx.createBiquadFilter(); bp.type = "bandpass";
+    bp.frequency.value = 620; bp.Q.value = 1.2;
+    const ng = ctx.createGain(); src.connect(bp); bp.connect(ng); ng.connect(master);
     ng.gain.setValueAtTime(0.0001, start);
-    ng.gain.exponentialRampToValueAtTime(peak * 1.25, start + 0.001); // near-instant attack
-    ng.gain.exponentialRampToValueAtTime(0.0001, start + 0.028);      // snappy decay
-    src.start(start); src.stop(start + 0.04);
-    // metallic ring: inharmonic partials, louder, sharp attack + quick decay
-    const partials = [1860, 3050, 4720], amps = [1.0, 0.7, 0.5];
+    ng.gain.exponentialRampToValueAtTime(peak * 0.55, start + 0.002);
+    ng.gain.exponentialRampToValueAtTime(0.0001, start + 0.05);
+    src.start(start); src.stop(start + 0.07);
+    // impact tick (the "tk") + faint metallic ring — small, per measurement
+    const s2 = ctx.createBufferSource(); s2.buffer = noiseBuf; s2.loop = true;
+    const hp = ctx.createBiquadFilter(); hp.type = "highpass"; hp.frequency.value = 1500;
+    const ng2 = ctx.createGain(); s2.connect(hp); hp.connect(ng2); ng2.connect(master);
+    ng2.gain.setValueAtTime(0.0001, start);
+    ng2.gain.exponentialRampToValueAtTime(peak * 0.45, start + 0.001);
+    ng2.gain.exponentialRampToValueAtTime(0.0001, start + 0.02);
+    s2.start(start); s2.stop(start + 0.04);
+    const partials = [1860, 3050], amps = [0.16, 0.1];
     partials.forEach((f, i) => {
       const o = ctx.createOscillator(), g = ctx.createGain();
       o.type = "sine"; o.frequency.value = f; o.connect(g); g.connect(master);
       g.gain.setValueAtTime(0.0001, start);
-      g.gain.exponentialRampToValueAtTime(peak * 0.7 * amps[i], start + 0.0015);
-      g.gain.exponentialRampToValueAtTime(0.0001, start + 0.10);
-      o.start(start); o.stop(start + 0.12);
+      g.gain.exponentialRampToValueAtTime(peak * amps[i], start + 0.0015);
+      g.gain.exponentialRampToValueAtTime(0.0001, start + 0.06);
+      o.start(start); o.stop(start + 0.08);
     });
-    // low body — short, punchy
-    const ob = ctx.createOscillator(), gb = ctx.createGain();
-    ob.type = "sine"; ob.frequency.setValueAtTime(160, start);
-    ob.frequency.exponentialRampToValueAtTime(85, start + 0.04);
-    ob.connect(gb); gb.connect(master);
-    gb.gain.setValueAtTime(0.0001, start);
-    gb.gain.exponentialRampToValueAtTime(peak * 0.6, start + 0.002);
-    gb.gain.exponentialRampToValueAtTime(0.0001, start + 0.06);
-    ob.start(start); ob.stop(start + 0.08);
   }
 
   function fireTrigger(kind, velMs) {
