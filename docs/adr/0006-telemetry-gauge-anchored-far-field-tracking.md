@@ -54,7 +54,7 @@ and uniform-rescale attempts).
 cab ride (Alcântara→Castanheira, `routes/alcantara-castanheira`) carries an on-screen
 1 Hz GPS speedometer; OCR'd, it grades this method at +6.5% global — almost entirely
 the ~26 km research anchor, which is wrong: **GPS truth Campolide→Alverca is 24 372 m**.
-`telemetry-route.js` re-anchored ×0.93872. Per-segment shape: 1.00 on departure AND
-express; +8…+26% on the curvy Cintura segments — the sustained curve over-read this
+`telemetry-route.js` re-anchored ×0.93872. Per-leg shape: 1.00 on departure AND
+express; +8…+26% on the curvy Cintura legs (leg = inter-station span) — the sustained curve over-read this
 ADR predicted would survive the acceleration clamp, now measured. Full method and
 table: `docs/adr-0006-scorecard.md`.

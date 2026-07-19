@@ -12,14 +12,14 @@ telemetry (`telemetry-route.js`).
   Campolide departure.
 - ADR side: integrate the telemetry keyframes → d_ADR(t); locate the same
   stations in route.mp4 by frame inspection (platform-center time, ±5–10 s
-  ⇒ ±3–13% scale uncertainty on short segments, ±1–3% on long ones).
+  ⇒ ±3–13% scale uncertainty on short legs, ±1–3% on long ones).
 
 ## Result
-| anchor (t in route.mp4) | truth m | ADR m | err | segment scale ADR/truth |
+| anchor (t in route.mp4) | truth m | ADR m | err | leg scale ADR/truth |
 |---|---|---|---|---|
 | Sete Rios (132) | 806 | 809 | +0.3% | **1.00** |
 | Entrecampos (275) | 2484 | 2489 | +0.2% | **1.00** |
-| Roma-Areeiro (365) | 3504 | 3778 | +7.8% | **1.26** ← worst (short seg, ±13%) |
+| Roma-Areeiro (365) | 3504 | 3778 | +7.8% | **1.26** ← worst (short leg, ±13%) |
 | Braço de Prata (654) | 7175 | 7889 | +9.9% | **1.12** |
 | Oriente (773) | 9445 | 10374 | +9.8% | **1.09** |
 | Sacavém (888) | 12348 | 13505 | +9.4% | **1.08** |
@@ -32,10 +32,10 @@ telemetry (`telemetry-route.js`).
   Alverca platform is **24 372 m**. Fix is the documented one-constant rescale
   (multiply every keyframe v by 24372/25963 ≈ **0.9387**).
 - **Shape: good on slow departure and fast express (scale 1.00 both), over-reads
-  +8…+26% on the curvy urban Cintura/Chelas segments** (Entrecampos→Sacavém).
+  +8…+26% on the curvy urban Cintura/Chelas legs** (Entrecampos→Sacavém).
   This confirms NEXT-TESTS' logged "residual curve/platform over-reads" and
-  quantifies them. After re-anchoring, residual per-segment error: mean |err|
-  6%, worst +19% (Roma-Areeiro segment, largest measurement uncertainty).
+  quantifies them. After re-anchoring, residual per-leg error: mean |err|
+  6%, worst +19% (Roma-Areeiro leg, largest measurement uncertainty).
 - Context: raw optical flow was 3× off with a wrong shape; depth-differencing
   had the right average with a wrong distribution. Gauge-anchored far-field
   tracking with the corrected anchor is within ~±10% per stretch nearly

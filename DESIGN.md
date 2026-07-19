@@ -126,7 +126,7 @@ both.
    Needles smoothed (instrument inertia). Engine falls back to the text HUD
    for units without a skin. Verified in-browser: standstill / P4 / B3 states.
 4. **Game wrapper + Route & Train selection** — app shell: pick a Route; the
-   Unit comes with it. DECIDED (2026-07-19): **AUTHENTIC ONLY** — the Route
+   Unit comes with it. DECIDED (2026-07-19): **AUTHENTIC ONLY** (ADR-0008) — the Route
    declares its real unit (`ROUTE.unit`, engine reads it as the default);
    `?train=` stays as a dev/debug override only. Menu = Route picker.
    STATUS: ✅ built (2026-07-19) — `index.html` is the app shell: route cards
@@ -202,8 +202,8 @@ both.
 **SCORED against GPS ground truth 2026-07-19** (docs/adr-0006-scorecard.md): the new
 Rail World PT Alcântara→Castanheira video has an on-screen GPS speedo; its OCR'd
 profile grades ADR-0006 at **+6.5% global** (the ~26 km anchor is wrong — truth is
-24 372 m; one-constant fix ×0.9387) with **per-segment scale 1.00 on departure and
-express, +8…+26% over-read on the curvy Cintura segments** — the logged
+24 372 m; one-constant fix ×0.9387) with **per-leg scale 1.00 on departure and
+express, +8…+26% over-read on the curvy Cintura legs** — the logged
 curve/platform over-read, now quantified.
 Stopped here deliberately. Best result = gauge-anchored far-field tracking + 5s Gaussian
 smoothing + 1.0 m/s² clamp + GPS-verified 24 372 m anchor (ADR-0006; re-anchored ×0.93872

@@ -29,8 +29,50 @@ _Avoid_: clip, section, leg
 
 **Telemetry**:
 The speed profile of the original Recording that maps every point along the Route
-to its exact source frame. Measured from the Recording itself, not hand-authored.
+to its exact source frame. Always derived from the Recording itself — by computer
+vision, or by reading a speed overlay baked into its frames — never hand-authored.
 _Avoid_: keyframes, speed curve, GPS track
+
+**Ground truth**:
+Independently exact speed data — e.g. a Recording's own embedded GPS speedometer —
+used to anchor Telemetry or score its accuracy.
+_Avoid_: reference data, calibration
+
+**Ingestion**:
+The offline production process that turns a raw Recording into a Route package
+(trim, re-encode, Telemetry, environment authoring, Unit research).
+_Avoid_: import, conversion, pipeline (as a noun for this)
+
+**Route package**:
+The self-contained folder a Route ships as (`routes/<id>/`): recording, telemetry,
+metadata, thumbnail. What Ingestion produces and the menu consumes.
+_Avoid_: level files, assets
+
+**Authentic pairing**:
+The product rule that a Route is driven with its real Unit — the one the Recording
+was filmed from. The Route declares it; there is no unit picker.
+_Avoid_: locked train, realism mode
+
+**Train profile**:
+A Unit expressed as drivable data — physics feel, synthesized audio voice, cab HUD
+skin (`trains/<id>/`). The engine stays generic; a new Unit is a new profile.
+_Avoid_: train config, vehicle model
+
+**Cab HUD**:
+The synthesized per-Unit dashboard drawn over the footage (the Recording has no cab
+interior). Distinct from engine chrome — the help/debug/authoring overlays, which
+belong to the tool, not the cab.
+_Avoid_: overlay (ambiguous), UI
+
+**Ambience bed**:
+The continuous environment sound for a stretch of the Route (station, open line,
+tunnel), morphing by position so it stays glued to the footage under any warp.
+_Avoid_: background loop, soundtrack
+
+**Position trigger**:
+A one-shot Route event (departure chime, switch clunk, crossing bell) that fires
+when the Player crosses its position — where it happens, regardless of the warp.
+_Avoid_: timed event, cue
 
 **Notch**:
 The single combined power/brake handle position the Player sets (positive = power,
