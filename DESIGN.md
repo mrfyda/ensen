@@ -129,11 +129,15 @@ both.
    Unit comes with it. DECIDED (2026-07-19): **AUTHENTIC ONLY** (ADR-0008) — the Route
    declares its real unit (`ROUTE.unit`, engine reads it as the default);
    `?train=` stays as a dev/debug override only. Menu = Route picker.
-   STATUS: ✅ built (2026-07-19) — `index.html` is the app shell: route cards
-   rendered from each route's `meta.json` + `thumb.jpg` (registry = ROUTE_IDS
-   list; ingestion adds an id). Esc in the cab returns to the menu; keys 1/2
-   quick-select. Segment POC moved to `segment.html` (dev link in the footer).
-   Verified: menu → card → authentic unit loads → Esc → menu, on both routes.
+   STATUS: ✅ v2 game shell "沿線 ENSEN" (2026-07-19, impeccable craft flow) —
+   splash (kanji wordmark + E5/UQE 2300/ICE 3 silhouettes) → main menu →
+   route selection (schematic line map from the GPS station tables) →
+   service selection (measured timetable + sourced unit datasheet + drive
+   modes incl. the Campolide Segment) → hands off to the route pages; Esc
+   backs out level by level, keyboard-first throughout, WCAG AA styling.
+   Strategy in PRODUCT.md (documentary-atmospheric, nationality-neutral,
+   signal-green accent). Route registry = ROUTE_IDS in shell.js; station
+   tables live in each route's meta.json. Segment POC → segment.html.
 5. **Ingestion productization** — one-command `ingest <recording>` → Route package
    (ADR-0004); feeds the selection menu with content.
    PROGRESS (2026-07-19): second route ingested BY HAND end-to-end

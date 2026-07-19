@@ -1,80 +1,143 @@
+<!doctype html>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Train-Sim — Routes</title>
-<style>
-  :root { color-scheme: dark; }
-  html, body { margin: 0; min-height: 100%; background: #0b0d10; color: #e9eef5;
-               font: 400 16px/1.45 -apple-system, system-ui, Segoe UI, Arial, sans-serif; }
-  .wrap { max-width: 1060px; margin: 0 auto; padding: 48px 24px 64px; }
-  h1 { font-size: 28px; font-weight: 700; margin: 0 0 4px; letter-spacing: 0.2px; }
-  .sub { color: #8a93a0; margin: 0 0 36px; font-size: 15px; }
-  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 24px; }
-  a.card { display: block; text-decoration: none; color: inherit; background: #14181d;
-           border: 1px solid #232a32; border-radius: 12px; overflow: hidden;
-           transition: transform 0.12s ease, border-color 0.12s ease; }
-  a.card:hover { transform: translateY(-2px); border-color: #3b6ea5; }
-  .thumb { width: 100%; aspect-ratio: 16/9; object-fit: cover; display: block; background: #000; }
-  .body { padding: 16px 18px 18px; }
-  .title { font-size: 18px; font-weight: 650; margin: 0 0 2px; }
-  .line { color: #9aa4b0; font-size: 13.5px; margin: 0 0 12px; }
-  .badges { display: flex; flex-wrap: wrap; gap: 8px; }
-  .badge { font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 20px;
-           background: #1d242c; color: #aeb9c5; border: 1px solid #2a333d; }
-  .badge.unit { background: #14251a; color: #7CFC9B; border-color: #23492f; }
-  .key { display: inline-block; min-width: 17px; text-align: center; border: 1px solid #333c46;
-         border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; margin-right: 10px;
-         font: 600 12px ui-monospace, Menlo, monospace; color: #8a93a0; }
-  footer { margin-top: 48px; padding-top: 18px; border-top: 1px solid #1b2129;
-           color: #6b7480; font-size: 13px; }
-  footer a { color: #8fa7c0; text-decoration: none; }
-  footer a:hover { text-decoration: underline; }
-</style>
-<div class="wrap">
-  <h1>Train-Sim</h1>
-  <p class="sub">Real cab footage, time-warped to your driving. Pick a route — you drive its real unit.</p>
-  <div class="cards" id="cards">loading routes…</div>
-  <footer>
-    In the cab: <span class="key">↑</span><span class="key">↓</span> master controller ·
-    <span class="key">H</span> horn · <span class="key">P</span> pause ·
-    <span class="key">R</span> reset · <span class="key">esc</span> back to this menu
-    &nbsp;&nbsp;·&nbsp;&nbsp; dev: <a href="segment.html">80 s segment</a> ·
-    <a href="speed-profile.html">speed profile</a> · <a href="audio-test.html">audio test</a>
-  </footer>
-</div>
-<script>
-// Route registry: ingestion (ADR-0004) adds an id here; cards render from each
-// route's own meta.json (title, unit, play block, thumb.jpg).
-const ROUTE_IDS = ["campolide-alverca", "alcantara-castanheira"];
+<title>沿線 ENSEN</title>
+<link rel="stylesheet" href="shell.css?v=20260719" />
+<body>
 
-(async () => {
-  const el = document.getElementById("cards");
-  const metas = await Promise.all(ROUTE_IDS.map(async (id) => {
-    const m = await (await fetch(`routes/${id}/meta.json`)).json();
-    return { id, m };
-  }));
-  el.innerHTML = "";
-  metas.forEach(({ id, m }, i) => {
-    const mins = Math.round((m.play?.durationS ?? 0) / 60);
-    const stops = m.play?.stops;
-    const a = document.createElement("a");
-    a.className = "card";
-    a.href = m.play?.page ?? "#";
-    a.innerHTML = `
-      <img class="thumb" src="routes/${id}/thumb.jpg" alt="">
-      <div class="body">
-        <p class="title">${m.title}</p>
-        <p class="line">${m.railway?.lines?.join(" · ") ?? ""} — ${m.railway?.region ?? ""}</p>
-        <div class="badges">
-          <span class="badge unit">${(m.railway?.unit ?? "").split("(")[0].replace(/—.*/, "").trim()}</span>
-          <span class="badge">${m.play?.distanceKm ?? "?"} km</span>
-          <span class="badge">${mins} min</span>
-          <span class="badge">${stops ? stops + " stops" : "non-stop"}</span>
-        </div>
-      </div>`;
-    el.appendChild(a);
-    addEventListener("keydown", (e) => { if (e.key === String(i + 1)) location.href = a.href; });
-  });
-})().catch((e) => {
-  document.getElementById("cards").textContent = "couldn't load route metadata: " + e.message;
-});
-</script>
+<!-- ── Splash ─────────────────────────────────────────────────────────── -->
+<section id="view-splash" class="view" hidden>
+  <div class="splash-bg" aria-hidden="true"></div>
+  <button id="splash-enter" class="splash-inner" aria-label="Enter ENSEN">
+    <h1 class="wordmark">
+      <span class="kanji" lang="ja">沿線</span>
+      <span class="latin">ENSEN</span>
+    </h1>
+    <p class="tagline">Real lines. Real cabs. Your hands.</p>
+    <div class="fleet" aria-hidden="true">
+      <!-- Side-profile silhouettes: E5 · UQE 2300 · ICE 3 -->
+      <figure class="loco">
+        <svg viewBox="0 0 300 46" class="train-svg">
+          <path d="M2 40 L2 36 Q80 14 132 12 L290 12 Q296 12 296 18 L296 40 Z" fill="var(--t-body)"/>
+          <path d="M2 40 L2 37.5 Q80 16 132 14.5 L296 14.5 L296 19 L130 19 Q78 20 2 40 Z" fill="var(--t-e5)"/>
+          <rect x="150" y="18" width="18" height="8" rx="1.5" fill="var(--t-glass)"/>
+          <rect x="180" y="18" width="22" height="8" rx="1.5" fill="var(--t-glass)"/>
+          <rect x="214" y="18" width="22" height="8" rx="1.5" fill="var(--t-glass)"/>
+          <rect x="248" y="18" width="22" height="8" rx="1.5" fill="var(--t-glass)"/>
+          <path d="M60 24 Q90 19 130 18.5 L130 24 Z" fill="var(--t-glass)"/>
+          <circle cx="196" cy="40" r="5" fill="var(--t-wheel)"/><circle cx="216" cy="40" r="5" fill="var(--t-wheel)"/>
+          <circle cx="256" cy="40" r="5" fill="var(--t-wheel)"/><circle cx="276" cy="40" r="5" fill="var(--t-wheel)"/>
+        </svg>
+        <figcaption>E5</figcaption>
+      </figure>
+      <figure class="loco">
+        <svg viewBox="0 0 300 46" class="train-svg">
+          <path d="M8 40 L8 16 Q8 10 16 10 L292 10 Q296 10 296 14 L296 40 Z" fill="var(--t-body)"/>
+          <rect x="30" y="6" width="30" height="4" rx="2" fill="var(--t-body)"/>
+          <rect x="120" y="6" width="30" height="4" rx="2" fill="var(--t-body)"/>
+          <path d="M8 22 L296 22 L296 26 L8 26 Z" fill="var(--t-cp)"/>
+          <rect x="16" y="14" width="16" height="7" rx="1" fill="var(--t-glass)"/>
+          <rect x="44" y="14" width="20" height="7" rx="1" fill="var(--t-glass)"/>
+          <rect x="76" y="14" width="20" height="7" rx="1" fill="var(--t-glass)"/>
+          <rect x="108" y="14" width="20" height="7" rx="1" fill="var(--t-glass)"/>
+          <rect x="140" y="14" width="20" height="7" rx="1" fill="var(--t-glass)"/>
+          <rect x="172" y="14" width="20" height="7" rx="1" fill="var(--t-glass)"/>
+          <rect x="204" y="14" width="20" height="7" rx="1" fill="var(--t-glass)"/>
+          <rect x="236" y="14" width="20" height="7" rx="1" fill="var(--t-glass)"/>
+          <rect x="268" y="14" width="20" height="7" rx="1" fill="var(--t-glass)"/>
+          <circle cx="40" cy="40" r="5" fill="var(--t-wheel)"/><circle cx="60" cy="40" r="5" fill="var(--t-wheel)"/>
+          <circle cx="240" cy="40" r="5" fill="var(--t-wheel)"/><circle cx="260" cy="40" r="5" fill="var(--t-wheel)"/>
+        </svg>
+        <figcaption>UQE 2300</figcaption>
+      </figure>
+      <figure class="loco">
+        <svg viewBox="0 0 300 46" class="train-svg">
+          <path d="M2 40 Q2 22 26 14 Q44 9 70 9 L290 9 Q296 9 296 15 L296 40 Z" fill="var(--t-body)"/>
+          <path d="M4 33 Q10 24 30 17.5 Q46 12.5 72 12.5 L296 12.5 L296 17 L70 17 Q30 18 4 36 Z" fill="var(--t-ice)"/>
+          <path d="M22 20 Q34 14.5 58 14 L58 20 Z" fill="var(--t-glass)"/>
+          <rect x="90" y="18" width="24" height="8" rx="1.5" fill="var(--t-glass)"/>
+          <rect x="126" y="18" width="24" height="8" rx="1.5" fill="var(--t-glass)"/>
+          <rect x="162" y="18" width="24" height="8" rx="1.5" fill="var(--t-glass)"/>
+          <rect x="198" y="18" width="24" height="8" rx="1.5" fill="var(--t-glass)"/>
+          <rect x="234" y="18" width="24" height="8" rx="1.5" fill="var(--t-glass)"/>
+          <circle cx="120" cy="40" r="5" fill="var(--t-wheel)"/><circle cx="140" cy="40" r="5" fill="var(--t-wheel)"/>
+          <circle cx="250" cy="40" r="5" fill="var(--t-wheel)"/><circle cx="270" cy="40" r="5" fill="var(--t-wheel)"/>
+        </svg>
+        <figcaption>ICE 3</figcaption>
+      </figure>
+    </div>
+    <p class="press">press any key</p>
+  </button>
+</section>
+
+<!-- ── Main menu ──────────────────────────────────────────────────────── -->
+<section id="view-menu" class="view" hidden>
+  <div class="menu-bg" aria-hidden="true"></div>
+  <header class="brand-corner" lang="ja">沿線 <span lang="en">ENSEN</span></header>
+  <nav class="menu" aria-label="Main menu">
+    <button class="menu-item" data-go="#routes">Drive</button>
+    <button class="menu-item" data-overlay="how">How it works</button>
+    <button class="menu-item" data-overlay="about">About</button>
+  </nav>
+  <p class="menu-hint" aria-hidden="true">↑↓ select · enter confirm</p>
+</section>
+
+<!-- ── Route selection ────────────────────────────────────────────────── -->
+<section id="view-routes" class="view" hidden>
+  <header class="screen-head">
+    <span class="brand-corner" lang="ja">沿線</span>
+    <h2>Select route</h2>
+    <span class="head-hint">↑↓ route · enter continue · esc back</span>
+  </header>
+  <div class="routes-layout">
+    <ul id="route-list" class="route-list" role="listbox" aria-label="Routes"></ul>
+    <article id="route-detail" class="route-detail" aria-live="polite"></article>
+  </div>
+</section>
+
+<!-- ── Service selection ──────────────────────────────────────────────── -->
+<section id="view-service" class="view" hidden>
+  <header class="screen-head">
+    <span class="brand-corner" lang="ja">沿線</span>
+    <h2 id="service-title">Service</h2>
+    <span class="head-hint">↑↓ mode · enter start · esc back</span>
+  </header>
+  <div id="service-body" class="service-layout"></div>
+</section>
+
+<!-- ── Overlays ───────────────────────────────────────────────────────── -->
+<dialog id="overlay-how" class="overlay">
+  <h3>How it works</h3>
+  <p>Every route is a real cab-ride recording. You drive; the footage obeys.
+     Slower than the original driver and the world slows with you, faster and it
+     hurries — the recording is time-warped to your driving, frame-exact.</p>
+  <p>Each route is driven with its real unit — the one the camera rode in.
+     Speeds, distances and timetables are measured from the recording itself.</p>
+  <table class="keys">
+    <tr><th scope="row">↑ / ↓</th><td>master controller — power / brake</td></tr>
+    <tr><th scope="row">space</th><td>coast</td></tr>
+    <tr><th scope="row">H</th><td>horn</td></tr>
+    <tr><th scope="row">P</th><td>pause</td></tr>
+    <tr><th scope="row">R</th><td>reset to departure</td></tr>
+    <tr><th scope="row">M</th><td>mute</td></tr>
+    <tr><th scope="row">esc</th><td>back to this menu</td></tr>
+  </table>
+  <button class="overlay-close" data-close>Close</button>
+</dialog>
+
+<dialog id="overlay-about" class="overlay">
+  <h3>About</h3>
+  <p><span lang="ja">沿線</span> (ensen) — "along the line". A driving experience
+     built from real cab-ride footage; a personal, unpublished project.</p>
+  <p>Route footage © <a href="https://www.youtube.com/@RailWorldPT" rel="external">Rail World PT</a>.
+     Unit data compiled from public technical sources, cited per unit in
+     <code>trains/</code>.</p>
+  <p class="dev-links">Dev: <a href="segment.html">80 s segment</a> ·
+     <a href="speed-profile.html">speed profile</a> ·
+     <a href="audio-test.html">audio test</a></p>
+  <button class="overlay-close" data-close>Close</button>
+</dialog>
+
+<script src="trains/cp-uqe-2300/profile.js?v=20260719"></script>
+<script src="trains/cp-uqe-3500/profile.js?v=20260719"></script>
+<script src="shell.js?v=20260719"></script>

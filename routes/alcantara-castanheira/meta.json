@@ -50,5 +50,126 @@
     "distanceKm": 38.4,
     "stops": 16,
     "note": "stopping service, 16 stations"
-  }
+  },
+  "stations": [
+    {
+      "name": "Alcântara-Terra",
+      "km": 0.0,
+      "arr": null,
+      "dep": 7,
+      "stop": true
+    },
+    {
+      "name": "Campolide",
+      "km": 1.4,
+      "arr": 360,
+      "dep": 396,
+      "stop": true
+    },
+    {
+      "name": "Sete Rios",
+      "km": 2.2,
+      "arr": 516,
+      "dep": 554,
+      "stop": true
+    },
+    {
+      "name": "Entrecampos",
+      "km": 3.9,
+      "arr": 733,
+      "dep": 761,
+      "stop": true
+    },
+    {
+      "name": "Roma-Areeiro",
+      "km": 4.9,
+      "arr": 864,
+      "dep": 894,
+      "stop": true
+    },
+    {
+      "name": "Marvila",
+      "km": 7.5,
+      "arr": 1111,
+      "dep": 1138,
+      "stop": true
+    },
+    {
+      "name": "Braço de Prata",
+      "km": 8.6,
+      "arr": 1222,
+      "dep": 1245,
+      "stop": true
+    },
+    {
+      "name": "Oriente",
+      "km": 10.8,
+      "arr": 1372,
+      "dep": 1418,
+      "stop": true
+    },
+    {
+      "name": "Moscavide",
+      "km": 11.8,
+      "arr": 1512,
+      "dep": 1531,
+      "stop": true
+    },
+    {
+      "name": "Sacavém",
+      "km": 13.7,
+      "arr": 1647,
+      "dep": 1673,
+      "stop": true
+    },
+    {
+      "name": "Bobadela",
+      "km": 15.1,
+      "arr": 1776,
+      "dep": 1813,
+      "stop": true
+    },
+    {
+      "name": "Santa Iria",
+      "km": 19.0,
+      "arr": 1988,
+      "dep": 2037,
+      "stop": true
+    },
+    {
+      "name": "Póvoa",
+      "km": 21.5,
+      "arr": 2174,
+      "dep": 2273,
+      "stop": true
+    },
+    {
+      "name": "Alverca",
+      "km": 25.8,
+      "arr": 2480,
+      "dep": 2544,
+      "stop": true
+    },
+    {
+      "name": "Alhandra",
+      "km": 29.7,
+      "arr": 2763,
+      "dep": 2794,
+      "stop": true
+    },
+    {
+      "name": "Vila Franca de Xira",
+      "km": 34.0,
+      "arr": 2976,
+      "dep": 3017,
+      "stop": true
+    },
+    {
+      "name": "Castanheira do Ribatejo",
+      "km": 38.0,
+      "arr": 3258,
+      "dep": null,
+      "stop": true
+    }
+  ]
 }

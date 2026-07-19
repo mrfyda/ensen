@@ -140,7 +140,7 @@ addEventListener("keydown", (e) => {
   if (e.key.toLowerCase() === "m") { audio.toggleMute(); }
   if (e.key.toLowerCase() === "p") { paused = !paused; }
   if (e.key.toLowerCase() === "d") { debug = !debug; }
-  if (e.key === "Escape") { location.href = "index.html"; } // back to the route menu
+  if (e.key === "Escape") { location.href = "index.html#routes"; } // back to route selection
   // frame scrub while paused (for pinning switch crossings)
   if (paused && e.key === ".") { stepFrame(+1); e.preventDefault(); }
   if (paused && e.key === ",") { stepFrame(-1); e.preventDefault(); }

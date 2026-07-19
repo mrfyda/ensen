@@ -46,5 +46,85 @@
     "distanceKm": 24.4,
     "stops": 0,
     "note": "non-stop run Campolide→Alverca"
-  }
+  },
+  "stations": [
+    {
+      "name": "Campolide",
+      "km": 0.0,
+      "t": 0,
+      "kind": "dep"
+    },
+    {
+      "name": "Sete Rios",
+      "km": 0.8,
+      "t": 132,
+      "kind": "pass"
+    },
+    {
+      "name": "Entrecampos",
+      "km": 2.5,
+      "t": 275,
+      "kind": "pass"
+    },
+    {
+      "name": "Roma-Areeiro",
+      "km": 3.5,
+      "t": 365,
+      "kind": "pass"
+    },
+    {
+      "name": "Marvila",
+      "km": 6.2,
+      "t": null,
+      "kind": "pass"
+    },
+    {
+      "name": "Braço de Prata",
+      "km": 7.2,
+      "t": 654,
+      "kind": "pass"
+    },
+    {
+      "name": "Oriente",
+      "km": 9.4,
+      "t": 773,
+      "kind": "pass"
+    },
+    {
+      "name": "Moscavide",
+      "km": 10.5,
+      "t": null,
+      "kind": "pass"
+    },
+    {
+      "name": "Sacavém",
+      "km": 12.3,
+      "t": 888,
+      "kind": "pass"
+    },
+    {
+      "name": "Bobadela",
+      "km": 13.7,
+      "t": null,
+      "kind": "pass"
+    },
+    {
+      "name": "Santa Iria",
+      "km": 17.6,
+      "t": null,
+      "kind": "pass"
+    },
+    {
+      "name": "Póvoa",
+      "km": 20.1,
+      "t": 1196,
+      "kind": "pass"
+    },
+    {
+      "name": "Alverca",
+      "km": 24.4,
+      "t": 1437,
+      "kind": "arr"
+    }
+  ]
 }
