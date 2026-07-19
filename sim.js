@@ -16,10 +16,10 @@
 const cfg = ROUTE;
 const KMH = 3.6; // m/s → km/h
 
-// ── Train: the engine loads a UNIT profile by id; physics + audio + HUD come
-//    from it, decoupled from the ROUTE. ?train=<id> selects (roadmap item 4
-//    replaces this with a menu). ──────────────────────────────────────────
-const TRAIN_ID = new URLSearchParams(location.search).get("train") || "cp-uqe-2300";
+// ── Train: AUTHENTIC pairing (product call, 2026-07-19) — the Route declares
+//    its real unit (ROUTE.unit) and that is what you drive. ?train=<id>
+//    remains as a dev/debug override only. ─────────────────────────────────
+const TRAIN_ID = new URLSearchParams(location.search).get("train") || cfg.unit || "cp-uqe-2300";
 const TRAIN = (window.TRAINS || {})[TRAIN_ID];
 if (!TRAIN) throw new Error(`Unknown train id "${TRAIN_ID}" — see trains/<id>/profile.js`);
 const PHYS = TRAIN.physics;

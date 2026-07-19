@@ -125,14 +125,18 @@ both.
    indicator tile matrix, master-controller gate on an anthracite fascia.
    Needles smoothed (instrument inertia). Engine falls back to the text HUD
    for units without a skin. Verified in-browser: standstill / P4 / B3 states.
-4. **Game wrapper + Route & Train selection** — app shell: pick a Route and a Unit;
-   the Unit drives the cab HUD style + the physics profile (accel/brake feel).
-   STATUS: Train seam done (ADR-0007) — `TRAINS` registry + `?train=` selection;
-   menu replaces the static pick. OPEN (decide here): must the selected Unit match
-   the Recording's real Unit (authentic), or is it a decoupled profile over any
-   Route (gamey, more replay)? The seam supports both.
+4. **Game wrapper + Route & Train selection** — app shell: pick a Route; the
+   Unit comes with it. DECIDED (2026-07-19): **AUTHENTIC ONLY** — the Route
+   declares its real unit (`ROUTE.unit`, engine reads it as the default);
+   `?train=` stays as a dev/debug override only. Menu = Route picker.
+   STATUS: seam + pairing done; menu itself not built (route pages are static:
+   route.html = Campolide/2300, route-alcantara.html = Alcântara/3500).
 5. **Ingestion productization** — one-command `ingest <recording>` → Route package
    (ADR-0004); feeds the selection menu with content.
+   PROGRESS (2026-07-19): second route ingested BY HAND end-to-end
+   (alcantara-castanheira: OCR telemetry → keyframes, stop-table-authored
+   ambience/chimes, ADR-0004 re-encode, unit profile researched + voiced).
+   The manual steps are now a proven checklist to script.
 6. **Explore gameplay elements** — precision-stop, speed adherence, overrun →
    teleport-back (D4).
 

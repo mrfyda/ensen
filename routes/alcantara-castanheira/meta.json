@@ -2,11 +2,14 @@
   "id": "alcantara-castanheira",
   "title": "Alcântara-Terra → Castanheira do Ribatejo",
   "type": "Cab ride (Driver's Eye View)",
-  "status": "telemetry only — recording not ingested yet",
+  "status": "ingested — playable via route-alcantara.html (recording.mp4 bundled, gitignored)",
   "railway": {
     "operator": "CP – Comboios de Portugal",
-    "unit": "UQE Série 3500 (EMU)",
-    "lines": ["Linha de Cintura", "Linha do Norte"],
+    "unit": "UQE Série 3500 (EMU, double-deck) — authentic pairing (ROUTE.unit)",
+    "lines": [
+      "Linha de Cintura",
+      "Linha do Norte"
+    ],
     "from": "Alcântara-Terra",
     "to": "Castanheira do Ribatejo",
     "region": "Lisbon metropolitan area",
@@ -32,6 +35,13 @@
     "maxKmh": 131,
     "absoluteScale": "exact (GPS ground truth, ±1-2 km/h)",
     "validation": "6 random timestamps spot-checked frame-vs-CSV incl. the 130-131 peak; 16 zero-runs ≥10 s ≈ the line's station stops; 1-4 s zero-flaps at crawl speed remain in the data",
-    "useAlso": "per-stretch ground truth to validate ADR-0006 gauge telemetry on the overlapping campolide-alverca section (align by position, not time)"
+    "useAlso": "per-stretch ground truth to validate ADR-0006 gauge telemetry on the overlapping campolide-alverca section (align by position, not time)",
+    "routeFile": "telemetry.js (1 Hz keyframes from speed-ocr.csv; station ambience + departure chimes authored from the GPS stop table)",
+    "knownGap": "Alcântara–Campolide tunnel (video 56-143s): GPS dropout, speed linearly interpolated between portals (frames verified: single-track bore)"
+  },
+  "recording": {
+    "file": "recording.mp4 (1080p30, trimmed 20s-3282s of source; ADR-0004 recipe + -maxrate 6M cap, no audio)",
+    "frameCount": 97860,
+    "note": "reconstitute: yt-dlp bg64rdnJw_g -f \"bv*[height=1080]\" then: ffmpeg -ss 20 -t 3262 -i src.mp4 -c:v libx264 -preset veryfast -g 30 -keyint_min 30 -sc_threshold 0 -bf 0 -crf 23 -maxrate 6M -bufsize 12M -an -movflags +faststart recording.mp4 (uncapped crf 23 ballooned to 4.7 GB on this footage)"
   }
 }
