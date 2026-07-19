@@ -171,5 +171,14 @@
       "dep": null,
       "stop": true
     }
-  ]
+  ],
+  "service": {
+    "name": "Stopping service",
+    "from": "Alcântara-Terra",
+    "to": "Castanheira do Ribatejo"
+  },
+  "conditions": {
+    "timeOfDay": "Golden hour",
+    "weather": "Clear"
+  }
 }

@@ -126,5 +126,14 @@
       "t": 1437,
       "kind": "arr"
     }
-  ]
+  ],
+  "service": {
+    "name": "Non-stop run",
+    "from": "Campolide",
+    "to": "Alverca"
+  },
+  "conditions": {
+    "timeOfDay": "Golden hour",
+    "weather": "Clear"
+  }
 }
