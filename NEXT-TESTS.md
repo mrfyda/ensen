@@ -1,5 +1,34 @@
 # NEXT TESTS — resume here (telemetry validation)
 
+## 🔨 ROUTE INGESTION BACKLOG (2026-07-19) — Bernina + Ōito
+Two new routes sourced + partially ingested this session. Sourcing gate:
+`docs/sourcing-criteria.md`. OCR tool: `tools/ocr_overlay.py` (Tesseract, white overlays).
+Shortlist + channel intel in memory ([[cab-ride-source-channels]]).
+
+**Bernina — St. Moritz→Tirano (`routes/st-moritz-tirano/`)** — telemetry INGESTED & committed
+(distance-overlay OCR: 62.3 km, avg 33 / max ~70 km/h, 9 stops; ABe 8/12 "Allegra" confirmed).
+Remaining:
+- [ ] **recording.mp4 re-encode** — BLOCKED on disk (host 99% / ~2.7 GB free; needs ~11–15 GB).
+      Exact cmd in the route's `meta.json` (`yt-dlp -f 299 OiXOj3iOURU` → `ffmpeg -ss 94 …` ADR-0004).
+      `-ss 94` trims the intro montage and matches telemetry t=0.
+- [ ] **Play page + shell registry** — clone `route-alcantara.html`; add `st-moritz-tirano` to
+      `ROUTE_IDS` in `shell.js`. Depends on recording.mp4 (won't drive without it).
+- [ ] **Stop table refinement** — `stopsMeasured` in meta.json is PARTIAL (≥15 s dwells only;
+      misses Pontresina ~5.8 km, Poschiavo ~43.6 km). Lower the threshold / manual pass /
+      cross-check the RhB timetable → author a full named `stations` table.
+- [ ] **Train profile** — author `trains/rhb-abe812/` (ABe 8/12 Allegra; specs sourced, ADR-0007/8).
+
+**Ōito — Minami-Otari→Itoigawa (`routes/minami-otari-itoigawa/`)** — SCAFFOLD only; next full ingest:
+- [ ] Stream-crop the overlay (4K60; speedo dial + moving map), OCR via `ocr_overlay.py`
+      (`--mode speed`, dark-red digits → mask tweak). Then telemetry.js + re-encode + profile.
+
+**Reusable disk-light ingest recipe (proven on Bernina):**
+`URL=$(yt-dlp -f 299 -g <id>)` → `ffmpeg -i "$URL" -vf crop=W:H:X:Y,fps=2 crops/%07d.png`
+(streams — stores only crops, not the multi-GB video) → `tools/ocr_overlay.py … --emit routes/<id>/telemetry.js`.
+Env: `uv venv v && uv pip install opencv-python-headless numpy` + `tesseract` (brew).
+
+---
+
 Context: see `DESIGN.md` (decisions D1–D9 + roadmap + the long "Telemetry accuracy at
 speed" backlog entry). Short version: optical flow / RAFT / audio all FAILED to read
 the fast (motion-blurred) express stretches; **monocular metric-depth differencing

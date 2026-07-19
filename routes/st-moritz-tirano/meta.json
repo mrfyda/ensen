@@ -5,7 +5,7 @@
   "status": "TELEMETRY INGESTED 2026-07-19 (OCR of the on-screen distance overlay → telemetry.js, 7013 keyframes). recording.mp4 re-encode DEFERRED — the source host disk was at 99% (3.9 GB free); telemetry was extracted disk-light by streaming the video through ffmpeg and keeping only the distance crops. Not yet wired into a play page.",
   "railway": {
     "operator": "Rhaetian Railway (RhB)",
-    "unit": "RhB Bernina stock — likely ABe 8/12 'Allegra' railcar — INFERRED; confirm before ingest (ADR-0008 authentic pairing needs a real profile)",
+    "unit": "RhB ABe 8/12 'Allegra' railcar (EMU) — CONFIRMED: the Bernina line's regular regional (R) service is ALWAYS an Allegra, the only RhB stock for the line's 1000 V DC (rhb.ch / Wikipedia). Train profile still to be authored (ADR-0007/0008).",
     "lines": ["Bernina line (UNESCO Rhaetian Railway)"],
     "from": "St. Moritz",
     "to": "Tirano",
@@ -31,7 +31,7 @@
     "totalDistanceKm": 62.3,
     "avgMovingKmh": 33.1,
     "maxKmh": 70,
-    "stops": "9 station stops (v<2 km/h ≥15 s) — plausible for the RhB stopping service; author the named stop table next",
+    "stops": "9 measured stops (v<2 km/h ≥15 s) matched to RhB stations — see stopsMeasured (partial; misses sub-15 s stops incl. Poschiavo)",
     "coverage": "93.6% OCR read; 100% after monotonic clean (969 spike rejects + 426 gaps interpolated — safe for a monotonic quantity)",
     "absoluteScale": "exact (measured on-screen distance). Total 62.3 km vs nominal ~60.7 km line length = +2.6% — the overlay's own GPS distance, used as ground truth.",
     "notes": "overlay distance resolution is 100 m, so speed is the slope of distance over a ±12 s window (per-second differencing is 0-or-spike). Intro montage (source t=0–93 s previews the whole run then resets) auto-trimmed.",
@@ -41,6 +41,21 @@
     "reconstitute": "yt-dlp -f 299 OiXOj3iOURU -o src.mp4 ; ffmpeg -ss 94 -i src.mp4 -c:v libx264 -preset veryfast -g 60 -keyint_min 60 -sc_threshold 0 -bf 0 -crf 23 -maxrate 6M -bufsize 12M -an -movflags +faststart recording.mp4   # -ss 94 = trim the intro montage (matches the telemetry t=0)",
     "status": "DEFERRED — needs ~4.6 GB download + ~6 GB encode; host disk was full. telemetry.js already points at routes/st-moritz-tirano/recording.mp4 with provisional frameCount 420720 (7012 s × 60 fps); re-derive frameCount from the actual re-encode.",
     "note": "playback 1080p per ADR-0004; source 2160p60. Telemetry was extracted without storing the full file (streamed crops). Curvy metre-gauge line — if gauge tracking is ever used instead of OCR, set gauge_calib.py to 1.000 m."
+  },
+  "stopsMeasured": {
+    "method": "Stops where the OCR'd speed stayed <2 km/h for ≥15 s, matched to RhB stations by scaled position (measured km ×0.9741 → official km; Wikipedia route table). 'km' = MEASURED route distance (the engine coordinate, tied to telemetry.js); 'officialKm' = RhB line km.",
+    "caveat": "PARTIAL — captures only longer dwells. Scheduled stops with <15 s dwell were missed: notably Pontresina (~5.8 km) and Poschiavo (~43.6 km, a major town) are ABSENT. 'Bernina Diavolezza' and the 28.6 km hold are position-inferred. Verify against the RhB timetable before treating as the authentic 'stations' table (backlog).",
+    "stops": [
+      { "name": "St. Moritz", "km": 0.0, "officialKm": 0.0, "arr": null, "dep": 14, "note": "departure" },
+      { "name": "Celerina Staz", "km": 2.0, "officialKm": 2.028, "arr": 274, "dep": 299 },
+      { "name": "Bernina Diavolezza", "km": 16.9, "officialKm": 16.8, "arr": 1563, "dep": 1584, "note": "position-inferred" },
+      { "name": "Ospizio Bernina", "km": 22.9, "officialKm": 22.324, "arr": 2190, "dep": 2213, "note": "summit 2253 m, crossing station" },
+      { "name": "Alp Grüm", "km": 27.4, "officialKm": 27.086, "arr": 2701, "dep": 2724 },
+      { "name": "(crossing hold)", "km": 28.6, "officialKm": null, "arr": 2837, "dep": 2893, "note": "56 s, ~0.8 km past Alp Grüm — likely a single-track crossing wait, not a station" },
+      { "name": "Cavaglia", "km": 34.6, "officialKm": 33.074, "arr": 3515, "dep": 3540 },
+      { "name": "Le Prese", "km": 49.6, "officialKm": 47.957, "arr": 5329, "dep": 5348 },
+      { "name": "Tirano", "km": 62.3, "officialKm": 60.688, "arr": 6998, "dep": null, "note": "terminus" }
+    ]
   },
   "conditions": { "timeOfDay": "Soft daylight", "weather": "Winter, snow, partly cloudy" }
 }
