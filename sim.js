@@ -195,24 +195,30 @@ function drawCover(src) {
 }
 
 function hud(frameIdx) {
-  const kmh = Math.round(vel * KMH);
-  ctx.font = "700 64px ui-monospace, Menlo, monospace";
-  ctx.textBaseline = "alphabetic";
-  ctx.fillStyle = "rgba(0,0,0,0.55)";
-  ctx.fillRect(24, canvas.height - 104, 280, 80);
-  ctx.fillStyle = "#fff";
-  ctx.fillText(String(kmh).padStart(3, " "), 36, canvas.height - 40);
-  ctx.font = "600 22px ui-monospace, Menlo, monospace";
-  ctx.fillStyle = "#9fe";
-  ctx.fillText("km/h", 210, canvas.height - 40);
+  // Cab instrument cluster: the TRAIN's hud skin if it provides one (roadmap
+  // item 3, trains/<id>/hud-skin.js), else the minimal text fallback.
+  if (TRAIN.hud && TRAIN.hud.draw) {
+    TRAIN.hud.draw(ctx, { kmh: vel * KMH, notch, atEnd: pos >= TOTAL });
+  } else {
+    const kmh = Math.round(vel * KMH);
+    ctx.font = "700 64px ui-monospace, Menlo, monospace";
+    ctx.textBaseline = "alphabetic";
+    ctx.fillStyle = "rgba(0,0,0,0.55)";
+    ctx.fillRect(24, canvas.height - 104, 280, 80);
+    ctx.fillStyle = "#fff";
+    ctx.fillText(String(kmh).padStart(3, " "), 36, canvas.height - 40);
+    ctx.font = "600 22px ui-monospace, Menlo, monospace";
+    ctx.fillStyle = "#9fe";
+    ctx.fillText("km/h", 210, canvas.height - 40);
 
-  const label = notch > 0 ? "POWER " + notch : notch < 0 ? "BRAKE " + -notch : "COAST";
-  const col = notch > 0 ? "#7CFC9B" : notch < 0 ? "#FF8A7A" : "#FFD479";
-  ctx.font = "700 28px ui-monospace, Menlo, monospace";
-  ctx.fillStyle = "rgba(0,0,0,0.55)";
-  ctx.fillRect(canvas.width - 220, canvas.height - 72, 196, 48);
-  ctx.fillStyle = col;
-  ctx.fillText(label, canvas.width - 204, canvas.height - 38);
+    const label = notch > 0 ? "POWER " + notch : notch < 0 ? "BRAKE " + -notch : "COAST";
+    const col = notch > 0 ? "#7CFC9B" : notch < 0 ? "#FF8A7A" : "#FFD479";
+    ctx.font = "700 28px ui-monospace, Menlo, monospace";
+    ctx.fillStyle = "rgba(0,0,0,0.55)";
+    ctx.fillRect(canvas.width - 220, canvas.height - 72, 196, 48);
+    ctx.fillStyle = col;
+    ctx.fillText(label, canvas.width - 204, canvas.height - 38);
+  }
 
   ctx.font = "500 15px ui-monospace, Menlo, monospace";
   ctx.fillStyle = "rgba(255,255,255,0.75)";

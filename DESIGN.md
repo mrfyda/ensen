@@ -109,8 +109,14 @@ both.
 3. **Realistic synthesized cab HUD** — replace the minimal speed/notch text with a
    rendered cab dashboard (speedometer, notch/handle). The footage has no cab
    interior, so the cab is synthesized. Per-Unit styling arrives with train select.
-   STATUS: seam ready — `TRAIN.hud` skin slot stubbed in `trains/<id>/hud-skin.js`
-   (`draw(ctx, state)` to implement); engine falls back to text HUD until filled.
+   STATUS: ✅ built (2026-07-19) — `trains/cp-uqe-2300/hud-skin.js` implements
+   `draw(ctx, {kmh, notch, atEnd})`, SOURCED from photos of the real 2311 desk
+   (pt.wikipedia "Cabine da CP 2311" + trainlogistic CP2300Cab): ABB 0–140
+   white-needle speedo with red LED speed window, centre-zero ±150 kN
+   dinamómetro (driven by the profile's own teCurve), CF/CG air gauges,
+   indicator tile matrix, master-controller gate on an anthracite fascia.
+   Needles smoothed (instrument inertia). Engine falls back to the text HUD
+   for units without a skin. Verified in-browser: standstill / P4 / B3 states.
 4. **Game wrapper + Route & Train selection** — app shell: pick a Route and a Unit;
    the Unit drives the cab HUD style + the physics profile (accel/brake feel).
    STATUS: Train seam done (ADR-0007) — `TRAINS` registry + `?train=` selection;
