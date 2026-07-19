@@ -1,33 +1,35 @@
 // ─────────────────────────────────────────────────────────────────────────
 //  沿線 ENSEN — generative menu music (Web Audio, no assets, no licenses).
-//  The register: Gran Turismo / JR East menu jazz — mid-tempo swing (104 bpm),
-//  walking bass with chromatic approaches, spang-a-lang ride, Charleston
-//  comping stabs, sparse vibraphone lead after the first chorus. Synthesized
-//  on the fly in the spirit of ADR-0005: nothing sampled, nothing external.
+//  The register: up-tempo Japanese-jazz swing (Puyo-Puyo / GT / JR East menu
+//  lounge) — ~117 bpm in C major, walking bass with chromatic approaches,
+//  spang-a-lang ride, Charleston comping stabs, sparse vibraphone lead after
+//  the first chorus. Voiced to match a reference track's tempo/key/feel
+//  (spectral analysis: 117.5 bpm, C major, warm bass-forward balance) but
+//  synthesized on the fly per ADR-0005: nothing sampled, nothing external.
 //  API: EnsenMusic.start() after a user gesture · .toggle() · .stop() · .muted
 // ─────────────────────────────────────────────────────────────────────────
 
 window.EnsenMusic = (() => {
   let ctx = null, master = null, timer = null, started = false;
   let muted = localStorage.getItem("ensen-music") === "off";
-  const BPM = 104, BEAT = 60 / BPM, BAR = 4 * BEAT, SWING = 0.62;
+  const BPM = 117, BEAT = 60 / BPM, BAR = 4 * BEAT, SWING = 0.62;
   const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
   const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
-  // 8-bar form, one chord per bar: I vi ii V · I(maj) V/ii ii V — lounge-swing changes in D
+  // 8-bar form, one chord per bar: I vi ii V · I(maj) V/vi ii V — lounge-swing changes in C
   const FORM = [
-    { root: 50, third: 54, fifth: 57, chord: [54, 57, 61, 64] },   // Dmaj9
-    { root: 47, third: 50, fifth: 54, chord: [50, 54, 57, 61] },   // Bm9
-    { root: 52, third: 55, fifth: 59, chord: [55, 59, 62, 66] },   // Em9
-    { root: 45, third: 49, fifth: 52, chord: [49, 55, 59, 62] },   // A13
-    { root: 50, third: 54, fifth: 57, chord: [54, 57, 61, 66] },   // Dmaj9(13)
-    { root: 54, third: 58, fifth: 61, chord: [58, 61, 64, 68] },   // F#7b9 (V/ii)
-    { root: 52, third: 55, fifth: 59, chord: [55, 59, 62, 66] },   // Em9
-    { root: 45, third: 49, fifth: 52, chord: [49, 55, 59, 62] },   // A13
+    { root: 48, third: 52, fifth: 55, chord: [52, 55, 59, 62] },   // Cmaj9
+    { root: 45, third: 48, fifth: 52, chord: [48, 52, 55, 59] },   // Am9
+    { root: 50, third: 53, fifth: 57, chord: [53, 57, 60, 64] },   // Dm9
+    { root: 43, third: 47, fifth: 50, chord: [47, 53, 57, 60] },   // G13
+    { root: 48, third: 52, fifth: 55, chord: [52, 55, 59, 64] },   // Cmaj9(13)
+    { root: 52, third: 56, fifth: 59, chord: [56, 59, 62, 66] },   // E7b9 (V/vi)
+    { root: 50, third: 53, fifth: 57, chord: [53, 57, 60, 64] },   // Dm9
+    { root: 43, third: 47, fifth: 50, chord: [47, 53, 57, 60] },   // G13
   ];
   // vibraphone lead pool per bar (chord-scale tones, upper register)
-  const LEAD = [[74,78,81,73],[74,76,78,81],[76,79,83,78],[73,76,79,81],
-                [74,78,81,86],[70,73,76,78],[76,79,78,74],[73,76,74,71]];
+  const LEAD = [[72,76,79,71],[72,74,76,79],[74,77,81,76],[71,74,77,79],
+                [72,76,79,84],[68,71,74,76],[74,77,76,72],[71,74,72,69]];
 
   function rhodes(t, midi, dur, vel) {
     const lp = ctx.createBiquadFilter();
@@ -112,8 +114,9 @@ window.EnsenMusic = (() => {
       tick(t + 1 * BEAT, 0.016, 3000, 0.03);   // soft hat chick on 2 & 4
       tick(t + 3 * BEAT, 0.016, 3000, 0.03);
 
-      // comping stabs (Charleston variants), roll the voicing slightly
-      pick(COMP).forEach((off) => {
+      // comping stabs (Charleston variants), roll the voicing slightly —
+      // held back for the first 4 bars so the intro builds on bass + ride
+      if (barIdx >= 4) pick(COMP).forEach((off) => {
         bar.chord.forEach((n, i) => rhodes(t + (off + 0.014 * i) * BEAT, n, 0.55, 0.032));
       });
 
@@ -127,8 +130,12 @@ window.EnsenMusic = (() => {
     }
   }
 
+  // Autoplay policy: a ctx created before the first gesture starts "suspended";
+  // resume() only takes effect once called from within (or after) a user gesture.
+  function resumeIfNeeded() { if (ctx && ctx.state === "suspended") ctx.resume(); }
+
   function start() {
-    if (started) { apply(); return; }
+    if (started) { resumeIfNeeded(); apply(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     ctx = new AC();
@@ -141,7 +148,7 @@ window.EnsenMusic = (() => {
     schedule();
     timer = setInterval(schedule, 1000);
     started = true;
-    if (ctx.state === "suspended") ctx.resume();
+    resumeIfNeeded();
   }
 
   function apply() { if (master) master.gain.setTargetAtTime(muted ? 0 : 0.55, ctx.currentTime, 0.3); }
@@ -153,5 +160,6 @@ window.EnsenMusic = (() => {
   }
   function stop() { if (timer) clearInterval(timer); if (ctx) ctx.close(); started = false; ctx = null; }
 
-  return { start, toggle, stop, get muted() { return muted; }, get started() { return started; } };
+  return { start, toggle, stop, get muted() { return muted; }, get started() { return started; },
+           get state() { return ctx ? ctx.state : "none"; } };
 })();

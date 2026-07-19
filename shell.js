@@ -9,41 +9,69 @@
 const LINES = [{
   id: "lisboa-norte",
   name: "Lisboa — Cintura · Norte",
+  country: "Portugal",
   region: "Lisbon metropolitan area, Portugal",
   services: ["campolide-alverca", "alcantara-castanheira"],
   mapFrom: "alcantara-castanheira",     // superset service carries the full station set
+}, {
+  // Coming-soon line — scaffold at routes/minami-otari-itoigawa/ (not yet ingested,
+  // no station coords), so its globe corridor is inline `geo` [lat,lon]. Lets the
+  // globe fly Portugal↔Japan and validates the multi-line catalogue.
+  id: "japan-oito",
+  name: "Ōito Line — Himekawa",
+  country: "Japan",
+  region: "Nagano/Niigata — Himekawa gorge to the Sea of Japan",
+  lineNames: ["Ōito Line (大糸線)"],
+  from: "Minami-Otari (南小谷)",
+  to: "Itoigawa (糸魚川)",
+  approxKm: 35,
+  soon: true,
+  services: [],
+  geo: [
+    [36.7217, 137.8874],  // Minami-Otari 南小谷
+    [36.7508, 137.8697],  // Nakatsuchi 中土
+    [36.8283, 137.9008],  // Hiraiwa 平岩
+    [36.9006, 137.8517],  // Kotaki 小滝
+    [37.0122, 137.8583],  // Himekawa 姫川
+    [37.0386, 137.8622],  // Itoigawa 糸魚川
+  ],
 }];
 const UNIT_ID = { "campolide-alverca": "cp-uqe-2300", "alcantara-castanheira": "cp-uqe-3500" };
 
-// Small side-profile silhouettes — unit identifiers on service cards.
-const UNIT_SVG = {
-  "cp-uqe-2300": `<svg viewBox="0 0 300 46" aria-hidden="true">
-    <path d="M8 40 L8 16 Q8 10 16 10 L292 10 Q296 10 296 14 L296 40 Z" fill="var(--t-body)"/>
-    <rect x="30" y="6" width="30" height="4" rx="2" fill="var(--t-body)"/>
-    <rect x="120" y="6" width="30" height="4" rx="2" fill="var(--t-body)"/>
-    <path d="M8 22 L296 22 L296 26 L8 26 Z" fill="var(--t-cp)"/>
-    ${[16,44,76,108,140,172,204,236,268].map((x,i)=>`<rect x="${x}" y="14" width="${i?20:16}" height="7" rx="1" fill="var(--t-glass)"/>`).join("")}
-    <circle cx="40" cy="40" r="5" fill="var(--t-wheel)"/><circle cx="60" cy="40" r="5" fill="var(--t-wheel)"/>
-    <circle cx="240" cy="40" r="5" fill="var(--t-wheel)"/><circle cx="260" cy="40" r="5" fill="var(--t-wheel)"/></svg>`,
-  "cp-uqe-3500": `<svg viewBox="0 0 300 46" aria-hidden="true">
-    <path d="M8 40 L8 12 Q8 5 16 5 L288 5 Q296 5 296 12 L296 40 Z" fill="var(--t-body)"/>
-    ${[18,52,86,120,154,188,222,256].map((x)=>`<rect x="${x}" y="9" width="22" height="6" rx="1" fill="var(--t-glass)"/>`).join("")}
-    ${[18,52,86,120,154,188,222,256].map((x)=>`<rect x="${x}" y="20" width="22" height="6" rx="1" fill="var(--t-glass)"/>`).join("")}
-    <path d="M8 30 L296 30 L296 33 L8 33 Z" fill="var(--t-cp)"/>
-    <circle cx="40" cy="40" r="5" fill="var(--t-wheel)"/><circle cx="60" cy="40" r="5" fill="var(--t-wheel)"/>
-    <circle cx="240" cy="40" r="5" fill="var(--t-wheel)"/><circle cx="260" cy="40" r="5" fill="var(--t-wheel)"/></svg>`,
+// Unit photos in assets/units/<id>.jpg — from Wikimedia Commons; credited in-UI
+// with links to the source file page and the license deed (CC BY-SA attribution).
+const UNIT_PHOTO = {
+  "cp-uqe-2300": {
+    credit: "Joaoalves0217", license: "CC BY-SA 4.0",
+    licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
+    source: "https://commons.wikimedia.org/wiki/File:Automotora_da_S%C3%A9rie_2300,_a_2302_na_esta%C3%A7%C3%A3o_de_Bra%C3%A7o_de_Prata,_em_2021.jpg",
+  },
+  "cp-uqe-3500": {
+    credit: "Mathieu Marquer", license: "CC BY-SA 2.0",
+    licenseUrl: "https://creativecommons.org/licenses/by-sa/2.0/",
+    source: "https://commons.wikimedia.org/wiki/File:CP_3575_-_Gare_do_Oriente.jpg",
+  },
 };
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const metas = new Map();
+
+// globe.js is a deferred ES module; run cb once its API is attached. By the time
+// the user reaches line selection (splash→menu→drive) it's long loaded — this
+// only guards a direct #routes deep-load. Falls through gracefully if absent.
+let globeMounted = false;
+function whenGlobe(cb) {
+  if (window.EnsenGlobe) return cb(window.EnsenGlobe);
+  addEventListener("ensen-globe-ready", () => cb(window.EnsenGlobe), { once: true });
+}
 const fmt = (s) => s == null ? "—" :
   `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.round(s % 60)).padStart(2, "0")}`;
 
 // ── View router ────────────────────────────────────────────────────────
 const VIEWS = { splash: "#view-splash", menu: "#view-menu", routes: "#view-routes", service: "#view-service" };
 let current = null;
-let lineSel = 0, menuSel = 0, svcSel = 0, modeSel = 0;
+let lineSel = 0, menuSel = 0, svcSel = 0;
 
 function parseHash() {
   const h = location.hash || "#splash";
@@ -53,6 +81,7 @@ function parseHash() {
 }
 
 async function show() {
+  const prev = current;
   const { view, id } = parseHash();
   Object.values(VIEWS).forEach((sel) => { $(sel).hidden = true; });
   const el = $(VIEWS[view]);
@@ -60,11 +89,15 @@ async function show() {
   el.classList.remove("fade-in");
   requestAnimationFrame(() => el.classList.add("fade-in"));
   current = view;
-  if (view !== "splash") EnsenMusic.start();
+  if (prev === "routes" && view !== "routes") whenGlobe((g) => g.setActive(false));
+  EnsenMusic.start();   // arm early; ctx stays suspended until the first gesture resumes it
   if (view === "menu") paintMenu();
-  if (view === "routes") { await loadMetas(); paintLineList(); paintLineDetail(); }
+  if (view === "routes") {
+    await loadMetas(); paintLineList(); paintLineDetail();
+    whenGlobe((g) => g.setActive(true));   // resume the render loop while visible
+  }
   if (view === "service") { await loadMetas(); svcSel = 0; paintService(id); }
-  focusFirst(el);
+  if (view !== "splash") focusFirst(el);   // splash advances on space/enter/click — no focus ring on load
 }
 
 function focusFirst(el) {
@@ -80,7 +113,13 @@ async function loadMetas() {
 }
 
 // ── Splash ─────────────────────────────────────────────────────────────
-$("#splash-enter").addEventListener("click", () => { location.hash = "#menu"; });
+// Enter is the first user gesture: start the menu music here so it's reliably
+// tied to activation (browser autoplay policy blocks it before any interaction).
+function enterFromSplash() {
+  EnsenMusic.start();
+  location.hash = "#menu";
+}
+$("#view-splash").addEventListener("click", enterFromSplash);
 
 // ── Menu ───────────────────────────────────────────────────────────────
 function paintMenu() {
@@ -106,11 +145,15 @@ function paintLineList() {
     btn.className = "route-option";
     btn.setAttribute("role", "option");
     btn.setAttribute("aria-selected", String(i === lineSel));
-    const kms = Math.max(...L.services.map((id) => metas.get(id).play.distanceKm));
-    btn.innerHTML = `<span class="r-title">${L.name}</span>
-      <span class="r-sub">${kms} km corridor · ${L.services.length} recorded services</span>`;
+    if (L.soon) btn.classList.add("soon");
+    const sub = L.soon
+      ? `~${L.approxKm} km · not yet ingested`
+      : `${Math.max(...L.services.map((id) => metas.get(id).play.distanceKm))} km corridor · ${L.services.length} recorded services`;
+    btn.innerHTML = `<span class="r-country">${L.country}${L.soon ? `<span class="r-soon">coming soon</span>` : ""}</span>
+      <span class="r-title">${L.name}</span>
+      <span class="r-sub">${sub}</span>`;
     btn.addEventListener("click", () => {
-      if (lineSel === i) { location.hash = "#service/" + L.id; return; }
+      if (lineSel === i) { if (!L.soon) location.hash = "#service/" + L.id; return; }
       lineSel = i; paintLineList(); paintLineDetail();
     });
     li.appendChild(btn);
@@ -118,82 +161,186 @@ function paintLineList() {
   });
 }
 
-function lineMapSVG(m) {
-  const st = m.stations || [];
-  if (!st.length) return "";
-  const W = 1000, H = 130, x0 = 24, x1 = W - 24, y = 40;
-  const kmMax = st[st.length - 1].km || 1;
-  const X = (km) => x0 + (km / kmMax) * (x1 - x0);
-  let out = `<svg class="line-map" viewBox="0 0 ${W} ${H}" role="img" aria-label="Line map: ${st.length} stations over ${kmMax} km">`;
-  out += `<line class="rail" x1="${x0}" y1="${y}" x2="${x1}" y2="${y}"/>`;
-  st.forEach((s, i) => {
-    const x = X(s.km), end = i === 0 || i === st.length - 1;
-    out += `<circle class="stop${end ? " end" : ""}" cx="${x}" cy="${y}" r="${end ? 6 : 4.5}"/>`;
-    out += `<text class="${end ? "major" : ""}" x="${x}" y="${y + 18}"
-      transform="rotate(38 ${x} ${y + 18})" text-anchor="start">${s.name}</text>`;
-  });
-  out += "</svg>";
-  return out;
+// Approximate station coordinates (lat, lon), hand-placed to ~100 m from the real
+// stations. The map is stylized (not survey-grade), but the geographic shape —
+// the Cintura arc through north Lisbon, then the Norte line NE up the Tagus — is real.
+const STATION_GEO = {
+  "Alcântara-Terra":        [38.7065, -9.1775],
+  "Campolide":              [38.7285, -9.1665],
+  "Sete Rios":              [38.7390, -9.1690],
+  "Entrecampos":            [38.7480, -9.1475],
+  "Roma-Areeiro":           [38.7530, -9.1345],
+  "Marvila":                [38.7475, -9.1035],
+  "Braço de Prata":         [38.7530, -9.1015],
+  "Oriente":                [38.7680, -9.0990],
+  "Moscavide":              [38.7790, -9.0985],
+  "Sacavém":                [38.7935, -9.0980],
+  "Bobadela":               [38.8140, -9.0865],
+  "Santa Iria":             [38.8385, -9.0790],
+  "Póvoa":                  [38.8600, -9.0670],
+  "Alverca":                [38.8970, -9.0375],
+  "Alhandra":               [38.9280, -9.0010],
+  "Vila Franca de Xira":    [38.9555, -8.9895],
+  "Castanheira do Ribatejo":[38.9930, -8.9730],
+};
+
+function geoMapSVG(m) {
+  const raw = (m.stations || []).filter((s) => STATION_GEO[s.name]);
+  if (raw.length < 2) return "";
+  const lat0 = raw.reduce((a, s) => a + STATION_GEO[s.name][0], 0) / raw.length;
+  const kx = Math.cos(lat0 * Math.PI / 180);                 // aspect-correct longitude
+  const pts = raw.map((s) => ({ name: s.name, rx: STATION_GEO[s.name][1] * kx, ry: STATION_GEO[s.name][0] }));
+  const xs = pts.map((p) => p.rx), ys = pts.map((p) => p.ry);
+  const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+  const W = 1040, H = 780, pad = 120;
+  const spanX = (maxX - minX) || 1e-6, spanY = (maxY - minY) || 1e-6;
+  const scale = Math.min((W - 2 * pad) / spanX, (H - 2 * pad) / spanY);
+  const offX = (W - scale * spanX) / 2, offY = (H - scale * spanY) / 2;
+  pts.forEach((p) => { p.x = offX + (p.rx - minX) * scale; p.y = H - (offY + (p.ry - minY) * scale); });
+  const first = pts[0], last = pts[pts.length - 1];
+  const line = pts.map((p) => `${p.x.toFixed(1)},${p.y.toFixed(1)}`).join(" ");
+
+  // Stylized Tagus filling the SE (lower-right) of the corridor the line follows.
+  const water = `M ${W},${H} L ${W},${(H * 0.24).toFixed(0)}
+    C ${(last.x + 90).toFixed(0)},${(last.y + 20).toFixed(0)} ${(last.x + 46).toFixed(0)},${(last.y + 44).toFixed(0)} ${(last.x + 30).toFixed(0)},${(last.y + 78).toFixed(0)}
+    L ${(pts[7].x + 66).toFixed(0)},${(pts[7].y + 90).toFixed(0)}
+    C ${(first.x + 150).toFixed(0)},${(H * 0.82).toFixed(0)} ${(first.x + 120).toFixed(0)},${H} ${(W * 0.62).toFixed(0)},${H} Z`;
+
+  const dots = pts.map((p, i) => {
+    const end = i === 0 || i === pts.length - 1;
+    return `<circle class="stop${end ? " end" : ""}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${end ? 7 : 4.5}"/>`;
+  }).join("");
+  // Label placement with simple anti-collision: prefer left, else flip right / nudge.
+  const placed = [];
+  const approxW = (s) => s.length * 6.7 + 16;
+  const labels = pts.map((p, i) => {
+    const end = i === 0 || i === pts.length - 1;
+    const w = approxW(p.name);
+    const cands = [
+      { x: p.x - 12, y: p.y + 4,  a: "end",   x0: p.x - 12 - w, x1: p.x - 12 },
+      { x: p.x + 12, y: p.y + 4,  a: "start", x0: p.x + 12,     x1: p.x + 12 + w },
+      { x: p.x - 12, y: p.y - 13, a: "end",   x0: p.x - 12 - w, x1: p.x - 12 },
+      { x: p.x + 12, y: p.y + 20, a: "start", x0: p.x + 12,     x1: p.x + 12 + w },
+      { x: p.x - 12, y: p.y + 21, a: "end",   x0: p.x - 12 - w, x1: p.x - 12 },
+    ];
+    let c = cands.find((cd) => !placed.some((q) => Math.abs(q.y - cd.y) < 15 && cd.x0 < q.x1 && q.x0 < cd.x1)) || cands[0];
+    placed.push({ x0: c.x0, x1: c.x1, y: c.y });
+    // leader line when the label is nudged off its dot's row
+    const leader = Math.abs(c.y - (p.y + 4)) > 8
+      ? `<line class="leader" x1="${p.x.toFixed(1)}" y1="${p.y.toFixed(1)}" x2="${(c.a === "end" ? c.x1 : c.x0).toFixed(1)}" y2="${(c.y - 4).toFixed(1)}"/>`
+      : "";
+    return `${leader}<text class="${end ? "major" : ""}" x="${c.x.toFixed(1)}" y="${c.y.toFixed(1)}" text-anchor="${c.a}">${p.name}</text>`;
+  }).join("");
+
+  // Locator inset — simplified Portugal mainland, dot on Lisbon.
+  const inset = `<g class="locator" transform="translate(28,28)">
+    <rect class="loc-bg" x="0" y="0" width="118" height="170" rx="6"/>
+    <path class="loc-land" d="M 34,20 L 70,16 L 74,38 L 62,58 L 72,84 L 62,110 L 52,134 L 24,136 L 28,108 L 20,76 L 26,44 Z"/>
+    <circle class="loc-dot" cx="33" cy="102" r="4.5"/>
+    <text class="loc-label" x="43" y="106">Lisboa</text>
+    <text class="loc-country" x="59" y="160" text-anchor="middle">PORTUGAL</text>
+  </g>`;
+
+  return `<svg class="geo-map" viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid meet"
+      role="img" aria-label="Route map: ${raw.length} stations from ${first.name} to ${last.name}, tracing the Tagus valley">
+    <path class="water" d="${water}"/>
+    <text class="water-label" x="${W - 34}" y="${(H * 0.62).toFixed(0)}" text-anchor="end">Rio Tejo</text>
+    <polyline class="line-path" points="${line}"/>
+    ${dots}${labels}${inset}
+  </svg>`;
+}
+
+// One globe entry per configured LINE: its traced corridor + label. Coords come
+// from inline `geo` (coming-soon lines) or the superset service's station table
+// via STATION_GEO. Scales to N lines — the fly-between lights up as routes land.
+function globeLineData() {
+  return LINES.map((L) => {
+    const coords = L.geo
+      || (metas.get(L.mapFrom)?.stations || []).filter((s) => STATION_GEO[s.name]).map((s) => STATION_GEO[s.name]);
+    return { id: L.id, label: L.name, country: L.country, coords };
+  }).filter((l) => l.coords && l.coords.length >= 2);
+}
+
+// Subtitle + heading for the detail pane. Ingested lines read their railway data
+// from the superset meta; coming-soon lines use inline fields (no meta yet).
+function lineTitles(L) {
+  if (L.soon) {
+    return `<h3>${L.name} <span class="soon-tag">coming soon</span></h3>
+      <p>${(L.lineNames || []).join(" · ")} — ${L.region} · ${L.from} → ${L.to}</p>`;
+  }
+  const m = metas.get(L.mapFrom);
+  return `<h3>${L.name}</h3><p>${m.railway.lines.join(" · ")} — ${L.region}</p>`;
 }
 
 function paintLineDetail() {
   const L = LINES[lineSel];
-  const mMap = metas.get(L.mapFrom);
-  const thumbs = L.services.map((id) => `routes/${id}/thumb.jpg`);
-  $("#route-detail").innerHTML = `
-    <img class="detail-still" src="${thumbs[1] || thumbs[0]}" alt="Cab view still on ${L.name}">
-    <div class="detail-titles">
-      <h3>${L.name}</h3>
-      <p>${mMap.railway.lines.join(" · ")} — ${L.region}</p>
-    </div>
-    <div class="facts">
-      ${L.services.map((id) => `<span class="unit-badge">${window.TRAINS?.[UNIT_ID[id]]?.name ?? metas.get(id).railway.unit}</span>`).join("")}
-      <span><b>${mMap.stations.length}</b> stations</span>
-      <span><b>${Math.max(...L.services.map((id) => metas.get(id).play.distanceKm))}</b> km</span>
-    </div>
-    ${lineMapSVG(mMap)}`;
+  const mMap = L.soon ? null : metas.get(L.mapFrom);
+  const host = $("#route-detail");
+  const titles = lineTitles(L);
+  const G = window.EnsenGlobe;
+
+  if (!G) {
+    // Deferred module not attached yet — show the SVG map now, upgrade to the
+    // globe as soon as it's ready (only matters for a direct #routes deep-load).
+    renderSvgDetail(host, titles, mMap);
+    whenGlobe(() => { if (current === "routes") paintLineDetail(); });
+    return;
+  }
+  if (!G.supported) { renderSvgDetail(host, titles, mMap); return; }
+
+  if (host.dataset.mode !== "globe") {
+    host.dataset.mode = "globe";
+    // Globe is decorative wayfinding; the route-list buttons carry the a11y info.
+    host.innerHTML = `<div class="detail-titles">${titles}</div><div class="globe-holder" aria-hidden="true"></div>`;
+    if (!globeMounted) {
+      globeMounted = true;
+      // mount() is async (fetches coastlines, builds the scene); place the
+      // camera only once it resolves, else flyTo runs before the traces exist.
+      G.mount($(".globe-holder", host), globeLineData())
+        .then(() => { G.setActive(true); G.flyTo(LINES[lineSel].id, true); });
+    } else {
+      G.setActive(true);
+      G.flyTo(L.id, true);   // instant on first entry — no fly-in from the default pose
+    }
+  } else {
+    $(".detail-titles", host).innerHTML = titles;
+    G.flyTo(L.id);         // cinematic tween on selection change
+  }
+}
+
+function renderSvgDetail(host, titles, mMap) {
+  host.dataset.mode = "svg";   // no WebGL (or globe not yet loaded) → interim 2D geo-map
+  const map = mMap ? geoMapSVG(mMap) : `<p class="tt-cap">Route map available once this line is ingested.</p>`;
+  host.innerHTML = `<div class="detail-titles">${titles}</div>${map}`;
 }
 
 // ── Service selection ──────────────────────────────────────────────────
 function lineById(id) { return LINES.find((l) => l.id === id); }
 
-function serviceModes(id, m) {
-  const modes = [{ name: "Full service", sub: `${m.service.from} → ${m.service.to} · ${Math.round(m.play.durationS / 60)} min`, page: m.play.page }];
-  if (id === "campolide-alverca")
-    modes.push({ name: "Segment — Campolide departure", sub: "80 s · platform to open line", page: "segment.html" });
-  return modes;
-}
-
 function paintService(lineId) {
   const L = lineById(lineId);
-  if (!L) { location.hash = "#routes"; return; }
-  $("#service-title").textContent = L.name;
+  if (!L || L.soon || !L.services.length) { location.hash = "#routes"; return; }
   const cards = L.services.map((id, i) => {
     const m = metas.get(id);
     const train = window.TRAINS?.[UNIT_ID[id]];
     return `<button class="svc-card" role="option" aria-selected="${i === svcSel}" data-id="${id}">
       <span class="svc-name">${m.service.name}</span>
       <span class="svc-route">${m.service.from} → ${m.service.to}</span>
-      <span class="svc-loco">${UNIT_SVG[UNIT_ID[id]] ?? ""}</span>
       <span class="svc-unit">${train?.name ?? m.railway.unit}</span>
       <span class="svc-meta">
         <span>${m.play.distanceKm} km</span><span>${Math.round(m.play.durationS / 60)} min</span>
         <span>${m.play.stops ? m.play.stops + " stops" : "non-stop"}</span>
       </span>
-      <span class="svc-cond">
-        <span class="chip"><svg viewBox="0 0 16 16" class="ico"><circle cx="8" cy="11" r="4" fill="currentColor"/><path d="M1 13 L15 13" stroke="currentColor" stroke-width="1.4"/><path d="M8 4 L8 1 M3.4 6 L1.5 4.4 M12.6 6 L14.5 4.4" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>${m.conditions.timeOfDay}</span>
-        <span class="chip">${m.conditions.weather}</span>
-      </span>
     </button>`;
   }).join("");
   $("#service-body").innerHTML = `
     <div class="svc-pane">
-      <h4>Recorded services</h4>
+      <p class="svc-line">${L.name}</p>
       <div class="svc-list" role="listbox" aria-label="Services">${cards}</div>
     </div>
     <div id="svc-detail" class="svc-detail"></div>`;
   $$(".svc-card").forEach((b, i) => {
-    b.addEventListener("click", () => { svcSel = i; modeSel = 0; paintSvcCards(); paintSvcDetail(lineId); });
+    b.addEventListener("click", () => { svcSel = i; paintSvcCards(); paintSvcDetail(lineId); });
   });
   paintSvcDetail(lineId);
 }
@@ -206,62 +353,60 @@ function paintSvcDetail(lineId) {
   const L = lineById(lineId);
   const id = L.services[svcSel];
   const m = metas.get(id);
-  const train = window.TRAINS?.[UNIT_ID[id]];
+  const uid = UNIT_ID[id];
+  const train = window.TRAINS?.[uid];
   const spec = train?.spec || {};
+  const photo = UNIT_PHOTO[uid];
   const st = m.stations || [];
   const isStopSvc = st.some((s) => s.stop);
+  const cond = m.conditions || {};
+  // One timetable layout for every service: Station · km · elapsed time.
+  // Stops read in ink, passed stations muted, termini bold.
   const rows = st.map((s, i) => {
-    const last = i === st.length - 1, first = i === 0;
-    const t1 = isStopSvc ? fmt(s.arr) : fmt(s.t);
-    const t2 = isStopSvc ? fmt(s.dep) : (first ? "dep" : last ? "arr" : "pass");
-    return `<tr${first || last ? ' class="terminus"' : ""}>
-      <td>${s.name}</td><td class="num">${s.km.toFixed(1)}</td>
-      <td class="t">${t1}</td><td class="t">${t2}</td></tr>`;
+    const first = i === 0, last = i === st.length - 1;
+    const t = isStopSvc ? (s.arr ?? s.dep) : s.t;
+    const kind = first || last ? "terminus" : (isStopSvc ? "stop" : "pass");
+    return `<tr class="${kind}"><td>${s.name}</td><td class="num">${s.km.toFixed(1)}</td><td class="t">${fmt(t)}</td></tr>`;
   }).join("");
-  const modes = serviceModes(id, m);
   $("#svc-detail").innerHTML = `
-    <div class="tt-pane">
-      <h4>Timetable — as recorded (elapsed)</h4>
-      <div class="tt-scroll"><table class="timetable">
-        <thead><tr><th>Station</th><th>km</th><th>${isStopSvc ? "arr" : "time"}</th><th>${isStopSvc ? "dep" : ""}</th></tr></thead>
-        <tbody>${rows}</tbody>
-      </table></div>
-    </div>
-    <div class="side-pane">
-      <div>
-        <h4>Traction — authentic unit</h4>
-        <div class="unit-card">
-          <div class="u-name">${train?.name ?? m.railway.unit}</div>
-          <div class="u-class">${train?.unitClass ?? ""}</div>
-          <dl class="spec-grid">
-            <dt>Builder</dt><dd>${spec.builder ?? "—"}</dd>
-            <dt>In service</dt><dd>${spec.introduced ?? "—"}</dd>
-            <dt>Power</dt><dd>${spec.powerKW ? spec.powerKW + " kW" : "—"}</dd>
-            <dt>Tractive effort</dt><dd>${spec.startingTE_kN ? spec.startingTE_kN + " kN" : "—"}</dd>
-            <dt>Mass</dt><dd>${spec.massT ? spec.massT + " t" : "—"}</dd>
-            <dt>Max speed</dt><dd>${spec.maxSpeedKmh ? spec.maxSpeedKmh + " km/h" : "—"}</dd>
-          </dl>
-        </div>
+    <div class="svc-main">
+    <header class="svc-head">
+      <h2>${m.service.name}</h2>
+      <p class="svc-route-lg">${m.service.from} → ${m.service.to}</p>
+      <div class="svc-stats">
+        <span><b>${m.play.distanceKm}</b> km</span>
+        <span><b>${Math.round(m.play.durationS / 60)}</b> min</span>
+        <span>${m.play.stops ? "<b>" + m.play.stops + "</b> stops" : "non-stop"}</span>
+        ${cond.timeOfDay ? `<span class="chip">${cond.timeOfDay}</span>` : ""}
+        ${cond.weather ? `<span class="chip">${cond.weather}</span>` : ""}
       </div>
-      <div class="modes-wrap">
-        <h4>Drive</h4>
-        <div class="modes" role="listbox" aria-label="Drive mode">
-          ${modes.map((mo, i) => `
-            <button class="mode" role="option" aria-selected="${i === modeSel}" data-page="${mo.page}">
-              <span class="m-name">${mo.name}</span><span class="m-sub">${mo.sub}</span>
-            </button>`).join("")}
+    </header>
+      <section class="tt-pane">
+        <div class="tt-scroll"><table class="timetable">
+          <thead><tr><th>Station</th><th class="num">km</th><th class="t">time</th></tr></thead>
+          <tbody>${rows}</tbody>
+        </table></div>
+        <p class="tt-cap">Elapsed from departure, as recorded${isStopSvc ? " · arrival times" : " · passing times"}</p>
+      </section>
+    </div>
+    <aside class="unit-aside">
+        <div class="unit-block">
+          ${photo ? `<img class="u-photo" src="assets/units/${uid}.jpg" alt="${train?.name ?? m.railway.unit}">` : ""}
+          <div class="unit-info">
+            <div class="u-name">${train?.name ?? m.railway.unit}</div>
+            <div class="u-class">${train?.unitClass ?? ""}${train ? " · authentic pairing" : ""}</div>
+            <dl class="u-specs">
+              <dt>Builder</dt><dd>${spec.builder ?? "—"}</dd>
+              <dt>In service</dt><dd>${spec.introduced ?? "—"}</dd>
+              <dt>Power</dt><dd>${spec.powerKW ? spec.powerKW + " kW" : "—"}</dd>
+              <dt>Max speed</dt><dd>${spec.maxSpeedKmh ? spec.maxSpeedKmh + " km/h" : "—"}</dd>
+            </dl>
+          </div>
         </div>
         <button class="start-btn">Start driving</button>
-      </div>
-    </div>`;
-  $$(".mode").forEach((b, i) => {
-    b.addEventListener("click", () => {
-      if (modeSel === i) { location.href = b.dataset.page; return; }
-      modeSel = i;
-      $$(".mode").forEach((x, j) => x.setAttribute("aria-selected", String(j === modeSel)));
-    });
-  });
-  $(".start-btn").addEventListener("click", () => { location.href = $$(".mode")[modeSel].dataset.page; });
+        <p class="svc-credit">Cab-ride footage — <a href="${m.source.url}" rel="external noopener" target="_blank">${m.source.channel}</a> · ${m.source.platform}.${photo ? ` Unit photo — ${photo.credit}, <a href="${photo.licenseUrl}" rel="external noopener" target="_blank">${photo.license}</a>, via <a href="${photo.source}" rel="external noopener" target="_blank">Wikimedia Commons</a>.` : ""} Unit data compiled from public technical sources.</p>
+      </aside>`;
+  $(".start-btn").addEventListener("click", () => { location.href = m.play.page; });
 }
 
 // ── Keyboard ───────────────────────────────────────────────────────────
@@ -269,32 +414,39 @@ addEventListener("keydown", (e) => {
   if ($$("dialog[open]").length > 0) return;
   if (e.key.toLowerCase() === "m" && current !== "splash") { EnsenMusic.toggle(); paintMusicHint(); return; }
   if (current === "splash") {
-    if (e.key !== "Escape") { e.preventDefault(); location.hash = "#menu"; }
+    if (e.key === "Enter" || e.key === " " || e.key === "Spacebar") {
+      e.preventDefault(); enterFromSplash();
+    }
     return;
   }
   const nav = { ArrowUp: -1, ArrowDown: 1 };
   if (current === "menu") {
-    if (e.key in nav) { menuSel = (menuSel + nav[e.key] + 3) % 3; paintMenu(); e.preventDefault(); }
-    if (e.key === "Enter") activateMenu(menuSel);
+    if (e.key in nav) {
+      menuSel = (menuSel + nav[e.key] + 3) % 3; paintMenu();
+      $$(".menu-item")[menuSel].focus({ preventScroll: true }); e.preventDefault();
+    }
+    if (e.key === "Enter") {
+      // Prevent the native button-activation click: it would fire after the
+      // overlay opens, land on the dialog's auto-focused Close button, and
+      // immediately close it again.
+      e.preventDefault(); activateMenu(menuSel);
+    }
     if (e.key === "Escape") location.hash = "#splash";
   } else if (current === "routes") {
     if (e.key in nav) {
       lineSel = (lineSel + nav[e.key] + LINES.length) % LINES.length;
       paintLineList(); paintLineDetail(); e.preventDefault();
     }
-    if (e.key === "Enter") location.hash = "#service/" + LINES[lineSel].id;
+    if (e.key === "Enter" && !LINES[lineSel].soon) location.hash = "#service/" + LINES[lineSel].id;
     if (e.key === "Escape") location.hash = "#menu";
   } else if (current === "service") {
     const { id } = parseHash();
     const L = lineById(id);
     if (e.key in nav && L) {
       svcSel = (svcSel + nav[e.key] + L.services.length) % L.services.length;
-      modeSel = 0; paintSvcCards(); paintSvcDetail(id); e.preventDefault();
+      paintSvcCards(); paintSvcDetail(id); e.preventDefault();
     }
-    if (e.key === "Tab") return;                       // natural tab order for modes
-    if (e.key === "Enter" && document.activeElement?.dataset?.page == null) {
-      location.href = $$(".mode")[modeSel].dataset.page;
-    }
+    if (e.key === "Enter" && L) { e.preventDefault(); location.href = metas.get(L.services[svcSel]).play.page; }
     if (e.key === "Escape") location.hash = "#routes";
   }
 });
@@ -309,3 +461,8 @@ $$("[data-close]").forEach((b) => b.addEventListener("click", () => b.closest("d
 addEventListener("hashchange", show);
 show();
 paintMusicHint();
+
+// First interaction anywhere resumes audio (autoplay policy). On the splash this
+// means any key starts the music even though only space/enter advance.
+["pointerdown", "keydown"].forEach((ev) =>
+  addEventListener(ev, () => EnsenMusic.start(), { once: true }));

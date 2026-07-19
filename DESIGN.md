@@ -137,15 +137,63 @@ both.
    backs out level by level, keyboard-first throughout, WCAG AA styling.
    Strategy in PRODUCT.md (documentary-atmospheric, nationality-neutral,
    signal-green accent). Route registry = ROUTE_IDS in shell.js; station
-   tables live in each route's meta.json. Segment POC → segment.html.
+   tables live in each route's meta.json. (The 80 s Campolide "Segment" drive
+   mode and the standalone dev pages — segment.html, speed-profile.html,
+   audio-test.html — were removed 2026-07-19 as non-product dev tools.)
 5. **Ingestion productization** — one-command `ingest <recording>` → Route package
    (ADR-0004); feeds the selection menu with content.
    PROGRESS (2026-07-19): second route ingested BY HAND end-to-end
    (alcantara-castanheira: OCR telemetry → keyframes, stop-table-authored
    ambience/chimes, ADR-0004 re-encode, unit profile researched + voiced).
    The manual steps are now a proven checklist to script.
+   UPDATE (2026-07-19 pm): sourcing gate codified in `docs/sourcing-criteria.md`
+   (global YouTube shortlist + channel intel). Third route telemetry ingested
+   (st-moritz-tirano / RhB Bernina) via a new `tools/ocr_overlay.py` — Tesseract
+   OCR of the on-screen cumulative-distance overlay (robust to white-on-variable-
+   background, where ocr_speed.py's green-mask clustering exploded). Distance
+   overlay → exact scale, no CV. recording.mp4 re-encode + play-page wiring are
+   BLOCKED on disk (host 99% full); tracked in NEXT-TESTS.md.
 6. **Explore gameplay elements** — precision-stop, speed adherence, overrun →
    teleport-back (D4).
+
+## Shell / UI backlog
+- ✅ **Line selection: 3D globe** (built 2026-07-19) — the line-selection screen is now
+  an interactive 3D globe (`globe.js`). Scrolling the line list *slowly flies* the camera
+  from one highlighted line to the next and traces the corridor on the surface — cinematic
+  wayfinding that scales to a global catalogue. DECISIONS: **vendored three.js** (r185,
+  ESM-only → `vendor/three/three.module.min.js` + `three.core.min.js`, resolved by an
+  import map in `index.html`; zero build, joins `mp4box` as the only vendored deps);
+  **stylized DARK globe, not photoreal earth** — PALETTE-MATCHED to the shell tokens:
+  neutral **charcoal** sphere + gray coastlines/graticule + a soft **neutral** haze rim
+  (the shell surfaces are near-zero-chroma, NOT blue), with the muted Tokiwa **--accent**
+  green reserved for selection only (rail + selected country) per the design system.
+  Transparent canvas floats over the shared darkened hero. Base land geometry = Natural
+  Earth 110m coastlines (`assets/geo/ne_110m_land.geojson`, line loops).
+  Each configured LINE traces its corridor (coords from `STATION_GEO`, or inline `geo`
+  for not-yet-ingested lines); a ~38 km corridor is sub-pixel at globe scale, so the thin
+  trace is **upscaled about its own centroid to a ~3.2° minimum span (shape preserved,
+  position true)** plus a soft glow marker — a logged wayfinding stylization
+  (`MIN_SPAN_DEG`). The SELECTED line's **country is highlighted** (subtle accent fill +
+  crisp accent outline) from a compact per-country polygon subset
+  (`assets/geo/highlight-countries.geojson` — Portugal + Japan today; regenerate from
+  NE 110m `admin_0_countries` when a line adds a new country). FRAMING: the camera **fits the whole globe** with margin
+  (`fitDistance()`, adapts to the pane) so it reads clearly as a sphere (option A —
+  whole-globe catalogue that flies between pins; chosen over descend-on-select after the
+  first zoomed-in cut read as a flat map). `window.EnsenGlobe` API
+  (`mount`/`flyTo`/`setActive`); render loop pauses when the view is hidden. SCOPE: the
+  drivable Portugal / Lisboa–Norte line plus a **coming-soon** Ōito Line (大糸線, inline
+  `geo`; muted card + badge, non-navigable) so the fly-between is demonstrable in-app —
+  verified PT↔JP. More lines light it up further as routes land. GRACEFUL FALLBACK: no
+  WebGL (or module not yet loaded) → the interim 2D SVG geo-map below.
+  **Interim / fallback (built 2026-07-19):** a 2D SVG geo-map in `shell.js` `geoMapSVG()`
+  — real station coordinates (`STATION_GEO`, aspect-corrected projection), stylized Tagus +
+  Portugal locator inset, with left/right label anti-collision. Line & service screens sit
+  over the darkened hero for continuity with splash/menu.
+
+- **Service screen: choose a starting station** (idea, 2026-07-19) — for services with
+  identified stops, let the player pick which station to depart from (JR East's "starting
+  station selection"); the sim seeks to that station's position and begins there rather
+  than always from the origin. Depends on the streaming-demux discrete seek.
 
 ## Technical backlog (capabilities, not user features)
 - ✅ **Streaming demux for `VideoSource`** (done 2026-07-19) — mp4box fed
@@ -212,8 +260,7 @@ curve/platform over-read, now quantified.
 Stopped here deliberately. Best result = gauge-anchored far-field tracking + 5s Gaussian
 smoothing + 1.0 m/s² clamp + GPS-verified 24 372 m anchor (ADR-0006; re-anchored ×0.93872
 on 2026-07-19, was 26 km): smooth, blur-beating, correct average (~58 km/h) and correct
-distribution (departure ~28, express ~85–102). Loaded in `route.html`;
-`speed-profile.html` is a Strava-style view of it.
+distribution (departure ~28, express ~85–102). Loaded in `route.html`.
 FUNDAMENTAL LIMITER (why we stopped): a SINGLE 30fps golden-hour video under-determines
 absolute per-stretch calibration. Beating blur gives the *shape*; pinning absolute speed and
 fixing curves/platforms wants known ground truth (published line speeds / GPS / 60fps source)
@@ -246,4 +293,4 @@ route-footage sourcing constraint above.
 ## Done
 - ✅ 1080p playback upgrade (frames + canvas 1920×1080 + aligned telemetry).
 - ✅ Telemetry R&D (flow→RAFT→audio→depth→gauge far-field→VO); concluded as above.
-- ✅ Strava-style speed-profile artifact (`speed-profile.html`).
+- ✅ Strava-style speed-profile artifact (dev tool; removed 2026-07-19).

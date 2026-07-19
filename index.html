@@ -2,20 +2,25 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>沿線 ENSEN</title>
-<link rel="stylesheet" href="shell.css?v=20260719" />
+<link rel="stylesheet" href="shell.css?v=20260719k" />
+<!-- three.js is ESM-only; vendored + resolved via import map (zero build). -->
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.min.js" } }
+</script>
 <body>
 
 <!-- ── Splash ─────────────────────────────────────────────────────────── -->
 <section id="view-splash" class="view" hidden>
   <div class="splash-bg" aria-hidden="true"></div>
-  <button id="splash-enter" class="splash-inner" aria-label="Enter ENSEN">
+  <div class="splash-inner">
     <h1 class="wordmark">
       <span class="kanji" lang="ja">沿線</span>
       <span class="latin">ENSEN</span>
     </h1>
-    <p class="tagline">Real lines. Real cabs. Your hands.</p>
-    <p class="press">press any key</p>
-  </button>
+    <button id="splash-enter" class="press" aria-label="Begin — press space or enter">
+      press space to begin
+    </button>
+  </div>
 </section>
 
 <!-- ── Main menu ──────────────────────────────────────────────────────── -->
@@ -32,25 +37,19 @@
 
 <!-- ── Route selection ────────────────────────────────────────────────── -->
 <section id="view-routes" class="view" hidden>
-  <header class="screen-head">
-    <span class="brand-corner" lang="ja">沿線</span>
-    <h2>Select line</h2>
-    <span class="head-hint">↑↓ line · enter continue · esc back · <span id="music-hint">M music</span></span>
-  </header>
+  <header class="brand-corner" lang="ja">沿線 <span lang="en">ENSEN</span></header>
   <div class="routes-layout">
     <ul id="route-list" class="route-list" role="listbox" aria-label="Routes"></ul>
     <article id="route-detail" class="route-detail" aria-live="polite"></article>
   </div>
+  <p class="screen-hint" aria-hidden="true">↑↓ line · enter continue · esc back · <span id="music-hint">M music</span></p>
 </section>
 
 <!-- ── Service selection ──────────────────────────────────────────────── -->
 <section id="view-service" class="view" hidden>
-  <header class="screen-head">
-    <span class="brand-corner" lang="ja">沿線</span>
-    <h2 id="service-title">Service</h2>
-    <span class="head-hint">↑↓ service · enter start · esc back</span>
-  </header>
+  <header class="brand-corner" lang="ja">沿線 <span lang="en">ENSEN</span></header>
   <div id="service-body" class="service-layout"></div>
+  <p class="screen-hint" aria-hidden="true">↑↓ service · enter start · esc back</p>
 </section>
 
 <!-- ── Overlays ───────────────────────────────────────────────────────── -->
@@ -77,16 +76,11 @@
   <h3>About</h3>
   <p><span lang="ja">沿線</span> (ensen) — "along the line". A driving experience
      built from real cab-ride footage; a personal, unpublished project.</p>
-  <p>Route footage © <a href="https://www.youtube.com/@RailWorldPT" rel="external">Rail World PT</a>.
-     Unit data compiled from public technical sources, cited per unit in
-     <code>trains/</code>.</p>
-  <p class="dev-links">Dev: <a href="segment.html">80 s segment</a> ·
-     <a href="speed-profile.html">speed profile</a> ·
-     <a href="audio-test.html">audio test</a></p>
   <button class="overlay-close" data-close>Close</button>
 </dialog>
 
 <script src="trains/cp-uqe-2300/profile.js?v=20260719"></script>
 <script src="trains/cp-uqe-3500/profile.js?v=20260719"></script>
-<script src="shell-music.js?v=20260719"></script>
-<script src="shell.js?v=20260719"></script>
+<script src="shell-music.js?v=20260719b"></script>
+<script type="module" src="globe.js?v=20260719f"></script>
+<script src="shell.js?v=20260719k"></script>

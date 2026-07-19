@@ -133,7 +133,7 @@
     "to": "Alverca"
   },
   "conditions": {
-    "timeOfDay": "Golden hour",
+    "timeOfDay": "Dawn",
     "weather": "Clear"
   }
 }
