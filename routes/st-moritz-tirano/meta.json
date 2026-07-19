@@ -1,0 +1,38 @@
+{
+  "id": "st-moritz-tirano",
+  "title": "St. Moritz → Tirano (Bernina line)",
+  "type": "Cab ride (Driver's Eye View)",
+  "status": "SCAFFOLD — not yet ingested. Produced by the sourcing dry-run 2026-07-19: formats + forward-view + on-screen overlay (speed/altitude/distance) frame-verified; download/telemetry/re-encode NOT yet run.",
+  "railway": {
+    "operator": "Rhaetian Railway (RhB)",
+    "unit": "RhB Bernina stock — likely ABe 8/12 'Allegra' railcar — INFERRED; confirm before ingest (ADR-0008 authentic pairing needs a real profile)",
+    "lines": ["Bernina line (UNESCO Rhaetian Railway)"],
+    "from": "St. Moritz",
+    "to": "Tirano",
+    "region": "Graubünden (CH) → Valtellina (IT); Bernina Pass 2,253 m",
+    "country": "Switzerland → Italy",
+    "gauge": "1.000 m (metre gauge) — REQUIRED override in gauge_calib.py (hardcoded 1.668 is wrong) IF falling back to gauge tracking; not needed if OCR works",
+    "note": "The iconic Alpine line: Brusio circular viaduct, open-air spirals, Lago Bianco. ~61 km. Frame-verified clean centred forward view, winter snow."
+  },
+  "source": {
+    "platform": "YouTube",
+    "channel": "Rail Relaxation",
+    "url": "https://www.youtube.com/watch?v=OiXOj3iOURU",
+    "title": "Winter Cab Ride St. Moritz - Tirano (Rhaetian Railway, Bernina railway line - Switzerland, Italy) 4K",
+    "sourceResolution": "4K Ultra HD (3840×2160)",
+    "fps": 60,
+    "verifiedVia": "yt-dlp -F (2160p60 confirmed — upgrades the scout's inferred 60fps) + oEmbed + frame extraction 2026-07-19",
+    "attribution": "© Rail Relaxation — NO permission arranged (research/scaffold only; video not redistributed)"
+  },
+  "telemetry": {
+    "method": "on-screen overlay OCR (method #1) — bottom-left shows a speed dial (km/h) + altitude (m) + CUMULATIVE DISTANCE (km). Prefer OCR'ing the cumulative distance: distance→time is the mapping the engine needs, with exact absolute scale (no gauge tracking, no length anchor).",
+    "cropTODO": "locate the 'NN.N km' distance crop box on a 2160p frame (approx bottom-left, ~x=20-220 y=1010-1060 scaled from the 960px check frame); white text on dark — ocr_speed.py green_mask() must be re-tuned (white/luma mask)",
+    "absoluteScale": "exact from the on-screen distance readout if OCR succeeds; frame-verified live (altitude ticked 2135→2131 m across 4s, distance ~26.9 km)",
+    "todo": ["adapt ocr_speed.py to a white/luma mask", "locate distance crop", "OCR distance series → distance(t)", "derive speed = d(dist)/dt", "author station stop table"]
+  },
+  "recording": {
+    "reconstitute": "yt-dlp -f 'bv*[height=1080]' OiXOj3iOURU; then ADR-0004 re-encode recipe (libx264 -g 60 -keyint_min 60 -sc_threshold 0 -bf 0 -crf 23 -maxrate 6M -an -movflags +faststart)",
+    "note": "playback encode 1080p per ADR-0004; source is 2160p60. Full file NOT downloaded in the dry-run (only an 8s check section). Curvy line — expect the logged curve over-read IF gauge tracking is ever used instead of OCR."
+  },
+  "conditions": { "timeOfDay": "Soft daylight", "weather": "Winter, snow, partly cloudy" }
+}

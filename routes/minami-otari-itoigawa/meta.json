@@ -1,0 +1,38 @@
+{
+  "id": "minami-otari-itoigawa",
+  "title": "Minami-Otari → Itoigawa (Ōito Line)",
+  "type": "Cab ride (Driver's Eye View / 前面展望)",
+  "status": "SCAFFOLD — not yet ingested. Produced by the sourcing dry-run 2026-07-19: formats + forward-view + overlay frame-verified; download/telemetry/re-encode NOT yet run.",
+  "railway": {
+    "operator": "JR West (West Japan Railway)",
+    "unit": "KiHa 120 single-car DMU — INFERRED (non-electrified JR West Ōito section, single railcar in frame); confirm before ingest (ADR-0008 authentic pairing needs a real profile)",
+    "lines": ["Ōito Line (大糸線)"],
+    "from": "Minami-Otari (南小谷)",
+    "to": "Itoigawa (糸魚川)",
+    "region": "Nagano/Niigata border — Himekawa gorge to the Sea of Japan",
+    "country": "Japan",
+    "gauge": "1.067 m (Cape gauge) — set in gauge_calib.py IF falling back to gauge tracking; not needed if OCR works",
+    "note": "JR West non-electrified segment, ~35 km; scenic gorge run. Frame-verified clean centred forward view."
+  },
+  "source": {
+    "platform": "YouTube",
+    "channel": "TrainView (列車展望チャンネル)",
+    "url": "https://www.youtube.com/watch?v=FVZ-tFc4MmQ",
+    "title": "【4K60fps広角前面展望】大糸線 南小谷→糸魚川【速度計・マップ付】",
+    "sourceResolution": "4K Ultra HD (3840×2160)",
+    "fps": 60,
+    "verifiedVia": "yt-dlp -F (2160p60 confirmed) + oEmbed + frame extraction 2026-07-19",
+    "attribution": "© TrainView — NO permission arranged (research/scaffold only; video not redistributed)"
+  },
+  "telemetry": {
+    "method": "on-screen speed overlay OCR (method #1) — analog speed dial with numeric km/h readout + moving map, bottom-left. No cumulative-distance readout, so integrate OCR'd speed over time for distance.",
+    "cropTODO": "locate the numeric km/h crop box on a 2160p frame (approx bottom-left, ~x=280-400 y=980-1030 scaled from the 960px check frame); numerals are dark red on the dial — ocr_speed.py green_mask() must be re-tuned for this colour",
+    "absoluteScale": "exact from the on-screen speedo (±1-2 km/h) if OCR succeeds; else gauge-anchored far-field (ADR-0006) re-anchored to the ~35 km line length",
+    "todo": ["adapt ocr_speed.py colour mask", "locate crop", "OCR pass-1 cluster+label", "OCR pass-2 → speed.csv", "author station stop table from the run"]
+  },
+  "recording": {
+    "reconstitute": "yt-dlp -f 'bv*[height=1080]' FVZ-tFc4MmQ; then ADR-0004 re-encode recipe (libx264 -g 60 -keyint_min 60 -sc_threshold 0 -bf 0 -crf 23 -maxrate 6M -an -movflags +faststart)",
+    "note": "playback encode 1080p per ADR-0004; source is 2160p60. Full file NOT downloaded in the dry-run (only an 8s check section)."
+  },
+  "conditions": { "timeOfDay": "Daytime", "weather": "Summer, bright overcast" }
+}
