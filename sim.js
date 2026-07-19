@@ -112,7 +112,8 @@ let notch = 0;    // master controller: +1..+4 power, 0 coast, -1..-4 brake
 let debug = false;
 let paused = false;
 let last = null;
-let prevTrig = "—", trigFlashUntil = 0, nowMs = 0; // on-screen trigger flash
+let prevTrig = "—", trigFlashUntil = 0, nowMs = 0; // on-screen trigger flash (debug)
+const bootMs = performance.now();                  // help-line fade timing
 
 // Scrub one or more source frames while paused (for pinning switch crossings).
 function stepFrame(d) {
@@ -220,22 +221,35 @@ function hud(frameIdx) {
     ctx.fillText(label, canvas.width - 204, canvas.height - 38);
   }
 
+  // Engine chrome: product view stays clean — the help line fades out after
+  // ~10 s, audio status only shows when actionable, and the authoring aids
+  // (frame counter, trigger flash) live behind the D debug toggle.
   ctx.font = "500 15px ui-monospace, Menlo, monospace";
-  ctx.fillStyle = "rgba(255,255,255,0.75)";
-  ctx.fillText("↑/↓ notch   space coast   H horn   P pause   R reset   M mute   D debug", 16, 26);
-  ctx.fillStyle = audio.muted ? "rgba(255,138,122,0.9)" : "rgba(159,255,238,0.9)";
-  ctx.fillText(audio.started ? (audio.muted ? "♪ muted" : "♪ on") : "♪ press a key", 16, 48);
-
-  // Live frame + source-time readout (pause over a switch and read off the frame).
-  ctx.fillStyle = "rgba(255,255,255,0.7)";
-  ctx.fillText(`frame ${frameIdx}   ·   src t=${(frameIdx / cfg.fps).toFixed(2)} s`, 16, 70);
+  const helpAlpha = debug ? 1 : Math.max(0, Math.min(1, 1 - (nowMs - bootMs - 9000) / 1500));
+  if (helpAlpha > 0) {
+    ctx.fillStyle = `rgba(255,255,255,${0.75 * helpAlpha})`;
+    ctx.fillText("↑/↓ notch   space coast   H horn   P pause   R reset   M mute   D debug", 16, 26);
+  }
+  if (!audio.started) {
+    ctx.fillStyle = "rgba(159,255,238,0.9)";
+    ctx.fillText("♪ press any key", 16, 48);
+  } else if (audio.muted) {
+    ctx.fillStyle = "rgba(255,138,122,0.9)";
+    ctx.fillText("♪ muted (M)", 16, 48);
+  }
+  if (debug) {
+    // Live frame + source-time readout (pause over a switch and read off the frame).
+    ctx.fillStyle = "rgba(255,255,255,0.7)";
+    ctx.fillText(`frame ${frameIdx}   ·   src t=${(frameIdx / cfg.fps).toFixed(2)} s`, 16, 70);
+  }
   if (paused) {
     ctx.fillStyle = "rgba(255,210,90,0.96)";
-    ctx.fillText("⏸ PAUSED    , / .  step ±1 frame    [ / ]  step ±10", 16, 92);
+    ctx.fillText(debug ? "⏸ PAUSED    , / .  step ±1 frame    [ / ]  step ±10" : "⏸ PAUSED", 16, 92);
   }
 
-  // On-screen flash whenever an environment trigger fires (chime / switch / …).
-  if (nowMs < trigFlashUntil) {
+  // Trigger flash (chime / switch / …) — authoring aid for pinning event
+  // timestamps; debug only.
+  if (debug && nowMs < trigFlashUntil) {
     ctx.font = "700 38px ui-monospace, Menlo, monospace";
     ctx.fillStyle = "rgba(124,252,155,0.96)";
     ctx.textAlign = "center";
