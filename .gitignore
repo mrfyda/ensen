@@ -7,3 +7,8 @@ frames/
 *.bak
 .DS_Store
 venv/
+
+# Agent tooling (machine-local; impeccable reinstalls via `npx impeccable install`)
+.claude/
+.agents/
+.impeccable/
