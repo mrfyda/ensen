@@ -159,9 +159,10 @@ both.
   ratio **3.2** (truth ~3.0; flow gave 1.5, depth-differencing got the average but wrong
   shape). Distribution is finally correct. Cheap (LK, no NN → minutes). Tooling
   `tools/gauge_calib.py` + `tools/route_gauge.py`. (See ADR-0006; relates to ADR-0002.)
-- **Version control** — not a git repo yet. Init one + a `.gitignore` that excludes
-  the heavy media (`frames/`, `*.mp4`) and scratch artifacts; media stays out of the
-  repo (or git-lfs) — `route.mp4` alone is ~1 GB. Commit the code + docs + `tools/`.
+- ✅ **Version control** (done 2026-07-19) — git repo initialized; `.gitignore`
+  excludes the heavy media (`frames/`, `*.mp4`, ~1.7 GB) and scratch artifacts.
+  Code + docs + `tools/` committed (45 files, 432 KB). Media reconstitution steps
+  live in NEXT-TESTS.md "EPHEMERAL STATE".
 - **Revisit the stack: is standalone HTML + vanilla JS the right base?** — zero-build
   vanilla is ideal for the *engine* (Canvas + WebCodecs are vanilla APIs; a framework
   adds nothing to the render loop). The real decision point is the UI-heavy milestones
