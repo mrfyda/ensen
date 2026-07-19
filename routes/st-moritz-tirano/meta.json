@@ -2,7 +2,7 @@
   "id": "st-moritz-tirano",
   "title": "St. Moritz → Tirano (Bernina line)",
   "type": "Cab ride (Driver's Eye View)",
-  "status": "SCAFFOLD — not yet ingested. Produced by the sourcing dry-run 2026-07-19: formats + forward-view + on-screen overlay (speed/altitude/distance) frame-verified; download/telemetry/re-encode NOT yet run.",
+  "status": "TELEMETRY INGESTED 2026-07-19 (OCR of the on-screen distance overlay → telemetry.js, 7013 keyframes). recording.mp4 re-encode DEFERRED — the source host disk was at 99% (3.9 GB free); telemetry was extracted disk-light by streaming the video through ffmpeg and keeping only the distance crops. Not yet wired into a play page.",
   "railway": {
     "operator": "Rhaetian Railway (RhB)",
     "unit": "RhB Bernina stock — likely ABe 8/12 'Allegra' railcar — INFERRED; confirm before ingest (ADR-0008 authentic pairing needs a real profile)",
@@ -25,14 +25,22 @@
     "attribution": "© Rail Relaxation — NO permission arranged (research/scaffold only; video not redistributed)"
   },
   "telemetry": {
-    "method": "on-screen overlay OCR (method #1) — bottom-left shows a speed dial (km/h) + altitude (m) + CUMULATIVE DISTANCE (km). Prefer OCR'ing the cumulative distance: distance→time is the mapping the engine needs, with exact absolute scale (no gauge tracking, no length anchor).",
-    "cropTODO": "locate the 'NN.N km' distance crop box on a 2160p frame (approx bottom-left, ~x=20-220 y=1010-1060 scaled from the 960px check frame); white text on dark — ocr_speed.py green_mask() must be re-tuned (white/luma mask)",
-    "absoluteScale": "exact from the on-screen distance readout if OCR succeeds; frame-verified live (altitude ticked 2135→2131 m across 4s, distance ~26.9 km)",
-    "todo": ["adapt ocr_speed.py to a white/luma mask", "locate distance crop", "OCR distance series → distance(t)", "derive speed = d(dist)/dt", "author station stop table"]
+    "method": "on-screen CUMULATIVE-DISTANCE overlay, OCR'd at 1 Hz with Tesseract (tools/ocr_overlay.py, --mode distance). Distance→time IS the engine mapping, at exact absolute scale — no CV, no integration drift, no length anchor.",
+    "file": "telemetry.js (7013 keyframes) + speed-ocr.csv (t_s, v_kmh, dist_km, flag)",
+    "crop": "1080p distance field at crop 30,958,155,74 (white digits; robust across snow/tunnel/forest via Tesseract, not the green-mask clustering in ocr_speed.py)",
+    "totalDistanceKm": 62.3,
+    "avgMovingKmh": 33.1,
+    "maxKmh": 70,
+    "stops": "9 station stops (v<2 km/h ≥15 s) — plausible for the RhB stopping service; author the named stop table next",
+    "coverage": "93.6% OCR read; 100% after monotonic clean (969 spike rejects + 426 gaps interpolated — safe for a monotonic quantity)",
+    "absoluteScale": "exact (measured on-screen distance). Total 62.3 km vs nominal ~60.7 km line length = +2.6% — the overlay's own GPS distance, used as ground truth.",
+    "notes": "overlay distance resolution is 100 m, so speed is the slope of distance over a ±12 s window (per-second differencing is 0-or-spike). Intro montage (source t=0–93 s previews the whole run then resets) auto-trimmed.",
+    "todo": ["author named station stop table", "confirm the exact unit (ABe 8/12?) for the Train profile (ADR-0008)", "re-encode recording.mp4 when disk allows"]
   },
   "recording": {
-    "reconstitute": "yt-dlp -f 'bv*[height=1080]' OiXOj3iOURU; then ADR-0004 re-encode recipe (libx264 -g 60 -keyint_min 60 -sc_threshold 0 -bf 0 -crf 23 -maxrate 6M -an -movflags +faststart)",
-    "note": "playback encode 1080p per ADR-0004; source is 2160p60. Full file NOT downloaded in the dry-run (only an 8s check section). Curvy line — expect the logged curve over-read IF gauge tracking is ever used instead of OCR."
+    "reconstitute": "yt-dlp -f 299 OiXOj3iOURU -o src.mp4 ; ffmpeg -ss 94 -i src.mp4 -c:v libx264 -preset veryfast -g 60 -keyint_min 60 -sc_threshold 0 -bf 0 -crf 23 -maxrate 6M -bufsize 12M -an -movflags +faststart recording.mp4   # -ss 94 = trim the intro montage (matches the telemetry t=0)",
+    "status": "DEFERRED — needs ~4.6 GB download + ~6 GB encode; host disk was full. telemetry.js already points at routes/st-moritz-tirano/recording.mp4 with provisional frameCount 420720 (7012 s × 60 fps); re-derive frameCount from the actual re-encode.",
+    "note": "playback 1080p per ADR-0004; source 2160p60. Telemetry was extracted without storing the full file (streamed crops). Curvy metre-gauge line — if gauge tracking is ever used instead of OCR, set gauge_calib.py to 1.000 m."
   },
   "conditions": { "timeOfDay": "Soft daylight", "weather": "Winter, snow, partly cloudy" }
 }
