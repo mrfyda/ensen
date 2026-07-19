@@ -14,11 +14,14 @@
   <canvas id="view" width="1920" height="1080"></canvas>
 </div>
 <div id="status">loading…</div>
-<script src="vendor/mp4box.all.min.js"></script>
-<script src="config.js"></script><!-- ROUTE config (segment defaults) -->
-<script src="telemetry-route.js"></script><!-- overrides ROUTE → full 25-min route -->
-<script src="trains/cp-uqe-2300/profile.js"></script><!-- TRAIN: physics + audio + hud -->
-<script src="trains/cp-uqe-2300/hud-skin.js"></script>
-<script src="webcodec-source.js"></script>
-<script src="audio.js"></script>
-<script src="sim.js"></script>
+<!-- ?v= busts browser caches that stored pre-2026-07-19 copies without the
+     dev server's no-cache header (Safari held sim.js & co. for days on
+     heuristic freshness). Bump only if that ever happens again. -->
+<script src="vendor/mp4box.all.min.js?v=20260719"></script>
+<script src="config.js?v=20260719"></script><!-- ROUTE config (segment defaults) -->
+<script src="telemetry-route.js?v=20260719"></script><!-- overrides ROUTE → full 25-min route -->
+<script src="trains/cp-uqe-2300/profile.js?v=20260719"></script><!-- TRAIN: physics + audio + hud -->
+<script src="trains/cp-uqe-2300/hud-skin.js?v=20260719"></script>
+<script src="webcodec-source.js?v=20260719"></script>
+<script src="audio.js?v=20260719"></script>
+<script src="sim.js?v=20260719"></script>
