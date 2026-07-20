@@ -31,8 +31,16 @@ Remaining:
       request-vs-regular stopping-pattern source found (agent looked) — brief halts labelled by km.
 - [x] **Train profile** — DONE 2026-07-20. `trains/rhb-abe812/profile.js` (ABe 8/12 Allegra):
       spec SOURCED (Stadler, ABB IGBT, 2400 kW DC, 280 kN, 122 t, Bo'Bo'+2'2'+Bo'Bo', 100 km/h,
-      1 kV DC / 1000 mm — Wikipedia EN+DE); physics DERIVED from spec. Refinements remain:
-      audio is GENERIC (not sample-matched to this soundtrack) and `hud:null` (no cab-desk skin yet).
+      1 kV DC / 1000 mm — Wikipedia EN+DE); physics DERIVED from spec.
+  - [x] **Cab HUD skin** — `trains/rhb-abe812/hud-skin.js`: stylized modern-TFT panel (digital
+        speed + arc, combined power/brake lever, effort bar from teCurve, status tiles). NOT
+        photo-faithful (no CC Allegra cab image exists). Verified by headless render over real
+        frames (scratchpad hud_driving/station.png). Loaded in route-st-moritz-tirano.html only.
+  - [x] **Audio sample-match** — ATTEMPTED (full per-second spectrum vs speed, tools in scratchpad
+        audio_analyze.py). RESULT: source unsuitable — corr(RMS,speed)=0.15, NO speed-locked tonal
+        family (R²≈0); it's a music/ambient bed, not clean train audio (unlike the GPS-synced 3500,
+        corr 0.78). Kept grounded generic voicing; de-emphasised the synthetic whine (no such tone
+        in the recording). A measured voicing needs a clean-audio ABe 8/12 recording.
 
 **Ōito — Minami-Otari→Itoigawa (`routes/minami-otari-itoigawa/`)** — SCAFFOLD only; next full ingest:
 - [ ] Stream-crop the overlay (4K60; speedo dial + moving map), OCR via `ocr_overlay.py`

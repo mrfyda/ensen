@@ -5,10 +5,12 @@
 //  The Bernina line's regular regional (R) service is ALWAYS an Allegra —
 //  the only RhB stock cleared for the line's 1000 V DC (ADR-0008 authentic
 //  pairing). Spec SOURCED (links at bottom). Physics GROUNDED in the spec.
-//  Audio is a GENERIC IGBT-EMU voicing — NOT sample-matched to this
-//  recording's soundtrack (the Bernina clip carries music/narration; a clean
-//  speed-aligned spectral match wasn't done — refinement backlog, cf. the
-//  cp-uqe-3500 method). No cab HUD skin yet → engine's text HUD fallback.
+//  Audio: sample-match ATTEMPTED 2026-07-20 (per-second spectrum vs the 1 Hz
+//  speed trace) — the source does NOT carry a clean speed-locked train signal
+//  (corr RMS<->speed only +0.15, no speed-proportional tonal family, R^2~=0),
+//  unlike the GPS-synced 3500 (corr 0.78). So the voicing stays a GENERIC
+//  IGBT-EMU synthesis, with the whine de-emphasised (no whine tone is evident
+//  in the recording). Cab HUD skin: trains/rhb-abe812/hud-skin.js (stylized).
 //  Select with ?train=rhb-abe812 (or via ROUTE.unit).
 // ─────────────────────────────────────────────────────────────────────────
 
@@ -49,10 +51,15 @@
   //  bogies; axle/bogie gaps NOT sourced (standard-ish metre-gauge values).
   bogie: { axleGapM: 2.4, bogieGapM: 15, tail: 3 },
 
-  // ── Audio voice — GENERIC IGBT-EMU (NOT sample-matched to this recording) ─
-  //  Light 122 t metre-gauge railcar: brighter/lighter bed than the heavy
-  //  double-deck 3500. IGBT drive → clean whine, gentle detune. Tunables to
-  //  revisit if a speed-aligned spectral match is ever done on the soundtrack.
+  // ── Audio voice — GENERIC IGBT-EMU; sample-match attempted, source unsuitable ─
+  //  Sample-match analysis (2026-07-20, 7012 s spectrum vs speed): motion IS
+  //  audible (moving bed ~+8 dB over stops; energy weakly rises with speed in
+  //  the 300–1200 Hz mid-band, corr ≤0.32) but there is NO speed-locked tonal
+  //  family (peak-freq-vs-speed R²≈0) and overall corr(RMS,speed)=0.15 — the
+  //  "Rail Relaxation" soundtrack is a music/ambient bed, not clean train audio.
+  //  So values below are a physically-plausible synthesis, NOT measured; the
+  //  whine is de-emphasised since the recording shows no such tone. A real
+  //  measured voicing would need a clean-audio ABe 8/12 recording (cf. 3500).
   audio: {
     aux: {
       color:      520,   // idle tonal cluster (generic)
@@ -71,7 +78,7 @@
       hzMax:      440,   // ≈ 4.4 × 100 (this unit's 100 km/h ceiling)
       detuneHz:   0.8,
       gainIdle:   0.0,
-      gainCruise: 0.10,
+      gainCruise: 0.06,  // de-emphasised: the sample-match found NO whine tone in this recording
       powerBoost: 0.08,
       brakeBoost: 0.06,  // regen sweep-down on braking
     },
@@ -83,8 +90,10 @@
     horn: { hz1: 330, hz2: 440, gain: 0.18 },  // generic two-tone (RhB horn not sourced)
   },
 
-  // No cab HUD skin yet (engine falls back to the text HUD) — desk photos of
-  // the Allegra cab not yet sourced (per-unit skins are roadmap item 4).
+  // Cab HUD lives in trains/rhb-abe812/hud-skin.js (loaded AFTER this file; it
+  // sets P.hud = a stylized modern-TFT panel). This stays null as the fallback
+  // if that skin isn't loaded. No CC-licensed Allegra cab photo exists, so the
+  // skin is a plausible modern-Stadler synthesis, not photo-faithful.
   hud: null,
 
   // ── Sources ───────────────────────────────────────────────────────────────
