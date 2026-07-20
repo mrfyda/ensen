@@ -21,9 +21,14 @@ Remaining:
       aligned; all 10 stations resolve on the globe). ⚠ LIVE WebCodecs drive NOT yet verified in a
       browser (Chrome extension wasn't connected) — drive http://localhost:8137/route-st-moritz-tirano.html
       (`python3 tools/serve.py 8137`) to confirm it renders + drives before calling it shippable.
-- [ ] **Stop table refinement** — meta.json now has a `stations` table, but Pontresina (~5.8 km) and
-      Poschiavo (~43.6 km) have `arr/dep: null` (sub-15 s dwell, not caught by the OCR stop detector).
-      Lower the threshold / manual pass / cross-check the RhB timetable to fill their times.
+- [x] **Stop table refinement** — DONE 2026-07-20. Rebuilt `stations` (14 stops) from ALL v<2 km/h
+      dwells (≥3 s) in the OCR trace, mapped to RhB official km (Wikipedia route table; measured
+      ×0.9741 → official). Findings that corrected the old guesses: the km-5.8 "Pontresina" stop
+      doesn't exist (train only slowed to ~15 km/h there); the real missed stops are Surovas (7.4,
+      exact km match), Morteratsch (12.2), Miralago, Brusio, Campocologno. Poschiavo/Li Curt (km 45.3)
+      and Brusio/Campascio (56.4) flagged km-ambiguous. Remaining nicety: STATION_GEO coords for the
+      5 new brief halts (timetable-only today; globe corridor still traces 9 points). No RhB
+      request-vs-regular stopping-pattern source found (agent looked) — brief halts labelled by km.
 - [x] **Train profile** — DONE 2026-07-20. `trains/rhb-abe812/profile.js` (ABe 8/12 Allegra):
       spec SOURCED (Stadler, ABB IGBT, 2400 kW DC, 280 kN, 122 t, Bo'Bo'+2'2'+Bo'Bo', 100 km/h,
       1 kV DC / 1000 mm — Wikipedia EN+DE); physics DERIVED from spec. Refinements remain:

@@ -61,24 +61,29 @@
     "page": "route-st-moritz-tirano.html",
     "durationS": 7012,
     "distanceKm": 62.3,
-    "stops": 10,
-    "note": "Regional (R) service over the Bernina Pass; 10 scheduled stops, ~117 min, winter snow. km = MEASURED route distance (the engine coordinate, tied to telemetry.js)."
+    "stops": 14,
+    "note": "Regional (R) service over the Bernina Pass; 14 measured stops, ~117 min, winter snow. km = MEASURED route distance (the engine coordinate, tied to telemetry.js). Stop table derived from the OCR speed trace — see stationsMethod."
   },
   "service": {
     "name": "Regional (R) service",
     "from": "St. Moritz",
     "to": "Tirano"
   },
+  "stationsMethod": "Refined 2026-07-20 from the OCR speed trace: every v<2 km/h dwell (≥3 s) mapped to the nearest RhB operating point by official km (measured km ×0.9741 → official; ratio anchored on the endpoints, ±0.6 km local scatter). arr/dep are RECORDING seconds. Supersedes the partial stopsMeasured (≥15 s only). Passing-loop holds (Stablini ~km 28.6, 57 s) omitted — not passenger stops. Pontresina (off km 5.79) is ABSENT: this run only slowed to ~15 km/h there, no clean stop. No RhB request-vs-regular stopping-pattern source was found, so brief halts are labelled by km with notes.",
   "stations": [
-    { "name": "St. Moritz",         "km": 0.0,  "arr": null, "dep": 14,   "stop": true },
-    { "name": "Celerina Staz",      "km": 2.0,  "arr": 274,  "dep": 299,  "stop": true },
-    { "name": "Pontresina",         "km": 5.8,  "arr": null, "dep": null, "stop": true, "note": "scheduled stop; dwell <15 s, not captured by the OCR stop detector (arr/dep TBD — stop-table refinement backlog)" },
-    { "name": "Bernina Diavolezza", "km": 16.9, "arr": 1563, "dep": 1584, "stop": true, "note": "position-inferred" },
-    { "name": "Ospizio Bernina",    "km": 22.9, "arr": 2190, "dep": 2213, "stop": true, "note": "summit, 2253 m" },
-    { "name": "Alp Grüm",           "km": 27.4, "arr": 2701, "dep": 2724, "stop": true },
-    { "name": "Cavaglia",           "km": 34.6, "arr": 3515, "dep": 3540, "stop": true },
-    { "name": "Poschiavo",          "km": 43.6, "arr": null, "dep": null, "stop": true, "note": "major town; dwell <15 s, not captured by the OCR stop detector (arr/dep TBD — stop-table refinement backlog)" },
-    { "name": "Le Prese",           "km": 49.6, "arr": 5329, "dep": 5348, "stop": true },
+    { "name": "St. Moritz",         "km": 0.0,  "arr": null, "dep": 14,   "stop": true, "note": "terminus (departure)" },
+    { "name": "Celerina Staz",      "km": 2.0,  "arr": 274,  "dep": 300,  "stop": true },
+    { "name": "Surovas",            "km": 7.4,  "arr": 795,  "dep": 806,  "stop": true, "note": "off 7.26 (near-exact km match). NB no clean stop at Pontresina km 5.8 in this run." },
+    { "name": "Morteratsch",        "km": 12.2, "arr": 1118, "dep": 1125, "stop": true, "note": "off 12.17" },
+    { "name": "Bernina Diavolezza", "km": 16.9, "arr": 1563, "dep": 1585, "stop": true, "note": "nearest by km (off 16.80); could be Bernina Suot (off 15.72)" },
+    { "name": "Ospizio Bernina",    "km": 22.9, "arr": 2190, "dep": 2214, "stop": true, "note": "summit 2253 m; off 22.32 (exact km match)" },
+    { "name": "Alp Grüm",           "km": 27.4, "arr": 2701, "dep": 2725, "stop": true, "note": "off 27.09" },
+    { "name": "Cavaglia",           "km": 34.6, "arr": 3515, "dep": 3541, "stop": true, "note": "off 33.07" },
+    { "name": "Poschiavo",          "km": 45.3, "arr": 4891, "dep": 4896, "stop": true, "note": "brief stop; nearest RhB point by km (off 44.13 vs Poschiavo 43.62). Train ran through km 43.5–45.0 at ~30 km/h — km match uncertain (could be Li Curt, off 45.30)." },
+    { "name": "Le Prese",           "km": 49.6, "arr": 5329, "dep": 5349, "stop": true, "note": "off 47.96" },
+    { "name": "Miralago",           "km": 52.4, "arr": 5648, "dep": 5651, "stop": true, "note": "brief halt; off 50.79" },
+    { "name": "Brusio",             "km": 56.4, "arr": 6150, "dep": 6154, "stop": true, "note": "brief hold; km-ambiguous between Brusio (off 53.88) and Campascio (off 56.16)" },
+    { "name": "Campocologno",       "km": 59.3, "arr": 6527, "dep": 6534, "stop": true, "note": "off 57.65; last stop before Tirano/the IT border" },
     { "name": "Tirano",             "km": 62.3, "arr": 6998, "dep": null, "stop": true, "note": "terminus" }
   ],
   "conditions": { "timeOfDay": "Soft daylight", "weather": "Winter, snow, partly cloudy" }
