@@ -8,9 +8,11 @@ Shortlist + channel intel in memory ([[cab-ride-source-channels]]).
 **Bernina — St. Moritz→Tirano (`routes/st-moritz-tirano/`)** — telemetry INGESTED & committed
 (distance-overlay OCR: 62.3 km, avg 33 / max ~70 km/h, 9 stops; ABe 8/12 "Allegra" confirmed).
 Remaining:
-- [ ] **recording.mp4 re-encode** — BLOCKED on disk (host 99% / ~2.7 GB free; needs ~11–15 GB).
-      Exact cmd in the route's `meta.json` (`yt-dlp -f 299 OiXOj3iOURU` → `ffmpeg -ss 94 …` ADR-0004).
-      `-ss 94` trims the intro montage and matches telemetry t=0.
+- [x] **recording.mp4 re-encode** — DONE 2026-07-20 (disk cleared, 66 GB free). fmt 299 1080p60
+      → `ffmpeg -ss 94 …` (ADR-0004 exact cmd) → routes/st-moritz-tirano/recording.mp4
+      (4.7 GB, 420325 frames / 7012.42 s @ 59.94 fps; gitignored). telemetry.js frameCount
+      corrected 420720→420325 (the provisional assumed flat 60 fps). First 403'd mid-download —
+      fixed with `--concurrent-fragments 5 --retries infinite --continue`.
 - [ ] **Play page + shell registry** — clone `route-alcantara.html`; add `st-moritz-tirano` to
       `ROUTE_IDS` in `shell.js`. Depends on recording.mp4 (won't drive without it).
 - [ ] **Stop table refinement** — `stopsMeasured` in meta.json is PARTIAL (≥15 s dwells only;
