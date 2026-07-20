@@ -14,6 +14,13 @@ const LINES = [{
   services: ["campolide-alverca", "alcantara-castanheira"],
   mapFrom: "alcantara-castanheira",     // superset service carries the full station set
 }, {
+  id: "bernina",
+  name: "Bernina line — UNESCO Rhaetian Railway",
+  country: "Switzerland → Italy",
+  region: "Graubünden (CH) → Valtellina (IT); Bernina Pass 2,253 m",
+  services: ["st-moritz-tirano"],
+  mapFrom: "st-moritz-tirano",          // its station table + STATION_GEO carry the corridor
+}, {
   // Coming-soon line — scaffold at routes/minami-otari-itoigawa/ (not yet ingested,
   // no station coords), so its globe corridor is inline `geo` [lat,lon]. Lets the
   // globe fly Portugal↔Japan and validates the multi-line catalogue.
@@ -36,7 +43,7 @@ const LINES = [{
     [37.0386, 137.8622],  // Itoigawa 糸魚川
   ],
 }];
-const UNIT_ID = { "campolide-alverca": "cp-uqe-2300", "alcantara-castanheira": "cp-uqe-3500" };
+const UNIT_ID = { "campolide-alverca": "cp-uqe-2300", "alcantara-castanheira": "cp-uqe-3500", "st-moritz-tirano": "rhb-abe812" };
 
 // Unit photos in assets/units/<id>.jpg — from Wikimedia Commons; credited in-UI
 // with links to the source file page and the license deed (CC BY-SA attribution).
@@ -182,6 +189,17 @@ const STATION_GEO = {
   "Alhandra":               [38.9280, -9.0010],
   "Vila Franca de Xira":    [38.9555, -8.9895],
   "Castanheira do Ribatejo":[38.9930, -8.9730],
+  // Bernina line (RhB), St. Moritz → Tirano — from the stations' Wikipedia infoboxes.
+  "St. Moritz":             [46.49797, 9.84639],
+  "Celerina Staz":          [46.50965, 9.86512],
+  "Pontresina":             [46.49065, 9.89607],
+  "Bernina Diavolezza":     [46.44179, 9.98229],
+  "Ospizio Bernina":        [46.40876, 10.01970],
+  "Alp Grüm":               [46.37475, 10.03114],
+  "Cavaglia":               [46.36419, 10.04393],
+  "Poschiavo":              [46.32480, 10.05432],
+  "Le Prese":               [46.29216, 10.07785],
+  "Tirano":                 [46.21516, 10.16675],
 };
 
 function geoMapSVG(m) {

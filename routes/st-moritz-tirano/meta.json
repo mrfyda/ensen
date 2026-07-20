@@ -57,5 +57,29 @@
       { "name": "Tirano", "km": 62.3, "officialKm": 60.688, "arr": 6998, "dep": null, "note": "terminus" }
     ]
   },
+  "play": {
+    "page": "route-st-moritz-tirano.html",
+    "durationS": 7012,
+    "distanceKm": 62.3,
+    "stops": 10,
+    "note": "Regional (R) service over the Bernina Pass; 10 scheduled stops, ~117 min, winter snow. km = MEASURED route distance (the engine coordinate, tied to telemetry.js)."
+  },
+  "service": {
+    "name": "Regional (R) service",
+    "from": "St. Moritz",
+    "to": "Tirano"
+  },
+  "stations": [
+    { "name": "St. Moritz",         "km": 0.0,  "arr": null, "dep": 14,   "stop": true },
+    { "name": "Celerina Staz",      "km": 2.0,  "arr": 274,  "dep": 299,  "stop": true },
+    { "name": "Pontresina",         "km": 5.8,  "arr": null, "dep": null, "stop": true, "note": "scheduled stop; dwell <15 s, not captured by the OCR stop detector (arr/dep TBD — stop-table refinement backlog)" },
+    { "name": "Bernina Diavolezza", "km": 16.9, "arr": 1563, "dep": 1584, "stop": true, "note": "position-inferred" },
+    { "name": "Ospizio Bernina",    "km": 22.9, "arr": 2190, "dep": 2213, "stop": true, "note": "summit, 2253 m" },
+    { "name": "Alp Grüm",           "km": 27.4, "arr": 2701, "dep": 2724, "stop": true },
+    { "name": "Cavaglia",           "km": 34.6, "arr": 3515, "dep": 3540, "stop": true },
+    { "name": "Poschiavo",          "km": 43.6, "arr": null, "dep": null, "stop": true, "note": "major town; dwell <15 s, not captured by the OCR stop detector (arr/dep TBD — stop-table refinement backlog)" },
+    { "name": "Le Prese",           "km": 49.6, "arr": 5329, "dep": 5348, "stop": true },
+    { "name": "Tirano",             "km": 62.3, "arr": 6998, "dep": null, "stop": true, "note": "terminus" }
+  ],
   "conditions": { "timeOfDay": "Soft daylight", "weather": "Winter, snow, partly cloudy" }
 }

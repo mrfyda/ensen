@@ -13,12 +13,21 @@ Remaining:
       (4.7 GB, 420325 frames / 7012.42 s @ 59.94 fps; gitignored). telemetry.js frameCount
       corrected 420720→420325 (the provisional assumed flat 60 fps). First 403'd mid-download —
       fixed with `--concurrent-fragments 5 --retries infinite --continue`.
-- [ ] **Play page + shell registry** — clone `route-alcantara.html`; add `st-moritz-tirano` to
-      `ROUTE_IDS` in `shell.js`. Depends on recording.mp4 (won't drive without it).
-- [ ] **Stop table refinement** — `stopsMeasured` in meta.json is PARTIAL (≥15 s dwells only;
-      misses Pontresina ~5.8 km, Poschiavo ~43.6 km). Lower the threshold / manual pass /
-      cross-check the RhB timetable → author a full named `stations` table.
-- [ ] **Train profile** — author `trains/rhb-abe812/` (ABe 8/12 Allegra; specs sourced, ADR-0007/8).
+- [x] **Play page + shell registry** — DONE 2026-07-20. `route-st-moritz-tirano.html` (clone of the
+      Alcântara page). Shell is now `LINES`-based (not `ROUTE_IDS`): added a `bernina` line +
+      `UNIT_ID["st-moritz-tirano"]="rhb-abe812"` + 10 Bernina `STATION_GEO` coords (Wikipedia).
+      telemetry.js gained `unit`/`fps:59.94`/Bernina `environment` (config.js default fps=30 would
+      have broken the frame↔time map). Headless-validated (sim.js replay → 61.7 km, frame↔time
+      aligned; all 10 stations resolve on the globe). ⚠ LIVE WebCodecs drive NOT yet verified in a
+      browser (Chrome extension wasn't connected) — drive http://localhost:8137/route-st-moritz-tirano.html
+      (`python3 tools/serve.py 8137`) to confirm it renders + drives before calling it shippable.
+- [ ] **Stop table refinement** — meta.json now has a `stations` table, but Pontresina (~5.8 km) and
+      Poschiavo (~43.6 km) have `arr/dep: null` (sub-15 s dwell, not caught by the OCR stop detector).
+      Lower the threshold / manual pass / cross-check the RhB timetable to fill their times.
+- [x] **Train profile** — DONE 2026-07-20. `trains/rhb-abe812/profile.js` (ABe 8/12 Allegra):
+      spec SOURCED (Stadler, ABB IGBT, 2400 kW DC, 280 kN, 122 t, Bo'Bo'+2'2'+Bo'Bo', 100 km/h,
+      1 kV DC / 1000 mm — Wikipedia EN+DE); physics DERIVED from spec. Refinements remain:
+      audio is GENERIC (not sample-matched to this soundtrack) and `hud:null` (no cab-desk skin yet).
 
 **Ōito — Minami-Otari→Itoigawa (`routes/minami-otari-itoigawa/`)** — SCAFFOLD only; next full ingest:
 - [ ] Stream-crop the overlay (4K60; speedo dial + moving map), OCR via `ocr_overlay.py`
