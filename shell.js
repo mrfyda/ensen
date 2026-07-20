@@ -21,29 +21,14 @@ const LINES = [{
   services: ["st-moritz-tirano"],
   mapFrom: "st-moritz-tirano",          // its station table + STATION_GEO carry the corridor
 }, {
-  // Coming-soon line — scaffold at routes/minami-otari-itoigawa/ (not yet ingested,
-  // no station coords), so its globe corridor is inline `geo` [lat,lon]. Lets the
-  // globe fly Portugal↔Japan and validates the multi-line catalogue.
   id: "japan-oito",
-  name: "Ōito Line — Himekawa",
+  name: "Ōito Line (大糸線) — JR West",
   country: "Japan",
   region: "Nagano/Niigata — Himekawa gorge to the Sea of Japan",
-  lineNames: ["Ōito Line (大糸線)"],
-  from: "Minami-Otari (南小谷)",
-  to: "Itoigawa (糸魚川)",
-  approxKm: 35,
-  soon: true,
-  services: [],
-  geo: [
-    [36.7217, 137.8874],  // Minami-Otari 南小谷
-    [36.7508, 137.8697],  // Nakatsuchi 中土
-    [36.8283, 137.9008],  // Hiraiwa 平岩
-    [36.9006, 137.8517],  // Kotaki 小滝
-    [37.0122, 137.8583],  // Himekawa 姫川
-    [37.0386, 137.8622],  // Itoigawa 糸魚川
-  ],
+  services: ["minami-otari-itoigawa"],
+  mapFrom: "minami-otari-itoigawa",     // station table + STATION_GEO carry the corridor
 }];
-const UNIT_ID = { "campolide-alverca": "cp-uqe-2300", "alcantara-castanheira": "cp-uqe-3500", "st-moritz-tirano": "rhb-abe812" };
+const UNIT_ID = { "campolide-alverca": "cp-uqe-2300", "alcantara-castanheira": "cp-uqe-3500", "st-moritz-tirano": "rhb-abe812", "minami-otari-itoigawa": "jrw-kiha120" };
 
 // Unit photos in assets/units/<id>.jpg — from Wikimedia Commons; credited in-UI
 // with links to the source file page and the license deed (CC BY-SA attribution).
@@ -200,6 +185,16 @@ const STATION_GEO = {
   "Poschiavo":              [46.32480, 10.05432],
   "Le Prese":               [46.29216, 10.07785],
   "Tirano":                 [46.21516, 10.16675],
+  // Ōito Line (JR West), Minami-Otari → Itoigawa — from the stations' Wikipedia infoboxes.
+  "Minami-Otari":           [36.77463, 137.90834],
+  "Nakatsuchi":             [36.80559, 137.90784],
+  "Kita-Otari":             [36.84259, 137.90638],
+  "Hiraiwa":                [36.88695, 137.86548],
+  "Kotaki":                 [36.93811, 137.85959],
+  "Nechi":                  [36.96667, 137.86711],
+  "Kubiki-Ono":             [37.00607, 137.87247],
+  "Himekawa":               [37.02036, 137.86081],
+  "Itoigawa":               [37.04361, 137.86134],
 };
 
 function geoMapSVG(m) {

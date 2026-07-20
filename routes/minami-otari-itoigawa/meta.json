@@ -1,18 +1,18 @@
 {
   "id": "minami-otari-itoigawa",
-  "title": "Minami-Otari → Itoigawa (Ōito Line)",
+  "title": "Minami-Ōtari → Itoigawa (Ōito Line)",
   "type": "Cab ride (Driver's Eye View / 前面展望)",
-  "status": "SCAFFOLD — not yet ingested. Produced by the sourcing dry-run 2026-07-19: formats + forward-view + overlay frame-verified; download/telemetry/re-encode NOT yet run.",
+  "status": "INGESTED 2026-07-20 — speedometer OCR → telemetry.js (3492 keyframes, cleaned + anchored to 35.3 km), recording.mp4 re-encoded, KiHa 120-300 profile authored, wired into the shell (japan-oito line). LOCAL RESEARCH ONLY: source video displays an explicit 'reproduction and secondary use prohibited' notice — recording.mp4 is gitignored and never redistributed (reconstituted locally via yt-dlp).",
   "railway": {
     "operator": "JR West (West Japan Railway)",
-    "unit": "KiHa 120 single-car DMU — INFERRED (non-electrified JR West Ōito section, single railcar in frame); confirm before ingest (ADR-0008 authentic pairing needs a real profile)",
+    "unit": "KiHa 120-300 single-car DMU — CONFIRMED: the Ōito Line's non-electrified JR West section is worked by KiHa 120 single cars, one-man (en/ja Wikipedia). Profile: trains/jrw-kiha120/ (ADR-0008).",
     "lines": ["Ōito Line (大糸線)"],
-    "from": "Minami-Otari (南小谷)",
+    "from": "Minami-Ōtari (南小谷)",
     "to": "Itoigawa (糸魚川)",
     "region": "Nagano/Niigata border — Himekawa gorge to the Sea of Japan",
     "country": "Japan",
-    "gauge": "1.067 m (Cape gauge) — set in gauge_calib.py IF falling back to gauge tracking; not needed if OCR works",
-    "note": "JR West non-electrified segment, ~35 km; scenic gorge run. Frame-verified clean centred forward view."
+    "gauge": "1.067 m (Cape gauge)",
+    "note": "JR West non-electrified single-track section, 35.3 km, ~500 m descent; scenic Himekawa gorge. Frame-verified clean centred forward view, summer."
   },
   "source": {
     "platform": "YouTube",
@@ -21,18 +21,46 @@
     "title": "【4K60fps広角前面展望】大糸線 南小谷→糸魚川【速度計・マップ付】",
     "sourceResolution": "4K Ultra HD (3840×2160)",
     "fps": 60,
-    "verifiedVia": "yt-dlp -F (2160p60 confirmed) + oEmbed + frame extraction 2026-07-19",
-    "attribution": "© TrainView — NO permission arranged (research/scaffold only; video not redistributed)"
+    "verifiedVia": "yt-dlp -F (2160p60) + frame extraction 2026-07-20 (true r_frame_rate 60/1)",
+    "attribution": "© TrainView — NO permission arranged. The video displays an on-screen notice: 'Reproduction and secondary use of this video is prohibited' (and '速度計・マップは目安' — the speedometer/map are approximate). Used for LOCAL PERSONAL RESEARCH ONLY; recording.mp4 is gitignored and never redistributed."
   },
   "telemetry": {
-    "method": "on-screen speed overlay OCR (method #1) — analog speed dial with numeric km/h readout + moving map, bottom-left. No cumulative-distance readout, so integrate OCR'd speed over time for distance.",
-    "cropTODO": "locate the numeric km/h crop box on a 2160p frame (approx bottom-left, ~x=280-400 y=980-1030 scaled from the 960px check frame); numerals are dark red on the dial — ocr_speed.py green_mask() must be re-tuned for this colour",
-    "absoluteScale": "exact from the on-screen speedo (±1-2 km/h) if OCR succeeds; else gauge-anchored far-field (ADR-0006) re-anchored to the ~35 km line length",
-    "todo": ["adapt ocr_speed.py colour mask", "locate crop", "OCR pass-1 cluster+label", "OCR pass-2 → speed.csv", "author station stop table from the run"]
+    "method": "on-screen speedometer OCR (analog dial + black numeric km/h readout, bottom-left) at 1 Hz with Tesseract, via the tools/ocr_overlay.py pipeline. Crop 82,44 @ 305,1009 (1080p); grayscale+6× upscale — no colour mask needed (black digits on white, NOT the dark-red the scaffold guessed).",
+    "file": "telemetry.js (3492 keyframes) + speed-ocr.csv (t_s, v_kmh cleaned, v_raw)",
+    "coverage": "96.9% raw OCR read; cleaned (median-7 reject + drop >90 km/h needle-occlusion misreads + physics clamp ±5/7 km/h·s + 5 s smooth), gaps interpolated.",
+    "absoluteScale": "ANCHORED — source speedo is self-declared approximate, so the integrated speed is rescaled (×1.148) so total distance = the verified 35.3 km line length, then capped at the KiHa 120's 95 km/h ceiling. avg-moving 39.7, max 95 km/h.",
+    "trim": "source t=30 (after the white-card intro + station-guidance panel that covers the speedo) → telemetry t=0 at rest at Minami-Ōtari; departs ~t=35.",
+    "notes": "Needle occlusion of the digits at high speed causes local OCR loss (e.g. a ~20 s gap on the fastest stretch) — interpolated + capped. Mid-route cumulative distance drifts ~1 km under official km (approximate speedo); the total is anchored exact.",
+    "todo": ["ear-tune the KiHa 120 diesel voicing", "optional: gauge/far-field cross-check of the fast stretch"]
   },
   "recording": {
-    "reconstitute": "yt-dlp -f 'bv*[height=1080]' FVZ-tFc4MmQ; then ADR-0004 re-encode recipe (libx264 -g 60 -keyint_min 60 -sc_threshold 0 -bf 0 -crf 23 -maxrate 6M -an -movflags +faststart)",
-    "note": "playback encode 1080p per ADR-0004; source is 2160p60. Full file NOT downloaded in the dry-run (only an 8s check section)."
+    "reconstitute": "yt-dlp -f 299 FVZ-tFc4MmQ -o src.mp4 ; ffmpeg -ss 30 -i src.mp4 -c:v libx264 -preset veryfast -g 60 -keyint_min 60 -sc_threshold 0 -bf 0 -crf 23 -maxrate 6M -bufsize 12M -an -movflags +faststart recording.mp4   # -ss 30 = trim the intro/guidance panel (matches telemetry t=0)",
+    "status": "DONE 2026-07-20 — fmt 299 (1920×1080@60) → -ss 30 re-encode (ADR-0004). ~1.8 GB, gitignored. frameCount in telemetry.js corrected from the actual re-encode.",
+    "note": "playback 1080p per ADR-0004; source 2160p60. LOCAL ONLY — see source.attribution (explicit reuse prohibition)."
+  },
+  "stationsMethod": "Stops = v<2 km/h dwells (≥4 s) in the cleaned speed trace, mapped IN ORDER to the JR West station sequence and cross-checked by anchored cumulative distance. 'km' = OFFICIAL km-from-Minami-Ōtari (Wikipedia route table; = station_km_from_Matsumoto − 70.1). arr/dep = recording seconds. A 4 s hold at ~5.5 km (between Nakatsuchi and Kita-Ōtari) is a signal stop, not a station (omitted). Mid-route cumulative drifts ~1 km under official (approximate speedo).",
+  "stations": [
+    { "name": "Minami-Otari", "km": 0.0,  "arr": null, "dep": 35,   "stop": true, "note": "terminus (departure); origin dwell source t30→t35" },
+    { "name": "Nakatsuchi",   "km": 4.0,  "arr": 371,  "dep": 407,  "stop": true },
+    { "name": "Kita-Otari",   "km": 8.4,  "arr": 817,  "dep": 853,  "stop": true },
+    { "name": "Hiraiwa",      "km": 14.9, "arr": 1352, "dep": 1382, "stop": true },
+    { "name": "Kotaki",       "km": 21.7, "arr": 2207, "dep": 2233, "stop": true, "note": "cum ~20.3 km — approximate-speedo drift ~1.4 km mid-route" },
+    { "name": "Nechi",        "km": 25.3, "arr": 2594, "dep": 2633, "stop": true },
+    { "name": "Kubiki-Ono",   "km": 30.2, "arr": 2965, "dep": 2991, "stop": true },
+    { "name": "Himekawa",     "km": 32.1, "arr": 3152, "dep": 3179, "stop": true },
+    { "name": "Itoigawa",     "km": 35.3, "arr": 3491, "dep": null, "stop": true, "note": "terminus; forward view ends on the arrival crawl (~4.6 km/h) at t=3491, then a channel outro card (excluded via frameCount) — no clean 0-dwell captured" }
+  ],
+  "play": {
+    "page": "route-minami-otari-itoigawa.html",
+    "durationS": 3491,
+    "distanceKm": 35.3,
+    "stops": 9,
+    "note": "Local (普通) service, Ōito Line non-electrified section; 9 stations, ~58 min. km = official km-from-Minami-Ōtari."
+  },
+  "service": {
+    "name": "Local (普通)",
+    "from": "Minami-Ōtari",
+    "to": "Itoigawa"
   },
   "conditions": { "timeOfDay": "Daytime", "weather": "Summer, bright overcast" }
 }

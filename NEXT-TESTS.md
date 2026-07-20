@@ -42,9 +42,20 @@ Remaining:
         corr 0.78). Kept grounded generic voicing; de-emphasised the synthetic whine (no such tone
         in the recording). A measured voicing needs a clean-audio ABe 8/12 recording.
 
-**Ōito — Minami-Otari→Itoigawa (`routes/minami-otari-itoigawa/`)** — SCAFFOLD only; next full ingest:
-- [ ] Stream-crop the overlay (4K60; speedo dial + moving map), OCR via `ocr_overlay.py`
-      (`--mode speed`, dark-red digits → mask tweak). Then telemetry.js + re-encode + profile.
+**Ōito — Minami-Ōtari→Itoigawa (`routes/minami-otari-itoigawa/`)** — INGESTED 2026-07-20 (full pipeline, 4th route):
+- [x] Speedometer OCR → telemetry.js (3492 keyframes). Digits were BLACK-on-white (scaffold's
+      "dark-red" was wrong → no colour mask; crop 82,44@305,1009). 96.9% coverage. Cleaned
+      (median-7 + drop >90 needle-occlusion misreads + physics clamp + smooth) and ANCHORED to
+      the verified 35.3 km line length (source speedo self-declares "approximate"), capped 95.
+- [x] recording.mp4 re-encoded (fmt 299 → -ss 30 trim of the white-card intro + guidance panel;
+      ends t=3491 at the Itoigawa arrival, outro card excluded via frameCount 209460). Gitignored.
+- [x] Train profile `trains/jrw-kiha120/` (KiHa 120-300 diesel DMU; spec sourced, physics derived,
+      generic diesel voicing — whine suppressed, hud:null). Shell: japan-oito converted soon→real
+      (9 STATION_GEO coords, UNIT_ID, mapFrom). Headless-validated (35.30 km, frame↔time aligned).
+- ⚠ **LOCAL RESEARCH ONLY** — the source video shows an explicit "reproduction and secondary use
+      prohibited" notice; recording.mp4 is gitignored / never redistributed. Live in-browser drive
+      still unverified (Chrome extension not connected), same as the other routes.
+- [ ] Refinements: ear-tune the diesel audio; optional gauge/far-field cross-check of the fast stretch.
 
 **Reusable disk-light ingest recipe (proven on Bernina):**
 `URL=$(yt-dlp -f 299 -g <id>)` → `ffmpeg -i "$URL" -vf crop=W:H:X:Y,fps=2 crops/%07d.png`
