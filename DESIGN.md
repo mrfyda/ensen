@@ -54,9 +54,10 @@ Implications to design through:
 **D7 — Driving is forward-only ✅**
 `vel ≥ 0`; the frame index is monotonic. The WebCodecs decoder is a forward
 streamer. Backward is only ever a *discrete* seek: `R` reset, and the future
-"teleport-back" overrun-recovery (JR East: overrun a stop/signal → message →
-teleport to a prior point) — re-seek to the nearest earlier keyframe, resume
-forward. Never continuous reverse. (Folded into ADR-0003.)
+"teleport-back" overrun-recovery (JR East, corrected 2026-07-22: overrun a
+stop → message → the train is placed AT the stop position, boarding runs,
+continue on the conductor's signal) — re-seek to the nearest earlier keyframe,
+resume forward. Never continuous reverse. (Folded into ADR-0003.)
 
 **D8 — Offline ingestion → self-contained Route package ✅**
 Raw Recording → (mark Segments) → optical-flow Telemetry → re-encode for WebCodecs
@@ -152,9 +153,18 @@ both.
    OCR of the on-screen cumulative-distance overlay (robust to white-on-variable-
    background, where ocr_speed.py's green-mask clustering exploded). Distance
    overlay → exact scale, no CV. recording.mp4 re-encode + play-page wiring are
-   BLOCKED on disk (host 99% full); tracked in NEXT-TESTS.md.
+   BLOCKED on disk (host 99% full) — since UNBLOCKED and completed 2026-07-20
+   (re-encode + play page + refined 14-stop table; live in-browser drive still
+   unverified → ensen#2).
 6. **Explore gameplay elements** — precision-stop, speed adherence, overrun →
    teleport-back (D4).
+   STATUS: ✅ SPEC'd & tracked (2026-07-22). Decisions + rejected
+   alternatives: ADR-0009 (the timetable is the game; one always-scored mode;
+   sourced limits; placed-at-the-stop overrun; no progression). Build-facing
+   spec with all v1 numbers: **ensen#1** (ready-for-agent), phases G1–G3,
+   G1 = scored run on alcantara-castanheira. Line-speed + departure-time
+   sourcing landed (docs/line-speed-sourcing.md): Ōito full primary limits
+   map; PT + Bernina partial; departure anchors 3/4 (Campolide synthetic).
 
 ## Shell / UI backlog
 - ✅ **Line selection: 3D globe** (built 2026-07-19) — the line-selection screen is now
@@ -241,7 +251,7 @@ both.
 - ✅ **Version control** (done 2026-07-19) — git repo initialized; `.gitignore`
   excludes the heavy media (`frames/`, `*.mp4`, ~1.7 GB) and scratch artifacts.
   Code + docs + `tools/` committed (45 files, 432 KB). Media reconstitution steps
-  live in NEXT-TESTS.md "EPHEMERAL STATE".
+  live in docs/media-reconstitution.md.
 - **Revisit the stack: is standalone HTML + vanilla JS the right base?** — zero-build
   vanilla is ideal for the *engine* (Canvas + WebCodecs are vanilla APIs; a framework
   adds nothing to the render loop). The real decision point is the UI-heavy milestones
@@ -266,7 +276,7 @@ absolute per-stretch calibration. Beating blur gives the *shape*; pinning absolu
 fixing curves/platforms wants known ground truth (published line speeds / GPS / 60fps source)
 or multiple videos to cross-check. Not worth more effort for a de-risk POC — the dealbreaker
 (speed legibility) already PASSED. Residual curve/platform over-reads + the rail-following fix
-remain logged in NEXT-TESTS.md for if/when a real route is built with better source footage.
+are tracked as ensen#5 for if/when a real route is built with better source footage.
 MOAT NOTE: auto-telemetry quality is gated by SOURCE FOOTAGE (60fps, clean audio, known
 length), not by the CV algorithm — bake this into how routes are sourced.
 
