@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────
-//  CAB AUDIO ENGINE — synthesized   (ADR-0005, roadmap #2)
+//  CAB AUDIO ENGINE — synthesized   (ADR-0005)
 //
 //  Two families, split along the Train/Route seam (ADR-0007):
 //

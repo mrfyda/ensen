@@ -87,7 +87,7 @@
   },
 
   // No cab HUD skin (engine falls back to the text HUD) — no CC-licensed
-  // KiHa 120 cab image sourced; a per-unit skin is roadmap item 4.
+  // KiHa 120 cab image sourced. Tracked as ensen#11.
   hud: null,
 
   // ── Sources ───────────────────────────────────────────────────────────────

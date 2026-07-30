@@ -4,7 +4,7 @@ Route Telemetry is measured by tracking track features in the **far field** (nea
 vanishing point) and converting their image-row motion to metric speed via a
 **rail-gauge-anchored** depth map — NOT by near-field optical flow, learned flow (RAFT),
 audio, sleeper-counting, or monocular-depth differencing (all tried and rejected; see
-ADR-0002 and DESIGN.md backlog).
+ADR-0002 and the DESIGN.md backlog, retired to the tracker 2026-07-23).
 
 ## How it works
 - **Scale (gauge):** the two running rails are 1.668 m apart (Iberian gauge). Detected

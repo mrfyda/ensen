@@ -1,10 +1,12 @@
 #!/usr/bin/env bash
-# Extract a real segment to a frame sequence (HANDOFF.md steps 1–2).
+# Extract a real segment to a frame sequence — the POC 'frames' source path
+# (sim.js falls back to it when ROUTE.source != 'video'). Real Routes use the
+# streaming WebCodecs path instead: ADR-0003/ADR-0004, docs/media-reconstitution.md.
 #
 #   ./extract-frames.sh INPUT.mp4 START DURATION
 #   e.g.  ./extract-frames.sh campolide.mp4 00:12:30 75
 #
-# Rules from HANDOFF.md:
+# Rules:
 #   • Keep SOURCE fps — do NOT drop frames (temporal resolution IS slow-mo
 #     smoothness). We read the source fps and reuse it.
 #   • Downscale to ~720p (resolution isn't the variable; memory is).
@@ -19,7 +21,7 @@ DUR="${3:?need DURATION seconds (e.g. 75)}"
 
 FPS=$(ffprobe -v error -select_streams v:0 -of csv=p=0 \
       -show_entries stream=r_frame_rate "$IN" | awk -F/ '{printf "%.4g", $1/$2}')
-echo "source fps = $FPS   (record this — see HANDOFF 'open variable': 60fps=concept+reality pass, 30fps=reality-only)"
+echo "source fps = $FPS   (record this — it must match ROUTE.fps exactly; sim.js maps frame<->time as dt=1/fps)"
 
 rm -rf frames && mkdir frames
 ffmpeg -hide_banner -loglevel error \

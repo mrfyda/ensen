@@ -1,5 +1,5 @@
-# Heavy media — recordings stay out of the repo (DESIGN.md tech backlog);
-# reconstitute via yt-dlp/ffmpeg, see NEXT-TESTS.md "EPHEMERAL STATE"
+# Heavy media — recordings stay out of the repo (ADR-0004); reconstitute via
+# yt-dlp/ffmpeg, see docs/media-reconstitution.md
 frames/
 *.mp4
 
@@ -7,6 +7,8 @@ frames/
 *.bak
 .DS_Store
 venv/
+__pycache__/
+*.pyc
 
 # Agent tooling (machine-local; impeccable reinstalls via `npx impeccable install`)
 .claude/

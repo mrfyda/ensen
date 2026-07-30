@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────
-//  HUD SKIN — RhB ABe 8/12 "Allegra"   ·   roadmap item 3
+//  HUD SKIN — RhB ABe 8/12 "Allegra"   ·   ADR-0007
 //
 //  The footage is a forward Driver's-Eye view (no cab interior), so the cab
 //  display is synthesized. Unlike the CP 2300's ANALOG desk, the Allegra is a

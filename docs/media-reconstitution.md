@@ -53,4 +53,5 @@ Env: `uv venv v && uv pip install opencv-python-headless numpy` + `tesseract`
 - Full cited research report was deep-research task `wabthteo0`; key leads =
   Metric3D v2, UniDepth V2, Image-as-IMU (ICCV'25). Optical flow, RAFT, audio,
   and depth-differencing were all ruled out for the blurred 30 fps source —
-  history in DESIGN.md §Telemetry and git (former NEXT-TESTS.md).
+  rationale in ADR-0002/ADR-0006, the open residual is ensen#5, and the R&D
+  journal is in git history (the retired NEXT-TESTS.md).

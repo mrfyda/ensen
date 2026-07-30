@@ -5,17 +5,19 @@
 //  It is pure data the engine reads — three voicings of one unit:
 //    • physics — inertial feel (the only load-bearing sim property)
 //    • audio   — synthesized cab voice, speed+notch linked (ADR-0005)
-//    • hud     — cab dashboard skin (roadmap item 3; stubbed in hud-skin.js)
+//    • hud     — cab dashboard skin (ADR-0007; filled in by hud-skin.js)
 //
 //  Profiles register into a global TRAINS registry keyed by id; the engine
-//  (sim.js) selects one by id (?train=<id>, default below). Roadmap item 4's
-//  Route/Train selection menu replaces that static pick with a UI.
+//  (sim.js) selects one by id. Superseded by ADR-0008: the Route declares its
+//  authentic unit (ROUTE.unit) and that is what you drive; ?train=<id> survives
+//  as a dev override only. No Train-selection menu is built — the shell selects
+//  a line and a service, and the unit follows from the Route.
 //
 //  This unit is the one the Campolide→Alverca recording was actually filmed on
 //  (routes/campolide-alverca/meta.json → railway.unit). Whether the selected
 //  Train MUST match the recording's real unit (authentic) or may be any unit
-//  over any route (gamey) is the open product call deferred to roadmap item 4 —
-//  the decoupling here supports both.
+//  over any route (gamey) is RESOLVED: authentic only (ADR-0008). The
+//  decoupling here still supports both.
 // ─────────────────────────────────────────────────────────────────────────
 
 (window.TRAINS = window.TRAINS || {})["cp-uqe-2300"] = {
@@ -104,7 +106,7 @@
     horn: { hz1: 311, hz2: 415, gain: 0.18 },
   },
 
-  // ── HUD skin (roadmap item 3) ────────────────────────────────────────────
+  // ── HUD skin (ADR-0007) ──────────────────────────────────────────────────
   //  Filled in by hud-skin.js (loaded after this file). Null → engine falls
   //  back to the minimal text HUD.
   hud: null,

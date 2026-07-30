@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────
-//  HUD SKIN — CP UQE 2300   ·   roadmap item 3
+//  HUD SKIN — CP UQE 2300   ·   ADR-0007
 //
 //  The footage has no cab interior, so the cab dashboard is synthesized —
 //  SOURCED from photos of the real 2311/2300 driving desk (pt.wikipedia

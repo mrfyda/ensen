@@ -2,7 +2,7 @@
   "id": "st-moritz-tirano",
   "title": "St. Moritz → Tirano (Bernina line)",
   "type": "Cab ride (Driver's Eye View)",
-  "status": "TELEMETRY INGESTED 2026-07-19 (OCR of the on-screen distance overlay → telemetry.js, 7013 keyframes). recording.mp4 RE-ENCODED 2026-07-20 (fmt 299 1080p60 → -ss 94 intro trim → 420325 frames / 7012.42 s, gitignored local artifact). Not yet wired into a play page (shell registry + route-*.html still TODO).",
+  "status": "TELEMETRY INGESTED 2026-07-19 (OCR of the on-screen distance overlay → telemetry.js, 7013 keyframes). recording.mp4 RE-ENCODED 2026-07-20 (fmt 299 1080p60 → -ss 94 intro trim → 420325 frames / 7012.42 s, gitignored local artifact). PLAYABLE: wired into the shell (bernina line) via route-st-moritz-tirano.html; live WebCodecs drive verified in-browser 2026-07-30 (frame↔time alignment checked frame-exact against ffmpeg at frames 30000 and 300000 — ensen#2).",
   "railway": {
     "operator": "Rhaetian Railway (RhB)",
     "unit": "RhB ABe 8/12 'Allegra' railcar (EMU) — CONFIRMED: the Bernina line's regular regional (R) service is ALWAYS an Allegra, the only RhB stock for the line's 1000 V DC (rhb.ch / Wikipedia). Train profile still to be authored (ADR-0007/0008).",
@@ -44,7 +44,7 @@
   },
   "stopsMeasured": {
     "method": "Stops where the OCR'd speed stayed <2 km/h for ≥15 s, matched to RhB stations by scaled position (measured km ×0.9741 → official km; Wikipedia route table). 'km' = MEASURED route distance (the engine coordinate, tied to telemetry.js); 'officialKm' = RhB line km.",
-    "caveat": "PARTIAL — captures only longer dwells. Scheduled stops with <15 s dwell were missed: notably Pontresina (~5.8 km) and Poschiavo (~43.6 km, a major town) are ABSENT. 'Bernina Diavolezza' and the 28.6 km hold are position-inferred. Verify against the RhB timetable before treating as the authentic 'stations' table (backlog).",
+    "caveat": "SUPERSEDED — this is the original ≥15 s-dwell pass, kept for provenance. Use 'stations' (rebuilt 2026-07-20 from all ≥3 s dwells, 14 stops); Poschiavo is present there and was confirmed from footage on 2026-07-30 (ensen#3). The 28.6 km hold listed here is NOT a stop: the footage shows the train moving at 28-48 km/h while the OCR distance trace sat frozen — see ensen#10.",
     "stops": [
       { "name": "St. Moritz", "km": 0.0, "officialKm": 0.0, "arr": null, "dep": 14, "note": "departure" },
       { "name": "Celerina Staz", "km": 2.0, "officialKm": 2.028, "arr": 274, "dep": 299 },
@@ -69,7 +69,7 @@
     "from": "St. Moritz",
     "to": "Tirano"
   },
-  "stationsMethod": "Refined 2026-07-20 from the OCR speed trace: every v<2 km/h dwell (≥3 s) mapped to the nearest RhB operating point by official km (measured km ×0.9741 → official; ratio anchored on the endpoints, ±0.6 km local scatter). arr/dep are RECORDING seconds. Supersedes the partial stopsMeasured (≥15 s only). Passing-loop holds (Stablini ~km 28.6, 57 s) omitted — not passenger stops. Pontresina (off km 5.79) is ABSENT: this run only slowed to ~15 km/h there, no clean stop. No RhB request-vs-regular stopping-pattern source was found, so brief halts are labelled by km with notes.",
+  "stationsMethod": "Refined 2026-07-20 from the OCR speed trace: every v<2 km/h dwell (≥3 s) mapped to the nearest RhB operating point by official km (measured km ×0.9741 → official; ratio anchored on the endpoints, ±0.6 km local scatter). arr/dep are RECORDING seconds. Supersedes the partial stopsMeasured (≥15 s only). The ~km 28.6 hold was omitted here as a Stablini passing-loop wait; that reading is REFUTED — footage at t=2830/2865/2900 shows 48/28/30 km/h with the source distance advancing 28.2→28.7 km, so it is an OCR freeze artifact, not a hold (ensen#10). Pontresina (off km 5.79) is ABSENT: this run only slowed to ~15 km/h there, no clean stop. No RhB request-vs-regular stopping-pattern source was found, so brief halts are labelled by km with notes.",
   "stations": [
     { "name": "St. Moritz",         "km": 0.0,  "arr": null, "dep": 14,   "stop": true, "note": "terminus (departure)" },
     { "name": "Celerina Staz",      "km": 2.0,  "arr": 274,  "dep": 300,  "stop": true },

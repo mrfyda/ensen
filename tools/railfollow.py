@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Per-frame RAIL-FOLLOWING track detection → curve-aware speed (the real fix for
-# curve/platform over-reads; see NEXT-TESTS.md). Rails stay sharp under longitudinal
+# curve/platform over-reads; see ensen#5). Rails stay sharp under longitudinal
 # motion blur (blur runs ALONG them), so we detect our track's two rails every frame
 # by walking UP from a bottom seed with local search — which follows curves — then
 # track features only inside the track corridor (never off-track lineside/platform).

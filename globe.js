@@ -1,6 +1,6 @@
 // ─────────────────────────────────────────────────────────────────────────
-//  沿線 ENSEN — line-selection GLOBE (roadmap: Shell/UI "Line selection: 3D
-//  globe"). A stylized DARK globe (not photoreal earth — keeps the
+//  沿線 ENSEN — line-selection GLOBE (DESIGN.md → Built state → Shell).
+//  A stylized DARK globe (not photoreal earth — keeps the
 //  nationality-neutral, near-black, signal-green palette while staying lush
 //  3D: atmospheric rim, faint coastlines + graticule). Each configured LINE is
 //  traced on the surface with a glowing accent tube; scrolling the line list

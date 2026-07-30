@@ -43,7 +43,19 @@ replay). The decoupling here supports both — authentic just filters the menu t
 the matching unit; it does not force the choice. Decide when the selection menu
 is built.
 
+> **RESOLVED by ADR-0008 (2026-07-19): authentic only.** The Route declares its
+> unit (`ROUTE.unit`) and that is what you drive; `?train=<id>` survives as a dev
+> override. No Train-selection menu was built — the shell selects a line and a
+> service, and the unit follows from the Route.
+
 ## Status
 Accepted. `cp-uqe-2300` (the unit the Campolide→Alverca recording was filmed on)
 is the first and only profile; its HUD skin is a stub pending item 3. Relates to
 ADR-0005 (audio), ADR-0004 (route package), and DESIGN roadmap items 2–4.
+
+> **Note (2026-07-30):** the "roadmap items" cited above were the POC-era
+> numbering, retired to the issue tracker on 2026-07-23 — items 2 (audio) and 3
+> (cab HUD skins) are built, item 4 is resolved as above. Left in place as
+> historical record; live work is on the tracker. Four profiles now exist
+> (`cp-uqe-2300`, `cp-uqe-3500`, `rhb-abe812`, `jrw-kiha120`); the two without a
+> HUD skin are ensen#11.

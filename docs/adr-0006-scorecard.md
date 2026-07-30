@@ -33,7 +33,8 @@ telemetry (`telemetry-route.js`).
   (multiply every keyframe v by 24372/25963 ≈ **0.9387**).
 - **Shape: good on slow departure and fast express (scale 1.00 both), over-reads
   +8…+26% on the curvy urban Cintura/Chelas legs** (Entrecampos→Sacavém).
-  This confirms NEXT-TESTS' logged "residual curve/platform over-reads" and
+  This confirms the "residual curve/platform over-reads" logged at the time in
+  NEXT-TESTS.md (retired to the tracker 2026-07-23; now ensen#5) and
   quantifies them. After re-anchoring, residual per-leg error: mean |err|
   6%, worst +19% (Roma-Areeiro leg, largest measurement uncertainty).
 - Context: raw optical flow was 3× off with a wrong shape; depth-differencing

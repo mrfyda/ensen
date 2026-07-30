@@ -15,7 +15,7 @@ Object.assign(ROUTE, {
   sleeperSpacingM: 0.65,
   // Environment (ROUTE side of the audio seam). config.js's default is Campolide-specific
   // (wrong switch/ambience triggers) — override with a clean Bernina bed. Position-specific
-  // crossings/announcements not yet authored from this footage (ingestion backlog).
+  // crossings/announcements not yet authored from this footage (ensen#8).
   environment: {
     wind: { gainPerKmh: 0.0016, maxGain: 0.14, colorBase: 450, colorPerKmh: 9 },
     ambience: [ { t: 0, bed: "station" }, { t: 22, bed: "open" } ],  // depart St. Moritz platform (dep ~t14)

@@ -197,8 +197,8 @@ function drawCover(src) {
 }
 
 function hud(frameIdx) {
-  // Cab instrument cluster: the TRAIN's hud skin if it provides one (roadmap
-  // item 3, trains/<id>/hud-skin.js), else the minimal text fallback.
+  // Cab instrument cluster: the TRAIN's hud skin if it provides one (ADR-0007,
+  // trains/<id>/hud-skin.js), else the minimal text fallback.
   if (TRAIN.hud && TRAIN.hud.draw) {
     TRAIN.hud.draw(ctx, { kmh: vel * KMH, notch, atEnd: pos >= TOTAL });
   } else {

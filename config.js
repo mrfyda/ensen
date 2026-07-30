@@ -2,15 +2,18 @@
 //  ROUTE CONFIG — describes the RECORDING (what was filmed), not the unit.
 //
 //  The Train you drive (physics feel + cab audio + HUD skin) lives in
-//  trains/<id>/profile.js and is selected by the engine — see DESIGN.md
-//  roadmap item 4. This file is route-only: frames, fps, telemetry, and the
+//  trains/<id>/profile.js and is selected by the engine — see ADR-0007
+//  (Train/Route seam) and ADR-0008 (the Route declares its authentic unit).
+//  This file is route-only: frames, fps, telemetry, and the
 //  track geometry the audio/telemetry need.
 //
 //  See README.md → "Swapping in real footage". You change two things:
 //    1) frame metadata (count / fps / url pattern) to match your extraction
-//    2) keyframes[]  — the hand-authored ~4-point speed trapezoid (HANDOFF.md
-//       step 3). Mark: starts-moving / reaches-cruise / starts-braking / stopped,
-//       each with its video timestamp (s) + plausible speed (km/h).
+//    2) keyframes[]  — the hand-authored ~4-point speed trapezoid (the POC
+//       authoring path; superseded for real Routes by MEASURED telemetry,
+//       ADR-0002/ADR-0006, emitted as routes/<id>/telemetry.js). Mark:
+//       starts-moving / reaches-cruise / starts-braking / stopped, each with
+//       its video timestamp (s) + plausible speed (km/h).
 //  Smoothness + monotonicity matter; absolute accuracy does NOT.
 // ─────────────────────────────────────────────────────────────────────────
 
@@ -19,8 +22,9 @@ const ROUTE = {
   // REAL footage: Rail World PT "Cabview Campolide ➔ Alverca [4K]"
   // (youtube 0Xwnh6quADk), segment video 70s–150s = the Campolide departure
   // (stopped at platform → accelerate → cruise). 1080p, SOURCE 30fps.
-  // ⚠ 30fps → reality-pass ONLY (HANDOFF "open variable"): a borderline/fail
-  //   verdict must be re-tested on a known-60fps clip before it counts.
+  // 30fps: at POC time this clip could only settle the reality pass, not the
+  //   concept pass. Moot now — the core mechanic PASSED on the real build
+  //   (DESIGN.md D1), and ingested Routes are 60fps (docs/sourcing-criteria.md).
   fps: 30,
   frameCount: 2400,
   // idx is 0-based; files are f0001.jpg .. f2400.jpg

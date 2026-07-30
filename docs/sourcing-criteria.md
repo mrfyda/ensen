@@ -67,7 +67,7 @@ first three hand-ingested routes.
    standard = 1.435 m, metre-gauge (RhB Bernina, MGB Glacier, most Swiss rack) =
    1.000 m. Wrong gauge = wrong absolute speed.
    ⚠️ Curvy lines (Cintura, Bernina spirals) over-read on curves/platforms — a
-   known, logged residual, not yet fixed.
+   known residual, quantified in docs/adr-0006-scorecard.md, tracked as ensen#5.
 3. **Neither** → optical-flow VO (`tools/route_vo.py`), ±25% and blur-limited above
    ~40 km/h. Last resort.
 
