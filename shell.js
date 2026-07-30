@@ -174,16 +174,25 @@ const STATION_GEO = {
   "Alhandra":               [38.9280, -9.0010],
   "Vila Franca de Xira":    [38.9555, -8.9895],
   "Castanheira do Ribatejo":[38.9930, -8.9730],
-  // Bernina line (RhB), St. Moritz → Tirano — from the stations' Wikipedia infoboxes.
+  // Bernina line (RhB), St. Moritz → Tirano — from the stations' Wikipedia infoboxes,
+  // except the five brief halts recovered from the OCR dwell analysis (Surovas,
+  // Morteratsch, Miralago, Brusio, Campocologno), which are OSM railway=station|halt
+  // nodes. Listed in route order. Pontresina is not a stop in this run (kept: the
+  // corridor is drawn from the Route's own station table, so it simply goes unused).
   "St. Moritz":             [46.49797, 9.84639],
   "Celerina Staz":          [46.50965, 9.86512],
   "Pontresina":             [46.49065, 9.89607],
+  "Surovas":                [46.48553, 9.90607],
+  "Morteratsch":            [46.45074, 9.94043],
   "Bernina Diavolezza":     [46.44179, 9.98229],
   "Ospizio Bernina":        [46.40876, 10.01970],
   "Alp Grüm":               [46.37475, 10.03114],
   "Cavaglia":               [46.36419, 10.04393],
   "Poschiavo":              [46.32480, 10.05432],
-  "Le Prese":               [46.29216, 10.07785],
+  "Le Prese":               [46.29107, 10.07818],
+  "Miralago":               [46.27323, 10.09979],
+  "Brusio":                 [46.25917, 10.12506],
+  "Campocologno":           [46.23371, 10.14167],
   "Tirano":                 [46.21516, 10.16675],
   // Ōito Line (JR West), Minami-Otari → Itoigawa — from the stations' Wikipedia infoboxes.
   "Minami-Otari":           [36.77463, 137.90834],

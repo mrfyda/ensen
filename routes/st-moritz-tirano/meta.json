@@ -79,10 +79,10 @@
     { "name": "Ospizio Bernina",    "km": 22.9, "arr": 2190, "dep": 2214, "stop": true, "note": "summit 2253 m; off 22.32 (exact km match)" },
     { "name": "Alp Grüm",           "km": 27.4, "arr": 2701, "dep": 2725, "stop": true, "note": "off 27.09" },
     { "name": "Cavaglia",           "km": 34.6, "arr": 3515, "dep": 3541, "stop": true, "note": "off 33.07" },
-    { "name": "Poschiavo",          "km": 45.3, "arr": 4891, "dep": 4896, "stop": true, "note": "brief stop; nearest RhB point by km (off 44.13 vs Poschiavo 43.62). Train ran through km 43.5–45.0 at ~30 km/h — km match uncertain (could be Li Curt, off 45.30)." },
+    { "name": "Poschiavo",          "km": 45.3, "arr": 4891, "dep": 4896, "stop": true, "note": "CONFIRMED from footage (2026-07-30): at t=4893 the in-frame gauge reads 0 km/h and the caption reads 'DEPOT AND WORKSHOPS →' — the RhB Bernina depot/workshops are at Poschiavo, not Li Curt. Earlier km-ambiguity (off 44.13 vs Poschiavo 43.62 / Li Curt 45.30) is resolved." },
     { "name": "Le Prese",           "km": 49.6, "arr": 5329, "dep": 5349, "stop": true, "note": "off 47.96" },
     { "name": "Miralago",           "km": 52.4, "arr": 5648, "dep": 5651, "stop": true, "note": "brief halt; off 50.79" },
-    { "name": "Brusio",             "km": 56.4, "arr": 6150, "dep": 6154, "stop": true, "note": "brief hold; km-ambiguous between Brusio (off 53.88) and Campascio (off 56.16)" },
+    { "name": "Brusio",             "km": 56.4, "arr": 6150, "dep": 6154, "stop": true, "note": "SUSPECT — NOT a stop. Footage at t=6152 shows 30 km/h on the Brusio spiral viaduct (in-frame gauge + caption). The OCR distance trace froze at 56.4 km for 33 s (t 6135–6167), and the smoothed d(dist)/dt derived a phantom 0 km/h dwell. Kept pending the stop-table correction; the coordinate is still geographically right (the viaduct is at Brusio) so the corridor is unaffected." },
     { "name": "Campocologno",       "km": 59.3, "arr": 6527, "dep": 6534, "stop": true, "note": "off 57.65; last stop before Tirano/the IT border" },
     { "name": "Tirano",             "km": 62.3, "arr": 6998, "dep": null, "stop": true, "note": "terminus" }
   ],
