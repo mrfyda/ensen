@@ -12,6 +12,7 @@ Object.assign(ROUTE, {
   frameCount: 209460,   // 3491 s × 60 fps — ends at the last forward-view frame (excludes the outro tail)
   // Authentic pairing (ADR-0008): the Ōito non-electrified section runs KiHa 120 single cars.
   unit: "jrw-kiha120",
+  meta: "routes/minami-otari-itoigawa/meta.json",  // stop table, schedule anchor, limits map (ADR-0009)
   fps: 60,              // source is true 60fps (r_frame_rate 60/1); MUST match the recording
   sleeperSpacingM: 0.6, // Cape-gauge rural track; clatter cadence only (approx)
   environment: {

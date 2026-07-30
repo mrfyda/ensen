@@ -1,3 +1,5 @@
+<!doctype html>
+<html lang="en">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Train-Sim — Minami-Ōtari → Itoigawa (Ōito Line)</title>
@@ -10,14 +12,18 @@
     color: #cde; font: 600 20px ui-monospace, Menlo, monospace; background: #000;
   }
 </style>
-<div id="wrap">
+<link rel="stylesheet" href="service.css?v=20260730" /><!-- driver's debrief -->
+<main id="wrap">
   <canvas id="view" width="1920" height="1080"></canvas>
-</div>
-<div id="status">loading…</div>
+</main>
+<div id="status" role="status">loading…</div>
 <script src="vendor/mp4box.all.min.js?v=20260720"></script>
 <script src="config.js?v=20260720"></script><!-- ROUTE base config -->
 <script src="routes/minami-otari-itoigawa/telemetry.js?v=20260720"></script><!-- overrides ROUTE → Ōito (unit: jrw-kiha120, fps 60) -->
 <script src="trains/jrw-kiha120/profile.js?v=20260720"></script><!-- the route's authentic unit (KiHa 120-300) -->
 <script src="webcodec-source.js?v=20260720"></script>
 <script src="audio.js?v=20260720"></script>
-<script src="sim.js?v=20260720"></script>
+<script src="service-runner.js?v=20260730"></script><!-- the gameplay seam (ensen#1) -->
+<script src="service-hud.js?v=20260730"></script>
+<script src="service-results.js?v=20260730"></script>
+<script src="sim.js?v=20260730"></script>

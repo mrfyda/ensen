@@ -8,6 +8,7 @@ Object.assign(ROUTE, {
   frameCount: 420325,   // measured from re-encode: 7012.42s @ 59.94fps (ffprobe nb_frames, 2026-07-20)
   // Authentic pairing (ADR-0008): the Bernina R-service is always an RhB ABe 8/12 "Allegra".
   unit: "rhb-abe812",
+  meta: "routes/st-moritz-tirano/meta.json",  // stop table, schedule anchor, limits map (ADR-0009)
   // fps MUST match the recording — sim.js maps frame↔time via dt=1/fps and sizes the
   // distance array by frameCount. Recording is 60000/1001 = 59.94 fps (NOT the config.js 30).
   fps: 59.94,

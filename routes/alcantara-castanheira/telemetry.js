@@ -11,6 +11,7 @@
 // Total ≈ 38.4 km over 3262 s.
 Object.assign(ROUTE, {
   unit: "cp-uqe-3500",   // authentic pairing: the recording's real unit
+  meta: "routes/alcantara-castanheira/meta.json",  // stop table, schedule anchor, limits map (ADR-0009)
   video: "routes/alcantara-castanheira/recording.mp4",
   fps: 30,
   frameCount: 97860,

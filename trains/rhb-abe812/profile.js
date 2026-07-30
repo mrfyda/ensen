@@ -40,6 +40,8 @@
   physics: {
     maxAccel: 0.9,    // m/s²  theo 280 kN ÷ 122 t ≈ 2.30; derated ×~0.4 (adhesion + steep grade + comfort)
     maxBrake: 1.0,    // m/s²  regen + rheostatic; must hold 70‰ descents — braked harder than a flat-line EMU
+    ebBrake:  1.4,    // m/s²  EMERGENCY brake — NOT published; derived as full-service ×1.4
+                      //       (metre-gauge rack-capable brake rigging; the 70‰ case sets the floor)
     rolling:  0.06,   // m/s²  feel-tuned (no Davis coeffs sourced)
     maxSpeed: 100,    // km/h  service ceiling (verified; this line's recorded max was ~70)
     // TE knee derived from rated power: v = P/F = 2.4 MW / 280 kN ≈ 8.6 m/s ≈ 31 km/h.

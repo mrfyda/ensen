@@ -108,7 +108,7 @@ const dist = buildDistanceTable();
 const TOTAL = dist[cfg.frameCount - 1];
 let pos = 0;      // m along route
 let vel = 0;      // m/s
-let notch = 0;    // master controller: +1..+4 power, 0 coast, -1..-4 brake
+let notch = 0;    // master controller: +1..+4 power, 0 coast, -1..-4 brake, -5 EB
 let debug = false;
 let paused = false;
 let last = null;
@@ -126,21 +126,90 @@ const source = cfg.source === "video"
   ? new VideoSource({ url: cfg.video, frameCount: cfg.frameCount })
   : makeFramesSource();
 
-// Synthesized cab + environment audio (ADR-0005). Unlocked on 1st keydown.
-const audio = createAudioEngine(TRAIN, cfg);
+// ── Service layer (ensen#1): driving a Route IS running its scheduled
+//    Service. The Route package's meta.json carries the stop table, the
+//    wall-clock anchor and the sourced limits map; `service-runner.js` turns
+//    them into the always-on scored run. A Route without meta.json (the POC
+//    segment in config.js) still drives — engine-only, no Service. ───────────
+const EB_NOTCH = -5;                       // one position below full service brake
+const SERVICE_ACTIVE = !!cfg.meta;
+let SERVICE = null, META = null;
+let finished = false, confirmRestart = false;
+let toasts = [], clockRoll = null, fade = null;
+const REDUCED_MOTION = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-// ── Input: single combined power/brake handle (P0–4 / coast / B0–4) ───────
+// Synthesized cab + environment audio (ADR-0005). Unlocked on 1st keydown.
+// With a Service running, the dwell ritual owns the departure chime, so the
+// Route's authored departure_chime triggers stand down — otherwise the platform
+// would chime twice, once for the Driver's schedule and once for the Player's.
+const audioRoute = SERVICE_ACTIVE
+  ? Object.assign({}, cfg, {
+      environment: Object.assign({}, cfg.environment, {
+        triggers: (cfg.environment?.triggers || []).filter((t) => t.kind !== "departure_chime"),
+      }),
+    })
+  : cfg;
+const audio = createAudioEngine(TRAIN, audioRoute);
+
+// Engine coordinate ← source time. The stop markers come from the Recording's
+// own measured arr/dep offsets, so a marker sits exactly where the Driver stood
+// — the marker and the Player share this coordinate, which is what makes the
+// centimetre scoring internally exact whatever Telemetry's geographic error.
+function posAtSourceT(t) {
+  const i = Math.max(0, Math.min(cfg.frameCount - 1, Math.round(t * cfg.fps)));
+  return dist[i];
+}
+
+// Put a fresh Service on the blocks. `rewind` is false at boot — the frame
+// source is still initialising there and has no decoder to seek yet; it opens
+// on frame 0 anyway. A restart does need the discrete seek back to the origin.
+function startService({ rewind = true } = {}) {
+  finished = false;
+  confirmRestart = false;
+  toasts = [];
+  clockRoll = null;
+  pos = 0; vel = 0; notch = 0;
+  if (rewind) { source.seek(0); audio.rearmFrom(0); }
+  if (!META) return;
+  SERVICE = ServiceRunner.createServiceRunner({
+    stations: META.stations,
+    anchor: META.anchor,
+    limits: META.limits,
+    service: META.service,
+    totalM: TOTAL,
+    unitMaxKmh: PHYS.maxSpeed,
+    posAtSourceT,
+  });
+}
+
+function toast(text, tone) {
+  toasts.push({ text, tone: tone || "ok", until: nowMs + 4200 });
+  if (toasts.length > 8) toasts.shift();
+}
+
+// ── Input: single combined power/brake handle (P0–4 / coast / B0–4 / EB) ──
 addEventListener("keydown", (e) => {
   audio.start(); // first user gesture unlocks Web Audio (browser autoplay policy)
-  if (e.key === "ArrowUp")   { notch = Math.min(4, notch + 1); e.preventDefault(); }
-  if (e.key === "ArrowDown") { notch = Math.max(-4, notch - 1); e.preventDefault(); }
-  if (e.key === " ")         { notch = 0; e.preventDefault(); }
-  if (e.key.toLowerCase() === "r") { pos = 0; vel = 0; notch = 0; source.seek(0); } // reset → discrete seek
+  if (finished) return;                      // the debrief owns the keyboard
+  const ebLocked = !!SERVICE?.view().ebLock.active;
+  // The release lockout holds the handle in EB for its full period — the one
+  // input the Player does not get back on demand.
+  if (e.key === "ArrowUp" && !ebLocked)   { notch = Math.min(4, notch + 1); e.preventDefault(); }
+  if (e.key === "ArrowDown") { notch = Math.max(EB_NOTCH, notch - 1); e.preventDefault(); }
+  if (e.key === " " && !ebLocked) { notch = 0; e.preventDefault(); }
+  // Restart wipes the run in progress, so it asks first; anything else cancels.
+  if (e.key.toLowerCase() === "r") {
+    if (!SERVICE_ACTIVE) { startService(); return; }
+    if (confirmRestart) startService();
+    else confirmRestart = true;
+    return;
+  }
+  if (confirmRestart) confirmRestart = false;
   if (e.key.toLowerCase() === "h") { audio.horn(true); }
   if (e.key.toLowerCase() === "m") { audio.toggleMute(); }
-  if (e.key.toLowerCase() === "p") { paused = !paused; }
+  if (e.key.toLowerCase() === "p") { paused = !paused; }   // freezes clock AND physics
   if (e.key.toLowerCase() === "d") { debug = !debug; }
-  if (e.key === "Escape") { location.href = "index.html#routes"; } // back to route selection
+  if (e.key === "Escape") { location.href = "index.html#routes"; } // abandon — records nothing
   // frame scrub while paused (for pinning switch crossings)
   if (paused && e.key === ".") { stepFrame(+1); e.preventDefault(); }
   if (paused && e.key === ",") { stepFrame(-1); e.preventDefault(); }
@@ -167,10 +236,21 @@ function teFactor(kmh) {
   return c[c.length - 1].kN / c[0].kN;
 }
 
+// EB deceleration comes from the Train profile (derived and flagged there, like
+// the rest of the profile physics) — one position below full service brake. The
+// engine invents no number of its own (ADR-0007): a profile without one falls
+// back to full service brake and says so.
+if (PHYS.ebBrake == null) {
+  console.warn(`[train] ${TRAIN_ID} declares no ebBrake — falling back to full service brake.`
+    + " Derive one in trains/<id>/profile.js.");
+}
+const EB_BRAKE = PHYS.ebBrake ?? PHYS.maxBrake;
+
 function step(dt) {
   let a = 0;
   if (notch > 0) a += (notch / 4) * PHYS.maxAccel * teFactor(vel * KMH); // pull tapers w/ speed
-  if (notch < 0) a += (notch / 4) * PHYS.maxBrake;  // notch<0 → decel
+  else if (notch <= EB_NOTCH) a -= EB_BRAKE;        // emergency
+  else if (notch < 0) a += (notch / 4) * PHYS.maxBrake;  // notch<0 → decel
   if (vel > 0)   a -= PHYS.rolling;
   vel += a * dt;
   if (vel < 0) vel = 0;                             // forward-only (ADR-0003)
@@ -229,7 +309,19 @@ function hud(frameIdx) {
   const helpAlpha = debug ? 1 : Math.max(0, Math.min(1, 1 - (nowMs - bootMs - 9000) / 1500));
   if (helpAlpha > 0) {
     ctx.fillStyle = `rgba(255,255,255,${0.75 * helpAlpha})`;
-    ctx.fillText("↑/↓ notch   space coast   H horn   P pause   R reset   M mute   D debug   esc menu", 16, 26);
+    const help = SERVICE_ACTIVE
+      ? "↑/↓ notch (↓ past B4 = EB)   space coast   H horn   P pause   R restart   M mute   D debug   esc abandon"
+      : "↑/↓ notch   space coast   H horn   P pause   R reset   M mute   D debug   esc menu";
+    ctx.fillText(help, 16, 26);
+  }
+  // Restarting wipes the run, so it asks first.
+  if (confirmRestart) {
+    ctx.font = "700 22px ui-monospace, Menlo, monospace";
+    ctx.fillStyle = "rgba(255,210,90,0.96)";
+    ctx.textAlign = "center";
+    ctx.fillText("Restart the service? R again to confirm — any other key cancels.", canvas.width / 2, canvas.height / 2);
+    ctx.textAlign = "left";
+    ctx.font = "500 15px ui-monospace, Menlo, monospace";
   }
   if (!audio.started) {
     ctx.fillStyle = "rgba(159,255,238,0.9)";
@@ -258,7 +350,8 @@ function hud(frameIdx) {
     ctx.textAlign = "left";
   }
 
-  if (pos >= TOTAL) {
+  // Engine-only fallback (no Service): the run has nowhere else to end.
+  if (pos >= TOTAL && !SERVICE) {
     ctx.font = "700 40px ui-monospace, Menlo, monospace";
     ctx.fillStyle = "#fff";
     ctx.fillText("— END OF ROUTE (R to reset) —", 16, 64);
@@ -280,8 +373,71 @@ function hud(frameIdx) {
         ? `  whine ${a.whineHz}Hz/${a.whineG}  wind ${a.windG}  amb ${a.ambG}  horn ${a.horn}  trig ${a.trig}`
         : ""}`,
     ];
-    lines.forEach((s, i) => ctx.fillText(s, canvas.width - 340, 28 + i * 22));
+    if (SERVICE) {
+      const v = SERVICE.view();
+      lines.push(
+        `svc    ${v.phase}  ${v.clock}  score ${v.score}`,
+        `next   ${v.nextStop ? `${v.nextStop.name} ${v.nextStop.distanceM.toFixed(1)} m` : v.station}`,
+        `limit  ${v.limit ? `${v.limit.kmh} km/h${v.limit.over ? " OVER" : v.limit.warn ? " warn" : ""}` : "unsourced"}`,
+        `ride   jerk ${v.driving.jerk}  notch ${v.driving.notch}  jolt ${v.driving.jolt}`,
+      );
+    }
+    // Drop below the Service clock panel so the two never overlap.
+    const dbgY = SERVICE ? 260 : 28;
+    lines.forEach((s, i) => ctx.fillText(s, canvas.width - 340, dbgY + i * 22));
   }
+}
+
+// ── The Service tick ─────────────────────────────────────────────────────
+// The runner is pure: it gets the Player's world and hands back objectives,
+// scoring events and its two engine commands. Everything with a side effect —
+// the discrete seek, the clock roll, the audio, the debrief — happens
+// here, so the runner stays testable and the engine stays generic.
+function serviceTick(dt) {
+  if (!SERVICE) return;
+  const { events, commands } = SERVICE.tick({ dt, pos, vel, notch });
+
+  for (const c of commands) {
+    if (c.cmd === "seek") {
+      // Placed AT the stop position: a cut, never a reverse (ADR-0001/0003).
+      pos = c.posM; vel = 0; notch = 0;
+      source.seek(Math.round(distToFrame(dist, pos)));
+      audio.rearmFrom(pos > 0 ? Math.round(distToFrame(dist, pos)) / cfg.fps : 0);
+    } else if (c.cmd === "compress") {
+      // The clock has already rolled inside the runner; show it rolling.
+      if (!REDUCED_MOTION) {
+        clockRoll = { fromS: SERVICE.view().clockS - c.jumpS, toS: SERVICE.view().clockS, t0: nowMs, durMs: c.fadeS * 1000 };
+        fade = { t0: nowMs, durMs: c.fadeS * 1000 };
+      }
+    }
+  }
+
+  for (const e of events) {
+    if (e.type === "doors") audio.serviceSound(e.open ? "doors_open" : "doors_close");
+    else if (e.type === "chime") audio.chime();
+    else if (e.type === "eb") audio.serviceSound("eb");
+    else if (e.type === "overspeed" && e.over) audio.serviceSound("limit_over");
+    else if (e.type === "stop") {
+      const cm = Math.round(Math.abs(e.errorM) * 100);
+      const err = `${e.errorM >= 0 ? "+" : "−"}${cm} cm`;
+      toast(e.score == null ? `${e.station} — ${err}` : `${e.station} — ${err} · ${Math.round(e.score)} pts`);
+    } else if (e.type === "departure" && e.deltaS != null) {
+      toast(`Departed ${e.station} ${e.deltaS > 0 ? "+" : ""}${e.deltaS}s`, e.early ? "bad" : "ok");
+    } else if (e.type === "overrun") {
+      toast(`Overrun at ${e.station} — placed at the stop`, "bad");
+    } else if (e.type === "penalty" && e.reason !== "overrun") {
+      toast(`${ServiceRunner.PENALTY_LABELS[e.reason] || e.reason} −${e.points}`, "bad");
+    } else if (e.type === "finished") {
+      finished = true;
+      ServiceResults.show(e.scorecard, { onAgain: startService });
+    }
+  }
+
+  const v = SERVICE.view();
+  // The system holds the handle in EB for the release lockout.
+  if (v.ebLock.active) notch = EB_NOTCH;
+  // Warning tone on the approach to a sourced limit.
+  if (v.limit && v.limit.warn) audio.serviceSound("limit_warn");
 }
 
 function frame(now) {
@@ -289,9 +445,10 @@ function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   nowMs = now;
-  if (!paused) step(dt);
+  const live = !paused && !finished;
+  if (live) { step(dt); serviceTick(dt); }
   const idx = Math.round(distToFrame(dist, pos));
-  if (!paused) {
+  if (live) {
     audio.update(vel, notch, idx / cfg.fps); // srcTime drives position-linked env audio
     const astat = audio.stats();             // flash on screen whenever a trigger fires
     if (astat.trig && astat.trig !== prevTrig) { prevTrig = astat.trig; trigFlashUntil = now + 1800; }
@@ -299,13 +456,52 @@ function frame(now) {
   source.ensure(idx);
   const fr = source.get(idx);
   if (fr) drawCover(fr);
+  serviceHud();
   hud(idx);
   requestAnimationFrame(frame);
+}
+
+// The gameplay chrome, drawn under the cab HUD skin so the instruments stay on
+// top. Nothing here mutates the runner.
+function serviceHud() {
+  if (!SERVICE || finished) return;
+  const v = SERVICE.view();
+  let shown = v;
+  if (clockRoll) {
+    const f = Math.min(1, (nowMs - clockRoll.t0) / clockRoll.durMs);
+    if (f >= 1) clockRoll = null;
+    else shown = Object.assign({}, v, {
+      clock: ServiceRunner.formatClock(clockRoll.fromS + (clockRoll.toS - clockRoll.fromS) * f),
+    });
+  }
+  let dip = null;
+  if (fade) {
+    const f = (nowMs - fade.t0) / fade.durMs;
+    if (f >= 1) fade = null;
+    else dip = { alpha: 0.75 * Math.sin(Math.PI * f) };   // in and back out
+  }
+  ServiceHud.draw(ctx, shown, { toasts, nowMs, fade: dip });
 }
 
 // ── Boot ────────────────────────────────────────────────────────────────
 const status = document.getElementById("status");
 status.textContent = "loading…";
-source.init((msg) => { status.textContent = msg; })
+
+// The Route package's meta.json carries the Service: stop table, wall-clock
+// anchor, sourced limits (ADR-0004/ADR-0009). Without it the page is the POC
+// segment — the engine still drives, there is simply no Service to run.
+async function loadService() {
+  if (!SERVICE_ACTIVE) return;
+  try {
+    META = await (await fetch(cfg.meta)).json();
+    if (!META.anchor || !META.stations) throw new Error("meta.json carries no anchor / station table");
+    startService({ rewind: false });
+  } catch (err) {
+    console.error("[service] could not start the Service layer:", err);
+    META = null; SERVICE = null;
+  }
+}
+
+Promise.all([loadService(), source.init((msg) => { status.textContent = msg; })])
   .then(() => { status.style.display = "none"; requestAnimationFrame(frame); })
   .catch((err) => { status.textContent = "ERROR: " + err.message; console.error(err); });

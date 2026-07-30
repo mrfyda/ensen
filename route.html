@@ -1,3 +1,5 @@
+<!doctype html>
+<html lang="en">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>Train-Sim — full route (Campolide→Alverca)</title>
@@ -10,10 +12,11 @@
     color: #cde; font: 600 20px ui-monospace, Menlo, monospace; background: #000;
   }
 </style>
-<div id="wrap">
+<link rel="stylesheet" href="service.css?v=20260730" /><!-- driver's debrief -->
+<main id="wrap">
   <canvas id="view" width="1920" height="1080"></canvas>
-</div>
-<div id="status">loading…</div>
+</main>
+<div id="status" role="status">loading…</div>
 <!-- ?v= busts browser caches that stored pre-2026-07-19 copies without the
      dev server's no-cache header (Safari held sim.js & co. for days on
      heuristic freshness). Bump only if that ever happens again. -->
@@ -25,4 +28,7 @@
 <script src="trains/cp-uqe-3500/profile.js?v=20260719"></script><!-- select with ?train=cp-uqe-3500 -->
 <script src="webcodec-source.js?v=20260719"></script>
 <script src="audio.js?v=20260719"></script>
-<script src="sim.js?v=20260719"></script>
+<script src="service-runner.js?v=20260730"></script><!-- the gameplay seam (ensen#1) -->
+<script src="service-hud.js?v=20260730"></script>
+<script src="service-results.js?v=20260730"></script>
+<script src="sim.js?v=20260730"></script>

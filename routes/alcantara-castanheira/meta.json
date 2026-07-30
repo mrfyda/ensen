@@ -180,5 +180,26 @@
   "conditions": {
     "timeOfDay": "Golden hour",
     "weather": "Clear"
-  }
+  },
+  "anchor": {
+    "wallClock": "19:26:00",
+    "sourceT": 7,
+    "synthetic": false,
+    "source": "CP train 16454 (Linha da Azambuja, Mon-Fri): in-frame Oriente PIDS reads '19:49 CASTANH.RIBATEJO' at recording t~1422, cross-checked against CP GTFS (publico.cp.pt, retrieved 2026-07-22) — Alcantara-Terra 19:26:00. docs/line-speed-sourcing.md (research pass 2026-07-22)"
+  },
+  "limits": [
+    {
+      "fromKm": 0.0,
+      "toKm": 1.4,
+      "kmh": 90,
+      "source": "IP Diretorio da Rede 2026, Anexo 2.3.7 (p.116): Alcantara-Campolide ramal in band >50-90 km/h — band ceiling, not the TVM per-PK value (eViriato login-gated)"
+    },
+    {
+      "fromKm": 1.4,
+      "toKm": 8.6,
+      "kmh": 90,
+      "source": "IP Diretorio da Rede 2026, Anexo 2.3.7 (p.116): Linha de Cintura in band >50-90 km/h — band ceiling, not the TVM per-PK value (eViriato login-gated)"
+    }
+  ],
+  "limitsCoverage": "Braco de Prata-Castanheira (8.6-38.0 km) is UNSCORED for speed: the only public official figure is the 160-220 band of the quadruple-track fast lines, not the vias lentas this suburban UQE uses. ADR-0009 coverage-gap rule — no invented numbers. Revisit when IP TVM / RINF access lands."
 }

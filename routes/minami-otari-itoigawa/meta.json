@@ -62,5 +62,32 @@
     "from": "Minami-Ōtari",
     "to": "Itoigawa"
   },
-  "conditions": { "timeOfDay": "Daytime", "weather": "Summer, bright overcast" }
+  "conditions": { "timeOfDay": "Daytime", "weather": "Summer, bright overcast" },
+  "anchor": {
+    "wallClock": "12:07:00",
+    "sourceT": 35,
+    "synthetic": false,
+    "source": "Archived ekitan timetable for Minami-Otari under the 2021 diagram (Wayback 2022-02-03) gives departures 07:38/10:04/12:07/14:43/16:23/19:08/21:19; the E353 'Azusa' standing opposite at recording t=0 is the once-daily midday working our local connects off, and the measured 57:36 runtime matches the scheduled ~57 min. High confidence, not absolute. docs/line-speed-sourcing.md (research pass 2026-07-22)"
+  },
+  "limits": [
+    {
+      "fromKm": 0.0,
+      "toKm": 4.0,
+      "kmh": 65,
+      "source": "JR West, データで見るJR西日本2025 (Data Book 2025), 線区別最高速度, pp.46-47: 大糸線 南小谷-中土 — PRIMARY (operator's own data book)"
+    },
+    {
+      "fromKm": 4.0,
+      "toKm": 21.7,
+      "kmh": 85,
+      "source": "JR West, データで見るJR西日本2025 (Data Book 2025), 線区別最高速度, pp.46-47: 大糸線 中土-小滝 — PRIMARY (operator's own data book)"
+    },
+    {
+      "fromKm": 21.7,
+      "toKm": 35.3,
+      "kmh": 65,
+      "source": "JR West, データで見るJR西日本2025 (Data Book 2025), 線区別最高速度, pp.46-47: 大糸線 小滝-糸魚川 — PRIMARY (operator's own data book)"
+    }
+  ],
+  "limitsCoverage": "Full primary coverage. Two caveats: the official table segments at station midpoints (中土 km 4.0, 小滝 km 21.7) so the physical limit boards may sit slightly off; and the ingested telemetry carries a x1.148 distance rescale whose reconciliation is still open (docs/line-speed-sourcing.md, open action 4) — limit boundaries are re-based onto the engine coordinate through the station table, so they land correctly regardless, but the recorded Driver trace should not be read against these figures until that is settled."
 }

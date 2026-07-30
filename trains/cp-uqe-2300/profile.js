@@ -45,6 +45,8 @@
     // service-derated (cf. comparable RENFE 447 ≈ 1.0 m/s²). Honest estimates.
     maxAccel: 0.9,    // m/s²  full power, low speed (277 kN ÷ 180.4 t ≈ 1.53 theo., derated)
     maxBrake: 1.0,    // m/s²  full brake (226 kN ÷ 180.4 t ≈ 1.25 theo., service-derated)
+    ebBrake:  1.4,    // m/s²  EMERGENCY brake — NOT published; derived as full-service ×1.4
+                      //       (≈ the 1.25 theoretical rate with the service derate lifted)
     rolling:  0.06,   // m/s²  rolling resistance — feel-tuned (no Davis coeffs sourced)
     maxSpeed: 120,    // km/h  service ceiling (verified) → clamp + speedo redline
     // Real tractive-effort curve (kN @ km/h): pull falls off ~3× by line speed,

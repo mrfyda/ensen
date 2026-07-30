@@ -27,10 +27,12 @@ The licensing / UGC-moderation / trademark tree is correctly parked until there
 is intent to distribute. (Note: the right that matters is *video copyright* from
 the filmer, not railway trademark.)
 
-**D4 — Game vs experience: EXPERIENCE first ✅**
+**D4 — Game vs experience: EXPERIENCE first, then the timetable ✅**
 Freeform immersive driving had to be solid before objectives/scoring. It is;
-the gameplay layer is since designed — one always-scored Service mode, the
-timetable is the game (ADR-0009; build-facing spec = ensen#1, phases G1–G3).
+the gameplay layer is designed AND built — one always-scored Service mode, the
+timetable is the game (ADR-0009; build-facing spec = ensen#1). **G1 + G2 are
+built** (2026-07-30); G3 (the confirm ritual and per-Unit safety equipment)
+waits on authored confirm-event positions, ensen#8.
 
 **D5 — Route unit: full real routes, JR-East model ✅**
 Routes are whole real lines, potentially 1h+ (cf. JR East Train Simulator:
@@ -73,13 +75,32 @@ authentic-vs-any-unit question is resolved: **authentic only** (ADR-0008).
 
 ## Built state (architecture)
 
+- **Gameplay** — `service-runner.js`, the one gameplay seam (ADR-0009): a pure,
+  DOM-free state machine that takes `{dt, pos, vel, notch}` plus the Route
+  package's stop table / schedule anchor / limits map and returns the task-panel
+  objective, scoring events, and a two-word engine command vocabulary (discrete
+  seek for placed-at-the-stop recovery, wait-compression clock jump). Presented
+  by `service-hud.js` (task panel, 1:1 wall clock, next-two-events strip,
+  distance countdown, fine stop gauge with the cm rings, sourced limit badge,
+  score, toasts, EB banner) and `service-results.js` + `service.css` (the
+  Service debrief: per-station table, four axes, penalties, letter grade).
+  Two rules settled while building, both recorded in ADR-0009: ride quality is
+  scored as a RATE per station approach (absolute totals floored every long
+  Route at 0), and a terminus the Recording ends ON goes unscored for accuracy
+  (the engine's end-of-line clamp, not the Player, decides where it rests —
+  three of the four Routes are like this). **First Node-tested module in the repo** —
+  `node --test`, 47 trace-driven tests in `tests/`, zero dependencies; the
+  second file drives all four real Route packages headless.
 - **Engine** — `sim.js` + `webcodec-source.js`: mp4box streaming demux →
   `VideoDecoder`, decode-ahead + evict-behind (~30 MB steady heap on a 1.1 GB
   route; all seek classes 30–105 ms; zero frame lag at warp). Discrete seeks
   only (D7). Requires a Range-capable server (`tools/serve.py`) and the
   ADR-0004 encode invariants (`+faststart`, `-bf 0`; violations detected and
-  warned). Known wart: Position triggers re-fire when seeking backward over
-  them (re-arm is R-only) — fix scheduled with gameplay G2 (ensen#1).
+  warned). The Notch scale now extends to an EB position below full service
+  brake, with a 10 s release lockout and per-Unit `ebBrake` (derived, flagged).
+  Position triggers re-arm ABOVE the target on a backward seek
+  (`audio.rearmFrom`) — the old R-only re-arm was the engine prerequisite
+  ADR-0009 booked against G2, now done.
 - **Audio** — synthesized, speed-linked (ADR-0005), split on the Train/Route
   seam (ADR-0007): TRAIN voice (aux idle, rumble, traction whine, clatter,
   brake hiss, horn `H`) + ENVIRONMENT (speed-linked wind, position-morphing
@@ -117,9 +138,12 @@ authentic-vs-any-unit question is resolved: **authentic only** (ADR-0008).
   gitignored; reconstitution + ingest recipes in docs/media-reconstitution.md.
   Line-speed + departure-time sourcing: docs/line-speed-sourcing.md.
   Productizing the ingest into one command → ensen#6.
-- **Gameplay** — designed & tracked: ADR-0009 (decisions + rejected
-  alternatives) and ensen#1 (`ready-for-agent` spec, phases G1–G3; G1 = the
-  scored run on alcantara-castanheira).
+- **Schedules & limits** — every Route package's `meta.json` now carries its
+  wall-clock `anchor` (Alcântara 19:26 · Bernina 08:48 · Ōito 12:07, each
+  citing its in-frame + official evidence; Campolide 05:35 flagged
+  `synthetic: true`) and its sourced `limits` map with a `limitsCoverage` note
+  naming the stretches deliberately left unscored. Sourcing:
+  docs/line-speed-sourcing.md.
 
 ## Open questions ❓
 

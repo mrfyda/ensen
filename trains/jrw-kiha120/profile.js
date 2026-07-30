@@ -39,6 +39,7 @@
   physics: {
     maxAccel: 0.65,   // m/s²  ~34 kN ÷ ~30 t service ≈ 1.1 theo., derated
     maxBrake: 0.9,    // m/s²  friction brake (no regen — diesel)
+    ebBrake:  1.26,   // m/s²  EMERGENCY brake — NOT published; derived as full-service ×1.4
     rolling:  0.05,   // m/s²  feel-tuned (no Davis coeffs sourced)
     maxSpeed: 95,     // km/h  service ceiling (verified)
     teCurve: [ { kmh: 0, kN: 34 }, { kmh: 19, kN: 34 }, { kmh: 95, kN: 7 } ],

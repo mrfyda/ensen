@@ -86,5 +86,20 @@
     { "name": "Campocologno",       "km": 59.3, "arr": 6527, "dep": 6534, "stop": true, "note": "off 57.65; last stop before Tirano/the IT border" },
     { "name": "Tirano",             "km": 62.3, "arr": 6998, "dep": null, "stop": true, "note": "terminus" }
   ],
-  "conditions": { "timeOfDay": "Soft daylight", "weather": "Winter, snow, partly cloudy" }
+  "conditions": { "timeOfDay": "Soft daylight", "weather": "Winter, snow, partly cloudy" },
+  "anchor": {
+    "wallClock": "08:48:00",
+    "sourceT": 14,
+    "synthetic": false,
+    "source": "In-frame St. Moritz departure board at recording t=0 reads '08:48 Tirano' with the R stopping pattern; slot confirmed by Swiss Fahrplanfelder field 950, Fahrplanjahr 2024 (R 4609, St. Moritz 08:48 -> Tirano 11:00). Note the run itself ran ahead of the public R path — per ADR-0008 the Service is the Recording's own measured stop pattern, not R 4609's. docs/line-speed-sourcing.md (research pass 2026-07-22)"
+  },
+  "limits": [
+    {
+      "fromKm": 0.0,
+      "toKm": 62.3,
+      "kmh": 65,
+      "source": "de.wikipedia Berninabahn (V-MAX 65 km/h, Streckennummer 950), corroborated by the line's dedicated ABe 4/4 II/III fleet limit of 65 km/h — SECONDARY, medium-high confidence, pending RhB's password-gated RADN/Streckentabelle (netzzugang@rhb.ch)"
+    }
+  ],
+  "limitsCoverage": "One citable line-wide ceiling only. The 70 permille descents, 45 m curves and the Sant'Antonio / Le Prese street-running 30 km/h restrictions are real but published per-km only in RhB's gated RADN — not authored here. ADR-0009 coverage-gap rule."
 }

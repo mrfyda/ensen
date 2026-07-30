@@ -31,6 +31,8 @@
   physics: {
     maxAccel: 0.8,    // m/s²  305.6 kN ÷ 225.2 t ≈ 1.36 theo., derated (×0.59, cf. 2300)
     maxBrake: 0.85,   // m/s²  regen max 187.2 kN ÷ 225.2 t ≈ 0.83 theo. (+air), derated
+    ebBrake:  1.19,   // m/s²  EMERGENCY brake — NOT published; derived as full-service ×1.4
+                      //       (air brake straight to full, regen blended out)
     rolling:  0.06,   // m/s²  feel-tuned (no Davis coeffs sourced)
     maxSpeed: 140,    // km/h  service ceiling (verified; GPS run peaked at 131)
     // TE endpoints are sourced; the 41 km/h knee is where rated power (3475 kW)

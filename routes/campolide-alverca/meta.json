@@ -135,5 +135,20 @@
   "conditions": {
     "timeOfDay": "Dawn",
     "weather": "Clear"
-  }
+  },
+  "anchor": {
+    "wallClock": "05:35:00",
+    "sourceT": 0,
+    "synthetic": true,
+    "source": "SYNTHETIC. No public passenger path exists: CP GTFS (retrieved 2026-07-22) has no Campolide->Alverca trip without stops — this is an empty-stock move pathed only in the technical timetable. Bracketed 05:45-06:00 at Oriente by dawn twilight (upload 2026-06-13, Lisbon sunrise ~06:11). docs/line-speed-sourcing.md (research pass 2026-07-22)"
+  },
+  "limits": [
+    {
+      "fromKm": 0.0,
+      "toKm": 7.2,
+      "kmh": 90,
+      "source": "IP Diretorio da Rede 2026, Anexo 2.3.7 (p.116): Linha de Cintura Campolide-Braco de Prata in band >50-90 km/h — band ceiling, not the TVM per-PK value (eViriato login-gated)"
+    }
+  ],
+  "limitsCoverage": "Braco de Prata-Alverca (7.2-24.4 km) is UNSCORED for speed — same rationale as the Alcantara route. ADR-0009 coverage-gap rule."
 }

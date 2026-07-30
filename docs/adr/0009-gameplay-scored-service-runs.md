@@ -26,6 +26,19 @@ per-station results — adopted; HP/EXP/line-unlock juice rejected).
   simply unscored for speed — no invented numbers. The measured Driver profile
   is a *sanity cross-check* on sourced values only, never itself a limit.
   (First sourcing pass: docs/line-speed-sourcing.md.)
+- **Ride-quality rate** (settled while building G1, 2026-07-30): the driving
+  axis's deductions — jerk, harsh Notch jumps, stop jolt — are divided by the
+  Service's station-approach count, not accumulated absolutely. Absolute
+  totals punished a 16-stop Route an order of magnitude harder than a 3-stop
+  one for identical driving and floored every long Route at 0. Balancing, not
+  redesign; the axis weight (20 %) is unchanged.
+- **Unscorable terminus** (same date): where a Recording ends within the stop
+  band of its own terminus marker — three of the four ingested Routes do —
+  the engine's end-of-line clamp decides where the train rests, not the
+  Player. That stop is measured but **unscored for accuracy**, and no overrun
+  can fire there; its punctuality still counts. Same discipline as the limits
+  coverage-gap rule: where the footage cannot support the measurement, no
+  number is invented (and none is given away).
 - **Overrun**: crossing the stop band's far edge while still moving → the
   train is placed at the stop position (JR East's actual behavior; a small
   backward discrete seek — a cut, never a reverse, per ADR-0001/0003), boarding
