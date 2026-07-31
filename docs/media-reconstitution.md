@@ -66,14 +66,60 @@ exists on the original download**. Re-fetch it audio-only when authoring —
 The thump band cannot tell a frog from a girder bridge, a rail joint or a tight
 curve. Six shipped Alcantara `switch` triggers were checked against the frames
 and none is a turnout (details in the `switch_mine.py` docstring). Two visual
-detectors have now failed on this footage — `tools/switch_detect.py` (rail-glint
+detectors also failed on this footage — `tools/switch_detect.py` (rail-glint
 peak counting) and a shear-summed ridge count, which scored *anti*-correlated
-with truth (single track 14 "rails", turnout 6, plain double track 4): near-field
-is motion-blurred, ballast is bright and high-contrast, and rail polarity flips
-in tunnels. Rail *count* also cannot separate a turnout from plain double track;
-the discriminating signal is **convergence** — a neighbouring rail closing on
-ours — which nothing here measures yet. Turnout identification is currently a
-manual frame-inspection step.
+with truth (single track 14 "rails", turnout 6, plain double track 4). Rail
+*count* cannot separate a turnout from plain double track at all.
+
+- `tools/turnout_detect.py` — **the convergence signal, measured** (ensen#12,
+  2026-07-31). A turnout is the only place where a rail runs THROUGH our own
+  gauge, so the tool follows our two rails, resamples the interior into
+  gauge-normalised coordinates, and scores thin-line energy found in there.
+  The feature is polarity-free (`|cross-ridge| x coherence x longitudinal-ness`),
+  which is what handles the three nuisances that beat the earlier attempts:
+  ballast is high-contrast but incoherent, sleepers are coherent but transverse,
+  and rail polarity flips between sun and tunnel. `usweep` in the output is
+  convergence in its temporal form — how far the intruder crossed our gauge as
+  we passed it. Runs offline at ~4 fps over the recording (~25 min for a 54-min
+  route); it is a shortlist, not a `kind:` label.
+
+  **Validated on Alcântara, not on Ōito.** Alcântara — the suburban double track
+  that is the hard case — gives 22 candidates over 54 min, of which 8 of 9
+  inspected were confirmed by overlay, and it independently rejects all six
+  audio triggers ensen#8 had already hand-verified as non-turnouts. Ōito, which
+  ought to be the *easy* case (single track, so any second rail is a turnout),
+  produced one candidate and it is a **level crossing**. Two open problems
+  there: a crossing deck between the rails is a genuine gauge intrusion by this
+  measure and needs a broad-surface-vs-thin-line test that does not exist yet;
+  and the rail follower is unstable at Ōito's much wider framing, where our
+  gauge spans only ~190 px even at `--res 1920`. Rural lines have more such
+  crossings, not fewer, so this matters.
+
+  **Timing**: an emitted time *leads* the under-cab strike by roughly a second
+  at 20 km/h — it measures the crossing a few metres ahead of the camera, and
+  the camera leads the bogies. Snapping a confirmed candidate to the nearest
+  `switch_mine.py` thump recovers the real moment, and the offset is the
+  camera-to-bogie distance, measured once per Recording. Vision says *what*,
+  audio says exactly *when*.
+
+**Two traps this footage sets, both measured on Alcantara:**
+
+1. **The near-field gauge is not constant** — it swings 190–340 px in slow
+   60–200 s excursions, and every onset coincides exactly with a station
+   departure (6/6), most likely electronic stabilisation or traction pitch. Any
+   fixed geometric prior silently selects our-left + neighbour-left as "our
+   track" and then scores our own right rail as an intruder. `turnout_detect.py`
+   takes the gauge from a ±10 s median instead. **This is a warning for the
+   telemetry tooling too**: ADR-0006's gauge-anchored tracking assumes fixed
+   calibration constants (`vh`, `A`, `K`), and this recording does not honour
+   that assumption — plausibly related to the curve/platform residual in
+   ensen#5.
+2. **Do not label this footage from contact sheets.** Reading the gauge interior
+   off 400×174 and even 620×248 tiles produced confidently wrong labels twice
+   during ensen#12 — in both cases a rail lying inside the gauge was read as one
+   of our own, which inverts the label. Verify from large single frames, or from
+   `turnout_detect.py --dump`, which draws the detected rails and the intrusion
+   peak onto the frame.
 
 ## Telemetry R&D pointers
 

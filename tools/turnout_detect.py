@@ -1,0 +1,547 @@
+#!/usr/bin/env python3
+"""turnout_detect.py — find turnouts in cab video by GAUGE INTRUSION.
+
+ensen#12. The discriminating signal is convergence: a neighbouring rail closing
+on ours. This measures it at the one point where it becomes unambiguous — a
+turnout is the only place where a rail ends up running THROUGH our own gauge.
+Rail COUNT cannot do this (plain double track shows four rails and no turnout);
+the interior of our own gauge is bare sleepers and ballast everywhere else.
+
+Verified at full resolution on Alcantara recording.mp4: a steel rail runs
+through our gauge at t=42.2, t=48.2 and t=55.0 (overlays confirm the detected
+peak sits on it), while at t=2146 four rails of plain double track leave the
+interior completely clean.
+
+Three things make it work where two earlier detectors failed (see
+docs/media-reconstitution.md):
+
+  * POLARITY-FREE. The intruding rail at t=53 is DARK on bright ballast while
+    our own crowns are BRIGHT, and polarity flips again in tunnels. So the
+    feature takes |cross-ridge| — the magnitude of a second difference ACROSS
+    the line — and never its sign. Two nuisances fall out of the same form:
+    ballast is high-contrast but isotropic, killed by the structure-tensor
+    coherence; sleepers are coherent but transverse, killed by differencing in
+    x only (a horizontal second difference is ~0 on a horizontal line).
+  * RECTIFIED. The interior is resampled into gauge-normalised coordinates u,
+    so perspective slant and track curvature do not smear a thin intruder
+    across the profile — and u then reads directly as "how far across our road
+    the intruder has got", which is the convergence measurement itself.
+  * A LOCAL GAUGE PRIOR. The near-field gauge on this recording is NOT constant:
+    it swings 190-340 px in slow 60-200 s excursions (every onset coincides
+    exactly with a station departure, 6/6 — most likely electronic
+    stabilisation or traction pitch). A fixed prior silently picks our-left +
+    neighbour-left as "our track" and then scores our own right rail as an
+    intruder; a whole-route prior fights the true local value. So the gauge is
+    the median over a +-10 s buffer around each frame: two orders of magnitude
+    longer than a turnout, so a turnout cannot drag its own prior, yet local
+    enough to track the excursions.
+
+`usweep` in the output is the confirming evidence, and the reason to prefer this
+over a per-frame test: it is how far the intruder moved across our gauge while
+we passed it. On the verified turnout at 53.75-55.75 u sweeps 0.78 -> 0.23
+monotonically. That is convergence in its temporal form.
+
+Output is a candidate list with a score; like tools/switch_mine.py it is a
+SHORTLIST TO GO LOOK AT, not a `kind:` label. Confirm in the frames before
+authoring, and pin the trim with tools/ingest_sync.py first so emitted times
+land where you think they do.
+
+STATUS — validated on Alcantara, NOT on Oito.
+  Alcantara (suburban double track, the hard case the ticket names): 22
+  candidates over 54 min; 8 of 9 inspected were confirmed by overlay, and it
+  independently rejects all six audio triggers that ensen#8 had already
+  verified by hand as non-turnouts.
+  Oito (rural single track, expected to be the EASY case): one candidate in the
+  Kita-Otari window, and it is a LEVEL CROSSING, not a turnout. Two reasons,
+  both open:
+    - a crossing deck between the rails is, by this measure, a genuine gauge
+      intrusion. Distinguishing it needs a broad-surface-vs-thin-line test that
+      is not implemented. Alcantara has few such crossings; a rural line has
+      many, so this matters more there, not less.
+    - the rail follower is visibly unstable at Oito's much wider framing, where
+      our gauge spans only ~190 px even at --res 1920.
+
+TIMING — an emitted time LEADS the under-cab strike. This measures the crossing
+a few metres AHEAD of the camera, and the camera leads the bogies, so expect
+roughly a second of lead at 20 km/h. Snapping a confirmed candidate to the
+nearest tools/switch_mine.py thump recovers the real moment; the offset between
+the two is the camera-to-bogie distance and only needs measuring once per
+Recording. Vision says WHAT, audio says exactly WHEN.
+
+⚠ Verify candidates from LARGE single frames, not from contact sheets. Reading
+this footage off 400x174 and even 620x248 tiles produced confidently wrong
+labels twice during development — in both cases a rail lying inside the gauge
+was read as one of our own. `--dump` draws the detected rails and the intrusion
+peak on the frame; trust that over your eye on a thumbnail.
+
+    tools/turnout_detect.py <recording.mp4> --emit candidates.tsv
+    tools/turnout_detect.py <recording.mp4> --from 40 --to 70 --trace
+    tools/turnout_detect.py <recording.mp4> --dump 55 54 2146
+
+Times are in the recording's own coordinate. Add --offset to shift them into
+source time if you are working from an untrimmed download.
+"""
+import argparse, os, subprocess, sys
+import numpy as np
+
+try:
+    import cv2
+except ImportError:
+    sys.exit("needs opencv: uv pip install opencv-python-headless numpy")
+
+# Geometry. The defaults are measured on Alcantara recording.mp4, whose camera
+# is mounted low and forward so our own track fills the lower frame. A camera
+# with a much wider field of view (Oito) puts our gauge in far fewer pixels;
+# --res 1920 with a lower --band gets it tracking at all, but not reliably --
+# see STATUS in the module docstring before trusting a run on new footage.
+W, H = 960, 540                 # working resolution
+YBOT, YTOP = 534, 400           # near-field band (the closest few metres)
+BAND = (524, 540)               # bottom strip used to seed the rail pair
+XLO, XHI = 60, 900              # ignore outside this (HUD overlays, letterbox)
+CTR_TOL = 110.0                 # how far our track's centre may sway
+GAUGE_LO, GAUGE_HI = 120, 460   # plausible near-field gauge, px
+NU = 64                         # interior resampling columns
+EDGE = 0.22                     # gauge fraction masked off at each rail
+#   0.22 not 0.14: the coherence box filter spreads each of our own rails ~5 px,
+#   and at 0.14 that shoulder was itself the profile peak on clean track.
+MED_WIN_S = 20.0                # full width of the gauge-estimate buffer, s
+
+
+def set_geometry(res, band_top, band_bot, gauge_lo, gauge_hi, xlo, xhi):
+    """Re-derive the pixel geometry for a differently-framed recording."""
+    global W, H, YBOT, YTOP, BAND, GAUGE_LO, GAUGE_HI, XLO, XHI, CTR_TOL
+    W, H = res, int(round(res * 9 / 16))
+    YBOT = int(round(band_bot * H)) - 1
+    YTOP = int(round(band_top * H))
+    BAND = (max(0, YBOT - 10), YBOT + 1)
+    GAUGE_LO, GAUGE_HI = gauge_lo, gauge_hi
+    XLO, XHI = int(round(xlo * W)), int(round(xhi * W))
+    CTR_TOL = 0.115 * W
+
+
+# ── feature ────────────────────────────────────────────────────────────────
+def line_map(gray, railpx=7, win=9):
+    """Polarity-free THIN-LINE energy: |cross-ridge| * coherence * longitude.
+
+    Three nuisances, three factors:
+
+    * Ballast is high-contrast but isotropic -> killed by the structure-tensor
+      coherence (l1-l2)/(l1+l2), ~1 on oriented structure and ~0 on texture.
+    * Sleepers are coherent but transverse -> killed by differencing across x
+      only; a horizontal second difference is ~0 on a horizontal line.
+    * A rail is a thin LINE (two edges a rail-head apart), whereas a shadow
+      boundary is a STEP. The cross-ridge 2I(x) - I(x-d) - I(x+d) is ~0 on a
+      symmetric step and large on a line of width ~d.
+
+    That last factor was A/B'd against using plain gradient magnitude instead.
+    Both separate turnouts from the labelled negatives at similar rates, but the
+    ridge form has a far better tail: worst negative score 0.70 against 2.90 for
+    the gradient form, whose outliers are pair-selection failures on plain
+    double track and would surface as false candidates. Ridge wins on the tail,
+    not on the median.
+
+    Polarity-free throughout, via |.| on the ridge: the intruding rail at t=53
+    is dark on bright ballast while our own crowns are bright, and the polarity
+    flips again in tunnels.
+    """
+    g = cv2.GaussianBlur(gray.astype(np.float32), (0, 0), 1.0)
+    d = max(2, int(railpx))
+    ridge = np.zeros_like(g)
+    ridge[:, d:-d] = 2 * g[:, d:-d] - g[:, : -2 * d] - g[:, 2 * d:]
+    ridge = np.abs(ridge)
+    gx = cv2.Sobel(g, cv2.CV_32F, 1, 0, ksize=3)
+    gy = cv2.Sobel(g, cv2.CV_32F, 0, 1, ksize=3)
+    k = (win, win)
+    Jxx = cv2.boxFilter(gx * gx, -1, k)
+    Jyy = cv2.boxFilter(gy * gy, -1, k)
+    Jxy = cv2.boxFilter(gx * gy, -1, k)
+    tr = np.maximum(Jxx + Jyy, 0.0)
+    dsc = np.sqrt(np.maximum((Jxx - Jyy) ** 2 + 4 * Jxy ** 2, 0.0))
+    coh = dsc / (tr + 1e-6)
+    theta = 0.5 * np.arctan2(2 * Jxy, Jxx - Jyy)
+    # smooth ALONG the line so a continuous rail beats a chance alignment
+    out = ridge * coh * np.abs(np.cos(theta))
+    return cv2.boxFilter(out, -1, (3, 11))
+
+
+def bottom_peaks(L, n=8):
+    prof = L[BAND[0]:BAND[1]].mean(axis=0)
+    prof = cv2.GaussianBlur(prof.reshape(1, -1), (1, 9), 0).ravel()
+    q = prof.copy()
+    q[:XLO] = 0
+    q[XHI:] = 0
+    out = []
+    for _ in range(n):
+        j = int(np.argmax(q))
+        if q[j] <= 0:
+            break
+        out.append((j, float(q[j])))
+        q[max(0, j - 30): j + 30] = 0
+    return out
+
+
+def pick_pair(peaks, gauge_hint, ctr):
+    """Our two rails: bracketing the camera axis, gauge closest to the hint.
+
+    The hint is what stops a turnout from being mis-read: an intruding rail
+    forms a NARROWER pair than our own, so scoring against a slow gauge estimate
+    keeps the true rails selected right through the crossing.
+    """
+    best, bs = None, -1e9
+    for a, va in peaks:
+        for b, vb in peaks:
+            sep = b - a
+            if not (GAUGE_LO <= sep <= GAUGE_HI):
+                continue
+            mid = (a + b) / 2
+            if abs(mid - ctr) > CTR_TOL:
+                continue
+            s = min(va, vb) * 2 + (va + vb)
+            s *= 1.0 - 0.0030 * abs(mid - ctr)
+            if gauge_hint:
+                s *= 1.0 - min(0.90, 1.2 * abs(sep - gauge_hint) / gauge_hint)
+            if s > bs:
+                bs, best = s, (a, b)
+    return best
+
+
+def follow(L, x0, win=9):
+    """Walk one rail up the near-field band on the line-energy map."""
+    xs = np.zeros(YBOT - YTOP + 1, np.float32)
+    x, prev = float(x0), None
+    for i, y in enumerate(range(YBOT, YTOP - 1, -1)):
+        lo, hi = int(max(0, x - win)), int(min(W, x + win + 1))
+        if hi - lo < 3:
+            return None
+        j = int(np.argmax(L[y, lo:hi]))
+        nx = lo + j
+        x = 0.65 * nx + 0.35 * (x if prev is None else 2 * x - prev)
+        prev = x
+        xs[i] = x
+    return xs
+
+
+def analyse(gray, gauge_hint, ctr):
+    return analyse_map(line_map(gray), gauge_hint, ctr)
+
+
+def analyse_map(L, gauge_hint, ctr):
+    pair = pick_pair(bottom_peaks(L), gauge_hint, ctr)
+    if pair is None:
+        return None
+    xl = follow(L, pair[0])
+    xr = follow(L, pair[1])
+    if xl is None or xr is None:
+        return None
+    rows = np.arange(YBOT, YTOP - 1, -1)
+    gaps = xr - xl
+    if gaps.min() < 60:
+        return None
+    # Reject the frame outright if the selected pair is not our gauge. When the
+    # follower loses a rail it locks onto ballast and the "gauge" jumps -- at
+    # t=35.5 it picked 455 px against a local median of 338, i.e. our left rail
+    # plus a bright patch of ballast, and then scored our real right rail as an
+    # intruder. That produced the single highest score of the whole route (4.54)
+    # on plain track. A wrong pair is always wide or narrow of the local median,
+    # so this is cheap and catches it at the source.
+    if gauge_hint and abs(gaps[0] - gauge_hint) > 0.22 * gauge_hint:
+        return None
+    us = np.linspace(EDGE, 1 - EDGE, NU)
+    strip = np.empty((len(rows), NU), np.float32)
+    railE = np.empty(len(rows) * 2, np.float32)
+    for i, y in enumerate(rows):
+        xs = (xl[i] + us * gaps[i]).astype(np.float32)
+        strip[i] = np.interp(xs, np.arange(W), L[y])
+        railE[2 * i] = L[y, int(round(min(max(xl[i], 0), W - 1)))]
+        railE[2 * i + 1] = L[y, int(round(min(max(xr[i], 0), W - 1)))]
+    prof = cv2.GaussianBlur(strip.mean(axis=0).reshape(1, -1), (1, 5), 0).ravel()
+    ref = float(np.mean(railE))
+    j = int(np.argmax(prof))
+    return dict(L=L, xl=xl, xr=xr, rows=rows, strip=strip, prof=prof,
+                ref=ref, peak=float(prof[j]),
+                u=float(EDGE + (1 - 2 * EDGE) * j / (NU - 1)),
+                score=float(prof[j]) / (ref + 1e-6),
+                gauge=float(gaps[0]))
+
+
+# ── video ──────────────────────────────────────────────────────────────────
+def open_stream(vid, fps, t0=None, t1=None):
+    cmd = ["ffmpeg", "-v", "error"]
+    if t0:
+        cmd += ["-ss", str(t0)]
+    cmd += ["-i", vid]
+    if t1:
+        cmd += ["-t", str(t1 - (t0 or 0))]
+    cmd += ["-vf", f"fps={fps},scale={W}:{H}", "-pix_fmt", "gray",
+            "-f", "rawvideo", "-"]
+    return subprocess.Popen(cmd, stdout=subprocess.PIPE)
+
+
+def frames(vid, fps, t0=None, t1=None):
+    p = open_stream(vid, fps, t0, t1)
+    i = 0
+    while True:
+        buf = p.stdout.read(W * H)
+        if len(buf) < W * H:
+            break
+        yield (t0 or 0) + i / fps, np.frombuffer(buf, np.uint8).reshape(H, W)
+        i += 1
+    p.stdout.close()
+    p.wait()
+
+
+def one_frame(vid, t):
+    p = subprocess.run(
+        ["ffmpeg", "-v", "error", "-ss", str(t), "-i", vid, "-frames:v", "1",
+         "-vf", f"scale={W}:{H}", "-pix_fmt", "gray", "-f", "rawvideo", "-"],
+        capture_output=True, check=True).stdout
+    return np.frombuffer(p[: W * H], np.uint8).reshape(H, W)
+
+
+# ── calibration ────────────────────────────────────────────────────────────
+def duration(vid):
+    out = subprocess.run(
+        ["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+         "format=duration", "-of", "csv=p=0", vid],
+        capture_output=True, text=True, check=True).stdout.strip()
+    return float(out)
+
+
+def calibrate(vid, n=100):
+    """Where does OUR track sit at the bottom scanline on this recording?
+
+    Sampled by seeking, not by decoding the whole file. Only the CENTRE is
+    fixed here -- the camera is bolted over our own track, so it barely sways.
+    The returned gauge is a whole-route median, used only to seed a scan before
+    its local buffer fills; the gauge is NOT constant on this footage (190-340
+    px), so scan() re-estimates it locally per frame.
+    """
+    dur = duration(vid)
+    ctrs, gs = [], []
+    for k in range(n):
+        t = dur * (k + 0.5) / n
+        try:
+            g = one_frame(vid, t)
+        except subprocess.CalledProcessError:
+            continue
+        pk = bottom_peaks(line_map(g))
+        # no centre prior yet: take the strongest plausible pair near mid-frame
+        p = pick_pair(pk, None, W / 2)
+        if p:
+            ctrs.append((p[0] + p[1]) / 2)
+            gs.append(p[1] - p[0])
+    if len(ctrs) < 10:
+        return W / 2, None
+    return float(np.median(ctrs)), float(np.median(gs))
+
+
+# ── scan ───────────────────────────────────────────────────────────────────
+def scan(vid, fps, t0, t1, trace=False, ctr=None, gauge0=None):
+    """Score every sampled frame, against a LOCAL, SYMMETRIC gauge estimate.
+
+    The gauge prior is what decides which pair of lines is "our track", and
+    getting it wrong is the difference between scoring an intruder and scoring
+    our own rail. Two things it must not be:
+
+      * causal -- a cold start has no prior at all, so the first samples take
+        the strongest bracketing pair whatever its width. At t=35.5 that was
+        our left rail plus a bright patch of ballast 455 px away (local median
+        338), which scored our real right rail as an intruder and produced the
+        highest score of the entire route, 4.54, on plain track;
+      * global -- the near-field gauge swings 190-340 px over this recording,
+        so the whole-route median (278) fights the true local value (335 at
+        t=55) and can select our-left + the intruder instead.
+
+    So: buffer +-MED_WIN_S/2, take the median of the per-frame unconstrained
+    pair widths over that window, and score the centre frame against it. The
+    window is ~10 s, an order of magnitude longer than a turnout, so a turnout
+    cannot drag its own prior, and it tracks the slow framing excursions.
+    """
+    from collections import deque
+    if ctr is None:
+        ctr = W / 2
+    half = max(3, int(MED_WIN_S * fps / 2))
+    buf = deque()          # (t, L, raw_gauge_or_nan)
+    rows = []
+
+    def emit(t, L):
+        gs = [b[2] for b in buf if b[2] == b[2]]
+        hint = float(np.median(gs)) if len(gs) >= 3 else gauge0
+        r = analyse_map(L, hint, ctr)
+        if r is None:
+            rows.append((t, np.nan, np.nan, np.nan, np.nan))
+            return
+        rows.append((t, r["score"], r["u"], r["gauge"], r["peak"]))
+        if trace:
+            print(f"{t:8.2f}\t{r['score']:.4f}\t{r['u']:.3f}\t"
+                  f"{r['gauge']:.0f}\t{r['peak']:.1f}\t{r['ref']:.1f}", flush=True)
+
+    pending = deque()
+    for t, g in frames(vid, fps, t0, t1):
+        L = line_map(g)
+        p = pick_pair(bottom_peaks(L), None, ctr)      # unconstrained: noisy,
+        buf.append((t, L, float(p[1] - p[0]) if p else np.nan))   # median is not
+        pending.append((t, L))
+        if len(buf) > 2 * half + 1:
+            buf.popleft()
+        if len(pending) > half:
+            emit(*pending.popleft())
+    while pending:
+        emit(*pending.popleft())
+        if len(buf) > 1:
+            buf.popleft()
+    return np.array(rows, dtype=float)
+
+
+def candidates(rows, thresh, min_peak, merge_s):
+    """Flagged samples grouped into one event per turnout, peak-scored.
+
+    Grouping is on the TIME GAP BETWEEN FLAGGED SAMPLES, so a run of clean
+    samples longer than `merge` splits the group. A turnout complex at a station
+    throat legitimately produces several events a few seconds apart.
+    """
+    t, s, u, _, pk = rows.T
+    ok = np.isfinite(s) & (s >= thresh) & (pk >= min_peak)
+    idx = np.flatnonzero(ok)
+    if not len(idx):
+        return []
+    groups, cur = [], [idx[0]]
+    for a, b in zip(idx, idx[1:]):
+        if t[b] - t[a] <= merge_s:
+            cur.append(b)
+        else:
+            groups.append(cur)
+            cur = [b]
+    groups.append(cur)
+    out = []
+    for grp in groups:
+        k = grp[int(np.argmax(s[grp]))]
+        # How far the intruder travelled ACROSS our gauge while we passed it.
+        # This is convergence in its temporal form and it is the confirming
+        # evidence: on the verified turnout at 53.75-55.75 u sweeps 0.78 -> 0.23
+        # monotonically. A big sweep is a rail crossing our road; a stationary
+        # peak is more likely lineside furniture or a mis-picked rail.
+        uu = u[grp]
+        out.append(dict(t=float(t[k]), score=float(s[k]), u=float(u[k]),
+                        usweep=float(np.nanmax(uu) - np.nanmin(uu)),
+                        t0=float(t[grp[0]]), t1=float(t[grp[-1]]),
+                        dur=float(t[grp[-1]] - t[grp[0]]), n=len(grp)))
+    return out
+
+
+# ── diagnostics ────────────────────────────────────────────────────────────
+def draw(gray, r, path):
+    col = cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR)
+    vis = cv2.cvtColor(
+        np.clip(r["L"] / (np.percentile(r["L"], 99.5) + 1e-6) * 255, 0, 255)
+        .astype(np.uint8), cv2.COLOR_GRAY2BGR)
+    for i, y in enumerate(r["rows"]):
+        lx, rx = int(r["xl"][i]), int(r["xr"][i])
+        gp = rx - lx
+        for img in (col, vis):
+            img[y, max(0, lx - 1):lx + 2] = (0, 255, 0)
+            img[y, max(0, rx - 1):rx + 2] = (0, 0, 255)
+            ux = int(lx + r["u"] * gp)
+            img[y, max(0, ux - 1):ux + 2] = (255, 0, 255)
+    st = np.clip(r["strip"] / (r["strip"].max() + 1e-6) * 255, 0, 255).astype(np.uint8)
+    st = cv2.cvtColor(cv2.resize(st, (W, 150), interpolation=cv2.INTER_NEAREST),
+                      cv2.COLOR_GRAY2BGR)
+    cv2.imwrite(path, np.vstack([col, vis, st]), [cv2.IMWRITE_JPEG_QUALITY, 82])
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("video")
+    ap.add_argument("--fps", type=float, default=4.0)
+    ap.add_argument("--from", dest="t0", type=float, default=None)
+    ap.add_argument("--to", dest="t1", type=float, default=None)
+    ap.add_argument("--thresh", type=float, default=0.40)
+    ap.add_argument("--min-peak", type=float, default=25.0,
+                    help="absolute energy floor; the score is a ratio to our "
+                         "own rails, and in a dark tunnel a small numerator "
+                         "over a smaller denominator reads high out of noise")
+    ap.add_argument("--merge", type=float, default=2.5,
+                    help="seconds; peaks closer than this are one turnout")
+    ap.add_argument("--max-score", type=float, default=1.5,
+                    help="reject implausibly high scores. The score is the "
+                         "intruder's energy over OUR OWN rails', and an "
+                         "intruder is a rail like ours, so it cannot legitimately "
+                         "be many times brighter -- the verified turnouts sit at "
+                         "0.65-0.86. A ratio far above 1 means the denominator is "
+                         "wrong, i.e. the follower lost a rail onto ballast")
+    ap.add_argument("--min-sweep", type=float, default=0.10,
+                    help="minimum travel of the intruder across our gauge. A "
+                         "real crossing sweeps (0.29-0.46 on the verified "
+                         "ones); a station dwell cannot sweep at all, and the "
+                         "long zero-sweep events in the first full-route sweep "
+                         "were all inside dwells (Oriente, Alverca)")
+    ap.add_argument("--min-n", type=int, default=2,
+                    help="drop events supported by fewer samples than this. A "
+                         "real crossing persists while the train traverses it; "
+                         "a one-sample spike is noise. At 4 fps even 90 km/h "
+                         "gives 2-4 samples, so 2 is safe and kills the "
+                         "isolated tunnel-mouth spikes")
+    ap.add_argument("--offset", type=float, default=0.0,
+                    help="ADR-0004 ingest trim, added to emitted times")
+    ap.add_argument("--res", type=int, default=960,
+                    help="working width; raise for a wide-FOV camera whose "
+                         "near-field gauge is only a few dozen px at 960")
+    ap.add_argument("--band", type=float, nargs=2, default=(0.741, 0.991),
+                    metavar=("TOP", "BOT"),
+                    help="near-field band as fractions of frame height")
+    ap.add_argument("--gauge", type=float, nargs=2, default=(120, 460),
+                    metavar=("LO", "HI"), help="plausible near-field gauge, px")
+    ap.add_argument("--xrange", type=float, nargs=2, default=(0.062, 0.938),
+                    metavar=("LO", "HI"),
+                    help="usable width as fractions; excludes HUD overlays")
+    ap.add_argument("--emit", help="write candidates to a TSV")
+    ap.add_argument("--trace", action="store_true", help="per-frame series")
+    ap.add_argument("--dump", nargs="*", type=float, help="diagnostic panels")
+    a = ap.parse_args()
+
+    set_geometry(a.res, a.band[0], a.band[1], a.gauge[0], a.gauge[1],
+                 a.xrange[0], a.xrange[1])
+    ctr, g0 = calibrate(a.video)
+    print(f"# calibrated: track centre x={ctr:.0f} px, typical gauge={g0:.0f} px",
+          file=sys.stderr)
+
+    if a.dump:
+        for t in a.dump:
+            g = one_frame(a.video, t)
+            r = analyse(g, g0, ctr)
+            if r is None:
+                print(f"t={t}: FAIL")
+                continue
+            p = f"turnout_{t}.jpg"
+            draw(g, r, p)
+            print(f"t={t}: gauge={r['gauge']:.0f} ref={r['ref']:.1f} "
+                  f"peak={r['peak']:.1f} u={r['u']:.2f} score={r['score']:.3f} -> {p}")
+        return
+
+    rows = scan(a.video, a.fps, a.t0, a.t1, a.trace, ctr, g0)
+    cands = [c for c in candidates(rows, a.thresh, a.min_peak, a.merge)
+             if c["n"] >= a.min_n and c["usweep"] >= a.min_sweep
+             and c["score"] <= a.max_score]
+    ok = np.isfinite(rows[:, 1])
+    print(f"# {os.path.basename(a.video)}  fps={a.fps}  samples={len(rows)} "
+          f"({ok.sum()} scored)  candidates={len(cands)}", file=sys.stderr)
+    if ok.sum():
+        s = rows[ok, 1]
+        print(f"# score  median={np.median(s):.3f} p90={np.percentile(s,90):.3f} "
+              f"p99={np.percentile(s,99):.3f} max={s.max():.3f}", file=sys.stderr)
+    lines = ["t\tscore\tu\tusweep\tt_start\tt_end\tdur\tn"]
+    for c in cands:
+        lines.append(f"{c['t']+a.offset:.2f}\t{c['score']:.3f}\t{c['u']:.2f}\t"
+                     f"{c['usweep']:.2f}\t{c['t0']+a.offset:.2f}\t"
+                     f"{c['t1']+a.offset:.2f}\t{c['dur']:.2f}\t{c['n']}")
+    txt = "\n".join(lines)
+    if a.emit:
+        open(a.emit, "w").write(txt + "\n")
+        print(f"# wrote {a.emit}", file=sys.stderr)
+    else:
+        print(txt)
+
+
+if __name__ == "__main__":
+    main()
