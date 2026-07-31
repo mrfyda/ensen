@@ -46,20 +46,42 @@ SHORTLIST TO GO LOOK AT, not a `kind:` label. Confirm in the frames before
 authoring, and pin the trim with tools/ingest_sync.py first so emitted times
 land where you think they do.
 
-STATUS — validated on Alcantara, NOT on Oito.
-  Alcantara (suburban double track, the hard case the ticket names): 22
-  candidates over 54 min; 8 of 9 inspected were confirmed by overlay, and it
-  independently rejects all six audio triggers that ensen#8 had already
-  verified by hand as non-turnouts.
-  Oito (rural single track, expected to be the EASY case): one candidate in the
-  Kita-Otari window, and it is a LEVEL CROSSING, not a turnout. Two reasons,
-  both open:
-    - a crossing deck between the rails is, by this measure, a genuine gauge
-      intrusion. Distinguishing it needs a broad-surface-vs-thin-line test that
-      is not implemented. Alcantara has few such crossings; a rural line has
-      many, so this matters more there, not less.
-    - the rail follower is visibly unstable at Oito's much wider framing, where
-      our gauge spans only ~190 px even at --res 1920.
+STATUS — measured on Alcantara; Oito untested.
+
+  Alcantara (suburban double track, the hard case the ticket names). Every one
+  of the 61 events from a 0.15 pass over the whole 54-minute route was labelled
+  by hand against the overlay, asking only "is there a rail at the position the
+  detector claims":
+
+      thresh  events  TP  FP  precision  TP kept
+        0.15      60  25  35       42%     100%
+        0.40      39  25  14       64%     100%
+        0.50      30  25   5       83%     100%   <- default
+        0.70      22  20   2       91%      80%
+
+  Every true positive scores >= 0.51, which is why the default is 0.50 and not
+  the 0.40 it started at. It also independently rejects all six audio triggers
+  that ensen#8 had already verified by hand as non-turnouts.
+
+  What that table is NOT is absolute recall. A turnout the 0.15 pass never sees
+  is invisible to this measurement. The only absolute anchor is small: six
+  random 20 s windows labelled exhaustively contained one turnout, which was
+  found, with no false alarms in the other ~118 s.
+
+  Oito (rural single track) is UNTESTED, not failed. Its one candidate in the
+  Kita-Otari window is a level crossing — but Kita-Otari has no passing loop, so
+  there was nothing there to find. Level crossings are a real confusion class on
+  any route (a deck between the rails IS a gauge intrusion by this measure; one
+  appears on Alcantara at t=2937), and they are acceptable: a human verifies the
+  shortlist, a crossing is obvious on sight, and the engine wants crossing_bell
+  triggers anyway. The open Oito problem is the rail follower at its much wider
+  framing, where our gauge spans only ~190 px even at --res 1920.
+
+  Known residual failure mode: 2 of the 5 surviving false positives at 0.50 are
+  rail-follower failures (t=2091.75 scoring 1.44, t=1555.25 scoring 1.02) where
+  the gauge-consistency check passes at the bottom row but the follower diverges
+  higher up the band. Checking the whole gap profile for smoothness, not just
+  gaps[0], would likely catch them.
 
 TIMING — an emitted time LEADS the under-cab strike. This measures the crossing
 a few metres AHEAD of the camera, and the camera leads the bogies, so expect
@@ -492,7 +514,13 @@ def main():
     ap.add_argument("--fps", type=float, default=4.0)
     ap.add_argument("--from", dest="t0", type=float, default=None)
     ap.add_argument("--to", dest="t1", type=float, default=None)
-    ap.add_argument("--thresh", type=float, default=0.40)
+    ap.add_argument("--thresh", type=float, default=0.50,
+                    help="0.50 is measured, not guessed: all 61 events from a "
+                         "0.15 pass over the whole Alcantara route were labelled "
+                         "by hand, and every one of the 25 true positives scored "
+                         ">= 0.51. Raising 0.40 -> 0.50 therefore costs no true "
+                         "positive and drops false positives 14 -> 5 "
+                         "(precision 64%% -> 83%%). Above 0.60 recall starts to go")
     ap.add_argument("--min-peak", type=float, default=25.0,
                     help="absolute energy floor; the score is a ratio to our "
                          "own rails, and in a dark tunnel a small numerator "
