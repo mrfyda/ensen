@@ -83,17 +83,10 @@ with truth (single track 14 "rails", turnout 6, plain double track 4). Rail
   we passed it. Runs offline at ~4 fps over the recording (~25 min for a 54-min
   route); it is a shortlist, not a `kind:` label.
 
-  **Validated on Alcântara, not on Ōito.** Alcântara — the suburban double track
-  that is the hard case — gives 22 candidates over 54 min, of which 8 of 9
-  inspected were confirmed by overlay, and it independently rejects all six
-  audio triggers ensen#8 had already hand-verified as non-turnouts. Ōito, which
-  ought to be the *easy* case (single track, so any second rail is a turnout),
-  produced one candidate and it is a **level crossing**. Two open problems
-  there: a crossing deck between the rails is a genuine gauge intrusion by this
-  measure and needs a broad-surface-vs-thin-line test that does not exist yet;
-  and the rail follower is unstable at Ōito's much wider framing, where our
-  gauge spans only ~190 px even at `--res 1920`. Rural lines have more such
-  crossings, not fewer, so this matters.
+  A **level crossing** is a gauge intrusion by this measure — a deck between the
+  rails is exactly what it looks for — so crossings appear in the output. That
+  is useful rather than wrong (the engine wants `crossing_bell` triggers too),
+  but it means the list is "track features in our gauge", not "turnouts".
 
   **Timing**: an emitted time *leads* the under-cab strike by roughly a second
   at 20 km/h — it measures the crossing a few metres ahead of the camera, and
@@ -101,6 +94,8 @@ with truth (single track 14 "rails", turnout 6, plain double track 4). Rail
   `switch_mine.py` thump recovers the real moment, and the offset is the
   camera-to-bogie distance, measured once per Recording. Vision says *what*,
   audio says exactly *when*.
+
+  Per-route validation status and candidate lists live on the issue tracker.
 
 **Two traps this footage sets, both measured on Alcantara:**
 

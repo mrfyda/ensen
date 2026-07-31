@@ -7,11 +7,6 @@ turnout is the only place where a rail ends up running THROUGH our own gauge.
 Rail COUNT cannot do this (plain double track shows four rails and no turnout);
 the interior of our own gauge is bare sleepers and ballast everywhere else.
 
-Verified at full resolution on Alcantara recording.mp4: a steel rail runs
-through our gauge at t=42.2, t=48.2 and t=55.0 (overlays confirm the detected
-peak sits on it), while at t=2146 four rails of plain double track leave the
-interior completely clean.
-
 Three things make it work where two earlier detectors failed (see
 docs/media-reconstitution.md):
 
@@ -26,15 +21,14 @@ docs/media-reconstitution.md):
     so perspective slant and track curvature do not smear a thin intruder
     across the profile — and u then reads directly as "how far across our road
     the intruder has got", which is the convergence measurement itself.
-  * A LOCAL GAUGE PRIOR. The near-field gauge on this recording is NOT constant:
-    it swings 190-340 px in slow 60-200 s excursions (every onset coincides
-    exactly with a station departure, 6/6 — most likely electronic
-    stabilisation or traction pitch). A fixed prior silently picks our-left +
+  * A LOCAL GAUGE PRIOR. Do not assume the near-field gauge is fixed: on real
+    footage it drifts with camera pitch and stabilisation (measured, see
+    docs/media-reconstitution.md). A fixed prior silently picks our-left +
     neighbour-left as "our track" and then scores our own right rail as an
     intruder; a whole-route prior fights the true local value. So the gauge is
-    the median over a +-10 s buffer around each frame: two orders of magnitude
-    longer than a turnout, so a turnout cannot drag its own prior, yet local
-    enough to track the excursions.
+    the median over a +-MED_WIN_S/2 buffer around each frame — far longer than a
+    turnout, so a turnout cannot drag its own prior, yet local enough to follow
+    the drift.
 
 `usweep` in the output is the confirming evidence, and the reason to prefer this
 over a per-frame test: it is how far the intruder moved across our gauge while
@@ -46,55 +40,21 @@ SHORTLIST TO GO LOOK AT, not a `kind:` label. Confirm in the frames before
 authoring, and pin the trim with tools/ingest_sync.py first so emitted times
 land where you think they do.
 
-STATUS — measured on Alcantara; Oito untested.
-
-  Alcantara (suburban double track, the hard case the ticket names). Every one
-  of the 61 events from a 0.15 pass over the whole 54-minute route was labelled
-  by hand against the overlay, asking only "is there a rail at the position the
-  detector claims":
-
-      thresh  events  TP  FP  precision  TP kept
-        0.15      60  25  35       42%     100%
-        0.40      39  25  14       64%     100%
-        0.50      30  25   5       83%     100%   <- default
-        0.70      22  20   2       91%      80%
-
-  Every true positive scores >= 0.51, which is why the default is 0.50 and not
-  the 0.40 it started at. It also independently rejects all six audio triggers
-  that ensen#8 had already verified by hand as non-turnouts.
-
-  What that table is NOT is absolute recall. A turnout the 0.15 pass never sees
-  is invisible to this measurement. The only absolute anchor is small: six
-  random 20 s windows labelled exhaustively contained one turnout, which was
-  found, with no false alarms in the other ~118 s.
-
-  Oito (rural single track) is UNTESTED, not failed. Its one candidate in the
-  Kita-Otari window is a level crossing — but Kita-Otari has no passing loop, so
-  there was nothing there to find. Level crossings are a real confusion class on
-  any route (a deck between the rails IS a gauge intrusion by this measure; one
-  appears on Alcantara at t=2937), and they are acceptable: a human verifies the
-  shortlist, a crossing is obvious on sight, and the engine wants crossing_bell
-  triggers anyway. The open Oito problem is the rail follower at its much wider
-  framing, where our gauge spans only ~190 px even at --res 1920.
-
-  Known residual failure mode: 2 of the 5 surviving false positives at 0.50 are
-  rail-follower failures (t=2091.75 scoring 1.44, t=1555.25 scoring 1.02) where
-  the gauge-consistency check passes at the bottom row but the follower diverges
-  higher up the band. Checking the whole gap profile for smoothness, not just
-  gaps[0], would likely catch them.
-
 TIMING — an emitted time LEADS the under-cab strike. This measures the crossing
-a few metres AHEAD of the camera, and the camera leads the bogies, so expect
-roughly a second of lead at 20 km/h. Snapping a confirmed candidate to the
-nearest tools/switch_mine.py thump recovers the real moment; the offset between
-the two is the camera-to-bogie distance and only needs measuring once per
-Recording. Vision says WHAT, audio says exactly WHEN.
+a few metres AHEAD of the camera, and the camera leads the bogies. Snapping a
+confirmed candidate to the nearest tools/switch_mine.py thump recovers the real
+moment; the offset between the two is the camera-to-bogie distance and only
+needs measuring once per Recording. Vision says WHAT, audio says exactly WHEN.
 
-⚠ Verify candidates from LARGE single frames, not from contact sheets. Reading
-this footage off 400x174 and even 620x248 tiles produced confidently wrong
-labels twice during development — in both cases a rail lying inside the gauge
-was read as one of our own. `--dump` draws the detected rails and the intrusion
-peak on the frame; trust that over your eye on a thumbnail.
+⚠ Verify candidates from LARGE single frames, not from contact sheets, and use
+`--dump`, which draws the detected rails AND the claimed intrusion position on
+the frame. That turns the judgement into "is there a rail at this line" rather
+than "is there a rail somewhere in there" — the second question produced
+confidently inverted labels twice while this tool was being built, both times by
+reading a rail lying inside the gauge as one of our own.
+
+Per-route validation status, candidate lists and measured precision live on the
+issue tracker (ensen#12 and its successors), not in this file — see DESIGN.md.
 
     tools/turnout_detect.py <recording.mp4> --emit candidates.tsv
     tools/turnout_detect.py <recording.mp4> --from 40 --to 70 --trace
@@ -111,11 +71,10 @@ try:
 except ImportError:
     sys.exit("needs opencv: uv pip install opencv-python-headless numpy")
 
-# Geometry. The defaults are measured on Alcantara recording.mp4, whose camera
-# is mounted low and forward so our own track fills the lower frame. A camera
-# with a much wider field of view (Oito) puts our gauge in far fewer pixels;
-# --res 1920 with a lower --band gets it tracking at all, but not reliably --
-# see STATUS in the module docstring before trusting a run on new footage.
+# Geometry. These defaults suit a camera mounted low and forward, where our own
+# track fills the lower frame. A much wider field of view puts our gauge in far
+# fewer pixels and needs --res 1920 with a lower --band; re-derive per Recording
+# rather than assuming, and check a --dump before trusting a full run.
 W, H = 960, 540                 # working resolution
 YBOT, YTOP = 534, 400           # near-field band (the closest few metres)
 BAND = (524, 540)               # bottom strip used to seed the rail pair
@@ -155,16 +114,15 @@ def line_map(gray, railpx=7, win=9):
       boundary is a STEP. The cross-ridge 2I(x) - I(x-d) - I(x+d) is ~0 on a
       symmetric step and large on a line of width ~d.
 
-    That last factor was A/B'd against using plain gradient magnitude instead.
-    Both separate turnouts from the labelled negatives at similar rates, but the
-    ridge form has a far better tail: worst negative score 0.70 against 2.90 for
-    the gradient form, whose outliers are pair-selection failures on plain
-    double track and would surface as false candidates. Ridge wins on the tail,
-    not on the median.
+    The ridge factor was A/B'd against plain gradient magnitude. Both separate
+    turnouts from the labelled negatives at similar rates, but the ridge form has
+    a far better TAIL — its worst negative scored 0.70 against 2.90 — and those
+    outliers are pair-selection failures that would surface as false candidates.
+    It wins on the tail, not on the median.
 
-    Polarity-free throughout, via |.| on the ridge: the intruding rail at t=53
-    is dark on bright ballast while our own crowns are bright, and the polarity
-    flips again in tunnels.
+    Polarity-free throughout, via |.| on the ridge: an intruding rail can be dark
+    on bright ballast while our own crowns are bright, and the polarity flips
+    again in tunnels.
     """
     g = cv2.GaussianBlur(gray.astype(np.float32), (0, 0), 1.0)
     d = max(2, int(railpx))
@@ -515,12 +473,9 @@ def main():
     ap.add_argument("--from", dest="t0", type=float, default=None)
     ap.add_argument("--to", dest="t1", type=float, default=None)
     ap.add_argument("--thresh", type=float, default=0.50,
-                    help="0.50 is measured, not guessed: all 61 events from a "
-                         "0.15 pass over the whole Alcantara route were labelled "
-                         "by hand, and every one of the 25 true positives scored "
-                         ">= 0.51. Raising 0.40 -> 0.50 therefore costs no true "
-                         "positive and drops false positives 14 -> 5 "
-                         "(precision 64%% -> 83%%). Above 0.60 recall starts to go")
+                    help="intrusion score to flag on. The default was measured "
+                         "by hand-labelling a full low-threshold pass, not "
+                         "guessed — see ensen#12")
     ap.add_argument("--min-peak", type=float, default=25.0,
                     help="absolute energy floor; the score is a ratio to our "
                          "own rails, and in a dark tunnel a small numerator "
@@ -529,23 +484,18 @@ def main():
                     help="seconds; peaks closer than this are one turnout")
     ap.add_argument("--max-score", type=float, default=1.5,
                     help="reject implausibly high scores. The score is the "
-                         "intruder's energy over OUR OWN rails', and an "
-                         "intruder is a rail like ours, so it cannot legitimately "
-                         "be many times brighter -- the verified turnouts sit at "
-                         "0.65-0.86. A ratio far above 1 means the denominator is "
-                         "wrong, i.e. the follower lost a rail onto ballast")
+                         "intruder's energy over OUR OWN rails', and an intruder "
+                         "is a rail like ours, so a ratio far above 1 means the "
+                         "denominator is wrong — the follower lost a rail onto "
+                         "ballast")
     ap.add_argument("--min-sweep", type=float, default=0.10,
                     help="minimum travel of the intruder across our gauge. A "
-                         "real crossing sweeps (0.29-0.46 on the verified "
-                         "ones); a station dwell cannot sweep at all, and the "
-                         "long zero-sweep events in the first full-route sweep "
-                         "were all inside dwells (Oriente, Alverca)")
+                         "real crossing sweeps; a train standing at a platform "
+                         "cannot, which is what this rejects")
     ap.add_argument("--min-n", type=int, default=2,
-                    help="drop events supported by fewer samples than this. A "
-                         "real crossing persists while the train traverses it; "
-                         "a one-sample spike is noise. At 4 fps even 90 km/h "
-                         "gives 2-4 samples, so 2 is safe and kills the "
-                         "isolated tunnel-mouth spikes")
+                    help="drop events with fewer supporting samples. A real "
+                         "crossing persists while the train traverses it; at "
+                         "4 fps even 90 km/h gives 2-4 samples")
     ap.add_argument("--offset", type=float, default=0.0,
                     help="ADR-0004 ingest trim, added to emitted times")
     ap.add_argument("--res", type=int, default=960,
