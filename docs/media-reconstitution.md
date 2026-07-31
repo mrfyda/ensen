@@ -48,6 +48,33 @@ Env: `uv venv v && uv pip install opencv-python-headless numpy` + `tesseract`
   "reproduction and secondary use prohibited" notice; recording.mp4 is
   gitignored and must never be redistributed.
 
+## Trigger authoring (environment one-shots)
+
+The packaged `recording.mp4` is re-encoded `-an`, so **the soundtrack only
+exists on the original download**. Re-fetch it audio-only when authoring —
+`yt-dlp -f 140 <id>` is ~25-110 MB and all four sources still carry it.
+
+- `tools/ingest_sync.py` — measure the trim before authoring anything in source
+  time. Alcantara measures `-ss 20.00` against a documented 20 (r=0.9995), so
+  its timestamps transfer unchanged; do not assume that for the others.
+- `tools/switch_mine.py` — mines 120-500 Hz thump-band transients. Its
+  `speed-coupling r` doubles as a **soundtrack-validity gate**: Alcantara scores
+  r=+0.82, i.e. the audio is mechanically coupled to the train rather than a
+  dubbed music bed. Worth running at ingest on any new Recording.
+
+⚠ **Ruled out (ensen#8, 2026-07-31): audio cannot identify a track feature.**
+The thump band cannot tell a frog from a girder bridge, a rail joint or a tight
+curve. Six shipped Alcantara `switch` triggers were checked against the frames
+and none is a turnout (details in the `switch_mine.py` docstring). Two visual
+detectors have now failed on this footage — `tools/switch_detect.py` (rail-glint
+peak counting) and a shear-summed ridge count, which scored *anti*-correlated
+with truth (single track 14 "rails", turnout 6, plain double track 4): near-field
+is motion-blurred, ballast is bright and high-contrast, and rail polarity flips
+in tunnels. Rail *count* also cannot separate a turnout from plain double track;
+the discriminating signal is **convergence** — a neighbouring rail closing on
+ours — which nothing here measures yet. Turnout identification is currently a
+manual frame-inspection step.
+
 ## Telemetry R&D pointers
 
 - Full cited research report was deep-research task `wabthteo0`; key leads =

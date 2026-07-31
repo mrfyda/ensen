@@ -84,6 +84,13 @@ const ROUTE = {
     // The engine also has a "crossing_bell" type ready for authored events.
     triggers: [
       { t: 4, kind: "departure_chime" },
+      // ⚠ TWO PROBLEMS HERE (ensen#8, 2026-07-31).
+      // 1. These times are in SEGMENT time (source 70s-150s), but route.html loads
+      //    telemetry-route.js, which re-points ROUTE at the full 25-min route.mp4
+      //    (source -ss 68) WITHOUT overriding `environment` — so the full route
+      //    inherits them ~2 s out of place, and only the first 80 s is covered at all.
+      // 2. Same defect as the Alcantara list: the turnout labels were taken from the
+      //    documented telemetry over-read, not confirmed in the footage.
       // Campolide throat turnouts — pinned to the UNDER-CAB crossing moment (near-
       // field frame inspection), NOT when they first appear up ahead. Two clusters:
       // ~t20–24 and ~t35–43; verified plain track from t45 to the segment end.

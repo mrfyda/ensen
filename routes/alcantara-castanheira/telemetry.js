@@ -56,6 +56,15 @@ Object.assign(ROUTE, {
       { t: 3027, bed: "open" },
       { t: 3246, bed: "station" }
     ],
+    // ⚠ THE `switch` TIMES BELOW ARE NOT TURNOUTS (ensen#8, verified 2026-07-31).
+    // They were mined from the soundtrack's 120-500 Hz thump band (e42fa61) and
+    // never checked against the frames. Six were checked: t=21.3 plain track,
+    // t=299.5 a steel girder bridge, t=709.8 a platform road, t=1250.9 a station
+    // at 0-12 km/h, t=2146.1 and t=3033.6 plain double track. Zero turnouts.
+    // The TIMES are real acoustic events and the audio<->route sync is exact
+    // (trim -ss 20.00 measured, tools/ingest_sync.py); only the `kind:` is wrong.
+    // Kept as-is pending the re-authoring pass — they clunk plausibly, but do not
+    // treat them as track features. tools/switch_mine.py documents the method.
     triggers: [
       { t: 0.5, kind: "departure_chime" },
       { t: 9.7, kind: "switch" },
