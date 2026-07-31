@@ -205,20 +205,56 @@ def pick_pair(peaks, gauge_hint, ctr):
     return best
 
 
-def follow(L, x0, win=9):
-    """Walk one rail up the near-field band on the line-energy map."""
-    xs = np.zeros(YBOT - YTOP + 1, np.float32)
-    x, prev = float(x0), None
-    for i, y in enumerate(range(YBOT, YTOP - 1, -1)):
-        lo, hi = int(max(0, x - win)), int(min(W, x + win + 1))
-        if hi - lo < 3:
-            return None
-        j = int(np.argmax(L[y, lo:hi]))
-        nx = lo + j
-        x = 0.65 * nx + 0.35 * (x if prev is None else 2 * x - prev)
-        prev = x
-        xs[i] = x
-    return xs
+def follow(L, x0, span=26, max_step=2, smooth=None):
+    """Track one rail up the near-field band as a globally optimal path.
+
+    Was a greedy per-row argmax with momentum, which is fine while the rail is
+    the brightest thing in its window and wanders as soon as it isn't. A rail
+    is continuous, so the right formulation is a shortest path: maximise summed
+    line energy along x(y) under a per-row step limit. One bad row can no longer
+    capture the track, because the path is chosen for the whole band at once.
+
+    Dynamic programming over a `span`-wide corridor around the seed, vectorised
+    across candidate offsets so the cost is a handful of numpy ops per row.
+    """
+    n = YBOT - YTOP + 1
+    lo = int(round(x0)) - span
+    xs_grid = np.arange(lo, lo + 2 * span + 1)
+    valid = (xs_grid >= 0) & (xs_grid < W)
+    if valid.sum() < 5:
+        return None
+    k = len(xs_grid)
+    if smooth is None:
+        smooth = 0.02
+    # emission: line energy at each candidate column, per row (bottom -> top)
+    rows = np.arange(YBOT, YTOP - 1, -1)
+    E = np.full((n, k), 0.0, np.float32)
+    E[:, valid] = L[np.ix_(rows, xs_grid[valid])]
+    scale = float(E.max()) + 1e-6
+    E /= scale
+    E[:, ~valid] = -1.0                       # never leave the frame
+    # a rail may not jump: staying costs nothing, stepping costs `smooth`
+    steps = np.arange(-max_step, max_step + 1)
+    pen = smooth * np.abs(steps)
+    best = E[0].copy()
+    back = np.zeros((n, k), np.int8)
+    for i in range(1, n):
+        # cand[s, x] = best[x - steps[s]] - pen[s]
+        cand = np.stack([np.roll(best, s) - p for s, p in zip(steps, pen)])
+        for si, s in enumerate(steps):        # roll wraps; kill the wrapped edge
+            if s > 0:
+                cand[si, :s] = -1e9
+            elif s < 0:
+                cand[si, s:] = -1e9
+        arg = np.argmax(cand, axis=0)
+        best = cand[arg, np.arange(k)] + E[i]
+        back[i] = steps[arg]
+    out = np.zeros(n, np.float32)
+    j = int(np.argmax(best))
+    for i in range(n - 1, -1, -1):
+        out[i] = xs_grid[j]
+        j = int(np.clip(j - back[i, j], 0, k - 1))
+    return out
 
 
 def analyse(gray, gauge_hint, ctr):
