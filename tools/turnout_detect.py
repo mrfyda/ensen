@@ -7,7 +7,7 @@ turnout is the only place where a rail ends up running THROUGH our own gauge.
 Rail COUNT cannot do this (plain double track shows four rails and no turnout);
 the interior of our own gauge is bare sleepers and ballast everywhere else.
 
-Three things make it work where two earlier detectors failed (see
+Four things make it work where two earlier detectors failed (see
 docs/media-reconstitution.md):
 
   * POLARITY-FREE. The intruding rail at t=53 is DARK on bright ballast while
@@ -29,6 +29,12 @@ docs/media-reconstitution.md):
     the median over a +-MED_WIN_S/2 buffer around each frame — far longer than a
     turnout, so a turnout cannot drag its own prior, yet local enough to follow
     the drift.
+  * A FOLLOWER THAT STAYS ON THE RAILS. The rail pair is tracked as a shortest
+    path, and the corridor it is searched in is a prior in its own right: too
+    tight and the path is pinned against its own wall over the upper band, too
+    loose and it wanders. Getting this wrong does not look like noise, it looks
+    like a turnout — a pinned path leaves our own rail inside the interval, so
+    OUR OWN rail is what gets scored as the intruder. See follow().
 
 `usweep` in the output is the confirming evidence, and the reason to prefer this
 over a per-frame test: it is how far the intruder moved across our gauge while
@@ -53,6 +59,13 @@ than "is there a rail somewhere in there" — the second question produced
 confidently inverted labels twice while this tool was being built, both times by
 reading a rail lying inside the gauge as one of our own.
 
+⚠ And check the frame you are looking at is the frame that was SCORED. --dump
+input-seeks; a scan decodes continuously through an fps filter, and the two can
+land a frame apart. A frame is several metres at line speed, so the overlay can
+show clean track for a candidate that scored on a real intrusion, or the
+reverse. Compare the dump's gauge and score against the --trace row before
+believing either. Two labels in ensen#12's set were wrong this way.
+
 Per-route validation status, candidate lists and measured precision live on the
 issue tracker (ensen#12 and its successors), not in this file — see DESIGN.md.
 
@@ -75,6 +88,10 @@ except ImportError:
 # track fills the lower frame. A much wider field of view puts our gauge in far
 # fewer pixels and needs --res 1920 with a lower --band; re-derive per Recording
 # rather than assuming, and check a --dump before trusting a full run.
+#
+# The band and the corridor are coupled: a taller band recedes further, so its
+# rails move further inward, so the corridor must be wider. Setting one without
+# the other is how the follower ends up tracking its own wall -- see follow().
 W, H = 960, 540                 # working resolution
 YBOT, YTOP = 534, 400           # near-field band (the closest few metres)
 BAND = (524, 540)               # bottom strip used to seed the rail pair
@@ -86,11 +103,14 @@ EDGE = 0.22                     # gauge fraction masked off at each rail
 #   0.22 not 0.14: the coherence box filter spreads each of our own rails ~5 px,
 #   and at 0.14 that shoulder was itself the profile peak on clean track.
 MED_WIN_S = 20.0                # full width of the gauge-estimate buffer, s
+SPAN = 45                       # follower corridor half-width, px; see follow()
+CORRIDOR_FRAC = 0.34            # ...as a fraction of band height, when derived
 
 
-def set_geometry(res, band_top, band_bot, gauge_lo, gauge_hi, xlo, xhi):
+def set_geometry(res, band_top, band_bot, gauge_lo, gauge_hi, xlo, xhi,
+                 corridor=None):
     """Re-derive the pixel geometry for a differently-framed recording."""
-    global W, H, YBOT, YTOP, BAND, GAUGE_LO, GAUGE_HI, XLO, XHI, CTR_TOL
+    global W, H, YBOT, YTOP, BAND, GAUGE_LO, GAUGE_HI, XLO, XHI, CTR_TOL, SPAN
     W, H = res, int(round(res * 9 / 16))
     YBOT = int(round(band_bot * H)) - 1
     YTOP = int(round(band_top * H))
@@ -98,6 +118,14 @@ def set_geometry(res, band_top, band_bot, gauge_lo, gauge_hi, xlo, xhi):
     GAUGE_LO, GAUGE_HI = gauge_lo, gauge_hi
     XLO, XHI = int(round(xlo * W)), int(round(xhi * W))
     CTR_TOL = 0.115 * W
+    # Each rail moves inward across the band by an amount set by the band's
+    # height and where the track vanishes, NOT by the gauge: measured on
+    # Alcantara the total narrowing is ~80 px whether the near-field gauge is
+    # 190 px or 340 px. So scale the corridor with the band, and re-check
+    # `wall` on any recording framed differently -- this fraction is one
+    # route's measurement, not a law.
+    SPAN = int(corridor) if corridor else max(
+        12, int(round(CORRIDOR_FRAC * (YBOT - YTOP))))
 
 
 # ── feature ────────────────────────────────────────────────────────────────
@@ -185,7 +213,7 @@ def pick_pair(peaks, gauge_hint, ctr):
     return best
 
 
-def follow(L, x0, span=26, max_step=2, smooth=None):
+def follow(L, x0, span=None, max_step=2, smooth=None):
     """Track one rail up the near-field band as a globally optimal path.
 
     Was a greedy per-row argmax with momentum, which is fine while the rail is
@@ -196,7 +224,32 @@ def follow(L, x0, span=26, max_step=2, smooth=None):
 
     Dynamic programming over a `span`-wide corridor around the seed, vectorised
     across candidate offsets so the cost is a handful of numpy ops per row.
+
+    THE CORRIDOR IS A REAL PRIOR, AND BOTH WAYS OF GETTING IT WRONG COST. It is
+    vertical and centred on the BOTTOM seed, but a receding rail moves inward,
+    so a corridor narrower than that movement pins the path against its own
+    wall over the upper band.
+
+    TOO TIGHT is the worse failure because it is SYSTEMATIC. At the original
+    span=26 it happened on essentially every frame of Alcantara: the pair
+    separation bottomed out at exactly gaps[0]-52 (2*span) whatever the frame
+    held, and `wall` sat at a median of 0.56. The damage is not cosmetic —
+    the clamp leaves our own rail some 44 px INSIDE the [xl, xr] interval near
+    the top of the band, which on a 230 px gauge is 0.19, just past the EDGE
+    mask. So our own rail lands in the gauge-normalised interior and is scored
+    as an intruder, while the denominator is sampled off-rail and shrinks. Both
+    push the score up. That is ensen#15's "follower divergence", and being
+    universal is exactly why no per-frame GATE can catch it — a test only
+    separates what is exceptional.
+
+    TOO LOOSE lets the path wander onto neighbouring structure. Measured on
+    Alcantara, span=60 barely binds at all (`wall` median 0.01) and is WORSE
+    than span=46, which still binds a quarter of its rows: 96% precision at
+    92% recall against 92%. So do not read `wall`≈0 as the target. It is a
+    diagnostic for which side of the trade you are on, not a thing to minimise.
     """
+    if span is None:
+        span = SPAN
     n = YBOT - YTOP + 1
     lo = int(round(x0)) - span
     xs_grid = np.arange(lo, lo + 2 * span + 1)
@@ -233,12 +286,30 @@ def follow(L, x0, span=26, max_step=2, smooth=None):
     j = int(np.argmax(best))
     for i in range(n - 1, -1, -1):
         out[i] = xs_grid[j]
-        j = int(np.clip(j - back[i, j], 0, k - 1))
+        j = int(np.clip(j - int(back[i, j]), 0, k - 1))
     return out
 
 
 def analyse(gray, gauge_hint, ctr):
     return analyse_map(line_map(gray), gauge_hint, ctr)
+
+
+def local_hint(vid, t, ctr, fps=4.0, fallback=None):
+    """The gauge prior scan() would have used at time `t`.
+
+    A one-off frame has no buffer, so --dump used to fall back on the
+    whole-route median -- which is exactly the global prior scan() refuses to
+    use, and it can select a different pair and report a different score than
+    the run that produced the candidate. Since the documented way to verify a
+    candidate IS the dump, the dump has to reproduce the scan.
+    """
+    half = MED_WIN_S / 2
+    gs = []
+    for _, g in frames(vid, fps, max(0.0, t - half), t + half):
+        p = pick_pair(bottom_peaks(line_map(g)), None, ctr)
+        if p:
+            gs.append(p[1] - p[0])
+    return float(np.median(gs)) if len(gs) >= 3 else fallback
 
 
 def analyse_map(L, gauge_hint, ctr):
@@ -262,6 +333,12 @@ def analyse_map(L, gauge_hint, ctr):
     # so this is cheap and catches it at the source.
     if gauge_hint and abs(gaps[0] - gauge_hint) > 0.22 * gauge_hint:
         return None
+    # How much of each path is pinned against its corridor wall. The gauge check
+    # above only looks at gaps[0] -- the BOTTOM row, where the corridor is
+    # centred and so can never be wrong -- which is why a clamped follower used
+    # to pass it (ensen#15). This is the same question asked over the whole band.
+    wall = float(np.mean((np.abs(xl - xl[0]) >= SPAN - 1) |
+                         (np.abs(xr - xr[0]) >= SPAN - 1)))
     us = np.linspace(EDGE, 1 - EDGE, NU)
     strip = np.empty((len(rows), NU), np.float32)
     railE = np.empty(len(rows) * 2, np.float32)
@@ -273,8 +350,8 @@ def analyse_map(L, gauge_hint, ctr):
     prof = cv2.GaussianBlur(strip.mean(axis=0).reshape(1, -1), (1, 5), 0).ravel()
     ref = float(np.mean(railE))
     j = int(np.argmax(prof))
-    return dict(L=L, xl=xl, xr=xr, rows=rows, strip=strip, prof=prof,
-                ref=ref, peak=float(prof[j]),
+    return dict(L=L, xl=xl, xr=xr, rows=rows, gaps=gaps, strip=strip, prof=prof,
+                ref=ref, peak=float(prof[j]), wall=wall,
                 u=float(EDGE + (1 - 2 * EDGE) * j / (NU - 1)),
                 score=float(prof[j]) / (ref + 1e-6),
                 gauge=float(gaps[0]))
@@ -379,18 +456,21 @@ def scan(vid, fps, t0, t1, trace=False, ctr=None, gauge0=None):
     half = max(3, int(MED_WIN_S * fps / 2))
     buf = deque()          # (t, L, raw_gauge_or_nan)
     rows = []
+    if trace:
+        print("# t\tscore\tu\tgauge\tpeak\tref\twall", flush=True)
 
     def emit(t, L):
         gs = [b[2] for b in buf if b[2] == b[2]]
         hint = float(np.median(gs)) if len(gs) >= 3 else gauge0
         r = analyse_map(L, hint, ctr)
         if r is None:
-            rows.append((t, np.nan, np.nan, np.nan, np.nan))
+            rows.append((t, np.nan, np.nan, np.nan, np.nan, np.nan))
             return
-        rows.append((t, r["score"], r["u"], r["gauge"], r["peak"]))
+        rows.append((t, r["score"], r["u"], r["gauge"], r["peak"], r["wall"]))
         if trace:
             print(f"{t:8.2f}\t{r['score']:.4f}\t{r['u']:.3f}\t"
-                  f"{r['gauge']:.0f}\t{r['peak']:.1f}\t{r['ref']:.1f}", flush=True)
+                  f"{r['gauge']:.0f}\t{r['peak']:.1f}\t{r['ref']:.1f}\t"
+                  f"{r['wall']:.3f}", flush=True)
 
     pending = deque()
     for t, g in frames(vid, fps, t0, t1):
@@ -416,7 +496,7 @@ def candidates(rows, thresh, min_peak, merge_s):
     samples longer than `merge` splits the group. A turnout complex at a station
     throat legitimately produces several events a few seconds apart.
     """
-    t, s, u, _, pk = rows.T
+    t, s, u, pk = rows[:, 0], rows[:, 1], rows[:, 2], rows[:, 4]
     ok = np.isfinite(s) & (s >= thresh) & (pk >= min_peak)
     idx = np.flatnonzero(ok)
     if not len(idx):
@@ -472,10 +552,13 @@ def main():
     ap.add_argument("--fps", type=float, default=4.0)
     ap.add_argument("--from", dest="t0", type=float, default=None)
     ap.add_argument("--to", dest="t1", type=float, default=None)
-    ap.add_argument("--thresh", type=float, default=0.50,
-                    help="intrusion score to flag on. The default was measured "
-                         "by hand-labelling a full low-threshold pass, not "
-                         "guessed — see ensen#12")
+    ap.add_argument("--thresh", type=float, default=0.32,
+                    help="intrusion score to flag on. Measured, not guessed: "
+                         "the highest threshold that still loses no labelled "
+                         "turnout on Alcantara. It moved 0.50 -> 0.32 when the "
+                         "follower corridor was widened, because a follower "
+                         "that stays ON the rails measures a larger "
+                         "denominator — see ensen#15")
     ap.add_argument("--min-peak", type=float, default=25.0,
                     help="absolute energy floor; the score is a ratio to our "
                          "own rails, and in a dark tunnel a small numerator "
@@ -509,28 +592,35 @@ def main():
     ap.add_argument("--xrange", type=float, nargs=2, default=(0.062, 0.938),
                     metavar=("LO", "HI"),
                     help="usable width as fractions; excludes HUD overlays")
+    ap.add_argument("--corridor", type=int, default=None,
+                    help="follower corridor half-width, px. Defaults to a "
+                         "fraction of the band height. It must exceed how far "
+                         "a rail moves inward across the band, or the follower "
+                         "tracks its own wall — watch `wall` in the summary")
     ap.add_argument("--emit", help="write candidates to a TSV")
     ap.add_argument("--trace", action="store_true", help="per-frame series")
     ap.add_argument("--dump", nargs="*", type=float, help="diagnostic panels")
     a = ap.parse_args()
 
     set_geometry(a.res, a.band[0], a.band[1], a.gauge[0], a.gauge[1],
-                 a.xrange[0], a.xrange[1])
+                 a.xrange[0], a.xrange[1], a.corridor)
     ctr, g0 = calibrate(a.video)
-    print(f"# calibrated: track centre x={ctr:.0f} px, typical gauge={g0:.0f} px",
-          file=sys.stderr)
+    print(f"# calibrated: track centre x={ctr:.0f} px, typical gauge={g0:.0f} px, "
+          f"band={YBOT - YTOP} rows, corridor=+-{SPAN} px", file=sys.stderr)
 
     if a.dump:
         for t in a.dump:
+            hint = local_hint(a.video, t, ctr, a.fps, g0)
             g = one_frame(a.video, t)
-            r = analyse(g, g0, ctr)
+            r = analyse(g, hint, ctr)
             if r is None:
-                print(f"t={t}: FAIL")
+                print(f"t={t}: FAIL (hint={hint:.0f})")
                 continue
             p = f"turnout_{t}.jpg"
             draw(g, r, p)
-            print(f"t={t}: gauge={r['gauge']:.0f} ref={r['ref']:.1f} "
-                  f"peak={r['peak']:.1f} u={r['u']:.2f} score={r['score']:.3f} -> {p}")
+            print(f"t={t}: hint={hint:.0f} gauge={r['gauge']:.0f} "
+                  f"ref={r['ref']:.1f} peak={r['peak']:.1f} u={r['u']:.2f} "
+                  f"score={r['score']:.3f} wall={r['wall']:.2f} -> {p}")
         return
 
     rows = scan(a.video, a.fps, a.t0, a.t1, a.trace, ctr, g0)
@@ -544,6 +634,11 @@ def main():
         s = rows[ok, 1]
         print(f"# score  median={np.median(s):.3f} p90={np.percentile(s,90):.3f} "
               f"p99={np.percentile(s,99):.3f} max={s.max():.3f}", file=sys.stderr)
+        wl = rows[ok, 5]
+        print(f"# wall   median={np.median(wl):.2f} p90={np.percentile(wl,90):.2f}"
+              f"  (rows pinned against the corridor; a high value means "
+              f"--corridor is too tight and the follower is tracking its wall)",
+              file=sys.stderr)
     lines = ["t\tscore\tu\tusweep\tt_start\tt_end\tdur\tn"]
     for c in cands:
         lines.append(f"{c['t']+a.offset:.2f}\t{c['score']:.3f}\t{c['u']:.2f}\t"

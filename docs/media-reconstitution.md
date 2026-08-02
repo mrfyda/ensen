@@ -97,7 +97,7 @@ with truth (single track 14 "rails", turnout 6, plain double track 4). Rail
 
   Per-route validation status and candidate lists live on the issue tracker.
 
-**Two traps this footage sets, both measured on Alcantara:**
+**Three traps this footage sets, all measured on Alcantara:**
 
 1. **The near-field gauge is not constant** — it swings 190–340 px in slow
    60–200 s excursions, and every onset coincides exactly with a station
@@ -115,6 +115,22 @@ with truth (single track 14 "rails", turnout 6, plain double track 4). Rail
    of our own, which inverts the label. Verify from large single frames, or from
    `turnout_detect.py --dump`, which draws the detected rails and the intrusion
    peak onto the frame.
+
+   **And check you are looking at the frame that was scored.** A one-off seek
+   and a continuous decode through an `fps` filter can land a frame apart, and
+   a frame is several metres at line speed — so an overlay can show clean track
+   for a candidate that scored on a real intrusion, or the reverse. Compare the
+   dump's gauge and score against the `--trace` row before believing either.
+   Two of ensen#12's labels were wrong this way (ensen#15).
+3. **A tracker parameter can manufacture the very signal it is measuring.**
+   The rail follower searches a corridor around its bottom seed; a receding
+   rail moves inward across the band, and where the corridor was too narrow to
+   allow that, the path pinned against its own wall — leaving *our own rail*
+   inside the measured interval, where it was then scored as an intruder. This
+   was not an occasional wander but the state of **essentially every frame** of
+   the route, which is why it survived a per-frame consistency check: a gate
+   only separates what is exceptional. Widening it changed nothing about the
+   signal and everything about the measurement (ensen#15).
 
 ## Telemetry R&D pointers
 
