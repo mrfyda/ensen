@@ -58,4 +58,4 @@ ADR-0005 (audio), ADR-0004 (route package), and DESIGN roadmap items 2–4.
 > (cab HUD skins) are built, item 4 is resolved as above. Left in place as
 > historical record; live work is on the tracker. Four profiles now exist
 > (`cp-uqe-2300`, `cp-uqe-3500`, `rhb-abe812`, `jrw-kiha120`); the two without a
-> HUD skin are ensen#11.
+> HUD skin are ensen#11 (`cp-uqe-3500`) and ensen#16 (`jrw-kiha120`).

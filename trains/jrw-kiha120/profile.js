@@ -87,8 +87,10 @@
     horn: { hz1: 370, hz2: 494, gain: 0.18 }, // generic JR two-tone (KiHa horn not sourced)
   },
 
-  // No cab HUD skin (engine falls back to the text HUD) — no CC-licensed
-  // KiHa 120 cab image sourced. Tracked as ensen#11.
+  // No cab HUD skin yet (engine falls back to the text HUD). Reference IS
+  // sourced: two Commons cab photos of the -300 subseries — キハ120系300番台の
+  // 運転台.JPG (public domain) and JRW_Kiha120-330_Cab.jpg (CC BY-SA 4.0,
+  // MaedaAkihiko). Tracked as ensen#16.
   hud: null,
 
   // ── Sources ───────────────────────────────────────────────────────────────

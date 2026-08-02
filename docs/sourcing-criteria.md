@@ -100,3 +100,32 @@ first three hand-ingested routes.
    forward-cab view? camera consistent across sampled points (no cuts)? overlay/
    watermark over the rails? If overlay present, note its crop box for `ocr_speed.py`.
 4. Unit identifiable → a Train profile can be researched (ADR-0007/0008).
+
+## Reference imagery is not Recording footage
+
+Everything above gates **Recordings** — video we redistribute frame-by-frame as
+part of a Route package. Cab reference photos are a different thing and are not
+held to the same bar.
+
+A cab HUD skin (`trains/<id>/hud-skin.js`, ADR-0007) is original Canvas 2D
+drawing code. Photos of a real driving desk are researched and used as *visual
+reference* to hand-draw it; no source pixels ship. That is not redistribution,
+so a commercial or CC licence is **not required** for a reference photo.
+
+- **Credit anyway.** Record the reference URL and the photographer in the Train
+  profile's `sources`. Not considered required — it is courtesy, and it keeps
+  the provenance trail intact for whoever reads the skin next.
+- **Prefer freely-licensed references** where they exist (Wikimedia Commons
+  often has cab interiors), but their absence is not a blocker. Precedent:
+  `cp-uqe-2300` was drawn from trainlogistic.eu, which is not CC-licensed.
+- **Separate what is sourced from what is invented.** Both shipped skins carry a
+  header comment splitting elements read off the photo from elements that are
+  semantic to the sim — unreadable lamp legends, quantities the engine does not
+  model. Keep that habit; it is what makes the skins honest.
+- **No reference at all → stylize, and label it.** `rhb-abe812` is a plausible
+  modern-Stadler synthesis marked "⚠ STYLIZED, NOT photo-faithful", because no
+  CC-licensed Allegra cab image exists.
+
+The asymmetry is deliberate. A Recording is republished as filmed, so the
+filmer's copyright is the whole question (D3). A hand-drawn instrument panel is
+a new work that happens to depict a real object.

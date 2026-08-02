@@ -83,8 +83,9 @@
     horn: { hz1: 311, hz2: 415, gain: 0.18 },  // generic two-tone (CP horn not sourced)
   },
 
-  // No cab HUD skin yet (engine falls back to the text HUD) — desk photos of
-  // the 3500 not yet sourced. Tracked as ensen#11.
+  // No cab HUD skin yet (engine falls back to the text HUD). Reference IS
+  // sourced: portugalferroviario.net série 373 carries a colour driving-desk
+  // photo (fotomotor/2391, credited Manuel Costa). Tracked as ensen#11.
   hud: null,
 
   // ── Sources ───────────────────────────────────────────────────────────────
