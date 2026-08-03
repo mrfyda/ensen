@@ -192,14 +192,32 @@
       "fromKm": 0.0,
       "toKm": 1.4,
       "kmh": 90,
-      "source": "IP Diretorio da Rede 2026, Anexo 2.3.7 (p.116): Alcantara-Campolide ramal in band >50-90 km/h — band ceiling, not the TVM per-PK value (eViriato login-gated)"
+      "source": "IP Diretorio da Rede 2026, Anexo 2.3.7 (p.116): Alcantara-Campolide ramal in band >50-90 km/h — band ceiling. The TVM detail does not resolve on the ramal (OSM sampling reaches only 32% coverage here and splits 30/60), so the ceiling stands."
     },
     {
       "fromKm": 1.4,
+      "toKm": 2.2,
+      "kmh": 60,
+      "source": "IP Tabelas de Velocidades Maximas (TVM), via OpenStreetMap ways tagged source:maxspeed=TVM (source:maxspeed:date 2021-01-27): Linha de Cintura Campolide-Sete Rios = 60 km/h, unanimous over 46 sampled points. Sits inside the DR 2026 Anexo 2.3.7 >50-90 band. SECONDARY (transcription of the gated TVM), corroborated against DR 2026 Anexo 2.1 (p.77)."
+    },
+    {
+      "fromKm": 2.2,
+      "toKm": 3.9,
+      "kmh": 70,
+      "source": "IP Tabelas de Velocidades Maximas (TVM), via OpenStreetMap source:maxspeed=TVM (2021-01-27): Linha de Cintura Sete Rios-Entrecampos = 70 km/h, unanimous over 52 sampled points. Inside the DR 2026 Anexo 2.3.7 >50-90 band. SECONDARY, corroborated against DR 2026 Anexo 2.1 (p.77)."
+    },
+    {
+      "fromKm": 3.9,
       "toKm": 8.6,
       "kmh": 90,
-      "source": "IP Diretorio da Rede 2026, Anexo 2.3.7 (p.116): Linha de Cintura in band >50-90 km/h — band ceiling, not the TVM per-PK value (eViriato login-gated)"
+      "source": "IP Diretorio da Rede 2026, Anexo 2.3.7 (p.116): Linha de Cintura in band >50-90 km/h — band ceiling retained. TVM/OSM shows the limit stepping 70/80/90 with a <=50 pocket inside this stretch (matching the 1.0 km of <=50 that DR 2026 Anexo 2.1 books to the Cintura), but inter-station sampling cannot place the steps, so no single value is invented."
+    },
+    {
+      "fromKm": 8.6,
+      "toKm": 25.8,
+      "kmh": 160,
+      "source": "IP Tabelas de Velocidades Maximas (TVM), via OpenStreetMap source:maxspeed=TVM (2021-01-27): 'Linha do Norte - Via Ascendente/Descendente Lenta' — the vias lentas of the quadruple corridor — = 160 km/h over their full 17.9 km, unanimous across all six sampled inter-station legs (Braco de Prata to Alverca is 17.2 km of that). This is the suburban-track figure the DR band map cannot give. Unit clamp applies: UQE 3500 max 140 km/h. SECONDARY."
     }
   ],
-  "limitsCoverage": "Braco de Prata-Castanheira (8.6-38.0 km) is UNSCORED for speed: the only public official figure is the 160-220 band of the quadruple-track fast lines, not the vias lentas this suburban UQE uses. ADR-0009 coverage-gap rule — no invented numbers. Revisit when IP TVM / RINF access lands."
+  "limitsCoverage": "Alverca-Castanheira (25.8-38.0 km) remains UNSCORED. North of the quadruple corridor the line reverts to a plain Via Ascendente/Descendente pair whose TVM values genuinely vary (140 dominant, with 120 pockets and a 220 stretch near Vila Franca), and inter-station sampling cannot place those steps — ADR-0009 coverage-gap rule, no invented numbers. The Alcantara ramal (0-1.4) and Roma-Areeiro-Braco de Prata (3.9-8.6) carry the DR band ceiling rather than TVM detail, for the same reason. Upgrading any of these needs per-PK chainage: eViriato TVM access, or RINF when the ERA endpoint returns (still HTTP 500 on 2026-08-02, now at rinf.data.era.europa.eu)."
 }

@@ -1,4 +1,10 @@
-# Line-speed & departure-time sourcing — research pass 2026-07-22
+# Line-speed & departure-time sourcing
+
+- **Pass 1 — 2026-07-22** (§1–4): first sourcing of all four Routes.
+- **Pass 2 — 2026-08-02** (§5): reaching the operator-gated tables sideways,
+  after pass 1's two access requests turned out to be for railway undertakings
+  only. Supersedes pass 1's limits verdict for the two Portuguese routes, and
+  retracts one cross-check in §3.
 
 Per-route findings for ADR-0009's limit rules (sourced `limits` maps) and
 clock rule (wall-clock schedule anchor). Method: primary sources only where they exist (infrastructure-
@@ -170,10 +176,15 @@ with the proposed entries below.
   45 m curves certainly carry intermediate limits (the measured trace shows
   sustained 25–40 km/h on the Alp Grüm–Poschiavo ramp) but **no public document
   publishes them per-km** — that granularity is RADN-only.
-- Cross-check: OCR telemetry max 70 km/h vs sourced 65 — the overlay itself
-  disclaims accuracy ("speed data is GPS-based and can be very inaccurate", video
-  description) and our speed is a ±12 s slope of 100 m-resolution distance;
-  consistent with a true 65 ceiling.
+- ~~Cross-check: OCR telemetry max 70 km/h vs sourced 65~~ — **RETRACTED in pass 2
+  (2026-08-02).** The shipped telemetry maxes at **78 km/h**, not 70, and 139
+  samples exceed 65. But neither number is a measured speed: the trace's speed
+  is the ±12 s slope of the OCR'd distance, and that distance carries the
+  freeze/jump artifacts of **ensen#10**. Frame-verified: at t=3153 the overlay's
+  own dial reads **29 km/h** where the telemetry says 78. So this cross-check
+  cannot support the 65 ceiling in either direction until ensen#10 lands. The
+  ceiling still rests on §3's sources; it just has no measured corroboration.
+  See §5.3.
 
 ### Proposed `limits` entries (engine km = measured OCR distance, 0–62.3; official RhB km ≈ engine × 0.9741)
 
@@ -279,6 +290,8 @@ Boundary caveat: the official table segments at station midpoints (中土 km 4.0
 
 ## Summary
 
+Superseded for the two PT routes by pass 2 below; kept for the reasoning.
+
 | Route | Limits map | Departure time |
 |---|---|---|
 | Campolide → Alverca | **Partial** — Cintura 90 (DR 2026 band ceiling); Norte unscored pending TVM/RINF | **Synthetic** (~05:35, empty-stock move; no public path) |
@@ -286,14 +299,191 @@ Boundary caveat: the official table segments at station midpoints (中土 km 4.0
 | St. Moritz → Tirano | **Partial** — line-wide 65 (secondary, med-high); per-km needs gated RhB RADN | **Yes — 08:48** slot (in-frame departure display + Fahrplanfelder 950/2024, R 4609); ran ahead of schedule |
 | Minami-Ōtari → Itoigawa | **Yes** — 65/85/65 per section (JR West data book, primary) | **Yes — 12:07** (archived 2021-diagram timetable + Azusa-connection frame), high conf. |
 
+---
+
+# Pass 2 — 2026-08-02: the gated tables, reached sideways
+
+Pass 1 ended blocked on two operator-only documents: IP's **TVM** (behind
+eViriato) and RhB's **RADN** (behind the rhb.ch Netzzugang login). Neither is
+obtainable — both gates are for railway undertakings, which we are not. This
+pass found a way to the numbers anyway, and in doing so found a defect in our
+own telemetry.
+
+## 5.1 The route to the TVM: OpenStreetMap, tagged with its provenance
+
+Every one of the 585 main-line OSM ways around Lisbon carries:
+
+```
+source:maxspeed       = TVM
+source:maxspeed:date  = 2021-01-27
+source                = …/Diretorio da Rede 2024.pdf
+```
+
+Someone with eViriato access transcribed the *Tabelas de Velocidades Máximas*
+into OSM and said so. It is tagged **per track**, which is precisely what pass 1
+could not get:
+
+```
+Linha do Norte - Via Descendente Rápida   maxspeed=200  maxspeed:conditional=180 @ conventional_trains
+Linha do Norte - Via Ascendente Lenta     maxspeed=160          ← the vias lentas, 17.95 km
+Linha de Cintura - Via Descendente        maxspeed=60 / 70 / 80 / 90
+```
+
+**The vias lentas are 160 km/h**, uniformly, across the whole quadruple
+corridor. Pass 1 refused to take 160 from pt.wikipedia's uncited table (§1) and
+left Braço de Prata → Alverca unscored. That figure was right; it now has a
+source that names the primary. Note the unit clamp still binds: UQE 2300/3500
+top out at 140, so 160 never governs in play — but the stretch is *scored* now
+instead of exempt.
+
+Grade: **SECONDARY.** It is a transcription, five years old, not re-verifiable
+without eViriato. But it cites the authoritative primary by name, which puts it
+a full grade above the unsourced wiki table pass 1 correctly rejected.
+
+## 5.2 The Diretório da Rede is public, and Anexo 2.1 validates the transcription
+
+Read directly (243 pages, searched end to end). §2.3.7 (p.22) confirms the
+deferral verbatim — the binding values "são os resultantes das Tabelas de
+Velocidades Máximas (TVM) … disponíveis … através da aplicação eViriato". The DR
+gives that URL as `eviriato.refer.pt` (legacy REFER domain); it and the
+`infraestruturasdeportugal.pt` host both land on the same login. Gate confirmed.
+
+Two things pass 1 missed:
+
+- **Anexo 2.1, p.77 — "Quadro Resumo das Características da Infraestrutura".**
+  Per-line kilometres in each speed band, numeric, summing exactly to line
+  length. Line 8 Norte, 336,1 km = 3,7 (90–120) + 118,2 (120–160) + 214,2
+  (160–220). Line 29 Cintura, 11,3 km = 1,0 (≤50) + 10,3 (50–90). Also per-line
+  track typology, gauge, load class, signalling, electrification.
+- **pp. 137–154 — the RTC works table**, with `PK Início / PK Fim` and
+  `LIMITAÇÃO DE VELOCIDADE Valor (km/h)`. Genuinely PK-referenced, but these are
+  *temporary* restrictions for planned works through 2027. Useless as line
+  speed, and a trap: anything scraping "km/h near a PK" out of the DR gets these.
+
+Anexo 2.1 is what turns the OSM data from a claim into a checked one. Reducing
+OSM's Cintura ways to route-km:
+
+| | IP Anexo 2.1 | OSM, reduced |
+|---|---|---|
+| Via única | 2,4 | 2.19 |
+| Via dupla | 5,2 | 5.14 |
+| Via múltipla | 3,7 | 3.91 |
+| **Total** | **11,3** | **11.24** |
+
+28.1 track-km across seven named tracks reduces to 11.24 route-km against IP's
+published 11.3, reproducing the typology split category by category. The band
+check also caught a real error on its first run: **300 m of Cintura tagged 160**,
+which Anexo 2.1 says cannot exist there. Small, and it is the point — the
+cross-check discriminates rather than rubber-stamps.
+
+Caveat on what Anexo 2.1 can and cannot validate: its bands are *patamares mais
+elevados*, the fastest track. Norte shows zero km below 90, which is itself the
+proof. So it validates the envelope, never the vias lentas values themselves.
+
+## 5.3 The Bernina trace, checked against ensen#10
+
+Found while trying to validate an OSM speed profile against the measured trace.
+Most of it turned out to be **ensen#10 already**, and that issue's model is the
+right one — recorded here only because the sourcing conclusions depend on it.
+
+**Confirming ensen#10's mechanism.** `telemetry.js` is byte-identical to
+`speed-ocr.csv`'s `v_kmh` across all 7013 samples, and `v_kmh` reproduces as the
+±12 s slope of `dist_km` (mean error 2.80 km/h; ±12 s fits better than ±6/8/10/
+14/16/20, matching the documented window). So the speed channel is exactly what
+its header claims, and it inherits every distance artifact. The 78 km/h max is
+one: at t≈2806–2825 the OCR jumps 27.9 → 28.6 km and then holds — the jump
+produces an 82–105 km/h slope (emitted as a flat 78, which looks like a clamp),
+the hold produces the decel-to-zero that ensen#10 documents as instance 2 at
+km 28.6. Same artifact, seen from the speed end.
+
+**One window that is NOT ensen#10, and is its inverse.** Around the Val da Pila
+gallery, t≈3100–3170, our OCR is *faithful* and the **source overlay contradicts
+itself**. Frame-sampled every 10 s, the source's own distance reads 30.3, 30.5,
+30.7, 31.0, 31.4, 31.9, 32.0, 32.1 km — 1.8 km in 70 s, ≈92 km/h — on the Alp
+Grüm horseshoe, while its own dial reads 2 km/h at t=3105 and 29 km/h at t=3153.
+Our CSV matches the source at every one of those samples (e.g. t=3140: source
+31.4, trace 31.367), so this is not a read failure. Two candidate explanations,
+neither confirmed:
+
+- **GPS catch-up.** Position is lost in the gallery, under-advances, then jumps
+  to truth on reacquisition. Fits the location; fits "speed data is GPS-based and
+  can be very inaccurate" from the video description.
+- **A sped-up section in the source edit.** Distance advances ≈3.2× faster than
+  the dial implies, sustained for 70 s. A ~3× time-lapse would produce exactly
+  that ratio — and would breach the ingest gate's "single continuous run, no
+  jump-cuts" (docs/sourcing-criteria.md), which is a bigger problem than a
+  telemetry artifact.
+
+Worth separating, because ensen#10's repair strategy assumes the source's speed
+readout can be trusted to shape interpolation across a bad interval. Here the
+source's two channels disagree with each other, so that rule needs a case.
+
+Consequence for sourcing: this Route cannot carry a per-km limits map yet, no
+matter how good the map is, because it would be aligned against a position
+channel locally wrong by up to ~1 km. Fix the telemetry first — that is
+ensen#10, already open and `ready-for-agent`.
+
+## 5.4 Bernina: a per-segment map exists, and is deliberately not authored
+
+OSM tags 216 of the 220 `ref=950` ways. Walked as a shortest path (not a greedy
+walk — same lesson as ensen#12), St. Moritz → Tirano yields **69 limit runs,
+25–65 km/h, over 60.662 km** against the official 60.69 (**0.05%**). Values cap
+at exactly **65**, independently agreeing with the wiki ceiling. Its 30 km/h run
+at official 47.39–48.25 km lands on the Le Prese street-running that pass 1 could
+only guess at ("~47.9–48.5"), and the footage shows the train taking it at
+21–28 km/h.
+
+Not authored, for two reasons. **Provenance:** changeset 88210266 (user `mice`,
+2020-07-19) cites `source = two YouTube cab rides` — lineside boards read off
+video. Legitimate observation, unattributed per value, no better graded than the
+ceiling it would replace. **Position:** §5.3. Both are recorded in the Route's
+`limitsCoverage`.
+
+The interesting corollary: that mapper's method is available to us. We hold 4K/60
+footage of the whole line, and OSM hands us 69 chainages saying where to look.
+Confirming boards in our own frames and citing frame timestamps would make it
+primary observational evidence, at the same standard that pinned the departure
+times. Two spot checks did not resolve a board — lower-valley conditions are good
+(snow-free, sunlit at 982 m) but the high sections are deep snow at 2251 m.
+Unproven, worth a targeted pass.
+
+## 5.5 What changed in the packages
+
+- **campolide-alverca** — now fully covered to Alverca: 60 (0–0.8), 70
+  (0.8–2.5), 90 band ceiling (2.5–7.2), 160 vias lentas (7.2–24.4).
+- **alcantara-castanheira** — 90 ceiling (0–1.4), 60 (1.4–2.2), 70 (2.2–3.9),
+  90 ceiling (3.9–8.6), **160 vias lentas (8.6–25.8, previously unscored)**.
+  Alverca–Castanheira (25.8–38.0) stays unscored: north of the quadruple
+  corridor the TVM values genuinely vary (140 dominant, 120 pockets, a 220
+  stretch near Vila Franca) and inter-station sampling cannot place the steps.
+- **st-moritz-tirano** — unchanged at 65; `limitsCoverage` now records the OSM
+  profile, its provenance, and the telemetry blocker.
+
+Where the TVM steps mid-leg, the DR band ceiling is retained rather than picking
+one value — ADR-0009's coverage-gap rule applied to *granularity*, not just
+presence. The method is inter-station sampling against the meta.json station
+table, so every boundary is a station and no interpolated chainage is invented.
+
 ### Open actions (highest value first)
 
-1. **eViriato access request** (IP) → real TVM per-PK limits for both PT routes.
-2. **netzzugang@rhb.ch** → RhB Network Statement / Streckentabelle for per-km
-   Bernina limits (would upgrade route 3 to "yes").
-3. **Re-check RINF** when the ERA endpoint returns — free per-section speeds for PT.
-4. **Ōito telemetry**: reconcile the ×1.148 rescale with the sourced 85 km/h
-   ceiling before enabling speed scoring.
-5. Future ingests: scan the first/last 60 s of footage for platform clocks and
+1. **Bernina telemetry rebuild — already tracked as ensen#10** (open,
+   `ready-for-agent`). Blocks the per-km limits map and distorts
+   position/scoring in the galleries today. Pass 2 adds one thing to it: the
+   Val da Pila window in §5.3, where the *source* overlay contradicts itself
+   rather than our OCR failing — the inverse of ensen#10's two instances, and a
+   case its repair strategy does not yet cover.
+2. **Read the Bernina speed boards from our own frames** at the 69 OSM
+   chainages → upgrades route 3 from secondary to frame-cited primary. Do it
+   after (1), since it needs trustworthy positions.
+3. **Ōito telemetry**: reconcile the ×1.148 rescale with the sourced 85 km/h
+   ceiling before enabling speed scoring. *(carried from pass 1)*
+4. **Re-check RINF** — still HTTP 500 on 2026-08-02; endpoint has moved to
+   `rinf.data.era.europa.eu`. Would give per-PK PT values and retire the
+   inter-station granularity compromise in §5.5.
+5. ~~eViriato access request~~ / ~~netzzugang@rhb.ch~~ — both gates are for
+   railway undertakings. Not pursued. Superseded by §5.1 and §5.4.
+6. Future ingests: scan the first/last 60 s of footage for platform clocks and
    departure displays before any timetable archaeology — it pinned 2 of 4 routes
-   here.
+   here. **And check OSM `maxspeed` early**: it carried usable per-segment data
+   on both networks looked at, and `source:maxspeed` tells you whether to trust
+   it.

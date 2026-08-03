@@ -145,10 +145,28 @@
   "limits": [
     {
       "fromKm": 0.0,
+      "toKm": 0.8,
+      "kmh": 60,
+      "source": "IP Tabelas de Velocidades Maximas (TVM), via OpenStreetMap ways tagged source:maxspeed=TVM (source:maxspeed:date 2021-01-27): Linha de Cintura Campolide-Sete Rios = 60 km/h, unanimous over 46 sampled points. Sits inside the DR 2026 Anexo 2.3.7 >50-90 band. SECONDARY (transcription of the gated TVM), corroborated against DR 2026 Anexo 2.1 (p.77)."
+    },
+    {
+      "fromKm": 0.8,
+      "toKm": 2.5,
+      "kmh": 70,
+      "source": "IP Tabelas de Velocidades Maximas (TVM), via OpenStreetMap source:maxspeed=TVM (2021-01-27): Linha de Cintura Sete Rios-Entrecampos = 70 km/h, unanimous over 52 sampled points. Inside the DR 2026 Anexo 2.3.7 >50-90 band. SECONDARY, corroborated against DR 2026 Anexo 2.1 (p.77)."
+    },
+    {
+      "fromKm": 2.5,
       "toKm": 7.2,
       "kmh": 90,
-      "source": "IP Diretorio da Rede 2026, Anexo 2.3.7 (p.116): Linha de Cintura Campolide-Braco de Prata in band >50-90 km/h — band ceiling, not the TVM per-PK value (eViriato login-gated)"
+      "source": "IP Diretorio da Rede 2026, Anexo 2.3.7 (p.116): Linha de Cintura in band >50-90 km/h — band ceiling retained. TVM/OSM shows the limit stepping 70/80/90 with a <=50 pocket inside this stretch (matching the 1.0 km of <=50 that DR 2026 Anexo 2.1 books to the Cintura), but inter-station sampling cannot place the steps, so no single value is invented."
+    },
+    {
+      "fromKm": 7.2,
+      "toKm": 24.4,
+      "kmh": 160,
+      "source": "IP Tabelas de Velocidades Maximas (TVM), via OpenStreetMap source:maxspeed=TVM (2021-01-27): 'Linha do Norte - Via Ascendente/Descendente Lenta' — the vias lentas of the quadruple corridor — = 160 km/h over their full 17.9 km, unanimous across all six sampled inter-station legs. This is the suburban-track figure the DR band map cannot give. Unit clamp applies: UQE 2300 max 140 km/h. SECONDARY."
     }
   ],
-  "limitsCoverage": "Braco de Prata-Alverca (7.2-24.4 km) is UNSCORED for speed — same rationale as the Alcantara route. ADR-0009 coverage-gap rule."
+  "limitsCoverage": "Fully covered to Alverca, at two grades: TVM-derived values (0-2.5, 7.2-24.4) and the DR 2026 Anexo 2.3.7 band ceiling where the TVM steps cannot be placed by inter-station sampling (2.5-7.2). Same evidence and same caveats as the Alcantara route, which shares this track from Campolide. Per-PK chainage would need eViriato TVM access, or RINF when the ERA endpoint returns (still HTTP 500 on 2026-08-02)."
 }

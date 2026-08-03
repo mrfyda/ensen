@@ -47,6 +47,17 @@ function loadTelemetry(rel) {
 const loadMeta = (id) =>
   JSON.parse(fs.readFileSync(path.join(ROOT, "routes", id, "meta.json"), "utf8"));
 
+// The lowest sourced limit anywhere over [fromM, toM] — what a Driver who
+// keeps to the map may cruise at across the whole stretch. Unscored gaps
+// impose nothing, so they return Infinity and let the caller's own cap bind.
+function sourcedCapKmh(meta, fromM, toM) {
+  let cap = Infinity;
+  for (const l of meta.limits) {
+    if (l.toKm * 1000 > fromM && l.fromKm * 1000 < toM) cap = Math.min(cap, l.kmh);
+  }
+  return cap;
+}
+
 // Telemetry → engine coordinate, as sim.js builds it: piecewise-linear speed
 // over the keyframes, integrated by the trapezoid rule per source frame.
 const routeCache = new Map();
@@ -190,10 +201,13 @@ test("alcantara-castanheira: driving the whole Service to the timetable grades S
     // Pick a cruise the remaining gap can actually brake out of, and start
     // braking exactly one ramp-length short — driving is forward-only, so a
     // brake point behind the train is not a slower approach, it is a bug.
-    // Held under the sourced 90 km/h Cintura limit for the first 8.6 km, so
-    // the drive is scored the way a Driver keeping to the limits would be.
+    // Held under whatever the sourced map says over the stretch about to be
+    // driven — the Cintura steps 90/60/70/90 before opening to the vias
+    // lentas' 160 — so the drive is scored the way a Driver keeping to the
+    // limits would be. Read the limit rather than hardcoding it: the map is
+    // sourced per segment and changes when the sourcing improves.
     const DECEL = 0.4, LEAD_M = 9;
-    const capMs = (c.pos < 8600 ? 85 : 120) / 3.6;
+    const capMs = Math.min(sourcedCapKmh(meta, c.pos, target.posM), 120) / 3.6;
     const vel = Math.min(capMs, Math.sqrt(2 * DECEL * (gap - LEAD_M) * 0.5));
     const rampM = (vel * vel) / (2 * DECEL);
     c.accelTo(vel * 3.6, { accel: 0.7, untilPos: target.posM - LEAD_M - rampM });

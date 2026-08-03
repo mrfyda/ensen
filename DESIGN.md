@@ -143,7 +143,12 @@ authentic-vs-any-unit question is resolved: **authentic only** (ADR-0008).
   citing its in-frame + official evidence; Campolide 05:35 flagged
   `synthetic: true`) and its sourced `limits` map with a `limitsCoverage` note
   naming the stretches deliberately left unscored. Sourcing:
-  docs/line-speed-sourcing.md.
+  docs/line-speed-sourcing.md. Both PT routes were re-sourced in pass 2 off
+  IP's TVM (reached via OSM's `source:maxspeed=TVM` tagging and validated
+  against DR 2026 Anexo 2.1), which put the vias lentas at 160 and retired the
+  largest unscored gap. The Bernina stays on its single 65 ceiling: a 69-run
+  OSM profile is ready but its position channel is not — that Route's distance
+  overlay loses GPS in the galleries, which is now the top sourcing action.
 
 ## Open questions ❓
 
