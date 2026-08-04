@@ -2,7 +2,7 @@
 //  THE DEMUXER, ON A REAL RECORDING — the half of the decode path that can be
 //  tested without a browser.
 //
-//  webcodec-source.js is 320 lines of streaming demux + decode and was the one
+//  webcodec-source.ts is 320 lines of streaming demux + decode and was the one
 //  untested file in the engine (ensen#9 named it the top residual risk). The
 //  decode half needs WebCodecs, so it stays browser-only — but mp4box is pure
 //  JS, and the demux half is where "which frame is this?" is actually decided:

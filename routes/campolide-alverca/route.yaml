@@ -4,7 +4,7 @@
 # Telemetry is GAUGE-ANCHORED FAR-FIELD tracking (ADR-0006) + 4 s median +
 # 5 s Gaussian low-pass + 1.0 m/s² clamp. ANCHOR: 24 372 m from GPS ground truth
 # (×0.93872 re-anchor 2026-07-19, was ~26 km from route research) — see
-# docs/adr-0006-scorecard.md.
+# docs/telemetry-scorecard.md.
 #
 # AUTHORED (ensen#9 D3). The measured series lives in telemetry.json and is
 # generated — never hand-edit that file, and never put authored values in it.

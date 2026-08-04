@@ -23,8 +23,8 @@ import { parse as parseYaml } from "yaml";
 
 import { assertContent, metaProblems, routeProblems, telemetryProblems } from "./content-invariants.ts";
 
-import type { CoordinateInput } from "./engine-coordinate.ts";
-import type { RouteConfig, RouteMeta, RouteTelemetry } from "./schemas/types.js";
+import type { CoordinateInput } from "../engine/engine-coordinate.ts";
+import type { RouteConfig, RouteMeta, RouteTelemetry } from "../../schemas/types.js";
 
 /** The authored config with the measured series merged in — what the engine drives. */
 export type EngineConfig = RouteConfig & CoordinateInput & { video: string };

@@ -13,7 +13,7 @@
 //  is paired with the invariants it cannot express. That pairing is the point of
 //  this module; the ajv call on its own would be a false comfort.
 //
-//  Those invariants now live in ../content-invariants.js, because the ENGINE
+//  Those invariants now live in ../content-invariants.ts, because the ENGINE
 //  runs them too — content is fetched at run time (ensen#9 D2), so a contributed
 //  Route has to fail in the browser as well, not only in CI. What stays here is
 //  the half that needs a filesystem.
@@ -25,10 +25,10 @@ import path from "node:path";
 import Ajv2020 from "ajv/dist/2020.js";
 import type { ValidateFunction } from "ajv";
 
-import { INVARIANTS } from "../content-invariants.ts";
-import { HUD_SKIN_IDS } from "../trains/registry.ts";
+import { INVARIANTS } from "../src/content/content-invariants.ts";
+import { HUD_SKIN_IDS } from "../src/content/trains.ts";
 
-import type { ContentKind, InvariantOpts } from "../content-invariants.ts";
+import type { ContentKind, InvariantOpts } from "../src/content/content-invariants.ts";
 
 /** Where the content lives, for the checks that ask the filesystem. */
 export interface ValidateOpts extends InvariantOpts {
@@ -75,7 +75,7 @@ function checkShape(kind: ContentKind, data: unknown): string[] {
 }
 
 // ── the invariants that need a filesystem ────────────────────────────────
-// The shape-level invariants are shared with the engine (content-invariants.js).
+// The shape-level invariants are shared with the engine (content-invariants.ts).
 // These four cannot be: they ask whether a file on disk exists. They are also
 // exactly what a contributed package gets wrong first — a Route paired with a
 // unit that was never added, a photo credited but never committed, a line

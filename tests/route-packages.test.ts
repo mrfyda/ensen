@@ -9,8 +9,8 @@
 //
 //  Same trace-driven philosophy as the ingestion-era headless replay
 //  validation, but the engine's telemetry integration is now IMPORTED
-//  (engine-coordinate.js) rather than reproduced. It used to be copied in here
-//  "exactly as sim.js does it", which meant this suite proved its own copy of
+//  (engine-coordinate.ts) rather than reproduced. It used to be copied in here
+//  "exactly as route-page.ts does it", which meant this suite proved its own copy of
 //  the trapezoid rule correct and would have passed just as happily had the
 //  engine's own drifted (ensen#9 step 1).
 // ─────────────────────────────────────────────────────────────────────────
@@ -19,8 +19,8 @@ import { test } from "vitest";
 import assert from "node:assert/strict";
 import path from "node:path";
 
-import { createServiceRunner, parseClock } from "../service-runner.ts";
-import { createEngineCoordinate } from "../engine-coordinate.ts";
+import { createServiceRunner, parseClock } from "../src/engine/service-runner.ts";
+import { createEngineCoordinate } from "../src/engine/engine-coordinate.ts";
 import { validate } from "../tools/schema-validate.ts";
 import {
   cab, loadRouteConfig, loadMeta, loadRouteYaml, loadTelemetry, loadProfile, must, ROOT,

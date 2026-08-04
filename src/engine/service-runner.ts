@@ -20,7 +20,7 @@
 //  gameplay layer be driven headlessly by scripted traces.
 // ─────────────────────────────────────────────────────────────────────────
 
-import type { RouteMeta } from "./schemas/types.js";
+import type { RouteMeta } from "../../schemas/types.js";
 
 const KMH = 3.6; // m/s → km/h
 

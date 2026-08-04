@@ -13,9 +13,9 @@
 //  belongs in markup a screen reader can read (PRODUCT.md, WCAG AA).
 // ─────────────────────────────────────────────────────────────────────────
 
-import { PENALTY_LABELS } from "./service-runner.ts";
+import { PENALTY_LABELS } from "../engine/service-runner.ts";
 
-import type { Scorecard, StationRow, TimingCell } from "./service-runner.ts";
+import type { Scorecard, StationRow, TimingCell } from "../engine/service-runner.ts";
 
 const AXIS_LABEL: Record<string, string> = {
   driving: "Driving quality",

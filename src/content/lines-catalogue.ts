@@ -14,7 +14,7 @@ import { parse as parseYaml } from "yaml";
 
 import { assertContent, linesProblems } from "./content-invariants.ts";
 
-import type { LinesCatalogue, RouteMeta } from "./schemas/types.js";
+import type { LinesCatalogue, RouteMeta } from "../../schemas/types.js";
 
 export type Line = LinesCatalogue["lines"][number];
 
@@ -47,7 +47,7 @@ export function lineFacets(meta: RouteMeta): LineFacets {
 
 // The corridor itself: the mapFrom Route's stop table, in route order. The
 // coordinates live on the stations now, so this is a plain read — it used to be
-// a join on DISPLAY NAME against a table in shell.js, which silently dropped any
+// a join on DISPLAY NAME against a table in shell.ts, which silently dropped any
 // station whose name was spelled differently in the two places.
 export function lineCoords(meta: RouteMeta): [number, number][] {
   return (meta.stations ?? [])

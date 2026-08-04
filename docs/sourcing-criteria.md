@@ -2,7 +2,7 @@
 
 What makes a YouTube cab-ride Recording a viable Route. This is the front gate of
 the Ingestion pipeline (ADR-0004): a Recording that fails the must-haves cannot
-become a Route no matter how good the CV is. Derived from the DESIGN.md moat note
+become a Route no matter how good the CV is. Derived from the moat note
 ("auto-telemetry quality is gated by SOURCE FOOTAGE, not the CV algorithm") and the
 first three hand-ingested routes.
 
@@ -67,7 +67,7 @@ first three hand-ingested routes.
    standard = 1.435 m, metre-gauge (RhB Bernina, MGB Glacier, most Swiss rack) =
    1.000 m. Wrong gauge = wrong absolute speed.
    ⚠️ Curvy lines (Cintura, Bernina spirals) over-read on curves/platforms — a
-   known residual, quantified in docs/adr-0006-scorecard.md, tracked as ensen#5.
+   known residual, quantified in docs/telemetry-scorecard.md, tracked as ensen#5.
 3. **Neither** → optical-flow VO (`tools/route_vo.py`), ±25% and blur-limited above
    ~40 km/h. Last resort.
 
@@ -107,7 +107,7 @@ Everything above gates **Recordings** — video we redistribute frame-by-frame a
 part of a Route package. Cab reference photos are a different thing and are not
 held to the same bar.
 
-A cab HUD skin (`trains/<id>/hud-skin.js`, ADR-0007) is original Canvas 2D
+A cab HUD skin (`src/hud-skins/<id>.ts`, ADR-0007) is original Canvas 2D
 drawing code. Photos of a real driving desk are researched and used as *visual
 reference* to hand-draw it; no source pixels ship. That is not redistribution,
 so a commercial or CC licence is **not required** for a reference photo.

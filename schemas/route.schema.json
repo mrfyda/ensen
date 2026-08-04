@@ -100,7 +100,7 @@
                   "urban",
                   "tunnel"
                 ],
-                "description": "One of the four recipes audio.js implements. An unknown name silently falls back to `open`, which is why this is an enum."
+                "description": "One of the four recipes src/media/audio.ts implements. An unknown name silently falls back to `open`, which is why this is an enum."
               }
             }
           }
@@ -127,7 +127,7 @@
                   "switch",
                   "crossing_bell"
                 ],
-                "description": "The three one-shots audio.js implements. With a Service running the engine suppresses authored departure_chime triggers, because the dwell ritual owns that sound."
+                "description": "The three one-shots src/media/audio.ts implements. With a Service running the engine suppresses authored departure_chime triggers, because the dwell ritual owns that sound."
               },
               "squeal": {
                 "type": "boolean",

@@ -2,7 +2,7 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>沿線 ENSEN</title>
-<link rel="stylesheet" href="/shell.css" />
+<link rel="stylesheet" href="/src/shell/shell.css" />
 <!-- three.js resolves as a normal dependency now (ensen#9 step 3); the vendored
      copy and its import map are gone, along with every ?v= cachebuster. -->
 <body>
@@ -77,7 +77,11 @@
   <button class="overlay-close" data-close>Close</button>
 </dialog>
 
-<!-- One entry. The train profiles arrive through trains/registry.js, the music
+<!-- One entry. The train profiles arrive through src/content/trains.ts, the music
      through an import, and the globe lazily via a dynamic import so three.js
-     stays out of the initial load. -->
-<script type="module" src="/shell.ts"></script>
+     stays out of the initial load.
+
+     This page stays at the repo root, next to the content directories, because
+     every content URL is DOCUMENT-relative (`fetch("lines.yaml")`,
+     `routes/<id>/…`) -->
+<script type="module" src="/src/shell/shell.ts"></script>

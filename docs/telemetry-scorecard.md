@@ -1,4 +1,7 @@
-# ADR-0006 telemetry scored against GPS ground truth (2026-07-19)
+# Telemetry scorecard: ADR-0006 against GPS ground truth (2026-07-19)
+
+*Not an ADR — this is the validation OF ADR-0006. It was named
+`adr-0006-scorecard.md`, which made `ls docs/` read as two ADR-0006s.*
 
 The Rail World PT "Alcântara-Terra → Castanheira do Ribatejo | UQE 3500" cab ride
 (routes/alcantara-castanheira) has a 1 Hz GPS speedometer baked into the frames.

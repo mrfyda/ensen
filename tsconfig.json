@@ -4,9 +4,11 @@
     "does NOT type-check, so this is where the type safety actually comes from and it",
     "has to be run as its own step: `pnpm typecheck`.",
     "",
-    "checkJs is on and allowJs with it, because the check runs over BOTH the .ts",
-    "engine and the .js that has no reason to be TypeScript: the Node-side tooling",
-    "and the test suite. A test file that stops compiling is a real failure.",
+    "allowJs/checkJs are GONE (2026-08-04, with the src/ split). They were here for `the .js that has no",
+    "reason to be TypeScript: the Node-side tooling and the test suite` — but ensen#9",
+    "steps 7-8 moved all of it to .ts, so the flags and the `*.js` include globs had",
+    "stopped matching a single file. `schemas/types.js` still resolves: it is the",
+    "generated .d.ts, which needs no allowJs.",
     "",
     "noUncheckedIndexedAccess is deliberately OFF. The DOM-null surface is small (a",
     "dozen sites, and the code already reaches for ?? / ?. where it matters), but the",
@@ -31,13 +33,11 @@
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
 
-    "allowJs": true,
-    "checkJs": true,
     "noEmit": true,
     "resolveJsonModule": true,
     "allowImportingTsExtensions": true,
     "isolatedModules": true
   },
-  "include": ["*.js", "*.ts", "trains/**/*", "tests/**/*", "tools/**/*.js", "tools/**/*.ts", "schemas/types.d.ts"],
+  "include": ["src/**/*.ts", "tests/**/*.ts", "tools/**/*.ts", "schemas/types.d.ts"],
   "exclude": ["node_modules", "dist", "venv", "frames", ".spot-check"]
 }

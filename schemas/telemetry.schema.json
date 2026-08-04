@@ -86,7 +86,7 @@
     "anchor": {
       "type": "string",
       "minLength": 10,
-      "description": "What fixes the ABSOLUTE scale: GPS ground truth, a verified line length, or an on-screen distance overlay. A shape-only series (visual odometry) is worth much less without one — see docs/adr-0006-scorecard.md."
+      "description": "What fixes the ABSOLUTE scale: GPS ground truth, a verified line length, or an on-screen distance overlay. A shape-only series (visual odometry) is worth much less without one — see docs/telemetry-scorecard.md."
     },
     "keyframes": {
       "type": "array",

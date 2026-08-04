@@ -11,8 +11,8 @@
 //    • `pnpm schema:check` (tools/schema-validate.js) — ajv shape + these +
 //      the handful that need the filesystem (does trains/<unit>/ exist, is the
 //      unit photo actually there)
-//    • the engine, at content load time — route-package.js, trains/registry.js
-//      and lines-catalogue.js run these on every Route/Unit/line they fetch
+//    • the engine, at content load time — route-package.ts, trains/trains.ts
+//      and lines-catalogue.ts run these on every Route/Unit/line they fetch
 //
 //  The second caller is the reason this module has no dependencies and never
 //  touches `node:fs`: content is fetched at run time now (ensen#9 D2), so a
@@ -22,7 +22,7 @@
 
 import type {
   LinesCatalogue, RouteConfig, RouteMeta, RouteTelemetry, TrainProfile,
-} from "./schemas/types.js";
+} from "../../schemas/types.js";
 
 /** `id` is the directory the content lives in — what its own id must match. */
 export interface InvariantOpts {

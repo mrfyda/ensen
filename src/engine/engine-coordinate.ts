@@ -14,7 +14,7 @@
 //  Player is scored against that same coordinate. Whatever geographic error
 //  Telemetry carries, the centimetres ADR-0009 scores in are exact.
 //
-//  Pure: no DOM, no decoder, no audio. sim.js owns the side effects; this owns
+//  Pure: no DOM, no decoder, no audio. route-page.ts owns the side effects; this owns
 //  the arithmetic — which is why the frame↔time conversions live here and not
 //  inlined at four call sites. The 59.94 fps Route is the reason that matters
 //  (fps is per-Route and must never be assumed).
@@ -23,12 +23,12 @@
 //  suite drives the same arithmetic the engine does, not a copy of it.
 // ─────────────────────────────────────────────────────────────────────────
 
-import type { RouteConfig, RouteTelemetry } from "./schemas/types.js";
+import type { RouteConfig, RouteTelemetry } from "../../schemas/types.js";
 
 export type Keyframe = RouteTelemetry["keyframes"][number];
 
 // What the coordinate needs from a Route: the authored frame metadata plus the
-// generated series, which is exactly what route-package.js assembles.
+// generated series, which is exactly what route-package.ts assembles.
 export type CoordinateInput = Pick<RouteConfig, "fps" | "frameCount"> & { keyframes: Keyframe[] };
 
 export interface EngineCoordinate {

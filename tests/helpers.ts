@@ -4,7 +4,7 @@
 //  The runner is the ONE gameplay seam (ADR-0009): clock / position /
 //  velocity / notch go in per tick, objectives + scoring events + engine
 //  commands + a final scorecard come out. These helpers drive it exactly the
-//  way sim.js does — including obeying the engine commands it hands back — so
+//  way route-page.ts does — including obeying the engine commands it hands back — so
 //  every test asserts external behavior only.
 //
 //  Prior art: the headless replay validation used during Route ingestion —
@@ -16,13 +16,13 @@ import path from "node:path";
 
 import YAML from "yaml";
 
-import { createServiceRunner } from "../service-runner.ts";
+import { createServiceRunner } from "../src/engine/service-runner.ts";
 
 import type {
   MetaStation, ServiceCommand, ServiceEvent, ServiceRunner, ServiceRunnerOpts, ServiceView,
-} from "../service-runner.ts";
+} from "../src/engine/service-runner.ts";
 import type { LinesCatalogue, RouteMeta, RouteTelemetry, RouteConfig, TrainProfile } from "../schemas/types.js";
-import type { CoordinateInput } from "../engine-coordinate.ts";
+import type { CoordinateInput } from "../src/engine/engine-coordinate.ts";
 
 /** One scripted move's own output — the events and commands it alone produced. */
 export interface Segment {
@@ -64,7 +64,7 @@ const ROOT = path.join(import.meta.dirname, "..");
 const readRepo = (rel: string) => fs.readFileSync(path.join(ROOT, rel), "utf8");
 
 // ── Loading a real Route package ─────────────────────────────────────────
-// Assembles a Route the same way route-package.js does in the browser: the
+// Assembles a Route the same way route-package.ts does in the browser: the
 // authored route.yaml with the generated telemetry.json merged in, paths derived
 // from the id. Every Route loads identically now — the old loader took a path per
 // Route and Campolide's was a special case, because its config lived at the repo
@@ -151,7 +151,7 @@ function cab(runner: ServiceRunner, { from = 0, dt = DT }: { from?: number; dt?:
   // does exactly this, which is what ends an overrun.
   let lastPos = from;
   function step(seg: Segment): boolean {
-    // Driving is forward-only (DESIGN.md D7): the only way back is a discrete
+    // Driving is forward-only (ADR-0003): the only way back is a discrete
     // seek the runner asked for. A trace that drifts backwards is a broken
     // trace, and would otherwise quietly mis-score the run.
     if (c.pos < lastPos - 1e-9) {

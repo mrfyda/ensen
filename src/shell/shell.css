@@ -62,12 +62,18 @@ a:hover { color: var(--accent); }
 .num, td.num, .facts, .keys td, figcaption { font-variant-numeric: tabular-nums; }
 
 /* ── Splash ─────────────────────────────────────────────────────────── */
+/* Backgrounds are ROOT-ABSOLUTE (`/assets/…`, `/routes/…`), unlike the engine's
+   document-relative content fetches. A CSS url() resolves against the
+   STYLESHEET, not the page, so a relative one broke the moment this file moved
+   out of the repo root into src/shell/ — silently, since a 404 background just
+   leaves the gradient. Root-absolute makes it not matter where the file lives,
+   and Vite leaves it unbundled, which the Route thumbnail requires. */
 .splash-bg, .menu-bg {
   position: absolute; inset: -3%;
   background:
     linear-gradient(oklch(0.10 0.01 250 / 0.5), oklch(0.10 0.01 250 / 0.82)),
-    url("assets/hero.jpg") center / cover no-repeat,
-    url("routes/campolide-alverca/thumb.jpg") center bottom / cover no-repeat;
+    url("/assets/hero.jpg") center / cover no-repeat,
+    url("/routes/campolide-alverca/thumb.jpg") center bottom / cover no-repeat;
   filter: saturate(0.9);
   animation: kenburns 46s ease-in-out infinite alternate;
 }
@@ -80,8 +86,8 @@ a:hover { color: var(--accent); }
       oklch(0.08 0.012 250 / 0.52) 30%,
       oklch(0.08 0.012 250 / 0) 58%),
     linear-gradient(oklch(0.10 0.01 250 / 0.5), oklch(0.10 0.01 250 / 0.82)),
-    url("assets/hero.jpg") center / cover no-repeat,
-    url("routes/campolide-alverca/thumb.jpg") center bottom / cover no-repeat;
+    url("/assets/hero.jpg") center / cover no-repeat,
+    url("/routes/campolide-alverca/thumb.jpg") center bottom / cover no-repeat;
 }
 @keyframes kenburns {
   from { transform: scale(1) translateX(0); }
@@ -143,7 +149,7 @@ a:hover { color: var(--accent); }
 #view-routes, #view-service {
   background:
     linear-gradient(oklch(0.11 0.008 250 / 0.84), oklch(0.11 0.008 250 / 0.93)),
-    url("assets/hero.jpg") center / cover no-repeat;
+    url("/assets/hero.jpg") center / cover no-repeat;
 }
 
 /* ── Line selection ─────────────────────────────────────────────────── */

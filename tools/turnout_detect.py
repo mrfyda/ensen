@@ -69,7 +69,7 @@ frame that produced the number. --dump remains for exploring a time you have no
 candidate for.
 
 Per-route validation status, candidate lists and measured precision live on the
-issue tracker (ensen#12 and its successors), not in this file — see DESIGN.md.
+issue tracker (ensen#12 and its successors), not in this file — see AGENTS.md for the tracker.
 
     tools/turnout_detect.py <recording.mp4> --emit candidates.tsv
     tools/turnout_detect.py <recording.mp4> --from 40 --to 70 --trace

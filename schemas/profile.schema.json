@@ -164,7 +164,7 @@
     "audio": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Per-unit voicings the engine's Web Audio graph reads (ADR-0005). Levels target laptop speakers: energy in the audible mid-band, not sub-bass. Closed to exactly the six voices audio.js implements — a name it does not know is silently inaudible, so an invented voice must fail validation rather than ship as silence. A genuinely new voice is an engine change plus a schema change, together.\n\nThe six:\n  aux       idle hum, filtered noise (HVAC/converter air), always on — this is what makes a standstill read as a real train instead of silence\n  rumble    low body, growing with speed\n  whine     traction, sweeping with speed. Silent at idle on an inverter unit (gainIdle 0), which keeps it from reading as a comic tone at rest\n  clatter   rail joints, pulsed at the sleeper-pass frequency — RATE comes from the Route, not here\n  brakeHiss air on brake application\n  horn      two-tone, player-triggered\n\nEvery voice is REQUIRED, and so is every field the engine reads from it — a unit with no traction whine says so with gainCruise: 0 (as the diesel does), not by omission. Pinning the field names is the point: audio.ts reads them by name, so a typo used to validate perfectly and simply never be heard.",
+      "description": "Per-unit voicings the engine's Web Audio graph reads (ADR-0005). Levels target laptop speakers: energy in the audible mid-band, not sub-bass. Closed to exactly the six voices src/media/audio.ts implements — a name it does not know is silently inaudible, so an invented voice must fail validation rather than ship as silence. A genuinely new voice is an engine change plus a schema change, together.\n\nThe six:\n  aux       idle hum, filtered noise (HVAC/converter air), always on — this is what makes a standstill read as a real train instead of silence\n  rumble    low body, growing with speed\n  whine     traction, sweeping with speed. Silent at idle on an inverter unit (gainIdle 0), which keeps it from reading as a comic tone at rest\n  clatter   rail joints, pulsed at the sleeper-pass frequency — RATE comes from the Route, not here\n  brakeHiss air on brake application\n  horn      two-tone, player-triggered\n\nEvery voice is REQUIRED, and so is every field the engine reads from it — a unit with no traction whine says so with gainCruise: 0 (as the diesel does), not by omission. Pinning the field names is the point: src/media/audio.ts reads them by name, so a typo used to validate perfectly and simply never be heard.",
       "properties": {
         "aux": {
           "type": "object",
@@ -356,7 +356,7 @@
         "licenseUrl",
         "source"
       ],
-      "description": "Unit photo credit for assets/units/<id>.jpg. Moved here from shell.js's UNIT_PHOTO table (ensen#9 D8). Required together: a CC BY-SA image shown without its attribution is a licence breach, so the schema will not let one be half-filled.",
+      "description": "Unit photo credit for assets/units/<id>.jpg. Moved here from src/shell/shell.ts's UNIT_PHOTO table (ensen#9 D8). Required together: a CC BY-SA image shown without its attribution is a licence breach, so the schema will not let one be half-filled.",
       "properties": {
         "credit": {
           "type": "string",
@@ -383,7 +383,7 @@
       "items": {
         "type": "string"
       },
-      "description": "Where the spec came from. Per-unit research is an ingestion STEP, not a download (DESIGN.md)."
+      "description": "Where the spec came from. Per-unit research is an ingestion STEP, not a download."
     }
   },
   "$defs": {

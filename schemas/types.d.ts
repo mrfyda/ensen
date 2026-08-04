@@ -51,7 +51,7 @@ export interface RouteTelemetry {
    */
   method?: string;
   /**
-   * What fixes the ABSOLUTE scale: GPS ground truth, a verified line length, or an on-screen distance overlay. A shape-only series (visual odometry) is worth much less without one — see docs/adr-0006-scorecard.md.
+   * What fixes the ABSOLUTE scale: GPS ground truth, a verified line length, or an on-screen distance overlay. A shape-only series (visual odometry) is worth much less without one — see docs/telemetry-scorecard.md.
    */
   anchor?: string;
   /**
@@ -131,7 +131,7 @@ export interface RouteConfig {
        */
       t: number;
       /**
-       * One of the four recipes audio.js implements. An unknown name silently falls back to `open`, which is why this is an enum.
+       * One of the four recipes src/media/audio.ts implements. An unknown name silently falls back to `open`, which is why this is an enum.
        */
       bed: "station" | "open" | "urban" | "tunnel";
     }[];
@@ -144,7 +144,7 @@ export interface RouteConfig {
        */
       t: number;
       /**
-       * The three one-shots audio.js implements. With a Service running the engine suppresses authored departure_chime triggers, because the dwell ritual owns that sound.
+       * The three one-shots src/media/audio.ts implements. With a Service running the engine suppresses authored departure_chime triggers, because the dwell ritual owns that sound.
        */
       kind: "departure_chime" | "switch" | "crossing_bell";
       /**
@@ -197,7 +197,7 @@ export interface RouteMeta {
     gauge?: string;
   };
   /**
-   * Where the footage came from. `attribution` is the field that matters legally — the right at stake is VIDEO COPYRIGHT from the filmer (DESIGN.md D3).
+   * Where the footage came from. `attribution` is the field that matters legally — the right at stake is VIDEO COPYRIGHT from the filmer.
    */
   source: {
     platform: string;
@@ -220,7 +220,7 @@ export interface RouteMeta {
   segment?: {};
   stationsMethod?: string;
   /**
-   * Where the stations' lat/lon came from, and how exact they are. Required alongside any station coordinates (checked by the validator, not the schema): the map they draw is stylized rather than survey-grade, and a coordinate that does not say how it was placed reads as surveyed. Carried over from the prose on shell.js's STATION_GEO table when the coordinates moved into the stop tables (ensen#9 D8).
+   * Where the stations' lat/lon came from, and how exact they are. Required alongside any station coordinates (checked by the validator, not the schema): the map they draw is stylized rather than survey-grade, and a coordinate that does not say how it was placed reads as surveyed. Carried over from the prose on src/shell/shell.ts's STATION_GEO table when the coordinates moved into the stop tables (ensen#9 D8).
    */
   stationsGeo?: string;
   stopsMeasured?: unknown;
@@ -274,7 +274,7 @@ export interface RouteMeta {
     kind?: "dep" | "arr" | "pass";
     note?: string;
     /**
-     * Station latitude. Moved here from shell.js's STATION_GEO table (ensen#9 D8) — it was keyed by DISPLAY NAME, so the map silently lost any station whose name was spelled differently in two places.
+     * Station latitude. Moved here from src/shell/shell.ts's STATION_GEO table (ensen#9 D8) — it was keyed by DISPLAY NAME, so the map silently lost any station whose name was spelled differently in two places.
      */
     lat?: number;
     lon?: number;
@@ -417,7 +417,7 @@ export interface TrainProfile {
     tail: number;
   };
   /**
-   * Per-unit voicings the engine's Web Audio graph reads (ADR-0005). Levels target laptop speakers: energy in the audible mid-band, not sub-bass. Closed to exactly the six voices audio.js implements — a name it does not know is silently inaudible, so an invented voice must fail validation rather than ship as silence. A genuinely new voice is an engine change plus a schema change, together.
+   * Per-unit voicings the engine's Web Audio graph reads (ADR-0005). Levels target laptop speakers: energy in the audible mid-band, not sub-bass. Closed to exactly the six voices src/media/audio.ts implements — a name it does not know is silently inaudible, so an invented voice must fail validation rather than ship as silence. A genuinely new voice is an engine change plus a schema change, together.
    *
    * The six:
    *   aux       idle hum, filtered noise (HVAC/converter air), always on — this is what makes a standstill read as a real train instead of silence
@@ -427,7 +427,7 @@ export interface TrainProfile {
    *   brakeHiss air on brake application
    *   horn      two-tone, player-triggered
    *
-   * Every voice is REQUIRED, and so is every field the engine reads from it — a unit with no traction whine says so with gainCruise: 0 (as the diesel does), not by omission. Pinning the field names is the point: audio.ts reads them by name, so a typo used to validate perfectly and simply never be heard.
+   * Every voice is REQUIRED, and so is every field the engine reads from it — a unit with no traction whine says so with gainCruise: 0 (as the diesel does), not by omission. Pinning the field names is the point: src/media/audio.ts reads them by name, so a typo used to validate perfectly and simply never be heard.
    */
   audio: {
     /**
@@ -554,7 +554,7 @@ export interface TrainProfile {
    */
   hud?: string | null;
   /**
-   * Unit photo credit for assets/units/<id>.jpg. Moved here from shell.js's UNIT_PHOTO table (ensen#9 D8). Required together: a CC BY-SA image shown without its attribution is a licence breach, so the schema will not let one be half-filled.
+   * Unit photo credit for assets/units/<id>.jpg. Moved here from src/shell/shell.ts's UNIT_PHOTO table (ensen#9 D8). Required together: a CC BY-SA image shown without its attribution is a licence breach, so the schema will not let one be half-filled.
    */
   photo?: {
     credit: string;
@@ -566,7 +566,7 @@ export interface TrainProfile {
     source: string;
   };
   /**
-   * Where the spec came from. Per-unit research is an ingestion STEP, not a download (DESIGN.md).
+   * Where the spec came from. Per-unit research is an ingestion STEP, not a download.
    *
    * @minItems 1
    */

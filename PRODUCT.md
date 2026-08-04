@@ -10,7 +10,7 @@ web
 
 ## Users
 
-Train-sim enthusiasts and railfans first (documented in DESIGN.md D2) — people
+Train-sim enthusiasts and railfans first — people
 who know real routes, notice authenticity, and will happily drive a 54-minute
 run end to end. They arrive deliberately, usually on a desktop with a keyboard;
 the sim is keyboard-driven by design. A casual "relaxation" audience is a

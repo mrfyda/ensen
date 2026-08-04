@@ -10,7 +10,7 @@
 //  (ADR-0009) would be scored against the wrong mark.
 //
 //  So tests/spot-checks.baseline.json was captured from the build at
-//  c6a054e — BEFORE any of it — by extracting sim.js's own math functions from
+//  c6a054e — BEFORE any of it — by extracting route-page.ts's own math functions from
 //  its source text. This asserts the engine still reproduces those numbers
 //  EXACTLY. Exact, not approximate: the arithmetic is deterministic, so any
 //  difference at all is a real signal and not float noise.
@@ -24,10 +24,10 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 
-import { createEngineCoordinate } from "../engine-coordinate.ts";
+import { createEngineCoordinate } from "../src/engine/engine-coordinate.ts";
 import { loadRouteConfig, loadMeta, must, readRepo } from "./helpers.ts";
 
-import type { EngineCoordinate } from "../engine-coordinate.ts";
+import type { EngineCoordinate } from "../src/engine/engine-coordinate.ts";
 
 // The baseline as it was captured at c6a054e — one entry per Route, holding the
 // numbers the engine has to keep reproducing exactly. Written by

@@ -39,7 +39,7 @@ physics:
     - { kmh: 41, kN: 305.6 }
     - { kmh: 140, kN: 52.97 }
 
-# ── Running gear — clunk cadence (audio.js). Axle/bogie gaps NOT sourced:
+# ── Running gear — clunk cadence (src/media/audio.ts). Axle/bogie gaps NOT sourced:
 #  standard-ish values; 4-car single unit → shorter tail than the 2×UQE 2300.
 bogie: { axleGapM: 2.5, bogieGapM: 18, tail: 3 }
 
@@ -87,7 +87,7 @@ audio:
 hud: null
 
 # ── Unit photo credit for assets/units/cp-uqe-3500.jpg (Wikimedia Commons).
-#  Moved here from shell.js's UNIT_PHOTO table (ensen#9 D8).
+#  Moved here from src/shell/shell.ts's UNIT_PHOTO table (ensen#9 D8).
 photo:
   credit: Mathieu Marquer
   license: CC BY-SA 2.0

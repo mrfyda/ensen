@@ -84,7 +84,7 @@
     },
     "source": {
       "type": "object",
-      "description": "Where the footage came from. `attribution` is the field that matters legally — the right at stake is VIDEO COPYRIGHT from the filmer (DESIGN.md D3).",
+      "description": "Where the footage came from. `attribution` is the field that matters legally — the right at stake is VIDEO COPYRIGHT from the filmer.",
       "required": [
         "platform",
         "channel",
@@ -129,7 +129,7 @@
     "stationsGeo": {
       "type": "string",
       "minLength": 20,
-      "description": "Where the stations' lat/lon came from, and how exact they are. Required alongside any station coordinates (checked by the validator, not the schema): the map they draw is stylized rather than survey-grade, and a coordinate that does not say how it was placed reads as surveyed. Carried over from the prose on shell.js's STATION_GEO table when the coordinates moved into the stop tables (ensen#9 D8)."
+      "description": "Where the stations' lat/lon came from, and how exact they are. Required alongside any station coordinates (checked by the validator, not the schema): the map they draw is stylized rather than survey-grade, and a coordinate that does not say how it was placed reads as surveyed. Carried over from the prose on src/shell/shell.ts's STATION_GEO table when the coordinates moved into the stop tables (ensen#9 D8)."
     },
     "stopsMeasured": {},
     "play": {
@@ -226,7 +226,7 @@
             "type": "number",
             "minimum": -90,
             "maximum": 90,
-            "description": "Station latitude. Moved here from shell.js's STATION_GEO table (ensen#9 D8) — it was keyed by DISPLAY NAME, so the map silently lost any station whose name was spelled differently in two places."
+            "description": "Station latitude. Moved here from src/shell/shell.ts's STATION_GEO table (ensen#9 D8) — it was keyed by DISPLAY NAME, so the map silently lost any station whose name was spelled differently in two places."
           },
           "lon": {
             "type": "number",

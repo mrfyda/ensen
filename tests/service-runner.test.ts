@@ -8,7 +8,7 @@ import {
   mkRunner, mkNonStopRunner, cab, firstOf, allOf, cmdsOf, penalty, posAtSourceT, must,
 } from "./helpers.ts";
 
-import type { ServiceRunner } from "../service-runner.ts";
+import type { ServiceRunner } from "../src/engine/service-runner.ts";
 
 // ── The pre-departure hold ───────────────────────────────────────────────
 

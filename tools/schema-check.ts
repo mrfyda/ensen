@@ -15,7 +15,7 @@ import YAML from "yaml";
 
 import { validate, ROOT } from "./schema-validate.ts";
 
-import type { ContentKind } from "../content-invariants.ts";
+import type { ContentKind } from "../src/content/content-invariants.ts";
 import type { ValidateOpts } from "./schema-validate.ts";
 
 // Authored content is YAML (its annotation is load-bearing — ensen#9 D3);

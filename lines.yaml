@@ -12,7 +12,7 @@
 # as "Nagano/Niigata" where the Route's own meta.json said "Nagano/Niigata
 # border". A field that can be derived cannot drift.
 #
-# Split out of shell.js, 2026-08-04.
+# Split out of src/shell/shell.ts, 2026-08-04.
 
 lines:
   # Two Routes over one corridor: the Alcântara stopping service supersets the

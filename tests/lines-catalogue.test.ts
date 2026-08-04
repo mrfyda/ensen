@@ -14,7 +14,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 
-import { lineFacets, lineCoords } from "../lines-catalogue.ts";
+import { lineFacets, lineCoords } from "../src/content/lines-catalogue.ts";
 import { validate } from "../tools/schema-validate.ts";
 import { loadLines, loadMeta, ROOT } from "./helpers.ts";
 

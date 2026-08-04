@@ -7,13 +7,13 @@
 // ─────────────────────────────────────────────────────────────────────────
 
 import EnsenMusic from "./shell-music.ts";
-import { loadTrains } from "./trains/registry.ts";
-import { loadRouteCard, routeHref } from "./route-package.ts";
-import { loadLines, lineFacets, lineCoords } from "./lines-catalogue.ts";
+import { loadTrains } from "../content/trains.ts";
+import { loadRouteCard, routeHref } from "../content/route-package.ts";
+import { loadLines, lineFacets, lineCoords } from "../content/lines-catalogue.ts";
 
-import type { Line } from "./lines-catalogue.ts";
-import type { RouteConfig, RouteMeta } from "./schemas/types.js";
-import type { Train } from "./trains/registry.ts";
+import type { Line } from "../content/lines-catalogue.ts";
+import type { RouteConfig, RouteMeta } from "../../schemas/types.js";
+import type { Train } from "../content/trains.ts";
 import type GlobeModule from "./globe.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(sel: string, el: ParentNode = document) =>

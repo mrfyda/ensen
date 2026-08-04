@@ -1,5 +1,11 @@
 // ─────────────────────────────────────────────────────────────────────────
-//  TRAIN REGISTRY — Units are CONTENT, fetched by id; HUD skins are CODE.
+//  TRAINS — Units are CONTENT, fetched by id; HUD skins are CODE.
+//
+//  Formerly trains/registry.ts. It moved here with the src/ split:
+//  it is code, and `trains/` is content. The skins moved with it, out of
+//  trains/<id>/hud-skin.ts and into src/hud-skins/<id>.ts — which is what D4
+//  said they were all along (first-party code named by id from data, not part
+//  of the Unit package). `trains/` is now nothing but profile.yaml files.
 //
 //  A Unit is trains/<id>/profile.yaml, loaded at run time (ensen#9 D3) — the
 //  same treatment the Route packages get, for the same reason: authored `.js`
@@ -24,21 +30,21 @@
 
 import { parse as parseYaml } from "yaml";
 
-import { assertContent, profileProblems } from "../content-invariants.ts";
+import { assertContent, profileProblems } from "./content-invariants.ts";
 
-import makeCpUqe2300Hud from "./cp-uqe-2300/hud-skin.ts";
-import makeRhbAbe812Hud from "./rhb-abe812/hud-skin.ts";
+import makeCpUqe2300Hud from "../hud-skins/cp-uqe-2300.ts";
+import makeRhbAbe812Hud from "../hud-skins/rhb-abe812.ts";
 
-import type { TrainProfile } from "../schemas/types.js";
+import type { TrainProfile } from "../../schemas/types.js";
 
-/** What the engine hands a skin on every frame (sim.js). */
+/** What the engine hands a skin on every frame (route-page.ts). */
 export interface HudState {
   kmh: number;
   notch: number;
   atEnd: boolean;
 }
 
-/** What sim.js asks of a cab skin — the whole engine contract (ADR-0007). */
+/** What route-page.ts asks of a cab skin — the whole engine contract (ADR-0007). */
 export interface HudSkin {
   draw(ctx: CanvasRenderingContext2D, s: HudState): void;
 }

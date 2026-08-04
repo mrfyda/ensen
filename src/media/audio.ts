@@ -25,7 +25,7 @@
 //  ⚠ Voicings tuned by ear; the GTO model is type-grounded (see profile sources).
 // ─────────────────────────────────────────────────────────────────────────
 
-import type { RouteConfig, TrainProfile } from "./schemas/types.js";
+import type { RouteConfig, TrainProfile } from "../../schemas/types.js";
 
 type Environment = NonNullable<RouteConfig["environment"]>;
 type Trigger = NonNullable<Environment["triggers"]>[number];

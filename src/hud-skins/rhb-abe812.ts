@@ -13,15 +13,15 @@
 //  (Commons has exterior shots only), so the exact layout/colours are a
 //  plausible modern-Stadler synthesis, not a sourced reproduction.
 //
-//  Engine contract (sim.js): draw(ctx, { kmh, notch, atEnd }) paints over the
+//  Engine contract (route-page.ts): draw(ctx, { kmh, notch, atEnd }) paints over the
 //  already-drawn frame; notch is the sim's combined handle (-4..+4). Needle/
 //  bar motion is smoothed here (instrument inertia).
 // ─────────────────────────────────────────────────────────────────────────
 
 //  A FACTORY, not a singleton: the profile is data now (ensen#9 D3), fetched at
 //  run time, so the skin is handed its own unit's spec + TE curve rather than
-//  importing them. trains/registry.js builds it once per unit, by skin id (D4).
-import type { HudSkin, HudState } from "../registry.ts";
+//  importing them. trains/trains.ts builds it once per unit, by skin id (D4).
+import type { HudSkin, HudState } from "../content/trains.ts";
 import type { TrainProfile } from "../../schemas/types.js";
 
 type TeCurve = NonNullable<TrainProfile["physics"]["teCurve"]>;

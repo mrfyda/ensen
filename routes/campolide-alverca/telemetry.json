@@ -2,7 +2,7 @@
   "$schema": "../../schemas/telemetry.schema.json",
   "source": {
     "regenerable": false,
-    "note": "GAUGE-ANCHORED FAR-FIELD tracking (ADR-0006, tools/route_gauge.py) over the gitignored Recording, then 4 s median + 5 s Gaussian low-pass + 1.0 m/s2 clamp, then HAND re-anchored x0.93872 to the 24 372 m GPS ground truth (2026-07-19, docs/adr-0006-scorecard.md). NOT regenerable in-repo, and not only for want of the media: the committed series is the emitter's output with that hand re-anchor applied after it, so no tool reproduces it. Frozen — see ensen#9 acceptance 8."
+    "note": "GAUGE-ANCHORED FAR-FIELD tracking (ADR-0006, tools/route_gauge.py) over the gitignored Recording, then 4 s median + 5 s Gaussian low-pass + 1.0 m/s2 clamp, then HAND re-anchored x0.93872 to the 24 372 m GPS ground truth (2026-07-19, docs/telemetry-scorecard.md). NOT regenerable in-repo, and not only for want of the media: the committed series is the emitter's output with that hand re-anchor applied after it, so no tool reproduces it. Frozen — see ensen#9 acceptance 8."
   },
   "keyframes": [
     { "t": 0, "v": 0 },

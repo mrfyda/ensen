@@ -37,7 +37,7 @@
   "telemetry": {
     "method": "gauge-anchored far-field tracking (ADR-0006), GPS re-anchored ×0.93872",
     "totalDistanceM": 24372,
-    "absoluteScale": "GPS-verified at 8 station anchors (docs/adr-0006-scorecard.md)",
+    "absoluteScale": "GPS-verified at 8 station anchors (docs/telemetry-scorecard.md)",
     "note": "segment-era VO telemetry (±25%) superseded 2026-06→07; residual +8…+26% shape over-read on the curvy Cintura segments"
   },
   "play": {

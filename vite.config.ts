@@ -10,7 +10,7 @@ import { defineConfig } from "vitest/config";
 //  framework adds nothing to a render loop that draws one frame per rAF.
 // ─────────────────────────────────────────────────────────────────────────
 export default defineConfig({
-  // ── Media. webcodec-source.js seeks by HTTP Range, and without 206 every
+  // ── Media. webcodec-source.ts seeks by HTTP Range, and without 206 every
   //    seek degrades to re-reading the Recording from byte 0.
   //
   //    PROBED, not assumed (ensen#9 step 0, Vite 8.2.0): Vite's static
@@ -60,7 +60,7 @@ export default defineConfig({
   },
 
   build: {
-    // Top-level await: sim.js cannot be configured before its Route arrives, and
+    // Top-level await: route-page.ts cannot be configured before its Route arrives, and
     // awaiting at the top keeps the whole module readable as a straight line.
     target: "esnext",
     rollupOptions: {

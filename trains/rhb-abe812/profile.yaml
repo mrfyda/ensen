@@ -48,7 +48,7 @@ physics:
     - { kmh: 31, kN: 280 }
     - { kmh: 100, kN: 86 }
 
-# ── Running gear — clunk cadence (audio.js). 3-car articulated on Jakobs
+# ── Running gear — clunk cadence (src/media/audio.ts). 3-car articulated on Jakobs
 #  bogies; axle/bogie gaps NOT sourced (standard-ish metre-gauge values).
 bogie: { axleGapM: 2.4, bogieGapM: 15, tail: 3 }
 
@@ -91,7 +91,7 @@ audio:
   horn: { hz1: 330, hz2: 440, gain: 0.18 }   # generic two-tone (RhB horn not sourced)
 
 # ── HUD skin (ADR-0007) ───────────────────────────────────────────────────
-#  By ID (ensen#9 D4): trains/rhb-abe812/hud-skin.js, a stylized modern-TFT
+#  By ID (ensen#9 D4): src/hud-skins/rhb-abe812.ts, a stylized modern-TFT
 #  panel bundled with the engine. No CC-licensed Allegra cab photo exists, so
 #  the skin is a plausible modern-Stadler synthesis, not photo-faithful.
 hud: rhb-abe812

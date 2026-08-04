@@ -44,7 +44,7 @@ physics:
     - { kmh: 19, kN: 34 }
     - { kmh: 95, kN: 7 }
 
-# ── Running gear — clunk cadence (audio.js). Cape-gauge jointed track on
+# ── Running gear — clunk cadence (src/media/audio.ts). Cape-gauge jointed track on
 #  this rural line is characterful; axle/bogie gaps NOT sourced (standard-ish
 #  for a 16.3 m single railcar on two bogies).
 bogie: { axleGapM: 2.1, bogieGapM: 11, tail: 2 }

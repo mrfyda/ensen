@@ -7,7 +7,7 @@
 #   • hud     — which cab dashboard skin to wear (ADR-0007)
 #
 # Profiles are DATA, fetched by id at run time (ensen#9 D3) — they used to be
-# ES modules collected by trains/registry.js. The Route declares its authentic
+# ES modules collected by src/content/trains.ts. The Route declares its authentic
 # unit (route.yaml `unit`) and that is what you drive (ADR-0008); ?train=<id>
 # survives as a dev override only. No Train-selection menu is built — the shell
 # selects a line and a service, and the unit follows from the Route.
@@ -45,20 +45,20 @@ physics:
   rolling: 0.06    # m/s²  rolling resistance — feel-tuned (no Davis coeffs sourced)
   maxSpeed: 120    # km/h  service ceiling (verified) → clamp + speedo redline
   # Real tractive-effort curve (kN @ km/h): pull falls off ~3× by line speed,
-  # so the engine tapers acceleration with speed (sim.js teFactor).
+  # so the engine tapers acceleration with speed (src/route/route-page.ts teFactor).
   teCurve:
     - { kmh: 0, kN: 277 }
     - { kmh: 63, kN: 172.5 }
     - { kmh: 120, kN: 92.5 }
 
-# ── Running gear — shapes the switch/turnout clunk cadence (audio.js).
+# ── Running gear — shapes the switch/turnout clunk cadence (src/media/audio.ts).
 #  Approximate (per-bogie geometry not sourced): each bogie = 2 axles axleGapM
 #  apart ("du-dut"); a car's two bogies are bogieGapM apart; `tail` following
 #  bogies fade out behind the cab. Recording is an 8-car 2×UQE formation.
 bogie: { axleGapM: 2.5, bogieGapM: 16, tail: 5 }
 
 # ── Audio voice (ADR-0005) ────────────────────────────────────────────────
-#  The ENGINE (audio.js) owns the Web Audio graph; these are the per-unit
+#  The ENGINE (src/media/audio.ts) owns the Web Audio graph; these are the per-unit
 #  voicings it reads. The rail-clatter RATE is NOT here — it comes from the
 #  ROUTE (sleeperSpacingM) so the cadence tracks the warp by construction.
 #  Voiced as the unit's REAL propulsion: a 1992 Siemens GTO VVVF inverter —
@@ -107,12 +107,12 @@ audio:
 
 # ── HUD skin (ADR-0007) ───────────────────────────────────────────────────
 #  By ID, not by path: skins are first-party CODE (ensen#9 D4), bundled and
-#  attached by trains/registry.js. Null or absent → the engine's text HUD.
+#  attached by src/content/trains.ts. Null or absent → the engine's text HUD.
 hud: cp-uqe-2300
 
 # ── Unit photo credit for assets/units/cp-uqe-2300.jpg (from Wikimedia
 #  Commons; shown in-UI with links to the file page and the licence deed).
-#  Moved here from shell.js's UNIT_PHOTO table (ensen#9 D8).
+#  Moved here from src/shell/shell.ts's UNIT_PHOTO table (ensen#9 D8).
 photo:
   credit: Joaoalves0217
   license: CC BY-SA 4.0

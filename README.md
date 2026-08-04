@@ -62,15 +62,18 @@ verified by ear (ADR-0005).
 | What | Where |
 |---|---|
 | Product: audience, positioning, principles | `PRODUCT.md` |
-| Decisions + built-state architecture | `DESIGN.md`, `docs/adr/` |
+| Decision history with full rationale | `docs/adr/` |
 | Domain glossary | `CONTEXT.md` |
 | Work (issues, specs) | GitHub Issues on `mrfyda/ensen` — config in `AGENTS.md` |
-| Reference reports (sourcing, line speeds, media) | `docs/` |
-| Engine | `sim.ts`, `webcodec-source.ts`, `engine-coordinate.ts`, `audio.ts`, `shell.ts`, `globe.ts` |
-| Gameplay (the scored service) | `service-runner.ts` + `service-hud.ts`, `service-results.ts` |
-| Content loaders + validation | `route-package.ts`, `trains/registry.ts`, `lines-catalogue.ts`, `content-invariants.ts` |
+| Reference reports (sourcing, line speeds, media, telemetry accuracy) | `docs/` |
+| Simulation — no browser API, what the suite drives | `src/engine/` (`engine-coordinate.ts`, `service-runner.ts`) |
+| Content loaders + validation | `src/content/` (`route-package.ts`, `trains.ts`, `lines-catalogue.ts`, `content-invariants.ts`) |
+| Media decode + synthesized audio | `src/media/` (`webcodec-source.ts`, `audio.ts`) |
+| The route page (boot, rAF loop, input, canvas, HUD, debrief) | `src/route/` — entry `route.html` |
+| The shell (splash → menu → line → service) | `src/shell/` — entry `index.html` |
+| Cab HUD skins (code, named by id from data) | `src/hud-skins/<id>.ts` (ADR-0010 D4) |
 | Content shape (the source of truth) | `schemas/*.schema.json` → generated `schemas/types.d.ts` |
 | Tests | `tests/` (`pnpm test`) |
 | Route packages | `routes/<id>/` (ADR-0004) |
-| Train profiles (physics + audio voice + cab HUD skin) | `trains/<id>/` (ADR-0007) |
+| Train profiles (physics + audio voice + cab HUD skin id) | `trains/<id>/profile.yaml` (ADR-0007) |
 | Lines catalogue (the shell's IA) | `lines.yaml` (ADR-0010 D8) |

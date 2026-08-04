@@ -26,9 +26,9 @@ const ALERT = "#FF8A7A";
 const PANEL = "rgba(8,12,16,0.80)";
 const RULE = "rgba(236,242,247,0.20)";
 
-import type { ServiceView } from "./service-runner.ts";
+import type { ServiceView } from "../engine/service-runner.ts";
 
-/** A scoring toast, as sim.js queues them. */
+/** A scoring toast, as route-page.ts queues them. */
 export interface Toast {
   text: string;
   tone: "ok" | "warn" | "bad";
@@ -36,7 +36,7 @@ export interface Toast {
   until: number;
 }
 
-/** The wait-compression dip: sim.js resolves the eased alpha, the HUD paints it. */
+/** The wait-compression dip: route-page.ts resolves the eased alpha, the HUD paints it. */
 export interface CompressFade {
   alpha: number;
 }

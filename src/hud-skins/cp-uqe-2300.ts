@@ -16,15 +16,15 @@
 //    • Anthracite angled fascia with micro-labels, master-controller gate
 //      (P4..P1 · 0 · B1..B4 — matches the sim's combined handle)
 //
-//  Engine contract (sim.js): draw(ctx, { kmh, notch, atEnd }) paints the cab
+//  Engine contract (route-page.ts): draw(ctx, { kmh, notch, atEnd }) paints the cab
 //  over the already-drawn frame; engine chrome (help/debug/pause) stays in
 //  the engine. Needle motion is smoothed here (instrument inertia).
 // ─────────────────────────────────────────────────────────────────────────
 
 //  A FACTORY, not a singleton: the profile is data now (ensen#9 D3), fetched at
 //  run time, so the skin is handed its own unit's spec + TE curve rather than
-//  importing them. trains/registry.js builds it once per unit, by skin id (D4).
-import type { HudSkin, HudState } from "../registry.ts";
+//  importing them. trains/trains.ts builds it once per unit, by skin id (D4).
+import type { HudSkin, HudState } from "../content/trains.ts";
 import type { TrainProfile } from "../../schemas/types.js";
 
 type TeCurve = NonNullable<TrainProfile["physics"]["teCurve"]>;

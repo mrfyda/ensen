@@ -1,5 +1,11 @@
 // ─────────────────────────────────────────────────────────────────────────
-//  Train-Sim engine — Approach A (free-driving warp).
+//  ROUTE PAGE — the host for route.html?route=<id>: boot, the rAF loop, input,
+//  and the canvas. Formerly `sim.ts`, renamed with the src/ split
+//  because the SIMULATION is not here: the DOM-free half lives in src/engine/
+//  (engine-coordinate.ts, service-runner.ts) and is what the test suite drives.
+//  What is here is everything that needs a browser.
+//
+//  The driving model — Approach A (free-driving warp).
 //
 //  NOT video.playbackRate. Seek-driven:
 //    notched controller → inertial physics → position along route
@@ -7,7 +13,7 @@
 //  The player covers the real DISTANCES at their OWN speeds; that deviation is
 //  the warp (slow → slow-mo, fast → fast-forward, stopped → frozen frame).
 //
-//  Frames come from the WebCodecs streaming decoder (webcodec-source.js): exact
+//  Frames come from the WebCodecs streaming decoder (webcodec-source.ts): exact
 //  frames out of the compressed Recording, bounded memory, any length. Needs an
 //  http(s) origin, since it fetches.
 //
@@ -18,16 +24,16 @@
 //  an <img>-or-VideoFrame union that no type could pin down.
 // ─────────────────────────────────────────────────────────────────────────
 
-import { createEngineCoordinate } from "./engine-coordinate.ts";
-import { VideoSource } from "./webcodec-source.ts";
-import { createAudioEngine } from "./audio.ts";
-import { loadRoutePackage } from "./route-package.ts";
-import { loadTrain } from "./trains/registry.ts";
-import { createServiceRunner, PENALTY_LABELS, formatClock } from "./service-runner.ts";
+import { createEngineCoordinate } from "../engine/engine-coordinate.ts";
+import { VideoSource } from "../media/webcodec-source.ts";
+import { createAudioEngine } from "../media/audio.ts";
+import { loadRoutePackage } from "../content/route-package.ts";
+import { loadTrain } from "../content/trains.ts";
+import { createServiceRunner, PENALTY_LABELS, formatClock } from "../engine/service-runner.ts";
 import * as ServiceHud from "./service-hud.ts";
 import * as ServiceResults from "./service-results.ts";
 
-import type { ServiceRunner, ServiceView } from "./service-runner.ts";
+import type { ServiceRunner, ServiceView } from "../engine/service-runner.ts";
 import type { Toast, CompressFade } from "./service-hud.ts";
 
 const KMH = 3.6; // m/s → km/h
@@ -56,7 +62,7 @@ const TRAIN_ID = params.get("train") || cfg.unit;
 const TRAIN = await loadTrain(TRAIN_ID);
 const PHYS = TRAIN.physics;
 
-// ── Telemetry → the engine coordinate (engine-coordinate.js) ──────────────
+// ── Telemetry → the engine coordinate (engine-coordinate.ts) ──────────────
 // Cumulative real-driver distance at each source frame, plus the frame⇄time
 // and distance⇄frame mappings. Pure and shared with the test suite, so the
 // suite drives the same arithmetic the engine does.
@@ -84,7 +90,7 @@ const source = new VideoSource({ url: cfg.video, frameCount: cfg.frameCount });
 
 // ── Service layer (ensen#1): driving a Route IS running its scheduled
 //    Service. The Route package's meta.json carries the stop table, the
-//    wall-clock anchor and the sourced limits map; `service-runner.js` turns
+//    wall-clock anchor and the sourced limits map; `service-runner.ts` turns
 //    them into the always-on scored run. A Route without meta.json (the POC
 //    segment in config.js) still drives — engine-only, no Service. ───────────
 const EB_NOTCH = -5;                       // one position below full service brake
@@ -110,7 +116,7 @@ const audioRoute = SERVICE_ACTIVE
   : cfg;
 const audio = createAudioEngine(TRAIN, audioRoute);
 
-// Engine coordinate ← source time (engine-coordinate.js). The stop markers come
+// Engine coordinate ← source time (engine-coordinate.ts). The stop markers come
 // from the Recording's own measured arr/dep offsets, so a marker sits exactly
 // where the Driver stood — the marker and the Player share this coordinate,
 // which is what makes the centimetre scoring internally exact whatever
@@ -241,7 +247,7 @@ function drawCover(src: VideoFrame) {
 
 function hud(frameIdx: number) {
   // Cab instrument cluster: the TRAIN's hud skin if it provides one (ADR-0007,
-  // trains/<id>/hud-skin.js), else the minimal text fallback.
+  // src/hud-skins/<id>.ts), else the minimal text fallback.
   if (TRAIN.hud && TRAIN.hud.draw) {
     TRAIN.hud.draw(ctx, { kmh: vel * KMH, notch, atEnd: pos >= TOTAL });
   } else {

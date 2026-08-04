@@ -57,4 +57,4 @@ the ~26 km research anchor, which is wrong: **GPS truth Campolide→Alverca is 2
 `telemetry-route.js` re-anchored ×0.93872. Per-leg shape: 1.00 on departure AND
 express; +8…+26% on the curvy Cintura legs (leg = inter-station span) — the sustained curve over-read this
 ADR predicted would survive the acceleration clamp, now measured. Full method and
-table: `docs/adr-0006-scorecard.md`.
+table: `docs/telemetry-scorecard.md`.
