@@ -138,7 +138,15 @@
           "t": 3258,
           "posM": 38384.875000002314
         }
-      ]
+      ],
+      "mediaBefore": {
+        "_": "Pre-migration frame-exactness reading: the engine drove to spotFrame and the frame it DECODED matched ffmpeg's frame N better than N+-2. Step 9 must reproduce this.",
+        "frameExact": true,
+        "diffAtTarget": 0.328,
+        "diffAtNearestNeighbour": 11.722,
+        "margin": "35.7x",
+        "capturedWith": "agent-browser 0.26.0 headless Chromium, tools/serve.py"
+      }
     },
     "campolide-alverca": {
       "fps": 30,
@@ -254,7 +262,15 @@
           "t": 1437,
           "posM": 24371.916666665955
         }
-      ]
+      ],
+      "mediaBefore": {
+        "_": "Pre-migration frame-exactness reading: the engine drove to spotFrame and the frame it DECODED matched ffmpeg's frame N better than N+-2. Step 9 must reproduce this.",
+        "frameExact": true,
+        "diffAtTarget": 0.397,
+        "diffAtNearestNeighbour": 4.638,
+        "margin": "11.7x",
+        "capturedWith": "agent-browser 0.26.0 headless Chromium, tools/serve.py"
+      }
     },
     "st-moritz-tirano": {
       "fps": 59.94,
@@ -381,7 +397,15 @@
           "t": 6998,
           "posM": 61705.69412852789
         }
-      ]
+      ],
+      "mediaBefore": {
+        "_": "Pre-migration frame-exactness reading: the engine drove to spotFrame and the frame it DECODED matched ffmpeg's frame N better than N+-2. Step 9 must reproduce this.",
+        "frameExact": true,
+        "diffAtTarget": 0.361,
+        "diffAtNearestNeighbour": 9.879,
+        "margin": "27.4x",
+        "capturedWith": "agent-browser 0.26.0 headless Chromium, tools/serve.py"
+      }
     },
     "minami-otari-itoigawa": {
       "fps": 60,
@@ -481,7 +505,15 @@
           "t": 3491,
           "posM": 35304.00648534381
         }
-      ]
+      ],
+      "mediaBefore": {
+        "_": "Pre-migration frame-exactness reading: the engine drove to spotFrame and the frame it DECODED matched ffmpeg's frame N better than N+-2. Step 9 must reproduce this.",
+        "frameExact": true,
+        "diffAtTarget": 0.351,
+        "diffAtNearestNeighbour": 6.287,
+        "margin": "17.9x",
+        "capturedWith": "agent-browser 0.26.0 headless Chromium, tools/serve.py"
+      }
     }
   }
 }
