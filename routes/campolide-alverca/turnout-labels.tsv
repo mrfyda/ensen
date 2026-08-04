@@ -1,0 +1,52 @@
+# Campolide->Alverca (routes/campolide-alverca, route.mp4) turnout labels
+# TIME-KEYED on purpose: a detector change re-scores every frame, and labels keyed to
+# candidate index do not survive it (ensen#17). t is the peak-scoring sample's time in
+# route.mp4's own coordinate, which is the emitted candidate time with --offset 0.
+#
+# Detector: tools/turnout_detect.py @ 0641cb6, shipped defaults
+#   --res 960 --band 0.741 0.991 --corridor (derived, 46) --gauge 120 460 --xrange 0.062 0.938
+#   --thresh 0.32 --min-peak 25 --merge 2.5 --max-score 1.5 --min-sweep 0.10 --min-n 2
+# Full scan: 5800 samples, 5785 scored, score median 0.025 p90 0.075, wall median 0.24.
+#
+# Every label was made from `--verify`, i.e. from the frame the scan actually scored,
+# never from --dump and never from a contact sheet. t=33.25 is why: --dump reported
+# 0.318 at u=0.24 for a frame the scan scored 1.071 at u=0.78.
+#
+# rail_present -- is there a rail at the marked (magenta) position? This is the
+#                 detector's actual claim, and what ensen#12's tally labelled.
+# turnout      -- is that rail a TURNOUT? A check rail or a level crossing puts a real
+#                 rail through the gauge without being one. Kept separate because
+#                 conflating the two is what made #12's records irreconcilable (#17).
+# y / n / ? ; ? means the evidence seen does not settle it, NOT 'probably no'.
+# unlabelled rows are candidates not yet inspected -- absence of a label is not a label.
+#
+t	score	u	usweep	n	dur	rail_present	turnout	class	note
+13.00	0.830	0.76	0.41	23	5.50	y	y	throat	departure throat; rail through gauge, magenta on it
+25.50	0.811	0.78	0.44	8	1.75	y	y	throat	own line ~43px clear of our right rail + a third line beyond
+33.25	1.071	0.78	0.45	10	4.25	y	y	throat	--dump would have inverted this one (0.318 u=0.24); frame-matched it is a rail through the gauge
+40.00	0.848	0.72	0.55	9	2.25	y	y	throat	distinct rail on the marked line, separate from our right rail
+60.50	1.220	0.78	0.54	10	2.25	y	y	throat	unambiguous converging rail crossing into the gauge
+67.50	0.740	0.26	0.49	12	2.75	y	y	throat	rail immediately inside the gauge on the left; 4 lines total
+173.00	0.364	0.78	0.30	4	0.75	y	?	turnout	rail-like line adjacent to our right rail; single frame ambiguous, n=4
+176.25	0.359	0.26	0.11	2	0.25	y	?	turnout	line 59px right of our left rail; n=2 so usweep 0.11 is uninformative
+186.00	0.461	0.27	0.28	4	0.75				unlabelled
+192.50	0.693	0.59	0.46	11	3.75	y	y	turnout	bright rail dead centre of the four-foot at u=0.59; survives --edge 0.38
+199.25	0.673	0.22	0.49	10	3.25				unlabelled
+207.75	0.591	0.26	0.55	10	2.25				unlabelled
+284.25	0.516	0.70	0.15	16	5.75	y	n	check-rail	persistent line, u held 0.56-0.75 over 5.75s with n=16; a converging rail sweeps, this does not
+353.25	0.578	0.38	0.54	4	0.75				unlabelled
+377.25	0.443	0.33	0.47	4	0.75				unlabelled
+544.75	0.352	0.35	0.11	2	0.25	?	?	?	weak discontinuous line, score 0.352 just over threshold, n=2
+718.50	0.541	0.27	0.43	4	0.75				unlabelled
+730.00	0.789	0.26	0.56	10	2.75	y	y	turnout	bright distinct rail inside the gauge, usweep 0.56 over n=10
+733.25	0.609	0.22	0.33	5	1.00				unlabelled
+738.50	0.678	0.22	0.56	5	1.00				unlabelled
+750.25	0.710	0.22	0.41	3	0.50				unlabelled
+794.25	0.416	0.22	0.21	2	0.25				unlabelled
+916.50	0.630	0.78	0.38	3	0.50				unlabelled
+922.75	0.657	0.22	0.56	4	0.75				unlabelled
+1062.50	0.768	0.78	0.56	4	0.75				unlabelled
+1313.25	0.820	0.74	0.53	7	1.50				unlabelled
+1382.25	0.839	0.77	0.51	5	1.00				unlabelled
+1389.50	0.632	0.22	0.56	11	3.75				unlabelled
+1395.75	0.493	0.77	0.46	5	1.00				unlabelled
