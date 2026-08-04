@@ -63,8 +63,10 @@ reading a rail lying inside the gauge as one of our own.
 input-seeks; a scan decodes continuously through an fps filter, and the two can
 land a frame apart. A frame is several metres at line speed, so the overlay can
 show clean track for a candidate that scored on a real intrusion, or the
-reverse. Compare the dump's gauge and score against the --trace row before
-believing either. Two labels in ensen#12's set were wrong this way.
+reverse. Two labels in ensen#12's set were wrong this way, so LABEL FROM
+`--verify`, NOT `--dump`: it re-enters the scan over a window and draws the very
+frame that produced the number. --dump remains for exploring a time you have no
+candidate for.
 
 Per-route validation status, candidate lists and measured precision live on the
 issue tracker (ensen#12 and its successors), not in this file — see DESIGN.md.
@@ -429,7 +431,7 @@ def calibrate(vid, n=100):
 
 
 # ── scan ───────────────────────────────────────────────────────────────────
-def scan(vid, fps, t0, t1, trace=False, ctr=None, gauge0=None):
+def scan(vid, fps, t0, t1, trace=False, ctr=None, gauge0=None, on_emit=None):
     """Score every sampled frame, against a LOCAL, SYMMETRIC gauge estimate.
 
     The gauge prior is what decides which pair of lines is "our track", and
@@ -454,15 +456,17 @@ def scan(vid, fps, t0, t1, trace=False, ctr=None, gauge0=None):
     if ctr is None:
         ctr = W / 2
     half = max(3, int(MED_WIN_S * fps / 2))
-    buf = deque()          # (t, L, raw_gauge_or_nan)
+    buf = deque()          # (t, raw_gauge_or_nan) -- only the widths are used
     rows = []
     if trace:
         print("# t\tscore\tu\tgauge\tpeak\tref\twall", flush=True)
 
-    def emit(t, L):
-        gs = [b[2] for b in buf if b[2] == b[2]]
+    def emit(t, g, L):
+        gs = [b[1] for b in buf if b[1] == b[1]]
         hint = float(np.median(gs)) if len(gs) >= 3 else gauge0
         r = analyse_map(L, hint, ctr)
+        if on_emit:
+            on_emit(t, g, hint, r)
         if r is None:
             rows.append((t, np.nan, np.nan, np.nan, np.nan, np.nan))
             return
@@ -476,8 +480,8 @@ def scan(vid, fps, t0, t1, trace=False, ctr=None, gauge0=None):
     for t, g in frames(vid, fps, t0, t1):
         L = line_map(g)
         p = pick_pair(bottom_peaks(L), None, ctr)      # unconstrained: noisy,
-        buf.append((t, L, float(p[1] - p[0]) if p else np.nan))   # median is not
-        pending.append((t, L))
+        buf.append((t, float(p[1] - p[0]) if p else np.nan))      # median is not
+        pending.append((t, g, L))
         if len(buf) > 2 * half + 1:
             buf.popleft()
         if len(pending) > half:
@@ -487,6 +491,51 @@ def scan(vid, fps, t0, t1, trace=False, ctr=None, gauge0=None):
         if len(buf) > 1:
             buf.popleft()
     return np.array(rows, dtype=float)
+
+
+def verify(vid, fps, times, ctr, gauge0, prefix="verify"):
+    """Draw each time from the frame the SCAN scored, not a fresh seek.
+
+    --dump input-seeks and rebuilds the gauge prior from a separate decode, so
+    it can land a frame off the scan and report a different pair, u and score
+    for the same nominal time. Measured on Campolide t=33.25: the scan scored
+    1.071 at u=0.78, the dump reproduced 0.318 at u=0.24 -- two different
+    claims about two different frames, and labelling either one tells you
+    nothing about the candidate. Two labels in ensen#12's set are wrong this
+    way (ensen#17).
+
+    So do not search for the matching frame: re-enter scan() itself over a
+    window wide enough to fill the +-MED_WIN_S/2 gauge buffer, and draw the
+    frame it hands to analyse_map(). The numbers are then the scan's numbers by
+    construction. The window starts on a whole second because the recordings
+    are re-encoded with a keyframe every second (ADR-0004, -g == fps), so an
+    input seek there is exact and the fps filter's grid lands where a
+    from-zero scan's does.
+    """
+    dt = 1.0 / fps
+    out = []
+    for t in times:
+        hits = []
+        t0 = max(0.0, float(int(t - MED_WIN_S)))
+        scan(vid, fps, t0, t + MED_WIN_S / 2 + dt, ctr=ctr, gauge0=gauge0,
+             on_emit=lambda ts, g, hint, r: hits.append((ts, g, hint, r))
+             if abs(ts - t) < dt / 2 else None)
+        if not hits:
+            print(f"t={t}: NOT SAMPLED (no scan frame within {dt/2:.3f}s)")
+            out.append(None)
+            continue
+        ts, g, hint, r = hits[0]
+        if r is None:
+            print(f"t={t}: rejected by the scan at t={ts:.2f} (hint={hint:.0f})")
+            out.append(None)
+            continue
+        p = f"{prefix}_{ts:.2f}.jpg"
+        draw(g, r, p)
+        print(f"t={ts:.2f} hint={hint:.0f} gauge={r['gauge']:.0f} "
+              f"ref={r['ref']:.1f} peak={r['peak']:.1f} u={r['u']:.2f} "
+              f"score={r['score']:.3f} wall={r['wall']:.2f} -> {p}")
+        out.append(r)
+    return out
 
 
 def candidates(rows, thresh, min_peak, merge_s):
@@ -592,6 +641,13 @@ def main():
     ap.add_argument("--xrange", type=float, nargs=2, default=(0.062, 0.938),
                     metavar=("LO", "HI"),
                     help="usable width as fractions; excludes HUD overlays")
+    ap.add_argument("--edge", type=float, default=None,
+                    help="gauge fraction masked off at EACH rail before the "
+                         "interior is searched. 0.22 is measured on Alcantara, "
+                         "where our rails carry ~20 units of line energy; a "
+                         "sharper recording spreads a wider shoulder past the "
+                         "mask and the profile peak pins at the mask edge on "
+                         "clean track — watch for u at exactly EDGE or 1-EDGE")
     ap.add_argument("--corridor", type=int, default=None,
                     help="follower corridor half-width, px. Defaults to a "
                          "fraction of the band height. It must exceed how far "
@@ -600,13 +656,24 @@ def main():
     ap.add_argument("--emit", help="write candidates to a TSV")
     ap.add_argument("--trace", action="store_true", help="per-frame series")
     ap.add_argument("--dump", nargs="*", type=float, help="diagnostic panels")
+    ap.add_argument("--verify", nargs="*", type=float,
+                    help="like --dump, but draws the frame the SCAN scored "
+                         "instead of a fresh seek — use this to label "
+                         "candidates. See verify()")
     a = ap.parse_args()
 
     set_geometry(a.res, a.band[0], a.band[1], a.gauge[0], a.gauge[1],
                  a.xrange[0], a.xrange[1], a.corridor)
+    if a.edge is not None:
+        global EDGE
+        EDGE = a.edge
     ctr, g0 = calibrate(a.video)
     print(f"# calibrated: track centre x={ctr:.0f} px, typical gauge={g0:.0f} px, "
           f"band={YBOT - YTOP} rows, corridor=+-{SPAN} px", file=sys.stderr)
+
+    if a.verify:
+        verify(a.video, a.fps, a.verify, ctr, g0)
+        return
 
     if a.dump:
         for t in a.dump:
