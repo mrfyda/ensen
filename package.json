@@ -15,6 +15,7 @@
     "test": "vitest run",
     "schema:types": "node tools/schema-types.mjs",
     "schema:check": "node tools/schema-check.js",
+    "telemetry:check": "venv/bin/python tools/telemetry_emit.py check",
     "test:watch": "vitest"
   },
   "dependencies": {

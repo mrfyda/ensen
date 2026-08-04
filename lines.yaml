@@ -1,0 +1,34 @@
+# LINES — the shell's information architecture, as data (ensen#9 D8).
+#
+# A LINE is a corridor. It groups the recorded SERVICES that run on it, each
+# service being one Route package (ADR-0008: the service card carries the real
+# unit the footage was filmed on). The shell lists lines, then services, then
+# hands off to route.html?route=<id>.
+#
+# DELIBERATELY FOUR FIELDS. Everything else a line needs is DERIVED from its
+# `mapFrom` Route's meta.json — country, region, the railway's line names, the
+# corridor geometry, the distance. That is the whole point: the table this
+# replaced duplicated them and had already drifted, describing the Ōito corridor
+# as "Nagano/Niigata" where the Route's own meta.json said "Nagano/Niigata
+# border". A field that can be derived cannot drift.
+#
+# Split out of shell.js, 2026-08-04.
+
+lines:
+  # Two Routes over one corridor: the Alcântara stopping service supersets the
+  # Campolide→Alverca empty-stock move, and is the one that carries the full
+  # station set — so the corridor is drawn from it.
+  - id: lisboa-norte
+    name: Lisboa — Cintura · Norte
+    services: [campolide-alverca, alcantara-castanheira]
+    mapFrom: alcantara-castanheira
+
+  - id: bernina
+    name: Bernina line — UNESCO Rhaetian Railway
+    services: [st-moritz-tirano]
+    mapFrom: st-moritz-tirano
+
+  - id: japan-oito
+    name: Ōito Line (大糸線) — JR West
+    services: [minami-otari-itoigawa]
+    mapFrom: minami-otari-itoigawa

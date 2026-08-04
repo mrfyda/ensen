@@ -41,88 +41,114 @@
     "note": "segment-era VO telemetry (±25%) superseded 2026-06→07; residual +8…+26% shape over-read on the curvy Cintura segments"
   },
   "play": {
-    "page": "route.html",
     "durationS": 1450,
     "distanceKm": 24.4,
     "stops": 0,
     "note": "non-stop run Campolide→Alverca"
   },
+  "stationsGeo": "Approximate coordinates, hand-placed to ~100 m from the real stations (the same placements as the superset alcantara-castanheira Route, which carries the full station set). Stylized, not survey-grade.",
   "stations": [
     {
       "name": "Campolide",
       "km": 0.0,
+      "lat": 38.7285,
+      "lon": -9.1665,
       "t": 0,
       "kind": "dep"
     },
     {
       "name": "Sete Rios",
       "km": 0.8,
+      "lat": 38.7390,
+      "lon": -9.1690,
       "t": 132,
       "kind": "pass"
     },
     {
       "name": "Entrecampos",
       "km": 2.5,
+      "lat": 38.7480,
+      "lon": -9.1475,
       "t": 275,
       "kind": "pass"
     },
     {
       "name": "Roma-Areeiro",
       "km": 3.5,
+      "lat": 38.7530,
+      "lon": -9.1345,
       "t": 365,
       "kind": "pass"
     },
     {
       "name": "Marvila",
       "km": 6.2,
+      "lat": 38.7475,
+      "lon": -9.1035,
       "t": null,
       "kind": "pass"
     },
     {
       "name": "Braço de Prata",
       "km": 7.2,
+      "lat": 38.7530,
+      "lon": -9.1015,
       "t": 654,
       "kind": "pass"
     },
     {
       "name": "Oriente",
       "km": 9.4,
+      "lat": 38.7680,
+      "lon": -9.0990,
       "t": 773,
       "kind": "pass"
     },
     {
       "name": "Moscavide",
       "km": 10.5,
+      "lat": 38.7790,
+      "lon": -9.0985,
       "t": null,
       "kind": "pass"
     },
     {
       "name": "Sacavém",
       "km": 12.3,
+      "lat": 38.7935,
+      "lon": -9.0980,
       "t": 888,
       "kind": "pass"
     },
     {
       "name": "Bobadela",
       "km": 13.7,
+      "lat": 38.8140,
+      "lon": -9.0865,
       "t": null,
       "kind": "pass"
     },
     {
       "name": "Santa Iria",
       "km": 17.6,
+      "lat": 38.8385,
+      "lon": -9.0790,
       "t": null,
       "kind": "pass"
     },
     {
       "name": "Póvoa",
       "km": 20.1,
+      "lat": 38.8600,
+      "lon": -9.0670,
       "t": 1196,
       "kind": "pass"
     },
     {
       "name": "Alverca",
       "km": 24.4,
+      "lat": 38.8970,
+      "lon": -9.0375,
       "t": 1437,
       "kind": "arr"
     }

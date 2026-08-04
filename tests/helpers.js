@@ -38,6 +38,15 @@ function loadRouteConfig(id) {
 }
 
 const loadMeta = (id) => JSON.parse(readRepo(path.join("routes", id, "meta.json")));
+const loadTelemetry = (id) => JSON.parse(readRepo(path.join("routes", id, "telemetry.json")));
+const loadRouteYaml = (id) => YAML.parse(readRepo(path.join("routes", id, "route.yaml")));
+
+// The Unit a Route is driven as, straight off disk — the same profile.yaml the
+// engine fetches (ensen#9 D3). Read rather than restated: the tests need the
+// unit's speed ceiling, and a copy of that number here would be one more mirror
+// of the kind step 1 deleted.
+const loadProfile = (id) => YAML.parse(readRepo(path.join("trains", id, "profile.yaml")));
+const loadLines = () => YAML.parse(readRepo("lines.yaml")).lines;
 
 // A 3-station toy Service. Deliberately small and round so expected values in
 // the tests are worked by hand from the spec, never recomputed from the code.
@@ -262,5 +271,6 @@ const penalty = (tr, reason) => tr.events.find((e) => e.type === "penalty" && e.
 export {
   STATIONS, posAtSourceT, mkRunner, mkNonStopRunner,
   DT, cab, kinds, firstOf, allOf, cmdsOf, penalty,
-  ROOT, readRepo, loadRouteConfig, loadMeta,
+  ROOT, readRepo, loadRouteConfig, loadMeta, loadTelemetry, loadRouteYaml,
+  loadProfile, loadLines,
 };

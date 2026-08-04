@@ -1,5 +1,14 @@
 {
   "$schema": "../../schemas/telemetry.schema.json",
+  "source": {
+    "regenerable": true,
+    "csv": "speed-ocr.csv",
+    "column": "v_kmh",
+    "fromRow": 20,
+    "toRow": 3282,
+    "fill": "interpolate",
+    "note": "The recording's own on-screen GPS speedometer, OCR'd at 1 Hz (tools/ocr_speed.py) — exact absolute scale, no CV. Rows 20-3282 are the trim the Recording was cut to (source 20 s-3282 s), re-zeroed. 92 empty cells inside that window are bridged linearly: 67 of them are the Alcantara-Campolide tunnel's GPS dropout (video 56-143 s), which is a known gap, not a measurement."
+  },
   "keyframes": [
     { "t": 0, "v": 0 },
     { "t": 1, "v": 0 },

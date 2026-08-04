@@ -124,6 +124,11 @@
     "stationsMethod": {
       "type": "string"
     },
+    "stationsGeo": {
+      "type": "string",
+      "minLength": 20,
+      "description": "Where the stations' lat/lon came from, and how exact they are. Required alongside any station coordinates (checked by the validator, not the schema): the map they draw is stylized rather than survey-grade, and a coordinate that does not say how it was placed reads as surveyed. Carried over from the prose on shell.js's STATION_GEO table when the coordinates moved into the stop tables (ensen#9 D8)."
+    },
     "stopsMeasured": {},
     "play": {
       "type": "object",

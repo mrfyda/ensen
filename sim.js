@@ -22,7 +22,7 @@ import { createEngineCoordinate } from "./engine-coordinate.js";
 import { VideoSource } from "./webcodec-source.js";
 import { createAudioEngine } from "./audio.js";
 import { loadRoutePackage } from "./route-package.js";
-import { trainById } from "./trains/registry.js";
+import { loadTrain } from "./trains/registry.js";
 import { createServiceRunner, PENALTY_LABELS, formatClock } from "./service-runner.js";
 import * as ServiceHud from "./service-hud.js";
 import * as ServiceResults from "./service-results.js";
@@ -43,7 +43,7 @@ const cfg = PKG.cfg;
 //    its real unit (route.yaml `unit`) and that is what you drive. ?train=<id>
 //    remains as a dev/debug override only. ─────────────────────────────────
 const TRAIN_ID = params.get("train") || cfg.unit;
-const TRAIN = trainById(TRAIN_ID);
+const TRAIN = await loadTrain(TRAIN_ID);
 const PHYS = TRAIN.physics;
 
 // ── Telemetry → the engine coordinate (engine-coordinate.js) ──────────────
@@ -187,7 +187,7 @@ function teFactor(kmh) {
 // back to full service brake and says so.
 if (PHYS.ebBrake == null) {
   console.warn(`[train] ${TRAIN_ID} declares no ebBrake — falling back to full service brake.`
-    + " Derive one in trains/<id>/profile.js.");
+    + " Derive one in trains/<id>/profile.yaml.");
 }
 const EB_BRAKE = PHYS.ebBrake ?? PHYS.maxBrake;
 

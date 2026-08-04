@@ -18,10 +18,17 @@ per-second differencing is 0-or-spike, so slope is taken over a ±W second windo
 Pipeline handles the common intro montage (distance previews the whole run then RESETS
 to ~0) by detecting the reset and trimming everything before it.
 
+This tool MEASURES; it does not write Route content. Its output is WD/series.csv,
+which becomes routes/<id>/speed-ocr.csv — and tools/telemetry_emit.py is the only
+thing that turns that into telemetry.json (ensen#9 D9). It used to write
+`Object.assign(ROUTE, {...})` itself, a format nothing has read since the Route
+content became data.
+
 Usage:
   python tools/ocr_overlay.py VIDEO --crop X,Y,W,H --workdir WD \
-      --mode distance --line-km 61 --emit routes/<id>/telemetry.js \
-      --video-rel routes/<id>/recording.mp4
+      --mode distance --line-km 61
+  cp WD/series.csv routes/<id>/speed-ocr.csv
+  venv/bin/python tools/telemetry_emit.py write <id>     # needs `source` in telemetry.json
 
   # crops can be pre-populated in WD/crops (e.g. from a disk-light streaming extract:
   #   URL=$(yt-dlp -f 299 -g URL); ffmpeg -i "$URL" -vf crop=W:H:X:Y,fps=2 WD/crops/%07d.png )
@@ -133,9 +140,9 @@ def main():
     ap.add_argument('--out-hz', type=float, default=1.0, help='keyframe rate')
     ap.add_argument('--max-kmh', type=float, default=80.0)
     ap.add_argument('--line-km', type=float, default=None)
-    ap.add_argument('--playback-fps', type=int, default=60)
-    ap.add_argument('--video-rel', default=None)
-    ap.add_argument('--emit', default=None)
+    ap.add_argument('--playback-fps', type=int, default=60,
+                    help='playback fps of the re-encode — only to print the frameCount '
+                         'to author into routes/<id>/route.yaml')
     ap.add_argument('--no-trim', action='store_true', help='skip intro-reset trimming')
     a = ap.parse_args()
     x, y, w, h = map(int, a.crop.split(','))
@@ -151,9 +158,19 @@ def main():
     raw = np.array([np.nan if v is None else v for v in vals], float)
     print(f'read coverage {100*np.mean(~np.isnan(raw)):.1f}%', flush=True)
 
+    csv_path = os.path.join(a.workdir, 'series.csv')
     if a.mode == 'speed':
-        keys = [(int(t[i]), round(float(np.nan_to_num(raw[i])), 1)) for i in range(len(raw))]
+        # An unread sample is written EMPTY, not 0 — a missing reading rendered as
+        # 0 km/h would quietly shorten the line, and telemetry_emit.py's fill rule
+        # is what decides how to bridge it (explicitly, per Route).
         dur = int(t[-1])
+        with open(csv_path, 'w') as fh:
+            fh.write('t_s,v_kmh,flag\n')
+            for i in range(len(raw)):
+                miss = np.isnan(raw[i])
+                fh.write(f'{int(t[i])},{"" if miss else round(float(raw[i]), 1)},'
+                         f'{"miss" if miss else "ok"}\n')
+        print(f'wrote {csv_path} ({len(raw)} rows, {dur}s)', flush=True)
     else:
         start = 0 if a.no_trim else trim_reset(raw, t)
         print(f'run start t={t[start]:.0f}s (raw={raw[start]})', flush=True)
@@ -163,26 +180,21 @@ def main():
         d, flags = clean_distance(d, seg_t, a.max_kmh)
         spd = speed_from_distance(d, seg_t, a.max_kmh)
         dur = int(seg_t[-1])
-        with open(os.path.join(a.workdir, 'series.csv'), 'w') as fh:
+        with open(csv_path, 'w') as fh:
             fh.write('t_s,v_kmh,dist_km,flag\n')
             for i in range(len(d)):
                 fh.write(f'{int(seg_t[i])},{round(float(spd[i]),1)},{round(float(d[i]),3)},{flags[i]}\n')
         print(f'TRIMMED {dur}s ({dur/60:.1f}min) total {d[-1]:.2f}km | '
               f'avg-moving {np.mean(spd[spd>3]):.1f} max {spd.max():.0f} km/h | '
               f'trim source t={t[start]:.0f}s', flush=True)
-        keys = [(int(seg_t[i]), round(float(spd[i]), 1)) for i in range(len(d))]
+        print(f'wrote {csv_path} ({len(d)} rows)', flush=True)
 
-    if a.emit:
-        arr = ','.join('{t:%d,v:%g}' % (tt, vv) for tt, vv in keys)
-        with open(a.emit, 'w') as fh:
-            fh.write(f'// Telemetry OCR\'d from the on-screen {a.mode} overlay (Tesseract,\n'
-                     '// tools/ocr_overlay.py). Exact absolute scale — no CV, no drift.\n'
-                     'Object.assign(ROUTE, {\n'
-                     f'  video: "{a.video_rel or a.video}",\n'
-                     f'  frameCount: {dur * a.playback_fps},\n'
-                     f'  keyframes: [{arr}]\n'
-                     '});\n')
-        print(f'wrote {a.emit} ({len(keys)} keyframes)')
+    # What to author by hand, since nothing here writes Route content any more:
+    print(f'\nnext: cp {csv_path} routes/<id>/speed-ocr.csv')
+    print(f'      route.yaml   fps: {a.playback_fps}  frameCount: {dur * a.playback_fps}'
+          '   (verify against ffprobe — a wrong value warps every distance)')
+    print('      telemetry.json  author the `source` block, then'
+          ' venv/bin/python tools/telemetry_emit.py write <id>')
 
 
 if __name__ == '__main__':

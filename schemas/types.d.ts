@@ -12,6 +12,41 @@ export interface RouteTelemetry {
    */
   $schema?: string;
   /**
+   * How this file is produced, machine-readable — the recipe tools/telemetry_emit.py replays (ensen#9 D9). Required, because the alternative is folklore: the emitters used to be five scripts with the parameters in their shell history, and "regenerate the telemetry" then means "remember what was run".
+   *
+   * Two shapes, and the honest one is the second. `regenerable: true` names a committed CSV and the transform over it, so the committed keyframes can be reproduced byte-for-byte and drift is a test failure. `regenerable: false` says outright that the input is NOT in the repo — a CV pipeline needing the gitignored media, or a series that was hand-anchored after the emitter ran — and `note` has to say which. A Route in that state cannot be regenerated, and the writer refuses rather than producing a plausible different series.
+   */
+  source: {
+    /**
+     * True only if everything needed to reproduce `keyframes` is committed.
+     */
+    regenerable: boolean;
+    /**
+     * The measurement input, relative to this Route's own directory (e.g. "speed-ocr.csv").
+     */
+    csv?: string;
+    /**
+     * Which CSV column carries the speed in km/h — the CLEANED one, not the raw OCR reading.
+     */
+    column?: string;
+    /**
+     * First CSV data row to take (0-based, inclusive), for a Recording trimmed out of a longer upload. Source time is re-zeroed on it.
+     */
+    fromRow?: number;
+    /**
+     * Last CSV data row to take (0-based, inclusive).
+     */
+    toRow?: number;
+    /**
+     * What to do with rows whose speed column is empty. "none" = there are none, and an empty cell is an error rather than a zero (a missing sample read as 0 km/h would quietly shorten the line). "interpolate" = linear across the gap, which is how the Alcântara tunnel's GPS dropout is bridged.
+     */
+    fill?: "none" | "interpolate";
+    /**
+     * Prose provenance: what measured this, what anchors its absolute scale, and — where regenerable is false — exactly what is missing.
+     */
+    note: string;
+  };
+  /**
    * How the series was measured, and by which tool. Provenance is not decoration here — telemetry quality is gated by the SOURCE FOOTAGE, not the algorithm (docs/sourcing-criteria.md), so the method has to travel with the numbers.
    */
   method?: string;
@@ -182,6 +217,10 @@ export interface RouteMeta {
    */
   segment?: {};
   stationsMethod?: string;
+  /**
+   * Where the stations' lat/lon came from, and how exact they are. Required alongside any station coordinates (checked by the validator, not the schema): the map they draw is stylized rather than survey-grade, and a coordinate that does not say how it was placed reads as surveyed. Carried over from the prose on shell.js's STATION_GEO table when the coordinates moved into the stop tables (ensen#9 D8).
+   */
+  stationsGeo?: string;
   stopsMeasured?: unknown;
   /**
    * What the shell shows on the service card.

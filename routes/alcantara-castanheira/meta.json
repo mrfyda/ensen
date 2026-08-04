@@ -2,10 +2,10 @@
   "id": "alcantara-castanheira",
   "title": "Alcântara-Terra → Castanheira do Ribatejo",
   "type": "Cab ride (Driver's Eye View)",
-  "status": "ingested — playable via route-alcantara.html (recording.mp4 bundled, gitignored)",
+  "status": "ingested — playable via route.html?route=alcantara-castanheira (recording.mp4 bundled, gitignored)",
   "railway": {
     "operator": "CP – Comboios de Portugal",
-    "unit": "UQE Série 3500 (EMU, double-deck) — authentic pairing (ROUTE.unit)",
+    "unit": "UQE Série 3500 (EMU, double-deck) — authentic pairing (route.yaml `unit` — ADR-0008)",
     "lines": [
       "Linha de Cintura",
       "Linha do Norte"
@@ -36,7 +36,7 @@
     "absoluteScale": "exact (GPS ground truth, ±1-2 km/h)",
     "validation": "6 random timestamps spot-checked frame-vs-CSV incl. the 130-131 peak; 16 zero-runs ≥10 s ≈ the line's station stops; 1-4 s zero-flaps at crawl speed remain in the data",
     "useAlso": "per-stretch ground truth to validate ADR-0006 gauge telemetry on the overlapping campolide-alverca section (align by position, not time)",
-    "routeFile": "telemetry.js (1 Hz keyframes from speed-ocr.csv; station ambience + departure chimes authored from the GPS stop table)",
+    "routeFile": "route.yaml (AUTHORED: frame metadata, authentic unit, station ambience + departure chimes from the GPS stop table) + telemetry.json (GENERATED: 1 Hz keyframes from speed-ocr.csv, replayable via tools/telemetry_emit.py)",
     "knownGap": "Alcântara–Campolide tunnel (video 56-143s): GPS dropout, speed linearly interpolated between portals (frames verified: single-track bore)"
   },
   "recording": {
@@ -45,16 +45,18 @@
     "note": "reconstitute: yt-dlp bg64rdnJw_g -f \"bv*[height=1080]\" then: ffmpeg -ss 20 -t 3262 -i src.mp4 -c:v libx264 -preset veryfast -g 30 -keyint_min 30 -sc_threshold 0 -bf 0 -crf 23 -maxrate 6M -bufsize 12M -an -movflags +faststart recording.mp4 (uncapped crf 23 ballooned to 4.7 GB on this footage)"
   },
   "play": {
-    "page": "route-alcantara.html",
     "durationS": 3262,
     "distanceKm": 38.4,
     "stops": 16,
     "note": "stopping service, 16 stations"
   },
+  "stationsGeo": "Approximate coordinates, hand-placed to ~100 m from the real stations. The map they draw is stylized, not survey-grade — but the geographic shape is real: the Cintura arc through north Lisbon, then the Norte line NE up the Tagus.",
   "stations": [
     {
       "name": "Alcântara-Terra",
       "km": 0.0,
+      "lat": 38.7065,
+      "lon": -9.1775,
       "arr": null,
       "dep": 7,
       "stop": true
@@ -62,6 +64,8 @@
     {
       "name": "Campolide",
       "km": 1.4,
+      "lat": 38.7285,
+      "lon": -9.1665,
       "arr": 360,
       "dep": 396,
       "stop": true
@@ -69,6 +73,8 @@
     {
       "name": "Sete Rios",
       "km": 2.2,
+      "lat": 38.7390,
+      "lon": -9.1690,
       "arr": 516,
       "dep": 554,
       "stop": true
@@ -76,6 +82,8 @@
     {
       "name": "Entrecampos",
       "km": 3.9,
+      "lat": 38.7480,
+      "lon": -9.1475,
       "arr": 733,
       "dep": 761,
       "stop": true
@@ -83,6 +91,8 @@
     {
       "name": "Roma-Areeiro",
       "km": 4.9,
+      "lat": 38.7530,
+      "lon": -9.1345,
       "arr": 864,
       "dep": 894,
       "stop": true
@@ -90,6 +100,8 @@
     {
       "name": "Marvila",
       "km": 7.5,
+      "lat": 38.7475,
+      "lon": -9.1035,
       "arr": 1111,
       "dep": 1138,
       "stop": true
@@ -97,6 +109,8 @@
     {
       "name": "Braço de Prata",
       "km": 8.6,
+      "lat": 38.7530,
+      "lon": -9.1015,
       "arr": 1222,
       "dep": 1245,
       "stop": true
@@ -104,6 +118,8 @@
     {
       "name": "Oriente",
       "km": 10.8,
+      "lat": 38.7680,
+      "lon": -9.0990,
       "arr": 1372,
       "dep": 1418,
       "stop": true
@@ -111,6 +127,8 @@
     {
       "name": "Moscavide",
       "km": 11.8,
+      "lat": 38.7790,
+      "lon": -9.0985,
       "arr": 1512,
       "dep": 1531,
       "stop": true
@@ -118,6 +136,8 @@
     {
       "name": "Sacavém",
       "km": 13.7,
+      "lat": 38.7935,
+      "lon": -9.0980,
       "arr": 1647,
       "dep": 1673,
       "stop": true
@@ -125,6 +145,8 @@
     {
       "name": "Bobadela",
       "km": 15.1,
+      "lat": 38.8140,
+      "lon": -9.0865,
       "arr": 1776,
       "dep": 1813,
       "stop": true
@@ -132,6 +154,8 @@
     {
       "name": "Santa Iria",
       "km": 19.0,
+      "lat": 38.8385,
+      "lon": -9.0790,
       "arr": 1988,
       "dep": 2037,
       "stop": true
@@ -139,6 +163,8 @@
     {
       "name": "Póvoa",
       "km": 21.5,
+      "lat": 38.8600,
+      "lon": -9.0670,
       "arr": 2174,
       "dep": 2273,
       "stop": true
@@ -146,6 +172,8 @@
     {
       "name": "Alverca",
       "km": 25.8,
+      "lat": 38.8970,
+      "lon": -9.0375,
       "arr": 2480,
       "dep": 2544,
       "stop": true
@@ -153,6 +181,8 @@
     {
       "name": "Alhandra",
       "km": 29.7,
+      "lat": 38.9280,
+      "lon": -9.0010,
       "arr": 2763,
       "dep": 2794,
       "stop": true
@@ -160,6 +190,8 @@
     {
       "name": "Vila Franca de Xira",
       "km": 34.0,
+      "lat": 38.9555,
+      "lon": -8.9895,
       "arr": 2976,
       "dep": 3017,
       "stop": true
@@ -167,6 +199,8 @@
     {
       "name": "Castanheira do Ribatejo",
       "km": 38.0,
+      "lat": 38.9930,
+      "lon": -8.9730,
       "arr": 3258,
       "dep": null,
       "stop": true

@@ -1,5 +1,12 @@
 {
   "$schema": "../../schemas/telemetry.schema.json",
+  "source": {
+    "regenerable": true,
+    "csv": "speed-ocr.csv",
+    "column": "v_kmh",
+    "fill": "none",
+    "note": "The recording's own on-screen CUMULATIVE-DISTANCE overlay, OCR'd at 1 Hz with Tesseract (tools/ocr_overlay.py --mode distance); speed is the slope of that distance over a +/-12 s window, which is why the CSV also carries dist_km. Exact absolute scale from measured distance — no CV, no integration drift. Every row carries a speed, so an empty cell would be an error rather than a zero."
+  },
   "keyframes": [
     { "t": 0, "v": 0 },
     { "t": 1, "v": 0 },

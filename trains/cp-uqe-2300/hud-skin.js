@@ -4,7 +4,7 @@
 //  The footage has no cab interior, so the cab dashboard is synthesized —
 //  SOURCED from photos of the real 2311/2300 driving desk (pt.wikipedia
 //  "Cabine da CP 2311", trainlogistic.eu CP2300Cab — both already in
-//  profile.js sources):
+//  profile.yaml sources):
 //    • ABB speedometer: black face, WHITE needle, 0–140 km/h dial (service
 //      max 120 marked), red LED digital speed window set into the dial base
 //    • Dinamómetro: centre-zero ±150 kN (traction right, brake left)
@@ -21,9 +21,10 @@
 //  the engine. Needle motion is smoothed here (instrument inertia).
 // ─────────────────────────────────────────────────────────────────────────
 
-import P from "./profile.js";   // the skin reads its own unit's spec + TE curve
-
-export default (() => {
+//  A FACTORY, not a singleton: the profile is data now (ensen#9 D3), fetched at
+//  run time, so the skin is handed its own unit's spec + TE curve rather than
+//  importing them. trains/registry.js builds it once per unit, by skin id (D4).
+export default (P) => {
 
   const STYLE = {
     fascia:  "#33373b",      // anthracite console (photo)
@@ -237,4 +238,4 @@ export default (() => {
     },
   };
   return hud;
-})();
+};

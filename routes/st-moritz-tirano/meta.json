@@ -2,10 +2,10 @@
   "id": "st-moritz-tirano",
   "title": "St. Moritz → Tirano (Bernina line)",
   "type": "Cab ride (Driver's Eye View)",
-  "status": "TELEMETRY INGESTED 2026-07-19 (OCR of the on-screen distance overlay → telemetry.js, 7013 keyframes). recording.mp4 RE-ENCODED 2026-07-20 (fmt 299 1080p60 → -ss 94 intro trim → 420325 frames / 7012.42 s, gitignored local artifact). PLAYABLE: wired into the shell (bernina line) via route-st-moritz-tirano.html; live WebCodecs drive verified in-browser 2026-07-30 (frame↔time alignment checked frame-exact against ffmpeg at frames 30000 and 300000 — ensen#2).",
+  "status": "TELEMETRY INGESTED 2026-07-19 (OCR of the on-screen distance overlay → 7013 keyframes). recording.mp4 RE-ENCODED 2026-07-20 (fmt 299 1080p60 → -ss 94 intro trim → 420325 frames / 7012.42 s, gitignored local artifact). PLAYABLE: wired into the shell (bernina line) via route.html?route=st-moritz-tirano; live WebCodecs drive verified in-browser 2026-07-30 (frame↔time alignment checked frame-exact against ffmpeg at frames 30000 and 300000 — ensen#2).",
   "railway": {
     "operator": "Rhaetian Railway (RhB)",
-    "unit": "RhB ABe 8/12 'Allegra' railcar (EMU) — CONFIRMED: the Bernina line's regular regional (R) service is ALWAYS an Allegra, the only RhB stock for the line's 1000 V DC (rhb.ch / Wikipedia). Train profile still to be authored (ADR-0007/0008).",
+    "unit": "RhB ABe 8/12 'Allegra' railcar (EMU) — CONFIRMED: the Bernina line's regular regional (R) service is ALWAYS an Allegra, the only RhB stock for the line's 1000 V DC (rhb.ch / Wikipedia). Profile: trains/rhb-abe812/ (ADR-0007/0008).",
     "lines": ["Bernina line (UNESCO Rhaetian Railway)"],
     "from": "St. Moritz",
     "to": "Tirano",
@@ -26,7 +26,7 @@
   },
   "telemetry": {
     "method": "on-screen CUMULATIVE-DISTANCE overlay, OCR'd at 1 Hz with Tesseract (tools/ocr_overlay.py, --mode distance). Distance→time IS the engine mapping, at exact absolute scale — no CV, no integration drift, no length anchor.",
-    "file": "telemetry.js (7013 keyframes) + speed-ocr.csv (t_s, v_kmh, dist_km, flag)",
+    "file": "telemetry.json (7013 keyframes, GENERATED from speed-ocr.csv by tools/telemetry_emit.py) + speed-ocr.csv (t_s, v_kmh, dist_km, flag) + route.yaml (the authored half)",
     "crop": "1080p distance field at crop 30,958,155,74 (white digits; robust across snow/tunnel/forest via Tesseract, not the green-mask clustering in ocr_speed.py)",
     "totalDistanceKm": 62.3,
     "avgMovingKmh": 33.1,
@@ -39,11 +39,11 @@
   },
   "recording": {
     "reconstitute": "yt-dlp -f 299 OiXOj3iOURU -o src.mp4 ; ffmpeg -ss 94 -i src.mp4 -c:v libx264 -preset veryfast -g 60 -keyint_min 60 -sc_threshold 0 -bf 0 -crf 23 -maxrate 6M -bufsize 12M -an -movflags +faststart recording.mp4   # -ss 94 = trim the intro montage (matches the telemetry t=0)",
-    "status": "DONE 2026-07-20 — fmt 299 (1920×1080 @ 59.94 fps, 4.61 GiB) downloaded + re-encoded with the exact reconstitute cmd (-ss 94 intro trim). Result: 4.7 GB, 420325 frames, 7012.42 s (59.94 fps, NOT flat 60 — the provisional 420720 assumed 60). telemetry.js frameCount corrected to 420325. File is gitignored (reconstitute via the cmd above).",
+    "status": "DONE 2026-07-20 — fmt 299 (1920×1080 @ 59.94 fps, 4.61 GiB) downloaded + re-encoded with the exact reconstitute cmd (-ss 94 intro trim). Result: 4.7 GB, 420325 frames, 7012.42 s (59.94 fps, NOT flat 60 — the provisional 420720 assumed 60). frameCount corrected to 420325 (route.yaml). File is gitignored (reconstitute via the cmd above).",
     "note": "playback 1080p per ADR-0004; source 2160p60. Telemetry was extracted without storing the full file (streamed crops). Curvy metre-gauge line — if gauge tracking is ever used instead of OCR, set gauge_calib.py to 1.000 m."
   },
   "stopsMeasured": {
-    "method": "Stops where the OCR'd speed stayed <2 km/h for ≥15 s, matched to RhB stations by scaled position (measured km ×0.9741 → official km; Wikipedia route table). 'km' = MEASURED route distance (the engine coordinate, tied to telemetry.js); 'officialKm' = RhB line km.",
+    "method": "Stops where the OCR'd speed stayed <2 km/h for ≥15 s, matched to RhB stations by scaled position (measured km ×0.9741 → official km; Wikipedia route table). 'km' = MEASURED route distance (the engine coordinate, tied to telemetry.json); 'officialKm' = RhB line km.",
     "caveat": "SUPERSEDED — this is the original ≥15 s-dwell pass, kept for provenance. Use 'stations' (rebuilt 2026-07-20 from all ≥3 s dwells, 14 stops); Poschiavo is present there and was confirmed from footage on 2026-07-30 (ensen#3). The 28.6 km hold listed here is NOT a stop: the footage shows the train moving at 28-48 km/h while the OCR distance trace sat frozen — see ensen#10.",
     "stops": [
       { "name": "St. Moritz", "km": 0.0, "officialKm": 0.0, "arr": null, "dep": 14, "note": "departure" },
@@ -58,11 +58,10 @@
     ]
   },
   "play": {
-    "page": "route-st-moritz-tirano.html",
     "durationS": 7012,
     "distanceKm": 62.3,
     "stops": 13,
-    "note": "Regional (R) service over the Bernina Pass; 14 measured stops, ~117 min, winter snow. km = MEASURED route distance (the engine coordinate, tied to telemetry.js). Stop table derived from the OCR speed trace — see stationsMethod."
+    "note": "Regional (R) service over the Bernina Pass; 14 measured stops, ~117 min, winter snow. km = MEASURED route distance (the engine coordinate, tied to telemetry.json). Stop table derived from the OCR speed trace — see stationsMethod."
   },
   "service": {
     "name": "Regional (R) service",
@@ -70,21 +69,22 @@
     "to": "Tirano"
   },
   "stationsMethod": "Refined 2026-07-20 from the OCR speed trace: every v<2 km/h dwell (≥3 s) mapped to the nearest RhB operating point by official km (measured km ×0.9741 → official; ratio anchored on the endpoints, ±0.6 km local scatter). arr/dep are RECORDING seconds. Supersedes the partial stopsMeasured (≥15 s only). The ~km 28.6 hold was omitted here as a Stablini passing-loop wait; that reading is REFUTED — footage at t=2830/2865/2900 shows 48/28/30 km/h with the source distance advancing 28.2→28.7 km, so it is an OCR freeze artifact, not a hold (ensen#10). Pontresina (off km 5.79) is ABSENT: this run only slowed to ~15 km/h there, no clean stop. No RhB request-vs-regular stopping-pattern source was found, so brief halts are labelled by km with notes.",
+  "stationsGeo": "From the stations' Wikipedia infoboxes, except the five brief halts recovered from the OCR dwell analysis (Surovas, Morteratsch, Miralago, Brusio, Campocologno), which are OSM railway=station|halt nodes. Pontresina carries no entry: it is not a stop in this run, and the corridor is drawn from this table.",
   "stations": [
-    { "name": "St. Moritz",         "km": 0.0,  "arr": null, "dep": 14,   "stop": true, "note": "terminus (departure)" },
-    { "name": "Celerina Staz",      "km": 2.0,  "arr": 274,  "dep": 300,  "stop": true },
-    { "name": "Surovas",            "km": 7.4,  "arr": 795,  "dep": 806,  "stop": true, "note": "off 7.26 (near-exact km match). NB no clean stop at Pontresina km 5.8 in this run." },
-    { "name": "Morteratsch",        "km": 12.2, "arr": 1118, "dep": 1125, "stop": true, "note": "off 12.17" },
-    { "name": "Bernina Diavolezza", "km": 16.9, "arr": 1563, "dep": 1585, "stop": true, "note": "nearest by km (off 16.80); could be Bernina Suot (off 15.72)" },
-    { "name": "Ospizio Bernina",    "km": 22.9, "arr": 2190, "dep": 2214, "stop": true, "note": "summit 2253 m; off 22.32 (exact km match)" },
-    { "name": "Alp Grüm",           "km": 27.4, "arr": 2701, "dep": 2725, "stop": true, "note": "off 27.09" },
-    { "name": "Cavaglia",           "km": 34.6, "arr": 3515, "dep": 3541, "stop": true, "note": "off 33.07" },
-    { "name": "Poschiavo",          "km": 45.3, "arr": 4891, "dep": 4896, "stop": true, "note": "CONFIRMED from footage (2026-07-30): at t=4893 the in-frame gauge reads 0 km/h and the caption reads 'DEPOT AND WORKSHOPS →' — the RhB Bernina depot/workshops are at Poschiavo, not Li Curt. Earlier km-ambiguity (off 44.13 vs Poschiavo 43.62 / Li Curt 45.30) is resolved." },
-    { "name": "Le Prese",           "km": 49.6, "arr": 5329, "dep": 5349, "stop": true, "note": "off 47.96" },
-    { "name": "Miralago",           "km": 52.4, "arr": 5648, "dep": 5651, "stop": true, "note": "brief halt; off 50.79" },
-    { "name": "Brusio",             "km": 56.4, "arr": 6150, "dep": 6154, "stop": true, "note": "SUSPECT — NOT a stop. Footage at t=6152 shows 30 km/h on the Brusio spiral viaduct (in-frame gauge + caption). The OCR distance trace froze at 56.4 km for 33 s (t 6135–6167), and the smoothed d(dist)/dt derived a phantom 0 km/h dwell. Kept pending the stop-table correction; the coordinate is still geographically right (the viaduct is at Brusio) so the corridor is unaffected." },
-    { "name": "Campocologno",       "km": 59.3, "arr": 6527, "dep": 6534, "stop": true, "note": "off 57.65; last stop before Tirano/the IT border" },
-    { "name": "Tirano",             "km": 62.3, "arr": 6998, "dep": null, "stop": true, "note": "terminus" }
+    { "name": "St. Moritz",         "km": 0.0,  "lat": 46.49797, "lon":  9.84639, "arr": null, "dep": 14,   "stop": true, "note": "terminus (departure)" },
+    { "name": "Celerina Staz",      "km": 2.0,  "lat": 46.50965, "lon":  9.86512, "arr": 274,  "dep": 300,  "stop": true },
+    { "name": "Surovas",            "km": 7.4,  "lat": 46.48553, "lon":  9.90607, "arr": 795,  "dep": 806,  "stop": true, "note": "off 7.26 (near-exact km match). NB no clean stop at Pontresina km 5.8 in this run." },
+    { "name": "Morteratsch",        "km": 12.2, "lat": 46.45074, "lon":  9.94043, "arr": 1118, "dep": 1125, "stop": true, "note": "off 12.17" },
+    { "name": "Bernina Diavolezza", "km": 16.9, "lat": 46.44179, "lon":  9.98229, "arr": 1563, "dep": 1585, "stop": true, "note": "nearest by km (off 16.80); could be Bernina Suot (off 15.72)" },
+    { "name": "Ospizio Bernina",    "km": 22.9, "lat": 46.40876, "lon": 10.01970, "arr": 2190, "dep": 2214, "stop": true, "note": "summit 2253 m; off 22.32 (exact km match)" },
+    { "name": "Alp Grüm",           "km": 27.4, "lat": 46.37475, "lon": 10.03114, "arr": 2701, "dep": 2725, "stop": true, "note": "off 27.09" },
+    { "name": "Cavaglia",           "km": 34.6, "lat": 46.36419, "lon": 10.04393, "arr": 3515, "dep": 3541, "stop": true, "note": "off 33.07" },
+    { "name": "Poschiavo",          "km": 45.3, "lat": 46.32480, "lon": 10.05432, "arr": 4891, "dep": 4896, "stop": true, "note": "CONFIRMED from footage (2026-07-30): at t=4893 the in-frame gauge reads 0 km/h and the caption reads 'DEPOT AND WORKSHOPS →' — the RhB Bernina depot/workshops are at Poschiavo, not Li Curt. Earlier km-ambiguity (off 44.13 vs Poschiavo 43.62 / Li Curt 45.30) is resolved." },
+    { "name": "Le Prese",           "km": 49.6, "lat": 46.29107, "lon": 10.07818, "arr": 5329, "dep": 5349, "stop": true, "note": "off 47.96" },
+    { "name": "Miralago",           "km": 52.4, "lat": 46.27323, "lon": 10.09979, "arr": 5648, "dep": 5651, "stop": true, "note": "brief halt; off 50.79" },
+    { "name": "Brusio",             "km": 56.4, "lat": 46.25917, "lon": 10.12506, "arr": 6150, "dep": 6154, "stop": true, "note": "SUSPECT — NOT a stop. Footage at t=6152 shows 30 km/h on the Brusio spiral viaduct (in-frame gauge + caption). The OCR distance trace froze at 56.4 km for 33 s (t 6135–6167), and the smoothed d(dist)/dt derived a phantom 0 km/h dwell. Kept pending the stop-table correction; the coordinate is still geographically right (the viaduct is at Brusio) so the corridor is unaffected." },
+    { "name": "Campocologno",       "km": 59.3, "lat": 46.23371, "lon": 10.14167, "arr": 6527, "dep": 6534, "stop": true, "note": "off 57.65; last stop before Tirano/the IT border" },
+    { "name": "Tirano",             "km": 62.3, "lat": 46.21516, "lon": 10.16675, "arr": 6998, "dep": null, "stop": true, "note": "terminus" }
   ],
   "conditions": { "timeOfDay": "Soft daylight", "weather": "Winter, snow, partly cloudy" },
   "anchor": {

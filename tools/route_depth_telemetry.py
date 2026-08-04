@@ -30,16 +30,16 @@ k=int(3*FPS)|1; sm=np.convolve(np.pad(spd,k//2,mode="reflect"),np.ones(k)/k,mode
 dt=1/FPS; d=float(np.sum((sm[1:]+sm[:-1])/2*dt)); K=26000.0/max(d,1); sm=sm*K
 np.save("speed_depth.npy",sm)
 kmh=sm*3.6
-# keyframes every 2s
-idx=list(range(0,len(sm),2*FPS));
-if idx[-1]!=len(sm)-1: idx.append(len(sm)-1)
-keys=[(round(i/FPS,1),int(round(kmh[i]))) for i in idx]
-arr=",".join("{t:%g,v:%d}"%(t,v) for t,v in keys)
-open("/Users/rafaelcortes/code/sim/telemetry-route.js","w").write(
- "// Full route Campolide→Alverca (trimmed). Telemetry from MONOCULAR METRIC DEPTH\n"
- "// (Depth Anything V2) differencing — recovers the speed SHAPE through motion blur\n"
- "// where optical flow could not; absolute scale anchored to the real ~26 km route.\n"
- "Object.assign(CONFIG, { video: \"route.mp4\", frameCount: 43500, keyframes: [%s] });\n"%arr)
-print("DEPTH TELEMETRY: total %.1f km  median-moving %.0f  max %.0f km/h  (%d keyframes)"
-      %(26.0, np.median(kmh[kmh>10]), kmh.max(), len(keys)))
+# 1 Hz CSV — the one format telemetry_emit.py reads (ensen#9 D9). This used to
+# write Object.assign(CONFIG, …) straight into a Route; measurement tools do not
+# write Route content any more.
+with open("speed_depth.csv","w") as fh:
+    fh.write("t_s,v_kmh,flag\n")
+    for s in range(int(len(kmh)/FPS)+1):
+        j=min(int(s*FPS),len(kmh)-1)
+        fh.write("%d,%.1f,ok\n"%(s,kmh[j]))
+print("DEPTH TELEMETRY: total %.1f km  median-moving %.0f  max %.0f km/h"
+      %(26.0, np.median(kmh[kmh>10]), kmh.max()))
+print("wrote speed_depth.csv — next: cp to routes/<id>/speed-ocr.csv, then"
+      " venv/bin/python tools/telemetry_emit.py write <id>")
 print("DONE-ROUTE-DEPTH")

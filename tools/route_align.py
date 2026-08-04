@@ -37,16 +37,16 @@ is plainer there rather than its detector missing anything.
 So read a match as evidence and a non-match as "check whether these two trains
 were even on the same rails" before reading it as a detector error.
 """
-import json, re, sys
+import json, sys
 import numpy as np
 
 def campolide_speed():
-    src = open("telemetry-route.js").read()
-    kf = re.search(r"keyframes:\s*\[(.*?)\]\s*\}", src, re.S).group(1)
-    pts = [(float(a), float(b)) for a, b in
-           re.findall(r"\{t:([-\d.]+),v:([-\d.]+)\}", kf)]
-    t, v = np.array([p[0] for p in pts]), np.array([p[1] for p in pts])
-    return t, v
+    # The Route's own generated series. It used to be scraped out of a
+    # telemetry-route.js at the repo root with a regex — that file was folded into
+    # routes/campolide-alverca/ when the content became data (ensen#9 D3), so this
+    # read was broken until it was pointed here.
+    kf = json.load(open("routes/campolide-alverca/telemetry.json"))["keyframes"]
+    return np.array([k["t"] for k in kf], float), np.array([k["v"] for k in kf], float)
 
 def alcantara_speed():
     t, v = [], []

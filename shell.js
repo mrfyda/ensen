@@ -7,56 +7,31 @@
 // ─────────────────────────────────────────────────────────────────────────
 
 import EnsenMusic from "./shell-music.js";
-import { TRAINS } from "./trains/registry.js";
+import { loadTrains } from "./trains/registry.js";
 import { loadRouteCard, routeHref } from "./route-package.js";
-
-const LINES = [{
-  id: "lisboa-norte",
-  name: "Lisboa — Cintura · Norte",
-  country: "Portugal",
-  region: "Lisbon metropolitan area, Portugal",
-  services: ["campolide-alverca", "alcantara-castanheira"],
-  mapFrom: "alcantara-castanheira",     // superset service carries the full station set
-}, {
-  id: "bernina",
-  name: "Bernina line — UNESCO Rhaetian Railway",
-  country: "Switzerland → Italy",
-  region: "Graubünden (CH) → Valtellina (IT); Bernina Pass 2,253 m",
-  services: ["st-moritz-tirano"],
-  mapFrom: "st-moritz-tirano",          // its station table + STATION_GEO carry the corridor
-}, {
-  id: "japan-oito",
-  name: "Ōito Line (大糸線) — JR West",
-  country: "Japan",
-  region: "Nagano/Niigata — Himekawa gorge to the Sea of Japan",
-  services: ["minami-otari-itoigawa"],
-  mapFrom: "minami-otari-itoigawa",     // station table + STATION_GEO carry the corridor
-}];
-
-// Unit photos in assets/units/<id>.jpg — from Wikimedia Commons; credited in-UI
-// with links to the source file page and the license deed (CC BY-SA attribution).
-const UNIT_PHOTO = {
-  "cp-uqe-2300": {
-    credit: "Joaoalves0217", license: "CC BY-SA 4.0",
-    licenseUrl: "https://creativecommons.org/licenses/by-sa/4.0/",
-    source: "https://commons.wikimedia.org/wiki/File:Automotora_da_S%C3%A9rie_2300,_a_2302_na_esta%C3%A7%C3%A3o_de_Bra%C3%A7o_de_Prata,_em_2021.jpg",
-  },
-  "cp-uqe-3500": {
-    credit: "Mathieu Marquer", license: "CC BY-SA 2.0",
-    licenseUrl: "https://creativecommons.org/licenses/by-sa/2.0/",
-    source: "https://commons.wikimedia.org/wiki/File:CP_3575_-_Gare_do_Oriente.jpg",
-  },
-};
+import { loadLines, lineFacets, lineCoords } from "./lines-catalogue.js";
 
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
+
+// Everything the shell paints is CONTENT, fetched at run time (ensen#9 D8):
+// lines.yaml, then each line's Route packages, then each Route's Unit profile.
+// The three tables that used to sit here — the LINES catalogue, STATION_GEO and
+// UNIT_PHOTO — are gone; a line's country/region and a station's coordinates now
+// come from the Route's own meta.json, and a unit's photo credit from its
+// profile. None of them can drift from the Route any more, because none of them
+// is written down twice.
+let LINES = [];
 const metas = new Map();
 const configs = new Map();   // routes/<id>/route.yaml, for the authentic unit
+let trains = new Map();      // unit id → profile + its bundled HUD skin
 
 // Which Unit a service is driven as. Read from the Route's own package rather
 // than a table here: ADR-0008 makes the Route the single source of that pairing,
 // and the duplicate this replaces could disagree with it silently.
 const unitIdFor = (id) => configs.get(id)?.unit;
+const trainFor = (id) => trains.get(unitIdFor(id));
+const facetsOf = (L) => lineFacets(metas.get(L.mapFrom));
 
 // The globe is loaded lazily — it pulls in three.js, which no other view needs.
 // A dynamic import keeps that split (Vite emits it as its own chunk) and replaces
@@ -98,10 +73,10 @@ async function show() {
   EnsenMusic.start();   // arm early; ctx stays suspended until the first gesture resumes it
   if (view === "menu") paintMenu();
   if (view === "routes") {
-    await loadMetas(); paintLineList(); paintLineDetail();
+    await loadCatalogue(); paintLineList(); paintLineDetail();
     whenGlobe((g) => g.setActive(true));   // resume the render loop while visible
   }
-  if (view === "service") { await loadMetas(); svcSel = 0; paintService(id); }
+  if (view === "service") { await loadCatalogue(); svcSel = 0; paintService(id); }
   if (view !== "splash") focusFirst(el);   // splash advances on space/enter/click — no focus ring on load
 }
 
@@ -110,14 +85,24 @@ function focusFirst(el) {
   if (t) t.focus({ preventScroll: true });
 }
 
-async function loadMetas() {
+// The catalogue, in three fetch rounds, because each one names the next: the
+// lines name their services, a service's route.yaml names its unit. Once, then
+// cached — the shell repaints from these maps.
+let cataloguePromise = null;
+function loadCatalogue() {
+  cataloguePromise ??= fetchCatalogue();
+  return cataloguePromise;
+}
+
+async function fetchCatalogue() {
+  LINES = await loadLines();
   const ids = LINES.flatMap((l) => l.services);
-  await Promise.all(ids.map(async (id) => {
-    if (metas.has(id)) return;
-    const card = await loadRouteCard(id);
-    metas.set(id, card.meta);
-    configs.set(id, card.route);
-  }));
+  const cards = await Promise.all(ids.map((id) => loadRouteCard(id)));
+  cards.forEach((card) => {
+    metas.set(card.id, card.meta);
+    configs.set(card.id, card.route);
+  });
+  trains = await loadTrains(ids.map(unitIdFor));
 }
 
 // ── Splash ─────────────────────────────────────────────────────────────
@@ -153,15 +138,13 @@ function paintLineList() {
     btn.className = "route-option";
     btn.setAttribute("role", "option");
     btn.setAttribute("aria-selected", String(i === lineSel));
-    if (L.soon) btn.classList.add("soon");
-    const sub = L.soon
-      ? `~${L.approxKm} km · not yet ingested`
-      : `${Math.max(...L.services.map((id) => metas.get(id).play.distanceKm))} km corridor · ${L.services.length} recorded services`;
-    btn.innerHTML = `<span class="r-country">${L.country}${L.soon ? `<span class="r-soon">coming soon</span>` : ""}</span>
+    const sub = `${Math.max(...L.services.map((id) => metas.get(id).play.distanceKm))} km corridor`
+      + ` · ${L.services.length} recorded services`;
+    btn.innerHTML = `<span class="r-country">${facetsOf(L).country}</span>
       <span class="r-title">${L.name}</span>
       <span class="r-sub">${sub}</span>`;
     btn.addEventListener("click", () => {
-      if (lineSel === i) { if (!L.soon) location.hash = "#service/" + L.id; return; }
+      if (lineSel === i) { location.hash = "#service/" + L.id; return; }
       lineSel = i; paintLineList(); paintLineDetail();
     });
     li.appendChild(btn);
@@ -169,65 +152,16 @@ function paintLineList() {
   });
 }
 
-// Approximate station coordinates (lat, lon), hand-placed to ~100 m from the real
-// stations. The map is stylized (not survey-grade), but the geographic shape —
-// the Cintura arc through north Lisbon, then the Norte line NE up the Tagus — is real.
-const STATION_GEO = {
-  "Alcântara-Terra":        [38.7065, -9.1775],
-  "Campolide":              [38.7285, -9.1665],
-  "Sete Rios":              [38.7390, -9.1690],
-  "Entrecampos":            [38.7480, -9.1475],
-  "Roma-Areeiro":           [38.7530, -9.1345],
-  "Marvila":                [38.7475, -9.1035],
-  "Braço de Prata":         [38.7530, -9.1015],
-  "Oriente":                [38.7680, -9.0990],
-  "Moscavide":              [38.7790, -9.0985],
-  "Sacavém":                [38.7935, -9.0980],
-  "Bobadela":               [38.8140, -9.0865],
-  "Santa Iria":             [38.8385, -9.0790],
-  "Póvoa":                  [38.8600, -9.0670],
-  "Alverca":                [38.8970, -9.0375],
-  "Alhandra":               [38.9280, -9.0010],
-  "Vila Franca de Xira":    [38.9555, -8.9895],
-  "Castanheira do Ribatejo":[38.9930, -8.9730],
-  // Bernina line (RhB), St. Moritz → Tirano — from the stations' Wikipedia infoboxes,
-  // except the five brief halts recovered from the OCR dwell analysis (Surovas,
-  // Morteratsch, Miralago, Brusio, Campocologno), which are OSM railway=station|halt
-  // nodes. Listed in route order. Pontresina is not a stop in this run (kept: the
-  // corridor is drawn from the Route's own station table, so it simply goes unused).
-  "St. Moritz":             [46.49797, 9.84639],
-  "Celerina Staz":          [46.50965, 9.86512],
-  "Pontresina":             [46.49065, 9.89607],
-  "Surovas":                [46.48553, 9.90607],
-  "Morteratsch":            [46.45074, 9.94043],
-  "Bernina Diavolezza":     [46.44179, 9.98229],
-  "Ospizio Bernina":        [46.40876, 10.01970],
-  "Alp Grüm":               [46.37475, 10.03114],
-  "Cavaglia":               [46.36419, 10.04393],
-  "Poschiavo":              [46.32480, 10.05432],
-  "Le Prese":               [46.29107, 10.07818],
-  "Miralago":               [46.27323, 10.09979],
-  "Brusio":                 [46.25917, 10.12506],
-  "Campocologno":           [46.23371, 10.14167],
-  "Tirano":                 [46.21516, 10.16675],
-  // Ōito Line (JR West), Minami-Otari → Itoigawa — from the stations' Wikipedia infoboxes.
-  "Minami-Otari":           [36.77463, 137.90834],
-  "Nakatsuchi":             [36.80559, 137.90784],
-  "Kita-Otari":             [36.84259, 137.90638],
-  "Hiraiwa":                [36.88695, 137.86548],
-  "Kotaki":                 [36.93811, 137.85959],
-  "Nechi":                  [36.96667, 137.86711],
-  "Kubiki-Ono":             [37.00607, 137.87247],
-  "Himekawa":               [37.02036, 137.86081],
-  "Itoigawa":               [37.04361, 137.86134],
-};
-
+// The stop table carries its own coordinates now (ensen#9 D8): each station in
+// meta.json has lat/lon, and meta.stationsGeo says how they were placed. The
+// table that used to sit here was keyed by DISPLAY NAME, so the map silently
+// dropped any station spelled differently in the two places.
 function geoMapSVG(m) {
-  const raw = (m.stations || []).filter((s) => STATION_GEO[s.name]);
+  const raw = (m.stations || []).filter((s) => s.lat != null && s.lon != null);
   if (raw.length < 2) return "";
-  const lat0 = raw.reduce((a, s) => a + STATION_GEO[s.name][0], 0) / raw.length;
+  const lat0 = raw.reduce((a, s) => a + s.lat, 0) / raw.length;
   const kx = Math.cos(lat0 * Math.PI / 180);                 // aspect-correct longitude
-  const pts = raw.map((s) => ({ name: s.name, rx: STATION_GEO[s.name][1] * kx, ry: STATION_GEO[s.name][0] }));
+  const pts = raw.map((s) => ({ name: s.name, rx: s.lon * kx, ry: s.lat }));
   const xs = pts.map((p) => p.rx), ys = pts.map((p) => p.ry);
   const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
   const W = 1040, H = 780, pad = 120;
@@ -288,31 +222,28 @@ function geoMapSVG(m) {
   </svg>`;
 }
 
-// One globe entry per configured LINE: its traced corridor + label. Coords come
-// from inline `geo` (coming-soon lines) or the superset service's station table
-// via STATION_GEO. Scales to N lines — the fly-between lights up as routes land.
+// One globe entry per LINE: its traced corridor + label, from the superset
+// service's stop table. Scales to N lines — the fly-between lights up as Routes
+// land.
 function globeLineData() {
-  return LINES.map((L) => {
-    const coords = L.geo
-      || (metas.get(L.mapFrom)?.stations || []).filter((s) => STATION_GEO[s.name]).map((s) => STATION_GEO[s.name]);
-    return { id: L.id, label: L.name, country: L.country, coords };
-  }).filter((l) => l.coords && l.coords.length >= 2);
+  return LINES.map((L) => ({
+    id: L.id,
+    label: L.name,
+    country: facetsOf(L).country,
+    coords: lineCoords(metas.get(L.mapFrom)),
+  })).filter((l) => l.coords.length >= 2);
 }
 
-// Subtitle + heading for the detail pane. Ingested lines read their railway data
-// from the superset meta; coming-soon lines use inline fields (no meta yet).
+// Subtitle + heading for the detail pane. The corridor's NAME is the line's own;
+// the railway data under it is the superset Route's (ensen#9 D8).
 function lineTitles(L) {
-  if (L.soon) {
-    return `<h3>${L.name} <span class="soon-tag">coming soon</span></h3>
-      <p>${(L.lineNames || []).join(" · ")} — ${L.region} · ${L.from} → ${L.to}</p>`;
-  }
-  const m = metas.get(L.mapFrom);
-  return `<h3>${L.name}</h3><p>${m.railway.lines.join(" · ")} — ${L.region}</p>`;
+  const { region, lineNames } = facetsOf(L);
+  return `<h3>${L.name}</h3><p>${lineNames.join(" · ")} — ${region}</p>`;
 }
 
 function paintLineDetail() {
   const L = LINES[lineSel];
-  const mMap = L.soon ? null : metas.get(L.mapFrom);
+  const mMap = metas.get(L.mapFrom);
   const host = $("#route-detail");
   const titles = lineTitles(L);
   const G = Globe;
@@ -348,8 +279,7 @@ function paintLineDetail() {
 
 function renderSvgDetail(host, titles, mMap) {
   host.dataset.mode = "svg";   // no WebGL (or globe not yet loaded) → interim 2D geo-map
-  const map = mMap ? geoMapSVG(mMap) : `<p class="tt-cap">Route map available once this line is ingested.</p>`;
-  host.innerHTML = `<div class="detail-titles">${titles}</div>${map}`;
+  host.innerHTML = `<div class="detail-titles">${titles}</div>${geoMapSVG(mMap)}`;
 }
 
 // ── Service selection ──────────────────────────────────────────────────
@@ -357,10 +287,10 @@ function lineById(id) { return LINES.find((l) => l.id === id); }
 
 function paintService(lineId) {
   const L = lineById(lineId);
-  if (!L || L.soon || !L.services.length) { location.hash = "#routes"; return; }
+  if (!L) { location.hash = "#routes"; return; }
   const cards = L.services.map((id, i) => {
     const m = metas.get(id);
-    const train = TRAINS[unitIdFor(id)];
+    const train = trainFor(id);
     return `<button class="svc-card" role="option" aria-selected="${i === svcSel}" data-id="${id}">
       <span class="svc-name">${m.service.name}</span>
       <span class="svc-route">${m.service.from} → ${m.service.to}</span>
@@ -392,9 +322,9 @@ function paintSvcDetail(lineId) {
   const id = L.services[svcSel];
   const m = metas.get(id);
   const uid = unitIdFor(id);
-  const train = TRAINS[uid];
+  const train = trainFor(id);
   const spec = train?.spec || {};
-  const photo = UNIT_PHOTO[uid];
+  const photo = train?.photo;   // credit lives on the unit's own profile (D8)
   const st = m.stations || [];
   const isStopSvc = st.some((s) => s.stop);
   const cond = m.conditions || {};
@@ -471,11 +401,13 @@ addEventListener("keydown", (e) => {
     }
     if (e.key === "Escape") location.hash = "#splash";
   } else if (current === "routes") {
-    if (e.key in nav) {
+    // The catalogue is fetched, so a keypress can land before it arrives — Escape
+    // must still work while it does.
+    if (e.key in nav && LINES.length) {
       lineSel = (lineSel + nav[e.key] + LINES.length) % LINES.length;
       paintLineList(); paintLineDetail(); e.preventDefault();
     }
-    if (e.key === "Enter" && !LINES[lineSel].soon) location.hash = "#service/" + LINES[lineSel].id;
+    if (e.key === "Enter" && LINES.length) location.hash = "#service/" + LINES[lineSel].id;
     if (e.key === "Escape") location.hash = "#menu";
   } else if (current === "service") {
     const { id } = parseHash();

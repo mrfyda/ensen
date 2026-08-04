@@ -22,18 +22,23 @@ import path from "node:path";
 import { createServiceRunner, parseClock } from "../service-runner.js";
 import { createEngineCoordinate } from "../engine-coordinate.js";
 import { validate } from "../tools/schema-validate.js";
-import { cab, loadRouteConfig, loadMeta, ROOT } from "./helpers.js";
+import {
+  cab, loadRouteConfig, loadMeta, loadRouteYaml, loadTelemetry, loadProfile, loadLines, ROOT,
+} from "./helpers.js";
 
-// Each ingested Route, with the Unit ceiling its authentic pairing brings. Every
-// Route is addressed by id: its files follow from that, so the Campolide special
-// case — a config that lived at the repo root rather than in its own package —
-// is gone (ensen#9 D3).
-const ROUTES = [
-  { id: "alcantara-castanheira", unitMaxKmh: 140 },
-  { id: "campolide-alverca", unitMaxKmh: 120 },
-  { id: "st-moritz-tirano", unitMaxKmh: 100 },
-  { id: "minami-otari-itoigawa", unitMaxKmh: 95 },
-];
+// Every ingested Route, addressed by id: its files follow from that, so the
+// Campolide special case — a config that lived at the repo root rather than in
+// its own package — is gone (ensen#9 D3).
+//
+// The Unit ceiling is READ from the Route's authentic pairing, not restated
+// here: route.yaml names the unit, the unit's profile.yaml carries the ceiling
+// (ensen#9 D3 made both data). A copy in this table would be a fifth place the
+// number lives, free to disagree with the profile the engine actually clamps to.
+const ROUTES = ["alcantara-castanheira", "campolide-alverca", "st-moritz-tirano", "minami-otari-itoigawa"]
+  .map((id) => {
+    const unit = loadRouteYaml(id).unit;
+    return { id, unit, unitMaxKmh: loadProfile(unit).physics.maxSpeed };
+  });
 
 // The lowest sourced limit anywhere over [fromM, toM] — what a Driver who
 // keeps to the map may cruise at across the whole stretch. Unscored gaps
@@ -81,6 +86,15 @@ for (const spec of ROUTES) {
   test(`${spec.id}: the Route package validates against the schema`, () => {
     const dir = path.join(ROOT, "routes", spec.id);
     assert.deepEqual(validate("meta", loadMeta(spec.id), { dir }), []);
+    assert.deepEqual(validate("route", loadRouteYaml(spec.id), { dir }), []);
+    assert.deepEqual(validate("telemetry", loadTelemetry(spec.id), { id: spec.id }), []);
+    // The Unit too: a Route is only runnable if the profile it pairs with is
+    // (ADR-0008), and the profile is where the ceiling this suite clamps to and
+    // the TE curve the HUD draws both live.
+    assert.deepEqual(
+      validate("profile", loadProfile(spec.unit), { dir: path.join(ROOT, "trains", spec.unit) }),
+      [],
+    );
   });
 
   test(`${spec.id}: the Route package yields a runnable Service`, () => {

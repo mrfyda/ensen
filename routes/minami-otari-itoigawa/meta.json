@@ -2,7 +2,7 @@
   "id": "minami-otari-itoigawa",
   "title": "Minami-Ōtari → Itoigawa (Ōito Line)",
   "type": "Cab ride (Driver's Eye View / 前面展望)",
-  "status": "INGESTED 2026-07-20 — speedometer OCR → telemetry.js (3492 keyframes, cleaned + anchored to 35.3 km), recording.mp4 re-encoded, KiHa 120-300 profile authored, wired into the shell (japan-oito line). LOCAL RESEARCH ONLY: source video displays an explicit 'reproduction and secondary use prohibited' notice — recording.mp4 is gitignored and never redistributed (reconstituted locally via yt-dlp).",
+  "status": "INGESTED 2026-07-20 — speedometer OCR → 3492 keyframes (cleaned + anchored to 35.3 km), recording.mp4 re-encoded, KiHa 120-300 profile authored, wired into the shell (japan-oito line). LOCAL RESEARCH ONLY: source video displays an explicit 'reproduction and secondary use prohibited' notice — recording.mp4 is gitignored and never redistributed (reconstituted locally via yt-dlp).",
   "railway": {
     "operator": "JR West (West Japan Railway)",
     "unit": "KiHa 120-300 single-car DMU — CONFIRMED: the Ōito Line's non-electrified JR West section is worked by KiHa 120 single cars, one-man (en/ja Wikipedia). Profile: trains/jrw-kiha120/ (ADR-0008).",
@@ -26,7 +26,7 @@
   },
   "telemetry": {
     "method": "on-screen speedometer OCR (analog dial + black numeric km/h readout, bottom-left) at 1 Hz with Tesseract, via the tools/ocr_overlay.py pipeline. Crop 82,44 @ 305,1009 (1080p); grayscale+6× upscale — no colour mask needed (black digits on white, NOT the dark-red the scaffold guessed).",
-    "file": "telemetry.js (3492 keyframes) + speed-ocr.csv (t_s, v_kmh cleaned, v_raw)",
+    "file": "telemetry.json (3492 keyframes) + route.yaml (the authored half). NO speed-ocr.csv was committed for this Route, so the series cannot be regenerated — see telemetry.json source.note",
     "coverage": "96.9% raw OCR read; cleaned (median-7 reject + drop >90 km/h needle-occlusion misreads + physics clamp ±5/7 km/h·s + 5 s smooth), gaps interpolated.",
     "absoluteScale": "ANCHORED — source speedo is self-declared approximate, so the integrated speed is rescaled (×1.148) so total distance = the verified 35.3 km line length, then capped at the KiHa 120's 95 km/h ceiling. avg-moving 39.7, max 95 km/h.",
     "trim": "source t=30 (after the white-card intro + station-guidance panel that covers the speedo) → telemetry t=0 at rest at Minami-Ōtari; departs ~t=35.",
@@ -35,23 +35,23 @@
   },
   "recording": {
     "reconstitute": "yt-dlp -f 299 FVZ-tFc4MmQ -o src.mp4 ; ffmpeg -ss 30 -i src.mp4 -c:v libx264 -preset veryfast -g 60 -keyint_min 60 -sc_threshold 0 -bf 0 -crf 23 -maxrate 6M -bufsize 12M -an -movflags +faststart recording.mp4   # -ss 30 = trim the intro/guidance panel (matches telemetry t=0)",
-    "status": "DONE 2026-07-20 — fmt 299 (1920×1080@60) → -ss 30 re-encode (ADR-0004). ~1.8 GB, gitignored. frameCount in telemetry.js corrected from the actual re-encode.",
+    "status": "DONE 2026-07-20 — fmt 299 (1920×1080@60) → -ss 30 re-encode (ADR-0004). ~1.8 GB, gitignored. frameCount in route.yaml corrected from the actual re-encode.",
     "note": "playback 1080p per ADR-0004; source 2160p60. LOCAL ONLY — see source.attribution (explicit reuse prohibition)."
   },
   "stationsMethod": "Stops = v<2 km/h dwells (≥4 s) in the cleaned speed trace, mapped IN ORDER to the JR West station sequence and cross-checked by anchored cumulative distance. 'km' = OFFICIAL km-from-Minami-Ōtari (Wikipedia route table; = station_km_from_Matsumoto − 70.1). arr/dep = recording seconds. A 4 s hold at ~5.5 km (between Nakatsuchi and Kita-Ōtari) is a signal stop, not a station (omitted). Mid-route cumulative drifts ~1 km under official (approximate speedo).",
+  "stationsGeo": "From the stations' Wikipedia infoboxes (JR West Ōito Line).",
   "stations": [
-    { "name": "Minami-Otari", "km": 0.0,  "arr": null, "dep": 35,   "stop": true, "note": "terminus (departure); origin dwell source t30→t35" },
-    { "name": "Nakatsuchi",   "km": 4.0,  "arr": 371,  "dep": 407,  "stop": true },
-    { "name": "Kita-Otari",   "km": 8.4,  "arr": 817,  "dep": 853,  "stop": true },
-    { "name": "Hiraiwa",      "km": 14.9, "arr": 1352, "dep": 1382, "stop": true },
-    { "name": "Kotaki",       "km": 21.7, "arr": 2207, "dep": 2233, "stop": true, "note": "cum ~20.3 km — approximate-speedo drift ~1.4 km mid-route" },
-    { "name": "Nechi",        "km": 25.3, "arr": 2594, "dep": 2633, "stop": true },
-    { "name": "Kubiki-Ono",   "km": 30.2, "arr": 2965, "dep": 2991, "stop": true },
-    { "name": "Himekawa",     "km": 32.1, "arr": 3152, "dep": 3179, "stop": true },
-    { "name": "Itoigawa",     "km": 35.3, "arr": 3491, "dep": null, "stop": true, "note": "terminus; forward view ends on the arrival crawl (~4.6 km/h) at t=3491, then a channel outro card (excluded via frameCount) — no clean 0-dwell captured" }
+    { "name": "Minami-Otari", "km": 0.0,  "lat": 36.77463, "lon": 137.90834, "arr": null, "dep": 35,   "stop": true, "note": "terminus (departure); origin dwell source t30→t35" },
+    { "name": "Nakatsuchi",   "km": 4.0,  "lat": 36.80559, "lon": 137.90784, "arr": 371,  "dep": 407,  "stop": true },
+    { "name": "Kita-Otari",   "km": 8.4,  "lat": 36.84259, "lon": 137.90638, "arr": 817,  "dep": 853,  "stop": true },
+    { "name": "Hiraiwa",      "km": 14.9, "lat": 36.88695, "lon": 137.86548, "arr": 1352, "dep": 1382, "stop": true },
+    { "name": "Kotaki",       "km": 21.7, "lat": 36.93811, "lon": 137.85959, "arr": 2207, "dep": 2233, "stop": true, "note": "cum ~20.3 km — approximate-speedo drift ~1.4 km mid-route" },
+    { "name": "Nechi",        "km": 25.3, "lat": 36.96667, "lon": 137.86711, "arr": 2594, "dep": 2633, "stop": true },
+    { "name": "Kubiki-Ono",   "km": 30.2, "lat": 37.00607, "lon": 137.87247, "arr": 2965, "dep": 2991, "stop": true },
+    { "name": "Himekawa",     "km": 32.1, "lat": 37.02036, "lon": 137.86081, "arr": 3152, "dep": 3179, "stop": true },
+    { "name": "Itoigawa",     "km": 35.3, "lat": 37.04361, "lon": 137.86134, "arr": 3491, "dep": null, "stop": true, "note": "terminus; forward view ends on the arrival crawl (~4.6 km/h) at t=3491, then a channel outro card (excluded via frameCount) — no clean 0-dwell captured" }
   ],
   "play": {
-    "page": "route-minami-otari-itoigawa.html",
     "durationS": 3491,
     "distanceKm": 35.3,
     "stops": 8,

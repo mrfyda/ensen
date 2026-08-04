@@ -33,17 +33,17 @@ k=int(2*FPS)|1; v=np.convolve(np.pad(v,k//2,mode='reflect'),np.ones(k)/k,mode='v
 d=np.sum((v[1:]+v[:-1])/2*dt); v*=26000.0/max(d,1)
 kmh=np.minimum(v*3.6,120); kmh[kmh<3]=0
 np.save("speed_vo.npy",kmh)
-idx=list(range(0,len(kmh),2*FPS))
-if idx[-1]!=len(kmh)-1: idx.append(len(kmh)-1)
-keys=[(round(j/FPS,1),int(round(kmh[j]))) for j in idx]
-arr=",".join("{t:%g,v:%d}"%(t,v) for t,v in keys)
-open("/Users/rafaelcortes/code/sim/telemetry-route.js","w").write(
- "// Full route. GAUGE-SCALED GROUND-PLANE VO (ADR-0006): frames warped to a metric\n"
- "// bird's-eye via the rail-gauge homography, consecutive frames registered (phase\n"
- "// correlation) → metric forward distance. Restricted to track strip (excludes\n"
- "// platforms/lineside). + physics filter + 26 km anchor. dep~30 exp~70-90.\n"
- "Object.assign(CONFIG, { video: \"route.mp4\", frameCount: 43500, keyframes: [%s] });\n"%arr)
-print("VO ROUTE: total %.1fkm median-moving %.0f max %.0f (%d keys) dep t12-18:%s"%(
-  np.sum((kmh[1:]/3.6+kmh[:-1]/3.6)/2*dt)/1000, np.median(kmh[kmh>10]), kmh.max(), len(keys),
+# 1 Hz CSV — the one format telemetry_emit.py reads (ensen#9 D9). This used to
+# write Object.assign(CONFIG, …) straight into a Route; measurement tools do not
+# write Route content any more.
+with open("speed_vo.csv","w") as fh:
+    fh.write("t_s,v_kmh,flag\n")
+    for s in range(int(len(kmh)/FPS)+1):
+        j=min(int(s*FPS),len(kmh)-1)
+        fh.write("%d,%.1f,ok\n"%(s,kmh[j]))
+print("VO ROUTE: total %.1fkm median-moving %.0f max %.0f dep t12-18:%s"%(
+  np.sum((kmh[1:]/3.6+kmh[:-1]/3.6)/2*dt)/1000, np.median(kmh[kmh>10]), kmh.max(),
   [int(round(kmh[j])) for j in (120,140,160,180)]))
+print("wrote speed_vo.csv — next: cp to routes/<id>/speed-ocr.csv, then"
+      " venv/bin/python tools/telemetry_emit.py write <id>")
 print("DONE-VO-ROUTE")

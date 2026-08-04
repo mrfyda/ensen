@@ -4,7 +4,11 @@
 # the segment (0.6 m sleeper spacing; band tuned in 640x360 space) — the camera
 # is fixed to the train so the ground scale is invariant across the whole route.
 #   usage:  venv/bin/python route_telemetry.py route.mp4
-#   writes: speed_route.npy + keyframes_route.txt
+#   writes: speed_route.npy + speed_route.csv
+#
+# MEASURES only. It used to write keyframes_route.txt — `{ t: …, v: … }` JS
+# fragments to be pasted into a Route by hand. tools/telemetry_emit.py is the one
+# writer of telemetry.json now (ensen#9 D9), and it reads a CSV.
 import subprocess, sys, numpy as np, cv2
 
 SRC = sys.argv[1]
@@ -44,16 +48,12 @@ k = 31; pad = k // 2
 sm = np.convolve(np.pad(v, pad, mode="reflect"), np.ones(k) / k, mode="valid")
 sm = np.clip(sm, 0, None); sm[sm < 1.2] = 0.0
 n = len(sm)
-idx = list(range(0, n, 2 * FPS))
-if idx[-1] != n - 1:
-    idx.append(n - 1)
-keys = [(round(j / FPS, 1), int(round(sm[j]))) for j in idx]
-with open("keyframes_route.txt", "w") as fo:
-    fo.write("  keyframes: [\n    ")
-    for j, (t, vv) in enumerate(keys):
-        fo.write(f"{{ t: {t}, v: {vv} }}, ")
-        if (j + 1) % 6 == 0:
-            fo.write("\n    ")
-    fo.write("\n  ],\n")
-print(f"frames={n}  keyframes={len(keys)}  max={sm.max():.0f}  "
+with open("speed_route.csv", "w") as fo:
+    fo.write("t_s,v_kmh,flag\n")
+    for s in range(int(n / FPS) + 1):
+        j = min(int(s * FPS), n - 1)
+        fo.write(f"{s},{sm[j]:.1f},ok\n")
+print(f"frames={n}  seconds={int(n / FPS) + 1}  max={sm.max():.0f}  "
       f"cruise(median moving)={np.median(sm[sm > 10]):.0f} km/h")
+print("wrote speed_route.csv — next: cp to routes/<id>/speed-ocr.csv, then"
+      " venv/bin/python tools/telemetry_emit.py write <id>")

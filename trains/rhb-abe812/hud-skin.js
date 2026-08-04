@@ -18,9 +18,10 @@
 //  bar motion is smoothed here (instrument inertia).
 // ─────────────────────────────────────────────────────────────────────────
 
-import P from "./profile.js";   // the skin reads its own unit's spec + TE curve
-
-export default (() => {
+//  A FACTORY, not a singleton: the profile is data now (ensen#9 D3), fetched at
+//  run time, so the skin is handed its own unit's spec + TE curve rather than
+//  importing them. trains/registry.js builds it once per unit, by skin id (D4).
+export default (P) => {
 
   const STYLE = {
     bezel:   "#151a1f",      // dark plastic console
@@ -196,4 +197,4 @@ export default (() => {
     },
   };
   return hud;
-})();
+};

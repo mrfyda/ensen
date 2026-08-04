@@ -2,10 +2,10 @@
 //  pnpm schema:check — validate every content file in the repo.
 //
 //  Reports what it checked AND what does not exist yet: silence about a missing
-//  file would read as a pass. The Route/Train content is mid-migration to data
-//  (ensen#9 step 7), so route.yaml / telemetry.json / profile.yaml / lines.yaml
-//  land later — until then this validates the meta.json files, which are
-//  already the real thing.
+//  file would read as a pass. Since ensen#9 step 7 there is nothing outstanding
+//  — every Route package, every Unit profile and the lines catalogue is data on
+//  disk — but the "not present yet" list stays, because that is what a
+//  half-added Route package looks like.
 // ─────────────────────────────────────────────────────────────────────────
 
 import fs from "node:fs";

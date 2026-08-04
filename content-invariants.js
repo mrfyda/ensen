@@ -1,0 +1,215 @@
+// ─────────────────────────────────────────────────────────────────────────
+//  CONTENT INVARIANTS — the checks JSON Schema cannot express, in one place.
+//
+//  A schema catches SHAPE, and the shape is the easy half. JSON Schema cannot
+//  say "these samples run forwards in time", "this marker lies beyond the
+//  previous one", "this id matches its directory", or "the sourced ceiling and
+//  the enforced ceiling are the same number" — and every one of those, wrong,
+//  breaks the warp or the scoring SILENTLY while validating perfectly.
+//
+//  Two callers, deliberately the same code:
+//    • `pnpm schema:check` (tools/schema-validate.js) — ajv shape + these +
+//      the handful that need the filesystem (does trains/<unit>/ exist, is the
+//      unit photo actually there)
+//    • the engine, at content load time — route-package.js, trains/registry.js
+//      and lines-catalogue.js run these on every Route/Unit/line they fetch
+//
+//  The second caller is the reason this module has no dependencies and never
+//  touches `node:fs`: content is fetched at run time now (ensen#9 D2), so a
+//  contributor's typo has to fail in the browser too — loudly, naming the file
+//  — rather than warping every distance below it in silence.
+// ─────────────────────────────────────────────────────────────────────────
+
+// ── the measured series ───────────────────────────────────────────────────
+export function telemetryProblems(data, { id } = {}) {
+  const errs = [];
+  const k = data.keyframes || [];
+  for (let i = 1; i < k.length; i++) {
+    // The integration is a trapezoid rule over t. A series that repeats or goes
+    // backwards still integrates — to a wrong distance.
+    if (!(k[i].t > k[i - 1].t)) {
+      errs.push(`keyframes[${i}]: source time must run forwards (${k[i - 1].t} → ${k[i].t})`);
+      if (errs.length > 5) break;
+    }
+  }
+  if (k.length && k[0].t !== 0) {
+    errs.push(`keyframes[0]: the series must start at t=0, got ${k[0].t}`
+      + " — the engine integrates from frame 0, so a later start silently shifts every distance");
+  }
+  return errs.map((e) => (id ? `${id}: ${e}` : e));
+}
+
+// ── the authored Route config ─────────────────────────────────────────────
+export function routeProblems(data, { id } = {}) {
+  const errs = [];
+  if (id && data.id !== id) {
+    errs.push(`id "${data.id}" must match the directory name "${id}"`
+      + " — every other path in the package is derived from it");
+  }
+  const amb = data.environment?.ambience;
+  if (amb) {
+    for (let i = 1; i < amb.length; i++) {
+      if (!(amb[i].t > amb[i - 1].t)) {
+        errs.push(`environment.ambience[${i}]: beds must be in increasing source time`);
+      }
+    }
+  }
+  const trig = data.environment?.triggers;
+  if (trig) {
+    for (let i = 1; i < trig.length; i++) {
+      if (!(trig[i].t >= trig[i - 1].t)) {
+        errs.push(`environment.triggers[${i}]: triggers must be in increasing source time`
+          + " — they fire when the cursor CROSSES t going forward, so an out-of-order one never fires");
+      }
+    }
+  }
+  return errs;
+}
+
+// ── the Service card: stop table, limits, anchor ──────────────────────────
+export function metaProblems(data, { id } = {}) {
+  const errs = [];
+  if (id && data.id !== id) {
+    errs.push(`id "${data.id}" must match the directory name "${id}"`);
+  }
+
+  // Chainage must advance down the stop table.
+  const st = data.stations || [];
+  for (let i = 1; i < st.length; i++) {
+    if (st[i].km < st[i - 1].km) {
+      errs.push(`stations[${i}] (${st[i].name}): km must not go backwards (${st[i - 1].km} → ${st[i].km})`);
+    }
+  }
+
+  // Every station needs SOME time or it cannot be placed, except the ones
+  // deliberately left unmeasured (t: null on a passed station).
+  st.forEach((s, i) => {
+    const has = s.arr != null || s.dep != null || s.t != null;
+    const deliberatelyNull = "t" in s || "arr" in s || "dep" in s;
+    if (!has && !deliberatelyNull) {
+      errs.push(`stations[${i}] (${s.name}): carries no arr/dep/t — it cannot be placed on the line`);
+    }
+  });
+
+  // Coordinates that do not say how they were placed read as surveyed. These
+  // are hand-placed to ~100 m or lifted from station infoboxes, and the map
+  // they draw is stylized — so the sourcing travels with them (ensen#9 D8).
+  if (st.some((s) => s.lat != null) && !data.stationsGeo) {
+    errs.push("stations carry lat/lon but there is no stationsGeo note saying where the"
+      + " coordinates came from and how exact they are");
+  }
+
+  // Measured source times must run forwards, or a marker lands behind its
+  // predecessor and the Service is unrunnable.
+  const times = st
+    .map((s, i) => ({ i, name: s.name, t: s.arr != null ? s.arr : s.dep != null ? s.dep : s.t }))
+    .filter((s) => s.t != null);
+  for (let j = 1; j < times.length; j++) {
+    if (!(times[j].t > times[j - 1].t)) {
+      errs.push(`stations[${times[j].i}] (${times[j].name}): source time must run forwards `
+        + `(${times[j - 1].name} at ${times[j - 1].t} → ${times[j].t})`);
+    }
+  }
+
+  // The limits map: ordered, non-overlapping, on the line.
+  const lim = data.limits || [];
+  let prevTo = -Infinity;
+  const lastKm = st.length ? st[st.length - 1].km : Infinity;
+  lim.forEach((l, i) => {
+    if (!(l.toKm > l.fromKm)) errs.push(`limits[${i}]: ${l.fromKm}–${l.toKm} km does not run forwards`);
+    if (l.fromKm < prevTo - 1e-9) errs.push(`limits[${i}]: overlaps the previous entry (starts ${l.fromKm}, previous ended ${prevTo})`);
+    prevTo = l.toKm;
+    if (l.toKm > lastKm + 1e-9) errs.push(`limits[${i}]: ends at ${l.toKm} km, past the end of the line (${lastKm} km)`);
+  });
+
+  // The anchor must land inside the Recording it anchors.
+  if (data.anchor && times.length) {
+    const lastT = times[times.length - 1].t;
+    if (data.anchor.sourceT > lastT) {
+      errs.push(`anchor.sourceT ${data.anchor.sourceT} lies past the last measured station time ${lastT}`);
+    }
+  }
+
+  // play.stops must agree with the stop table, or the shell advertises a
+  // different service from the one that gets scored.
+  //
+  // A "stop" is a stand the train MAKES, which is one per ARRIVAL — the origin
+  // is where the run begins, already at rest, so it is not one. ADR-0009's own
+  // accounting fixes this: the 17-station Alcântara Route scores 16 arrivals +
+  // 16 departures (punctuality.samples = 32) over "16 station stops". So the
+  // count is stations - 1, and the two Routes that published a stop per STATION
+  // were each advertising one stand too many.
+  if (data.play && st.length) {
+    const flagged = st.filter((s) => s.stop).length;
+    const expected = flagged > 0 ? st.length - 1 : 0;
+    if (data.play.stops !== expected) {
+      errs.push(`play.stops says ${data.play.stops}, but ${st.length} stations with `
+        + `${flagged} flagged as stops means ${expected} stands are made `
+        + "(the origin is not a stop — it is where the run begins)");
+    }
+  }
+  return errs;
+}
+
+// ── the Unit ──────────────────────────────────────────────────────────────
+// `skins` is the set of HUD skin ids the build actually ships (D4: skins are
+// first-party code). Passed in rather than imported, so this module stays pure
+// and the check still catches the failure that is otherwise invisible — a
+// profile naming a skin nobody bundled just draws no cab at all.
+export function profileProblems(data, { id, skins } = {}) {
+  const errs = [];
+  if (id && data.id !== id) {
+    errs.push(`id "${data.id}" must match the directory name "${id}"`);
+  }
+  const te = data.physics?.teCurve;
+  if (te) {
+    if (te[0].kmh !== 0) {
+      errs.push("physics.teCurve[0].kmh must be 0 — the curve is normalized to the starting TE,"
+        + " so a curve that does not start at rest rescales every acceleration");
+    }
+    for (let i = 1; i < te.length; i++) {
+      if (!(te[i].kmh > te[i - 1].kmh)) errs.push(`physics.teCurve[${i}]: speeds must increase`);
+    }
+  }
+  // The unit ceiling appears twice — as the spec figure and as the engine clamp.
+  const specMax = data.spec?.maxSpeedKmh, physMax = data.physics?.maxSpeed;
+  if (specMax != null && physMax != null && specMax !== physMax) {
+    errs.push(`spec.maxSpeedKmh (${specMax}) and physics.maxSpeed (${physMax}) disagree`
+      + " — the sourced ceiling and the enforced ceiling must be the same number");
+  }
+  if (skins && data.hud != null && !skins.has(data.hud)) {
+    errs.push(`hud "${data.hud}" is not a skin this build ships (have: ${[...skins].join(", ")})`
+      + " — an unknown skin id draws no cab at all, which reads as hud: null");
+  }
+  return errs;
+}
+
+// ── the Lines catalogue ───────────────────────────────────────────────────
+export function linesProblems(data) {
+  const errs = [];
+  const ids = new Set();
+  for (const L of data.lines || []) {
+    if (ids.has(L.id)) errs.push(`duplicate line id "${L.id}"`);
+    ids.add(L.id);
+    if (!L.services.includes(L.mapFrom)) {
+      errs.push(`line "${L.id}": mapFrom "${L.mapFrom}" is not one of its services`
+        + " — the corridor would be drawn from a Route the line does not offer");
+    }
+  }
+  return errs;
+}
+
+export const INVARIANTS = {
+  telemetry: telemetryProblems,
+  route: routeProblems,
+  meta: metaProblems,
+  profile: profileProblems,
+  lines: linesProblems,
+};
+
+// One throw for every load site, so a content error reads the same in the
+// browser console as it does in `pnpm schema:check`.
+export function assertContent(what, problems) {
+  if (!problems.length) return;
+  throw new Error(`${what} is invalid:\n  - ${problems.join("\n  - ")}`);
+}

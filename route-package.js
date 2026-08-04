@@ -21,6 +21,8 @@
 
 import { parse as parseYaml } from "yaml";
 
+import { assertContent, metaProblems, routeProblems, telemetryProblems } from "./content-invariants.js";
+
 const KNOWN_ROUTES = ["campolide-alverca", "alcantara-castanheira", "st-moritz-tirano", "minami-otari-itoigawa"];
 
 export function routeDir(id) {
@@ -45,7 +47,11 @@ export async function loadRouteCard(id) {
     fetchText(`${dir}/route.yaml`, "route config"),
     fetchText(`${dir}/meta.json`, "meta"),
   ]);
-  return { id, route: parseYaml(routeYaml), meta: JSON.parse(metaJson) };
+  const route = parseYaml(routeYaml);
+  const meta = JSON.parse(metaJson);
+  assertContent(`${dir}/route.yaml`, routeProblems(route, { id }));
+  assertContent(`${dir}/meta.json`, metaProblems(meta, { id }));
+  return { id, route, meta };
 }
 
 // Where a Route is driven. One page for every Route (ensen#9 D2) — the five
@@ -73,9 +79,13 @@ export async function loadRoutePackage(id) {
   const telemetry = JSON.parse(telemetryJson);
   const meta = JSON.parse(metaJson);
 
-  if (route.id !== id) {
-    throw new Error(`${dir}/route.yaml declares id "${route.id}" but lives in "${id}"`);
-  }
+  // Validate at LOAD time, not only in CI. Content is fetched now (D2), so a
+  // contributed Route reaches the engine without passing through a build — and
+  // the failures that matter here are silent ones: a series that runs backwards
+  // still integrates, to a wrong distance. Fail loudly, naming the file.
+  assertContent(`${dir}/route.yaml`, routeProblems(route, { id }));
+  assertContent(`${dir}/telemetry.json`, telemetryProblems(telemetry));
+  assertContent(`${dir}/meta.json`, metaProblems(meta, { id }));
 
   const cfg = {
     ...route,

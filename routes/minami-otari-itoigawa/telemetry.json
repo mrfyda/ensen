@@ -1,5 +1,9 @@
 {
   "$schema": "../../schemas/telemetry.schema.json",
+  "source": {
+    "regenerable": false,
+    "note": "The recording's on-screen speedometer, OCR'd at 1 Hz (tools/ocr_overlay.py --mode speed), then cleaned (median-7 reject + needle-occlusion drop >90 km/h + physics clamp + smooth) and ANCHORED: integrated distance rescaled to the verified 35.3 km line length, capped at the KiHa 120's 95 km/h ceiling. NOT regenerable in-repo: no speed-ocr.csv was committed for this Route, and the cleaning/anchoring chain above is not in any current tool. Frozen — see ensen#9 acceptance 8."
+  },
   "keyframes": [
     { "t": 0, "v": 0 },
     { "t": 1, "v": 0 },

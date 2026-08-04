@@ -1,3 +1,14 @@
+#!/usr/bin/env python3
+"""GAUGE-ANCHORED FAR-FIELD tracking (ADR-0006) over a whole Recording → speed CSV.
+The rails fix the metric scale (1.668 m gauge → row-to-metres map); features are
+tracked in the SHARP far field near the vanishing point, which survives the motion
+blur at speed. Denoised, then anchored to the verified line length.
+
+MEASURES only. It used to write `Object.assign(CONFIG, {...})` into a file at the
+repo root — a second emitter format, disagreeing with ocr_overlay.py about the
+name of the object it extended. Now it writes speed_gauge.csv, and
+tools/telemetry_emit.py is the only writer of telemetry.json (ensen#9 D9).
+"""
 import cv2, numpy as np, subprocess, time
 vh=246.7; K=8299.0; FPS=12; W2,H2=960,540; sc=H2/1080.0; vhs=vh*sc; Ks=K*sc
 rlo,rhi=int(0.30*H2),int(0.46*H2)            # FAR-field band (sharp at speed)
@@ -33,16 +44,16 @@ m=medf(spd,int(1.5*FPS)|1)
 k=int(2*FPS)|1; m=np.convolve(np.pad(m,k//2,mode='reflect'),np.ones(k)/k,mode='valid'); m=np.clip(m,0,None)
 dt=1/FPS; d=np.sum((m[1:]+m[:-1])/2/3.6*dt); m*=26000.0/max(d,1); m=np.minimum(m,120); m[m<3]=0
 np.save("speed_gauge.npy",m)
-idx=list(range(0,len(m),2*FPS))
-if idx[-1]!=len(m)-1: idx.append(len(m)-1)
-keys=[(round(j/FPS,1),int(round(m[j]))) for j in idx]
-arr=",".join("{t:%g,v:%d}"%(t,v) for t,v in keys)
-open("/Users/rafaelcortes/code/sim/telemetry-route.js","w").write(
- "// Full route Campolide→Alverca. Telemetry by GAUGE-ANCHORED FAR-FIELD TRACKING:\n"
- "// rails fix the metric scale (1.668m gauge → row→metres map); features tracked in the\n"
- "// SHARP far field (near vanishing point) survive motion blur at speed. Validated:\n"
- "// departure ~30, express ~80. Denoised + anchored to verified 26 km.\n"
- "Object.assign(CONFIG, { video: \"route.mp4\", frameCount: 43500, keyframes: [%s] });\n"%arr)
-print("GAUGE ROUTE: total %.1fkm median-moving %.0f max %.0f km/h (%d keys)"%(
-  np.sum((m[1:]+m[:-1])/2/3.6*dt)/1000, np.median(m[m>10]), m.max(), len(keys)))
+# One sample per second, the format telemetry_emit.py reads. Sampling by second
+# (not every 2 s as the old keyframe dump did) keeps the CSV the full measurement
+# rather than an already-thinned view of it.
+with open("speed_gauge.csv","w") as fh:
+    fh.write("t_s,v_kmh,flag\n")
+    for s in range(int(len(m)/FPS)+1):
+        j=min(int(s*FPS),len(m)-1)
+        fh.write("%d,%.1f,ok\n"%(s,m[j]))
+print("GAUGE ROUTE: total %.1fkm median-moving %.0f max %.0f km/h"%(
+  np.sum((m[1:]+m[:-1])/2/3.6*dt)/1000, np.median(m[m>10]), m.max()))
+print("wrote speed_gauge.csv — next: cp to routes/<id>/speed-ocr.csv, then"
+      " venv/bin/python tools/telemetry_emit.py write <id>")
 print("DONE-GAUGE-ROUTE")
