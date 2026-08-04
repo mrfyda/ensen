@@ -545,7 +545,7 @@ def candidates(rows, thresh, min_peak, merge_s):
     samples longer than `merge` splits the group. A turnout complex at a station
     throat legitimately produces several events a few seconds apart.
     """
-    t, s, u, pk = rows[:, 0], rows[:, 1], rows[:, 2], rows[:, 4]
+    t, s, u, gg, pk = rows[:, 0], rows[:, 1], rows[:, 2], rows[:, 3], rows[:, 4]
     ok = np.isfinite(s) & (s >= thresh) & (pk >= min_peak)
     idx = np.flatnonzero(ok)
     if not len(idx):
@@ -569,6 +569,7 @@ def candidates(rows, thresh, min_peak, merge_s):
         uu = u[grp]
         out.append(dict(t=float(t[k]), score=float(s[k]), u=float(u[k]),
                         usweep=float(np.nanmax(uu) - np.nanmin(uu)),
+                        gauge=float(gg[k]),
                         t0=float(t[grp[0]]), t1=float(t[grp[-1]]),
                         dur=float(t[grp[-1]] - t[grp[0]]), n=len(grp)))
     return out
@@ -624,6 +625,29 @@ def main():
                     help="minimum travel of the intruder across our gauge. A "
                          "real crossing sweeps; a train standing at a platform "
                          "cannot, which is what this rejects")
+    ap.add_argument("--gauge-dev", type=float, default=None,
+                    help="OPT-IN. Reject a candidate whose peak frame's gauge is "
+                         "further than this fraction from the whole-route median. "
+                         "Only for a recording whose gauge is actually STABLE: on "
+                         "Ōito (gauge 188±) 0.15 drops 10 of 30 candidates, all "
+                         "non-turnouts, costing nothing. DO NOT use it on "
+                         "Alcantara — that gauge legitimately swings 190-340 px "
+                         "with camera pitch, which is the whole reason the prior "
+                         "is local (see scan()), and 0.15 there drops 10 of 29 "
+                         "candidates INCLUDING the verified turnout at 53.75-55.75. "
+                         "Check calibrate()'s median against a --trace before "
+                         "trusting this")
+    ap.add_argument("--max-dur", type=float, default=None,
+                    help="OPT-IN. Reject events longer than this many seconds. A "
+                         "turnout is a point feature, and a structure that holds "
+                         "a rail-like line in the gauge for much longer is often "
+                         "an open-deck bridge: on Ōito --max-dur 8 drops 5 of 12 "
+                         "bridges. But DURATION DEPENDS ON --thresh, because a "
+                         "lower threshold admits more samples and --merge fuses "
+                         "them: Campolide t=13.00 is a 5.5 s event at 0.32 and a "
+                         "14 s event at 0.15, and it is a real turnout complex "
+                         "both times. So re-measure the cap against the threshold "
+                         "you are actually running")
     ap.add_argument("--min-n", type=int, default=2,
                     help="drop events with fewer supporting samples. A real "
                          "crossing persists while the train traverses it; at "
@@ -693,7 +717,10 @@ def main():
     rows = scan(a.video, a.fps, a.t0, a.t1, a.trace, ctr, g0)
     cands = [c for c in candidates(rows, a.thresh, a.min_peak, a.merge)
              if c["n"] >= a.min_n and c["usweep"] >= a.min_sweep
-             and c["score"] <= a.max_score]
+             and c["score"] <= a.max_score
+             and (a.max_dur is None or c["dur"] <= a.max_dur)
+             and (a.gauge_dev is None or not g0
+                  or abs(c["gauge"] - g0) <= a.gauge_dev * g0)]
     ok = np.isfinite(rows[:, 1])
     print(f"# {os.path.basename(a.video)}  fps={a.fps}  samples={len(rows)} "
           f"({ok.sum()} scored)  candidates={len(cands)}", file=sys.stderr)
