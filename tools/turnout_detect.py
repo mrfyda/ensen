@@ -271,7 +271,18 @@ def follow(L, x0, span=None, max_step=2, smooth=None):
     # a rail may not jump: staying costs nothing, stepping costs `smooth`
     steps = np.arange(-max_step, max_step + 1)
     pen = smooth * np.abs(steps)
-    best = E[0].copy()
+    # ANCHOR THE PATH AT ITS SEED. The corridor is centred on x0 but nothing used
+    # to pin the path AT x0, so the DP was free to sit up to `span` away even on
+    # the bottom row -- where the rails are widest, brightest and least ambiguous,
+    # i.e. exactly where the seed is most trustworthy. Measured on Campolide
+    # t=750.25: pick_pair selected a 258 px pair (the route median to the pixel)
+    # and gaps[0] came out 305, so the two paths had drifted 47 px apart at the
+    # bottom row against a corridor of 46. That is what the "wrong pair of
+    # plausible width" candidates actually were -- the pair was right and the
+    # FOLLOWER moved -- and it also silently corrupts `gauge`, which is reported
+    # as gaps[0] and used for the 22% check and every gauge-based diagnostic.
+    best = np.full(k, -1e9, np.float32)
+    best[span] = E[0, span]
     back = np.zeros((n, k), np.int8)
     for i in range(1, n):
         # cand[s, x] = best[x - steps[s]] - pen[s]
