@@ -6,13 +6,27 @@
 //  the service card carries its real unit (ADR-0008).
 // ─────────────────────────────────────────────────────────────────────────
 
-import EnsenMusic from "./shell-music.js";
-import { loadTrains } from "./trains/registry.js";
-import { loadRouteCard, routeHref } from "./route-package.js";
-import { loadLines, lineFacets, lineCoords } from "./lines-catalogue.js";
+import EnsenMusic from "./shell-music.ts";
+import { loadTrains } from "./trains/registry.ts";
+import { loadRouteCard, routeHref } from "./route-package.ts";
+import { loadLines, lineFacets, lineCoords } from "./lines-catalogue.ts";
 
-const $ = (sel, el = document) => el.querySelector(sel);
-const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
+import type { Line } from "./lines-catalogue.ts";
+import type { RouteConfig, RouteMeta } from "./schemas/types.js";
+import type { Train } from "./trains/registry.ts";
+import type GlobeModule from "./globe.ts";
+
+const $ = <T extends HTMLElement = HTMLElement>(sel: string, el: ParentNode = document) =>
+  el.querySelector<T>(sel);
+// index.html is first-party markup shipped with this file, so a mount point that
+// is not there is a broken build. Failing loudly beats painting into nothing.
+const need = <T extends HTMLElement = HTMLElement>(sel: string, el: ParentNode = document): T => {
+  const found = el.querySelector<T>(sel);
+  if (!found) throw new Error(`shell: index.html has no ${sel}`);
+  return found;
+};
+const $$ = <T extends HTMLElement = HTMLElement>(sel: string, el: ParentNode = document) =>
+  [...el.querySelectorAll<T>(sel)];
 
 // Everything the shell paints is CONTENT, fetched at run time (ensen#9 D8):
 // lines.yaml, then each line's Route packages, then each Route's Unit profile.
@@ -21,39 +35,49 @@ const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 // come from the Route's own meta.json, and a unit's photo credit from its
 // profile. None of them can drift from the Route any more, because none of them
 // is written down twice.
-let LINES = [];
-const metas = new Map();
-const configs = new Map();   // routes/<id>/route.yaml, for the authentic unit
-let trains = new Map();      // unit id → profile + its bundled HUD skin
+let LINES: Line[] = [];
+const metas = new Map<string, RouteMeta>();
+const configs = new Map<string, RouteConfig>();   // for the authentic unit
+let trains = new Map<string, Train>();            // unit id → profile + its HUD skin
 
 // Which Unit a service is driven as. Read from the Route's own package rather
 // than a table here: ADR-0008 makes the Route the single source of that pairing,
 // and the duplicate this replaces could disagree with it silently.
-const unitIdFor = (id) => configs.get(id)?.unit;
-const trainFor = (id) => trains.get(unitIdFor(id));
-const facetsOf = (L) => lineFacets(metas.get(L.mapFrom));
+const unitIdFor = (id: string) => configs.get(id)?.unit ?? "";
+const trainFor = (id: string) => trains.get(unitIdFor(id));
+// Every line's mapFrom Route is loaded before anything paints (fetchCatalogue),
+// and the schema requires mapFrom to be one of the line's own services.
+const metaOf = (id: string): RouteMeta => {
+  const m = metas.get(id);
+  if (!m) throw new Error(`shell: no meta loaded for "${id}"`);
+  return m;
+};
+const facetsOf = (L: Line) => lineFacets(metaOf(L.mapFrom));
 
 // The globe is loaded lazily — it pulls in three.js, which no other view needs.
 // A dynamic import keeps that split (Vite emits it as its own chunk) and replaces
 // the old window.EnsenGlobe + "ensen-globe-ready" event handshake, which existed
 // only so a classic script could wait for a deferred module.
+type Globe = typeof GlobeModule;
 let globeMounted = false;
-let globePromise = null;
-let Globe = null;
-function whenGlobe(cb) {
+let globePromise: Promise<Globe> | null = null;
+let Globe: Globe | null = null;
+function whenGlobe(cb: (g: Globe) => void) {
   if (Globe) return cb(Globe);
-  globePromise ??= import("./globe.js").then((m) => { Globe = m.default; return Globe; });
+  globePromise ??= import("./globe.ts").then((m) => { Globe = m.default; return Globe; });
   globePromise.then(cb);
 }
-const fmt = (s) => s == null ? "—" :
+const fmt = (s: number | null | undefined) => s == null ? "—" :
   `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.round(s % 60)).padStart(2, "0")}`;
 
 // ── View router ────────────────────────────────────────────────────────
-const VIEWS = { splash: "#view-splash", menu: "#view-menu", routes: "#view-routes", service: "#view-service" };
-let current = null;
+const VIEWS: Record<string, string> = {
+  splash: "#view-splash", menu: "#view-menu", routes: "#view-routes", service: "#view-service",
+};
+let current: string | null = null;
 let lineSel = 0, menuSel = 0, svcSel = 0;
 
-function parseHash() {
+function parseHash(): { view: string; id: string | null } {
   const h = location.hash || "#splash";
   if (h.startsWith("#service/")) return { view: "service", id: h.slice(9) };
   const name = h.slice(1);
@@ -63,8 +87,9 @@ function parseHash() {
 async function show() {
   const prev = current;
   const { view, id } = parseHash();
-  Object.values(VIEWS).forEach((sel) => { $(sel).hidden = true; });
+  Object.values(VIEWS).forEach((sel) => { const v = $(sel); if (v) v.hidden = true; });
   const el = $(VIEWS[view]);
+  if (!el) throw new Error(`shell: no element for the "${view}" view`);
   el.hidden = false;
   el.classList.remove("fade-in");
   requestAnimationFrame(() => el.classList.add("fade-in"));
@@ -80,7 +105,7 @@ async function show() {
   if (view !== "splash") focusFirst(el);   // splash advances on space/enter/click — no focus ring on load
 }
 
-function focusFirst(el) {
+function focusFirst(el: HTMLElement) {
   const t = $("[data-active='true'], [aria-selected='true'], button, a", el);
   if (t) t.focus({ preventScroll: true });
 }
@@ -88,8 +113,8 @@ function focusFirst(el) {
 // The catalogue, in three fetch rounds, because each one names the next: the
 // lines name their services, a service's route.yaml names its unit. Once, then
 // cached — the shell repaints from these maps.
-let cataloguePromise = null;
-function loadCatalogue() {
+let cataloguePromise: Promise<void> | null = null;
+function loadCatalogue(): Promise<void> {
   cataloguePromise ??= fetchCatalogue();
   return cataloguePromise;
 }
@@ -112,7 +137,7 @@ function enterFromSplash() {
   EnsenMusic.start();
   location.hash = "#menu";
 }
-$("#view-splash").addEventListener("click", enterFromSplash);
+need("#view-splash").addEventListener("click", enterFromSplash);
 
 // ── Menu ───────────────────────────────────────────────────────────────
 function paintMenu() {
@@ -122,15 +147,15 @@ $$(".menu-item").forEach((b, i) => {
   b.addEventListener("mouseenter", () => { menuSel = i; paintMenu(); });
   b.addEventListener("click", () => activateMenu(i));
 });
-function activateMenu(i) {
+function activateMenu(i: number) {
   const b = $$(".menu-item")[i];
   if (b.dataset.go) location.hash = b.dataset.go;
-  else if (b.dataset.overlay) $("#overlay-" + b.dataset.overlay).showModal();
+  else if (b.dataset.overlay) $<HTMLDialogElement>("#overlay-" + b.dataset.overlay)?.showModal();
 }
 
 // ── Line selection ─────────────────────────────────────────────────────
 function paintLineList() {
-  const ul = $("#route-list");
+  const ul = need("#route-list");
   ul.innerHTML = "";
   LINES.forEach((L, i) => {
     const li = document.createElement("li");
@@ -138,7 +163,7 @@ function paintLineList() {
     btn.className = "route-option";
     btn.setAttribute("role", "option");
     btn.setAttribute("aria-selected", String(i === lineSel));
-    const sub = `${Math.max(...L.services.map((id) => metas.get(id).play.distanceKm))} km corridor`
+    const sub = `${Math.max(...L.services.map((id) => metaOf(id).play.distanceKm))} km corridor`
       + ` · ${L.services.length} recorded services`;
     btn.innerHTML = `<span class="r-country">${facetsOf(L).country}</span>
       <span class="r-title">${L.name}</span>
@@ -156,12 +181,13 @@ function paintLineList() {
 // meta.json has lat/lon, and meta.stationsGeo says how they were placed. The
 // table that used to sit here was keyed by DISPLAY NAME, so the map silently
 // dropped any station spelled differently in the two places.
-function geoMapSVG(m) {
-  const raw = (m.stations || []).filter((s) => s.lat != null && s.lon != null);
+function geoMapSVG(m: RouteMeta): string {
+  const raw = (m.stations || [])
+    .filter((s): s is typeof s & { lat: number; lon: number } => s.lat != null && s.lon != null);
   if (raw.length < 2) return "";
   const lat0 = raw.reduce((a, s) => a + s.lat, 0) / raw.length;
   const kx = Math.cos(lat0 * Math.PI / 180);                 // aspect-correct longitude
-  const pts = raw.map((s) => ({ name: s.name, rx: s.lon * kx, ry: s.lat }));
+  const pts = raw.map((s) => ({ name: s.name, rx: s.lon * kx, ry: s.lat, x: 0, y: 0 }));
   const xs = pts.map((p) => p.rx), ys = pts.map((p) => p.ry);
   const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
   const W = 1040, H = 780, pad = 120;
@@ -183,8 +209,8 @@ function geoMapSVG(m) {
     return `<circle class="stop${end ? " end" : ""}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="${end ? 7 : 4.5}"/>`;
   }).join("");
   // Label placement with simple anti-collision: prefer left, else flip right / nudge.
-  const placed = [];
-  const approxW = (s) => s.length * 6.7 + 16;
+  const placed: { x0: number; x1: number; y: number }[] = [];
+  const approxW = (s: string) => s.length * 6.7 + 16;
   const labels = pts.map((p, i) => {
     const end = i === 0 || i === pts.length - 1;
     const w = approxW(p.name);
@@ -230,21 +256,21 @@ function globeLineData() {
     id: L.id,
     label: L.name,
     country: facetsOf(L).country,
-    coords: lineCoords(metas.get(L.mapFrom)),
+    coords: lineCoords(metaOf(L.mapFrom)),
   })).filter((l) => l.coords.length >= 2);
 }
 
 // Subtitle + heading for the detail pane. The corridor's NAME is the line's own;
 // the railway data under it is the superset Route's (ensen#9 D8).
-function lineTitles(L) {
+function lineTitles(L: Line): string {
   const { region, lineNames } = facetsOf(L);
   return `<h3>${L.name}</h3><p>${lineNames.join(" · ")} — ${region}</p>`;
 }
 
 function paintLineDetail() {
   const L = LINES[lineSel];
-  const mMap = metas.get(L.mapFrom);
-  const host = $("#route-detail");
+  const mMap = metaOf(L.mapFrom);
+  const host = need("#route-detail");
   const titles = lineTitles(L);
   const G = Globe;
 
@@ -265,31 +291,31 @@ function paintLineDetail() {
       globeMounted = true;
       // mount() is async (fetches coastlines, builds the scene); place the
       // camera only once it resolves, else flyTo runs before the traces exist.
-      G.mount($(".globe-holder", host), globeLineData())
+      G.mount(need(".globe-holder", host), globeLineData())
         .then(() => { G.setActive(true); G.flyTo(LINES[lineSel].id, true); });
     } else {
       G.setActive(true);
       G.flyTo(L.id, true);   // instant on first entry — no fly-in from the default pose
     }
   } else {
-    $(".detail-titles", host).innerHTML = titles;
+    need(".detail-titles", host).innerHTML = titles;
     G.flyTo(L.id);         // cinematic tween on selection change
   }
 }
 
-function renderSvgDetail(host, titles, mMap) {
+function renderSvgDetail(host: HTMLElement, titles: string, mMap: RouteMeta) {
   host.dataset.mode = "svg";   // no WebGL (or globe not yet loaded) → interim 2D geo-map
   host.innerHTML = `<div class="detail-titles">${titles}</div>${geoMapSVG(mMap)}`;
 }
 
 // ── Service selection ──────────────────────────────────────────────────
-function lineById(id) { return LINES.find((l) => l.id === id); }
+function lineById(id: string | null) { return LINES.find((l) => l.id === id); }
 
-function paintService(lineId) {
+function paintService(lineId: string | null) {
   const L = lineById(lineId);
   if (!L) { location.hash = "#routes"; return; }
   const cards = L.services.map((id, i) => {
-    const m = metas.get(id);
+    const m = metaOf(id);
     const train = trainFor(id);
     return `<button class="svc-card" role="option" aria-selected="${i === svcSel}" data-id="${id}">
       <span class="svc-name">${m.service.name}</span>
@@ -301,7 +327,7 @@ function paintService(lineId) {
       </span>
     </button>`;
   }).join("");
-  $("#service-body").innerHTML = `
+  need("#service-body").innerHTML = `
     <div class="svc-pane">
       <p class="svc-line">${L.name}</p>
       <div class="svc-list" role="listbox" aria-label="Services">${cards}</div>
@@ -317,13 +343,14 @@ function paintSvcCards() {
   $$(".svc-card").forEach((b, i) => b.setAttribute("aria-selected", String(i === svcSel)));
 }
 
-function paintSvcDetail(lineId) {
+function paintSvcDetail(lineId: string | null) {
   const L = lineById(lineId);
+  if (!L) return;
   const id = L.services[svcSel];
-  const m = metas.get(id);
+  const m = metaOf(id);
   const uid = unitIdFor(id);
   const train = trainFor(id);
-  const spec = train?.spec || {};
+  const spec = train?.spec;
   const photo = train?.photo;   // credit lives on the unit's own profile (D8)
   const st = m.stations || [];
   const isStopSvc = st.some((s) => s.stop);
@@ -336,7 +363,7 @@ function paintSvcDetail(lineId) {
     const kind = first || last ? "terminus" : (isStopSvc ? "stop" : "pass");
     return `<tr class="${kind}"><td>${s.name}</td><td class="num">${s.km.toFixed(1)}</td><td class="t">${fmt(t)}</td></tr>`;
   }).join("");
-  $("#svc-detail").innerHTML = `
+  need("#svc-detail").innerHTML = `
     <div class="svc-main">
     <header class="svc-head">
       <h2>${m.service.name}</h2>
@@ -364,17 +391,17 @@ function paintSvcDetail(lineId) {
             <div class="u-name">${train?.name ?? m.railway.unit}</div>
             <div class="u-class">${train?.unitClass ?? ""}${train ? " · authentic pairing" : ""}</div>
             <dl class="u-specs">
-              <dt>Builder</dt><dd>${spec.builder ?? "—"}</dd>
-              <dt>In service</dt><dd>${spec.introduced ?? "—"}</dd>
-              <dt>Power</dt><dd>${spec.powerKW ? spec.powerKW + " kW" : "—"}</dd>
-              <dt>Max speed</dt><dd>${spec.maxSpeedKmh ? spec.maxSpeedKmh + " km/h" : "—"}</dd>
+              <dt>Builder</dt><dd>${spec?.builder ?? "—"}</dd>
+              <dt>In service</dt><dd>${spec?.introduced ?? "—"}</dd>
+              <dt>Power</dt><dd>${spec?.powerKW ? spec.powerKW + " kW" : "—"}</dd>
+              <dt>Max speed</dt><dd>${spec?.maxSpeedKmh ? spec.maxSpeedKmh + " km/h" : "—"}</dd>
             </dl>
           </div>
         </div>
         <button class="start-btn">Start driving</button>
         <p class="svc-credit">Cab-ride footage — <a href="${m.source.url}" rel="external noopener" target="_blank">${m.source.channel}</a> · ${m.source.platform}.${photo ? ` Unit photo — ${photo.credit}, <a href="${photo.licenseUrl}" rel="external noopener" target="_blank">${photo.license}</a>, via <a href="${photo.source}" rel="external noopener" target="_blank">Wikimedia Commons</a>.` : ""} Unit data compiled from public technical sources.</p>
       </aside>`;
-  $(".start-btn").addEventListener("click", () => { location.href = routeHref(id); });
+  need(".start-btn").addEventListener("click", () => { location.href = routeHref(id); });
 }
 
 // ── Keyboard ───────────────────────────────────────────────────────────
@@ -387,7 +414,7 @@ addEventListener("keydown", (e) => {
     }
     return;
   }
-  const nav = { ArrowUp: -1, ArrowDown: 1 };
+  const nav: Record<string, number> = { ArrowUp: -1, ArrowDown: 1 };
   if (current === "menu") {
     if (e.key in nav) {
       menuSel = (menuSel + nav[e.key] + 3) % 3; paintMenu();
@@ -426,7 +453,7 @@ function paintMusicHint() {
   if (el) el.textContent = EnsenMusic.muted ? "M music off" : "M music on";
 }
 
-$$("[data-close]").forEach((b) => b.addEventListener("click", () => b.closest("dialog").close()));
+$$("[data-close]").forEach((b) => b.addEventListener("click", () => b.closest("dialog")?.close()));
 
 addEventListener("hashchange", show);
 show();

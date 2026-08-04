@@ -1,4 +1,6 @@
-import { defineConfig } from "vite";
+// vitest's defineConfig, not vite's: the suite's config lives in this same file
+// (one resolution setup for the app and the tests), and `test` is its field.
+import { defineConfig } from "vitest/config";
 
 // ─────────────────────────────────────────────────────────────────────────
 //  沿線 ENSEN — dev server + build.  (ensen#9)
@@ -50,7 +52,7 @@ export default defineConfig({
   //    for nothing. What Vitest brings is the ESM/resolution story the engine
   //    already needs, plus per-test isolation and skipIf.
   test: {
-    include: ["tests/**/*.test.js"],
+    include: ["tests/**/*.test.ts"],
     environment: "node",
     // The Bernina Route integrates a 420 325-sample series per build, so a
     // couple of these are seconds long by nature rather than by accident.

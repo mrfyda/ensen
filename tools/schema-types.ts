@@ -20,7 +20,7 @@ const SCHEMA_DIR = path.join(ROOT, "schemas");
 const OUT = path.join(SCHEMA_DIR, "types.d.ts");
 
 // name → the exported TypeScript type name
-const SCHEMAS = {
+const SCHEMAS: Record<string, string> = {
   telemetry: "RouteTelemetry",
   route: "RouteConfig",
   meta: "RouteMeta",

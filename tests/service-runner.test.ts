@@ -4,7 +4,11 @@
 
 import { test } from "vitest";
 import assert from "node:assert/strict";
-import { mkRunner, mkNonStopRunner, cab, firstOf, allOf, cmdsOf, penalty, posAtSourceT } from "./helpers.js";
+import {
+  mkRunner, mkNonStopRunner, cab, firstOf, allOf, cmdsOf, penalty, posAtSourceT, must,
+} from "./helpers.ts";
+
+import type { ServiceRunner } from "../service-runner.ts";
 
 // ── The pre-departure hold ───────────────────────────────────────────────
 
@@ -35,7 +39,7 @@ test("a wait with real dead time compresses: 10 s lived, then the clock rolls to
   const [jump] = cmdsOf(tr, "compress");
   assert.ok(jump, "expected a wait-compression clock jump");
   assert.equal(jump.jumpS, 35);                              // lived to T−50, rolled to T−15
-  assert.equal(firstOf(tr, "compress").toClock, "09:59:45");
+  assert.equal(must(firstOf(tr, "compress")).toClock, "09:59:45");
   assert.equal(r.view().clock, "09:59:47");                  // …then 2 s more lived out 1:1
   assert.equal(cmdsOf(tr, "compress").length, 1, "a hold compresses once, not every tick");
 });
@@ -55,8 +59,8 @@ test("the doors close and the chime rings 8 s out, then the depart window opens"
   const r = mkRunner();
   const tr = cab(r).standUntil((v) => v.departWindowOpen);
 
-  assert.equal(firstOf(tr, "chime").clock, "09:59:52");
-  assert.equal(allOf(tr, "doors").pop().open, false);
+  assert.equal(must(firstOf(tr, "chime")).clock, "09:59:52");
+  assert.equal(must(allOf(tr, "doors").pop(), "a doors event").open, false);
   assert.equal(r.view().clock, "10:00:00");
   assert.equal(r.view().objective, "Depart");
 });
@@ -68,7 +72,7 @@ test("pulling away after the window opens scores the departure against the timet
   c.stand({ seconds: 6 });                       // 6 s late off the mark
   const tr = c.accelTo(30);
 
-  const dep = firstOf(tr, "departure");
+  const dep = must(firstOf(tr, "departure"), "dep");
   assert.equal(dep.station, "A");
   assert.equal(dep.deltaS, 6);
   assert.equal(dep.score, 100);                  // inside the ±15 s full-marks window
@@ -79,8 +83,8 @@ test("pulling away before the ritual completes is a heavy safety violation", () 
   const r = mkRunner();
   const tr = cab(r).accelTo(30);                 // straight off the blocks, a minute early
 
-  assert.equal(firstOf(tr, "departure").early, true);
-  assert.equal(penalty(tr, "early-departure").points, 100);
+  assert.equal(must(firstOf(tr, "departure")).early, true);
+  assert.equal(must(penalty(tr, "early-departure")).points, 100);
 });
 
 test("a departure two minutes down scores no punctuality at all", () => {
@@ -90,7 +94,7 @@ test("a departure two minutes down scores no punctuality at all", () => {
   c.stand({ seconds: 120 });
   const tr = c.accelTo(30);
 
-  const dep = firstOf(tr, "departure");
+  const dep = must(firstOf(tr, "departure"), "dep");
   assert.equal(dep.deltaS, 120);
   assert.equal(dep.score, 0);
 });
@@ -110,22 +114,22 @@ test("the approach opens the fine gauge under 100 m and the metre readout under 
   c.departOnTime();
 
   c.cruise({ untilPos: 880 });
-  assert.equal(r.view().nextStop.name, "B");
-  assert.equal(r.view().nextStop.fine, false);
+  assert.equal(must(r.view().nextStop).name, "B");
+  assert.equal(must(r.view().nextStop).fine, false);
 
   c.cruise({ untilPos: 960 });
-  assert.equal(r.view().nextStop.fine, true);
-  assert.equal(r.view().nextStop.metres, false);
+  assert.equal(must(r.view().nextStop).fine, true);
+  assert.equal(must(r.view().nextStop).metres, false);
 
   c.brakeToStand({ targetPos: 995, standS: 0.2 });
-  assert.equal(r.view().nextStop.metres, true);
-  assert.ok(r.view().nextStop.distanceM <= 10, "countdown should be inside 10 m");
+  assert.equal(must(r.view().nextStop).metres, true);
+  assert.ok(must(r.view().nextStop).distanceM <= 10, "countdown should be inside 10 m");
 });
 
 // ── The stop ─────────────────────────────────────────────────────────────
 
 // Drive A→B and come to a stand `errorM` from B's marker, arriving on time.
-function approachB(r, errorM, opts = {}) {
+function approachB(r: ServiceRunner, errorM: number, opts: { decel?: number; standS?: number } = {}) {
   const c = cab(r);
   c.departOnTime();
   c.brakeToStand({ targetPos: 990, standS: 0.5 });
@@ -137,17 +141,17 @@ test("an on-time arrival commits inside the band and is scored in centimetres", 
   const r = mkRunner();
   const { tr } = approachB(r, 0.4);
 
-  const stop = firstOf(tr, "stop");
+  const stop = must(firstOf(tr, "stop"), "stop");
   assert.equal(stop.station, "B");
   assert.equal(stop.errorM, 0.4);
   assert.equal(stop.score, 100);                          // inside the 50 cm bullseye
-  assert.equal(firstOf(tr, "arrival").score, 100);        // …and inside ±15 s
+  assert.equal(must(firstOf(tr, "arrival")).score, 100);        // …and inside ±15 s
   assert.equal(r.view().doorsOpen, true);
   assert.equal(r.view().objective, "Wait for departure");
 });
 
 test("stopping accuracy tapers across the rings out to the band edge", () => {
-  const scoreFor = (errorM) => firstOf(approachB(mkRunner(), errorM).tr, "stop").score;
+  const scoreFor = (errorM: number) => must(firstOf(approachB(mkRunner(), errorM).tr, "stop"), "stop").score;
 
   assert.equal(scoreFor(1.2), 90);        // outside 50 cm, inside 1.5 m
   assert.equal(scoreFor(2.25), 65);       // half-way along the 90 → 40 taper
@@ -162,10 +166,10 @@ test("resting short of the band does not commit, and inching up costs only sched
 
   assert.equal(allOf(short, "stop").length, 0, "no commit outside the band");
   assert.equal(r.view().objective, "Drive to B");
-  assert.equal(r.view().nextStop.errorM, -6);
+  assert.equal(must(r.view().nextStop).errorM, -6);
 
   const up = c.creepTo(999.5);
-  assert.equal(firstOf(up, "stop").errorM, -0.5);
+  assert.equal(must(firstOf(up, "stop")).errorM, -0.5);
   assert.equal(allOf(up, "penalty").length, 0, "an undershoot carries no penalty");
 });
 
@@ -175,10 +179,10 @@ test("blowing through the band places the train at the stop and scores it zero",
   c.departOnTime();
   const past = c.cruise({ untilPos: 1010 });
 
-  assert.equal(firstOf(past, "overrun").station, "B");
+  assert.equal(must(firstOf(past, "overrun")).station, "B");
   assert.equal(firstOf(past, "stop"), undefined, "an overrun commits no stop");
-  assert.equal(cmdsOf(past, "seek")[0].posM, 1000, "placed AT the stop, never reversed");
-  assert.equal(penalty(past, "overrun").points, 100);
+  assert.equal(must(cmdsOf(past, "seek")[0]).posM, 1000, "placed AT the stop, never reversed");
+  assert.equal(must(penalty(past, "overrun")).points, 100);
 
   assert.equal(r.view().phase, "hold");        // boarding runs, the clock keeps going
   assert.equal(r.view().station, "B");
@@ -195,7 +199,7 @@ test("a late arrival gets the minimum boarding ritual, then an immediate depart 
   c.standUntilClock("10:05:00");                          // a minute down on B's departure
   const commit = c.creepTo(1000);
 
-  const committedAt = firstOf(commit, "stop").clockS;
+  const committedAt = must(firstOf(commit, "stop")).clockS;
   c.standUntil((v) => v.departWindowOpen);
   const ritualS = r.view().clockS - committedAt;
   assert.ok(ritualS > 19.9 && ritualS < 21, `ritual ran ${ritualS.toFixed(1)} s, expected ~20`);
@@ -222,7 +226,7 @@ test("the emergency brake locks out for 10 s, and a Player's own EB costs no saf
   c.departOnTime();
   const brake = c.cruise({ seconds: 1, notch: -5 });
 
-  assert.equal(firstOf(brake, "eb").reason, "player");
+  assert.equal(must(firstOf(brake, "eb")).reason, "player");
   assert.equal(allOf(brake, "penalty").length, 0);
   assert.equal(r.view().ebLock.active, true);
   assert.ok(r.view().ebLock.remainS > 8.9, "the release lockout runs the full 10 s");
@@ -260,7 +264,7 @@ test("slamming the handle costs ride quality; single steps are free", () => {
 // ── The debrief ──────────────────────────────────────────────────────────
 
 // A→B→C driven to the timetable, stopping on the mark at both platforms.
-function driveCleanRun(r) {
+function driveCleanRun(r: ServiceRunner) {
   const c = cab(r);
   c.departOnTime();
   c.brakeToStand({ targetPos: 990, standS: 0.5 });
@@ -277,7 +281,7 @@ test("a run driven to the timetable ends in a debrief graded S", () => {
   const r = mkRunner();
   const tr = driveCleanRun(r);
 
-  const card = firstOf(tr, "finished").scorecard;
+  const card = must(firstOf(tr, "finished")).scorecard;
   assert.equal(r.view().phase, "finished");
   assert.equal(card.axes.stopping.score, 100);
   assert.equal(card.axes.punctuality.score, 100);
@@ -289,9 +293,9 @@ test("a run driven to the timetable ends in a debrief graded S", () => {
 
 test("the debrief tables every station: scheduled against actual, and the stop error in cm", () => {
   const r = mkRunner();
-  const card = firstOf(driveCleanRun(r), "finished").scorecard;
+  const card = must(firstOf(driveCleanRun(r), "finished")).scorecard;
 
-  assert.deepEqual(card.stations.map((s) => s.name), ["A", "B", "C"]);
+  assert.deepEqual(card.stations.map((s: { name: string }) => s.name), ["A", "B", "C"]);
   const [a, b, c] = card.stations;
 
   assert.equal(a.arr, null);                       // the origin has only a departure
@@ -316,7 +320,7 @@ test("a chronically late run keeps its stops but loses the punctuality axis", ()
   c.accelTo(20);                                   // …and dawdling on to the terminus
   const end = c.brakeToStand({ targetPos: 1999, standS: 1 });
 
-  const card = firstOf(end, "finished").scorecard;
+  const card = must(firstOf(end, "finished")).scorecard;
   assert.ok(card.axes.punctuality.score < 40, "punctuality should collapse");
   assert.ok(card.axes.stopping.score >= 90, "the stops were still made well");
   assert.equal(card.axes.safety.score, 100, "lateness is not a safety matter");
@@ -335,10 +339,10 @@ test("penalties land on the safety axis, which floors at zero", () => {
   c.brakeToStand({ targetPos: 1990, standS: 0.5 });
   const tr = c.creepTo(2000);
 
-  const card = firstOf(tr, "finished").scorecard;
+  const card = must(firstOf(tr, "finished")).scorecard;
   assert.equal(card.axes.safety.score, 0, "200 points of penalty floors the axis, not below");
   assert.equal(card.penaltyTotal, 200);
-  assert.deepEqual(card.penalties.map((p) => p.reason).sort(), ["early-departure", "overrun"]);
+  assert.deepEqual(card.penalties.map((p: { reason: string }) => p.reason).sort(), ["early-departure", "overrun"]);
   assert.equal(card.stations[1].overrun, true);
   assert.equal(card.stations[1].stopScore, 0);
 });
@@ -354,7 +358,7 @@ test("however badly it goes, the run is never cut short — it always reaches th
 
   assert.ok(firstOf(tr, "finished"), "the Service is still brought home");
   assert.equal(r.view().phase, "finished");
-  assert.equal(firstOf(tr, "finished").scorecard.stations[2].overrun, true);
+  assert.equal(must(firstOf(tr, "finished")).scorecard.stations[2].overrun, true);
 });
 
 test("the live score counter tracks the run as it goes", () => {
@@ -391,7 +395,7 @@ test("a non-stop Service is scored on terminal punctuality and smoothness", () =
   c.cruise({ untilPos: 1500 });
   c.brakeToStand({ targetPos: 1990, standS: 0.5 });
   c.standUntilClock("10:08:14");
-  const card = firstOf(c.creepTo(2000.2), "finished").scorecard;
+  const card = must(firstOf(c.creepTo(2000.2), "finished")).scorecard;
 
   assert.equal(card.axes.punctuality.samples, 2, "just the origin departure and the arrival");
   assert.equal(card.axes.punctuality.score, 100);
@@ -406,15 +410,15 @@ test("a non-stop Service is scored on terminal punctuality and smoothness", () =
 // came from, and a stretch with no citable figure is simply unscored.
 
 const CITED = "toy operator data book 2026, table 1";
-const limitsTo = (toKm, kmh = 40) => [{ fromKm: 0, toKm, kmh, source: CITED }];
+const limitsTo = (toKm: number, kmh = 40) => [{ fromKm: 0, toKm, kmh, source: CITED }];
 
 test("the limit badge carries the sourced figure and its citation", () => {
   const r = mkRunner({ limits: limitsTo(1.0) });
   cab(r).departOnTime({ kmh: 30 });
 
-  assert.equal(r.view().limit.kmh, 40);
-  assert.equal(r.view().limit.source, CITED);
-  assert.equal(r.view().limit.over, false);
+  assert.equal(must(r.view().limit).kmh, 40);
+  assert.equal(must(r.view().limit).source, CITED);
+  assert.equal(must(r.view().limit).over, false);
 });
 
 test("a stretch with no citable limit shows no badge and is never scored for speed", () => {
@@ -439,11 +443,11 @@ test("the warning band opens 3 km/h below the limit", () => {
   const r = mkNonStopRunner({ limits: limitsTo(2.0) });
   const c = cab(r);
   c.departOnTime({ kmh: 36 });
-  assert.equal(r.view().limit.warn, false);
+  assert.equal(must(r.view().limit).warn, false);
 
   c.accelTo(38.5, { accel: 0.3 });
-  assert.equal(r.view().limit.warn, true);
-  assert.equal(r.view().limit.over, false);
+  assert.equal(must(r.view().limit).warn, true);
+  assert.equal(must(r.view().limit).over, false);
 });
 
 test("running over a sourced limit ticks one penalty point per second", () => {
@@ -463,10 +467,10 @@ test("gross overspeed trips a system EB with a heavy safety penalty", () => {
   const r = mkNonStopRunner({ limits: limitsTo(2.0) });
   const tr = cab(r).departOnTime({ kmh: 65, accel: 2.0 });   // 25 over a 40 limit
 
-  const eb = firstOf(tr, "eb");
+  const eb = must(firstOf(tr, "eb"), "eb");
   assert.equal(eb.reason, "system");
   assert.equal(eb.cause, "gross");
-  assert.equal(penalty(tr, "system-eb").points, 50);
+  assert.equal(must(penalty(tr, "system-eb")).points, 50);
   assert.equal(r.view().ebLock.active, true);
 });
 
@@ -476,17 +480,17 @@ test("overspeed sustained for 5 s trips the system EB even when it is never gros
   c.departOnTime({ kmh: 50, accel: 2.0 });                   // 10 over — never gross
   const tr = c.cruise({ seconds: 6 });
 
-  assert.equal(firstOf(tr, "eb").cause, "sustained");
-  assert.equal(penalty(tr, "system-eb").points, 50);
+  assert.equal(must(firstOf(tr, "eb")).cause, "sustained");
+  assert.equal(must(penalty(tr, "system-eb")).points, 50);
 });
 
 test("the Unit's own ceiling clamps a higher sourced limit", () => {
   const r = mkNonStopRunner({ limits: limitsTo(2.0, 160), unitMaxKmh: 100 });
   cab(r).departOnTime({ kmh: 30 });
 
-  assert.equal(r.view().limit.kmh, 100);
-  assert.equal(r.view().limit.sourcedKmh, 160);
-  assert.equal(r.view().limit.clampedByUnit, true);
+  assert.equal(must(r.view().limit).kmh, 100);
+  assert.equal(must(r.view().limit).sourcedKmh, 160);
+  assert.equal(must(r.view().limit).clampedByUnit, true);
 });
 
 test("overspeed reaches the debrief as its own penalty line", () => {
@@ -496,9 +500,9 @@ test("overspeed reaches the debrief as its own penalty line", () => {
   c.cruise({ seconds: 10 });
   c.brakeToStand({ targetPos: 1990, standS: 0.5 });
   c.standUntilClock("10:08:14");
-  const card = firstOf(c.creepTo(2000), "finished").scorecard;
+  const card = must(firstOf(c.creepTo(2000), "finished")).scorecard;
 
-  const over = card.penalties.find((p) => p.reason === "overspeed");
+  const over = card.penalties.find((p: { reason: string }) => p.reason === "overspeed");
   assert.ok(over, "expected an overspeed line in the debrief");
   assert.ok(over.points > 10, `overspeed cost ${over.points} points`);
   assert.ok(card.axes.safety.score < 90);
@@ -517,7 +521,7 @@ test("a limit sourced from the start of the line is in force on the origin platf
 
   cab(r, { from: 0 }).stand({ seconds: 1 });
   assert.ok(r.view().limit, "the sourced limit applies from the very start of the line");
-  assert.equal(r.view().limit.kmh, 40);
+  assert.equal(must(r.view().limit).kmh, 40);
 });
 
 test("a terminus the Recording ends on is not scored for accuracy", () => {
@@ -540,7 +544,7 @@ test("a terminus the Recording ends on is not scored for accuracy", () => {
   c.standUntilClock("10:08:14");
   const tr = c.creepTo(2000);
 
-  const card = firstOf(tr, "finished").scorecard;
+  const card = must(firstOf(tr, "finished")).scorecard;
   assert.equal(card.axes.stopping.samples, 1, "only B counts — C had nowhere to overrun to");
   assert.equal(card.stations[2].stopScore, null, "the terminus scores no accuracy points");
   assert.equal(card.stations[2].stopErrorM, 0, "…but the error is still reported");
@@ -558,7 +562,7 @@ test("a terminus with run-off past it is scored like any other stop", () => {
   c.accelTo(40);
   c.brakeToStand({ targetPos: 1990, standS: 0.5 });
   c.standUntilClock("10:08:14");
-  const card = firstOf(c.creepTo(2000.1), "finished").scorecard;
+  const card = must(firstOf(c.creepTo(2000.1), "finished")).scorecard;
 
   assert.equal(card.axes.stopping.samples, 2);
   assert.equal(card.stations[2].stopScore, 100);

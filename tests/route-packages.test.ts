@@ -19,12 +19,21 @@ import { test } from "vitest";
 import assert from "node:assert/strict";
 import path from "node:path";
 
-import { createServiceRunner, parseClock } from "../service-runner.js";
-import { createEngineCoordinate } from "../engine-coordinate.js";
-import { validate } from "../tools/schema-validate.js";
+import { createServiceRunner, parseClock } from "../service-runner.ts";
+import { createEngineCoordinate } from "../engine-coordinate.ts";
+import { validate } from "../tools/schema-validate.ts";
 import {
-  cab, loadRouteConfig, loadMeta, loadRouteYaml, loadTelemetry, loadProfile, loadLines, ROOT,
-} from "./helpers.js";
+  cab, loadRouteConfig, loadMeta, loadRouteYaml, loadTelemetry, loadProfile, must, ROOT,
+} from "./helpers.ts";
+
+import type { RouteMeta } from "../schemas/types.js";
+
+/** One ingested Route, with the Unit its authentic pairing brings. */
+interface RouteSpec {
+  id: string;
+  unit: string;
+  unitMaxKmh: number;
+}
 
 // Every ingested Route, addressed by id: its files follow from that, so the
 // Campolide special case — a config that lived at the repo root rather than in
@@ -34,18 +43,19 @@ import {
 // here: route.yaml names the unit, the unit's profile.yaml carries the ceiling
 // (ensen#9 D3 made both data). A copy in this table would be a fifth place the
 // number lives, free to disagree with the profile the engine actually clamps to.
-const ROUTES = ["alcantara-castanheira", "campolide-alverca", "st-moritz-tirano", "minami-otari-itoigawa"]
-  .map((id) => {
-    const unit = loadRouteYaml(id).unit;
-    return { id, unit, unitMaxKmh: loadProfile(unit).physics.maxSpeed };
-  });
+const ROUTES: RouteSpec[] =
+  ["alcantara-castanheira", "campolide-alverca", "st-moritz-tirano", "minami-otari-itoigawa"]
+    .map((id) => {
+      const unit = loadRouteYaml(id).unit;
+      return { id, unit, unitMaxKmh: loadProfile(unit).physics.maxSpeed };
+    });
 
 // The lowest sourced limit anywhere over [fromM, toM] — what a Driver who
 // keeps to the map may cruise at across the whole stretch. Unscored gaps
 // impose nothing, so they return Infinity and let the caller's own cap bind.
-function sourcedCapKmh(meta, fromM, toM) {
+function sourcedCapKmh(meta: RouteMeta, fromM: number, toM: number) {
   let cap = Infinity;
-  for (const l of meta.limits) {
+  for (const l of meta.limits ?? []) {
     if (l.toKm * 1000 > fromM && l.fromKm * 1000 < toM) cap = Math.min(cap, l.kmh);
   }
   return cap;
@@ -56,12 +66,12 @@ function sourcedCapKmh(meta, fromM, toM) {
 // 420 325 of them on the Bernina), so it is built once per Route.
 const routeCache = new Map();
 
-function buildRoute(id) {
+function buildRoute(id: string) {
   if (!routeCache.has(id)) routeCache.set(id, createEngineCoordinate(loadRouteConfig(id)));
   return routeCache.get(id);
 }
 
-function mkRouteRunner(spec) {
+function mkRouteRunner(spec: RouteSpec) {
   const meta = loadMeta(spec.id);
   const { totalM, posAtSourceT } = buildRoute(spec.id);
   const runner = createServiceRunner({
@@ -150,7 +160,7 @@ for (const spec of ROUTES) {
 test("alcantara-castanheira: the Unit ceiling never lets a sourced limit exceed it", () => {
   const { runner } = mkRouteRunner(ROUTES[0]);
   cab(runner).departOnTime({ kmh: 40 });
-  const lim = runner.view().limit;
+  const lim = must(runner.view().limit, "a sourced limit at the Cintura band");
 
   assert.equal(lim.kmh, 90, "the Cintura band ceiling, well under the 3500's 140");
   assert.equal(lim.clampedByUnit, false);
@@ -220,13 +230,15 @@ test("alcantara-castanheira: driving the whole Service to the timetable grades S
   // departure: 19:26:00 + (3258 − 7) s of measured running = 20:20:11 at
   // Castanheira — which is the 20:20:11 the sourcing report measured against
   // CP 16454's scheduled 20:19.
-  assert.equal(card.stations[0].dep.scheduledClock, "19:26:00");
-  assert.equal(card.stations[16].arr.scheduledClock, "20:20:11");
+  assert.equal(must(card.stations[0].dep, "the origin departure").scheduledClock, "19:26:00");
+  assert.equal(must(card.stations[16].arr, "the terminus arrival").scheduledClock, "20:20:11");
 
   // Punctuality and ride quality are properties of how well this scripted
   // driver drives, not of the Route package, so they are bounded rather than
   // pinned: a competent run of the real timetable should grade well.
-  assert.ok(card.axes.punctuality.score > 85, `punctuality ${card.axes.punctuality.score}`);
-  assert.ok(card.axes.driving.score > 85, `ride quality ${card.axes.driving.score}`);
+  const punctuality = must(card.axes.punctuality.score, "a punctuality score");
+  const ride = must(card.axes.driving.score, "a ride-quality score");
+  assert.ok(punctuality > 85, `punctuality ${punctuality}`);
+  assert.ok(ride > 85, `ride quality ${ride}`);
   assert.ok(["S", "A"].includes(card.grade), `graded ${card.grade} on ${card.total}`);
 });

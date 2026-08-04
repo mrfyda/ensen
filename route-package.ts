@@ -21,15 +21,32 @@
 
 import { parse as parseYaml } from "yaml";
 
-import { assertContent, metaProblems, routeProblems, telemetryProblems } from "./content-invariants.js";
+import { assertContent, metaProblems, routeProblems, telemetryProblems } from "./content-invariants.ts";
+
+import type { CoordinateInput } from "./engine-coordinate.ts";
+import type { RouteConfig, RouteMeta, RouteTelemetry } from "./schemas/types.js";
+
+/** The authored config with the measured series merged in — what the engine drives. */
+export type EngineConfig = RouteConfig & CoordinateInput & { video: string };
+
+export interface RouteCard {
+  id: string;
+  route: RouteConfig;
+  meta: RouteMeta;
+}
+
+export interface RoutePackage extends RouteCard {
+  cfg: EngineConfig;
+  telemetry: RouteTelemetry;
+}
 
 const KNOWN_ROUTES = ["campolide-alverca", "alcantara-castanheira", "st-moritz-tirano", "minami-otari-itoigawa"];
 
-export function routeDir(id) {
+export function routeDir(id: string): string {
   return `routes/${encodeURIComponent(id)}`;
 }
 
-async function fetchText(url, what) {
+async function fetchText(url: string, what: string): Promise<string> {
   const resp = await fetch(url);
   if (!resp.ok) throw new Error(`${what}: ${url} → HTTP ${resp.status}`);
   return resp.text();
@@ -41,7 +58,7 @@ async function fetchText(url, what) {
 // The shell's needs are lighter: it lists Routes, so it wants the authored
 // config and meta but NOT the measured series — that is 105 000 samples on the
 // Bernina, and a menu has no use for a single one of them.
-export async function loadRouteCard(id) {
+export async function loadRouteCard(id: string): Promise<RouteCard> {
   const dir = routeDir(id);
   const [routeYaml, metaJson] = await Promise.all([
     fetchText(`${dir}/route.yaml`, "route config"),
@@ -57,11 +74,11 @@ export async function loadRouteCard(id) {
 // Where a Route is driven. One page for every Route (ensen#9 D2) — the five
 // hand-maintained per-Route pages are gone, and with them the chance of one
 // drifting from the others.
-export function routeHref(id) {
+export function routeHref(id: string): string {
   return `route.html?route=${encodeURIComponent(id)}`;
 }
 
-export async function loadRoutePackage(id) {
+export async function loadRoutePackage(id: string | null): Promise<RoutePackage> {
   if (!id) {
     throw new Error(
       `no Route requested — open route.html?route=<id> (have: ${KNOWN_ROUTES.join(", ")})`,
@@ -87,7 +104,7 @@ export async function loadRoutePackage(id) {
   assertContent(`${dir}/telemetry.json`, telemetryProblems(telemetry));
   assertContent(`${dir}/meta.json`, metaProblems(meta, { id }));
 
-  const cfg = {
+  const cfg: EngineConfig = {
     ...route,
     keyframes: telemetry.keyframes,
     // By convention, overridable only while a Recording has not been moved into

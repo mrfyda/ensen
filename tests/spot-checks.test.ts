@@ -24,10 +24,37 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 
-import { createEngineCoordinate } from "../engine-coordinate.js";
-import { loadRouteConfig, loadMeta, readRepo } from "./helpers.js";
+import { createEngineCoordinate } from "../engine-coordinate.ts";
+import { loadRouteConfig, loadMeta, must, readRepo } from "./helpers.ts";
 
-const BASELINE = JSON.parse(readRepo("tests/spot-checks.baseline.json"));
+import type { EngineCoordinate } from "../engine-coordinate.ts";
+
+// The baseline as it was captured at c6a054e — one entry per Route, holding the
+// numbers the engine has to keep reproducing exactly. Written by
+// tools/spot_check.py, so the shape is declared here rather than inferred.
+interface RouteBaseline {
+  fps: number;
+  frameCount: number;
+  unit: string | null;
+  video: string;
+  keyframeCount: number;
+  lastKeyframeT: number;
+  totalM: number;
+  speedAtS: Record<string, number>;
+  distAtFrame: Record<string, number>;
+  frameAtDist: Record<string, number>;
+  spotFrame: number;
+  spotFrameSrcT: number;
+  spotFramePosM: number;
+  spotFrameKmh: number;
+  spotFrameCmPerFrame: number;
+  spotFrameRoundTrip: number;
+  stopBand: { station: string; t: number; posM: number; frame: number };
+  stations: { name: string; t: number | null; posM: number | null }[];
+}
+
+const BASELINE: { routes: Record<string, RouteBaseline> } =
+  JSON.parse(readRepo("tests/spot-checks.baseline.json"));
 
 // Every Route is loaded from its own package by id (routes/<id>/route.yaml +
 // telemetry.json), which is also what the browser does.
@@ -40,10 +67,10 @@ const ROUTE_IDS = [
 
 // Building a coordinate integrates one step per source frame — 420 325 of them
 // on the Bernina — so build each Route's once and share it across its tests.
-const coordCache = new Map();
-const coordFor = (id) => {
+const coordCache = new Map<string, EngineCoordinate>();
+const coordFor = (id: string): EngineCoordinate => {
   if (!coordCache.has(id)) coordCache.set(id, createEngineCoordinate(loadRouteConfig(id)));
-  return coordCache.get(id);
+  return must(coordCache.get(id), `a coordinate for ${id}`);
 };
 
 test("the baseline covers every ingested Route", () => {

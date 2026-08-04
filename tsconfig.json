@@ -1,0 +1,43 @@
+{
+  "//": [
+    "Type-checking only — `tsc --noEmit` (ensen#9 D10). Vite does the transpiling and",
+    "does NOT type-check, so this is where the type safety actually comes from and it",
+    "has to be run as its own step: `pnpm typecheck`.",
+    "",
+    "checkJs is on and allowJs with it, because the check runs over BOTH the .ts",
+    "engine and the .js that has no reason to be TypeScript: the Node-side tooling",
+    "and the test suite. A test file that stops compiling is a real failure.",
+    "",
+    "noUncheckedIndexedAccess is deliberately OFF. The DOM-null surface is small (a",
+    "dozen sites, and the code already reaches for ?? / ?. where it matters), but the",
+    "engine has ~128 index accesses concentrated in load-bearing math —",
+    "service-runner, shell, sim — where every one would need a `!` assertion that adds",
+    "noise and exactly zero safety. Turning it on would document the arithmetic as",
+    "unsafe without making it safer."
+  ],
+  "compilerOptions": {
+    "target": "esnext",
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "lib": ["esnext", "dom", "dom.iterable"],
+    "types": ["vite/client", "node"],
+
+    "strict": true,
+    "noUncheckedIndexedAccess": false,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noFallthroughCasesInSwitch": true,
+    "erasableSyntaxOnly": true,
+    "verbatimModuleSyntax": true,
+    "skipLibCheck": true,
+
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "resolveJsonModule": true,
+    "allowImportingTsExtensions": true,
+    "isolatedModules": true
+  },
+  "include": ["*.js", "*.ts", "trains/**/*", "tests/**/*", "tools/**/*.js", "tools/**/*.ts", "schemas/types.d.ts"],
+  "exclude": ["node_modules", "dist", "venv", "frames", ".spot-check"]
+}

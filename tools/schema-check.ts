@@ -13,15 +13,18 @@ import path from "node:path";
 
 import YAML from "yaml";
 
-import { validate, ROOT } from "./schema-validate.js";
+import { validate, ROOT } from "./schema-validate.ts";
+
+import type { ContentKind } from "../content-invariants.ts";
+import type { ValidateOpts } from "./schema-validate.ts";
 
 // Authored content is YAML (its annotation is load-bearing — ensen#9 D3);
 // generated content is JSON. Both validate against the same schemas.
-const readData = (p) =>
+const readData = (p: string): unknown =>
   p.endsWith(".yaml") || p.endsWith(".yml")
     ? YAML.parse(fs.readFileSync(p, "utf8"))
     : JSON.parse(fs.readFileSync(p, "utf8"));
-const dirsIn = (rel) => {
+const dirsIn = (rel: string): string[] => {
   const p = path.join(ROOT, rel);
   if (!fs.existsSync(p)) return [];
   return fs.readdirSync(p, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
@@ -29,9 +32,9 @@ const dirsIn = (rel) => {
 
 let failed = 0;
 let checked = 0;
-const pending = [];
+const pending: string[] = [];
 
-function check(kind, file, opts = {}) {
+function check(kind: ContentKind, file: string, opts: ValidateOpts = {}): void {
   const abs = path.join(ROOT, file);
   if (!fs.existsSync(abs)) { pending.push(`${file} (${kind})`); return; }
   checked++;
@@ -39,7 +42,7 @@ function check(kind, file, opts = {}) {
   try {
     errs = validate(kind, readData(abs), opts);
   } catch (e) {
-    errs = [`could not be parsed: ${e.message}`];
+    errs = [`could not be parsed: ${e instanceof Error ? e.message : String(e)}`];
   }
   if (errs.length) {
     failed++;

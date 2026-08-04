@@ -25,7 +25,9 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { createFile, DataStream, MP4BoxBuffer, Endianness } from "mp4box";
-import { ROOT, readRepo } from "./helpers.js";
+import { must, ROOT, readRepo } from "./helpers.ts";
+
+import type { Movie } from "mp4box";
 
 const ROUTE = "alcantara-castanheira";
 const MEDIA = path.join(ROOT, "routes", ROUTE, "recording.mp4");
@@ -37,9 +39,17 @@ const CHUNK = 1 << 20;
 
 // Drive mp4box the way VideoSource does: append sequentially from byte 0,
 // set extraction once the moov lands, release each batch as it arrives.
-function demux({ keepMdatData }) {
+interface DemuxResult {
+  ready: Movie | null;
+  batches: number;
+  samples: { number: number; is_sync: boolean; cts: number; dts: number }[];
+  description: Uint8Array | null;
+  errors: string[];
+}
+
+function demux({ keepMdatData }: { keepMdatData: boolean }): DemuxResult {
   const file = createFile(keepMdatData);
-  const out = { ready: null, batches: 0, samples: [], description: null, errors: [] };
+  const out: DemuxResult = { ready: null, batches: 0, samples: [], description: null, errors: [] };
   file.onError = (e, m) => out.errors.push(`${e} ${m ?? ""}`);
   file.onReady = (info) => { out.ready = info; };
   file.onSamples = (id, _user, samples) => {
@@ -64,10 +74,13 @@ function demux({ keepMdatData }) {
       pos += n;
       if (out.ready && !started) {
         started = true;
-        const vt = out.ready.videoTracks[0];
+        const vt = must(out.ready, "the moov").videoTracks[0];
         const trak = file.getTrackById(vt.id);
         for (const entry of trak.mdia.minf.stbl.stsd.entries) {
-          const box = entry.avcC || entry.hvcC || entry.vpcC || entry.av1C;
+          // Same dynamic read as webcodec-source.ts: the description box hangs
+          // off the sample entry under the codec's own fourcc.
+          const e = entry as unknown as Record<string, { write(ds: DataStream): void } | undefined>;
+          const box = e.avcC || e.hvcC || e.vpcC || e.av1C;
           if (box) {
             const ds = new DataStream(undefined, 0, Endianness.BIG_ENDIAN);
             box.write(ds);
@@ -143,7 +156,9 @@ mediaTest("samples arrive in order, and every one is B-frame-free (ADR-0004 -bf 
 // Pinned deliberately. This is the mp4box v2 trap, as an executable fact: it
 // must stay visible, because every symptom points at the decoder instead.
 mediaTest("WITHOUT keepMdatData, mp4box v2 parses everything and delivers no samples", () => {
-  const off = demux({ keepMdatData: undefined });
+  // createFile()'s own default, spelled out: mp4box 1.x onward discards the mdat
+  // unless asked not to, and that is the whole trap.
+  const off = demux({ keepMdatData: false });
 
   assert.ok(off.ready, "the moov still parses — nothing looks wrong here");
   assert.equal(off.ready.videoTracks[0].nb_samples, BASELINE.frameCount);

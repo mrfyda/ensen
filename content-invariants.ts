@@ -20,9 +20,20 @@
 //  — rather than warping every distance below it in silence.
 // ─────────────────────────────────────────────────────────────────────────
 
+import type {
+  LinesCatalogue, RouteConfig, RouteMeta, RouteTelemetry, TrainProfile,
+} from "./schemas/types.js";
+
+/** `id` is the directory the content lives in — what its own id must match. */
+export interface InvariantOpts {
+  id?: string;
+  /** The HUD skin ids this build ships (profiles only). */
+  skins?: Set<string>;
+}
+
 // ── the measured series ───────────────────────────────────────────────────
-export function telemetryProblems(data, { id } = {}) {
-  const errs = [];
+export function telemetryProblems(data: RouteTelemetry, { id }: InvariantOpts = {}): string[] {
+  const errs: string[] = [];
   const k = data.keyframes || [];
   for (let i = 1; i < k.length; i++) {
     // The integration is a trapezoid rule over t. A series that repeats or goes
@@ -40,8 +51,8 @@ export function telemetryProblems(data, { id } = {}) {
 }
 
 // ── the authored Route config ─────────────────────────────────────────────
-export function routeProblems(data, { id } = {}) {
-  const errs = [];
+export function routeProblems(data: RouteConfig, { id }: InvariantOpts = {}): string[] {
+  const errs: string[] = [];
   if (id && data.id !== id) {
     errs.push(`id "${data.id}" must match the directory name "${id}"`
       + " — every other path in the package is derived from it");
@@ -67,8 +78,8 @@ export function routeProblems(data, { id } = {}) {
 }
 
 // ── the Service card: stop table, limits, anchor ──────────────────────────
-export function metaProblems(data, { id } = {}) {
-  const errs = [];
+export function metaProblems(data: RouteMeta, { id }: InvariantOpts = {}): string[] {
+  const errs: string[] = [];
   if (id && data.id !== id) {
     errs.push(`id "${data.id}" must match the directory name "${id}"`);
   }
@@ -101,9 +112,13 @@ export function metaProblems(data, { id } = {}) {
 
   // Measured source times must run forwards, or a marker lands behind its
   // predecessor and the Service is unrunnable.
+  // The predicate is a type guard so what follows can compare the times as
+  // numbers: a station deliberately left unmeasured carries t: null, and those
+  // are dropped here rather than defaulted to 0 — which would read as "this
+  // station is at the start of the line".
   const times = st
     .map((s, i) => ({ i, name: s.name, t: s.arr != null ? s.arr : s.dep != null ? s.dep : s.t }))
-    .filter((s) => s.t != null);
+    .filter((s): s is { i: number; name: string; t: number } => s.t != null);
   for (let j = 1; j < times.length; j++) {
     if (!(times[j].t > times[j - 1].t)) {
       errs.push(`stations[${times[j].i}] (${times[j].name}): source time must run forwards `
@@ -156,8 +171,8 @@ export function metaProblems(data, { id } = {}) {
 // first-party code). Passed in rather than imported, so this module stays pure
 // and the check still catches the failure that is otherwise invisible — a
 // profile naming a skin nobody bundled just draws no cab at all.
-export function profileProblems(data, { id, skins } = {}) {
-  const errs = [];
+export function profileProblems(data: TrainProfile, { id, skins }: InvariantOpts = {}): string[] {
+  const errs: string[] = [];
   if (id && data.id !== id) {
     errs.push(`id "${data.id}" must match the directory name "${id}"`);
   }
@@ -185,8 +200,8 @@ export function profileProblems(data, { id, skins } = {}) {
 }
 
 // ── the Lines catalogue ───────────────────────────────────────────────────
-export function linesProblems(data) {
-  const errs = [];
+export function linesProblems(data: LinesCatalogue): string[] {
+  const errs: string[] = [];
   const ids = new Set();
   for (const L of data.lines || []) {
     if (ids.has(L.id)) errs.push(`duplicate line id "${L.id}"`);
@@ -199,7 +214,14 @@ export function linesProblems(data) {
   return errs;
 }
 
-export const INVARIANTS = {
+export type ContentKind = "telemetry" | "route" | "meta" | "profile" | "lines";
+
+// The dispatch table is `any`-typed on its data parameter, and only here: the
+// callers hold freshly parsed JSON/YAML keyed by a kind string, so the type is
+// not known until the kind is. tools/schema-validate.js runs the ajv shape check
+// FIRST and only then dispatches, which is what makes the cast safe — the
+// functions above are individually typed, and that is where the checking lives.
+export const INVARIANTS: Record<ContentKind, (data: any, opts?: InvariantOpts) => string[]> = {
   telemetry: telemetryProblems,
   route: routeProblems,
   meta: metaProblems,
@@ -209,7 +231,7 @@ export const INVARIANTS = {
 
 // One throw for every load site, so a content error reads the same in the
 // browser console as it does in `pnpm schema:check`.
-export function assertContent(what, problems) {
+export function assertContent(what: string, problems: string[]): void {
   if (!problems.length) return;
   throw new Error(`${what} is invalid:\n  - ${problems.join("\n  - ")}`);
 }

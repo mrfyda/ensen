@@ -13,10 +13,11 @@
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "schema:types": "node tools/schema-types.mjs",
-    "schema:check": "node tools/schema-check.js",
-    "telemetry:check": "venv/bin/python tools/telemetry_emit.py check",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit",
+    "schema:types": "node tools/schema-types.ts",
+    "schema:check": "node tools/schema-check.ts",
+    "telemetry:check": "venv/bin/python tools/telemetry_emit.py check"
   },
   "dependencies": {
     "mp4box": "2.4.1",
@@ -24,8 +25,11 @@
     "yaml": "2.9.0"
   },
   "devDependencies": {
+    "@types/node": "^26.1.2",
+    "@types/three": "^0.185.3",
     "ajv": "^8.20.0",
     "json-schema-to-typescript": "^15.0.4",
+    "typescript": "7.0.2",
     "vite": "8.2.0",
     "vitest": "4.1.10"
   }

@@ -40,13 +40,15 @@
     },
     "railway": {
       "type": "object",
-      "description": "The real railway. Open: operator/unit/lines/from/to/region/country/gauge/note as the Route warrants.",
+      "description": "The real railway. Open: operator/unit/lines/from/to/region/country/gauge/note as the Route warrants.\n\n`lines`, `country` and `region` are required because a LINE derives them from its mapFrom Route (ensen#9 D8) — a Route missing one of them paints \"undefined\" into the shell's line list rather than failing anywhere a contributor would see it.",
       "required": [
         "operator",
         "unit",
         "lines",
         "from",
-        "to"
+        "to",
+        "country",
+        "region"
       ],
       "properties": {
         "operator": {

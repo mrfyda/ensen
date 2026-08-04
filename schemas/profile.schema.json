@@ -9,7 +9,8 @@
     "id",
     "name",
     "spec",
-    "physics"
+    "physics",
+    "audio"
   ],
   "properties": {
     "$schema": {
@@ -153,20 +154,191 @@
           "minimum": 0,
           "description": "How many following bogies fade out behind the cab."
         }
-      }
+      },
+      "required": [
+        "axleGapM",
+        "bogieGapM",
+        "tail"
+      ]
     },
     "audio": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Per-unit voicings the engine's Web Audio graph reads (ADR-0005). Levels target laptop speakers: energy in the audible mid-band, not sub-bass. Closed to exactly the six voices audio.js implements — a name it does not know is silently inaudible, so an invented voice must fail validation rather than ship as silence. A genuinely new voice is an engine change plus a schema change, together.\n\nThe six:\n  aux       idle hum, filtered noise (HVAC/converter air), always on — this is what makes a standstill read as a real train instead of silence\n  rumble    low body, growing with speed\n  whine     traction, sweeping with speed. Silent at idle on an inverter unit (gainIdle 0), which keeps it from reading as a comic tone at rest\n  clatter   rail joints, pulsed at the sleeper-pass frequency — RATE comes from the Route, not here\n  brakeHiss air on brake application\n  horn      two-tone, player-triggered",
+      "description": "Per-unit voicings the engine's Web Audio graph reads (ADR-0005). Levels target laptop speakers: energy in the audible mid-band, not sub-bass. Closed to exactly the six voices audio.js implements — a name it does not know is silently inaudible, so an invented voice must fail validation rather than ship as silence. A genuinely new voice is an engine change plus a schema change, together.\n\nThe six:\n  aux       idle hum, filtered noise (HVAC/converter air), always on — this is what makes a standstill read as a real train instead of silence\n  rumble    low body, growing with speed\n  whine     traction, sweeping with speed. Silent at idle on an inverter unit (gainIdle 0), which keeps it from reading as a comic tone at rest\n  clatter   rail joints, pulsed at the sleeper-pass frequency — RATE comes from the Route, not here\n  brakeHiss air on brake application\n  horn      two-tone, player-triggered\n\nEvery voice is REQUIRED, and so is every field the engine reads from it — a unit with no traction whine says so with gainCruise: 0 (as the diesel does), not by omission. Pinning the field names is the point: audio.ts reads them by name, so a typo used to validate perfectly and simply never be heard.",
       "properties": {
-        "aux": { "$ref": "#/$defs/voice" },
-        "rumble": { "$ref": "#/$defs/voice" },
-        "whine": { "$ref": "#/$defs/voice" },
-        "clatter": { "$ref": "#/$defs/voice" },
-        "brakeHiss": { "$ref": "#/$defs/voice" },
-        "horn": { "$ref": "#/$defs/voice" }
-      }
+        "aux": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Idle hum: filtered noise (HVAC/converter air), always on.",
+          "required": [
+            "color",
+            "gainIdle",
+            "gainCruise"
+          ],
+          "properties": {
+            "color": {
+              "type": "number",
+              "description": "Bandpass centre (Hz) — the airy machinery band."
+            },
+            "gainIdle": {
+              "type": "number",
+              "description": "At rest."
+            },
+            "gainCruise": {
+              "type": "number",
+              "description": "At speed."
+            }
+          }
+        },
+        "rumble": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Low body, growing with speed.",
+          "required": [
+            "hz",
+            "hzPerKmh",
+            "gainIdle",
+            "gainCruise"
+          ],
+          "properties": {
+            "hz": {
+              "type": "number",
+              "description": "Standstill fundamental."
+            },
+            "hzPerKmh": {
+              "type": "number",
+              "description": "Rise per km/h."
+            },
+            "gainIdle": {
+              "type": "number",
+              "description": "At rest."
+            },
+            "gainCruise": {
+              "type": "number",
+              "description": "At speed."
+            }
+          }
+        },
+        "whine": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Traction, sweeping with speed. Silent at idle on an inverter unit (gainIdle 0), which keeps it from reading as a comic tone at rest.",
+          "required": [
+            "hzIdle",
+            "hzPerKmh",
+            "hzMax",
+            "detuneHz",
+            "gainIdle",
+            "gainCruise",
+            "powerBoost",
+            "brakeBoost"
+          ],
+          "properties": {
+            "hzIdle": {
+              "type": "number",
+              "description": "Pitch once moving."
+            },
+            "hzPerKmh": {
+              "type": "number",
+              "description": "Sweep rate."
+            },
+            "hzMax": {
+              "type": "number",
+              "description": "Sweep ceiling."
+            },
+            "detuneHz": {
+              "type": "number",
+              "description": "Second oscillator offset → slow beating."
+            },
+            "gainIdle": {
+              "type": "number",
+              "description": "At rest — 0 on an inverter unit."
+            },
+            "gainCruise": {
+              "type": "number",
+              "description": "At speed."
+            },
+            "powerBoost": {
+              "type": "number",
+              "description": "Extra gain at full power, scaled by notch."
+            },
+            "brakeBoost": {
+              "type": "number",
+              "description": "Extra gain under regen braking, as the drive sweeps DOWN."
+            }
+          }
+        },
+        "clatter": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Rail joints, pulsed at the sleeper-pass frequency — the RATE comes from the Route's sleeperSpacingM, not from here.",
+          "required": [
+            "gain",
+            "color"
+          ],
+          "properties": {
+            "gain": {
+              "type": "number",
+              "description": "Bed gain at speed."
+            },
+            "color": {
+              "type": "number",
+              "description": "Bandpass centre (Hz) — bogie/wheel character."
+            }
+          }
+        },
+        "brakeHiss": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Air on brake application.",
+          "required": [
+            "gain",
+            "color"
+          ],
+          "properties": {
+            "gain": {
+              "type": "number",
+              "description": "Peak gain at full brake."
+            },
+            "color": {
+              "type": "number",
+              "description": "Bandpass centre (Hz)."
+            }
+          }
+        },
+        "horn": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Two-tone, player-triggered (H).",
+          "required": [
+            "hz1",
+            "hz2",
+            "gain"
+          ],
+          "properties": {
+            "hz1": {
+              "type": "number",
+              "description": "Lower tone (Hz)."
+            },
+            "hz2": {
+              "type": "number",
+              "description": "Upper tone (Hz)."
+            },
+            "gain": {
+              "type": "number",
+              "description": "Peak gain."
+            }
+          }
+        }
+      },
+      "required": [
+        "aux",
+        "rumble",
+        "whine",
+        "clatter",
+        "brakeHiss",
+        "horn"
+      ]
     },
     "hud": {
       "type": [
@@ -218,13 +390,6 @@
     "slug": {
       "type": "string",
       "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
-    },
-    "voice": {
-      "type": "object",
-      "description": "One synthesized voice. Fields vary by voice; all are numbers, and gains are 0..1.",
-      "additionalProperties": {
-        "type": "number"
-      }
     }
   }
 }

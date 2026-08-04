@@ -26,7 +26,28 @@ const ALERT = "#FF8A7A";
 const PANEL = "rgba(8,12,16,0.80)";
 const RULE = "rgba(236,242,247,0.20)";
 
-const MONO = (w, px) => `${w} ${px}px ui-monospace, "SF Mono", Menlo, monospace`;
+import type { ServiceView } from "./service-runner.ts";
+
+/** A scoring toast, as sim.js queues them. */
+export interface Toast {
+  text: string;
+  tone: "ok" | "warn" | "bad";
+  /** performance.now() ms after which it stops being drawn. */
+  until: number;
+}
+
+/** The wait-compression dip: sim.js resolves the eased alpha, the HUD paints it. */
+export interface CompressFade {
+  alpha: number;
+}
+
+export interface HudChrome {
+  toasts?: Toast[];
+  nowMs?: number;
+  fade?: CompressFade | null;
+}
+
+const MONO = (w: number | string, px: number) => `${w} ${px}px ui-monospace, "SF Mono", Menlo, monospace`;
 
 // Layout. The corners are shared: the engine's own chrome (help line, audio
 // status, pause and debug readouts) owns the top-left down to y≈100, and the
@@ -40,7 +61,7 @@ const LIMIT_R = 36;
 // half that, so nothing smaller than ~17 px here survives to the screen.
 const LABEL = 17, BODY = 19;
 
-function panel(ctx, x, y, w, h) {
+function panel(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number) {
   ctx.fillStyle = PANEL;
   ctx.fillRect(x, y, w, h);
   ctx.strokeStyle = RULE;
@@ -48,11 +69,11 @@ function panel(ctx, x, y, w, h) {
   ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
 }
 
-const fmtDist = (m) =>
+const fmtDist = (m: number) =>
   m >= 1000 ? `${(m / 1000).toFixed(2)} km` : m >= 10 ? `${Math.round(m)} m` : `${m.toFixed(1)} m`;
 
 // ── Task panel: what the Service asks of you next ──────────────────────
-function drawTask(ctx, v) {
+function drawTask(ctx: CanvasRenderingContext2D, v: ServiceView) {
   const x = PAD, y = TASK_Y, w = TASK_W;
   const showCountdown = v.phase === "hold" && !v.departWindowOpen;
   const h = showCountdown || v.nextStop ? TASK_H : 86;
@@ -91,7 +112,7 @@ function drawTask(ctx, v) {
 }
 
 // ── Wall clock + the next two timetable events ─────────────────────────
-function drawClock(ctx, v, W) {
+function drawClock(ctx: CanvasRenderingContext2D, v: ServiceView, W: number) {
   const w = CLOCK_W, x = W - w - PAD, y = CLOCK_Y, h = CLOCK_H;
   panel(ctx, x, y, w, h);
 
@@ -119,7 +140,7 @@ function drawClock(ctx, v, W) {
 
 // ── The fine stop gauge: concentric rings under 100 m ──────────────────
 // The only braking aid there is. No brake-now hint, no target speed.
-function drawStopGauge(ctx, v, W, H) {
+function drawStopGauge(ctx: CanvasRenderingContext2D, v: ServiceView, W: number, H: number) {
   const s = v.nextStop;
   if (!s || !s.fine) return;
   const band = v.bandM || s.bandM;
@@ -143,7 +164,7 @@ function drawStopGauge(ctx, v, W, H) {
   ctx.strokeStyle = "rgba(236,242,247,0.45)";
   ctx.lineWidth = 2;
   ctx.beginPath(); ctx.moveTo(cx - halfW, cy); ctx.lineTo(cx + halfW, cy); ctx.stroke();
-  const ring = (m, col, hgt, w) => {
+  const ring = (m: number, col: string, hgt: number, w: number) => {
     ctx.strokeStyle = col;
     ctx.lineWidth = w;
     for (const sgn of [-1, 1]) {
@@ -182,7 +203,7 @@ function drawStopGauge(ctx, v, W, H) {
 // The word under the roundel carries the state as well as the colour does —
 // and an overspeed flashes, which is what the spec asks for. No information
 // by colour alone (PRODUCT.md).
-function drawLimit(ctx, v, W, nowMs) {
+function drawLimit(ctx: CanvasRenderingContext2D, v: ServiceView, W: number, nowMs: number) {
   if (!v.limit) return;
   const r = LIMIT_R, cx = W - PAD - r, cy = CLOCK_Y + CLOCK_H + 20 + r;
   const flashOn = v.limit.over && Math.floor(nowMs / 350) % 2 === 0;
@@ -207,7 +228,7 @@ function drawLimit(ctx, v, W, nowMs) {
 }
 
 // ── Score counter + one quiet toast per completed event ────────────────
-function drawScore(ctx, v) {
+function drawScore(ctx: CanvasRenderingContext2D, v: ServiceView) {
   const y = TASK_Y + TASK_H + 34;
   ctx.font = MONO(500, LABEL);
   ctx.fillStyle = DIM;
@@ -217,7 +238,7 @@ function drawScore(ctx, v) {
   ctx.fillText(v.score.toFixed(0), PAD + 82, y + 2);
 }
 
-function drawToasts(ctx, toasts, nowMs, W) {
+function drawToasts(ctx: CanvasRenderingContext2D, toasts: Toast[], nowMs: number) {
   const live = toasts.filter((t) => nowMs < t.until);
   live.slice(-3).forEach((t, i) => {
     const alpha = Math.min(1, (t.until - nowMs) / 600);
@@ -231,7 +252,7 @@ function drawToasts(ctx, toasts, nowMs, W) {
 }
 
 // ── EB banner — the one piece of chrome allowed to shout ───────────────
-function drawEb(ctx, v, W) {
+function drawEb(ctx: CanvasRenderingContext2D, v: ServiceView, W: number) {
   if (!v.ebLock || !v.ebLock.active) return;
   ctx.save();
   ctx.fillStyle = "rgba(120,20,16,0.72)";
@@ -245,13 +266,13 @@ function drawEb(ctx, v, W) {
 
 // The wait-compression fade: the world dips while the clock rolls forward.
 // Reduced motion gets a hard cut instead (no dip is drawn at all).
-function drawCompress(ctx, fade, W, H) {
+function drawCompress(ctx: CanvasRenderingContext2D, fade: CompressFade | null | undefined, W: number, H: number) {
   if (!fade || fade.alpha <= 0) return;
   ctx.fillStyle = `rgba(4,6,8,${fade.alpha})`;
   ctx.fillRect(0, 0, W, H);
 }
 
-function draw(ctx, v, opts) {
+function draw(ctx: CanvasRenderingContext2D, v: ServiceView, opts: HudChrome = {}) {
   const W = ctx.canvas.width, H = ctx.canvas.height;
   const o = opts || {};
   ctx.save();
@@ -265,7 +286,7 @@ function draw(ctx, v, opts) {
     drawLimit(ctx, v, W, o.nowMs || 0);
     drawScore(ctx, v);
     drawEb(ctx, v, W);
-    drawToasts(ctx, o.toasts || [], o.nowMs || 0, W);
+    drawToasts(ctx, o.toasts || [], o.nowMs || 0);
   }
   ctx.restore();
 }

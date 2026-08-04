@@ -24,7 +24,12 @@
 //  A FACTORY, not a singleton: the profile is data now (ensen#9 D3), fetched at
 //  run time, so the skin is handed its own unit's spec + TE curve rather than
 //  importing them. trains/registry.js builds it once per unit, by skin id (D4).
-export default (P) => {
+import type { HudSkin, HudState } from "../registry.ts";
+import type { TrainProfile } from "../../schemas/types.js";
+
+type TeCurve = NonNullable<TrainProfile["physics"]["teCurve"]>;
+
+export default (P: TrainProfile): HudSkin => {
 
   const STYLE = {
     fascia:  "#33373b",      // anthracite console (photo)
@@ -38,19 +43,28 @@ export default (P) => {
     accentP: "#7CFC9B",
     accentB: "#FF8A7A",
   };
+  // The effort dial is drawn from the UNIT's own tractive-effort curve. A profile
+  // without one cannot drive it, and inventing a curve would paint a plausible
+  // wrong number onto an instrument — so this fails at build-the-skin time
+  // rather than at draw time.
+  const TE: TeCurve = P.physics.teCurve ?? [];
+  if (!TE.length) {
+    throw new Error(`${P.id}: this HUD skin reads physics.teCurve, which the profile does not carry`);
+  }
+
   const DIAL_MAX = 140;       // real dial range; service max 120 (spec) marked
   const SERVICE_MAX = P.spec.maxSpeedKmh;
 
   // smoothed instrument state (needle inertia)
   const sm = { kmh: 0, kn: 0, cf: 0, cg: 5.0 };
-  const lerp = (a, b, k) => a + (b - a) * k;
+  const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 
-  function dial(ctx, cx, cy, r) {
+  function dial(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number) {
     ctx.beginPath(); ctx.arc(cx, cy, r + 6, 0, 7); ctx.fillStyle = STYLE.bezel; ctx.fill();
     ctx.beginPath(); ctx.arc(cx, cy, r, 0, 7); ctx.fillStyle = STYLE.face; ctx.fill();
   }
 
-  function needleAt(ctx, cx, cy, r, ang, len = 0.86) {
+  function needleAt(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, ang: number, len = 0.86) {
     ctx.save();
     ctx.translate(cx, cy); ctx.rotate(ang);
     ctx.beginPath();
@@ -61,10 +75,10 @@ export default (P) => {
   }
 
   // ── Velocímetro: 0–140, 270° sweep, red LED speed window in the base ─────
-  function speedo(ctx, cx, cy, r, kmh) {
+  function speedo(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, kmh: number) {
     dial(ctx, cx, cy, r);
     const a0 = Math.PI * 0.75, sweep = Math.PI * 1.5;
-    const angOf = (v) => a0 + (v / DIAL_MAX) * sweep;
+    const angOf = (v: number) => a0 + (v / DIAL_MAX) * sweep;
     for (let v = 0; v <= DIAL_MAX; v += 10) {
       const maj = v % 20 === 0, a = angOf(v);
       ctx.beginPath();
@@ -93,10 +107,10 @@ export default (P) => {
   }
 
   // ── Dinamómetro: centre-zero ±150 kN, traction right / brake left ────────
-  function dyno(ctx, cx, cy, r, kn) {
+  function dyno(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, kn: number) {
     dial(ctx, cx, cy, r);
     const span = Math.PI * 0.66;               // ±120° about 12 o'clock
-    const angOf = (f) => -Math.PI / 2 + f * span;   // f in [-1, 1]
+    const angOf = (f: number) => -Math.PI / 2 + f * span;   // f in [-1, 1]
     for (let v = -150; v <= 150; v += 50) {
       const a = angOf(v / 150), maj = v % 50 === 0;
       ctx.beginPath();
@@ -114,7 +128,7 @@ export default (P) => {
   }
 
   // ── Pressure pair (Pressão CF / RP·CG), red-tipped needles ───────────────
-  function airGauge(ctx, cx, cy, r, bar, maxBar) {
+  function airGauge(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, bar: number, maxBar: number) {
     dial(ctx, cx, cy, r);
     const a0 = Math.PI * 0.75, sweep = Math.PI * 1.5;
     for (let i = 0; i <= 10; i++) {
@@ -133,7 +147,7 @@ export default (P) => {
   }
 
   // ── Indicator tile matrix (look sourced; semantics are the sim's) ────────
-  function lamps(ctx, x, y, w, h, s) {
+  function lamps(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, s: HudState) {
     const defs = [
       { c: "#35a854", lit: s.notch > 0 },                    // traction
       { c: "#e8c832", lit: s.kmh > 1 },                      // moving
@@ -155,7 +169,7 @@ export default (P) => {
   }
 
   // ── Master-controller gate: P4..P1 · 0 · B1..B4 (up = power, like ↑ key) ─
-  function gate(ctx, x, y, w, h, notch) {
+  function gate(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, notch: number) {
     const steps = 9;                       // +4 .. -4
     ctx.fillStyle = "#26292c"; ctx.fillRect(x + w * 0.42, y, w * 0.16, h);
     for (let n = 4; n >= -4; n--) {
@@ -174,20 +188,20 @@ export default (P) => {
     ctx.fill();
   }
 
-  function microLabel(ctx, text, cx, y) {
+  function microLabel(ctx: CanvasRenderingContext2D, text: string, cx: number, y: number) {
     ctx.font = "500 12px -apple-system, system-ui, Arial";
     ctx.fillStyle = STYLE.label; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
     ctx.fillText(text, cx, y);
   }
 
   // traction/brake effort for the dinamómetro, from the profile's own physics
-  function effortKN(kmh, notch) {
+  function effortKN(kmh: number, notch: number) {
     if (notch > 0) {
-      const c = P.physics.teCurve; let kn = c[c.length - 1].kN;
+      const c = TE; let kn = c[c.length - 1].kN;
       if (kmh <= c[0].kmh) kn = c[0].kN;
       else for (let i = 1; i < c.length; i++)
         if (kmh <= c[i].kmh) { const a = c[i - 1], b = c[i]; kn = a.kN + (kmh - a.kmh) / (b.kmh - a.kmh) * (b.kN - a.kN); break; }
-      return (notch / 4) * kn * (150 / P.physics.teCurve[0].kN);  // scaled to the ±150 dial
+      return (notch / 4) * kn * (150 / TE[0].kN);  // scaled to the ±150 dial
     }
     if (notch < 0 && kmh > 0.3) return (notch / 4) * 150;
     return 0;
@@ -197,7 +211,7 @@ export default (P) => {
     speedo: { dialMax: DIAL_MAX, serviceMax: SERVICE_MAX, face: STYLE.face, needle: STYLE.needle, text: STYLE.tick },
     handle: { powerNotches: 4, brakeNotches: 4, accent: STYLE.accentP },
 
-    draw(ctx, s) {
+    draw(ctx: CanvasRenderingContext2D, s: HudState) {
       const H = ctx.canvas.height;
       // needle inertia
       sm.kmh = lerp(sm.kmh, s.kmh, 0.12);

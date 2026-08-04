@@ -12,11 +12,22 @@
 
 import { parse as parseYaml } from "yaml";
 
-import { assertContent, linesProblems } from "./content-invariants.js";
+import { assertContent, linesProblems } from "./content-invariants.ts";
+
+import type { LinesCatalogue, RouteMeta } from "./schemas/types.js";
+
+export type Line = LinesCatalogue["lines"][number];
+
+/** The derived half of a line — every field a property of the mapFrom Route. */
+export interface LineFacets {
+  country: string;
+  region: string;
+  lineNames: string[];
+}
 
 const CATALOGUE = "lines.yaml";
 
-export async function loadLines() {
+export async function loadLines(): Promise<Line[]> {
   const resp = await fetch(CATALOGUE);
   if (!resp.ok) throw new Error(`lines catalogue: ${CATALOGUE} → HTTP ${resp.status}`);
   const data = parseYaml(await resp.text());
@@ -26,7 +37,7 @@ export async function loadLines() {
 
 // The derived half. `meta` is the mapFrom Route's meta.json — the superset
 // service, whose station table also draws the corridor.
-export function lineFacets(meta) {
+export function lineFacets(meta: RouteMeta): LineFacets {
   return {
     country: meta.railway.country,
     region: meta.railway.region,
@@ -38,8 +49,8 @@ export function lineFacets(meta) {
 // coordinates live on the stations now, so this is a plain read — it used to be
 // a join on DISPLAY NAME against a table in shell.js, which silently dropped any
 // station whose name was spelled differently in the two places.
-export function lineCoords(meta) {
+export function lineCoords(meta: RouteMeta): [number, number][] {
   return (meta.stations ?? [])
-    .filter((s) => s.lat != null && s.lon != null)
+    .filter((s): s is typeof s & { lat: number; lon: number } => s.lat != null && s.lon != null)
     .map((s) => [s.lat, s.lon]);
 }

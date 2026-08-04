@@ -177,6 +177,8 @@ export interface RouteMeta {
   status?: string;
   /**
    * The real railway. Open: operator/unit/lines/from/to/region/country/gauge/note as the Route warrants.
+   *
+   * `lines`, `country` and `region` are required because a LINE derives them from its mapFrom Route (ensen#9 D8) — a Route missing one of them paints "undefined" into the shell's line list rather than failing anywhere a contributor would see it.
    */
   railway: {
     operator: string;
@@ -190,8 +192,8 @@ export interface RouteMeta {
     lines: string[];
     from: string;
     to: string;
-    region?: string;
-    country?: string;
+    region: string;
+    country: string;
     gauge?: string;
   };
   /**
@@ -407,12 +409,12 @@ export interface TrainProfile {
     /**
      * Axle spacing within a bogie — the "du-dut".
      */
-    axleGapM?: number;
-    bogieGapM?: number;
+    axleGapM: number;
+    bogieGapM: number;
     /**
      * How many following bogies fade out behind the cab.
      */
-    tail?: number;
+    tail: number;
   };
   /**
    * Per-unit voicings the engine's Web Audio graph reads (ADR-0005). Levels target laptop speakers: energy in the audible mid-band, not sub-bass. Closed to exactly the six voices audio.js implements — a name it does not know is silently inaudible, so an invented voice must fail validation rather than ship as silence. A genuinely new voice is an engine change plus a schema change, together.
@@ -424,14 +426,128 @@ export interface TrainProfile {
    *   clatter   rail joints, pulsed at the sleeper-pass frequency — RATE comes from the Route, not here
    *   brakeHiss air on brake application
    *   horn      two-tone, player-triggered
+   *
+   * Every voice is REQUIRED, and so is every field the engine reads from it — a unit with no traction whine says so with gainCruise: 0 (as the diesel does), not by omission. Pinning the field names is the point: audio.ts reads them by name, so a typo used to validate perfectly and simply never be heard.
    */
-  audio?: {
-    aux?: Voice;
-    rumble?: Voice;
-    whine?: Voice;
-    clatter?: Voice;
-    brakeHiss?: Voice;
-    horn?: Voice;
+  audio: {
+    /**
+     * Idle hum: filtered noise (HVAC/converter air), always on.
+     */
+    aux: {
+      /**
+       * Bandpass centre (Hz) — the airy machinery band.
+       */
+      color: number;
+      /**
+       * At rest.
+       */
+      gainIdle: number;
+      /**
+       * At speed.
+       */
+      gainCruise: number;
+    };
+    /**
+     * Low body, growing with speed.
+     */
+    rumble: {
+      /**
+       * Standstill fundamental.
+       */
+      hz: number;
+      /**
+       * Rise per km/h.
+       */
+      hzPerKmh: number;
+      /**
+       * At rest.
+       */
+      gainIdle: number;
+      /**
+       * At speed.
+       */
+      gainCruise: number;
+    };
+    /**
+     * Traction, sweeping with speed. Silent at idle on an inverter unit (gainIdle 0), which keeps it from reading as a comic tone at rest.
+     */
+    whine: {
+      /**
+       * Pitch once moving.
+       */
+      hzIdle: number;
+      /**
+       * Sweep rate.
+       */
+      hzPerKmh: number;
+      /**
+       * Sweep ceiling.
+       */
+      hzMax: number;
+      /**
+       * Second oscillator offset → slow beating.
+       */
+      detuneHz: number;
+      /**
+       * At rest — 0 on an inverter unit.
+       */
+      gainIdle: number;
+      /**
+       * At speed.
+       */
+      gainCruise: number;
+      /**
+       * Extra gain at full power, scaled by notch.
+       */
+      powerBoost: number;
+      /**
+       * Extra gain under regen braking, as the drive sweeps DOWN.
+       */
+      brakeBoost: number;
+    };
+    /**
+     * Rail joints, pulsed at the sleeper-pass frequency — the RATE comes from the Route's sleeperSpacingM, not from here.
+     */
+    clatter: {
+      /**
+       * Bed gain at speed.
+       */
+      gain: number;
+      /**
+       * Bandpass centre (Hz) — bogie/wheel character.
+       */
+      color: number;
+    };
+    /**
+     * Air on brake application.
+     */
+    brakeHiss: {
+      /**
+       * Peak gain at full brake.
+       */
+      gain: number;
+      /**
+       * Bandpass centre (Hz).
+       */
+      color: number;
+    };
+    /**
+     * Two-tone, player-triggered (H).
+     */
+    horn: {
+      /**
+       * Lower tone (Hz).
+       */
+      hz1: number;
+      /**
+       * Upper tone (Hz).
+       */
+      hz2: number;
+      /**
+       * Peak gain.
+       */
+      gain: number;
+    };
   };
   /**
    * Which bundled cab HUD skin to wear, by id (D4: skins are first-party code, not data — 238 lines of ctx.* drawing cannot be data, and runtime-importing authored JS would be arbitrary code execution). Null or absent → the engine's minimal text HUD. A contributed train picks from the shipped skins; a novel HUD is an engine PR.
@@ -455,12 +571,6 @@ export interface TrainProfile {
    * @minItems 1
    */
   sources?: string[];
-}
-/**
- * One synthesized voice. Fields vary by voice; all are numbers, and gains are 0..1.
- */
-export interface Voice {
-  [k: string]: number;
 }
 
 /**

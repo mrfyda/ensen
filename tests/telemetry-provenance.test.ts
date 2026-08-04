@@ -23,7 +23,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
-import { loadTelemetry, ROOT } from "./helpers.js";
+import { loadTelemetry, must, ROOT } from "./helpers.ts";
 
 const ROUTE_IDS = fs.readdirSync(path.join(ROOT, "routes"), { withFileTypes: true })
   .filter((d) => d.isDirectory()).map((d) => d.name).sort();
@@ -36,10 +36,12 @@ for (const id of ROUTE_IDS) {
     const src = loadTelemetry(id).source;
     assert.ok(src, "telemetry.json carries a source block");
     if (src.regenerable) {
-      const csv = path.join(ROOT, "routes", id, src.csv);
-      assert.ok(fs.existsSync(csv), `${src.csv} is committed next to it`);
+      const name = must(src.csv, "the CSV a regenerable Route is built from");
+      const column = must(src.column, "the speed column");
+      const csv = path.join(ROOT, "routes", id, name);
+      assert.ok(fs.existsSync(csv), `${name} is committed next to it`);
       const header = fs.readFileSync(csv, "utf8").split("\n", 1)[0].split(",");
-      assert.ok(header.includes(src.column), `the CSV has a ${src.column} column`);
+      assert.ok(header.includes(column), `the CSV has a ${column} column`);
       assert.ok(header.includes("t_s"), "the CSV carries source time");
     } else {
       // A frozen series must name what is missing. "not regenerable" on its own
@@ -78,7 +80,8 @@ test.skipIf(!hasVenv)("the writer refuses a Route whose input is not in the repo
       cwd: ROOT, encoding: "utf8", stdio: "pipe",
     });
   } catch (e) {
-    refused = `${e.stdout ?? ""}${e.stderr ?? ""}`;
+    const failure = e as { stdout?: string; stderr?: string };
+    refused = `${failure.stdout ?? ""}${failure.stderr ?? ""}`;
   }
   assert.ok(refused, "writing a frozen Route exits non-zero");
   assert.match(refused, /refusing to write campolide-alverca/);

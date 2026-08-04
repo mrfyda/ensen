@@ -13,9 +13,11 @@
 //  belongs in markup a screen reader can read (PRODUCT.md, WCAG AA).
 // ─────────────────────────────────────────────────────────────────────────
 
-import { PENALTY_LABELS } from "./service-runner.js";
+import { PENALTY_LABELS } from "./service-runner.ts";
 
-const AXIS_LABEL = {
+import type { Scorecard, StationRow, TimingCell } from "./service-runner.ts";
+
+const AXIS_LABEL: Record<string, string> = {
   driving: "Driving quality",
   stopping: "Stopping accuracy",
   punctuality: "Punctuality",
@@ -23,25 +25,25 @@ const AXIS_LABEL = {
 };
 
 // The reason → label map lives with the vocabulary that emits it, in
-// service-runner.js, so an in-cab toast and this table always agree.
-const PENALTY_LABEL = PENALTY_LABELS;
+// service-runner.ts, so an in-cab toast and this table always agree.
+const PENALTY_LABEL: Record<string, string> = PENALTY_LABELS;
 
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) =>
-  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const ENTITIES: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" };
+const esc = (s: unknown) => String(s).replace(/[&<>"]/g, (c: string) => ENTITIES[c] ?? c);
 
-const signed = (n) => (n == null ? "—" : n > 0 ? `+${n}` : `${n}`);
+const signed = (n: number | null) => (n == null ? "—" : n > 0 ? `+${n}` : `${n}`);
 
 // Punctuality is two-sided: 245 s early is as far off the timetable as 245 s
 // late. The signed number carries the meaning; the class only tints it.
-const deltaClass = (d) => {
+const deltaClass = (d: number | null) => {
   if (d == null) return "";
   const a = Math.abs(d);
   return a >= 120 ? "gone" : a > 15 ? "off" : "";
 };
-const cm = (m) => (m == null ? "—" : `${m >= 0 ? "+" : "−"}${Math.abs(Math.round(m * 100))} cm`);
+const cm = (m: number | null) => (m == null ? "—" : `${m >= 0 ? "+" : "−"}${Math.abs(Math.round(m * 100))} cm`);
 
-function stationRow(s) {
-  const cell = (e) => (e ? `<td class="t">${esc(e.scheduledClock)}</td>
+function stationRow(s: StationRow) {
+  const cell = (e: TimingCell | null) => (e ? `<td class="t">${esc(e.scheduledClock)}</td>
     <td class="t">${e ? esc(e.actualClock || "—") : "—"}</td>
     <td class="num d ${deltaClass(e.deltaS)}">${signed(e.deltaS)}</td>`
     : `<td class="t">—</td><td class="t">—</td><td class="num d">—</td>`);
@@ -56,7 +58,7 @@ function stationRow(s) {
   return `<tr><th scope="row">${esc(s.name)}</th>${cell(s.arr)}${cell(s.dep)}${stop}</tr>`;
 }
 
-function render(card) {
+function render(card: Scorecard) {
   const axes = Object.entries(card.axes)
     .filter(([, a]) => a.score != null)
     .map(([k, a]) => `
@@ -133,7 +135,7 @@ function render(card) {
 // Mount the debrief over the cab. `onAgain` restarts the run; leaving goes
 // back to the service list. Focus lands on the primary action so the whole
 // screen is operable from the keyboard alone.
-function show(card, { onAgain, backHref = "index.html#routes" } = {}) {
+function show(card: Scorecard, { onAgain, backHref = "index.html#routes" }: { onAgain?: () => void; backHref?: string } = {}) {
   let host = document.getElementById("service-results");
   if (!host) {
     host = document.createElement("div");
@@ -146,16 +148,16 @@ function show(card, { onAgain, backHref = "index.html#routes" } = {}) {
   host.setAttribute("aria-modal", "true");
   host.setAttribute("aria-label", "Service debrief");
 
-  const go = (action) => {
+  const go = (action: string) => {
     if (action === "again" && onAgain) { hide(); onAgain(); }
     else if (action === "services") location.href = backHref;
   };
-  host.querySelectorAll("[data-action]").forEach((b) =>
-    b.addEventListener("click", () => go(b.dataset.action)));
+  host.querySelectorAll<HTMLElement>("[data-action]").forEach((b) =>
+    b.addEventListener("click", () => go(b.dataset.action ?? "")));
   host.addEventListener("keydown", (e) => {
     if (e.key === "Escape") { e.stopPropagation(); go("services"); }
   });
-  const first = host.querySelector(".rs-btn");
+  const first = host.querySelector<HTMLElement>(".rs-btn");
   if (first) first.focus();
   return host;
 }

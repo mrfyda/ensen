@@ -21,7 +21,12 @@
 //  A FACTORY, not a singleton: the profile is data now (ensen#9 D3), fetched at
 //  run time, so the skin is handed its own unit's spec + TE curve rather than
 //  importing them. trains/registry.js builds it once per unit, by skin id (D4).
-export default (P) => {
+import type { HudSkin, HudState } from "../registry.ts";
+import type { TrainProfile } from "../../schemas/types.js";
+
+type TeCurve = NonNullable<TrainProfile["physics"]["teCurve"]>;
+
+export default (P: TrainProfile): HudSkin => {
 
   const STYLE = {
     bezel:   "#151a1f",      // dark plastic console
@@ -36,13 +41,22 @@ export default (P) => {
     brakeAmb:"#ffb02e",      // brake amber (regen)
     off:     "#1b232b",      // unlit tile
   };
+  // The effort dial is drawn from the UNIT's own tractive-effort curve. A profile
+  // without one cannot drive it, and inventing a curve would paint a plausible
+  // wrong number onto an instrument — so this fails at build-the-skin time
+  // rather than at draw time.
+  const TE: TeCurve = P.physics.teCurve ?? [];
+  if (!TE.length) {
+    throw new Error(`${P.id}: this HUD skin reads physics.teCurve, which the profile does not carry`);
+  }
+
   const DIAL_MAX = P.spec.maxSpeedKmh;   // 100 km/h ceiling → arc full-scale
   const DYN_MAX  = 300;                  // ±kN effort scale (teCurve starts 280)
 
   const sm = { kmh: 0, kn: 0 };
-  const lerp = (a, b, k) => a + (b - a) * k;
+  const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 
-  function roundRect(ctx, x, y, w, h, r) {
+  function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
     ctx.beginPath();
     ctx.moveTo(x + r, y);
     ctx.arcTo(x + w, y, x + w, y + h, r);
@@ -53,9 +67,9 @@ export default (P) => {
   }
 
   // tractive/brake effort (kN) from the profile's teCurve, signed by notch
-  function effortKN(kmh, notch) {
+  function effortKN(kmh: number, notch: number) {
     if (notch > 0) {
-      const c = P.physics.teCurve; let kn = c[c.length - 1].kN;
+      const c = TE; let kn = c[c.length - 1].kN;
       if (kmh <= c[0].kmh) kn = c[0].kN;
       else for (let i = 1; i < c.length; i++)
         if (kmh <= c[i].kmh) { const a = c[i - 1], b = c[i]; kn = a.kN + (kmh - a.kmh) / (b.kmh - a.kmh) * (b.kN - a.kN); break; }
@@ -66,7 +80,7 @@ export default (P) => {
   }
 
   // ── Central digital speedo: huge number + thin 270° arc (0..DIAL_MAX) ─────
-  function speedo(ctx, cx, cy, r, kmh) {
+  function speedo(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number, kmh: number) {
     const a0 = Math.PI * 0.75, sweep = Math.PI * 1.5;
     // track
     ctx.beginPath(); ctx.arc(cx, cy, r, a0, a0 + sweep);
@@ -93,7 +107,7 @@ export default (P) => {
   }
 
   // ── Combined power/brake lever: vertical, P4..P1 · 0 · B1..B4 ─────────────
-  function lever(ctx, x, y, w, h, notch) {
+  function lever(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, notch: number) {
     const steps = 9, mid = y + h / 2;
     // track
     roundRect(ctx, x + w * 0.30, y, w * 0.40, h, w * 0.18); ctx.fillStyle = STYLE.grid; ctx.fill();
@@ -123,7 +137,7 @@ export default (P) => {
   }
 
   // ── Effort bar: centre-zero, traction up (green) / brake down (red) ───────
-  function effortBar(ctx, x, y, w, h, kn) {
+  function effortBar(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, kn: number) {
     const mid = y + h / 2;
     roundRect(ctx, x, y, w, h, 4); ctx.fillStyle = STYLE.grid; ctx.fill();
     const frac = Math.max(-1, Math.min(1, kn / DYN_MAX));
@@ -143,7 +157,7 @@ export default (P) => {
   }
 
   // ── Status tiles (semantics are the sim's) ───────────────────────────────
-  function tiles(ctx, x, y, w, h, s) {
+  function tiles(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, s: HudState) {
     const defs = [
       { t: "TRACT",  c: STYLE.power,    lit: s.notch > 0 },
       { t: "BRAKE",  c: STYLE.brake,    lit: s.notch < 0 },
@@ -168,7 +182,7 @@ export default (P) => {
     speedo: { dialMax: DIAL_MAX, serviceMax: DIAL_MAX, face: STYLE.screen, needle: STYLE.accent, text: STYLE.ink },
     handle: { powerNotches: 4, brakeNotches: 4, accent: STYLE.power },
 
-    draw(ctx, s) {
+    draw(ctx: CanvasRenderingContext2D, s: HudState) {
       const H = ctx.canvas.height;
       sm.kmh = lerp(sm.kmh, s.kmh, 0.14);
       sm.kn  = lerp(sm.kn, effortKN(s.kmh, s.notch), 0.10);

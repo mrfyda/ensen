@@ -6,12 +6,60 @@
 //  traced on the surface with a glowing accent tube; scrolling the line list
 //  flies the camera to the selected line and lights its trace.
 //
-//  ES module (three.js is ESM-only). Exposes window.EnsenGlobe for the classic
-//  shell.js to drive, and fires `ensen-globe-ready` once the API is attached.
-//  Graceful: sets EnsenGlobe.supported=false when WebGL is unavailable so the
-//  shell can fall back to the 2D SVG map (geoMapSVG).
+//  Loaded by a dynamic import from shell.ts, which keeps three.js out of the
+//  initial load (Vite emits it as its own chunk). Graceful: `supported` is false
+//  when WebGL is unavailable, so the shell falls back to the 2D SVG map.
 // ─────────────────────────────────────────────────────────────────────────
 import * as THREE from "three";
+
+/** One traced corridor, as the shell hands it over (lines-catalogue + meta). */
+export interface GlobeLine {
+  id: string;
+  label: string;
+  country: string;
+  /** [lat, lon] per station, in route order. */
+  coords: [number, number][];
+}
+
+// The same line once built into the scene. Filled by buildLines /
+// addCountryHighlights, which is why everything past `coords` is optional.
+interface BuiltLine extends GlobeLine {
+  centroid?: { lat: number; lon: number };
+  group?: THREE.Group;
+  tube?: THREE.Mesh;
+  mat?: THREE.MeshBasicMaterial;
+  glow?: THREE.Sprite;
+  highlight?: THREE.Group;
+}
+
+interface CamTween {
+  fromDir: THREE.Vector3;
+  toDir: THREE.Vector3;
+  fromDist: number;
+  toDist: number;
+  /** Set on the first frame that sees it — rAF owns the clock. */
+  t0: number | null;
+  dur: number;
+}
+
+/** Minimal GeoJSON, as the two committed files carry it. */
+interface GeoGeometry {
+  type: string;
+  coordinates: number[][][] | number[][][][];
+}
+interface GeoFeature {
+  geometry: GeoGeometry;
+  properties: { ADMIN?: string };
+}
+interface GeoCollection {
+  features: GeoFeature[];
+}
+
+/** Every polygon ring of a Polygon or MultiPolygon, as [lon, lat] pairs. */
+function rings(g: GeoGeometry): number[][][] {
+  const polys = (g.type === "MultiPolygon" ? g.coordinates : [g.coordinates]) as number[][][][];
+  return polys.flat();
+}
 
 const R = 1;                              // globe radius (scene units)
 const COASTLINE = "assets/geo/ne_110m_land.geojson";
@@ -36,7 +84,7 @@ const COL = {
 // convention chosen so the whole trace stays internally consistent (flyTo
 // aims the camera down the point's own outward normal, so absolute handedness
 // doesn't matter — only that coastlines and traces share this mapping).
-function llToVec3(lat, lon, r = R, out = new THREE.Vector3()) {
+function llToVec3(lat: number, lon: number, r = R, out = new THREE.Vector3()): THREE.Vector3 {
   const phi = (90 - lat) * Math.PI / 180;
   const theta = (lon + 180) * Math.PI / 180;
   return out.set(
@@ -46,18 +94,27 @@ function llToVec3(lat, lon, r = R, out = new THREE.Vector3()) {
   );
 }
 
-let renderer, scene, camera, globeGroup, atmosphere, labelEl, container;
-let lines = [];                 // [{id, coords:[[lat,lon]], centroid:{lat,lon}, group, tube, mat}]
+// The scene is built once, by mount(), and every function below is reachable
+// only after it (setActive/flyTo both check `ready`). Same convention as the
+// audio engines: definite assignment says "not yet", not "optional".
+let renderer!: THREE.WebGLRenderer;
+let scene!: THREE.Scene;
+let camera!: THREE.PerspectiveCamera;
+let globeGroup!: THREE.Group;
+let atmosphere!: THREE.Mesh;
+let labelEl!: HTMLDivElement;
+let container!: HTMLElement;
+let lines: BuiltLine[] = [];
 let raf = 0, active = false, ready = false;
-let reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
-let selectedId = null;
+const reduceMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let selectedId: string | null = null;
 let autoSpin = true;            // gentle idle spin until the first flyTo
 
 // Camera state: the camera always looks at the origin; we store its position as
 // a direction (unit vec3) + distance, and tween those.
 const camDir = new THREE.Vector3(0, 0, 1);
 let camDist = 3.2;
-let tween = null;               // {fromDir,toDir,fromDist,toDist,t0,dur}
+let tween: CamTween | null = null;
 
 // ── WebGL support probe ──────────────────────────────────────────────────
 function webglOK() {
@@ -142,14 +199,13 @@ function addAtmosphere() {
 }
 
 async function addCoastlines() {
-  let gj;
+  let gj: GeoCollection;
   try { gj = await (await fetch(COASTLINE)).json(); }
   catch { return; }                                    // globe still works without land
   const mat = new THREE.LineBasicMaterial({ color: COL.coast, transparent: true, opacity: 0.85 });
   const grp = new THREE.Group();
   for (const f of gj.features) {
-    const polys = f.geometry.type === "MultiPolygon" ? f.geometry.coordinates : [f.geometry.coordinates];
-    for (const poly of polys) for (const ring of poly) {
+    for (const ring of rings(f.geometry)) {
       const pts = ring.map(([lon, lat]) => llToVec3(lat, lon, R * 1.0015));
       grp.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), mat));
     }
@@ -160,7 +216,7 @@ async function addCoastlines() {
 // The SELECTED line's country, highlighted: a subtle accent fill + a crisp accent
 // outline. One group per configured line's country, hidden until flyTo shows it.
 async function addCountryHighlights() {
-  let gj;
+  let gj: GeoCollection;
   try { gj = await (await fetch(COUNTRIES)).json(); }
   catch { return; }                                    // highlight is optional
   const byName = new Map(gj.features.map((f) => [f.properties.ADMIN, f]));
@@ -173,11 +229,9 @@ async function addCountryHighlights() {
     if (fill) grp.add(new THREE.Mesh(fill, new THREE.MeshBasicMaterial({
       color: COL.rail, transparent: true, opacity: 0.11, side: THREE.DoubleSide, depthWrite: false })));
     const omat = new THREE.LineBasicMaterial({ color: COL.rail, transparent: true, opacity: 0.8 });
-    for (const poly of (f.geometry.type === "MultiPolygon" ? f.geometry.coordinates : [f.geometry.coordinates])) {
-      for (const ring of poly) {
-        const pts = ring.map(([lon, lat]) => llToVec3(lat, lon, R * 1.0035));
-        grp.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), omat));
-      }
+    for (const ring of rings(f.geometry)) {
+      const pts = ring.map(([lon, lat]) => llToVec3(lat, lon, R * 1.0035));
+      grp.add(new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints(pts), omat));
     }
     globeGroup.add(grp);
     L.highlight = grp;
@@ -186,12 +240,12 @@ async function addCountryHighlights() {
 
 // Triangulate a country polygon (lat/lon) and project onto the sphere. Flat
 // triangles, lifted just above the surface — fine at country scale.
-function countryFill(g) {
-  const polys = g.type === "MultiPolygon" ? g.coordinates : [g.coordinates];
-  const pos = [];
+function countryFill(g: GeoGeometry): THREE.BufferGeometry | null {
+  const polys = (g.type === "MultiPolygon" ? g.coordinates : [g.coordinates]) as number[][][][];
+  const pos: number[] = [];
   for (const poly of polys) {
-    const contour = poly[0].map(([lon, lat]) => new THREE.Vector2(lon, lat));
-    const holes = poly.slice(1).map((r) => r.map(([lon, lat]) => new THREE.Vector2(lon, lat)));
+    const contour = poly[0].map(([lon, lat]: number[]) => new THREE.Vector2(lon, lat));
+    const holes = poly.slice(1).map((r) => r.map(([lon, lat]: number[]) => new THREE.Vector2(lon, lat)));
     const verts = holes.reduce((a, h) => a.concat(h), contour.slice());
     for (const face of THREE.ShapeUtils.triangulateShape(contour, holes)) {
       for (const idx of face) {
@@ -217,11 +271,12 @@ const TUBE_R = 0.003, DOT_R = 0.005, LIFT = R * 1.003;
 
 // Soft radial-gradient sprite (built once, no asset) — a glow that marks each
 // line's location so it still reads at whole-globe zoom.
-let glowTex = null;
+let glowTex: THREE.CanvasTexture | null = null;
 function glowTexture() {
   if (glowTex) return glowTex;
   const c = document.createElement("canvas"); c.width = c.height = 64;
   const g = c.getContext("2d");
+  if (!g) throw new Error("globe: no 2D context for the glow sprite");
   const grd = g.createRadialGradient(32, 32, 0, 32, 32, 32);
   grd.addColorStop(0, "rgba(255,255,255,1)");
   grd.addColorStop(0.35, "rgba(255,255,255,0.45)");
@@ -269,7 +324,7 @@ function buildLines() {
 }
 
 // ── Camera tween ─────────────────────────────────────────────────────────
-function easeInOut(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
+function easeInOut(t: number) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
 
 // Camera distance that frames the whole globe with margin. Wide panes are
 // height-limited, tall panes width-limited; fill = fraction of the limiting
@@ -280,7 +335,7 @@ function fitDistance(fill = 0.78) {
   return 1 / Math.sin(fill * Math.min(halfX, halfY));
 }
 
-function flyTo(id, instant = false) {
+function flyTo(id: string, instant = false) {
   const L = lines.find((l) => l.id === id);
   if (!L || !L.centroid) return;   // not built yet — mount() resolves before any flyTo
   selectedId = id;
@@ -303,15 +358,16 @@ function flyTo(id, instant = false) {
 
 // ── Render loop ────────────────────────────────────────────────────────
 const _c = new THREE.Vector3(), _p = new THREE.Vector3();
-function frame(ts) {
+function frame(ts: number) {
   if (!active) return;
   raf = requestAnimationFrame(frame);
 
   if (tween) {
-    if (tween.t0 == null) tween.t0 = ts;
-    const k = easeInOut(Math.min(1, (ts - tween.t0) / tween.dur));
-    camDir.copy(tween.fromDir).lerp(tween.toDir, k).normalize();
-    camDist = tween.fromDist + (tween.toDist - tween.fromDist) * k;
+    const tw = tween;
+    if (tw.t0 == null) tw.t0 = ts;
+    const k = easeInOut(Math.min(1, (ts - tw.t0) / tw.dur));
+    camDir.copy(tw.fromDir).lerp(tw.toDir, k).normalize();
+    camDist = tw.fromDist + (tw.toDist - tw.fromDist) * k;
     if (k >= 1) tween = null;
   } else if (autoSpin && !reduceMotion) {
     globeGroup.rotation.y += 0.0009;                    // gentle idle
@@ -327,7 +383,7 @@ function frame(ts) {
 function positionLabel() {
   if (!labelEl || labelEl.hidden || !selectedId) return;
   const L = lines.find((l) => l.id === selectedId);
-  if (!L) return;
+  if (!L || !L.centroid) return;
   llToVec3(L.centroid.lat, L.centroid.lon, R * 1.05, _c);
   _p.copy(_c).applyMatrix4(globeGroup.matrixWorld).project(camera);
   const behind = _p.z > 1;
@@ -351,14 +407,14 @@ const ro = new ResizeObserver(resize);
 // ── Public API ───────────────────────────────────────────────────────────
 const EnsenGlobe = {
   supported: webglOK(),
-  async mount(el, lineData) {
+  async mount(el: HTMLElement, lineData: GlobeLine[]) {
     if (!this.supported || ready) return;
     container = el; lines = lineData.map((l) => ({ ...l }));
     await build();
     ready = true;
   },
   flyTo,
-  setActive(on) {
+  setActive(on: boolean) {
     active = on && ready;
     if (active && !raf) raf = requestAnimationFrame(frame);
     if (!active && raf) { cancelAnimationFrame(raf); raf = 0; }

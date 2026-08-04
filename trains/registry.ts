@@ -24,12 +24,29 @@
 
 import { parse as parseYaml } from "yaml";
 
-import { assertContent, profileProblems } from "../content-invariants.js";
+import { assertContent, profileProblems } from "../content-invariants.ts";
 
-import makeCpUqe2300Hud from "./cp-uqe-2300/hud-skin.js";
-import makeRhbAbe812Hud from "./rhb-abe812/hud-skin.js";
+import makeCpUqe2300Hud from "./cp-uqe-2300/hud-skin.ts";
+import makeRhbAbe812Hud from "./rhb-abe812/hud-skin.ts";
 
-const HUD_SKINS = {
+import type { TrainProfile } from "../schemas/types.js";
+
+/** What the engine hands a skin on every frame (sim.js). */
+export interface HudState {
+  kmh: number;
+  notch: number;
+  atEnd: boolean;
+}
+
+/** What sim.js asks of a cab skin — the whole engine contract (ADR-0007). */
+export interface HudSkin {
+  draw(ctx: CanvasRenderingContext2D, s: HudState): void;
+}
+
+/** A Unit as the engine holds it: its profile data, with its skin built. */
+export type Train = Omit<TrainProfile, "hud"> & { hud: HudSkin | null };
+
+const HUD_SKINS: Record<string, (profile: TrainProfile) => HudSkin> = {
   "cp-uqe-2300": makeCpUqe2300Hud,
   "rhb-abe812": makeRhbAbe812Hud,
 };
@@ -39,22 +56,23 @@ const HUD_SKINS = {
 // all, which is indistinguishable from `hud: null` unless something checks.
 export const HUD_SKIN_IDS = new Set(Object.keys(HUD_SKINS));
 
-export function trainDir(id) {
+export function trainDir(id: string): string {
   return `trains/${encodeURIComponent(id)}`;
 }
 
-const loaded = new Map();   // id → Promise<train>, so a Unit is fetched once
+const loaded = new Map<string, Promise<Train>>();   // so a Unit is fetched once
 
 // The Route declares its authentic unit and that is what you drive (ADR-0008).
 // Throwing rather than falling back to some default is deliberate: a Route
 // paired with a missing profile is a packaging error, and driving it as the
 // wrong unit would silently mis-score every stop through the wrong physics.
-export function loadTrain(id) {
-  if (!loaded.has(id)) loaded.set(id, fetchTrain(id));
-  return loaded.get(id);
+export function loadTrain(id: string): Promise<Train> {
+  let train = loaded.get(id);
+  if (!train) loaded.set(id, train = fetchTrain(id));
+  return train;
 }
 
-async function fetchTrain(id) {
+async function fetchTrain(id: string): Promise<Train> {
   const url = `${trainDir(id)}/profile.yaml`;
   const resp = await fetch(url);
   if (!resp.ok) {
@@ -63,7 +81,7 @@ async function fetchTrain(id) {
       + "Add trains/<id>/profile.yaml — a Route's authentic unit must ship a profile (ADR-0008).",
     );
   }
-  const profile = parseYaml(await resp.text());
+  const profile: TrainProfile = parseYaml(await resp.text());
   assertContent(url, profileProblems(profile, { id, skins: HUD_SKIN_IDS }));
 
   // `hud` is a skin ID in the data; the skin itself is bundled code.
@@ -73,7 +91,7 @@ async function fetchTrain(id) {
 
 // Every Unit a set of Routes is driven as, in one await — what the shell needs:
 // it paints unit names, specs and photo credits for a whole line at once.
-export async function loadTrains(ids) {
+export async function loadTrains(ids: string[]): Promise<Map<string, Train>> {
   const unique = [...new Set(ids)];
   const trains = await Promise.all(unique.map((id) => loadTrain(id)));
   return new Map(unique.map((id, i) => [id, trains[i]]));

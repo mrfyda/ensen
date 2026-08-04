@@ -25,39 +25,76 @@
 //  ⚠ Voicings tuned by ear; the GTO model is type-grounded (see profile sources).
 // ─────────────────────────────────────────────────────────────────────────
 
-export function createAudioEngine(train, route) {
+import type { RouteConfig, TrainProfile } from "./schemas/types.js";
+
+type Environment = NonNullable<RouteConfig["environment"]>;
+type Trigger = NonNullable<Environment["triggers"]>[number];
+
+/** What the engine needs of a Route to voice its world (ADR-0005/0007). */
+export type AudioRoute = Pick<RouteConfig, "environment" | "sleeperSpacingM">;
+
+/** …and of a Unit: its synthesized voice, plus the running gear that paces the clunks. */
+export type AudioTrain = Pick<TrainProfile, "audio" | "bogie">;
+
+export interface AudioEngine {
+  start(): void;
+  update(velMs: number, notch: number, srcTime?: number | null): void;
+  horn(on: boolean): void;
+  toggleMute(): boolean;
+  stats(): Record<string, unknown>;
+  rearmFrom(srcTime: number): void;
+  serviceSound(kind: string): void;
+  chime(): void;
+  readonly started: boolean;
+  readonly muted: boolean;
+}
+
+export function createAudioEngine(train: AudioTrain, route: AudioRoute): AudioEngine {
   const A = train.audio;
-  const ENV = route.environment || {};
+  const ENV: Environment = route.environment || {};
   const SLEEPER = route.sleeperSpacingM || 0.6;
   const KMH = 3.6;
 
-  let ctx = null, master = null, started = false, muted = false;
-  let noiseBuf = null; // shared noise, reused by fireTrigger's clacks
+  // The whole graph is built once, in start(), from the first user gesture — the
+  // autoplay policy leaves no choice. Every entry point below returns early
+  // until `started`, which is what the definite-assignment `!` records: these
+  // are not optional layers, they are not-yet-built ones. The layers that ARE
+  // optional (wind, ambience, horn) keep an honest `| undefined` and are guarded
+  // individually, because a Route or a Unit can simply not have them.
+  let ctx!: AudioContext;
+  let master!: GainNode;
+  let started = false, muted = false;
+  let noiseBuf!: AudioBuffer; // shared noise, reused by fireTrigger's clacks
   // train layers
-  let auxGain, rumbleOsc, rumbleGain, whineOsc, whineOsc2, whineGain;
-  let clatterBP, clatterGain, clatterLFO, clatterLFOGain, hissGain;
-  let hornGain, hornOn = false;
+  let auxGain!: GainNode, rumbleOsc!: OscillatorNode, rumbleGain!: GainNode;
+  let whineOsc!: OscillatorNode, whineOsc2!: OscillatorNode, whineGain!: GainNode;
+  let clatterGain!: GainNode, clatterLFO!: OscillatorNode, clatterLFOGain!: GainNode, hissGain!: GainNode;
+  let hornGain: GainNode | undefined, hornOn = false;
   // environment layers
-  let windGain, windLP, ambBP, ambGain;
+  let windGain: GainNode | undefined, windLP: BiquadFilterNode | undefined;
+  let ambBP: BiquadFilterNode | undefined, ambGain: GainNode | undefined;
   let lastSrcTime = 0, lastTrig = "—";
   const firedTriggers = new Set();
 
   // Ambience bed recipes (filtered-noise character per zone).
-  const BEDS = {
+  const BEDS: Record<string, { color: number; q: number; gain: number }> = {
     station: { color: 500, q: 0.6, gain: 0.10 },
     open:    { color: 900, q: 0.4, gain: 0.045 },
     urban:   { color: 700, q: 0.5, gain: 0.07 },
     tunnel:  { color: 300, q: 1.2, gain: 0.14 },
   };
 
-  function noiseBuffer(c) {
+  function noiseBuffer(c: AudioContext): AudioBuffer {
     const len = c.sampleRate * 2;
     const buf = c.createBuffer(1, len, c.sampleRate);
     const d = buf.getChannelData(0);
     for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     return buf;
   }
-  function bandNoise(c, buf, type, freq, q, dest) {
+  function bandNoise(
+    c: AudioContext, buf: AudioBuffer, type: BiquadFilterType,
+    freq: number, q: number | null, dest: AudioNode,
+  ): BiquadFilterNode {
     const f = c.createBiquadFilter();
     f.type = type; f.frequency.value = freq; if (q != null) f.Q.value = q; f.connect(dest);
     const n = c.createBufferSource(); n.buffer = buf; n.loop = true; n.connect(f); n.start();
@@ -67,7 +104,9 @@ export function createAudioEngine(train, route) {
   function start() {
     if (started) return;
     started = true;
-    const AC = window.AudioContext || window.webkitAudioContext;
+    // Safari shipped it prefixed for years; the cast is that history, not a hole.
+    const AC = window.AudioContext
+      || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!AC) { console.warn("[audio] Web Audio unavailable"); return; }
     ctx = new AC();
     noiseBuf = noiseBuffer(ctx);
@@ -100,7 +139,7 @@ export function createAudioEngine(train, route) {
 
     // Rail clatter (noise pulsed by LFO at sleeper rate)
     clatterGain = ctx.createGain(); clatterGain.gain.value = 0; clatterGain.connect(master);
-    clatterBP = bandNoise(ctx, noise, "bandpass", A.clatter.color, 0.8, clatterGain);
+    bandNoise(ctx, noise, "bandpass", A.clatter.color, 0.8, clatterGain);
     clatterLFO = ctx.createOscillator(); clatterLFO.type = "triangle"; clatterLFO.frequency.value = 0;
     clatterLFOGain = ctx.createGain(); clatterLFOGain.gain.value = 0;
     clatterLFO.connect(clatterLFOGain); clatterLFOGain.connect(clatterGain.gain); clatterLFO.start();
@@ -150,7 +189,7 @@ export function createAudioEngine(train, route) {
   // decay τ 20–60 ms) with only 1–6% above 1500 Hz. So: a dominant low THUMP
   // + a modest mid knock + a faint tick/ring — not the bright steel clang
   // this used to be. `peak` scales the whole hit.
-  function clack(start, peak) {
+  function clack(start: number, peak: number) {
     // low body thump — the bulk of the hit (100–400 Hz band)
     const ob = ctx.createOscillator(), gb = ctx.createGain();
     ob.type = "sine"; ob.frequency.setValueAtTime(190, start);
@@ -192,7 +231,7 @@ export function createAudioEngine(train, route) {
   // throat, ~30 km/h): a narrowband ~2850 Hz tone holding ~0.6 s. Synth =
   // vibrato sine + high-Q noise ring at the same centre. Fires only on
   // switch triggers authored with `squeal: true` (tight/diverging moves).
-  function squeal(start) {
+  function squeal(start: number) {
     const f0 = 2850, dur = 0.65;
     const o = ctx.createOscillator(), g = ctx.createGain();
     o.type = "sine"; o.frequency.value = f0;
@@ -216,10 +255,10 @@ export function createAudioEngine(train, route) {
     src.start(start); src.stop(start + dur + 0.05);
   }
 
-  function fireTrigger(kind, velMs, trg) {
+  function fireTrigger(kind: string, velMs: number, trg: Trigger | null) {
     if (!ctx) return;
     const now = ctx.currentTime;
-    const tone = (type, f, start, dur, peak) => {
+    const tone = (type: OscillatorType, f: number, start: number, dur: number, peak: number) => {
       const o = ctx.createOscillator(), g = ctx.createGain();
       o.type = type; o.frequency.value = f; o.connect(g); g.connect(master);
       g.gain.setValueAtTime(0.0001, start);
@@ -239,7 +278,7 @@ export function createAudioEngine(train, route) {
       const v = Math.min(Math.max(velMs || 0, 1.5), 45); // clamp for sane scheduling
       const b = train.bogie || { axleGapM: 2.5, bogieGapM: 16, tail: 4 };
       let d = 0;
-      const pair = (off, amp) => { clack(now + off / v, amp); clack(now + (off + b.axleGapM) / v, amp); };
+      const pair = (off: number, amp: number) => { clack(now + off / v, amp); clack(now + (off + b.axleGapM) / v, amp); };
       pair(0, 0.5); pair(b.bogieGapM, 0.45);              // cab car: leading + trailing bogie
       for (let i = 1; i <= b.tail; i++) {                 // following cars, fading
         d = b.bogieGapM * (i + 1);
@@ -250,11 +289,11 @@ export function createAudioEngine(train, route) {
     }
   }
 
-  function update(velMs, notch, srcTime) {
+  function update(velMs: number, notch: number, srcTime?: number | null) {
     if (!started || !ctx) return;
     const kmh = velMs * KMH;
     const t = ctx.currentTime, tc = 0.1;
-    const set = (param, val, k) => param.setTargetAtTime(val, t, k || tc);
+    const set = (param: AudioParam, val: number, k?: number) => param.setTargetAtTime(val, t, k || tc);
     const speedFrac = Math.min(1, kmh / 100);
     const power = notch > 0 ? notch / 4 : 0;
     const braking = notch < 0 ? -notch / 4 : 0;
@@ -279,11 +318,11 @@ export function createAudioEngine(train, route) {
     set(hissGain.gain, A.brakeHiss.gain * braking * (0.3 + 0.7 * speedFrac));
 
     // ── ENVIRONMENT ──
-    if (windGain) {
+    if (windGain && windLP && ENV.wind) {
       set(windGain.gain, Math.min(ENV.wind.maxGain, (ENV.wind.gainPerKmh || 0) * kmh));
       set(windLP.frequency, (ENV.wind.colorBase || 450) + (ENV.wind.colorPerKmh || 9) * kmh);
     }
-    if (ambGain && srcTime != null) {
+    if (ambGain && ambBP && ENV.ambience && srcTime != null) {
       let bed = BEDS[ENV.ambience[0].bed] || BEDS.open;
       for (const z of ENV.ambience) if (srcTime >= z.t) bed = BEDS[z.bed] || bed;
       set(ambBP.frequency, bed.color, 0.6);
@@ -313,10 +352,10 @@ export function createAudioEngine(train, route) {
   //   ("sound", not "cue" — CONTEXT.md reserves that word away from Position
   //    triggers, which these are not: the Service asks for them, not the Route.)
   let lastWarnAt = -Infinity;
-  function serviceSound(kind) {
+  function serviceSound(kind: string) {
     if (!started || !ctx) return;
     const now = ctx.currentTime;
-    const tone = (type, f, start, dur, peak) => {
+    const tone = (type: OscillatorType, f: number, start: number, dur: number, peak: number) => {
       const o = ctx.createOscillator(), g = ctx.createGain();
       o.type = type; o.frequency.value = f; o.connect(g); g.connect(master);
       g.gain.setValueAtTime(0.0001, start);
@@ -324,7 +363,7 @@ export function createAudioEngine(train, route) {
       g.gain.exponentialRampToValueAtTime(0.0001, start + dur);
       o.start(start); o.stop(start + dur + 0.02);
     };
-    const air = (start, dur, peak, color) => {
+    const air = (start: number, dur: number, peak: number, color: number) => {
       const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
       const bp = ctx.createBiquadFilter(); bp.type = "bandpass";
       bp.frequency.value = color; bp.Q.value = 0.7;
@@ -358,13 +397,13 @@ export function createAudioEngine(train, route) {
   // again; everything behind stays fired, so a small recovery cut does not
   // replay the chimes and switch clunks already lived through. Was reset-only
   // — the engine prerequisite ADR-0009 books against G2.
-  function rearmFrom(srcTime) {
+  function rearmFrom(srcTime: number) {
     firedTriggers.clear();
     (ENV.triggers || []).forEach((trg, i) => { if (trg.t < srcTime) firedTriggers.add(i); });
     lastSrcTime = srcTime;
   }
 
-  function horn(on) {
+  function horn(on: boolean) {
     if (!started || !ctx || !hornGain || hornOn === on) return;
     hornOn = on;
     hornGain.gain.setTargetAtTime(on ? (A.horn.gain ?? 0.18) : 0, ctx.currentTime, on ? 0.015 : 0.08);
@@ -372,12 +411,15 @@ export function createAudioEngine(train, route) {
 
   function toggleMute() {
     muted = !muted;
-    if (master) master.gain.setTargetAtTime(muted ? 0 : 0.9, ctx.currentTime, 0.05);
+    // Mute is allowed before the graph exists — start() reads `muted` when it
+    // builds the master gain. Testing `started` rather than `master` is what
+    // makes that safe: the two were always set together, but only one says so.
+    if (started) master.gain.setTargetAtTime(muted ? 0 : 0.9, ctx.currentTime, 0.05);
     return muted;
   }
 
-  function stats() {
-    if (!ctx) return { state: "not started" };
+  function stats(): Record<string, unknown> {
+    if (!started) return { state: "not started" };
     return {
       state: ctx.state,
       whineHz: Math.round(whineOsc.frequency.value),

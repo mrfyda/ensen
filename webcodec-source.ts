@@ -23,9 +23,60 @@
 // ─────────────────────────────────────────────────────────────────────────
 
 import { createFile, DataStream, MP4BoxBuffer, Endianness } from "mp4box";
+import type { ISOFile, Movie, Sample, Track } from "mp4box";
+
+// mp4box types its own trak box internally; this is the surface the source uses
+// of it — the sample table (for the byte window) and the extraction position
+// (for a seek), both of which are what make a discrete seek exact (ADR-0003).
+type TrakBox = ReturnType<ISOFile["getTrackById"]>;
+
+export interface VideoSourceOpts {
+  url: string;
+  /** From route.yaml, refined from the mp4's own sample count on init. */
+  frameCount: number;
+  ahead?: number;
+  behind?: number;
+  maxQueue?: number;
+  keepAheadFrames?: number;
+}
 
 export class VideoSource {
-  constructor(opts) {
+  url: string;
+  frameCount: number;
+  AHEAD: number;
+  BEHIND: number;
+  MAXQ: number;
+  KEEP_AHEAD: number;
+  /** Sparse: one EncodedVideoChunk per frame index, nulled as it is evicted. */
+  chunks: (EncodedVideoChunk | null)[];
+  decoded: Map<number, VideoFrame>;
+  next: number;
+  lastIdx: number;
+  lastFrame: VideoFrame | null;
+  decoder!: VideoDecoder;
+  private _file!: ISOFile;
+  private _vtrak?: TrakBox;
+  private _config: VideoDecoderConfig | null;
+  private _nb: number;
+  private _fps: number;
+  private _numBase: number | null;
+  private _expect: number;
+  private _cursor: number;
+  private _paused: boolean;
+  private _pumping: boolean;
+  private _eof: boolean;
+  private _flushed: boolean;
+  private _ranges: boolean | null;
+  private _abort: AbortController | null;
+  private _gen: number;
+  private _readerGen: number;
+  private _warnedBframes: boolean;
+  private _reader?: ReadableStreamDefaultReader<Uint8Array>;
+  private _skip = 0;
+  private _pos = 0;
+  private _evicted = 0;
+
+  constructor(opts: VideoSourceOpts) {
     this.url = opts.url;
     this.frameCount = opts.frameCount;          // refined from the mp4 on init
     this.AHEAD = opts.ahead ?? 48;              // frames to decode ahead of cursor
@@ -54,7 +105,7 @@ export class VideoSource {
     this._warnedBframes = false;
   }
 
-  async init(onProgress) {
+  async init(onProgress?: (msg: string) => void) {
     if (typeof VideoDecoder === "undefined")
       throw new Error("WebCodecs unavailable — use Chrome/Edge or Safari 16.4+");
     if (location.protocol === "file:")
@@ -68,7 +119,7 @@ export class VideoSource {
     // tests/mp4box-demux.test.js. Safe because _onSamples releases every batch.
     this._file = createFile(true);
     this._file.onError = (e) => console.error("mp4box:", e);
-    const ready = new Promise((resolve, reject) => {
+    const ready = new Promise<void>((resolve, reject) => {
       this._file.onReady = (info) => {
         try { resolve(this._onReady(info)); } catch (e) { reject(e); }
       };
@@ -85,8 +136,9 @@ export class VideoSource {
     await this._waitFor(0, 8000);
   }
 
-  _onReady(info) {
-    const vt = (info.videoTracks && info.videoTracks[0]) || info.tracks.find((t) => t.video);
+  _onReady(info: Movie): void {
+    const vt: Track | undefined = (info.videoTracks && info.videoTracks[0])
+      || info.tracks.find((t) => t.video);
     if (!vt) throw new Error("no video track in " + this.url);
     this._nb = vt.nb_samples;
     this._vtrak = this._file.getTrackById(vt.id);   // for exact RAP position on seek
@@ -108,7 +160,7 @@ export class VideoSource {
     this._file.start();
   }
 
-  _onSamples(id, samples) {
+  _onSamples(id: number, samples: Sample[]): void {
     if (this._numBase === null) this._numBase = samples[0].number;
     // Accept only the contiguous continuation of the expected extraction
     // position, checked PER SAMPLE: after a seek, mp4box flushes its pending
@@ -123,6 +175,11 @@ export class VideoSource {
         this._warnedBframes = true;
         console.warn("B-frames detected — frame indices will drift; re-encode the Recording with -bf 0 (ADR-0004)");
       }
+      // A sample with no payload cannot be decoded, and feeding an empty chunk
+      // would poison the queue rather than skip the frame. mp4box only hands out
+      // data-less samples when extraction is misconfigured (see keepMdatData
+      // above), so this reads as the loud version of that bug.
+      if (!s.data) throw new Error(`mp4box delivered sample ${s.number} with no data — extraction is misconfigured`);
       this.chunks[i] = new EncodedVideoChunk({
         type: s.is_sync ? "key" : "delta",
         timestamp: i,                 // index as timestamp → output.timestamp maps back
@@ -135,7 +192,7 @@ export class VideoSource {
 
   // ── network: progressive fetch with windowed backpressure ───────────────
 
-  async _openStream(byteOffset) {
+  async _openStream(byteOffset: number): Promise<void> {
     // generation token: seeks/reconnects supersede any in-flight read — data
     // or readers from an older generation must never touch the demuxer again
     const gen = ++this._gen;
@@ -149,7 +206,8 @@ export class VideoSource {
         signal: this._abort.signal,
       });
     } catch (e) {
-      throw new Error(`couldn't load ${this.url} (${e.message}) — is the local http server running?`);
+      const why = e instanceof Error ? e.message : String(e);
+      throw new Error(`couldn't load ${this.url} (${why}) — is the local http server running?`);
     }
     if (gen !== this._gen) return;          // superseded while connecting
     if (!resp.ok) throw new Error(`fetch ${this.url} → ${resp.status}`);
@@ -158,11 +216,12 @@ export class VideoSource {
     if (this._skip > 0)
       console.warn(`server ignores Range requests — discarding ${(this._skip / 1e6).toFixed(0)} MB to seek; serve with tools/serve.py for instant seeks`);
     this._pos = byteOffset;
+    if (!resp.body) throw new Error(`fetch ${this.url} → no response body to stream`);
     this._reader = resp.body.getReader();
     this._readerGen = gen;
   }
 
-  async _pump() {
+  async _pump(): Promise<void> {
     if (this._pumping) return;
     if (!this._reader || this._readerGen !== this._gen) return;  // stale reader (seek in flight)
     const gen = this._gen;
@@ -193,7 +252,7 @@ export class VideoSource {
         this._file.appendBuffer(MP4BoxBuffer.fromArrayBuffer(ab, this._pos - ab.byteLength));
       }
     } catch (e) {
-      if (e.name === "AbortError") return;       // superseded by a seek
+      if (e instanceof Error && e.name === "AbortError") return;   // superseded by a seek
       console.error("stream error, reconnecting:", e);
       await this._openStream(this._pos);
       this._pumping = false;
@@ -205,10 +264,15 @@ export class VideoSource {
 
   // ── decode window (unchanged interface: ensure / get / seek) ─────────────
 
-  _description(file, trackId) {
+  _description(file: ISOFile, trackId: number): Uint8Array {
     const trak = file.getTrackById(trackId);
+    // The codec description box hangs off the sample entry under whichever
+    // fourcc the codec uses. mp4box types the entries as the union of every
+    // sample-entry kind, so the four names are read off it dynamically — and the
+    // throw below is what happens when none is there.
     for (const entry of trak.mdia.minf.stbl.stsd.entries) {
-      const box = entry.avcC || entry.hvcC || entry.vpcC || entry.av1C;
+      const e = entry as unknown as Record<string, { write(ds: DataStream): void } | undefined>;
+      const box = e.avcC || e.hvcC || e.vpcC || e.av1C;
       if (box) {
         const ds = new DataStream(undefined, 0, Endianness.BIG_ENDIAN);
         box.write(ds);
@@ -225,12 +289,12 @@ export class VideoSource {
     return s.offset + s.size;
   }
 
-  _timeout(ms, msg) {
+  _timeout(ms: number, msg: string): Promise<never> {
     return new Promise((_, rej) => setTimeout(() => rej(new Error(msg)), ms));
   }
 
-  _waitFor(idx, timeoutMs) {
-    return new Promise((resolve, reject) => {
+  _waitFor(idx: number, timeoutMs: number): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
       const t0 = performance.now();
       const tick = () => {
         if (this.decoded.has(idx)) return resolve();
@@ -244,7 +308,7 @@ export class VideoSource {
 
   // Decode-ahead + evict-behind around the playback cursor; also drops
   // compressed chunks behind and wakes the network when the window runs low.
-  ensure(cursor) {
+  ensure(cursor: number): void {
     this._cursor = cursor;
     if (this._paused && !this._eof && this._pos < this._windowEndByte()) {
       this._paused = false;
@@ -273,13 +337,13 @@ export class VideoSource {
     // let eviction cross the feed pointer (that nulls unfed chunks → feeder
     // stalls on them forever)
     const evictTo = Math.min(cursor - this.BEHIND, this.next);
-    for (let i = this._evicted ?? 0; i < evictTo; i++) this.chunks[i] = null;
-    this._evicted = Math.max(this._evicted ?? 0, evictTo);
+    for (let i = this._evicted; i < evictTo; i++) this.chunks[i] = null;
+    this._evicted = Math.max(this._evicted, evictTo);
   }
 
   // Best available frame for idx; holds the last drawn frame if idx isn't decoded
   // yet (forward-only ⇒ lastFrame is always ≤ idx).
-  get(idx) {
+  get(idx: number): VideoFrame | null {
     const f = this.decoded.get(idx);
     if (f) { this.lastIdx = idx; this.lastFrame = f; return f; }
     return this.lastFrame;
@@ -288,13 +352,17 @@ export class VideoSource {
   // Discrete jump (reset / teleport-back). If a keyframe ≤ idx is still in the
   // chunk window, resume decode from it locally; otherwise ask MP4Box for the
   // byte offset of the RAP before idx's time and re-fetch from there.
-  seek(idx) {
+  seek(idx: number): void {
     for (const [, f] of this.decoded) f.close();
     this.decoded.clear();
     this.lastIdx = -1;
     this.lastFrame = null;
     this._flushed = false;
     if (this.decoder.state !== "closed") this.decoder.reset();
+    // The config is built in _onReady, and seek() cannot run before init() has
+    // awaited it. Without the check a re-configure with null would fail deep in
+    // the decoder instead of here.
+    if (!this._config) throw new Error("seek before the decoder was configured");
     this.decoder.configure(this._config);
 
     let key = -1;
@@ -320,6 +388,9 @@ export class VideoSource {
     // derived from arriving data: mp4box may still flush a stale pre-seek
     // extraction batch; not derived from sk.time: float×fps rounding can miss
     // the RAP by one, and a delta-first feed kills the decoder.)
+    // _vtrak is set in _onReady, which init() awaits before any seek can be
+    // asked for — so this is the moov, not an optional.
+    if (!this._vtrak) throw new Error("seek before the moov was parsed");
     this.next = this._vtrak.nextSample - (this._numBase ?? 0);
     this._expect = this.next;
     this._openStream(sk.offset).then(() => this._pump())

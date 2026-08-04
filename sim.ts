@@ -18,19 +18,29 @@
 //  an <img>-or-VideoFrame union that no type could pin down.
 // ─────────────────────────────────────────────────────────────────────────
 
-import { createEngineCoordinate } from "./engine-coordinate.js";
-import { VideoSource } from "./webcodec-source.js";
-import { createAudioEngine } from "./audio.js";
-import { loadRoutePackage } from "./route-package.js";
-import { loadTrain } from "./trains/registry.js";
-import { createServiceRunner, PENALTY_LABELS, formatClock } from "./service-runner.js";
-import * as ServiceHud from "./service-hud.js";
-import * as ServiceResults from "./service-results.js";
+import { createEngineCoordinate } from "./engine-coordinate.ts";
+import { VideoSource } from "./webcodec-source.ts";
+import { createAudioEngine } from "./audio.ts";
+import { loadRoutePackage } from "./route-package.ts";
+import { loadTrain } from "./trains/registry.ts";
+import { createServiceRunner, PENALTY_LABELS, formatClock } from "./service-runner.ts";
+import * as ServiceHud from "./service-hud.ts";
+import * as ServiceResults from "./service-results.ts";
+
+import type { ServiceRunner, ServiceView } from "./service-runner.ts";
+import type { Toast, CompressFade } from "./service-hud.ts";
 
 const KMH = 3.6; // m/s → km/h
 
 const params = new URLSearchParams(location.search);
-const status = document.getElementById("status");
+// route.html is first-party markup shipped with this engine, so a missing
+// element is a broken build rather than a state to handle.
+function need<T extends HTMLElement>(id: string): T {
+  const el = document.getElementById(id) as T | null;
+  if (!el) throw new Error(`sim: route.html has no #${id}`);
+  return el;
+}
+const status = need<HTMLDivElement>("status");
 status.textContent = "loading…";
 
 // Content arrives at run time, so the engine cannot be configured before it does.
@@ -60,12 +70,12 @@ let vel = 0;      // m/s
 let notch = 0;    // master controller: +1..+4 power, 0 coast, -1..-4 brake, -5 EB
 let debug = false;
 let paused = false;
-let last = null;
+let last: number | null = null;
 let prevTrig = "—", trigFlashUntil = 0, nowMs = 0; // on-screen trigger flash (debug)
 const bootMs = performance.now();                  // help-line fade timing
 
 // Scrub one or more source frames while paused (for pinning switch crossings).
-function stepFrame(d) {
+function stepFrame(d: number) {
   pos = COORD.distAtFrame(COORD.frameAtPos(pos) + d);
   vel = 0;
 }
@@ -80,9 +90,11 @@ const source = new VideoSource({ url: cfg.video, frameCount: cfg.frameCount });
 const EB_NOTCH = -5;                       // one position below full service brake
 const META = PKG.meta;
 const SERVICE_ACTIVE = true;               // every Route package carries a Service
-let SERVICE = null;
+let SERVICE: ServiceRunner | null = null;
 let finished = false, confirmRestart = false;
-let toasts = [], clockRoll = null, fade = null;
+let toasts: Toast[] = [];
+let clockRoll: { fromS: number; toS: number; t0: number; durMs: number } | null = null;
+let fade: { t0: number; durMs: number } | null = null;
 const REDUCED_MOTION = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // Synthesized cab + environment audio (ADR-0005). Unlocked on 1st keydown.
@@ -127,7 +139,7 @@ function startService({ rewind = true } = {}) {
   });
 }
 
-function toast(text, tone) {
+function toast(text: string, tone?: Toast["tone"]) {
   toasts.push({ text, tone: tone || "ok", until: nowMs + 4200 });
   if (toasts.length > 8) toasts.shift();
 }
@@ -168,7 +180,7 @@ addEventListener("keyup", (e) => {
 // ── Physics: minimum-viable inertial point-mass in distance-space ─────────
 // Real tractive-effort taper: pull falls off with speed (PHYS.teCurve, kN @ km/h),
 // normalized to the starting TE → 1.0 at rest. Constant 1.0 if no curve given.
-function teFactor(kmh) {
+function teFactor(kmh: number) {
   const c = PHYS.teCurve;
   if (!c || !c.length) return 1;
   if (kmh <= c[0].kmh) return 1;
@@ -191,7 +203,7 @@ if (PHYS.ebBrake == null) {
 }
 const EB_BRAKE = PHYS.ebBrake ?? PHYS.maxBrake;
 
-function step(dt) {
+function step(dt: number) {
   let a = 0;
   if (notch > 0) a += (notch / 4) * PHYS.maxAccel * teFactor(vel * KMH); // pull tapers w/ speed
   else if (notch <= EB_NOTCH) a -= EB_BRAKE;        // emergency
@@ -206,15 +218,20 @@ function step(dt) {
 }
 
 // ── Render ────────────────────────────────────────────────────────────────
-const canvas = document.getElementById("view");
-const ctx = canvas.getContext("2d");
+const canvas = need<HTMLCanvasElement>("view");
+const ctx = context2d(canvas);
+function context2d(c: HTMLCanvasElement): CanvasRenderingContext2D {
+  const got = c.getContext("2d");
+  if (!got) throw new Error("sim: no 2D context — every frame is drawn through one");
+  return got;
+}
 
 // Every frame is a VideoFrame now that the JPEG source is gone, so these are
 // its own two properties rather than a four-way guess across image types.
-function srcW(f) { return f.displayWidth; }
-function srcH(f) { return f.displayHeight; }
+function srcW(f: VideoFrame) { return f.displayWidth; }
+function srcH(f: VideoFrame) { return f.displayHeight; }
 
-function drawCover(src) {
+function drawCover(src: VideoFrame) {
   const cw = canvas.width, ch = canvas.height;
   const ir = srcW(src) / srcH(src), cr = cw / ch;
   let w, h;
@@ -222,7 +239,7 @@ function drawCover(src) {
   ctx.drawImage(src, (cw - w) / 2, (ch - h) / 2, w, h);
 }
 
-function hud(frameIdx) {
+function hud(frameIdx: number) {
   // Cab instrument cluster: the TRAIN's hud skin if it provides one (ADR-0007,
   // trains/<id>/hud-skin.js), else the minimal text fallback.
   if (TRAIN.hud && TRAIN.hud.draw) {
@@ -308,7 +325,7 @@ function hud(frameIdx) {
     ctx.fillStyle = "rgba(255,255,0,0.9)";
     const realKmh = Math.round(speedAt(COORD.frameToSrcT(frameIdx)) * KMH);
     const a = audio.stats();
-    const lines = [
+    const lines: string[] = [
       `train  ${TRAIN.name}`,
       `frame  ${frameIdx} / ${cfg.frameCount - 1}`,
       `pos    ${pos.toFixed(1)} / ${TOTAL.toFixed(1)} m`,
@@ -338,7 +355,7 @@ function hud(frameIdx) {
 // scoring events and its two engine commands. Everything with a side effect —
 // the discrete seek, the clock roll, the audio, the debrief — happens
 // here, so the runner stays testable and the engine stays generic.
-function serviceTick(dt) {
+function serviceTick(dt: number) {
   if (!SERVICE) return;
   const { events, commands } = SERVICE.tick({ dt, pos, vel, notch });
 
@@ -386,7 +403,7 @@ function serviceTick(dt) {
   if (v.limit && v.limit.warn) audio.serviceSound("limit_warn");
 }
 
-function frame(now) {
+function frame(now: number) {
   if (last == null) last = now;
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
@@ -397,7 +414,10 @@ function frame(now) {
   if (live) {
     audio.update(vel, notch, COORD.frameToSrcT(idx)); // srcTime drives position-linked env audio
     const astat = audio.stats();             // flash on screen whenever a trigger fires
-    if (astat.trig && astat.trig !== prevTrig) { prevTrig = astat.trig; trigFlashUntil = now + 1800; }
+    // stats() is a debug bag of mixed types; the trigger label is the one field
+    // the engine reads back out of it.
+    const trig = String(astat.trig ?? "");
+    if (trig && trig !== prevTrig) { prevTrig = trig; trigFlashUntil = now + 1800; }
   }
   source.ensure(idx);
   const fr = source.get(idx);
@@ -412,7 +432,7 @@ function frame(now) {
 function serviceHud() {
   if (!SERVICE || finished) return;
   const v = SERVICE.view();
-  let shown = v;
+  let shown: ServiceView = v;
   if (clockRoll) {
     const f = Math.min(1, (nowMs - clockRoll.t0) / clockRoll.durMs);
     if (f >= 1) clockRoll = null;
@@ -420,7 +440,7 @@ function serviceHud() {
       clock: formatClock(clockRoll.fromS + (clockRoll.toS - clockRoll.fromS) * f),
     });
   }
-  let dip = null;
+  let dip: CompressFade | null = null;
   if (fade) {
     const f = (nowMs - fade.t0) / fade.durMs;
     if (f >= 1) fade = null;
@@ -444,7 +464,7 @@ startService({ rewind: false });
 // is the one thing no headless test can do. Vite strips this from a production
 // build, so it cannot become a back door into a shipped engine.
 if (import.meta.env.DEV) {
-  window.__ensen = {
+  (window as unknown as { __ensen: unknown }).__ensen = {
     COORD, TRAIN, source, meta: META,
     srcW, srcH,
     get pos() { return pos; },
@@ -453,22 +473,25 @@ if (import.meta.env.DEV) {
     get service() { return SERVICE; },
     // Teleport by the engine's OWN discrete-seek path (ADR-0003) — a cut, never
     // a reverse — so what gets verified is the real seek, not a bypass of it.
-    seekTo(posM) {
+    seekTo(posM: number) {
       pos = posM; vel = 0; notch = 0; paused = true;
       const idx = COORD.frameAtPos(pos);
       source.seek(idx);
       return idx;
     },
-    async awaitFrame(idx, tries = 900) {
+    async awaitFrame(idx: number, tries = 900) {
       for (let i = 0; i < tries && !source.decoded.has(idx); i++) {
         source.ensure(idx);
-        await new Promise(requestAnimationFrame);
+        await new Promise((r) => requestAnimationFrame(r));
       }
       return source.decoded.has(idx);
     },
   };
 }
 
-source.init((msg) => { status.textContent = msg; })
+source.init((msg: string) => { status.textContent = msg; })
   .then(() => { status.style.display = "none"; requestAnimationFrame(frame); })
-  .catch((err) => { status.textContent = "ERROR: " + err.message; console.error(err); });
+  .catch((err: unknown) => {
+    status.textContent = "ERROR: " + (err instanceof Error ? err.message : String(err));
+    console.error(err);
+  });
