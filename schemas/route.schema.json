@@ -1,0 +1,148 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ensen.dev/schemas/route.schema.json",
+  "title": "Route config",
+  "description": "AUTHORED — The authored half of a Route package: what the Recording IS (frame metadata, its authentic unit) and how the world around it sounds. Hand-written and comment-annotated, which is why it is YAML — 50-60% of the file it replaced was load-bearing annotation. The MEASURED half lives in telemetry.json and is generated; keep the two apart or the emitter clobbers the prose (the live footgun ensen#9 D3 was written to kill).\n\nPaths are NOT data. A Route package is a directory, and its files are named by convention: routes/<id>/{route.yaml, telemetry.json, meta.json, recording.mp4, thumb.jpg}.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "unit",
+    "fps",
+    "frameCount",
+    "sleeperSpacingM"
+  ],
+  "properties": {
+    "id": {
+      "$ref": "#/$defs/slug",
+      "description": "Route package id. MUST equal the containing directory name — that is what makes the by-convention paths resolvable."
+    },
+    "unit": {
+      "$ref": "#/$defs/slug",
+      "description": "The trains/<id> profile of the unit this Recording was actually filmed on. Authentic pairing is mandatory (ADR-0008): this is the unit you drive, and ?train= is a dev override only."
+    },
+    "fps": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "Frames per second of the RE-ENCODED Recording, which the engine uses for every frame<->time conversion. MUST match the media: verify with `ffprobe -show_entries stream=r_frame_rate`. A wrong value warps every distance derived below it, silently. Note 59.94 is the rounded 60000/1001 — kept as the rounded value on the Bernina Route because it is what the committed telemetry was integrated against (worth ~7 ms over 7012 s); a fresh ingest should prefer the exact ratio."
+    },
+    "frameCount": {
+      "type": "integer",
+      "minimum": 2,
+      "description": "Number of source frames the Route plays. Usually ffprobe's nb_frames, but deliberately SHORTER where the upload ends in an outro card that is not forward-view footage (the Ōito Route trims 731 frames / 12.18 s this way). Never longer than the media."
+    },
+    "sleeperSpacingM": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "Sleeper pitch (m). Sets the rail-clatter CADENCE, which therefore tracks the warp by construction. Lives on the Route, not the Train: it is track rhythm, not unit voice (ADR-0007)."
+    },
+    "video": {
+      "type": "string",
+      "description": "OPTIONAL override for the Recording path. Omit it and the engine uses routes/<id>/recording.mp4. Only present while a Route's media has not yet been moved into its package."
+    },
+    "environment": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The ROUTE side of the audio seam — the WORLD's sound, not the train's (ADR-0005/0007).",
+      "properties": {
+        "wind": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "gainPerKmh",
+            "maxGain",
+            "colorBase",
+            "colorPerKmh"
+          ],
+          "description": "Air rush, SPEED-linked. True of any route, so every Route sets it.",
+          "properties": {
+            "gainPerKmh": {
+              "type": "number",
+              "minimum": 0
+            },
+            "maxGain": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            "colorBase": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Bandpass centre (Hz) at rest."
+            },
+            "colorPerKmh": {
+              "type": "number",
+              "description": "Hz added per km/h — the rush brightens with speed."
+            }
+          }
+        },
+        "ambience": {
+          "type": "array",
+          "minItems": 1,
+          "description": "Ambience bed, morphing by POSITION (source time). Sparse: each entry holds until the next.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "t",
+              "bed"
+            ],
+            "properties": {
+              "t": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Source time (s) the bed takes over."
+              },
+              "bed": {
+                "enum": [
+                  "station",
+                  "open",
+                  "urban",
+                  "tunnel"
+                ],
+                "description": "One of the four recipes audio.js implements. An unknown name silently falls back to `open`, which is why this is an enum."
+              }
+            }
+          }
+        },
+        "triggers": {
+          "type": "array",
+          "description": "One-shots fired when source time crosses t going forward (re-armed on a backward seek). Authoring these needs FRAME confirmation, not a plausible sound: ensen#8 recorded that the Alcântara `switch` list was mined from an audio thump band and every one of six checked turned out to be plain track, a bridge or a platform.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "t",
+              "kind"
+            ],
+            "properties": {
+              "t": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Source time (s) of the event, pinned to the UNDER-CAB moment — not when the feature first appears up ahead."
+              },
+              "kind": {
+                "enum": [
+                  "departure_chime",
+                  "switch",
+                  "crossing_bell"
+                ],
+                "description": "The three one-shots audio.js implements. With a Service running the engine suppresses authored departure_chime triggers, because the dwell ritual owns that sound."
+              },
+              "squeal": {
+                "type": "boolean",
+                "description": "Adds flange squeal — a turnout taken through the diverging route."
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "$defs": {
+    "slug": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    }
+  }
+}

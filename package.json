@@ -1,0 +1,19 @@
+{
+  "name": "ensen",
+  "version": "0.0.0",
+  "private": true,
+  "description": "沿線 ENSEN — time-warped real-cab-video train simulator",
+  "packageManager": "pnpm@11.12.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test",
+    "schema:types": "node tools/schema-types.mjs",
+    "schema:check": "node tools/schema-check.js"
+  },
+  "devDependencies": {
+    "ajv": "^8.20.0",
+    "json-schema-to-typescript": "^15.0.4"
+  }
+}

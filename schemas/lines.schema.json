@@ -1,0 +1,57 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ensen.dev/schemas/lines.schema.json",
+  "title": "Lines catalogue",
+  "description": "AUTHORED — The shell's information architecture: a LINE is a corridor, and it groups the recorded SERVICES that run on it — each service being one Route package (ADR-0008).\n\nDeliberately four fields. Everything else a line needs is DERIVED from its `mapFrom` Route's meta.json: country, region, the line names, the corridor geometry, the distance. That is the whole point (ensen#9 D8) — the table this replaces duplicated them and had already drifted, describing the Ōito corridor as \"Nagano/Niigata\" where the Route's own meta.json said \"Nagano/Niigata border\", and disagreeing with the Bernina Route about its own name. A field that can be derived cannot drift.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "lines"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "lines": {
+      "type": "array",
+      "minItems": 1,
+      "description": "In the order the shell lists them.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "services",
+          "mapFrom"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The corridor's own name — the one thing here that is NOT a property of any single Route, which is why it stays authored."
+          },
+          "services": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+            },
+            "description": "Route package ids, in the order the shell offers them. Each must exist under routes/ — checked by the validator, not the schema."
+          },
+          "mapFrom": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+            "description": "Which of `services` carries the corridor: the SUPERSET Route, whose station table is drawn on the globe and whose meta.json supplies the derived country/region/line names. Must be one of `services` — checked by the validator."
+          }
+        }
+      }
+    }
+  }
+}

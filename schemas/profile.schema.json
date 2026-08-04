@@ -1,0 +1,230 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ensen.dev/schemas/profile.schema.json",
+  "title": "Train profile",
+  "description": "AUTHORED — The UNIT you drive, decoupled from the Recording (ADR-0007): inertial feel, synthesized cab voice, and which HUD skin to wear. Pure data — a new unit is a new profile, never an engine change.\n\nSOURCED, NOT INVENTED. No ready-made sim profiles exist for these units, so every number traces to a spec sheet, and anything derived (accel/decel from TE ÷ mass) says so in a comment and is flagged. That is why this is YAML: 76 of 123 lines in the file it replaced were the sourcing.\n\nThe rail-clatter RATE is NOT here — it comes from the Route's sleeperSpacingM, because it is track rhythm rather than unit voice.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "name",
+    "spec",
+    "physics"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "id": {
+      "$ref": "#/$defs/slug",
+      "description": "MUST equal the containing directory name under trains/."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Display name, e.g. \"CP UQE 2300\"."
+    },
+    "unitClass": {
+      "type": "string",
+      "description": "e.g. \"EMU (Sorefame UQE 2300)\"."
+    },
+    "spec": {
+      "type": "object",
+      "description": "Verified spec sheet — what grounds the physics. Open: different unit types publish different figures.",
+      "required": [
+        "maxSpeedKmh"
+      ],
+      "properties": {
+        "builder": {
+          "type": "string"
+        },
+        "introduced": {
+          "type": "integer"
+        },
+        "propulsion": {
+          "type": "string",
+          "description": "Load-bearing for the audio: a GTO VVVF inverter is voiced as a rising traction whine, a DC motor unit as a roar (ADR-0005)."
+        },
+        "powerKW": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "startingTE_kN": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "massT": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "cars": {
+          "type": "string"
+        },
+        "maxSpeedKmh": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "supply": {
+          "type": "string"
+        },
+        "gaugeMm": {
+          "type": "integer",
+          "exclusiveMinimum": 0
+        }
+      }
+    },
+    "physics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "maxAccel",
+        "maxBrake",
+        "rolling",
+        "maxSpeed"
+      ],
+      "description": "Inertia is the only load-bearing sim property. All in m/s² except maxSpeed.",
+      "properties": {
+        "maxAccel": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Full power at low speed. Tapers with speed via teCurve."
+        },
+        "maxBrake": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Full service brake."
+        },
+        "ebBrake": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "EMERGENCY brake — one notch below full service. Optional: the engine falls back to maxBrake AND WARNS, because it invents no number of its own (ADR-0007)."
+        },
+        "rolling": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Rolling resistance. Feel-tuned where no Davis coefficients are sourced."
+        },
+        "maxSpeed": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Service ceiling (km/h). Clamps the Player AND any sourced limit above it."
+        },
+        "teCurve": {
+          "type": "array",
+          "minItems": 2,
+          "description": "Real tractive-effort taper (kN at km/h), in increasing speed. Normalized to the first entry, so the first MUST be the starting TE at 0 km/h.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "kmh",
+              "kN"
+            ],
+            "properties": {
+              "kmh": {
+                "type": "number",
+                "minimum": 0
+              },
+              "kN": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              }
+            }
+          }
+        }
+      }
+    },
+    "bogie": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Running gear — shapes the turnout clunk cadence. Approximate where per-bogie geometry is unsourced.",
+      "properties": {
+        "axleGapM": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "Axle spacing within a bogie — the \"du-dut\"."
+        },
+        "bogieGapM": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "tail": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many following bogies fade out behind the cab."
+        }
+      }
+    },
+    "audio": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Per-unit voicings the engine's Web Audio graph reads (ADR-0005). Levels target laptop speakers: energy in the audible mid-band, not sub-bass. Closed to exactly the six voices audio.js implements — a name it does not know is silently inaudible, so an invented voice must fail validation rather than ship as silence. A genuinely new voice is an engine change plus a schema change, together.\n\nThe six:\n  aux       idle hum, filtered noise (HVAC/converter air), always on — this is what makes a standstill read as a real train instead of silence\n  rumble    low body, growing with speed\n  whine     traction, sweeping with speed. Silent at idle on an inverter unit (gainIdle 0), which keeps it from reading as a comic tone at rest\n  clatter   rail joints, pulsed at the sleeper-pass frequency — RATE comes from the Route, not here\n  brakeHiss air on brake application\n  horn      two-tone, player-triggered",
+      "properties": {
+        "aux": { "$ref": "#/$defs/voice" },
+        "rumble": { "$ref": "#/$defs/voice" },
+        "whine": { "$ref": "#/$defs/voice" },
+        "clatter": { "$ref": "#/$defs/voice" },
+        "brakeHiss": { "$ref": "#/$defs/voice" },
+        "horn": { "$ref": "#/$defs/voice" }
+      }
+    },
+    "hud": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Which bundled cab HUD skin to wear, by id (D4: skins are first-party code, not data — 238 lines of ctx.* drawing cannot be data, and runtime-importing authored JS would be arbitrary code execution). Null or absent → the engine's minimal text HUD. A contributed train picks from the shipped skins; a novel HUD is an engine PR."
+    },
+    "photo": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "credit",
+        "license",
+        "licenseUrl",
+        "source"
+      ],
+      "description": "Unit photo credit for assets/units/<id>.jpg. Moved here from shell.js's UNIT_PHOTO table (ensen#9 D8). Required together: a CC BY-SA image shown without its attribution is a licence breach, so the schema will not let one be half-filled.",
+      "properties": {
+        "credit": {
+          "type": "string",
+          "minLength": 1
+        },
+        "license": {
+          "type": "string",
+          "minLength": 1
+        },
+        "licenseUrl": {
+          "type": "string",
+          "format": "uri"
+        },
+        "source": {
+          "type": "string",
+          "format": "uri",
+          "description": "The Wikimedia Commons file page."
+        }
+      }
+    },
+    "sources": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string"
+      },
+      "description": "Where the spec came from. Per-unit research is an ingestion STEP, not a download (DESIGN.md)."
+    }
+  },
+  "$defs": {
+    "slug": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "voice": {
+      "type": "object",
+      "description": "One synthesized voice. Fields vary by voice; all are numbers, and gains are 0..1.",
+      "additionalProperties": {
+        "type": "number"
+      }
+    }
+  }
+}

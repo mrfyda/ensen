@@ -17,10 +17,12 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const path = require("node:path");
 
 const { createServiceRunner, parseClock } = require("../service-runner.js");
 const { createEngineCoordinate } = require("../engine-coordinate.js");
-const { cab, loadRouteConfig, loadMeta } = require("./helpers.js");
+const { validate } = require("../tools/schema-validate.js");
+const { cab, loadRouteConfig, loadMeta, ROOT } = require("./helpers.js");
 
 // Each ingested Route, with the Unit ceiling its authentic pairing brings.
 const ROUTES = [
@@ -67,14 +69,20 @@ function mkRouteRunner(spec) {
 }
 
 for (const spec of ROUTES) {
+  // The data's own shape and self-consistency are the SCHEMA's job now
+  // (ensen#9 D9) — anchor present and cited, limits ordered/non-overlapping/on
+  // the line, station times running forwards, ids matching directories. This
+  // used to be two dozen hand-written assertions here, which meant the rules
+  // lived in the test file and nothing else could enforce them; the Python
+  // emitters and the engine's load-time validator now check the same schema.
+  test(`${spec.id}: the Route package validates against the schema`, () => {
+    const dir = path.join(ROOT, "routes", spec.id);
+    assert.deepEqual(validate("meta", loadMeta(spec.id), { dir }), []);
+  });
+
   test(`${spec.id}: the Route package yields a runnable Service`, () => {
     const meta = loadMeta(spec.id);
-
-    assert.ok(meta.anchor, "meta.json carries a wall-clock anchor");
     assert.ok(Number.isFinite(parseClock(meta.anchor.wallClock)), "the anchor time parses");
-    assert.equal(typeof meta.anchor.source, "string");
-    assert.ok(meta.anchor.source.length > 40, "the anchor cites where it came from");
-    assert.equal(typeof meta.anchor.synthetic, "boolean");
 
     const { runner, totalM, posAtSourceT } = mkRouteRunner(spec);
     const v = runner.view();
@@ -104,23 +112,21 @@ for (const spec of ROUTES) {
     if (times.length === 2) assert.ok(times[1] >= times[0], "timetable events are in order");
   });
 
-  test(`${spec.id}: every limits entry is sourced and lands on the line`, () => {
+  // The limits map's shape — ordered, non-overlapping, on the line, every entry
+  // citing a real source — moved to the schema and its invariants. What CANNOT
+  // move there is anything needing the integrated coordinate: the schema sees
+  // meta.json alone and has no idea where a source time lands in metres.
+  test(`${spec.id}: the sourced limits map is reachable on this Route`, () => {
     const meta = loadMeta(spec.id);
-    assert.ok(Array.isArray(meta.limits) && meta.limits.length, "a sourced limits map is present");
-    assert.equal(typeof meta.limitsCoverage, "string", "coverage — including the gaps — is stated");
+    const { totalM } = buildRoute(spec.telemetry);
+    const lastLimitM = meta.limits[meta.limits.length - 1].toKm * 1000;
 
-    const lastKm = meta.stations[meta.stations.length - 1].km;
-    let prevToKm = -Infinity;
-    for (const l of meta.limits) {
-      assert.ok(l.toKm > l.fromKm, `${l.fromKm}–${l.toKm} runs forwards`);
-      assert.ok(l.fromKm >= prevToKm - 1e-9, "limit segments do not overlap");
-      prevToKm = l.toKm;
-      assert.ok(l.toKm <= lastKm + 1e-9, `${l.toKm} km is on the line (ends at ${lastKm})`);
-      assert.ok(Number.isFinite(l.kmh) && l.kmh > 0, "a numeric limit");
-      // "If it isn't sourced, it isn't shown" — every entry cites its source.
-      assert.equal(typeof l.source, "string");
-      assert.ok(l.source.length > 30, `${l.kmh} km/h cites a real source, not a stub`);
-    }
+    // The map is written in chainage; the engine scores in integrated metres.
+    // If the two disagree badly, limits are being applied to the wrong stretch
+    // of line — the sourcing is only as good as its registration to the warp.
+    assert.ok(lastLimitM <= totalM * 1.05,
+      `the limits map ends at ${(lastLimitM / 1000).toFixed(1)} km, `
+      + `beyond the ${(totalM / 1000).toFixed(1)} km the telemetry integrates to`);
   });
 }
 

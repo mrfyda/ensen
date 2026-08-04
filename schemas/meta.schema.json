@@ -1,0 +1,347 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ensen.dev/schemas/meta.schema.json",
+  "title": "Route meta",
+  "description": "What this Recording IS and what Service it captured (ADR-0004/0009): the stop table, the wall-clock anchor and the sourced limits map that turn a Route into a scored run, plus the provenance that makes those numbers auditable.\n\nStrictness is deliberately uneven. The structures the ENGINE reads — stations, limits, anchor, service, play — are closed, because a mistyped key there breaks scoring silently. The provenance blocks (railway, source, recording, telemetry, segment) are open prose that varies per Route and per ingestion, and pinning their keys would only fight the person doing the sourcing. The top level IS closed: `limitsCoverge` must not validate.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "title",
+    "railway",
+    "source",
+    "play",
+    "stations",
+    "service",
+    "anchor",
+    "limits",
+    "limitsCoverage"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "description": "MUST equal the containing directory name."
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "type": {
+      "type": "string",
+      "description": "e.g. \"Cab ride (Driver's Eye View)\"."
+    },
+    "status": {
+      "type": "string",
+      "description": "Free-text ingestion status. Per-route status moved to the issue tracker (ensen#12), so this is history, not state."
+    },
+    "railway": {
+      "type": "object",
+      "description": "The real railway. Open: operator/unit/lines/from/to/region/country/gauge/note as the Route warrants.",
+      "required": [
+        "operator",
+        "unit",
+        "lines",
+        "from",
+        "to"
+      ],
+      "properties": {
+        "operator": {
+          "type": "string"
+        },
+        "unit": {
+          "type": "string",
+          "description": "The real formation, in prose. The DRIVEABLE unit is route.yaml's `unit` (a trains/<id> slug) — do not confuse the two."
+        },
+        "lines": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        },
+        "from": {
+          "type": "string"
+        },
+        "to": {
+          "type": "string"
+        },
+        "region": {
+          "type": "string"
+        },
+        "country": {
+          "type": "string"
+        },
+        "gauge": {
+          "type": "string"
+        }
+      }
+    },
+    "source": {
+      "type": "object",
+      "description": "Where the footage came from. `attribution` is the field that matters legally — the right at stake is VIDEO COPYRIGHT from the filmer (DESIGN.md D3).",
+      "required": [
+        "platform",
+        "channel",
+        "url",
+        "attribution"
+      ],
+      "properties": {
+        "platform": {
+          "type": "string"
+        },
+        "channel": {
+          "type": "string"
+        },
+        "url": {
+          "type": "string",
+          "format": "uri"
+        },
+        "title": {
+          "type": "string"
+        },
+        "attribution": {
+          "type": "string",
+          "minLength": 10
+        }
+      }
+    },
+    "recording": {
+      "type": "object",
+      "description": "The re-encoded Recording: how it was produced and how to reconstitute it (media is gitignored — docs/media-reconstitution.md)."
+    },
+    "telemetry": {
+      "type": "object",
+      "description": "How the speed series was measured, its coverage and its known gaps. Open on purpose: every ingestion method reports different things."
+    },
+    "segment": {
+      "type": "object",
+      "description": "POC-era: the short segment a Route was first cut down to."
+    },
+    "stationsMethod": {
+      "type": "string"
+    },
+    "stopsMeasured": {},
+    "play": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "durationS",
+        "distanceKm",
+        "stops"
+      ],
+      "description": "What the shell shows on the service card.",
+      "properties": {
+        "durationS": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "distanceKm": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "stops": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Scheduled STOPS, not stations passed. 0 = a non-stop run."
+        },
+        "note": {
+          "type": "string"
+        },
+        "page": {
+          "type": "string",
+          "deprecated": true,
+          "description": "DEPRECATED — the per-Route HTML page. The five route pages collapsed to route.html?route=<id> (ensen#9 D2), so the page is derived from the id and this field is dead."
+        }
+      }
+    },
+    "stations": {
+      "type": "array",
+      "minItems": 2,
+      "description": "The stop table, in route order. Times are SOURCE offsets measured off the Recording itself, so a marker sits exactly where the Driver stood — which is what makes ADR-0009's centimetre scoring internally exact whatever geographic error the telemetry carries. A Service needs at least two stations.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "km"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "km": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Chainage along the line (km), for display."
+          },
+          "arr": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Source time (s) of arrival. Null at the origin."
+          },
+          "dep": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Source time (s) of departure. Null at the terminus."
+          },
+          "t": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "description": "Source time (s) for a station that is PASSED rather than stopped at. Null where the pass time was never measured."
+          },
+          "stop": {
+            "type": "boolean",
+            "description": "True where the Service calls. Absent on a non-stop run."
+          },
+          "kind": {
+            "enum": [
+              "dep",
+              "arr",
+              "pass"
+            ],
+            "description": "Used by non-stop Services, which carry `t`/`kind` instead of arr/dep/stop."
+          },
+          "note": {
+            "type": "string"
+          },
+          "lat": {
+            "type": "number",
+            "minimum": -90,
+            "maximum": 90,
+            "description": "Station latitude. Moved here from shell.js's STATION_GEO table (ensen#9 D8) — it was keyed by DISPLAY NAME, so the map silently lost any station whose name was spelled differently in two places."
+          },
+          "lon": {
+            "type": "number",
+            "minimum": -180,
+            "maximum": 180
+          }
+        },
+        "dependentRequired": {
+          "lat": [
+            "lon"
+          ],
+          "lon": [
+            "lat"
+          ]
+        }
+      }
+    },
+    "service": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "from",
+        "to"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "from": {
+          "type": "string",
+          "minLength": 1
+        },
+        "to": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "conditions": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "timeOfDay": {
+          "type": "string"
+        },
+        "weather": {
+          "type": "string"
+        }
+      }
+    },
+    "anchor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "wallClock",
+        "sourceT",
+        "synthetic",
+        "source"
+      ],
+      "description": "Pins the Recording to a real wall clock, so the Service clock can run 1:1 against the measured timetable however the Player drives (ADR-0009).",
+      "properties": {
+        "wallClock": {
+          "type": "string",
+          "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]$",
+          "description": "HH:MM:SS of the origin departure."
+        },
+        "sourceT": {
+          "type": "number",
+          "minimum": 0,
+          "description": "The source time (s) that wallClock corresponds to."
+        },
+        "synthetic": {
+          "type": "boolean",
+          "description": "True where no public path exists and the time was reasoned rather than sourced. Surfaced in the HUD — a synthetic anchor must never masquerade as a real one."
+        },
+        "source": {
+          "type": "string",
+          "minLength": 41,
+          "description": "The citation. Long-form on purpose: the tests assert a real source over 40 characters, because a stub like \"GTFS\" is not auditable."
+        }
+      }
+    },
+    "limits": {
+      "type": "array",
+      "minItems": 1,
+      "description": "The sourced speed-limit map, in chainage order, non-overlapping. \"If it isn't sourced, it isn't shown\": a stretch with no citable limit is left out and goes unscored rather than being invented.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "fromKm",
+          "toKm",
+          "kmh",
+          "source"
+        ],
+        "properties": {
+          "fromKm": {
+            "type": "number",
+            "minimum": 0
+          },
+          "toKm": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "kmh": {
+            "type": "number",
+            "exclusiveMinimum": 0
+          },
+          "source": {
+            "type": "string",
+            "minLength": 31,
+            "description": "The citation, and its grade — primary (a published table) or secondary (a transcription). The tests assert over 30 characters."
+          }
+        }
+      }
+    },
+    "limitsCoverage": {
+      "type": "string",
+      "minLength": 20,
+      "description": "Which stretches are covered, at what grade, and — the load-bearing half — which are deliberately left UNSCORED. Required, because silence about a gap reads as coverage."
+    }
+  }
+}

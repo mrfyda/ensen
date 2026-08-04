@@ -61,7 +61,7 @@
     "page": "route-st-moritz-tirano.html",
     "durationS": 7012,
     "distanceKm": 62.3,
-    "stops": 14,
+    "stops": 13,
     "note": "Regional (R) service over the Bernina Pass; 14 measured stops, ~117 min, winter snow. km = MEASURED route distance (the engine coordinate, tied to telemetry.js). Stop table derived from the OCR speed trace — see stationsMethod."
   },
   "service": {

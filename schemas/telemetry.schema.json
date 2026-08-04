@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ensen.dev/schemas/telemetry.schema.json",
+  "title": "Route telemetry",
+  "description": "GENERATED — The Recording's MEASURED speed series — the real Driver's speed at each source time, from which the engine integrates the one coordinate everything else agrees on (ADR-0002/0006). GENERATED from the Route's own measurement input (speed-ocr.csv, or the gauge-anchored CV pipeline) and NEVER hand-edited: the emitter overwrites this file wholesale. Anything a human authored belongs in route.yaml instead. Deliberately carries no timestamps or run metadata, so regenerating it reproduces the committed bytes exactly.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "keyframes"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Path to this schema, for editor tooling."
+    },
+    "method": {
+      "type": "string",
+      "minLength": 20,
+      "description": "How the series was measured, and by which tool. Provenance is not decoration here — telemetry quality is gated by the SOURCE FOOTAGE, not the algorithm (docs/sourcing-criteria.md), so the method has to travel with the numbers."
+    },
+    "anchor": {
+      "type": "string",
+      "minLength": 10,
+      "description": "What fixes the ABSOLUTE scale: GPS ground truth, a verified line length, or an on-screen distance overlay. A shape-only series (visual odometry) is worth much less without one — see docs/adr-0006-scorecard.md."
+    },
+    "keyframes": {
+      "type": "array",
+      "minItems": 2,
+      "description": "Speed samples, in strictly increasing source time. Piecewise-linear between samples; flat outside them. NOTE: JSON Schema cannot express 'strictly increasing', so that invariant is enforced by the validator (tools/schema-check.mjs) and asserted in tests — a reordered or duplicated series would still integrate to *something*.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "t",
+          "v"
+        ],
+        "properties": {
+          "t": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Source time (s), measured from the trimmed Recording's first frame."
+          },
+          "v": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Driver's speed (km/h). Never negative — driving is forward-only (ADR-0003)."
+          }
+        }
+      }
+    }
+  }
+}

@@ -23,8 +23,11 @@ Env: `uv venv v && uv pip install opencv-python-headless numpy` + `tesseract`
 - Trim/re-encode:
   `ffmpeg -i cabview1080.mp4 -ss 68 -t 1450 -c:v libx264 -preset veryfast -g 30 -keyint_min 30 -sc_threshold 0 -bf 0 -crf 23 -an -movflags +faststart route_trim.mp4`
   then copy to the repo as `route.mp4` for playback.
-- R&D venv (telemetry tooling): `python3 -m venv venv && venv/bin/pip install
-  numpy opencv-python-headless torch torchvision transformers`
+- R&D venv (telemetry tooling): `uv venv venv && uv pip install --python
+  venv/bin/python3 numpy opencv-python-headless jsonschema pyyaml` (add
+  `torch torchvision transformers` for the depth/RAFT experiments). `jsonschema`
+  + `pyyaml` are what let the emitters validate their own output against
+  `schemas/` before writing it (ensen#9 D9).
 - R&D scripts live in `tools/` (route_depth_telemetry.py, route_telemetry.py,
   absflow.py, calib.py, mkkeys.py, depth_test.py, raft_test2.py,
   gauge_calib.py, route_gauge.py).
