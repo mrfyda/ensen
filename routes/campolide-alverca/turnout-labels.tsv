@@ -12,6 +12,21 @@
 # never from --dump and never from a contact sheet. t=33.25 is why: --dump reported
 # 0.318 at u=0.24 for a frame the scan scored 1.071 at u=0.78.
 #
+# MEASURED OPERATING POINT FOR THIS CAMERA: --thresh 0.15, everything else default.
+#   0.15 -> 31 candidates: 30 with a confirmed rail at the mark, 1 unresolved,
+#           0 refuted, and it recovers both events 0.32 misses.
+#   0.32 -> 24-29 candidates and 24-of-30 known-real events found.
+# Do NOT tune --thresh and --min-n independently. min_n counts samples that CLEAR
+# the threshold, so lowering the threshold raises n on the same physical event and
+# the temporal evidence improves with it: at 0.32, 3 of 29 candidates have n<=2 and
+# usweep says nothing about them; at 0.15, 0 of 31 do. t=544.75 goes n=2 -> n=5,
+# and the median n over the list rises 5 -> 6.
+#
+# CAVEAT ON RECALL: 'known real' is the union of these two passes, so recall here is
+# measured RELATIVE to a low-threshold pass, never absolutely — the same limitation
+# ensen#12 recorded and ensen#17 restates. Nothing here counts turnouts the detector
+# never surfaced at any threshold.
+#
 # rail_present -- is there a rail at the marked (magenta) position? This is the
 #                 detector's actual claim, and what ensen#12's tally labelled.
 # turnout      -- is that rail a TURNOUT? A check rail or a level crossing puts a real
