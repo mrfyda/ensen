@@ -7,10 +7,15 @@
 //  The player covers the real DISTANCES at their OWN speeds; that deviation is
 //  the warp (slow → slow-mo, fast → fast-forward, stopped → frozen frame).
 //
-//  Frames come from a pluggable SOURCE (ROUTE.source):
-//    'video'  → WebCodecs forward-streaming decode (webcodec-source.js) — scales
-//               to full-length routes; needs an http(s) origin (fetch).
-//    'frames' → JPEG-folder LRU window — simple, works under file://, short only.
+//  Frames come from the WebCodecs streaming decoder (webcodec-source.js): exact
+//  frames out of the compressed Recording, bounded memory, any length. Needs an
+//  http(s) origin, since it fetches.
+//
+//  There used to be a second source — a JPEG-folder LRU that worked under
+//  file:// — from before WebCodecs was proven. It is gone (ensen#9 D10): a 1 h
+//  Route is ~160k JPEGs / ~30 GB against ~1-2 GB as video, so it could never
+//  carry a real Route, and keeping it meant every frame the renderer touched was
+//  an <img>-or-VideoFrame union that no type could pin down.
 // ─────────────────────────────────────────────────────────────────────────
 
 const cfg = ROUTE;
@@ -31,44 +36,6 @@ const PHYS = TRAIN.physics;
 const COORD = EngineCoordinate.createEngineCoordinate(cfg);
 const speedAt = COORD.speedAt;
 
-// ── Frame source: JPEG-folder LRU (fallback; file://-safe) ────────────────
-function makeFramesSource() {
-  const AHEAD = cfg.cacheAhead ?? 64, BEHIND = cfg.cacheBehind ?? 16;
-  const CACHE = new Map();
-  let lastImg = null;
-  function load(idx) {
-    if (idx < 0 || idx >= cfg.frameCount || CACHE.has(idx)) return;
-    const img = new Image();
-    const e = { img, ready: false };
-    CACHE.set(idx, e);
-    img.decoding = "async";
-    img.onload = () => { e.ready = true; };
-    img.src = cfg.frameUrl(idx);
-  }
-  return {
-    frameCount: cfg.frameCount,
-    async init() {
-      this.ensure(0);
-      await new Promise((res) => (function w() {
-        const f = CACHE.get(0);
-        if (f && f.ready) res(); else setTimeout(w, 30);
-      })());
-    },
-    ensure(idx) {
-      for (const k of CACHE.keys())
-        if (k < idx - BEHIND || k > idx + AHEAD) { CACHE.get(k).img.src = ""; CACHE.delete(k); }
-      for (let i = 0; i <= AHEAD; i++) load(idx + i);
-      for (let i = 1; i <= BEHIND; i++) load(idx - i);
-    },
-    get(idx) {
-      const e = CACHE.get(idx);
-      if (e && e.ready) { lastImg = e.img; return e.img; }
-      return lastImg;
-    },
-    seek() {}, // JPEG random access is free
-  };
-}
-
 // ── State ─────────────────────────────────────────────────────────────────
 const TOTAL = COORD.totalM;
 let pos = 0;      // m along route
@@ -86,9 +53,7 @@ function stepFrame(d) {
   vel = 0;
 }
 
-const source = cfg.source === "video"
-  ? new VideoSource({ url: cfg.video, frameCount: cfg.frameCount })
-  : makeFramesSource();
+const source = new VideoSource({ url: cfg.video, frameCount: cfg.frameCount });
 
 // ── Service layer (ensen#1): driving a Route IS running its scheduled
 //    Service. The Route package's meta.json carries the stop table, the
@@ -226,9 +191,10 @@ function step(dt) {
 const canvas = document.getElementById("view");
 const ctx = canvas.getContext("2d");
 
-// width/height across <img> (naturalWidth) and VideoFrame (displayWidth).
-function srcW(s) { return s.displayWidth ?? s.naturalWidth ?? s.width ?? s.videoWidth; }
-function srcH(s) { return s.displayHeight ?? s.naturalHeight ?? s.height ?? s.videoHeight; }
+// Every frame is a VideoFrame now that the JPEG source is gone, so these are
+// its own two properties rather than a four-way guess across image types.
+function srcW(f) { return f.displayWidth; }
+function srcH(f) { return f.displayHeight; }
 
 function drawCover(src) {
   const cw = canvas.width, ch = canvas.height;
@@ -326,7 +292,6 @@ function hud(frameIdx) {
     const a = audio.stats();
     const lines = [
       `train  ${TRAIN.name}`,
-      `src    ${cfg.source}`,
       `frame  ${frameIdx} / ${cfg.frameCount - 1}`,
       `pos    ${pos.toFixed(1)} / ${TOTAL.toFixed(1)} m`,
       `you    ${(vel * KMH).toFixed(1)} km/h`,

@@ -1,9 +1,14 @@
 # Media reconstitution & ingest recipes
 
-Reference for regenerating the heavy media that git excludes (`frames/`,
-`*.mp4` — see `.gitignore`), and the proven disk-light ingest recipe.
+Reference for regenerating the heavy media that git excludes (`*.mp4` — see
+`.gitignore`), and the proven disk-light ingest recipe.
 (Moved from NEXT-TESTS.md when its work items migrated to the issue tracker,
 2026-07-22.)
+
+The JPEG frame-sequence path is gone (ensen#9 D10, 2026-08-04) along with
+`extract-frames.sh` / `make-synthetic-frames.sh`: a Route is a `recording.mp4`
+decoded by WebCodecs, full stop. A leftover `frames/` directory is inert — it
+stays gitignored, and nothing reads it.
 
 ## Reusable disk-light ingest recipe (proven on Bernina)
 

@@ -30,7 +30,7 @@ timetable, stops commit inside a ±3 m band scored in centimetres, and the run
 ends in a driver's debrief (per-station table, four axes, penalties, grade).
 Rules and rationale: `docs/adr/0009-gameplay-scored-service-runs.md`.
 
-Heavy media (`*.mp4`, `frames/`) is gitignored — reconstitute per
+Heavy media (`*.mp4`) is gitignored — reconstitute per
 `docs/media-reconstitution.md`.
 
 ## Test

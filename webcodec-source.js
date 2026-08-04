@@ -53,7 +53,7 @@ class VideoSource {
 
   async init(onProgress) {
     if (typeof VideoDecoder === "undefined")
-      throw new Error("WebCodecs unavailable — use Chrome/Edge or Safari 16.4+ (or set ROUTE.source='frames')");
+      throw new Error("WebCodecs unavailable — use Chrome/Edge or Safari 16.4+");
     if (location.protocol === "file:")
       throw new Error("open the http:// URL (e.g. http://localhost:8137/index.html) — fetch is blocked on file://");
     onProgress && onProgress("connecting…");

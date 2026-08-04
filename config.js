@@ -27,13 +27,8 @@ const ROUTE = {
   //   (DESIGN.md D1), and ingested Routes are 60fps (docs/sourcing-criteria.md).
   fps: 30,
   frameCount: 2400,
-  // idx is 0-based; files are f0001.jpg .. f2400.jpg
-  frameUrl: (i) => `frames/f${String(i + 1).padStart(4, "0")}.jpg`,
-
-  // Playback source (ADR-0003):
-  //   'video'  = WebCodecs decode of `video` (needs http:// — fetch is blocked on file://)
-  //   'frames' = JPEG folder via frameUrl (file://-safe, short segments only)
-  source: "video",
+  // Playback is always the WebCodecs streaming decode of `video` (ADR-0003).
+  // Needs an http:// origin — fetch is blocked on file://.
   video: "segment.mp4",
 
   // ── Telemetry: MEASURED from the footage (not authored) ────────────────
