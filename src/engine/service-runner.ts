@@ -20,13 +20,15 @@
 //  gameplay layer be driven headlessly by scripted traces.
 // ─────────────────────────────────────────────────────────────────────────
 
-import type { RouteMeta } from "../../schemas/types.js";
+import type { RouteMeta, TrainProfile } from "../../schemas/types.js";
 
 const KMH = 3.6; // m/s → km/h
 
 /** A stop-table row as a Route package publishes it (meta.json). */
 export type MetaStation = RouteMeta["stations"][number];
 export type Limit = NonNullable<RouteMeta["limits"]>[number];
+/** The Unit's real safety equipment, as its Train profile publishes it (G3). */
+export type SafetyDevice = NonNullable<TrainProfile["safety"]>;
 
 /** What the Player's world looks like on one tick. */
 export interface TickInput {
@@ -38,6 +40,17 @@ export interface TickInput {
   vel: number;
   /** Master controller: +4..-4, or -5 for EB. */
   notch: number;
+  /**
+   * The confirm key was pressed since the last tick — an EDGE, never a held
+   * key. Every confirm in the game is answered with this one input, so the
+   * ritual is one reflex rather than four (G3, ensen#1 story 28).
+   */
+  confirm?: boolean;
+  /**
+   * The horn was sounded since the last tick. A driving action in its own
+   * right: the JR EB device's sourced reset list is mascon, brake AND horn.
+   */
+  horn?: boolean;
 }
 
 export interface ServiceRunnerOpts {
@@ -50,6 +63,20 @@ export interface ServiceRunnerOpts {
   totalM?: number;
   /** The Unit's service ceiling, which clamps any sourced limit above it. */
   unitMaxKmh?: number;
+  /** The Unit's real safety equipment (Train profile). Absent → none modelled. */
+  safety?: SafetyDevice;
+  /**
+   * Take up the Service at this station instead of its origin, so a long Route
+   * fits a shorter session (story 31). The station's NAME — not its row number:
+   * the published stop table carries rows with no measured time at all (four of
+   * Campolide's thirteen), those rows are dropped before anything is scheduled,
+   * and an index would therefore mean different stations on either side of that
+   * filter. Names survive it, are unique within a stop table, and are already
+   * what the debrief and the approach ritual key on.
+   *
+   * It must be a station the Service calls at, and not the terminus.
+   */
+  startAt?: string;
   rules?: Partial<Rules>;
 }
 
@@ -67,7 +94,15 @@ interface Station {
 
 export type ServiceEventType =
   | "penalty" | "compress" | "doors" | "chime" | "depart-window" | "departure"
-  | "stop" | "overrun" | "arrival" | "finished" | "eb" | "overspeed";
+  | "stop" | "overrun" | "arrival" | "finished" | "eb" | "overspeed"
+  | "confirm" | "confirm-due";
+
+/**
+ * What is being confirmed. The first two are operational ritual — the Driver's
+ * point-and-call, which the Service asks for; the third is the Unit's own
+ * equipment asking (G3, stories 28 and 29).
+ */
+export type ConfirmKind = "departure-check" | "approach" | "device";
 
 // The event payload is deliberately permissive: this is a message bus with a
 // dozen shapes on it, read by the in-cab toast, the debrief and the test suite.
@@ -138,6 +173,19 @@ export interface NextStopView {
   errorM: number;
 }
 
+/** A confirm standing over the cab, waiting on the one key. */
+export interface ConfirmView {
+  kind: ConfirmKind;
+  /** What the Player is answering — "Departure check", or the device's own name. */
+  label: string;
+  /** Seconds left to answer. */
+  remainS: number;
+  /** The full window, so the HUD can draw how much of it is gone. */
+  windowS: number;
+  /** True where letting this one lapse puts the brake in by itself. */
+  ebOnMiss: boolean;
+}
+
 export interface ServiceView {
   phase: "hold" | "running" | "finished";
   objective: string;
@@ -152,6 +200,8 @@ export interface ServiceView {
   bandM: number;
   doorsOpen: boolean;
   nextStop: NextStopView | null;
+  /** The confirm being asked for, if any. Nothing asking → nothing drawn. */
+  confirm: ConfirmView | null;
   ebLock: { active: boolean; remainS: number };
   limit: LimitView | null;
   overspeed: { active: boolean; points: number; sustainedS: number };
@@ -165,6 +215,12 @@ export interface ServiceRunner {
   tick(input: TickInput): TickResult;
   scorecard(): Scorecard;
   rules: Rules;
+  /**
+   * Where the engine must place the train before the first tick. Zero for a
+   * Service taken up at its origin; the chosen station's position otherwise
+   * (story 31) — the runner owns the stop table, so it owns this answer.
+   */
+  startPosM: number;
 }
 
 // ── v1 rules ───────────────────────────────────────────────────────────
@@ -201,6 +257,12 @@ const RULES = {
   // Approach aids.
   fineGaugeM: 100,         // fine stop gauge under 100 m
   metreReadoutM: 10,       // metre-level readout under 10 m
+
+  // The ritual (G3). One key answers everything; the window is the same
+  // whoever is asking, so the reflex is one reflex.
+  confirmWindowS: 5,       // answer inside this or it counts as missed
+  approachConfirmM: 600,   // the approach confirm, at the real board distance
+  confirmMissEb: 2,        // this many missed IN A ROW and the system brakes
 
   // Speed limits (G2).
   limitWarnKmh: 3,         // warning tone this far below the limit
@@ -352,6 +414,29 @@ function gradeFor(total: number, rules: Rules): string {
   return rules.grades[rules.grades.length - 1][1];
 }
 
+// Where the Player books on (story 31). Refusing loudly rather than falling back
+// to the origin is the point: a start that silently slid back would hand a
+// 54-minute run to someone who asked for the last three stops, and the only
+// symptom would be a Service that felt long.
+function resolveStartIdx(stations: Station[], want: string | undefined | null): number {
+  if (want == null || want === "") return 0;
+  const bookable = stations.slice(0, -1).filter((s) => s.stops && s.dep != null).map((s) => s.name);
+  const idx = stations.findIndex((s) => s.name === want);
+  if (idx < 0) {
+    throw new Error(`service-runner: "${want}" is not a station on this Service.`
+      + ` Take it up at one of: ${bookable.join(", ")}`);
+  }
+  if (idx === stations.length - 1) {
+    throw new Error(`service-runner: cannot take up the Service at ${want} — it is the terminus,`
+      + " so there would be nothing to drive");
+  }
+  if (!stations[idx].stops || stations[idx].dep == null) {
+    throw new Error(`service-runner: cannot take up the Service at ${want} — it runs through without calling,`
+      + ` so there is no departure to book on to. Try one of: ${bookable.join(", ")}`);
+  }
+  return idx;
+}
+
 // ── The runner ─────────────────────────────────────────────────────────
 function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
   const rules: Rules = Object.assign({}, RULES, opts.rules || {});
@@ -372,18 +457,32 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
   // of reach. So that stop goes unscored for accuracy, the same discipline
   // the limits map applies to line speed nobody has published. Its
   // punctuality still counts — the terminal scoring the Service asks for.
-  const stations: Station[] = normalised.map((s, i) => ({
+  const published: Station[] = normalised.map((s, i) => ({
     ...s,
     scored: !s.stops || i < normalised.length - 1
       || (opts.totalM == null ? Infinity : opts.totalM - s.posM) > rules.bandM,
   }));
 
-  // The origin is where the Service departs from, so it has a departure time by
-  // construction — but a Route package that manages to publish one without is a
-  // Service with no schedule at all, and that must not read as 05:35 on a NaN.
+  // ── Taking the Service up part-way (story 31) ─────────────────────────
+  // A long Route fits a shorter session by starting at a chosen station. The
+  // whole implementation is this slice: from here down, `stations` is the run,
+  // its first entry is where the Player books on, and every derived thing —
+  // the timetable, the debrief rows, the ride-quality divisor, the terminus
+  // rule — follows without knowing a start was chosen. The one thing that must
+  // NOT move is the schedule anchor, which is the real service's real departure
+  // time and is already resolved above against the published table.
+  const startIdx = resolveStartIdx(published, opts.startAt);
+  const stations = published.slice(startIdx);
+  // No arrival is scored at the station the Player books on at: they did not
+  // run to it. Same shape the origin already has, for the same reason.
+  if (startIdx > 0) stations[0] = { ...stations[0], arr: null };
+
+  // The station the run departs from has a departure time by construction — but
+  // a Route package that manages to publish one without is a Service with no
+  // schedule at all, and that must not read as 05:35 on a NaN.
   const originDep = stations[0].dep;
   if (originDep == null) {
-    throw new Error("service-runner: the origin station carries no departure time — nothing to schedule against");
+    throw new Error(`service-runner: ${stations[0].name} carries no departure time — nothing to schedule against`);
   }
   let clockS = sched(originDep) - rules.preDepartureLeadS;
 
@@ -412,6 +511,31 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
   let lastVel = 0;
   let prevNotch = 0;
   let ebUntil = -Infinity;     // wall time the EB release lockout expires
+
+  // ── The ritual (G3) ──────────────────────────────────────────────────
+  // One confirm stands at a time. The cab panel is narrow and two prompts at
+  // once would be unreadable, so a second one waits its turn — and its window
+  // starts when it is SHOWN, never while it queues, or a confirm could be
+  // failed for being asked at a busy moment.
+  interface Prompt {
+    kind: ConfirmKind;
+    label: string;
+    windowS: number;
+    deadline: number;
+    /** The device's own alert IS its last warning, so letting it lapse brakes. */
+    ebOnMiss: boolean;
+  }
+  let confirmActive: Prompt | null = null;
+  let confirmQueued: Prompt | null = null;
+  let missStreak = 0;               // consecutive, whoever was asking
+  const askedApproach = new Set<string>();   // one approach confirm per station
+
+  // The Unit's own equipment (story 29): what it watches is the authentic
+  // difference between these Units, so the two kinds are genuinely different
+  // machines rather than one nag with two labels.
+  const device = opts.safety ?? null;
+  let deviceIdleS = 0;              // since the last action the device accepts
+  let deviceAlerting = false;
 
   // Ride quality, accumulated as deductions off 100. Acceleration in this
   // engine only steps when the handle moves, so "jerk" is that step in m/s².
@@ -535,6 +659,10 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
       doorsOpen = false;
       emit("doors", { open: false, station: stations[stationIdx].name });
       emit("chime", { station: stations[stationIdx].name });
+      // The departure check rides the chime: doors shut, the call made, and the
+      // window opens after it — the real sequence, and the confirm never
+      // competes with the instruction to go.
+      ask("departure-check", "Departure check", rules.confirmWindowS);
     }
     if (!departWindowOpen && clockS >= departS - EPS) {
       departWindowOpen = true;
@@ -588,6 +716,7 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
     const station = stations[idx];
     const errorM = input.pos - station.posM;
     const atRest = input.vel <= rules.restSpeedMps;
+    askApproachIfDue(station, -errorM);
 
     // Crossing the band's far edge still moving is an overrun — which is why
     // a scheduled stop can never simply be skipped. Where the Recording ends
@@ -704,7 +833,13 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
     }
     for (const axis of Object.values(axes)) if (axis.score != null) axis.score = round1(axis.score);
     return {
-      service: opts.service || { from: stations[0].name, to: stations[stations.length - 1].name },
+      // A part-way run reports the span actually driven, not the whole
+      // published Service — but only then, because the published wording is the
+      // better wording where it applies (the Ōito table spells its origin
+      // without the macron its service name carries).
+      service: startIdx > 0
+        ? { ...(opts.service || {}), from: stations[0].name, to: stations[stations.length - 1].name }
+        : opts.service || { from: stations[0].name, to: stations[stations.length - 1].name },
       syntheticAnchor: !!opts.anchor.synthetic,
       grade: gradeFor(total, rules),
       total: round1(total),
@@ -736,6 +871,122 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
     overspeedSustainedS = 0;
     if (reason === "system") penalise("system-eb", rules.penSystemEb);
     emit("eb", { reason, cause: cause || null });
+  }
+
+  // ── The ritual: confirms, and the Unit's equipment (G3) ──────────────
+  //
+  // Operational ritual and safety equipment are different things and they are
+  // priced differently, each from its own source:
+  //
+  //   • ritual (the departure check, the 600 m approach) — a missed call is a
+  //     deduction, and two missed IN A ROW hand the brake to the system. That
+  //     is the spec's rule (ensen#1 story 28).
+  //   • equipment — a missed EB-device alert brakes on the spot, because the
+  //     buzzer WAS the warning: the sourced device is 60 s, then 5 s, then the
+  //     brake, with no third chance. A missed vigilance acknowledgement takes
+  //     the ritual's two strikes instead, and that is a DELIBERATE softening:
+  //     the real device is a held pedal, and one dropped keystroke is not the
+  //     same event as a foot coming off a pedal. Flagged in ADR-0009.
+  function ask(kind: ConfirmKind, label: string, windowS: number, ebOnMiss = false) {
+    const prompt: Prompt = { kind, label, windowS, deadline: 0, ebOnMiss };
+    if (!confirmActive) {
+      confirmActive = prompt;
+      confirmActive.deadline = clockS + windowS;
+      emit("confirm-due", { kind, label, windowS });
+      return;
+    }
+    // Already asking this? Then it is already on screen. Otherwise it waits —
+    // one deep, because a third confirm inside five seconds does not happen
+    // without something else already being wrong.
+    if (confirmActive.kind === kind || confirmQueued) return;
+    confirmQueued = prompt;
+  }
+
+  function showQueued() {
+    if (!confirmQueued) return;
+    confirmActive = confirmQueued;
+    confirmQueued = null;
+    confirmActive.deadline = clockS + confirmActive.windowS;
+    emit("confirm-due", { kind: confirmActive.kind, label: confirmActive.label, windowS: confirmActive.windowS });
+  }
+
+  // Resolve whatever is standing BEFORE anything new is raised, so a keypress
+  // can never answer a prompt that did not exist when the key went down.
+  function tickConfirms(input: TickInput) {
+    const p = confirmActive;
+    if (!p) return;
+    if (input.confirm) {
+      confirmActive = null;
+      missStreak = 0;
+      if (p.kind === "device") settleDevice();
+      emit("confirm", { kind: p.kind, label: p.label, ok: true });
+      showQueued();
+      return;
+    }
+    if (clockS >= p.deadline - EPS) {
+      confirmActive = null;
+      missStreak += 1;
+      if (p.kind === "device") settleDevice();
+      emit("confirm", { kind: p.kind, label: p.label, ok: false });
+      penalise("missed-confirm", rules.penMissedConfirm);
+      if (p.ebOnMiss || missStreak >= rules.confirmMissEb) {
+        engageEb("system", p.kind === "device" ? "device" : "confirm");
+      }
+      showQueued();
+    }
+  }
+
+  function settleDevice() {
+    deviceAlerting = false;
+    deviceIdleS = 0;
+  }
+
+  // The equipment. `armAboveKmh` is the device's own threshold, so a station
+  // stand never trips one — and a train that slows back below it drops the
+  // alert rather than being penalised for an alarm it has already answered by
+  // stopping.
+  function tickDevice(input: TickInput, notchMoved: boolean) {
+    if (!device) return;
+    const accepted = input.confirm
+      // The EB device watches for a PASSIVE cab, so driving satisfies it: its
+      // sourced reset list is mascon, brake and horn. A vigilance device is its
+      // own channel and driving does not touch it — which is exactly why the
+      // KiHa feels different from the other three.
+      || (device.kind === "eb-device" && (notchMoved || !!input.horn));
+    if (accepted) settleDevice();
+    if (input.vel * KMH <= device.armAboveKmh + EPS) {
+      settleDevice();
+      if (confirmActive?.kind === "device") confirmActive = null;
+      if (confirmQueued?.kind === "device") confirmQueued = null;
+      return;
+    }
+    deviceIdleS += input.dt;
+    if (!deviceAlerting && deviceIdleS >= device.cadenceS - EPS) {
+      deviceAlerting = true;
+      ask("device", device.device, device.alertS, device.kind === "eb-device");
+    }
+  }
+
+  // The ritual the Service itself asks for. The departure check rides the
+  // chime — doors closed, the call made, and the window is open 8 s later, so
+  // answering it is part of getting away rather than a competing demand. The
+  // approach confirm fires at the real board distance out from the stop.
+  function askApproachIfDue(station: Station, distanceM: number) {
+    if (askedApproach.has(station.name)) return;
+    if (distanceM > rules.approachConfirmM || distanceM <= 0) return;
+    askedApproach.add(station.name);
+    ask("approach", `Stop position — ${station.name}`, rules.confirmWindowS);
+  }
+
+  function confirmView(): ConfirmView | null {
+    if (!confirmActive) return null;
+    return {
+      kind: confirmActive.kind,
+      label: confirmActive.label,
+      remainS: Math.max(0, round3(confirmActive.deadline - clockS)),
+      windowS: confirmActive.windowS,
+      ebOnMiss: confirmActive.ebOnMiss,
+    };
   }
 
   // Speed limits (G2). Over a sourced limit the penalty ticks per second;
@@ -865,6 +1116,7 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
       bandM: rules.bandM,
       doorsOpen,
       nextStop: nextStopView(),
+      confirm: confirmView(),
       ebLock: ebLockView(),
       limit: limitView(lastPos, lastVel),
       overspeed: { active: overspeedOn, points: round1(overspeedPoints()), sustainedS: round1(overspeedSustainedS) },
@@ -885,9 +1137,14 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
     clockS += input.dt;
     lastPos = input.pos;
     lastVel = input.vel;
+    // Read before tickEb consumes prevNotch: the EB device counts a handle move
+    // as the Driver being present, so it needs to know one happened.
+    const notchMoved = input.notch !== prevNotch;
+    tickConfirms(input);
     tickEb(input);
     tickRide(input);
     tickLimits(input);
+    tickDevice(input, notchMoved);
     if (phase === "hold") tickHold(input);
     else if (phase === "running") tickRunning(input);
     const result = out;
@@ -895,7 +1152,7 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
     return result;
   }
 
-  return { view, tick, scorecard, rules };
+  return { view, tick, scorecard, rules, startPosM: stations[0].posM };
 }
 
 export { createServiceRunner, RULES, PENALTY_LABELS, formatClock, parseClock };

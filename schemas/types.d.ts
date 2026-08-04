@@ -550,6 +550,43 @@ export interface TrainProfile {
     };
   };
   /**
+   * The safety equipment the REAL unit carries, at its real cadence (ADR-0009 G3): authenticity decides, so this is the counterpart device researched and cited like the rest of the profile — never an invented nag. Optional: a Unit with no block has no device modelled, and the engine says so rather than picking one.
+   *
+   * `source` is REQUIRED, the same discipline the Route's limits map applies to line speed: if it isn't sourced, it isn't enforced. Where the device is named by a datasheet but its interval is not published anywhere, the derivation goes in the source string and says so — as physics.ebBrake does.
+   *
+   * The Player has no pedal, so a held-down dead-man pedal is mapped to a periodic tap of the confirm key. That mapping is an adaptation of the CONTROL, not of the cadence.
+   */
+  safety?: {
+    /**
+     * What the device watches, which is the authentic difference between these Units.
+     *
+     * `eb-device` — the JR EB装置 pattern: a timer since the last DRIVING action, so actively driving keeps it satisfied and only a passive cab trips it. Reset by any notch move or the horn, as well as by the confirm key.
+     *
+     * `vigilance` — the Swiss Sicherheitssteuerung / Portuguese homem-morto pattern: its own channel, satisfied ONLY by acknowledging. Driving does not carry it, which is exactly why the two Units feel different.
+     */
+    kind: "eb-device" | "vigilance";
+    /**
+     * What the cab calls it, shown on the prompt — e.g. "EB装置", "Homem-morto (DEUTA)". The Player is answering the real device by name.
+     */
+    device: string;
+    /**
+     * Seconds of no qualifying action before the device alerts.
+     */
+    cadenceS: number;
+    /**
+     * How long the alert stands before the brake goes in — the window the Player has to answer. MUST be shorter than cadenceS.
+     */
+    alertS: number;
+    /**
+     * Below this speed the device is not armed. 15 on the JR EB device (sourced); 0 where the device watches from the moment the train moves. Required rather than defaulted: a device armed from a standstill says so with 0, not by omission.
+     */
+    armAboveKmh: number;
+    /**
+     * Where the device and its cadence come from, and what was derived rather than found.
+     */
+    source: string;
+  };
+  /**
    * Which bundled cab HUD skin to wear, by id (D4: skins are first-party code, not data — 238 lines of ctx.* drawing cannot be data, and runtime-importing authored JS would be arbitrary code execution). Null or absent → the engine's minimal text HUD. A contributed train picks from the shipped skins; a novel HUD is an engine PR.
    */
   hud?: string | null;

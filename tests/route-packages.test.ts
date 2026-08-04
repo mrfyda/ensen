@@ -23,10 +23,11 @@ import { createServiceRunner, parseClock } from "../src/engine/service-runner.ts
 import { createEngineCoordinate } from "../src/engine/engine-coordinate.ts";
 import { validate } from "../tools/schema-validate.ts";
 import {
-  cab, loadRouteConfig, loadMeta, loadRouteYaml, loadTelemetry, loadProfile, must, ROOT,
+  cab, allOf, penalty, loadRouteConfig, loadMeta, loadRouteYaml, loadTelemetry, loadProfile, must, ROOT,
 } from "./helpers.ts";
 
 import type { RouteMeta } from "../schemas/types.js";
+import type { ServiceRunnerOpts } from "../src/engine/service-runner.ts";
 
 /** One ingested Route, with the Unit its authentic pairing brings. */
 interface RouteSpec {
@@ -71,7 +72,7 @@ function buildRoute(id: string) {
   return routeCache.get(id);
 }
 
-function mkRouteRunner(spec: RouteSpec) {
+function mkRouteRunner(spec: RouteSpec, over: Partial<ServiceRunnerOpts> = {}) {
   const meta = loadMeta(spec.id);
   const { totalM, posAtSourceT } = buildRoute(spec.id);
   const runner = createServiceRunner({
@@ -82,6 +83,7 @@ function mkRouteRunner(spec: RouteSpec) {
     totalM,
     unitMaxKmh: spec.unitMaxKmh,
     posAtSourceT,
+    ...over,
   });
   return { meta, runner, totalM, posAtSourceT };
 }
@@ -241,4 +243,78 @@ test("alcantara-castanheira: driving the whole Service to the timetable grades S
   assert.ok(punctuality > 85, `punctuality ${punctuality}`);
   assert.ok(ride > 85, `ride quality ${ride}`);
   assert.ok(["S", "A"].includes(card.grade), `graded ${card.grade} on ${card.total}`);
+});
+
+// ── The Unit's real safety equipment (G3, story 29) ──────────────────────
+
+test("every ingested Unit declares the safety equipment its real counterpart carries", () => {
+  for (const spec of ROUTES) {
+    const safety = must(loadProfile(spec.unit).safety, `${spec.unit} safety block`);
+    assert.ok(["eb-device", "vigilance"].includes(safety.kind), `${spec.unit}: ${safety.kind}`);
+    assert.ok(safety.device.length > 0, `${spec.unit} names the device the cab calls it`);
+    // The schema makes `source` mandatory; this asserts it is not a placeholder.
+    // "If it isn't sourced, it isn't enforced" — the limits map's own rule.
+    assert.ok(safety.source.length > 40, `${spec.unit}: the device must cite where it came from`);
+    assert.ok(safety.alertS < safety.cadenceS, `${spec.unit}: the alert must fit inside the cadence`);
+  }
+});
+
+test("minami-otari-itoigawa: the KiHa's EB device stays quiet while the cab is worked", () => {
+  const safety = must(loadProfile("jrw-kiha120").safety, "the KiHa's device");
+  assert.equal(safety.kind, "eb-device", "the sourced 保安装置 row is ATS-SW + EB装置");
+  const { runner } = mkRouteRunner(ROUTES[3], { safety });
+
+  const c = cab(runner, { dt: 0.25 });
+  c.departOnTime({ kmh: 40, accel: 0.5 });
+  // Two full cadences of a worked handle: the device watches for a PASSIVE cab,
+  // so this is the one Unit of the four that a busy Driver never hears from.
+  for (let i = 0; i < 8; i++) c.cruise({ seconds: safety.cadenceS / 4, notch: i % 2 === 0 ? 1 : 2 });
+
+  assert.equal(allOf(c, "confirm-due").filter((e) => e.kind === "device").length, 0);
+  assert.equal(penalty(c, "missed-confirm"), undefined);
+});
+
+test("alcantara-castanheira: the 3500's homem-morto asks at its profile's own cadence", () => {
+  const safety = must(loadProfile("cp-uqe-3500").safety, "the 3500's device");
+  assert.equal(safety.kind, "vigilance", "a homem-morto pedal is its own channel");
+  const { runner } = mkRouteRunner(ROUTES[0], { safety });
+
+  const c = cab(runner, { dt: 0.25 });
+  c.departOnTime({ kmh: 30, accel: 0.5 });
+  // Campolide's marker is 1.4 km out, so this stays on the run-in and the only
+  // thing that can be asking is the device.
+  c.cruise({ seconds: safety.cadenceS + 5, notch: 1 });
+
+  const due = allOf(c, "confirm-due").filter((e) => e.kind === "device");
+  assert.ok(due.length >= 1, "a vigilance device asks even of a Driver who is driving");
+  assert.equal(due[0].label, safety.device);
+  // Answered by the default policy, so it costs nothing.
+  assert.equal(penalty(c, "missed-confirm"), undefined);
+});
+
+// ── Taking a real Service up part-way (G3, story 31) ────────────────────
+
+test("alcantara-castanheira: the Service can be taken up at Oriente, on Oriente's clock", () => {
+  const { runner, meta, posAtSourceT } = mkRouteRunner(ROUTES[0], { startAt: "Oriente" });
+  const oriente = must(meta.stations.find((s) => s.name === "Oriente"), "Oriente");
+
+  assert.equal(runner.startPosM, posAtSourceT(oriente.arr), "placed at Oriente's own marker");
+  assert.equal(runner.view().station, "Oriente");
+  // 19:26:00 + (1418 − 7) s = 19:49:31, which is the departure the in-frame
+  // Oriente platform display pinned the whole schedule to.
+  assert.equal(runner.view().scheduledClock, "19:49:31");
+  assert.equal(runner.view().phase, "hold");
+
+  const card = runner.scorecard();
+  assert.equal(card.service.from, "Oriente");
+  assert.equal(card.service.to, "Castanheira do Ribatejo");
+  // Oriente is the eighth of seventeen calls, so ten rows remain to be worked.
+  assert.equal(card.stations.length, 10, "Oriente through Castanheira, not the whole card");
+});
+
+test("a Service cannot be taken up at a station its Recording runs through", () => {
+  // Campolide→Alverca is a non-stop working: Moscavide is passed, not called at,
+  // and it is one of the four rows that carry no measured time at all.
+  assert.throws(() => mkRouteRunner(ROUTES[1], { startAt: "Moscavide" }),
+    /Moscavide|not a station on this Service/);
 });

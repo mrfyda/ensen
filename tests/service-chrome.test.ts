@@ -1,0 +1,170 @@
+// The gameplay chrome — the in-cab HUD, the paper timetable card, the debrief.
+//
+// These modules are what the Player actually reads, and two of the three are
+// PURE: `render()` takes a scorecard and returns markup, `draw()` takes a
+// context and paints. So the markup and the paint CALLS can be asserted
+// headlessly, even though how they LOOK cannot.
+//
+// This is deliberately not a substitute for the in-browser pass the HUD work
+// still gets by hand (ADR-0009). What it does cover is the class of failure that
+// a screenshot catches late and a diff never catches at all: a panel that stops
+// being drawn, a label that stops reaching the canvas, a row that silently drops
+// out of the card, an unescaped station name.
+
+import { test } from "vitest";
+import assert from "node:assert/strict";
+
+import * as ServiceHud from "../src/route/service-hud.ts";
+import * as TimetableCard from "../src/route/timetable-card.ts";
+import * as ServiceResults from "../src/route/service-results.ts";
+import { mkRunner, cab, must } from "./helpers.ts";
+
+import type { ServiceRunner, ServiceView } from "../src/engine/service-runner.ts";
+
+// ── A canvas that records instead of painting ────────────────────────────
+// Every property and method service-hud.ts touches, and nothing else: an
+// unimplemented call throws rather than silently doing nothing, which is the
+// point — a HUD that reaches for a method the real context has and this one
+// does not is a HUD nobody has looked at.
+function recordingCtx(width = 1920, height = 1080) {
+  const texts: { text: string; x: number; y: number }[] = [];
+  const rects: { x: number; y: number; w: number; h: number }[] = [];
+  const ctx = {
+    canvas: { width, height },
+    font: "", fillStyle: "", strokeStyle: "", lineWidth: 0,
+    textAlign: "left", textBaseline: "alphabetic", globalAlpha: 1,
+    save() {}, restore() {},
+    beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, stroke() {},
+    arc() {}, fill() {},
+    fillRect(x: number, y: number, w: number, h: number) { rects.push({ x, y, w, h }); },
+    strokeRect() {},
+    fillText(text: string, x: number, y: number) { texts.push({ text, x, y }); },
+  };
+  return {
+    ctx: ctx as unknown as CanvasRenderingContext2D,
+    texts,
+    rects,
+    said: (needle: string) => texts.some((t) => t.text.includes(needle)),
+  };
+}
+
+// Drive far enough to have a confirm standing, without answering it.
+function viewWithConfirmStanding(): { view: ServiceView; runner: ServiceRunner } {
+  const runner = mkRunner();
+  const c = cab(runner, { confirms: () => false });
+  // The departure check is asked on the chime, 8 s out, with a 5 s window — so
+  // stopping 2 s after it is asked leaves it standing and unanswered.
+  c.standUntil((v) => v.confirm != null);
+  c.stand({ seconds: 2 });
+  return { view: runner.view(), runner };
+}
+
+// ── The in-cab confirm prompt (G3, story 28) ─────────────────────────────
+
+test("the HUD draws the confirm prompt: what is being asked, and which key", () => {
+  const { view } = viewWithConfirmStanding();
+  const ask = must(view.confirm, "a confirm standing");
+  const rec = recordingCtx();
+
+  ServiceHud.draw(rec.ctx, view);
+
+  assert.ok(rec.said(ask.label), `the prompt must name what it is asking (${ask.label})`);
+  assert.ok(rec.said("CONFIRM"), "…and say that it is a confirm");
+  // The key is on screen: PRODUCT.md's rule is that nothing is carried by colour
+  // alone, and "press something" is not an instruction.
+  assert.ok(rec.said("ENTER"), "…and which key answers it");
+});
+
+test("the HUD draws nothing about confirms when nothing is asking", () => {
+  const runner = mkRunner();
+  const view = runner.view();
+  assert.equal(view.confirm, null, "the fixture opens with nothing asked yet");
+  const rec = recordingCtx();
+
+  ServiceHud.draw(rec.ctx, view);
+
+  assert.ok(!rec.said("CONFIRM"), "chrome recedes: no prompt, no panel");
+  assert.ok(!rec.said("ENTER"));
+});
+
+test("a device prompt says out loud that letting it lapse brakes the train", () => {
+  const runner = mkRunner();
+  const view = runner.view();
+  // The runner builds this shape; assembling it here keeps the test about the
+  // DRAWING, and a change to the view's shape fails to compile rather than
+  // quietly painting the wrong thing.
+  const withDevice: ServiceView = {
+    ...view,
+    confirm: { kind: "device", label: "EB装置", remainS: 3.2, windowS: 5, ebOnMiss: true },
+  };
+  const rec = recordingCtx();
+
+  ServiceHud.draw(rec.ctx, withDevice);
+
+  assert.ok(rec.said("EB装置"), "the real device, by the name its cab uses");
+  assert.ok(rec.said("BRAKES") || rec.said("BRAKE"), "the consequence is in words, not just colour");
+});
+
+// ── The paper timetable card (G3, story 30) ──────────────────────────────
+
+test("the card lists every station of the run, with its booked times", () => {
+  const runner = mkRunner();
+  const html = TimetableCard.render(runner.scorecard(), runner.view());
+
+  for (const name of ["A", "B", "C"]) {
+    assert.ok(html.includes(`>${name}</th>`), `station ${name} must be on the card`);
+  }
+  assert.ok(html.includes("10:00"), "A's booked departure");
+  assert.ok(html.includes("10:03"), "B's booked arrival");
+  assert.ok(html.includes("10:08"), "C's booked arrival");
+  // A card shows times. The score lives on the HUD and in the debrief.
+  assert.ok(!/grade|score/i.test(html), "no score anywhere on a timetable card");
+});
+
+test("the card pencils in actual times only where the run has reached", () => {
+  const runner = mkRunner();
+  const c = cab(runner);
+  c.departOnTime();
+  const before = TimetableCard.render(runner.scorecard(), runner.view());
+  c.brakeToStand({ targetPos: 1000 });
+  const after = TimetableCard.render(runner.scorecard(), runner.view());
+
+  // A's departure has happened, so it is annotated in both.
+  assert.ok(/class="[^"]*done/.test(before), "the departure just made is pencilled in");
+  // B's arrival only exists in the later card.
+  const doneRows = (html: string) => (html.match(/class="[^"]*done/g) || []).length;
+  assert.ok(doneRows(after) > doneRows(before), "arriving at B adds a row to the worked ones");
+});
+
+test("the card marks where the Service has got to", () => {
+  const runner = mkRunner();
+  const html = TimetableCard.render(runner.scorecard(), runner.view());
+
+  assert.ok(/class="[^"]*here/.test(html), "the row the Player is working must be marked");
+});
+
+test("station names are escaped where they land in the card's markup", () => {
+  const runner = mkRunner({
+    stations: [
+      { name: 'A"><script>x</script>', km: 0, arr: null, dep: 100, stop: true },
+      { name: "B & C", km: 1, arr: 300, dep: 340, stop: true },
+      { name: "D", km: 2, arr: 600, dep: null, stop: true },
+    ],
+  });
+  const html = TimetableCard.render(runner.scorecard(), runner.view());
+
+  assert.ok(!html.includes("<script>"), "content must not be able to open a tag");
+  assert.ok(html.includes("B &amp; C"), "…and an ampersand survives as an ampersand");
+});
+
+// ── The debrief still renders what G3 added to it ────────────────────────
+
+test("a missed confirm reaches the debrief as a named penalty", () => {
+  const runner = mkRunner();
+  const c = cab(runner, { confirms: () => false });
+  c.standUntil((v) => v.departWindowOpen);          // the departure check lapses
+  const html = ServiceResults.render(runner.scorecard());
+
+  assert.ok(html.includes("Missed confirmation"), "the debrief names it in words");
+  assert.ok(html.includes("−10"), "…with what it cost");
+});

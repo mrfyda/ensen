@@ -183,3 +183,106 @@
 @media (prefers-reduced-motion: reduce) {
   #service-results { animation: none; }
 }
+
+/* ─────────────────────────────────────────────────────────────────────────
+   Timetable card — the paper card, on T   (ensen#1 story 30, G3)
+
+   Deliberately NOT the HUD's palette: the HUD is the synthesized cab, this is
+   paper. Warm stock, dark ink, hairline rules, tabular figures. Its own token
+   block because the route page loads no other stylesheet.
+
+   Anchored inside the FOOTAGE, not the viewport: the canvas is letterboxed
+   (route.html sizes it `min(100vw, 177.8vh)`), so the same aspect arithmetic
+   keeps the card off the black bars at any window shape.
+   ───────────────────────────────────────────────────────────────────────── */
+
+#timetable-card {
+  --stock:  oklch(0.94 0.014 85);
+  --stock2: oklch(0.90 0.020 85);
+  --ink:    oklch(0.26 0.020 60);
+  --faint:  oklch(0.52 0.020 60);
+  --rule:   oklch(0.72 0.020 70);
+  --off:    oklch(0.50 0.14 40);
+
+  position: fixed;
+  top: clamp(0.75rem, 4vh, 3rem);
+  right: max(1rem, calc((100vw - min(100vw, 177.8vh)) / 2 + 1.5rem));
+  z-index: 30;
+  width: min(27rem, 42vw);
+  max-height: min(84vh, calc(min(56.25vw, 100vh) - 6rem));
+  overflow-y: auto;
+  color: var(--ink);
+  font: 400 0.9375rem/1.45 -apple-system, "SF Pro Text", system-ui, "Segoe UI", Arial, sans-serif;
+}
+#timetable-card[hidden] { display: none; }
+
+.tc-card {
+  background:
+    linear-gradient(to bottom, var(--stock) 0%, var(--stock2) 100%);
+  padding: 1.1rem 1.2rem 0.9rem;
+  border-radius: 2px;
+  /* Card stock, lifted off the footage — a paper shadow, not a glow. */
+  box-shadow:
+    0 1px 0 oklch(1 0 0 / 0.5) inset,
+    0 18px 40px oklch(0 0 0 / 0.55),
+    0 2px 6px oklch(0 0 0 / 0.4);
+  /* A card held up to be read is never quite square to the frame. */
+  transform: rotate(-0.35deg);
+}
+
+.tc-head { margin: 0 0 0.75rem; border-bottom: 2px solid var(--ink); padding-bottom: 0.5rem; }
+.tc-op {
+  margin: 0;
+  font-size: 0.6875rem; font-weight: 600;
+  letter-spacing: 0.16em; text-transform: uppercase; color: var(--faint);
+}
+.tc-head h2 { margin: 0.15rem 0 0; font-size: 1.0625rem; font-weight: 600; letter-spacing: 0.01em; }
+.tc-note { margin: 0.3rem 0 0; font-size: 0.6875rem; font-style: italic; color: var(--faint); }
+
+.tc-table { width: 100%; border-collapse: collapse; font-size: 0.8125rem; }
+.tc-table thead th {
+  position: sticky; top: 0;
+  background: var(--stock);
+  padding: 0.2rem 0.3rem 0.3rem;
+  font-weight: 600; font-size: 0.6875rem;
+  letter-spacing: 0.08em; text-transform: uppercase; color: var(--faint);
+  border-bottom: 1px solid var(--rule);
+  text-align: left;
+}
+.tc-table tbody th, .tc-table tbody td {
+  padding: 0.28rem 0.3rem;
+  border-bottom: 1px solid color-mix(in oklch, var(--rule) 45%, transparent);
+  white-space: nowrap;
+}
+.tc-table tbody th { font-weight: 500; text-align: left; }
+.tc-table .num, .tc-table .t {
+  font-family: ui-monospace, "SF Mono", Menlo, monospace;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.tc-table .act { color: var(--faint); }
+/* Worked rows are pencilled in — the actual column only exists once it has
+   happened, so a done row reads as annotated rather than printed. */
+.tc-table tr.done .act { color: var(--ink); }
+.tc-table .d { font-family: ui-monospace, "SF Mono", Menlo, monospace; }
+.tc-table .d.off { color: var(--off); font-weight: 600; }
+/* Where the Service is NOW: the ruled mark a driver keeps with a thumb. */
+.tc-table tr.here th { font-weight: 700; }
+.tc-table tr.here { background: color-mix(in oklch, var(--ink) 8%, transparent); }
+.tc-table tr.here th::before {
+  content: "▸";
+  display: inline-block;
+  width: 1em;
+  margin-left: -1em;
+  color: var(--off);
+}
+
+.tc-foot {
+  margin: 0.7rem 0 0;
+  font-size: 0.6875rem; letter-spacing: 0.04em; color: var(--faint);
+  text-align: right;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tc-card { transform: none; }
+}

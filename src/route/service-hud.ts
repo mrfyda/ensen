@@ -54,7 +54,12 @@ const MONO = (w: number | string, px: number) => `${w} ${px}px ui-monospace, "SF
 // cab HUD skin owns the bottom strip. The Service panels hug what is left, so
 // nothing ever draws over the instruments or over the footage's centre.
 const PAD = 28;
-const TASK_Y = 110, TASK_W = 470, TASK_H = 128;
+// 620 wide because the panel has to hold its own longest line, and it did not:
+// "Drive to Castanheira do Ribatejo" measures 585 px from the panel's text
+// origin against an inner edge at 480, so on the first target Route's own
+// terminus the objective ran out of the panel and onto the footage. Measured in
+// the browser with the real context, not estimated (G3 verification pass).
+const TASK_Y = 110, TASK_W = 620, TASK_H = 128;
 const CLOCK_Y = 28, CLOCK_W = 330, CLOCK_H = 132;
 const LIMIT_R = 36;
 // The canvas is authored at 1920×1080 but presented letterboxed at roughly
@@ -76,7 +81,13 @@ const fmtDist = (m: number) =>
 function drawTask(ctx: CanvasRenderingContext2D, v: ServiceView) {
   const x = PAD, y = TASK_Y, w = TASK_W;
   const showCountdown = v.phase === "hold" && !v.departWindowOpen;
-  const h = showCountdown || v.nextStop ? TASK_H : 86;
+  // The panel is tall whenever a THIRD line will be drawn, which is any hold and
+  // any approach — not just the ones with a countdown. It used to shrink to 86
+  // the moment the depart window opened, while the station line kept drawing at
+  // +100: the words "· window open" appeared 14 px below the panel, on bare
+  // footage, at exactly the moment the Player is being told to go.
+  const thirdLine = v.phase === "hold" || v.nextStop != null;
+  const h = thirdLine ? TASK_H : 86;
   panel(ctx, x, y, w, h);
 
   ctx.font = MONO(500, LABEL);
@@ -251,6 +262,53 @@ function drawToasts(ctx: CanvasRenderingContext2D, toasts: Toast[], nowMs: numbe
   });
 }
 
+// ── The confirm prompt (G3) ────────────────────────────────────────────
+// A call to answer, on the one key. It sits in clear air above the stop gauge —
+// the Player is looking down the line, not at the corners, and a confirm has
+// about five seconds to be noticed.
+//
+// The window is drawn as a rule that drains, because a number counting down
+// from 5 is read too late to act on. The label says what is being confirmed and
+// the hint says which key, so nothing here is carried by colour alone
+// (PRODUCT.md) — the tint only sharpens what the words already say.
+function drawConfirm(ctx: CanvasRenderingContext2D, v: ServiceView, W: number, H: number) {
+  const c = v.confirm;
+  if (!c) return;
+  const w = 560, h = 92, x = (W - w) / 2, y = H - 420;
+  const urgent = c.ebOnMiss;
+  const tint = urgent ? ALERT : WARN;
+
+  ctx.save();
+  panel(ctx, x, y, w, h);
+  // A stripe on the leading edge, so the panel reads as a demand rather than
+  // one more readout.
+  ctx.fillStyle = tint;
+  ctx.fillRect(x, y, 4, h);
+
+  ctx.font = MONO(500, LABEL);
+  ctx.fillStyle = tint;
+  ctx.fillText(urgent ? "SAFETY DEVICE — ANSWER OR IT BRAKES" : "CONFIRM", x + 20, y + 30);
+
+  ctx.font = MONO(700, 26);
+  ctx.fillStyle = INK;
+  ctx.fillText(c.label, x + 20, y + 62);
+
+  ctx.font = MONO(700, LABEL);
+  ctx.fillStyle = ACCENT;
+  ctx.textAlign = "right";
+  ctx.fillText("↵ ENTER", x + w - 20, y + 62);
+  ctx.textAlign = "left";
+
+  // The draining window. Full width at the moment of asking, gone at the
+  // deadline — the whole point is that it is legible peripherally.
+  const left = c.windowS > 0 ? Math.max(0, Math.min(1, c.remainS / c.windowS)) : 0;
+  ctx.fillStyle = "rgba(236,242,247,0.16)";
+  ctx.fillRect(x + 20, y + h - 20, w - 40, 4);
+  ctx.fillStyle = tint;
+  ctx.fillRect(x + 20, y + h - 20, (w - 40) * left, 4);
+  ctx.restore();
+}
+
 // ── EB banner — the one piece of chrome allowed to shout ───────────────
 function drawEb(ctx: CanvasRenderingContext2D, v: ServiceView, W: number) {
   if (!v.ebLock || !v.ebLock.active) return;
@@ -285,6 +343,7 @@ function draw(ctx: CanvasRenderingContext2D, v: ServiceView, opts: HudChrome = {
     drawStopGauge(ctx, v, W, H);
     drawLimit(ctx, v, W, o.nowMs || 0);
     drawScore(ctx, v);
+    drawConfirm(ctx, v, W, H);
     drawEb(ctx, v, W);
     drawToasts(ctx, o.toasts || [], o.nowMs || 0);
   }

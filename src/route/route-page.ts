@@ -32,6 +32,7 @@ import { loadTrain } from "../content/trains.ts";
 import { createServiceRunner, PENALTY_LABELS, formatClock } from "../engine/service-runner.ts";
 import * as ServiceHud from "./service-hud.ts";
 import * as ServiceResults from "./service-results.ts";
+import * as TimetableCard from "./timetable-card.ts";
 
 import type { ServiceRunner, ServiceView } from "../engine/service-runner.ts";
 import type { Toast, CompressFade } from "./service-hud.ts";
@@ -98,6 +99,18 @@ const META = PKG.meta;
 const SERVICE_ACTIVE = true;               // every Route package carries a Service
 let SERVICE: ServiceRunner | null = null;
 let finished = false, confirmRestart = false;
+
+// Where the Player books on (story 31) — a station NAME, so the URL says what
+// it means and survives the stop table's untimed rows being filtered out. The
+// runner validates it and throws, listing the bookable stations, rather than
+// silently handing back the full 54-minute run.
+const START_AT = params.get("from") ?? undefined;
+
+// The confirm key is an EDGE, not a state: it is consumed by exactly one tick,
+// so holding Enter cannot answer a prompt that has not been asked yet. Same for
+// the horn, which the EB device counts as the Driver being present.
+let confirmEdge = false, hornEdge = false;
+let cardPaintedMs = 0;              // the card repaints on a timer, not per frame
 let toasts: Toast[] = [];
 let clockRoll: { fromS: number; toS: number; t0: number; durMs: number } | null = null;
 let fade: { t0: number; durMs: number } | null = null;
@@ -129,11 +142,16 @@ const posAtSourceT = COORD.posAtSourceT;
 function startService({ rewind = true } = {}) {
   finished = false;
   confirmRestart = false;
+  confirmEdge = false;
+  hornEdge = false;
   toasts = [];
   clockRoll = null;
+  TimetableCard.hide();
   pos = 0; vel = 0; notch = 0;
-  if (rewind) { source.seek(0); audio.rearmFrom(0); }
-  if (!META) return;
+  if (!META) {
+    if (rewind) { source.seek(0); audio.rearmFrom(0); }
+    return;
+  }
   SERVICE = createServiceRunner({
     stations: META.stations,
     anchor: META.anchor,
@@ -141,8 +159,28 @@ function startService({ rewind = true } = {}) {
     service: META.service,
     totalM: TOTAL,
     unitMaxKmh: PHYS.maxSpeed,
+    // The Unit's REAL safety equipment, from its own profile (story 29) — the
+    // engine models what the unit carries and nothing where a profile declares
+    // none, rather than inventing a nag of its own.
+    safety: TRAIN.safety,
+    startAt: START_AT,
     posAtSourceT,
   });
+  // A part-way start is a real position, so the world has to be moved to it —
+  // and through the same discrete seek an overrun uses, never a bypass of it.
+  pos = SERVICE.startPosM;
+  if (rewind || pos > 0) placeAt(pos);
+}
+
+// Put the world where `pos` already is. At BOOT there is no decoder to seek yet
+// (source.seek throws before init configures one) and the stream opens on frame
+// 0 — so a boot-time part-way start defers its seek to the init handler below,
+// which is the only place that knows the decoder exists.
+let sourceReady = false;
+function placeAt(posM: number) {
+  const idx = COORD.frameAtPos(posM);
+  if (sourceReady) source.seek(idx);
+  audio.rearmFrom(posM > 0 ? COORD.frameToSrcT(idx) : 0);
 }
 
 function toast(text: string, tone?: Toast["tone"]) {
@@ -160,6 +198,10 @@ addEventListener("keydown", (e) => {
   if (e.key === "ArrowUp" && !ebLocked)   { notch = Math.min(4, notch + 1); e.preventDefault(); }
   if (e.key === "ArrowDown") { notch = Math.max(EB_NOTCH, notch - 1); e.preventDefault(); }
   if (e.key === " " && !ebLocked) { notch = 0; e.preventDefault(); }
+  // The one key that answers everything the Service or the Unit asks (G3).
+  // Enter, because Space is already coast — a Player reaching for the obvious
+  // acknowledge key must not coast the train by accident.
+  if (e.key === "Enter") { confirmEdge = true; e.preventDefault(); }
   // Restart wipes the run in progress, so it asks first; anything else cancels.
   if (e.key.toLowerCase() === "r") {
     if (!SERVICE_ACTIVE) { startService(); return; }
@@ -168,8 +210,13 @@ addEventListener("keydown", (e) => {
     return;
   }
   if (confirmRestart) confirmRestart = false;
-  if (e.key.toLowerCase() === "h") { audio.horn(true); }
+  if (e.key.toLowerCase() === "h") { audio.horn(true); hornEdge = true; }
   if (e.key.toLowerCase() === "m") { audio.toggleMute(); }
+  // The paper card, lifted into view and put away again (story 30). It takes no
+  // focus, so the handle still answers while it is up.
+  if (e.key.toLowerCase() === "t" && SERVICE) {
+    TimetableCard.toggle(SERVICE.scorecard(), SERVICE.view());
+  }
   if (e.key.toLowerCase() === "p") { paused = !paused; }   // freezes clock AND physics
   if (e.key.toLowerCase() === "d") { debug = !debug; }
   if (e.key === "Escape") { location.href = "index.html#routes"; } // abandon — records nothing
@@ -279,7 +326,7 @@ function hud(frameIdx: number) {
   if (helpAlpha > 0) {
     ctx.fillStyle = `rgba(255,255,255,${0.75 * helpAlpha})`;
     const help = SERVICE_ACTIVE
-      ? "↑/↓ notch (↓ past B4 = EB)   space coast   H horn   P pause   R restart   M mute   D debug   esc abandon"
+      ? "↑/↓ notch (↓ past B4 = EB)   space coast   ↵ confirm   T card   H horn   P pause   R restart   M mute   D debug   esc abandon"
       : "↑/↓ notch   space coast   H horn   P pause   R reset   M mute   D debug   esc menu";
     ctx.fillText(help, 16, 26);
   }
@@ -348,6 +395,8 @@ function hud(frameIdx: number) {
         `next   ${v.nextStop ? `${v.nextStop.name} ${v.nextStop.distanceM.toFixed(1)} m` : v.station}`,
         `limit  ${v.limit ? `${v.limit.kmh} km/h${v.limit.over ? " OVER" : v.limit.warn ? " warn" : ""}` : "unsourced"}`,
         `ride   jerk ${v.driving.jerk}  notch ${v.driving.notch}  jolt ${v.driving.jolt}`,
+        `ask    ${v.confirm ? `${v.confirm.kind} ${v.confirm.remainS.toFixed(1)}s` : "—"}`
+        + `  device ${TRAIN.safety ? `${TRAIN.safety.kind} ${TRAIN.safety.cadenceS}/${TRAIN.safety.alertS}s` : "none"}`,
       );
     }
     // Drop below the Service clock panel so the two never overlap.
@@ -363,15 +412,20 @@ function hud(frameIdx: number) {
 // here, so the runner stays testable and the engine stays generic.
 function serviceTick(dt: number) {
   if (!SERVICE) return;
-  const { events, commands } = SERVICE.tick({ dt, pos, vel, notch });
+  const { events, commands } = SERVICE.tick({
+    dt, pos, vel, notch,
+    confirm: confirmEdge,
+    horn: hornEdge,
+  });
+  // Consumed by exactly one tick, whatever it did or did not answer.
+  confirmEdge = false;
+  hornEdge = false;
 
   for (const c of commands) {
     if (c.cmd === "seek") {
       // Placed AT the stop position: a cut, never a reverse (ADR-0001/0003).
       pos = c.posM; vel = 0; notch = 0;
-      const idx = COORD.frameAtPos(pos);
-      source.seek(idx);
-      audio.rearmFrom(pos > 0 ? COORD.frameToSrcT(idx) : 0);
+      placeAt(pos);
     } else if (c.cmd === "compress") {
       // The clock has already rolled inside the runner; show it rolling.
       if (!REDUCED_MOTION) {
@@ -386,7 +440,16 @@ function serviceTick(dt: number) {
     else if (e.type === "chime") audio.chime();
     else if (e.type === "eb") audio.serviceSound("eb");
     else if (e.type === "overspeed" && e.over) audio.serviceSound("limit_over");
-    else if (e.type === "stop") {
+    // The device's own alert is a buzzer in the real cab, so it gets the cab's
+    // alert sound; the Service's own ritual calls are asked for quietly, on
+    // screen only. A confirm answered needs no sound at all — the prompt
+    // clearing IS the feedback.
+    else if (e.type === "confirm-due" && e.kind === "device") audio.serviceSound("limit_warn");
+    else if (e.type === "confirm" && !e.ok) {
+      // Named, because "Missed confirmation" alone does not say WHICH — and the
+      // generic penalty toast below stands down for exactly this reason.
+      toast(`${e.label} — not answered −${SERVICE.rules.penMissedConfirm}`, "bad");
+    } else if (e.type === "stop") {
       const cm = Math.round(Math.abs(e.errorM) * 100);
       const err = `${e.errorM >= 0 ? "+" : "−"}${cm} cm`;
       toast(e.score == null ? `${e.station} — ${err}` : `${e.station} — ${err} · ${Math.round(e.score)} pts`);
@@ -394,7 +457,7 @@ function serviceTick(dt: number) {
       toast(`Departed ${e.station} ${e.deltaS > 0 ? "+" : ""}${e.deltaS}s`, e.early ? "bad" : "ok");
     } else if (e.type === "overrun") {
       toast(`Overrun at ${e.station} — placed at the stop`, "bad");
-    } else if (e.type === "penalty" && e.reason !== "overrun") {
+    } else if (e.type === "penalty" && e.reason !== "overrun" && e.reason !== "missed-confirm") {
       toast(`${PENALTY_LABELS[e.reason] || e.reason} −${e.points}`, "bad");
     } else if (e.type === "finished") {
       finished = true;
@@ -430,6 +493,15 @@ function frame(now: number) {
   if (fr) drawCover(fr);
   serviceHud();
   hud(idx);
+  // The card is paper, but the times on it are live: it fills in as the run is
+  // worked. Only while it is actually up, and only twice a second — building a
+  // scorecard means walking every station, and rewriting the card's markup at
+  // frame rate would also throw away the scroll position of a 17-stop table on
+  // every frame.
+  if (SERVICE && live && TimetableCard.shown() && now - cardPaintedMs > 500) {
+    cardPaintedMs = now;
+    TimetableCard.update(SERVICE.scorecard(), SERVICE.view());
+  }
   requestAnimationFrame(frame);
 }
 
@@ -496,7 +568,14 @@ if (import.meta.env.DEV) {
 }
 
 source.init((msg: string) => { status.textContent = msg; })
-  .then(() => { status.style.display = "none"; requestAnimationFrame(frame); })
+  .then(() => {
+    sourceReady = true;
+    // A Service taken up part-way was placed before there was a decoder to
+    // place it with; now there is one.
+    if (pos > 0) source.seek(COORD.frameAtPos(pos));
+    status.style.display = "none";
+    requestAnimationFrame(frame);
+  })
   .catch((err: unknown) => {
     status.textContent = "ERROR: " + (err instanceof Error ? err.message : String(err));
     console.error(err);

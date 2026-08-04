@@ -40,6 +40,12 @@ const metas = new Map<string, RouteMeta>();
 const configs = new Map<string, RouteConfig>();   // for the authentic unit
 let trains = new Map<string, Train>();            // unit id → profile + its HUD skin
 
+// Content is first-party and the shell interpolates it as text throughout — but
+// a station NAME is the one piece that lands inside a quoted attribute (the
+// book-on select's option values), where a stray quote would end the attribute
+// rather than merely look wrong.
+const attr = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+
 // Which Unit a service is driven as. Read from the Route's own package rather
 // than a table here: ADR-0008 makes the Route the single source of that pairing,
 // and the duplicate this replaces could disagree with it silently.
@@ -398,15 +404,53 @@ function paintSvcDetail(lineId: string | null) {
             </dl>
           </div>
         </div>
+        ${bookOnControl(st, isStopSvc)}
         <button class="start-btn">Start driving</button>
         <p class="svc-credit">Cab-ride footage — <a href="${m.source.url}" rel="external noopener" target="_blank">${m.source.channel}</a> · ${m.source.platform}.${photo ? ` Unit photo — ${photo.credit}, <a href="${photo.licenseUrl}" rel="external noopener" target="_blank">${photo.license}</a>, via <a href="${photo.source}" rel="external noopener" target="_blank">Wikimedia Commons</a>.` : ""} Unit data compiled from public technical sources.</p>
       </aside>`;
-  need(".start-btn").addEventListener("click", () => { location.href = routeHref(id); });
+  // Where to book on (story 31). The select is the whole control: the origin is
+  // the default, and only stations this Service actually calls at are offered —
+  // there is no departure to take up at one it runs through.
+  const bookOn = document.querySelector<HTMLSelectElement>("#book-on");
+  const startFrom = () => (bookOn && bookOn.selectedIndex > 0 ? bookOn.value : null);
+  bookOn?.addEventListener("change", () => {
+    need(".start-btn").textContent = startFrom() ? `Start driving from ${startFrom()}` : "Start driving";
+  });
+  need(".start-btn").addEventListener("click", () => { location.href = routeHref(id, startFrom()); });
+}
+
+// A long Route fits a shorter session by taking the Service up part-way. Hidden
+// where there is nothing to offer: a non-stop working calls only at its termini,
+// and starting at the terminus is not a run.
+function bookOnControl(st: RouteMeta["stations"], isStopSvc: boolean): string {
+  if (!isStopSvc) return "";
+  // The same test the runner applies: a call the Service makes, that is not the
+  // terminus, and that carries a measured time — a row with no time is dropped
+  // before anything is scheduled, so offering one would offer a station the
+  // runner then refuses.
+  const callsAt = st.filter((s, i) =>
+    (i === 0 || s.stop === true) && i < st.length - 1
+    && (s.dep != null || s.arr != null || s.t != null));
+  if (callsAt.length < 2) return "";
+  const opts = callsAt
+    .map((s, i) => `<option value="${attr(s.name)}">${s.name}${i === 0 ? " (from the top)" : ""}</option>`)
+    .join("");
+  return `<p class="book-on">
+    <label for="book-on">Take up the service at</label>
+    <select id="book-on">${opts}</select>
+  </p>`;
 }
 
 // ── Keyboard ───────────────────────────────────────────────────────────
 addEventListener("keydown", (e) => {
   if ($$("dialog[open]").length > 0) return;
+  // The arrow keys move the shell's own selection, but they also open and walk a
+  // focused <select> — and repainting the detail underneath one destroys the
+  // element mid-interaction. So while a form control has the keys, it keeps
+  // them. Enter still falls through, because Enter on the book-on select means
+  // the same thing it means on the button: drive this.
+  const onControl = (e.target as HTMLElement | null)?.tagName === "SELECT";
+  if (onControl && e.key !== "Enter" && e.key !== "Escape") return;
   if (e.key.toLowerCase() === "m" && current !== "splash") { EnsenMusic.toggle(); paintMusicHint(); return; }
   if (current === "splash") {
     if (e.key === "Enter" || e.key === " " || e.key === "Spacebar") {
@@ -443,7 +487,16 @@ addEventListener("keydown", (e) => {
       svcSel = (svcSel + nav[e.key] + L.services.length) % L.services.length;
       paintSvcCards(); paintSvcDetail(id); e.preventDefault();
     }
-    if (e.key === "Enter" && L) { e.preventDefault(); location.href = routeHref(L.services[svcSel]); }
+    // Enter drives the selected service — honouring the book-on point, so the
+    // keyboard path and the button cannot start different runs. The arrow keys
+    // move between services and repaint the detail, which resets the select, so
+    // this can only ever read the choice made for the service on screen.
+    if (e.key === "Enter" && L) {
+      e.preventDefault();
+      const bookOn = document.querySelector<HTMLSelectElement>("#book-on");
+      const from = bookOn && bookOn.selectedIndex > 0 ? bookOn.value : null;
+      location.href = routeHref(L.services[svcSel], from);
+    }
     if (e.key === "Escape") location.hash = "#routes";
   }
 });

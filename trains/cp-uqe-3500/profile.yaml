@@ -81,6 +81,28 @@ audio:
   brakeHiss: { gain: 0.14, color: 2800 }
   horn: { hz1: 311, hz2: 415, gain: 0.18 }   # generic two-tone (CP horn not sourced)
 
+# ── Safety equipment (ADR-0009 G3) ────────────────────────────────────────
+#  Device SOURCED by part number, cadence NOT PUBLISHED — same standing as the
+#  2300, and deliberately the same derived numbers: two units of one operator,
+#  a decade apart, should not differ in the game by an amount nobody measured.
+#  This unit also carries Convel (Ebicab 700) — real ATP, and out of scope:
+#  ADR-0009 leaves dynamic signalling out, so it is recorded here and unmodelled
+#  rather than half-built.
+safety:
+  kind: vigilance
+  device: Homem-morto (MORS)
+  cadenceS: 60           # DERIVED — see source
+  alertS: 5              # DERIVED — the spec's uniform confirm window (ensen#1 story 28)
+  armAboveKmh: 0
+  source: >-
+    Device fitment SOURCED: trainlogistic.eu CP série 3500 datasheet,
+    "Sistema de Homem-Morto: MORS R3142794" (the same sheet also lists
+    "Controlo Automático de Velocidade: ADTRANZ-EBICAB 700" — Convel, unmodelled).
+    Cadence NOT PUBLISHED — derived as 60 s, the upper bound of the citable
+    European band for a vigilance device (de.wikipedia Sicherheitsfahrschaltung,
+    Swiss Sicherheitssteuerung: "500 bis 1600 Metern oder 30 bis 60 Sekunden").
+    Matches trains/cp-uqe-2300 by intent, not by copy.
+
 # No cab HUD skin yet (engine falls back to the text HUD). Reference IS
 # sourced: portugalferroviario.net série 373 carries a colour driving-desk
 # photo (fotomotor/2391, credited Manuel Costa). Tracked as ensen#11.

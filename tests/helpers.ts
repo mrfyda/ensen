@@ -40,6 +40,18 @@ interface MoveOpts {
   untilPos?: number;
 }
 
+/**
+ * How the scripted driver handles a standing confirm (G3). Answering is the
+ * DEFAULT, because answering is what a competent Driver does and every trace
+ * written before the ritual existed is a trace of competent driving. A test
+ * about missing one says so explicitly.
+ *
+ * Consulted ONCE PER PROMPT, at the moment it is asked — not once per tick. A
+ * per-tick policy cannot express "miss this one": a counter would run at the
+ * trace's tick rate and answer the same prompt it was meant to let lapse.
+ */
+export type ConfirmPolicy = (c: NonNullable<ServiceView["confirm"]>) => boolean;
+
 /** The scripted driver: the moves a test can make, and the world they act on. */
 export interface Cab {
   runner: ServiceRunner;
@@ -50,6 +62,8 @@ export interface Cab {
   events: ServiceEvent[];
   commands: ServiceCommand[];
   setNotch(n: number): Cab;
+  /** Sound the horn on the next tick — a driving action the EB device accepts. */
+  soundHorn(): Cab;
   accelTo(kmh: number, opts?: MoveOpts): Segment;
   cruise(opts?: { seconds?: number; untilPos?: number; notch?: number }): Segment;
   brakeToStand(opts: { targetPos: number; decel?: number; notch?: number; standS?: number }): Segment;
@@ -145,11 +159,18 @@ function mkNonStopRunner(over: Partial<ServiceRunnerOpts> = {}): ServiceRunner {
 const DT = 0.1;      // trace tick — 10 Hz; the runner is dt-agnostic
 const KMH = 3.6;
 
-function cab(runner: ServiceRunner, { from = 0, dt = DT }: { from?: number; dt?: number } = {}): Cab {
+function cab(
+  runner: ServiceRunner,
+  { from = 0, dt = DT, confirms = () => true }:
+    { from?: number; dt?: number; confirms?: ConfirmPolicy } = {},
+): Cab {
   // One tick: feed the runner, collect its output, obey its commands. A seek
   // places the train at the stop position and cuts it to a stand — the engine
   // does exactly this, which is what ends an overrun.
   let lastPos = from;
+  let hornOnce = false;
+  // The standing decision: made when a prompt is asked, held until it resolves.
+  let answering = false;
   function step(seg: Segment): boolean {
     // Driving is forward-only (ADR-0003): the only way back is a discrete
     // seek the runner asked for. A trace that drifts backwards is a broken
@@ -158,7 +179,21 @@ function cab(runner: ServiceRunner, { from = 0, dt = DT }: { from?: number; dt?:
       throw new Error(`trace went backwards: ${lastPos.toFixed(2)} → ${c.pos.toFixed(2)} m`);
     }
     lastPos = c.pos;
-    const out = runner.tick({ dt: c.dt, pos: c.pos, vel: c.vel, notch: c.notch });
+    // A confirm the runner raised on an EARLIER tick is what the Player can see
+    // and answer, which is exactly what view() reports — so reading it here and
+    // answering on this tick is a Driver reacting inside one frame, not a test
+    // reaching into the runner's private state.
+    const confirm = runner.view().confirm != null && answering;
+    const horn = hornOnce;
+    hornOnce = false;
+    const out = runner.tick({ dt: c.dt, pos: c.pos, vel: c.vel, notch: c.notch, confirm, horn });
+    // A prompt was raised on this tick — including one promoted out of the queue
+    // as another resolved, which is why the decision is taken AFTER the tick,
+    // against whatever is now standing.
+    if (out.events.some((e) => e.type === "confirm-due")) {
+      const asked = runner.view().confirm;
+      answering = asked != null && confirms(asked);
+    }
     for (const bucket of [c, seg]) {
       bucket.events.push(...out.events);
       bucket.commands.push(...out.commands);
@@ -182,6 +217,8 @@ function cab(runner: ServiceRunner, { from = 0, dt = DT }: { from?: number; dt?:
     // Move the handle. Multi-notch jumps are what the ride-quality axis notices,
     // so tests that care set this explicitly.
     setNotch(n) { c.notch = n; return c; },
+
+    soundHorn() { hornOnce = true; return c; },
 
     // Accelerate to `kmh` at `accel` m/s², then hold that speed for the rest of
     // the move (`seconds`, or until `untilPos`).

@@ -74,8 +74,11 @@ export async function loadRouteCard(id: string): Promise<RouteCard> {
 // Where a Route is driven. One page for every Route (ensen#9 D2) — the five
 // hand-maintained per-Route pages are gone, and with them the chance of one
 // drifting from the others.
-export function routeHref(id: string): string {
-  return `route.html?route=${encodeURIComponent(id)}`;
+// `startAt` takes up the Service part-way, at that station (ensen#1 story 31).
+// A name rather than a row number, for the reason the runner's `startAt` gives.
+export function routeHref(id: string, startAt?: string | null): string {
+  const from = startAt ? `&from=${encodeURIComponent(startAt)}` : "";
+  return `route.html?route=${encodeURIComponent(id)}${from}`;
 }
 
 export async function loadRoutePackage(id: string | null): Promise<RoutePackage> {

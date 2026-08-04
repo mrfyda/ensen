@@ -8,7 +8,7 @@ import {
   mkRunner, mkNonStopRunner, cab, firstOf, allOf, cmdsOf, penalty, posAtSourceT, must,
 } from "./helpers.ts";
 
-import type { ServiceRunner } from "../src/engine/service-runner.ts";
+import type { ServiceRunner, StationRow } from "../src/engine/service-runner.ts";
 
 // ── The pre-departure hold ───────────────────────────────────────────────
 
@@ -566,4 +566,308 @@ test("a terminus with run-off past it is scored like any other stop", () => {
 
   assert.equal(card.axes.stopping.samples, 2);
   assert.equal(card.stations[2].stopScore, 100);
+});
+
+// ── The ritual: confirms (G3, story 28) ──────────────────────────────────
+// One key answers everything. The traces here drive the Cab with an explicit
+// confirm policy, because the default policy answers — which is what every
+// trace above relies on and is the whole point of a competent Driver.
+
+const ignoreAll = () => false;
+
+test("the departure check is asked on the chime, before the window opens", () => {
+  const r = mkRunner();
+  const tr = cab(r).standUntil((v) => v.departWindowOpen);
+
+  const due = allOf(tr, "confirm-due").filter((e) => e.kind === "departure-check");
+  assert.equal(due.length, 1, "one departure check per hold");
+  // The chime is 8 s out and the window opens on the minute, so the call is
+  // made — and answered — before there is any instruction to move.
+  assert.equal(due[0].clock, "09:59:52");
+  assert.equal(due[0].windowS, 5);
+  assert.equal(must(firstOf(tr, "confirm")).ok, true);
+});
+
+test("the approach confirm is asked 600 m out from the stop being approached", () => {
+  const r = mkRunner();
+  const c = cab(r);
+  c.departOnTime();
+  const tr = c.cruise({ untilPos: 500 });
+
+  const [due] = allOf(tr, "confirm-due").filter((e) => e.kind === "approach");
+  assert.ok(due, "expected an approach confirm on the run in to B");
+  assert.equal(due.label, "Stop position — B");
+  // B's marker is at 1000 m, so the call comes at 400 m along.
+  assert.ok(tr.events.indexOf(due) >= 0);
+  assert.equal(allOf(tr, "confirm-due").filter((e) => e.kind === "approach").length, 1,
+    "asked once, not every tick inside 600 m");
+});
+
+test("a confirm answered inside the window costs nothing", () => {
+  const r = mkRunner();
+  const c = cab(r);
+  c.departOnTime();
+  c.cruise({ untilPos: 600 });
+
+  assert.equal(penalty(c, "missed-confirm"), undefined);
+  assert.equal(r.scorecard().axes.safety.score, 100);
+  assert.ok(allOf(c, "confirm").every((e) => e.ok === true));
+});
+
+test("a confirm left to lapse is a deduction, and the run carries on", () => {
+  const r = mkRunner();
+  // Ignore ONLY the departure check, so the miss is unambiguous.
+  const c = cab(r, { confirms: (p) => p.kind !== "departure-check" });
+  const tr = c.standUntil((v) => v.departWindowOpen);
+
+  const missed = allOf(tr, "confirm").filter((e) => !e.ok);
+  assert.equal(missed.length, 1);
+  assert.equal(missed[0].kind, "departure-check");
+  assert.equal(must(penalty(tr, "missed-confirm")).points, 10);
+  assert.equal(r.scorecard().axes.safety.score, 90);
+  assert.equal(allOf(tr, "eb").length, 0, "one miss does not brake the train");
+  assert.equal(r.view().phase, "hold", "…and the Service is still there to be driven");
+});
+
+test("two confirms missed in a row hand the brake to the system", () => {
+  const r = mkRunner();
+  const c = cab(r, { confirms: ignoreAll });
+  c.standUntil((v) => v.departWindowOpen);      // miss 1 — the departure check
+  // Far enough to reach 400 m, which is 600 m out from B's marker: miss 2.
+  const tr = c.accelTo(40, { seconds: 60 });
+
+  const eb = allOf(tr, "eb");
+  assert.equal(eb.length, 1, "the second miss in a row brakes");
+  assert.equal(eb[0].reason, "system");
+  assert.equal(eb[0].cause, "confirm");
+  assert.equal(must(penalty(tr, "system-eb")).points, 50);
+  assert.equal(r.view().ebLock.active, true);
+});
+
+test("answering resets the streak, so misses must be consecutive to brake", () => {
+  const r = mkRunner();
+  // Miss the first prompt asked (the departure check at A), answer every one
+  // after it. The policy is consulted once per prompt, so this counter counts
+  // prompts rather than ticks.
+  let asked = 0;
+  const c = cab(r, { confirms: () => ++asked > 1 });
+  c.standUntil((v) => v.departWindowOpen);
+  c.accelTo(40, { seconds: 40 });
+  const tr = c.brakeToStand({ targetPos: 1000 });
+
+  assert.equal(allOf(c, "eb").length, 0, "a hit between two misses is not a streak");
+  assert.ok(allOf(c, "confirm").some((e) => !e.ok), "…and a miss did happen");
+  assert.equal(must(firstOf(tr, "stop")).station, "B", "the run reached B regardless");
+});
+
+// ── The Unit's own equipment (G3, story 29) ──────────────────────────────
+// Two genuinely different machines, each priced from its own source.
+
+const EB_DEVICE = {
+  kind: "eb-device" as const,
+  device: "EB装置",
+  cadenceS: 60,
+  alertS: 5,
+  armAboveKmh: 15,
+  source: "test fixture — the real figures are in trains/jrw-kiha120/profile.yaml",
+};
+const VIGILANCE = {
+  kind: "vigilance" as const,
+  device: "Homem-morto",
+  cadenceS: 60,
+  alertS: 5,
+  armAboveKmh: 0,
+  source: "test fixture — the real figures are in trains/cp-uqe-2300/profile.yaml",
+};
+
+// A Service with the approach ritual moved out of the way, so the only thing
+// asking is the device. The approach confirm is tested on its own above; here it
+// would answer the device's timer for free (one key answers everything), which
+// is correct behaviour and would make these tests about two things at once.
+const mkDeviceRunner = (safety: typeof EB_DEVICE | typeof VIGILANCE, over = {}) =>
+  mkRunner({ safety, rules: { approachConfirmM: 50 }, ...over });
+
+// Pull away and then leave the handle alone — exactly the passive cab an EB
+// device watches for. 30 km/h keeps 70 s of running well short of B's marker,
+// so nothing here ends by arriving somewhere.
+function driveOutPassively(r: ServiceRunner, opts: Parameters<typeof cab>[1] = {}) {
+  const c = cab(r, opts);
+  c.departOnTime({ kmh: 30 });
+  return c;
+}
+
+test("the EB device alerts after its cadence of a passive cab", () => {
+  const r = mkDeviceRunner(EB_DEVICE);
+  const c = driveOutPassively(r);
+  const tr = c.cruise({ seconds: 70 });
+
+  const [due] = allOf(tr, "confirm-due").filter((e) => e.kind === "device");
+  assert.ok(due, "expected the device to speak up");
+  assert.equal(due.label, "EB装置");
+  assert.equal(due.windowS, 5);
+});
+
+test("driving keeps the EB device satisfied — it watches for a passive cab", () => {
+  const r = mkDeviceRunner(EB_DEVICE);
+  const c = driveOutPassively(r);
+  // Same 70 s, but the handle moves through it the way a Driver's does.
+  for (let i = 0; i < 7; i++) c.cruise({ seconds: 10, notch: i % 2 === 0 ? 1 : 2 });
+
+  assert.equal(allOf(c, "confirm-due").filter((e) => e.kind === "device").length, 0);
+});
+
+test("the horn satisfies the EB device too — it is on the sourced reset list", () => {
+  const r = mkDeviceRunner(EB_DEVICE);
+  const c = driveOutPassively(r);
+  c.cruise({ seconds: 50 });
+  c.soundHorn();
+  const tr = c.cruise({ seconds: 40 });         // 90 s of coasting, one horn at 50
+
+  assert.equal(allOf(tr, "confirm-due").filter((e) => e.kind === "device").length, 0,
+    "the horn reset the timer, so 90 s of coasting never reaches the cadence");
+});
+
+test("a missed EB-device alert brakes on the spot — the buzzer WAS the warning", () => {
+  const r = mkDeviceRunner(EB_DEVICE);
+  const c = driveOutPassively(r, { confirms: (p) => p.kind !== "device" });
+  const tr = c.cruise({ seconds: 70 });
+
+  const eb = allOf(tr, "eb");
+  assert.equal(eb.length, 1, "one miss is enough on this device");
+  assert.equal(eb[0].cause, "device");
+  assert.equal(must(penalty(tr, "system-eb")).points, 50);
+});
+
+test("the EB device is not armed below its sourced speed threshold", () => {
+  const r = mkDeviceRunner(EB_DEVICE, { rules: { approachConfirmM: 50, compressMinDeadS: 1e9 } });
+  // Two full cadences of standing at the platform: a stand is not a passive cab.
+  const tr = cab(r).stand({ seconds: 130 });
+
+  assert.equal(allOf(tr, "confirm-due").filter((e) => e.kind === "device").length, 0);
+});
+
+test("a vigilance device is its own channel: driving does NOT carry it", () => {
+  const r = mkDeviceRunner(VIGILANCE);
+  const c = cab(r);
+  c.departOnTime({ kmh: 30 });
+  // The same busy handle that keeps an EB device quiet.
+  for (let i = 0; i < 7; i++) c.cruise({ seconds: 10, notch: i % 2 === 0 ? 1 : 2 });
+
+  const due = allOf(c, "confirm-due").filter((e) => e.kind === "device");
+  assert.ok(due.length >= 1, "the pedal still has to be acknowledged");
+  assert.equal(due[0].label, "Homem-morto");
+});
+
+test("a missed vigilance acknowledgement takes two strikes, not one", () => {
+  const r = mkDeviceRunner(VIGILANCE);
+  const c = cab(r, { confirms: (p) => p.kind !== "device" });
+  c.departOnTime({ kmh: 30 });
+  const first = c.cruise({ seconds: 70 });
+
+  assert.equal(allOf(first, "confirm").filter((e) => e.kind === "device" && !e.ok).length, 1);
+  assert.equal(allOf(first, "eb").length, 0,
+    "one dropped keystroke is not a foot coming off a pedal (ADR-0009)");
+  assert.equal(must(penalty(first, "missed-confirm")).points, 10);
+});
+
+test("a Unit with no safety block is never nagged", () => {
+  const r = mkRunner();                          // no `safety` — none modelled
+  const c = cab(r);
+  c.departOnTime({ kmh: 20 });
+  c.cruise({ seconds: 120 });
+
+  assert.equal(allOf(c, "confirm-due").filter((e) => e.kind === "device").length, 0);
+  assert.equal(penalty(c, "missed-confirm"), undefined);
+});
+
+// ── Taking the Service up part-way (G3, story 31) ────────────────────────
+
+test("a Service taken up at an intermediate station starts there, on its clock", () => {
+  const r = mkRunner({ startAt: "B" });
+
+  assert.equal(r.startPosM, 1000, "the engine is told where to put the train");
+  assert.equal(r.view().station, "B");
+  assert.equal(r.view().scheduledClock, "10:04:00", "B's own booked departure");
+  assert.equal(r.view().clock, "10:03:00", "…and the hold opens a minute ahead of it");
+  assert.equal(r.view().objective, "Wait for departure");
+});
+
+test("a part-way run is debriefed on what was driven, not on what was skipped", () => {
+  const r = mkRunner({ startAt: "B" });
+  const c = cab(r, { from: 1000 });
+  c.pos = 1000;
+  c.departOnTime();
+  c.brakeToStand({ targetPos: 1990, standS: 0.5 });
+  c.standUntilClock("10:08:14");
+  const card = must(firstOf(c.creepTo(2000.1), "finished")).scorecard;
+
+  // The scorecard rides a deliberately permissive event payload, so the row type
+  // is named here rather than inferred.
+  const names = (card.stations as StationRow[]).map((s) => s.name);
+  assert.deepEqual(names, ["B", "C"], "A is not on this card");
+  assert.equal(card.service.from, "B");
+  assert.equal(card.service.to, "C");
+  assert.equal(card.stations[0].arr, null, "no arrival is scored where the Player booked on");
+  assert.ok(card.stations[0].dep.score > 0, "…but the departure they made is");
+  assert.equal(card.axes.punctuality.samples, 2, "B dep and C arr — the two events they ran");
+});
+
+test("taking the Service up somewhere it does not call is refused, loudly", () => {
+  assert.throws(() => mkNonStopRunner({ startAt: "B" }), /runs through without calling/);
+  assert.throws(() => mkRunner({ startAt: "C" }), /it is the terminus/);
+  assert.throws(() => mkRunner({ startAt: "Nowhere" }), /not a station on this Service/);
+  // The refusal names what WOULD work, because the caller is a URL a human typed.
+  assert.throws(() => mkRunner({ startAt: "Nowhere" }), /A, B/);
+});
+
+// A device that asks often, so a second confirm is guaranteed to land while one
+// is already standing. Not a real Unit's figures — the real ones are in the
+// profiles and are asserted against the real Routes in route-packages.test.ts.
+const VIGILANCE_FAST = { ...VIGILANCE, cadenceS: 10, alertS: 4 };
+
+test("a confirm asked while another stands waits its turn, and gets its own full window", () => {
+  const r = mkRunner({ safety: VIGILANCE_FAST });
+  const c = cab(r, { confirms: ignoreAll });
+  c.departOnTime({ kmh: 40 });
+  // Far enough to cross the 600 m mark, with the device asking every 10 s
+  // throughout — so the approach confirm is raised into an occupied slot.
+  const tr = c.cruise({ seconds: 45, notch: 1 });
+
+  const kindsAsked = allOf(tr, "confirm-due").map((e) => e.kind);
+  assert.ok(kindsAsked.includes("device"), "the device asked");
+  assert.ok(kindsAsked.includes("approach"), "…and so did the approach ritual");
+
+  // Every confirm got the window its own kind carries — a prompt must never be
+  // failed for having been asked at a busy moment.
+  for (const due of allOf(tr, "confirm-due")) {
+    const expected = due.kind === "device" ? VIGILANCE_FAST.alertS : r.rules.confirmWindowS;
+    assert.equal(due.windowS, expected, `${due.kind} window`);
+    // Its resolution is exactly one window after it was SHOWN, not after it was
+    // first raised.
+    const resolved = tr.events.find((e) =>
+      e.type === "confirm" && e.kind === due.kind && e.clockS > due.clockS);
+    if (resolved) {
+      assert.ok(Math.abs(resolved.clockS - due.clockS - expected) <= 0.2,
+        `${due.kind} resolved ${(resolved.clockS - due.clockS).toFixed(2)} s after being asked,`
+        + ` expected ${expected} s`);
+    }
+  }
+});
+
+test("a device alert drops when the train slows below the device's threshold", () => {
+  const r = mkRunner({ safety: EB_DEVICE, rules: { approachConfirmM: 50 } });
+  const c = cab(r, { confirms: ignoreAll });
+  c.departOnTime({ kmh: 30 });
+  c.cruise({ seconds: 60.2 });                  // the alert has just been raised
+  assert.equal(must(r.view().confirm).kind, "device", "the device is asking");
+
+  // Braking is the Driver being present in the most obvious way there is, and
+  // below 15 km/h the real device is not armed at all. Braked hard enough to be
+  // under that threshold inside the alert's own window — which is the whole
+  // point: getting the speed off answers the device by disarming it.
+  const tr = c.brakeToStand({ targetPos: c.pos + 18, decel: 1.5, standS: 2 });
+
+  assert.equal(r.view().confirm, null, "the alert goes with the speed that armed it");
+  assert.equal(penalty(tr, "missed-confirm"), undefined, "…and costs nothing on the way out");
+  assert.equal(allOf(tr, "eb").length, 0);
 });

@@ -85,6 +85,28 @@ audio:
   brakeHiss: { gain: 0.15, color: 2600 }     # air-brake release
   horn: { hz1: 370, hz2: 494, gain: 0.18 }   # generic JR two-tone (KiHa horn not sourced)
 
+# ── Safety equipment (ADR-0009 G3) — SOURCED, and the real device ─────────
+#  The KiHa 120's 保安装置 row reads ATS-SW + EB装置, from the initial build.
+#  The EB装置 is the ONE device here that is not a periodic nag: it watches for
+#  a passive cab, so a Player who is actually driving never sees it. That is
+#  what makes this unit feel different from the three vigilance units — and it
+#  is authentic, not a difficulty setting.
+#  The 15 km/h arming threshold is the device's own (a station stand does not
+#  trip it), and the reset list is the real one: mascon, brake, horn.
+safety:
+  kind: eb-device
+  device: EB装置
+  cadenceS: 60           # 1分 — the standard setting
+  alertS: 5              # 5秒前後 → 非常ブレーキ
+  armAboveKmh: 15        # 15 km/h以上で走行中 — sourced, not a comfort tweak
+  source: >-
+    ja.wikipedia JR西日本キハ120形気動車 (保安装置: ATS-SW、EB装置) for the fitment;
+    ja.wikipedia 緊急列車停止装置 for the cadence — "15 km/h以上で走行中の列車の運転士が、
+    マスコン・ブレーキ・警笛などの機器のいずれかを指定時間（1分に設定されている場合が多い）
+    以上操作しないと警報ブザーが鳴動するとともに警報ランプが点灯し", then
+    "点灯してから指定時間（5秒前後）までに…操作するか、リセットスイッチ…を操作しない場合、
+    非常ブレーキがかかる". All three numbers are the sourced ones.
+
 # No cab HUD skin yet (engine falls back to the text HUD). Reference IS
 # sourced: two Commons cab photos of the -300 subseries — キハ120系300番台の
 # 運転台.JPG (public domain) and JRW_Kiha120-330_Cab.jpg (CC BY-SA 4.0,

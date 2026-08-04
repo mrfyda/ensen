@@ -105,6 +105,29 @@ audio:
   # tones not sourced) — a recognizable two-tone chord, ~a perfect-fourth apart.
   horn: { hz1: 311, hz2: 415, gain: 0.18 }
 
+# ── Safety equipment (ADR-0009 G3) ────────────────────────────────────────
+#  The DEVICE is sourced: the datasheet lists "Sistema de Homem-Morto: DEUTA"
+#  as fitted equipment. Its INTERVAL is not published anywhere public — so the
+#  cadence is derived and says so, exactly as physics.ebBrake does.
+#  Vigilance kind: a homem-morto pedal is its own channel, so driving does NOT
+#  carry it. The Player has no pedal, so the held pedal is mapped to a periodic
+#  tap of the confirm key — an adaptation of the CONTROL, not of the cadence.
+safety:
+  kind: vigilance
+  device: Homem-morto (DEUTA)
+  cadenceS: 60           # DERIVED — see source
+  alertS: 5              # DERIVED — the spec's uniform confirm window (ensen#1 story 28)
+  armAboveKmh: 0         # a dead-man device watches from the moment it moves
+  source: >-
+    Device fitment SOURCED: trainlogistic.eu CP série 2300 datasheet,
+    "Sistema de Homem-Morto: DEUTA" (same sheet the spec figures come from).
+    Cadence NOT PUBLISHED for this unit — derived as 60 s, the upper bound of the
+    only citable European band for a driver-vigilance device of this generation
+    (de.wikipedia Sicherheitsfahrschaltung, Swiss Sicherheitssteuerung: "Nach
+    spätestens 500 bis 1600 Metern oder 30 bis 60 Sekunden (je nach Fahrzeug)").
+    The upper bound is taken deliberately: forgiving-first, and inventing a
+    tighter number than anything sourced would be fiction with teeth.
+
 # ── HUD skin (ADR-0007) ───────────────────────────────────────────────────
 #  By ID, not by path: skins are first-party CODE (ensen#9 D4), bundled and
 #  attached by src/content/trains.ts. Null or absent → the engine's text HUD.

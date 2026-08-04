@@ -192,6 +192,13 @@ export function profileProblems(data: TrainProfile, { id, skins }: InvariantOpts
     errs.push(`spec.maxSpeedKmh (${specMax}) and physics.maxSpeed (${physMax}) disagree`
       + " — the sourced ceiling and the enforced ceiling must be the same number");
   }
+  // An alert that outlasts the cadence never resolves: the device would re-arm
+  // into its own live alert and the Player could never be back in the clear.
+  const safety = data.safety;
+  if (safety && !(safety.alertS < safety.cadenceS)) {
+    errs.push(`safety.alertS (${safety.alertS}) must be shorter than safety.cadenceS (${safety.cadenceS})`
+      + " — an alert window that outlasts the cadence can never be answered back to a settled state");
+  }
   if (skins && data.hud != null && !skins.has(data.hud)) {
     errs.push(`hud "${data.hud}" is not a skin this build ships (have: ${[...skins].join(", ")})`
       + " — an unknown skin id draws no cab at all, which reads as hud: null");

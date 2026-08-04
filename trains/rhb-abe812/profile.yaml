@@ -90,6 +90,34 @@ audio:
   brakeHiss: { gain: 0.13, color: 2900 }
   horn: { hz1: 330, hz2: 440, gain: 0.18 }   # generic two-tone (RhB horn not sourced)
 
+# ── Safety equipment (ADR-0009 G3) ────────────────────────────────────────
+#  Swiss practice is the source here, and it is a strong one: the AB-EBV
+#  requires a Sicherheitssteuerung on ALL adhesion, rack and tram railways, so
+#  the RhB Allegra carries one by regulation rather than by inference. What is
+#  NOT published is this vehicle's own figure inside the permitted band, and the
+#  escalation is authored in METRES, which cannot be expressed as a cadence.
+#  Both gaps are recorded below and resolved at the forgiving end.
+#  (The RhB also runs ZSI-127 train protection network-wide bar Chur–Arosa —
+#  signalling, out of scope per ADR-0009. Noted so it is not mistaken for a gap.)
+safety:
+  kind: vigilance
+  device: Sicherheitssteuerung
+  cadenceS: 60           # DERIVED — upper bound of the sourced 30–60 s band
+  alertS: 5              # DERIVED — the sourced escalation is distance, not time
+  armAboveKmh: 0
+  source: >-
+    de.wikipedia Sicherheitsfahrschaltung, Schweiz section: the driver holds a
+    pedal and "Nach spätestens 500 bis 1600 Metern oder 30 bis 60 Sekunden (je
+    nach Fahrzeug) muss er z. B. das Pedal kurz loslassen"; on release an
+    acoustic signal follows within 3 s, and failing re-engagement "wird nach
+    weiteren 200 Metern automatisch der Hauptschalter ausgeschaltet und eine
+    Zwangsbremsung eingeleitet". Fitment is regulatory (AB-EBV: all adhesion,
+    rack and tram railways). The ABe 8/12's own figure inside that band is not
+    published → 60 s, the forgiving end. The sourced escalation is 200 m of
+    further running (≈18 s at this Route's speeds), which has no seconds figure
+    to copy → 5 s, the uniform confirm window the gameplay spec already sets, so
+    the Player has ONE reflex across every Unit rather than four.
+
 # ── HUD skin (ADR-0007) ───────────────────────────────────────────────────
 #  By ID (ensen#9 D4): src/hud-skins/rhb-abe812.ts, a stylized modern-TFT
 #  panel bundled with the engine. No CC-licensed Allegra cab photo exists, so

@@ -39,6 +39,36 @@ per-station results — adopted; HP/EXP/line-unlock juice rejected).
   can fire there; its punctuality still counts. Same discipline as the limits
   coverage-gap rule: where the footage cannot support the measurement, no
   number is invented (and none is given away).
+- **The ritual** (G3, built 2026-08-04): one key answers everything the Service
+  or the Unit asks — Enter, since Space is already coast. Two calls come from
+  the Service itself: the **departure check**, asked on the chime (T−8 s, so it
+  is answered before the depart window opens and never competes with the
+  instruction to go), and the **600 m approach** confirm to the stop being run
+  in on. Both are derived from the stop table and the schedule, which is why G3
+  did **not** wait on ensen#8: the confirms story 28 names need no authoring.
+  Confirms at *real signals and boards* still do, and remain gated there.
+- **Confirm pricing is asymmetric, and each half cites its own source.** A
+  missed ritual call is −10, and two missed *in a row* hand the brake to the
+  system (the spec's rule). Equipment is priced from the device: a missed
+  **EB-device** alert brakes immediately, because the sourced device is 60 s →
+  buzzer → 5 s → brake and the buzzer already *was* the warning; a missed
+  **vigilance** acknowledgement takes the two-strike rule instead. That last one
+  is a deliberate softening and the reason is the control, not the cadence: the
+  real device is a held pedal and the Player has a keyboard, so one dropped
+  keystroke is not the same event as a foot coming off a pedal.
+- **Safety equipment is two genuinely different machines**, and which one a Unit
+  has is the authentic difference between driving them. `eb-device` (JR EB装置)
+  watches for a *passive cab* — any handle move or the horn satisfies it, so a
+  Driver who is driving never hears from it, and it is not armed below 15 km/h.
+  `vigilance` (Swiss Sicherheitssteuerung, Portuguese homem-morto) is its own
+  channel and driving does **not** carry it. Both live in the Train profile with
+  a mandatory `source`, so an invented nag cannot validate.
+- **Taking a Service up part-way** (story 31) is keyed by station **name**, not
+  row number: four of Campolide's thirteen published rows carry no measured time
+  and are dropped before anything is scheduled, so an index means different
+  stations on either side of that filter. A start that is not a station the
+  Service calls at is refused loudly, listing the ones that would work — the
+  caller is a URL a human typed.
 - **Overrun**: crossing the stop band's far edge while still moving → the
   train is placed at the stop position (JR East's actual behavior; a small
   backward discrete seek — a cut, never a reverse, per ADR-0001/0003), boarding
@@ -61,6 +91,24 @@ per-station results — adopted; HP/EXP/line-unlock juice rejected).
 - **Real-time-always waits** — waits with ≥30 s dead time auto-compress (live
   ~10 s, clock visibly rolls to T−15 s; ritual resumes; reduced-motion → cut).
 - **Braking assists** — none; the countdown and stop gauge are all the help.
+- **One safety device for every Unit** (a single vigilance nag, relabelled per
+  train) — rejected: it would erase the one thing story 29 is for. Modelling the
+  EB device's real "passive cab" trigger is what makes the KiHa feel like a
+  different cab rather than the same cab with different words.
+- **Making driving satisfy the vigilance device too** (which would have made
+  every Unit quiet while being driven, and the nag much gentler) — rejected for
+  the same reason: on the real pedal it is a separate channel, and collapsing it
+  would leave four Units with one device between them.
+- **A vigilance cadence tighter than 60 s** — rejected. The only citable band is
+  the Swiss 30–60 s / 500–1600 m, no per-vehicle figure is published for any of
+  these three Units, and picking the tight end would be inventing a number with
+  teeth. The forgiving end is taken, and says so in each profile.
+- **Waiting for ensen#8 to build G3 at all** — rejected once it was clear the two
+  confirms story 28 names are derivable from data already in the package. Only
+  signal/board confirms need the authoring pass.
+- **A card that shows the score** — rejected: a timetable card shows times. The
+  score is on the HUD and in the debrief, and the card renders the runner's own
+  scorecard rows so the two cannot disagree about what the Player did.
 
 ## Consequences
 
@@ -71,11 +119,22 @@ per-station results — adopted; HP/EXP/line-unlock juice rejected).
   the repo (`node --test`, scripted drive traces).
 - The Notch scale gains an **EB position** below full service brake (10 s
   release lockout; justified player EB costs ride quality only).
-- Safety equipment (phase G3) is **per-Unit authentic** via the Train profile
-  (EB device on the KiHa 120, vigilance on the ABe 8/12, homem-morto on the
-  UQE), with confirm events authored as Position triggers during Ingestion.
+- Safety equipment is **per-Unit authentic** via the Train profile: EB装置 on the
+  KiHa 120 (its 保安装置 row reads ATS-SW + EB装置), Sicherheitssteuerung on the
+  ABe 8/12 (fitment is regulatory — the AB-EBV requires one on every adhesion,
+  rack and tram railway), homem-morto on both UQEs (named by the datasheets down
+  to the part number: DEUTA on the 2300, MORS R3142794 on the 3500). Device
+  identity is sourced everywhere; the *interval* is published nowhere for the
+  three vigilance Units, so each derives it at the forgiving end of the one
+  citable band and flags that in its own `source`. Confirm events at real
+  signals and boards are still an Ingestion authoring job (ensen#8).
 - Engine prerequisite: Position triggers must re-arm above the target on
-  backward seeks (today's re-arm is reset-only) — accepted wart in G1.
+  backward seeks (today's re-arm is reset-only) — accepted wart in G1, fixed
+  during it.
+- The Service runner gains two inputs and no new commands: `confirm` and `horn`,
+  both **edges** consumed by exactly one tick, so a held key cannot answer a
+  prompt that has not been asked. The whole ritual is therefore still testable
+  as scripted traces, and the engine still executes two commands and no more.
 - Ingestion gains two sourcing steps per Route: line speeds and the wall-clock
   anchor (in-frame platform clocks/departure displays first — they pinned 2 of
   4 routes to the minute in the first pass).

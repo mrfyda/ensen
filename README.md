@@ -24,14 +24,20 @@ pnpm dev                               # http://localhost:5173 — line → serv
 dev path.
 
 **Driving controls:** `↑`/`↓` notch (Power 4 … Coast … Brake 4 … **EB**, one
-position below full service brake, 10 s release lockout) · `Space` coast · `H`
-horn · `M` mute · `P` pause (freezes clock and physics together) · `R` restart
-the service (asks first) · `D` debug · `Esc` abandon — records nothing.
+position below full service brake, 10 s release lockout) · `Space` coast ·
+`Enter` confirm (the departure check, the 600 m approach, and whatever your
+Unit's own safety device asks) · `T` the paper timetable card · `H` horn · `M`
+mute · `P` pause (freezes clock and physics together) · `R` restart the service
+(asks first) · `D` debug · `Esc` abandon — records nothing.
 
 Driving a Route **is** running its real scheduled service, always scored: a task
 panel states the current duty, a wall clock runs 1:1 against the measured
 timetable, stops commit inside a ±3 m band scored in centimetres, and the run
 ends in a driver's debrief (per-station table, four axes, penalties, grade).
+Operational ritual is scored too, and the safety equipment is the real Unit's —
+the EB装置 on the KiHa 120 only speaks up to a passive cab, while the UQEs'
+homem-morto and the Allegra's Sicherheitssteuerung want acknowledging on their
+own. A long Route can be taken up part-way from the service screen.
 Rules and rationale: `docs/adr/0009-gameplay-scored-service-runs.md`.
 
 Heavy media (`*.mp4`) is gitignored — reconstitute per
@@ -40,7 +46,7 @@ Heavy media (`*.mp4`) is gitignored — reconstitute per
 ## Test
 
 ```bash
-pnpm test            # Vitest, 81 trace-driven tests
+pnpm test            # Vitest, 113 trace-driven tests
 pnpm typecheck       # tsc --noEmit at strict — Vite does NOT type-check
 pnpm schema:check    # every content file against schemas/ + its invariants
 ```
@@ -69,7 +75,7 @@ verified by ear (ADR-0005).
 | Simulation — no browser API, what the suite drives | `src/engine/` (`engine-coordinate.ts`, `service-runner.ts`) |
 | Content loaders + validation | `src/content/` (`route-package.ts`, `trains.ts`, `lines-catalogue.ts`, `content-invariants.ts`) |
 | Media decode + synthesized audio | `src/media/` (`webcodec-source.ts`, `audio.ts`) |
-| The route page (boot, rAF loop, input, canvas, HUD, debrief) | `src/route/` — entry `route.html` |
+| The route page (boot, rAF loop, input, canvas, HUD, card, debrief) | `src/route/` — entry `route.html` |
 | The shell (splash → menu → line → service) | `src/shell/` — entry `index.html` |
 | Cab HUD skins (code, named by id from data) | `src/hud-skins/<id>.ts` (ADR-0010 D4) |
 | Content shape (the source of truth) | `schemas/*.schema.json` → generated `schemas/types.d.ts` |
