@@ -10,6 +10,10 @@ venv/
 __pycache__/
 *.pyc
 
+# Extracted reference frames + browser captures (tools/spot_check.py) — derived
+# from the gitignored Recordings, regenerate with `spot_check.py refs`
+.spot-check/
+
 # Agent tooling (machine-local; impeccable reinstalls via `npx impeccable install`)
 .claude/
 .agents/
