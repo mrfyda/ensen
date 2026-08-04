@@ -87,14 +87,13 @@ audio:
 
 # ── Safety equipment (ADR-0009 G3) — SOURCED, and the real device ─────────
 #  The KiHa 120's 保安装置 row reads ATS-SW + EB装置, from the initial build.
-#  The EB装置 is the ONE device here that is not a periodic nag: it watches for
-#  a passive cab, so a Player who is actually driving never sees it. That is
-#  what makes this unit feel different from the three vigilance units — and it
-#  is authentic, not a difficulty setting.
-#  The 15 km/h arming threshold is the device's own (a station stand does not
-#  trip it), and the reset list is the real one: mascon, brake, horn.
+#  This is the device the whole engine model is now shaped around: the EB装置
+#  watches for an ABSENT DRIVER, so a Player who is actually driving never sees
+#  it. Every other Unit's device is modelled the same way (see the schema), and
+#  the reset list here is the real one: mascon, brake, horn.
+#  The 15 km/h arming threshold is the device's own — a station stand does not
+#  trip it. All three numbers are sourced; nothing here is a difficulty setting.
 safety:
-  kind: eb-device
   device: EB装置
   cadenceS: 60           # 1分 — the standard setting
   alertS: 5              # 5秒前後 → 非常ブレーキ

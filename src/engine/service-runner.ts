@@ -530,11 +530,19 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
   let missStreak = 0;               // consecutive, whoever was asking
   const askedApproach = new Set<string>();   // one approach confirm per station
 
-  // The Unit's own equipment (story 29): what it watches is the authentic
-  // difference between these Units, so the two kinds are genuinely different
-  // machines rather than one nag with two labels.
+  // The Unit's own equipment (story 29). Every device watches for the same
+  // thing — an ABSENT DRIVER — and they differ only in their numbers. See the
+  // profile schema for why the earlier per-Unit behaviour switch was wrong: a
+  // real vigilance pedal is released unconsciously and never fires for an
+  // attentive driver, so modelling it as a periodic prompt was less faithful
+  // than modelling what it does.
   const device = opts.safety ?? null;
-  let deviceIdleS = 0;              // since the last action the device accepts
+  // A device counts EITHER seconds or metres, never both — the profile
+  // invariants refuse anything else, so this resolves once and cannot be
+  // ambiguous. Distance is the Swiss Sicherheitssteuerung's own unit.
+  const deviceByDistance = device?.cadenceM != null;
+  const deviceCadence = device == null ? 0 : (device.cadenceM ?? device.cadenceS ?? 0);
+  let deviceIdle = 0;               // seconds or metres, per deviceByDistance
   let deviceAlerting = false;
 
   // Ride quality, accumulated as deductions off 100. Acceleration in this
@@ -892,7 +900,7 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
     if (!confirmActive) {
       confirmActive = prompt;
       confirmActive.deadline = clockS + windowS;
-      emit("confirm-due", { kind, label, windowS });
+      emit("confirm-due", { kind, label, windowS, posM: lastPos });
       return;
     }
     // Already asking this? Then it is already on screen. Otherwise it waits —
@@ -907,7 +915,12 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
     confirmActive = confirmQueued;
     confirmQueued = null;
     confirmActive.deadline = clockS + confirmActive.windowS;
-    emit("confirm-due", { kind: confirmActive.kind, label: confirmActive.label, windowS: confirmActive.windowS });
+    emit("confirm-due", {
+      kind: confirmActive.kind,
+      label: confirmActive.label,
+      windowS: confirmActive.windowS,
+      posM: lastPos,
+    });
   }
 
   // Resolve whatever is standing BEFORE anything new is raised, so a keypress
@@ -938,32 +951,33 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
 
   function settleDevice() {
     deviceAlerting = false;
-    deviceIdleS = 0;
+    deviceIdle = 0;
   }
 
   // The equipment. `armAboveKmh` is the device's own threshold, so a station
   // stand never trips one — and a train that slows back below it drops the
   // alert rather than being penalised for an alarm it has already answered by
   // stopping.
-  function tickDevice(input: TickInput, notchMoved: boolean) {
+  //
+  // Any control input is the Driver being present. That is the JR EB device's
+  // own sourced reset list (mascon, brake, horn) and it is also what UIC 641
+  // measures — "none of the controls are in operation" — so the same rule
+  // serves both. A device left unanswered brakes on the FIRST miss, because
+  // every source says so: its alert is already the last warning before the
+  // brake, with no third chance in it.
+  function tickDevice(input: TickInput, notchMoved: boolean, movedM: number) {
     if (!device) return;
-    const accepted = input.confirm
-      // The EB device watches for a PASSIVE cab, so driving satisfies it: its
-      // sourced reset list is mascon, brake and horn. A vigilance device is its
-      // own channel and driving does not touch it — which is exactly why the
-      // KiHa feels different from the other three.
-      || (device.kind === "eb-device" && (notchMoved || !!input.horn));
-    if (accepted) settleDevice();
+    if (input.confirm || notchMoved || input.horn) settleDevice();
     if (input.vel * KMH <= device.armAboveKmh + EPS) {
       settleDevice();
       if (confirmActive?.kind === "device") confirmActive = null;
       if (confirmQueued?.kind === "device") confirmQueued = null;
       return;
     }
-    deviceIdleS += input.dt;
-    if (!deviceAlerting && deviceIdleS >= device.cadenceS - EPS) {
+    deviceIdle += deviceByDistance ? movedM : input.dt;
+    if (!deviceAlerting && deviceIdle >= deviceCadence - EPS) {
       deviceAlerting = true;
-      ask("device", device.device, device.alertS, device.kind === "eb-device");
+      ask("device", device.device, device.alertS, true);
     }
   }
 
@@ -1135,16 +1149,19 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
   function tick(input: TickInput): TickResult {
     out = { events: [], commands: [] };
     clockS += input.dt;
+    // Both read BEFORE the accumulators below are overwritten: the device counts
+    // a handle move as the Driver being present, and a distance-triggered device
+    // needs the ground covered on this tick. A backward jump is the overrun
+    // seek, which is not running — hence the clamp at zero.
+    const notchMoved = input.notch !== prevNotch;
+    const movedM = Math.max(0, input.pos - lastPos);
     lastPos = input.pos;
     lastVel = input.vel;
-    // Read before tickEb consumes prevNotch: the EB device counts a handle move
-    // as the Driver being present, so it needs to know one happened.
-    const notchMoved = input.notch !== prevNotch;
     tickConfirms(input);
     tickEb(input);
     tickRide(input);
     tickLimits(input);
-    tickDevice(input, notchMoved);
+    tickDevice(input, notchMoved, movedM);
     if (phase === "hold") tickHold(input);
     else if (phase === "running") tickRunning(input);
     const result = out;

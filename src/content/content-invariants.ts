@@ -192,12 +192,25 @@ export function profileProblems(data: TrainProfile, { id, skins }: InvariantOpts
     errs.push(`spec.maxSpeedKmh (${specMax}) and physics.maxSpeed (${physMax}) disagree`
       + " — the sourced ceiling and the enforced ceiling must be the same number");
   }
-  // An alert that outlasts the cadence never resolves: the device would re-arm
-  // into its own live alert and the Player could never be back in the clear.
+  // A device measures its cadence in ONE unit. Both would leave the engine
+  // picking, and neither leaves it counting nothing — the device would never
+  // alert, which is indistinguishable from a Unit that carries no device.
   const safety = data.safety;
-  if (safety && !(safety.alertS < safety.cadenceS)) {
-    errs.push(`safety.alertS (${safety.alertS}) must be shorter than safety.cadenceS (${safety.cadenceS})`
-      + " — an alert window that outlasts the cadence can never be answered back to a settled state");
+  if (safety) {
+    const byTime = safety.cadenceS != null, byDist = safety.cadenceM != null;
+    if (byTime === byDist) {
+      errs.push(`safety needs exactly one of cadenceS / cadenceM (has ${byTime ? "both" : "neither"})`
+        + " — a device whose trigger is time counts seconds and one whose trigger is distance counts metres,"
+        + " and a device counting nothing never alerts at all");
+    }
+    // An alert that outlasts its own cadence never resolves: the device would
+    // re-arm into its own live alert and the Player could never be back in the
+    // clear. Only checkable against a time cadence — an alert window in seconds
+    // and a cadence in metres are not comparable without a speed.
+    if (byTime && !(safety.alertS < safety.cadenceS!)) {
+      errs.push(`safety.alertS (${safety.alertS}) must be shorter than safety.cadenceS (${safety.cadenceS})`
+        + " — an alert window that outlasts the cadence can never be answered back to a settled state");
+    }
   }
   if (skins && data.hud != null && !skins.has(data.hud)) {
     errs.push(`hud "${data.hud}" is not a skin this build ships (have: ${[...skins].join(", ")})`

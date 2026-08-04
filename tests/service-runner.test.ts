@@ -8,7 +8,7 @@ import {
   mkRunner, mkNonStopRunner, cab, firstOf, allOf, cmdsOf, penalty, posAtSourceT, must,
 } from "./helpers.ts";
 
-import type { ServiceRunner, StationRow } from "../src/engine/service-runner.ts";
+import type { ServiceRunner, ServiceRunnerOpts, StationRow } from "../src/engine/service-runner.ts";
 
 // ── The pre-departure hold ───────────────────────────────────────────────
 
@@ -661,30 +661,40 @@ test("answering resets the streak, so misses must be consecutive to brake", () =
 });
 
 // ── The Unit's own equipment (G3, story 29) ──────────────────────────────
-// Two genuinely different machines, each priced from its own source.
+// ONE behaviour, per-Unit numbers. Every device watches for an absent Driver, so
+// any control input settles any of them, and an unanswered alert brakes on the
+// first miss — every source says its alert is already the last warning. The
+// earlier build had a per-Unit behaviour switch; the sourcing killed it, and
+// what those tests used to assert is now asserted the other way round.
 
 const EB_DEVICE = {
-  kind: "eb-device" as const,
   device: "EB装置",
   cadenceS: 60,
   alertS: 5,
   armAboveKmh: 15,
   source: "test fixture — the real figures are in trains/jrw-kiha120/profile.yaml",
 };
-const VIGILANCE = {
-  kind: "vigilance" as const,
+const PEDAL = {
   device: "Homem-morto",
-  cadenceS: 60,
+  cadenceS: 30,
+  alertS: 2.5,
+  armAboveKmh: 20,
+  source: "test fixture — the real figures are in trains/cp-uqe-2300/profile.yaml",
+};
+// Triggered by GROUND COVERED rather than time, as the Swiss device is.
+const BY_DISTANCE = {
+  device: "Sicherheitssteuerung",
+  cadenceM: 400,
   alertS: 5,
   armAboveKmh: 0,
-  source: "test fixture — the real figures are in trains/cp-uqe-2300/profile.yaml",
+  source: "test fixture — the real figure is in trains/rhb-abe812/profile.yaml",
 };
 
 // A Service with the approach ritual moved out of the way, so the only thing
 // asking is the device. The approach confirm is tested on its own above; here it
 // would answer the device's timer for free (one key answers everything), which
 // is correct behaviour and would make these tests about two things at once.
-const mkDeviceRunner = (safety: typeof EB_DEVICE | typeof VIGILANCE, over = {}) =>
+const mkDeviceRunner = (safety: ServiceRunnerOpts["safety"], over = {}) =>
   mkRunner({ safety, rules: { approachConfirmM: 50 }, ...over });
 
 // Pull away and then leave the handle alone — exactly the passive cab an EB
@@ -746,28 +756,60 @@ test("the EB device is not armed below its sourced speed threshold", () => {
   assert.equal(allOf(tr, "confirm-due").filter((e) => e.kind === "device").length, 0);
 });
 
-test("a vigilance device is its own channel: driving does NOT carry it", () => {
-  const r = mkDeviceRunner(VIGILANCE);
+test("a pedal device is satisfied by driving too — it watches the CONTROLS", () => {
+  // The correction the sourcing forced. UIC 641 trips where "none of the
+  // controls are in operation", so a worked handle answers a homem-morto exactly
+  // as it answers an EB device. Modelling it as a separate channel made an
+  // invisible background condition into ~90 prompts a run.
+  const r = mkDeviceRunner(PEDAL);
   const c = cab(r);
   c.departOnTime({ kmh: 30 });
-  // The same busy handle that keeps an EB device quiet.
-  for (let i = 0; i < 7; i++) c.cruise({ seconds: 10, notch: i % 2 === 0 ? 1 : 2 });
+  for (let i = 0; i < 8; i++) c.cruise({ seconds: 8, notch: i % 2 === 0 ? 1 : 2 });
 
-  const due = allOf(c, "confirm-due").filter((e) => e.kind === "device");
-  assert.ok(due.length >= 1, "the pedal still has to be acknowledged");
-  assert.equal(due[0].label, "Homem-morto");
+  assert.equal(allOf(c, "confirm-due").filter((e) => e.kind === "device").length, 0,
+    "an attentive Driver never hears from any of these devices");
 });
 
-test("a missed vigilance acknowledgement takes two strikes, not one", () => {
-  const r = mkDeviceRunner(VIGILANCE);
+test("a missed pedal-device alert brakes on the first miss, like every other device", () => {
+  const r = mkDeviceRunner(PEDAL);
   const c = cab(r, { confirms: (p) => p.kind !== "device" });
   c.departOnTime({ kmh: 30 });
-  const first = c.cruise({ seconds: 70 });
+  const tr = c.cruise({ seconds: 40 });
 
-  assert.equal(allOf(first, "confirm").filter((e) => e.kind === "device" && !e.ok).length, 1);
-  assert.equal(allOf(first, "eb").length, 0,
-    "one dropped keystroke is not a foot coming off a pedal (ADR-0009)");
-  assert.equal(must(penalty(first, "missed-confirm")).points, 10);
+  assert.equal(allOf(tr, "confirm").filter((e) => e.kind === "device" && !e.ok).length, 1);
+  const eb = allOf(tr, "eb");
+  assert.equal(eb.length, 1, "the alert WAS the warning — UIC 641 gives no third chance");
+  assert.equal(eb[0].cause, "device");
+  assert.equal(must(penalty(tr, "system-eb")).points, 50);
+});
+
+test("a device armed above 20 km/h ignores a crawl, as UIC 641 says it should", () => {
+  const r = mkDeviceRunner(PEDAL);
+  const c = cab(r, { confirms: ignoreAll });
+  // Away and then a long crawl below the arming threshold: two full cadences of
+  // it, and the device has no business speaking.
+  c.departOnTime({ kmh: 15 });
+  c.cruise({ seconds: 70 });
+
+  assert.equal(allOf(c, "confirm-due").filter((e) => e.kind === "device").length, 0);
+});
+
+test("a distance-triggered device alerts at the same PLACE whatever the speed", () => {
+  // Why the Swiss device is modelled in metres: its sourced band is a distance,
+  // and a fixed seconds figure only sits inside that band at one speed.
+  const alertPosAt = (kmh: number) => {
+    const r = mkDeviceRunner(BY_DISTANCE);
+    const c = cab(r, { confirms: ignoreAll });
+    c.departOnTime({ kmh });
+    c.cruise({ untilPos: 900, notch: 1 });
+    const due = allOf(c, "confirm-due").find((e) => e.kind === "device");
+    return due ? Math.round(due.posM) : null;
+  };
+  const slow = alertPosAt(20), fast = alertPosAt(45);
+
+  assert.ok(slow != null && slow >= 400, `expected an alert past 400 m, got ${slow}`);
+  assert.ok(Math.abs(slow! - fast!) <= 5,
+    `the same metre mark at either speed: ${slow} vs ${fast}`);
 });
 
 test("a Unit with no safety block is never nagged", () => {
@@ -823,10 +865,10 @@ test("taking the Service up somewhere it does not call is refused, loudly", () =
 // A device that asks often, so a second confirm is guaranteed to land while one
 // is already standing. Not a real Unit's figures — the real ones are in the
 // profiles and are asserted against the real Routes in route-packages.test.ts.
-const VIGILANCE_FAST = { ...VIGILANCE, cadenceS: 10, alertS: 4 };
+const PEDAL_FAST = { ...PEDAL, cadenceS: 10, alertS: 4 };
 
 test("a confirm asked while another stands waits its turn, and gets its own full window", () => {
-  const r = mkRunner({ safety: VIGILANCE_FAST });
+  const r = mkRunner({ safety: PEDAL_FAST });
   const c = cab(r, { confirms: ignoreAll });
   c.departOnTime({ kmh: 40 });
   // Far enough to cross the 600 m mark, with the device asking every 10 s
@@ -840,7 +882,7 @@ test("a confirm asked while another stands waits its turn, and gets its own full
   // Every confirm got the window its own kind carries — a prompt must never be
   // failed for having been asked at a busy moment.
   for (const due of allOf(tr, "confirm-due")) {
-    const expected = due.kind === "device" ? VIGILANCE_FAST.alertS : r.rules.confirmWindowS;
+    const expected = due.kind === "device" ? PEDAL_FAST.alertS : r.rules.confirmWindowS;
     assert.equal(due.windowS, expected, `${due.kind} window`);
     // Its resolution is exactly one window after it was SHOWN, not after it was
     // first raised.

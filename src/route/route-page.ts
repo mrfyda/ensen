@@ -396,7 +396,10 @@ function hud(frameIdx: number) {
         `limit  ${v.limit ? `${v.limit.kmh} km/h${v.limit.over ? " OVER" : v.limit.warn ? " warn" : ""}` : "unsourced"}`,
         `ride   jerk ${v.driving.jerk}  notch ${v.driving.notch}  jolt ${v.driving.jolt}`,
         `ask    ${v.confirm ? `${v.confirm.kind} ${v.confirm.remainS.toFixed(1)}s` : "—"}`
-        + `  device ${TRAIN.safety ? `${TRAIN.safety.kind} ${TRAIN.safety.cadenceS}/${TRAIN.safety.alertS}s` : "none"}`,
+        + `  device ${TRAIN.safety
+          ? `${TRAIN.safety.device} ${TRAIN.safety.cadenceM != null
+            ? `${TRAIN.safety.cadenceM}m` : `${TRAIN.safety.cadenceS}s`}/${TRAIN.safety.alertS}s`
+          : "none"}`,
       );
     }
     // Drop below the Service clock panel so the two never overlap.

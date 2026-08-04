@@ -47,22 +47,50 @@ per-station results — adopted; HP/EXP/line-unlock juice rejected).
   in on. Both are derived from the stop table and the schedule, which is why G3
   did **not** wait on ensen#8: the confirms story 28 names need no authoring.
   Confirms at *real signals and boards* still do, and remain gated there.
-- **Confirm pricing is asymmetric, and each half cites its own source.** A
-  missed ritual call is −10, and two missed *in a row* hand the brake to the
-  system (the spec's rule). Equipment is priced from the device: a missed
-  **EB-device** alert brakes immediately, because the sourced device is 60 s →
-  buzzer → 5 s → brake and the buzzer already *was* the warning; a missed
-  **vigilance** acknowledgement takes the two-strike rule instead. That last one
-  is a deliberate softening and the reason is the control, not the cadence: the
-  real device is a held pedal and the Player has a keyboard, so one dropped
-  keystroke is not the same event as a foot coming off a pedal.
-- **Safety equipment is two genuinely different machines**, and which one a Unit
-  has is the authentic difference between driving them. `eb-device` (JR EB装置)
-  watches for a *passive cab* — any handle move or the horn satisfies it, so a
-  Driver who is driving never hears from it, and it is not armed below 15 km/h.
-  `vigilance` (Swiss Sicherheitssteuerung, Portuguese homem-morto) is its own
-  channel and driving does **not** carry it. Both live in the Train profile with
-  a mandatory `source`, so an invented nag cannot validate.
+- **Confirm pricing.** A missed ritual call is −10, and two missed *in a row*
+  hand the brake to the system (the spec's rule). Equipment brakes on the
+  **first** miss, on every Unit, because every source says its alert is already
+  the last warning before the brake — 60 s → buzzer → 5 s → brake on the JR
+  device, 30 s → signal → 2,5 s → brake under UIC 641. There is no third chance
+  in the real thing, so there is none here.
+- **Every safety device watches for the same thing: an absent Driver.** Any
+  control input — a notch move, the horn, the confirm key — is the Driver being
+  present and settles the device. Units differ only in their numbers (cadence,
+  alert window, arming speed), never in behaviour. All of it lives in the Train
+  profile with a mandatory `source`, so an invented nag cannot validate.
+
+  This **replaces** an earlier build (2026-08-04) that modelled two kinds — the
+  JR EB device watching for a passive cab, the pedal devices asking on their own
+  channel — and it was wrong about the very thing it was trying to be faithful
+  to. A vigilance pedal is held under the foot and released unconsciously; for an
+  attentive driver it **never fires**. Modelling that as a periodic prompt turned
+  an invisible background condition into the most demanding interaction in the
+  cab — ~90 prompts on a 54-minute Alcântara run — and re-sourcing it to UIC 641
+  made it *worse* (30 s, not 60), which is the usual sign that a mapping is wrong
+  rather than a number. A keyboard cannot represent a held pedal, so the model
+  follows what the device **does**, not the gesture it asks for. The cost is
+  accepted: story 29 wanted cab discipline that is "the real Unit's", and three
+  of four Units now feel similar in practice.
+- **A cadence is a time or a distance, whichever the source uses.** The Swiss
+  Sicherheitssteuerung is specified both ways — "500 bis 1600 Metern oder 30 bis
+  60 Sekunden (je nach Fahrzeug)" — and the ABe 8/12's own mode is unpublished,
+  so it takes the **distance** mode at 1600 m. Distance is the honest pick where
+  the mode is unknown: it stays inside the sourced band at every speed, while a
+  fixed seconds figure only coincides with the band at one speed and falls
+  outside it elsewhere (60 s is 552 m at the Bernina's measured 33.1 km/h
+  average, but 333 m on a 20 km/h climb, which the source does not permit).
+- **The pause loophole is accepted, deliberately.** Pause freezes clock and
+  physics together (story 22), and confirm windows run on that clock — so a
+  Player who pauses the moment a prompt appears can never miss one. Pause is for
+  stepping away from the desk, nothing is persisted, and the only person the
+  exploit costs is the exploiter. Revisit if per-service bests ever land: the
+  moment a score is compared across runs, a frozen-clock confirm becomes a way to
+  beat a stored number.
+- **No idle device indicator.** A Player learns the device exists when it speaks.
+  The real desk does carry a lamp, and the real pedal is underfoot — but this sim
+  renders no desk at all, and two of four Units ship `hud: null` and fall back to
+  the text HUD, so there is nothing to hang a lamp on. Inventing cab furniture is
+  worse than omitting it.
 - **Taking a Service up part-way** (story 31) is keyed by station **name**, not
   row number: four of Campolide's thirteen published rows carry no measured time
   and are dropped before anything is scheduled, so an index means different
@@ -91,18 +119,25 @@ per-station results — adopted; HP/EXP/line-unlock juice rejected).
 - **Real-time-always waits** — waits with ≥30 s dead time auto-compress (live
   ~10 s, clock visibly rolls to T−15 s; ritual resumes; reduced-motion → cut).
 - **Braking assists** — none; the countdown and stop gauge are all the help.
-- **One safety device for every Unit** (a single vigilance nag, relabelled per
-  train) — rejected: it would erase the one thing story 29 is for. Modelling the
-  EB device's real "passive cab" trigger is what makes the KiHa feel like a
-  different cab rather than the same cab with different words.
-- **Making driving satisfy the vigilance device too** (which would have made
-  every Unit quiet while being driven, and the nag much gentler) — rejected for
-  the same reason: on the real pedal it is a separate channel, and collapsing it
-  would leave four Units with one device between them.
-- **A vigilance cadence tighter than 60 s** — rejected. The only citable band is
-  the Swiss 30–60 s / 500–1600 m, no per-vehicle figure is published for any of
-  these three Units, and picking the tight end would be inventing a number with
-  teeth. The forgiving end is taken, and says so in each profile.
+- **Two device behaviours, one per kind** — built, then **rejected and removed**
+  the same day; see the rule above. Keeping it would have meant a `kind` field
+  that no longer changed anything, which is worse than no field.
+- **A cadence tighter than the sourced band's upper bound** — rejected
+  throughout. Where a figure is unpublished the forgiving end is taken, and each
+  profile says so. Note this cuts the other way too: when UIC 641 turned out to
+  specify 30 s for the UQEs, the *sourced* figure was adopted over the gentler
+  guess it replaced.
+- **Deriving the CP units' cadence from Swiss regulation** — the first build did
+  exactly this, and it was the weakest sourcing in the repo: Portuguese hardware
+  justified by another country's rule. Replaced by UIC 641, which CP as a UIC
+  member is the right corpus for, with the caveat recorded that the leaflet is
+  scoped to international traffic while these are suburban workings. The IMT
+  regulatory corpus (RGS I/II, ICS 102, Instrução 1/2015) publishes nothing on
+  onboard vigilance equipment; a CP or IMT figure would supersede.
+- **Leaving the CP devices unscored** (the limits coverage-gap rule applied to
+  equipment) — considered seriously and made unnecessary by finding UIC 641. It
+  remains the right answer if a device's interval ever has no citable basis at
+  all.
 - **Waiting for ensen#8 to build G3 at all** — rejected once it was clear the two
   confirms story 28 names are derivable from data already in the package. Only
   signal/board confirms need the authoring pass.
@@ -119,15 +154,19 @@ per-station results — adopted; HP/EXP/line-unlock juice rejected).
   the repo (`node --test`, scripted drive traces).
 - The Notch scale gains an **EB position** below full service brake (10 s
   release lockout; justified player EB costs ride quality only).
-- Safety equipment is **per-Unit authentic** via the Train profile: EB装置 on the
-  KiHa 120 (its 保安装置 row reads ATS-SW + EB装置), Sicherheitssteuerung on the
-  ABe 8/12 (fitment is regulatory — the AB-EBV requires one on every adhesion,
-  rack and tram railway), homem-morto on both UQEs (named by the datasheets down
-  to the part number: DEUTA on the 2300, MORS R3142794 on the 3500). Device
-  identity is sourced everywhere; the *interval* is published nowhere for the
-  three vigilance Units, so each derives it at the forgiving end of the one
-  citable band and flags that in its own `source`. Confirm events at real
-  signals and boards are still an Ingestion authoring job (ensen#8).
+- Safety equipment is **per-Unit authentic** via the Train profile, in its
+  numbers rather than its behaviour:
+
+  | Unit | Device | Cadence | Alert | Armed above | Basis |
+  |---|---|---|---|---|---|
+  | jrw-kiha120 | EB装置 | 60 s | 5 s | 15 km/h | JR 保安装置 row + 緊急列車停止装置 — all sourced |
+  | rhb-abe812 | Sicherheitssteuerung | 1600 m | 5 s | 0 | AB-EBV fitment; band max, mode unpublished |
+  | cp-uqe-2300 | Homem-morto (DEUTA) | 30 s | 2,5 s | 20 km/h | UIC 641 |
+  | cp-uqe-3500 | Homem-morto (MORS R3142794) | 30 s | 2,5 s | 20 km/h | UIC 641 |
+
+  Device identity is sourced everywhere — the datasheets name the CP units' down
+  to the part number. Confirm events at real signals and boards remain an
+  Ingestion authoring job (ensen#8).
 - Engine prerequisite: Position triggers must re-arm above the target on
   backward seeks (today's re-arm is reset-only) — accepted wart in G1, fixed
   during it.

@@ -96,13 +96,20 @@ audio:
 #  the RhB Allegra carries one by regulation rather than by inference. What is
 #  NOT published is this vehicle's own figure inside the permitted band, and the
 #  escalation is authored in METRES, which cannot be expressed as a cadence.
-#  Both gaps are recorded below and resolved at the forgiving end.
 #  (The RhB also runs ZSI-127 train protection network-wide bar Chur–Arosa —
 #  signalling, out of scope per ADR-0009. Noted so it is not mistaken for a gap.)
+#
+#  This is the one Unit whose cadence is a DISTANCE, and the reason is that the
+#  source gives both modes and does not say which this vehicle uses. Distance is
+#  then the only honest pick: 1600 m is inside the sourced band at every speed,
+#  whereas any fixed seconds figure is inside it at ONE speed and outside it
+#  elsewhere — 60 s is 552 m at this Route's measured 33.1 km/h average, but
+#  333 m on a 20 km/h climb, which the source does not permit. The band's upper
+#  bound is taken for the same reason as everywhere else: forgiving-first, and
+#  never a tighter number than anything sourced.
 safety:
-  kind: vigilance
   device: Sicherheitssteuerung
-  cadenceS: 60           # DERIVED — upper bound of the sourced 30–60 s band
+  cadenceM: 1600         # the sourced band's upper bound, in the sourced unit
   alertS: 5              # DERIVED — the sourced escalation is distance, not time
   armAboveKmh: 0
   source: >-
@@ -112,11 +119,14 @@ safety:
     acoustic signal follows within 3 s, and failing re-engagement "wird nach
     weiteren 200 Metern automatisch der Hauptschalter ausgeschaltet und eine
     Zwangsbremsung eingeleitet". Fitment is regulatory (AB-EBV: all adhesion,
-    rack and tram railways). The ABe 8/12's own figure inside that band is not
-    published → 60 s, the forgiving end. The sourced escalation is 200 m of
-    further running (≈18 s at this Route's speeds), which has no seconds figure
-    to copy → 5 s, the uniform confirm window the gameplay spec already sets, so
-    the Player has ONE reflex across every Unit rather than four.
+    rack and tram railways). Which of the two modes the ABe 8/12 uses is NOT
+    published, and neither is its figure within the band → the distance mode at
+    1600 m, its stated maximum. Settling this is an open action already carried
+    by docs/line-speed-sourcing.md: the email to netzzugang@rhb.ch for the
+    per-km RADN tables can ask the same question. The sourced escalation is
+    200 m of further running (≈18 s at this Route's speeds), which has no
+    seconds figure to copy → 5 s, the uniform confirm window the gameplay spec
+    already sets, so the Player has ONE reflex across every Unit rather than four.
 
 # ── HUD skin (ADR-0007) ───────────────────────────────────────────────────
 #  By ID (ensen#9 D4): src/hud-skins/rhb-abe812.ts, a stylized modern-TFT

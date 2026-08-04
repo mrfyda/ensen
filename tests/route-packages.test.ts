@@ -250,46 +250,66 @@ test("alcantara-castanheira: driving the whole Service to the timetable grades S
 test("every ingested Unit declares the safety equipment its real counterpart carries", () => {
   for (const spec of ROUTES) {
     const safety = must(loadProfile(spec.unit).safety, `${spec.unit} safety block`);
-    assert.ok(["eb-device", "vigilance"].includes(safety.kind), `${spec.unit}: ${safety.kind}`);
     assert.ok(safety.device.length > 0, `${spec.unit} names the device the cab calls it`);
     // The schema makes `source` mandatory; this asserts it is not a placeholder.
     // "If it isn't sourced, it isn't enforced" — the limits map's own rule.
     assert.ok(safety.source.length > 40, `${spec.unit}: the device must cite where it came from`);
-    assert.ok(safety.alertS < safety.cadenceS, `${spec.unit}: the alert must fit inside the cadence`);
+    // Exactly one cadence, in exactly one unit. A device counting nothing never
+    // alerts, which is indistinguishable from a Unit carrying no device at all.
+    const byTime = safety.cadenceS != null, byDist = safety.cadenceM != null;
+    assert.notEqual(byTime, byDist, `${spec.unit}: needs exactly one of cadenceS / cadenceM`);
+    if (byTime) {
+      assert.ok(safety.alertS < safety.cadenceS!, `${spec.unit}: the alert must fit inside the cadence`);
+    }
   }
 });
 
-test("minami-otari-itoigawa: the KiHa's EB device stays quiet while the cab is worked", () => {
-  const safety = must(loadProfile("jrw-kiha120").safety, "the KiHa's device");
-  assert.equal(safety.kind, "eb-device", "the sourced 保安装置 row is ATS-SW + EB装置");
-  const { runner } = mkRouteRunner(ROUTES[3], { safety });
+// The correction that came out of grilling the first G3 build: every device
+// watches for an ABSENT DRIVER, so working the handle satisfies all of them.
+// These two tests are the same assertion on the two Units that used to differ.
+for (const [routeIdx, unit] of [
+  // KiHa: the sourced 保安装置 row is ATS-SW + EB装置.
+  // 3500: a homem-morto under UIC 641 measures the controls, not a separate channel.
+  [3, "jrw-kiha120"],
+  [0, "cp-uqe-3500"],
+] as [number, string][]) {
+  test(`${ROUTES[routeIdx].id}: ${unit}'s device stays quiet while the cab is worked`, () => {
+    const safety = must(loadProfile(unit).safety, `${unit}'s device`);
+    const { runner } = mkRouteRunner(ROUTES[routeIdx], { safety, rules: { approachConfirmM: 50 } });
 
-  const c = cab(runner, { dt: 0.25 });
-  c.departOnTime({ kmh: 40, accel: 0.5 });
-  // Two full cadences of a worked handle: the device watches for a PASSIVE cab,
-  // so this is the one Unit of the four that a busy Driver never hears from.
-  for (let i = 0; i < 8; i++) c.cruise({ seconds: safety.cadenceS / 4, notch: i % 2 === 0 ? 1 : 2 });
+    const c = cab(runner, { dt: 0.25 });
+    c.departOnTime({ kmh: 30, accel: 0.5 });
+    // Well over two full cadences of a worked handle. Nothing should ask: the
+    // Driver is demonstrably present.
+    for (let i = 0; i < 12; i++) c.cruise({ seconds: 8, notch: i % 2 === 0 ? 1 : 2 });
 
-  assert.equal(allOf(c, "confirm-due").filter((e) => e.kind === "device").length, 0);
-  assert.equal(penalty(c, "missed-confirm"), undefined);
-});
+    assert.equal(allOf(c, "confirm-due").filter((e) => e.kind === "device").length, 0);
+    assert.equal(penalty(c, "missed-confirm"), undefined);
+  });
+}
 
-test("alcantara-castanheira: the 3500's homem-morto asks at its profile's own cadence", () => {
-  const safety = must(loadProfile("cp-uqe-3500").safety, "the 3500's device");
-  assert.equal(safety.kind, "vigilance", "a homem-morto pedal is its own channel");
-  const { runner } = mkRouteRunner(ROUTES[0], { safety });
+test("st-moritz-tirano: the Allegra's device is triggered by DISTANCE, at the same place at any speed", () => {
+  const safety = must(loadProfile("rhb-abe812").safety, "the Allegra's device");
+  assert.equal(safety.cadenceM, 1600, "the sourced AB-EBV band's upper bound");
+  assert.equal(safety.cadenceS, undefined, "…and no time cadence to disagree with it");
 
-  const c = cab(runner, { dt: 0.25 });
-  c.departOnTime({ kmh: 30, accel: 0.5 });
-  // Campolide's marker is 1.4 km out, so this stays on the run-in and the only
-  // thing that can be asking is the device.
-  c.cruise({ seconds: safety.cadenceS + 5, notch: 1 });
-
-  const due = allOf(c, "confirm-due").filter((e) => e.kind === "device");
-  assert.ok(due.length >= 1, "a vigilance device asks even of a Driver who is driving");
-  assert.equal(due[0].label, safety.device);
-  // Answered by the default policy, so it costs nothing.
-  assert.equal(penalty(c, "missed-confirm"), undefined);
+  // The whole point of choosing the distance mode: the alert lands at the same
+  // POSITION whatever the Player was doing with the speed. A time cadence would
+  // put it at 552 m at this Route's average and 333 m on a slow climb — outside
+  // the band the source permits.
+  const alertPosAt = (kmh: number) => {
+    const { runner } = mkRouteRunner(ROUTES[2], { safety, rules: { approachConfirmM: 50 } });
+    const c = cab(runner, { dt: 0.25, confirms: () => false });
+    c.departOnTime({ kmh, accel: 0.5 });
+    c.cruise({ untilPos: 1700, notch: 1 });
+    const due = allOf(c, "confirm-due").find((e) => e.kind === "device");
+    return due ? Math.round(due.posM ?? -1) : null;
+  };
+  const slow = alertPosAt(25), fast = alertPosAt(50);
+  // Asserted non-null first: two nulls compare equal, and a test that passes
+  // because nothing ever alerted would be worse than no test.
+  assert.ok(slow != null && slow > 0, `expected a device alert on the climb, got ${slow}`);
+  assert.equal(slow, fast, "the same metre mark at either speed");
 });
 
 // ── Taking a real Service up part-way (G3, story 31) ────────────────────

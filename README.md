@@ -35,9 +35,10 @@ panel states the current duty, a wall clock runs 1:1 against the measured
 timetable, stops commit inside a ±3 m band scored in centimetres, and the run
 ends in a driver's debrief (per-station table, four axes, penalties, grade).
 Operational ritual is scored too, and the safety equipment is the real Unit's —
-the EB装置 on the KiHa 120 only speaks up to a passive cab, while the UQEs'
-homem-morto and the Allegra's Sicherheitssteuerung want acknowledging on their
-own. A long Route can be taken up part-way from the service screen.
+the KiHa 120's EB装置, the UQEs' homem-morto, the Allegra's Sicherheitssteuerung,
+each at its own sourced cadence. They all watch for an absent Driver, so keeping
+the handle moving keeps them quiet; leave the cab to itself and the brake goes in.
+A long Route can be taken up part-way from the service screen.
 Rules and rationale: `docs/adr/0009-gameplay-scored-service-runs.md`.
 
 Heavy media (`*.mp4`) is gitignored — reconstitute per
@@ -46,7 +47,7 @@ Heavy media (`*.mp4`) is gitignored — reconstitute per
 ## Test
 
 ```bash
-pnpm test            # Vitest, 113 trace-driven tests
+pnpm test            # Vitest, 116 trace-driven tests
 pnpm typecheck       # tsc --noEmit at strict — Vite does NOT type-check
 pnpm schema:check    # every content file against schemas/ + its invariants
 ```

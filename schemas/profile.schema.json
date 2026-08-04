@@ -344,22 +344,13 @@
       "type": "object",
       "additionalProperties": false,
       "required": [
-        "kind",
         "device",
-        "cadenceS",
         "alertS",
         "armAboveKmh",
         "source"
       ],
-      "description": "The safety equipment the REAL unit carries, at its real cadence (ADR-0009 G3): authenticity decides, so this is the counterpart device researched and cited like the rest of the profile — never an invented nag. Optional: a Unit with no block has no device modelled, and the engine says so rather than picking one.\n\n`source` is REQUIRED, the same discipline the Route's limits map applies to line speed: if it isn't sourced, it isn't enforced. Where the device is named by a datasheet but its interval is not published anywhere, the derivation goes in the source string and says so — as physics.ebBrake does.\n\nThe Player has no pedal, so a held-down dead-man pedal is mapped to a periodic tap of the confirm key. That mapping is an adaptation of the CONTROL, not of the cadence.",
+      "description": "The safety equipment the REAL unit carries, at its real cadence (ADR-0009 G3): authenticity decides, so this is the counterpart device researched and cited like the rest of the profile — never an invented nag. Optional: a Unit with no block has no device modelled, and the engine says so rather than picking one.\n\n`source` is REQUIRED, the same discipline the Route's limits map applies to line speed: if it isn't sourced, it isn't enforced.\n\nONE behaviour for every device, because that is what the sources describe once the Player's controls are taken into account: the device watches for an ABSENT DRIVER. Any control input — a notch move, the horn, the confirm key — is the Driver being present and settles it. When nothing has been done for a whole cadence the device alerts, and if the alert is not answered within `alertS` the brake goes in. There is no per-Unit behaviour switch, only per-Unit numbers.\n\nThat is a deliberate correction. An earlier version modelled a `kind` — the JR EB device watching for a passive cab, the pedal devices asking on their own channel — and it was wrong about the thing it was trying to be faithful to. A real vigilance pedal is held under the foot and released unconsciously; for an attentive driver it NEVER fires. Modelling it as a periodic prompt turned an invisible background condition into the most demanding interaction in the cab (~90 prompts on a 54-minute run). A keyboard cannot represent a held pedal, so the model follows what the device DOES rather than the gesture it asks for, and an attentive Player never sees any of them.",
       "properties": {
-        "kind": {
-          "enum": [
-            "eb-device",
-            "vigilance"
-          ],
-          "description": "What the device watches, which is the authentic difference between these Units.\n\n`eb-device` — the JR EB装置 pattern: a timer since the last DRIVING action, so actively driving keeps it satisfied and only a passive cab trips it. Reset by any notch move or the horn, as well as by the confirm key.\n\n`vigilance` — the Swiss Sicherheitssteuerung / Portuguese homem-morto pattern: its own channel, satisfied ONLY by acknowledging. Driving does not carry it, which is exactly why the two Units feel different."
-        },
         "device": {
           "type": "string",
           "minLength": 1,
@@ -368,17 +359,22 @@
         "cadenceS": {
           "type": "number",
           "exclusiveMinimum": 0,
-          "description": "Seconds of no qualifying action before the device alerts."
+          "description": "Seconds with no control input before the device alerts. Exactly one of cadenceS / cadenceM must be given — enforced by the profile invariants, which is where this repo keeps cross-field rules (cf. spec.maxSpeedKmh against physics.maxSpeed)."
+        },
+        "cadenceM": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "METRES run with no control input before the device alerts, for a device whose real trigger is distance rather than time. The Swiss Sicherheitssteuerung is specified both ways — \"500 bis 1600 Metern oder 30 bis 60 Sekunden (je nach Fahrzeug)\" — and where the vehicle's own mode is unpublished, distance is the honest choice: it stays inside the sourced band at EVERY speed, while a fixed time figure only coincides with the band at one speed and falls outside it on a slow climb (60 s at 20 km/h is 333 m, which the source does not permit)."
         },
         "alertS": {
           "type": "number",
           "exclusiveMinimum": 0,
-          "description": "How long the alert stands before the brake goes in — the window the Player has to answer. MUST be shorter than cadenceS."
+          "description": "How long the alert stands before the brake goes in — the window the Player has to answer. Seconds in every source, even where the cadence is distance. MUST be shorter than cadenceS where the cadence is a time."
         },
         "armAboveKmh": {
           "type": "number",
           "minimum": 0,
-          "description": "Below this speed the device is not armed. 15 on the JR EB device (sourced); 0 where the device watches from the moment the train moves. Required rather than defaulted: a device armed from a standstill says so with 0, not by omission."
+          "description": "Below this speed the device is not armed, so a station stand never trips one and a train that slows back below it drops a standing alert. Sourced per device: 15 km/h on the JR EB device, 20 km/h under UIC 641, 0 where the device watches from the moment the train moves. Required rather than defaulted: a device armed from a standstill says so with 0, not by omission."
         },
         "source": {
           "type": "string",
