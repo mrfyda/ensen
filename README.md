@@ -11,13 +11,17 @@ Lisbon), St. Moritz→Tirano (RhB Bernina), Minami-Ōtari→Itoigawa (JR West Ō
 
 ## Run
 
-WebCodecs playback needs `fetch` + a Range-capable server (instant seeks), and
-Chrome:
+Needs Node 24+, pnpm and Chrome. WebCodecs playback needs `fetch` and a
+Range-capable server for instant seeks; Vite's dev server serves true byte ranges
+(probed against a 2.3 GB Recording — ADR-0010 D1), so this is all of it:
 
 ```bash
-python3 tools/serve.py 8137
-open http://localhost:8137/            # the ENSEN shell: line → service → drive
+pnpm install
+pnpm dev                               # http://localhost:5173 — line → service → drive
 ```
+
+`tools/serve.py 8137` remains as a standalone Range-capable fallback, out of the
+dev path.
 
 **Driving controls:** `↑`/`↓` notch (Power 4 … Coast … Brake 4 … **EB**, one
 position below full service brake, 10 s release lockout) · `Space` coast · `H`
@@ -36,15 +40,22 @@ Heavy media (`*.mp4`) is gitignored — reconstitute per
 ## Test
 
 ```bash
-node --test          # no dependencies, no build
+pnpm test            # Vitest, 81 trace-driven tests
+pnpm typecheck       # tsc --noEmit at strict — Vite does NOT type-check
+pnpm schema:check    # every content file against schemas/ + its invariants
 ```
 
 Gameplay logic is tested at one seam — the Service runner — with scripted drive
 traces: clock / position / velocity / notch go in, emitted events, engine
-commands and the final scorecard come out. `tests/route-packages.test.js` drives
-the real Route packages headless, so a bad schedule anchor or stop table fails
-here rather than in the browser. The HUD and the debrief are verified in-browser
-by hand, per the cab-HUD-skin precedent.
+commands and the final scorecard come out. `tests/route-packages.test.ts` drives
+the real Route packages headless through the engine's own arithmetic, so a bad
+schedule anchor or stop table fails here rather than in the browser.
+`tests/spot-checks.test.ts` pins every Route's integrated distance to the
+pre-migration baseline, exactly.
+
+Two things no headless test can reach: the decoded IMAGE (verified frame-exact
+against ffmpeg with `tools/spot_check.py` — ADR-0010 D5) and the audio, which is
+verified by ear (ADR-0005).
 
 ## Where things live
 
@@ -55,8 +66,11 @@ by hand, per the cab-HUD-skin precedent.
 | Domain glossary | `CONTEXT.md` |
 | Work (issues, specs) | GitHub Issues on `mrfyda/ensen` — config in `AGENTS.md` |
 | Reference reports (sourcing, line speeds, media) | `docs/` |
-| Engine | `sim.js`, `webcodec-source.js`, `audio.js`, `shell.js`, `globe.js` |
-| Gameplay (the scored service) | `service-runner.js` + `service-hud.js`, `service-results.js` |
-| Tests | `tests/` (`node --test`) |
+| Engine | `sim.ts`, `webcodec-source.ts`, `engine-coordinate.ts`, `audio.ts`, `shell.ts`, `globe.ts` |
+| Gameplay (the scored service) | `service-runner.ts` + `service-hud.ts`, `service-results.ts` |
+| Content loaders + validation | `route-package.ts`, `trains/registry.ts`, `lines-catalogue.ts`, `content-invariants.ts` |
+| Content shape (the source of truth) | `schemas/*.schema.json` → generated `schemas/types.d.ts` |
+| Tests | `tests/` (`pnpm test`) |
 | Route packages | `routes/<id>/` (ADR-0004) |
 | Train profiles (physics + audio voice + cab HUD skin) | `trains/<id>/` (ADR-0007) |
+| Lines catalogue (the shell's IA) | `lines.yaml` (ADR-0010 D8) |

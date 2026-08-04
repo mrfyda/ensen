@@ -386,7 +386,8 @@ Found while trying to validate an OSM speed profile against the measured trace.
 Most of it turned out to be **ensen#10 already**, and that issue's model is the
 right one — recorded here only because the sourcing conclusions depend on it.
 
-**Confirming ensen#10's mechanism.** `telemetry.js` is byte-identical to
+**Confirming ensen#10's mechanism.** The committed telemetry (then
+`telemetry.js`, now `telemetry.json` — ADR-0010 D3) is byte-identical to
 `speed-ocr.csv`'s `v_kmh` across all 7013 samples, and `v_kmh` reproduces as the
 ±12 s slope of `dist_km` (mean error 2.80 km/h; ±12 s fits better than ±6/8/10/
 14/16/20, matching the documented window). So the speed channel is exactly what

@@ -44,8 +44,10 @@ The offline production process that turns a raw Recording into a Route package
 _Avoid_: import, conversion, pipeline (as a noun for this)
 
 **Route package**:
-The self-contained folder a Route ships as (`routes/<id>/`): recording, telemetry,
-metadata, thumbnail. What Ingestion produces and the menu consumes.
+The self-contained folder a Route ships as (`routes/<id>/`): the Recording, the
+authored config (`route.yaml`), the generated Telemetry (`telemetry.json`), the
+Service metadata (`meta.json`), a thumbnail. What Ingestion produces and the menu
+consumes — data, fetched at run time, never code (ADR-0010).
 _Avoid_: level files, assets
 
 **Authentic pairing**:
@@ -54,8 +56,10 @@ was filmed from. The Route declares it; there is no unit picker.
 _Avoid_: locked train, realism mode
 
 **Train profile**:
-A Unit expressed as drivable data — physics feel, synthesized audio voice, cab HUD
-skin (`trains/<id>/`). The engine stays generic; a new Unit is a new profile.
+A Unit expressed as drivable data — physics feel, synthesized audio voice, which
+cab HUD skin to wear (`trains/<id>/profile.yaml`). The engine stays generic; a new
+Unit is a new profile. The skin itself is engine code, named by id from the
+profile (ADR-0010 D4).
 _Avoid_: train config, vehicle model
 
 **Cab HUD**:
@@ -101,7 +105,10 @@ _Avoid_: company, agency, driver
 
 **Line**:
 A named physical railway line (e.g., Linha de Cintura). A Route may traverse
-several Lines.
+several Lines. In the shell's IA the same word names the CORRIDOR that groups the
+Services recorded over it — what the line list offers and the globe traces
+(`lines.yaml`). A corridor authors only its own name; its country, region, railway
+lines and geometry are derived from the Route that carries it (ADR-0010 D8).
 _Avoid_: route (that's the product offering), track
 
 **Unit**:

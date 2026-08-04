@@ -58,8 +58,9 @@ ADR-0003.)
 
 **D8 — Offline ingestion → self-contained Route package ✅**
 Raw Recording → Telemetry → re-encode for WebCodecs → package
-`routes/<id>/{recording.mp4, telemetry.js, meta.json}`. Heavy production
-offline; light playback in-browser. (ADR-0004.)
+`routes/<id>/{recording.mp4, route.yaml, telemetry.json, meta.json}`. Heavy
+production offline; light playback in-browser. (ADR-0004; the package's
+authored/generated split is ADR-0010 D3.)
 
 **D9 — Audio: synthesized & speed-linked ✅**
 Traction hum + rail clatter generated from the Player's speed + notch (Web
@@ -68,35 +69,50 @@ silent. Matches the warp by construction. (ADR-0005.)
 
 **D10 — Train is a profile, decoupled from Route ✅**
 The unit you drive (physics feel + cab audio voice + HUD skin) is data separate
-from the recording, in `trains/<id>/profile.js`. Engine stays generic; a new
+from the recording, in `trains/<id>/profile.yaml`. Engine stays generic; a new
 unit = a new profile, no engine change. The clatter *rate* stays on the Route
 (`sleeperSpacingM`) — track rhythm, unit voice. (ADR-0007.) The
 authentic-vs-any-unit question is resolved: **authentic only** (ADR-0008).
 
+**D11 — Light bundler + TypeScript, and ALL content as data ✅**
+pnpm + Vite + TypeScript at `strict` replace the zero-build import map and the
+per-page `<script>` lists; every Route package, Unit profile and the lines
+catalogue are YAML/JSON fetched at run time, with JSON Schema as the one
+definition of their shape (types generated from it, emitters validating against
+it, the engine validating what it loads). No UI framework — Canvas/WebCodecs/Web
+Audio are vanilla APIs. Vite is transpile-only, so `pnpm typecheck`
+(`tsc --noEmit`) is its own mandatory step. Content never arrives as code: the
+only first-party thing content may name is a HUD skin id (238 and 197 lines of
+`ctx.*` cab drawing cannot be data). This retires "zero dependencies, no build".
+(ADR-0010, spec ensen#9.)
+
 ## Built state (architecture)
 
-- **Gameplay** — `service-runner.js`, the one gameplay seam (ADR-0009): a pure,
+- **Gameplay** — `service-runner.ts`, the one gameplay seam (ADR-0009): a pure,
   DOM-free state machine that takes `{dt, pos, vel, notch}` plus the Route
   package's stop table / schedule anchor / limits map and returns the task-panel
   objective, scoring events, and a two-word engine command vocabulary (discrete
   seek for placed-at-the-stop recovery, wait-compression clock jump). Presented
-  by `service-hud.js` (task panel, 1:1 wall clock, next-two-events strip,
+  by `service-hud.ts` (task panel, 1:1 wall clock, next-two-events strip,
   distance countdown, fine stop gauge with the cm rings, sourced limit badge,
-  score, toasts, EB banner) and `service-results.js` + `service.css` (the
+  score, toasts, EB banner) and `service-results.ts` + `service.css` (the
   Service debrief: per-station table, four axes, penalties, letter grade).
   Two rules settled while building, both recorded in ADR-0009: ride quality is
   scored as a RATE per station approach (absolute totals floored every long
   Route at 0), and a terminus the Recording ends ON goes unscored for accuracy
   (the engine's end-of-line clamp, not the Player, decides where it rests —
-  three of the four Routes are like this). **First Node-tested module in the repo** —
-  `node --test`, 47 trace-driven tests in `tests/`, zero dependencies; the
-  second file drives all four real Route packages headless.
-- **Engine** — `sim.js` + `webcodec-source.js`: mp4box streaming demux →
-  `VideoDecoder`, decode-ahead + evict-behind (~30 MB steady heap on a 1.1 GB
+  three of the four Routes are like this). **The first tested module in the repo**,
+  and still the most heavily driven: 81 trace-driven tests under `tests/`
+  (Vitest, `node:assert/strict`), one file driving all four real Route packages
+  headless through the engine's own arithmetic.
+- **Engine** — `sim.ts` + `webcodec-source.ts` + `engine-coordinate.ts` (the
+  Recording's distance axis, shared with the test suite): mp4box streaming demux
+  → `VideoDecoder`, decode-ahead + evict-behind (~30 MB steady heap on a 1.1 GB
   route; all seek classes 30–105 ms; zero frame lag at warp). Discrete seeks
-  only (D7). Requires a Range-capable server (`tools/serve.py`) and the
-  ADR-0004 encode invariants (`+faststart`, `-bf 0`; violations detected and
-  warned). The Notch scale now extends to an EB position below full service
+  only (D7). Needs a Range-capable server — Vite's dev server is one, probed
+  against a 2.3 GB Recording (ADR-0010 D1) — and the ADR-0004 encode invariants
+  (`+faststart`, `-bf 0`; violations detected and warned, and `has_b_frames=0`
+  measured on all four Recordings). The Notch scale now extends to an EB position below full service
   brake, with a 10 s release lockout and per-Unit `ebBrake` (derived, flagged).
   Position triggers re-arm ABOVE the target on a backward seek
   (`audio.rearmFrom`) — the old R-only re-arm was the engine prerequisite
@@ -109,20 +125,23 @@ authentic-vs-any-unit question is resolved: **authentic only** (ADR-0008).
   voicing is sample-matched from its GPS-synced recording (corr RMS↔speed
   0.78). Polish → ensen#7 (ear-tune, 2300 GTO match), ensen#8 (footage-
   grounded trigger timestamps).
-- **Cab HUDs** — per-Unit skins (`trains/<id>/hud-skin.js`): the 2300's is
+- **Cab HUDs** — per-Unit skins (`trains/<id>/hud-skin.ts`, named by id from the
+  profile — ADR-0010 D4): the 2300's is
   sourced from photos of the real 2311 desk; the ABe 8/12's is a stylized TFT
   (no cab reference exists); engine falls back to a text HUD.
 - **Shell** — "沿線 ENSEN": splash → menu → line selection → service selection
   → route pages; keyboard-first, WCAG AA; brand strategy in PRODUCT.md. Line
-  selection is a 3D globe (`globe.js`): vendored three.js r185 via import map
-  (zero-build; the only vendored dep besides mp4box), stylized charcoal globe
+  selection is a 3D globe (`globe.ts`): three.js as a pnpm dependency, loaded by
+  a dynamic import so it stays out of the initial load, stylized charcoal globe
   palette-matched to the shell tokens, line corridors upscaled about their
   centroid to a ~3.2° minimum span (shape preserved, position true), selected
   country highlighted from a compact polygon subset
   (`assets/geo/highlight-countries.geojson` — regenerate from NE 110m when a
   new country lands), whole-globe framing (fly-between-pins; descend-on-select
   rejected — read as a flat map), render loop pauses when hidden; no-WebGL
-  fallback = the 2D SVG geo-map in `shell.js`.
+  fallback = the 2D SVG geo-map in `shell.ts`. The shell's IA is data: `lines.yaml`
+  authors four fields per line and derives the rest from the corridor's own Route
+  (ADR-0010 D8).
 - **Telemetry** — CONCLUDED for the POC: gauge-anchored far-field tracking
   (ADR-0006), scored against GPS ground truth at +6.5% global with +8…26%
   curve/platform over-read (docs/adr-0006-scorecard.md); the residual and the

@@ -15,8 +15,14 @@ stays gitignored, and nothing reads it.
 ```
 URL=$(yt-dlp -f 299 -g <id>)
 ffmpeg -i "$URL" -vf crop=W:H:X:Y,fps=2 crops/%07d.png   # streams — stores only crops
-tools/ocr_overlay.py … --emit routes/<id>/telemetry.js
+tools/ocr_overlay.py …                                   # writes WD/series.csv
+cp WD/series.csv routes/<id>/speed-ocr.csv
+venv/bin/python tools/telemetry_emit.py write <id>       # the ONE writer of telemetry.json
 ```
+
+The measurement tools write a CSV and nothing else; `telemetry_emit.py` is the
+only thing that writes `routes/<id>/telemetry.json`, from the `source` recipe in
+that file (ADR-0010 D9). `--emit` is gone — it wrote a JS format nothing reads.
 
 Env: `uv venv v && uv pip install opencv-python-headless numpy` + `tesseract`
 (brew). Re-encode invariants for recording.mp4 are in ADR-0004 (`+faststart`,
