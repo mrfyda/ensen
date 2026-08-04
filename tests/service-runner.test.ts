@@ -913,3 +913,55 @@ test("a device alert drops when the train slows below the device's threshold", (
   assert.equal(penalty(tr, "missed-confirm"), undefined, "…and costs nothing on the way out");
   assert.equal(allOf(tr, "eb").length, 0);
 });
+
+// ── The Segment: a chosen stretch of the Service (G3, story 31) ──────────
+
+test("a Service can be brought to a stand short of its terminus", () => {
+  const r = mkRunner({ endAt: "B" });
+
+  assert.equal(r.startPosM, 0, "still books on at the origin");
+  const card = r.scorecard();
+  assert.deepEqual(card.stations.map((s) => s.name), ["A", "B"], "C is not on this card");
+  assert.equal(card.service.to, "B");
+  // The Service ends on B's arrival, so its booked departure belongs to whoever
+  // takes the train on from there — exactly what the published terminus looks like.
+  assert.equal(card.stations[1].dep, null);
+});
+
+test("a chosen end IS scored for accuracy, where the real terminus often is not", () => {
+  // The terminus rule exists because the Recording stops ON its own last marker,
+  // so the end-of-line clamp decides where the train rests rather than the
+  // Player. Any station short of that has footage running past it.
+  const r = mkRunner({ endAt: "B", totalM: 1000.5 });   // B's marker with almost no run-off
+  const c = cab(r);
+  c.departOnTime();
+  c.brakeToStand({ targetPos: 990, standS: 0.5 });
+  c.standUntilClock("10:03:14");
+  const tr = c.creepTo(1000.4);
+
+  const card = must(firstOf(tr, "finished")).scorecard;
+  assert.equal(card.stations[1].stopScore, 100, "the Player owns this stop, so it scores");
+  assert.equal(card.axes.stopping.samples, 1);
+  assert.equal(r.view().phase, "finished", "…and the Service ends there");
+});
+
+test("both bounds together drive only the chosen stretch", () => {
+  const r = mkRunner({ startAt: "B", endAt: "C" });
+  const card = r.scorecard();
+
+  assert.equal(r.startPosM, 1000);
+  assert.deepEqual(card.stations.map((s) => s.name), ["B", "C"]);
+  assert.equal(card.service.from, "B");
+  assert.equal(card.service.to, "C");
+  assert.equal(card.stations[0].arr, null, "no arrival where they booked on");
+  assert.equal(card.stations[1].dep, null, "no departure where they finish");
+});
+
+test("an end that is not beyond the start, or not a call, is refused loudly", () => {
+  assert.throws(() => mkRunner({ endAt: "A" }), /not beyond/);
+  assert.throws(() => mkRunner({ startAt: "B", endAt: "B" }), /not beyond/);
+  assert.throws(() => mkRunner({ endAt: "Nowhere" }), /not a station on this Service/);
+  assert.throws(() => mkNonStopRunner({ endAt: "B" }), /runs through without calling/);
+  // The refusal names what WOULD work — the caller is a URL a human typed.
+  assert.throws(() => mkRunner({ endAt: "Nowhere" }), /Finish at one of: B, C/);
+});

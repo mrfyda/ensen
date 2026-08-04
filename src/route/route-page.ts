@@ -105,6 +105,8 @@ let finished = false, confirmRestart = false;
 // runner validates it and throws, listing the bookable stations, rather than
 // silently handing back the full 54-minute run.
 const START_AT = params.get("from") ?? undefined;
+// …and where it is brought to a stand. Absent → its own terminus.
+const END_AT = params.get("to") ?? undefined;
 
 // The confirm key is an EDGE, not a state: it is consumed by exactly one tick,
 // so holding Enter cannot answer a prompt that has not been asked yet. Same for
@@ -164,6 +166,7 @@ function startService({ rewind = true } = {}) {
     // none, rather than inventing a nag of its own.
     safety: TRAIN.safety,
     startAt: START_AT,
+    endAt: END_AT,
     posAtSourceT,
   });
   // A part-way start is a real position, so the world has to be moved to it —

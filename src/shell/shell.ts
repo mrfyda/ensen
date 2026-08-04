@@ -408,37 +408,78 @@ function paintSvcDetail(lineId: string | null) {
         <button class="start-btn">Start driving</button>
         <p class="svc-credit">Cab-ride footage — <a href="${m.source.url}" rel="external noopener" target="_blank">${m.source.channel}</a> · ${m.source.platform}.${photo ? ` Unit photo — ${photo.credit}, <a href="${photo.licenseUrl}" rel="external noopener" target="_blank">${photo.license}</a>, via <a href="${photo.source}" rel="external noopener" target="_blank">Wikimedia Commons</a>.` : ""} Unit data compiled from public technical sources.</p>
       </aside>`;
-  // Where to book on (story 31). The select is the whole control: the origin is
-  // the default, and only stations this Service actually calls at are offered —
-  // there is no departure to take up at one it runs through.
+  // The Segment controls (story 31): where to book on and where to finish. The
+  // default is the whole published Service, and only stations it actually calls
+  // at are offered — there is nothing to take up or finish on at one it runs
+  // through.
   const bookOn = document.querySelector<HTMLSelectElement>("#book-on");
+  const finishAt = document.querySelector<HTMLSelectElement>("#finish-at");
   const startFrom = () => (bookOn && bookOn.selectedIndex > 0 ? bookOn.value : null);
-  bookOn?.addEventListener("change", () => {
-    need(".start-btn").textContent = startFrom() ? `Start driving from ${startFrom()}` : "Start driving";
+  // The LAST option is the terminus, which is the runner's own default — so
+  // choosing it sends no `to` at all rather than a redundant one.
+  const endAt = () => (finishAt && finishAt.selectedIndex < finishAt.options.length - 1
+    ? finishAt.value : null);
+
+  // The end options depend on the start: you cannot finish where you began or
+  // before it. Repainted on every start change, which also resets the end to the
+  // terminus — the safe default, and never a stale pairing the runner refuses.
+  const paintFinish = () => {
+    if (!finishAt) return;
+    const from = startFrom();
+    const fromIdx = from ? callsAt(st).findIndex((s) => s.name === from) : 0;
+    finishAt.innerHTML = endOptions(st, fromIdx);
+    label();
+  };
+  const label = () => {
+    const a = startFrom(), b = endAt();
+    need(".start-btn").textContent = a && b ? `Drive ${a} → ${b}`
+      : a ? `Start driving from ${a}`
+      : b ? `Drive as far as ${b}`
+      : "Start driving";
+  };
+  bookOn?.addEventListener("change", paintFinish);
+  finishAt?.addEventListener("change", label);
+  need(".start-btn").addEventListener("click", () => {
+    location.href = routeHref(id, startFrom(), endAt());
   });
-  need(".start-btn").addEventListener("click", () => { location.href = routeHref(id, startFrom()); });
 }
 
-// A long Route fits a shorter session by taking the Service up part-way. Hidden
-// where there is nothing to offer: a non-stop working calls only at its termini,
-// and starting at the terminus is not a run.
+// The stations a Service calls at, minus its terminus — the ones a run can be
+// taken up at. The same test the runner applies: a call the Service makes, that
+// carries a measured time. A row with no time is dropped before anything is
+// scheduled, so offering one would offer a station the runner then refuses.
+const callsAt = (st: RouteMeta["stations"]) =>
+  st.filter((s, i) => (i === 0 || s.stop === true) && (s.dep != null || s.arr != null || s.t != null));
+
+// A long Route fits a shorter session by driving a chosen stretch of it. Hidden
+// where there is nothing to choose: a non-stop working calls only at its termini.
 function bookOnControl(st: RouteMeta["stations"], isStopSvc: boolean): string {
   if (!isStopSvc) return "";
-  // The same test the runner applies: a call the Service makes, that is not the
-  // terminus, and that carries a measured time — a row with no time is dropped
-  // before anything is scheduled, so offering one would offer a station the
-  // runner then refuses.
-  const callsAt = st.filter((s, i) =>
-    (i === 0 || s.stop === true) && i < st.length - 1
-    && (s.dep != null || s.arr != null || s.t != null));
-  if (callsAt.length < 2) return "";
-  const opts = callsAt
+  const stops = callsAt(st);
+  if (stops.length < 3) return "";          // origin + terminus alone offers nothing
+  const startOpts = stops.slice(0, -1)
     .map((s, i) => `<option value="${attr(s.name)}">${s.name}${i === 0 ? " (from the top)" : ""}</option>`)
     .join("");
   return `<p class="book-on">
-    <label for="book-on">Take up the service at</label>
-    <select id="book-on">${opts}</select>
+    <label for="book-on">Take up at</label>
+    <select id="book-on">${startOpts}</select>
+  </p>
+  <p class="book-on">
+    <label for="finish-at">Finish at</label>
+    <select id="finish-at">${endOptions(st, 0)}</select>
   </p>`;
+}
+
+// Everything the Service still calls at beyond `fromIdx`, in ROUTE order, with
+// the terminus preselected — the whole published run is what most Players want,
+// and a dropdown of stations that is not in station order is a puzzle.
+function endOptions(st: RouteMeta["stations"], fromIdx: number): string {
+  const beyond = callsAt(st).slice(Math.max(0, fromIdx) + 1);
+  return beyond.map((s, i) => {
+    const last = i === beyond.length - 1;
+    return `<option value="${attr(s.name)}"${last ? " selected" : ""}>`
+      + `${s.name}${last ? " (to the end)" : ""}</option>`;
+  }).join("");
 }
 
 // ── Keyboard ───────────────────────────────────────────────────────────
@@ -494,8 +535,11 @@ addEventListener("keydown", (e) => {
     if (e.key === "Enter" && L) {
       e.preventDefault();
       const bookOn = document.querySelector<HTMLSelectElement>("#book-on");
+      const finishAt = document.querySelector<HTMLSelectElement>("#finish-at");
       const from = bookOn && bookOn.selectedIndex > 0 ? bookOn.value : null;
-      location.href = routeHref(L.services[svcSel], from);
+      const to = finishAt && finishAt.selectedIndex < finishAt.options.length - 1
+        ? finishAt.value : null;
+      location.href = routeHref(L.services[svcSel], from, to);
     }
     if (e.key === "Escape") location.hash = "#routes";
   }

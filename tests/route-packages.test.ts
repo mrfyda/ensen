@@ -27,7 +27,7 @@ import {
 } from "./helpers.ts";
 
 import type { RouteMeta } from "../schemas/types.js";
-import type { ServiceRunnerOpts } from "../src/engine/service-runner.ts";
+import type { ServiceRunnerOpts, StationRow } from "../src/engine/service-runner.ts";
 
 /** One ingested Route, with the Unit its authentic pairing brings. */
 interface RouteSpec {
@@ -337,4 +337,27 @@ test("a Service cannot be taken up at a station its Recording runs through", () 
   // and it is one of the four rows that carry no measured time at all.
   assert.throws(() => mkRouteRunner(ROUTES[1], { startAt: "Moscavide" }),
     /Moscavide|not a station on this Service/);
+});
+
+test("alcantara-castanheira: a Segment of the real Service drives only its own stretch", () => {
+  // The story's own purpose: a 54-minute Route fitting a shorter session. Oriente
+  // to Alverca is four calls out of seventeen.
+  const { runner, meta, posAtSourceT } = mkRouteRunner(ROUTES[0], {
+    startAt: "Oriente",
+    endAt: "Alverca",
+  });
+  const oriente = must(meta.stations.find((s) => s.name === "Oriente"), "Oriente");
+
+  assert.equal(runner.startPosM, posAtSourceT(oriente.arr), "placed at Oriente's marker");
+  const card = runner.scorecard();
+  assert.deepEqual(
+    (card.stations as StationRow[]).map((s) => s.name),
+    ["Oriente", "Moscavide", "Sacavém", "Bobadela", "Santa Iria", "Póvoa", "Alverca"],
+  );
+  assert.equal(card.service.from, "Oriente");
+  assert.equal(card.service.to, "Alverca");
+  // Alverca is 12 km short of the Recording's end, so the footage runs well past
+  // it and the Player owns the stop — unlike Castanheira, which the Recording
+  // ends on.
+  assert.equal(card.stations[6].dep, null, "the Service ends on Alverca's arrival");
 });

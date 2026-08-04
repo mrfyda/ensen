@@ -33,7 +33,7 @@ mute · `P` pause (freezes clock and physics together) · `R` restart the servic
 Driving a Route **is** running its real scheduled service, always scored: a task
 panel states the current duty, a wall clock runs 1:1 against the measured
 timetable, stops commit inside a ±3 m band scored in centimetres, and the run
-ends in a driver's debrief (per-station table, four axes, penalties, grade).
+ends in a Service debrief (per-station table, four axes, penalties, grade).
 Operational ritual is scored too, and the safety equipment is the real Unit's —
 the KiHa 120's EB装置, the UQEs' homem-morto, the Allegra's Sicherheitssteuerung,
 each at its own sourced cadence. They all watch for an absent Driver, so keeping

@@ -23,8 +23,9 @@ A full real rail line offered as a drivable experience, derived from one Recordi
 _Avoid_: level, map
 
 **Segment**:
-A curated, self-contained sub-section of a Route the Player can drive instead of
-the whole line.
+A chosen stretch of a Service — from the station the Player books on at to the
+one they finish at — driven instead of the whole line. The Player picks it; it is
+not authored.
 _Avoid_: clip, section, leg
 
 **Telemetry**:
@@ -91,6 +92,36 @@ _Avoid_: realism, immersion (those are broader)
 **Player**:
 The person driving the sim.
 _Avoid_: user; never "Driver" (that's the original operator)
+
+### The scored run
+
+**Service**:
+The real scheduled working its Recording captured — the stops it called at and the
+timetable measured off the footage. Driving a Route *is* running its Service;
+there is no unscored mode.
+_Avoid_: mission, scenario, level, session
+
+**Stop band**:
+The ±3 m zone centred on a stop's marker, inside which coming to rest commits the
+stop and scores it in centimetres.
+_Avoid_: stop zone, tolerance, target
+
+**Scorecard**:
+The verdict a Service produces once it is brought home: per-station table, four
+axes, penalties, letter grade. Presented as the **Service debrief**.
+_Avoid_: results, report card; never "driver's debrief" — the Player is not the
+Driver
+
+**Service runner**:
+The pure state machine that is the whole gameplay layer: the Player's world per
+tick in, the current objective, scoring events and engine commands out.
+_Avoid_: game manager, controller, scorer
+
+**Safety device**:
+The vigilance equipment a Unit really carries, watching for an absent Driver at
+its own sourced cadence. Every control input satisfies it; an unanswered alert
+brakes the train.
+_Avoid_: nag, watchdog, alarm
 
 ### The real railway (Recording metadata)
 

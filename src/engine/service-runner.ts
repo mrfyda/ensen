@@ -77,6 +77,17 @@ export interface ServiceRunnerOpts {
    * It must be a station the Service calls at, and not the terminus.
    */
   startAt?: string;
+  /**
+   * Bring the Service to a stand here instead of at its terminus (story 31,
+   * the Segment). A station NAME, for the same reason `startAt` is one; it must
+   * be a station the Service calls at, and it must lie beyond `startAt`.
+   *
+   * A chosen end is scored for accuracy where the real terminus often is not:
+   * the terminus rule exists because the Recording stops ON its own last marker,
+   * so the engine's end-of-line clamp decides where the train rests. Any station
+   * short of that has footage running past it, so the Player owns the stop.
+   */
+  endAt?: string;
   rules?: Partial<Rules>;
 }
 
@@ -437,6 +448,28 @@ function resolveStartIdx(stations: Station[], want: string | undefined | null): 
   return idx;
 }
 
+// Where the Service is brought to a stand. Absent → its own terminus, which is
+// the whole published run.
+function resolveEndIdx(stations: Station[], want: string | undefined | null, startIdx: number): number {
+  const last = stations.length - 1;
+  if (want == null || want === "") return last;
+  const idx = stations.findIndex((s) => s.name === want);
+  if (idx < 0) {
+    const callable = stations.slice(startIdx + 1).filter((s) => s.stops).map((s) => s.name);
+    throw new Error(`service-runner: "${want}" is not a station on this Service.`
+      + ` Finish at one of: ${callable.join(", ")}`);
+  }
+  if (idx <= startIdx) {
+    throw new Error(`service-runner: cannot finish at ${want} — it is not beyond ${stations[startIdx].name},`
+      + " so there would be nothing to drive");
+  }
+  if (!stations[idx].stops) {
+    throw new Error(`service-runner: cannot finish at ${want} — this Service runs through without calling,`
+      + " so there is no arrival to finish on");
+  }
+  return idx;
+}
+
 // ── The runner ─────────────────────────────────────────────────────────
 function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
   const rules: Rules = Object.assign({}, RULES, opts.rules || {});
@@ -472,10 +505,16 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
   // NOT move is the schedule anchor, which is the real service's real departure
   // time and is already resolved above against the published table.
   const startIdx = resolveStartIdx(published, opts.startAt);
-  const stations = published.slice(startIdx);
+  const endIdx = resolveEndIdx(published, opts.endAt, startIdx);
+  const stations = published.slice(startIdx, endIdx + 1);
   // No arrival is scored at the station the Player books on at: they did not
   // run to it. Same shape the origin already has, for the same reason.
   if (startIdx > 0) stations[0] = { ...stations[0], arr: null };
+  // …and no departure is scored at a chosen end: the Service ends on the
+  // arrival, so its booked departure is somebody else's problem. Mirrors what
+  // the published terminus already looks like.
+  const lastRow = stations.length - 1;
+  if (endIdx < published.length - 1) stations[lastRow] = { ...stations[lastRow], dep: null };
 
   // The station the run departs from has a departure time by construction — but
   // a Route package that manages to publish one without is a Service with no
@@ -841,11 +880,11 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
     }
     for (const axis of Object.values(axes)) if (axis.score != null) axis.score = round1(axis.score);
     return {
-      // A part-way run reports the span actually driven, not the whole
-      // published Service — but only then, because the published wording is the
-      // better wording where it applies (the Ōito table spells its origin
-      // without the macron its service name carries).
-      service: startIdx > 0
+      // A part-run reports the span actually driven, not the whole published
+      // Service — but only then, because the published wording is the better
+      // wording where it applies (the Ōito table spells its origin without the
+      // macron its service name carries).
+      service: startIdx > 0 || endIdx < published.length - 1
         ? { ...(opts.service || {}), from: stations[0].name, to: stations[stations.length - 1].name }
         : opts.service || { from: stations[0].name, to: stations[stations.length - 1].name },
       syntheticAnchor: !!opts.anchor.synthetic,
