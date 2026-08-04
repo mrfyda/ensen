@@ -21,7 +21,7 @@
 //  see tools/spot_check.py.
 // ─────────────────────────────────────────────────────────────────────────
 
-import test from "node:test";
+import { test } from "vitest";
 import assert from "node:assert/strict";
 
 import { createEngineCoordinate } from "../engine-coordinate.js";

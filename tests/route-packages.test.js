@@ -15,7 +15,7 @@
 //  engine's own drifted (ensen#9 step 1).
 // ─────────────────────────────────────────────────────────────────────────
 
-import test from "node:test";
+import { test } from "vitest";
 import assert from "node:assert/strict";
 import path from "node:path";
 

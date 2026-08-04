@@ -19,7 +19,7 @@
 //  reconstituted per docs/media-reconstitution.md.
 // ─────────────────────────────────────────────────────────────────────────
 
-import test from "node:test";
+import { test } from "vitest";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
@@ -85,12 +85,16 @@ function demux({ keepMdatData }) {
   return out;
 }
 
+// The Recording is gitignored (ADR-0004), so these skip rather than fail on a
+// fresh clone — reconstitute per docs/media-reconstitution.md.
 const haveMedia = fs.existsSync(MEDIA);
-const opts = haveMedia
-  ? {}
-  : { skip: `${path.relative(ROOT, MEDIA)} absent — see docs/media-reconstitution.md` };
+if (!haveMedia) {
+  console.warn(`[mp4box-demux] skipped: ${path.relative(ROOT, MEDIA)} absent `
+    + "— see docs/media-reconstitution.md");
+}
+const mediaTest = test.skipIf(!haveMedia);
 
-test("the Recording demuxes to the frame count the Route declares", opts, () => {
+mediaTest("the Recording demuxes to the frame count the Route declares", () => {
   const { ready, errors } = demux({ keepMdatData: true });
   assert.deepEqual(errors, []);
   assert.ok(ready, "the moov parsed (requires +faststart — ADR-0004)");
@@ -103,7 +107,7 @@ test("the Recording demuxes to the frame count the Route declares", opts, () => 
   assert.equal(vt.track_height, 1080);
 });
 
-test("a codec description is extractable for VideoDecoder.configure", opts, () => {
+mediaTest("a codec description is extractable for VideoDecoder.configure", () => {
   const { description } = demux({ keepMdatData: true });
   assert.ok(description instanceof Uint8Array);
   // avcC: configurationVersion 1, AVCProfileIndication 100 (High), profile
@@ -114,7 +118,7 @@ test("a codec description is extractable for VideoDecoder.configure", opts, () =
   assert.equal(description.length, 49);
 });
 
-test("samples arrive in order, and every one is B-frame-free (ADR-0004 -bf 0)", opts, () => {
+mediaTest("samples arrive in order, and every one is B-frame-free (ADR-0004 -bf 0)", () => {
   const { batches, samples } = demux({ keepMdatData: true });
   assert.ok(batches > 0, "extraction delivered at least one batch");
   assert.ok(samples.length > 100, `enough samples to check (${samples.length})`);
@@ -138,7 +142,7 @@ test("samples arrive in order, and every one is B-frame-free (ADR-0004 -bf 0)", 
 
 // Pinned deliberately. This is the mp4box v2 trap, as an executable fact: it
 // must stay visible, because every symptom points at the decoder instead.
-test("WITHOUT keepMdatData, mp4box v2 parses everything and delivers no samples", opts, () => {
+mediaTest("WITHOUT keepMdatData, mp4box v2 parses everything and delivers no samples", () => {
   const off = demux({ keepMdatData: undefined });
 
   assert.ok(off.ready, "the moov still parses — nothing looks wrong here");

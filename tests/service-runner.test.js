@@ -2,7 +2,7 @@
 // External behavior only: emitted events, engine commands, the objective the
 // task panel states, and the final scorecard. Never internal state names.
 
-import test from "node:test";
+import { test } from "vitest";
 import assert from "node:assert/strict";
 import { mkRunner, mkNonStopRunner, cab, firstOf, allOf, cmdsOf, penalty, posAtSourceT } from "./helpers.js";
 

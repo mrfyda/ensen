@@ -44,6 +44,19 @@ export default defineConfig({
     entries: ["index.html", "route.html"],
   },
 
+  // ── Tests. Vitest reads this config, so the suite and the app share one
+  //    resolution setup. node:assert/strict is KEPT — 222 assertions in the
+  //    trace-driven tests read as prose already, and expect() would be a rewrite
+  //    for nothing. What Vitest brings is the ESM/resolution story the engine
+  //    already needs, plus per-test isolation and skipIf.
+  test: {
+    include: ["tests/**/*.test.js"],
+    environment: "node",
+    // The Bernina Route integrates a 420 325-sample series per build, so a
+    // couple of these are seconds long by nature rather than by accident.
+    testTimeout: 30_000,
+  },
+
   build: {
     // Top-level await: sim.js cannot be configured before its Route arrives, and
     // awaiting at the top keeps the whole module readable as a straight line.
