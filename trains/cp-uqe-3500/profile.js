@@ -8,7 +8,7 @@
 //  numbers inline). Select with ?train=cp-uqe-3500.
 // ─────────────────────────────────────────────────────────────────────────
 
-(window.TRAINS = window.TRAINS || {})["cp-uqe-3500"] = {
+export default {
   id: "cp-uqe-3500",
   name: "CP UQE 3500",
   unitClass: "Double-deck EMU (CAF/Alstom, evolution of RENFE Série 450)",

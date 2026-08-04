@@ -19,13 +19,13 @@
 //  reconstituted per docs/media-reconstitution.md.
 // ─────────────────────────────────────────────────────────────────────────
 
-const test = require("node:test");
-const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
 
-const { createFile, DataStream, MP4BoxBuffer, Endianness } = require("mp4box");
-const { ROOT, readRepo } = require("./helpers.js");
+import { createFile, DataStream, MP4BoxBuffer, Endianness } from "mp4box";
+import { ROOT, readRepo } from "./helpers.js";
 
 const ROUTE = "alcantara-castanheira";
 const MEDIA = path.join(ROOT, "routes", ROUTE, "recording.mp4");

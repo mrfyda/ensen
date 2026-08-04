@@ -14,7 +14,7 @@
 //  Select with ?train=rhb-abe812 (or via ROUTE.unit).
 // ─────────────────────────────────────────────────────────────────────────
 
-(window.TRAINS = window.TRAINS || {})["rhb-abe812"] = {
+export default {
   id: "rhb-abe812",
   name: "RhB ABe 8/12 «Allegra»",
   unitClass: "Dual-voltage articulated EMU railcar (Stadler)",

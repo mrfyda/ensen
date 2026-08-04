@@ -14,12 +14,12 @@
 //  point of this module; the ajv call on its own would be a false comfort.
 // ─────────────────────────────────────────────────────────────────────────
 
-const fs = require("node:fs");
-const path = require("node:path");
+import fs from "node:fs";
+import path from "node:path";
 
-const Ajv2020 = require("ajv/dist/2020");
+import Ajv2020 from "ajv/dist/2020.js";
 
-const ROOT = path.join(__dirname, "..");
+const ROOT = path.join(import.meta.dirname, "..");
 const SCHEMA_DIR = path.join(ROOT, "schemas");
 
 const SCHEMAS = ["telemetry", "route", "meta", "profile", "lines"];
@@ -242,4 +242,4 @@ function validate(kind, data, opts = {}) {
   return INVARIANTS[kind](data, opts);
 }
 
-module.exports = { validate, checkShape, SCHEMAS, ROOT };
+export { validate, checkShape, SCHEMAS, ROOT };

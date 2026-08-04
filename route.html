@@ -2,7 +2,15 @@
 <html lang="en">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>Train-Sim — full route (Campolide→Alverca)</title>
+<!-- The Route is chosen by query string: route.html?route=<id>. ONE page for
+     every Route (ensen#9 D2) — this replaces five near-identical hand-maintained
+     pages whose only real differences were which <script> tags each happened to
+     list, and which had already drifted apart. sim.js sets the real title once
+     the Route's meta.json has loaded.
+
+     The 13 script tags are gone too, and with them the ?v= cachebusters: one
+     module entry, and the dev server sends Cache-Control: no-cache. -->
+<title>沿線 ENSEN</title>
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
   #wrap { display: flex; align-items: center; justify-content: center; height: 100vh; }
@@ -12,24 +20,9 @@
     color: #cde; font: 600 20px ui-monospace, Menlo, monospace; background: #000;
   }
 </style>
-<link rel="stylesheet" href="service.css?v=20260730" /><!-- driver's debrief -->
+<link rel="stylesheet" href="/service.css" /><!-- driver's debrief -->
 <main id="wrap">
   <canvas id="view" width="1920" height="1080"></canvas>
 </main>
 <div id="status" role="status">loading…</div>
-<!-- ?v= busts browser caches that stored pre-2026-07-19 copies without the
-     dev server's no-cache header (Safari held sim.js & co. for days on
-     heuristic freshness). Bump only if that ever happens again. -->
-<script src="vendor/mp4box.all.min.js?v=20260719"></script>
-<script src="config.js?v=20260719"></script><!-- ROUTE config (segment defaults) -->
-<script src="telemetry-route.js?v=20260719"></script><!-- overrides ROUTE → full 25-min route -->
-<script src="trains/cp-uqe-2300/profile.js?v=20260719"></script><!-- TRAIN: physics + audio + hud -->
-<script src="trains/cp-uqe-2300/hud-skin.js?v=20260719"></script>
-<script src="trains/cp-uqe-3500/profile.js?v=20260719"></script><!-- select with ?train=cp-uqe-3500 -->
-<script src="engine-coordinate.js"></script><!-- telemetry->distance + frame<->time (pure; shared with the tests) -->
-<script src="webcodec-source.js?v=20260719"></script>
-<script src="audio.js?v=20260719"></script>
-<script src="service-runner.js?v=20260730"></script><!-- the gameplay seam (ensen#1) -->
-<script src="service-hud.js?v=20260730"></script>
-<script src="service-results.js?v=20260730"></script>
-<script src="sim.js?v=20260730"></script>
+<script type="module" src="/sim.js"></script>

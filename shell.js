@@ -6,6 +6,10 @@
 //  the service card carries its real unit (ADR-0008).
 // ─────────────────────────────────────────────────────────────────────────
 
+import EnsenMusic from "./shell-music.js";
+import { TRAINS } from "./trains/registry.js";
+import { loadRouteCard, routeHref } from "./route-package.js";
+
 const LINES = [{
   id: "lisboa-norte",
   name: "Lisboa — Cintura · Norte",
@@ -28,7 +32,6 @@ const LINES = [{
   services: ["minami-otari-itoigawa"],
   mapFrom: "minami-otari-itoigawa",     // station table + STATION_GEO carry the corridor
 }];
-const UNIT_ID = { "campolide-alverca": "cp-uqe-2300", "alcantara-castanheira": "cp-uqe-3500", "st-moritz-tirano": "rhb-abe812", "minami-otari-itoigawa": "jrw-kiha120" };
 
 // Unit photos in assets/units/<id>.jpg — from Wikimedia Commons; credited in-UI
 // with links to the source file page and the license deed (CC BY-SA attribution).
@@ -48,14 +51,24 @@ const UNIT_PHOTO = {
 const $ = (sel, el = document) => el.querySelector(sel);
 const $$ = (sel, el = document) => [...el.querySelectorAll(sel)];
 const metas = new Map();
+const configs = new Map();   // routes/<id>/route.yaml, for the authentic unit
 
-// globe.js is a deferred ES module; run cb once its API is attached. By the time
-// the user reaches line selection (splash→menu→drive) it's long loaded — this
-// only guards a direct #routes deep-load. Falls through gracefully if absent.
+// Which Unit a service is driven as. Read from the Route's own package rather
+// than a table here: ADR-0008 makes the Route the single source of that pairing,
+// and the duplicate this replaces could disagree with it silently.
+const unitIdFor = (id) => configs.get(id)?.unit;
+
+// The globe is loaded lazily — it pulls in three.js, which no other view needs.
+// A dynamic import keeps that split (Vite emits it as its own chunk) and replaces
+// the old window.EnsenGlobe + "ensen-globe-ready" event handshake, which existed
+// only so a classic script could wait for a deferred module.
 let globeMounted = false;
+let globePromise = null;
+let Globe = null;
 function whenGlobe(cb) {
-  if (window.EnsenGlobe) return cb(window.EnsenGlobe);
-  addEventListener("ensen-globe-ready", () => cb(window.EnsenGlobe), { once: true });
+  if (Globe) return cb(Globe);
+  globePromise ??= import("./globe.js").then((m) => { Globe = m.default; return Globe; });
+  globePromise.then(cb);
 }
 const fmt = (s) => s == null ? "—" :
   `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(Math.round(s % 60)).padStart(2, "0")}`;
@@ -100,7 +113,10 @@ function focusFirst(el) {
 async function loadMetas() {
   const ids = LINES.flatMap((l) => l.services);
   await Promise.all(ids.map(async (id) => {
-    if (!metas.has(id)) metas.set(id, await (await fetch(`routes/${id}/meta.json`)).json());
+    if (metas.has(id)) return;
+    const card = await loadRouteCard(id);
+    metas.set(id, card.meta);
+    configs.set(id, card.route);
   }));
 }
 
@@ -299,7 +315,7 @@ function paintLineDetail() {
   const mMap = L.soon ? null : metas.get(L.mapFrom);
   const host = $("#route-detail");
   const titles = lineTitles(L);
-  const G = window.EnsenGlobe;
+  const G = Globe;
 
   if (!G) {
     // Deferred module not attached yet — show the SVG map now, upgrade to the
@@ -344,7 +360,7 @@ function paintService(lineId) {
   if (!L || L.soon || !L.services.length) { location.hash = "#routes"; return; }
   const cards = L.services.map((id, i) => {
     const m = metas.get(id);
-    const train = window.TRAINS?.[UNIT_ID[id]];
+    const train = TRAINS[unitIdFor(id)];
     return `<button class="svc-card" role="option" aria-selected="${i === svcSel}" data-id="${id}">
       <span class="svc-name">${m.service.name}</span>
       <span class="svc-route">${m.service.from} → ${m.service.to}</span>
@@ -375,8 +391,8 @@ function paintSvcDetail(lineId) {
   const L = lineById(lineId);
   const id = L.services[svcSel];
   const m = metas.get(id);
-  const uid = UNIT_ID[id];
-  const train = window.TRAINS?.[uid];
+  const uid = unitIdFor(id);
+  const train = TRAINS[uid];
   const spec = train?.spec || {};
   const photo = UNIT_PHOTO[uid];
   const st = m.stations || [];
@@ -428,7 +444,7 @@ function paintSvcDetail(lineId) {
         <button class="start-btn">Start driving</button>
         <p class="svc-credit">Cab-ride footage — <a href="${m.source.url}" rel="external noopener" target="_blank">${m.source.channel}</a> · ${m.source.platform}.${photo ? ` Unit photo — ${photo.credit}, <a href="${photo.licenseUrl}" rel="external noopener" target="_blank">${photo.license}</a>, via <a href="${photo.source}" rel="external noopener" target="_blank">Wikimedia Commons</a>.` : ""} Unit data compiled from public technical sources.</p>
       </aside>`;
-  $(".start-btn").addEventListener("click", () => { location.href = m.play.page; });
+  $(".start-btn").addEventListener("click", () => { location.href = routeHref(id); });
 }
 
 // ── Keyboard ───────────────────────────────────────────────────────────
@@ -468,7 +484,7 @@ addEventListener("keydown", (e) => {
       svcSel = (svcSel + nav[e.key] + L.services.length) % L.services.length;
       paintSvcCards(); paintSvcDetail(id); e.preventDefault();
     }
-    if (e.key === "Enter" && L) { e.preventDefault(); location.href = metas.get(L.services[svcSel]).play.page; }
+    if (e.key === "Enter" && L) { e.preventDefault(); location.href = routeHref(L.services[svcSel]); }
     if (e.key === "Escape") location.hash = "#routes";
   }
 });

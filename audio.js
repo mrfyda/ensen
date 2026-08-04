@@ -25,7 +25,7 @@
 //  ⚠ Voicings tuned by ear; the GTO model is type-grounded (see profile sources).
 // ─────────────────────────────────────────────────────────────────────────
 
-function createAudioEngine(train, route) {
+export function createAudioEngine(train, route) {
   const A = train.audio;
   const ENV = route.environment || {};
   const SLEEPER = route.sleeperSpacingM || 0.6;

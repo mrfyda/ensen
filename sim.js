@@ -18,22 +18,39 @@
 //  an <img>-or-VideoFrame union that no type could pin down.
 // ─────────────────────────────────────────────────────────────────────────
 
-const cfg = ROUTE;
+import { createEngineCoordinate } from "./engine-coordinate.js";
+import { VideoSource } from "./webcodec-source.js";
+import { createAudioEngine } from "./audio.js";
+import { loadRoutePackage } from "./route-package.js";
+import { trainById } from "./trains/registry.js";
+import { createServiceRunner, PENALTY_LABELS, formatClock } from "./service-runner.js";
+import * as ServiceHud from "./service-hud.js";
+import * as ServiceResults from "./service-results.js";
+
 const KMH = 3.6; // m/s → km/h
 
+const params = new URLSearchParams(location.search);
+const status = document.getElementById("status");
+status.textContent = "loading…";
+
+// Content arrives at run time, so the engine cannot be configured before it does.
+// Top-level await rather than wrapping the whole module in an async function:
+// everything below is unchanged, and a failure here belongs on screen anyway.
+const PKG = await loadRoutePackage(params.get("route"));
+const cfg = PKG.cfg;
+
 // ── Train: AUTHENTIC pairing (product call, 2026-07-19) — the Route declares
-//    its real unit (ROUTE.unit) and that is what you drive. ?train=<id>
+//    its real unit (route.yaml `unit`) and that is what you drive. ?train=<id>
 //    remains as a dev/debug override only. ─────────────────────────────────
-const TRAIN_ID = new URLSearchParams(location.search).get("train") || cfg.unit || "cp-uqe-2300";
-const TRAIN = (window.TRAINS || {})[TRAIN_ID];
-if (!TRAIN) throw new Error(`Unknown train id "${TRAIN_ID}" — see trains/<id>/profile.js`);
+const TRAIN_ID = params.get("train") || cfg.unit;
+const TRAIN = trainById(TRAIN_ID);
 const PHYS = TRAIN.physics;
 
 // ── Telemetry → the engine coordinate (engine-coordinate.js) ──────────────
 // Cumulative real-driver distance at each source frame, plus the frame⇄time
 // and distance⇄frame mappings. Pure and shared with the test suite, so the
 // suite drives the same arithmetic the engine does.
-const COORD = EngineCoordinate.createEngineCoordinate(cfg);
+const COORD = createEngineCoordinate(cfg);
 const speedAt = COORD.speedAt;
 
 // ── State ─────────────────────────────────────────────────────────────────
@@ -61,8 +78,9 @@ const source = new VideoSource({ url: cfg.video, frameCount: cfg.frameCount });
 //    them into the always-on scored run. A Route without meta.json (the POC
 //    segment in config.js) still drives — engine-only, no Service. ───────────
 const EB_NOTCH = -5;                       // one position below full service brake
-const SERVICE_ACTIVE = !!cfg.meta;
-let SERVICE = null, META = null;
+const META = PKG.meta;
+const SERVICE_ACTIVE = true;               // every Route package carries a Service
+let SERVICE = null;
 let finished = false, confirmRestart = false;
 let toasts = [], clockRoll = null, fade = null;
 const REDUCED_MOTION = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -98,7 +116,7 @@ function startService({ rewind = true } = {}) {
   pos = 0; vel = 0; notch = 0;
   if (rewind) { source.seek(0); audio.rearmFrom(0); }
   if (!META) return;
-  SERVICE = ServiceRunner.createServiceRunner({
+  SERVICE = createServiceRunner({
     stations: META.stations,
     anchor: META.anchor,
     limits: META.limits,
@@ -354,7 +372,7 @@ function serviceTick(dt) {
     } else if (e.type === "overrun") {
       toast(`Overrun at ${e.station} — placed at the stop`, "bad");
     } else if (e.type === "penalty" && e.reason !== "overrun") {
-      toast(`${ServiceRunner.PENALTY_LABELS[e.reason] || e.reason} −${e.points}`, "bad");
+      toast(`${PENALTY_LABELS[e.reason] || e.reason} −${e.points}`, "bad");
     } else if (e.type === "finished") {
       finished = true;
       ServiceResults.show(e.scorecard, { onAgain: startService });
@@ -399,7 +417,7 @@ function serviceHud() {
     const f = Math.min(1, (nowMs - clockRoll.t0) / clockRoll.durMs);
     if (f >= 1) clockRoll = null;
     else shown = Object.assign({}, v, {
-      clock: ServiceRunner.formatClock(clockRoll.fromS + (clockRoll.toS - clockRoll.fromS) * f),
+      clock: formatClock(clockRoll.fromS + (clockRoll.toS - clockRoll.fromS) * f),
     });
   }
   let dip = null;
@@ -412,24 +430,45 @@ function serviceHud() {
 }
 
 // ── Boot ────────────────────────────────────────────────────────────────
-const status = document.getElementById("status");
-status.textContent = "loading…";
+// The Route package's meta.json carries the Service — stop table, wall-clock
+// anchor, sourced limits (ADR-0004/ADR-0009) — and arrived with the package, so
+// there is nothing left to fetch. It is put on the blocks without a rewind: the
+// frame source is still initialising and has no decoder to seek yet.
+document.title = `${META.service.name} — ${META.service.from} → ${META.service.to} · 沿線 ENSEN`;
+startService({ rewind: false });
 
-// The Route package's meta.json carries the Service: stop table, wall-clock
-// anchor, sourced limits (ADR-0004/ADR-0009). Without it the page is the POC
-// segment — the engine still drives, there is simply no Service to run.
-async function loadService() {
-  if (!SERVICE_ACTIVE) return;
-  try {
-    META = await (await fetch(cfg.meta)).json();
-    if (!META.anchor || !META.stations) throw new Error("meta.json carries no anchor / station table");
-    startService({ rewind: false });
-  } catch (err) {
-    console.error("[service] could not start the Service layer:", err);
-    META = null; SERVICE = null;
-  }
+// ── Dev-only inspection handle ───────────────────────────────────────────
+// ES module scope is not reachable from the console, unlike the classic scripts
+// this replaced — and the frame-exact spot checks (D5, tools/spot_check.py) work
+// by driving the engine to a given frame and reading back what it DECODED, which
+// is the one thing no headless test can do. Vite strips this from a production
+// build, so it cannot become a back door into a shipped engine.
+if (import.meta.env.DEV) {
+  window.__ensen = {
+    COORD, TRAIN, source, meta: META,
+    srcW, srcH,
+    get pos() { return pos; },
+    get vel() { return vel; },
+    get frameIdx() { return COORD.frameAtPos(pos); },
+    get service() { return SERVICE; },
+    // Teleport by the engine's OWN discrete-seek path (ADR-0003) — a cut, never
+    // a reverse — so what gets verified is the real seek, not a bypass of it.
+    seekTo(posM) {
+      pos = posM; vel = 0; notch = 0; paused = true;
+      const idx = COORD.frameAtPos(pos);
+      source.seek(idx);
+      return idx;
+    },
+    async awaitFrame(idx, tries = 900) {
+      for (let i = 0; i < tries && !source.decoded.has(idx); i++) {
+        source.ensure(idx);
+        await new Promise(requestAnimationFrame);
+      }
+      return source.decoded.has(idx);
+    },
+  };
 }
 
-Promise.all([loadService(), source.init((msg) => { status.textContent = msg; })])
+source.init((msg) => { status.textContent = msg; })
   .then(() => { status.style.display = "none"; requestAnimationFrame(frame); })
   .catch((err) => { status.textContent = "ERROR: " + err.message; console.error(err); });

@@ -21,8 +21,9 @@
 //  the engine. Needle motion is smoothed here (instrument inertia).
 // ─────────────────────────────────────────────────────────────────────────
 
-(() => {
-  const P = window.TRAINS["cp-uqe-2300"];
+import P from "./profile.js";   // the skin reads its own unit's spec + TE curve
+
+export default (() => {
 
   const STYLE = {
     fascia:  "#33373b",      // anthracite console (photo)
@@ -191,7 +192,7 @@
     return 0;
   }
 
-  P.hud = {
+  const hud = {
     speedo: { dialMax: DIAL_MAX, serviceMax: SERVICE_MAX, face: STYLE.face, needle: STYLE.needle, text: STYLE.tick },
     handle: { powerNotches: 4, brakeNotches: 4, accent: STYLE.accentP },
 
@@ -235,4 +236,5 @@
       ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";  // engine chrome expects defaults
     },
   };
+  return hud;
 })();

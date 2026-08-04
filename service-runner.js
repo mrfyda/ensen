@@ -16,693 +16,688 @@
 //  The warp bends footage time, not wall time: the clock runs 1:1 in real
 //  seconds against the measured timetable, whatever the Player does.
 //
-//  Loaded as a plain <script> in the browser (attaches to globalThis) and as a
-//  CommonJS module under `node --test` — zero build, matching the repo.
+//  An ES module with no DOM and no engine imports, which is what lets the whole
+//  gameplay layer be driven headlessly by scripted traces.
 // ─────────────────────────────────────────────────────────────────────────
 
-(function (root) {
-  "use strict";
 
-  const KMH = 3.6; // m/s → km/h
+const KMH = 3.6; // m/s → km/h
 
-  // ── v1 rules ───────────────────────────────────────────────────────────
-  // Committed defaults from the spec, tuned forgiving-first. Retuning these
-  // from real runs is balancing, not redesign — so they live in one table.
-  const RULES = {
-    // Stop band — ±3 m centred on the stop, scored on concentric rings.
-    bandM: 3,
-    ringFullM: 0.5,          // |e| ≤ 50 cm  → 100 %
-    ringMidM: 1.5,           // |e| ≤ 1.5 m  →  90 %
-    ringMidPct: 90,          // …then a linear taper 90 → 40 % out to the band edge
-    ringEdgePct: 40,
-    restSpeedMps: 0.05,      // speed below which the train counts as at rest (m/s)
+// ── v1 rules ───────────────────────────────────────────────────────────
+// Committed defaults from the spec, tuned forgiving-first. Retuning these
+// from real runs is balancing, not redesign — so they live in one table.
+const RULES = {
+  // Stop band — ±3 m centred on the stop, scored on concentric rings.
+  bandM: 3,
+  ringFullM: 0.5,          // |e| ≤ 50 cm  → 100 %
+  ringMidM: 1.5,           // |e| ≤ 1.5 m  →  90 %
+  ringMidPct: 90,          // …then a linear taper 90 → 40 % out to the band edge
+  ringEdgePct: 40,
+  restSpeedMps: 0.05,      // speed below which the train counts as at rest (m/s)
 
-    // Punctuality — per arrival AND departure event.
-    punctualFullS: 15,       // |Δ| ≤ 15 s → 100 %
-    punctualZeroS: 120,      // linear taper to zero at ±120 s
+  // Punctuality — per arrival AND departure event.
+  punctualFullS: 15,       // |Δ| ≤ 15 s → 100 %
+  punctualZeroS: 120,      // linear taper to zero at ±120 s
 
-    // Waits. A hold with real dead time in it compresses rather than becoming
-    // dead screen time; a late arrival gets the minimum boarding ritual.
-    preDepartureLeadS: 60,   // the run opens this far before scheduled departure
-    compressMinDeadS: 30,    // only waits longer than this compress
-    compressLiveS: 10,       // …after this much lived time
-    compressToS: 15,         // clock rolls to T−15 s
-    compressFadeS: 1,        // presentation only (hard cut under reduced motion)
-    chimeLeadS: 8,           // doors close / departure chime at T−8 s
-    minRitualS: 20,          // late arrival: minimum boarding ritual
+  // Waits. A hold with real dead time in it compresses rather than becoming
+  // dead screen time; a late arrival gets the minimum boarding ritual.
+  preDepartureLeadS: 60,   // the run opens this far before scheduled departure
+  compressMinDeadS: 30,    // only waits longer than this compress
+  compressLiveS: 10,       // …after this much lived time
+  compressToS: 15,         // clock rolls to T−15 s
+  compressFadeS: 1,        // presentation only (hard cut under reduced motion)
+  chimeLeadS: 8,           // doors close / departure chime at T−8 s
+  minRitualS: 20,          // late arrival: minimum boarding ritual
 
-    // Emergency brake — a handle position below full service brake.
-    ebNotch: -5,
-    ebLockoutS: 10,
-    departMoveM: 0.5,        // rolling this far clear of the platform is "departed"
+  // Emergency brake — a handle position below full service brake.
+  ebNotch: -5,
+  ebLockoutS: 10,
+  departMoveM: 0.5,        // rolling this far clear of the platform is "departed"
 
-    // Approach aids.
-    fineGaugeM: 100,         // fine stop gauge under 100 m
-    metreReadoutM: 10,       // metre-level readout under 10 m
+  // Approach aids.
+  fineGaugeM: 100,         // fine stop gauge under 100 m
+  metreReadoutM: 10,       // metre-level readout under 10 m
 
-    // Speed limits (G2).
-    limitWarnKmh: 3,         // warning tone this far below the limit
-    limitEbOverKmh: 20,      // gross overspeed → system EB
-    limitEbSustainS: 5,      // …or this long sustained over the limit
+  // Speed limits (G2).
+  limitWarnKmh: 3,         // warning tone this far below the limit
+  limitEbOverKmh: 20,      // gross overspeed → system EB
+  limitEbSustainS: 5,      // …or this long sustained over the limit
 
-    // Penalties, all against the safety axis (which floors at 0).
-    penOverspeedPerS: 1,
-    penSystemEb: 50,
-    penOverrun: 100,
-    penEarlyDeparture: 100,
-    penMissedConfirm: 10,
+  // Penalties, all against the safety axis (which floors at 0).
+  penOverspeedPerS: 1,
+  penSystemEb: 50,
+  penOverrun: 100,
+  penEarlyDeparture: 100,
+  penMissedConfirm: 10,
 
-    // Ride quality. In this engine acceleration steps only when the Notch
-    // moves, so "jerk" is measured as that step in m/s² (frame-rate
-    // independent), not as a per-second derivative.
-    jerkFreeMs2: 0.25,       // a single-notch move is free
-    jerkWeight: 3,
-    notchJumpWeight: 2,      // per extra step in a multi-notch slam
-    joltFreeMs2: 0.5,        // cushion-stop tolerance
-    joltWeight: 25,
+  // Ride quality. In this engine acceleration steps only when the Notch
+  // moves, so "jerk" is measured as that step in m/s² (frame-rate
+  // independent), not as a per-second derivative.
+  jerkFreeMs2: 0.25,       // a single-notch move is free
+  jerkWeight: 3,
+  notchJumpWeight: 2,      // per extra step in a multi-notch slam
+  joltFreeMs2: 0.5,        // cushion-stop tolerance
+  joltWeight: 25,
 
-    axes: { driving: 0.20, stopping: 0.25, punctuality: 0.30, safety: 0.25 },
-    difficulty: 1.0,
-    grades: [[95, "S"], [85, "A"], [70, "B"], [50, "C"], [0, "D"]],
-  };
+  axes: { driving: 0.20, stopping: 0.25, punctuality: 0.30, safety: 0.25 },
+  difficulty: 1.0,
+  grades: [[95, "S"], [85, "A"], [70, "B"], [50, "C"], [0, "D"]],
+};
 
-  // ── Clock helpers ──────────────────────────────────────────────────────
-  const DAY = 86400;
-  // Wall time accumulates as a sum of frame deltas, so every threshold gets a
-  // microsecond of slack rather than tripping a frame late on float drift.
-  const EPS = 1e-6;
-  const round3 = (x) => Math.round(x * 1000) / 1000;
+// ── Clock helpers ──────────────────────────────────────────────────────
+const DAY = 86400;
+// Wall time accumulates as a sum of frame deltas, so every threshold gets a
+// microsecond of slack rather than tripping a frame late on float drift.
+const EPS = 1e-6;
+const round3 = (x) => Math.round(x * 1000) / 1000;
 
-  function parseClock(hms) {
-    const m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(String(hms || "").trim());
-    if (!m) throw new Error(`service-runner: bad wall-clock anchor "${hms}"`);
-    return (+m[1]) * 3600 + (+m[2]) * 60 + (+(m[3] || 0));
+function parseClock(hms) {
+  const m = /^(\d{1,2}):(\d{2})(?::(\d{2}))?$/.exec(String(hms || "").trim());
+  if (!m) throw new Error(`service-runner: bad wall-clock anchor "${hms}"`);
+  return (+m[1]) * 3600 + (+m[2]) * 60 + (+(m[3] || 0));
+}
+
+function formatClock(s) {
+  const t = Math.floor((((s + EPS) % DAY) + DAY) % DAY);
+  const p = (n) => String(n).padStart(2, "0");
+  return `${p(Math.floor(t / 3600))}:${p(Math.floor(t / 60) % 60)}:${p(t % 60)}`;
+}
+
+// ── Route normalisation ────────────────────────────────────────────────
+// Two station-table dialects ship in the Route packages: stopping services
+// carry {arr, dep, stop}, the non-stop run carries {t, kind}. Both reduce to
+// the same thing — a source-time offset per event, and whether the Service
+// stands there.
+function stationSourceT(s) {
+  return s.arr != null ? s.arr : (s.dep != null ? s.dep : s.t);
+}
+
+function normaliseStations(stations, posAtSourceT) {
+  const list = stations.filter((s) => stationSourceT(s) != null);
+  return list.map((s, i) => {
+    const first = i === 0, last = i === list.length - 1;
+    // Termini always bookend the Service: the origin is where it departs
+    // from, the terminus where it comes to a stand. Everything between is a
+    // stop only if the Recording's own run stood there.
+    const stops = first || last || s.stop === true || s.kind === "arr";
+    // A station the Service runs through has a passing time, not a scheduled
+    // arrival and departure — there is nothing there to be punctual about.
+    return {
+      name: s.name,
+      km: s.km,
+      stops,
+      arr: !stops || first ? null : (s.arr != null ? s.arr : s.t),
+      dep: !stops || last ? null : (s.dep != null ? s.dep : s.t),
+      posM: posAtSourceT(stationSourceT(s)),
+    };
+  });
+}
+
+// ── Scoring primitives ─────────────────────────────────────────────────
+// Punctuality is scored per timetable event — every arrival AND every
+// departure — so the timetable is the game from end to end.
+function punctualityScore(deltaS, rules) {
+  const a = Math.abs(deltaS);
+  if (a <= rules.punctualFullS) return 100;
+  if (a >= rules.punctualZeroS) return 0;
+  return 100 * (1 - (a - rules.punctualFullS) / (rules.punctualZeroS - rules.punctualFullS));
+}
+
+// Stopping accuracy, on concentric rings around the marker. Beyond the band
+// the stop was never committed, so it scores nothing.
+function stopScore(errorM, rules) {
+  const e = Math.abs(errorM);
+  if (e <= rules.ringFullM) return 100;
+  if (e <= rules.ringMidM) return rules.ringMidPct;
+  if (e <= rules.bandM) {
+    const f = (e - rules.ringMidM) / (rules.bandM - rules.ringMidM);
+    return rules.ringMidPct + f * (rules.ringEdgePct - rules.ringMidPct);
   }
+  return 0;
+}
 
-  function formatClock(s) {
-    const t = Math.floor((((s + EPS) % DAY) + DAY) % DAY);
-    const p = (n) => String(n).padStart(2, "0");
-    return `${p(Math.floor(t / 3600))}:${p(Math.floor(t / 60) % 60)}:${p(t % 60)}`;
-  }
-
-  // ── Route normalisation ────────────────────────────────────────────────
-  // Two station-table dialects ship in the Route packages: stopping services
-  // carry {arr, dep, stop}, the non-stop run carries {t, kind}. Both reduce to
-  // the same thing — a source-time offset per event, and whether the Service
-  // stands there.
-  function stationSourceT(s) {
-    return s.arr != null ? s.arr : (s.dep != null ? s.dep : s.t);
-  }
-
-  function normaliseStations(stations, posAtSourceT) {
-    const list = stations.filter((s) => stationSourceT(s) != null);
-    return list.map((s, i) => {
-      const first = i === 0, last = i === list.length - 1;
-      // Termini always bookend the Service: the origin is where it departs
-      // from, the terminus where it comes to a stand. Everything between is a
-      // stop only if the Recording's own run stood there.
-      const stops = first || last || s.stop === true || s.kind === "arr";
-      // A station the Service runs through has a passing time, not a scheduled
-      // arrival and departure — there is nothing there to be punctual about.
-      return {
-        name: s.name,
-        km: s.km,
-        stops,
-        arr: !stops || first ? null : (s.arr != null ? s.arr : s.t),
-        dep: !stops || last ? null : (s.dep != null ? s.dep : s.t),
-        posM: posAtSourceT(stationSourceT(s)),
-      };
-    });
-  }
-
-  // ── Scoring primitives ─────────────────────────────────────────────────
-  // Punctuality is scored per timetable event — every arrival AND every
-  // departure — so the timetable is the game from end to end.
-  function punctualityScore(deltaS, rules) {
-    const a = Math.abs(deltaS);
-    if (a <= rules.punctualFullS) return 100;
-    if (a >= rules.punctualZeroS) return 0;
-    return 100 * (1 - (a - rules.punctualFullS) / (rules.punctualZeroS - rules.punctualFullS));
-  }
-
-  // Stopping accuracy, on concentric rings around the marker. Beyond the band
-  // the stop was never committed, so it scores nothing.
-  function stopScore(errorM, rules) {
-    const e = Math.abs(errorM);
-    if (e <= rules.ringFullM) return 100;
-    if (e <= rules.ringMidM) return rules.ringMidPct;
-    if (e <= rules.bandM) {
-      const f = (e - rules.ringMidM) / (rules.bandM - rules.ringMidM);
-      return rules.ringMidPct + f * (rules.ringEdgePct - rules.ringMidPct);
+// Route km ← → engine metres. The limits maps are published against the
+// line's own chainage; the engine's coordinate is measured distance along the
+// Recording. The station table anchors both, so re-base through it (piecewise
+// linear, the end segments' scale extended past the termini).
+function makeKmToM(stations) {
+  const pts = stations
+    .filter((s) => Number.isFinite(s.km) && Number.isFinite(s.posM))
+    .sort((a, b) => a.km - b.km);
+  if (pts.length < 2) return (km) => km * 1000;
+  return (km) => {
+    if (km <= pts[0].km) {
+      const scale = (pts[1].posM - pts[0].posM) / (pts[1].km - pts[0].km);
+      return pts[0].posM + (km - pts[0].km) * scale;
     }
-    return 0;
+    for (let i = 1; i < pts.length; i++) {
+      if (km <= pts[i].km) {
+        const a = pts[i - 1], b = pts[i];
+        return a.posM + ((km - a.km) / (b.km - a.km)) * (b.posM - a.posM);
+      }
+    }
+    const a = pts[pts.length - 2], b = pts[pts.length - 1];
+    return b.posM + (km - b.km) * ((b.posM - a.posM) / (b.km - a.km));
+  };
+}
+
+// Human labels for the penalty reasons this module emits. Kept here, next to
+// the vocabulary itself, so the in-cab toast and the debrief cannot drift
+// apart — they did, once: "system eb" against "Emergency brake applied by
+// the system".
+const PENALTY_LABELS = {
+  "overspeed": "Overspeed",
+  "system-eb": "Emergency brake applied by the system",
+  "overrun": "Station overrun",
+  "early-departure": "Departed before the ritual completed",
+  "missed-confirm": "Missed confirmation",
+};
+
+const clamp100 = (x) => Math.max(0, Math.min(100, x));
+const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
+const round1 = (x) => Math.round(x * 10) / 10;
+
+function gradeFor(total, rules) {
+  for (const [floor, letter] of rules.grades) if (total >= floor) return letter;
+  return rules.grades[rules.grades.length - 1][1];
+}
+
+// ── The runner ─────────────────────────────────────────────────────────
+function createServiceRunner(opts) {
+  const rules = Object.assign({}, RULES, opts.rules || {});
+  const stations = normaliseStations(opts.stations, opts.posAtSourceT);
+  if (stations.length < 2) throw new Error("service-runner: a Service needs at least two stations");
+
+  const anchorWallS = parseClock(opts.anchor.wallClock);
+  const anchorSourceT = opts.anchor.sourceT != null ? opts.anchor.sourceT : stationSourceT(opts.stations[0]);
+  const sched = (offset) => (offset == null ? null : anchorWallS + (offset - anchorSourceT));
+
+  let clockS = sched(stations[0].dep) - rules.preDepartureLeadS;
+
+  // The timetable as a flat event list in schedule order — every arrival and
+  // every departure. The strip shows the next two; punctuality scores them
+  // one by one as the Service passes them.
+  const timetable = [];
+  stations.forEach((s, i) => {
+    if (s.arr != null) timetable.push({ station: s.name, stationIdx: i, kind: "arr", scheduledS: sched(s.arr) });
+    if (s.dep != null) timetable.push({ station: s.name, stationIdx: i, kind: "dep", scheduledS: sched(s.dep) });
+  });
+  timetable.sort((a, b) => a.scheduledS - b.scheduledS);
+  let timetableCursor = 0;
+
+  // ── state ────────────────────────────────────────────────────────────
+  let phase = "hold";          // hold | running | finished
+  let stationIdx = 0;          // the station being held at, or approached
+  let departAt = sched(stations[0].dep);
+  let departWindowOpen = false;
+  let holdEnteredAt = clockS;  // wall time the current hold began
+  let holdPosM = stations[0].posM; // where the train stands during this hold
+  let compressed = false;      // this hold has already had its dead time cut
+  let chimed = false;
+  let doorsOpen = true;
+  let lastPos = stations[0].posM;
+  let lastVel = 0;
+  let prevNotch = 0;
+  let ebUntil = -Infinity;     // wall time the EB release lockout expires
+
+  // Ride quality, accumulated as deductions off 100. Acceleration in this
+  // engine only steps when the handle moves, so "jerk" is that step in m/s².
+  const drivePen = { jerk: 0, notch: 0, jolt: 0 };
+  let prevVel = 0, prevAccel = 0, wasMoving = false, restDecel = 0;
+
+  // The scorecard, accumulated as the Service is run. Overspeed is a time,
+  // not an event — it ticks per second and lands as one debrief line.
+  const ledger = { timing: [], stops: [], penalties: [], overspeedS: 0 };
+
+  // Sourced limits, re-based onto the engine coordinate once, up front. The
+  // Unit's own service ceiling is a hard clamp on whatever the line allows.
+  const kmToM = makeKmToM(stations);
+  const limitSegments = (opts.limits || []).map((l) => ({
+    fromM: kmToM(l.fromKm),
+    toM: kmToM(l.toKm),
+    kmh: opts.unitMaxKmh != null ? Math.min(l.kmh, opts.unitMaxKmh) : l.kmh,
+    sourcedKmh: l.kmh,
+    clampedByUnit: opts.unitMaxKmh != null && l.kmh > opts.unitMaxKmh,
+    source: l.source,
+  }));
+  // A limits map authored from the start of the line must be in force from
+  // pos 0, and one authored to the end must hold to the last recorded metre —
+  // the termini's markers sit a little inside the engine coordinate, and a
+  // sourced limit should not lapse in those few metres. Interior gaps are
+  // untouched: an unsourced stretch stays unscored.
+  if (limitSegments.length) {
+    const firstKm = stations[0].km, lastKm = stations[stations.length - 1].km;
+    const head = limitSegments[0], tail = limitSegments[limitSegments.length - 1];
+    if (opts.limits[0].fromKm <= firstKm + EPS) head.fromM = Math.min(head.fromM, 0);
+    if (opts.limits[limitSegments.length - 1].toKm >= lastKm - EPS && opts.totalM != null) {
+      tail.toM = Math.max(tail.toM, opts.totalM);
+    }
+  }
+  let overspeedOn = false, overspeedSustainedS = 0;
+
+  // Most ingested Recordings end ON the terminus marker — the footage simply
+  // stops where the Driver did. With less run-off than the stop band, the
+  // engine's end-of-line clamp decides where the train comes to rest, not the
+  // Player: scoring it would hand out a free bullseye and put the overrun out
+  // of reach. So that stop goes unscored for accuracy, the same discipline
+  // the limits map applies to line speed nobody has published. Its
+  // punctuality still counts — the terminal scoring the Service asks for.
+  stations.forEach((s, i) => {
+    const runOffM = opts.totalM == null ? Infinity : opts.totalM - s.posM;
+    s.scored = !s.stops || i < stations.length - 1 || runOffM > rules.bandM;
+  });
+
+  const limitAt = (posM) =>
+    limitSegments.find((s) => posM >= s.fromM - EPS && posM < s.toM) || null;
+  const overspeedPoints = () => ledger.overspeedS * rules.penOverspeedPerS;
+
+  let out = null;              // per-tick collector
+  const emit = (type, extra) => out.events.push(Object.assign({ type, clock: formatClock(clockS), clockS }, extra));
+  const command = (cmd, extra) => out.commands.push(Object.assign({ cmd }, extra));
+
+  function penalise(reason, points) {
+    ledger.penalties.push({ reason, points });
+    emit("penalty", { reason, points });
   }
 
-  // Route km ← → engine metres. The limits maps are published against the
-  // line's own chainage; the engine's coordinate is measured distance along the
-  // Recording. The station table anchors both, so re-base through it (piecewise
-  // linear, the end segments' scale extended past the termini).
-  function makeKmToM(stations) {
-    const pts = stations
-      .filter((s) => Number.isFinite(s.km) && Number.isFinite(s.posM))
-      .sort((a, b) => a.km - b.km);
-    if (pts.length < 2) return (km) => km * 1000;
-    return (km) => {
-      if (km <= pts[0].km) {
-        const scale = (pts[1].posM - pts[0].posM) / (pts[1].km - pts[0].km);
-        return pts[0].posM + (km - pts[0].km) * scale;
-      }
-      for (let i = 1; i < pts.length; i++) {
-        if (km <= pts[i].km) {
-          const a = pts[i - 1], b = pts[i];
-          return a.posM + ((km - a.km) / (b.km - a.km)) * (b.posM - a.posM);
-        }
-      }
-      const a = pts[pts.length - 2], b = pts[pts.length - 1];
-      return b.posM + (km - b.km) * ((b.posM - a.posM) / (b.km - a.km));
+  // Record one timetable event (an arrival or a departure) against schedule.
+  function scoreTiming(station, kind, scheduledS) {
+    const deltaS = Math.round(clockS - scheduledS);
+    const score = punctualityScore(deltaS, rules);
+    const entry = { station: station.name, kind, scheduledS, actualS: clockS, deltaS, score };
+    ledger.timing.push(entry);
+    while (timetableCursor < timetable.length
+      && !(timetable[timetableCursor].station === station.name && timetable[timetableCursor].kind === kind)) {
+      timetableCursor++;   // a skipped-over row can only be one already behind us
+    }
+    timetableCursor++;
+    return entry;
+  }
+
+  // A hold with real dead time in it is cut down rather than left as dead
+  // screen time: live the first stretch, then roll the clock to just before
+  // departure. Timetable arithmetic is untouched — only lived time is.
+  function maybeCompress() {
+    if (compressed) return;
+    if (departAt - holdEnteredAt < rules.compressMinDeadS - EPS) { compressed = true; return; }
+    if (clockS - holdEnteredAt < rules.compressLiveS - EPS) return;
+    const target = departAt - rules.compressToS;
+    compressed = true;
+    if (target <= clockS + EPS) return;
+    const jumpS = round3(target - clockS);
+    clockS = target;
+    command("compress", { jumpS, fadeS: rules.compressFadeS, toClock: formatClock(clockS) });
+    emit("compress", { jumpS, toClock: formatClock(clockS) });
+  }
+
+  function tickHold(input) {
+    maybeCompress();
+    // Doors close and the chime rings shortly before the off — the ritual
+    // that makes a dwell read as railway operation rather than a pause.
+    if (!chimed && clockS >= departAt - rules.chimeLeadS - EPS) {
+      chimed = true;
+      doorsOpen = false;
+      emit("doors", { open: false, station: stations[stationIdx].name });
+      emit("chime", { station: stations[stationIdx].name });
+    }
+    if (!departWindowOpen && clockS >= departAt - EPS) {
+      departWindowOpen = true;
+      emit("depart-window", { station: stations[stationIdx].name });
+    }
+    // The departure is the moment the train starts to move, whether or not
+    // the Service was ready for it. (The distance test is a backstop for a
+    // roll that creeps below the rest threshold between ticks.)
+    if (input.vel > rules.restSpeedMps || input.pos > holdPosM + rules.departMoveM) depart();
+  }
+
+  function depart() {
+    const station = stations[stationIdx];
+    const early = !departWindowOpen;
+    if (early) penalise("early-departure", rules.penEarlyDeparture);
+    const t = station.dep == null ? null : scoreTiming(station, "dep", sched(station.dep));
+    emit("departure", {
+      station: station.name,
+      early,
+      deltaS: t ? t.deltaS : null,
+      score: t ? t.score : null,
+    });
+    if (!doorsOpen) { /* already closed by the ritual */ } else {
+      doorsOpen = false;
+      emit("doors", { open: false, station: station.name });
+    }
+    stationIdx += 1;
+    phase = "running";
+    departWindowOpen = false;
+  }
+
+  // Enter a hold at `idx`: doors open, boarding runs, and the depart window
+  // opens at the scheduled minute — or, for a late arrival, after the minimum
+  // ritual, so lateness costs schedule rather than boredom.
+  function enterHold(idx, posM) {
+    const station = stations[idx];
+    stationIdx = idx;
+    holdPosM = posM;
+    holdEnteredAt = clockS;
+    compressed = false;
+    chimed = false;
+    departWindowOpen = false;
+    departAt = station.dep == null ? null : Math.max(sched(station.dep), clockS + rules.minRitualS);
+    phase = "hold";
+    doorsOpen = true;
+    emit("doors", { open: true, station: station.name });
+  }
+
+  function tickRunning(input) {
+    const idx = nextStopIdx();
+    const station = stations[idx];
+    const errorM = input.pos - station.posM;
+    const atRest = input.vel <= rules.restSpeedMps;
+
+    // Crossing the band's far edge still moving is an overrun — which is why
+    // a scheduled stop can never simply be skipped. Where the Recording ends
+    // on the marker there is nowhere to overrun to, so the test is skipped.
+    if (station.scored && errorM > rules.bandM + EPS && !atRest) { overrun(idx, station); return; }
+    // Commit is the first rest inside the band. Resting short of it commits
+    // nothing: the Player inches up, paying only in schedule seconds.
+    if (atRest && Math.abs(errorM) <= rules.bandM + EPS) commit(idx, station, errorM);
+  }
+
+  function commit(idx, station, rawErrorM) {
+    const errorM = Math.round(rawErrorM * 100) / 100;   // scored in centimetres
+    const score = station.scored ? stopScore(errorM, rules) : null;
+    if (station.scored) drivePen.jolt += rules.joltWeight * Math.max(0, restDecel - rules.joltFreeMs2);
+    ledger.stops.push({ station: station.name, errorM, score, overrun: false });
+    emit("stop", { station: station.name, errorM, score });
+    arriveAt(idx, station);
+  }
+
+  function overrun(idx, station) {
+    ledger.stops.push({ station: station.name, errorM: null, score: 0, overrun: true });
+    penalise("overrun", rules.penOverrun);
+    emit("overrun", { station: station.name });
+    // JR East's actual behaviour: the train is placed at the stop position —
+    // a cut, never a reverse (ADR-0001/0003) — boarding runs, clock running.
+    command("seek", { posM: station.posM });
+    lastPos = station.posM;
+    arriveAt(idx, station, station.posM);
+  }
+
+  function arriveAt(idx, station, atPosM) {
+    if (station.arr != null) {
+      const t = scoreTiming(station, "arr", sched(station.arr));
+      emit("arrival", { station: station.name, deltaS: t.deltaS, score: t.score });
+    }
+    if (idx >= stations.length - 1) finish();
+    else enterHold(idx, atPosM != null ? atPosM : lastPos);
+  }
+
+  // ── The debrief ──────────────────────────────────────────────────────
+  // Four axes. An axis with nothing to say (no stops on a non-stop Service)
+  // drops out and its weight is shared across the rest, rather than scoring
+  // the Player zero for something the Service never asked of them.
+  function axisScores() {
+    const safety = clamp100(100 - ledger.penalties.reduce((a, p) => a + p.points, 0) - overspeedPoints());
+    return {
+      driving: { score: drivingScore(), weight: rules.axes.driving, samples: 1 },
+      stopping: (() => {
+        const judged = ledger.stops.filter((s) => s.score != null);
+        return {
+          score: judged.length ? mean(judged.map((s) => s.score)) : null,
+          weight: rules.axes.stopping,
+          samples: judged.length,
+        };
+      })(),
+      punctuality: {
+        score: ledger.timing.length ? mean(ledger.timing.map((t) => t.score)) : null,
+        weight: rules.axes.punctuality,
+        samples: ledger.timing.length,
+      },
+      safety: { score: safety, weight: rules.axes.safety, samples: 1 },
     };
   }
 
-  // Human labels for the penalty reasons this module emits. Kept here, next to
-  // the vocabulary itself, so the in-cab toast and the debrief cannot drift
-  // apart — they did, once: "system eb" against "Emergency brake applied by
-  // the system".
-  const PENALTY_LABELS = {
-    "overspeed": "Overspeed",
-    "system-eb": "Emergency brake applied by the system",
-    "overrun": "Station overrun",
-    "early-departure": "Departed before the ritual completed",
-    "missed-confirm": "Missed confirmation",
-  };
-
-  const clamp100 = (x) => Math.max(0, Math.min(100, x));
-  const mean = (xs) => xs.reduce((a, b) => a + b, 0) / xs.length;
-  const round1 = (x) => Math.round(x * 10) / 10;
-
-  function gradeFor(total, rules) {
-    for (const [floor, letter] of rules.grades) if (total >= floor) return letter;
-    return rules.grades[rules.grades.length - 1][1];
+  function weightedTotal(axes) {
+    const live = Object.values(axes).filter((a) => a.score != null);
+    const w = live.reduce((a, x) => a + x.weight, 0) || 1;
+    return live.reduce((a, x) => a + x.score * x.weight, 0) / w * rules.difficulty;
   }
 
-  // ── The runner ─────────────────────────────────────────────────────────
-  function createServiceRunner(opts) {
-    const rules = Object.assign({}, RULES, opts.rules || {});
-    const stations = normaliseStations(opts.stations, opts.posAtSourceT);
-    if (stations.length < 2) throw new Error("service-runner: a Service needs at least two stations");
-
-    const anchorWallS = parseClock(opts.anchor.wallClock);
-    const anchorSourceT = opts.anchor.sourceT != null ? opts.anchor.sourceT : stationSourceT(opts.stations[0]);
-    const sched = (offset) => (offset == null ? null : anchorWallS + (offset - anchorSourceT));
-
-    let clockS = sched(stations[0].dep) - rules.preDepartureLeadS;
-
-    // The timetable as a flat event list in schedule order — every arrival and
-    // every departure. The strip shows the next two; punctuality scores them
-    // one by one as the Service passes them.
-    const timetable = [];
-    stations.forEach((s, i) => {
-      if (s.arr != null) timetable.push({ station: s.name, stationIdx: i, kind: "arr", scheduledS: sched(s.arr) });
-      if (s.dep != null) timetable.push({ station: s.name, stationIdx: i, kind: "dep", scheduledS: sched(s.dep) });
+  // One row per station: what the timetable asked, what the Player did.
+  function stationRows() {
+    const timingFor = (name, kind) => ledger.timing.find((t) => t.station === name && t.kind === kind);
+    const stopFor = (name) => ledger.stops.find((s) => s.station === name);
+    return stations.map((s) => {
+      const row = { name: s.name, km: s.km, arr: null, dep: null, stopErrorM: null, stopScore: null, overrun: false };
+      for (const kind of ["arr", "dep"]) {
+        if (s[kind] == null) continue;
+        const t = timingFor(s.name, kind);
+        row[kind] = {
+          scheduledClock: formatClock(sched(s[kind])),
+          actualClock: t ? formatClock(t.actualS) : null,
+          deltaS: t ? t.deltaS : null,
+          score: t ? round1(t.score) : null,
+        };
+      }
+      const st = stopFor(s.name);
+      if (st) {
+        row.stopErrorM = st.errorM;
+        row.stopScore = st.score == null ? null : round1(st.score);
+        row.overrun = st.overrun;
+      }
+      return row;
     });
-    timetable.sort((a, b) => a.scheduledS - b.scheduledS);
-    let timetableCursor = 0;
+  }
 
-    // ── state ────────────────────────────────────────────────────────────
-    let phase = "hold";          // hold | running | finished
-    let stationIdx = 0;          // the station being held at, or approached
-    let departAt = sched(stations[0].dep);
-    let departWindowOpen = false;
-    let holdEnteredAt = clockS;  // wall time the current hold began
-    let holdPosM = stations[0].posM; // where the train stands during this hold
-    let compressed = false;      // this hold has already had its dead time cut
-    let chimed = false;
-    let doorsOpen = true;
-    let lastPos = stations[0].posM;
-    let lastVel = 0;
-    let prevNotch = 0;
-    let ebUntil = -Infinity;     // wall time the EB release lockout expires
-
-    // Ride quality, accumulated as deductions off 100. Acceleration in this
-    // engine only steps when the handle moves, so "jerk" is that step in m/s².
-    const drivePen = { jerk: 0, notch: 0, jolt: 0 };
-    let prevVel = 0, prevAccel = 0, wasMoving = false, restDecel = 0;
-
-    // The scorecard, accumulated as the Service is run. Overspeed is a time,
-    // not an event — it ticks per second and lands as one debrief line.
-    const ledger = { timing: [], stops: [], penalties: [], overspeedS: 0 };
-
-    // Sourced limits, re-based onto the engine coordinate once, up front. The
-    // Unit's own service ceiling is a hard clamp on whatever the line allows.
-    const kmToM = makeKmToM(stations);
-    const limitSegments = (opts.limits || []).map((l) => ({
-      fromM: kmToM(l.fromKm),
-      toM: kmToM(l.toKm),
-      kmh: opts.unitMaxKmh != null ? Math.min(l.kmh, opts.unitMaxKmh) : l.kmh,
-      sourcedKmh: l.kmh,
-      clampedByUnit: opts.unitMaxKmh != null && l.kmh > opts.unitMaxKmh,
-      source: l.source,
-    }));
-    // A limits map authored from the start of the line must be in force from
-    // pos 0, and one authored to the end must hold to the last recorded metre —
-    // the termini's markers sit a little inside the engine coordinate, and a
-    // sourced limit should not lapse in those few metres. Interior gaps are
-    // untouched: an unsourced stretch stays unscored.
-    if (limitSegments.length) {
-      const firstKm = stations[0].km, lastKm = stations[stations.length - 1].km;
-      const head = limitSegments[0], tail = limitSegments[limitSegments.length - 1];
-      if (opts.limits[0].fromKm <= firstKm + EPS) head.fromM = Math.min(head.fromM, 0);
-      if (opts.limits[limitSegments.length - 1].toKm >= lastKm - EPS && opts.totalM != null) {
-        tail.toM = Math.max(tail.toM, opts.totalM);
-      }
+  function scorecard() {
+    const axes = axisScores();
+    const total = weightedTotal(axes);
+    const byReason = new Map();
+    for (const p of ledger.penalties) {
+      const e = byReason.get(p.reason) || { reason: p.reason, points: 0, count: 0 };
+      e.points += p.points; e.count += 1;
+      byReason.set(p.reason, e);
     }
-    let overspeedOn = false, overspeedSustainedS = 0;
-
-    // Most ingested Recordings end ON the terminus marker — the footage simply
-    // stops where the Driver did. With less run-off than the stop band, the
-    // engine's end-of-line clamp decides where the train comes to rest, not the
-    // Player: scoring it would hand out a free bullseye and put the overrun out
-    // of reach. So that stop goes unscored for accuracy, the same discipline
-    // the limits map applies to line speed nobody has published. Its
-    // punctuality still counts — the terminal scoring the Service asks for.
-    stations.forEach((s, i) => {
-      const runOffM = opts.totalM == null ? Infinity : opts.totalM - s.posM;
-      s.scored = !s.stops || i < stations.length - 1 || runOffM > rules.bandM;
-    });
-
-    const limitAt = (posM) =>
-      limitSegments.find((s) => posM >= s.fromM - EPS && posM < s.toM) || null;
-    const overspeedPoints = () => ledger.overspeedS * rules.penOverspeedPerS;
-
-    let out = null;              // per-tick collector
-    const emit = (type, extra) => out.events.push(Object.assign({ type, clock: formatClock(clockS), clockS }, extra));
-    const command = (cmd, extra) => out.commands.push(Object.assign({ cmd }, extra));
-
-    function penalise(reason, points) {
-      ledger.penalties.push({ reason, points });
-      emit("penalty", { reason, points });
-    }
-
-    // Record one timetable event (an arrival or a departure) against schedule.
-    function scoreTiming(station, kind, scheduledS) {
-      const deltaS = Math.round(clockS - scheduledS);
-      const score = punctualityScore(deltaS, rules);
-      const entry = { station: station.name, kind, scheduledS, actualS: clockS, deltaS, score };
-      ledger.timing.push(entry);
-      while (timetableCursor < timetable.length
-        && !(timetable[timetableCursor].station === station.name && timetable[timetableCursor].kind === kind)) {
-        timetableCursor++;   // a skipped-over row can only be one already behind us
-      }
-      timetableCursor++;
-      return entry;
-    }
-
-    // A hold with real dead time in it is cut down rather than left as dead
-    // screen time: live the first stretch, then roll the clock to just before
-    // departure. Timetable arithmetic is untouched — only lived time is.
-    function maybeCompress() {
-      if (compressed) return;
-      if (departAt - holdEnteredAt < rules.compressMinDeadS - EPS) { compressed = true; return; }
-      if (clockS - holdEnteredAt < rules.compressLiveS - EPS) return;
-      const target = departAt - rules.compressToS;
-      compressed = true;
-      if (target <= clockS + EPS) return;
-      const jumpS = round3(target - clockS);
-      clockS = target;
-      command("compress", { jumpS, fadeS: rules.compressFadeS, toClock: formatClock(clockS) });
-      emit("compress", { jumpS, toClock: formatClock(clockS) });
-    }
-
-    function tickHold(input) {
-      maybeCompress();
-      // Doors close and the chime rings shortly before the off — the ritual
-      // that makes a dwell read as railway operation rather than a pause.
-      if (!chimed && clockS >= departAt - rules.chimeLeadS - EPS) {
-        chimed = true;
-        doorsOpen = false;
-        emit("doors", { open: false, station: stations[stationIdx].name });
-        emit("chime", { station: stations[stationIdx].name });
-      }
-      if (!departWindowOpen && clockS >= departAt - EPS) {
-        departWindowOpen = true;
-        emit("depart-window", { station: stations[stationIdx].name });
-      }
-      // The departure is the moment the train starts to move, whether or not
-      // the Service was ready for it. (The distance test is a backstop for a
-      // roll that creeps below the rest threshold between ticks.)
-      if (input.vel > rules.restSpeedMps || input.pos > holdPosM + rules.departMoveM) depart();
-    }
-
-    function depart() {
-      const station = stations[stationIdx];
-      const early = !departWindowOpen;
-      if (early) penalise("early-departure", rules.penEarlyDeparture);
-      const t = station.dep == null ? null : scoreTiming(station, "dep", sched(station.dep));
-      emit("departure", {
-        station: station.name,
-        early,
-        deltaS: t ? t.deltaS : null,
-        score: t ? t.score : null,
-      });
-      if (!doorsOpen) { /* already closed by the ritual */ } else {
-        doorsOpen = false;
-        emit("doors", { open: false, station: station.name });
-      }
-      stationIdx += 1;
-      phase = "running";
-      departWindowOpen = false;
-    }
-
-    // Enter a hold at `idx`: doors open, boarding runs, and the depart window
-    // opens at the scheduled minute — or, for a late arrival, after the minimum
-    // ritual, so lateness costs schedule rather than boredom.
-    function enterHold(idx, posM) {
-      const station = stations[idx];
-      stationIdx = idx;
-      holdPosM = posM;
-      holdEnteredAt = clockS;
-      compressed = false;
-      chimed = false;
-      departWindowOpen = false;
-      departAt = station.dep == null ? null : Math.max(sched(station.dep), clockS + rules.minRitualS);
-      phase = "hold";
-      doorsOpen = true;
-      emit("doors", { open: true, station: station.name });
-    }
-
-    function tickRunning(input) {
-      const idx = nextStopIdx();
-      const station = stations[idx];
-      const errorM = input.pos - station.posM;
-      const atRest = input.vel <= rules.restSpeedMps;
-
-      // Crossing the band's far edge still moving is an overrun — which is why
-      // a scheduled stop can never simply be skipped. Where the Recording ends
-      // on the marker there is nowhere to overrun to, so the test is skipped.
-      if (station.scored && errorM > rules.bandM + EPS && !atRest) { overrun(idx, station); return; }
-      // Commit is the first rest inside the band. Resting short of it commits
-      // nothing: the Player inches up, paying only in schedule seconds.
-      if (atRest && Math.abs(errorM) <= rules.bandM + EPS) commit(idx, station, errorM);
-    }
-
-    function commit(idx, station, rawErrorM) {
-      const errorM = Math.round(rawErrorM * 100) / 100;   // scored in centimetres
-      const score = station.scored ? stopScore(errorM, rules) : null;
-      if (station.scored) drivePen.jolt += rules.joltWeight * Math.max(0, restDecel - rules.joltFreeMs2);
-      ledger.stops.push({ station: station.name, errorM, score, overrun: false });
-      emit("stop", { station: station.name, errorM, score });
-      arriveAt(idx, station);
-    }
-
-    function overrun(idx, station) {
-      ledger.stops.push({ station: station.name, errorM: null, score: 0, overrun: true });
-      penalise("overrun", rules.penOverrun);
-      emit("overrun", { station: station.name });
-      // JR East's actual behaviour: the train is placed at the stop position —
-      // a cut, never a reverse (ADR-0001/0003) — boarding runs, clock running.
-      command("seek", { posM: station.posM });
-      lastPos = station.posM;
-      arriveAt(idx, station, station.posM);
-    }
-
-    function arriveAt(idx, station, atPosM) {
-      if (station.arr != null) {
-        const t = scoreTiming(station, "arr", sched(station.arr));
-        emit("arrival", { station: station.name, deltaS: t.deltaS, score: t.score });
-      }
-      if (idx >= stations.length - 1) finish();
-      else enterHold(idx, atPosM != null ? atPosM : lastPos);
-    }
-
-    // ── The debrief ──────────────────────────────────────────────────────
-    // Four axes. An axis with nothing to say (no stops on a non-stop Service)
-    // drops out and its weight is shared across the rest, rather than scoring
-    // the Player zero for something the Service never asked of them.
-    function axisScores() {
-      const safety = clamp100(100 - ledger.penalties.reduce((a, p) => a + p.points, 0) - overspeedPoints());
-      return {
-        driving: { score: drivingScore(), weight: rules.axes.driving, samples: 1 },
-        stopping: (() => {
-          const judged = ledger.stops.filter((s) => s.score != null);
-          return {
-            score: judged.length ? mean(judged.map((s) => s.score)) : null,
-            weight: rules.axes.stopping,
-            samples: judged.length,
-          };
-        })(),
-        punctuality: {
-          score: ledger.timing.length ? mean(ledger.timing.map((t) => t.score)) : null,
-          weight: rules.axes.punctuality,
-          samples: ledger.timing.length,
-        },
-        safety: { score: safety, weight: rules.axes.safety, samples: 1 },
-      };
-    }
-
-    function weightedTotal(axes) {
-      const live = Object.values(axes).filter((a) => a.score != null);
-      const w = live.reduce((a, x) => a + x.weight, 0) || 1;
-      return live.reduce((a, x) => a + x.score * x.weight, 0) / w * rules.difficulty;
-    }
-
-    // One row per station: what the timetable asked, what the Player did.
-    function stationRows() {
-      const timingFor = (name, kind) => ledger.timing.find((t) => t.station === name && t.kind === kind);
-      const stopFor = (name) => ledger.stops.find((s) => s.station === name);
-      return stations.map((s) => {
-        const row = { name: s.name, km: s.km, arr: null, dep: null, stopErrorM: null, stopScore: null, overrun: false };
-        for (const kind of ["arr", "dep"]) {
-          if (s[kind] == null) continue;
-          const t = timingFor(s.name, kind);
-          row[kind] = {
-            scheduledClock: formatClock(sched(s[kind])),
-            actualClock: t ? formatClock(t.actualS) : null,
-            deltaS: t ? t.deltaS : null,
-            score: t ? round1(t.score) : null,
-          };
-        }
-        const st = stopFor(s.name);
-        if (st) {
-          row.stopErrorM = st.errorM;
-          row.stopScore = st.score == null ? null : round1(st.score);
-          row.overrun = st.overrun;
-        }
-        return row;
+    if (ledger.overspeedS > 0) {
+      byReason.set("overspeed", {
+        reason: "overspeed",
+        points: round1(overspeedPoints()),
+        count: Math.round(ledger.overspeedS),
       });
     }
+    for (const k of Object.keys(axes)) if (axes[k].score != null) axes[k].score = round1(axes[k].score);
+    return {
+      service: opts.service || { from: stations[0].name, to: stations[stations.length - 1].name },
+      syntheticAnchor: !!opts.anchor.synthetic,
+      grade: gradeFor(total, rules),
+      total: round1(total),
+      axes,
+      penalties: [...byReason.values()],
+      penaltyTotal: round1(ledger.penalties.reduce((a, p) => a + p.points, 0) + overspeedPoints()),
+      driving: { jerk: round1(drivePen.jerk), notch: round1(drivePen.notch), jolt: round1(drivePen.jolt) },
+      stations: stationRows(),
+    };
+  }
 
-    function scorecard() {
-      const axes = axisScores();
-      const total = weightedTotal(axes);
-      const byReason = new Map();
-      for (const p of ledger.penalties) {
-        const e = byReason.get(p.reason) || { reason: p.reason, points: 0, count: 0 };
-        e.points += p.points; e.count += 1;
-        byReason.set(p.reason, e);
-      }
-      if (ledger.overspeedS > 0) {
-        byReason.set("overspeed", {
-          reason: "overspeed",
-          points: round1(overspeedPoints()),
-          count: Math.round(ledger.overspeedS),
-        });
-      }
-      for (const k of Object.keys(axes)) if (axes[k].score != null) axes[k].score = round1(axes[k].score);
-      return {
-        service: opts.service || { from: stations[0].name, to: stations[stations.length - 1].name },
-        syntheticAnchor: !!opts.anchor.synthetic,
-        grade: gradeFor(total, rules),
-        total: round1(total),
-        axes,
-        penalties: [...byReason.values()],
-        penaltyTotal: round1(ledger.penalties.reduce((a, p) => a + p.points, 0) + overspeedPoints()),
-        driving: { jerk: round1(drivePen.jerk), notch: round1(drivePen.notch), jolt: round1(drivePen.jolt) },
-        stations: stationRows(),
-      };
-    }
+  function finish() {
+    phase = "finished";
+    doorsOpen = true;
+    emit("finished", { scorecard: scorecard() });
+  }
 
-    function finish() {
-      phase = "finished";
-      doorsOpen = true;
-      emit("finished", { scorecard: scorecard() });
-    }
+  function nextStopIdx() {
+    for (let i = stationIdx; i < stations.length; i++) if (stations[i].stops) return i;
+    return stations.length - 1;
+  }
 
-    function nextStopIdx() {
-      for (let i = stationIdx; i < stations.length; i++) if (stations[i].stops) return i;
-      return stations.length - 1;
-    }
+  // The EB sits below full service brake on the same handle. A Player who
+  // calls it is doing their job — it costs ride quality and nothing else;
+  // only an EB the system had to apply carries the safety penalty. Either
+  // way the handle is locked in for the release period.
+  function engageEb(reason, cause) {
+    ebUntil = clockS + rules.ebLockoutS;
+    overspeedSustainedS = 0;
+    if (reason === "system") penalise("system-eb", rules.penSystemEb);
+    emit("eb", { reason, cause: cause || null });
+  }
 
-    // The EB sits below full service brake on the same handle. A Player who
-    // calls it is doing their job — it costs ride quality and nothing else;
-    // only an EB the system had to apply carries the safety penalty. Either
-    // way the handle is locked in for the release period.
-    function engageEb(reason, cause) {
-      ebUntil = clockS + rules.ebLockoutS;
+  // Speed limits (G2). Over a sourced limit the penalty ticks per second;
+  // gross or sustained overspeed hands the brake to the system. Where no
+  // limit is sourced, nothing is claimed and nothing is scored.
+  function tickLimits(input) {
+    const seg = limitAt(input.pos);
+    if (!seg) {
       overspeedSustainedS = 0;
-      if (reason === "system") penalise("system-eb", rules.penSystemEb);
-      emit("eb", { reason, cause: cause || null });
+      if (overspeedOn) { overspeedOn = false; emit("overspeed", { over: false }); }
+      return;
     }
-
-    // Speed limits (G2). Over a sourced limit the penalty ticks per second;
-    // gross or sustained overspeed hands the brake to the system. Where no
-    // limit is sourced, nothing is claimed and nothing is scored.
-    function tickLimits(input) {
-      const seg = limitAt(input.pos);
-      if (!seg) {
-        overspeedSustainedS = 0;
-        if (overspeedOn) { overspeedOn = false; emit("overspeed", { over: false }); }
-        return;
-      }
-      const kmh = input.vel * KMH;
-      if (kmh <= seg.kmh + EPS) {
-        overspeedSustainedS = 0;
-        if (overspeedOn) { overspeedOn = false; emit("overspeed", { over: false, limitKmh: seg.kmh }); }
-        return;
-      }
-      ledger.overspeedS += input.dt;
-      if (!overspeedOn) { overspeedOn = true; emit("overspeed", { over: true, limitKmh: seg.kmh, kmh }); }
-      if (ebLockView().active) return;
-      overspeedSustainedS += input.dt;
-      if (kmh > seg.kmh + rules.limitEbOverKmh) engageEb("system", "gross");
-      else if (overspeedSustainedS >= rules.limitEbSustainS - EPS) engageEb("system", "sustained");
+    const kmh = input.vel * KMH;
+    if (kmh <= seg.kmh + EPS) {
+      overspeedSustainedS = 0;
+      if (overspeedOn) { overspeedOn = false; emit("overspeed", { over: false, limitKmh: seg.kmh }); }
+      return;
     }
-
-    function limitView(posM, velMs) {
-      const seg = limitAt(posM);
-      if (!seg) return null;
-      const kmh = velMs * KMH;
-      const over = kmh > seg.kmh + EPS;
-      return {
-        kmh: seg.kmh,
-        sourcedKmh: seg.sourcedKmh,
-        clampedByUnit: seg.clampedByUnit,
-        source: seg.source,
-        over,
-        warn: !over && kmh >= seg.kmh - rules.limitWarnKmh,
-      };
-    }
-
-    function tickEb(input) {
-      const wasEb = prevNotch <= rules.ebNotch;
-      const isEb = input.notch <= rules.ebNotch;
-      if (isEb && !wasEb) engageEb("player");
-      // A single-step handle move is free; slamming across the scale is not.
-      const steps = Math.abs(input.notch - prevNotch);
-      if (steps > 1) drivePen.notch += rules.notchJumpWeight * (steps - 1);
-      prevNotch = input.notch;
-    }
-
-    // Ride quality: the cushion-stop art matters, so watch the acceleration
-    // steps while running and the deceleration still in hand at the moment the
-    // train comes to rest.
-    function tickRide(input) {
-      const moving = input.vel > rules.restSpeedMps;
-      const accel = input.dt > 0 ? (input.vel - prevVel) / input.dt : 0;
-      if (moving && wasMoving) {
-        drivePen.jerk += rules.jerkWeight * Math.max(0, Math.abs(accel - prevAccel) - rules.jerkFreeMs2);
-        prevAccel = accel;
-      } else if (moving) {
-        prevAccel = accel;                      // first moving tick: no step to measure yet
-      } else if (wasMoving) {
-        restDecel = Math.max(0, -prevAccel);    // the brake rate still on as it stopped
-      }
-      wasMoving = moving;
-      prevVel = input.vel;
-    }
-
-    // Ride quality is a RATE, not a running total: deductions are shared across
-    // the Service's station approaches. Otherwise a
-    // 16-stop, 54-minute Route would score an order of magnitude worse than a
-    // 3-stop one for identical driving, and every long Route would floor at 0.
-    // The divisor is fixed up front so the live counter does not jump as stops
-    // are made.
-    const approachCount = Math.max(1, stations.filter((s) => s.stops).length - 1);
-
-    function drivingScore() {
-      return clamp100(100 - (drivePen.jerk + drivePen.notch + drivePen.jolt) / approachCount);
-    }
-
-    function ebLockView() {
-      const remainS = ebUntil - clockS;
-      return { active: remainS > 0, remainS: Math.max(0, remainS) };
-    }
-
-    // Kept to the Service's name alone: the task panel is narrow, and the
-    // stations are already on its own third row and in the clock's event strip.
-    // The full from → to belongs on the debrief.
-    function serviceLabel() {
-      return String((opts.service && opts.service.name) || "Service").toUpperCase();
-    }
-
-    // Live countdown to the stop being approached: the only braking aid the
-    // Player gets (no brake-now hints, no target-speed overlay — ADR-0009).
-    function nextStopView() {
-      if (phase !== "running") return null;
-      const s = stations[nextStopIdx()];
-      const distanceM = s.posM - lastPos;
-      return {
-        name: s.name,
-        distanceM,
-        fine: distanceM <= rules.fineGaugeM,
-        metres: distanceM <= rules.metreReadoutM,
-        bandM: rules.bandM,
-        inBand: Math.abs(distanceM) <= rules.bandM,
-        errorM: -distanceM,           // signed: negative short of the marker
-      };
-    }
-
-    function view() {
-      const target = stations[Math.min(stationIdx, stations.length - 1)];
-      return {
-        phase,
-        objective: phase === "hold"
-          ? (departWindowOpen ? "Depart" : "Wait for departure")
-          : phase === "running" ? `Drive to ${stations[nextStopIdx()].name}`
-          : "Service complete",
-        station: target.name,
-        clock: formatClock(clockS),
-        clockS,
-        scheduledClock: departAt == null ? null : formatClock(departAt),
-        countdownS: departAt == null ? null : departAt - clockS,
-        departWindowOpen,
-        serviceLabel: serviceLabel(),
-        syntheticAnchor: !!opts.anchor.synthetic,
-        bandM: rules.bandM,
-        doorsOpen,
-        nextStop: nextStopView(),
-        ebLock: ebLockView(),
-        limit: limitView(lastPos, lastVel),
-        overspeed: { active: overspeedOn, points: round1(overspeedPoints()), sustainedS: round1(overspeedSustainedS) },
-        score: round1(weightedTotal(axisScores())),
-        driving: {
-          jerk: round1(drivePen.jerk),
-          notch: round1(drivePen.notch),
-          jolt: round1(drivePen.jolt),
-          score: round1(drivingScore()),
-        },
-        nextEvents: timetable.slice(timetableCursor, timetableCursor + 2)
-          .map((e) => ({ station: e.station, kind: e.kind, clock: formatClock(e.scheduledS), scheduledS: e.scheduledS })),
-      };
-    }
-
-    function tick(input) {
-      out = { events: [], commands: [] };
-      clockS += input.dt;
-      lastPos = input.pos;
-      lastVel = input.vel;
-      tickEb(input);
-      tickRide(input);
-      tickLimits(input);
-      if (phase === "hold") tickHold(input);
-      else if (phase === "running") tickRunning(input);
-      const result = out;
-      out = null;
-      return result;
-    }
-
-    return { view, tick, scorecard, rules };
+    ledger.overspeedS += input.dt;
+    if (!overspeedOn) { overspeedOn = true; emit("overspeed", { over: true, limitKmh: seg.kmh, kmh }); }
+    if (ebLockView().active) return;
+    overspeedSustainedS += input.dt;
+    if (kmh > seg.kmh + rules.limitEbOverKmh) engageEb("system", "gross");
+    else if (overspeedSustainedS >= rules.limitEbSustainS - EPS) engageEb("system", "sustained");
   }
 
-  const api = { createServiceRunner, RULES, PENALTY_LABELS, formatClock, parseClock };
-  root.ServiceRunner = api;
-  if (typeof module === "object" && module.exports) module.exports = api;
-})(typeof globalThis !== "undefined" ? globalThis : this);
+  function limitView(posM, velMs) {
+    const seg = limitAt(posM);
+    if (!seg) return null;
+    const kmh = velMs * KMH;
+    const over = kmh > seg.kmh + EPS;
+    return {
+      kmh: seg.kmh,
+      sourcedKmh: seg.sourcedKmh,
+      clampedByUnit: seg.clampedByUnit,
+      source: seg.source,
+      over,
+      warn: !over && kmh >= seg.kmh - rules.limitWarnKmh,
+    };
+  }
+
+  function tickEb(input) {
+    const wasEb = prevNotch <= rules.ebNotch;
+    const isEb = input.notch <= rules.ebNotch;
+    if (isEb && !wasEb) engageEb("player");
+    // A single-step handle move is free; slamming across the scale is not.
+    const steps = Math.abs(input.notch - prevNotch);
+    if (steps > 1) drivePen.notch += rules.notchJumpWeight * (steps - 1);
+    prevNotch = input.notch;
+  }
+
+  // Ride quality: the cushion-stop art matters, so watch the acceleration
+  // steps while running and the deceleration still in hand at the moment the
+  // train comes to rest.
+  function tickRide(input) {
+    const moving = input.vel > rules.restSpeedMps;
+    const accel = input.dt > 0 ? (input.vel - prevVel) / input.dt : 0;
+    if (moving && wasMoving) {
+      drivePen.jerk += rules.jerkWeight * Math.max(0, Math.abs(accel - prevAccel) - rules.jerkFreeMs2);
+      prevAccel = accel;
+    } else if (moving) {
+      prevAccel = accel;                      // first moving tick: no step to measure yet
+    } else if (wasMoving) {
+      restDecel = Math.max(0, -prevAccel);    // the brake rate still on as it stopped
+    }
+    wasMoving = moving;
+    prevVel = input.vel;
+  }
+
+  // Ride quality is a RATE, not a running total: deductions are shared across
+  // the Service's station approaches. Otherwise a
+  // 16-stop, 54-minute Route would score an order of magnitude worse than a
+  // 3-stop one for identical driving, and every long Route would floor at 0.
+  // The divisor is fixed up front so the live counter does not jump as stops
+  // are made.
+  const approachCount = Math.max(1, stations.filter((s) => s.stops).length - 1);
+
+  function drivingScore() {
+    return clamp100(100 - (drivePen.jerk + drivePen.notch + drivePen.jolt) / approachCount);
+  }
+
+  function ebLockView() {
+    const remainS = ebUntil - clockS;
+    return { active: remainS > 0, remainS: Math.max(0, remainS) };
+  }
+
+  // Kept to the Service's name alone: the task panel is narrow, and the
+  // stations are already on its own third row and in the clock's event strip.
+  // The full from → to belongs on the debrief.
+  function serviceLabel() {
+    return String((opts.service && opts.service.name) || "Service").toUpperCase();
+  }
+
+  // Live countdown to the stop being approached: the only braking aid the
+  // Player gets (no brake-now hints, no target-speed overlay — ADR-0009).
+  function nextStopView() {
+    if (phase !== "running") return null;
+    const s = stations[nextStopIdx()];
+    const distanceM = s.posM - lastPos;
+    return {
+      name: s.name,
+      distanceM,
+      fine: distanceM <= rules.fineGaugeM,
+      metres: distanceM <= rules.metreReadoutM,
+      bandM: rules.bandM,
+      inBand: Math.abs(distanceM) <= rules.bandM,
+      errorM: -distanceM,           // signed: negative short of the marker
+    };
+  }
+
+  function view() {
+    const target = stations[Math.min(stationIdx, stations.length - 1)];
+    return {
+      phase,
+      objective: phase === "hold"
+        ? (departWindowOpen ? "Depart" : "Wait for departure")
+        : phase === "running" ? `Drive to ${stations[nextStopIdx()].name}`
+        : "Service complete",
+      station: target.name,
+      clock: formatClock(clockS),
+      clockS,
+      scheduledClock: departAt == null ? null : formatClock(departAt),
+      countdownS: departAt == null ? null : departAt - clockS,
+      departWindowOpen,
+      serviceLabel: serviceLabel(),
+      syntheticAnchor: !!opts.anchor.synthetic,
+      bandM: rules.bandM,
+      doorsOpen,
+      nextStop: nextStopView(),
+      ebLock: ebLockView(),
+      limit: limitView(lastPos, lastVel),
+      overspeed: { active: overspeedOn, points: round1(overspeedPoints()), sustainedS: round1(overspeedSustainedS) },
+      score: round1(weightedTotal(axisScores())),
+      driving: {
+        jerk: round1(drivePen.jerk),
+        notch: round1(drivePen.notch),
+        jolt: round1(drivePen.jolt),
+        score: round1(drivingScore()),
+      },
+      nextEvents: timetable.slice(timetableCursor, timetableCursor + 2)
+        .map((e) => ({ station: e.station, kind: e.kind, clock: formatClock(e.scheduledS), scheduledS: e.scheduledS })),
+    };
+  }
+
+  function tick(input) {
+    out = { events: [], commands: [] };
+    clockS += input.dt;
+    lastPos = input.pos;
+    lastVel = input.vel;
+    tickEb(input);
+    tickRide(input);
+    tickLimits(input);
+    if (phase === "hold") tickHold(input);
+    else if (phase === "running") tickRunning(input);
+    const result = out;
+    out = null;
+    return result;
+  }
+
+  return { view, tick, scorecard, rules };
+}
+
+export { createServiceRunner, RULES, PENALTY_LABELS, formatClock, parseClock };

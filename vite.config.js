@@ -1,0 +1,63 @@
+import { defineConfig } from "vite";
+
+// ─────────────────────────────────────────────────────────────────────────
+//  沿線 ENSEN — dev server + build.  (ensen#9)
+//
+//  Two entries: index.html (the shell) and route.html?route=<id> (the engine).
+//  No framework — Canvas, WebCodecs and Web Audio are vanilla APIs and a
+//  framework adds nothing to a render loop that draws one frame per rAF.
+// ─────────────────────────────────────────────────────────────────────────
+export default defineConfig({
+  // ── Media. webcodec-source.js seeks by HTTP Range, and without 206 every
+  //    seek degrades to re-reading the Recording from byte 0.
+  //
+  //    PROBED, not assumed (ensen#9 step 0, Vite 8.2.0): Vite's static
+  //    middleware answers 206 with a correct Content-Range, the returned bytes
+  //    checksum-match the file on disk, it works past the 2 GB mark, and it
+  //    handles the open-ended `bytes=N-` form the demuxer actually sends. So the
+  //    media is served directly and there is NO proxy to tools/serve.py. That
+  //    script stays as a standalone fallback, out of the dev path.
+  //
+  //    (One Vite bug found and ruled harmless: a SUFFIX range, `bytes=-N`,
+  //    returns the FIRST N+1 bytes instead of the last N. The demuxer never
+  //    sends one.)
+  server: {
+    watch: {
+      // Vite only ignores node_modules/.git/test-results/cache/outDir by
+      // default. Left alone, the watcher would crawl 9.1 GB of Recordings, a
+      // leftover 545 MB frame dump and the Python venv — and the file handles
+      // alone will take the dev server down.
+      ignored: [
+        "**/routes/**/*.mp4",
+        "**/*.mp4",
+        "**/frames/**",
+        "**/venv/**",
+        "**/.spot-check/**",
+        "**/__pycache__/**",
+      ],
+    },
+  },
+
+  // Pinned to the real entries. Otherwise Vite's dependency scan walks the repo
+  // looking for imports and treats the content directories as source.
+  optimizeDeps: {
+    entries: ["index.html", "route.html"],
+  },
+
+  build: {
+    // Top-level await: sim.js cannot be configured before its Route arrives, and
+    // awaiting at the top keeps the whole module readable as a straight line.
+    target: "esnext",
+    rollupOptions: {
+      input: {
+        shell: "index.html",
+        route: "route.html",
+      },
+    },
+    // NOTE: Route content (routes/<id>/{route.yaml,telemetry.json,meta.json,
+    // thumb.jpg}) is fetched at run time by design (D2), so it is deliberately
+    // NOT bundled — and a `vite build` therefore does not copy it into dist/.
+    // `pnpm dev` is the supported way to run this personal build; a distributed
+    // one would ship the content as a served directory alongside dist/.
+  },
+});

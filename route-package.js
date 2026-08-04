@@ -1,0 +1,89 @@
+// ─────────────────────────────────────────────────────────────────────────
+//  ROUTE PACKAGE LOADER — content in, at runtime.
+//
+//  A Route is a DIRECTORY, not a module (ensen#9 D2). Its files are named by
+//  convention and fetched at run time rather than bundled:
+//
+//      routes/<id>/route.yaml       authored  — frame metadata, unit, environment
+//      routes/<id>/telemetry.json   generated — the measured speed series
+//      routes/<id>/meta.json        authored  — stop table, anchor, limits
+//      routes/<id>/recording.mp4              — the media (gitignored)
+//
+//  Why not import them? Two reasons, and the second is the real one. Bundling a
+//  420 000-sample series into the app is silly; but content that arrives as
+//  authored `.js` is arbitrary code execution, and the whole point of ADR-0004's
+//  self-contained package is that adding a Route should one day not mean shipping
+//  a new build. Data cannot execute.
+//
+//  Paths are derived from the id, so there is exactly one place a Route's own
+//  name is written down — its directory.
+// ─────────────────────────────────────────────────────────────────────────
+
+import { parse as parseYaml } from "yaml";
+
+const KNOWN_ROUTES = ["campolide-alverca", "alcantara-castanheira", "st-moritz-tirano", "minami-otari-itoigawa"];
+
+export function routeDir(id) {
+  return `routes/${encodeURIComponent(id)}`;
+}
+
+async function fetchText(url, what) {
+  const resp = await fetch(url);
+  if (!resp.ok) throw new Error(`${what}: ${url} → HTTP ${resp.status}`);
+  return resp.text();
+}
+
+// Load and assemble one Route package. Returns the engine's `cfg` — the authored
+// config with the measured series merged in — plus the raw parts for anything
+// that wants them.
+// The shell's needs are lighter: it lists Routes, so it wants the authored
+// config and meta but NOT the measured series — that is 105 000 samples on the
+// Bernina, and a menu has no use for a single one of them.
+export async function loadRouteCard(id) {
+  const dir = routeDir(id);
+  const [routeYaml, metaJson] = await Promise.all([
+    fetchText(`${dir}/route.yaml`, "route config"),
+    fetchText(`${dir}/meta.json`, "meta"),
+  ]);
+  return { id, route: parseYaml(routeYaml), meta: JSON.parse(metaJson) };
+}
+
+// Where a Route is driven. One page for every Route (ensen#9 D2) — the five
+// hand-maintained per-Route pages are gone, and with them the chance of one
+// drifting from the others.
+export function routeHref(id) {
+  return `route.html?route=${encodeURIComponent(id)}`;
+}
+
+export async function loadRoutePackage(id) {
+  if (!id) {
+    throw new Error(
+      `no Route requested — open route.html?route=<id> (have: ${KNOWN_ROUTES.join(", ")})`,
+    );
+  }
+  const dir = routeDir(id);
+
+  const [routeYaml, telemetryJson, metaJson] = await Promise.all([
+    fetchText(`${dir}/route.yaml`, "route config"),
+    fetchText(`${dir}/telemetry.json`, "telemetry"),
+    fetchText(`${dir}/meta.json`, "meta"),
+  ]);
+
+  const route = parseYaml(routeYaml);
+  const telemetry = JSON.parse(telemetryJson);
+  const meta = JSON.parse(metaJson);
+
+  if (route.id !== id) {
+    throw new Error(`${dir}/route.yaml declares id "${route.id}" but lives in "${id}"`);
+  }
+
+  const cfg = {
+    ...route,
+    keyframes: telemetry.keyframes,
+    // By convention, overridable only while a Recording has not been moved into
+    // its package yet.
+    video: route.video ?? `${dir}/recording.mp4`,
+  };
+
+  return { id, cfg, route, telemetry, meta };
+}

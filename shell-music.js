@@ -6,10 +6,10 @@
 //  the first chorus. Voiced to match a reference track's tempo/key/feel
 //  (spectral analysis: 117.5 bpm, C major, warm bass-forward balance) but
 //  synthesized on the fly per ADR-0005: nothing sampled, nothing external.
-//  API: EnsenMusic.start() after a user gesture · .toggle() · .stop() · .muted
+//  API: .start() after a user gesture · .toggle() · .stop() · .muted
 // ─────────────────────────────────────────────────────────────────────────
 
-window.EnsenMusic = (() => {
+const EnsenMusic = (() => {
   let ctx = null, master = null, timer = null, started = false;
   let muted = localStorage.getItem("ensen-music") === "off";
   const BPM = 117, BEAT = 60 / BPM, BAR = 4 * BEAT, SWING = 0.62;
@@ -163,3 +163,5 @@ window.EnsenMusic = (() => {
   return { start, toggle, stop, get muted() { return muted; }, get started() { return started; },
            get state() { return ctx ? ctx.state : "none"; } };
 })();
+
+export default EnsenMusic;

@@ -8,12 +8,19 @@
 //  already the real thing.
 // ─────────────────────────────────────────────────────────────────────────
 
-const fs = require("node:fs");
-const path = require("node:path");
+import fs from "node:fs";
+import path from "node:path";
 
-const { validate, ROOT } = require("./schema-validate.js");
+import YAML from "yaml";
 
-const readJson = (p) => JSON.parse(fs.readFileSync(p, "utf8"));
+import { validate, ROOT } from "./schema-validate.js";
+
+// Authored content is YAML (its annotation is load-bearing — ensen#9 D3);
+// generated content is JSON. Both validate against the same schemas.
+const readData = (p) =>
+  p.endsWith(".yaml") || p.endsWith(".yml")
+    ? YAML.parse(fs.readFileSync(p, "utf8"))
+    : JSON.parse(fs.readFileSync(p, "utf8"));
 const dirsIn = (rel) => {
   const p = path.join(ROOT, rel);
   if (!fs.existsSync(p)) return [];
@@ -30,9 +37,9 @@ function check(kind, file, opts = {}) {
   checked++;
   let errs;
   try {
-    errs = validate(kind, readJson(abs), opts);
+    errs = validate(kind, readData(abs), opts);
   } catch (e) {
-    errs = [`could not be read as JSON: ${e.message}`];
+    errs = [`could not be parsed: ${e.message}`];
   }
   if (errs.length) {
     failed++;
@@ -47,12 +54,12 @@ for (const id of dirsIn("routes")) {
   const dir = path.join(ROOT, "routes", id);
   check("meta", `routes/${id}/meta.json`, { dir });
   check("telemetry", `routes/${id}/telemetry.json`, { id });
-  check("route", `routes/${id}/route.json`, { dir });     // YAML lands in step 7
+  check("route", `routes/${id}/route.yaml`, { dir });
 }
 for (const id of dirsIn("trains")) {
-  check("profile", `trains/${id}/profile.json`, { dir: path.join(ROOT, "trains", id) });
+  check("profile", `trains/${id}/profile.yaml`, { dir: path.join(ROOT, "trains", id) });
 }
-check("lines", "lines.json");
+check("lines", "lines.yaml");
 
 console.log(`\n${checked} file(s) checked, ${failed} failed`);
 if (pending.length) {

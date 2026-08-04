@@ -2,9 +2,9 @@
 // External behavior only: emitted events, engine commands, the objective the
 // task panel states, and the final scorecard. Never internal state names.
 
-const test = require("node:test");
-const assert = require("node:assert/strict");
-const { mkRunner, mkNonStopRunner, cab, firstOf, allOf, cmdsOf, penalty } = require("./helpers.js");
+import test from "node:test";
+import assert from "node:assert/strict";
+import { mkRunner, mkNonStopRunner, cab, firstOf, allOf, cmdsOf, penalty, posAtSourceT } from "./helpers.js";
 
 // ── The pre-departure hold ───────────────────────────────────────────────
 
@@ -510,7 +510,6 @@ test("a limit sourced from the start of the line is in force on the origin platf
   // integrated distance at the scheduled departure is a fraction of a metre in
   // (metres, on a Route whose telemetry creeps). The engine still starts the
   // Player at 0, so a limit authored from km 0 has to cover that gap.
-  const { posAtSourceT } = require("./helpers.js");
   const r = mkRunner({
     posAtSourceT: (t) => posAtSourceT(t) + 2,
     limits: limitsTo(1.0),

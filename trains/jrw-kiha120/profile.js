@@ -13,7 +13,7 @@
 //  Select with ?train=jrw-kiha120 (or via ROUTE.unit).
 // ─────────────────────────────────────────────────────────────────────────
 
-(window.TRAINS = window.TRAINS || {})["jrw-kiha120"] = {
+export default {
   id: "jrw-kiha120",
   name: "JR West KiHa 120-300",
   unitClass: "Single-car diesel railcar (DMU), one-man",

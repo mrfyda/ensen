@@ -18,8 +18,9 @@
 //  bar motion is smoothed here (instrument inertia).
 // ─────────────────────────────────────────────────────────────────────────
 
-(() => {
-  const P = window.TRAINS["rhb-abe812"];
+import P from "./profile.js";   // the skin reads its own unit's spec + TE curve
+
+export default (() => {
 
   const STYLE = {
     bezel:   "#151a1f",      // dark plastic console
@@ -162,7 +163,7 @@
     });
   }
 
-  P.hud = {
+  const hud = {
     speedo: { dialMax: DIAL_MAX, serviceMax: DIAL_MAX, face: STYLE.screen, needle: STYLE.accent, text: STYLE.ink },
     handle: { powerNotches: 4, brakeNotches: 4, accent: STYLE.power },
 
@@ -194,4 +195,5 @@
       ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";   // engine chrome expects defaults
     },
   };
+  return hud;
 })();

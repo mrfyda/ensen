@@ -1,0 +1,48 @@
+# Route: St. Moritz → Tirano (RhB Bernina line, UNESCO).
+# Source 3840×2160@60, played 1080p. Intro montage trimmed; distance re-zeroed.
+#
+# Telemetry is the recording's OWN on-screen cumulative-distance overlay, OCR'd
+# at 1 Hz (Tesseract, tools/ocr_overlay.py). Exact absolute scale from measured
+# distance → no CV, no integration drift. Speed = d(distance)/dt.
+#
+# AUTHORED (ensen#9 D3). The measured series lives in telemetry.json and is
+# generated — never hand-edit that file, and never put authored values in it.
+# Split out of routes/st-moritz-tirano/telemetry.js, 2026-08-04.
+
+id: st-moritz-tirano
+
+# The unit this Recording was actually filmed on. Authentic pairing is
+# mandatory (ADR-0008) — this is what you drive.
+unit: rhb-abe812
+
+# Frame metadata. The engine maps frame↔time with these, so a wrong value
+# warps every distance below it, silently.
+# The recording is 60000/1001 = 59.94005994 fps. This is the ROUNDED value, and
+# it is deliberate: it is what the committed telemetry was integrated against.
+# Worth ~7 ms over 7012 s — about 12 cm of frame↔time drift by the terminus. A
+# fresh ingest should carry the exact ratio; changing it here would move every
+# distance on the Route.
+fps: 59.94
+# Measured from the re-encode: 7012.42 s @ 59.94 fps (ffprobe nb_frames).
+frameCount: 420325
+
+# Metre-gauge track. Feeds the rail-clatter cadence only (approx, unsourced).
+# Lives on the Route, not the Train: track rhythm, not unit voice (ADR-0007).
+sleeperSpacingM: 0.65
+
+# ── Environment: the ROUTE side of the audio seam — the WORLD's sound, not
+#    the train's (ADR-0005/0007).
+environment:
+  # Air rush, SPEED-linked. True of any route.
+  wind: { gainPerKmh: 0.0016, maxGain: 0.14, colorBase: 450, colorPerKmh: 9 }
+
+  # Departs the St. Moritz platform (dep ~t14). Position-specific crossings and
+  # announcements are not yet authored from this footage (ensen#8).
+  # Bed morphs by POSITION (source time, s); each entry holds until the next.
+  ambience:
+    - { t: 0, bed: station }
+    - { t: 22, bed: open }
+
+  # One-shots, fired when source time crosses t going forward.
+  triggers:
+    - { t: 14, kind: departure_chime }

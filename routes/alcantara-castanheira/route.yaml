@@ -1,0 +1,142 @@
+# Route: Alcântara-Terra → Castanheira do Ribatejo (UQE 3500 recording).
+# Video trimmed 20s–3282s of the source upload. Total ≈ 38.4 km over 3262 s.
+#
+# Telemetry is the recording's OWN on-screen GPS speedometer, OCR'd at 1 Hz
+# (tools/ocr_speed.py → speed-ocr.csv) — exact absolute scale, no CV.
+# KNOWN GAP: the Alcântara–Campolide tunnel (video 56–143 s) drops GPS; speed
+# there is linearly interpolated between the portals.
+#
+# AUTHORED (ensen#9 D3). The measured series lives in telemetry.json and is
+# generated — never hand-edit that file, and never put authored values in it.
+# Split out of routes/alcantara-castanheira/telemetry.js, 2026-08-04.
+
+id: alcantara-castanheira
+
+# The unit this Recording was actually filmed on. Authentic pairing is
+# mandatory (ADR-0008) — this is what you drive.
+unit: cp-uqe-3500
+
+# Frame metadata. The engine maps frame↔time with these, so a wrong value
+# warps every distance below it, silently.
+# 1080p30, verified against the media.
+fps: 30
+# ffprobe nb_frames on the re-encode; matches the media exactly.
+frameCount: 97860
+
+# Iberian gauge; clatter cadence only.
+# Lives on the Route, not the Train: track rhythm, not unit voice (ADR-0007).
+sleeperSpacingM: 0.6
+
+# ── Environment: the ROUTE side of the audio seam — the WORLD's sound, not
+#    the train's (ADR-0005/0007).
+environment:
+  # Air rush, SPEED-linked. True of any route.
+  wind: { gainPerKmh: 0.0016, maxGain: 0.14, colorBase: 450, colorPerKmh: 9 }
+
+  # Station ambience beds are AUTHORED FROM MEASUREMENT: the GPS zero-run stop
+  # table, with station names verified against the video overlays and the tunnel
+  # confirmed by frame inspection.
+  # Bed morphs by POSITION (source time, s); each entry holds until the next.
+  ambience:
+    - { t: 0, bed: station }
+    - { t: 17, bed: open }
+    - { t: 56, bed: tunnel }
+    - { t: 145, bed: open }
+    - { t: 348, bed: station }
+    - { t: 406, bed: open }
+    - { t: 504, bed: station }
+    - { t: 564, bed: open }
+    - { t: 721, bed: station }
+    - { t: 771, bed: open }
+    - { t: 852, bed: station }
+    - { t: 904, bed: open }
+    - { t: 1099, bed: station }
+    - { t: 1148, bed: open }
+    - { t: 1210, bed: station }
+    - { t: 1255, bed: open }
+    - { t: 1360, bed: station }
+    - { t: 1428, bed: open }
+    - { t: 1500, bed: station }
+    - { t: 1541, bed: open }
+    - { t: 1635, bed: station }
+    - { t: 1683, bed: open }
+    - { t: 1764, bed: station }
+    - { t: 1823, bed: open }
+    - { t: 1976, bed: station }
+    - { t: 2047, bed: open }
+    - { t: 2162, bed: station }
+    - { t: 2283, bed: open }
+    - { t: 2468, bed: station }
+    - { t: 2554, bed: open }
+    - { t: 2751, bed: station }
+    - { t: 2804, bed: open }
+    - { t: 2964, bed: station }
+    - { t: 3027, bed: open }
+    - { t: 3246, bed: station }
+
+  # ⚠ THE `switch` TIMES BELOW ARE NOT TURNOUTS (ensen#8, verified 2026-07-31).
+  # They were mined from the soundtrack's 120–500 Hz thump band and never checked
+  # against the frames. Six were: t=21.3 plain track, t=299.5 a steel girder
+  # bridge, t=709.8 a platform road, t=1250.9 a station at 0–12 km/h, t=2146.1 and
+  # t=3033.6 plain double track. Zero turnouts.
+  # The TIMES are real acoustic events and the audio↔route sync is exact (trim
+  # -ss 20.00 measured, tools/ingest_sync.py); only the `kind:` is wrong. Kept
+  # as-is pending the re-authoring pass — they clunk plausibly, but do not treat
+  # them as track features. tools/switch_mine.py documents the method.
+  # One-shots, fired when source time crosses t going forward.
+  triggers:
+    - { t: 0.5, kind: departure_chime }
+    - { t: 9.7, kind: switch }
+    - { t: 21.3, kind: switch }
+    - { t: 34.1, kind: switch }
+    - { t: 53.5, kind: switch }
+    - { t: 211, kind: switch }
+    - { t: 288.3, kind: switch }
+    - { t: 299.5, kind: switch, squeal: true }
+    - { t: 305.3, kind: switch }
+    - { t: 342.1, kind: switch }
+    - { t: 388, kind: departure_chime }
+    - { t: 400.6, kind: switch }
+    - { t: 403.3, kind: switch }
+    - { t: 416, kind: switch }
+    - { t: 438.2, kind: switch }
+    - { t: 447.4, kind: switch }
+    - { t: 546, kind: departure_chime }
+    - { t: 566, kind: switch }
+    - { t: 599.3, kind: switch }
+    - { t: 613.6, kind: switch }
+    - { t: 631, kind: switch }
+    - { t: 709.8, kind: switch }
+    - { t: 753, kind: departure_chime }
+    - { t: 799.3, kind: switch }
+    - { t: 808.9, kind: switch }
+    - { t: 823.1, kind: switch }
+    - { t: 855.9, kind: switch }
+    - { t: 886, kind: departure_chime }
+    - { t: 921.7, kind: switch }
+    - { t: 1028, kind: switch }
+    - { t: 1130, kind: departure_chime }
+    - { t: 1237, kind: departure_chime }
+    - { t: 1250.9, kind: switch }
+    - { t: 1410, kind: departure_chime }
+    - { t: 1523, kind: departure_chime }
+    - { t: 1665, kind: departure_chime }
+    - { t: 1805, kind: departure_chime }
+    - { t: 2029, kind: departure_chime }
+    - { t: 2042, kind: switch }
+    - { t: 2146.1, kind: switch }
+    - { t: 2163.1, kind: switch }
+    - { t: 2265, kind: departure_chime }
+    - { t: 2280.9, kind: switch }
+    - { t: 2536, kind: departure_chime }
+    - { t: 2550.9, kind: switch }
+    - { t: 2569.4, kind: switch }
+    - { t: 2737.9, kind: switch }
+    - { t: 2786, kind: departure_chime }
+    - { t: 2805, kind: switch }
+    - { t: 2814.7, kind: switch }
+    - { t: 3009, kind: departure_chime }
+    - { t: 3033.6, kind: switch }
+    - { t: 3141.6, kind: switch }
+    - { t: 3199.9, kind: switch }
+    - { t: 3215.1, kind: switch }

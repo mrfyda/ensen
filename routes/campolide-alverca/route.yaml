@@ -1,0 +1,65 @@
+# Route: Campolide → Alverca (2× UQE 2300, dawn empty-stock move).
+# Full route, 24.4 km over 1450 s.
+#
+# Telemetry is GAUGE-ANCHORED FAR-FIELD tracking (ADR-0006) + 4 s median +
+# 5 s Gaussian low-pass + 1.0 m/s² clamp. ANCHOR: 24 372 m from GPS ground truth
+# (×0.93872 re-anchor 2026-07-19, was ~26 km from route research) — see
+# docs/adr-0006-scorecard.md.
+#
+# AUTHORED (ensen#9 D3). The measured series lives in telemetry.json and is
+# generated — never hand-edit that file, and never put authored values in it.
+# Split out of telemetry-route.js, 2026-08-04.
+
+id: campolide-alverca
+
+# The unit this Recording was actually filmed on. Authentic pairing is
+# mandatory (ADR-0008) — this is what you drive.
+unit: cp-uqe-2300
+
+# Frame metadata. The engine maps frame↔time with these, so a wrong value
+# warps every distance below it, silently.
+# 1080p30, verified against the media.
+fps: 30
+# ffprobe nb_frames on the re-encode; matches the media exactly.
+frameCount: 43500
+
+# Non-conventional media path: this Recording has not been moved into its
+# package yet. Omitting `video` resolves to routes/<id>/recording.mp4.
+video: route.mp4
+
+# Iberian gauge; also the metric scale the ADR-0006 telemetry tooling used.
+# Lives on the Route, not the Train: track rhythm, not unit voice (ADR-0007).
+sleeperSpacingM: 0.6
+
+# ── Environment: the ROUTE side of the audio seam — the WORLD's sound, not
+#    the train's (ADR-0005/0007).
+environment:
+  # Air rush, SPEED-linked. True of any route.
+  wind: { gainPerKmh: 0.0016, maxGain: 0.14, colorBase: 450, colorPerKmh: 9 }
+
+  # Departs the Campolide platform, then out onto the line.
+  # Bed morphs by POSITION (source time, s); each entry holds until the next.
+  ambience:
+    - { t: 0, bed: station }
+    - { t: 18, bed: open }
+
+  # ⚠ THESE TRIGGERS ARE KNOWN-WRONG FOR THIS ROUTE (ensen#8). Preserved exactly
+  # as the engine fired them before ensen#9, because a stack migration is the wrong
+  # place to change what the Route sounds like. Two defects, both pre-existing:
+  #
+  # 1. The times are in SEGMENT time (source 70–150 s of the upload). This Route is
+  #    the FULL 25-minute recording (source -ss 68), so they land ~2 s out of place
+  #    and only the first 80 s of a 1450 s route is covered at all. They reached
+  #    this Route by INHERITANCE — config.js set them for the POC segment and the
+  #    full-route override never replaced them. Writing them out here at least
+  #    makes that visible.
+  # 2. Same defect as the Alcântara list: the turnout labels came from the
+  #    documented telemetry over-read, not from the footage.
+  # One-shots, fired when source time crosses t going forward.
+  triggers:
+    - { t: 4, kind: departure_chime }
+    - { t: 23, kind: switch, squeal: true }
+    - { t: 27, kind: switch }
+    - { t: 38, kind: switch, squeal: true }
+    - { t: 42, kind: switch }
+    - { t: 45, kind: switch }

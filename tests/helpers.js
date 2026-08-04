@@ -11,23 +11,30 @@
 //  driving measured Telemetry through the physics without a browser.
 // ─────────────────────────────────────────────────────────────────────────
 
-const fs = require("node:fs");
-const path = require("node:path");
+import fs from "node:fs";
+import path from "node:path";
 
-const { createServiceRunner } = require("../service-runner.js");
+import YAML from "yaml";
 
-const ROOT = path.join(__dirname, "..");
+import { createServiceRunner } from "../service-runner.js";
+
+const ROOT = path.join(import.meta.dirname, "..");
 const readRepo = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8");
 
 // ── Loading a real Route package ─────────────────────────────────────────
-// Build a Route's config exactly the way the browser's classic-script chain
-// does: config.js declares ROUTE, then the Route's own telemetry file
-// Object.assign's over it. Faithful rather than approximate — the previous
-// two-field CONFIG_DEFAULTS stub hid which values a Route actually inherits.
-function loadRouteConfig(telemetryRel) {
-  const ROUTE = new Function(`${readRepo("config.js")}\n;return ROUTE;`)();
-  new Function("ROUTE", readRepo(telemetryRel))(ROUTE);
-  return ROUTE;
+// Assembles a Route the same way route-package.js does in the browser: the
+// authored route.yaml with the generated telemetry.json merged in, paths derived
+// from the id. Every Route loads identically now — the old loader took a path per
+// Route and Campolide's was a special case, because its config lived at the repo
+// root rather than in its own package.
+function loadRouteConfig(id) {
+  const route = YAML.parse(readRepo(`routes/${id}/route.yaml`));
+  const telemetry = JSON.parse(readRepo(`routes/${id}/telemetry.json`));
+  return {
+    ...route,
+    keyframes: telemetry.keyframes,
+    video: route.video ?? `routes/${id}/recording.mp4`,
+  };
 }
 
 const loadMeta = (id) => JSON.parse(readRepo(path.join("routes", id, "meta.json")));
@@ -252,7 +259,7 @@ const allOf = (tr, type) => tr.events.filter((e) => e.type === type);
 const cmdsOf = (tr, cmd) => tr.commands.filter((x) => x.cmd === cmd);
 const penalty = (tr, reason) => tr.events.find((e) => e.type === "penalty" && e.reason === reason);
 
-module.exports = {
+export {
   STATIONS, posAtSourceT, mkRunner, mkNonStopRunner,
   DT, cab, kinds, firstOf, allOf, cmdsOf, penalty,
   ROOT, readRepo, loadRouteConfig, loadMeta,

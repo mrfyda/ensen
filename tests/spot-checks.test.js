@@ -21,38 +21,38 @@
 //  see tools/spot_check.py.
 // ─────────────────────────────────────────────────────────────────────────
 
-const test = require("node:test");
-const assert = require("node:assert/strict");
+import test from "node:test";
+import assert from "node:assert/strict";
 
-const { createEngineCoordinate } = require("../engine-coordinate.js");
-const { loadRouteConfig, loadMeta, readRepo } = require("./helpers.js");
+import { createEngineCoordinate } from "../engine-coordinate.js";
+import { loadRouteConfig, loadMeta, readRepo } from "./helpers.js";
 
 const BASELINE = JSON.parse(readRepo("tests/spot-checks.baseline.json"));
 
-// Where each Route's telemetry currently lives. Campolide's sits at the repo
-// root rather than in its own package — normalised in ensen#9 step 7.
-const TELEMETRY = {
-  "alcantara-castanheira": "routes/alcantara-castanheira/telemetry.js",
-  "campolide-alverca": "telemetry-route.js",
-  "st-moritz-tirano": "routes/st-moritz-tirano/telemetry.js",
-  "minami-otari-itoigawa": "routes/minami-otari-itoigawa/telemetry.js",
-};
+// Every Route is loaded from its own package by id (routes/<id>/route.yaml +
+// telemetry.json), which is also what the browser does.
+const ROUTE_IDS = [
+  "alcantara-castanheira",
+  "campolide-alverca",
+  "st-moritz-tirano",
+  "minami-otari-itoigawa",
+];
 
 // Building a coordinate integrates one step per source frame — 420 325 of them
 // on the Bernina — so build each Route's once and share it across its tests.
 const coordCache = new Map();
 const coordFor = (id) => {
-  if (!coordCache.has(id)) coordCache.set(id, createEngineCoordinate(loadRouteConfig(TELEMETRY[id])));
+  if (!coordCache.has(id)) coordCache.set(id, createEngineCoordinate(loadRouteConfig(id)));
   return coordCache.get(id);
 };
 
 test("the baseline covers every ingested Route", () => {
-  assert.deepEqual(Object.keys(BASELINE.routes).sort(), Object.keys(TELEMETRY).sort());
+  assert.deepEqual(Object.keys(BASELINE.routes).sort(), [...ROUTE_IDS].sort());
 });
 
 for (const [id, want] of Object.entries(BASELINE.routes)) {
   test(`${id}: the engine coordinate matches the pre-migration baseline`, () => {
-    const cfg = loadRouteConfig(TELEMETRY[id]);
+    const cfg = loadRouteConfig(id);
     const coord = coordFor(id);
 
     // Frame metadata. A wrong fps or frameCount warps every distance below it,

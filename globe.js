@@ -349,7 +349,7 @@ function resize() {
 const ro = new ResizeObserver(resize);
 
 // ── Public API ───────────────────────────────────────────────────────────
-window.EnsenGlobe = {
+const EnsenGlobe = {
   supported: webglOK(),
   async mount(el, lineData) {
     if (!this.supported || ready) return;
@@ -365,4 +365,5 @@ window.EnsenGlobe = {
     if (active) resize();
   },
 };
-window.dispatchEvent(new Event("ensen-globe-ready"));
+
+export default EnsenGlobe;

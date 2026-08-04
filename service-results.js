@@ -13,160 +13,156 @@
 //  belongs in markup a screen reader can read (PRODUCT.md, WCAG AA).
 // ─────────────────────────────────────────────────────────────────────────
 
-(function (root) {
-  "use strict";
+import { PENALTY_LABELS } from "./service-runner.js";
 
-  const AXIS_LABEL = {
-    driving: "Driving quality",
-    stopping: "Stopping accuracy",
-    punctuality: "Punctuality",
-    safety: "Safety",
-  };
+const AXIS_LABEL = {
+  driving: "Driving quality",
+  stopping: "Stopping accuracy",
+  punctuality: "Punctuality",
+  safety: "Safety",
+};
 
-  // The reason → label map lives with the vocabulary that emits it, in
-  // service-runner.js, so an in-cab toast and this table always agree.
-  const PENALTY_LABEL = (root.ServiceRunner && root.ServiceRunner.PENALTY_LABELS) || {};
+// The reason → label map lives with the vocabulary that emits it, in
+// service-runner.js, so an in-cab toast and this table always agree.
+const PENALTY_LABEL = PENALTY_LABELS;
 
-  const esc = (s) => String(s).replace(/[&<>"]/g, (c) =>
-    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 
-  const signed = (n) => (n == null ? "—" : n > 0 ? `+${n}` : `${n}`);
+const signed = (n) => (n == null ? "—" : n > 0 ? `+${n}` : `${n}`);
 
-  // Punctuality is two-sided: 245 s early is as far off the timetable as 245 s
-  // late. The signed number carries the meaning; the class only tints it.
-  const deltaClass = (d) => {
-    if (d == null) return "";
-    const a = Math.abs(d);
-    return a >= 120 ? "gone" : a > 15 ? "off" : "";
-  };
-  const cm = (m) => (m == null ? "—" : `${m >= 0 ? "+" : "−"}${Math.abs(Math.round(m * 100))} cm`);
+// Punctuality is two-sided: 245 s early is as far off the timetable as 245 s
+// late. The signed number carries the meaning; the class only tints it.
+const deltaClass = (d) => {
+  if (d == null) return "";
+  const a = Math.abs(d);
+  return a >= 120 ? "gone" : a > 15 ? "off" : "";
+};
+const cm = (m) => (m == null ? "—" : `${m >= 0 ? "+" : "−"}${Math.abs(Math.round(m * 100))} cm`);
 
-  function stationRow(s) {
-    const cell = (e) => (e ? `<td class="t">${esc(e.scheduledClock)}</td>
-      <td class="t">${e ? esc(e.actualClock || "—") : "—"}</td>
-      <td class="num d ${deltaClass(e.deltaS)}">${signed(e.deltaS)}</td>`
-      : `<td class="t">—</td><td class="t">—</td><td class="num d">—</td>`);
-    const stop = s.overrun
-      ? `<td class="num bad">overrun</td><td class="num bad">0</td>`
-      : s.stopErrorM == null
-        ? `<td class="num">—</td><td class="num">—</td>`
-        // A terminus the Recording ends on is measured but not scored: the
-        // end-of-line clamp, not the Player, decided where it came to rest.
-        : `<td class="num">${cm(s.stopErrorM)}</td>
-           <td class="num${s.stopScore == null ? " muted" : ""}">${s.stopScore == null ? "n/s" : s.stopScore}</td>`;
-    return `<tr><th scope="row">${esc(s.name)}</th>${cell(s.arr)}${cell(s.dep)}${stop}</tr>`;
-  }
+function stationRow(s) {
+  const cell = (e) => (e ? `<td class="t">${esc(e.scheduledClock)}</td>
+    <td class="t">${e ? esc(e.actualClock || "—") : "—"}</td>
+    <td class="num d ${deltaClass(e.deltaS)}">${signed(e.deltaS)}</td>`
+    : `<td class="t">—</td><td class="t">—</td><td class="num d">—</td>`);
+  const stop = s.overrun
+    ? `<td class="num bad">overrun</td><td class="num bad">0</td>`
+    : s.stopErrorM == null
+      ? `<td class="num">—</td><td class="num">—</td>`
+      // A terminus the Recording ends on is measured but not scored: the
+      // end-of-line clamp, not the Player, decided where it came to rest.
+      : `<td class="num">${cm(s.stopErrorM)}</td>
+         <td class="num${s.stopScore == null ? " muted" : ""}">${s.stopScore == null ? "n/s" : s.stopScore}</td>`;
+  return `<tr><th scope="row">${esc(s.name)}</th>${cell(s.arr)}${cell(s.dep)}${stop}</tr>`;
+}
 
-  function render(card) {
-    const axes = Object.entries(card.axes)
-      .filter(([, a]) => a.score != null)
-      .map(([k, a]) => `
-        <div class="axis">
-          <div class="axis-head"><span>${AXIS_LABEL[k] || k}</span><b>${a.score}</b></div>
-          <div class="axis-bar"><i style="width:${a.score}%"></i></div>
-          <div class="axis-w">${Math.round(a.weight * 100)}% of the grade</div>
-        </div>`).join("");
+function render(card) {
+  const axes = Object.entries(card.axes)
+    .filter(([, a]) => a.score != null)
+    .map(([k, a]) => `
+      <div class="axis">
+        <div class="axis-head"><span>${AXIS_LABEL[k] || k}</span><b>${a.score}</b></div>
+        <div class="axis-bar"><i style="width:${a.score}%"></i></div>
+        <div class="axis-w">${Math.round(a.weight * 100)}% of the grade</div>
+      </div>`).join("");
 
-    const penalties = card.penalties.length
-      ? card.penalties.map((p) =>
-          `<li><span>${PENALTY_LABEL[p.reason] || p.reason}${p.count > 1 ? ` ×${p.count}` : ""}</span>
-           <b>−${p.points}</b></li>`).join("")
-      : `<li class="clean"><span>No penalties</span><b>—</b></li>`;
+  const penalties = card.penalties.length
+    ? card.penalties.map((p) =>
+        `<li><span>${PENALTY_LABEL[p.reason] || p.reason}${p.count > 1 ? ` ×${p.count}` : ""}</span>
+         <b>−${p.points}</b></li>`).join("")
+    : `<li class="clean"><span>No penalties</span><b>—</b></li>`;
 
-    return `
-      <div class="rs-card" role="document">
-        <header class="rs-head">
-          <p class="rs-kicker">Service debrief</p>
-          <h1>${esc(card.service.name || "Service")}</h1>
-          <p class="rs-route">${esc(card.service.from)} → ${esc(card.service.to)}</p>
-          ${card.syntheticAnchor
-            ? `<p class="rs-note">Schedule anchored to a plausible time — no public path is published for this working.</p>`
-            : ""}
-        </header>
+  return `
+    <div class="rs-card" role="document">
+      <header class="rs-head">
+        <p class="rs-kicker">Service debrief</p>
+        <h1>${esc(card.service.name || "Service")}</h1>
+        <p class="rs-route">${esc(card.service.from)} → ${esc(card.service.to)}</p>
+        ${card.syntheticAnchor
+          ? `<p class="rs-note">Schedule anchored to a plausible time — no public path is published for this working.</p>`
+          : ""}
+      </header>
 
-        <div class="rs-grade">
-          <div class="rs-letter" data-grade="${card.grade}">${card.grade}</div>
-          <div class="rs-total"><b>${card.total}</b><span>/ 100</span></div>
+      <div class="rs-grade">
+        <div class="rs-letter" data-grade="${card.grade}">${card.grade}</div>
+        <div class="rs-total"><b>${card.total}</b><span>/ 100</span></div>
+      </div>
+
+      <section class="rs-axes" aria-label="Score breakdown">${axes}</section>
+
+      <section class="rs-pen" aria-label="Penalties">
+        <h2>Penalties</h2>
+        <ul>${penalties}</ul>
+        ${card.penaltyTotal
+          ? `<p class="rs-pen-total">Total deducted from safety <b>−${card.penaltyTotal}</b></p>`
+          : `<p class="rs-pen-total">Nothing deducted from safety</p>`}
+      </section>
+
+      <section class="rs-table" aria-label="Per-station results">
+        <div class="rs-scroll">
+          <table>
+            <thead>
+              <tr>
+                <th scope="col" rowspan="2">Station</th>
+                <th scope="colgroup" colspan="3">Arrival</th>
+                <th scope="colgroup" colspan="3">Departure</th>
+                <th scope="col" rowspan="2">Stop</th>
+                <th scope="col" rowspan="2">Pts</th>
+              </tr>
+              <tr>
+                <th scope="col">sched</th><th scope="col">actual</th><th scope="col">Δs</th>
+                <th scope="col">sched</th><th scope="col">actual</th><th scope="col">Δs</th>
+              </tr>
+            </thead>
+            <tbody>${card.stations.map(stationRow).join("")}</tbody>
+          </table>
         </div>
+        <p class="rs-cap">Times are wall-clock against the measured timetable · stop error to the centimetre${
+          card.stations.some((s) => s.stopErrorM != null && s.stopScore == null)
+            ? " · <b>n/s</b> — the Recording ends on that marker, so the stop is measured but not scored"
+            : ""}</p>
+      </section>
 
-        <section class="rs-axes" aria-label="Score breakdown">${axes}</section>
+      <footer class="rs-actions">
+        <button class="rs-btn" data-action="again">Drive it again</button>
+        <button class="rs-btn ghost" data-action="services">Back to services</button>
+      </footer>
+    </div>`;
+}
 
-        <section class="rs-pen" aria-label="Penalties">
-          <h2>Penalties</h2>
-          <ul>${penalties}</ul>
-          ${card.penaltyTotal
-            ? `<p class="rs-pen-total">Total deducted from safety <b>−${card.penaltyTotal}</b></p>`
-            : `<p class="rs-pen-total">Nothing deducted from safety</p>`}
-        </section>
-
-        <section class="rs-table" aria-label="Per-station results">
-          <div class="rs-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th scope="col" rowspan="2">Station</th>
-                  <th scope="colgroup" colspan="3">Arrival</th>
-                  <th scope="colgroup" colspan="3">Departure</th>
-                  <th scope="col" rowspan="2">Stop</th>
-                  <th scope="col" rowspan="2">Pts</th>
-                </tr>
-                <tr>
-                  <th scope="col">sched</th><th scope="col">actual</th><th scope="col">Δs</th>
-                  <th scope="col">sched</th><th scope="col">actual</th><th scope="col">Δs</th>
-                </tr>
-              </thead>
-              <tbody>${card.stations.map(stationRow).join("")}</tbody>
-            </table>
-          </div>
-          <p class="rs-cap">Times are wall-clock against the measured timetable · stop error to the centimetre${
-            card.stations.some((s) => s.stopErrorM != null && s.stopScore == null)
-              ? " · <b>n/s</b> — the Recording ends on that marker, so the stop is measured but not scored"
-              : ""}</p>
-        </section>
-
-        <footer class="rs-actions">
-          <button class="rs-btn" data-action="again">Drive it again</button>
-          <button class="rs-btn ghost" data-action="services">Back to services</button>
-        </footer>
-      </div>`;
+// Mount the debrief over the cab. `onAgain` restarts the run; leaving goes
+// back to the service list. Focus lands on the primary action so the whole
+// screen is operable from the keyboard alone.
+function show(card, { onAgain, backHref = "index.html#routes" } = {}) {
+  let host = document.getElementById("service-results");
+  if (!host) {
+    host = document.createElement("div");
+    host.id = "service-results";
+    document.body.appendChild(host);
   }
+  host.innerHTML = render(card);
+  host.hidden = false;
+  host.setAttribute("role", "dialog");
+  host.setAttribute("aria-modal", "true");
+  host.setAttribute("aria-label", "Service debrief");
 
-  // Mount the debrief over the cab. `onAgain` restarts the run; leaving goes
-  // back to the service list. Focus lands on the primary action so the whole
-  // screen is operable from the keyboard alone.
-  function show(card, { onAgain, backHref = "index.html#routes" } = {}) {
-    let host = document.getElementById("service-results");
-    if (!host) {
-      host = document.createElement("div");
-      host.id = "service-results";
-      document.body.appendChild(host);
-    }
-    host.innerHTML = render(card);
-    host.hidden = false;
-    host.setAttribute("role", "dialog");
-    host.setAttribute("aria-modal", "true");
-    host.setAttribute("aria-label", "Service debrief");
+  const go = (action) => {
+    if (action === "again" && onAgain) { hide(); onAgain(); }
+    else if (action === "services") location.href = backHref;
+  };
+  host.querySelectorAll("[data-action]").forEach((b) =>
+    b.addEventListener("click", () => go(b.dataset.action)));
+  host.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") { e.stopPropagation(); go("services"); }
+  });
+  const first = host.querySelector(".rs-btn");
+  if (first) first.focus();
+  return host;
+}
 
-    const go = (action) => {
-      if (action === "again" && onAgain) { hide(); onAgain(); }
-      else if (action === "services") location.href = backHref;
-    };
-    host.querySelectorAll("[data-action]").forEach((b) =>
-      b.addEventListener("click", () => go(b.dataset.action)));
-    host.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") { e.stopPropagation(); go("services"); }
-    });
-    const first = host.querySelector(".rs-btn");
-    if (first) first.focus();
-    return host;
-  }
+function hide() {
+  const host = document.getElementById("service-results");
+  if (host) { host.hidden = true; host.innerHTML = ""; }
+}
 
-  function hide() {
-    const host = document.getElementById("service-results");
-    if (host) { host.hidden = true; host.innerHTML = ""; }
-  }
-
-  const api = { show, hide, render };
-  root.ServiceResults = api;
-  if (typeof module === "object" && module.exports) module.exports = api;
-})(typeof globalThis !== "undefined" ? globalThis : this);
+export { show, hide, render };

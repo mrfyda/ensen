@@ -15,21 +15,24 @@
 //  engine's own drifted (ensen#9 step 1).
 // ─────────────────────────────────────────────────────────────────────────
 
-const test = require("node:test");
-const assert = require("node:assert/strict");
-const path = require("node:path");
+import test from "node:test";
+import assert from "node:assert/strict";
+import path from "node:path";
 
-const { createServiceRunner, parseClock } = require("../service-runner.js");
-const { createEngineCoordinate } = require("../engine-coordinate.js");
-const { validate } = require("../tools/schema-validate.js");
-const { cab, loadRouteConfig, loadMeta, ROOT } = require("./helpers.js");
+import { createServiceRunner, parseClock } from "../service-runner.js";
+import { createEngineCoordinate } from "../engine-coordinate.js";
+import { validate } from "../tools/schema-validate.js";
+import { cab, loadRouteConfig, loadMeta, ROOT } from "./helpers.js";
 
-// Each ingested Route, with the Unit ceiling its authentic pairing brings.
+// Each ingested Route, with the Unit ceiling its authentic pairing brings. Every
+// Route is addressed by id: its files follow from that, so the Campolide special
+// case — a config that lived at the repo root rather than in its own package —
+// is gone (ensen#9 D3).
 const ROUTES = [
-  { id: "alcantara-castanheira", telemetry: "routes/alcantara-castanheira/telemetry.js", unitMaxKmh: 140 },
-  { id: "campolide-alverca", telemetry: "telemetry-route.js", unitMaxKmh: 120 },
-  { id: "st-moritz-tirano", telemetry: "routes/st-moritz-tirano/telemetry.js", unitMaxKmh: 100 },
-  { id: "minami-otari-itoigawa", telemetry: "routes/minami-otari-itoigawa/telemetry.js", unitMaxKmh: 95 },
+  { id: "alcantara-castanheira", unitMaxKmh: 140 },
+  { id: "campolide-alverca", unitMaxKmh: 120 },
+  { id: "st-moritz-tirano", unitMaxKmh: 100 },
+  { id: "minami-otari-itoigawa", unitMaxKmh: 95 },
 ];
 
 // The lowest sourced limit anywhere over [fromM, toM] — what a Driver who
@@ -48,14 +51,14 @@ function sourcedCapKmh(meta, fromM, toM) {
 // 420 325 of them on the Bernina), so it is built once per Route.
 const routeCache = new Map();
 
-function buildRoute(rel) {
-  if (!routeCache.has(rel)) routeCache.set(rel, createEngineCoordinate(loadRouteConfig(rel)));
-  return routeCache.get(rel);
+function buildRoute(id) {
+  if (!routeCache.has(id)) routeCache.set(id, createEngineCoordinate(loadRouteConfig(id)));
+  return routeCache.get(id);
 }
 
 function mkRouteRunner(spec) {
   const meta = loadMeta(spec.id);
-  const { totalM, posAtSourceT } = buildRoute(spec.telemetry);
+  const { totalM, posAtSourceT } = buildRoute(spec.id);
   const runner = createServiceRunner({
     stations: meta.stations,
     anchor: meta.anchor,
@@ -118,7 +121,7 @@ for (const spec of ROUTES) {
   // meta.json alone and has no idea where a source time lands in metres.
   test(`${spec.id}: the sourced limits map is reachable on this Route`, () => {
     const meta = loadMeta(spec.id);
-    const { totalM } = buildRoute(spec.telemetry);
+    const { totalM } = buildRoute(spec.id);
     const lastLimitM = meta.limits[meta.limits.length - 1].toKm * 1000;
 
     // The map is written in chainage; the engine scores in integrated metres.

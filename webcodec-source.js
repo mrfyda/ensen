@@ -16,12 +16,15 @@
 //    • +faststart (moov before mdat) — required to start demuxing a stream
 //    • -bf 0 (no B-frames) — frame index == decode order == display order
 //      (violations are detected and warned, not corrected)
-//  Server requirement: HTTP Range support makes seeks instant (use
-//  tools/serve.py). Without it (python -m http.server), seeks fall back to
+//  Server requirement: HTTP Range support makes seeks instant. Vite's dev server
+//  serves true byte ranges (verified on a 2.3 GB Recording, ensen#9 step 0), as
+//  does tools/serve.py. Without it (python -m http.server), seeks fall back to
 //  re-reading the stream from 0 and discarding — correct but slow.
 // ─────────────────────────────────────────────────────────────────────────
 
-class VideoSource {
+import { createFile, DataStream, MP4BoxBuffer, Endianness } from "mp4box";
+
+export class VideoSource {
   constructor(opts) {
     this.url = opts.url;
     this.frameCount = opts.frameCount;          // refined from the mp4 on init
@@ -58,7 +61,12 @@ class VideoSource {
       throw new Error("open the http:// URL (e.g. http://localhost:8137/index.html) — fetch is blocked on file://");
     onProgress && onProgress("connecting…");
 
-    this._file = MP4Box.createFile();
+    // keepMdatData=true is LOAD-BEARING. From mp4box 1.x on it defaults to
+    // false, and with it off the file parses perfectly, reports the right track
+    // and sample count, emits a byte-identical codec description — and delivers
+    // ZERO samples. Every symptom points at the decoder. Pinned by
+    // tests/mp4box-demux.test.js. Safe because _onSamples releases every batch.
+    this._file = createFile(true);
     this._file.onError = (e) => console.error("mp4box:", e);
     const ready = new Promise((resolve, reject) => {
       this._file.onReady = (info) => {
@@ -179,9 +187,10 @@ class VideoSource {
           this._skip = 0;
         }
         const ab = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
-        ab.fileStart = this._pos;
         this._pos += ab.byteLength;
-        this._file.appendBuffer(ab);
+        // mp4box v2 wants the offset carried by an MP4BoxBuffer rather than a
+        // `fileStart` property bolted onto a plain ArrayBuffer.
+        this._file.appendBuffer(MP4BoxBuffer.fromArrayBuffer(ab, this._pos - ab.byteLength));
       }
     } catch (e) {
       if (e.name === "AbortError") return;       // superseded by a seek
@@ -197,12 +206,11 @@ class VideoSource {
   // ── decode window (unchanged interface: ensure / get / seek) ─────────────
 
   _description(file, trackId) {
-    const DS = MP4Box.DataStream || (typeof DataStream !== "undefined" && DataStream);
     const trak = file.getTrackById(trackId);
     for (const entry of trak.mdia.minf.stbl.stsd.entries) {
       const box = entry.avcC || entry.hvcC || entry.vpcC || entry.av1C;
       if (box) {
-        const ds = new DS(undefined, 0, DS.BIG_ENDIAN);
+        const ds = new DataStream(undefined, 0, Endianness.BIG_ENDIAN);
         box.write(ds);
         return new Uint8Array(ds.buffer, 8);
       }

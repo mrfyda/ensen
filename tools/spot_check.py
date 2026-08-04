@@ -190,28 +190,28 @@ def cmd_sink(port=8138):
 
 # ── snippet: what to run in the page console ──────────────────────────────
 SNIPPET = """\
-// ensen#9 spot check — paste in the DevTools console on the route page, once
-// "loading…" has cleared. sim.js's top-level `let`s are lexical bindings in the
-// page's script scope, so they are reachable and assignable from here.
+// ensen#9 spot check — paste in the DevTools console on
+//   http://localhost:5173/route.html?route={route}
+// once "loading…" has cleared.
+//
+// window.__ensen is the engine's dev-only inspection handle. ES module scope is
+// not reachable from the console, so the engine hands out exactly what this
+// check needs; Vite strips it from a production build.
 (async () => {{
-  const TARGET = {frame};                       // the frame to land on
-  pos = {posM};                                 // its position in the engine coordinate
-  vel = 0; notch = 0; paused = true; debug = true;
-  source.seek(TARGET);                          // the engine's own discrete-seek path (ADR-0003)
-  for (let i = 0; i < 400 && !source.decoded.has(TARGET); i++) {{
-    source.ensure(TARGET);
-    await new Promise(requestAnimationFrame);
-  }}
-  const f = source.get(TARGET);
-  if (!f) throw new Error("frame " + TARGET + " never decoded");
+  const E = window.__ensen;
+  const TARGET = {frame};
+  const idx = E.seekTo({posM});                 // the engine's own discrete seek (ADR-0003)
+  if (idx !== TARGET) throw new Error(`landed on frame ${{idx}}, wanted ${{TARGET}}`);
+  if (!await E.awaitFrame(TARGET)) throw new Error("frame " + TARGET + " never decoded");
+  const f = E.source.get(TARGET);
   const c = document.createElement("canvas");
-  c.width = srcW(f); c.height = srcH(f);
+  c.width = E.srcW(f); c.height = E.srcH(f);
   c.getContext("2d").drawImage(f, 0, 0);        // the raw decoded frame, no HUD over it
   const blob = await new Promise((r) => c.toBlob(r, "image/png"));
   await fetch("http://localhost:8138/{route}-captured-" + TARGET + ".png",
               {{ method: "POST", body: blob }});
   console.log("posted frame", TARGET, c.width + "x" + c.height,
-              "engine says idx", Math.round(distToFrame(dist, pos)));
+              "· decoder timestamp", f.timestamp, "· engine idx", E.frameIdx);
 }})();
 """
 

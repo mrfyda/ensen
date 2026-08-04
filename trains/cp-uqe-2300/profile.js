@@ -7,8 +7,7 @@
 //    • audio   — synthesized cab voice, speed+notch linked (ADR-0005)
 //    • hud     — cab dashboard skin (ADR-0007; filled in by hud-skin.js)
 //
-//  Profiles register into a global TRAINS registry keyed by id; the engine
-//  (sim.js) selects one by id. Superseded by ADR-0008: the Route declares its
+//  Profiles are ES modules collected by trains/registry.js and selected by id. Superseded by ADR-0008: the Route declares its
 //  authentic unit (ROUTE.unit) and that is what you drive; ?train=<id> survives
 //  as a dev override only. No Train-selection menu is built — the shell selects
 //  a line and a service, and the unit follows from the Route.
@@ -20,7 +19,7 @@
 //  decoupling here still supports both.
 // ─────────────────────────────────────────────────────────────────────────
 
-(window.TRAINS = window.TRAINS || {})["cp-uqe-2300"] = {
+export default {
   id: "cp-uqe-2300",
   name: "CP UQE 2300",
   unitClass: "EMU (Sorefame UQE 2300)",
