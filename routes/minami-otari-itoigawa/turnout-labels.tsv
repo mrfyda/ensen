@@ -2,14 +2,22 @@
 # TIME-KEYED (ensen#17): t is the peak-scoring sample's time in recording.mp4's own
 # coordinate. Every label made from --verify, i.e. the frame the scan actually scored.
 #
-# Detector: tools/turnout_detect.py @ 0641cb6, geometry DERIVED for this camera:
+# Detector: tools/turnout_detect.py @ a1f02a8, geometry DERIVED for this camera:
 #   --res 1920 --band 0.880 0.991 --corridor 65 --gauge 150 280 --xrange 0.22 0.938
 #   (defaults are unsafe here: this camera looks down much more steeply, and the
 #    default band needs a corridor that collides with gauge/2 — see the ensen#14
 #    comment. Corridor 65 is the measured knee; wall median over the route is 0.00.)
 #   --thresh 0.32 and the rest default.
-# Full scan: 14013 samples, 13049 scored (93%), score median 0.071 p90 0.249.
+# Full scan @ a1f02a8: 14013 samples, 13674 scored (98%), score median 0.073 p90 0.330,
+# wall median 0.00, 32 candidates. (Pre-a1f02a8 it was 13049 scored / 93% and 30
+# candidates; anchoring the follower to its seed made ~600 more frames analysable.)
 #
+#
+# emitted_a1f02a8 -- does the CURRENT detector still emit this candidate? Labels are
+#   time-keyed precisely so they survive a detector change (ensen#17), and a1f02a8
+#   exercised that: 29 of the 30 original rows still resolve, t=1506.50 no longer
+#   emits, and 6 new candidates appeared. The 'n' row is kept deliberately -- it is
+#   evidence about the detector's history, not dead weight.
 # rail_present -- is there a rail at the marked position? '?' is used for bridge
 #                 decks, where a longitudinal walkway plate edge and a bridge guard
 #                 rail are not separable from one frame and the distinction does not
@@ -23,34 +31,40 @@
 #                hint, which drifts with it). Same family as Bernina t=4392 and
 #                Campolide t=750.25.
 #
-t	score	u	usweep	n	dur	gauge	ref	wall	rail_present	turnout	class	note
-48.25	0.541	0.44	0.55	6	3.75	186	189.6	0.00	y	y	turnout	Minami-Otari departure throat; rail through the gauge, further track visible right
-159.25	0.481	0.67	0.28	4	0.75	187	219.2	0.00	?	n	bridge	open-deck bridge; mark on a longitudinal walkway plate edge, not a running rail
-334.00	0.789	0.68	0.35	56	16.50	187	140.0	0.00	?	n	bridge	open-deck steel bridge, mark on walkway plate / guard timber
-343.00	0.668	0.34	0.12	4	2.50	195	128.5	0.00	y	?	turnout	bright line inside the gauge, adjacent track visible left (Nakatsuchi approach); a bridge guard rail is not excluded from one frame
-428.25	0.766	0.28	0.16	52	16.50	264	104.7	0.13	n	n	wrong-pair	gauge 264 vs route median 188 (+40%); both followers on ballast edges with our track off to the right
-596.25	0.612	0.68	0.29	20	4.75	191	152.4	0.02	?	n	bridge	bridge deck, walkway slab
-874.75	0.670	0.36	0.31	4	1.00	194	115.7	0.00	?	n	bridge	bridge, walkway plate
-965.00	0.586	0.65	0.33	19	4.50	187	204.8	0.00	?	n	bridge	bridge, walkway slab
-1004.25	0.859	0.55	0.13	8	1.75	233	130.8	0.00	?	n	bridge	bridge walkway; gauge 233 vs 188 (+24%) so the pair is suspect too
-1397.50	0.524	0.60	0.35	19	9.50	189	184.1	0.01	n	n	walkway	paved walkway slab between the rails — far wider than a rail head, with visible joints
-1413.00	0.560	0.67	0.32	6	1.75	186	203.3	0.00	?	n	crossing	level crossing, road surface between the rails
-1485.75	1.045	0.58	0.33	9	3.00	189	106.6	0.00	n	n	crossing	level crossing; mark on a flangeway guard line
-1506.50	0.406	0.78	0.42	2	0.75	224	74.6	0.00	n	n	wrong-pair	gauge 224 (+19%), ref 74.6 and peak 30.3 both far below route typical; gallery/fence structure to the right
-1657.75	0.759	0.53	0.35	20	5.75	224	132.4	0.00	?	n	bridge	bridge walkway; gauge 224 (+19%)
-1678.00	0.704	0.78	0.56	5	3.00	154	41.7	0.00	n	n	no-rails	no rails in the band at all; all three followers on ballast texture, left one visibly zig-zagging. gauge 154, ref 41.7
-1802.75	0.353	0.40	0.32	4	4.25	187	180.0	0.00	?	n	bridge	bridge deck walkway
-1904.25	1.010	0.44	0.56	39	13.00	187	105.5	0.00	?	n	bridge	bridge deck, walkway plate
-2165.00	0.814	0.73	0.41	70	19.50	189	146.0	0.00	?	n	bridge	open-deck steel bridge on the Kotaki approach
-2260.75	0.454	0.40	0.31	15	8.75	190	225.2	0.00	?	n	bridge	open-deck bridge; guard rails inside the gauge are likely what scored
-2282.00	0.882	0.74	0.43	28	8.25	221	110.5	0.13	n	n	crossing	level-crossing paved slab; left follower off-rail; gauge 221 (+18%)
-2310.00	0.784	0.78	0.56	53	17.00	236	95.9	0.00	?	n	bridge	bridge girders and walkway; gauge 236 (+26%)
-2409.00	0.991	0.22	0.56	35	10.25	217	92.0	0.12	n	n	wrong-pair	left follower and the mark are both on our left rail, right follower out on ballast; gauge 217 (+15%)
-2566.25	0.520	0.73	0.39	6	2.00	188	180.6	0.00	y	y	turnout	Nechi loop, approach end; distinct rail inside the gauge
-2647.50	0.565	0.59	0.28	8	3.75	171	135.4	0.00	y	y	turnout	Nechi loop, departure end; distinct rail, adjacent track left
-2664.25	0.605	0.69	0.36	10	9.00	185	87.3	0.00	y	n	crossing	level-crossing check rails shortly after Nechi
-3406.25	0.994	0.22	0.41	4	1.00	176	87.5	0.00	y	n	own-rail	Itoigawa approach: left follower sits just off our left rail, so OUR OWN rail lies inside the interval and is scored. u pinned at the 0.22 mask edge
-3411.25	0.952	0.40	0.51	6	2.25	173	96.0	0.00	y	n	own-rail	left follower visibly zig-zags off the rail; the bright line at the mark is our own left rail
-3430.75	0.892	0.22	0.21	6	2.75	189	94.2	0.05	y	n	own-rail	as 3406/3411; u=0.22 at the mask edge
-3439.75	1.114	0.22	0.26	4	2.25	224	97.6	0.00	y	n	own-rail	as above; gauge 224 (+19%), u=0.22
-3479.25	0.506	0.78	0.12	5	2.50	331	98.8	0.00	n	n	wrong-pair	gauge 331 vs 188 (+76%); right follower on the Itoigawa platform edge
+t	score	u	usweep	n	dur	gauge	ref	wall	emitted_a1f02a8	rail_present	turnout	class	note
+48.25	0.541	0.44	0.55	6	3.75	186	189.6	0.00	y	y	y	turnout	Minami-Otari departure throat; rail through the gauge, further track visible right
+159.25	0.481	0.67	0.28	4	0.75	187	219.2	0.00	y	?	n	bridge	open-deck bridge; mark on a longitudinal walkway plate edge, not a running rail
+334.00	0.789	0.68	0.35	56	16.50	187	140.0	0.00	y	?	n	bridge	open-deck steel bridge, mark on walkway plate / guard timber
+343.00	0.668	0.34	0.12	4	2.50	195	128.5	0.00	y	y	?	turnout	bright line inside the gauge, adjacent track visible left (Nakatsuchi approach); a bridge guard rail is not excluded from one frame
+428.25	0.766	0.28	0.16	52	16.50	264	104.7	0.13	y	n	n	wrong-pair	gauge 264 vs route median 188 (+40%); both followers on ballast edges with our track off to the right
+596.25	0.612	0.68	0.29	20	4.75	191	152.4	0.02	y	?	n	bridge	bridge deck, walkway slab
+874.75	0.670	0.36	0.31	4	1.00	194	115.7	0.00	y	?	n	bridge	bridge, walkway plate
+965.00	0.586	0.65	0.33	19	4.50	187	204.8	0.00	y	?	n	bridge	bridge, walkway slab
+1004.25	0.859	0.55	0.13	8	1.75	233	130.8	0.00	y	?	n	bridge	bridge walkway; gauge 233 vs 188 (+24%) so the pair is suspect too
+1299.00	0.679	0.78	0.56	7	1.50	188	140.9	0.00	y	?	n	crossing	rail-like line hugging our right rail at the u=0.78 mask edge, paved area present; check rail or our own rail's shoulder, not separable here
+1397.50	0.524	0.60	0.35	19	9.50	189	184.1	0.01	y	n	n	walkway	paved walkway slab between the rails — far wider than a rail head, with visible joints
+1413.00	0.560	0.67	0.32	6	1.75	186	203.3	0.00	y	?	n	crossing	level crossing, road surface between the rails
+1485.75	1.045	0.58	0.33	9	3.00	189	106.6	0.00	y	n	n	crossing	level crossing; mark on a flangeway guard line
+1506.50	0.406	0.78	0.42	2	0.75	224	74.6	0.00	n	n	n	wrong-pair	gauge 224 (+19%), ref 74.6 and peak 30.3 both far below route typical; gallery/fence structure to the right
+1657.75	0.759	0.53	0.35	20	5.75	224	132.4	0.00	y	?	n	bridge	bridge walkway; gauge 224 (+19%)
+1678.00	0.704	0.78	0.56	5	3.00	154	41.7	0.00	y	n	n	no-rails	no rails in the band at all; all three followers on ballast texture, left one visibly zig-zagging. gauge 154, ref 41.7
+1802.75	0.353	0.40	0.32	4	4.25	187	180.0	0.00	y	?	n	bridge	bridge deck walkway
+1904.25	1.010	0.44	0.56	39	13.00	187	105.5	0.00	y	?	n	bridge	bridge deck, walkway plate
+1986.25	0.682	0.22	0.15	12	2.75	243	76.2	0.08	y	n	n	wrong-pair	gauge 243 vs route 188 (+29%); mark sits on our own left rail
+2165.00	0.814	0.73	0.41	70	19.50	189	146.0	0.00	y	?	n	bridge	open-deck steel bridge on the Kotaki approach
+2260.75	0.454	0.40	0.31	15	8.75	190	225.2	0.00	y	?	n	bridge	open-deck bridge; guard rails inside the gauge are likely what scored
+2282.00	0.882	0.74	0.43	28	8.25	221	110.5	0.13	y	n	n	crossing	level-crossing paved slab; left follower off-rail; gauge 221 (+18%)
+2310.00	0.784	0.78	0.56	53	17.00	236	95.9	0.00	y	?	n	bridge	bridge girders and walkway; gauge 236 (+26%)
+2314.00	0.827	0.23	0.56	61	15.00	236	96.8	0.19	y	?	n	bridge	open-deck bridge, left follower zig-zagging; gauge 236 (+26%)
+2374.50	0.505	0.23	0.52	3	0.50	175	100.8	0.00	y	?	n	crossing	level crossing, concrete road panels; flangeway guard at the mark
+2409.00	0.991	0.22	0.56	35	10.25	217	92.0	0.12	y	n	n	wrong-pair	left follower and the mark are both on our left rail, right follower out on ballast; gauge 217 (+15%)
+2566.25	0.520	0.73	0.39	6	2.00	188	180.6	0.00	y	y	y	turnout	Nechi loop, approach end; distinct rail inside the gauge
+2647.50	0.565	0.59	0.28	8	3.75	171	135.4	0.00	y	y	y	turnout	Nechi loop, departure end; distinct rail, adjacent track left
+2664.25	0.605	0.69	0.36	10	9.00	185	87.3	0.00	y	y	n	crossing	level-crossing check rails shortly after Nechi
+3040.75	0.692	0.58	0.20	2	0.25	211	89.6	0.00	y	?	n	crossing	level crossing, paved road surface across the frame
+3406.25	0.994	0.22	0.41	4	1.00	176	87.5	0.00	y	y	n	own-rail	Itoigawa approach: left follower sits just off our left rail, so OUR OWN rail lies inside the interval and is scored. u pinned at the 0.22 mask edge
+3411.25	0.952	0.40	0.51	6	2.25	173	96.0	0.00	y	y	n	own-rail	left follower visibly zig-zags off the rail; the bright line at the mark is our own left rail
+3430.75	0.892	0.22	0.21	6	2.75	189	94.2	0.05	y	y	n	own-rail	as 3406/3411; u=0.22 at the mask edge
+3439.75	1.114	0.22	0.26	4	2.25	224	97.6	0.00	y	y	n	own-rail	as above; gauge 224 (+19%), u=0.22
+3479.25	0.506	0.78	0.12	5	2.50	331	98.8	0.00	y	n	n	wrong-pair	gauge 331 vs 188 (+76%); right follower on the Itoigawa platform edge
+3484.50	0.430	0.62	0.27	32	7.75	279	93.8	0.00	y	n	n	wrong-pair	gauge 279 vs 188 (+48%); right follower on the Itoigawa platform edge
