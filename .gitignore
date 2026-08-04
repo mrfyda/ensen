@@ -14,6 +14,11 @@ __pycache__/
 # from the gitignored Recordings, regenerate with `spot_check.py refs`
 .spot-check/
 
+# Build tooling
+node_modules/
+.vite/
+dist/
+
 # Agent tooling (machine-local; impeccable reinstalls via `npx impeccable install`)
 .claude/
 .agents/
