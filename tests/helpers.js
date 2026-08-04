@@ -11,7 +11,26 @@
 //  driving measured Telemetry through the physics without a browser.
 // ─────────────────────────────────────────────────────────────────────────
 
+const fs = require("node:fs");
+const path = require("node:path");
+
 const { createServiceRunner } = require("../service-runner.js");
+
+const ROOT = path.join(__dirname, "..");
+const readRepo = (rel) => fs.readFileSync(path.join(ROOT, rel), "utf8");
+
+// ── Loading a real Route package ─────────────────────────────────────────
+// Build a Route's config exactly the way the browser's classic-script chain
+// does: config.js declares ROUTE, then the Route's own telemetry file
+// Object.assign's over it. Faithful rather than approximate — the previous
+// two-field CONFIG_DEFAULTS stub hid which values a Route actually inherits.
+function loadRouteConfig(telemetryRel) {
+  const ROUTE = new Function(`${readRepo("config.js")}\n;return ROUTE;`)();
+  new Function("ROUTE", readRepo(telemetryRel))(ROUTE);
+  return ROUTE;
+}
+
+const loadMeta = (id) => JSON.parse(readRepo(path.join("routes", id, "meta.json")));
 
 // A 3-station toy Service. Deliberately small and round so expected values in
 // the tests are worked by hand from the spec, never recomputed from the code.
@@ -236,4 +255,5 @@ const penalty = (tr, reason) => tr.events.find((e) => e.type === "penalty" && e.
 module.exports = {
   STATIONS, posAtSourceT, mkRunner, mkNonStopRunner,
   DT, cab, kinds, firstOf, allOf, cmdsOf, penalty,
+  ROOT, readRepo, loadRouteConfig, loadMeta,
 };

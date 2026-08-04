@@ -24,46 +24,12 @@ const TRAIN = (window.TRAINS || {})[TRAIN_ID];
 if (!TRAIN) throw new Error(`Unknown train id "${TRAIN_ID}" — see trains/<id>/profile.js`);
 const PHYS = TRAIN.physics;
 
-// ── Telemetry: cumulative real-driver distance at each source frame ───────
-function speedAt(t) {
-  const k = cfg.keyframes;
-  if (t <= k[0].t) return k[0].v / KMH;
-  if (t >= k[k.length - 1].t) return k[k.length - 1].v / KMH;
-  for (let i = 1; i < k.length; i++) {
-    if (t <= k[i].t) {
-      const a = k[i - 1], b = k[i];
-      const f = (t - a.t) / (b.t - a.t);
-      return (a.v + f * (b.v - a.v)) / KMH;
-    }
-  }
-  return k[k.length - 1].v / KMH;
-}
-
-function buildDistanceTable() {
-  const dt = 1 / cfg.fps;
-  const dist = new Float64Array(cfg.frameCount);
-  let d = 0;
-  for (let i = 1; i < cfg.frameCount; i++) {
-    const t0 = (i - 1) * dt, t1 = i * dt;
-    d += 0.5 * (speedAt(t0) + speedAt(t1)) * dt; // trapezoid
-    dist[i] = d;
-  }
-  return dist;
-}
-
-// position (m) → fractional source-frame index, via binary search + lerp.
-function distToFrame(dist, pos) {
-  const n = dist.length;
-  if (pos <= 0) return 0;
-  if (pos >= dist[n - 1]) return n - 1;
-  let lo = 0, hi = n - 1;
-  while (lo < hi) {
-    const mid = (lo + hi + 1) >> 1;
-    if (dist[mid] <= pos) lo = mid; else hi = mid - 1;
-  }
-  const span = dist[lo + 1] - dist[lo];
-  return lo + (span > 0 ? (pos - dist[lo]) / span : 0);
-}
+// ── Telemetry → the engine coordinate (engine-coordinate.js) ──────────────
+// Cumulative real-driver distance at each source frame, plus the frame⇄time
+// and distance⇄frame mappings. Pure and shared with the test suite, so the
+// suite drives the same arithmetic the engine does.
+const COORD = EngineCoordinate.createEngineCoordinate(cfg);
+const speedAt = COORD.speedAt;
 
 // ── Frame source: JPEG-folder LRU (fallback; file://-safe) ────────────────
 function makeFramesSource() {
@@ -104,8 +70,7 @@ function makeFramesSource() {
 }
 
 // ── State ─────────────────────────────────────────────────────────────────
-const dist = buildDistanceTable();
-const TOTAL = dist[cfg.frameCount - 1];
+const TOTAL = COORD.totalM;
 let pos = 0;      // m along route
 let vel = 0;      // m/s
 let notch = 0;    // master controller: +1..+4 power, 0 coast, -1..-4 brake, -5 EB
@@ -117,9 +82,8 @@ const bootMs = performance.now();                  // help-line fade timing
 
 // Scrub one or more source frames while paused (for pinning switch crossings).
 function stepFrame(d) {
-  const i = Math.round(distToFrame(dist, pos));
-  const ni = Math.max(0, Math.min(cfg.frameCount - 1, i + d));
-  pos = dist[ni]; vel = 0;
+  pos = COORD.distAtFrame(COORD.frameAtPos(pos) + d);
+  vel = 0;
 }
 
 const source = cfg.source === "video"
@@ -151,14 +115,12 @@ const audioRoute = SERVICE_ACTIVE
   : cfg;
 const audio = createAudioEngine(TRAIN, audioRoute);
 
-// Engine coordinate ← source time. The stop markers come from the Recording's
-// own measured arr/dep offsets, so a marker sits exactly where the Driver stood
-// — the marker and the Player share this coordinate, which is what makes the
-// centimetre scoring internally exact whatever Telemetry's geographic error.
-function posAtSourceT(t) {
-  const i = Math.max(0, Math.min(cfg.frameCount - 1, Math.round(t * cfg.fps)));
-  return dist[i];
-}
+// Engine coordinate ← source time (engine-coordinate.js). The stop markers come
+// from the Recording's own measured arr/dep offsets, so a marker sits exactly
+// where the Driver stood — the marker and the Player share this coordinate,
+// which is what makes the centimetre scoring internally exact whatever
+// Telemetry's geographic error.
+const posAtSourceT = COORD.posAtSourceT;
 
 // Put a fresh Service on the blocks. `rewind` is false at boot — the frame
 // source is still initialising there and has no decoder to seek yet; it opens
@@ -333,7 +295,7 @@ function hud(frameIdx) {
   if (debug) {
     // Live frame + source-time readout (pause over a switch and read off the frame).
     ctx.fillStyle = "rgba(255,255,255,0.7)";
-    ctx.fillText(`frame ${frameIdx}   ·   src t=${(frameIdx / cfg.fps).toFixed(2)} s`, 16, 70);
+    ctx.fillText(`frame ${frameIdx}   ·   src t=${COORD.frameToSrcT(frameIdx).toFixed(2)} s`, 16, 70);
   }
   if (paused) {
     ctx.fillStyle = "rgba(255,210,90,0.96)";
@@ -360,7 +322,7 @@ function hud(frameIdx) {
   if (debug) {
     ctx.font = "500 16px ui-monospace, Menlo, monospace";
     ctx.fillStyle = "rgba(255,255,0,0.9)";
-    const realKmh = Math.round(speedAt(frameIdx / cfg.fps) * KMH);
+    const realKmh = Math.round(speedAt(COORD.frameToSrcT(frameIdx)) * KMH);
     const a = audio.stats();
     const lines = [
       `train  ${TRAIN.name}`,
@@ -401,8 +363,9 @@ function serviceTick(dt) {
     if (c.cmd === "seek") {
       // Placed AT the stop position: a cut, never a reverse (ADR-0001/0003).
       pos = c.posM; vel = 0; notch = 0;
-      source.seek(Math.round(distToFrame(dist, pos)));
-      audio.rearmFrom(pos > 0 ? Math.round(distToFrame(dist, pos)) / cfg.fps : 0);
+      const idx = COORD.frameAtPos(pos);
+      source.seek(idx);
+      audio.rearmFrom(pos > 0 ? COORD.frameToSrcT(idx) : 0);
     } else if (c.cmd === "compress") {
       // The clock has already rolled inside the runner; show it rolling.
       if (!REDUCED_MOTION) {
@@ -447,9 +410,9 @@ function frame(now) {
   nowMs = now;
   const live = !paused && !finished;
   if (live) { step(dt); serviceTick(dt); }
-  const idx = Math.round(distToFrame(dist, pos));
+  const idx = COORD.frameAtPos(pos);
   if (live) {
-    audio.update(vel, notch, idx / cfg.fps); // srcTime drives position-linked env audio
+    audio.update(vel, notch, COORD.frameToSrcT(idx)); // srcTime drives position-linked env audio
     const astat = audio.stats();             // flash on screen whenever a trigger fires
     if (astat.trig && astat.trig !== prevTrig) { prevTrig = astat.trig; trigFlashUntil = now + 1800; }
   }

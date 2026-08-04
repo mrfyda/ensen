@@ -1,6 +1,6 @@
 {
   "_": "ensen#9 D5 spot-check baseline — captured from the pre-migration build.",
-  "capturedAt": "c6a054e4bd64eb21f20db7ac43474ae296145ced",
+  "capturedAt": "c6a054e",
   "routes": {
     "alcantara-castanheira": {
       "fps": 30,
@@ -8,9 +8,12 @@
       "unit": "cp-uqe-3500",
       "video": "routes/alcantara-castanheira/recording.mp4",
       "totalM": 38385.63888889121,
-      "spotFrame": 60000,
-      "spotFrameSrcT": 2000,
-      "spotFramePosM": 19263.972222222572,
+      "spotFrame": 58980,
+      "spotFrameSrcT": 1966,
+      "spotFramePosM": 19143.555555555933,
+      "spotFrameKmh": 42,
+      "spotFrameCmPerFrame": 38.88888888888889,
+      "spotFrameRoundTrip": 58980,
       "stopBand": {
         "station": "Vila Franca de Xira",
         "t": 2976,
@@ -146,6 +149,9 @@
       "spotFrame": 30000,
       "spotFrameSrcT": 1000,
       "spotFramePosM": 15354.83333333337,
+      "spotFrameKmh": 86.4,
+      "spotFrameCmPerFrame": 80,
+      "spotFrameRoundTrip": 30000,
       "stopBand": {
         "station": "Póvoa",
         "t": 1196,
@@ -259,6 +265,9 @@
       "spotFrame": 300000,
       "spotFrameSrcT": 5005.005005005005,
       "spotFramePosM": 45782.8327029997,
+      "spotFrameKmh": 39.589489489489644,
+      "spotFrameCmPerFrame": 18.34681417041562,
+      "spotFrameRoundTrip": 300000,
       "stopBand": {
         "station": "Campocologno",
         "t": 6527,
@@ -380,9 +389,12 @@
       "unit": "jrw-kiha120",
       "video": "routes/minami-otari-itoigawa/recording.mp4",
       "totalM": 35304.00648534381,
-      "spotFrame": 120000,
-      "spotFrameSrcT": 2000,
-      "spotFramePosM": 18962.125000006337,
+      "spotFrame": 108480,
+      "spotFrameSrcT": 1808,
+      "spotFramePosM": 17928.486111110687,
+      "spotFrameKmh": 40.9,
+      "spotFrameCmPerFrame": 18.935185185185187,
+      "spotFrameRoundTrip": 108480,
       "stopBand": {
         "station": "Himekawa",
         "t": 3152,

@@ -8,20 +8,19 @@
 //  limits map that maps onto the line. Then one Route is driven end to end.
 //
 //  Same trace-driven philosophy as the ingestion-era headless replay
-//  validation: the engine's telemetry integration is reproduced here (the
-//  trapezoid rule over the keyframes, exactly as sim.js does it) so no browser
-//  is needed.
+//  validation, but the engine's telemetry integration is now IMPORTED
+//  (engine-coordinate.js) rather than reproduced. It used to be copied in here
+//  "exactly as sim.js does it", which meant this suite proved its own copy of
+//  the trapezoid rule correct and would have passed just as happily had the
+//  engine's own drifted (ensen#9 step 1).
 // ─────────────────────────────────────────────────────────────────────────
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const fs = require("node:fs");
-const path = require("node:path");
 
 const { createServiceRunner, parseClock } = require("../service-runner.js");
-const { cab } = require("./helpers.js");
-
-const ROOT = path.join(__dirname, "..");
+const { createEngineCoordinate } = require("../engine-coordinate.js");
+const { cab, loadRouteConfig, loadMeta } = require("./helpers.js");
 
 // Each ingested Route, with the Unit ceiling its authentic pairing brings.
 const ROUTES = [
@@ -30,22 +29,6 @@ const ROUTES = [
   { id: "st-moritz-tirano", telemetry: "routes/st-moritz-tirano/telemetry.js", unitMaxKmh: 100 },
   { id: "minami-otari-itoigawa", telemetry: "routes/minami-otari-itoigawa/telemetry.js", unitMaxKmh: 95 },
 ];
-
-// The Route's telemetry.js is a browser script that assigns onto a global
-// ROUTE; hand it a bare object and take what it wrote. In the browser the page
-// loads config.js first, so the base defaults it sets are seeded here too —
-// telemetry-route.js in particular inherits its fps from there.
-const CONFIG_DEFAULTS = { fps: 30, sleeperSpacingM: 0.6 };
-
-function loadTelemetry(rel) {
-  const src = fs.readFileSync(path.join(ROOT, rel), "utf8");
-  const ROUTE = Object.assign({}, CONFIG_DEFAULTS);
-  new Function("ROUTE", src)(ROUTE);
-  return ROUTE;
-}
-
-const loadMeta = (id) =>
-  JSON.parse(fs.readFileSync(path.join(ROOT, "routes", id, "meta.json"), "utf8"));
 
 // The lowest sourced limit anywhere over [fromM, toM] — what a Driver who
 // keeps to the map may cruise at across the whole stretch. Unscored gaps
@@ -58,37 +41,14 @@ function sourcedCapKmh(meta, fromM, toM) {
   return cap;
 }
 
-// Telemetry → engine coordinate, as sim.js builds it: piecewise-linear speed
-// over the keyframes, integrated by the trapezoid rule per source frame.
+// Telemetry → engine coordinate: the ENGINE's own module, over the Route's own
+// telemetry. Building it is the slow part (a Float64Array per source frame —
+// 420 325 of them on the Bernina), so it is built once per Route.
 const routeCache = new Map();
 
 function buildRoute(rel) {
-  if (routeCache.has(rel)) return routeCache.get(rel);
-  const cfg = loadTelemetry(rel);
-  const k = cfg.keyframes;
-  const speedAt = (t) => {
-    if (t <= k[0].t) return k[0].v / 3.6;
-    if (t >= k[k.length - 1].t) return k[k.length - 1].v / 3.6;
-    for (let i = 1; i < k.length; i++) {
-      if (t <= k[i].t) {
-        const a = k[i - 1], b = k[i];
-        return (a.v + ((t - a.t) / (b.t - a.t)) * (b.v - a.v)) / 3.6;
-      }
-    }
-    return k[k.length - 1].v / 3.6;
-  };
-  const dt = 1 / cfg.fps;
-  const dist = new Float64Array(cfg.frameCount);
-  let d = 0;
-  for (let i = 1; i < cfg.frameCount; i++) {
-    d += 0.5 * (speedAt((i - 1) * dt) + speedAt(i * dt)) * dt;
-    dist[i] = d;
-  }
-  const posAtSourceT = (t) =>
-    dist[Math.max(0, Math.min(cfg.frameCount - 1, Math.round(t * cfg.fps)))];
-  const built = { cfg, dist, totalM: dist[cfg.frameCount - 1], posAtSourceT };
-  routeCache.set(rel, built);
-  return built;
+  if (!routeCache.has(rel)) routeCache.set(rel, createEngineCoordinate(loadRouteConfig(rel)));
+  return routeCache.get(rel);
 }
 
 function mkRouteRunner(spec) {
