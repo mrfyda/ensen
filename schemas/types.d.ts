@@ -72,6 +72,21 @@ export interface RouteTelemetry {
 }
 
 /**
+ * The live speed numerals (km/h).
+ *
+ * @minItems 4
+ * @maxItems 4
+ */
+export type CropBox = number[];
+/**
+ * The cumulative-distance numerals, where the source carries them (the telemetry target on distance-overlay sources).
+ *
+ * @minItems 4
+ * @maxItems 4
+ */
+export type CropBox1 = number[];
+
+/**
  * AUTHORED — The authored half of a Route package: what the Recording IS (frame metadata, its authentic unit) and how the world around it sounds. Hand-written and comment-annotated, which is why it is YAML — 50-60% of the file it replaced was load-bearing annotation. The MEASURED half lives in telemetry.json and is generated; keep the two apart or the emitter clobbers the prose (the live footgun ensen#9 D3 was written to kill).
  *
  * Paths are NOT data. A Route package is a directory, and its files are named by convention: routes/<id>/{route.yaml, telemetry.json, meta.json, recording.mp4, thumb.jpg}.
@@ -101,6 +116,13 @@ export interface RouteConfig {
    * OPTIONAL override for the Recording path. Omit it and the engine uses routes/<id>/recording.mp4. Only present while a Route's media has not yet been moved into its package.
    */
   video?: string;
+  /**
+   * Where the Recording's burnt-in readouts sit — crop boxes in RE-ENCODED Recording pixels, the file the tools actually read. Only meaningful for sources with a baked-in overlay (sourcing method #1). Recorded at ingest so the acceptance gate's A2 confirm stage (tools/route_gate.py, docs/ingestion-acceptance.md) can re-read the source's own numerals against a suspect telemetry interval; before this existed the boxes lived in shell history, and re-deriving one meant pulling a frame and measuring by eye.
+   */
+  ocr?: {
+    speedCrop?: CropBox;
+    distCrop?: CropBox1;
+  };
   /**
    * The ROUTE side of the audio seam — the WORLD's sound, not the train's (ADR-0005/0007).
    */

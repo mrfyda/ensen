@@ -30,6 +30,15 @@ frameCount: 420325
 # Lives on the Route, not the Train: track rhythm, not unit voice (ADR-0007).
 sleeperSpacingM: 0.65
 
+# ── OCR provenance: where the burnt-in readouts sit, in RE-ENCODE pixels
+#    (x, y, w, h). The acceptance gate's A2 confirm stage re-reads the
+#    source's own speed numerals with this crop when a constant-distance run
+#    needs adjudicating — a dwell and a freeze look identical in the trace
+#    (docs/ingestion-acceptance.md, ensen#10). Measured off the frame at
+#    t=6152 (the Brusio phantom): white numerals under the dial's "km/h".
+ocr:
+  speedCrop: [25, 845, 130, 80]
+
 # ── Environment: the ROUTE side of the audio seam — the WORLD's sound, not
 #    the train's (ADR-0005/0007).
 environment:

@@ -40,6 +40,21 @@
       "type": "string",
       "description": "OPTIONAL override for the Recording path. Omit it and the engine uses routes/<id>/recording.mp4. Only present while a Route's media has not yet been moved into its package."
     },
+    "ocr": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Where the Recording's burnt-in readouts sit — crop boxes in RE-ENCODED Recording pixels, the file the tools actually read. Only meaningful for sources with a baked-in overlay (sourcing method #1). Recorded at ingest so the acceptance gate's A2 confirm stage (tools/route_gate.py, docs/ingestion-acceptance.md) can re-read the source's own numerals against a suspect telemetry interval; before this existed the boxes lived in shell history, and re-deriving one meant pulling a frame and measuring by eye.",
+      "properties": {
+        "speedCrop": {
+          "$ref": "#/$defs/cropBox",
+          "description": "The live speed numerals (km/h)."
+        },
+        "distCrop": {
+          "$ref": "#/$defs/cropBox",
+          "description": "The cumulative-distance numerals, where the source carries them (the telemetry target on distance-overlay sources)."
+        }
+      }
+    },
     "environment": {
       "type": "object",
       "additionalProperties": false,
@@ -143,6 +158,16 @@
     "slug": {
       "type": "string",
       "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$"
+    },
+    "cropBox": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 4,
+      "items": {
+        "type": "integer",
+        "minimum": 0
+      },
+      "description": "[x, y, w, h] in re-encoded Recording pixels."
     }
   }
 }

@@ -17,7 +17,8 @@
     "typecheck": "tsc --noEmit",
     "schema:types": "node tools/schema-types.ts",
     "schema:check": "node tools/schema-check.ts",
-    "telemetry:check": "venv/bin/python tools/telemetry_emit.py check"
+    "telemetry:check": "venv/bin/python tools/telemetry_emit.py check",
+    "route:gate": "python3 tools/route_gate.py"
   },
   "dependencies": {
     "mp4box": "2.4.1",
