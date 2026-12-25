@@ -1,0 +1,15 @@
+// The national network's builder is Python (tools/network*.py); this puts its own tests in the suite.
+
+import { spawnSync } from "node:child_process";
+import path from "node:path";
+
+import { test } from "vitest";
+import assert from "node:assert/strict";
+
+const ROOT = path.join(import.meta.dirname, "..");
+const ready = spawnSync("python3", ["-c", "import numpy"]).status === 0;
+
+test.skipIf(!ready)("the network builder works on made-up track", () => {
+  const r = spawnSync("python3", ["-m", "unittest", "tests/test_network.py"], { cwd: ROOT, encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+});
