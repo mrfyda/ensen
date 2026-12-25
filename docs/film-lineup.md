@@ -3,6 +3,10 @@
 Can a cab-ride film be placed on a known track plan automatically, with no camera
 calibration entered by hand? Tested on Campolide → Alverca with `tools/film_lineup.py`.
 
+**Yes, on this one film.** Leg lengths are wrong by 0.7% on average and 1.5% at worst.
+At the timed platforms the position is at most 44 m out, mostly under 20 m. That is good enough to
+replace the measured telemetry, but not to stop a train at a platform by.
+
 ## Pass mark, set before any result
 
 - **Pass:** over the eight legs between the stations of `telemetry-scorecard.md`,
@@ -19,3 +23,149 @@ calibration entered by hand? Tested on Campolide → Alverca with `tools/film_li
   total length.
 - **Wrong track:** the same film against a mirrored plan, a reversed plan, a shifted
   plan and other plans must fit clearly worse, or a good fit means nothing.
+
+The mark and then the method were committed before the first scoring. The method did
+not change after it. "Slide only" was added as a third baseline, also before scoring.
+
+## Method
+
+From the film alone, in one decode:
+
+1. **Horizon.** Corners are followed from frame to frame. The point they spread from
+   is the vanishing point, found again every second.
+2. **Speed.** The ground ahead is laid flat, following the bend of the rails. How far
+   it slides between frames gives the speed, limited to what a train can accelerate.
+3. **Turning.** The rotation left once the spreading is taken out.
+
+Then, with the plan and the two end platforms:
+
+4. A search over all runs finds the one that turns where the plan turns. A smooth fit
+   refines it. The focal length and the metres per unit of slide are solved, not given.
+
+## Result
+
+Distances are metres along the map's path. The Route's own distances are 3.5% short of
+it (24 450 m against 25 304 m) and are not used.
+
+| station | film s | map m | truth good to | line-up | slide only | telemetry | stretched |
+|---|---|---|---|---|---|---|---|
+| Campolide (leaving) | 26.1 | 496 | ±5 m | −10 | 0 | 0 | 0 |
+| Sete Rios | 124.5–154.9 | 1294 | ±5 m | +2 | −7 | −32 | −5 |
+| Entrecampos | 271.4–298.6 | 3015 | ±10 m | −11 | −27 | −108 | −23 |
+| Roma-Areeiro | 358.5–373.5 | 4130 | ±15 m | +6 | −50 | −139 | −17 |
+| Braço de Prata | 649.7–663.3 | 7941 | ±5 m | −12 | −79 | −58 | +201 |
+| Oriente | 769.6–782.8 | 10 271 | ±5 m | −16 | −123 | −18 | +324 |
+| Sacavém | 887.2–895.7 | 13 310 | ±5 m | −21 | −158 | −116 | +330 |
+| Póvoa | 1192.5–1201.0 | 21 174 | ±5 m | −44 | −28 | −750 | −52 |
+| Alverca (arriving) | 1406.5 | 25 344 | ±5 m | −10 | 0 | −842 | 0 |
+
+The last four columns are position errors in metres. The three baselines are set right
+at Campolide, and "slide only" and "stretched" at Alverca too; the line-up is not.
+"Truth good to" is an estimate: half the difference between a platform's length on the
+map and on the film, and at least 5 m. Neither edge is clear at Roma-Areeiro.
+
+| leg | map m | line-up | slide only | telemetry | stretched |
+|---|---|---|---|---|---|
+| Campolide – Sete Rios | 798 | +1.5% | −0.9% | −4.0% | −0.7% |
+| Sete Rios – Entrecampos | 1721 | −0.7% | −1.2% | −4.4% | −1.0% |
+| Entrecampos – Roma-Areeiro | 1115 | +1.5% | −2.1% | −2.8% | +0.6% |
+| Roma-Areeiro – Braço de Prata | 3812 | −0.5% | −0.8% | +2.1% | +5.7% |
+| Braço de Prata – Oriente | 2329 | −0.2% | −1.9% | +1.7% | +5.3% |
+| Oriente – Sacavém | 3039 | −0.1% | −1.1% | −3.2% | +0.2% |
+| Sacavém – Póvoa | 7864 | −0.3% | +1.7% | −8.1% | −4.8% |
+| Póvoa – Alverca | 4171 | +0.8% | +0.7% | −2.2% | +1.2% |
+| **mean / worst** | | **0.7 / 1.5** | 1.3 / 2.1 | 3.6 / 8.1 | 2.4 / 5.7 |
+
+- Five more platforms were timed but are not in the scorecard. With them, the 13 legs
+  give 0.7 / 1.5 for the line-up and 4.3 / 11.6 for the telemetry.
+- **Most of the gain is the new speed measurement.** "Slide only" is that speed stretched
+  between the two ends, with no matching of turns, and it passes too. Matching the turns
+  halves the leg error and cuts the worst position error from 164 m to 44 m.
+- The 25 confirmed turnouts lie 18 m (median) from a mapped switch. Moved 100–400 m along,
+  the same run gives 96 m. The telemetry gives 49 m.
+
+### Against the scorecard as written, it fails
+
+By the scorecard's own film times and GPS metres the line-up scores 4.5 / 20.6, and the
+telemetry 6.0 / 18.7, the documented 6% and 19%. That truth is too coarse to decide a 2%
+mark. Its times for Sete Rios and Entrecampos are 8 and 10 s before the middle of the
+platform. Its GPS legs are 1–10% shorter than the map. The result above rests on the
+platform edges and on the map being right.
+
+## Does it know a wrong track?
+
+"Misfit" is how far the film's heading and the plan's differ, in degrees rms.
+
+| plan | misfit | search cost |
+|---|---|---|
+| the right one | 0.7 | 1.35 |
+| mirrored | 107 | 3.21 |
+| run backwards | 49 | 3.76 |
+| Cascais line, scaled to length | 56 | 4.72 |
+| Cascais line backwards | 29 | 4.49 |
+| right line, both ends given 100 m wrong | 0.7 | 1.35–1.54 |
+| 300 m wrong | 1.1–4.0 | 1.67–2.95 |
+| 500 m wrong | 4.7–6.3 | 2.92–3.02 |
+| 1000 m wrong | 15 (the other way: no run possible) | 2.97 |
+
+A wrong line is plain to see. With the ends given up to 500 m wrong, the middle of the
+run still comes out close to the right place (median 0–93 m away), so the film does hold on to
+the real curves.
+
+- **Parts of the film**, with one end left open: the first and second half land within
+  15 m of the whole run, the first and last third within 11 m.
+- **Which of the parallel tracks** hardly matters: the path moved 8 m to either side
+  changes positions by 1 m (median) and 20 m at most.
+- **Settings** halved or doubled change positions by 4 m or less (median), 42 m at most.
+
+## What was tuned, and on what
+
+Nothing was tuned on station times. All of it was tuned on this film, so the constants
+have not been tried on another.
+
+- **Trust in the slide (2%)**: from how steady the sleeper spacing and the gauge look.
+- **Trust in the plan's heading (0.6°)**: from the size and run of the fit's own residual.
+- **Heading drift, distance scales, step sizes**: guesses. See "settings" above.
+- **The strip of ground, corner and texture filters**: from looking at frames and at the
+  signals. The strip assumes a horizon about a quarter of the way down the picture.
+- **Entered by hand but not for the film**: gauge, and the names of the end stations.
+- **Hidden hand work**: `track.json` follows running lines read off this film. The test
+  with the path moved sideways suggests that this is not what makes it work.
+
+## What went wrong on the way
+
+- **The horizon moves**, by 64 px over the film. The older tool holds it fixed. With the
+  horizon followed, the apparent gauge is steady to 1–2%, so on this film the camera looks rigid.
+- **Rails, wires and platform edges say "no turn"** in a steady bend, because they stand
+  still in the picture. Only true corners are followed.
+- **Blurred ground is followed wrongly** and also reads as standing still. A point below
+  the horizon that moves slower than the ground could is dropped.
+- **On curves the slanted rails** fake a standstill unless the strip follows the bend.
+
+## Weak points left
+
+- **Long straights.** Nothing there corrects the slide. The largest errors, 29–44 m, are
+  between Bobadela and Póvoa. Nearly all errors are short, and why is not known.
+- **The map's path is sometimes not the film's.** Near 1.9 km the film changes track at
+  other places than `track.json` does.
+- **Darkness.** In the tunnel at 340 s the speed is carried across, not measured.
+- **One film, one camera, 30 fps.** Windows and the limit on acceleration count frames.
+- **Intros, cuts and credits** are not handled. This film was trimmed by hand.
+
+## Cost
+
+On a 12-core Mac with other work running, two workers: 397 s for the 1450 s film, 1050 s
+of processor time, up to 532 MB per worker. The alignment takes 4 s and 330 MB. Two full
+runs from an empty folder gave identical results.
+
+**In a browser (estimate, nothing was built):** WebCodecs can decode, and the ground strip
+and its matching suit WebGPU or WASM. Following corners is the main work to port, as OpenCV
+does it here. At two to three times this processor time over four workers, expect 10–15
+minutes per film. Memory can be lower, as only a few seconds of frames are needed at once.
+
+## Conclusion
+
+The idea works well enough to go on with, on two conditions. Try a second film with a
+different camera before building the feature, as every constant here has seen only one. And
+do not rely on it for stopping: a stop needs about 3 m, so the platforms themselves would
+have to be recognised in the picture.

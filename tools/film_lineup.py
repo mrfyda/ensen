@@ -3,14 +3,19 @@
 
   python3 tools/film_lineup.py signals route.mp4 --work /tmp/lineup
   python3 tools/film_lineup.py align campolide-alverca --work /tmp/lineup
+  python3 tools/film_lineup.py check campolide-alverca --work /tmp/lineup --other prototype-lines/line-cascais/track.json
+  python3 tools/film_lineup.py score campolide-alverca --work /tmp/lineup
 
 `signals` decodes the film once and measures, from the picture alone:
   - the vanishing point of the track, second by second, from how features spread;
   - how much the view turns between frames;
   - how far the track bed slides between frames, on a strip of ground laid flat;
   - how the rails bend, and how far apart they look.
-`align` finds the run along track.json that turns where the film turns. One unknown,
-the focal length, sets both the metres per unit of slide and the angle per pixel.
+`align` finds the run along track.json that turns where the film turns, given the
+platforms the film starts and ends at.
+`check` tries wrong plans, parts of the film and other settings.
+`score` holds a run against the platform edges timed in track.yaml and the turnouts
+in turnout-labels.tsv. Nothing else here may read those, nor the `fit` in track.json.
 
 MEASURES only: it writes to --work, never to a Route. Needs numpy, scipy,
 opencv-python-headless and ffmpeg. Method and results: docs/film-lineup.md.
@@ -19,7 +24,7 @@ opencv-python-headless and ffmpeg. Method and results: docs/film-lineup.md.
 import os
 for k in ("OMP_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "OPENBLAS_NUM_THREADS"):
     os.environ.setdefault(k, "1")
-import argparse, json, resource, subprocess, sys, time
+import argparse, json, re, resource, subprocess, sys, time
 from multiprocessing import get_context
 from pathlib import Path
 
@@ -29,7 +34,7 @@ import numpy as np
 ROOT = Path(__file__).resolve().parent.parent
 GAUGE = 1.668       # m, Iberian
 SECOND = 30         # frames per window; the windows are the unit of everything slow
-FLOW_F = 0.78       # focal length / width for the second-order terms of a turn; the result does not depend on it
+FLOW_F = 0.78       # focal length / width assumed for the small terms of a turn; a third more or less changes a turn by under 3%
 NEAR, FAR = 0.78, 0.13      # rows of ground used, as fractions of the height below the horizon
 ROWS, COLS, SHIFTS = 256, 64, 24
 Q = np.linspace(1 / NEAR, 1 / FAR, ROWS)        # height / rows below the horizon: proportional to distance ahead
@@ -147,7 +152,7 @@ def find_bend(wide, q, last):
     best -= .15 * best.max() * np.minimum(1, np.abs(BENDS - last))      # where nothing is clear, stay
     i = int(np.clip(best.argmax(), 1, len(BENDS) - 2))
     a, b, c = best[i - 1:i + 2]
-    return BENDS[i] + (BENDS[1] - BENDS[0]) * np.clip((a - c) / (2 * min(a - 2 * b + c, -1e-9)), -.5, .5), b
+    return BENDS[i] + (BENDS[1] - BENDS[0]) * np.clip((a - c) / (2 * min(a - 2 * b + c, -1e-9)), -.5, .5)
 
 
 def texture(s):
@@ -181,17 +186,17 @@ def measure(job):
     t0, W = time.time(), SECOND
     a, b = max(0, lo - 2 * W), min(n, hi + 2 * W)
     frames, tracks, seen, old, last, bend = [], [], [], {}, None, 0.0
-    rec = {k: [] for k in ("at", "sd", "bend", "clear", "wide")}
+    rec = {k: [] for k in ("at", "wide")}
     likeness = np.full((hi - lo, len(GAPS), SHIFTS), np.nan, np.float32)
     kept = {}
 
     def strips(j0, j1):
         nonlocal bend
         c = np.array([a + W * (i + .5) for i in range(len(seen))])
-        p = np.array([s[0] for s in seen])
+        p = np.array(seen)
         pos = lambda j: np.array([np.interp(j, c, p[:, 0]), np.interp(j, c, p[:, 1])]) * 2
         mid = [lay_flat(frames[j - base], pos(j), WIDE, 0, Q[::4]).astype(np.float32) for j in range(j0, j1, 5)]
-        bend, clear = find_bend(np.mean(mid, 0), Q[::4], bend) if mid else (bend, 0)
+        bend = find_bend(np.mean(mid, 0), Q[::4], bend) if mid else bend
         for j in range(j0, j1):
             old[j] = texture(lay_flat(frames[j - base], pos(j), M, bend))
             old.pop(j - max(GAPS) - 1, None)
@@ -201,7 +206,6 @@ def measure(job):
                         likeness[j - lo, k] = slide(old[j - gap], old[j])
                 if j % 10 == 0:
                     rec["wide"].append(lay_flat(frames[j - base], pos(j), WIDE, bend, Q[::4]))
-                    rec["bend"].append(bend); rec["clear"].append(clear)
 
     base, done = a, a
     for j, g in enumerate(read(film, a, b - a, w, h, fps), a):
@@ -218,8 +222,8 @@ def measure(job):
                 p = at
             k = a + W * len(seen)
             if lo <= k < hi:
-                rec["at"].append(p); rec["sd"].append(sd)
-            seen.append((p, sd)); at, tracks = p, []
+                rec["at"].append(p)
+            seen.append(p); at, tracks = p, []
             upto = b if j == b - 1 else k + W // 2
             strips(done, upto)
             done = upto
@@ -262,7 +266,7 @@ def signals(a):
     got = [np.load(p) for p in parts]
     z = {k: np.concatenate([g[k] for g in got]) for k in got[0].files if k not in ("lo", "tracks", "points")}
     slid = np.zeros(span[1] - span[0])
-    v = np.repeat(ride(z)[0], BLOCK)
+    v = np.repeat(ride(z), BLOCK)
     slid[:len(v)] = v
     jobs = [(p, w, h, slid[x - span[0]:y - span[0]], z["at"][(x - span[0]) // SECOND:]) for x, y, p in zip(cuts, cuts[1:], parts)]
     with get_context("spawn").Pool(a.workers) as pool:
@@ -335,7 +339,7 @@ def ride(z):
         x = d[o] + (g - reach - 1 + np.clip((a - e) / (2 * np.minimum(a - 2 * b + e, -1e-6)), -1, 1)) * FINE
         v = np.where((w.min(1) > -1) & (b > .3), np.maximum(x, 0), v)
     from scipy.ndimage import median_filter
-    return median_filter(v, 7), s[np.arange(n), o]
+    return median_filter(v, 7)
 
 
 class Plan:
@@ -373,7 +377,7 @@ def beside(track, plan, station):
     return min(at), max(at)
 def film_run(z):
     """What the film says, by distance slid: rows of ground gone by and pixels turned, at every BLOCK."""
-    v, sure = ride(z)
+    v = ride(z)
     fps = float(z["fps"])
     t = (np.arange(len(v)) + 1) * BLOCK / fps + float(z["start"]) / fps
     rows = np.cumsum(v * BLOCK)
@@ -381,7 +385,7 @@ def film_run(z):
     gap = rail_gap(z)
     near = np.abs(gap - np.median(gap)) < .05
     at = np.interp(t, (np.arange(len(z["at"])) + .5) * SECOND / fps + float(z["start"]) / fps, z["at"][:, 0] * 2)
-    return dict(t=t, v=v, sure=sure, rows=rows, turned=turned, gap=float(np.median(gap[near])), near=float(near.mean()), at=at, high=int(z["size"][1]))
+    return dict(t=t, rows=rows, turned=turned, gap=float(np.median(gap[near])), at=at, high=int(z["size"][1]))
 
 
 def pivot(film, metre):
@@ -478,7 +482,7 @@ def refine(u, turned, F, plan, back, g, s, first, last):
 LENS = np.arange(.76, 1.17, .04)     # turning may read this much smaller or larger than the gauge says: lenses are not ideal
 
 
-def line_up(film, plan, first, last, reach=600.0, verbose=False):
+def line_up(film, plan, first, last, reach=600.0):
     """The run along the plan that fits the film. Returns path metres at every film sample, and how well it fits."""
     row = lambda F: F * GAUGE / film["gap"] * DQ / film["high"]     # m per row slid, from the focal length and the gauge
     if first and last:
@@ -504,7 +508,7 @@ def line_up(film, plan, first, last, reach=600.0, verbose=False):
     fit = refine(u, turned, F, plan, back, g, s, first, last)
     at = np.interp(go, fit["u"], fit["x"])
     return dict(t=film["t"], at=at, metre=metre, F=fit["F"], gauge_F=metre / row(1.0), back=back, cost=cost / len(g), miss=float(np.sqrt(np.mean(fit["miss"] ** 2))),
-                turn=float(np.degrees(np.std(plan.heading(fit["x"])))), fit=fit, coarse=(g, s))
+                turn=float(np.degrees(np.std(plan.heading(fit["x"])))))
 
 
 def ends_of(track, plan, route):
@@ -525,6 +529,131 @@ def align(a):
     print(f"wrote {a.work / 'lineup.csv'}")
 
 
+def check(a):
+    """Does it fit a track the film was not made on, does part of a film agree with the whole, do the settings matter?
+    Compares runs with each other only."""
+    route = ROOT / "routes" / a.route
+    track = json.loads((route / "track.json").read_text())
+    xy = np.array(track["path"]).reshape(-1, 2)
+    plan, film = Plan(xy), film_run(np.load(a.work / "signals.npz"))
+    A, B = ends_of(track, plan, route)
+    whole = line_up(film, plan, A, B)
+
+    def show(name, r, f=film, back=lambda s: s):
+        if r is None:
+            return print(f"  {name:34s} no run possible")
+        d = np.abs(back(r["at"]) - np.interp(f["t"], film["t"], whole["at"]))
+        print(f"  {name:34s}{r['miss']:8.1f}{r['cost']:8.2f}{np.median(d):10.0f}{d.max():8.0f}{d[0]:8.0f}{d[-1]:8.0f}")
+
+    print(f"  {'':34s}{'misfit':>8s}{'cost':>8s}   away from the run on the right plan, m\n  {'':34s}{'deg':>8s}{'':8s}{'median':>10s}{'most':>8s}{'start':>8s}{'end':>8s}")
+    show("the right plan", whole)
+    n = plan.s[-1]
+    print("wrong plans")
+    show("mirrored", line_up(film, Plan(xy * [-1, 1]), A, B))
+    show("run backwards", line_up(film, Plan(xy[::-1]), (n - B[1], n - B[0]), (n - A[1], n - A[0])))
+    for other in a.other or []:
+        c = np.array(json.loads(other.read_text())["path"]).reshape(-1, 2)
+        size = n / Plan(c).s[-1]
+        show(f"{other.parent.name}, scaled {size:.2f}", line_up(film, Plan(c * size), A, B))
+        show("  the same, backwards", line_up(film, Plan(c[::-1] * size), A, B))
+    for d in (-1000, -500, -300, -100, 100, 300, 500, 1000):
+        show(f"both ends given {d:+d} m wrong", line_up(film, plan, *((e[0] + d, e[1] + d) for e in (A, B))))
+    print("the right line, a track 8 m to the side")
+    way = np.gradient(xy, axis=0); way /= np.hypot(*way.T)[:, None]
+    for side in (-8, 8):
+        near = Plan(xy + side * way[:, ::-1] * [-1, 1])
+        to = lambda s: np.interp(s, near.s, plan.s)
+        show(f"{side:+d} m", line_up(film, near, *(tuple(np.interp(e, plan.s, near.s)) for e in (A, B))), back=to)
+
+    def part(t0, t1):
+        m = (film["t"] >= t0) & (film["t"] < t1)
+        f = dict(film, **{k: film[k][m] for k in ("t", "at", "rows", "turned")})
+        return dict(f, rows=f["rows"] - f["rows"][0], turned=f["turned"] - f["turned"][0])
+
+    end = film["t"][-1] + 1
+    print("part of the film, one end known")
+    for name, t0, t1, ends in (("first half", 0, end / 2, (A, None)), ("second half", end / 2, end, (None, B)),
+                               ("first third", 0, end / 3, (A, None)), ("last third", 2 * end / 3, end, (None, B))):
+        f = part(t0, t1)
+        show(name, line_up(f, plan, *ends), f)
+    f = part(0, end / 2)
+    show("first half, start 500 m wrong", line_up(f, plan, (A[0] + 500, A[1] + 500), None), f)
+    print("settings halved and doubled")
+    for name in ("SLACK", "DRIFTS", "HEADING", "WANDER", "KNOT"):
+        was = globals()[name]
+        for k in (.5, 2):
+            globals()[name] = was * k
+            show(f"{name} {was * k:g}", line_up(film, plan, A, B))
+        globals()[name] = was
+
+
+AHEAD = 4.0         # an edge is timed as it leaves the frame, this far ahead of the nose (track_osm.py)
+STATIONS = ["Campolide", "Sete Rios", "Entrecampos", "Roma-Areeiro", "Braço de Prata", "Oriente", "Sacavém", "Póvoa", "Alverca"]
+
+
+def score(a):
+    import yaml
+    route = ROOT / "routes" / a.route
+    track = json.loads((route / "track.json").read_text())
+    plan = Plan(np.array(track["path"]).reshape(-1, 2))
+    t, at = np.loadtxt(a.work / "lineup.csv", delimiter=",", skiprows=1).T
+    ours = lambda x: np.interp(x, t, at)
+    film = film_run(np.load(a.work / "signals.npz"))
+    key = json.loads((route / "telemetry.json").read_text())["keyframes"]
+    fine = np.arange(0, key[-1]["t"], .05)
+    speed = np.interp(fine, [k["t"] for k in key], [k["v"] / 3.6 for k in key])
+    was = lambda x: np.interp(x, fine, np.cumsum(speed) * .05)
+
+    timed = yaml.safe_load((route / "track.yaml").read_text())["platforms"]
+    alias = {"Oriente": "Lisboa Oriente", "Chelas": "Olaias"}
+    marks = {}
+    for p in timed:
+        e = beside(track, plan, alias.get(p["station"], p["station"]))
+        marks[p["station"]] = [(x, m - AHEAD) for x, m in zip(p["t"], e) if x is not None]
+    first, last = marks[STATIONS[0]][0], marks[STATIONS[-1]][0]
+    stretch = lambda f: lambda x: first[1] + (f(x) - f(first[0])) * (last[1] - first[1]) / (f(last[0]) - f(first[0]))
+    slid = lambda x: np.interp(x, film["t"], film["rows"])
+    runs = {"line-up": ours, "slide only": stretch(slid), "telemetry": lambda x: first[1] + was(x) - was(first[0]), "stretched": stretch(was)}
+
+    mean = lambda f, name: np.mean([f(x) for x, _ in marks[name]])
+    true = {n: np.mean([m for _, m in marks[n]]) for n in marks}
+    print("position error, m (+ is too far on)\n" + f"{'station':16s}{'film s':>15s}{'map m':>8s}{'edges':>7s}" + "".join(f"{r:>12s}" for r in runs))
+    for n, e in marks.items():
+        apart = (ours(e[1][0]) - ours(e[0][0])) - (e[1][1] - e[0][1]) if len(e) == 2 else np.nan
+        star = "" if n in STATIONS else "  (not in the scorecard)"
+        print(f"{n:16s}{'-'.join(f'{x:.1f}' for x, _ in e):>15s}{true[n]:8.0f}{apart:+7.0f}" + "".join(f"{mean(f, n) - true[n]:+12.0f}" for f in runs.values()) + star)
+    for title, names in (("the scorecard's legs", STATIONS), ("every timed platform", list(marks))):
+        print(f"\nleg length error, %: {title}")
+        off = []
+        for x, y in zip(names, names[1:]):
+            d = true[y] - true[x]
+            off.append([100 * ((mean(f, y) - mean(f, x)) / d - 1) for f in runs.values()])
+            print(f"{x + ' - ' + y:31s}{d:8.0f}       " + "".join(f"{v:+12.1f}" for v in off[-1]))
+        off = np.abs(off)
+        print(f"{'mean':46s}" + "".join(f"{v:12.1f}" for v in off.mean(0)) + f"\n{'worst':46s}" + "".join(f"{v:12.1f}" for v in off.max(0)))
+        if names is STATIONS:
+            print("PASS" if off.mean(0)[0] <= 2 and off.max(0)[0] <= 5 else "FAIL", "against 2% on average and 5% at worst")
+
+    table = re.findall(r"^\| ([^|(]+) \((\d+)\) \| (\d+) \|", (ROOT / "docs/telemetry-scorecard.md").read_text(), re.M)
+    ct, cm = np.array([(0, 0)] + [(float(x), float(m)) for _, x, m in table]).T
+    off = np.array([np.abs(100 * (np.diff([f(x) for x in ct]) / np.diff(cm) - 1)) for f in runs.values()])
+    print("\nagainst the scorecard's own times (+-5-10 s) and GPS metres, leg error %" + "".join(f"\n  {n:12s} mean {o.mean():.1f}  worst {o.max():.1f}" for n, o in zip(runs, off)))
+
+    on = []
+    for q in np.array(track["switches"]):
+        d = np.hypot(*(plan.xy - q).T)
+        if d.min() < 3.5:
+            on.append(plan.s[d.argmin()])
+    rows = [r.split("\t") for r in (route / "turnout-labels.tsv").read_text().splitlines() if r and not r.startswith("#")][1:]
+    seen = np.array([float(r[0]) for r in rows if r[9] == "y"])
+    near = lambda s: np.median(np.abs(s[:, None] - np.array(on)[None]).min(1))
+    print(f"\n{len(seen)} turnouts seen, {len(on)} switches on the path; median distance to the nearest, m")
+    for n, f in runs.items():
+        s = f(seen)
+        chance = [near(s + d) for d in np.r_[-400:-90:10, 100:410:10]]
+        print(f"  {n:12s}{near(s):6.0f}   the same run moved 100-400 m along: {np.median(chance):.0f} (best {min(chance):.0f})")
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -532,5 +661,8 @@ if __name__ == "__main__":
     p.add_argument("--workers", type=int, default=2); p.add_argument("--span", type=float, nargs=2, help="only these seconds")
     p.set_defaults(run=signals)
     p = sub.add_parser("align"); p.add_argument("route"); p.add_argument("--work", type=Path, required=True); p.set_defaults(run=align)
+    p = sub.add_parser("check"); p.add_argument("route"); p.add_argument("--work", type=Path, required=True); p.set_defaults(run=check)
+    p.add_argument("--other", type=Path, nargs="*", help="track.json of other lines, to try as the wrong place")
+    p = sub.add_parser("score"); p.add_argument("route"); p.add_argument("--work", type=Path, required=True); p.set_defaults(run=score)
     a = ap.parse_args()
     a.run(a)
