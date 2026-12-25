@@ -82,6 +82,7 @@ Território, and, where the national survey is not finished, Copernicus GLO-30 a
 pnpm test            # Vitest, 116 trace-driven tests
 pnpm typecheck       # tsc --noEmit at strict — Vite does NOT type-check
 pnpm schema:check    # every content file against schemas/ + its invariants
+pnpm drive:all       # an autopilot drives every train path in CP's timetable; half a minute
 ```
 
 Gameplay logic is tested at one seam — the Service runner — with scripted drive
@@ -91,6 +92,12 @@ the real Route packages headless through the engine's own arithmetic, so a bad
 schedule anchor or stop table fails here rather than in the browser.
 `tests/spot-checks.test.ts` pins every Route's integrated distance to the
 pre-migration baseline, exactly.
+
+`pnpm drive:all` needs `timetable/` (see above). Its first line is how many of CP's 246
+stopping patterns were driven from end to end, each in its own train, through the real
+physics and the real Service runner; then come the failures, and the legs that no driving
+can keep to CP's time, which point at a wrong limit, path or train. It exits with 1 if any
+pattern fails. Name paths from `network/paths.json` to drive only those.
 
 Two things no headless test can reach: the decoded IMAGE (verified frame-exact
 against ffmpeg with `tools/spot_check.py` — ADR-0010 D5) and the audio, which is
@@ -105,8 +112,8 @@ verified by ear (ADR-0005).
 | Domain glossary | `CONTEXT.md` |
 | Work (issues, specs) | GitHub Issues on `mrfyda/ensen` — config in `AGENTS.md` |
 | Reference reports (sourcing, line speeds, media, telemetry accuracy) | `docs/` |
-| Simulation — no browser API, what the suite drives | `src/engine/` (`engine-coordinate.ts`, `service-runner.ts`, `train-physics.ts`) |
-| Content loaders + validation | `src/content/` (`route-package.ts`, `trains.ts`, `lines-catalogue.ts`, `timetable.ts`, `content-invariants.ts`) |
+| Simulation — no browser API, what the suite drives | `src/engine/` (`engine-coordinate.ts`, `service-runner.ts`, `train-physics.ts`, `autopilot.ts`) |
+| Content loaders + validation | `src/content/` (`route-package.ts`, `trains.ts`, `lines-catalogue.ts`, `timetable.ts`, `content-invariants.ts`); `timetabled-service.ts` turns one train on one date into a Service to drive |
 | Media decode + synthesized audio | `src/media/` (`webcodec-source.ts`, `audio.ts`) |
 | The route page (boot, rAF loop, input, canvas, HUD, card, debrief, outside view) | `src/route/` — entry `route.html` |
 | 3D models: a Unit's exterior, named by id from its profile, and the cab its HUD skin brings | `src/unit-models/` |

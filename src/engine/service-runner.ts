@@ -88,6 +88,12 @@ export interface ServiceRunnerOpts {
    * short of that has footage running past it, so the Player owns the stop.
    */
   endAt?: string;
+  /**
+   * What the clock read when the train came in here from an earlier run. A train
+   * that changes ends on the way is two runs, and a late first one makes the
+   * second late: its hold opens at this reading if that is past the usual lead.
+   */
+  readyS?: number;
   rules?: Partial<Rules>;
 }
 
@@ -523,7 +529,8 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
   if (originDep == null) {
     throw new Error(`service-runner: ${stations[0].name} carries no departure time — nothing to schedule against`);
   }
-  let clockS = sched(originDep) - rules.preDepartureLeadS;
+  const readyS = opts.readyS ?? -Infinity;
+  let clockS = Math.max(sched(originDep) - rules.preDepartureLeadS, readyS);
 
   // The timetable as a flat event list in schedule order — every arrival and
   // every departure. The strip shows the next two; punctuality scores them
@@ -539,7 +546,7 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
   // ── state ────────────────────────────────────────────────────────────
   let phase: ServiceView["phase"] = "hold";
   let stationIdx = 0;          // the station being held at, or approached
-  let departAt: number | null = sched(originDep);
+  let departAt: number | null = Math.max(sched(originDep), readyS + rules.minRitualS);
   let departWindowOpen = false;
   let holdEnteredAt = clockS;  // wall time the current hold began
   let holdPosM = stations[0].posM; // where the train stands during this hold

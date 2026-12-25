@@ -1,6 +1,6 @@
 # CP CPA 4000 — the Alfa Pendular, a six-car tilting train. Profiles are DATA; see
-# trains/cp-uqe-2300/profile.yaml for what each block drives. The tilt has no
-# effect here: the engine has no curve speeds to raise.
+# trains/cp-uqe-2300/profile.yaml for what each block drives. `tilts` lets it keep
+# the higher of two limits where the line posts a lower one for other trains.
 
 id: cp-cpa-4000
 name: CP CPA 4000
@@ -15,6 +15,8 @@ spec:
   startingTE_kN: 210
   massT: 298.3             # tare [1][2]; 323.3 t with every seat taken
   cars: 6 (BAS-BBS-RNB-RNH-BBN-BAN), 158.9 m
+  lengthM: 158.9
+  tilts: true
   maxSpeedKmh: 220
   supply: 25 kV 50 Hz AC
   gaugeMm: 1668

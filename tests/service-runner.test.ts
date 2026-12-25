@@ -854,6 +854,16 @@ test("a part-way run is debriefed on what was driven, not on what was skipped", 
   assert.equal(card.axes.punctuality.samples, 2, "B dep and C arr — the two events they ran");
 });
 
+test("a train that came in late from an earlier run leaves after the least ritual, not on time", () => {
+  const late = mkRunner({ readyS: 10 * 3600 + 30 });
+  assert.equal(late.view().clock, "10:00:30");
+  assert.equal(late.view().scheduledClock, "10:00:50");
+
+  const early = mkRunner({ readyS: 9 * 3600 });
+  assert.equal(early.view().clock, "09:59:00", "time in hand is not lived through");
+  assert.equal(early.view().scheduledClock, "10:00:00");
+});
+
 test("taking the Service up somewhere it does not call is refused, loudly", () => {
   assert.throws(() => mkNonStopRunner({ startAt: "B" }), /runs through without calling/);
   assert.throws(() => mkRunner({ startAt: "C" }), /it is the terminus/);

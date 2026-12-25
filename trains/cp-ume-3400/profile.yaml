@@ -15,6 +15,7 @@ spec:
   startingTE_kN: 185
   massT: 117.8             # tare [1]; 148.7 t with the seats full and 3 standing per m²; [5] says 116
   cars: 4 (articulated, 2'Bo'Bo'Bo'2'), 66.8 m # over couplers [2]
+  lengthM: 66.8
   maxSpeedKmh: 140
   supply: 25 kV 50 Hz AC
   gaugeMm: 1668

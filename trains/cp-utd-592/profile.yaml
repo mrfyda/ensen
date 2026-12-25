@@ -19,6 +19,7 @@ spec:
   powerKW: 940             # at the engines [4]; [2] gives about 290 hp each, 850 kW, and [3] 460 kW
   massT: 130.4             # tare [4][5]; 144.4 t with every seat taken
   cars: 3 (M-R-M), 70.21 m # [4][5]
+  lengthM: 70.21
   maxSpeedKmh: 140         # [1]
   supply: none — diesel
   gaugeMm: 1668

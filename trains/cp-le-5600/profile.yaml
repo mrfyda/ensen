@@ -17,6 +17,7 @@ spec:
   startingTE_kN: 330       # [1]; Wikipedia says 300
   massT: 339               # tare, 87 + 6 x 42 [2]; 369.7 t with every seat taken. [3] says 46 for the bar coach
   cars: locomotive + 6 Corail (4 second class, 1 first with bar, 1 first), 178.84 m
+  lengthM: 178.84
   maxSpeedKmh: 200         # the coaches' limit [3][4]; the locomotive alone does 220
   supply: 25 kV 50 Hz AC
   gaugeMm: 1668

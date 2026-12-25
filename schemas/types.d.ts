@@ -390,6 +390,14 @@ export interface TrainProfile {
     startingTE_kN?: number;
     massT?: number;
     cars?: string;
+    /**
+     * The whole train over couplers or buffers. Decides where it stops along a platform.
+     */
+    lengthM?: number;
+    /**
+     * True for a train that leans into curves, which the map lets run faster on some of them.
+     */
+    tilts?: boolean;
     maxSpeedKmh: number;
     supply?: string;
     gaugeMm?: number;
