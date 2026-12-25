@@ -229,3 +229,42 @@ view angle.
   7 m out: 0.7% of the shortest leg.
 - The platform in the film is on the same side as the one the path runs along at all 17
   stations, so the plan's track is the film's track there.
+
+## Untouched result: it fails
+
+One change was needed to run at all. This film is a fragmented MP4 with no frame count in
+it, and the tool stopped on that. The count now comes from the duration. Nothing that is
+measured changed, and the alignment ran from the file as it is at `33789b4`.
+
+| leg | map m | line-up | slide only | GPS | GPS stretched |
+|---|---|---|---|---|---|
+| Alcântara-Terra – Campolide | 2539 | +92% | +88% | −41% | −38% |
+| Campolide – Sete Rios | 1128 | +57% | +32% | −32% | −28% |
+| Sete Rios – Entrecampos | 1724 | −59% | −65% | −4.9% | +0.7% |
+| Entrecampos – Roma-Areeiro | 1146 | −4.4% | −5.6% | −7.3% | −1.8% |
+| Roma-Areeiro – Marvila | 2739 | +30% | +33% | −2.6% | +3.2% |
+| Marvila – Braço de Prata | 1049 | −14% | −12% | −4.0% | +1.8% |
+| Braço de Prata – Oriente | 2329 | −2.5% | +0.5% | −3.3% | +2.5% |
+| Oriente – Moscavide | 1076 | +2.0% | +14% | −6.0% | −0.4% |
+| Moscavide – Sacavém | 1943 | −25% | −17% | −3.8% | +1.9% |
+| Sacavém – Bobadela | 1390 | −53% | −50% | −2.0% | +3.9% |
+| Bobadela – Santa Iria | 3947 | −62% | −60% | −0.9% | +5.0% |
+| Santa Iria – Póvoa | 2557 | +34% | +39% | −1.6% | +4.3% |
+| Póvoa – Alverca | 4298 | −13% | −12% | −1.4% | +4.5% |
+| Alverca – Alhandra | 4268 | −2.1% | +0.5% | −2.0% | +3.8% |
+| Alhandra – Vila Franca de Xira | 4299 | −16% | −15% | −1.2% | +4.7% |
+| Vila Franca de Xira – Castanheira | 3950 | +29% | +31% | −1.6% | +4.3% |
+| **mean / worst** | | **31 / 92** | 30 / 88 | 7.3 / 41 | 6.8 / 38 |
+
+- **Fail**, by a wide margin. Stations are 2.3 km out (median) and 3.3 km at worst.
+- **It is the measured speed that fails**, not the matching: "slide only" is as bad.
+- **The tool can tell.** The film's and the plan's headings differ by 33.5° rms (0.7° on the
+  first film). But it could not say which plan is right: mirrored gives 45°, backwards 49°,
+  the Cascais line 22°, and the ends given up to 500 m wrong 31–36°. Half the film with one end
+  open lands kilometres away from the whole.
+- **The GPS** itself has no signal in the first tunnel and reads a third short around Campolide.
+  From Sete Rios on it is 1–2% short on the move and loses 20–30 m more at each departure,
+  as it shows zero for some seconds. With both put right it agrees with the timed
+  platforms to 12 m rms a leg, 21 m at worst, so no station in the truth is far out.
+- 1128 s for the 3262 s film with two workers, 2627 s of processor time, 549 MB per worker.
+  The alignment takes 9 s and 737 MB.
