@@ -2,7 +2,8 @@
 //  ROUTE PAGE — the host for route.html?route=<id>: boot, the rAF loop, input,
 //  and the canvas. Formerly `sim.ts`, renamed with the src/ split
 //  because the SIMULATION is not here: the DOM-free half lives in src/engine/
-//  (engine-coordinate.ts, service-runner.ts) and is what the test suite drives.
+//  (engine-coordinate.ts, service-runner.ts, train-physics.ts) and is what the
+//  test suite drives.
 //  What is here is everything that needs a browser.
 //
 //  The driving model — Approach A (free-driving warp).
@@ -30,6 +31,7 @@ import { createAudioEngine } from "../media/audio.ts";
 import { loadRoutePackage, loadRouteTrack, routeDir } from "../content/route-package.ts";
 import { loadTrain } from "../content/trains.ts";
 import { createServiceRunner, PENALTY_LABELS, formatClock } from "../engine/service-runner.ts";
+import { EB_NOTCH, step } from "../engine/train-physics.ts";
 import * as ServiceHud from "./service-hud.ts";
 import * as ServiceResults from "./service-results.ts";
 import * as TimetableCard from "./timetable-card.ts";
@@ -98,7 +100,6 @@ const source = new VideoSource({ url: cfg.video, frameCount: cfg.frameCount });
 //    wall-clock anchor and the sourced limits map; `service-runner.ts` turns
 //    them into the always-on scored run. A Route without meta.json (the POC
 //    segment in config.js) still drives — engine-only, no Service. ───────────
-const EB_NOTCH = -5;                       // one position below full service brake
 const META = PKG.meta;
 const SERVICE_ACTIVE = true;               // every Route package carries a Service
 let SERVICE: ServiceRunner | null = null;
@@ -315,45 +316,12 @@ addEventListener("keyup", (e) => {
   if (e.key === "ArrowLeft" || e.key === "ArrowRight") view3d()?.turn(0);
 });
 
-// ── Physics: minimum-viable inertial point-mass in distance-space ─────────
-// Real tractive-effort taper: pull falls off with speed (PHYS.teCurve, kN @ km/h),
-// normalized to the starting TE → 1.0 at rest. Constant 1.0 if no curve given.
-function teFactor(kmh: number) {
-  const c = PHYS.teCurve;
-  if (!c || !c.length) return 1;
-  if (kmh <= c[0].kmh) return 1;
-  for (let i = 1; i < c.length; i++) {
-    if (kmh <= c[i].kmh) {
-      const a = c[i - 1], b = c[i], f = (kmh - a.kmh) / (b.kmh - a.kmh);
-      return (a.kN + f * (b.kN - a.kN)) / c[0].kN;
-    }
-  }
-  return c[c.length - 1].kN / c[0].kN;
-}
-
 // EB deceleration comes from the Train profile (derived and flagged there, like
-// the rest of the profile physics) — one position below full service brake. The
-// engine invents no number of its own (ADR-0007): a profile without one falls
-// back to full service brake and says so.
+// the rest of the profile physics). The engine invents no number of its own
+// (ADR-0007): a profile without one falls back to full service brake and says so.
 if (PHYS.ebBrake == null) {
   console.warn(`[train] ${TRAIN_ID} declares no ebBrake — falling back to full service brake.`
     + " Derive one in trains/<id>/profile.yaml.");
-}
-const EB_BRAKE = PHYS.ebBrake ?? PHYS.maxBrake;
-
-function step(dt: number) {
-  let a = 0;
-  if (notch > 0) a += (notch / 4) * PHYS.maxAccel * teFactor(vel * KMH); // pull tapers w/ speed
-  else if (notch <= EB_NOTCH) a -= EB_BRAKE;        // emergency
-  else if (notch < 0) a += (notch / 4) * PHYS.maxBrake;  // notch<0 → decel
-  if (vel > 0)   a -= PHYS.rolling;
-  a -= proto?.gradientPull(pos) ?? 0;
-  vel += a * dt;
-  if (vel < 0) vel = 0;                             // forward-only (ADR-0003)
-  const vmax = (PHYS.maxSpeed || Infinity) / KMH;
-  if (vel > vmax) vel = vmax;                       // unit service ceiling
-  pos += vel * dt;
-  if (pos >= TOTAL) { pos = TOTAL; vel = 0; }       // end of route
 }
 
 // ── Render ────────────────────────────────────────────────────────────────
@@ -581,7 +549,10 @@ function frame(now: number) {
   last = now;
   nowMs = now;
   const live = !paused && !finished;
-  if (live) { step(dt); serviceTick(dt); }
+  if (live) {
+    ({ pos, vel } = step(PHYS, { pos, vel }, { dt, notch, gradient: proto?.gradient(pos) ?? 0, totalM: TOTAL }));
+    serviceTick(dt);
+  }
   const idx = COORD.frameAtPos(pos);
   if (live) {
     audio.update(vel, notch, COORD.frameToSrcT(idx)); // srcTime drives position-linked env audio

@@ -1,49 +1,28 @@
 // Every CP profile driven on level track by the engine's own physics, against its datasheet.
-//
-// route-page.ts needs a browser to load, so step() and teFactor() cannot be imported.
-// They are lifted out of its source and run as written: not a copy that could drift.
 
 import { describe, test } from "vitest";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { stripTypeScriptTypes } from "node:module";
 import { parse as parseYaml } from "yaml";
 
+import { EB_NOTCH, step, teFactor } from "../src/engine/train-physics.ts";
+import type { Motion, TrainPhysics } from "../src/engine/train-physics.ts";
 import type { TrainProfile } from "../schemas/types.js";
 
-const page = fs.readFileSync("src/route/route-page.ts", "utf8");
-
-function lift(pattern: RegExp): string {
-  const found = page.match(pattern);
-  if (!found) throw new Error(`route-page.ts no longer has ${pattern}: point this test at the physics' new home`);
-  return found[0];
-}
-
-interface Drive {
-  step(dt: number): void;
-  teFactor(kmh: number): number;
-  setNotch(n: number): void;
-  readonly kmh: number;
-}
-
-const startDrive = new Function(`${stripTypeScriptTypes(`
-function startDrive(PHYS) {
-  ${lift(/^const KMH = .*$/m)}
-  ${lift(/^const EB_NOTCH = .*$/m)}
-  ${lift(/^const EB_BRAKE = .*$/m)}
-  const TOTAL = Infinity, proto = null;
-  let pos = 0, vel = 0, notch = 0;
-  ${lift(/^function teFactor\([\s\S]*?^}/m)}
-  ${lift(/^function step\([\s\S]*?^}/m)}
+/** A train at rest on endless level track. */
+function startDrive(phys: TrainPhysics) {
+  let at: Motion = { pos: 0, vel: 0 }, notch = 0;
   return {
-    step, teFactor,
-    setNotch(n) { notch = n; },
-    get kmh() { return vel * KMH; },
+    step(dt: number) { at = step(phys, at, { dt, notch, gradient: 0, totalM: Infinity }); },
+    teFactor: (kmh: number) => teFactor(phys, kmh),
+    setNotch(n: number) { notch = n; },
+    get kmh() { return at.vel * 3.6; },
   };
-}`)} return startDrive;`)() as (phys: TrainProfile["physics"]) => Drive;
+}
+type Drive = ReturnType<typeof startDrive>;
 
 const DT = 1 / 60;
-const FULL_POWER = 4, FULL_BRAKE = -4, EMERGENCY = -5;
+const FULL_POWER = 4, FULL_BRAKE = -4;
 const load = (id: string): TrainProfile => parseYaml(fs.readFileSync(`trains/${id}/profile.yaml`, "utf8"));
 
 /** Seconds at a notch until the speed is reached, or null if it never is. */
@@ -130,10 +109,10 @@ describe.each(DATASHEETS)("$id on level track", (sheet) => {
 });
 
 test.each(DATASHEETS.filter((s) => s.brake))("$id brakes at its published rates", (sheet) => {
-  for (const [notch, want] of [[FULL_BRAKE, sheet.brake!], [EMERGENCY, sheet.emergency!]]) {
+  for (const [notch, want] of [[FULL_BRAKE, sheet.brake!], [EB_NOTCH, sheet.emergency!]]) {
     const d = startDrive(load(sheet.id).physics);
     secondsTo(d, FULL_POWER, (v) => v >= 100);
-    near(rate(d, notch, 1), want, 0.02, notch === EMERGENCY ? "emergency" : "service");
+    near(rate(d, notch, 1), want, 0.02, notch === EB_NOTCH ? "emergency" : "service");
   }
 });
 
@@ -144,4 +123,16 @@ test("the 2400 drives like the 2300, whose published figures it shares", () => {
     assert.ok(s2400 && s2300, `one of them never reached ${kmh} km/h`);
     near(s2400, s2300, 0.01, `seconds to ${kmh} km/h`);
   }
+});
+
+test("a climb holds the train back, a descent sets it rolling, and the line's end stops it", () => {
+  const { physics } = load("cp-uqe-2300"), after = (s: number, notch: number, gradient: number, totalM = Infinity) => {
+    let at: Motion = { pos: 0, vel: 0 };
+    for (let t = 0; t < s; t += DT) at = step(physics, at, { dt: DT, notch, gradient, totalM });
+    return at;
+  };
+  assert.ok(after(30, FULL_POWER, 0.02).vel < after(30, FULL_POWER, 0).vel);
+  assert.ok(after(30, 0, -0.02).vel > 0);
+  assert.deepEqual(after(30, 0, 0.02), { pos: 0, vel: 0 });
+  assert.deepEqual(after(60, FULL_POWER, 0, 200), { pos: 200, vel: 0 });
 });

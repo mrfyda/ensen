@@ -46,7 +46,7 @@ on the real tracks, switches and platforms, at their real heights, over the real
 the land. Rail heights across bridges and through tunnels are carried over from either
 side. Grass, masts, station furniture and the look of the bridges are generic; buildings,
 signals and roads are not there. Without one, the train runs on plain, straight, level
-track. Gradients are for the eye only: the driving physics does not know about them.
+track. Gradients are for the eye only: the train drives as if on the level.
 
 Driving a Route **is** running its real scheduled service, always scored: a task
 panel states the current duty, a wall clock runs 1:1 against the measured
@@ -91,7 +91,7 @@ verified by ear (ADR-0005).
 | Domain glossary | `CONTEXT.md` |
 | Work (issues, specs) | GitHub Issues on `mrfyda/ensen` — config in `AGENTS.md` |
 | Reference reports (sourcing, line speeds, media, telemetry accuracy) | `docs/` |
-| Simulation — no browser API, what the suite drives | `src/engine/` (`engine-coordinate.ts`, `service-runner.ts`) |
+| Simulation — no browser API, what the suite drives | `src/engine/` (`engine-coordinate.ts`, `service-runner.ts`, `train-physics.ts`) |
 | Content loaders + validation | `src/content/` (`route-package.ts`, `trains.ts`, `lines-catalogue.ts`, `timetable.ts`, `content-invariants.ts`) |
 | Media decode + synthesized audio | `src/media/` (`webcodec-source.ts`, `audio.ts`) |
 | The route page (boot, rAF loop, input, canvas, HUD, card, debrief, outside view) | `src/route/` — entry `route.html` |

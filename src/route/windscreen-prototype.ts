@@ -25,11 +25,12 @@ interface Around {
 }
 type Variant = "footage" | "land" | "built";
 const VARIANTS: [Variant, string][] = [["footage", "Footage"], ["land", "Bare land"], ["built", "Built-up"]];
-const CHUNK_M = 200, G = 9.81;
+const CHUNK_M = 200;
 
 export interface WindscreenPrototype {
   show(inCab: boolean): void;
-  gradientPull(posM: number): number;
+  /** Rise per metre under the train; 0 while the Recording is shown. */
+  gradient(posM: number): number;
   render(posM: number, velMs: number): void;
 }
 
@@ -90,7 +91,7 @@ export async function createWindscreenPrototype(o: { dir: string; recording: boo
   let noted = 0;
   return {
     show(on) { inCab = on; apply(); },
-    gradientPull: (posM) => (world() ? G * grade(posM) : 0),
+    gradient: (posM) => (world() ? grade(posM) : 0),
     render(posM, velMs) {
       if (world()) o.outside.proto.renderFrom(posM, velMs, o.cab.proto.eye);
       if (performance.now() - noted > 200) {
