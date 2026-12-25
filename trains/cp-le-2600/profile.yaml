@@ -1,0 +1,70 @@
+# CP LE 2600 — the Minho line's InterRegional: one 2600 electric locomotive and three
+# ex-Renfe Arco coaches. Profiles are DATA; see trains/cp-uqe-2300/profile.yaml for
+# what each block drives.
+#
+# Mass, pull and braking are the WHOLE TRAIN's. The formation is the one a press report
+# describes on that line: "a locomotiva 2600 e as três carruagens" [3].
+
+id: cp-le-2600
+name: CP LE 2600
+unitClass: Electric locomotive (Alsthom) with 3 Arco coaches
+
+# ── Spec: locomotive from its datasheet [1] and CP's former page [2] ──────
+spec:
+  builder: Alsthom (locomotive)
+  introduced: 1974
+  propulsion: 2 Alsthom TAB 660 A1 DC motors, one per bogie; 32-step tap changer, silicon rectifiers; no electric brake
+  powerKW: 2868            # at the wheel, 3900 hp [1]; [2] says 2870
+  startingTE_kN: 206       # high-speed gear, 21 000 kgf [1]; [2] says 205
+  massT: 204               # tare: 78 [2] + 3 x 42, the coach ESTIMATED as a Corail; 220.8 t with every seat taken
+  cars: locomotive + 3 Arco
+  maxSpeedKmh: 160         # high-speed gear; the coaches are good for 200 [4]
+  supply: 25 kV 50 Hz AC
+  gaugeMm: 1668
+
+# ── Physics ───────────────────────────────────────────────────────────────
+physics:
+  maxAccel: 0.91   # m/s²  DERIVED: 206 kN / 220.8 t x 0.94 (see trains/cp-ume-3400) gives 0.88, plus rolling
+  maxBrake: 1.04   # m/s²  ESTIMATE, as trains/cp-le-5600: the Arcos' own braked weight was not found
+  ebBrake: 1.27    # m/s²  EMERGENCY brake — ESTIMATE, as trains/cp-le-5600
+  rolling: 0.03    # m/s²  modern coaches at two thirds of top speed on the EPFL chart [5]
+  maxSpeed: 160
+  # Published [1], high-speed gear: 21 000 kgf at rest, 11 900 at 89 km/h, 6800 at 160.
+  # Level until rated power is reached: DERIVED.
+  teCurve:
+    - { kmh: 0, kN: 206 }
+    - { kmh: 50, kN: 206 }
+    - { kmh: 70, kN: 147.5 }
+    - { kmh: 89, kN: 116.7 }
+    - { kmh: 120, kN: 87 }
+    - { kmh: 160, kN: 66.7 }
+
+# ── Running gear: ESTIMATE, scaled off the drawing [6] ────────────────────
+bogie: { axleGapM: 2.2, bogieGapM: 10.7, tail: 5 }
+
+# ── Audio voice (ADR-0005) ────────────────────────────────────────────────
+#  Type-grounded, NOT matched to a recording. No inverter, so nothing sweeps: rectified
+#  50 Hz mains hums at 100 Hz as loud as the motor current, over a DC motor's roar.
+#  The slow rise with speed stands in for the gears.
+audio:
+  aux: { color: 280, gainIdle: 0.09, gainCruise: 0.13 }
+  rumble: { hz: 48, hzPerKmh: 0.55, gainIdle: 0.020, gainCruise: 0.15 }
+  whine: { hzIdle: 100, hzPerKmh: 0.4, hzMax: 170, detuneHz: 1.0, gainIdle: 0.0, gainCruise: 0.04, powerBoost: 0.14, brakeBoost: 0.0 }
+  clatter: { gain: 0.20, color: 1000 }
+  brakeHiss: { gain: 0.18, color: 2600 }
+  horn: { hz1: 311, hz2: 415, gain: 0.18 }     # generic: this locomotive's horn tones were not found
+
+# No safety block: the dead-man is a Davies & Metcalf [1], but nothing found gives its
+# timing, and at 1974 it is too old to assume the UIC 641 figures (ADR-0009).
+
+hud: null                  # no cab yet: the text HUD stands in
+
+sources:
+  - https://web.archive.org/web/20241003200633/http://trainlogistic.com/pt/Comboios/Gabinete/fich_loc2600.htm   # [1] the locomotive's datasheet
+  - https://web.archive.org/web/20120125204842/http://cp.pt/cp/displayPage.do?vgnextoid=0fe5265813375010VgnVCM1000007b01a8c0RCRD   # [2] CP's former page: 78 t, 2870 kW, 205 kN
+  - https://www.dn.pt/dinheiro/comboio-de-problemas-na-linha-do-minho-apos-intervencao-de-83-milhoes-de-euros-17434906.html   # [3] the formation
+  - https://www.cp.pt/info/w/institucional/arco-2-classe             # [4] CP: Arco coaches, 200 km/h, 80 seats, InterRegional
+  - https://www.traction-electrique.ch/documents/Doc0.pdf            # [5] EPFL, fig. 3.4: running resistance of passenger trains
+  - https://web.archive.org/web/20230222180627/http://www.trainlogistic.com/Imagens/Comboios/locs_elec/eg-2600.jpg   # [6] drawing with a scale bar
+  - https://cp.pt/info/w/institucional/series-cp-2600-2620           # CP: in service, 160 km/h, Regional and InterRegional
+  - https://dinheirovivo.dn.pt/comboios-regionais-do-minho-com-antigas-carruagens-espanholas-2   # CP on running the 2600 with second-class Arcos
