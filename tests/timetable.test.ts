@@ -31,7 +31,7 @@ const run = promisify(execFile);
 
 const TRAINS = new Set([
   "cp-ute-3150", "cp-uqe-2300", "cp-uqe-2400", "cp-uqe-3500", "cp-ume-3400", "cp-ute-2240", "cp-cpa-4000",
-  "cp-utd-592", "cp-udd-450", "cp-9630", "cp-le-5600", "cp-le-2600", "cp-ld-1400",
+  "cp-utd-592", "cp-udd-450", "cp-0350", "cp-9630", "cp-le-5600", "cp-le-2600", "cp-ld-1400",
 ]);
 
 // ── the made-up feed ──────────────────────────────────────────────────────

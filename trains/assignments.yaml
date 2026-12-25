@@ -64,9 +64,7 @@ rules:
 
   - id: leste
     calls: [Elvas]
-    train: cp-udd-450
-    assumed: true
-    note: The source names the 0350, which has no profile. The 450 is CP's nearest diesel railcar.
+    train: cp-0350
     sources:
       - { says: "Cab ride Entroncamento–Badajoz in a class 0350 (Allan)", date: "2026-08", url: "https://www.youtube.com/watch?v=f9tN7iV-kMI" }
 
