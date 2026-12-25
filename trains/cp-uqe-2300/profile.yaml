@@ -30,6 +30,7 @@ spec:
   startingTE_kN: 277
   massT: 180.4           # tare, in service
   cars: 4 (M-T-T-M), 95.6 m
+  lengthM: 95.6
   maxSpeedKmh: 120
   supply: 25 kV 50 Hz AC
   gaugeMm: 1668          # Iberian — corroborates ADR-0006 gauge anchor

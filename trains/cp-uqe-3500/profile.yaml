@@ -20,6 +20,7 @@ spec:
   startingTE_kN: 305.6     # tapers to 52.97 kN @ 140 km/h
   massT: 225.2             # tare, in service
   cars: 4 (Bo'Bo'+2'2'+2'2'+Bo'Bo'), double-deck
+  lengthM: 106.6           # trainlogistic.com/Imagens/Comboios/unid_elec/eg-3500.jpg, the datasheet's drawing
   maxSpeedKmh: 140
   supply: 25 kV 50 Hz AC
   gaugeMm: 1668

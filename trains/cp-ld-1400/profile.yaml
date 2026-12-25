@@ -18,6 +18,7 @@ spec:
   startingTE_kN: 157.9     # 16 100 kgf [1]
   massT: 251.6             # tare: 64.4 [6] + 6 x 31.2 second class [4]; 290.2 t with every seat taken
   cars: locomotive + 6 Schindler
+  lengthM: 154.6           # 12.72 [6] + 6 x 23.64 [10]
   maxSpeedKmh: 105         # the locomotive's; the coaches are good for 120 [4]
   supply: none — diesel
   gaugeMm: 1668
@@ -72,4 +73,5 @@ sources:
   - https://www.era.europa.eu/system/files/2022-11/Introduction%20to%20ETCS%20braking%20curves.pdf   # [7] section 5.3, tables 3 and 4
   - https://www.traction-electrique.ch/documents/Doc0.pdf            # [8] EPFL, fig. 3.4: running resistance of passenger trains
   - https://web.archive.org/web/20230222164408/http://www.trainlogistic.com/Imagens/Comboios/locs_die/eg-1400.jpg   # [9] drawing with a scale bar
+  - https://colecao.fmnf.pt/ficha.aspx?id=2935                       # [10] national railway museum: a second-class Schindler, 23.64 m
   - https://cp.pt/info/w/institucional/serie-cp-1400                 # CP: in service, 105 km/h, InterRegional and tourist trains

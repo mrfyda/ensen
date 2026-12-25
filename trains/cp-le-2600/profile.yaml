@@ -18,6 +18,7 @@ spec:
   startingTE_kN: 206       # high-speed gear, 21 000 kgf [1]; [2] says 205
   massT: 204               # tare: 78 [2] + 3 x 42, the coach ESTIMATED as a Corail; 220.8 t with every seat taken
   cars: locomotive + 3 Arco
+  lengthM: 97.5            # ESTIMATE: 18.3 scaled off the drawing [6] + 3 x 26.4 [7]
   maxSpeedKmh: 160         # high-speed gear; the coaches are good for 200 [4]
   supply: 25 kV 50 Hz AC
   gaugeMm: 1668
@@ -66,5 +67,6 @@ sources:
   - https://www.cp.pt/info/w/institucional/arco-2-classe             # [4] CP: Arco coaches, 200 km/h, 80 seats, InterRegional
   - https://www.traction-electrique.ch/documents/Doc0.pdf            # [5] EPFL, fig. 3.4: running resistance of passenger trains
   - https://web.archive.org/web/20230222180627/http://www.trainlogistic.com/Imagens/Comboios/locs_elec/eg-2600.jpg   # [6] drawing with a scale bar
+  - https://es.wikipedia.org/wiki/Arco_(Renfe)                       # [7] Arco coaches, 26.4 m
   - https://cp.pt/info/w/institucional/series-cp-2600-2620           # CP: in service, 160 km/h, Regional and InterRegional
   - https://dinheirovivo.dn.pt/comboios-regionais-do-minho-com-antigas-carruagens-espanholas-2   # CP on running the 2600 with second-class Arcos

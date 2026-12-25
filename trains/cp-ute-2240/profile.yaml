@@ -17,6 +17,7 @@ spec:
   startingTE_kN: 106       # [1]
   massT: 135.7             # tare [1]; 165.6 t with the seats full and 3 standing per m²
   cars: 3 (Rp1-M-Rp2), 71.05 m # over couplers [3]
+  lengthM: 71.05
   maxSpeedKmh: 120
   supply: 25 kV 50 Hz AC
   gaugeMm: 1668

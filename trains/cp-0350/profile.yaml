@@ -15,6 +15,7 @@ spec:
   startingTE_kN: 126.5     # 12 900 kgf [1]; more than the curve below uses, see there
   massT: 52.8              # tare; 63 t with the seats full and 3 standing per m²
   cars: single car, 23.63 m # over buffers
+  lengthM: 23.63
   maxSpeedKmh: 100
   supply: none — diesel
   gaugeMm: 1668

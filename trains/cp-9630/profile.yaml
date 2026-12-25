@@ -14,6 +14,7 @@ spec:
   startingTE_kN: 75        # [1]; [3] says 45, about this curve's pull at 25 km/h
   massT: 72.8              # tare [1]; 87.7 t with the seats full and 3 standing per m²
   cars: 2 (R-M), 38.55 m   # over couplers [4]
+  lengthM: 38.55
   maxSpeedKmh: 90
   supply: none — diesel
   gaugeMm: 1000
