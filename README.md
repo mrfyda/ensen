@@ -20,6 +20,10 @@ pnpm install
 pnpm dev                               # http://localhost:5173 — line → service → drive
 ```
 
+`pnpm timetable` downloads CP's timetable, at most once a day, into `timetable/`
+(not committed) and says which train runs each Service. It needs Python 3 with
+`pyyaml` and `jsonschema`.
+
 `tools/serve.py 8137` remains as a standalone Range-capable fallback, out of the
 dev path.
 
@@ -88,7 +92,7 @@ verified by ear (ADR-0005).
 | Work (issues, specs) | GitHub Issues on `mrfyda/ensen` — config in `AGENTS.md` |
 | Reference reports (sourcing, line speeds, media, telemetry accuracy) | `docs/` |
 | Simulation — no browser API, what the suite drives | `src/engine/` (`engine-coordinate.ts`, `service-runner.ts`) |
-| Content loaders + validation | `src/content/` (`route-package.ts`, `trains.ts`, `lines-catalogue.ts`, `content-invariants.ts`) |
+| Content loaders + validation | `src/content/` (`route-package.ts`, `trains.ts`, `lines-catalogue.ts`, `timetable.ts`, `content-invariants.ts`) |
 | Media decode + synthesized audio | `src/media/` (`webcodec-source.ts`, `audio.ts`) |
 | The route page (boot, rAF loop, input, canvas, HUD, card, debrief, outside view) | `src/route/` — entry `route.html` |
 | 3D models: a Unit's exterior, named by id from its profile, and the cab its HUD skin brings | `src/unit-models/` |
@@ -99,4 +103,6 @@ verified by ear (ADR-0005).
 | Route packages | `routes/<id>/` (ADR-0004) |
 | A Route's real track plan, for the outside view: authored hints → generated plan | `routes/<id>/track.yaml` → `tools/track_osm.py` → `track.json` (tracks © OpenStreetMap contributors, ODbL; heights Direção-Geral do Território via Mapterhorn, CC BY 4.0) |
 | Train profiles (physics + audio voice + cab HUD skin id) | `trains/<id>/profile.yaml` (ADR-0007) |
+| CP's timetable: every train, its calls and times → generated, not committed | `tools/cp_timetable.py` → `timetable/timetable.json` (accents in station names © OpenStreetMap contributors, ODbL) |
+| Which train runs each Service, with sources | `trains/assignments.yaml` |
 | Lines catalogue (the shell's IA) | `lines.yaml` (ADR-0010 D8) |
