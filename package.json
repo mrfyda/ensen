@@ -17,6 +17,7 @@
     "typecheck": "tsc --noEmit",
     "schema:types": "node tools/schema-types.ts",
     "schema:check": "node tools/schema-check.ts",
+    "timetable": "python3 tools/cp_timetable.py",
     "telemetry:check": "venv/bin/python tools/telemetry_emit.py check",
     "route:gate": "python3 tools/route_gate.py"
   },

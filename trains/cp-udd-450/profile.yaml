@@ -1,0 +1,78 @@
+# CP UDD 450 — the regional two-car diesel Unit (motor car, driving trailer), rebuilt
+# in 1999 from the 0400 series of 1965. Profiles are DATA; see
+# trains/cp-uqe-2300/profile.yaml for what each block drives.
+
+id: cp-udd-450
+name: CP UDD 450
+unitClass: DMU (Sorefame UDD 0450, rebuilt)
+
+# ── Spec: the series' datasheet [1]; length and tare also in [2] ──────────
+spec:
+  builder: Sorefame (body) / Cummins (engines) / Niigata (transmission)
+  introduced: 1999         # after the rebuild
+  propulsion: 2 Cummins NTA 855-R3 diesels, 405 hp at 1900 rpm; hydraulic first stage, then two mechanical
+  powerKW: 493.5           # at the wheel, 671 hp; 544 kW at the engines [3]; [4] says 418
+  startingTE_kN: 84.3      # 8600 kgf [1]; [4] says 62
+  massT: 92.7              # tare [1]; 113.5 t with the seats full and 3 standing per m²
+  cars: 2 (M-R), 51.96 m   # over buffers
+  maxSpeedKmh: 120
+  supply: none — diesel
+  gaugeMm: 1668
+
+# ── Physics ───────────────────────────────────────────────────────────────
+physics:
+  maxAccel: 0.75   # m/s²  DERIVED: 84.3 kN / 113.5 t x 0.94 (see trains/cp-ume-3400) gives 0.70, plus rolling
+  maxBrake: 0.9    # m/s²  ESTIMATE, as for the KiHa 120; the discs' own rate was not found
+  ebBrake: 1.1     # m/s²  EMERGENCY brake — ESTIMATE, service x1.22, the ratio known for the CPA 4000
+  rolling: 0.05    # m/s²  feel-tuned, as for the KiHa 120
+  maxSpeed: 120
+  # Ends published [1]: 8600 and 1300 kgf. Between them DERIVED from rated power;
+  # the real curve steps at each change of gear, and no source gives those speeds.
+  teCurve:
+    - { kmh: 0, kN: 84.3 }
+    - { kmh: 21, kN: 84.3 }
+    - { kmh: 30, kN: 59.2 }
+    - { kmh: 43, kN: 41.3 }
+    - { kmh: 62, kN: 28.7 }
+    - { kmh: 90, kN: 19.7 }
+    - { kmh: 120, kN: 12.7 }
+
+# ── Running gear, off the drawing [5] ─────────────────────────────────────
+bogie: { axleGapM: 2.59, bogieGapM: 18.12, tail: 2 }
+
+# ── Audio voice (ADR-0005) ────────────────────────────────────────────────
+#  Generic diesel, as trains/jrw-kiha120: the engine note carries it and the
+#  electric whine is off. NOT matched to a recording. The note climbs to 95 Hz, a
+#  6-cylinder four-stroke at 1900 rpm; the engine links it to speed, not to the handle.
+audio:
+  aux: { color: 190, gainIdle: 0.10, gainCruise: 0.12 }
+  rumble: { hz: 62, hzPerKmh: 0.28, gainIdle: 0.05, gainCruise: 0.17 }
+  whine: { hzIdle: 30, hzPerKmh: 2.0, hzMax: 200, detuneHz: 1.2, gainIdle: 0.0, gainCruise: 0.0, powerBoost: 0.0, brakeBoost: 0.0 }
+  clatter: { gain: 0.22, color: 1200 }
+  brakeHiss: { gain: 0.16, color: 2700 }
+  horn: { hz1: 311, hz2: 415, gain: 0.18 }     # generic: this Unit's horn tones were not found
+
+# ── Safety equipment (ADR-0009 G3), on the same footing as the UQE 2300 ────
+safety:
+  device: Homem-morto (Sécheron/Knorr-Bremse)
+  cadenceS: 30
+  alertS: 2.5
+  armAboveKmh: 20
+  source: >-
+    Device fitment SOURCED: trainlogistic.com série 0450 datasheet, "Sistema de
+    Homem-Morto: Sécheron/Knorr-Bremse". The official report on train 5708 lists it on
+    this series and describes it: an alert after a set time without activity, then the
+    brake. Cadence from UIC 641 as quoted in trains/cp-uqe-2300; CP says this
+    series worked trains to Spain, the traffic that leaflet covers. No CP figure was
+    found; one would supersede it.
+
+hud: null                  # no cab yet: the text HUD stands in
+
+sources:
+  - https://web.archive.org/web/20241003204013/http://trainlogistic.com/pt/Comboios/Gabinete/fich_atm0450.htm   # [1] full datasheet
+  - https://era.europa.eu/system/files/2023-12/PT-10369%20-%20RI2023_01.pdf     # [2] GPIAAF report RI2023/01: 51.96 m, 93 t, 120 km/h, dead-man device
+  - https://pt.wikipedia.org/wiki/Série_0450_da_CP                   # [3] engine and wheel power
+  - http://www.railfaneurope.net/list/portugal_cp-uvir.html          # [4] fleet list, lower power and effort
+  - https://web.archive.org/web/20230222181231/http://www.trainlogistic.com/Imagens/Comboios/unid_die/eg-0450.jpg   # [5] dimensioned drawing
+  - https://www.cp.pt/info/en/w/institucional/cp-0400-0450-diesel-multiple-units   # CP: history, disc brakes, trains to Spain
+  - https://cp.pt/info/w/institucional/serie-cp-0450                 # CP: in service, Intercidades, Regional and InterRegional

@@ -1,0 +1,75 @@
+# CP LD 1400 — the MiraDouro: one 1400 diesel locomotive and six Schindler coaches.
+# Profiles are DATA; see trains/cp-uqe-2300/profile.yaml for what each block drives.
+#
+# Mass, pull and braking are the WHOLE TRAIN's. CP names the locomotive and the coaches,
+# Schindler and Sorefame [2]; six is the number a 2017 report of the launch gives [3].
+# All six are Schindlers here, because no mass was found for the Sorefames.
+
+id: cp-ld-1400
+name: CP LD 1400
+unitClass: Diesel-electric locomotive (English Electric/Sorefame) with 6 Schindler coaches
+
+# ── Spec: locomotive from its datasheet [1], coaches from theirs [4] ──────
+spec:
+  builder: English Electric and Sorefame (locomotive); Schindler (coaches)
+  introduced: 1967
+  propulsion: 1 English Electric 8 CSVT V8 diesel, 1340 hp at 850 rpm; DC generator and four DC motors
+  powerKW: 713             # at the wheel, 970 hp [1]; [5] says 754
+  startingTE_kN: 157.9     # 16 100 kgf [1]
+  massT: 251.6             # tare: 64.4 [6] + 6 x 31.2 second class [4]; 290.2 t with every seat taken
+  cars: locomotive + 6 Schindler
+  maxSpeedKmh: 105         # the locomotive's; the coaches are good for 120 [4]
+  supply: none — diesel
+  gaugeMm: 1668
+
+# ── Physics ───────────────────────────────────────────────────────────────
+physics:
+  maxAccel: 0.55   # m/s²  DERIVED: 157.9 kN / 290.2 t x 0.94 (see trains/cp-ume-3400) gives 0.51, plus rolling
+  maxBrake: 0.56   # m/s²  ESTIMATE: emergency / 1.22, the ratio known for the CPA 4000, less rolling
+  # m/s²  EMERGENCY brake — ESTIMATE: ERA's example coach train, 143% braked weight, does
+  # 1.3 [7]; a full Schindler has 30 t of brake for 37.6 t [4], 80%, so 0.73. Less rolling.
+  ebBrake: 0.69
+  rolling: 0.04    # m/s²  1940s light coaches at 70 km/h on the EPFL chart [8]
+  maxSpeed: 105
+  # Published [1]: 16 100 kgf at rest, 14 200 at 19 km/h, 2400 at 105. Rated power in between.
+  teCurve:
+    - { kmh: 0, kN: 157.9 }
+    - { kmh: 16, kN: 157.9 }
+    - { kmh: 19, kN: 139.3 }
+    - { kmh: 25, kN: 102.7 }
+    - { kmh: 35, kN: 73.3 }
+    - { kmh: 50, kN: 51.3 }
+    - { kmh: 72, kN: 35.7 }
+    - { kmh: 105, kN: 23.5 }
+
+# ── Running gear: ESTIMATE, scaled off the drawing [9] ────────────────────
+bogie: { axleGapM: 2.45, bogieGapM: 6.65, tail: 5 }
+
+# ── Audio voice (ADR-0005) ────────────────────────────────────────────────
+#  Generic diesel, as trains/jrw-kiha120, but slower and heavier: the engine note
+#  climbs to 57 Hz, a V8 four-stroke at 850 rpm. NOT matched to a recording. Its
+#  turbocharger whistle is missing: the engine has no voice for one.
+audio:
+  aux: { color: 220, gainIdle: 0.11, gainCruise: 0.13 }
+  rumble: { hz: 40, hzPerKmh: 0.16, gainIdle: 0.08, gainCruise: 0.20 }
+  whine: { hzIdle: 30, hzPerKmh: 2.0, hzMax: 200, detuneHz: 1.2, gainIdle: 0.0, gainCruise: 0.0, powerBoost: 0.0, brakeBoost: 0.0 }
+  clatter: { gain: 0.24, color: 900 }
+  brakeHiss: { gain: 0.18, color: 2500 }
+  horn: { hz1: 311, hz2: 415, gain: 0.18 }     # generic: this locomotive's horn tones were not found
+
+# No safety block: the dead-man is a Davies & Metcalf-Oerlikon [1], but nothing found gives
+# its timing, and at 1967 it is too old to assume the UIC 641 figures (ADR-0009).
+
+hud: null                  # no cab yet: the text HUD stands in
+
+sources:
+  - https://web.archive.org/web/20241003194531/http://trainlogistic.com/pt/Comboios/Gabinete/fich_loc1400.htm   # [1] the locomotive's datasheet
+  - https://www.cp.pt/info/miradouro                                 # [2] CP: the MiraDouro is a 1400 with Schindler and Sorefame coaches
+  - https://rr.pt/noticia/87594/conhecer_o_douro_vinhateiro_num_comboio_da_decada_de_1960   # [3] six coaches; read only as a search excerpt, the site refuses automated access
+  - https://web.archive.org/web/20241003195052/http://trainlogistic.com/pt/Comboios/Gabinete/fich_C_Schindler.htm   # [4] the coaches' datasheet: tare, seats, braked weight
+  - http://www.railfaneurope.net/list/portugal_cp-uvir.html          # [5] fleet list: Douro line passenger trains, 161 kN
+  - https://pt.wikipedia.org/wiki/Série_1400_da_CP                   # [6] 64.4 t
+  - https://www.era.europa.eu/system/files/2022-11/Introduction%20to%20ETCS%20braking%20curves.pdf   # [7] section 5.3, tables 3 and 4
+  - https://www.traction-electrique.ch/documents/Doc0.pdf            # [8] EPFL, fig. 3.4: running resistance of passenger trains
+  - https://web.archive.org/web/20230222164408/http://www.trainlogistic.com/Imagens/Comboios/locs_die/eg-1400.jpg   # [9] drawing with a scale bar
+  - https://cp.pt/info/w/institucional/serie-cp-1400                 # CP: in service, 105 km/h, InterRegional and tourist trains

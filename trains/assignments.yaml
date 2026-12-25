@@ -1,0 +1,197 @@
+# ASSIGNMENTS — which train runs each Service of CP's timetable.
+#
+# CP's feed does not say, so these rules do. tools/cp_timetable.py reads them from
+# the top and the first that fits a trip decides it: `category` is one of CP's
+# (AP, IC, IR, R, U), `numbers` are CP's train numbers, inclusive, and `calls` is
+# met by calling at any one of the stations. A trip that no rule fits is left out
+# of the timetable and named.
+#
+# `assumed: true` marks a choice the sources do not settle: they name several
+# series for the Service, or none. `units` is how many are coupled, where a source
+# says so. `bus: true` marks CP's replacement buses, which the feed lists as trains;
+# their `train` is the one that runs there when the line is open.
+#
+# Each source carries its `date` (published, filmed or in force), or the day it was
+# `read` where it has none.
+
+rules:
+  # ── Replacement buses ────────────────────────────────────────────────────
+  - id: douro-bus
+    numbers: [[30890, 30899], [34011, 34011], [34101, 34101], [40890, 40899], [44010, 44011], [44101, 44101], [44106, 44106]]
+    train: cp-utd-592
+    bus: true
+    assumed: true
+    note: Marco de Canaveses–Régua is closed for works until 2027-03-24.
+    sources:
+      - { says: "CP's Douro timetable marks exactly these numbers TR, replacement bus", date: "2026-12-13", url: "https://www.cp.pt/info/documents/d/cp/comboios-regionais-porto-regua-douro-2" }
+      - { says: "Buses run direct Caíde–Régua, and to every station Marco–Régua", read: "2026-12-25", url: "https://www.cp.pt/info/pt/w/linha-douro" }
+
+  - id: oeste-bus
+    numbers: [[30810, 30811], [36400, 36413]]
+    train: cp-udd-450
+    bus: true
+    assumed: true
+    note: The Oeste line is closed between Mira Sintra-Meleças and Torres Vedras.
+    sources:
+      - { says: "CP's Oeste timetable marks exactly these numbers TR, replacement bus", date: "2026-12-13", url: "https://www.cp.pt/info/documents/d/cp/comboios-regionais-lisboa-figueira-da-foz-oeste-4" }
+
+  # ── Settled by the track ─────────────────────────────────────────────────
+  - id: vouga
+    calls: [Espinho - Vouga, Águeda]
+    train: cp-9630
+    sources:
+      - { says: "A metre-gauge series, for Regional trains", read: "2026-12-25", url: "https://www.cp.pt/info/w/institucional/cp-9630-series" }
+      - { says: "The Vouga line's track is metre gauge", date: "2026-12-25", url: "https://www.openstreetmap.org/way/97759815" }
+
+  - id: cascais
+    category: [U]
+    calls: [Cais do Sodré]
+    train: cp-ute-3150
+    assumed: true
+    note: The 1500 V line runs 13 UTE 3150 and 18 four-car UQE 3250, which has no profile. A July 2026 cab ride is in a 3250.
+    sources:
+      - { says: "Fleet table: every Cascais service is a 3150 or a 3250", date: "2026-11-26", url: "https://pt.wikipedia.org/wiki/CP_Urbanos_de_Lisboa" }
+      - { says: "The 3150 is the 1500 V series, for Lisbon urban trains", read: "2026-12-25", url: "https://www.cp.pt/info/w/institucional/cp-3150-series" }
+      - { says: "Cab ride Cais do Sodré–Cascais in a class 3250", date: "2026-07", url: "https://www.youtube.com/watch?v=MlHnOa7IdPw" }
+
+  # ── Lines without wires ──────────────────────────────────────────────────
+  - id: alentejo
+    calls: [Beja]
+    train: cp-udd-450
+    note: Runs Beja–Évora as one train, reversing at Casa Branca, although Casa Branca–Évora has wires.
+    sources:
+      - { says: "CP: the UDD 450 railcars currently run these services; names train 581", date: "2026-12-03", url: "https://cp.pt/info/w/institucional-clarification-note-alentejo" }
+
+  - id: leste
+    calls: [Elvas]
+    train: cp-0350
+    sources:
+      - { says: "Cab ride Entroncamento–Badajoz in a class 0350 (Allan)", date: "2026-08", url: "https://www.youtube.com/watch?v=f9tN7iV-kMI" }
+
+  - id: douro-pocinho
+    calls: [Pocinho]
+    train: cp-ld-1400
+    assumed: true
+    note: The 592 works this section too, and no source says which train is which.
+    sources:
+      - { says: "Cab ride Régua–Pocinho with a class 1400 locomotive", date: "2026-07", url: "https://www.youtube.com/watch?v=Uz2KmgK-ct4" }
+      - { says: "A 1400 with Schindler and Sorefame coaches runs daily to Pocinho", read: "2026-12-25", url: "https://www.cp.pt/info/miradouro-train" }
+      - { says: "The 592 runs regional trains on the Oeste and Douro lines", read: "2026-12-25", url: "https://www.cp.pt/info/w/institucional/automotoras-serie-592" }
+
+  - id: douro-regua
+    calls: [Régua]
+    train: cp-utd-592
+    assumed: true
+    note: The 1400 works this section too. The 592 cab ride is the same train from Porto to Régua, with no change of locomotive where the wires end.
+    sources:
+      - { says: "Cab ride Porto Campanhã–Régua in a class 592", date: "2026-07", url: "https://www.youtube.com/watch?v=KatVvbobsxQ" }
+      - { says: "The 592 runs regional trains on the Oeste and Douro lines", read: "2026-12-25", url: "https://www.cp.pt/info/w/institucional/automotoras-serie-592" }
+
+  - id: oeste
+    calls: [Caldas da Rainha]
+    train: cp-udd-450
+    assumed: true
+    note: CP also names the 592 here, but had only 6 left at the end of 2025, shared with the Douro and the train to Vigo.
+    sources:
+      - { says: "The Algarve's diesel railcars, UDD 450s, move to the Oeste and Alentejo lines", date: "2026-07-18", url: "https://portugal.gov.pt/gc25/comunicacao/comunicados/linha-do-algarve-inicia-operacao-eletrica-com-mais-oferta-e-conforto" }
+      - { says: "The 592 runs regional trains on the Oeste and Douro lines", read: "2026-12-25", url: "https://www.cp.pt/info/w/institucional/automotoras-serie-592" }
+      - { says: "6 railcars still on hire from Renfe, 6 fewer than a year before", date: "2025-12-31", url: "https://www.cp.pt/info/documents/d/cp/relatorio-contas-2025" }
+
+  # ── Long distance ────────────────────────────────────────────────────────
+  - id: alfa-pendular
+    category: [AP]
+    train: cp-cpa-4000
+    sources:
+      - { says: "The series' only service is Alfa Pendular", read: "2026-12-25", url: "https://www.cp.pt/info/w/institucional/cp-4000-series" }
+
+  - id: intercidades
+    category: [IC]
+    train: cp-le-5600
+    note: Lisboa–Évora ran with UTE 2240s from July 2025; by January 2026 it was short of coaches, not without them.
+    sources:
+      - { says: "CP's 5600 locomotives are used on Intercidades services", date: "2025-10-31", url: "https://www.rtp.pt/noticias/economia/cinco-locomotivas-voltam-a-cp-futuro-em-aberto-depende-das-carruagens-e-da-procura_n1695062" }
+      - { says: "The series' only service is Intercidades", read: "2026-12-25", url: "https://www.cp.pt/info/w/institucional/cp-5600-series" }
+      - { says: "Cab ride Lisboa Oriente–Grândola with a class 5600", date: "2026-07", url: "https://www.youtube.com/watch?v=tfz1VSaH36Y" }
+      - { says: "Too few second-class coaches on the Lisboa–Évora Intercidades", date: "2026-01-26", url: "https://ardinadoalentejo.pt/2026/01/26/deputado-luis-dias-questiona-governo-sobre-intercidades-entre-lisboa-e-evora/" }
+
+  # ── Regional and InterRegional ───────────────────────────────────────────
+  - id: algarve
+    category: [R, IR]
+    calls: [Faro, Tunes]
+    train: cp-ute-2240
+    units: 1
+    sources:
+      - { says: "CP: UTE 2240s replace the UDD 450s from 19 July, 536 places a train, which is one Unit", date: "2026-07-07", url: "https://www.cp.pt/info/w/nova-oferta-linha-algarve" }
+
+  - id: minho-interregional
+    category: [IR]
+    calls: [Viana do Castelo]
+    train: cp-le-2600
+    sources:
+      - { says: "Cab ride Porto Campanhã–Valença with a class 2600 locomotive", date: "2026-07", url: "https://www.youtube.com/watch?v=ni4n7tJMo6Y" }
+      - { says: "The Figueira da Foz–Valença InterRegional starts with 2600s and coaches", date: "2021-06-20", url: "https://www.youtube.com/watch?v=thijiVaJOT4" }
+      - { says: "The series' services are Regional and InterRegional", read: "2026-12-25", url: "https://www.cp.pt/info/w/institucional/cp-2600-2620-series" }
+
+  - id: electric-interregional
+    category: [IR]
+    train: cp-ute-2240
+    assumed: true
+    note: Lisboa–Tomar, Porto–Marco de Canaveses and Lisboa–Mira Sintra-Meleças. CP lists both the 2240 and the 2600 for InterRegional trains.
+    sources:
+      - { says: "The series' services are Regional and InterRegional", read: "2026-12-25", url: "https://www.cp.pt/info/w/institucional/cp-2240-series" }
+
+  - id: electric-regional
+    category: [R]
+    train: cp-ute-2240
+    note: What is left of the Regional trains runs under 25 kV all the way.
+    sources:
+      - { says: "The only electric multiple unit CP lists for Regional trains", read: "2026-12-25", url: "https://www.cp.pt/info/w/institucional/cp-2240-series" }
+      - { says: "CP's workers' committee: Regional trains with locomotive and coaches are a past offer", date: "2025-10-31", url: "https://www.rtp.pt/noticias/economia/cinco-locomotivas-voltam-a-cp-futuro-em-aberto-depende-das-carruagens-e-da-procura_n1695062" }
+
+  # ── Urban ────────────────────────────────────────────────────────────────
+  - id: sado
+    calls: [Barreiro]
+    train: cp-uqe-2300
+    units: 1
+    assumed: true
+    note: The sources name the 2300 and the 2400 together. 42 of the 56 are 2300s.
+    sources:
+      - { says: "2300s and 2400s replaced the 2240 on 15 December 2024", date: "2026-08-08", url: "https://pt.wikipedia.org/wiki/Linha_do_Sado" }
+      - { says: "52 more seats a train, which is one UQE for one UTE", date: "2024-12-16", url: "https://eco.sapo.pt/2024/12/16/cp-com-mais-lugares-na-linha-do-sado" }
+
+  - id: azambuja
+    category: [U]
+    calls: [Alcântara - Terra, Azambuja, Castanheira do Ribatejo]
+    train: cp-uqe-3500
+    assumed: true
+    note: The fleet table allows the 2300 and the 2400 here as well.
+    sources:
+      - { says: "The 3500 runs Alcântara-Terra–Castanheira and Santa Apolónia–Azambuja", date: "2026-10-16", url: "https://pt.wikipedia.org/wiki/Série_3500_da_CP" }
+      - { says: "Fleet table: 2300, 2400 or 3500 on both services", date: "2026-11-26", url: "https://pt.wikipedia.org/wiki/CP_Urbanos_de_Lisboa" }
+      - { says: "Cab ride Alcântara-Terra–Castanheira in a UQE 3500", date: "2026-07-18", url: "https://www.youtube.com/watch?v=bg64rdnJw_g" }
+
+  - id: sintra
+    category: [U]
+    calls: [Sintra, Mira Sintra - Meleças]
+    train: cp-uqe-2300
+    assumed: true
+    note: The sources name the 2300 and the 2400 together. 42 of the 56 are 2300s.
+    sources:
+      - { says: "Fleet table: 2300 or 2400 on every Sintra service", date: "2026-11-26", url: "https://pt.wikipedia.org/wiki/CP_Urbanos_de_Lisboa" }
+
+  - id: coimbra
+    category: [U]
+    calls: [Coimbra-B, Figueira da Foz]
+    train: cp-ute-2240
+    sources:
+      - { says: "Coimbra's urban trains are 2240s", date: "2021", url: "https://pt.wikipedia.org/wiki/Linha_do_Oeste" }
+      - { says: "Filmed on a Coimbra-B–Coimbra train, a 2240", date: "2024-01-29", url: "https://www.youtube.com/watch?v=Xx4cA3qkEWg" }
+
+  - id: porto
+    category: [U]
+    calls: [Porto Campanhã, Famalicão]
+    train: cp-ume-3400
+    note: Wikipedia adds that some 2240s serve the Aveiro line, but CP lists no urban service for them.
+    sources:
+      - { says: "CP: all 34 run Porto's urban trains to Aveiro, Marco de Canaveses, Guimarães and Braga", read: "2026-12-25", url: "https://www.cp.pt/info/w/as-automotoras-serie-cp-3400" }
+      - { says: "Opening day of the Leixões line, in a UME 3400", date: "2025-02-09", url: "https://www.youtube.com/watch?v=AIlbUoW8c1M" }

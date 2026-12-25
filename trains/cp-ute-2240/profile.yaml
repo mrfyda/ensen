@@ -1,0 +1,78 @@
+# CP UTE 2240 — the regional three-car electric Unit (driving trailer, motor car,
+# driving trailer), rebuilt from the 2100, 2150 and 2200 series. Profiles are DATA;
+# see trains/cp-uqe-2300/profile.yaml for what each block drives.
+
+id: cp-ute-2240
+name: CP UTE 2240
+unitClass: EMU (Sorefame UTE 2240, rebuilt)
+
+# ── Spec ──────────────────────────────────────────────────────────────────
+# Effort, mass and equipment: the series' datasheet [1]. Power, acceleration and
+# braking: the official accident report on 2284 and 2283 [2].
+spec:
+  builder: Sorefame (body) / Alstom (traction after rebuild)
+  introduced: 2003         # after the rebuild; the cars date from 1970-1984 [2]
+  propulsion: 3-phase asynchronous motors, Alstom IGBT inverter; regenerative brake
+  powerKW: 1230            # at the wheel, 4 x 307.5 [2]; [1] says 960, too little for [2]'s acceleration
+  startingTE_kN: 106       # [1]
+  massT: 135.7             # tare [1]; 165.6 t with the seats full and 3 standing per m²
+  cars: 3 (Rp1-M-Rp2), 71.05 m # over couplers [3]
+  maxSpeedKmh: 120
+  supply: 25 kV 50 Hz AC
+  gaugeMm: 1668
+
+# ── Physics ───────────────────────────────────────────────────────────────
+# The engine takes `rolling` off every pull and adds it to every brake, so the
+# published rates are entered with it allowed for.
+physics:
+  maxAccel: 0.66   # m/s²  published 0.6 up to 40 km/h [2], plus rolling
+  maxBrake: 1.07   # m/s²  published maximum 1.128 [2], less rolling
+  ebBrake: 1.07    # m/s²  EMERGENCY brake — the same 1.128 in [2]
+  rolling: 0.06    # m/s²  feel-tuned, as for the UQE 2300
+  maxSpeed: 120
+  # Ends published [1]: 106 kN and 23 kN. Between them DERIVED: level to the 40 km/h
+  # of [2], rated power to 75 km/h, then the square of the speed, as such motors fall.
+  teCurve:
+    - { kmh: 0, kN: 106 }
+    - { kmh: 40, kN: 106 }
+    - { kmh: 50, kN: 88.6 }
+    - { kmh: 60, kN: 73.8 }
+    - { kmh: 75, kN: 59 }
+    - { kmh: 95, kN: 36.8 }
+    - { kmh: 120, kN: 23 }
+
+# ── Running gear, off the drawing [3]: the leading car is a trailer ────────
+bogie: { axleGapM: 2.5, bogieGapM: 16.82, tail: 4 }
+
+# ── Audio voice (ADR-0005) ────────────────────────────────────────────────
+#  Type-grounded, NOT matched to a recording. The whine is DERIVED: six times the
+#  motor's supply frequency, which is the line measured on the UQE 3500. Here a
+#  4-pole motor turning at 3648 rpm [1], taken as its speed at 120 km/h.
+audio:
+  aux: { color: 420, gainIdle: 0.06, gainCruise: 0.10 }
+  rumble: { hz: 54, hzPerKmh: 0.6, gainIdle: 0.015, gainCruise: 0.10 }
+  whine: { hzIdle: 60, hzPerKmh: 6.1, hzMax: 790, detuneHz: 1.0, gainIdle: 0.0, gainCruise: 0.08, powerBoost: 0.09, brakeBoost: 0.06 }
+  clatter: { gain: 0.21, color: 1500 }
+  brakeHiss: { gain: 0.16, color: 2900 }
+  horn: { hz1: 311, hz2: 415, gain: 0.18 }     # generic: this Unit's horn tones were not found
+
+# ── Safety equipment (ADR-0009 G3), on the same footing as the UQE 3500 ────
+safety:
+  device: Homem-morto (Alstom)
+  cadenceS: 30
+  alertS: 2.5
+  armAboveKmh: 20
+  source: >-
+    Device fitment SOURCED: trainlogistic.com série 2240 datasheet, "Sistema de
+    Homem-Morto: Alstom", and the official report on the Santarém level-crossing
+    accident lists it. Cadence from UIC 641 (4th ed. 2001, contemporary with this
+    2003 rebuild) as quoted in trains/cp-uqe-2300. No CP figure was found; one would
+    supersede it. This Unit's Convel is unmodelled.
+
+hud: null                  # no cab yet: the text HUD stands in
+
+sources:
+  - https://web.archive.org/web/20241003205736/http://trainlogistic.com/pt/Comboios/Gabinete/fich_atm2240.htm   # [1] full datasheet
+  - https://www.era.europa.eu/system/files/2023-08/PT%2008.11.2016%20F_RI_2018_04_PNSantarem_web.pdf             # [2] GPIAAF report F2018/04, table 2
+  - https://web.archive.org/web/20240726220230/https://www.trainlogistic.com/Imagens/Comboios/unid_elec/eg-2240.jpg   # [3] dimensioned drawing
+  - https://cp.pt/info/w/institucional/serie-cp-2240                 # CP: in service, 120 km/h, Regional and InterRegional
