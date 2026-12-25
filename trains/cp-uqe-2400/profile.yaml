@@ -1,0 +1,63 @@
+# CP UQE 2400 — the second batch of Sintra-type suburban Units, 14 built five years
+# after the UQE 2300. Profiles are DATA; see trains/cp-uqe-2300/profile.yaml for
+# what each block drives.
+#
+# HOW IT DIFFERS FROM THE 2300: no published figure separates the two. CP gives both
+# the same 120 km/h, 862 places and asynchronous drive [1][2]; the fleet list gives
+# both 3100 kW and 278 kN and calls this one "similar to class 2300, but with air
+# conditioning" [3]. No datasheet of its own was found, so the rest is the 2300's.
+
+id: cp-uqe-2400
+name: CP UQE 2400
+unitClass: EMU (Sorefame UQE 2400)
+
+# ── Spec ──────────────────────────────────────────────────────────────────
+spec:
+  builder: Sorefame (body) / Siemens (traction)    # [4]
+  introduced: 1997         # [1]
+  propulsion: 3-phase asynchronous motors; the 2300's Siemens GTO inverter is ASSUMED
+  powerKW: 3100            # [3]
+  startingTE_kN: 278       # [3], which gives the 2300 the same; that one's datasheet says 277
+  massT: 180.4             # ESTIMATE: the 2300's tare [5]; no figure found for the 2400
+  cars: 4 (M-R-R-M)        # as the 2300 [5]
+  maxSpeedKmh: 120         # [1]
+  supply: 25 kV 50 Hz AC
+  gaugeMm: 1668
+
+# ── Physics: the 2300's, so that two trains with the same figures drive alike ──
+physics:
+  maxAccel: 0.9    # m/s²  ESTIMATE, from trains/cp-uqe-2300
+  maxBrake: 1.0    # m/s²  ESTIMATE, from trains/cp-uqe-2300
+  ebBrake: 1.4     # m/s²  EMERGENCY brake — ESTIMATE, from trains/cp-uqe-2300
+  rolling: 0.06    # m/s²  feel-tuned, as for the UQE 2300
+  maxSpeed: 120
+  # Start published [3]; the other two points are the 2300's [5], whose power it shares.
+  teCurve:
+    - { kmh: 0, kN: 278 }
+    - { kmh: 63, kN: 172.5 }
+    - { kmh: 120, kN: 92.5 }
+
+# ── Running gear: the 2300's published wheelbase and bogie centres [5] ─────
+bogie: { axleGapM: 2.62, bogieGapM: 16.82, tail: 5 }
+
+# ── Audio voice (ADR-0005) ────────────────────────────────────────────────
+#  Type-grounded, NOT matched to a recording: the 2300's voice, on the assumption
+#  that the drive is the same. The air conditioning adds to the idle hum.
+audio:
+  aux: { color: 360, gainIdle: 0.07, gainCruise: 0.11 }
+  rumble: { hz: 56, hzPerKmh: 0.7, gainIdle: 0.015, gainCruise: 0.09 }
+  whine: { hzIdle: 90, hzPerKmh: 6.5, hzMax: 950, detuneHz: 1.5, gainIdle: 0.0, gainCruise: 0.12, powerBoost: 0.10, brakeBoost: 0.06 }
+  clatter: { gain: 0.20, color: 1600 }
+  brakeHiss: { gain: 0.16, color: 3000 }
+  horn: { hz1: 311, hz2: 415, gain: 0.18 }     # generic: this Unit's horn tones were not found
+
+# No safety block: nothing found names this series' dead-man device (ADR-0009).
+
+hud: null                  # no cab yet: the text HUD stands in
+
+sources:
+  - https://cp.pt/info/w/institucional/serie-cp-2400                 # [1] CP: in service, 1997, 120 km/h, places, drive
+  - https://cp.pt/info/w/institucional/serie-cp-2300                 # [2] CP: the same table for the 2300
+  - http://www.railfaneurope.net/list/portugal_cp-us.html            # [3] fleet list, power and effort of both
+  - https://pt.wikipedia.org/wiki/Série_2400_da_CP                   # [4] builders, fleet, the lines it works
+  - https://web.archive.org/web/20250311235659/https://www.trainlogistic.com/pt/Comboios/Gabinete/fich_atm2300.htm   # [5] the 2300's datasheet

@@ -1,0 +1,77 @@
+# CP CPA 4000 — the Alfa Pendular, a six-car tilting train. Profiles are DATA; see
+# trains/cp-uqe-2300/profile.yaml for what each block drives. The tilt has no
+# effect here: the engine has no curve speeds to raise.
+
+id: cp-cpa-4000
+name: CP CPA 4000
+unitClass: Tilting EMU (Fiat Pendolino, Alfa Pendular)
+
+# ── Spec: the series' datasheet [1]; mass, power and speed also in [2] ────
+spec:
+  builder: Fiat Ferroviaria (body, bogies) / Adtranz Portugal (assembly) / Siemens (traction)
+  introduced: 1999
+  propulsion: 3-phase asynchronous motors (8 x 1TB2223, 500 kW), Siemens inverter; regenerative brake
+  powerKW: 4000            # at the wheel [2]
+  startingTE_kN: 210
+  massT: 298.3             # tare [1][2]; 323.3 t with every seat taken
+  cars: 6 (BAS-BBS-RNB-RNH-BBN-BAN), 158.9 m
+  maxSpeedKmh: 220
+  supply: 25 kV 50 Hz AC
+  gaugeMm: 1668
+
+# ── Physics ───────────────────────────────────────────────────────────────
+# The engine takes `rolling` off every pull and adds it to every brake, so the
+# published rates are entered with it allowed for.
+physics:
+  maxAccel: 0.67   # m/s²  DERIVED: 210 kN / 323.3 t x 0.94 (see trains/cp-ume-3400) gives 0.61, plus rolling
+  maxBrake: 1.09   # m/s²  published mean service braking 1.15 [1], less rolling
+  ebBrake: 1.34    # m/s²  EMERGENCY brake — 1.4 measured on a normal stop from 120 km/h [2], less rolling
+  rolling: 0.06    # m/s²  feel-tuned, as for the UQE 2300; too little above 180 km/h, where air drag rules
+  maxSpeed: 220
+  # Start published [1]; rated power sets the rest. [1]'s 12.5 kN at 220 km/h is left
+  # out: a fifth of rated power there, it reads as the pull left over after air drag.
+  teCurve:
+    - { kmh: 0, kN: 210 }
+    - { kmh: 68, kN: 210 }
+    - { kmh: 90, kN: 160 }
+    - { kmh: 120, kN: 120 }
+    - { kmh: 160, kN: 90 }
+    - { kmh: 220, kN: 65.5 }
+
+# ── Running gear, off the drawing [3] ─────────────────────────────────────
+bogie: { axleGapM: 2.7, bogieGapM: 19, tail: 5 }
+
+# ── Audio voice (ADR-0005) ────────────────────────────────────────────────
+#  Type-grounded, NOT matched to a recording. The whine is DERIVED: six times the
+#  motor's supply frequency, which is the line measured on the UQE 3500, taking the
+#  inverter's 110 Hz ceiling [1] as its output at 220 km/h.
+audio:
+  aux: { color: 480, gainIdle: 0.06, gainCruise: 0.11 }
+  rumble: { hz: 64, hzPerKmh: 0.3, gainIdle: 0.010, gainCruise: 0.08 }
+  whine: { hzIdle: 40, hzPerKmh: 3.0, hzMax: 700, detuneHz: 0.8, gainIdle: 0.0, gainCruise: 0.07, powerBoost: 0.07, brakeBoost: 0.05 }
+  clatter: { gain: 0.15, color: 1100 }
+  brakeHiss: { gain: 0.12, color: 2800 }
+  # Pitches read off a recording of a moving train [4], so within a semitone or two.
+  horn: { hz1: 400, hz2: 715, gain: 0.18 }
+
+# ── Safety equipment (ADR-0009 G3), on the same footing as the UQE 2300 ────
+safety:
+  device: Homem-morto (Siemens)
+  cadenceS: 30
+  alertS: 2.5
+  armAboveKmh: 20
+  source: >-
+    Device fitment SOURCED: trainlogistic.com série 4000 datasheet, "Sistema de
+    Homem-Morto: SIEMENS". Cadence from UIC 641 as quoted in trains/cp-uqe-2300: the
+    official Soure report describes this train's brake as UIC, and CP is a UIC
+    member. No CP figure was found; one would supersede it. This Unit's Convel is
+    unmodelled.
+
+hud: null                  # no cab yet: the text HUD stands in
+
+sources:
+  - https://web.archive.org/web/20250313141441/https://www.trainlogistic.com/pt/Comboios/Gabinete/fich_atm4000.htm   # [1] full datasheet
+  - https://www.era.europa.eu/system/files/2023-08/PT-6313%20-%20i007699.pdf    # [2] GPIAAF report on the Soure collision: characteristics, measured braking (section 4.8)
+  - https://web.archive.org/web/20230222182532/http://www.trainlogistic.com/Imagens/Comboios/unid_elec/eg-4000.jpg   # [3] dimensioned drawing
+  - https://web.archive.org/web/2020/http://www.trainlogistic.com/Imagens/Comboios/unid_elec/buzinas/CP4000_Buzina.mp3   # [4] horn, for reference only
+  - https://cp.pt/info/w/institucional/serie-cp-4000                 # CP: in service, 220 km/h, Alfa Pendular

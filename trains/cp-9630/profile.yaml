@@ -1,0 +1,65 @@
+# CP 9630 — the metre-gauge two-car diesel Unit of the Vouga line. Profiles are DATA;
+# see trains/cp-uqe-2300/profile.yaml for what each block drives.
+
+id: cp-9630
+name: CP 9630
+unitClass: Metre-gauge DMU (Sorefame UDD 9630)
+
+# ── Spec: the series' datasheet [1] ───────────────────────────────────────
+spec:
+  builder: Sorefame (body) / CAF (bogies) / Saurer (engine) / ABB-Henschel (traction)
+  introduced: 1991
+  propulsion: 1 Saurer SDHR 1 diesel, 550 hp at 1500 rpm; alternator, rectifier and two DC motors on one bogie
+  powerKW: 319             # at the wheel, 434 hp [2]; [1] prints 434 kW, more than its engine gives; [3] says 286
+  startingTE_kN: 75        # [1]; [3] says 45, about this curve's pull at 25 km/h
+  massT: 72.8              # tare [1]; 87.7 t with the seats full and 3 standing per m²
+  cars: 2 (R-M), 38.55 m   # over couplers [4]
+  maxSpeedKmh: 90
+  supply: none — diesel
+  gaugeMm: 1000
+
+# ── Physics ───────────────────────────────────────────────────────────────
+physics:
+  maxAccel: 0.85   # m/s²  DERIVED: 75 kN / 87.7 t x 0.94 (see trains/cp-ume-3400) gives 0.80, plus rolling
+  maxBrake: 0.9    # m/s²  ESTIMATE, as for the KiHa 120; there is no dynamic brake [1]
+  ebBrake: 1.1     # m/s²  EMERGENCY brake — ESTIMATE, service x1.22, the ratio known for the CPA 4000
+  rolling: 0.05    # m/s²  feel-tuned, as for the KiHa 120
+  maxSpeed: 90
+  # Ends published [1]: 75 and 12.5 kN. Between them DERIVED from 319 kW, which the
+  # 12.5 kN at 90 km/h confirms.
+  teCurve:
+    - { kmh: 0, kN: 75 }
+    - { kmh: 15, kN: 75 }
+    - { kmh: 22, kN: 52.2 }
+    - { kmh: 32, kN: 35.9 }
+    - { kmh: 45, kN: 25.5 }
+    - { kmh: 65, kN: 17.7 }
+    - { kmh: 90, kN: 12.5 }
+
+# ── Running gear, off the drawing [4] ─────────────────────────────────────
+bogie: { axleGapM: 2.875, bogieGapM: 15.625, tail: 2 }
+
+# ── Audio voice (ADR-0005) ────────────────────────────────────────────────
+#  Generic diesel, as trains/jrw-kiha120: the engine note carries it and the
+#  electric whine is off. NOT matched to a recording. The note climbs to 75 Hz, a
+#  6-cylinder four-stroke at 1500 rpm; the engine links it to speed, not to the handle.
+audio:
+  aux: { color: 180, gainIdle: 0.10, gainCruise: 0.12 }
+  rumble: { hz: 55, hzPerKmh: 0.22, gainIdle: 0.05, gainCruise: 0.17 }
+  whine: { hzIdle: 30, hzPerKmh: 2.0, hzMax: 200, detuneHz: 1.2, gainIdle: 0.0, gainCruise: 0.0, powerBoost: 0.0, brakeBoost: 0.0 }
+  clatter: { gain: 0.25, color: 950 }          # ESTIMATE: light metre-gauge track
+  brakeHiss: { gain: 0.16, color: 2700 }
+  horn: { hz1: 340, hz2: 420, gain: 0.18 }     # pitches read off this series' own horn [5]
+
+# No safety block: the dead-man is a Sécheron/Knorr-Bremse [1], but nothing found
+# gives its timing, and UIC 641 covers international trains, not a metre-gauge branch.
+
+hud: null                  # no cab yet: the text HUD stands in
+
+sources:
+  - https://web.archive.org/web/20241003205846/http://trainlogistic.com/pt/Comboios/Gabinete/fich_atm9630.htm   # [1] full datasheet
+  - https://pt.wikipedia.org/wiki/Série_9630_da_CP                   # [2] power in hp, fleet, line
+  - http://www.railfaneurope.net/list/portugal_cp-uvir.html          # [3] fleet list, lower power and effort
+  - https://web.archive.org/web/20230222181306/http://www.trainlogistic.com/Imagens/Comboios/unid_die/eg-9630.jpg   # [4] dimensioned drawing
+  - https://web.archive.org/web/2020/http://www.trainlogistic.com/Imagens/Comboios/unid_die/buzinas/CP9630_Buzina.mp3   # [5] horn, for reference only
+  - https://cp.pt/info/w/institucional/serie-cp-9630                 # CP: in service, 90 km/h, Regional, 1000 mm
