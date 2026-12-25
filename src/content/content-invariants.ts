@@ -21,7 +21,7 @@
 // ─────────────────────────────────────────────────────────────────────────
 
 import type {
-  LinesCatalogue, RouteConfig, RouteMeta, RouteTelemetry, RouteTrack, TrainProfile,
+  LinesCatalogue, NetworkPaths, NetworkPiece, RailwayNetwork, RouteConfig, RouteMeta, RouteTelemetry, RouteTrack, TrainProfile,
 } from "../../schemas/types.js";
 
 /** `id` is the directory the content lives in — what its own id must match. */
@@ -258,7 +258,52 @@ export function linesProblems(data: LinesCatalogue): string[] {
   return errs;
 }
 
-export type ContentKind = "telemetry" | "route" | "meta" | "profile" | "lines" | "track";
+// ── the national network ──────────────────────────────────────────────────
+export function networkProblems(data: RailwayNetwork): string[] {
+  const errs: string[] = [];
+  let next = 1;
+  for (const p of data.pieces) {
+    if (p.sections && p.first !== next) errs.push(`piece ${p.id}: starts at section ${p.first}, not ${next} — a section number would point at the wrong piece`);
+    next += p.sections;
+  }
+  return errs;
+}
+
+export function networkPieceProblems(data: NetworkPiece, { id }: InvariantOpts = {}): string[] {
+  const errs: string[] = [];
+  if (id && data.id !== id) errs.push(`id "${data.id}" does not match its file (${id})`);
+  (data.sections ?? []).forEach((s, i, all) => {
+    if (s.x.length !== s.y.length || s.x.length !== s.z.length) errs.push(`section ${s.id}: x, y and z differ in length`);
+    if (i && s.id !== all[i - 1].id + 1) errs.push(`section ${s.id}: follows ${all[i - 1].id} — numbers must run on`);
+    if (s.line != null && !data.lines[s.line]) errs.push(`section ${s.id}: no line ${s.line}`);
+    for (const list of [s.limits, s.wires]) {
+      if (list?.some((v, k) => k > 0 && v[0]! <= list[k - 1][0]!)) errs.push(`section ${s.id}: places must increase`);
+    }
+  });
+  (data.platforms ?? []).forEach((p, i) => {
+    if (p.x.length !== p.y.length || p.x.length !== p.z.length) errs.push(`platforms[${i}]: x, y and z differ in length`);
+  });
+  return errs;
+}
+
+export function networkPathsProblems(data: NetworkPaths): string[] {
+  const errs: string[] = [], ids = new Set<string>();
+  for (const p of data.paths) {
+    if (ids.has(p.id)) errs.push(`duplicate path "${p.id}"`);
+    ids.add(p.id);
+    p.runs.forEach((r, i) => {
+      if (r.sections.includes(0)) errs.push(`${p.id}: there is no section 0`);
+      r.calls.forEach((c, k) => {
+        if (k && c.at <= r.calls[k - 1].at) errs.push(`${p.id}: calls must follow one another along the run`);
+        if (c.at < 0 || c.at > r.lengthM) errs.push(`${p.id}: a call off the end of its run`);
+      });
+      if (i && p.runs[i - 1].calls.at(-1)!.stop !== r.calls[0].stop) errs.push(`${p.id}: run ${i} does not start where the train changed ends`);
+    });
+  }
+  return errs;
+}
+
+export type ContentKind = "telemetry" | "route" | "meta" | "profile" | "lines" | "track" | "network" | "network-piece" | "network-paths";
 
 // The dispatch table is `any`-typed on its data parameter, and only here: the
 // callers hold freshly parsed JSON/YAML keyed by a kind string, so the type is
@@ -272,6 +317,9 @@ export const INVARIANTS: Record<ContentKind, (data: any, opts?: InvariantOpts) =
   profile: profileProblems,
   lines: linesProblems,
   track: trackProblems,
+  network: networkProblems,
+  "network-piece": networkPieceProblems,
+  "network-paths": networkPathsProblems,
 };
 
 // One throw for every load site, so a content error reads the same in the

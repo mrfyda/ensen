@@ -64,6 +64,11 @@ for (const id of dirsIn("trains")) {
   check("profile", `trains/${id}/profile.yaml`, { dir: path.join(ROOT, "trains", id) });
 }
 check("lines", "lines.yaml");
+check("network", "network/index.json");
+check("network-paths", "network/paths.json");
+for (const f of fs.existsSync(path.join(ROOT, "network/pieces")) ? fs.readdirSync(path.join(ROOT, "network/pieces")).sort() : []) {
+  check("network-piece", `network/pieces/${f}`, { id: path.basename(f, ".json") });
+}
 
 console.log(`\n${checked} file(s) checked, ${failed} failed`);
 if (pending.length) {

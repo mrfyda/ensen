@@ -1,0 +1,195 @@
+246 of 246 stopping patterns pass every check
+stations with a platform beside the track: 457 of 457
+agreement with the map's own CP train routes:
+  chosen by the rules alone: 96.4% of the way and 83.0% of stops on the same track
+  chosen with those routes as evidence: 100.0% of the way and 99.8% of stops on the same track
+  stops on another track: Funcheira (3), Castelo Novo (3), Porto Campanha (2), Azambuja (1)
+  ASSUMED, no mapped route there: Bifurcacao de Lares > Lares, Lares > Fontela, Fontela > Lares, Lares > Bifurcacao de Lares, Torres Vedras > Runa
+furthest from CP's distance: Lisboa Santa Apolonia to Mira Sintra - Melecas, 24.8 km against 25.1 (-1.3%)
+distance between km posts, path against post:
+  Concordância de Xabregas: 1 pairs, median 2 m out, sum -2 m
+  Concordância do Poceirão: 4 pairs, median 5 m out, sum -6 m
+  Linha da Beira Baixa: 108 pairs, median 5 m out, sum -7 m; the numbering jumps at 135 > 1
+  Linha de Cascais: 26 pairs, median 3 m out, sum +10 m
+  Linha de Cintura: 7 pairs, median 4 m out, sum +5 m; the numbering jumps at 4 > 3
+  Linha de Sintra: 27 pairs, median 9 m out, sum +187 m
+  Linha de Évora: 26 pairs, median 5 m out, sum -101 m
+  Linha do Alentejo: 146 pairs, median 3 m out, sum +169 m; the numbering jumps at 0 > 28; 27 > 0
+  Linha do Douro: 24 pairs, median 11 m out, sum -162 m
+  Linha do Leste: 4 pairs, median 6 m out, sum -14 m
+  Linha do Norte: 147 pairs, median 5 m out, sum +78 m; the numbering jumps at 0 > 57; 58 > 0; 140 > 3011; 311 > 3011
+  Linha do Oeste: 111 pairs, median 3 m out, sum -17 m; the numbering jumps at 128 > 127; 127 > 126
+  Linha do Sul: 83 pairs, median 6 m out, sum -139 m; the numbering jumps at 96 > 87
+  Linha do Vouga: 11 pairs, median 10 m out, sum -15 m
+  Ramal de Tomar: 13 pairs, median 3 m out, sum -3 m
+  Variante de Alcácer: 28 pairs, median 50 m out, sum +1366 m; the numbering jumps at 59 > 58
+change ends on the way: Evora to Beja at Casa Branca; Beja to Evora at Casa Branca; Aveiro to Porto Sao Bento at Porto Campanha; Porto Sao Bento to Aveiro at Porto Campanha; Ovar to Porto Sao Bento at Porto Campanha; Porto Sao Bento to Ovar at Porto Campanha
+track: 2990 km used by a path, 555 km beside it, 5722 sections, 24 of them slips
+  off the mapped line: median 0.07 m, 95% within 0.38 m, at most 1.91 m
+  broad gauge: tightest curve 145 m (limit 150, mira-sintra-melecas-lisboa-rossio), steepest 100 m 24 per thousand (limit 25, lisboa-santa-apolonia-guarda-3)
+  metre gauge: tightest curve 73 m (limit 75, espinho-vouga-oliveira-de-azemeis), steepest 100 m 33 per thousand (limit 35, macinhata-aveiro)
+heights against the laser survey, in the open: median 0.02 m, 95% within 0.16 m, 13.5 km further than 1.5 m off
+  carried across 94 km of bridges and 43 km of tunnels
+  tracks within 6 m of each other: 95% within 0.04 m in height; 585 m more than 0.5 m apart where the survey has them level
+COARSE heights, from a 30 m radar model: 245 km of track, 8.1%
+  Linha da Beira Alta: Aldeia - Baracal, 77.9 km
+  Linha da Beira Baixa: Caria - Guarda, 30.3 km
+  Linha do Douro: Ferradosa - Pocinho, 22.5 km
+  Linha do Minho: Caminha - Viana do Castelo, 22.3 km
+  Linha do Norte: Granja - Ovar, 18.7 km
+  Linha do Leste: Elvas - Santa Eulalia-A, 12.7 km
+  Linha do Vouga: Espinho - Vouga - Sampaio - Oleiros, 6.5 km
+  Linha do Minho: Darque - Viana do Castelo, 6.4 km
+  Linha do Leste: Arronches - Arronches, 5.0 km
+  Linha do Norte: Aguda - Francelos, 3.1 km
+  Linha do Minho: Carvalha - Sao Pedro da Torre, 2.1 km
+  Linha do Sul: Alcantara -  Mar - Pragal, 1.9 km
+  Linha do Minho: Gondarem - Vila Nova de Cerveira, 1.1 km
+  unnamed track: Afife - Carreco, 1.0 km
+  unnamed track: Miuzela - Miuzela, 0.9 km
+  Linha do Minho: Esqueiro - Esqueiro, 0.8 km
+  unnamed track: Belmonte - Manteigas - Belmonte - Manteigas, 0.8 km
+  unnamed track: Vila Franca das Naves - Vila Franca das Naves, 0.8 km
+  unnamed track: Darque - Darque, 0.6 km
+  unnamed track: Cerdeira - Cerdeira, 0.6 km
+  unnamed track: Viana do Castelo - Viana do Castelo, 0.5 km
+  Variante de Alcácer: Praias do Sado-A - Praias do Sado-A, 0.4 km
+  Linha do Vouga: Pacos de Brandao - Pacos de Brandao, 0.4 km
+  unnamed track: Sao Pedro da Torre - Sao Pedro da Torre, 0.3 km
+  unnamed track: Caminha - Caminha, 0.2 km
+  Linha do Algarve: Ferragudo - Portimao, 0.2 km
+  Linha do Vouga: Espinho - Vouga - Espinho - Vouga, 0.2 km
+  Linha da Beira Alta: Santa Comba Dao - Santa Comba Dao, 0.1 km
+  Linha do Minho: Vila Nova de Cerveira - Vila Nova de Cerveira, 0.1 km
+  unnamed track: Ovar - Ovar, 0.1 km
+  unnamed track: Guarda - Guarda, 0.1 km
+NO SPEED LIMIT on the map: 98 km of track, 3.3%
+  unnamed track: Contumil - Porto Campanha, 2.3 km
+  unnamed track: Azambuja - Azambuja, 1.5 km
+  unnamed track: Evora - Evora, 1.2 km
+  unnamed track: Contumil - Contumil, 1.2 km
+  unnamed track: Castanheira do Ribatejo - Castanheira do Ribatejo, 1.2 km
+  unnamed track: Casa Branca - Casa Branca, 1.0 km
+  unnamed track: Fornos de Algodres - Fornos de Algodres, 1.0 km
+  unnamed track: Vendas Novas - Vendas Novas, 1.0 km
+  unnamed track: Midoes - Midoes, 1.0 km
+  unnamed track: Afife - Carreco, 1.0 km
+  unnamed track: Porto Campanha - Porto Campanha, 0.9 km
+  unnamed track: Miuzela - Miuzela, 0.9 km
+  unnamed track: Lisboa Oriente - Lisboa Oriente, 0.9 km
+  unnamed track: Santa Margarida - Santa Margarida, 0.9 km
+  unnamed track: Praias do Sado-A - Praias do Sado-A, 0.9 km
+  unnamed track: Aveiro - Aveiro, 0.9 km
+  unnamed track: Alcains - Alcains, 0.8 km
+  unnamed track: Barca da Amieira - Envendos - Barca da Amieira - Envendos, 0.8 km
+  unnamed track: Belver - Belver, 0.8 km
+  unnamed track: Vale de Prazeres - Vale de Prazeres, 0.8 km
+  unnamed track: Castelo Novo - Castelo Novo, 0.8 km
+  unnamed track: Belmonte - Manteigas - Belmonte - Manteigas, 0.8 km
+  unnamed track: Entroncamento - Entroncamento, 0.8 km
+  unnamed track: Famalicao - Famalicao, 0.8 km
+  unnamed track: Vila Velha de Rodao - Vila Velha de Rodao, 0.8 km
+  unnamed track: Sao Gemil - Sao Gemil, 0.8 km
+  unnamed track: Ermidas - Sado - Ermidas - Sado, 0.8 km
+  unnamed track: Fundao - Fundao, 0.8 km
+  unnamed track: Barquinha - Barquinha, 0.8 km
+  unnamed track: Vila Franca das Naves - Vila Franca das Naves, 0.8 km
+  unnamed track: Alferrarede - Alferrarede, 0.7 km
+  unnamed track: Sao Mamede de Infesta - Sao Mamede de Infesta, 0.7 km
+  unnamed track: Mouriscas - A - Mouriscas - A, 0.7 km
+  unnamed track: Setubal - Setubal, 0.7 km
+  unnamed track: Tramagal - Tramagal, 0.7 km
+  unnamed track: Tunes - Tunes, 0.7 km
+  unnamed track: Sarnadas - Sarnadas, 0.7 km
+  unnamed track: Castelo Branco - Castelo Branco, 0.7 km
+  unnamed track: Santo Tirso - Santo Tirso, 0.7 km
+  unnamed track: Lardosa - Lardosa, 0.7 km
+  unnamed track: Beja - Beja, 0.7 km
+  unnamed track: Almourol - Almourol, 0.7 km
+  unnamed track: Verride - Verride, 0.7 km
+  unnamed track: Coimbra-B - Coimbra-B, 0.7 km
+  unnamed track: Vila Nova da Baronia - Vila Nova da Baronia, 0.7 km
+  unnamed track: Tortosendo - Tortosendo, 0.6 km
+  unnamed track: Vilar Formoso - Vilar Formoso, 0.6 km
+  unnamed track: Covilha - Covilha, 0.6 km
+  unnamed track: Carregal do Sal - Carregal do Sal, 0.6 km
+  unnamed track: Mangualde - Mangualde, 0.6 km
+  unnamed track: Albufeira - Ferreiras - Albufeira - Ferreiras, 0.6 km
+  unnamed track: Darque - Darque, 0.6 km
+  unnamed track: Santa Clara - Saboia - Santa Clara - Saboia, 0.6 km
+  unnamed track: Funcheira - Funcheira, 0.6 km
+  unnamed track: Torres Vedras - Torres Vedras, 0.6 km
+  unnamed track: Loule - Loule, 0.6 km
+  unnamed track: Ramalhal - Ramalhal, 0.6 km
+  unnamed track: Boliqueime - Boliqueime, 0.6 km
+  unnamed track: Fratel - Fratel, 0.6 km
+  unnamed track: Cerdeira - Cerdeira, 0.6 km
+  unnamed track: Vila das Aves - Vila das Aves, 0.6 km
+  unnamed track: Parque das Cidades - Parque das Cidades, 0.5 km
+  unnamed track: Leiria - Leiria, 0.5 km
+  unnamed track: Chao de Macas - Fatima - Chao de Macas - Fatima, 0.5 km
+  unnamed track: Vizela - Vizela, 0.5 km
+  unnamed track: Mira Sintra - Melecas - Mira Sintra - Melecas, 0.5 km
+  unnamed track: Viana do Castelo - Viana do Castelo, 0.5 km
+  unnamed track: Bombarral - Bombarral, 0.5 km
+  unnamed track: Praia do Ribatejo - Praia do Ribatejo, 0.5 km
+  unnamed track: Ermida - Ermida, 0.5 km
+  unnamed track: Pampilhosa - Pampilhosa, 0.5 km
+  unnamed track: Portimao - Portimao, 0.5 km
+  unnamed track: Penafiel - Penafiel, 0.5 km
+  unnamed track: Abrantes - Abrantes, 0.5 km
+  unnamed track: Regua - Regua, 0.5 km
+  unnamed track: Tua - Tua, 0.5 km
+  unnamed track: Juncal - Juncal, 0.5 km
+  unnamed track: Sao Mamede - Sao Mamede, 0.5 km
+  unnamed track: Mosteiro - Mosteiro, 0.5 km
+  unnamed track: Vila Mea - Vila Mea, 0.5 km
+  unnamed track: Santa Cita - Santa Cita, 0.5 km
+  unnamed track: Livracao - Livracao, 0.5 km
+  unnamed track: Faro - Faro, 0.4 km
+  unnamed track: Outeiro - Outeiro, 0.4 km
+  unnamed track: Rede - Rede, 0.4 km
+  unnamed track: Figueira da Foz - Figueira da Foz, 0.4 km
+  unnamed track: Pero Negro - Pero Negro, 0.4 km
+  unnamed track: Tamel - Tamel, 0.4 km
+  unnamed track: Silves - Silves, 0.4 km
+  unnamed track: Godim - Godim, 0.4 km
+  unnamed track: Lordelo - Lordelo, 0.4 km
+  unnamed track: Alcantarilha - Alcantarilha, 0.4 km
+  unnamed track: Mafra - Mafra, 0.4 km
+  unnamed track: Pinhal Novo - Pinhal Novo, 0.4 km
+  unnamed track: Ovar - Ovar, 0.4 km
+  unnamed track: Aregos - Aregos, 0.4 km
+  unnamed track: Mexilhoeira Grande - Mexilhoeira Grande, 0.4 km
+  unnamed track: Celorico da Beira - Celorico da Beira, 0.4 km
+  unnamed track: Marco de Canaveses - Marco de Canaveses, 0.4 km
+  unnamed track: Alcantara - Terra - Alcantara - Terra, 0.4 km
+  unnamed track: Caminha - Caminha, 0.4 km
+  unnamed track: Canicos - Canicos, 0.4 km
+  unnamed track: Dois Portos - Dois Portos, 0.3 km
+  unnamed track: Fontela - Fontela, 0.3 km
+  unnamed track: Vila Nova de Cerveira - Vila Nova de Cerveira, 0.3 km
+  unnamed track: Tavira - Tavira, 0.3 km
+  unnamed track: Lisboa Santa Apolonia - Lisboa Santa Apolonia, 0.3 km
+  unnamed track: Tomar - Tomar, 0.3 km
+  Ramal de Cacia: Cacia - Cacia, 0.3 km
+  unnamed track: Pinhao - Pinhao, 0.3 km
+  unnamed track: Sao Pedro da Torre - Sao Pedro da Torre, 0.3 km
+  unnamed track: Lamarosa - Lamarosa, 0.3 km
+  unnamed track: Estombar - Lagoa - Estombar - Lagoa, 0.3 km
+  unnamed track: Nine - Nine, 0.3 km
+  unnamed track: Sintra - Sintra, 0.3 km
+  unnamed track: Valongo - Valongo, 0.3 km
+  unnamed track: Porto Sao Bento - Porto Sao Bento, 0.2 km
+  unnamed track: Granja do Ulmeiro - Alfarelos - Granja do Ulmeiro - Alfarelos, 0.2 km
+  unnamed track: Agueda - Agueda, 0.2 km
+  unnamed track: Vila da Feira - Vila da Feira, 0.2 km
+  unnamed track: Macinhata - Macinhata, 0.2 km
+  unnamed track: Sernada do Vouga - Sernada do Vouga, 0.1 km
+  unnamed track: Braco de Prata - Lisboa Oriente, 0.1 km
+  unnamed track: Alverca - Alverca, 0.1 km
+  unnamed track: Guarda - Guarda, 0.1 km
+  Linha do Minho: Porto Campanha - Porto Campanha, 0.1 km
+  unnamed track: Cacia - Cacia, 0.1 km
+  unnamed track: Braco de Prata - Braco de Prata, 0.1 km
+244 files, 7.5 MB, 1.7 MB compressed

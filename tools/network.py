@@ -1,21 +1,35 @@
 #!/usr/bin/env python3
-"""The national railway as one graph, and the track every CP train takes over it.
+"""The national railway from one build: every CP stopping pattern as a path over real track, at real heights.
 
-  python3 tools/network.py --osm /tmp/portugal.json --feed /tmp/gtfs.zip [--out /tmp/paths.json]
+  python3 tools/network.py --osm /tmp/portugal.json --feed /tmp/gtfs.zip --tiles /tmp/tiles [--out network]
 
---osm is a cached Overpass reply, downloaded if missing. Needs numpy.
+--osm is a cached Overpass reply and --tiles a folder of terrain tiles; what is missing
+is downloaded there. --feed is CP's timetable. Needs numpy and pillow. The same input
+gives the same files.
 
-For every stopping pattern in the feed it picks one drivable run of track that
-passes a platform at each call: on the left of a pair, off the sidings, and never
-round a turn a train could not take. Prints what it could not do.
+  1. makes one graph of the mapped track, and finds for every stopping pattern in the
+     feed one drivable run that passes a platform at each call: over the tracks the
+     map's own train routes take, or where it has none on the left of a pair and off
+     the sidings, and never round a turn a train could not take;
+  2. shapes all track used by a path or near one (network_shape.py) and gives it its
+     heights (network_heights.py);
+  3. cuts it into sections and writes them square by square (network_parts.py,
+     network_pack.py);
+  4. drives every path from the files alone, and reports. The first line is how many
+     pass every check; what is guessed or coarse is listed.
 
-Map data (c) OpenStreetMap contributors, ODbL 1.0.
+Map data (c) OpenStreetMap contributors, ODbL 1.0; heights see network_heights.py.
 """
 
-import argparse, collections, csv, heapq, io, json, math, sys, time, urllib.parse, urllib.request, zipfile
+import argparse, collections, csv, gzip, heapq, io, json, math, sys, time, urllib.parse, urllib.request, zipfile
 from pathlib import Path
 
 import numpy as np
+
+from network_heights import COARSE, CREDITS, RAIL, Ground, beside, level, under
+from network_pack import Network as Files, Pack
+from network_parts import Sections
+from network_shape import STEP, TIGHTEST, Shape, near
 
 QUERY = """[out:json][timeout:170];
 area["ISO3166-1"="PT"][admin_level=2]->.pt;
@@ -39,6 +53,11 @@ STATION = 450.0     # platforms further than this from CP's own point belong to 
 SHORT = 120.0       # a platform with less than this beside the track is a poor place to stop
 ELSEWHERE = 800.0   # cost of standing at another track than the one the map stops this train on
 OPERATOR = "Comboios de Portugal"
+# What a train can run on. Curves: see TIGHTEST. Ramps, over 100 m: IP's Network Statement 2028, Annex 2.3.6, has none on broad gauge
+# above 22 per thousand, rounded down and leaving out short ones; for the metre gauge INF TSI (EU 1299/2014) 4.2.3.3. Vertical curves: 4.2.3.5.
+RAMP = {"1668": 0.025, "1000": 0.035}
+CREST, HOLLOW = 500.0, 900.0
+KINK = 1.0          # degrees of turn at one point that its neighbours do not share
 
 
 def project(lat, lon):
@@ -516,48 +535,167 @@ def flaws(net, o, known):
     return sorted(set(out))
 
 
+def ride(net, path):
+    """Drive a path from the files alone: ({fault: (where, what)}, tightest curve, steepest 100 m, metre gauge or not)."""
+    out, tight, steep, narrow = {}, math.inf, 0.0, False
+    for run in path["runs"]:
+        p, h = [], []
+        for i in run["sections"]:
+            s = net.section(i)
+            q, z = (s["p"], s["h"]) if i > 0 else (s["p"][::-1], s["h"][::-1])
+            narrow |= s.get("gaugeMm", 1668) < 1435
+            if p and (np.abs(p[-1][-1] - q[0]).max() > 0.0015 or abs(h[-1][-1] - z[0]) > 0.0015):
+                out["a break"] = q[0], f"{np.hypot(*(p[-1][-1] - q[0])):.2f} m"
+            p.append(q if not p else q[1:]); h.append(z if not h else z[1:])
+        p, h = np.concatenate(p), np.concatenate(h)
+        s = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(p, axis=0).T))])
+        # Every 5 m, so that a short section between two switches weighs no more than its length.
+        at = np.arange(0, s[-1], STEP)
+        p, h = np.stack([np.interp(at, s, p[:, c]) for c in (0, 1)], 1), np.interp(at, s, h)
+        turn = np.diff(np.unwrap(np.arctan2(*np.diff(p, axis=0).T[::-1]))) / STEP
+        climb = np.diff(h) / STEP
+        ramp, sag = np.convolve(climb, np.ones(20) / 20, "valid"), np.convolve(np.diff(climb) / STEP, np.ones(4) / 4, "valid")
+        curve = np.convolve(turn, np.ones(4) / 4, "valid")
+        kink = np.degrees(np.abs(turn[1:-1] - (turn[:-2] + turn[2:]) / 2)) * STEP
+        radius, grade = 1 / max(np.abs(curve).max(), 1e-9), np.abs(ramp).max()
+        tight, steep = min(tight, radius), max(steep, grade)
+        lim = "1000" if narrow else "1668"
+        for bad, i, what in ((radius < TIGHTEST[lim] * 0.95, np.abs(curve).argmax() + 2, f"a {radius:.0f} m curve"), (grade > RAMP[lim], np.abs(ramp).argmax() + 10, f"{1000 * grade:.0f} per thousand"),
+                             (sag.max() > 1 / HOLLOW or -sag.min() > 1 / CREST, np.abs(sag).argmax() + 2, f"a {1 / np.abs(sag).max():.0f} m vertical curve"), (kink.max() > KINK, kink.argmax() + 1, f"a {kink.max():.1f} degree kink")):
+            if bad:
+                out[what.split(" ", 1)[1] if what[0] == "a" else "too steep"] = p[i], what
+        if any("platform" not in c for c in run["calls"]):
+            out["a call with no platform"] = p[0], ""
+    return out, tight, steep, narrow
+
+
+def stretches(shape, samples, on, where, line):
+    """Where a mark on the samples of used track holds, as [(line, from station, to station, km)], the longest first. Two tracks side by side count once."""
+    start, found = np.concatenate([[0], np.cumsum([len(a) for a, _ in samples])]), {}
+    for links in shape.chains:
+        mine = [(i, back) for i, back in links if shape.runs[i].used]
+        if not mine:
+            continue
+        idx = np.concatenate([np.arange(start[i], start[i + 1])[::-1 if back else 1] for i, back in mine])
+        p = np.concatenate([samples[i][1][::-1 if back else 1] for i, back in mine])
+        e = np.flatnonzero(np.diff(np.concatenate([[False], on[idx], [False]]).astype(int)))
+        joined = []
+        for a, b in zip(e[::2], e[1::2]):
+            if joined and (a - joined[-1][1]) * STEP < 1000:
+                joined[-1][1] = b
+            else:
+                joined.append([a, b])
+        for a, b in joined:
+            km = on[idx[a:b]].sum() * STEP / 1000
+            if km >= 0.1:
+                r = shape.runs[mine[0][0]] if len(mine) == 1 else shape.runs[mine[int(np.searchsorted(np.cumsum([len(samples[i][0]) for i, _ in mine]), (a + b) // 2, "right"))][0]]
+                key = (line(r), *sorted((where(p[a]), where(p[b - 1]))))
+                found[key] = max(km, found.get(key, 0.0))
+    return sorted(((*k, v) for k, v in found.items()), key=lambda x: -x[3])
+
+
 def main():
-    ap = argparse.ArgumentParser(); ap.add_argument("--osm", type=Path, required=True); ap.add_argument("--feed", type=Path, required=True); ap.add_argument("--out", type=Path)
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--osm", type=Path, required=True); ap.add_argument("--feed", type=Path, required=True); ap.add_argument("--tiles", type=Path, required=True)
+    ap.add_argument("--out", type=Path, default=Path(__file__).resolve().parent.parent / "network")
     a = ap.parse_args()
     if not a.osm.exists():
         download(a.osm)
-    began = time.time()
-    elements = json.loads(a.osm.read_text())["elements"]
+    began, said = time.time(), []
+
+    def say(text):
+        said.append(text)
+
+    def step(text):
+        print(f"{time.time() - began:4.0f} s  {text}", file=sys.stderr, flush=True)
+
+    osm = json.loads(a.osm.read_text()); elements = osm["elements"]
     net = Network(elements)
-    print(f"{net.len.sum() / 1000:.0f} km of track in {len(net.nodes)} sections ({time.time() - began:.0f} s)")
+    step(f"{net.len.sum() / 1000:.0f} km of mapped track in {len(net.nodes)} sections")
     stops, patterns = read(a.feed)
     ids = list(stops)
     at = project(*np.array([stops[i][1:] for i in ids]).T)
     place, bare = places(net, elements, stops, ids, at)
-    print(f"{len(ids) - len(bare)} of {len(ids)} stations have a platform beside the track; without: {', '.join(stops[i][0] for i in bare) or 'none'}")
+    say(f"stations with a platform beside the track: {len(ids) - len(bare)} of {len(ids)}" + (f"; without: {', '.join(stops[i][0] for i in bare)}" if bare else ""))
     known = routes(net, elements, ids, at)
     name = lambda o: f"{stops[o['calls'][0]][0]} to {stops[o['calls'][-1]][0]}"
-    for what, use in (("by the rules alone", []), ("with the map's train routes", known)):
+    say("agreement with the map's own CP train routes:")
+    for what, use in (("chosen by the rules alone", []), ("chosen with those routes as evidence", known)):
         out, failed = choose(net, place, patterns, use)
         way, halt, wrong = agreement(net, out, known, stops)
-        print(f"paths chosen {what}: {len(out)} of {len(patterns)}; {way:.1%} of the way and {halt:.1%} of stops on the tracks those routes use ({time.time() - began:.0f} s)")
-    print("  stops elsewhere: " + (", ".join(f"{k} ({v})" for k, v in wrong.most_common()) or "none"))
-    for calls, n in failed:
-        print(f"  no path: {stops[calls[0]][0]} to {stops[calls[-1]][0]}, stuck at {stops[calls[n]][0]} > {stops[calls[n + 1]][0]}")
-    bad = {i: f for i, o in enumerate(out) if (f := flaws(net, o, known))}
-    print(f"{len(out) - len(bad)} of {len(patterns)} have no flaw")
-    for i, f in bad.items():
-        print(f"  {name(out[i])}: {', '.join(f)}")
-    worst = max(out, key=lambda o: abs(o["m"] / o["cp"] - 1))
-    print(f"furthest from CP's distance: {name(worst)}, {worst['m'] / 1000:.1f} km against {worst['cp'] / 1000:.1f}")
+        say(f"  {what}: {way:.1%} of the way and {halt:.1%} of stops on the same track")
+    say("  stops on another track: " + (", ".join(f"{k} ({v})" for k, v in wrong.most_common()) or "none"))
     assumed = collections.Counter(f"{stops[o['calls'][n]][0]} > {stops[o['calls'][n + 1]][0]}" for o in out for n, l in enumerate(o["legs"]) if l["route"] is None)
-    print(f"no mapped train route, so the track is chosen by the rules: {', '.join(assumed) or 'none'}")
-    print("distance between km posts:")
+    say(f"  ASSUMED, no mapped route there: {', '.join(assumed) or 'none'}")
+    step("paths chosen")
+
+    used = {d >> 1 for o in out for _, d, *_ in followed(net, o)}
+    runs = near(net, used, Grid)
+    shape = Shape(net, runs)
+    samples = [shape.sample(i) for i in range(len(runs))]
+    p = np.concatenate([q for _, q in samples])
+    step(f"{len(p)} points of track shaped")
+    across = np.concatenate([shape.across(i, s) for i, (s, _) in enumerate(samples)])
+    seen, zoom = under(Ground(a.tiles, unproject), p, across, a.tiles)
+    z, masks = level(net, shape, samples, seen, zoom)
+    step("heights laid")
+    sections = Sections(net, shape, samples, z, out)
+    source = {"data": "© OpenStreetMap contributors", "licence": "ODbL 1.0", "url": "https://www.openstreetmap.org/copyright", "asOf": osm["osm3s"]["timestamp_osm_base"], "tool": "tools/network.py",
+              "heights": CREDITS, "timetable": "CP – Comboios de Portugal, published timetable feed"}
+    paths = Pack(sections, zoom, ids, stops, at, elements, project).write(a.out, out, source)
+    step(f"written to {a.out}")
+
+    files = Files(a.out)
+    where = lambda q: stops[ids[int(np.hypot(*(at - q).T).argmin())]][0]
+    faults, tight, steep = {}, {"1000": [], "1668": []}, {"1000": [], "1668": []}
+    for o, q in zip(out, paths):
+        got, radius, grade, narrow = ride(files, q)
+        faults[q["id"]] = [*flaws(net, o, known), *(f"{what or fault} near {where(spot)}" for fault, (spot, what) in got.items())]
+        tight["1000" if narrow else "1668"].append((radius, q["id"])); steep["1000" if narrow else "1668"].append((grade, q["id"]))
+    good = sum(not f for f in faults.values())
+    said.insert(0, f"{good} of {len(patterns)} stopping patterns pass every check")
+    for k, f in faults.items():
+        if f:
+            said.insert(1, f"  {k}: {'; '.join(f)}")
+    for calls, n in failed:
+        said.insert(1, f"  no path: {stops[calls[0]][0]} to {stops[calls[-1]][0]}, stuck at {stops[calls[n]][0]} > {stops[calls[n + 1]][0]}")
+
+    far = max(out, key=lambda o: abs(o["m"] / o["cp"] - 1))
+    say(f"furthest from CP's distance: {name(far)}, {far['m'] / 1000:.1f} km against {far['cp'] / 1000:.1f} ({far['m'] / far['cp'] - 1:+.1%})")
+    say("distance between km posts, path against post:")
     for line, d in posts(net, elements, out).items():
         off = [(m - 1000 * abs(k - l), k, l) for k, l, m in d]
         steady = [x for x in off if abs(x[0]) < 200]
-        jumps = "; ".join(f"{k:g} > {l:g} {x:+.0f} m" for x, k, l in off if abs(x) >= 200)
-        print(f"  {line}: {len(d)} pairs, median {np.median([abs(x[0]) for x in steady] or [0]):.0f} m out, sum {sum(x[0] for x in steady):+.0f} m" + (f"; the numbering jumps at {jumps}" if jumps else ""))
+        jumps = "; ".join(f"{k:g} > {l:g}" for x, k, l in off if abs(x) >= 200)
+        say(f"  {line}: {len(d)} pairs, median {np.median([abs(x[0]) for x in steady] or [0]):.0f} m out, sum {sum(x[0] for x in steady):+.0f} m" + (f"; the numbering jumps at {jumps}" if jumps else ""))
     turned = collections.Counter(f"{name(o)} at {stops[o['calls'][n]][0]}" for o in out for n, l in enumerate(o["legs"]) if l["turned"])
-    print(f"change ends on the way: {'; '.join(turned)}")
-    print(f"{sum(net.len[k] for k in {d >> 1 for o in out for _, d, *_ in followed(net, o)}) / 1000:.0f} km of track used")
-    if a.out:
-        a.out.write_text(json.dumps(out))
+    say(f"change ends on the way: {'; '.join(turned)}")
+
+    start = np.concatenate([[0], np.cumsum([len(s) for s, _ in samples])])
+    mine = np.repeat([r.used for r in runs], np.diff(start))
+    blind = masks["bridge"] | masks["tunnel"]
+    off, sure = np.abs(seen + RAIL - z), mine & ~blind & (zoom > COARSE)
+    say(f"track: {sum(net.len[k] for k in used) / 1000:.0f} km used by a path, {sum(np.hypot(*np.diff(q, axis=0).T).sum() for r, (_, q) in zip(runs, samples) if not r.used) / 1000:.0f} km beside it, {len(sections.parts)} sections, {len(sections.parts) - sections.first} of them slips")
+    bend = np.concatenate(shape.off)
+    say(f"  off the mapped line: median {np.median(bend):.2f} m, 95% within {np.percentile(bend, 95):.2f} m, at most {bend.max():.2f} m")
+    for g, what in (("1668", "broad gauge"), ("1000", "metre gauge")):
+        say(f"  {what}: tightest curve {min(tight[g])[0]:.0f} m (limit {TIGHTEST[g]:.0f}, {min(tight[g])[1]}), steepest 100 m {1000 * max(steep[g])[0]:.0f} per thousand (limit {1000 * RAMP[g]:.0f}, {max(steep[g])[1]})")
+    say(f"heights against the laser survey, in the open: median {np.median(off[sure]):.2f} m, 95% within {np.percentile(off[sure], 95):.2f} m, {(off[sure] > 1.5).sum() * STEP / 1000:.1f} km further than 1.5 m off")
+    say(f"  carried across {5 * (mine & masks['bridge']).sum() / 1000:.0f} km of bridges and {5 * (mine & masks['tunnel']).sum() / 1000:.0f} km of tunnels")
+    j, _ = beside(p, np.repeat(np.arange(len(runs)), np.diff(start)), 6.0)
+    i = np.flatnonzero(j >= 0); gap = np.abs(z[i] - z[j[i]]); level_ = (np.abs(seen[i] - seen[j[i]]) < 0.3) & (blind[i] == blind[j[i]])
+    say(f"  tracks within 6 m of each other: 95% within {np.percentile(gap, 95):.2f} m in height; {(level_ & (gap > 0.5)).sum() * STEP:.0f} m more than 0.5 m apart where the survey has them level")
+    line = lambda r: (net.ways[net.of[r.nodes[0], r.nodes[1]][0]]["tags"].get("name") or "unnamed track").split(" - ")[0]
+    bare = np.concatenate([shape.unposted(i, s) for i, (s, _) in enumerate(samples)])
+    for what, on in (("COARSE heights, from a 30 m radar model", (zoom <= COARSE) & mine), ("NO SPEED LIMIT on the map", bare & mine)):
+        say(f"{what}: {on.sum() * STEP / 1000:.0f} km of track, {on.sum() / mine.sum():.1%}")
+        for l, x, y, km in stretches(shape, samples, on, where, line):
+            say(f"  {l}: {x} - {y}, {km:.1f} km")
+    size = sorted(a.out.rglob("*.json"))
+    say(f"{len(size)} files, {sum(f.stat().st_size for f in size) / 1e6:.1f} MB, {sum(len(gzip.compress(f.read_bytes(), 9, mtime=0)) for f in size) / 1e6:.1f} MB compressed")
+    (a.out / "report.txt").write_text("\n".join(said) + "\n")
+    print("\n".join(said))
+    step("done")
 
 
 if __name__ == "__main__":
