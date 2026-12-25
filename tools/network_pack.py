@@ -9,12 +9,11 @@ national grid (EPSG:3763), each list stored as its first value, its first step, 
 then how much every step differs from the one before: small numbers, and exact.
 """
 
-import collections, json, math, unicodedata
+import collections, json, unicodedata
 from pathlib import Path
 
 import numpy as np
 
-from network_heights import COARSE
 from network_parts import SCALE
 from network_shape import speed
 
@@ -64,8 +63,8 @@ def number(v):
 class Pack:
     """Sections numbered square by square, and everything the map has beside them."""
 
-    def __init__(self, sections, level, ids, stops, at, elements, project):
-        self.s, self.net, self.level = sections, sections.net, level
+    def __init__(self, sections, vague, ids, stops, at, elements, project):
+        self.s, self.net, self.vague = sections, sections.net, vague
         self.ids, self.at = ids, at
         parts = sections.parts
         middle = [tuple((p.p[len(p.p) // 2] // (CELL * SCALE)).tolist()) for p in parts]
@@ -87,7 +86,7 @@ class Pack:
         """The map's name for each stop, with its accents; CP's own where the map has no station there."""
         here = [(e["tags"]["name"], project(e["lat"], e["lon"])) for e in elements
                 if e["type"] == "node" and e["tags"].get("railway") in ("station", "halt") and e["tags"].get("name") and e["tags"].get("subway") != "yes"]
-        q, out = np.array([p for _, p in here]), {}
+        q, out = np.array([p for _, p in here]).reshape(-1, 2), {}
         for i, p in zip(self.ids, self.at):
             d = np.hypot(*(q - p).T)
             by = [j for j in np.argsort(d)[:6] if d[j] < REACH]
@@ -122,8 +121,8 @@ class Pack:
             if (on := spans([t.get(kind, "no") not in ("no", "building_passage") for t in tags], part.s)):
                 out[name] = on
         i = self.s.start[part.run]
-        if (rough := spans(self.level[i + part.i:i + part.j] <= COARSE, part.s)):
-            out["coarse"] = rough
+        if (on := spans(self.vague[i + part.i:i + part.j], part.s)):
+            out["coarse"] = on
         return out
 
     def spot(self, i, place):

@@ -26,7 +26,7 @@ from pathlib import Path
 
 import numpy as np
 
-from network_heights import COARSE, CREDITS, RAIL, Ground, beside, level, under
+from network_heights import COARSE, CREDITS, RAIL, Ground, beside, level, rough, under
 from network_pack import Network as Files, Pack
 from network_parts import Sections
 from network_shape import STEP, TIGHTEST, Shape, near
@@ -561,7 +561,7 @@ def ride(net, path):
         tight, steep = min(tight, radius), max(steep, grade)
         lim = "1000" if narrow else "1668"
         for bad, i, what in ((radius < TIGHTEST[lim] * 0.95, np.abs(curve).argmax() + 2, f"a {radius:.0f} m curve"), (grade > RAMP[lim], np.abs(ramp).argmax() + 10, f"{1000 * grade:.0f} per thousand"),
-                             (sag.max() > 1 / HOLLOW or -sag.min() > 1 / CREST, np.abs(sag).argmax() + 2, f"a {1 / np.abs(sag).max():.0f} m vertical curve"), (kink.max() > KINK, kink.argmax() + 1, f"a {kink.max():.1f} degree kink")):
+                             (sag.max() > 1 / HOLLOW or -sag.min() > 1 / CREST, np.abs(sag).argmax() + 2, f"a {1 / max(np.abs(sag).max(), 1e-9):.0f} m vertical curve"), (kink.max() > KINK, kink.argmax() + 1, f"a {kink.max():.1f} degree kink")):
             if bad:
                 out[what.split(" ", 1)[1] if what[0] == "a" else "too steep"] = p[i], what
         if any("platform" not in c for c in run["calls"]):
@@ -638,11 +638,12 @@ def main():
     across = np.concatenate([shape.across(i, s) for i, (s, _) in enumerate(samples)])
     seen, zoom = under(Ground(a.tiles, unproject), p, across, a.tiles)
     z, masks = level(net, shape, samples, seen, zoom)
+    vague = rough(shape, samples, zoom, masks)
     step("heights laid")
     sections = Sections(net, shape, samples, z, out)
     source = {"data": "© OpenStreetMap contributors", "licence": "ODbL 1.0", "url": "https://www.openstreetmap.org/copyright", "asOf": osm["osm3s"]["timestamp_osm_base"], "tool": "tools/network.py",
               "heights": CREDITS, "timetable": "CP – Comboios de Portugal, published timetable feed"}
-    paths = Pack(sections, zoom, ids, stops, at, elements, project).write(a.out, out, source)
+    paths = Pack(sections, vague, ids, stops, at, elements, project).write(a.out, out, source)
     step(f"written to {a.out}")
 
     files = Files(a.out)
@@ -671,6 +672,7 @@ def main():
     turned = collections.Counter(f"{name(o)} at {stops[o['calls'][n]][0]}" for o in out for n, l in enumerate(o["legs"]) if l["turned"])
     say(f"change ends on the way: {'; '.join(turned)}")
 
+    line = lambda r: (net.ways[net.of[r.nodes[0], r.nodes[1]][0]]["tags"].get("name") or "unnamed track").split(" - ")[0]
     start = np.concatenate([[0], np.cumsum([len(s) for s, _ in samples])])
     mine = np.repeat([r.used for r in runs], np.diff(start))
     blind = masks["bridge"] | masks["tunnel"]
@@ -681,13 +683,15 @@ def main():
     for g, what in (("1668", "broad gauge"), ("1000", "metre gauge")):
         say(f"  {what}: tightest curve {min(tight[g])[0]:.0f} m (limit {TIGHTEST[g]:.0f}, {min(tight[g])[1]}), steepest 100 m {1000 * max(steep[g])[0]:.0f} per thousand (limit {1000 * RAMP[g]:.0f}, {max(steep[g])[1]})")
     say(f"heights against the laser survey, in the open: median {np.median(off[sure]):.2f} m, 95% within {np.percentile(off[sure], 95):.2f} m, {(off[sure] > 1.5).sum() * STEP / 1000:.1f} km further than 1.5 m off")
+    say("  longest of those, where the map has the track beside its bed, or misses a bridge or a tunnel:")
+    for l, x, y, km in stretches(shape, samples, sure & (off > 1.5), where, line)[:8]:
+        say(f"    {l}: {x} - {y}, {km:.1f} km")
     say(f"  carried across {5 * (mine & masks['bridge']).sum() / 1000:.0f} km of bridges and {5 * (mine & masks['tunnel']).sum() / 1000:.0f} km of tunnels")
     j, _ = beside(p, np.repeat(np.arange(len(runs)), np.diff(start)), 6.0)
     i = np.flatnonzero(j >= 0); gap = np.abs(z[i] - z[j[i]]); level_ = (np.abs(seen[i] - seen[j[i]]) < 0.3) & (blind[i] == blind[j[i]])
     say(f"  tracks within 6 m of each other: 95% within {np.percentile(gap, 95):.2f} m in height; {(level_ & (gap > 0.5)).sum() * STEP:.0f} m more than 0.5 m apart where the survey has them level")
-    line = lambda r: (net.ways[net.of[r.nodes[0], r.nodes[1]][0]]["tags"].get("name") or "unnamed track").split(" - ")[0]
     bare = np.concatenate([shape.unposted(i, s) for i, (s, _) in enumerate(samples)])
-    for what, on in (("COARSE heights, from a 30 m radar model", (zoom <= COARSE) & mine), ("NO SPEED LIMIT on the map", bare & mine)):
+    for what, on in (("COARSE heights, from a 30 m radar model", vague & mine), ("NO SPEED LIMIT on the map", bare & mine)):
         say(f"{what}: {on.sum() * STEP / 1000:.0f} km of track, {on.sum() / mine.sum():.1%}")
         for l, x, y, km in stretches(shape, samples, on, where, line):
             say(f"  {l}: {x} - {y}, {km:.1f} km")

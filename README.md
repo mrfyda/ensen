@@ -58,6 +58,19 @@ Rules and rationale: `docs/adr/0009-gameplay-scored-service-runs.md`.
 Heavy media (`*.mp4`) is gitignored — reconstitute per
 `docs/media-reconstitution.md`.
 
+## The national network
+
+```bash
+python3 tools/network.py --osm /tmp/portugal.json --feed /tmp/gtfs.zip --tiles /tmp/tiles   # about a minute, plus 0.6 GB of tiles the first time
+python3 tools/network_line.py cais-do-sodre-cascais --unit cp-ute-3150 --coupled 2 --tiles /tmp/tiles
+```
+
+The first line of the build's report is how many of CP's stopping patterns pass every
+check. `network/` is a database derived from OpenStreetMap and is available under the
+[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Wherever it is shown it needs
+the credits in `network/index.json`: © OpenStreetMap contributors, Direção-Geral do
+Território, and, where the national survey is not finished, Copernicus GLO-30 and Spain's IGN.
+
 ## Test
 
 ```bash
@@ -98,5 +111,6 @@ verified by ear (ADR-0005).
 | Tests | `tests/` (`pnpm test`) |
 | Route packages | `routes/<id>/` (ADR-0004) |
 | A Route's real track plan, for the outside view: authored hints → generated plan | `routes/<id>/track.yaml` → `tools/track_osm.py` → `track.json` (tracks © OpenStreetMap contributors, ODbL; heights Direção-Geral do Território via Mapterhorn, CC BY 4.0) |
+| The national network: every CP stopping pattern as a path over real track, in 10 km squares | `tools/network.py` → `network/` (`report.txt` says what is guessed or coarse); one path as a line to drive today: `tools/network_line.py` |
 | Train profiles (physics + audio voice + cab HUD skin id) | `trains/<id>/profile.yaml` (ADR-0007) |
 | Lines catalogue (the shell's IA) | `lines.yaml` (ADR-0010 D8) |

@@ -8,14 +8,14 @@ tunnel the height is carried from either side. Tracks on one bed get one height.
 Needs numpy and pillow.
 """
 
-import collections, hashlib, math, time, urllib.error, urllib.request
+import hashlib, math, time, urllib.error, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import numpy as np
 from PIL import Image
 
-from network_shape import KNOT, STEP, fit, read_off
+from network_shape import KNOT, fit, read_off
 
 CREDITS = [
     {"credit": "Terrain: Direção-Geral do Território, via Mapterhorn", "licence": "CC BY 4.0"},
@@ -180,6 +180,19 @@ def settle(length, s, y, w, rough, unseen, steep, pins):
         for i in over:
             by[max(0, i - 20):i + n + 20] = True
         firm = np.where(by, firm * 6, firm)
+
+
+def rough(shape, samples, zoom, masks):
+    """Which samples owe their height to the coarse model: seen in it, or carried across from where it was."""
+    out, blind = zoom <= COARSE, masks["bridge"] | masks["tunnel"]
+    start = np.concatenate([[0], np.cumsum([len(a) for a, _ in samples])])
+    for links in shape.chains:
+        idx = np.concatenate([np.arange(start[i], start[i + 1])[::-1 if back else 1] for i, back in links])
+        seen = np.flatnonzero(~blind[idx])
+        if len(seen):
+            j = np.searchsorted(seen, np.arange(len(idx)))
+            out[idx] = out[idx[seen[np.clip(j, 0, len(seen) - 1)]]] | out[idx[seen[np.clip(j - 1, 0, len(seen) - 1)]]] & blind[idx]
+    return out
 
 
 def level(net, shape, samples, seen, zoom):

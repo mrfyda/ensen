@@ -1,12 +1,17 @@
 """The national network's builder, on small made-up track. Run by network.test.ts, or: python3 -m unittest tests/test_network.py"""
 
-import math, sys, unittest
+import math, sys, tempfile, unittest
 from pathlib import Path
 
 import numpy as np
+from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 import network as N
+import network_heights as H
+import network_pack as K
+import network_parts as R
+import network_shape as G
 
 
 class Map:
@@ -118,6 +123,191 @@ class Paths(unittest.TestCase):
         m.way([(3 * math.cos(a), 3 * math.sin(a)) for a in np.linspace(0, 2 * math.pi, 9)[:-1]] + [(3, 0)])
         net = N.Network(m.elements)
         self.assertTrue(all(np.isfinite(v).all() for v in net.out.values()))
+
+
+def shaped(m):
+    net = N.Network(m.elements)
+    shape = G.Shape(net, G.near(net, set(range(len(net.nodes))), N.Grid))
+    return net, shape, [shape.sample(i) for i in range(len(shape.runs))]
+
+
+def heading(p, end):
+    d = p[1] - p[0] if end == 0 else p[-1] - p[-2]
+    return math.degrees(math.atan2(d[1], d[0]))
+
+
+class Shapes(unittest.TestCase):
+    def test_the_solver_agrees_with_a_plain_one(self):
+        rng = np.random.default_rng(1)
+        n = 12
+        a = np.zeros((n, n))
+        for k in range(4):
+            v = rng.uniform(-1, 1, n - k)
+            a += np.diag(v, k) + (np.diag(v, -k) if k else 0)
+        a = a @ np.eye(n) + 12 * np.eye(n)
+        r = rng.uniform(-5, 5, (n, 2))
+        got = G.solve([np.concatenate([np.diag(a, k), np.zeros(k)]) for k in range(4)], r)
+        self.assertLess(np.abs(got - np.linalg.solve(a, r)).max(), 1e-9)
+
+    def test_a_sparsely_mapped_curve_is_round(self):
+        m = Map()                                               # 600 m radius, a point every 80 m: a polygon with 8 degree corners
+        m.way([(600 * math.sin(t), 600 - 600 * math.cos(t)) for t in np.arange(0, 1.6, 80 / 600)], maxspeed="80")
+        _, shape, samples = shaped(m)
+        p = samples[0][1]
+        inner = np.hypot(p[:, 0], p[:, 1] - 600)[20:-20]
+        self.assertLess(np.abs(inner - 600).max(), 0.5)
+        turn = np.diff(np.unwrap(np.arctan2(*np.diff(p, axis=0).T[::-1])))[20:-20] / 5
+        self.assertLess((1 / turn).max(), 700); self.assertGreater((1 / turn).min(), 520)
+
+    def test_a_kink_in_the_map_is_not_a_bend_in_the_track(self):
+        m = Map()
+        m.way([(x, 1.2 if x == 500 else 0) for x in range(0, 1001, 20)], maxspeed="160")
+        _, shape, samples = shaped(m)
+        self.assertLess(np.abs(samples[0][1][:, 1]).max(), 1.0)
+        turn = np.diff(np.unwrap(np.arctan2(*np.diff(samples[0][1], axis=0).T[::-1]))) / 5
+        self.assertGreater(1 / np.abs(np.convolve(turn, np.ones(4) / 4, "valid")).max(), 600)
+
+    def test_a_branch_leaves_in_the_direction_of_the_track_it_leaves(self):
+        m, _ = pair()
+        net, shape, samples = shaped(m)
+        ends = {}
+        for r, (_, p) in zip(shape.runs, samples):
+            for e, n in ((0, r.nodes[0]), (-1, r.nodes[-1])):
+                ends.setdefault(n, []).append((p[e], heading(p, e)))
+        joints = [v for v in ends.values() if len(v) == 3]
+        self.assertEqual(len(joints), 4)
+        for v in joints:
+            self.assertTrue(all((q == v[0][0]).all() for q, _ in v))                # one place, exactly
+            turns = [abs((h - v[0][1] + 90) % 180 - 90) for _, h in v]
+            self.assertLess(max(turns), 1.2)                                        # and one direction, but for 5 m of curve
+
+
+class Heights(unittest.TestCase):
+    def lay(self, m, ground, levels=16):
+        net, shape, samples = shaped(m)
+        p = np.concatenate([q for _, q in samples])
+        z, masks = H.level(net, shape, samples, ground(p), np.full(len(p), levels) if np.isscalar(levels) else levels(p))
+        return p, z, masks
+
+    def test_a_bridge_is_carried_across_the_valley(self):
+        m = Map()
+        m.way([(0, 0), (900, 0)]); m.way([(900, 0), (1100, 0)], bridge="yes", layer="1"); m.way([(1100, 0), (2000, 0)])
+        valley = lambda p: 100 + 0.01 * p[:, 0] - 30 * ((p[:, 0] > 900) & (p[:, 0] < 1100)) - H.RAIL
+        p, z, masks = self.lay(m, valley)
+        self.assertLess(np.abs(z - 100 - 0.01 * p[:, 0]).max(), 0.05)
+        self.assertGreater(masks["bridge"].sum(), 35)
+
+    def test_a_bridge_the_map_missed_is_let_go(self):
+        m = Map(); m.way([(0, 0), (2000, 0)])
+        p, z, _ = self.lay(m, lambda p: 50.0 - 6 * ((p[:, 0] > 1000) & (p[:, 0] < 1040)))
+        self.assertLess(np.abs(z - 50 - H.RAIL).max(), 0.1)
+
+    def test_a_long_tunnel_climbs_evenly(self):
+        m = Map()
+        m.way([(0, 0), (1000, 0)]); m.way([(1000, 0), (3000, 0)], tunnel="yes", layer="-1"); m.way([(3000, 0), (4000, 0)])
+        hill = lambda p: np.where(p[:, 0] < 1000, 100, np.where(p[:, 0] > 3000, 120, 250.0))
+        p, z, _ = self.lay(m, hill)
+        o = np.argsort(p[:, 0]); g = np.diff(z[o]) / np.diff(p[o, 0]).clip(1e-6)
+        self.assertLess(np.nanmax(np.abs(g[np.diff(p[o, 0]) > 1])), 0.0125)           # 10 per thousand on average
+
+    def test_tracks_side_by_side_are_level(self):
+        rng = np.random.default_rng(2)
+        m, _ = pair()
+        p, z, _ = self.lay(m, lambda p: 20 + 0.005 * p[:, 0] + rng.normal(0, 0.1, len(p)))
+        a, b = p[:, 1] < 0.5, p[:, 1] > 3.5
+        at = np.arange(100, 5900, 10)
+        h = [np.interp(at, p[k][np.argsort(p[k, 0]), 0], z[k][np.argsort(p[k, 0])]) for k in (a, b)]
+        self.assertLess(np.abs(h[0] - h[1]).max(), 0.06)
+
+    def test_filled_in_tiles_are_told_from_surveyed_ones(self):
+        rng = np.random.default_rng(3)
+        with tempfile.TemporaryDirectory() as d:
+            lat, lon = N.unproject(np.array([0.0, 0.0]))
+            u, v = (lon + 180) / 360 * 2 ** 16, (1 - math.asinh(math.tan(math.radians(lat))) / math.pi) / 2 * 2 ** 16
+            slope = np.add.outer(np.arange(512) * 0.02, np.arange(512) * 0.03)
+            for noise, want in ((0.0, 0), (0.2, 16)):
+                z = np.round((100 + slope + rng.normal(0, 1, (512, 512)) * noise) * 32) / 32 + 32768
+                rgb = np.stack([z // 256, z % 256, (z % 1) * 256], -1).astype(np.uint8)
+                Image.fromarray(rgb).save(f"{d}/16_{int(u)}_{int(v)}.webp", lossless=True)
+                got, level = H.Ground(d, N.unproject).at(np.array([[0.0, 0.0]]))
+                self.assertEqual(level.tolist(), [want]); self.assertAlmostEqual(got[0], 100 + slope[int(v % 1 * 512), int(u % 1 * 512)], delta=1)
+
+
+class Files(unittest.TestCase):
+    def build(self, folder, m, stops, patterns):
+        net, out, failed, known = paths(m, stops, patterns)
+        self.assertEqual(failed, [])
+        shape = G.Shape(net, G.near(net, {d >> 1 for o in out for _, d, *_ in N.followed(net, o)}, N.Grid))
+        samples = [shape.sample(i) for i in range(len(shape.runs))]
+        p = np.concatenate([q for _, q in samples])
+        z, _ = H.level(net, shape, samples, 10 + 0.004 * p[:, 0], np.full(len(p), 16))
+        ids = list(stops)
+        at = N.project(*np.array([[*m.geo(stops[i]).values()] for i in ids]).T)
+        s = R.Sections(net, shape, samples, z, out)
+        K.Pack(s, np.zeros(len(p), bool), ids, {i: (i,) for i in ids}, at, m.elements, N.project).write(folder, out, {})
+        return K.Network(folder), s
+
+    def test_whole_numbers_survive_packing(self):
+        for v in ([5, 5], [-108788733, -108783741, -108778750, -108773760], [7, 0, -9, 100000, 3]):
+            self.assertEqual(K.unpack(K.pack(v)).tolist(), v)
+
+    def test_a_path_can_be_driven_from_the_files(self):
+        m, stops = pair()
+        with tempfile.TemporaryDirectory() as d:
+            files, _ = self.build(d, m, stops, {("a", "b"): [("t", "U", [0, 5200])], ("b", "a"): [("u", "U", [0, 5200])]})
+            for name in ("a-b", "b-a"):
+                run = files.paths[name]["runs"][0]
+                faults, tight, steep, _ = N.ride(files, files.paths[name])
+                self.assertEqual(faults, {})
+                self.assertAlmostEqual(steep, 0.004, delta=0.0005)
+                self.assertAlmostEqual(run["calls"][1]["at"] - run["calls"][0]["at"], 5200, delta=5)
+                self.assertEqual([round(c["platform"][1] - c["platform"][0], -1) for c in run["calls"]], [200, 200])
+            self.assertLess(files.paths["b-a"]["runs"][0]["sections"][0], 0)          # mapped west to east, run east to west
+
+    def test_a_train_that_changes_ends_has_two_runs(self):
+        m = Map()
+        m.way([(0, 0), (3000, 0), (3400, 0)]); m.way([(0, 300), (2000, 200), (2900, 20), (3000, 0)])
+        m.platform(100, 300, -2); m.platform(3150, 3350, -2); m.way([(100, 297), (300, 287)], railway="platform")
+        with tempfile.TemporaryDirectory() as d:
+            files, _ = self.build(d, m, {"a": (200, 0), "c": (3250, 0), "b": (200, 292)}, {("a", "c", "b"): [("t", "R", [0, 3050, 6100])]})
+            runs = files.paths["a-b"]["runs"]
+            self.assertEqual([[c["stop"] for c in r["calls"]] for r in runs], [["a", "c"], ["c", "b"]])
+            self.assertEqual(runs[0]["sections"][-1], -runs[1]["sections"][0])        # back out over the track it came in on
+            self.assertEqual(N.ride(files, files.paths["a-b"])[0], {})
+
+    def test_a_slip_joins_two_tracks_that_cross(self):
+        m = Map()
+        k = math.tan(math.radians(7))
+        m.way([(0, 0), (900, 0), (1000, 0), (1100, 0), (2000, 0)])
+        m.way([(100, -900 * k), (900, -100 * k), (1000, 0), (1100, 100 * k), (1900, 900 * k)])
+        m.platform(100, 300, -2); m.way([(1600, 600 * k + 2), (1800, 800 * k + 2)], railway="platform")
+        with tempfile.TemporaryDirectory() as d:
+            files, s = self.build(d, m, {"a": (200, 0), "b": (1700, 700 * k)}, {("a", "b"): [("t", "R", [0, 1505])]})
+            path = files.paths["a-b"]
+            self.assertEqual([files.section(i)["kind"] for i in path["runs"][0]["sections"]], ["running", "slip", "running"])
+            faults, tight, *_ = N.ride(files, path)
+            self.assertEqual(faults, {}); self.assertGreater(tight, 180)
+
+    def test_the_last_drive_finds_what_is_wrong(self):
+        x = np.arange(0, 2001, 5.0)
+
+        class Fake:
+            def __init__(self, p, h):
+                self.s = {1: {"p": p[:201], "h": h[:201]}, 2: {"p": p[200:].copy(), "h": h[200:].copy()}}
+
+            def section(self, i):
+                return self.s[abs(i)]
+
+        path = {"runs": [{"sections": [1, 2], "calls": [{"platform": [0, 1]}]}]}
+        flat, line = np.zeros(len(x)), np.stack([x, 0 * x], 1)
+        self.assertEqual(N.ride(Fake(line, flat), path)[0], {})
+        broken = Fake(line, flat); broken.s[2]["p"] += (0, 0.5)
+        self.assertIn("a break", N.ride(broken, path)[0])
+        self.assertIn("too steep", N.ride(Fake(line, x * 0.03), path)[0])
+        self.assertTrue(any("curve" in k for k in N.ride(Fake(np.stack([100 * np.sin(x / 100), 100 * np.cos(x / 100)], 1), flat), path)[0]))
+        self.assertTrue(any("kink" in k for k in N.ride(Fake(np.stack([x, np.maximum(0, x - 1000) * 0.04], 1), flat), path)[0]))
+        self.assertTrue(any("vertical" in k for k in N.ride(Fake(line, np.maximum(0, x - 1000) * 0.024), path)[0]))
+        self.assertIn("a call with no platform", N.ride(Fake(line, flat), {"runs": [{"sections": [1, 2], "calls": [{}]}]})[0])
 
 
 if __name__ == "__main__":

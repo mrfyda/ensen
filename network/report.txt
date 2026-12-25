@@ -29,13 +29,22 @@ track: 2990 km used by a path, 555 km beside it, 5722 sections, 24 of them slips
   broad gauge: tightest curve 145 m (limit 150, mira-sintra-melecas-lisboa-rossio), steepest 100 m 24 per thousand (limit 25, lisboa-santa-apolonia-guarda-3)
   metre gauge: tightest curve 73 m (limit 75, espinho-vouga-oliveira-de-azemeis), steepest 100 m 33 per thousand (limit 35, macinhata-aveiro)
 heights against the laser survey, in the open: median 0.02 m, 95% within 0.16 m, 13.5 km further than 1.5 m off
+  longest of those, where the map has the track beside its bed, or misses a bridge or a tunnel:
+    Linha do Sul: Alcantara - Terra - Campolide, 0.6 km
+    Linha do Alentejo: Casa Branca - Casa Branca, 0.4 km
+    Linha do Sul: Alcantara - Terra - Alcantara - Terra, 0.3 km
+    Linha do Sul: Ermidas - Sado - Ermidas - Sado, 0.3 km
+    Linha da Beira Baixa: Belver - Belver, 0.2 km
+    Linha do Sul: Campolide - Campolide, 0.2 km
+    Linha da Beira Baixa: Barca da Amieira - Envendos - Barca da Amieira - Envendos, 0.2 km
+    Linha do Norte: Azambuja - Azambuja, 0.2 km
   carried across 94 km of bridges and 43 km of tunnels
   tracks within 6 m of each other: 95% within 0.04 m in height; 585 m more than 0.5 m apart where the survey has them level
-COARSE heights, from a 30 m radar model: 245 km of track, 8.1%
+COARSE heights, from a 30 m radar model: 239 km of track, 8.0%
   Linha da Beira Alta: Aldeia - Baracal, 77.9 km
   Linha da Beira Baixa: Caria - Guarda, 30.3 km
-  Linha do Douro: Ferradosa - Pocinho, 22.5 km
-  Linha do Minho: Caminha - Viana do Castelo, 22.3 km
+  Linha do Douro: Ferradosa - Pocinho, 22.6 km
+  Linha do Minho: Caminha - Viana do Castelo, 22.2 km
   Linha do Norte: Granja - Ovar, 18.7 km
   Linha do Leste: Elvas - Santa Eulalia-A, 12.7 km
   Linha do Vouga: Espinho - Vouga - Sampaio - Oleiros, 6.5 km
@@ -43,7 +52,6 @@ COARSE heights, from a 30 m radar model: 245 km of track, 8.1%
   Linha do Leste: Arronches - Arronches, 5.0 km
   Linha do Norte: Aguda - Francelos, 3.1 km
   Linha do Minho: Carvalha - Sao Pedro da Torre, 2.1 km
-  Linha do Sul: Alcantara -  Mar - Pragal, 1.9 km
   Linha do Minho: Gondarem - Vila Nova de Cerveira, 1.1 km
   unnamed track: Afife - Carreco, 1.0 km
   unnamed track: Miuzela - Miuzela, 0.9 km
@@ -53,16 +61,14 @@ COARSE heights, from a 30 m radar model: 245 km of track, 8.1%
   unnamed track: Darque - Darque, 0.6 km
   unnamed track: Cerdeira - Cerdeira, 0.6 km
   unnamed track: Viana do Castelo - Viana do Castelo, 0.5 km
-  Variante de Alcácer: Praias do Sado-A - Praias do Sado-A, 0.4 km
   Linha do Vouga: Pacos de Brandao - Pacos de Brandao, 0.4 km
   unnamed track: Sao Pedro da Torre - Sao Pedro da Torre, 0.3 km
   unnamed track: Caminha - Caminha, 0.2 km
-  Linha do Algarve: Ferragudo - Portimao, 0.2 km
   Linha do Vouga: Espinho - Vouga - Espinho - Vouga, 0.2 km
-  Linha da Beira Alta: Santa Comba Dao - Santa Comba Dao, 0.1 km
   Linha do Minho: Vila Nova de Cerveira - Vila Nova de Cerveira, 0.1 km
   unnamed track: Ovar - Ovar, 0.1 km
   unnamed track: Guarda - Guarda, 0.1 km
+  Linha do Douro: Oleiros - Oleiros, 0.1 km
 NO SPEED LIMIT on the map: 98 km of track, 3.3%
   unnamed track: Contumil - Porto Campanha, 2.3 km
   unnamed track: Azambuja - Azambuja, 1.5 km

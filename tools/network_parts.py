@@ -5,7 +5,7 @@ cut so that it can be stored by place. Where a path crosses from one track to an
 through a double slip, the curved track of the slip is a section too.
 """
 
-import collections, math
+import math
 
 import numpy as np
 
