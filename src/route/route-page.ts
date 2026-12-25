@@ -204,9 +204,9 @@ let noCab: string | null = null;                   // why there is no Recording 
 let mapCredit = "";                                // the map licence asks for it wherever the map is seen
 
 async function loadOutside(): Promise<OutsideView> {
-  if (!TRAIN.model || !TRAIN.spec.gaugeMm) throw new Error(`${TRAIN.name} has no outside view`);
+  if (!TRAIN.spec.gaugeMm) throw new Error(`${TRAIN.name} declares no gauge to lay its track to`);
   const [{ createOutsideView }, { straightTrack }, model, track] = await Promise.all([
-    import("./outside-view.ts"), import("./alignment.ts"), TRAIN.model(), loadRouteTrack(PKG.id),
+    import("./outside-view.ts"), import("./alignment.ts"), TRAIN.model?.() ?? null, loadRouteTrack(PKG.id),
   ]);
   mapCredit = track ? `${track.source.data} · ${track.source.heights}` : "";
   const view = createOutsideView({
@@ -247,10 +247,11 @@ function showView() {
   outside?.setActive(outsideOn);
   proto?.show(!outsideOn);
   canvas.classList.toggle("over-3d", view3d() !== null);
+  if (proto) canvas.style.background = "none";         // its world is drawn behind this canvas, cab or no cab
 }
 
 async function toggleOutside() {
-  if (!TRAIN.model) return;
+  if (!TRAIN.model) { toast("No 3D model of this train yet", "bad"); return; }
   if (outsideOn && noCab) { toast(`No cab view: ${noCab}`, "bad"); return; }
   try {
     outside = await (outsideLoad ??= loadOutside());
@@ -391,7 +392,7 @@ function hud(frameIdx: number) {
   if (helpAlpha > 0) {
     ctx.fillStyle = `rgba(255,255,255,${0.75 * helpAlpha})`;
     const help = view3d()
-      ? `↑/↓ notch   space coast   ↵ confirm   H horn   T card   P pause   R restart   M mute   esc abandon   ·   V ${outsideOn ? "cab" : "outside"}   C camera   ←/→ or drag look   +/− or scroll zoom`
+      ? `↑/↓ notch   space coast   ↵ confirm   H horn   T card   P pause   R restart   M mute   esc abandon   ·   ${outsideOn ? "V cab   " : TRAIN.model ? "V outside   " : ""}C camera   ←/→ or drag look   +/− or scroll zoom`
       : SERVICE_ACTIVE
       ? "↑/↓ notch (↓ past B4 = EB)   space coast   ↵ confirm   T card   H horn   P pause   R restart   M mute   D debug   esc abandon"
         + (TRAIN.model ? "   V outside view" : "")
@@ -566,17 +567,21 @@ function frame(now: number) {
   if (outsideOn && outside) {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     outside.render(pos, paused ? 0 : vel, dt);
-  } else if (cab) {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    cab.render(source.get(idx), {
-      kmh: vel * KMH, notch, atEnd: pos >= TOTAL,
-      vigilance: SERVICE?.view().confirm?.kind === "device",
-      doorsOpen: SERVICE?.view().doorsOpen ?? false,
-    }, dt);
-    proto?.render(pos, paused ? 0 : vel);
   } else {
     const fr = source.get(idx);
-    if (fr) drawCover(fr);
+    if (cab) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      cab.render(fr, {
+        kmh: vel * KMH, notch, atEnd: pos >= TOTAL,
+        vigilance: SERVICE?.view().confirm?.kind === "device",
+        doorsOpen: SERVICE?.view().doorsOpen ?? false,
+      }, dt);
+    } else if (proto?.world()) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    } else if (fr) {
+      drawCover(fr);
+    }
+    proto?.render(pos, paused ? 0 : vel);
   }
   serviceHud();
   hud(idx);
@@ -659,7 +664,7 @@ const cabLoad = loadCab();     // alongside the Recording, so both tend to be re
 async function loadProto(recording: boolean) {
   const [m, view] = await Promise.all([import("./windscreen-prototype.ts"), outsideLoad ??= loadOutside(), cabLoad]);
   outside = view;
-  if (cab) proto = await m.createWindscreenPrototype({ dir: routeDir(PKG.id), recording, cab, outside });
+  proto = await m.createWindscreenPrototype({ dir: routeDir(PKG.id), recording, cab, outside });
   showView();
 }
 source.init((msg: string) => { status.textContent = msg; })

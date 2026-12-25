@@ -13,7 +13,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 
 import { Ribbon } from "./outside-view.ts";
 import type { CabView } from "./cab-view.ts";
-import type { Chunk, OutsideView, Section } from "./outside-view.ts";
+import type { Chunk, Eye, OutsideView, Section } from "./outside-view.ts";
 
 interface Around {
   buildings: { p: number[]; s: number; h: number; over: number; area: number }[];
@@ -26,15 +26,19 @@ interface Around {
 type Variant = "footage" | "land" | "built";
 const VARIANTS: [Variant, string][] = [["footage", "Footage"], ["land", "Bare land"], ["built", "Built-up"]];
 const CHUNK_M = 200;
+// ESTIMATE, for a Unit with no cab modelled: between the two that are, 2.54 and 2.83 m above the rail.
+const EYE: Eye = { position: new THREE.Vector3(), yaw: 0, pitch: -0.09, fov: 58, seat: { behind: 1.3, up: 2.7, right: 0 } };
 
 export interface WindscreenPrototype {
   show(inCab: boolean): void;
+  /** Whether the modelled world is outside the windscreen, rather than the Recording. */
+  world(): boolean;
   /** Rise per metre under the train; 0 while the Recording is shown. */
   gradient(posM: number): number;
   render(posM: number, velMs: number): void;
 }
 
-export async function createWindscreenPrototype(o: { dir: string; recording: boolean; cab: CabView; outside: OutsideView }): Promise<WindscreenPrototype> {
+export async function createWindscreenPrototype(o: { dir: string; recording: boolean; cab: CabView | null; outside: OutsideView }): Promise<WindscreenPrototype> {
   const around: Around = await (await fetch(`${o.dir}/prototype-surroundings.json`)).json();
   const { line, trainM } = o.outside.proto;
   const params = new URLSearchParams(location.search);
@@ -77,7 +81,7 @@ export async function createWindscreenPrototype(o: { dir: string; recording: boo
   function apply() {
     buttons.forEach((b, i) => { const on = VARIANTS[i][0] === variant; b.style.background = on ? "#111" : "#0001"; b.style.color = on ? "#ffd400" : "#111"; });
     for (const g of dressed) g.visible = variant === "built";
-    o.cab.proto.open(inCab && world());
+    o.cab?.proto.open(inCab && world());
     o.outside.proto.inCab(inCab);
     if (inCab) o.outside.canvas.style.display = world() ? "block" : "none";
   }
@@ -91,9 +95,10 @@ export async function createWindscreenPrototype(o: { dir: string; recording: boo
   let noted = 0;
   return {
     show(on) { inCab = on; apply(); },
+    world,
     gradient: (posM) => (world() ? grade(posM) : 0),
     render(posM, velMs) {
-      if (world()) o.outside.proto.renderFrom(posM, velMs, o.cab.proto.eye);
+      if (world()) o.outside.proto.renderFrom(posM, velMs, o.cab?.proto.eye ?? EYE);
       if (performance.now() - noted > 200) {
         noted = performance.now();
         const g = grade(posM) * 1000;
