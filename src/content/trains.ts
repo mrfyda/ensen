@@ -108,6 +108,7 @@ export const HUD_SKIN_IDS = new Set(Object.keys(HUD_SKINS));
 
 const UNIT_MODELS: Record<string, () => Promise<{ default: (profile: TrainProfile) => UnitModel }>> = {
   "cp-uqe-2300": () => import("../unit-models/cp-uqe-2300.ts"),
+  "cp-uqe-3500": () => import("../unit-models/cp-uqe-3500.ts"),
   "cp-ute-3150": () => import("../unit-models/cp-ute-3150.ts"),
 };
 export const UNIT_MODEL_IDS = new Set(Object.keys(UNIT_MODELS));
