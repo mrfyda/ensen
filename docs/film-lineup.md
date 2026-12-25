@@ -195,3 +195,37 @@ train that it has never seen? This section was committed before the tool saw the
 - **Wrong track:** mirrored, backwards, another line, and both ends given wrong.
 - Whatever the untouched tool scores is reported first. Anything after a change to the
   tool is reported apart, and is no longer a blind test.
+
+## The truth, timed before the tool was run
+
+Film seconds at which each end of the platform leaves the picture, from close-ups 0.2 s
+apart. "Map" is where that end lies along the path. The camera is then 3 m short of it
+(9 m for an end on the far side of the next track, marked R), from the camera's height and
+view angle.
+
+| station | near end: film s | map m | far end: film s | map m | good to |
+|---|---|---|---|---|---|
+| Alcântara-Terra | (starts beside it) | | 46.6 | 485.9 | ±5 m |
+| Campolide | 341.75 | 2911.9 | 425.9 | 3137.4 | ±6 m |
+| Sete Rios | 509.4 | 4019.8 | 590.5 | 4286.4 | ±5 m |
+| Entrecampos | 720.5 | 5707.2 | 793.35 | 6047.6 | ±6 m |
+| Roma-Areeiro | 853.65 R | 6910.7 | 927.35 R | 7148.9 | ±6 m |
+| Marvila | 1105.95 | 9707.4 | 1161.7 | 9818.8 | ±5 m |
+| Braço de Prata | 1212.95 | 10 661.9 | 1281.75 | 10 961.5 | ±4 m |
+| Oriente | 1365.6 | 12 989.4 | 1454.55 | 13 291.5 | ±4 m |
+| Moscavide | 1501.75 | 14 106.8 | 1559.55 | 14 326.7 | ±4 m |
+| Sacavém | 1638.6 | 16 033.6 | 1700.35 R | 16 291.7 | ±5 m |
+| Bobadela | 1762.0 | 17 433.6 | 1837.2 | 17 666.3 | ±5 m |
+| Santa Iria | 1976.35 | 21 386.7 | 2003.3 | 21 607.0 | ±6 m |
+| Póvoa | 2170.3 | 23 944.0 | 2304.75 | 24 164.2 | ±4 m |
+| Alverca | 2463.95 | 28 224.6 | 2573.8 | 28 480.1 | ±5 m |
+| Alhandra | 2757.95 | 32 552.3 | 2778.0 | 32 688.9 | ±5 m |
+| Vila Franca de Xira | 2969.35 | 36 805.8 | 3039.3 | 37 032.6 | ±4 m |
+| Castanheira do Ribatejo | 3249.35 | 40 869.3 | (stops beside it) | | ±5 m |
+
+- "Good to" is an estimate: about 4 m for a platform end on the map, 0.1 s of the train's
+  speed, and more where it is not clear which edge the map means. Those are a ramp or a
+  gate at Campolide, Entrecampos, Marvila and Santa Iria. Two stations 5 m out give a leg
+  7 m out: 0.7% of the shortest leg.
+- The platform in the film is on the same side as the one the path runs along at all 17
+  stations, so the plan's track is the film's track there.
