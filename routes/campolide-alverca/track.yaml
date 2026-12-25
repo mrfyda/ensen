@@ -1,0 +1,36 @@
+# How this Route's Recording sits on the OpenStreetMap track plan.
+#
+# AUTHORED: what the footage shows and no map can say. tools/track_osm.py joins it
+# to the map and writes track.json, which is generated and never hand-edited.
+
+start: { station: Campolide, platform: "2" }     # platform on the right, a second track joining from the left
+end: Alverca
+
+# The running line, read off the footage (tracks and platforms visible either side)
+# against the map's cross-section. `from`/`to` are map metres from the first stop.
+running:
+  - { from: 700, to: 1150, line: Ascendente, not: [Norte, Sul] }
+  - { from: 1150, to: 2050, line: Ascendente }
+  - { from: 2050, to: 4300, line: Ascendente Norte }
+  - { from: 4300, to: 7600, line: Ascendente, not: [Sul] }
+  - { from: 7650, to: 8650, line: Ascendente Lenta }
+  - { from: 9200, to: 24350, line: Ascendente Rápida }
+  - { from: 24950, to: 99999, line: Descendente Rápida }      # crosses over just short of Alverca
+
+# When the edge of each platform beside our track passes the nose: source time (s),
+# read to 0.1 s. In running order, from the one we leave.
+platforms:
+  - { t: [null, 26.1], station: Campolide }
+  - { t: [124.5, 154.9], station: Sete Rios }
+  - { t: [271.4, 298.6], station: Entrecampos }
+  - { t: [358.5, 373.5], station: Roma-Areeiro }
+  - { t: [547.0, 556.1], station: Chelas }
+  - { t: [604.7, 611.0], station: Marvila }
+  - { t: [649.7, 663.3], station: Braço de Prata }
+  - { t: [769.6, 782.8], station: Oriente }
+  - { t: [814.0, 822.0], station: Moscavide }
+  - { t: [887.2, 895.7], station: Sacavém }
+  - { t: [939.4, 947.6], station: Bobadela }
+  - { t: [1093.5, 1101.9], station: Santa Iria }
+  - { t: [1192.5, 1201.0], station: Póvoa }
+  - { t: [1406.5, null], station: Alverca }

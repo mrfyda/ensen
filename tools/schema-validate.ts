@@ -26,7 +26,7 @@ import Ajv2020 from "ajv/dist/2020.js";
 import type { ValidateFunction } from "ajv";
 
 import { INVARIANTS } from "../src/content/content-invariants.ts";
-import { HUD_SKIN_IDS } from "../src/content/trains.ts";
+import { HUD_SKIN_IDS, UNIT_MODEL_IDS } from "../src/content/trains.ts";
 
 import type { ContentKind, InvariantOpts } from "../src/content/content-invariants.ts";
 
@@ -41,7 +41,7 @@ export interface ValidateOpts extends InvariantOpts {
 const ROOT = path.join(import.meta.dirname, "..");
 const SCHEMA_DIR = path.join(ROOT, "schemas");
 
-const SCHEMAS: ContentKind[] = ["telemetry", "route", "meta", "profile", "lines"];
+const SCHEMAS: ContentKind[] = ["telemetry", "route", "meta", "profile", "lines", "track"];
 
 function loadSchemas() {
   const ajv = new Ajv2020({ allErrors: true, strict: true });
@@ -113,7 +113,7 @@ function validate(kind: ContentKind, data: unknown, opts: ValidateOpts = {}): st
   if (shape.length) return shape;
   const id = opts.dir ? path.basename(opts.dir) : opts.id;
   return [
-    ...INVARIANTS[kind](data, { ...opts, id, skins: HUD_SKIN_IDS }),
+    ...INVARIANTS[kind](data, { ...opts, id, skins: HUD_SKIN_IDS, models: UNIT_MODEL_IDS }),
     ...filesystemProblems(kind, data, opts),
   ];
 }

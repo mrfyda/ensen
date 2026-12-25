@@ -390,6 +390,13 @@
       ],
       "description": "Which bundled cab HUD skin to wear, by id (D4: skins are first-party code, not data — 238 lines of ctx.* drawing cannot be data, and runtime-importing authored JS would be arbitrary code execution). Null or absent → the engine's minimal text HUD. A contributed train picks from the shipped skins; a novel HUD is an engine PR."
     },
+    "model": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "Which bundled exterior 3D model the outside view draws, by id. First-party code named from data, like `hud`. Null or absent → the Unit has no outside view."
+    },
     "photo": {
       "type": "object",
       "additionalProperties": false,

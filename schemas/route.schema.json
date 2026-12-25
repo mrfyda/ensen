@@ -21,6 +21,11 @@
       "$ref": "#/$defs/slug",
       "description": "The trains/<id> profile of the unit this Recording was actually filmed on. Authentic pairing is mandatory (ADR-0008): this is the unit you drive, and ?train= is a dev override only."
     },
+    "coupledUnits": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "How many Units ran coupled in the Recording (default 1). Read by the outside view only: physics and scoring do not depend on it."
+    },
     "fps": {
       "type": "number",
       "exclusiveMinimum": 0,

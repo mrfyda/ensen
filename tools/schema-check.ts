@@ -58,6 +58,7 @@ for (const id of dirsIn("routes")) {
   check("meta", `routes/${id}/meta.json`, { dir });
   check("telemetry", `routes/${id}/telemetry.json`, { id });
   check("route", `routes/${id}/route.yaml`, { dir });
+  if (fs.existsSync(path.join(dir, "track.json"))) check("track", `routes/${id}/track.json`, { dir });   // optional
 }
 for (const id of dirsIn("trains")) {
   check("profile", `trains/${id}/profile.yaml`, { dir: path.join(ROOT, "trains", id) });

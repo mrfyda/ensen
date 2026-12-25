@@ -15,6 +15,8 @@ id: campolide-alverca
 # The unit this Recording was actually filmed on. Authentic pairing is
 # mandatory (ADR-0008) — this is what you drive.
 unit: cp-uqe-2300
+# Filmed from a 2× UQE 2300 formation (meta.json → railway.unit).
+coupledUnits: 2
 
 # Frame metadata. The engine maps frame↔time with these, so a wrong value
 # warps every distance below it, silently.

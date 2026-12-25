@@ -1,0 +1,244 @@
+{
+ "id": "line-cascais",
+ "title": "Cais do Sodré → Cascais",
+ "railway": {
+  "operator": "CP – Comboios de Portugal",
+  "unit": "2× CP UTE 3150",
+  "lines": [
+   "Linha de Cascais"
+  ],
+  "from": "Cais do Sodré",
+  "to": "Cascais",
+  "region": "PROTOTYPE",
+  "country": "Portugal"
+ },
+ "source": {
+  "platform": "none",
+  "channel": "none",
+  "url": "https://www.openstreetmap.org",
+  "attribution": "© OpenStreetMap contributors; terrain Direção-Geral do Território via Mapterhorn"
+ },
+ "play": {
+  "durationS": 2273,
+  "distanceKm": 25.1,
+  "stops": 16
+ },
+ "stationsGeo": "OpenStreetMap stop positions on the track taken; the nose of a train centred on its platform.",
+ "stations": [
+  {
+   "name": "Cais do Sodré",
+   "km": 0.0,
+   "lat": 38.70622,
+   "lon": -9.14717,
+   "arr": null,
+   "dep": 8.0,
+   "stop": true
+  },
+  {
+   "name": "Santos",
+   "km": 0.738,
+   "lat": 38.70607,
+   "lon": -9.15563,
+   "arr": 99.65,
+   "dep": 129.65,
+   "stop": true
+  },
+  {
+   "name": "Alcântara-Mar",
+   "km": 2.418,
+   "lat": 38.70237,
+   "lon": -9.17394,
+   "arr": 245.83,
+   "dep": 275.83,
+   "stop": true
+  },
+  {
+   "name": "Belém",
+   "km": 4.639,
+   "lat": 38.69614,
+   "lon": -9.19784,
+   "arr": 414.28,
+   "dep": 444.28,
+   "stop": true
+  },
+  {
+   "name": "Algés",
+   "km": 7.621,
+   "lat": 38.69844,
+   "lon": -9.23018,
+   "arr": 614.11,
+   "dep": 644.11,
+   "stop": true
+  },
+  {
+   "name": "Cruz Quebrada",
+   "km": 9.573,
+   "lat": 38.6998,
+   "lon": -9.25258,
+   "arr": 771.49,
+   "dep": 801.49,
+   "stop": true
+  },
+  {
+   "name": "Caxias",
+   "km": 11.516,
+   "lat": 38.69873,
+   "lon": -9.27449,
+   "arr": 928.51,
+   "dep": 958.51,
+   "stop": true
+  },
+  {
+   "name": "Paço de Arcos",
+   "km": 13.009,
+   "lat": 38.69711,
+   "lon": -9.29123,
+   "arr": 1066.91,
+   "dep": 1096.91,
+   "stop": true
+  },
+  {
+   "name": "Santo Amaro",
+   "km": 15.429,
+   "lat": 38.6872,
+   "lon": -9.31333,
+   "arr": 1243.59,
+   "dep": 1273.59,
+   "stop": true
+  },
+  {
+   "name": "Oeiras",
+   "km": 15.985,
+   "lat": 38.68846,
+   "lon": -9.3195,
+   "arr": 1337.09,
+   "dep": 1367.09,
+   "stop": true
+  },
+  {
+   "name": "Carcavelos",
+   "km": 17.57,
+   "lat": 38.6878,
+   "lon": -9.33772,
+   "arr": 1479.32,
+   "dep": 1509.32,
+   "stop": true
+  },
+  {
+   "name": "Parede",
+   "km": 19.295,
+   "lat": 38.6899,
+   "lon": -9.3569,
+   "arr": 1627.33,
+   "dep": 1657.33,
+   "stop": true
+  },
+  {
+   "name": "São Pedro do Estoril",
+   "km": 20.819,
+   "lat": 38.69539,
+   "lon": -9.3722,
+   "arr": 1767.04,
+   "dep": 1797.04,
+   "stop": true
+  },
+  {
+   "name": "São João do Estoril",
+   "km": 22.231,
+   "lat": 38.70123,
+   "lon": -9.38594,
+   "arr": 1902.01,
+   "dep": 1932.01,
+   "stop": true
+  },
+  {
+   "name": "Estoril",
+   "km": 23.434,
+   "lat": 38.70327,
+   "lon": -9.39916,
+   "arr": 2027.94,
+   "dep": 2057.94,
+   "stop": true
+  },
+  {
+   "name": "Monte Estoril",
+   "km": 24.055,
+   "lat": 38.70365,
+   "lon": -9.40622,
+   "arr": 2125.18,
+   "dep": 2155.18,
+   "stop": true
+  },
+  {
+   "name": "Cascais",
+   "km": 25.146,
+   "lat": 38.70081,
+   "lon": -9.41808,
+   "arr": 2273.2,
+   "dep": null,
+   "stop": true
+  }
+ ],
+ "service": {
+  "name": "Stopping service",
+  "from": "Cais do Sodré",
+  "to": "Cascais"
+ },
+ "anchor": {
+  "wallClock": "07:00:00",
+  "sourceT": 8.0,
+  "synthetic": true,
+  "source": "SYNTHETIC. The timetable is a simulated run under the mapped speed limits, not CP's own."
+ },
+ "limits": [
+  {
+   "fromKm": 0.25,
+   "toKm": 0.34,
+   "kmh": 30.0,
+   "source": "OpenStreetMap maxspeed on the track taken - PROTOTYPE, not checked against IP's tables"
+  },
+  {
+   "fromKm": 0.34,
+   "toKm": 15.764,
+   "kmh": 90.0,
+   "source": "OpenStreetMap maxspeed on the track taken - PROTOTYPE, not checked against IP's tables"
+  },
+  {
+   "fromKm": 15.764,
+   "toKm": 16.039,
+   "kmh": 60.0,
+   "source": "OpenStreetMap maxspeed on the track taken - PROTOTYPE, not checked against IP's tables"
+  },
+  {
+   "fromKm": 16.039,
+   "toKm": 22.279,
+   "kmh": 90.0,
+   "source": "OpenStreetMap maxspeed on the track taken - PROTOTYPE, not checked against IP's tables"
+  },
+  {
+   "fromKm": 22.279,
+   "toKm": 22.304,
+   "kmh": 60.0,
+   "source": "OpenStreetMap maxspeed on the track taken - PROTOTYPE, not checked against IP's tables"
+  },
+  {
+   "fromKm": 22.304,
+   "toKm": 23.814,
+   "kmh": 90.0,
+   "source": "OpenStreetMap maxspeed on the track taken - PROTOTYPE, not checked against IP's tables"
+  },
+  {
+   "fromKm": 23.814,
+   "toKm": 24.729,
+   "kmh": 75.0,
+   "source": "OpenStreetMap maxspeed on the track taken - PROTOTYPE, not checked against IP's tables"
+  },
+  {
+   "fromKm": 24.729,
+   "toKm": 25.146,
+   "kmh": 30.0,
+   "source": "OpenStreetMap maxspeed on the track taken - PROTOTYPE, not checked against IP's tables"
+  }
+ ],
+ "limitsCoverage": "PROTOTYPE: every stretch the map gives a maxspeed for; nothing is checked against IP's tables."
+}
