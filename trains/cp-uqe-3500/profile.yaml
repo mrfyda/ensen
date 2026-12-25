@@ -108,9 +108,9 @@ safety:
     and this is a suburban working, so it is the standard the hardware was built
     to rather than a rule binding this service.
 
-# No cab yet, so the engine draws its text HUD. The model is the exterior, with its
+# The skin brings the 3D cab, measured off [2]; the model is the exterior, with its
 # dimensions from [1] and its livery and front from [3] to [7].
-hud: null
+hud: cp-uqe-3500
 model: cp-uqe-3500
 
 # ── Unit photo credit for assets/units/cp-uqe-3500.jpg (Wikimedia Commons).
