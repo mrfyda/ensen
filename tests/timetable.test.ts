@@ -10,7 +10,6 @@ import { afterAll, beforeAll, describe, test } from "vitest";
 import assert from "node:assert/strict";
 import { execFile, spawnSync } from "node:child_process";
 import fs from "node:fs";
-import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
@@ -21,7 +20,6 @@ import { departures, lisbonDate, lisbonTime, trainOn } from "../src/content/time
 import { validate } from "../tools/schema-validate.ts";
 import { must, ROOT } from "./helpers.ts";
 
-import type { AddressInfo } from "node:net";
 import type { Timetable, TrainAssignments } from "../schemas/types.js";
 
 const VENV_PY = path.join(ROOT, "venv/bin/python");
@@ -113,7 +111,7 @@ function writeFeed(dir: string, trips: MadeUpTrip[]): void {
 
 const temp = () => fs.mkdtempSync(path.join(os.tmpdir(), "cp-timetable-"));
 // No test may reach CP: the address is a dead one unless a test gives its own.
-const importFeed = (dir: string, url = "http://127.0.0.1:9/") => run(PY, ["tools/cp_timetable.py", "--dir", dir, "--url", url], { cwd: ROOT });
+const importFeed = (dir: string, ...given: string[]) => run(PY, ["tools/cp_timetable.py", ...given, "--dir", dir], { cwd: ROOT });
 const at = (d: Date | null) => must(d, "a time").toISOString();
 
 test("the assignment rules are valid, and name only known trains", () => {
@@ -240,25 +238,18 @@ test.skipIf(!hasPython)("a trip that no rule fits is left out and named", async 
   fs.rmSync(dir, { recursive: true });
 });
 
-test.skipIf(!hasPython)("the feed is downloaded at most once a day, and an old copy will do when it cannot be", async () => {
+test.skipIf(!hasPython)("a downloaded feed replaces the copy, unless it is broken, and is asked for when there is none", async () => {
   const dir = temp();
   writeFeed(dir, TRIPS);
-  const copy = path.join(dir, "gtfs.zip"), zip = fs.readFileSync(copy);
-  fs.rmSync(copy);
-  let hits = 0;
-  const server = http.createServer((_, res) => { hits++; res.end(zip); });
-  await new Promise<void>((ready) => server.listen(0, "127.0.0.1", ready));
-  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/gtfs.zip`;
-  const yesterday = () => { const t = new Date(Date.now() - 86_400_000); fs.utimesSync(copy, t, t); };
+  const copy = path.join(dir, "gtfs.zip"), given = path.join(dir, "download.zip"), broken = path.join(dir, "broken.zip");
+  fs.renameSync(copy, given);
+  fs.writeFileSync(broken, "<html>");
 
-  await importFeed(dir, url);
-  await importFeed(dir, url);
-  assert.equal(hits, 1);
-  yesterday();
-  await importFeed(dir, url);
-  assert.equal(hits, 2);
-  yesterday();
-  await new Promise((closed) => server.close(closed));
-  assert.match((await importFeed(dir, url)).stdout, /using the copy of/);
+  await assert.rejects(importFeed(dir), (e: { stderr: string }) => e.stderr.includes("download https://publico.cp.pt/gtfs/gtfs.zip in a browser"));
+  await importFeed(dir, given);
+  assert.deepEqual(fs.readFileSync(copy), fs.readFileSync(given));
+  await assert.rejects(importFeed(dir, broken), (e: { stderr: string }) => e.stderr.includes("is not a timetable feed"));
+  assert.deepEqual(fs.readFileSync(copy), fs.readFileSync(given));
+  await importFeed(dir);
   fs.rmSync(dir, { recursive: true });
 });

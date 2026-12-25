@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
 """CP's timetable feed -> timetable/timetable.json, which src/content/timetable.ts reads.
 
-  python3 tools/cp_timetable.py          (pnpm timetable)
+  python3 tools/cp_timetable.py [~/Downloads/gtfs.zip]          (pnpm timetable)
+
+Download the feed in a browser, from https://publico.cp.pt/gtfs/gtfs.zip, and name it
+here to replace the copy in use: that server's robots.txt asks programs to stay away.
 
 Everything it keeps is in timetable/, which is not committed:
-  gtfs.zip            CP's feed, downloaded at most once a day
+  gtfs.zip            the copy of CP's feed in use
   osm-stations.json   OpenStreetMap's station names; delete it to fetch them again
   timetable.json      the output
 
@@ -39,21 +42,13 @@ def download(url, path, data=None):
     path.write_bytes(body)
 
 
-def fetch_feed(path, url):
-    today = dt.date.today()
-    if path.exists() and dt.date.fromtimestamp(path.stat().st_mtime) == today:
-        print(f"using today's copy of the feed, {path}")
-        return
-    fresh = path.with_suffix(".new")
-    try:
-        download(url, fresh)
-        zipfile.ZipFile(fresh).close()
-    except (urllib.error.URLError, TimeoutError, zipfile.BadZipFile) as e:
-        if not path.exists():
-            raise SystemExit(f"{url}: {e}")
-        print(f"{url}: {e}\nusing the copy of {dt.date.fromtimestamp(path.stat().st_mtime)}")
-        return
-    fresh.replace(path)
+def take_feed(path, given):
+    if given:
+        if not zipfile.is_zipfile(given) or "stop_times.txt" not in zipfile.ZipFile(given).namelist():
+            raise SystemExit(f"{given} is not a timetable feed, so it was not taken")
+        path.write_bytes(given.read_bytes())
+    elif not path.exists():
+        raise SystemExit(f"no feed yet: download {FEED} in a browser, then run this with the file's path")
 
 
 def fetch_names(path):
@@ -200,16 +195,16 @@ def schema(name):
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    p.add_argument("feed", type=Path, nargs="?", help="a feed downloaded in a browser, to use from now on")
     p.add_argument("--dir", type=Path, default=ROOT / "timetable", help="where the copies and the output are kept")
-    p.add_argument("--url", default=FEED, help="the feed")
     a = p.parse_args()
     a.dir.mkdir(parents=True, exist_ok=True)
 
-    fetch_feed(a.dir / "gtfs.zip", a.url)
+    take_feed(a.dir / "gtfs.zip", a.feed)
     assignments = yaml.safe_load((ROOT / "trains/assignments.yaml").read_text())
     jsonschema.validate(assignments, schema("assignments"))
     made, feed = read_feed(a.dir / "gtfs.zip")
-    data, left_out, unmatched = build(made, feed, assignments["rules"], fetch_names(a.dir / "osm-stations.json"), a.url)
+    data, left_out, unmatched = build(made, feed, assignments["rules"], fetch_names(a.dir / "osm-stations.json"), FEED)
     jsonschema.validate(data, schema("timetable"))
     out = a.dir / "timetable.json"
     out.write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")))

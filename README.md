@@ -20,9 +20,10 @@ pnpm install
 pnpm dev                               # http://localhost:5173 — line → service → drive
 ```
 
-`pnpm timetable` downloads CP's timetable, at most once a day, into `timetable/`
-(not committed) and says which train runs each Service. It needs Python 3 with
-`pyyaml` and `jsonschema`.
+CP's timetable is downloaded by hand: open <https://publico.cp.pt/gtfs/gtfs.zip> in a
+browser, then run `pnpm timetable ~/Downloads/gtfs.zip`. It is kept in `timetable/`
+(not committed), and the command says which train runs each Service. It needs
+Python 3 with `pyyaml` and `jsonschema`.
 
 `tools/serve.py 8137` remains as a standalone Range-capable fallback, out of the
 dev path.
