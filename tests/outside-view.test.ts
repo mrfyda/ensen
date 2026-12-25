@@ -7,6 +7,7 @@ import fs from "node:fs";
 import { parse as parseYaml } from "yaml";
 
 import { MOTOR_M, TRAILER_M } from "../src/unit-models/cp-uqe-2300.ts";
+import { HALF_WIDTH_M, MOTOR_M as DOUBLE_DECK_MOTOR_M, ROOF_TOP_M, TRAILER_M as DOUBLE_DECK_TRAILER_M } from "../src/unit-models/cp-uqe-3500.ts";
 import { UNIT_M } from "../src/unit-models/cp-ute-3150.ts";
 import { Alignment, BED_M, straightTrack } from "../src/route/alignment.ts";
 import { sleeperVisibility } from "../src/route/outside-view.ts";
@@ -25,6 +26,17 @@ test("the four modelled cars add up to the sourced length over couplers", () => 
 test("the three-car Unit is as long over couplers as its profile says", () => {
   const ute = parseYaml(fs.readFileSync("trains/cp-ute-3150/profile.yaml", "utf8"));
   assert.equal(UNIT_M, Number(/([\d.]+) m$/.exec(ute.spec.cars)?.[1]));
+});
+
+test("the double-deck Unit is as long, wide and high as its dimensioned drawing", () => {
+  const uqe = parseYaml(fs.readFileSync("trains/cp-uqe-3500/profile.yaml", "utf8"));
+  const drawn = { motorM: 26.9, trailerM: 26.4, overCouplersM: 106.6, widthM: 2.926, heightM: 4.3, bogieGapM: 20, axleGapM: 2.45 };
+  assert.deepEqual([DOUBLE_DECK_MOTOR_M, DOUBLE_DECK_TRAILER_M], [drawn.motorM, drawn.trailerM]);
+  assert.ok(Math.abs(2 * (DOUBLE_DECK_MOTOR_M + DOUBLE_DECK_TRAILER_M) - drawn.overCouplersM) < 1e-9);
+  assert.equal(uqe.spec.lengthM, drawn.overCouplersM, "and the profile says so");
+  assert.equal(2 * HALF_WIDTH_M, drawn.widthM);
+  assert.equal(ROOF_TOP_M, drawn.heightM);
+  assert.deepEqual([uqe.bogie.bogieGapM, uqe.bogie.axleGapM], [drawn.bogieGapM, drawn.axleGapM]);
 });
 
 test("sleepers are drawn at rest and gone before they can alias", () => {

@@ -6,6 +6,7 @@ import fs from "node:fs";
 import { parse as parseYaml } from "yaml";
 
 import { createInstruments } from "../src/hud-skins/cp-uqe-2300.ts";
+import { BRAKE_KN, createInstruments as makeUqe3500Instruments, MOTOR_BOGIES } from "../src/hud-skins/cp-uqe-3500.ts";
 import { createInstruments as makeUteInstruments } from "../src/hud-skins/cp-ute-3150.ts";
 
 const profile = parseYaml(fs.readFileSync("trains/cp-uqe-2300/profile.yaml", "utf8"));
@@ -48,4 +49,59 @@ test("the 3150's electric brake lets go below 5 km/h and the air brake takes ove
   const slow = settled({ kmh: 3, notch: -3 }), fast = settled({ kmh: 60, notch: -3 });
   assert.ok(Math.abs(slow.amps) < 1);
   assert.ok(slow.cylinder > fast.cylinder * 2);
+});
+
+// ── CP UQE 3500: effort for one motor bogie, electric braking before air ──
+const doubleDeck = parseYaml(fs.readFileSync("trains/cp-uqe-3500/profile.yaml", "utf8"));
+function reads(kmh: number, notch: number, seconds = 8, dt = 1 / 60) {
+  const read = makeUqe3500Instruments(doubleDeck);
+  let r = read({ kmh, notch, atEnd: false }, dt);
+  for (let t = 0; t < seconds; t += dt) r = read({ kmh, notch, atEnd: false }, dt);
+  return { ...r };
+}
+
+test("the 3500's effort dial stops at its red marks: a quarter of the datasheet's two efforts", () => {
+  assert.ok(Math.abs(reads(0, 4).effort - doubleDeck.spec.startingTE_kN / MOTOR_BOGIES) < 0.1);
+  assert.ok(Math.abs(reads(140, 4).effort - 52.97 / MOTOR_BOGIES) < 0.1);
+  assert.ok(Math.abs(reads(60, -4).effort + BRAKE_KN / MOTOR_BOGIES) < 0.1);
+  assert.ok(Math.abs(reads(60, 2).effort - reads(60, 4).effort / 2) < 0.1, "half the notches, half the pull");
+  assert.ok(Math.abs(reads(60, 0).effort) < 0.01);
+});
+
+test("the 3500 brakes electrically from 95 down to 10 km/h, and on air for the rest", () => {
+  for (const kmh of [95, 60, 10]) assert.ok(Math.abs(reads(kmh, -4).effort + BRAKE_KN / MOTOR_BOGIES) < 0.1, `full at ${kmh} km/h`);
+  assert.ok(reads(140, -4).effort > -0.75 * (BRAKE_KN / MOTOR_BOGIES), "limited by power above");
+  const rolling = reads(60, -4), stopping = reads(2, -4), standing = reads(0, -4);
+  assert.ok(stopping.effort > rolling.effort / 4, "fading below");
+  assert.ok(standing.cylinderA > stopping.cylinderA && stopping.cylinderA > rolling.cylinderA * 2);
+});
+
+test("an emergency empties the 3500's brake pipe, fills its cylinders and lets the motors go", () => {
+  const service = reads(60, -4), emergency = reads(60, -5), running = reads(60, 0);
+  assert.ok(running.pipe > 4.9 && running.cylinderA < 0.01);
+  assert.ok(service.pipe < 3.6 && service.pipe > 3.4);
+  assert.ok(emergency.pipe < 0.05 && emergency.cylinderA > 3.7 && emergency.cylinderB > 3.5);
+  assert.ok(Math.abs(emergency.effort) < 0.01);
+});
+
+test("the 3500's line voltage dips as it pulls and rises as it brakes, within the dial", () => {
+  const pulling = reads(60, 4).kilovolts, coasting = reads(60, 0).kilovolts, braking = reads(60, -4).kilovolts;
+  assert.ok(pulling < coasting && coasting < braking);
+  assert.ok(Math.abs(coasting - 25) < 0.01 && pulling > 22 && braking < 27.5);
+});
+
+test("the 3500's main reservoir stays between its compressors' limits, however long the shift", () => {
+  const read = makeUqe3500Instruments(doubleDeck);
+  let [low, high] = [Infinity, 0];
+  for (let i = 0; i < 40_000; i++) {
+    const { reservoir } = read({ kmh: 40, notch: Math.floor(i / 100) % 2 ? -5 : 2, atEnd: false }, 0.1);
+    low = Math.min(low, reservoir); high = Math.max(high, reservoir);
+  }
+  assert.ok(low > 7.5 && high < 10.1, `${low.toFixed(1)} to ${high.toFixed(1)} bar`);
+  assert.ok(high - low > 1.5, "and it does move");
+});
+
+test("the 3500's needles arrive alike at any frame rate", () => {
+  const slow = reads(80, 3, 1, 1 / 20), fast = reads(80, 3, 1, 1 / 120);
+  assert.ok(Math.abs(slow.effort - fast.effort) < 1.5 && Math.abs(slow.kmh - fast.kmh) < 1);
 });
