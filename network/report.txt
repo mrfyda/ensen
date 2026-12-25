@@ -26,6 +26,7 @@ distance between km posts, path against post:
 change ends on the way: Evora to Beja at Casa Branca; Beja to Evora at Casa Branca; Aveiro to Porto Sao Bento at Porto Campanha; Porto Sao Bento to Aveiro at Porto Campanha; Ovar to Porto Sao Bento at Porto Campanha; Porto Sao Bento to Ovar at Porto Campanha
 track: 2990 km used by a path, 555 km beside it, 5722 sections, 24 of them slips
   off the mapped line: median 0.07 m, 95% within 0.38 m, at most 1.91 m
+  ASSUMED: switches start before the point the map marks, by 10 m (median), 25 m at most, as a 220 m curve would
   broad gauge: tightest curve 145 m (limit 150, mira-sintra-melecas-lisboa-rossio), steepest 100 m 24 per thousand (limit 25, lisboa-santa-apolonia-guarda-3)
   metre gauge: tightest curve 73 m (limit 75, espinho-vouga-oliveira-de-azemeis), steepest 100 m 33 per thousand (limit 35, macinhata-aveiro)
 heights against the laser survey, in the open: median 0.02 m, 95% within 0.16 m, 13.5 km further than 1.5 m off
@@ -198,4 +199,5 @@ NO SPEED LIMIT on the map: 98 km of track, 3.3%
   Linha do Minho: Porto Campanha - Porto Campanha, 0.1 km
   unnamed track: Cacia - Cacia, 0.1 km
   unnamed track: Braco de Prata - Braco de Prata, 0.1 km
+platforms: 969, 954 of them at an ASSUMED 0.9 m above the rail
 244 files, 7.5 MB, 1.7 MB compressed

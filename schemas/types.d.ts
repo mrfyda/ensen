@@ -959,7 +959,7 @@ export interface NetworkPiece {
     coarse?: number[][];
   }[];
   /**
-   * Joints that are switches.
+   * Joints that are switches. ASSUMED place: up to 25 m before the point the map marks, where a 220 m curve onto the other track would begin.
    */
   switches?: number[];
   /**

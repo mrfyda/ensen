@@ -171,7 +171,7 @@
     },
     "switches": {
       "type": "array",
-      "description": "Joints that are switches.",
+      "description": "Joints that are switches. ASSUMED place: up to 25 m before the point the map marks, where a 220 m curve onto the other track would begin.",
       "items": {
         "type": "integer",
         "minimum": 1

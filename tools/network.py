@@ -27,9 +27,9 @@ from pathlib import Path
 import numpy as np
 
 from network_heights import COARSE, CREDITS, RAIL, Ground, beside, level, rough, under
-from network_pack import Network as Files, Pack
+from network_pack import ABOVE, Network as Files, Pack
 from network_parts import Sections
-from network_shape import STEP, TIGHTEST, Shape, near
+from network_shape import STEP, TIGHTEST, TURNOUT, Shape, near
 
 QUERY = """[out:json][timeout:170];
 area["ISO3166-1"="PT"][admin_level=2]->.pt;
@@ -680,6 +680,7 @@ def main():
     say(f"track: {sum(net.len[k] for k in used) / 1000:.0f} km used by a path, {sum(np.hypot(*np.diff(q, axis=0).T).sum() for r, (_, q) in zip(runs, samples) if not r.used) / 1000:.0f} km beside it, {len(sections.parts)} sections, {len(sections.parts) - sections.first} of them slips")
     bend = np.concatenate(shape.off)
     say(f"  off the mapped line: median {np.median(bend):.2f} m, 95% within {np.percentile(bend, 95):.2f} m, at most {bend.max():.2f} m")
+    say(f"  ASSUMED: switches start before the point the map marks, by {np.median([abs(v) for v in shape.shift.values() if v]):.0f} m (median), {max(abs(v) for v in shape.shift.values()):.0f} m at most, as a {TURNOUT:.0f} m curve would")
     for g, what in (("1668", "broad gauge"), ("1000", "metre gauge")):
         say(f"  {what}: tightest curve {min(tight[g])[0]:.0f} m (limit {TIGHTEST[g]:.0f}, {min(tight[g])[1]}), steepest 100 m {1000 * max(steep[g])[0]:.0f} per thousand (limit {1000 * RAMP[g]:.0f}, {max(steep[g])[1]})")
     say(f"heights against the laser survey, in the open: median {np.median(off[sure]):.2f} m, 95% within {np.percentile(off[sure], 95):.2f} m, {(off[sure] > 1.5).sum() * STEP / 1000:.1f} km further than 1.5 m off")
@@ -695,6 +696,8 @@ def main():
         say(f"{what}: {on.sum() * STEP / 1000:.0f} km of track, {on.sum() / mine.sum():.1%}")
         for l, x, y, km in stretches(shape, samples, on, where, line):
             say(f"  {l}: {x} - {y}, {km:.1f} km")
+    tops = [p.get("heightAssumed", False) for q in files.index["pieces"] for p in files.piece(q["id"]).get("platforms", ())]
+    say(f"platforms: {len(tops)}, {sum(tops)} of them at an ASSUMED {ABOVE:g} m above the rail")
     size = sorted(a.out.rglob("*.json"))
     say(f"{len(size)} files, {sum(f.stat().st_size for f in size) / 1e6:.1f} MB, {sum(len(gzip.compress(f.read_bytes(), 9, mtime=0)) for f in size) / 1e6:.1f} MB compressed")
     (a.out / "report.txt").write_text("\n".join(said) + "\n")
