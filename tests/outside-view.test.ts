@@ -8,6 +8,7 @@ import { parse as parseYaml } from "yaml";
 
 import { MOTOR_M, TRAILER_M } from "../src/unit-models/cp-uqe-2300.ts";
 import { HALF_WIDTH_M, MOTOR_M as DOUBLE_DECK_MOTOR_M, ROOF_TOP_M, TRAILER_M as DOUBLE_DECK_TRAILER_M } from "../src/unit-models/cp-uqe-3500.ts";
+import * as UTE_2240 from "../src/unit-models/cp-ute-2240.ts";
 import { UNIT_M } from "../src/unit-models/cp-ute-3150.ts";
 import { Alignment, BED_M, straightTrack } from "../src/route/alignment.ts";
 import { sleeperVisibility } from "../src/route/outside-view.ts";
@@ -26,6 +27,17 @@ test("the four modelled cars add up to the sourced length over couplers", () => 
 test("the three-car Unit is as long over couplers as its profile says", () => {
   const ute = parseYaml(fs.readFileSync("trains/cp-ute-3150/profile.yaml", "utf8"));
   assert.equal(UNIT_M, Number(/([\d.]+) m$/.exec(ute.spec.cars)?.[1]));
+});
+
+test("the 2240's cars, gangways and couplers add up to the length written on its drawing", () => {
+  const ute = parseYaml(fs.readFileSync("trains/cp-ute-2240/profile.yaml", "utf8"));
+  assert.ok(Math.abs(UTE_2240.UNIT_M - 71.052) < 1e-9);
+  assert.ok(Math.abs(UTE_2240.UNIT_M - Number(/([\d.]+) m$/.exec(ute.spec.cars)?.[1])) < 0.01);
+});
+
+test("the 2240 is as wide and as high as its drawing says", () => {
+  assert.equal(2 * UTE_2240.HALF_WIDTH, 3.204);
+  assert.deepEqual([UTE_2240.ROOF_TOP, UTE_2240.AC_TOP], [3.865, 4.298]);
 });
 
 test("the double-deck Unit is as long, wide and high as its dimensioned drawing", () => {
@@ -73,6 +85,7 @@ function distance(x: number, y: number, p: number[]): number {
 
 test("the train clears every platform on its way", () => {
   const stepsM = 1.68;                             // half the UQE 2300's width over its door steps
+  assert.ok(UTE_2240.STEPS_M <= stepsM, "nor does the 2240 reach out further");
   for (const { station, ref, outline } of track.platforms) {
     for (let i = 0; i < outline.length; i += 2) {
       const m = distance(outline[i], outline[i + 1], track.path);
