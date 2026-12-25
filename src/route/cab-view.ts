@@ -1,0 +1,236 @@
+// CAB VIEW — the Recording seen through a modelled windscreen.
+//
+// The footage hangs far ahead of the Driver's eye, square to where they look by
+// default and exactly filling the view, so looking straight ahead shows it at the
+// scale and values it was filmed at. The cab is lit by the footage in turn: its
+// average colour is the light coming in through the glass.
+
+import * as THREE from "three";
+
+import type { CabModel, CabState } from "../content/trains.ts";
+import type { Eye } from "./outside-view.ts";
+import type { View3D } from "./view-3d.ts";
+
+export interface CabView extends View3D {
+  /** `frame` is null while a seek is still decoding; the last one stays up. */
+  render(frame: VideoFrame | null, state: CabState, dt: number): void;
+  /** PROTOTYPE (windscreen-prototype.ts): clear glass, with whatever is behind this canvas showing through. */
+  proto: { open(on: boolean): void; eye: Eye };
+}
+
+const FOV = 58, PITCH = THREE.MathUtils.degToRad(-13);
+const SCREEN_M = 60;              // far enough that head movement does not shift it
+const SPREAD = 5;                 // the backdrop is this many frames across
+// Straight ahead, then down at the desk.
+const LOOKS = [{ yaw: 0, pitch: 0, fov: FOV }, { yaw: 0.02, pitch: -0.42, fov: 52 }];
+
+const BACKDROP = {
+  vertexShader: "varying vec2 vAt; uniform float spread; void main() { vAt = (uv - 0.5) * spread + 0.5; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+  // Past the edge of the frame there is no footage, only a blurred mirror of it
+  // for the corner of the eye. Values pass through untouched: no tone mapping.
+  fragmentShader: `
+    varying vec2 vAt;
+    uniform sampler2D map;
+    void main() {
+      vec2 past = max(-vAt, vAt - 1.0);
+      float out_ = max(past.x, past.y);
+      if (out_ <= 0.0) { gl_FragColor = vec4(texture2D(map, vAt).rgb, 1.0); return; }
+      vec2 at = abs(mod(vAt + 1.0, 2.0) - 1.0);
+      float r = min(0.05, out_ * 0.4);
+      vec3 sum = vec3(0.0);
+      for (int i = -4; i <= 4; i++) for (int j = -1; j <= 1; j++)
+        sum += textureLod(map, clamp(at + vec2(float(i) * 0.25, float(j) * 0.4) * r, 0.0, 1.0), r * 100.0).rgb;
+      gl_FragColor = vec4(sum / 27.0, 1.0);
+    }`,
+};
+
+export function createCabView(surface: HTMLCanvasElement, cab: CabModel): CabView {
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.25;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFShadowMap;
+  renderer.shadowMap.autoUpdate = false;     // redrawn when a lever moves
+  renderer.shadowMap.needsUpdate = true;
+
+  const scene = new THREE.Scene();
+  scene.add(cab.group);
+
+  // What the plastics and dial glasses mirror: bright windows in a dark box.
+  const room = new THREE.Scene();
+  room.background = new THREE.Color(0x24262a);
+  const pane = (w: number, h: number, power: number, at: THREE.Vector3Tuple) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color().setScalar(power), side: THREE.DoubleSide }));
+    m.position.set(...at);
+    m.lookAt(0, -0.5, -0.6);
+    room.add(m);
+  };
+  pane(1.0, 0.8, 7, [-0.03, -0.05, -1.25]);
+  pane(1.0, 0.8, 6, [1.25, -0.05, -1.2]);
+  pane(0.9, 0.8, 4, [-1.1, -0.1, 0]);
+  pane(2.4, 1.4, 0.7, [0.4, 0.1, 1.2]);     // the pale bulkhead behind the Driver
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(room, 0.015).texture;
+  pmrem.dispose();
+
+  // The windows are large soft lights. Several shadowed directions across them
+  // stand in for that: what sees less window, under the hood or behind a lever,
+  // is darker, with no hard edge to say where it starts.
+  const fill = new THREE.HemisphereLight(0xffffff, 0x5a5c5e, 1);
+  scene.add(fill);
+  const windows = ([
+    // x, y, z and share of the daylight; the last comes in off the bulkhead behind.
+    [-0.5, 0.5, -1, 1.1], [-0.1, 0.9, -1, 1.5], [0.3, 0.45, -1, 1.1], [1.1, 0.6, -0.9, 0.9], [-1, 0.45, -0.15, 0.8], [0.5, 0.25, 1, 0.45],
+  ] as const).map(([x, y, z, share]) => {
+    const light = new THREE.DirectionalLight(0xffffff, 1);
+    light.target.position.set(0, -0.6, -0.62);
+    light.position.set(x, y, z).setLength(2.4).add(light.target.position);
+    light.castShadow = z < 0.5;
+    light.shadow.mapSize.set(1536, 1536);
+    light.shadow.radius = 9;
+    light.shadow.bias = -0.0006;
+    light.shadow.normalBias = 0.014;
+    Object.assign(light.shadow.camera, { left: -1.15, right: 1.15, top: 1.05, bottom: -1.05, near: 0.05, far: 4.5 });
+    scene.add(light, light.target);
+    return { light, share };
+  });
+
+  const film = new THREE.VideoFrameTexture();
+  film.minFilter = THREE.LinearMipmapLinearFilter;
+  film.generateMipmaps = true;               // the edge blur samples them
+  const h = 2 * SCREEN_M * Math.tan(THREE.MathUtils.degToRad(FOV / 2));
+  const backdrop = new THREE.Mesh(
+    new THREE.PlaneGeometry((h * 16) / 9 * SPREAD, h * SPREAD),
+    new THREE.ShaderMaterial({ ...BACKDROP, uniforms: { map: { value: film }, spread: { value: SPREAD } } }),
+  );
+  backdrop.position.set(0, Math.sin(PITCH) * SCREEN_M, -Math.cos(PITCH) * SCREEN_M);
+  backdrop.rotation.x = PITCH;
+  scene.add(backdrop);
+
+  // ── Light from the footage ─────────────────────────────────────────────
+  const swatch = document.createElement("canvas");
+  swatch.width = 16; swatch.height = 9;
+  const swatchCtx = swatch.getContext("2d", { willReadFrequently: true });
+  const daylight = new THREE.Color(0.4, 0.4, 0.4), seen = new THREE.Color(), white = new THREE.Color(1, 1, 1);
+  scene.background = daylight;               // past the end of the backdrop
+  let sampleDue = 0;
+  function readLight(frame: VideoFrame | null, dt: number) {
+    sampleDue -= dt;
+    if (sampleDue <= 0 && frame && swatchCtx) {
+      sampleDue = 0.2;
+      swatchCtx.drawImage(frame, 0, 0, 16, 9);
+      const { data } = swatchCtx.getImageData(0, 0, 16, 6);
+      let r = 0, g = 0, b = 0;
+      for (let i = 0; i < data.length; i += 4) { r += data[i]; g += data[i + 1]; b += data[i + 2]; }
+      const n = (data.length / 4) * 255;
+      seen.setRGB(r / n, g / n, b / n, THREE.SRGBColorSpace);
+    }
+    daylight.lerp(seen, 1 - Math.exp(-dt * 3));
+    const level = Math.max(daylight.r, daylight.g, daylight.b, 0.004);
+    // Half-way to white: the footage tints the cab, it does not dye it.
+    fill.color.copy(daylight).multiplyScalar(1 / level).lerp(white, 0.5);
+    fill.intensity = 0.35 + level * 2.6;
+    for (const { light, share } of windows) {
+      light.color.copy(fill.color);
+      light.intensity = level * 2.3 * share;
+    }
+    scene.environmentIntensity = 0.12 + level * 1.6;
+  }
+
+  // ── The Driver's head ──────────────────────────────────────────────────
+  const camera = new THREE.PerspectiveCamera(FOV, 16 / 9, 0.05, 400);
+  camera.rotation.order = "YXZ";
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let look = 0, yaw = 0, pitch = 0, fov = FOV, turning = 0, active = false;
+  let atYaw = 0, atPitch = 0, atFov = FOV, lean = 0, lastKmh = 0, clock = 0;
+  const clampLook = () => {
+    yaw = THREE.MathUtils.clamp(yaw, -1.25, 1.25);
+    pitch = THREE.MathUtils.clamp(pitch, -0.75, 0.45);
+    fov = THREE.MathUtils.clamp(fov, 24, 66);
+  };
+  surface.addEventListener("pointerdown", (e) => { if (active) surface.setPointerCapture(e.pointerId); });
+  surface.addEventListener("pointermove", (e) => {
+    if (!active || !surface.hasPointerCapture(e.pointerId)) return;
+    const perPixel = THREE.MathUtils.degToRad(fov) / surface.clientHeight;
+    yaw += e.movementX * perPixel;
+    pitch += e.movementY * perPixel;
+    clampLook();
+  });
+  surface.addEventListener("wheel", (e) => {
+    if (!active) return;
+    e.preventDefault();
+    fov *= Math.exp(e.deltaY * 0.0008);
+    clampLook();
+  }, { passive: false });
+
+  let width = 0, height = 0, ratio = 0;
+  function fit() {
+    const w = surface.clientWidth, ht = surface.clientHeight, r = Math.min(2, devicePixelRatio);
+    if (w === width && ht === height && r === ratio) return;
+    [width, height, ratio] = [w, ht, r];
+    renderer.setPixelRatio(r);
+    renderer.setSize(w, ht);
+    camera.aspect = w / ht;
+  }
+
+  let shown: VideoFrame | null = null, open = false;
+  const eye: Eye = { position: camera.position, yaw: 0, pitch: 0, fov: FOV, seat: cab.seat };
+  return {
+    proto: {
+      eye,
+      open(on) {
+        open = on;
+        backdrop.visible = !on;
+        scene.background = on ? null : daylight;
+      },
+    },
+    canvas: renderer.domElement,
+    setActive(on) {
+      active = on;
+      turning = 0;
+      renderer.domElement.style.display = on ? "block" : "none";
+    },
+    nextShot() {
+      look = (look + 1) % LOOKS.length;
+      ({ yaw, pitch, fov } = LOOKS[look]);
+    },
+    turn(direction) { turning = direction; },
+    zoom(factor) { fov *= factor; clampLook(); },
+    render(frame, state, dt) {
+      fit();
+      if (frame && frame !== shown && !open) {
+        shown = frame;
+        film.setFrame(frame);
+      }
+      if (open) seen.setRGB(0.6, 0.55, 0.52, THREE.SRGBColorSpace);
+      if (frame || open) readLight(open ? null : frame, dt);
+      if (cab.update(state, dt)) renderer.shadowMap.needsUpdate = true;
+
+      yaw -= turning * 1.1 * dt;
+      clampLook();
+      const k = 1 - Math.exp(-dt * 14);
+      atYaw += (yaw - atYaw) * k;
+      atPitch += (pitch - atPitch) * k;
+      atFov += (fov - atFov) * k;
+      clock += dt;
+      if (!still && dt > 0) {
+        // Thrown gently forward under braking, back under power, and never quite still.
+        const accel = THREE.MathUtils.clamp((state.kmh - lastKmh) / 3.6 / dt, -1.5, 1.5);
+        lean += (accel - lean) * (1 - Math.exp(-dt * 2));
+        const shake = Math.min(1, state.kmh / 90) * 0.0011;
+        camera.position.set(
+          (Math.sin(clock * 7.3) + Math.sin(clock * 11.9)) * shake,
+          (Math.sin(clock * 15.1) + Math.sin(clock * 9.7)) * shake,
+          lean * 0.012,
+        );
+      }
+      lastKmh = state.kmh;
+      camera.rotation.set(PITCH + atPitch, atYaw, 0);
+      camera.fov = atFov;
+      camera.updateProjectionMatrix();
+      Object.assign(eye, { yaw: atYaw, pitch: PITCH + atPitch, fov: atFov });
+      renderer.render(scene, camera);
+    },
+  };
+}

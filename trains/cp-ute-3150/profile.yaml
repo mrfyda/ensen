@@ -1,0 +1,69 @@
+# CP UTE 3150 — the Linha de Cascais three-car Unit (cab trailer, motor car, cab
+# trailer; 1500 V DC). Profiles are DATA; see trains/cp-uqe-2300/profile.yaml for
+# what each block drives.
+#
+# The line's fleet has swapped cars between the 3150 and 3250 series, so "3150"
+# here means the three-car formation as CP draws it.
+
+id: cp-ute-3150
+name: CP UTE 3150
+unitClass: EMU (Sorefame UTE 3150, rebuilt)
+
+# ── Spec ──────────────────────────────────────────────────────────────────
+# Dimensions: CP's own diagram [1]. Power, effort and equipment: the series'
+# datasheet [3], which agrees with pt.wikipedia [2]; acceleration, braking and the
+# three-car mass are from [2] alone, whose own banner asks for better sources.
+spec:
+  builder: Sorefame (body) / GEC, Alstom (traction after rebuild)
+  introduced: 1999         # rebuilt Units entered service 1999-2002 [1]; [2] says 1998
+  propulsion: DC motors on a GTO chopper (375 Hz); regenerative and rheostatic brake
+  powerKW: 960             # at the wheel [3]
+  startingTE_kN: 105       # [3]
+  massT: 118               # tare [2]
+  cars: 3 (R-M-R), 59.34 m # over couplers [1]
+  maxSpeedKmh: 90          # [3]
+  supply: 1500 V DC
+  gaugeMm: 1668
+
+# ── Physics ───────────────────────────────────────────────────────────────
+physics:
+  maxAccel: 0.65   # m/s²  published for the three-car Unit [2]; its 0-40 km/h in 17 s agrees
+  maxBrake: 1.0    # m/s²  published service maximum [2]
+  ebBrake: 1.3     # m/s²  EMERGENCY brake — NOT published; ESTIMATE, full service ×1.3
+  rolling: 0.06    # m/s²  feel-tuned, as for the UQE 2300 (no Davis coefficients found)
+  maxSpeed: 90
+  # Ends published [3]: 105 kN at rest, 16 kN at 90 km/h. The level stretch to
+  # 40 km/h is DERIVED from the published 0-40 time; straight in between.
+  teCurve:
+    - { kmh: 0, kN: 105 }
+    - { kmh: 40, kN: 105 }
+    - { kmh: 90, kN: 16 }
+
+# ── Running gear, off the diagram [1]: the leading car is a trailer ────────
+bogie: { axleGapM: 2.5, bogieGapM: 12.5, tail: 5 }
+
+# ── Audio voice (ADR-0005) ────────────────────────────────────────────────
+#  Type-grounded, NOT matched to a recording. A chopper holds one pitch (375 Hz)
+#  while its loudness follows the motor current, where the 2300's inverter
+#  sweeps; the slow rise with speed stands in for the gears.
+audio:
+  aux: { color: 300, gainIdle: 0.06, gainCruise: 0.09 }
+  rumble: { hz: 50, hzPerKmh: 0.8, gainIdle: 0.015, gainCruise: 0.11 }
+  whine: { hzIdle: 375, hzPerKmh: 0.9, hzMax: 460, detuneHz: 1.2, gainIdle: 0.0, gainCruise: 0.05, powerBoost: 0.13, brakeBoost: 0.08 }
+  clatter: { gain: 0.22, color: 1500 }
+  brakeHiss: { gain: 0.18, color: 2800 }
+  horn: { hz1: 311, hz2: 415, gain: 0.18 }     # generic: this Unit's horn tones were not found
+
+# No safety block: the dead-man is a Sécheron-Hasler [3], but nothing found gives
+# its timing, and the engine models only what is sourced (ADR-0009).
+
+hud: cp-ute-3150
+model: cp-ute-3150          # outside; the skin above brings the cab, measured off [4] with labels from [5]
+
+sources:
+  - https://www.portugalferroviario.net/cco/parque/motor/serie/393   # [1] fleet, and CP's dimensioned diagram
+  - https://pt.wikipedia.org/wiki/Série_3150_da_CP                   # [2] masses, performance, equipment
+  - https://web.archive.org/web/20241003192437/http://trainlogistic.com/pt/Comboios/Gabinete/fich_atm3250.htm   # [3] full datasheet
+  - https://web.archive.org/web/20241111033510/https://trainlogistic.com/pt/Comboios/Fotografias/atm3250.htm      # [4] "Mesa de Condução", the desk
+  - https://www.youtube.com/watch?v=FNXanZVEYpw                      # [5] Canal Cascais, 2013: filmed in the cab
+  - https://commons.wikimedia.org/wiki/File:Lisboa_CP3162.jpg        # 3162 + 3151 at Belém, the formation modelled

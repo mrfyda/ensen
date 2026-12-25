@@ -33,8 +33,10 @@ import { parse as parseYaml } from "yaml";
 import { assertContent, profileProblems } from "./content-invariants.ts";
 
 import makeCpUqe2300Hud from "../hud-skins/cp-uqe-2300.ts";
+import makeCpUte3150Hud from "../hud-skins/cp-ute-3150.ts";
 import makeRhbAbe812Hud from "../hud-skins/rhb-abe812.ts";
 
+import type { Group } from "three";
 import type { TrainProfile } from "../../schemas/types.js";
 
 /** What the engine hands a skin on every frame (route-page.ts). */
@@ -46,14 +48,56 @@ export interface HudState {
 
 /** What route-page.ts asks of a cab skin — the whole engine contract (ADR-0007). */
 export interface HudSkin {
-  draw(ctx: CanvasRenderingContext2D, s: HudState): void;
+  draw?(ctx: CanvasRenderingContext2D, s: HudState): void;
+  /** The cab in 3D, where one is modelled. Without WebGL, `draw` or the text HUD stands in. */
+  cab?: () => Promise<CabModel>;
+}
+
+export interface CabState extends HudState {
+  /** The Unit's safety device is asking for the Driver. */
+  vigilance: boolean;
+  doorsOpen: boolean;
+}
+
+export interface CabModel {
+  /** Metres, with the Driver's eye at the origin, looking along -z. */
+  group: Group;
+  /** Where that eye is on the Unit: metres behind the coupler, above the rail, right of centre. */
+  seat: { behind: number; up: number; right: number };
+  /** Move needles, lamps and levers. True while a lever is travelling. */
+  update(s: CabState, dt: number): boolean;
+}
+
+/** What the outside view asks of a Unit's exterior model. */
+export interface UnitModel {
+  /** Length over couplers (m). */
+  lengthM: number;
+  /** Height of the contact wire its pantographs reach (m above the rail head). */
+  contactWireM: number;
+  /** The cars of Unit `index` of `count` coupled, front to back. */
+  build(index: number, count: number): UnitCar[];
+}
+
+/** One car, free to follow the track on its own two bogies. */
+export interface UnitCar {
+  /** Origin at rail height midway between the bogies, facing +x. */
+  object: Group;
+  /** Distance from the Unit's leading coupler back to that origin (m). */
+  behind: number;
+  /** Half the distance between the bogie centres (m). */
+  pivot: number;
 }
 
 /** A Unit as the engine holds it: its profile data, with its skin built. */
-export type Train = Omit<TrainProfile, "hud"> & { hud: HudSkin | null };
+export type Train = Omit<TrainProfile, "hud" | "model"> & {
+  hud: HudSkin | null;
+  /** Loads the exterior model on demand — it brings three.js with it. */
+  model: (() => Promise<UnitModel>) | null;
+};
 
 const HUD_SKINS: Record<string, (profile: TrainProfile) => HudSkin> = {
   "cp-uqe-2300": makeCpUqe2300Hud,
+  "cp-ute-3150": makeCpUte3150Hud,
   "rhb-abe812": makeRhbAbe812Hud,
 };
 
@@ -61,6 +105,12 @@ const HUD_SKINS: Record<string, (profile: TrainProfile) => HudSkin> = {
 // build actually ships: a profile naming a skin nobody bundled draws no cab at
 // all, which is indistinguishable from `hud: null` unless something checks.
 export const HUD_SKIN_IDS = new Set(Object.keys(HUD_SKINS));
+
+const UNIT_MODELS: Record<string, () => Promise<{ default: (profile: TrainProfile) => UnitModel }>> = {
+  "cp-uqe-2300": () => import("../unit-models/cp-uqe-2300.ts"),
+  "cp-ute-3150": () => import("../unit-models/cp-ute-3150.ts"),
+};
+export const UNIT_MODEL_IDS = new Set(Object.keys(UNIT_MODELS));
 
 export function trainDir(id: string): string {
   return `trains/${encodeURIComponent(id)}`;
@@ -88,11 +138,16 @@ async function fetchTrain(id: string): Promise<Train> {
     );
   }
   const profile: TrainProfile = parseYaml(await resp.text());
-  assertContent(url, profileProblems(profile, { id, skins: HUD_SKIN_IDS }));
+  assertContent(url, profileProblems(profile, { id, skins: HUD_SKIN_IDS, models: UNIT_MODEL_IDS }));
 
   // `hud` is a skin ID in the data; the skin itself is bundled code.
   const makeHud = profile.hud == null ? null : HUD_SKINS[profile.hud];
-  return { ...profile, hud: makeHud ? makeHud(profile) : null };
+  const importModel = profile.model == null ? null : UNIT_MODELS[profile.model];
+  return {
+    ...profile,
+    hud: makeHud ? makeHud(profile) : null,
+    model: importModel ? async () => (await importModel()).default(profile) : null,
+  };
 }
 
 // Every Unit a set of Routes is driven as, in one await — what the shell needs:

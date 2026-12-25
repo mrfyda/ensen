@@ -1,0 +1,105 @@
+// The outside view's arithmetic. How it LOOKS needs a browser; what is pinned
+// here is what would be wrong without looking wrong.
+
+import { test } from "vitest";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { parse as parseYaml } from "yaml";
+
+import { MOTOR_M, TRAILER_M } from "../src/unit-models/cp-uqe-2300.ts";
+import { UNIT_M } from "../src/unit-models/cp-ute-3150.ts";
+import { Alignment, BED_M, straightTrack } from "../src/route/alignment.ts";
+import { sleeperVisibility } from "../src/route/outside-view.ts";
+import { UNIT_MODEL_IDS } from "../src/content/trains.ts";
+import { profileProblems } from "../src/content/content-invariants.ts";
+import type { RouteTrack } from "../schemas/types.js";
+
+const profile = parseYaml(fs.readFileSync("trains/cp-uqe-2300/profile.yaml", "utf8"));
+const track: RouteTrack = JSON.parse(fs.readFileSync("routes/campolide-alverca/track.json", "utf8"));
+
+test("the four modelled cars add up to the sourced length over couplers", () => {
+  const sourcedM = Number(/([\d.]+) m$/.exec(profile.spec.cars)?.[1]);
+  assert.ok(Math.abs(2 * (MOTOR_M + TRAILER_M) - sourcedM) < 0.01, `sourced ${sourcedM} m`);
+});
+
+test("the three-car Unit is as long over couplers as its profile says", () => {
+  const ute = parseYaml(fs.readFileSync("trains/cp-ute-3150/profile.yaml", "utf8"));
+  assert.equal(UNIT_M, Number(/([\d.]+) m$/.exec(ute.spec.cars)?.[1]));
+});
+
+test("sleepers are drawn at rest and gone before they can alias", () => {
+  const spacingM = 0.6, fps = 60;
+  assert.equal(sleeperVisibility(0, spacingM, fps), 1);
+  // At half a pitch per frame the eye cannot tell forwards from backwards.
+  assert.equal(sleeperVisibility(0.5 * spacingM * fps, spacingM, fps), 0);
+});
+
+test("a profile naming a Unit model nobody bundled is rejected", () => {
+  assert.deepEqual(profileProblems(profile, { models: UNIT_MODEL_IDS }), []);
+  const [problem] = profileProblems({ ...profile, model: "cp-uqe-9999" }, { models: UNIT_MODEL_IDS });
+  assert.match(problem, /cp-uqe-9999/);
+});
+
+test("driving forwards always moves the train forwards along the mapped track", () => {
+  const line = new Alignment(track), end = track.fit[track.fit.length - 1][0];
+  for (let posM = 0; posM < end; posM += 25) {
+    const gained = line.fromEngine(posM + 25) - line.fromEngine(posM);
+    assert.ok(gained > 12 && gained < 40, `25 m driven at ${posM} m moves the train ${gained.toFixed(1)} m`);
+  }
+});
+
+/** Distance from a point to the nearest part of a flat [x0, y0, x1, y1, …] line. */
+function distance(x: number, y: number, p: number[]): number {
+  let least = Infinity;
+  for (let i = 0; i + 3 < p.length; i += 2) {
+    const dx = p[i + 2] - p[i], dy = p[i + 3] - p[i + 1];
+    const t = Math.max(0, Math.min(1, ((x - p[i]) * dx + (y - p[i + 1]) * dy) / (dx * dx + dy * dy || 1)));
+    least = Math.min(least, Math.hypot(p[i] + t * dx - x, p[i + 1] + t * dy - y));
+  }
+  return least;
+}
+
+test("the train clears every platform on its way", () => {
+  const stepsM = 1.68;                             // half the UQE 2300's width over its door steps
+  for (const { station, ref, outline } of track.platforms) {
+    for (let i = 0; i < outline.length; i += 2) {
+      const m = distance(outline[i], outline[i + 1], track.path);
+      assert.ok(m > stepsM, `${station} ${ref} comes within ${m.toFixed(2)} m of the track centre`);
+    }
+    const closed = [...outline, outline[0], outline[1]];
+    for (let k = 0; k < track.path.length; k += 2) {
+      const m = distance(track.path[k], track.path[k + 1], closed);
+      assert.ok(m > stepsM, `${station} ${ref} comes within ${m.toFixed(2)} m of the track centre`);
+    }
+  }
+});
+
+test("no gradient is steeper than a railway can be", () => {
+  const line = new Alignment(track);
+  for (let s = 10; s < line.length - 10; s += 5) {
+    const perMille = 1000 * Math.tan(line.at(s, 10).pitch);
+    assert.ok(Math.abs(perMille) < 27, `${perMille.toFixed(0)} per thousand at ${s} m`);
+  }
+});
+
+test("the ground stays under the ballast of every track", () => {
+  const line = new Alignment(track);
+  const [from, to] = track.railed;
+  const ours = { points: track.path.slice(2 * from, 2 * to + 2), z: track.pathZ.slice(from, to + 1) };
+  for (const { points, z } of [ours, ...track.tracks]) {
+    let at = line.locate(points[0], points[1]);
+    z.forEach((rail, i) => {
+      at = line.locate(points[2 * i], points[2 * i + 1], at.index, 12);
+      if (at.s < 10 || at.s > line.length - 10) return;      // past the end of the surveyed strip
+      const above = line.groundAt(at.s, at.off) - rail;
+      assert.ok(above < -0.1, `ground ${above.toFixed(2)} m from the rail head, ${at.s.toFixed(0)} m along and ${at.off.toFixed(0)} m right`);
+    });
+  }
+});
+
+test("a Route with no track plan runs straight and level, metre for metre", () => {
+  const line = new Alignment(straightTrack(1000)), a = line.at(line.fromEngine(0)), b = line.at(line.fromEngine(1000));
+  assert.ok(Math.abs(b.x - a.x - 1000) < 1e-6);
+  assert.deepEqual([b.heading, b.pitch, b.z], [0, 0, 0]);
+  assert.ok(Math.abs(line.groundAt(500, 30) + BED_M) < 1e-9);
+});

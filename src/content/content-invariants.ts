@@ -21,7 +21,7 @@
 // ─────────────────────────────────────────────────────────────────────────
 
 import type {
-  LinesCatalogue, RouteConfig, RouteMeta, RouteTelemetry, TrainProfile,
+  LinesCatalogue, RouteConfig, RouteMeta, RouteTelemetry, RouteTrack, TrainProfile,
 } from "../../schemas/types.js";
 
 /** `id` is the directory the content lives in — what its own id must match. */
@@ -29,6 +29,8 @@ export interface InvariantOpts {
   id?: string;
   /** The HUD skin ids this build ships (profiles only). */
   skins?: Set<string>;
+  /** The exterior model ids this build ships (profiles only). */
+  models?: Set<string>;
 }
 
 // ── the measured series ───────────────────────────────────────────────────
@@ -167,11 +169,30 @@ export function metaProblems(data: RouteMeta, { id }: InvariantOpts = {}): strin
 }
 
 // ── the Unit ──────────────────────────────────────────────────────────────
+export function trackProblems(data: RouteTrack): string[] {
+  const errs: string[] = [];
+  for (let i = 1; i < data.fit.length; i++) {
+    if (!(data.fit[i][0] > data.fit[i - 1][0] && data.fit[i][1] > data.fit[i - 1][1])) {
+      errs.push(`fit[${i}]: both distances must increase — a train would stand still or run backwards there`);
+    }
+  }
+  for (const [what, { points, z }] of [
+    ["path", { points: data.path, z: data.pathZ }] as const,
+    ...data.tracks.map((t, i) => [`tracks[${i}]`, t] as const),
+    ...data.bridges.map((b, i) => [`bridges[${i}]`, b] as const),
+    ...data.platforms.map((p, i) => [`platforms[${i}]`, { points: p.outline, z: p.z }] as const),
+  ]) {
+    if (z.length !== points.length / 2) errs.push(`${what}: ${z.length} heights for ${points.length / 2} points`);
+  }
+  if (data.ground.z.length % data.ground.across.length) errs.push("ground.z: the last row is incomplete");
+  return errs;
+}
+
 // `skins` is the set of HUD skin ids the build actually ships (D4: skins are
 // first-party code). Passed in rather than imported, so this module stays pure
 // and the check still catches the failure that is otherwise invisible — a
 // profile naming a skin nobody bundled just draws no cab at all.
-export function profileProblems(data: TrainProfile, { id, skins }: InvariantOpts = {}): string[] {
+export function profileProblems(data: TrainProfile, { id, skins, models }: InvariantOpts = {}): string[] {
   const errs: string[] = [];
   if (id && data.id !== id) {
     errs.push(`id "${data.id}" must match the directory name "${id}"`);
@@ -216,6 +237,9 @@ export function profileProblems(data: TrainProfile, { id, skins }: InvariantOpts
     errs.push(`hud "${data.hud}" is not a skin this build ships (have: ${[...skins].join(", ")})`
       + " — an unknown skin id draws no cab at all, which reads as hud: null");
   }
+  if (models && data.model != null && !models.has(data.model)) {
+    errs.push(`model "${data.model}" is not a Unit model this build ships (have: ${[...models].join(", ")})`);
+  }
   return errs;
 }
 
@@ -234,7 +258,7 @@ export function linesProblems(data: LinesCatalogue): string[] {
   return errs;
 }
 
-export type ContentKind = "telemetry" | "route" | "meta" | "profile" | "lines";
+export type ContentKind = "telemetry" | "route" | "meta" | "profile" | "lines" | "track";
 
 // The dispatch table is `any`-typed on its data parameter, and only here: the
 // callers hold freshly parsed JSON/YAML keyed by a kind string, so the type is
@@ -247,6 +271,7 @@ export const INVARIANTS: Record<ContentKind, (data: any, opts?: InvariantOpts) =
   meta: metaProblems,
   profile: profileProblems,
   lines: linesProblems,
+  track: trackProblems,
 };
 
 // One throw for every load site, so a content error reads the same in the

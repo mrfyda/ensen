@@ -29,6 +29,45 @@ import type { TrainProfile } from "../../schemas/types.js";
 
 type TeCurve = NonNullable<TrainProfile["physics"]["teCurve"]>;
 
+/** What the needles show: speed, effort (kN on the ±150 dial), brake cylinder and pipe (bar). */
+export interface Instruments { kmh: number; kn: number; cf: number; cg: number }
+
+/** The desk's needles with their inertia, for the flat skin and the 3D cab alike. */
+export function createInstruments(P: TrainProfile): (s: HudState) => Instruments {
+  // The effort dial is drawn from the UNIT's own tractive-effort curve. A profile
+  // without one cannot drive it, and inventing a curve would paint a plausible
+  // wrong number onto an instrument — so this fails at build-the-skin time
+  // rather than at draw time.
+  const TE: TeCurve = P.physics.teCurve ?? [];
+  if (!TE.length) {
+    throw new Error(`${P.id}: this HUD skin reads physics.teCurve, which the profile does not carry`);
+  }
+
+  const sm: Instruments = { kmh: 0, kn: 0, cf: 0, cg: 5.0 };
+  const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
+
+  // traction/brake effort for the dinamómetro, from the profile's own physics
+  function effortKN(kmh: number, notch: number) {
+    if (notch > 0) {
+      const c = TE; let kn = c[c.length - 1].kN;
+      if (kmh <= c[0].kmh) kn = c[0].kN;
+      else for (let i = 1; i < c.length; i++)
+        if (kmh <= c[i].kmh) { const a = c[i - 1], b = c[i]; kn = a.kN + (kmh - a.kmh) / (b.kmh - a.kmh) * (b.kN - a.kN); break; }
+      return (notch / 4) * kn * (150 / TE[0].kN);  // scaled to the ±150 dial
+    }
+    if (notch < 0 && kmh > 0.3) return (notch / 4) * 150;
+    return 0;
+  }
+
+  return (s) => {
+    sm.kmh = lerp(sm.kmh, s.kmh, 0.12);
+    sm.kn  = lerp(sm.kn, effortKN(s.kmh, s.notch), 0.09);
+    sm.cg  = lerp(sm.cg, 5.0 - (s.notch < 0 ? -s.notch * 0.35 : 0), 0.05);  // brake pipe drops
+    sm.cf  = lerp(sm.cf, s.notch < 0 ? -s.notch * 0.95 : 0, 0.07);          // cylinder fills
+    return sm;
+  };
+}
+
 export default (P: TrainProfile): HudSkin => {
 
   const STYLE = {
@@ -43,21 +82,11 @@ export default (P: TrainProfile): HudSkin => {
     accentP: "#7CFC9B",
     accentB: "#FF8A7A",
   };
-  // The effort dial is drawn from the UNIT's own tractive-effort curve. A profile
-  // without one cannot drive it, and inventing a curve would paint a plausible
-  // wrong number onto an instrument — so this fails at build-the-skin time
-  // rather than at draw time.
-  const TE: TeCurve = P.physics.teCurve ?? [];
-  if (!TE.length) {
-    throw new Error(`${P.id}: this HUD skin reads physics.teCurve, which the profile does not carry`);
-  }
+  const read = createInstruments(P);
 
   const DIAL_MAX = 140;       // real dial range; service max 120 (spec) marked
   const SERVICE_MAX = P.spec.maxSpeedKmh;
 
-  // smoothed instrument state (needle inertia)
-  const sm = { kmh: 0, kn: 0, cf: 0, cg: 5.0 };
-  const lerp = (a: number, b: number, k: number) => a + (b - a) * k;
 
   function dial(ctx: CanvasRenderingContext2D, cx: number, cy: number, r: number) {
     ctx.beginPath(); ctx.arc(cx, cy, r + 6, 0, 7); ctx.fillStyle = STYLE.bezel; ctx.fill();
@@ -194,30 +223,16 @@ export default (P: TrainProfile): HudSkin => {
     ctx.fillText(text, cx, y);
   }
 
-  // traction/brake effort for the dinamómetro, from the profile's own physics
-  function effortKN(kmh: number, notch: number) {
-    if (notch > 0) {
-      const c = TE; let kn = c[c.length - 1].kN;
-      if (kmh <= c[0].kmh) kn = c[0].kN;
-      else for (let i = 1; i < c.length; i++)
-        if (kmh <= c[i].kmh) { const a = c[i - 1], b = c[i]; kn = a.kN + (kmh - a.kmh) / (b.kmh - a.kmh) * (b.kN - a.kN); break; }
-      return (notch / 4) * kn * (150 / TE[0].kN);  // scaled to the ±150 dial
-    }
-    if (notch < 0 && kmh > 0.3) return (notch / 4) * 150;
-    return 0;
-  }
-
   const hud = {
+    // The same desk in 3D. It brings three.js with it, so it loads on demand.
+    cab: async () => (await import("../unit-models/cp-uqe-2300-cab.ts")).default(P),
+
     speedo: { dialMax: DIAL_MAX, serviceMax: SERVICE_MAX, face: STYLE.face, needle: STYLE.needle, text: STYLE.tick },
     handle: { powerNotches: 4, brakeNotches: 4, accent: STYLE.accentP },
 
     draw(ctx: CanvasRenderingContext2D, s: HudState) {
       const H = ctx.canvas.height;
-      // needle inertia
-      sm.kmh = lerp(sm.kmh, s.kmh, 0.12);
-      sm.kn  = lerp(sm.kn, effortKN(s.kmh, s.notch), 0.09);
-      sm.cg  = lerp(sm.cg, 5.0 - (s.notch < 0 ? -s.notch * 0.35 : 0), 0.05);  // brake pipe drops
-      sm.cf  = lerp(sm.cf, s.notch < 0 ? -s.notch * 0.95 : 0, 0.07);          // cylinder fills
+      const sm = read(s);
 
       // anthracite fascia, slightly raked (echoes the real angled console)
       const px = 14, pw = 806, ph = 190, py = H - ph - 10;

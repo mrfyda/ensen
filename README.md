@@ -27,8 +27,22 @@ dev path.
 position below full service brake, 10 s release lockout) · `Space` coast ·
 `Enter` confirm (the departure check, the 600 m approach, and whatever your
 Unit's own safety device asks) · `T` the paper timetable card · `H` horn · `M`
-mute · `P` pause (freezes clock and physics together) · `R` restart the service
-(asks first) · `D` debug · `Esc` abandon — records nothing.
+mute · `P` pause (freezes clock and physics together) · `V` cab / outside view,
+where the Unit has a 3D model (UQE 2300 so far) · `R` restart the service (asks
+first) · `D` debug · `Esc` abandon — records nothing. In the outside view, drag or
+`←`/`→` rotates, scroll or `+`/`-` zooms, and `C` steps through camera positions.
+The same controls look around the cab where it is modelled in 3D (UQE 2300);
+without WebGL it falls back to the flat HUD.
+
+A Unit with a 3D model can also be driven without its Recording: the Route opens
+in the outside view instead.
+
+Where a Route has a `track.json` (Campolide → Alverca so far), the outside view runs
+on the real tracks, switches and platforms, at their real heights, over the real lie of
+the land. Rail heights across bridges and through tunnels are carried over from either
+side. Grass, masts, station furniture and the look of the bridges are generic; buildings,
+signals and roads are not there. Without one, the train runs on plain, straight, level
+track. Gradients are for the eye only: the driving physics does not know about them.
 
 Driving a Route **is** running its real scheduled service, always scored: a task
 panel states the current duty, a wall clock runs 1:1 against the measured
@@ -76,11 +90,13 @@ verified by ear (ADR-0005).
 | Simulation — no browser API, what the suite drives | `src/engine/` (`engine-coordinate.ts`, `service-runner.ts`) |
 | Content loaders + validation | `src/content/` (`route-package.ts`, `trains.ts`, `lines-catalogue.ts`, `content-invariants.ts`) |
 | Media decode + synthesized audio | `src/media/` (`webcodec-source.ts`, `audio.ts`) |
-| The route page (boot, rAF loop, input, canvas, HUD, card, debrief) | `src/route/` — entry `route.html` |
+| The route page (boot, rAF loop, input, canvas, HUD, card, debrief, outside view) | `src/route/` — entry `route.html` |
+| 3D models: a Unit's exterior, named by id from its profile, and the cab its HUD skin brings | `src/unit-models/` |
 | The shell (splash → menu → line → service) | `src/shell/` — entry `index.html` |
 | Cab HUD skins (code, named by id from data) | `src/hud-skins/<id>.ts` (ADR-0010 D4) |
 | Content shape (the source of truth) | `schemas/*.schema.json` → generated `schemas/types.d.ts` |
 | Tests | `tests/` (`pnpm test`) |
 | Route packages | `routes/<id>/` (ADR-0004) |
+| A Route's real track plan, for the outside view: authored hints → generated plan | `routes/<id>/track.yaml` → `tools/track_osm.py` → `track.json` (tracks © OpenStreetMap contributors, ODbL; heights Direção-Geral do Território via Mapterhorn, CC BY 4.0) |
 | Train profiles (physics + audio voice + cab HUD skin id) | `trains/<id>/profile.yaml` (ADR-0007) |
 | Lines catalogue (the shell's IA) | `lines.yaml` (ADR-0010 D8) |

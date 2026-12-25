@@ -27,7 +27,7 @@
 import { createEngineCoordinate } from "../engine/engine-coordinate.ts";
 import { VideoSource } from "../media/webcodec-source.ts";
 import { createAudioEngine } from "../media/audio.ts";
-import { loadRoutePackage } from "../content/route-package.ts";
+import { loadRoutePackage, loadRouteTrack, routeDir } from "../content/route-package.ts";
 import { loadTrain } from "../content/trains.ts";
 import { createServiceRunner, PENALTY_LABELS, formatClock } from "../engine/service-runner.ts";
 import * as ServiceHud from "./service-hud.ts";
@@ -36,6 +36,10 @@ import * as TimetableCard from "./timetable-card.ts";
 
 import type { ServiceRunner, ServiceView } from "../engine/service-runner.ts";
 import type { Toast, CompressFade } from "./service-hud.ts";
+import type { CabView } from "./cab-view.ts";
+import type { OutsideView } from "./outside-view.ts";
+import type { WindscreenPrototype } from "./windscreen-prototype.ts";
+import type { View3D } from "./view-3d.ts";
 
 const KMH = 3.6; // m/s → km/h
 
@@ -191,6 +195,74 @@ function toast(text: string, tone?: Toast["tone"]) {
   if (toasts.length > 8) toasts.shift();
 }
 
+// ── Outside view: the same drive, seen from the lineside. Built on first use ──
+let outsideOn = false, outsideSinceMs = 0;
+let outside: OutsideView | null = null;
+let outsideLoad: Promise<OutsideView> | null = null;
+let noCab: string | null = null;                   // why there is no Recording to go back to
+let mapCredit = "";                                // the map licence asks for it wherever the map is seen
+
+async function loadOutside(): Promise<OutsideView> {
+  if (!TRAIN.model || !TRAIN.spec.gaugeMm) throw new Error(`${TRAIN.name} has no outside view`);
+  const [{ createOutsideView }, { straightTrack }, model, track] = await Promise.all([
+    import("./outside-view.ts"), import("./alignment.ts"), TRAIN.model(), loadRouteTrack(PKG.id),
+  ]);
+  mapCredit = track ? `${track.source.data} · ${track.source.heights}` : "";
+  const view = createOutsideView({
+    surface: canvas,
+    model,
+    coupledUnits: cfg.coupledUnits ?? 1,
+    gaugeM: TRAIN.spec.gaugeMm / 1000,
+    sleeperSpacingM: cfg.sleeperSpacingM,
+    track: track ?? straightTrack(TOTAL),
+  });
+  canvas.before(view.canvas);
+  return view;
+}
+
+// ── The cab in 3D, where the Unit's skin models one. Until it has loaded, or if
+//    it cannot, the cab is the footage with the flat skin over it. ───────────
+let cab: CabView | null = null;
+const footageFree = import.meta.env.DEV && params.has("variant");       // PROTOTYPE - wipe me
+
+async function loadCab() {
+  if (!TRAIN.hud?.cab) return;
+  try {
+    const [{ createCabView }, model] = await Promise.all([import("./cab-view.ts"), TRAIN.hud.cab()]);
+    cab = createCabView(canvas, model);
+    canvas.before(cab.canvas);
+    showView();
+  } catch (err) {
+    console.error("3D cab unavailable, keeping the flat HUD:", err);
+  }
+}
+
+const view3d = (): View3D | null => (outsideOn ? outside : cab);
+
+let proto: WindscreenPrototype | null = null;
+
+function showView() {
+  cab?.setActive(!outsideOn);
+  outside?.setActive(outsideOn);
+  proto?.show(!outsideOn);
+  canvas.classList.toggle("over-3d", view3d() !== null);
+}
+
+async function toggleOutside() {
+  if (!TRAIN.model) return;
+  if (outsideOn && noCab) { toast(`No cab view: ${noCab}`, "bad"); return; }
+  try {
+    outside = await (outsideLoad ??= loadOutside());
+  } catch (err) {
+    console.error(err);
+    toast("Outside view unavailable", "bad");
+    return;
+  }
+  outsideOn = !outsideOn;
+  outsideSinceMs = performance.now();
+  showView();
+}
+
 // ── Input: single combined power/brake handle (P0–4 / coast / B0–4 / EB) ──
 addEventListener("keydown", (e) => {
   audio.start(); // first user gesture unlocks Web Audio (browser autoplay policy)
@@ -222,6 +294,15 @@ addEventListener("keydown", (e) => {
   }
   if (e.key.toLowerCase() === "p") { paused = !paused; }   // freezes clock AND physics
   if (e.key.toLowerCase() === "d") { debug = !debug; }
+  if (e.key.toLowerCase() === "v" && !e.repeat) { void toggleOutside(); }
+  const view = view3d();
+  if (view) {
+    if (e.key.toLowerCase() === "c" && !e.repeat) view.nextShot();
+    if (e.key === "ArrowLeft") { view.turn(-1); e.preventDefault(); }
+    if (e.key === "ArrowRight") { view.turn(1); e.preventDefault(); }
+    if (e.key === "+" || e.key === "=") view.zoom(0.9);
+    if (e.key === "-") view.zoom(1 / 0.9);
+  }
   if (e.key === "Escape") { location.href = "index.html#routes"; } // abandon — records nothing
   // frame scrub while paused (for pinning switch crossings)
   if (paused && e.key === ".") { stepFrame(+1); e.preventDefault(); }
@@ -231,6 +312,7 @@ addEventListener("keydown", (e) => {
 });
 addEventListener("keyup", (e) => {
   if (e.key.toLowerCase() === "h") { audio.horn(false); }
+  if (e.key === "ArrowLeft" || e.key === "ArrowRight") view3d()?.turn(0);
 });
 
 // ── Physics: minimum-viable inertial point-mass in distance-space ─────────
@@ -265,6 +347,7 @@ function step(dt: number) {
   else if (notch <= EB_NOTCH) a -= EB_BRAKE;        // emergency
   else if (notch < 0) a += (notch / 4) * PHYS.maxBrake;  // notch<0 → decel
   if (vel > 0)   a -= PHYS.rolling;
+  a -= proto?.gradientPull(pos) ?? 0;
   vel += a * dt;
   if (vel < 0) vel = 0;                             // forward-only (ADR-0003)
   const vmax = (PHYS.maxSpeed || Infinity) / KMH;
@@ -297,22 +380,26 @@ function drawCover(src: VideoFrame) {
 
 function hud(frameIdx: number) {
   // Cab instrument cluster: the TRAIN's hud skin if it provides one (ADR-0007,
-  // src/hud-skins/<id>.ts), else the minimal text fallback.
-  if (TRAIN.hud && TRAIN.hud.draw) {
+  // src/hud-skins/<id>.ts), else the minimal text fallback — which is also what
+  // the outside view gets, since a cab desk there would cover the train.
+  if (!outsideOn && !cab && TRAIN.hud && TRAIN.hud.draw) {
     TRAIN.hud.draw(ctx, { kmh: vel * KMH, notch, atEnd: pos >= TOTAL });
   } else {
-    const kmh = Math.round(vel * KMH);
-    ctx.font = "700 64px ui-monospace, Menlo, monospace";
-    ctx.textBaseline = "alphabetic";
-    ctx.fillStyle = "rgba(0,0,0,0.55)";
-    ctx.fillRect(24, canvas.height - 104, 280, 80);
-    ctx.fillStyle = "#fff";
-    ctx.fillText(String(kmh).padStart(3, " "), 36, canvas.height - 40);
-    ctx.font = "600 22px ui-monospace, Menlo, monospace";
-    ctx.fillStyle = "#9fe";
-    ctx.fillText("km/h", 210, canvas.height - 40);
+    // The 3D cab has its own speedometer, but its levers can be out of sight.
+    if (outsideOn || !cab) {
+      const kmh = Math.round(vel * KMH);
+      ctx.font = "700 64px ui-monospace, Menlo, monospace";
+      ctx.textBaseline = "alphabetic";
+      ctx.fillStyle = "rgba(0,0,0,0.55)";
+      ctx.fillRect(24, canvas.height - 104, 280, 80);
+      ctx.fillStyle = "#fff";
+      ctx.fillText(String(kmh).padStart(3, " "), 36, canvas.height - 40);
+      ctx.font = "600 22px ui-monospace, Menlo, monospace";
+      ctx.fillStyle = "#9fe";
+      ctx.fillText("km/h", 210, canvas.height - 40);
+    }
 
-    const label = notch > 0 ? "POWER " + notch : notch < 0 ? "BRAKE " + -notch : "COAST";
+    const label = notch > 0 ? "POWER " + notch : notch <= EB_NOTCH ? "EMERGENCY" : notch < 0 ? "BRAKE " + -notch : "COAST";
     const col = notch > 0 ? "#7CFC9B" : notch < 0 ? "#FF8A7A" : "#FFD479";
     ctx.font = "700 28px ui-monospace, Menlo, monospace";
     ctx.fillStyle = "rgba(0,0,0,0.55)";
@@ -320,16 +407,26 @@ function hud(frameIdx: number) {
     ctx.fillStyle = col;
     ctx.fillText(label, canvas.width - 204, canvas.height - 38);
   }
+  if (outsideOn && mapCredit) {
+    ctx.font = "500 15px ui-monospace, Menlo, monospace";
+    ctx.fillStyle = "rgba(255,255,255,0.6)";
+    ctx.textAlign = "center";
+    ctx.fillText(`track plan ${mapCredit}`, canvas.width / 2, canvas.height - 30);
+    ctx.textAlign = "left";
+  }
 
   // Engine chrome: product view stays clean — the help line fades out after
   // ~10 s, audio status only shows when actionable, and the authoring aids
   // (frame counter, trigger flash) live behind the D debug toggle.
   ctx.font = "500 15px ui-monospace, Menlo, monospace";
-  const helpAlpha = debug ? 1 : Math.max(0, Math.min(1, 1 - (nowMs - bootMs - 9000) / 1500));
+  const helpAlpha = debug ? 1 : Math.max(0, Math.min(1, 1 - (nowMs - Math.max(bootMs, outsideSinceMs) - 9000) / 1500));
   if (helpAlpha > 0) {
     ctx.fillStyle = `rgba(255,255,255,${0.75 * helpAlpha})`;
-    const help = SERVICE_ACTIVE
+    const help = view3d()
+      ? `↑/↓ notch   space coast   ↵ confirm   H horn   T card   P pause   R restart   M mute   esc abandon   ·   V ${outsideOn ? "cab" : "outside"}   C camera   ←/→ or drag look   +/− or scroll zoom`
+      : SERVICE_ACTIVE
       ? "↑/↓ notch (↓ past B4 = EB)   space coast   ↵ confirm   T card   H horn   P pause   R restart   M mute   D debug   esc abandon"
+        + (TRAIN.model ? "   V outside view" : "")
       : "↑/↓ notch   space coast   H horn   P pause   R reset   M mute   D debug   esc menu";
     ctx.fillText(help, 16, 26);
   }
@@ -494,9 +591,22 @@ function frame(now: number) {
     const trig = String(astat.trig ?? "");
     if (trig && trig !== prevTrig) { prevTrig = trig; trigFlashUntil = now + 1800; }
   }
-  source.ensure(idx);
-  const fr = source.get(idx);
-  if (fr) drawCover(fr);
+  if (sourceReady) source.ensure(idx);       // keeps decoding, so the cab is there to cut back to
+  if (outsideOn && outside) {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    outside.render(pos, paused ? 0 : vel, dt);
+  } else if (cab) {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    cab.render(source.get(idx), {
+      kmh: vel * KMH, notch, atEnd: pos >= TOTAL,
+      vigilance: SERVICE?.view().confirm?.kind === "device",
+      doorsOpen: SERVICE?.view().doorsOpen ?? false,
+    }, dt);
+    proto?.render(pos, paused ? 0 : vel);
+  } else {
+    const fr = source.get(idx);
+    if (fr) drawCover(fr);
+  }
   serviceHud();
   hud(idx);
   // The card is paper, but the times on it are live: it fills in as the run is
@@ -560,7 +670,7 @@ if (import.meta.env.DEV) {
     seekTo(posM: number) {
       pos = posM; vel = 0; notch = 0; paused = true;
       const idx = COORD.frameAtPos(pos);
-      source.seek(idx);
+      if (sourceReady) source.seek(idx);
       return idx;
     },
     async awaitFrame(idx: number, tries = 900) {
@@ -573,16 +683,42 @@ if (import.meta.env.DEV) {
   };
 }
 
+const cabLoad = loadCab();     // alongside the Recording, so both tend to be ready together
+// PROTOTYPE - wipe me: route.html?route=campolide-alverca&variant=built, or a line with no Recording at all
+async function loadProto(recording: boolean) {
+  const [m, view] = await Promise.all([import("./windscreen-prototype.ts"), outsideLoad ??= loadOutside(), cabLoad]);
+  outside = view;
+  if (cab) proto = await m.createWindscreenPrototype({ dir: routeDir(PKG.id), recording, cab, outside });
+  showView();
+}
 source.init((msg: string) => { status.textContent = msg; })
   .then(() => {
     sourceReady = true;
+    if (footageFree) void loadProto(true);
     // A Service taken up part-way was placed before there was a decoder to
     // place it with; now there is one.
     if (pos > 0) source.seek(COORD.frameAtPos(pos));
     status.style.display = "none";
     requestAnimationFrame(frame);
   })
-  .catch((err: unknown) => {
-    status.textContent = "ERROR: " + (err instanceof Error ? err.message : String(err));
+  .catch(async (err: unknown) => {
+    const why = err instanceof Error ? err.message : String(err);
+    if (footageFree) {
+      await loadProto(false);
+      status.style.display = "none";
+      requestAnimationFrame(frame);
+      return;
+    }
     console.error(err);
+    // The simulation needs no footage, so a Unit with a model can still be driven.
+    if (!outsideOn) await toggleOutside();
+    if (outsideOn) {
+      noCab = why;
+      status.style.display = "none";
+      nowMs = performance.now();             // no frame has set it yet, and toasts expire by it
+      toast(why, "bad");
+      requestAnimationFrame(frame);
+    } else {
+      status.textContent = "ERROR: " + why;
+    }
   });

@@ -16,8 +16,11 @@
 <title>沿線 ENSEN</title>
 <style>
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
-  #wrap { display: flex; align-items: center; justify-content: center; height: 100vh; }
-  #view { width: min(100vw, 177.8vh); height: min(56.25vw, 100vh); background: #111; display: block; }
+  #wrap { display: grid; place-items: center; height: 100vh; }
+  #wrap canvas { grid-area: 1 / 1; }
+  #view { width: min(100vw, 177.8vh); height: min(56.25vw, 100vh); background: #111; display: block; z-index: 1; }
+  #view.over-3d { background: none; cursor: grab; }
+  #view.over-3d:active { cursor: grabbing; }
   #status {
     position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
     color: #cde; font: 600 20px ui-monospace, Menlo, monospace; background: #000;

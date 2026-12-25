@@ -21,10 +21,10 @@
 
 import { parse as parseYaml } from "yaml";
 
-import { assertContent, metaProblems, routeProblems, telemetryProblems } from "./content-invariants.ts";
+import { assertContent, metaProblems, routeProblems, telemetryProblems, trackProblems } from "./content-invariants.ts";
 
 import type { CoordinateInput } from "../engine/engine-coordinate.ts";
-import type { RouteConfig, RouteMeta, RouteTelemetry } from "../../schemas/types.js";
+import type { RouteConfig, RouteMeta, RouteTelemetry, RouteTrack } from "../../schemas/types.js";
 
 /** The authored config with the measured series merged in — what the engine drives. */
 export type EngineConfig = RouteConfig & CoordinateInput & { video: string };
@@ -43,6 +43,7 @@ export interface RoutePackage extends RouteCard {
 const KNOWN_ROUTES = ["campolide-alverca", "alcantara-castanheira", "st-moritz-tirano", "minami-otari-itoigawa"];
 
 export function routeDir(id: string): string {
+  if (import.meta.env?.DEV && id.startsWith("line-")) return `prototype-lines/${encodeURIComponent(id)}`;   // PROTOTYPE - wipe me
   return `routes/${encodeURIComponent(id)}`;
 }
 
@@ -81,6 +82,17 @@ export function routeHref(id: string, startAt?: string | null, endAt?: string | 
   const from = startAt ? `&from=${encodeURIComponent(startAt)}` : "";
   const to = endAt ? `&to=${encodeURIComponent(endAt)}` : "";
   return `route.html?route=${encodeURIComponent(id)}${from}${to}`;
+}
+
+/** The real track plan, where the Route has one. Fetched only by the outside view. */
+export async function loadRouteTrack(id: string): Promise<RouteTrack | null> {
+  const url = `${routeDir(id)}/track.json`;
+  const resp = await fetch(url);
+  // Vite answers a missing file with index.html and a 200, not a 404.
+  if (!resp.ok || !resp.headers.get("content-type")?.includes("json")) return null;
+  const track: RouteTrack = await resp.json();
+  assertContent(url, trackProblems(track));
+  return track;
 }
 
 export async function loadRoutePackage(id: string | null): Promise<RoutePackage> {

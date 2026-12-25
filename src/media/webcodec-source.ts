@@ -211,6 +211,9 @@ export class VideoSource {
     }
     if (gen !== this._gen) return;          // superseded while connecting
     if (!resp.ok) throw new Error(`fetch ${this.url} → ${resp.status}`);
+    // Vite answers a missing file with index.html and a 200, not a 404.
+    if (resp.headers.get("content-type")?.startsWith("text/html"))
+      throw new Error(`no Recording at ${this.url} — see docs/media-reconstitution.md`);
     if (this._ranges === null) this._ranges = resp.status === 206;
     this._skip = resp.status === 206 ? 0 : byteOffset;  // no Range support → discard up to offset
     if (this._skip > 0)

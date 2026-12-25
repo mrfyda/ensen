@@ -142,6 +142,10 @@ safety:
 #  attached by src/content/trains.ts. Null or absent → the engine's text HUD.
 hud: cp-uqe-2300
 
+# ── Exterior model for the outside view, by ID like the HUD skin. Dimensions the
+#  sources above do not publish are photo estimates, listed in the model itself.
+model: cp-uqe-2300
+
 # ── Unit photo credit for assets/units/cp-uqe-2300.jpg (from Wikimedia
 #  Commons; shown in-UI with links to the file page and the licence deed).
 #  Moved here from src/shell/shell.ts's UNIT_PHOTO table (ensen#9 D8).
