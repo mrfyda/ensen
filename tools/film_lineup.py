@@ -48,10 +48,11 @@ GAPS = (1, 4, 16)   # frames between the two strips compared: long gaps resolve 
 
 def probe(film):
     out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
-                          "stream=width,height,nb_frames,r_frame_rate", "-of", "json", film], capture_output=True, check=True)
+                          "stream=width,height,nb_frames,duration,r_frame_rate", "-of", "json", film], capture_output=True, check=True)
     s = json.loads(out.stdout)["streams"][0]
     a, b = map(int, s["r_frame_rate"].split("/"))
-    return s["width"], s["height"], int(s["nb_frames"]), a / b
+    n = s.get("nb_frames") or round(float(s["duration"]) * a / b)      # a fragmented MP4 gives no frame count
+    return s["width"], s["height"], int(n), a / b
 
 
 def read(film, first, count, w, h, fps):
