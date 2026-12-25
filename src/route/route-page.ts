@@ -2,7 +2,8 @@
 //  ROUTE PAGE — the host for route.html?route=<id>: boot, the rAF loop, input,
 //  and the canvas. Formerly `sim.ts`, renamed with the src/ split
 //  because the SIMULATION is not here: the DOM-free half lives in src/engine/
-//  (engine-coordinate.ts, service-runner.ts) and is what the test suite drives.
+//  (engine-coordinate.ts, service-runner.ts, train-physics.ts) and is what the
+//  test suite drives.
 //  What is here is everything that needs a browser.
 //
 //  The driving model — Approach A (free-driving warp).
@@ -30,6 +31,7 @@ import { createAudioEngine } from "../media/audio.ts";
 import { loadRoutePackage, loadRouteTrack, routeDir } from "../content/route-package.ts";
 import { loadTrain } from "../content/trains.ts";
 import { createServiceRunner, PENALTY_LABELS, formatClock } from "../engine/service-runner.ts";
+import { EB_NOTCH, step } from "../engine/train-physics.ts";
 import * as ServiceHud from "./service-hud.ts";
 import * as ServiceResults from "./service-results.ts";
 import * as TimetableCard from "./timetable-card.ts";
@@ -98,7 +100,6 @@ const source = new VideoSource({ url: cfg.video, frameCount: cfg.frameCount });
 //    wall-clock anchor and the sourced limits map; `service-runner.ts` turns
 //    them into the always-on scored run. A Route without meta.json (the POC
 //    segment in config.js) still drives — engine-only, no Service. ───────────
-const EB_NOTCH = -5;                       // one position below full service brake
 const META = PKG.meta;
 const SERVICE_ACTIVE = true;               // every Route package carries a Service
 let SERVICE: ServiceRunner | null = null;
@@ -203,9 +204,9 @@ let noCab: string | null = null;                   // why there is no Recording 
 let mapCredit = "";                                // the map licence asks for it wherever the map is seen
 
 async function loadOutside(): Promise<OutsideView> {
-  if (!TRAIN.model || !TRAIN.spec.gaugeMm) throw new Error(`${TRAIN.name} has no outside view`);
+  if (!TRAIN.spec.gaugeMm) throw new Error(`${TRAIN.name} declares no gauge to lay its track to`);
   const [{ createOutsideView }, { straightTrack }, model, track] = await Promise.all([
-    import("./outside-view.ts"), import("./alignment.ts"), TRAIN.model(), loadRouteTrack(PKG.id),
+    import("./outside-view.ts"), import("./alignment.ts"), TRAIN.model?.() ?? null, loadRouteTrack(PKG.id),
   ]);
   mapCredit = track ? `${track.source.data} · ${track.source.heights}` : "";
   const view = createOutsideView({
@@ -246,10 +247,11 @@ function showView() {
   outside?.setActive(outsideOn);
   proto?.show(!outsideOn);
   canvas.classList.toggle("over-3d", view3d() !== null);
+  if (proto) canvas.style.background = "none";         // its world is drawn behind this canvas, cab or no cab
 }
 
 async function toggleOutside() {
-  if (!TRAIN.model) return;
+  if (!TRAIN.model) { toast("No 3D model of this train yet", "bad"); return; }
   if (outsideOn && noCab) { toast(`No cab view: ${noCab}`, "bad"); return; }
   try {
     outside = await (outsideLoad ??= loadOutside());
@@ -315,45 +317,12 @@ addEventListener("keyup", (e) => {
   if (e.key === "ArrowLeft" || e.key === "ArrowRight") view3d()?.turn(0);
 });
 
-// ── Physics: minimum-viable inertial point-mass in distance-space ─────────
-// Real tractive-effort taper: pull falls off with speed (PHYS.teCurve, kN @ km/h),
-// normalized to the starting TE → 1.0 at rest. Constant 1.0 if no curve given.
-function teFactor(kmh: number) {
-  const c = PHYS.teCurve;
-  if (!c || !c.length) return 1;
-  if (kmh <= c[0].kmh) return 1;
-  for (let i = 1; i < c.length; i++) {
-    if (kmh <= c[i].kmh) {
-      const a = c[i - 1], b = c[i], f = (kmh - a.kmh) / (b.kmh - a.kmh);
-      return (a.kN + f * (b.kN - a.kN)) / c[0].kN;
-    }
-  }
-  return c[c.length - 1].kN / c[0].kN;
-}
-
 // EB deceleration comes from the Train profile (derived and flagged there, like
-// the rest of the profile physics) — one position below full service brake. The
-// engine invents no number of its own (ADR-0007): a profile without one falls
-// back to full service brake and says so.
+// the rest of the profile physics). The engine invents no number of its own
+// (ADR-0007): a profile without one falls back to full service brake and says so.
 if (PHYS.ebBrake == null) {
   console.warn(`[train] ${TRAIN_ID} declares no ebBrake — falling back to full service brake.`
     + " Derive one in trains/<id>/profile.yaml.");
-}
-const EB_BRAKE = PHYS.ebBrake ?? PHYS.maxBrake;
-
-function step(dt: number) {
-  let a = 0;
-  if (notch > 0) a += (notch / 4) * PHYS.maxAccel * teFactor(vel * KMH); // pull tapers w/ speed
-  else if (notch <= EB_NOTCH) a -= EB_BRAKE;        // emergency
-  else if (notch < 0) a += (notch / 4) * PHYS.maxBrake;  // notch<0 → decel
-  if (vel > 0)   a -= PHYS.rolling;
-  a -= proto?.gradientPull(pos) ?? 0;
-  vel += a * dt;
-  if (vel < 0) vel = 0;                             // forward-only (ADR-0003)
-  const vmax = (PHYS.maxSpeed || Infinity) / KMH;
-  if (vel > vmax) vel = vmax;                       // unit service ceiling
-  pos += vel * dt;
-  if (pos >= TOTAL) { pos = TOTAL; vel = 0; }       // end of route
 }
 
 // ── Render ────────────────────────────────────────────────────────────────
@@ -423,7 +392,7 @@ function hud(frameIdx: number) {
   if (helpAlpha > 0) {
     ctx.fillStyle = `rgba(255,255,255,${0.75 * helpAlpha})`;
     const help = view3d()
-      ? `↑/↓ notch   space coast   ↵ confirm   H horn   T card   P pause   R restart   M mute   esc abandon   ·   V ${outsideOn ? "cab" : "outside"}   C camera   ←/→ or drag look   +/− or scroll zoom`
+      ? `↑/↓ notch   space coast   ↵ confirm   H horn   T card   P pause   R restart   M mute   esc abandon   ·   ${outsideOn ? "V cab   " : TRAIN.model ? "V outside   " : ""}C camera   ←/→ or drag look   +/− or scroll zoom`
       : SERVICE_ACTIVE
       ? "↑/↓ notch (↓ past B4 = EB)   space coast   ↵ confirm   T card   H horn   P pause   R restart   M mute   D debug   esc abandon"
         + (TRAIN.model ? "   V outside view" : "")
@@ -581,7 +550,10 @@ function frame(now: number) {
   last = now;
   nowMs = now;
   const live = !paused && !finished;
-  if (live) { step(dt); serviceTick(dt); }
+  if (live) {
+    ({ pos, vel } = step(PHYS, { pos, vel }, { dt, notch, gradient: proto?.gradient(pos) ?? 0, totalM: TOTAL }));
+    serviceTick(dt);
+  }
   const idx = COORD.frameAtPos(pos);
   if (live) {
     audio.update(vel, notch, COORD.frameToSrcT(idx)); // srcTime drives position-linked env audio
@@ -595,17 +567,21 @@ function frame(now: number) {
   if (outsideOn && outside) {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     outside.render(pos, paused ? 0 : vel, dt);
-  } else if (cab) {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    cab.render(source.get(idx), {
-      kmh: vel * KMH, notch, atEnd: pos >= TOTAL,
-      vigilance: SERVICE?.view().confirm?.kind === "device",
-      doorsOpen: SERVICE?.view().doorsOpen ?? false,
-    }, dt);
-    proto?.render(pos, paused ? 0 : vel);
   } else {
     const fr = source.get(idx);
-    if (fr) drawCover(fr);
+    if (cab) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      cab.render(fr, {
+        kmh: vel * KMH, notch, atEnd: pos >= TOTAL,
+        vigilance: SERVICE?.view().confirm?.kind === "device",
+        doorsOpen: SERVICE?.view().doorsOpen ?? false,
+      }, dt);
+    } else if (proto?.world()) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    } else if (fr) {
+      drawCover(fr);
+    }
+    proto?.render(pos, paused ? 0 : vel);
   }
   serviceHud();
   hud(idx);
@@ -688,7 +664,7 @@ const cabLoad = loadCab();     // alongside the Recording, so both tend to be re
 async function loadProto(recording: boolean) {
   const [m, view] = await Promise.all([import("./windscreen-prototype.ts"), outsideLoad ??= loadOutside(), cabLoad]);
   outside = view;
-  if (cab) proto = await m.createWindscreenPrototype({ dir: routeDir(PKG.id), recording, cab, outside });
+  proto = await m.createWindscreenPrototype({ dir: routeDir(PKG.id), recording, cab, outside });
   showView();
 }
 source.init((msg: string) => { status.textContent = msg; })

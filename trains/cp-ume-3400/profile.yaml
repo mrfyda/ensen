@@ -1,0 +1,76 @@
+# CP UME 3400 — the Porto suburban Unit: four cars sharing five bogies, the three
+# inner ones driven. Profiles are DATA; see trains/cp-uqe-2300/profile.yaml for
+# what each block drives.
+
+id: cp-ume-3400
+name: CP UME 3400
+unitClass: Articulated EMU (Bombardier/Siemens UME 3400)
+
+# ── Spec: the series' datasheet [1] ───────────────────────────────────────
+spec:
+  builder: Bombardier (body) / Siemens (traction)
+  introduced: 2002
+  propulsion: 3-phase asynchronous motors (6 x 1TB2016), Siemens IGBT inverter; regenerative brake
+  powerKW: 1400            # at the wheel [1]; [4] says 1700
+  startingTE_kN: 185
+  massT: 117.8             # tare [1]; 148.7 t with the seats full and 3 standing per m²; [5] says 116
+  cars: 4 (articulated, 2'Bo'Bo'Bo'2'), 66.8 m # over couplers [2]
+  maxSpeedKmh: 140
+  supply: 25 kV 50 Hz AC
+  gaugeMm: 1668
+
+# ── Physics ───────────────────────────────────────────────────────────────
+# No acceleration or braking rate was found. Both are DERIVED as effort / loaded
+# mass x 0.94, the factor that gives the UTE 2240 its official 0.6 m/s².
+physics:
+  maxAccel: 1.23   # m/s²  185 kN / 148.7 t gives 1.17, plus the rolling the engine takes off
+  maxBrake: 0.95   # m/s²  the electric brake's 160 kN gives 1.01, less rolling
+  ebBrake: 1.17    # m/s²  EMERGENCY brake — ESTIMATE, service x1.22, the ratio known for the CPA 4000
+  rolling: 0.06    # m/s²  feel-tuned, as for the UQE 2300
+  maxSpeed: 140
+  # Start published [1]; rated power sets the rest. [1]'s 86 kN at 140 km/h is left
+  # out: it would take 3300 kW, which its own motors and inverter cannot give.
+  teCurve:
+    - { kmh: 0, kN: 185 }
+    - { kmh: 27, kN: 185 }
+    - { kmh: 40, kN: 126 }
+    - { kmh: 60, kN: 84 }
+    - { kmh: 80, kN: 63 }
+    - { kmh: 110, kN: 45.8 }
+    - { kmh: 140, kN: 36 }
+
+# ── Running gear, off the drawing [2]: shared bogies, so one per car end ───
+bogie: { axleGapM: 2.2, bogieGapM: 15.06, tail: 3 }
+
+# ── Audio voice (ADR-0005) ────────────────────────────────────────────────
+#  Type-grounded, NOT matched to a recording. The whine is DERIVED: six times the
+#  motor's supply frequency, which is the line measured on the UQE 3500. Here a
+#  4-pole motor at 4544 rpm for 140 km/h [1].
+audio:
+  aux: { color: 450, gainIdle: 0.06, gainCruise: 0.10 }
+  rumble: { hz: 60, hzPerKmh: 0.5, gainIdle: 0.012, gainCruise: 0.08 }
+  whine: { hzIdle: 50, hzPerKmh: 6.5, hzMax: 960, detuneHz: 0.9, gainIdle: 0.0, gainCruise: 0.10, powerBoost: 0.09, brakeBoost: 0.07 }
+  clatter: { gain: 0.18, color: 1700 }
+  brakeHiss: { gain: 0.14, color: 3000 }
+  horn: { hz1: 311, hz2: 415, gain: 0.18 }     # generic: this Unit's horn tones were not found
+
+# ── Safety equipment (ADR-0009 G3), on the same footing as the UQE 3500 ────
+safety:
+  device: Homem-morto (Siemens)
+  cadenceS: 30
+  alertS: 2.5
+  armAboveKmh: 20
+  source: >-
+    Device fitment SOURCED: trainlogistic.com série 3400 datasheet, "Sistema de
+    Homem-Morto: Siemens". Cadence from UIC 641 (4th ed. 2001, contemporary with
+    this 2002 unit) as quoted in trains/cp-uqe-2300. No CP figure was found; one
+    would supersede it. This Unit's Convel is unmodelled.
+
+hud: null                  # no cab yet: the text HUD stands in
+
+sources:
+  - https://web.archive.org/web/20241003200103/http://trainlogistic.com/pt/Comboios/Gabinete/fich_atm3400.htm   # [1] full datasheet
+  - https://web.archive.org/web/20240726194148/https://www.trainlogistic.com/Imagens/Comboios/unid_elec/eg-3400.jpg   # [2] dimensioned drawing
+  - https://cp.pt/info/w/institucional/serie-cp-3400                 # [3] CP: in service, 140 km/h, Porto suburban
+  - http://www.railfaneurope.net/list/portugal_cp-us.html            # [4] fleet list, power and effort
+  - https://pt.wikipedia.org/wiki/Série_3400_da_CP                   # [5] brake blending, IGBT, mass

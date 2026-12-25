@@ -1,0 +1,129 @@
+// ─────────────────────────────────────────────────────────────────────────
+//  TIMETABLE — every train CP runs, from the file `pnpm timetable` writes.
+//
+//  Two questions: what leaves a station between two moments, and where and when
+//  one train calls. Moments are `Date`s, so nothing outside this module has to
+//  know that a train of one date can leave after midnight on the next, or that
+//  Lisbon changes its clocks.
+// ─────────────────────────────────────────────────────────────────────────
+
+import { assertContent, timetableProblems } from "./content-invariants.ts";
+
+import type { Timetable } from "../../schemas/types.js";
+
+export type Station = Timetable["stations"][number];
+type Trip = Timetable["trips"][number];
+
+/** One train on one date. The two name it: CP uses a number once a day. */
+export interface TimetabledTrain {
+  number: number;
+  /** AP, IC, IR, R or U. */
+  category: string;
+  /** The date CP runs it under, which is the day before for a train that leaves late and calls after midnight. */
+  date: string;
+  /** The Unit id that runs it. */
+  train: string;
+  /** Coupled Units, or null where no source says. */
+  units: number | null;
+  /** No source settles the Unit; it is the likeliest one. */
+  assumed: boolean;
+  /** Not a train: CP's replacement bus. `train` is what runs here when the line is open. */
+  bus: boolean;
+}
+
+export interface Departure extends TimetabledTrain {
+  at: Date;
+  to: Station;
+}
+
+export interface Call {
+  station: Station;
+  /** CP's distance from the first station (m). */
+  m: number;
+  /** Null at the first station. */
+  arr: Date | null;
+  /** Null at the last. */
+  dep: Date | null;
+}
+
+const TIMETABLE = "timetable/timetable.json";
+const HALF_MINUTE = 30_000, HOUR = 3_600_000, DAY = 24 * HOUR;
+
+export async function loadTimetable(): Promise<Timetable> {
+  const resp = await fetch(TIMETABLE);
+  if (!resp.ok) throw new Error(`timetable: ${TIMETABLE} → HTTP ${resp.status}. Run \`pnpm timetable\` to make it.`);
+  const data: Timetable = await resp.json();
+  assertContent(TIMETABLE, timetableProblems(data));
+  return data;
+}
+
+// ── Lisbon's clock ────────────────────────────────────────────────────────
+const zone = new Intl.DateTimeFormat("en", { timeZone: "Europe/Lisbon", timeZoneName: "longOffset" });
+const offset = (ms: number) => (zone.format(ms).endsWith("+01:00") ? HOUR : 0);
+
+/** `wall` is a Lisbon clock reading written as if it were UTC. The hour the clocks skip in March reads as the hour after; the one they repeat in October, as the first. */
+const fromWall = (wall: number) => wall - offset(wall - HOUR);
+
+/** The moment Lisbon's clocks read `time` ("HH:MM") on `date` ("YYYY-MM-DD"). */
+export function lisbonTime(date: string, time: string): Date {
+  return new Date(fromWall(Date.parse(`${date}T${time}Z`)));
+}
+
+export function lisbonDate(at: Date): string {
+  return new Date(at.getTime() + offset(at.getTime())).toISOString().slice(0, 10);
+}
+
+// ── The two questions ─────────────────────────────────────────────────────
+function runsOn(tt: Timetable, trip: Trip, date: string): boolean {
+  return tt.calendars[trip.calendar][(Date.parse(date) - Date.parse(tt.feed.from)) / DAY] === "1";
+}
+
+// GTFS counts from twelve hours before noon, which would shift the small hours of a
+// clock-change day by one. CP lists those trains unshifted, so only the first departure
+// is a clock reading and the rest is time elapsed since.
+function firstDeparture(trip: Trip, date: string): number {
+  return fromWall(Date.parse(date) + trip.start * HALF_MINUTE);
+}
+
+function describe(tt: Timetable, trip: Trip, date: string): TimetabledTrain {
+  const { train, units, assumed, bus } = tt.assignments[trip.assignment];
+  return { number: trip.number, category: trip.category, date, train, units: units ?? null, assumed, bus };
+}
+
+/** What leaves a station from `from` up to but not including `to`, in order. Trains that end there are not in it. */
+export function departures(tt: Timetable, stationId: string, from: Date, to: Date): Departure[] {
+  const station = tt.stations.findIndex((s) => s.id === stationId);
+  if (station < 0) throw new Error(`no station "${stationId}" in the timetable`);
+  const found: Departure[] = [];
+  const lastDay = Date.parse(lisbonDate(to));
+  for (let day = Date.parse(lisbonDate(from)) - DAY; day <= lastDay; day += DAY) {
+    const date = new Date(day).toISOString().slice(0, 10);
+    for (const trip of tt.trips) {
+      const { pattern, dep } = tt.timings[trip.timing];
+      const { stations } = tt.patterns[pattern];
+      const call = stations.indexOf(station);
+      if (call < 0 || call === stations.length - 1 || !runsOn(tt, trip, date)) continue;
+      const at = new Date(firstDeparture(trip, date) + dep[call] * HALF_MINUTE);
+      if (at >= from && at < to) found.push({ ...describe(tt, trip, date), at, to: tt.stations[stations[stations.length - 1]] });
+    }
+  }
+  return found.sort((a, b) => a.at.getTime() - b.at.getTime() || a.number - b.number);
+}
+
+/** One train and its calls, or null if it does not run under that date. */
+export function trainOn(tt: Timetable, number: number, date: string): (TimetabledTrain & { calls: Call[] }) | null {
+  const trip = tt.trips.find((t) => t.number === number && runsOn(tt, t, date));
+  if (!trip) return null;
+  const { pattern, arr, dep } = tt.timings[trip.timing];
+  const { stations, m } = tt.patterns[pattern];
+  const start = firstDeparture(trip, date), last = stations.length - 1;
+  return {
+    ...describe(tt, trip, date),
+    calls: stations.map((s, i) => ({
+      station: tt.stations[s],
+      m: m[i],
+      arr: i === 0 ? null : new Date(start + arr[i] * HALF_MINUTE),
+      dep: i === last ? null : new Date(start + dep[i] * HALF_MINUTE),
+    })),
+  };
+}

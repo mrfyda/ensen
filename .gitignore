@@ -14,6 +14,9 @@ __pycache__/
 # from the gitignored Recordings, regenerate with `spot_check.py refs`
 .spot-check/
 
+# CP's timetable: the feed, the station names and what tools/cp_timetable.py makes of them
+timetable/
+
 # Build tooling
 node_modules/
 .vite/
@@ -23,3 +26,6 @@ dist/
 .claude/
 .agents/
 .impeccable/
+
+# Lines exported from network/ to drive today (tools/network_line.py); any of them is rebuilt in a minute
+prototype-lines/line-net-*/

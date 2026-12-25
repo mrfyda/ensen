@@ -1,0 +1,84 @@
+# CP LE 5600 — the Intercidades: one 5600 electric locomotive and six Corail coaches.
+# Profiles are DATA; see trains/cp-uqe-2300/profile.yaml for what each block drives.
+#
+# Mass, pull and braking are the WHOLE TRAIN's. The formation is IC 723 of 23 January
+# 2020, locomotive 5616, as its official accident report lists it coach by coach [2].
+
+id: cp-le-5600
+name: CP LE 5600
+unitClass: Electric locomotive (Krauss-Maffei/Siemens) with 6 Corail coaches
+
+# ── Spec: locomotive from its datasheet [1], train from [2] ───────────────
+spec:
+  builder: Krauss-Maffei / Siemens (locomotive); Sorefame, Alsthom licence (coaches)
+  introduced: 1993
+  propulsion: 3-phase asynchronous motors (4 x 1TB2824), Siemens inverter; rheostatic and regenerative brake
+  powerKW: 5600            # at the wheel, 7620 hp
+  startingTE_kN: 330       # [1]; Wikipedia says 300
+  massT: 339               # tare, 87 + 6 x 42 [2]; 369.7 t with every seat taken. [3] says 46 for the bar coach
+  cars: locomotive + 6 Corail (4 second class, 1 first with bar, 1 first), 178.84 m
+  maxSpeedKmh: 200         # the coaches' limit [3][4]; the locomotive alone does 220
+  supply: 25 kV 50 Hz AC
+  gaugeMm: 1668
+
+# ── Physics ───────────────────────────────────────────────────────────────
+physics:
+  maxAccel: 0.88   # m/s²  DERIVED: 330 kN / 369.7 t x 0.94 (see trains/cp-ume-3400) gives 0.84, plus rolling
+  maxBrake: 1.02   # m/s²  ESTIMATE: emergency / 1.22, the ratio known for the CPA 4000, less rolling
+  # m/s²  EMERGENCY brake — ESTIMATE: ERA's example coach train, 143% braked weight, does
+  # 1.3 [5]; a full Corail has 70 t of brake for 47 t [3], 149%. Less rolling.
+  ebBrake: 1.25
+  rolling: 0.046   # m/s²  Corail coaches at 150 km/h on the EPFL chart [6]; more above that
+  maxSpeed: 200
+  # Published [1]: 330 kN at rest, 250 at 70 km/h, 92 at 220. Rated power in between.
+  teCurve:
+    - { kmh: 0, kN: 330 }
+    - { kmh: 70, kN: 250 }
+    - { kmh: 80, kN: 250 }
+    - { kmh: 100, kN: 201.6 }
+    - { kmh: 130, kN: 155 }
+    - { kmh: 160, kN: 126 }
+    - { kmh: 200, kN: 100.8 }
+    - { kmh: 220, kN: 92 }
+
+# ── Running gear, off the locomotive's drawing [7] ────────────────────────
+bogie: { axleGapM: 3, bogieGapM: 10.5, tail: 5 }
+
+# ── Audio voice (ADR-0005) ────────────────────────────────────────────────
+#  Type-grounded, NOT matched to a recording. The whine is DERIVED: six times the
+#  motor's supply frequency, which is the line measured on the UQE 3500, taking the
+#  inverter's 140 Hz ceiling [1] as its output at 220 km/h. Loud fans at rest.
+audio:
+  aux: { color: 320, gainIdle: 0.08, gainCruise: 0.13 }
+  rumble: { hz: 50, hzPerKmh: 0.35, gainIdle: 0.020, gainCruise: 0.13 }
+  whine: { hzIdle: 60, hzPerKmh: 3.8, hzMax: 820, detuneHz: 1.3, gainIdle: 0.0, gainCruise: 0.09, powerBoost: 0.12, brakeBoost: 0.07 }
+  clatter: { gain: 0.18, color: 1000 }
+  brakeHiss: { gain: 0.18, color: 2600 }
+  # Pitches read off this series' own horn [8], which sounds the two in turn.
+  horn: { hz1: 422, hz2: 697, gain: 0.18 }
+
+# ── Safety equipment (ADR-0009 G3), on the same footing as the UQE 2300 ────
+safety:
+  device: Homem-morto (DEUTA)
+  cadenceS: 30
+  alertS: 2.5
+  armAboveKmh: 20
+  source: >-
+    Device fitment SOURCED: trainlogistic.com série 5600 datasheet, "Sistema de
+    Homem-Morto: Deuta", the same maker as the UQE 2300 of a year before. Cadence from
+    UIC 641 as quoted in trains/cp-uqe-2300; this locomotive also worked
+    international trains, which that leaflet covers. No CP figure was found; one would
+    supersede it. Its Convel is unmodelled.
+
+hud: null                  # no cab yet: the text HUD stands in
+
+sources:
+  - https://web.archive.org/web/20241003211201/http://trainlogistic.com/pt/Comboios/Gabinete/fich_loc5600.htm   # [1] the locomotive's datasheet
+  - https://www.era.europa.eu/system/files/2023-08/PT-6186%20-%20F_RI2021_03_Inv_Colhida%20Coimbra_pub.pdf   # [2] GPIAAF report RI2021/03, table 2: the formation, with lengths and tares
+  - https://web.archive.org/web/20241003190531/http://trainlogistic.com/pt/Comboios/Gabinete/fich_C_Corail.htm   # [3] the coaches' datasheet: 200 km/h, braked weight, seats
+  - https://cp.pt/info/w/institucional/corail-2-classe               # [4] CP: 200 km/h, Intercidades
+  - https://www.era.europa.eu/system/files/2022-11/Introduction%20to%20ETCS%20braking%20curves.pdf   # [5] section 5.3, tables 3 and 4
+  - https://www.traction-electrique.ch/documents/Doc0.pdf            # [6] EPFL, fig. 3.4: running resistance of passenger trains
+  - https://web.archive.org/web/20230222165117/http://www.trainlogistic.com/Imagens/Comboios/locs_elec/eg-5600.jpg   # [7] dimensioned drawing, axle loads
+  - https://web.archive.org/web/20230222165111/http://www.trainlogistic.com/Imagens/Comboios/locs_elec/buzinas/CP5600_Buzina.mp3   # [8] horn, for reference only
+  - https://pt.wikipedia.org/wiki/Série_5600_da_CP                   # international work, 87 t

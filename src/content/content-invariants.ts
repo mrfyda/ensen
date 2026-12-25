@@ -21,7 +21,8 @@
 // ─────────────────────────────────────────────────────────────────────────
 
 import type {
-  LinesCatalogue, RouteConfig, RouteMeta, RouteTelemetry, RouteTrack, TrainProfile,
+  LinesCatalogue, NetworkPaths, NetworkPiece, RailwayNetwork, RouteConfig, RouteMeta, RouteTelemetry, RouteTrack, Timetable,
+  TrainAssignments, TrainProfile,
 } from "../../schemas/types.js";
 
 /** `id` is the directory the content lives in — what its own id must match. */
@@ -258,7 +259,105 @@ export function linesProblems(data: LinesCatalogue): string[] {
   return errs;
 }
 
-export type ContentKind = "telemetry" | "route" | "meta" | "profile" | "lines" | "track";
+// ── the national network ──────────────────────────────────────────────────
+export function networkProblems(data: RailwayNetwork): string[] {
+  const errs: string[] = [];
+  let next = 1;
+  for (const p of data.pieces) {
+    if (p.sections && p.first !== next) errs.push(`piece ${p.id}: starts at section ${p.first}, not ${next} — a section number would point at the wrong piece`);
+    next += p.sections;
+  }
+  return errs;
+}
+
+export function networkPieceProblems(data: NetworkPiece, { id }: InvariantOpts = {}): string[] {
+  const errs: string[] = [];
+  if (id && data.id !== id) errs.push(`id "${data.id}" does not match its file (${id})`);
+  (data.sections ?? []).forEach((s, i, all) => {
+    if (s.x.length !== s.y.length || s.x.length !== s.z.length) errs.push(`section ${s.id}: x, y and z differ in length`);
+    if (i && s.id !== all[i - 1].id + 1) errs.push(`section ${s.id}: follows ${all[i - 1].id} — numbers must run on`);
+    if (s.line != null && !data.lines[s.line]) errs.push(`section ${s.id}: no line ${s.line}`);
+    for (const list of [s.limits, s.wires]) {
+      if (list?.some((v, k) => k > 0 && v[0]! <= list[k - 1][0]!)) errs.push(`section ${s.id}: places must increase`);
+    }
+  });
+  (data.platforms ?? []).forEach((p, i) => {
+    if (p.x.length !== p.y.length || p.x.length !== p.z.length) errs.push(`platforms[${i}]: x, y and z differ in length`);
+  });
+  return errs;
+}
+
+export function networkPathsProblems(data: NetworkPaths): string[] {
+  const errs: string[] = [], ids = new Set<string>();
+  for (const p of data.paths) {
+    if (ids.has(p.id)) errs.push(`duplicate path "${p.id}"`);
+    ids.add(p.id);
+    p.runs.forEach((r, i) => {
+      if (r.sections.includes(0)) errs.push(`${p.id}: there is no section 0`);
+      r.calls.forEach((c, k) => {
+        if (k && c.at <= r.calls[k - 1].at) errs.push(`${p.id}: calls must follow one another along the run`);
+        if (c.at < 0 || c.at > r.lengthM) errs.push(`${p.id}: a call off the end of its run`);
+      });
+      if (i && p.runs[i - 1].calls.at(-1)!.stop !== r.calls[0].stop) errs.push(`${p.id}: run ${i} does not start where the train changed ends`);
+    });
+  }
+  return errs;
+}
+
+// ── CP's timetable, and the trains that run it ────────────────────────────
+export function timetableProblems(data: Timetable): string[] {
+  const errs: string[] = [];
+  const within = (what: string, i: number, list: unknown[]) => {
+    if (i >= list.length) errs.push(`${what}: ${i} is past the end of a list of ${list.length}`);
+  };
+  data.patterns.forEach((p, i) => {
+    p.stations.forEach((s) => within(`patterns[${i}].stations`, s, data.stations));
+    if (p.m.length !== p.stations.length) errs.push(`patterns[${i}]: ${p.m.length} distances for ${p.stations.length} stations`);
+    if (p.m.some((m, j) => j > 0 && !(m > p.m[j - 1]))) errs.push(`patterns[${i}]: distances must increase`);
+  });
+  data.timings.forEach((t, i) => {
+    within(`timings[${i}].pattern`, t.pattern, data.patterns);
+    const n = data.patterns[t.pattern]?.stations.length;
+    if (t.arr.length !== n || t.dep.length !== n) errs.push(`timings[${i}]: needs an arrival and a departure for each of ${n} stations`);
+    if (t.dep.some((dep, j) => dep < t.arr[j] || (j > 0 && t.arr[j] < t.dep[j - 1]))) errs.push(`timings[${i}]: times must run forwards`);
+  });
+  const days = (Date.parse(data.feed.to) - Date.parse(data.feed.from)) / 86_400_000 + 1;
+  data.calendars.forEach((c, i) => {
+    if (c.length !== days) errs.push(`calendars[${i}]: ${c.length} days, but the feed covers ${days}`);
+  });
+  const byNumber = new Map<number, string[]>();
+  data.trips.forEach((t, i) => {
+    within(`trips[${i}].timing`, t.timing, data.timings);
+    within(`trips[${i}].calendar`, t.calendar, data.calendars);
+    within(`trips[${i}].assignment`, t.assignment, data.assignments);
+    const mine = data.calendars[t.calendar] ?? "";
+    const others = byNumber.get(t.number) ?? [];
+    if (others.some((o) => [...mine].some((d, j) => d === "1" && o[j] === "1"))) {
+      errs.push(`trips[${i}]: train ${t.number} runs twice on one day — a number and a date must name one train`);
+    }
+    byNumber.set(t.number, [...others, mine]);
+  });
+  return errs;
+}
+
+export function assignmentsProblems(data: TrainAssignments): string[] {
+  const errs: string[] = [];
+  const ids = new Set();
+  for (const r of data.rules) {
+    if (ids.has(r.id)) errs.push(`duplicate rule id "${r.id}"`);
+    ids.add(r.id);
+    if (!r.category && !r.numbers && !r.calls) errs.push(`rule "${r.id}": has no condition, so it would take every trip below it`);
+    r.sources.forEach((s, i) => {
+      if ((s.date == null) === (s.read == null)) errs.push(`rule "${r.id}": sources[${i}] needs either its date or the day it was read`);
+    });
+    for (const [from, to] of r.numbers ?? []) {
+      if (from > to) errs.push(`rule "${r.id}": numbers ${from}–${to} run backwards`);
+    }
+  }
+  return errs;
+}
+
+export type ContentKind = "telemetry" | "route" | "meta" | "profile" | "lines" | "track" | "network" | "network-piece" | "network-paths" | "timetable" | "assignments";
 
 // The dispatch table is `any`-typed on its data parameter, and only here: the
 // callers hold freshly parsed JSON/YAML keyed by a kind string, so the type is
@@ -272,6 +371,11 @@ export const INVARIANTS: Record<ContentKind, (data: any, opts?: InvariantOpts) =
   profile: profileProblems,
   lines: linesProblems,
   track: trackProblems,
+  network: networkProblems,
+  "network-piece": networkPieceProblems,
+  "network-paths": networkPathsProblems,
+  timetable: timetableProblems,
+  assignments: assignmentsProblems,
 };
 
 // One throw for every load site, so a content error reads the same in the

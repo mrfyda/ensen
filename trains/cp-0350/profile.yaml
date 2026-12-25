@@ -1,0 +1,76 @@
+# CP 0350 — the Allan railcar, a single car rebuilt in 2000 from the 0300 series of
+# 1954; it works the Leste line. Profiles are DATA; see trains/cp-uqe-2300/profile.yaml
+# for what each block drives.
+
+id: cp-0350
+name: CP 0350
+unitClass: Diesel-electric railcar (Allan 0350, rebuilt)
+
+# ── Spec: the series' datasheet [1] ───────────────────────────────────────
+spec:
+  builder: Allan (body) / SSCM Poyaud (engines) / Smit (traction)
+  introduced: 2000         # after the rebuild
+  propulsion: 2 Poyaud C6150T diesels, 240 hp at 1800 rpm; DC generator and four DC motors
+  powerKW: 252             # at the wheel, 343 hp [1]; [2] says 269. [1]'s own efforts come to 196
+  startingTE_kN: 126.5     # 12 900 kgf [1]; more than the curve below uses, see there
+  massT: 52.8              # tare; 63 t with the seats full and 3 standing per m²
+  cars: single car, 23.63 m # over buffers
+  maxSpeedKmh: 100
+  supply: none — diesel
+  gaugeMm: 1668
+
+# ── Physics ───────────────────────────────────────────────────────────────
+physics:
+  maxAccel: 1.05   # m/s²  ESTIMATE: starts held to 1.0 (see teCurve), plus rolling
+  maxBrake: 0.9    # m/s²  ESTIMATE, as for the KiHa 120
+  ebBrake: 1.1     # m/s²  EMERGENCY brake — ESTIMATE, service x1.22, the ratio known for the CPA 4000
+  rolling: 0.05    # m/s²  feel-tuned, as for the KiHa 120
+  maxSpeed: 100
+  # Published [1]: 2180 kgf at 33 km/h and 700 at 100, one power, which DERIVES the rest.
+  # Its 12 900 kgf at rest is not used: 1.9 m/s² and six times the continuous pull. The
+  # 67 kN here is an ESTIMATE, three times that pull, and matters below 10 km/h only.
+  teCurve:
+    - { kmh: 0, kN: 67 }
+    - { kmh: 10, kN: 67 }
+    - { kmh: 15, kN: 47 }
+    - { kmh: 22, kN: 32.1 }
+    - { kmh: 33, kN: 21.4 }
+    - { kmh: 50, kN: 14.1 }
+    - { kmh: 70, kN: 10.1 }
+    - { kmh: 100, kN: 6.9 }
+
+# ── Running gear, off the drawing [3]: one car, so nothing follows its two bogies ──
+bogie: { axleGapM: 3, bogieGapM: 16.33, tail: 0 }
+
+# ── Audio voice (ADR-0005) ────────────────────────────────────────────────
+#  Generic diesel, as trains/jrw-kiha120: the engine note carries it and the
+#  electric whine is off. NOT matched to a recording. The note climbs to 90 Hz, a
+#  6-cylinder four-stroke at 1800 rpm; the engine links it to speed, not to the handle.
+audio:
+  aux: { color: 180, gainIdle: 0.11, gainCruise: 0.13 }
+  rumble: { hz: 60, hzPerKmh: 0.3, gainIdle: 0.06, gainCruise: 0.18 }
+  whine: { hzIdle: 30, hzPerKmh: 2.0, hzMax: 200, detuneHz: 1.2, gainIdle: 0.0, gainCruise: 0.0, powerBoost: 0.0, brakeBoost: 0.0 }
+  clatter: { gain: 0.24, color: 1000 }
+  brakeHiss: { gain: 0.16, color: 2700 }
+  horn: { hz1: 311, hz2: 415, gain: 0.18 }     # generic: this Unit's horn tones were not found
+
+# ── Safety equipment (ADR-0009 G3), on the same footing as the UQE 2300 ────
+safety:
+  device: Homem-morto (REMAS)
+  cadenceS: 30
+  alertS: 2.5
+  armAboveKmh: 20
+  source: >-
+    Device fitment SOURCED: trainlogistic.com série 0350 datasheet, "Sistema de
+    Homem-Morto: REMAS 225-1", fitted at the 2000 rebuild (the 0300 sheet names an
+    Allan-Smit one). Cadence from UIC 641 as quoted in trains/cp-uqe-2300; CP lists
+    this series for international trains, the traffic that leaflet covers. No CP
+    figure was found; one would supersede it.
+
+hud: null                  # no cab yet: the text HUD stands in
+
+sources:
+  - https://web.archive.org/web/20241003203931/http://trainlogistic.com/pt/Comboios/Gabinete/fich_atm0350.htm   # [1] full datasheet
+  - http://www.railfaneurope.net/list/portugal_cp-uvir.html          # [2] fleet list: left on the Leste line, 269 kW
+  - https://web.archive.org/web/20230730045345/http://www.trainlogistic.com/Imagens/Comboios/unid_die/eg-0350.jpg   # [3] dimensioned drawing
+  - https://cp.pt/info/w/institucional/serie-cp-0350                 # CP: in service, 100 km/h, Regional and international

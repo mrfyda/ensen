@@ -16,6 +16,7 @@ import YAML from "yaml";
 import { validate, ROOT } from "./schema-validate.ts";
 
 import type { ContentKind } from "../src/content/content-invariants.ts";
+import type { TrainAssignments } from "../schemas/types.js";
 import type { ValidateOpts } from "./schema-validate.ts";
 
 // Authored content is YAML (its annotation is load-bearing — ensen#9 D3);
@@ -64,10 +65,22 @@ for (const id of dirsIn("trains")) {
   check("profile", `trains/${id}/profile.yaml`, { dir: path.join(ROOT, "trains", id) });
 }
 check("lines", "lines.yaml");
+check("network", "network/index.json");
+check("network-paths", "network/paths.json");
+for (const f of fs.existsSync(path.join(ROOT, "network/pieces")) ? fs.readdirSync(path.join(ROOT, "network/pieces")).sort() : []) {
+  check("network-piece", `network/pieces/${f}`, { id: path.basename(f, ".json") });
+}
+check("assignments", "trains/assignments.yaml");
+const { rules } = readData(path.join(ROOT, "trains/assignments.yaml")) as TrainAssignments;
+for (const id of new Set(rules.map((r) => r.train))) {
+  const profile = `trains/${id}/profile.yaml`;
+  if (!fs.existsSync(path.join(ROOT, profile))) pending.push(`${profile} (named in trains/assignments.yaml)`);
+}
+if (fs.existsSync(path.join(ROOT, "timetable/timetable.json"))) check("timetable", "timetable/timetable.json");   // generated, not committed
 
 console.log(`\n${checked} file(s) checked, ${failed} failed`);
 if (pending.length) {
-  console.log(`\nnot present yet (ensen#9 step 7 authors these):`);
+  console.log(`\nnot present yet:`);
   for (const p of pending) console.log(`  - ${p}`);
 }
 process.exit(failed ? 1 : 0);

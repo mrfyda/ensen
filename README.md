@@ -20,6 +20,11 @@ pnpm install
 pnpm dev                               # http://localhost:5173 — line → service → drive
 ```
 
+CP's timetable is downloaded by hand: open <https://publico.cp.pt/gtfs/gtfs.zip> in a
+browser, then run `pnpm timetable ~/Downloads/gtfs.zip`. It is kept in `timetable/`
+(not committed), and the command says which train runs each Service. It needs
+Python 3 with `pyyaml` and `jsonschema`.
+
 `tools/serve.py 8137` remains as a standalone Range-capable fallback, out of the
 dev path.
 
@@ -42,7 +47,7 @@ on the real tracks, switches and platforms, at their real heights, over the real
 the land. Rail heights across bridges and through tunnels are carried over from either
 side. Grass, masts, station furniture and the look of the bridges are generic; buildings,
 signals and roads are not there. Without one, the train runs on plain, straight, level
-track. Gradients are for the eye only: the driving physics does not know about them.
+track. Gradients are for the eye only: the train drives as if on the level.
 
 Driving a Route **is** running its real scheduled service, always scored: a task
 panel states the current duty, a wall clock runs 1:1 against the measured
@@ -57,6 +62,19 @@ Rules and rationale: `docs/adr/0009-gameplay-scored-service-runs.md`.
 
 Heavy media (`*.mp4`) is gitignored — reconstitute per
 `docs/media-reconstitution.md`.
+
+## The national network
+
+```bash
+python3 tools/network.py --osm /tmp/portugal.json --feed /tmp/gtfs.zip --tiles /tmp/tiles   # about a minute, plus 0.6 GB of tiles the first time
+python3 tools/network_line.py cais-do-sodre-cascais --unit cp-ute-3150 --coupled 2 --tiles /tmp/tiles
+```
+
+The first line of the build's report is how many of CP's stopping patterns pass every
+check. `network/` is a database derived from OpenStreetMap and is available under the
+[ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Wherever it is shown it needs
+the credits in `network/index.json`: © OpenStreetMap contributors, Direção-Geral do
+Território, and, where the national survey is not finished, Copernicus GLO-30 and Spain's IGN.
 
 ## Test
 
@@ -87,8 +105,8 @@ verified by ear (ADR-0005).
 | Domain glossary | `CONTEXT.md` |
 | Work (issues, specs) | GitHub Issues on `mrfyda/ensen` — config in `AGENTS.md` |
 | Reference reports (sourcing, line speeds, media, telemetry accuracy) | `docs/` |
-| Simulation — no browser API, what the suite drives | `src/engine/` (`engine-coordinate.ts`, `service-runner.ts`) |
-| Content loaders + validation | `src/content/` (`route-package.ts`, `trains.ts`, `lines-catalogue.ts`, `content-invariants.ts`) |
+| Simulation — no browser API, what the suite drives | `src/engine/` (`engine-coordinate.ts`, `service-runner.ts`, `train-physics.ts`) |
+| Content loaders + validation | `src/content/` (`route-package.ts`, `trains.ts`, `lines-catalogue.ts`, `timetable.ts`, `content-invariants.ts`) |
 | Media decode + synthesized audio | `src/media/` (`webcodec-source.ts`, `audio.ts`) |
 | The route page (boot, rAF loop, input, canvas, HUD, card, debrief, outside view) | `src/route/` — entry `route.html` |
 | 3D models: a Unit's exterior, named by id from its profile, and the cab its HUD skin brings | `src/unit-models/` |
@@ -98,5 +116,8 @@ verified by ear (ADR-0005).
 | Tests | `tests/` (`pnpm test`) |
 | Route packages | `routes/<id>/` (ADR-0004) |
 | A Route's real track plan, for the outside view: authored hints → generated plan | `routes/<id>/track.yaml` → `tools/track_osm.py` → `track.json` (tracks © OpenStreetMap contributors, ODbL; heights Direção-Geral do Território via Mapterhorn, CC BY 4.0) |
+| The national network: every CP stopping pattern as a path over real track, in 10 km squares | `tools/network.py` → `network/` (`report.txt` says what is guessed or coarse); one path as a line to drive today: `tools/network_line.py` |
 | Train profiles (physics + audio voice + cab HUD skin id) | `trains/<id>/profile.yaml` (ADR-0007) |
+| CP's timetable: every train, its calls and times → generated, not committed | `tools/cp_timetable.py` → `timetable/timetable.json` (accents in station names © OpenStreetMap contributors, ODbL) |
+| Which train runs each Service, with sources | `trains/assignments.yaml` |
 | Lines catalogue (the shell's IA) | `lines.yaml` (ADR-0010 D8) |

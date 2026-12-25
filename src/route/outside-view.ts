@@ -38,12 +38,19 @@ export interface Chunk extends Place { group: THREE.Group }
 interface OutsideViewOpts {
   /** The canvas on top, which is the one the pointer reaches. */
   surface: HTMLCanvasElement;
-  model: UnitModel;
+  /** Null leaves the track empty: the world is still there to be seen from the cab. */
+  model: UnitModel | null;
   coupledUnits: number;
   gaugeM: number;
   sleeperSpacingM: number;
   track: TrackPlan;
 }
+
+// Something to carry the Driver's eye where no exterior is modelled. The length is an estimate.
+const UNSEEN: UnitModel = {
+  lengthM: 100, contactWireM: 5.5,
+  build: () => [{ object: new THREE.Group(), behind: 12, pivot: 8 }],
+};
 
 const HAZE = "#9d9490";
 const SKY_DIM = 0.62;              // the HUD's bare text has to read against it
@@ -310,7 +317,8 @@ export function createOutsideView(o: OutsideViewOpts): OutsideView {
   sky.renderOrder = -1;                      // behind land further off than its own radius
   scene.add(sky);
 
-  const trainM = o.model.lengthM * o.coupledUnits;
+  const model = o.model ?? UNSEEN;
+  const trainM = model.lengthM * o.coupledUnits;
   const line = new Alignment(o.track);
 
   const sun = new THREE.DirectionalLight(0xffeada, 3.7);
@@ -319,12 +327,13 @@ export function createOutsideView(o: OutsideViewOpts): OutsideView {
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.025;
   sun.shadow.radius = 2.5;
+  sun.position.copy(SUN);
   scene.add(sun, sun.target);
 
   // ── The train, each car on its own two bogies ──────────────────────────
   const cars: UnitCar[] = [];
   for (let i = 0; i < o.coupledUnits; i++) {
-    for (const car of o.model.build(i, o.coupledUnits)) cars.push({ ...car, behind: car.behind + i * o.model.lengthM });
+    for (const car of model.build(i, o.coupledUnits)) cars.push({ ...car, behind: car.behind + i * model.lengthM });
   }
   // Sky light cannot reach the track bed under a train; the sun's shadow map only
   // accounts for the sun.
@@ -360,7 +369,7 @@ export function createOutsideView(o: OutsideViewOpts): OutsideView {
   scene.add(beyond);
 
   const ballast = ballastTextures(), concrete = concreteTexture();
-  const wireY = o.model.contactWireM;
+  const wireY = model.contactWireM;
   const M = {
     ballast: new THREE.MeshStandardMaterial({ map: ballast.map, bumpMap: ballast.relief, bumpScale: 5, roughness: 0.95 }),
     rust: new THREE.MeshStandardMaterial({ color: 0x49352a, roughness: 0.85, metalness: 0.2 }),
