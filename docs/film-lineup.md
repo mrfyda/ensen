@@ -169,3 +169,29 @@ The idea works well enough to go on with, on two conditions. Try a second film w
 different camera before building the feature, as every constant here has seen only one. And
 do not rely on it for stopping: a stop needs about 3 m, so the platforms themselves would
 have to be recognised in the picture.
+
+# Second film: Alcântara-Terra → Castanheira do Ribatejo
+
+A blind test. The tool above was made on one film. Does it hold on a film from another
+train that it has never seen? This section was committed before the tool saw the film.
+
+## Set before any result
+
+- **Film:** the Recording of `routes/alcantara-castanheira`, from a CP UQE 3500, 1080p30.
+  Times below are film times: Route time is film time less 20 s. The tool gets seconds 20
+  to 3282, the Route's own trim, through `--span`, as intros and credits are not handled.
+- **Tool:** `tools/film_lineup.py` exactly as at commit `33789b4`. It is given the film, the
+  plan and the names of the two end stations, nothing else.
+- **Plan:** the national network's path, `network_line.py alcantara-terra-castanheira-do-ribatejo`.
+- **Pass:** over the 16 legs between the 17 stations, the length error is **2% or less on
+  average and 5% or less at worst**, with no setting entered by hand for this film.
+- **Truth:** the times at which the two ends of the platform pass the camera, read by eye
+  in the film, at the positions of those ends on the map. A station's position is the mean
+  of its two ends. The times and an uncertainty for each go in before the tool is
+  scored. At least 8 stations; a leg counts only if both its ends are timed.
+- **Second truth:** the film's own GPS speed summed up, after its scale error is worked out.
+- **Baselines:** the tool's own speed with no matching of turns, the GPS speed summed up from
+  the first station, and the same stretched to the right length.
+- **Wrong track:** mirrored, backwards, another line, and both ends given wrong.
+- Whatever the untouched tool scores is reported first. Anything after a change to the
+  tool is reported apart, and is no longer a blind test.
