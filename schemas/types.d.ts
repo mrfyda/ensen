@@ -720,6 +720,10 @@ export interface RouteTrack {
    */
   railed: number[];
   /**
+   * Overhead line along `path`: [first point, last point, volts], 0 volts where the map does not say. Absent when nothing is known about wires here; every track is then taken to have them.
+   */
+  pathWires?: number[][];
+  /**
    * Every other track within ~75 m.
    */
   tracks: {
@@ -737,6 +741,10 @@ export interface RouteTrack {
      * @minItems 2
      */
     z: number[];
+    /**
+     * Overhead line, as in `pathWires`. Absent: none.
+     */
+    wires?: number[][];
   }[];
   /**
    * Stretches of these tracks that the map has on a bridge.

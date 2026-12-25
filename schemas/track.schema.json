@@ -104,6 +104,19 @@
       "maxItems": 2,
       "description": "First and last point of `path` that has rails. Past a buffer stop the path runs on over bare ground."
     },
+    "pathWires": {
+      "type": "array",
+      "description": "Overhead line along `path`: [first point, last point, volts], 0 volts where the map does not say. Absent when nothing is known about wires here; every track is then taken to have them.",
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "minItems": 3,
+        "maxItems": 3
+      }
+    },
     "tracks": {
       "type": "array",
       "description": "Every other track within ~75 m.",
@@ -134,6 +147,19 @@
             },
             "minItems": 2,
             "description": "Rail height."
+          },
+          "wires": {
+            "type": "array",
+            "description": "Overhead line, as in `pathWires`. Absent: none.",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "minItems": 3,
+              "maxItems": 3
+            }
           }
         }
       }

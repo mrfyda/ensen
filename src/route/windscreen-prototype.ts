@@ -11,9 +11,10 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
-import { Ribbon } from "./outside-view.ts";
+import { Ribbon } from "./ribbon.ts";
 import type { CabView } from "./cab-view.ts";
-import type { Chunk, Eye, OutsideView, Section } from "./outside-view.ts";
+import type { Chunk, Eye, OutsideView } from "./outside-view.ts";
+import type { Section } from "./ribbon.ts";
 
 interface Around {
   buildings: { p: number[]; s: number; h: number; over: number; area: number }[];

@@ -17,8 +17,12 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 
 import { Alignment, BED_M } from "./alignment.ts";
 
+import { createOverheadLine } from "./overhead-line.ts";
+import { Ribbon } from "./ribbon.ts";
+
 import type { CabModel, UnitCar, UnitModel } from "../content/trains.ts";
 import type { TrackPlan } from "./alignment.ts";
+import type { Place, Section } from "./ribbon.ts";
 import type { View3D } from "./view-3d.ts";
 
 export interface OutsideView extends View3D {
@@ -44,6 +48,8 @@ interface OutsideViewOpts {
   gaugeM: number;
   sleeperSpacingM: number;
   track: TrackPlan;
+  /** What the Unit runs on: the overhead line's kind where the plan does not say. 0 is unknown. */
+  volts: number;
 }
 
 // Something to carry the Driver's eye where no exterior is modelled. The length is an estimate.
@@ -56,7 +62,6 @@ const HAZE = "#9d9490";
 const SKY_DIM = 0.62;              // the HUD's bare text has to read against it
 const CHUNK_M = 200;               // the world is built and dropped in lengths of this
 let viewM = 700;
-const MAST_M = 50;
 const PIER_M = 20;
 const GROUND_TILE_M = 16;
 const BALLAST_TILE_M = 2.6;
@@ -190,56 +195,6 @@ function concreteTexture() {
   return t;
 }
 
-export interface Place { x: number; y: number; z: number }
-export type Section = [right: number, height: number][];
-
-/** Surfaces swept along a line on the ground: ballast, rails, wires, platform edges. */
-export class Ribbon {
-  private pos: number[] = [];
-  private nor: number[] = [];
-  private world: number[] = [];
-  private index: number[] = [];
-  private centre: Place;
-  constructor(centre: Place) { this.centre = centre; }
-
-  /** `z` is the height at each point, which the section stands on. */
-  lay(p: number[], z: number[], section: Section): void {
-    const n = p.length / 2;
-    if (n < 2) return;
-    for (let e = 0; e + 1 < section.length; e++) {
-      const [o1, y1] = section[e], [o2, y2] = section[e + 1], l = Math.hypot(o2 - o1, y2 - y1) || 1;
-      const across = -(y2 - y1) / l, upward = (o2 - o1) / l, base = this.pos.length / 3;
-      for (let i = 0; i < n; i++) {
-        const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1);
-        const dx = p[2 * b] - p[2 * a], dy = p[2 * b + 1] - p[2 * a + 1], d = Math.hypot(dx, dy) || 1;
-        const rx = dy / d, ry = -dx / d, h = z[i] - this.centre.z;       // to the right of travel
-        for (const [o, y] of [[o1, y1], [o2, y2]]) {
-          const wx = p[2 * i] + rx * o, wy = p[2 * i + 1] + ry * o;
-          this.pos.push(wx - this.centre.x, y + h, -(wy - this.centre.y));
-          this.nor.push(rx * across, upward, -ry * across);
-          this.world.push(wx, wy);
-        }
-        if (i) {
-          const k = base + 2 * i;
-          this.index.push(k - 2, k - 1, k, k - 1, k + 1, k);
-        }
-      }
-    }
-  }
-
-  geometry(tileM: number): THREE.BufferGeometry {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(this.pos, 3));
-    g.setAttribute("normal", new THREE.Float32BufferAttribute(this.nor, 3));
-    // Texture by place, not by track, so overlapping beds agree where they meet.
-    // Taken from a whole number of tiles away, to stay precise 20 km from the origin.
-    const [ox, oy] = [Math.round(this.centre.x / tileM) * tileM, Math.round(this.centre.y / tileM) * tileM];
-    g.setAttribute("uv", new THREE.Float32BufferAttribute(this.world.map((v, i) => (v - (i % 2 ? oy : ox)) / tileM), 2));
-    g.setIndex(this.index);
-    return g;
-  }
-}
-
 function skyTexture(glow = false) {
   const W = 4096, H = 2048;
   // SphereGeometry's own mapping: u runs from -x round through +z.
@@ -320,6 +275,7 @@ export function createOutsideView(o: OutsideViewOpts): OutsideView {
   const model = o.model ?? UNSEEN;
   const trainM = model.lengthM * o.coupledUnits;
   const line = new Alignment(o.track);
+  const overhead = createOverheadLine(line, o.track, model.contactWireM, o.volts);
 
   const sun = new THREE.DirectionalLight(0xffeada, 3.7);
   sun.castShadow = true;
@@ -369,7 +325,6 @@ export function createOutsideView(o: OutsideViewOpts): OutsideView {
   scene.add(beyond);
 
   const ballast = ballastTextures(), concrete = concreteTexture();
-  const wireY = model.contactWireM;
   const M = {
     ballast: new THREE.MeshStandardMaterial({ map: ballast.map, bumpMap: ballast.relief, bumpScale: 5, roughness: 0.95 }),
     rust: new THREE.MeshStandardMaterial({ color: 0x49352a, roughness: 0.85, metalness: 0.2 }),
@@ -379,7 +334,8 @@ export function createOutsideView(o: OutsideViewOpts): OutsideView {
     tactile: new THREE.MeshStandardMaterial({ color: 0xb98f2c, roughness: 0.85 }),
     coping: new THREE.MeshStandardMaterial({ color: 0xb9b4a8, roughness: 0.8 }),
     steel: new THREE.MeshStandardMaterial({ color: 0x8d9396, roughness: 0.5, metalness: 0.6 }),
-    wire: new THREE.MeshBasicMaterial({ color: 0x1d1a18 }),
+    mast: new THREE.MeshStandardMaterial({ color: 0x8d9396, roughness: 0.5, metalness: 0.6, vertexColors: true }),
+    wire: new THREE.MeshBasicMaterial({ color: 0x1d1a18, side: THREE.DoubleSide }),
     deck: new THREE.MeshStandardMaterial({ map: concrete, color: 0xb5b0a6, roughness: 0.9, side: THREE.DoubleSide }),
     ground: new THREE.MeshStandardMaterial({ map: ground, roughness: 1, side: THREE.DoubleSide, vertexColors: true }),
     grass: new THREE.MeshStandardMaterial({ map: tuftTexture(), alphaTest: 0.35, alphaToCoverage: true, roughness: 1 }),
@@ -412,12 +368,12 @@ export function createOutsideView(o: OutsideViewOpts): OutsideView {
     if (list) list.push(value); else map.set(key, [value]);
   };
   function share(into: Map<number, Piece[]>, points: number[], z: number[]) {
-    let at = line.locate(points[0], points[1]), key = NaN, piece: Piece | null = null, along = 0;
+    const { s } = line.trace(points);
+    let key = NaN, piece: Piece | null = null, along = 0;
     for (let k = 0; k < z.length; k++) {
       const x = points[2 * k], y = points[2 * k + 1];
-      at = line.locate(x, y, at.index, 12);
       if (k) along += Math.hypot(x - points[2 * k - 2], y - points[2 * k - 1]);
-      const here = Math.floor(at.s / CHUNK_M);
+      const here = Math.floor(s[k] / CHUNK_M);
       piece?.points.push(x, y);                       // the seam belongs to both
       piece?.z.push(z[k]);
       if (here !== key) {
@@ -607,44 +563,8 @@ export function createOutsideView(o: OutsideViewOpts): OutsideView {
         }
       },
       () => {
-        const parts: THREE.BufferGeometry[] = [], wire = new Ribbon(chunk);
-        const from = key * CHUNK_M;
-        for (let s = from; s < from + CHUNK_M; s += MAST_M) {
-          if (s < line.along[railFrom] + 5 || s > line.along[railTo] - 5) continue;
-          const { x, y, z, heading } = line.at(s), cos = Math.cos(heading), sin = Math.sin(heading);
-          // Stand each mast in the nearest gap beside our track, left first, and on a
-          // platform only if there is nowhere else, back from its edge.
-          const onSlab = (d: number) => slabs.some((p) => inside(x + sin * d, y - cos * d, p.outline));
-          const gaps = [-3.2, 3.2, -4.4, 4.4, -5.6, 5.6, -7, 7, -9, 9, -11.5, 11.5]
-            .filter((d) => clearance(x + sin * d, y - cos * d, 2.35) >= 2.35);
-          const room = gaps.find((d) => Math.abs(d) < 9 && !onSlab(d)) ?? gaps.find((d) => Math.abs(d) > 4);
-          if (room === undefined) continue;
-          const side = Math.sign(room), fall = line.groundAt(s, room) - z;
-          const foot = fall < -6 ? GROUND_Y - 1 : Math.min(fall, GROUND_Y);   // further down than that, it stands on a bridge
-          const mastM = GROUND_Y + 8.4 - foot, mid = foot + mastM / 2;
-          const stay = (y0: number, z0: number, y1: number, z1: number, r: number) =>
-            new THREE.CylinderGeometry(r, r, Math.hypot(y1 - y0, z1 - z0), 8)
-              .rotateX(Math.atan2(z1 - z0, y1 - y0)).translate(0, (y0 + y1) / 2, (z0 + z1) / 2);
-          parts.push(...[
-            new THREE.BoxGeometry(0.02, mastM, 0.22).translate(0, mid, room),
-            new THREE.BoxGeometry(0.2, mastM, 0.02).translate(0, mid, room + 0.1),
-            new THREE.BoxGeometry(0.2, mastM, 0.02).translate(0, mid, room - 0.1),
-            new THREE.BoxGeometry(0.7, 0.5, 0.7).translate(0, foot + 0.1, room),
-            stay(wireY + 0.1, room, wireY + 1.2, 0, 0.03), stay(wireY + 1.3, room, wireY + 1.2, 0, 0.02),
-            stay(wireY + 0.35, room * 0.8, wireY + 0.25, -side * 0.3, 0.02), stay(wireY + 0.25, -side * 0.2, wireY, 0, 0.012),
-          ].map((g) => g.rotateY(heading).translate(x - chunk.x, z - chunk.z, -(y - chunk.y))));
-        }
-        if (parts.length) mesh(mergeGeometries(parts), M.steel);
-        // Contact wire over every track; ours has its catenary above, sagging between masts.
-        for (const { points, z } of mine) wire.lay(points, z, [[-0.007, wireY], [0.007, wireY + 0.014]]);
-        if (mine[0]) {
-          const { points, z, along } = mine[0];
-          const hung = z.map((h, i) => {
-            const t = ((along + i * 5) / MAST_M) % 1;
-            return h + wireY + 1.2 - 0.8 * 4 * t * (1 - t);
-          });
-          wire.lay(points, hung, [[-0.007, 0], [0.007, 0.014]]);
-        }
+        const { frame, wire } = overhead.build(key * CHUNK_M, (key + 1) * CHUNK_M, chunk);
+        if (!frame.empty) mesh(frame.geometry(), M.mast);
         mesh(wire.geometry(1), M.wire);
       },
       () => {

@@ -9,6 +9,7 @@ from PIL import Image
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 import network as N
 import network_heights as H
+import network_line as L
 import network_pack as K
 import network_parts as R
 import network_shape as G
@@ -308,6 +309,21 @@ class Files(unittest.TestCase):
         self.assertTrue(any("kink" in k for k in N.ride(Fake(np.stack([x, np.maximum(0, x - 1000) * 0.04], 1), flat), path)[0]))
         self.assertTrue(any("vertical" in k for k in N.ride(Fake(line, np.maximum(0, x - 1000) * 0.024), path)[0]))
         self.assertIn("a call with no platform", N.ride(Fake(line, flat), {"runs": [{"sections": [1, 2], "calls": [{}]}]})[0])
+
+    def test_a_line_carries_its_wires(self):
+        s = np.arange(0, 31, 5.0)
+        self.assertEqual(L.hold([(0, 12, 25000), (12, 20, 0)], s), [[0, 2, 25000], [2, 4, 0]])
+        self.assertEqual(L.hold([], s), [])
+
+        class Fake:
+            of = {1: {"kind": "running", "joints": [1, 2], "s": s, "wires": [[0, 25000], [20, -1]]}, 2: {"kind": "slip", "joints": [2, 3], "s": s},
+                  3: {"kind": "siding", "joints": [3, 4], "s": s}}
+
+            def section(self, i):
+                return self.of[abs(i)]
+
+        ends = {1: [1], 2: [-1, 2], 3: [-2, 3], 4: [-3]}
+        self.assertEqual([L.wiring(Fake(), i, ends) for i in (1, 2, 3)], [[(0, 20, 25000)], [(0, 30.0, 25000)], []])
 
 
 if __name__ == "__main__":

@@ -1,0 +1,109 @@
+// Surfaces swept along a line on the ground, and thin bars between two points.
+
+import * as THREE from "three";
+
+export interface Place { x: number; y: number; z: number }
+export type Section = [right: number, height: number][];
+
+/** Surfaces swept along a line on the ground: ballast, rails, wires, platform edges. */
+export class Ribbon {
+  private pos: number[] = [];
+  private nor: number[] = [];
+  private world: number[] = [];
+  private index: number[] = [];
+  private centre: Place;
+  constructor(centre: Place) { this.centre = centre; }
+
+  /** `z` is the height at each point, which the section stands on. */
+  lay(p: number[], z: number[], section: Section): void {
+    const n = p.length / 2;
+    if (n < 2) return;
+    for (let e = 0; e + 1 < section.length; e++) {
+      const [o1, y1] = section[e], [o2, y2] = section[e + 1], l = Math.hypot(o2 - o1, y2 - y1) || 1;
+      const across = -(y2 - y1) / l, upward = (o2 - o1) / l, base = this.pos.length / 3;
+      for (let i = 0; i < n; i++) {
+        const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1);
+        const dx = p[2 * b] - p[2 * a], dy = p[2 * b + 1] - p[2 * a + 1], d = Math.hypot(dx, dy) || 1;
+        const rx = dy / d, ry = -dx / d, h = z[i] - this.centre.z;       // to the right of travel
+        for (const [o, y] of [[o1, y1], [o2, y2]]) {
+          const wx = p[2 * i] + rx * o, wy = p[2 * i + 1] + ry * o;
+          this.pos.push(wx - this.centre.x, y + h, -(wy - this.centre.y));
+          this.nor.push(rx * across, upward, -ry * across);
+          this.world.push(wx, wy);
+        }
+        if (i) {
+          const k = base + 2 * i;
+          this.index.push(k - 2, k - 1, k, k - 1, k + 1, k);
+        }
+      }
+    }
+  }
+
+  geometry(tileM: number): THREE.BufferGeometry {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute("normal", new THREE.Float32BufferAttribute(this.nor, 3));
+    // Texture by place, not by track, so overlapping beds agree where they meet.
+    // Taken from a whole number of tiles away, to stay precise 20 km from the origin.
+    const [ox, oy] = [Math.round(this.centre.x / tileM) * tileM, Math.round(this.centre.y / tileM) * tileM];
+    g.setAttribute("uv", new THREE.Float32BufferAttribute(this.world.map((v, i) => (v - (i % 2 ? oy : ox)) / tileM), 2));
+    g.setIndex(this.index);
+    return g;
+  }
+}
+
+export type Vec = [x: number, y: number, z: number];
+export type Tint = readonly [r: number, g: number, b: number];
+
+/** Many thin bars and beams as one mesh, each in its own colour. Their ends are left open. */
+export class Frame {
+  private pos: number[] = [];
+  private nor: number[] = [];
+  private tint: number[] = [];
+  private index: number[] = [];
+
+  get empty(): boolean { return !this.index.length; }
+
+  private corner(p: Vec, n: Vec, c: Tint) { this.pos.push(...p); this.nor.push(...n); this.tint.push(...c); }
+
+  /** A round bar, or a cone if `r1` differs. */
+  bar(a: Vec, b: Vec, r: number, c: Tint, sides = 5, r1 = r): void {
+    const d: Vec = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(...d) || 1, first = this.pos.length / 3;
+    // Any direction square to the bar, and the one square to both.
+    const up = Math.abs(d[1]) < 0.9 * l, m = up ? Math.hypot(d[0], d[2]) : Math.hypot(d[0], d[1]);
+    const u: Vec = up ? [d[2] / m, 0, -d[0] / m] : [d[1] / m, -d[0] / m, 0];
+    const v: Vec = [(d[1] * u[2] - d[2] * u[1]) / l, (d[2] * u[0] - d[0] * u[2]) / l, (d[0] * u[1] - d[1] * u[0]) / l];
+    for (let i = 0; i <= sides; i++) {
+      const cos = Math.cos((i / sides) * 2 * Math.PI), sin = Math.sin((i / sides) * 2 * Math.PI);
+      const n: Vec = [u[0] * cos + v[0] * sin, u[1] * cos + v[1] * sin, u[2] * cos + v[2] * sin];
+      this.corner([a[0] + n[0] * r, a[1] + n[1] * r, a[2] + n[2] * r], n, c);
+      this.corner([b[0] + n[0] * r1, b[1] + n[1] * r1, b[2] + n[2] * r1], n, c);
+      const k = first + 2 * i;
+      if (i) this.index.push(k - 2, k, k - 1, k - 1, k, k + 1);
+    }
+  }
+
+  /** A square beam: `u` and `v` reach from its middle line to its faces. */
+  beam(a: Vec, b: Vec, u: Vec, v: Vec, c: Tint): void {
+    const flip = (p: Vec): Vec => [-p[0], -p[1], -p[2]];
+    // Faces look outwards only if u, v and the beam make a right-handed set.
+    const turn = (u[1] * v[2] - u[2] * v[1]) * (b[0] - a[0]) + (u[2] * v[0] - u[0] * v[2]) * (b[1] - a[1]) + (u[0] * v[1] - u[1] * v[0]) * (b[2] - a[2]);
+    if (turn < 0) v = flip(v);
+    for (const [n, w] of [[u, v], [v, flip(u)], [flip(u), flip(v)], [flip(v), u]]) {
+      const l = Math.hypot(...n) || 1, k = this.pos.length / 3, out: Vec = [n[0] / l, n[1] / l, n[2] / l];
+      for (const [p, s] of [[a, -1], [a, 1], [b, -1], [b, 1]] as const) {
+        this.corner([p[0] + n[0] + s * w[0], p[1] + n[1] + s * w[1], p[2] + n[2] + s * w[2]], out, c);
+      }
+      this.index.push(k, k + 1, k + 2, k + 2, k + 1, k + 3);
+    }
+  }
+
+  geometry(): THREE.BufferGeometry {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(this.pos, 3));
+    g.setAttribute("normal", new THREE.Float32BufferAttribute(this.nor, 3));
+    g.setAttribute("color", new THREE.Float32BufferAttribute(this.tint, 3));
+    g.setIndex(this.index);
+    return g;
+  }
+}

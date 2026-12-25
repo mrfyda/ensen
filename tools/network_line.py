@@ -5,8 +5,8 @@
   python3 tools/network_line.py alcantara-terra-alverca --from Campolide --as line-net-campolide-alverca --unit cp-uqe-2300 --tiles /tmp/tiles
   python3 tools/network_line.py --list pocinho
 
-Writes prototype-lines/<id>/, in the shape of a Route package. Track, heights, limits and
-stops come from network/ (tools/network.py) alone; only the ground beside the track is
+Writes prototype-lines/<id>/, in the shape of a Route package. Track, heights, limits,
+wires and stops come from network/ (tools/network.py) alone; only the ground beside the track is
 sampled here, from the terrain tiles, which are downloaded if missing. The Unit is
 whichever one is named, not the one CP runs, and the timetable is SIMULATED under the
 mapped limits, not CP's. A path that changes ends is two lines: choose one with --run.
@@ -67,6 +67,23 @@ def carry_on(net, sections, metres, ends):
             break
         out.append(best[1]); gone += net.section(best[1])["s"][-1]
     return out
+
+
+def wiring(net, i, ends):
+    """The overhead line of a section, as [(from, to, volts)] in its own metres. A slip has no tags: it is wired if what it joins is."""
+    s = net.section(i)
+    beside = [net.section(j) for n in s["joints"] for j in ends.get(n, ())] if s["kind"] == "slip" else []
+    steps = s.get("wires") or [[0, max((v for q in beside for _, v in q.get("wires", ())), default=-1)]]
+    return [(m, to, v) for (m, v), to in zip(steps, [w[0] for w in steps[1:]] + [s["s"][-1]]) if v >= 0]
+
+
+def hold(spans, s):
+    """[(from, to, value)] in metres as [first, last, value] in points at `s`: neighbours share the point between them."""
+    middle, v = (s[1:] + s[:-1]) / 2, np.full(len(s) - 1, -1)
+    for a, b, x in spans:
+        v[(middle >= a) & (middle < b)] = x
+    cuts = [0, *(np.flatnonzero(np.diff(v)) + 1).tolist(), len(v)]
+    return [[a, b, int(v[a])] for a, b in zip(cuts, cuts[1:]) if v[a] >= 0]
 
 
 def simulate(s, limit, stops, accel):
@@ -150,6 +167,13 @@ def main():
     railed = [lead, len(ours) - tail - 1]
     to_path = lambda v: v - first + lead * K.STEP                # metres along `sections` -> along `path`
 
+    metre = first + (np.arange(len(ours)) - lead) * (at[1] - at[0])       # along `sections`, at every point of the path
+    wires = []
+    for k, i in enumerate(sections):
+        start, end = along[k], along[k + 1]
+        wires += [(start + a, start + b, v) if i > 0 else (end - b, end - a, v) for a, b, v in wiring(net, abs(i), ends)]
+    wires = hold(wires, metre)
+
     # Neighbours: whatever has a point within NEAR of the path, cut to what is.
     taken, cells = {abs(i) for i in sections}, {}
     for i, q in enumerate(ours[::4]):
@@ -183,7 +207,8 @@ def main():
             for b, e in zip(*(np.flatnonzero(np.diff(np.concatenate([[False], keep, [False]]).astype(int)) == k) for k in (1, -1))):
                 if e - b > 1:
                     laid.append((q[b:e], z[b:e]))
-                    tracks.append({"main": x["kind"] == "running", "points": np.round(q[b:e], 2).ravel().tolist(), "z": np.round(z[b:e], 2).tolist()})
+                    on = hold(wiring(net, x["id"], ends), x["s"][b:e])
+                    tracks.append({"main": x["kind"] == "running", "points": np.round(q[b:e], 2).ravel().tolist(), "z": np.round(z[b:e], 2).tolist(), **({"wires": on} if on else {})})
         for j in piece.get("switches", ()):
             q = way(net, ends[j][0])[0][0] - origin
             if near(q, K.NEAR):
@@ -265,7 +290,7 @@ def main():
     dump("track.json", {
         "source": {**{k: source[k] for k in ("data", "licence", "url", "asOf")}, "tool": "tools/network_line.py", "heights": "; ".join(c["credit"] for c in credits), "heightsLicence": "; ".join(c["licence"] for c in credits)},
         "origin": [lat, lon], "fit": [[round(float(x), 1), round(float(to_path(y)), 1)] for x, y in fit],
-        "path": np.round(ours, 2).ravel().tolist(), "pathZ": np.round(ours_z, 2).tolist(), "railed": railed, "tracks": tracks, "bridges": bridges, "switches": switches, "platforms": platforms,
+        "path": np.round(ours, 2).ravel().tolist(), "pathZ": np.round(ours_z, 2).tolist(), "railed": railed, "pathWires": wires, "tracks": tracks, "bridges": bridges, "switches": switches, "platforms": platforms,
         "ground": {"rowM": K.ROW, "across": across.tolist(), "z": np.round(ground, 1).ravel().tolist(), "far": K.far_land(survey, ours)}})
     dump("prototype-surroundings.json", {"credit": source["data"], **{k: [] for k in ("buildings", "trees", "signals", "walls", "roads", "water")}})       # the app will not start without one
     dump("telemetry.json", {"source": {"regenerable": False, "note": "Simulated by tools/network_line.py, not measured."}, "keyframes": [{"t": float(t), "v": round(float(q) * 3.6, 3)} for t, q in zip(grid, v)]})
