@@ -7,13 +7,17 @@ import { loadSignals, networkSources } from "../content/network-files.ts";
 import { lisbonDate, loadTimetable } from "../content/timetable.ts";
 import { timetabledService } from "../content/timetabled-service.ts";
 import { trainsAround } from "../content/traffic-services.ts";
+import { loadTrain } from "../content/trains.ts";
 import { parseClock } from "../engine/service-runner.ts";
 import { CATEGORIES, dayName, isDate, km, lisbonClock } from "../shell/board.ts";
 import { createDriveTraffic } from "./drive-traffic.ts";
+import { SectionTrack } from "./section-track.ts";
 
-import type { TimetabledService, ServiceRun } from "../content/timetabled-service.ts";
+import type { ServiceSources, TimetabledService, ServiceRun } from "../content/timetabled-service.ts";
 import type { AllTrains } from "../content/traffic-services.ts";
+import type { TrafficService } from "../engine/traffic.ts";
 import type { Train, Trip } from "../content/trains.ts";
+import type { DriveTraffic } from "./drive-traffic.ts";
 import type { Drive, Leg } from "./drive.ts";
 import type { RailwayNetwork } from "../../schemas/types.js";
 
@@ -34,7 +38,7 @@ export async function openTimetabled(params: URLSearchParams, status: HTMLElemen
     const sources = await networkSources(await loadTimetable()), signals = loadSignals(), service = await timetabledService(sources, number, date);
     if (!service) throw new Error(`The timetable has no train ${number} on ${dayName(date, true)}.`);
     status.textContent = "Finding the other trains…";
-    return drive(service, await trainsAround(sources, await signals, service), sources.index, params.get("from"), params.get("to"), board);
+    return drive(service, await trainsAround(sources, await signals, service), sources, params.get("from"), params.get("to"), board);
   } catch (err) {
     const missing = err instanceof MissingFile;
     if (!missing) console.error(err);
@@ -43,7 +47,7 @@ export async function openTimetabled(params: URLSearchParams, status: HTMLElemen
   }
 }
 
-function drive(service: TimetabledService<Train>, all: AllTrains, index: RailwayNetwork, from: string | null, to: string | null, board: string | null): Drive {
+function drive(service: TimetabledService<Train>, all: AllTrains, { index, piece }: Pick<ServiceSources<Train>, "index" | "piece">, from: string | null, to: string | null, board: string | null): Drive {
   const { unit, runs } = service, names = (r: ServiceRun) => r.calls.map((c) => c.station.name);
   // The station a train changes ends at is in both runs: it is taken up there in the second, and finished in the first.
   const first = from ? runs.findIndex((r) => names(r).slice(0, -1).includes(from)) : 0, last = to ? runs.findIndex((r) => names(r).slice(1).includes(to)) : runs.length - 1;
@@ -51,10 +55,11 @@ function drive(service: TimetabledService<Train>, all: AllTrains, index: Railway
   for (const [name, at] of [[from, first], [to, last]] as const) if (at < 0) throw new Error(`Train ${service.number} does not call at ${name} on the way. It calls at ${calls.map((c) => c.station.name).join(", ")}.`);
   if (last < first || (first === last && from && to && names(runs[first]).indexOf(to) <= names(runs[first]).indexOf(from))) throw new Error(`Train ${service.number} calls at ${to} before ${from}.`);
   const taken = calls.find((c) => c.station.name === from) ?? calls[0], leaves = taken.dep!;
-  const { source } = index;
+  const { source } = index, traffic = createDriveTraffic(all, runs.slice(first, last + 1).map((r, i) => ({ run: first + i, originM: r.originM })));
+  const world: Surroundings = { index, all, traffic, track: new SectionTrack(index, piece) };
   let scenery: string[] = [];
   const legs = runs.slice(first, last + 1).map((run, i, all) =>
-    leg(service, run, index, { startAt: (i === 0 && from) || undefined, endAt: (i === all.length - 1 && to) || undefined }, (credits, bare) => {
+    leg(service, run, world, { startAt: (i === 0 && from) || undefined, endAt: (i === all.length - 1 && to) || undefined }, (credits, bare) => {
       scenery = credits;
       if (bare && !told.includes(BARE)) told.push(BARE);
     }));
@@ -63,7 +68,7 @@ function drive(service: TimetabledService<Train>, all: AllTrains, index: Railway
   return {
     title: `${label} — ${from ?? calls[0].station.name} → ${to ?? calls.at(-1)!.station.name}`,
     train: unit, legs, trip: tripOf(service), film: null, prototype: null,
-    traffic: createDriveTraffic(all, runs.slice(first, last + 1).map((r, i) => ({ run: first + i, originM: r.originM }))),
+    traffic,
     back: { href: `index.html#departures/${board ?? `${taken.station.id}/${lisbonDate(leaves)}T${lisbonClock(leaves).hm}`}`, label: "Back to departures" },
     notes: told,
     credits: () => [...new Set([`Track and map: ${source.data}, ${source.licence}`, ...source.heights.map((h) => `${h.credit} (${h.licence})`), ...scenery, `Timetable: ${source.timetable}`])],
@@ -103,7 +108,16 @@ function ofTheLine({ runs }: TimetabledService<Train>, { signals: { signals, sys
   ];
 }
 
-function leg(service: TimetabledService<Train>, run: ServiceRun, index: RailwayNetwork, stretch: Pick<Leg["runner"], "startAt" | "endAt">, learnt: (credits: string[], bare: boolean) => void): Leg {
+/** What every leg has around it. */
+interface Surroundings { index: RailwayNetwork; all: AllTrains; traffic: DriveTraffic; track: SectionTrack }
+
+/** The trains that run over any of a run's track, by when they leave. */
+function met(run: ServiceRun, { services, player }: AllTrains): TrafficService[] {
+  const ours = new Set(run.sections.map((s) => Math.abs(s.id)));
+  return services.filter((s) => s !== player && s.runs.some((r) => r.sections.some((i) => ours.has(Math.abs(i))))).sort((a, b) => a.runs[0].calls[0].depS! - b.runs[0].calls[0].depS!);
+}
+
+function leg(service: TimetabledService<Train>, run: ServiceRun, { index, all, traffic, track }: Surroundings, stretch: Pick<Leg["runner"], "startAt" | "endAt">, learnt: (credits: string[], bare: boolean) => void): Leg {
   const { unit, coupledUnits } = service;
   // Every run's clock counts from the train's first departure of all.
   const clock0 = parseClock(run.runner.anchor.wallClock), since = service.runs[0].calls[0].dep!.getTime();
@@ -126,8 +140,8 @@ function leg(service: TimetabledService<Train>, run: ServiceRun, index: RailwayN
       view.at(new Date(since + (clockS - clock0) * 1000), near.lat, near.lon);
     },
     async outside(surface, startM) {
-      const [{ createOutsideView }, { createNetworkWorld }, { createDaylight }, { runTrack }, model] = await Promise.all([
-        import("./outside-view.ts"), import("./network-world.ts"), import("./daylight.ts"), import("./near-track.ts"), unit.model?.() ?? null,
+      const [{ createOutsideView }, { createNetworkWorld }, { createDaylight }, { createLiving }, { runTrack }, model] = await Promise.all([
+        import("./outside-view.ts"), import("./network-world.ts"), import("./daylight.ts"), import("./living.ts"), import("./near-track.ts"), unit.model?.() ?? null,
       ]);
       const names = Object.fromEntries(service.runs.flatMap((r) => r.calls.map((c) => [c.station.id, c.station.name])));
       return createOutsideView({
@@ -139,6 +153,7 @@ function leg(service: TimetabledService<Train>, run: ServiceRun, index: RailwayN
           return world;
         },
         light: (stage, world) => createDaylight(stage, world),
+        living: (stage, light) => createLiving(stage, light, { signals: all.signals, traffic: traffic.now, track, unit: loadTrain, services: all.services, expected: met(run, all) }),
       });
     },
   };

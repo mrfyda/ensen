@@ -444,6 +444,7 @@ export default (P: TrainProfile): UnitModel => {
   const sorefame = makeSorefame(gaugeM), schindler = makeSchindler(gaugeM);
   return {
     lengthM: TRAIN_M, contactWireM: CONTACT_WIRE_M,
+    variant: (trip) => (longHoodLeads(trip) ? "turned" : ""),
     build(index, count, trip) {
       // Towards Porto everything stands turned about, and the coaches run in the other order.
       const turned = longHoodLeads(trip), leads = turned ? -1 : 1, last = index === count - 1;

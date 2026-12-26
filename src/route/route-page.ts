@@ -602,7 +602,7 @@ function serviceHud() {
     if (f >= 1) fade = null;
     else dip = { alpha: 0.75 * Math.sin(Math.PI * f) };   // in and back out
   }
-  ServiceHud.draw(ctx, shown, { toasts, nowMs, fade: dip, unpostedKmh: v.limit ? null : LEG.unposted(pos), bright: BUILT, signal: TRAFFIC?.signal, wait: TRAFFIC?.wait(nowMs) });
+  ServiceHud.draw(ctx, shown, { toasts, nowMs, fade: dip, unpostedKmh: v.limit ? null : LEG.unposted(pos), bright: BUILT, signal: TRAFFIC?.signal, wait: TRAFFIC?.wait(nowMs, v.phase === "running" || v.departWindowOpen) });
 }
 
 // ── The autopilot, for the checks that drive the page (tests/drive-browser.ts) ──
@@ -647,6 +647,7 @@ if (import.meta.env.DEV) {
     get frameIdx() { return FILM?.coord.frameAtPos(pos); },
     get service() { return SERVICE; },
     get outside() { return outside; },
+    get traffic() { return TRAFFIC; },
     get waiting() { return waiting; },
     get leg() { return legAt; },
     get finished() { return finished; },

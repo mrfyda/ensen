@@ -472,6 +472,7 @@ export default (P: TrainProfile): UnitModel => {
   return {
     lengthM: LOCO_M + COACHES.length * COACH_M,
     contactWireM: CONTACT_WIRE_M,
+    variant: (trip) => (trip.origin.startsWith("Lisboa") ? "" : "turned"),
     build(index, count, trip) {
       const turned = !!trip && !trip.origin.startsWith("Lisboa");
       return [

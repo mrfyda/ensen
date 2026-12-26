@@ -497,6 +497,7 @@ export default (P: TrainProfile): UnitModel => {
   return {
     lengthM: TRAIN_M,
     contactWireM: CONTACT_WIRE_M,
+    variant: (trip) => (trip.destination === "Valença" ? "turned" : ""),
     build(index, count, trip) {
       const turned = trip?.destination === "Valença";
       /** Hang a vehicle from the middle of its bogies, which is what the track steers. */

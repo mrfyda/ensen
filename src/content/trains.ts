@@ -89,6 +89,8 @@ export interface UnitModel {
   tilt?: Tilt;
   /** The cars of Unit `index` of `count` coupled, front to back. Without a `trip` its signs say what they were photographed saying. */
   build(index: number, count: number, trip?: Trip): UnitCar[];
+  /** What of a trip changes its looks: they are the same for trips of the same answer. Left out, the destination does, if `build` wants a trip at all. */
+  variant?(trip: Trip): string;
 }
 
 /** What a Unit has to know of the Service it runs: what its signs say, and which way about a locomotive stands. */

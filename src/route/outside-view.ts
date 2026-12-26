@@ -14,12 +14,13 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 
 import { leanAt, leanOver } from "./tilting.ts";
+import { trackShade } from "./track-shade.ts";
 import { openAirM, shutOut, trainInDark } from "./tunnels.ts";
-import { painted } from "./world-surfaces.ts";
 
 import type { Trip, UnitCar, UnitModel } from "../content/trains.ts";
 import type { Light, Stage } from "./light.ts";
 import type { Place } from "./ribbon.ts";
+import type { Living } from "./living.ts";
 import type { Eye, View3D } from "./view-3d.ts";
 import type { World } from "./world.ts";
 
@@ -38,6 +39,8 @@ export interface OutsideView extends View3D {
   readyAt(posM: number): boolean;
   /** The date and time it is out there, and where on earth. */
   at(moment: Date, lat: number, lon: number): void;
+  /** The signals and other trains in it. */
+  readonly living: Living | null;
   dispose(): void;
 }
 
@@ -50,6 +53,8 @@ interface OutsideViewOpts {
   /** Made for a train this long, whose pantographs reach this high. */
   world(trainM: number, contactWireM: number): World | Promise<World>;
   light(stage: Stage, world: World): Light;
+  /** Signals and other trains, where the line has them. */
+  living?(stage: Stage, light: Light): Living;
   /** What the train's signs say, where that is known. */
   trip?: Trip;
   /** Where the train will be first. */
@@ -84,33 +89,21 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
   sun.shadow.bias = -0.0004;
   sun.shadow.normalBias = 0.025;
   sun.shadow.radius = 2.5;
-  const light = o.light({ renderer, scene, sun, surfaces: world.mesher.surfaces }, world);
+  const stage: Stage = { renderer, scene, sun, surfaces: world.mesher.surfaces }, light = o.light(stage, world), living = o.living?.(stage, light) ?? null;
   sun.position.copy(light.sun);
   scene.add(sun, sun.target, world.root);
+  if (living) scene.add(living.root);
 
   // ── The train, each car on its own two bogies ──────────────────────────
   const cars: UnitCar[] = [];
   for (let i = 0; i < o.coupledUnits; i++) {
     for (const car of model.build(i, o.coupledUnits, o.trip)) cars.push({ ...car, behind: car.behind + i * model.lengthM });
   }
-  // Sky light cannot reach the track bed under a train; the sun's shadow map only
-  // accounts for the sun.
-  const underneath = new THREE.MeshBasicMaterial({
-    color: 0x000000, transparent: true, depthWrite: false, opacity: 0.8,
-    alphaMap: painted(4, 128, (ctx) => {
-      const g = ctx.createLinearGradient(0, 0, 0, 128);
-      g.addColorStop(0, "#000"); g.addColorStop(0.3, "#ccc"); g.addColorStop(0.7, "#ccc"); g.addColorStop(1, "#000");
-      ctx.fillStyle = g;
-      ctx.fillRect(0, 0, 4, 128);
-    }, false),
-  });
+  const shade = trackShade();
   for (const { object, lengthM = 0, centreM = 0 } of cars) {
     scene.add(object);
     if (!lengthM) continue;
-    const dark = new THREE.Mesh(new THREE.PlaneGeometry(lengthM, 4.4).rotateX(-Math.PI / 2), underneath);
-    dark.position.set(centreM, -0.155, 0);
-    dark.renderOrder = 1;
-    object.add(dark);
+    object.add(shade(lengthM, centreM));
   }
   const skins = new Set<THREE.Material>();
   for (const { object } of cars) object.traverse((it) => { if (it instanceof THREE.Mesh) for (const m of [it.material].flat()) if (m instanceof THREE.MeshStandardMaterial) skins.add(m); });
@@ -267,8 +260,9 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
   world.keep(line.fromEngine(o.startM), 1300, true);        // it can be made while the rest is made ready
   renderer.shadowMap.needsUpdate = true;         // or the materials sample a map that was never drawn
   await world.prepare?.(renderer, scene, eyeCamera);
+  await living?.prepare(line.at(line.fromEngine(o.startM)), eyeCamera);
   const view: OutsideView = {
-    trainM, onTrouble: null,
+    trainM, living, onTrouble: null,
     daylightAt: (posM, into) => into.copy(light.daylight).multiplyScalar(1 - 0.95 * darkAt(line.fromEngine(posM))),
     readyAt: (posM) => world.readyAt(line.fromEngine(posM)),
     at(moment, lat, lon) {
@@ -298,6 +292,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
       eyeCamera.aspect = camera.aspect;
       eyeCamera.updateProjectionMatrix();
       eyeAt(s, darkAt(s));
+      living?.show(nose, eyeCamera);
       renderer.render(scene, eyeCamera);
     },
     canvas: renderer.domElement,
@@ -321,10 +316,12 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
       placeCamera(placeWorld(posM, velMs), dt);
       const { s } = line.locate(camera.position.x + nose.x, nose.y - camera.position.z, line.indexAt(line.fromEngine(posM)), 80);
       eyeAt(s, inside * darkAt(s));
+      living?.show(nose, camera);
       renderer.render(scene, camera);
     },
     dispose() {
       controls.dispose();
+      living?.dispose();
       world.dispose();
       renderer.domElement.remove();
       renderer.dispose();
