@@ -16,7 +16,7 @@ spec:
   propulsion: 2 Alsthom TAB 660 A1 DC motors, one per bogie; 32-step tap changer, silicon rectifiers; no electric brake
   powerKW: 2868            # at the wheel, 3900 hp [1]; [2] says 2870
   startingTE_kN: 206       # high-speed gear, 21 000 kgf [1]; [2] says 205
-  massT: 204               # tare: 78 [2] + 3 x 42, the coach ESTIMATED as a Corail; 220.8 t with every seat taken
+  massT: 208.8             # tare: 78 [2] + 3 x 43.6, the middle of the 43 to 44.2 t an Arco weighs [7]; 220.1 t with the 161 seats of [12] taken
   cars: locomotive + 3 Arco
   lengthM: 96.7            # over buffers: locomotive 17.5 [8] + 3 x 26.4 [7]
   maxSpeedKmh: 160         # high-speed gear; the coaches are good for 200 [4]
@@ -25,7 +25,7 @@ spec:
 
 # ── Physics ───────────────────────────────────────────────────────────────
 physics:
-  maxAccel: 0.91   # m/s²  DERIVED: 206 kN / 220.8 t x 0.94 (see trains/cp-ume-3400) gives 0.88, plus rolling
+  maxAccel: 0.91   # m/s²  DERIVED: 206 kN / 220.1 t x 0.94 (see trains/cp-ume-3400) gives 0.88, plus rolling
   maxBrake: 1.04   # m/s²  ESTIMATE, as trains/cp-le-5600: the Arcos' own braked weight was not found
   ebBrake: 1.27    # m/s²  EMERGENCY brake — ESTIMATE, as trains/cp-le-5600
   rolling: 0.03    # m/s²  modern coaches at two thirds of top speed on the EPFL chart [5]
@@ -71,7 +71,7 @@ sources:
   - https://www.cp.pt/info/w/institucional/arco-2-classe             # [4] CP: Arco coaches, 200 km/h, 80 seats, InterRegional
   - https://www.traction-electrique.ch/documents/Doc0.pdf            # [5] EPFL, fig. 3.4: running resistance of passenger trains
   - https://web.archive.org/web/20230222180627/http://www.trainlogistic.com/Imagens/Comboios/locs_elec/eg-2600.jpg   # [6] drawing with a scale bar
-  - https://es.wikipedia.org/wiki/Arco_(Renfe)                       # [7] Arco coaches, 26.4 m
+  - https://es.wikipedia.org/wiki/Arco_(Renfe)                       # [7] Arco coaches, 26.4 m, 43 to 44.2 t
   - https://web.archive.org/web/2024id_/http://www.trainlogistic.com/Imagens/Comboios/tecnicas/CP2600esq.jpg   # [8] dimensioned scheme: 17 500 over buffers, bogies 10 294 apart, axles 2200, 3057 wide, 4300 high
   - https://web.archive.org/web/2024id_/https://www.trainlogistic.com/Imagens/Comboios/locs_elec/CP2600cab.jpg   # [9] "Mesa de Condução", the desk; Tiago Henriques
   - https://web.archive.org/web/2024id_/http://www.trainlogistic.com/Imagens/Comboios/tecnicas/CP2600cabgrande.jpg   # [10] the cab from the front, every control numbered and named; Cláudio Amendoeira

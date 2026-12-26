@@ -13,7 +13,7 @@ spec:
   propulsion: 2 Poyaud C6150T diesels, 240 hp at 1800 rpm; DC generator and four DC motors
   powerKW: 252             # at the wheel, 343 hp [1]; [2] says 269. [1]'s own efforts come to 196
   startingTE_kN: 126.5     # 12 900 kgf [1]; more than the curve below uses, see there
-  massT: 52.8              # tare; 63 t with the seats full and 3 standing per m²
+  massT: 54.5              # tare, painted on 0358 in 2015 [5]; [1] says 52.8. 64.7 t with the seats full and 3 standing per m²
   cars: single car, 23.63 m # over buffers
   lengthM: 23.63
   maxSpeedKmh: 100
@@ -29,10 +29,10 @@ physics:
   maxSpeed: 100
   # Published [1]: 2180 kgf at 33 km/h and 700 at 100, one power, which DERIVES the rest.
   # Its 12 900 kgf at rest is not used: 1.9 m/s² and six times the continuous pull. The
-  # 67 kN here is an ESTIMATE, three times that pull, and matters below 10 km/h only.
+  # 69 kN here is an ESTIMATE, what starts 64.7 t at 1 m/s², and matters below 10 km/h only.
   teCurve:
-    - { kmh: 0, kN: 67 }
-    - { kmh: 10, kN: 67 }
+    - { kmh: 0, kN: 69 }
+    - { kmh: 10, kN: 69 }
     - { kmh: 15, kN: 47 }
     - { kmh: 22, kN: 32.1 }
     - { kmh: 33, kN: 21.4 }
@@ -86,4 +86,4 @@ sources:
   - https://commons.wikimedia.org/wiki/File:20230310_Spanien_Badajoz_Nahverkehrszug_Entroncamento_BR_0350.jpg    # 0360 in 2023, the front: Bvcmz248.5, CC0
   - https://commons.wikimedia.org/wiki/File:Automotora_CP0360_no_Entroncamento_(22471862314).jpg                 # 0358 head on: _morgado, CC BY 2.0
   - https://commons.wikimedia.org/wiki/File:Automotora_CP0360_no_Entroncamento_(22676288117).jpg                 # 0358 and 0360, the ends side on: _morgado, CC BY 2.0
-  - https://commons.wikimedia.org/wiki/File:Automotora_CP0360_no_Entroncamento_(22471859354).jpg                 # 0358, the middle side on: _morgado, CC BY 2.0
+  - https://commons.wikimedia.org/wiki/File:Automotora_CP0360_no_Entroncamento_(22471859354).jpg                 # [5] 0358, the middle side on, with "Tara 54,5t": _morgado, CC BY 2.0

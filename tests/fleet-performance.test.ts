@@ -68,15 +68,15 @@ const STARTING_SHARE = 0.94;
 
 const DATASHEETS: Datasheet[] = [
   { id: "cp-ute-2240", topKmh: 120, kW: 1230, start: 0.6, startKmh: 40, pull: [[0, 106], [120, 23]], brake: 1.128, emergency: 1.128 },
-  { id: "cp-ume-3400", topKmh: 140, kW: 1400, effort: 185, loadedT: 148.7, startKmh: 25, pull: [[0, 185]] },
+  { id: "cp-ume-3400", topKmh: 140, kW: 1400, start: 1.0, startKmh: 40, pull: [[0, 185]] },
   { id: "cp-cpa-4000", topKmh: 220, kW: 4000, effort: 210, loadedT: 323.3, startKmh: 60, pull: [[0, 210]], brake: 1.15, emergency: 1.4 },
   { id: "cp-utd-592", topKmh: 140, kW: 752, effort: 118, loadedT: 144.4, startKmh: 20 },
   { id: "cp-udd-450", topKmh: 120, kW: 493.5, effort: 84.3, loadedT: 113.5, startKmh: 20, pull: [[0, 84.3], [120, 12.7]] },
   { id: "cp-9630", topKmh: 90, kW: 319, effort: 75, loadedT: 87.7, startKmh: 15, pull: [[0, 75], [90, 12.5]] },
   { id: "cp-0350", topKmh: 100, kW: 252, start: 1.0, startKmh: 10, pull: [[33, 21.4], [100, 6.9]] },
   { id: "cp-le-5600", topKmh: 200, kW: 5600, effort: 330, loadedT: 369.7, startKmh: 5, pull: [[0, 330], [70, 250], [220, 92]] },
-  { id: "cp-le-2600", topKmh: 160, kW: 2868, effort: 206, loadedT: 220.8, startKmh: 45, pull: [[0, 206], [89, 116.7], [160, 66.7]] },
-  { id: "cp-ld-1400", topKmh: 105, kW: 713, effort: 157.9, loadedT: 215, startKmh: 15, pull: [[0, 157.9], [19, 139.3], [105, 23.5]] },
+  { id: "cp-le-2600", topKmh: 160, kW: 2868, effort: 206, loadedT: 220.1, startKmh: 45, pull: [[0, 206], [89, 116.7], [160, 66.7]] },
+  { id: "cp-ld-1400", topKmh: 105, kW: 713, effort: 157.9, loadedT: 223.4, startKmh: 15, pull: [[0, 157.9], [19, 139.3], [105, 23.5]] },
 ];
 
 const near = (got: number, want: number, share: number, what: string) =>
