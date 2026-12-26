@@ -547,6 +547,9 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
     return (arrS === null ? 0 : depS! - arrS) + spare > LONG_S ? spare : 0;
   }
 
+  /** When it is booked to leave the last stop it makes before a place on its way. */
+  const leftS = (t: Train, m: number): number => t.calls[Math.max(0, t.noses.findLastIndex((n) => n <= m))].depS ?? -Infinity;
+
   /** Whether another is ahead at the last place that both run over. */
   function aheadInTheEnd(o: Train, t: Train): boolean {
     const mineS = timesOf(t), theirs = timesOf(o), last = t.way.sections.findLast((i) => mineS.has(i) && theirs.has(i));
@@ -561,18 +564,24 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
     return oS < tS;
   }
 
+  /** Whether a train is kept at a signal itself, and not about to come. */
+  function isHeld(t: Train, nowS: number): boolean {
+    const last = t.record.held.at(-1);
+    return !!last && last.seconds >= 10 && last.at + last.seconds >= nowS - 2;
+  }
+
   /** Whether another train is booked before this one over the track it asks for, and close enough to be let go first. */
   function givesWay(t: Train, nowS: number): boolean {
     const g = t.way.main[t.stopAt];
     if (t.driven || plan.signals[g.id].kind === "block") return false;
-    const patience = PATIENCE_S + standsLong(t, t.calls[t.call].depS!);
+    const patience = PATIENCE_S + standsLong(t, leftS(t, g.atM));
     if (t.gives && t.gives.signal === g.id && nowS - t.gives.sinceS > patience) return false;
     const mineS = timesOf(t);
     for (const i of beyondSwitch(t.way, g.atM, t.way.main[t.stopAt + 1]?.atM ?? t.way.begins.at(-1)!)) {
       const on = mineS.get(i);
       if (!on) continue;
       for (const o of running) {
-        if (o === t || (o.atEnd && !o.later.length) || (o.gives?.to === t && o.way.main[o.stopAt]?.id === o.gives.signal)) continue;
+        if (o === t || (o.atEnd && !o.later.length) || isHeld(o, nowS)) continue;
         const over = comesOver(o, i, nowS);
         if (!over || over.offS - nowS > patience) continue;
         if (!isFirst(o, over.bookedS, t, on[0], over.against) || !lock.getsPast(o, t) || isGoneBefore(t, o, i, nowS)) continue;
@@ -596,7 +605,7 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
   function isWanted(t: Train, way: Way, fromM: number, toM: number, nowS: number): boolean {
     const call = t.noses.findIndex((m) => m > fromM && m <= toM), stop = t.calls[call], leavesS = stop ? stop.depS ?? nowS + GONE_S : nowS;
     // It can also have the time to wait where it does not call: some passing loops have no platform.
-    const spare = standsLong(t, stop ? leavesS : t.calls[t.call].depS!), untilS = Math.max(nowS + 60, leavesS) + (spare ? VAGUE_S + spare : 30);
+    const spare = standsLong(t, stop ? leavesS : leftS(t, fromM)), untilS = Math.max(nowS + 60, leavesS) + (spare ? VAGUE_S + spare : 30);
     return beyondSwitch(way, fromM, toM).some((i) => running.some((o) => {
       if (o === t || (!o.driven && (stop ? o.calls.some((c) => c.stop === stop.stop) : !spare || !aheadInTheEnd(o, t)))) return false;
       const over = comesOver(o, i, nowS);
