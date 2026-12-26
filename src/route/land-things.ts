@@ -3,17 +3,21 @@
 //
 // Where they are is real. What they look like is generic, and where the scenery says
 // that a height or width is a guess, so is what is drawn here. GUESSED besides: colours,
-// the pitch of roofs, and how thick plants stand.
+// and how thick plants stand. What a building looks like is houses.ts's.
 //
 // For a worker: geometry and pixels, no meshes.
 
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 import { unstep } from "../content/packed.ts";
+import { Houses, onPosts } from "./houses.ts";
 import { Ribbon } from "./ribbon.ts";
 
 import type { Scenery, SceneryGround, SceneryThings } from "../../schemas/types.js";
+import type { House } from "./houses.ts";
 import type { Place, Section } from "./ribbon.ts";
+import type { Board } from "./world-parts.ts";
 
 /** Shapes stored as lists: the corners of all of them end to end. */
 interface Shapes {
@@ -34,25 +38,36 @@ const PLANTS: Record<string, { species: Species; each: number; high: number; mor
   wood: { species: "leafy", each: 60, high: 6, more: 6, reach: 500 },
   scrub: { species: "bush", each: 70, high: 0.9, more: 1.8, reach: 260 },
   orchard: { species: "leafy", each: 36, high: 2.6, more: 1.6, reach: 260 },
-  vineyard: { species: "vine", each: 9, high: 0.9, more: 0.4, reach: 130 },
+  vineyard: { species: "vine", each: 5, high: 1, more: 0.35, reach: 150 },
 };
 const LEAF: Record<string, Species> = { needles: "needles", palm: "palm" };
 const ROW_APART_M = 8;
 
 /** The land's colour under each kind of cover, before grass or stones are drawn into it. */
-const COLOUR: Record<string, string> = {
-  farmland: "#8d8459", grass: "#727d4c", vineyard: "#7d7152", orchard: "#747650", scrub: "#666a47", wood: "#4a5334", sand: "#cbbb95", rock: "#8f897c",
+export const COLOUR: Record<string, string> = {
+  farmland: "#8d8459", grass: "#727d4c", vineyard: "#79744d", orchard: "#747650", scrub: "#666a47", wood: "#4a5334", sand: "#cbbb95", rock: "#8f897c",
 };
 /** Of land the map says nothing about. */
 export const OPEN_LAND = "#757650";
-const PAVED = "#a09a8e", TAR = "#6d6b69", EARTH = "#9b8f78";
-const PATHS = new Set(["footway", "steps", "path", "pedestrian", "cycleway"]);
+const PAVED = "#a09a8e", EARTH = "#8f8268", SHORE = "#7f7860", ROAD_FAR = "rgba(120, 118, 112, 0.6)";
+const PATHS = new Set(["footway", "steps", "path"]), MAIN = new Set(["motorway", "trunk", "primary", "secondary"]);
+/** Houses with so many others near stand in a street, on paving; and a place with so many within some hundred metres is in a town. */
+const STREET = 10, TOWN = 60, TOWN_M = 250;
+/** How wide a quay is, behind its wall. */
+const QUAY_M = 4;
+/**
+ * Rows of vines keep level: from one to the next the ground climbs by one of these heights (m), so that
+ * they are 2 to 3 m apart on any slope. The first is for level ground, where they run straight.
+ * GUESSED, as is that they do: the map has the vineyards but not their rows.
+ */
+export const RISES = [0, 0.18, 0.3, 0.5, 0.8, 1.3, 2.1], VINES_APART_M = 2.5, WIDEST_M = 5;
+/** What `marks` says of a place: how far inside the edge of a road it is, up to this (m) either way. */
+export const EDGE_M = 2.4;
 /** What the raster of a tile says of a place, besides the kinds of cover from 1 on. */
 export const BARE = 200, RASTER = 256;
 
-const PLASTER = [0xd8cfbf, 0xe3ded3, 0xd9bfa0, 0xcfa98f, 0xc9ccc9, 0xe0d3ae, 0xb9b4ab, 0xd3c4c0, 0xe6e4de, 0xe9e6dd].map((c) => new THREE.Color(c).multiplyScalar(0.82));
-const TILED = [0x9a5b41, 0xa5664a, 0x8c5340].map((c) => new THREE.Color(c)), FLAT = new THREE.Color(0x85817a), METAL = new THREE.Color(0x9a9c9b);
-const FLOOR_M = 3.1, WINDOW_M = 3;
+/** Of a house that must show above the ground on its uphill side, and the thickness of a roof on posts. */
+const LEAST_M = 1.5, SHEET_M = 0.4;
 /** From the rails of a tunnel to a building over it. */
 const OVER_M = 7.5;
 
@@ -84,17 +99,6 @@ function shapes(d: { corners?: number[]; rings?: number[]; x: number[]; y: numbe
 const count = (s: Shapes) => s.ring.length - 1;
 const meets = ({ box }: Shapes, i: number, x0: number, y0: number, x1: number, y1: number) => box[4 * i] < x1 && box[4 * i + 2] > x0 && box[4 * i + 1] < y1 && box[4 * i + 3] > y0;
 
-function buffer(d: { pos: number[]; nor: number[]; col?: number[]; uv?: number[]; index: number[] }): THREE.BufferGeometry {
-  const g = new THREE.BufferGeometry(), n = d.pos.length / 3;
-  const four = <T extends Int8Array | Uint8Array>(out: T, v: number[], k: number, last: number) => { for (let i = 0; i < n; i++) { for (let j = 0; j < 3; j++) out[4 * i + j] = Math.round(v[3 * i + j] * k); out[4 * i + 3] = last; } return out; };
-  g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(d.pos), 3));
-  g.setAttribute("normal", new THREE.BufferAttribute(four(new Int8Array(4 * n), d.nor, 127, 0), 4, true));
-  if (d.col) g.setAttribute("color", new THREE.BufferAttribute(four(new Uint8Array(4 * n), d.col, 255, 255), 4, true));
-  if (d.uv) g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(d.uv), 2));
-  g.setIndex(d.index);
-  return g;
-}
-
 export class SquareThings {
   private readonly kinds: Scenery;
   private readonly x0: number;
@@ -102,11 +106,17 @@ export class SquareThings {
   private readonly tileM: number;
   private readonly buildings: (Shapes & { h: number[]; kind: number[]; base: Map<number, number> }) | null;
   private readonly byTile = new Map<string, number[]>();
+  /** Stations by their building: of several of one name, the largest. */
+  private readonly named = new Map<number, string>();
+  /** Whether each building stands in a street, and the rise from row to row of each vineyard asked for. */
+  private readonly inStreet: Uint8Array;
+  private inTown: (x: number, y: number) => boolean = () => false;
+  private readonly rises = new Map<number, number>();
   private readonly trees: { x: Float64Array; y: Float64Array; h: number[]; leaf: number[] } | null;
   private readonly rows: (Shapes & { h: number[]; leaf: number[] }) | null;
   private readonly cover: (Shapes & { kind: number[]; leaf?: number[] }) | null;
   private readonly roads: (Shapes & { w: number[]; kind: number[] }) | null;
-  private readonly bridges: (Shapes & { w: number[]; z: Float64Array }) | null;
+  private readonly bridges: (Shapes & { w: number[]; kind: number[]; z: Float64Array }) | null;
   private readonly walls: (Shapes & { h: number[] }) | null;
   private readonly water: (Shapes & { level: number[]; sea: Set<number> }) | null;
 
@@ -119,7 +129,7 @@ export class SquareThings {
     this.rows = t.rows ? { ...shapes(t.rows, x0, y0), h: t.rows.h, leaf: t.rows.leaf } : null;
     this.cover = t.cover ? { ...shapes(t.cover, x0, y0), kind: t.cover.kind, leaf: t.cover.leaf } : null;
     this.roads = t.roads ? { ...shapes(t.roads, x0, y0), w: t.roads.w, kind: t.roads.kind } : null;
-    this.bridges = t.bridges ? { ...shapes(t.bridges, x0, y0), w: t.bridges.w, z: unstep(t.bridges.z) } : null;
+    this.bridges = t.bridges ? { ...shapes(t.bridges, x0, y0), w: t.bridges.w, kind: t.bridges.kind, z: unstep(t.bridges.z) } : null;
     this.walls = t.walls ? { ...shapes(t.walls, x0, y0), h: t.walls.h } : null;
     this.water = ground?.water ? { ...shapes(ground.water, x0, y0), level: ground.water.level, sea: new Set(ground.water.sea) } : null;
     const b = this.buildings;
@@ -127,12 +137,28 @@ export class SquareThings {
       const key = this.tileOf(b.x[b.start[i]], b.y[b.start[i]]), list = this.byTile.get(key);
       if (list) list.push(i); else this.byTile.set(key, [i]);
     }
+    const largest = new Map<number, number>(), size = (i: number) => (b!.box[4 * i + 2] - b!.box[4 * i]) * (b!.box[4 * i + 3] - b!.box[4 * i + 1]);
+    for (const [i, name] of t.buildings?.name ?? []) { const now = largest.get(name); if (now === undefined || size(i) > size(now)) largest.set(name, i); }
+    for (const [name, i] of largest) this.named.set(i, t.names![name]);
+    this.inStreet = new Uint8Array(b ? count(b) : 0);
+    if (b) {
+      const near = this.crowd(50), wide = this.crowd(TOWN_M);
+      for (let i = 0; i < count(b); i++) this.inStreet[i] = Number(near(b.box[4 * i], b.box[4 * i + 1]) > STREET);
+      this.inTown = (x, y) => wide(x, y) > TOWN;
+    }
+  }
+
+  /** Counts the buildings in the cell of this size that a place is in, and in the eight around it. */
+  private crowd(cellM: number): (x: number, y: number) => number {
+    const b = this.buildings!, cells = new Map<number, number>(), key = (x: number, y: number, a = 0, c = 0) => (Math.floor(x / cellM) + a) * 1e6 + Math.floor(y / cellM) + c;
+    for (let i = 0; i < count(b); i++) { const k = key(b.box[4 * i], b.box[4 * i + 1]); cells.set(k, (cells.get(k) ?? 0) + 1); }
+    return (x, y) => { let n = 0; for (const a of [-1, 0, 1]) for (const c of [-1, 0, 1]) n += cells.get(key(x, y, a, c)) ?? 0; return n; };
   }
 
   private tileOf(x: number, y: number): string { return `${Math.floor(x / this.tileM)}_${Math.floor(y / this.tileM)}`; }
 
   // ── On the map ───────────────────────────────────────────────────────────
-  /** Draws the land's colours on a canvas that covers `sizeM` from a south-west corner. Seen from afar roads are left out. */
+  /** Draws the land's colours on a canvas that covers `sizeM` from a south-west corner. Roads and rows of vines are `marks`'s. */
   paint(ctx: OffscreenCanvasRenderingContext2D, x: number, y: number, sizeM: number, far: boolean): void {
     const { px, trace } = this.canvas(ctx, x, y, sizeM), c = this.cover;
     if (c) for (let i = 0; i < count(c); i++) {
@@ -142,38 +168,75 @@ export class SquareThings {
       trace(c, i, true);
       ctx.fill("evenodd");
     }
+    ctx.lineJoin = "round";
+    // The foot of a bank, wet and trodden.
+    const w = this.water;
+    if (w && !far) { ctx.strokeStyle = SHORE; ctx.lineWidth = 5 * px; for (let i = 0; i < count(w); i++) if (meets(w, i, x - 10, y - 10, x + sizeM + 10, y + sizeM + 10)) { trace(w, i, true); ctx.stroke(); } }
     // Towns pave the ground around their houses. The map says little about it.
     const b = this.buildings;
-    ctx.lineJoin = "round";
-    if (b) {
-      ctx.strokeStyle = ctx.fillStyle = PAVED;
-      ctx.lineWidth = Math.max(far ? 1 : 0, 9 * px);
+    if (b) for (const street of [false, true]) {
+      ctx.strokeStyle = ctx.fillStyle = street ? PAVED : EARTH;
+      ctx.lineWidth = Math.max(far && street ? 1 : 0, (street ? 9 : 2.5) * px);
       ctx.beginPath();
-      for (let i = 0; i < count(b); i++) if (!b.base.has(i) && meets(b, i, x - 10, y - 10, x + sizeM + 10, y + sizeM + 10)) trace(b, i, true, false);
+      for (let i = 0; i < count(b); i++) if (!b.base.has(i) && this.inStreet[i] === Number(street) && meets(b, i, x - 10, y - 10, x + sizeM + 10, y + sizeM + 10)) trace(b, i, true, false);
       ctx.stroke(); ctx.fill();
     }
+    // From afar the marks are not there to show a road.
     const r = this.roads;
-    if (r && !far) for (const pass of [0, 1]) for (let i = 0; i < count(r); i++) {
-      if (!meets(r, i, x - 20, y - 20, x + sizeM + 20, y + sizeM + 20)) continue;
-      const path = PATHS.has(this.kinds.roadKinds[r.kind[i]]);
-      ctx.strokeStyle = pass ? (path ? EARTH : TAR) : path ? EARTH : PAVED;
-      ctx.lineWidth = (r.w[i] / 10 + (pass || path ? 0 : 2.4)) * px;
-      ctx.lineCap = "round";
-      trace(r, i, false);
-      ctx.stroke();
-    }
+    if (r && far) { ctx.strokeStyle = ROAD_FAR; for (let i = 0; i < count(r); i++) if (MAIN.has(this.kinds.roadKinds[r.kind[i]])) { ctx.lineWidth = Math.max(0.6, (r.w[i] / 10) * px); trace(r, i, false); ctx.stroke(); } }
   }
 
-  /** Marks on a small raster what each place is covered with, so that plants can be put there or kept away. Read it as its red channel. */
-  mark(ctx: OffscreenCanvasRenderingContext2D, x: number, y: number, sizeM: number): void {
-    const { px, trace } = this.canvas(ctx, x, y, sizeM), red = (v: number) => `rgb(${v},0,0)`;
+  /**
+   * Marks where the ground needs sharper lines than its picture has. Red: how far inside a road's edge, half of
+   * it at the edge itself. Green: none for a path, half for a street, full for a main road. Blue: rows of vines, by `RISES`.
+   */
+  marks(ctx: OffscreenCanvasRenderingContext2D, x: number, y: number, sizeM: number, ground: GroundAt): void {
+    const { px, trace } = this.canvas(ctx, x, y, sizeM), r = this.roads, c = this.cover, STEP = 0.4;
+    ctx.globalCompositeOperation = "lighten";
+    ctx.lineCap = ctx.lineJoin = "round";
+    if (c) for (let i = 0; i < count(c); i++) if (this.kinds.coverKinds[c.kind[i]] === "vineyard" && meets(c, i, x, y, x + sizeM, y + sizeM)) {
+      ctx.fillStyle = `rgb(0,0,${40 + 30 * this.rise(i, ground)})`;
+      trace(c, i, true);
+      ctx.fill("evenodd");
+    }
+    if (r) {
+      const here = Array.from({ length: count(r) }, (_, i) => i).filter((i) => meets(r, i, x - 25, y - 25, x + sizeM + 25, y + sizeM + 25)), kind = (i: number) => this.kinds.roadKinds[r.kind[i]];
+      for (const i of here) if (!PATHS.has(kind(i))) { ctx.strokeStyle = `rgb(0,${MAIN.has(kind(i)) ? 255 : 128},0)`; ctx.lineWidth = (r.w[i] / 10 + 2 * EDGE_M) * px; trace(r, i, false); ctx.stroke(); }
+      for (let d = -EDGE_M + STEP / 2; d < EDGE_M; d += STEP) for (const i of here) {
+        const wide = r.w[i] / 10 - 2 * d;
+        if (wide <= 0) continue;
+        ctx.strokeStyle = `rgb(${Math.round(127.5 * (1 + (d + STEP / 2) / EDGE_M))},0,0)`; ctx.lineWidth = wide * px; trace(r, i, false); ctx.stroke();
+      }
+    }
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  /** Which of `RISES` suits a vineyard, by how steep it is. */
+  private rise(i: number, ground: GroundAt): number {
+    let known = this.rises.get(i);
+    if (known !== undefined) return known;
+    const c = this.cover!, [from, to] = [c.start[c.ring[i]], c.start[c.ring[i] + 1]], every = Math.max(1, Math.floor((to - from) / 10)), [mx, my] = [(c.box[4 * i] + c.box[4 * i + 2]) / 2, (c.box[4 * i + 1] + c.box[4 * i + 3]) / 2];
+    const steep: number[] = [];
+    for (let k = from; k < to; k += every) for (const f of [0.15, 0.6]) { const px = c.x[k] + f * (mx - c.x[k]), py = c.y[k] + f * (my - c.y[k]); steep.push(Math.hypot(ground(px + 10, py) - ground(px - 10, py), ground(px, py + 10) - ground(px, py - 10)) / 20); }
+    const slope = steep.sort((a, b) => a - b)[steep.length >> 1];
+    known = slope < 0.05 ? 0 : RISES.reduce((best, h, k) => (k && Math.abs(Math.log(h / (slope * VINES_APART_M))) < Math.abs(Math.log(RISES[best] / (slope * VINES_APART_M))) ? k : best), 1);
+    this.rises.set(i, known);
+    return known;
+  }
+
+  /** Marks on a small raster what each place is covered with, so that plants can be put there or kept away. Read it as its red channel; green is a vineyard's place in `RISES`. */
+  mark(ctx: OffscreenCanvasRenderingContext2D, x: number, y: number, sizeM: number, ground: GroundAt): void {
+    const { px, trace } = this.canvas(ctx, x, y, sizeM), red = (v: number, green = 0) => `rgb(${v},${green},${proof(v)})`;
     const each = (s: Shapes | null, draw: (i: number) => void) => { if (s) for (let i = 0; i < count(s); i++) if (meets(s, i, x - 20, y - 20, x + sizeM + 20, y + sizeM + 20)) draw(i); };
-    each(this.cover, (i) => { ctx.fillStyle = red(1 + this.cover!.kind[i]); trace(this.cover!, i, true); ctx.fill("evenodd"); });
+    each(this.cover, (i) => { ctx.fillStyle = red(1 + this.cover!.kind[i], this.kinds.coverKinds[this.cover!.kind[i]] === "vineyard" ? this.rise(i, ground) : 0); trace(this.cover!, i, true); ctx.fill("evenodd"); });
     ctx.fillStyle = ctx.strokeStyle = red(BARE);
     each(this.water, (i) => { ctx.lineWidth = 4 * px; trace(this.water!, i, true); ctx.fill("evenodd"); ctx.stroke(); });
     each(this.roads, (i) => { ctx.lineWidth = (this.roads!.w[i] / 10 + 1.5) * px; trace(this.roads!, i, false); ctx.stroke(); });
     each(this.buildings, (i) => { if (this.buildings!.base.has(i)) return; ctx.lineWidth = 5 * px; trace(this.buildings!, i, true); ctx.fill(); ctx.stroke(); });
   }
+
+  /** Clears what `mark` drew of places on the edge between two kinds, which would read as a third. */
+  static settle(raster: Uint8ClampedArray): void { for (let i = 0; i < raster.length; i += 4) if (raster[i + 2] !== proof(raster[i])) raster[i] = 0; }
 
   private canvas(ctx: OffscreenCanvasRenderingContext2D, x: number, y: number, sizeM: number) {
     const px = ctx.canvas.width / sizeM, high = ctx.canvas.height;
@@ -191,14 +254,14 @@ export class SquareThings {
   }
 
   // ── Houses ───────────────────────────────────────────────────────────────
-  /** Walls and roofs of the buildings in one tile, but for any that the survey or the map has standing on open track. */
-  houses(tile: string, at: Place, ground: GroundAt, rails: Rails): { walls: THREE.BufferGeometry | null; roofs: THREE.BufferGeometry | null } {
+  /** The buildings in one tile, but for any that the survey or the map has standing on open track. `close` is whether a place is near the path. */
+  houses(tile: string, at: Place, ground: GroundAt, rails: Rails, close: (x: number, y: number) => boolean): THREE.BufferGeometry | null {
     const least = new Map<number, number>();
     return this.build((this.byTile.get(tile) ?? []).filter((i) => {
       const floor = this.floorOver(i, rails);
       if (floor > -Infinity) least.set(i, floor);
       return floor < Infinity;
-    }), at, ground, rails.near, least);
+    }), at, ground, { near: rails.near, close }, least);
   }
 
   /** How high a building must begin to stand clear of what runs under it: Infinity on open track, -Infinity if there is nothing. */
@@ -220,86 +283,72 @@ export class SquareThings {
   }
 
   /** Every building of the square but the smallest, as seen from afar. */
-  town(at: Place, ground: GroundAt): { walls: THREE.BufferGeometry | null; roofs: THREE.BufferGeometry | null } {
+  town(at: Place, ground: GroundAt): THREE.BufferGeometry | null {
     const b = this.buildings;
-    return b ? this.build(Array.from({ length: count(b) }, (_, i) => i).filter((i) => !b.base.has(i) && (b.box[4 * i + 2] - b.box[4 * i]) * (b.box[4 * i + 3] - b.box[4 * i + 1]) > 90), at, ground, null) : { walls: null, roofs: null };
+    return b ? this.build(Array.from({ length: count(b) }, (_, i) => i).filter((i) => !b.base.has(i) && (b.box[4 * i + 2] - b.box[4 * i]) * (b.box[4 * i + 3] - b.box[4 * i + 1]) > 90), at, ground, null) : null;
   }
 
-  private build(which: number[], at: Place, ground: GroundAt, near: ((x: number, y: number) => boolean) | null, least?: Map<number, number>) {
-    const b = this.buildings!, wall = { pos: [] as number[], nor: [] as number[], uv: [] as number[], col: [] as number[], index: [] as number[] }, roof = { pos: [] as number[], nor: [] as number[], col: [] as number[], index: [] as number[] };
-    const names = this.kinds.buildingKinds;
+  private build(which: number[], at: Place, ground: GroundAt, seen: { near(x: number, y: number): boolean; close(x: number, y: number): boolean } | null, least?: Map<number, number>): THREE.BufferGeometry | null {
+    const out = new Houses(), here = (x: number, y: number) => ground(x + at.x, y + at.y) - at.z;
     for (const i of which) {
-      const pts: THREE.Vector2[] = [];
-      for (let k = b.start[i]; k < b.start[i + 1]; k++) pts.push(new THREE.Vector2(b.x[k] - at.x, b.y[k] - at.y));
-      if (pts.length < 3) continue;
-      if (THREE.ShapeUtils.isClockWise(pts)) pts.reverse();
-      const kind = names[b.kind[i]], heights = near ? pts.map((v) => ground(v.x + at.x, v.y + at.y)) : [ground(pts[0].x + at.x, pts[0].y + at.y)];
-      const lifted = b.base.get(i), low = Math.min(...heights), high = Math.max(...heights), h = b.h[i] / 10, thin = kind === "canopy" || kind === "roof";
-      const base = lifted !== undefined ? lifted - at.z : thin ? high - at.z + Math.max(2, h - 0.4) : Math.max(low - 0.5, least?.get(i) ?? -Infinity) - at.z;
-      const top = lifted !== undefined ? base + Math.max(0.3, h) : thin ? base + 0.4 : Math.max(high - at.z + h, base + 1);
-      const seed = Math.abs(i * 7 + Math.round(b.x[b.start[i]])) % 97, area = Math.abs(THREE.ShapeUtils.area(pts)), works = kind === "works" || kind === "shed" || kind === "greenhouse";
-      const paint = works || thin ? METAL : PLASTER[seed % PLASTER.length];
-      pts.forEach((v, k) => {
-        const w = pts[(k + 1) % pts.length], l = v.distanceTo(w), nx = (w.y - v.y) / l, ny = -(w.x - v.x) / l;
-        if (l < 0.05) return;
-        const first = wall.pos.length / 3;
-        wall.pos.push(v.x, base, -v.y, w.x, base, -w.y, w.x, top, -w.y, v.x, top, -v.y);
-        // Whole windows only: a wall too short for one, or a mere roof, shows plain plaster.
-        const n = thin || works || l < 2.5 ? 0 : Math.max(1, Math.round(l / WINDOW_M)) / 4, floors = Math.max(1, Math.round((top - base) / FLOOR_M)) / 4, shift = (seed % 4) / 4;
-        for (const [u, t] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { wall.uv.push(n ? shift + u * n : 0.02, n ? t * floors : 0.3); wall.nor.push(nx, 0, -ny); wall.col.push(paint.r, paint.g, paint.b); }
-        wall.index.push(first, first + 1, first + 2, first, first + 2, first + 3);
-      });
-      const pitched = !thin && !works && area < 260, cap = pitched ? TILED[seed % 3] : works || thin ? METAL : FLAT;
-      if (pitched && pts.length === 4) hip(pts, top, cap); else {
-        const first = roof.pos.length / 3;
-        for (const v of pts) { roof.pos.push(v.x, top, -v.y); roof.nor.push(0, 1, 0); roof.col.push(cap.r, cap.g, cap.b); }
-        for (const [p, q, r] of THREE.ShapeUtils.triangulateShape(pts, [])) roof.index.push(first + p, first + q, first + r);
-      }
-      if (near && thin) for (const v of pts) this.post(wall, v, low - at.z, base, pts, (x, y) => near(x + at.x, y + at.y));
+      const it = this.stand(i, at, here, seen, least?.get(i));
+      if (!it) continue;
+      out.add(it);
+      if (seen && onPosts(it)) out.posts(it, here, (x, y) => seen.near(x + at.x, y + at.y));
     }
-    return { walls: wall.index.length ? buffer(wall) : null, roofs: roof.index.length ? buffer(roof) : null };
-
-    /** Four slopes up from a four-cornered house to a ridge along its longer side. */
-    function hip(p: THREE.Vector2[], top: number, c: THREE.Color) {
-      const long = p[0].distanceTo(p[1]) + p[2].distanceTo(p[3]) >= p[1].distanceTo(p[2]) + p[3].distanceTo(p[0]) ? 0 : 1, q = [0, 1, 2, 3].map((i) => p[(i + long) % 4]);
-      const wide = Math.min(q[1].distanceTo(q[2]), q[3].distanceTo(q[0])), length = Math.min(q[0].distanceTo(q[1]), q[2].distanceTo(q[3])), rise = 0.2 * wide;
-      const middle = (a: THREE.Vector2, b: THREE.Vector2) => a.clone().add(b).multiplyScalar(0.5), west = middle(q[3], q[0]), east = middle(q[1], q[2]), f = Math.min(0.5, (0.5 * wide) / Math.max(length, 0.1));
-      const r0 = west.clone().lerp(east, f), r1 = east.clone().lerp(west, f);
-      const face = (...v: [THREE.Vector2, number][]) => {
-        const at = v.map(([w, z]) => new THREE.Vector3(w.x, z, -w.y)), n = at[1].clone().sub(at[0]).cross(at[2].clone().sub(at[0])).normalize(), first = roof.pos.length / 3;
-        for (const w of at) { roof.pos.push(w.x, w.y, w.z); roof.nor.push(n.x, n.y, n.z); roof.col.push(c.r, c.g, c.b); }
-        for (let i = 1; i + 1 < at.length; i++) roof.index.push(first, first + i, first + i + 1);
-      };
-      face([q[0], top], [q[1], top], [r1, top + rise], [r0, top + rise]);
-      face([q[1], top], [q[2], top], [r1, top + rise]);
-      face([q[2], top], [q[3], top], [r0, top + rise], [r1, top + rise]);
-      face([q[3], top], [q[0], top], [r0, top + rise]);
-    }
+    return out.geometry();
   }
 
-  /** A post under a roof's corner, a little in from it, and further in if that is on a track. */
-  private post(wall: { pos: number[]; nor: number[]; uv: number[]; col: number[]; index: number[] }, v: THREE.Vector2, low: number, high: number, all: THREE.Vector2[], onTrack: (x: number, y: number) => boolean): void {
-    const middle = all.reduce((a, b) => a.add(b), new THREE.Vector2()).divideScalar(all.length), R = 0.09;
-    const p = [0.6, 2, 3.5].map((m) => v.clone().lerp(middle, Math.min(0.6, m / Math.max(0.6, v.distanceTo(middle))))).find((q) => !onTrack(q.x, q.y));
-    if (!p || high - low < 1) return;
-    [[1, 0], [0, 1], [-1, 0], [0, -1]].forEach(([nx, ny]) => {
-      const first = wall.pos.length / 3, [ax, ay, bx, by] = [p.x + (nx + ny) * R, p.y + (ny - nx) * R, p.x + (nx - ny) * R, p.y + (ny + nx) * R];
-      wall.pos.push(ax, low, -ay, bx, low, -by, bx, high, -by, ax, high, -ay);
-      for (let k = 0; k < 4; k++) { wall.nor.push(nx, 0, -ny); wall.uv.push(0.02, 0.3); wall.col.push(METAL.r, METAL.g, METAL.b); }
-      wall.index.push(first, first + 1, first + 2, first, first + 2, first + 3);
-    });
+  /** One building where it stands, on ground in the heights of its tile. */
+  private stand(i: number, at: Place, here: GroundAt, seen: { close(x: number, y: number): boolean } | null, least = -Infinity): House | null {
+    const b = this.buildings!, outline: THREE.Vector2[] = [];
+    for (let k = b.start[i]; k < b.start[i + 1]; k++) outline.push(new THREE.Vector2(b.x[k] - at.x, b.y[k] - at.y));
+    if (outline.length < 3) return null;
+    if (THREE.ShapeUtils.isClockWise(outline)) outline.reverse();
+    const kind = this.kinds.buildingKinds[b.kind[i]], c = middleOf(outline), middle = here(c.x, c.y), heights = seen ? outline.map((v) => here(v.x, v.y)) : [];
+    const under = b.base.get(i), lifted = under !== undefined, low = Math.min(middle, ...heights), high = Math.max(middle, ...heights), h = b.h[i] / 10, thin = kind === "canopy" || kind === "roof", floor = least - at.z;
+    // Uphill a house is lower than it is in the middle, but not buried.
+    const top = lifted ? under - at.z + Math.max(0.3, h) : thin ? Math.max(middle + h, high + 2.4) : Math.max(middle + h, high + LEAST_M, floor + 1);
+    const base = lifted ? under - at.z : thin ? top - SHEET_M : Math.max(low - 0.5, floor), close = seen?.close(c.x + at.x, c.y + at.y) ?? false;
+    return { outline, kind, middle, top, base, ground: seen && here, lifted, close, seed: Math.abs(i * 7 + Math.round(b.x[b.start[i]])) % 97 };
+  }
+
+  /** The names on the station buildings of a tile: on the side towards the track and on both ends, where one who comes by train sees them. */
+  names(tile: string, at: Place, ground: GroundAt, rails: Rails, nameOf: (name: string) => string): Board[] {
+    const out: Board[] = [], { all } = rails, here = (x: number, y: number) => ground(x + at.x, y + at.y) - at.z;
+    for (const i of this.byTile.get(tile) ?? []) {
+      const name = this.named.get(i), it = name === undefined || this.floorOver(i, rails) > -Infinity ? null : this.stand(i, at, here, { close: () => true });
+      if (!it || it.lifted || !all.length) continue;
+      const text = nameOf(name!), c = middleOf(it.outline), rail = all.reduce((a, b) => (Math.hypot(b.x - at.x - c.x, b.y - at.y - c.y) < Math.hypot(a.x - at.x - c.x, a.y - at.y - c.y) ? b : a)), way = new THREE.Vector2(rail.x - at.x - c.x, rail.y - at.y - c.y);
+      if (way.length() > 60) continue;
+      way.normalize();
+      const sides = it.outline.map((a, k) => { const b = it.outline[(k + 1) % it.outline.length], l = a.distanceTo(b), n = new THREE.Vector2(b.y - a.y, a.x - b.x).divideScalar(l || 1); return { a, b, l, n, m: a.clone().add(b).multiplyScalar(0.5).sub(c) }; }).filter((v) => v.l > 3);
+      const along = new THREE.Vector2(-way.y, way.x), front = sides.filter((v) => v.n.dot(way) > 0.8).sort((p, q) => q.l - p.l)[0], ends = [1, -1].map((s) => sides.filter((v) => v.n.dot(along) * s > 0.8).sort((p, q) => (q.m.dot(along) - p.m.dot(along)) * s)[0]);
+      const wide = Math.max(1.6, 0.26 * text.length + 0.7);
+      for (const v of new Set([front, ...ends])) if (v) out.push({
+        text, x: c.x + v.m.x + v.n.x * 0.05 + at.x, y: c.y + v.m.y + v.n.y * 0.05 + at.y, z: it.top - 0.42 + at.z, turn: Math.atan2(v.n.y, v.n.x) + Math.PI / 2, lamp: 1, bandM: Math.min(wide, v.l - 0.4),
+      });
+    }
+    return out;
+  }
+
+  /** The underside of a roof on posts over a place, m above the sea; null if there is none. */
+  roofOver(x: number, y: number): number | null {
+    const b = this.buildings;
+    if (b) for (const [i, z] of b.base) if (onPosts({ kind: this.kinds.buildingKinds[b.kind[i]], lifted: true }) && meets(b, i, x, y, x, y) && holds(b, i, x, y)) return z;
+    return null;
   }
 
   // ── What grows ───────────────────────────────────────────────────────────
   /** Every plant in a tile, by species, as x, y, z, heading and height for each. `raster` is what `mark` drew; `far` how far a place is from the track. */
   plants(x: number, y: number, sizeM: number, at: Place, ground: GroundAt, raster: Uint8ClampedArray, far: (x: number, y: number) => number): Map<Species, number[]> {
     const out = new Map<Species, number[]>(), rnd = mulberry(Math.round(x) * 31 + Math.round(y));
-    const put = (species: Species, px: number, py: number, h: number) => {
+    const put = (species: Species, px: number, py: number, h: number, turn = rnd() * Math.PI) => {
       let list = out.get(species);
       if (!list) out.set(species, list = []);
-      list.push(px - at.x, ground(px, py) - at.z - 0.1, -(py - at.y), rnd() * Math.PI, h);
+      list.push(px - at.x, ground(px, py) - at.z - 0.1, -(py - at.y), turn, h);
     };
-    const kindAt = (px: number, py: number) => raster[4 * (Math.min(RASTER - 1, Math.floor((1 - (py - y) / sizeM) * RASTER)) * RASTER + Math.min(RASTER - 1, Math.floor(((px - x) / sizeM) * RASTER)))];
+    const cellAt = (px: number, py: number) => 4 * (Math.max(0, Math.min(RASTER - 1, Math.floor((1 - (py - y) / sizeM) * RASTER))) * RASTER + Math.max(0, Math.min(RASTER - 1, Math.floor(((px - x) / sizeM) * RASTER)))), kindAt = (px: number, py: number) => raster[cellAt(px, py)];
     const kinds = new Set<number>();
     for (let i = 0; i < raster.length; i += 4) kinds.add(raster[i]);
     for (const k of kinds) {
@@ -313,6 +362,11 @@ export class SquareThings {
         // Further off fewer stand for many: a wood is seen by its edge and its top.
         if (d < 9 || d > plant.reach || (d > 160 && rnd() > (name === "wood" ? 0.42 : 0.5))) continue;
         const grown = d > 160 && name === "wood" ? 1.25 : 1, clear = d < 16 ? 0.6 : 1;
+        if (name === "vineyard") {
+          const row = inRow(px, py, RISES[raster[cellAt(px, py) + 1]] ?? 0, ground);
+          if (row && kindAt(row.x, row.y) === k) put("vine", row.x, row.y, plant.high + rnd() * plant.more, row.turn);
+          continue;
+        }
         put(plant.species === "leafy" ? leaf : plant.species, px, py, (plant.high + rnd() * plant.more) * grown * clear);
       }
     }
@@ -335,9 +389,9 @@ export class SquareThings {
   }
 
   // ── Built across the land ────────────────────────────────────────────────
-  /** Road bridges whose first corner is in a tile, and the walls in it. */
+  /** Road bridges whose first corner is in a tile, and the walls and quays in it. */
   spans(x: number, y: number, sizeM: number, at: Place, ground: GroundAt, rails: Rails): THREE.BufferGeometry | null {
-    const deck = new Ribbon(at), here = (px: number, py: number) => px >= x && px < x + sizeM && py >= y && py < y + sizeM, g = this.bridges, w = this.walls;
+    const deck = new Ribbon(at), road = new Ribbon(at), here = (px: number, py: number) => px >= x && px < x + sizeM && py >= y && py < y + sizeM, g = this.bridges, w = this.walls;
     let any = false;
     if (g) for (let i = 0; i < count(g); i++) {
       const [a, b] = [g.start[i], g.start[i + 1]];
@@ -345,7 +399,8 @@ export class SquareThings {
       const h = g.w[i] / 20;
       const box: Section = [[-h - 0.4, -1.1], [-h - 0.4, 1], [-h - 0.15, 1], [-h - 0.15, 0], [h + 0.15, 0], [h + 0.15, 1], [h + 0.4, 1], [h + 0.4, -1.1], [-h - 0.4, -1.1]];
       let p: number[] = [], z: number[] = [];
-      const lay = () => { if (z.length > 1) { deck.lay(p, z, box); any = true; } p = []; z = []; };
+      const foot = PATHS.has(this.kinds.roadKinds[g.kind[i]]);
+      const lay = () => { if (z.length > 1) { deck.lay(p, z, box); if (!foot) road.lay(p, z, [[-h, 0.02], [h, 0.02]]); any = true; } p = []; z = []; };
       for (let k = a; k < b; k++) {
         const n = k > a ? Math.max(1, Math.ceil(Math.hypot(g.x[k] - g.x[k - 1], g.y[k] - g.y[k - 1]) / 4)) : 1;
         for (let j = 1; j <= n; j++) {
@@ -368,12 +423,51 @@ export class SquareThings {
       });
       lay();
     }
-    return any ? deck.geometry(4) : null;
+    const quay = this.quays(x, y, sizeM, at, ground, rails);
+    if (!any && !quay) return null;
+    // The road on a bridge is as dark as it is on the ground.
+    const shaded = (ribbon: Ribbon, light: number) => { const v = ribbon.geometry(4); return v.setAttribute("color", new THREE.BufferAttribute(new Float32Array(3 * v.getAttribute("position").count).fill(light), 3)); };
+    return mergeGeometries([shaded(deck, 1), shaded(road, 0.32), ...(quay ? [shaded(quay, 0.72)] : [])]);
+  }
+
+  private onSand(x: number, y: number): boolean {
+    const c = this.cover;
+    if (c) for (let i = 0; i < count(c); i++) if (this.kinds.coverKinds[c.kind[i]] === "sand" && meets(c, i, x, y, x, y) && holds(c, i, x, y)) return true;
+    return false;
+  }
+
+  /**
+   * Walls along the water in towns. GUESSED: the map has hardly any, but where the ground a few metres in is level and
+   * well above the water, the bank is built. The ground's cells are too wide to show that.
+   */
+  private quays(x: number, y: number, sizeM: number, at: Place, ground: GroundAt, rails: Rails): Ribbon | null {
+    const w = this.water, out = new Ribbon(at);
+    let any = false, p: number[] = [], z: number[] = [];
+    const lay = () => { if (z.length > 1) { out.lay(p, z, [[-1.5, -9], [-1.5, 0], [QUAY_M, 0]]); any = true; } p = []; z = []; };
+    if (w) for (let i = 0; i < count(w); i++) {
+      if (!meets(w, i, x, y, x + sizeM, y + sizeM)) continue;
+      const level = w.level[i] / 10;
+      for (let r = w.ring[i]; r < w.ring[i + 1]; r++) {
+        for (let k = w.start[r]; k < w.start[r + 1]; k++) {
+          const next = k + 1 < w.start[r + 1] ? k + 1 : w.start[r], dx = w.x[next] - w.x[k], dy = w.y[next] - w.y[k], l = Math.hypot(dx, dy), n = Math.max(1, Math.ceil(l / 8));
+          if (l < 0.1) continue;
+          for (let j = z.length ? 1 : 0; j <= n; j++) {
+            // The water is on the left of its outline, and the land on the right.
+            const px = w.x[k] + (dx * j) / n, py = w.y[k] + (dy * j) / n, inland = (m: number): [number, number] => [px + (dy / l) * m, py - (dx / l) * m], top = ground(...inland(QUAY_M + 2));
+            const built = top > level + 0.9 && top < level + 7 && Math.abs(ground(...inland(20)) - top) < 1.2 && px >= x && px < x + sizeM && py >= y && py < y + sizeM && this.inTown(px, py) && [0, 2, QUAY_M].every((m) => !rails.near(...inland(m))) && !this.onSand(...inland(4));
+            if (!built || (z.length && Math.abs(top - z[z.length - 1]) > 1.5)) lay();
+            if (built) { p.push(px, py); z.push(top + 0.04); }
+          }
+        }
+        lay();
+      }
+    }
+    return any ? out : null;
   }
 
   /** The surface of every river, lake and reservoir in the square. The sea is one sheet, drawn once. */
   waters(at: Place): THREE.BufferGeometry | null {
-    const w = this.water, d = { pos: [] as number[], nor: [] as number[], index: [] as number[] };
+    const w = this.water, pos: number[] = [], index: number[] = [];
     if (w) for (let i = 0; i < count(w); i++) {
       if (w.sea.has(i)) continue;
       const rings = Array.from({ length: w.ring[i + 1] - w.ring[i] }, (_, r) => {
@@ -381,12 +475,50 @@ export class SquareThings {
         for (let k = w.start[w.ring[i] + r]; k < w.start[w.ring[i] + r + 1]; k++) pts.push(new THREE.Vector2(w.x[k] - at.x, w.y[k] - at.y));
         return pts;
       });
-      const first = d.pos.length / 3;
-      for (const v of rings.flat()) { d.pos.push(v.x, w.level[i] / 10 - at.z, -v.y); d.nor.push(0, 1, 0); }
-      for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(rings[0], rings.slice(1))) d.index.push(first + a, first + b, first + c);
+      const first = pos.length / 3;
+      for (const v of rings.flat()) pos.push(v.x, w.level[i] / 10 - at.z, -v.y);
+      for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(rings[0], rings.slice(1))) index.push(first + a, first + b, first + c);
     }
-    return d.index.length ? buffer(d) : null;
+    if (!index.length) return null;
+    const g = new THREE.BufferGeometry(), n = pos.length / 3;
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pos), 3));
+    g.setAttribute("normal", new THREE.BufferAttribute(Int8Array.from({ length: 4 * n }, (_, i) => (i % 4 === 1 ? 127 : 0)), 4, true));
+    g.setIndex(index);
+    return g;
   }
+}
+
+/** Where part of a vineyard is flatter than the rest, how often the climb from row to row is halved to keep them near. */
+const between = (apartM: number) => Math.max(0, Math.min(4, Math.floor(Math.log2(apartM / WIDEST_M) + 1)));
+
+/** What a kind of ground has in blue on the raster of a tile. No mixture of two kinds has what is right for its red. */
+const proof = (kind: number) => (kind === BARE ? 255 : 3 * kind * kind);
+
+/** The place in a row of vines nearest to another, and the way that row runs: level along the slope, or north to south. */
+function inRow(x: number, y: number, rise: number, ground: GroundAt): { x: number; y: number; turn: number } | null {
+  if (!rise) return { x: (Math.floor(x / VINES_APART_M) + 0.5) * VINES_APART_M, y, turn: Math.PI / 2 };
+  const E = 4, dx = (ground(x + E, y) - ground(x - E, y)) / (2 * E), dy = (ground(x, y + E) - ground(x, y - E)) / (2 * E), slope = Math.hypot(dx, dy), z = ground(x, y);
+  if (slope < 0.02 || slope > 1.2) return null;
+  rise /= 2 ** between(rise / slope);
+  const by = ((Math.floor(z / rise) + 0.5) * rise - z) / (slope * slope);
+  return Math.abs(by * slope) > 4 ? null : { x: x + by * dx, y: y + by * dy, turn: Math.atan2(dx, -dy) };
+}
+
+/** Whether a place is inside the outline of a thing. */
+function holds(s: Shapes, i: number, x: number, y: number): boolean {
+  let within = false;
+  for (let from = s.start[s.ring[i]], k = from, j = s.start[s.ring[i] + 1] - 1, end = j; k <= end; j = k++) if ((s.y[k] > y) !== (s.y[j] > y) && x < ((s.x[j] - s.x[k]) * (y - s.y[k])) / (s.y[j] - s.y[k]) + s.x[k]) within = !within;
+  return within;
+}
+
+/** The middle of an outline, by its area: where the scenery measures a building's height from. */
+function middleOf(p: THREE.Vector2[]): THREE.Vector2 {
+  let area = 0, x = 0, y = 0;
+  p.forEach((a, i) => {
+    const b = p[(i + 1) % p.length], w = (a.x - p[0].x) * (b.y - p[0].y) - (b.x - p[0].x) * (a.y - p[0].y);
+    area += w; x += w * (a.x + b.x - 2 * p[0].x); y += w * (a.y + b.y - 2 * p[0].y);
+  });
+  return Math.abs(area) < 0.01 ? p[0].clone() : new THREE.Vector2(p[0].x + x / (3 * area), p[0].y + y / (3 * area));
 }
 
 /** Places along a line, first and last included. */
@@ -403,7 +535,7 @@ function field(seed: number): string {
   return `hsl(${46 + f * 22} ${20 + g * 14}% ${38 + f * 12}%)`;
 }
 
-function mulberry(seed: number): () => number {
+export function mulberry(seed: number): () => number {
   let a = seed | 0;
   return () => {
     a = (a + 0x6d2b79f5) | 0;

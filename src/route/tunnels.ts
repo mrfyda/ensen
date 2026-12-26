@@ -217,8 +217,9 @@ export const lampLight = { outside: { value: new THREE.Color(0, 0, 0) }, inside:
  * Shuts sun and sky out of whatever a geometry's `dark` attribute says is inside, so
  * that only lamps light it. A geometry without one reads as 0, out in the open.
  * "train" goes by the distance behind the nose instead. "ground" is dark from below,
- * where only a gap in a lining would show it. What a geometry's `lamp` says is lit by
- * platform lamps gets their light, whatever becomes of the sun's.
+ * where only a gap in a lining would show it, but not far off, where that is the back of
+ * a ridge. What a geometry's `lamp` says is lit by platform lamps gets their light,
+ * whatever becomes of the sun's.
  */
 export function shutOut<M extends THREE.Material>(material: M, kind: "inside" | "train" | "ground" = "inside"): M {
   const train = kind === "train", { ShaderChunk } = THREE, before = material.onBeforeCompile, key = material.customProgramCacheKey();
@@ -235,7 +236,7 @@ export function shutOut<M extends THREE.Material>(material: M, kind: "inside" | 
         vLamp = mix(trainByLamp[int(behind)], trainByLamp[int(behind) + 1], fract(behind));`
       : "#include <begin_vertex>\nvDark = dark;\nvLamp = lamp;");
     shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vDark;\nvarying float vLamp;\nuniform float openAirM;\nuniform vec3 lampOutside;\nuniform vec3 lampInside;")
-      .replace("void main() {", `void main() {\nfloat gone = ${kind === "ground" ? "gl_FrontFacing ? vDark : 1.0" : "vDark"};`)
+      .replace("void main() {", `void main() {\nfloat gone = ${kind === "ground" ? "gl_FrontFacing ? vDark : 1.0 - smoothstep(200.0, 300.0, vFogDepth)" : "vDark"};`)
       .replace("#include <lights_fragment_begin>", ShaderChunk.lights_fragment_begin.replace(/getDirectionalLightInfo\([^;]*;/, "$& directLight.color *= 1.0 - gone;"))
       .replace("#include <lights_fragment_maps>", `#include <lights_fragment_maps>
         irradiance *= 1.0 - gone; iblIrradiance *= 1.0 - gone; radiance *= 1.0 - gone;

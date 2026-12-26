@@ -13,7 +13,7 @@ import { MissingFile } from "../content/fetch-json.ts";
 import { BED_M } from "./alignment.ts";
 import { LandSquare } from "./land.ts";
 import { squareMesh, tileMesh, TILES } from "./land-mesh.ts";
-import { BARE, OPEN_LAND, RASTER, SquareThings } from "./land-things.ts";
+import { BARE, COLOUR, mulberry, OPEN_LAND, RASTER, SquareThings } from "./land-things.ts";
 import { NearTrack } from "./near-track.ts";
 import { createOverheadLine } from "./overhead-line.ts";
 import { Tunnels } from "./tunnels.ts";
@@ -61,8 +61,8 @@ export type Made = { centre: Place } & (
     lamps: number[];
   }
   | { what: "tunnel"; id: string; parts: Part[] }
-  | { what: "tile"; id: string; ground: THREE.BufferGeometry; picture: Picture; walls: THREE.BufferGeometry | null; roofs: THREE.BufferGeometry | null; spans: THREE.BufferGeometry | null; plants: { species: Species; places: Float32Array }[] }
-  | { what: "square"; id: string; ground: THREE.BufferGeometry; picture: Picture; walls: THREE.BufferGeometry | null; roofs: THREE.BufferGeometry | null; water: THREE.BufferGeometry | null }
+  | { what: "tile"; id: string; ground: THREE.BufferGeometry; picture: Picture; marks: Picture; houses: THREE.BufferGeometry | null; boards: Board[]; spans: THREE.BufferGeometry | null; plants: { species: Species; places: Float32Array }[] }
+  | { what: "square"; id: string; ground: THREE.BufferGeometry; picture: Picture; houses: THREE.BufferGeometry | null; water: THREE.BufferGeometry | null }
 );
 
 /** Track is planned this much at a time. */
@@ -74,13 +74,15 @@ const SQUARES_KEPT = 9;
 export const ROW_M = 10;
 const ACROSS = [-160, -120, -90, -65, -48, -36, -27, -20, -14, -9, -5, 0, 5, 9, 14, 20, 27, 36, 48, 65, 90, 120, 160];
 const NEAR_PX = 1024, TILE_PX = 512, SQUARE_PX = 512;
+/** Metres after which the land's patches of drier and greener ground repeat: small ones, and large. */
+const PATCHES_M = [1250, 10_000];
 /** Metres of path left out of a tile's own business. */
 const BY_TILE_M = 110;
 export const TILE_M = 625;
 /** How far out of its tile a thing can reach: a platform's roof is this long. */
 const LONG_M = 320;
-/** How far from the track plants are drawn at all. */
-const GREEN_M = 520;
+/** How far from the track plants are drawn at all, and houses with their doors and eaves. */
+const GREEN_M = 520, CLOSE_M = 220;
 
 export const boreId = (b: Bore) => `${Math.round(b.from)}:${b.left[0].toFixed(1)}`;
 
@@ -96,6 +98,8 @@ export class WorldBuilder {
   private readonly along = new Map<string, number[]>();
   private readonly rasters = new Map<string, Uint8ClampedArray>();
   private readonly canvas: ((px: number) => OffscreenCanvas) | null;
+  private readonly patches: OffscreenCanvas[] = [];
+  private readonly tints = new Map<string, readonly [number, number, number]>();
 
   constructor(sources: WorldSources, run: WorldRun, canvas: ((px: number) => OffscreenCanvas) | null) {
     this.sources = sources; this.run = run; this.canvas = canvas;
@@ -109,6 +113,12 @@ export class WorldBuilder {
       const key = tileId(p[2 * i], p[2 * i + 1]), list = this.along.get(key);
       if (list) list.push(i); else this.along.set(key, [i]);
     }
+  }
+
+  /** A station's name as the timetable spells it. */
+  private nameOf(name: string): string {
+    const stop = this.sources.index.stops.find((s) => s.name === name);
+    return (stop && this.run.names[stop.id]) ?? name;
   }
 
   /** The driven path, from end to end. */
@@ -148,6 +158,8 @@ export class WorldBuilder {
     const parts = createPartsBuilder({
       line, plan: stretch, tunnels, overhead, gaugeM: stretch.gaugeM, sleeperSpacingM: this.run.sleeperSpacingM, ownGround: false, lamps: true,
       paved: () => (x, y) => this.bare(x, y),
+      groundTint: (x, y) => this.tint(x, y),
+      roofOver: (x, y) => this.land.things(x, y)?.roofOver(x, y) ?? null,
     });
     return { stretch, tunnels, parts };
   }
@@ -194,24 +206,23 @@ export class WorldBuilder {
     const heights: Heights = { at: (u, v) => this.land.at(u, v), square: () => square?.land ?? null }, ground = tileMesh(heights, centre, TILE_M, dig);
     lampsOn(ground, centre, platforms.filter((p) => p.outline.some((_, i) => i % 2 === 0 && p.outline[i] > x - 20 && p.outline[i] < x + TILE_M + 20 && p.outline[i + 1] > y - 20 && p.outline[i + 1] < y + TILE_M + 20)));
     const at = (u: number, v: number) => this.land.at(u, v), things = square?.things ?? null;
-    const plants: { species: Species; places: Float32Array }[] = [], raster = await this.raster(tx, ty);
-    if (things && raster) {
-      const far = this.farFromPath(x, y);
-      if (far) for (const [species, places] of things.plants(x, y, TILE_M, centre, at, raster, far)) plants.push({ species, places: matrices(places, species === "leafy" || species === "bush" ? 1.12 : 1) });
+    const plants: { species: Species; places: Float32Array }[] = [], raster = await this.raster(tx, ty), far = this.farFromPath(x, y);
+    if (things && raster && far) {
+      for (const [species, places] of things.plants(x, y, TILE_M, centre, at, raster, far)) plants.push({ species, places: matrices(places, species === "leafy" || species === "bush" ? 1.12 : 1) });
     }
     return {
-      what: "tile", id, centre, ground: bounded(ground), picture: this.picture(ours.length ? NEAR_PX : TILE_PX, x, y, TILE_M, square, false),
-      ...(things ? bothBounded(things.houses(id, centre, at, rails)) : { walls: null, roofs: null }), spans: things ? nullable(things.spans(x, y, TILE_M, centre, at, rails)) : null, plants,
+      what: "tile", id, centre, ground: bounded(ground), picture: this.picture(TILE_PX, x, y, TILE_M, square, false), marks: this.marks(ours.length ? NEAR_PX : TILE_PX, x, y, square),
+      houses: nullable(things?.houses(id, centre, at, rails, (u, v) => far !== null && far(u, v) < CLOSE_M) ?? null), boards: things?.names(id, centre, at, rails, (name) => this.nameOf(name)) ?? [], spans: things ? nullable(things.spans(x, y, TILE_M, centre, at, rails)) : null, plants,
     };
   }
 
   private async square(id: string): Promise<Made> {
     const { cellM } = this.sources.index, [x, y] = id.split("_").map((v) => Number(v) * cellM), square = await this.land.glance(id), centre = { x, y, z: 0 };
-    if (!square) return { what: "square", id, centre, ground: new THREE.BufferGeometry(), picture: null, walls: null, roofs: null, water: null };
+    if (!square) return { what: "square", id, centre, ground: new THREE.BufferGeometry(), picture: null, houses: null, water: null };
     const { land, things } = square, water = new SquareThings(this.sources.scenery!, id, square.ground, null, TILE_M).waters(centre);
     return {
       what: "square", id, centre, ground: bounded(squareMesh(land)), picture: this.picture(SQUARE_PX, x, y, cellM, square, true),
-      ...(things ? bothBounded(things.town(centre, (u, v) => land.at(u, v))) : { walls: null, roofs: null }), water: nullable(water),
+      houses: nullable(things?.town(centre, (u, v) => land.at(u, v)) ?? null), water: nullable(water),
     };
   }
 
@@ -246,6 +257,26 @@ export class WorldBuilder {
     ctx.fillStyle = OPEN_LAND;
     ctx.fillRect(0, 0, px, px);
     square.things?.paint(ctx, x, y, sizeM, far);
+    // No land is of one colour. The same patches near and far, so that nothing shows where one ends.
+    ctx.globalCompositeOperation = "soft-light";
+    for (const [k, wideM] of PATCHES_M.entries()) {
+      const patches = ctx.createPattern(this.patches[k] ??= patchwork(this.canvas(256), k), "repeat")!, scale = (wideM * px) / sizeM / 256;
+      patches.setTransform(new DOMMatrix([scale, 0, 0, scale, (-(x % wideM) * px) / sizeM, ((y % wideM) * px) / sizeM + px]));
+      ctx.fillStyle = patches;
+      ctx.fillRect(0, 0, px, px);
+    }
+    ctx.globalCompositeOperation = "source-over";
+    return canvas.transferToImageBitmap();
+  }
+
+  /** Where the roads and rows of vines of a tile are. */
+  private marks(px: number, x: number, y: number, square: Square | null): Picture {
+    if (!this.canvas || !square?.things) return null;
+    // Painted by the processor, which is exact about how much of a pixel a line covers; a graphics card rounds it.
+    const canvas = this.canvas(px), ctx = canvas.getContext("2d", { willReadFrequently: true })!;
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, px, px);
+    square.things.marks(ctx, x, y, TILE_M, (u, v) => square.land.at(u, v));
     return canvas.transferToImageBitmap();
   }
 
@@ -258,8 +289,10 @@ export class WorldBuilder {
     if (!this.canvas || !square?.things) return null;
     const ctx = this.canvas(RASTER).getContext("2d", { willReadFrequently: true })!;
     ctx.fillStyle = "#000"; ctx.fillRect(0, 0, RASTER, RASTER);
-    square.things.mark(ctx, x, y, TILE_M);
-    this.rasters.set(id, made = ctx.getImageData(0, 0, RASTER, RASTER).data);
+    square.things.mark(ctx, x, y, TILE_M, (u, v) => square.land.at(u, v));
+    made = ctx.getImageData(0, 0, RASTER, RASTER).data;
+    SquareThings.settle(made);
+    this.rasters.set(id, made);
     for (const old of this.rasters.keys()) if (this.rasters.size > 40) this.rasters.delete(old);
     return made;
   }
@@ -270,12 +303,42 @@ export class WorldBuilder {
     await Promise.all([...tiles].map((id) => { const [tx, ty] = id.split("_").map(Number); return this.raster(tx, ty); }));
   }
 
-  private bare(x: number, y: number): boolean {
+  /** What covers a place: 0 for what the map says nothing of, BARE, or a kind of cover, counted from 1. */
+  private coverAt(x: number, y: number): number {
     const tx = Math.floor(x / TILE_M), ty = Math.floor(y / TILE_M), r = this.rasters.get(`${tx}_${ty}`);
-    if (!r) return false;
-    const c = Math.floor((x / TILE_M - tx) * RASTER), v = RASTER - 1 - Math.floor((y / TILE_M - ty) * RASTER), kind = r[4 * (v * RASTER + c)];
-    return kind === BARE || this.sources.scenery?.coverKinds[kind - 1] === "farmland" || this.sources.scenery?.coverKinds[kind - 1] === "sand";
+    if (!r) return 0;
+    const c = Math.floor((x / TILE_M - tx) * RASTER), v = RASTER - 1 - Math.floor((y / TILE_M - ty) * RASTER);
+    return r[4 * (v * RASTER + c)];
   }
+
+  private bare(x: number, y: number): boolean {
+    const cover = this.coverAt(x, y), kind = this.sources.scenery?.coverKinds[cover - 1];
+    return cover === BARE || kind === "farmland" || kind === "sand" || kind === "vineyard";
+  }
+
+  private tint(x: number, y: number): readonly [number, number, number] {
+    const kind = this.sources.scenery?.coverKinds[this.coverAt(x, y) - 1] ?? "";
+    let tint = this.tints.get(kind);
+    if (!tint) { const c = new THREE.Color(COLOUR[kind] ?? OPEN_LAND); this.tints.set(kind, tint = [c.r, c.g, c.b]); }
+    return tint;
+  }
+}
+
+/** Smooth patches, drier and greener than the middle, that join up at the edges. */
+function patchwork(canvas: OffscreenCanvas, seed: number): OffscreenCanvas {
+  const n = canvas.width, ctx = canvas.getContext("2d")!, image = ctx.createImageData(n, n), random = mulberry(91 + seed);
+  const layers = [8, 16, 32, 64].map((cells) => ({ cells, v: Array.from({ length: cells * cells }, random), w: Array.from({ length: cells * cells }, random) }));
+  const at = (v: number[], cells: number, x: number, y: number) => {
+    const u = (x / n) * cells, t = (y / n) * cells, i = Math.floor(u), j = Math.floor(t), ease = (f: number) => f * f * (3 - 2 * f), f = ease(u - i), g = ease(t - j), k = (a: number, b: number) => v[((j + b) % cells) * cells + ((i + a) % cells)];
+    return (k(0, 0) * (1 - f) + k(1, 0) * f) * (1 - g) + (k(0, 1) * (1 - f) + k(1, 1) * f) * g - 0.5;
+  };
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    let light = 0, dry = 0;
+    layers.forEach(({ cells, v, w }, i) => { light += at(v, cells, x, y) * 0.62 ** i; dry += at(w, cells, x, y) * 0.62 ** i; });
+    image.data.set([128 + 62 * light + 34 * dry, 128 + 62 * light + 8 * dry, 128 + 62 * light - 22 * dry, 255], 4 * (y * n + x));
+  }
+  ctx.putImageData(image, 0, 0);
+  return canvas;
 }
 
 type Laid = Stretch["laid"][number];
@@ -337,6 +400,9 @@ class Land {
     this.last = square;
     return square.land.at(x, y);
   }
+
+  /** What stands in the square of a place, if that is loaded. */
+  things(x: number, y: number): SquareThings | null { return this.there.get(`${Math.floor(x / this.cellM)}_${Math.floor(y / this.cellM)}`)?.things ?? null; }
 
   async load(x: number, y: number): Promise<Square | null> {
     const id = `${Math.floor(x / this.cellM)}_${Math.floor(y / this.cellM)}`;
@@ -416,7 +482,6 @@ function bounded(g: THREE.BufferGeometry): THREE.BufferGeometry {
   return g;
 }
 const nullable = (g: THREE.BufferGeometry | null) => g && bounded(g);
-const bothBounded = ({ walls, roofs }: { walls: THREE.BufferGeometry | null; roofs: THREE.BufferGeometry | null }) => ({ walls: nullable(walls), roofs: nullable(roofs) });
 
 function settled(p: Part): Part {
   if (p.geometry) { bounded(p.geometry); return p; }
