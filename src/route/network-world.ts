@@ -247,6 +247,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
       const mats: THREE.Material[] = [...Object.values(mesher.surfaces), S.ground(null, 1, null), S.ground(null, 1, null, mask), S.ground(null, 1, mask), houses, S.houses(mask), S.deck, S.water];
       for (const m of mats) all.add(new THREE.Mesh(shape, m));
       for (const m of [mesher.surfaces.sleeper, mesher.surfaces.grass, S.plants]) all.add(mesher.placed(shape, m, one));
+      (all.children.at(-2) as THREE.InstancedMesh).instanceColor = new THREE.InstancedBufferAttribute(new Uint8Array(3), 3, true);   // each tuft of grass has its own
       for (const it of all.children) { (it as THREE.Mesh).receiveShadow = true; it.frustumCulled = false; }
       scene.add(all);
       await renderer.compileAsync(scene, camera);

@@ -183,7 +183,7 @@ function createSurfaces(): Surfaces {
 
 /** A station's name board, and the height of the band with its name on a wall (m). */
 const PLATE_M = [3.2, 0.6] as const;
-export const BAND_M = 0.5;
+const BAND_M = 0.5;
 const BAND_FONT = "600 76px Helvetica, Arial, sans-serif";
 
 /** Makes meshes of parts, and unmakes them. */
@@ -260,7 +260,7 @@ export class Mesher {
    * (2009 to 2022); in capitals and a frame on a building, as at Covelinhas, Mosteirô, Penafiel and Caminha.
    */
   board({ text, x, y, z, turn, lamp, bandM }: Board, centre: { x: number; y: number; z: number }): THREE.Group {
-    const key = bandM ? `${text} on a wall` : text;
+    const key = bandM ? `${text}, ${bandM.toFixed(1)} m` : text;
     let name = this.names.get(key);
     if (!name) {
       const [w, h] = bandM ? [Math.round((128 * bandM) / BAND_M), 128] : [1024, 192];

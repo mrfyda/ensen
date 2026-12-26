@@ -269,7 +269,7 @@ export class WorldBuilder {
     return canvas.transferToImageBitmap();
   }
 
-  /** Where the roads and rows of vines of a tile are, or null without any. */
+  /** Where the roads and rows of vines of a tile are. */
   private marks(px: number, x: number, y: number, square: Square | null): Picture {
     if (!this.canvas || !square?.things) return null;
     // Painted by the processor, which is exact about how much of a pixel a line covers; a graphics card rounds it.
