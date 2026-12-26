@@ -502,7 +502,7 @@ def refine(u, turned, F, plan, back, g, s, first, last):
     return dict(u=k, x=x, F=F / scale, miss=miss, drift=np.degrees(drift))
 
 
-MISFIT = 3.0        # deg rms; right runs on three films give 0.4-1.1, the wrong line 33 and more
+MISFIT = 3.0        # deg rms; right runs on three films give 0.4-0.8, wrong lines 30 and more
 STRAIN = 3 * SLACK  # how far the run may depart from the bare slide over a kilometre; ends given wrong and cuts in the film go further
 LENS = np.arange(.76, 1.17, .04)     # turning may read this much smaller or larger than the gauge says: lenses are not ideal
 
