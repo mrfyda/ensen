@@ -1,5 +1,5 @@
 // CAB MODEL — CP LD 1400, the driving position in 3D: the desk used with the short hood
-// leading, as towards Pocinho. The cab has a second desk like it, facing the other way.
+// leading, as towards Pocinho, or the one that faces the other way, as towards Porto.
 //
 // MEASURED off one photograph, trainlogistic.com's "CP1400cab" (T. Henriques & C.
 // Amendoeira). Its camera was solved from the train-protection unit over the panel, which is
@@ -14,7 +14,9 @@
 // ESTIMATED: the Driver's eye; how deep everything stands that faces the camera square on;
 // the brake valve's lever between its stops, taken as photographed at full service; that the
 // handwheel turns clockwise for power; which way the brake pillar's castings run at the back;
-// the walls, floor and ceiling; and that the lamp on the panel is the dead-man's.
+// the walls, floor and ceiling; and that the lamp on the panel is the dead-man's. Also that
+// the second desk is the first turned half round: the drawing and photographs show that of the
+// cab and its windows, but no photograph found shows that desk.
 //
 // Built in the panel's own metres: x right, y up, z towards the Driver, from the middle of
 // the instrument panel at the height of its foot less 34 mm.
@@ -24,17 +26,17 @@ import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.j
 
 import { createInstruments } from "../hud-skins/cp-ld-1400.ts";
 import { angleOf, cabKit, grainMap, painted, printed, SANS, tile, wearMap } from "./cab-kit.ts";
-import { CAB_WIDTH_M, HOOD_FACE_M, shortHood, WINDSCREEN, windscreenAt } from "./cp-ld-1400.ts";
+import { CAB_MID, CAB_WIDTH_M, HOOD_FACE_M, LOCO_M, longHood, longHoodLeads, longHoodTop, shortHood, WINDSCREEN, windscreenAt } from "./cp-ld-1400.ts";
 
 import type { TrainProfile } from "../../schemas/types.js";
-import type { CabModel } from "../content/trains.ts";
+import type { CabModel, Trip } from "../content/trains.ts";
 import type { DialFace, Paint, Plan, Vec } from "./cab-kit.ts";
 
 type Pt = [number, number];
 type Ctx = CanvasRenderingContext2D;
 
 const deg = THREE.MathUtils.degToRad;
-/** Where the panel's origin is on the locomotive: right of its centre, above the rail, behind its buffers. */
+/** Where the panel's origin is on the locomotive: right of its centre, above the rail, behind the short hood's buffers. */
 export const PLACE = { right: -1.011, up: 3.118, behind: 2.645 };
 const EYE: Vec = [0.03, 0.6, 0.69];
 const LEAN = deg(18), TURN = deg(-4.3);                     // the panel leans back, and is turned a little to the right
@@ -62,8 +64,8 @@ const face = (ground: string, draw: Paint) => painted(768, 768, (c) => {
   draw(c);
 });
 
-export default (P: TrainProfile): CabModel => {
-  const read = createInstruments(P);
+export default (P: TrainProfile, trip?: Trip): CabModel => {
+  const long = longHoodLeads(trip), read = createInstruments(P);
   const cab = new THREE.Group(), root = new THREE.Group();
   root.position.set(-EYE[0], -EYE[1], -EYE[2]);
   cab.add(root);
@@ -93,7 +95,8 @@ export default (P: TrainProfile): CabModel => {
     steel: standard(0xb4b5b2, 0.38, 0.6, { roughnessMap: tile(wear, 2.3) }), chrome: standard(0xd9dbdc, 0.14, 1), alloy: standard(0xb9bbbd, 0.34, 0.7, { roughnessMap: tile(wear, 5) }), top: standard(0x8d8674, 0.6, 0.1, { roughnessMap: tile(wear, 3) }), grey: standard(0x58625d, 0.62, 0.1), unit: standard(0x1b1c20, 0.82),
     bronze: standard(0x7c5a33, 0.45, 0.45, { roughnessMap: tile(wear, 6) }), brass: standard(0xb08d3a, 0.35, 0.8), blue: standard(0x163a8e, 0.36, 0.1, { roughnessMap: tile(wear, 5) }), maroon: standard(0x4a1a18, 0.55), wood: standard(0x3b1713, 0.2, 0, { roughnessMap: tile(wear, 6) }), red: standard(0xb3202a, 0.35), hose: standard(0x5e5a50, 0.7, 0.2),
     white: standard(0xefeee6, 0.6, 0, { emissive: 0xefeee6, emissiveIntensity: 0.25 }), hand: standard(0x141416, 0.5), redHand: standard(0xc4231f, 0.6, 0, { emissive: 0xc4231f, emissiveIntensity: 0.2 }),
-    hood: standard(0xe2540c, 0.42, 0, { side: THREE.DoubleSide }), hoodDark: standard(0x3a2620, 0.6, 0, { side: THREE.DoubleSide }),
+    // Out in the open: these mirror nothing of the cab, and are darker than their paint, as its light is bright.
+    hood: new THREE.MeshLambertMaterial({ color: 0xa83c06, side: THREE.DoubleSide }), hoodDark: new THREE.MeshLambertMaterial({ color: 0x2a1a16, side: THREE.DoubleSide }), fin: new THREE.MeshLambertMaterial({ color: 0x702408 }),
     glass: new THREE.MeshPhysicalMaterial({ color: 0x000000, roughness: 0.04, transparent: true, opacity: 0.05, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }),
   };
   const { v, mesh, block, plate, bar, rod, slab, flat, screw } = cabKit(root, M, { deskY: LEDGE });
@@ -480,11 +483,14 @@ const handle = new THREE.Group(); handle.position.set(-0.0115, 0.063, -0.012); h
     { const it = mesh(block(0.42, 0.012, 0.2, 0.004), standard(0xc9b684, 0.6), [0.02, CROWN - 0.11, -0.05]); it.rotation.set(0.12, 0, 0.3); }
   }
   {
-    // Outside: the short hood the Driver looks along, and the back of its headlamp.
-    const hood = new THREE.Group(); hood.rotation.y = Math.PI / 2; hood.position.set(...inCab(0, 0, HOOD_FACE_M)); root.add(hood);
-    for (const g of shortHood()) { const it = new THREE.Mesh(g, M.hood); it.receiveShadow = false; hood.add(it); }
+    // Outside: the hood the Driver looks along, and the back of its headlamp.
+    const hood = new THREE.Group(), face = long ? 2 * CAB_MID - (LOCO_M - HOOD_FACE_M) : HOOD_FACE_M; hood.rotation.y = Math.PI / 2; hood.position.set(...inCab(0, 0, face)); root.add(hood);
+    const show = (m: THREE.Material, g: THREE.BufferGeometry) => { hood.add(new THREE.Mesh(g, m)); };
+    for (const g of long ? longHood() : shortHood()) show(M.hood, g);
     const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.21, 0.19, 0.3, 32).rotateZ(-Math.PI / 2), standard(0xd8d8d2, 0.4)); lamp.position.set(-0.1, 3.5, 0); hood.add(lamp);
-    for (const z of [-0.66, -0.22, 0.22, 0.66]) { const it = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.05, 0.28), M.hoodDark); it.position.set(-1.11, 3.66 - 0.32 * z * z, z); it.rotation.x = 0.62 * z; hood.add(it); }
+    // The exterior is drawn from the short hood's buffers, so its parts are turned about here.
+    if (long) longHoodTop((m, ...parts) => { for (const g of parts) show(m, g.rotateY(Math.PI).translate(HOOD_FACE_M, 0, 0)); }, { orange: M.hood, dark: M.dark, fin: M.fin, brown: M.hoodDark, roof: M.hoodDark });
+    else for (const z of [-0.66, -0.22, 0.22, 0.66]) { const it = new THREE.Mesh(new THREE.BoxGeometry(0.54, 0.05, 0.28), M.hoodDark); it.position.set(-1.11, 3.66 - 0.32 * z * z, z); it.rotation.x = 0.62 * z; hood.add(it); }
   }
 
   // The paint's stains are a metre across on everything, however small the part.
@@ -503,7 +509,7 @@ const handle = new THREE.Group(); handle.position.set(-0.0115, 0.063, -0.012); h
   wheel.rotation.y = 0; lever.rotation.y = deg(leverAt);
   return {
     group: cab,
-    seat: { behind: PLACE.behind + EYE[2], up: PLACE.up + EYE[1], right: PLACE.right + EYE[0] },
+    seat: { behind: long ? LOCO_M - 2 * CAB_MID + PLACE.behind + EYE[2] : PLACE.behind + EYE[2], up: PLACE.up + EYE[1], right: PLACE.right + EYE[0] },
     update(s, dt) {
       const i = read(s, dt);
       kmh(angleOf(SPEED, i.kmh)); amps(angleOf(AMPS, i.amps)); pipe(angleOf(SIX_BAR, i.pipe)); cylinder(angleOf(TEN_BAR, i.cylinder)); reservoir(angleOf(TEN_BAR, i.reservoir));

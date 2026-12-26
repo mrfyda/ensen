@@ -15,10 +15,11 @@ import * as THREE from "three";
 import {
   acUnit, bogie, box, brushedTexture, canvasTexture, cpMark, equipment, flank, lerpTable, merge, noseLoft, pantograph, rod, roundRect, surface, toGroup,
 } from "./shapes.ts";
+import { perText, SMALL, stationSign, writeDots } from "./signs.ts";
 import { weather } from "./weathering.ts";
 
 import type { TrainProfile } from "../../schemas/types.js";
-import type { UnitModel } from "../content/trains.ts";
+import type { Trip, UnitModel } from "../content/trains.ts";
 import type { Built, Pair, Parts, Put, Side, Vec } from "./shapes.ts";
 
 export const BODY_M = 19.0, UNIT_M = 59.34;
@@ -80,8 +81,15 @@ function noseInset(y: number, z: number): number {
 type Layer = "colour" | "finish" | "glow";
 const YELLOW = "#f0a80a";
 
+const CELLS = 12;
+/** As 3157, 3162 and their sisters 3255 and 3263 were photographed: "CSODRE-TODAS", "CASCAISTODAS" for all stations. */
+export function signFor({ destination, everyStation }: Pick<Trip, "destination" | "everyStation">): string {
+  const name = stationSign(destination, CELLS * 6 - 1, SMALL, { "Cais do Sodré": "CSODRE" });
+  return (everyStation && [`${name}-TODAS`, `${name}TODAS`].find((text) => text.length <= CELLS)) || name;
+}
+
 /** The front, projected flat: x across as seen from ahead, in metres. */
-function paintFront(ctx: CanvasRenderingContext2D, layer: Layer, number: string) {
+function paintFront(ctx: CanvasRenderingContext2D, layer: Layer, number: string, sign: string) {
   const { width, height } = ctx.canvas;
   ctx.setTransform(width / 3, 0, 0, height / (ROOF_TOP - NOSE_LOW), width / 2, 0);
   const Y = (y: number) => ROOF_TOP - y;
@@ -109,11 +117,12 @@ function paintFront(ctx: CanvasRenderingContext2D, layer: Layer, number: string)
   rect(pick("#c98a08", PAINT), -0.33, NOSE_LOW, 0.33, 1.5, 0.02);
   rect(pick("#050505", GLASS), -0.55, 2.87, 0.5, 3.1, 0.02);
   if (layer !== "finish") {
-    // As photographed on 3255 working to Cascais, all stations.
-    ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillStyle = "#cfe33a";
-    ctx.font = "700 0.14px ui-monospace, Menlo, monospace";
-    ctx.fillText("CASCAISTODAS", -0.025, Y(2.98), 0.96);
+    // Each letter in a cell of its own, whose ground is a little lighter than the gaps.
+    [...sign.padEnd(CELLS)].forEach((letter, i) => {
+      const x = -0.025 + (i - (CELLS - 1) / 2) * 0.0855;
+      ctx.fillStyle = "#101a0a"; ctx.fillRect(x - 0.034, Y(3.056), 0.068, 0.142);
+      ctx.fillStyle = "#cfe33a"; writeDots(ctx, letter, SMALL, x, Y(2.985), [0.0127, 0.019], 1);
+    });
   }
   if (layer !== "colour") return;
   cpMark(ctx, -1.0, Y(2.99), 0.46);
@@ -381,14 +390,14 @@ export default (P: TrainProfile): UnitModel => {
     }, true),
     blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
   });
-  const front = (l: Layer, size: number, number = "") => canvasTexture(size, size, (c) => paintFront(c, l, number), l !== "finish");
-  const finish = front("finish", 1024), display = front("glow", 2048);
+  const front = (l: Layer, size: number, number = "", sign = "") => canvasTexture(size, size, (c) => paintFront(c, l, number, sign), l !== "finish");
+  const finish = front("finish", 1024), glow = perText((sign) => front("glow", 2048, "", sign));
 
-  function cab(number: string, state: "head" | "tail" | null): THREE.Group {
-    const car = toGroup(shared.cab);
+  function cab(number: string, state: "head" | "tail" | null, says: string): THREE.Group {
+    const car = toGroup(shared.cab), sign = state ? says : "";
     const face = new THREE.Mesh(mask, worn(new THREE.MeshPhysicalMaterial({
-      map: front("colour", 2048, number), roughnessMap: finish, metalnessMap: finish, roughness: 1, metalness: 1,
-      emissive: 0xffffff, emissiveMap: display, emissiveIntensity: state === "head" ? 1.5 : 0,
+      map: front("colour", 2048, number, sign), roughnessMap: finish, metalnessMap: finish, roughness: 1, metalness: 1,
+      emissive: 0xffffff, emissiveMap: glow(sign), emissiveIntensity: state === "head" ? 1.5 : 0,
     }), 0.3, 0.3, 0.02));
     face.castShadow = face.receiveShadow = true;
     car.add(face);
@@ -419,18 +428,18 @@ export default (P: TrainProfile): UnitModel => {
   return {
     lengthM: UNIT_M,
     contactWireM: CONTACT_WIRE_M,
-    build(index, count) {
-      const number = String(NUMBERS[index % NUMBERS.length]);
+    build(index, count, trip) {
+      const number = String(NUMBERS[index % NUMBERS.length]), sign = signFor(trip ?? { destination: "Cascais", everyStation: true });
       // Hang each car from the middle of its bogies, which is what the track steers.
       const hang = (body: THREE.Group, n: number, turned: boolean) => {
         body.position.x = turned ? MID : -MID;
         body.rotation.y = turned ? Math.PI : 0;
-        return { object: new THREE.Group().add(body), behind: NOSE_M + MID + n * (BODY_M + GANGWAY_M), pivot: bogieGapM / 2 };
+        return { object: new THREE.Group().add(body), behind: NOSE_M + MID + n * (BODY_M + GANGWAY_M), pivot: bogieGapM / 2, lengthM: n === 1 ? BODY_M : BODY_M + 0.5, centreM: 0.25 * (1 - n) };
       };
       return [
-        hang(cab(number, index === 0 ? "head" : null), 0, false),
+        hang(cab(number, index === 0 ? "head" : null, sign), 0, false),
         hang(toGroup(shared.motor), 1, false),
-        hang(cab(number, index === count - 1 ? "tail" : null), 2, true),
+        hang(cab(number, index === count - 1 ? "tail" : null, sign), 2, true),
       ];
     },
   };

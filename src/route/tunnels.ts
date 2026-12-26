@@ -208,36 +208,41 @@ class Loft {
 export const openAirM = { value: 0 };
 
 const TRAIN_STEPS = 16;
-/** The same for the train itself, from its nose, which is where the scene has its origin, to its tail `lengthM` behind. */
-export const trainInDark = { along: { value: new Array<number>(TRAIN_STEPS + 1).fill(0) }, lengthM: { value: 100 } };
+/** The same for the train itself, from its nose, which is where the scene has its origin, to its tail `lengthM` behind; and how much platform lamps light it. */
+export const trainInDark = { along: { value: new Array<number>(TRAIN_STEPS + 1).fill(0) }, lamp: { value: new Array<number>(TRAIN_STEPS + 1).fill(0) }, lengthM: { value: 100 } };
+/** The light of platform lamps outside. In a tunnel they are always lit. */
+export const lampLight = { outside: { value: new THREE.Color(0, 0, 0) }, inside: { value: new THREE.Color(0, 0, 0) } };
 
 /**
  * Shuts sun and sky out of whatever a geometry's `dark` attribute says is inside, so
  * that only lamps light it. A geometry without one reads as 0, out in the open.
  * "train" goes by the distance behind the nose instead. "ground" is dark from below,
- * where only a gap in a lining would show it.
+ * where only a gap in a lining would show it. What a geometry's `lamp` says is lit by
+ * platform lamps gets their light, whatever becomes of the sun's.
  */
 export function shutOut<M extends THREE.Material>(material: M, kind: "inside" | "train" | "ground" = "inside"): M {
   const train = kind === "train", { ShaderChunk } = THREE, before = material.onBeforeCompile, key = material.customProgramCacheKey();
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
-    Object.assign(shader.uniforms, { openAirM, trainInDark: trainInDark.along, trainM: trainInDark.lengthM });
+    Object.assign(shader.uniforms, { openAirM, trainInDark: trainInDark.along, trainByLamp: trainInDark.lamp, trainM: trainInDark.lengthM, lampOutside: lampLight.outside, lampInside: lampLight.inside });
     shader.vertexShader = shader.vertexShader.replace("#include <common>", train
-      ? `#include <common>\nuniform float trainInDark[${TRAIN_STEPS + 1}];\nuniform float trainM;\nvarying float vDark;`
-      : "#include <common>\nattribute float dark;\nvarying float vDark;");
+      ? `#include <common>\nuniform float trainInDark[${TRAIN_STEPS + 1}];\nuniform float trainByLamp[${TRAIN_STEPS + 1}];\nuniform float trainM;\nvarying float vDark;\nvarying float vLamp;`
+      : "#include <common>\nattribute float dark;\nattribute float lamp;\nvarying float vDark;\nvarying float vLamp;");
     shader.vertexShader = shader.vertexShader.replace("#include <begin_vertex>", train
       ? `#include <begin_vertex>
         float behind = min(length((modelMatrix * vec4(position, 1.0)).xz) / trainM, 0.999) * ${TRAIN_STEPS}.0;
-        vDark = mix(trainInDark[int(behind)], trainInDark[int(behind) + 1], fract(behind));`
-      : "#include <begin_vertex>\nvDark = dark;");
-    shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vDark;\nuniform float openAirM;")
+        vDark = mix(trainInDark[int(behind)], trainInDark[int(behind) + 1], fract(behind));
+        vLamp = mix(trainByLamp[int(behind)], trainByLamp[int(behind) + 1], fract(behind));`
+      : "#include <begin_vertex>\nvDark = dark;\nvLamp = lamp;");
+    shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vDark;\nvarying float vLamp;\nuniform float openAirM;\nuniform vec3 lampOutside;\nuniform vec3 lampInside;")
       .replace("void main() {", `void main() {\nfloat gone = ${kind === "ground" ? "gl_FrontFacing ? vDark : 1.0" : "vDark"};`)
       .replace("#include <lights_fragment_begin>", ShaderChunk.lights_fragment_begin.replace(/getDirectionalLightInfo\([^;]*;/, "$& directLight.color *= 1.0 - gone;"))
       .replace("#include <lights_fragment_maps>", `#include <lights_fragment_maps>
         irradiance *= 1.0 - gone; iblIrradiance *= 1.0 - gone; radiance *= 1.0 - gone;
         #ifdef USE_CLEARCOAT
           clearcoatRadiance *= 1.0 - gone;
-        #endif`)
+        #endif
+        irradiance += vLamp * mix(lampOutside, lampInside, vDark);`)
       .replace("#include <fog_fragment>", ShaderChunk.fog_fragment.replace("fogFar, vFogDepth", "fogFar, mix( vFogDepth, min( vFogDepth, openAirM ), gone )"));
   };
   material.customProgramCacheKey = () => `${key} shutOut ${kind}`;

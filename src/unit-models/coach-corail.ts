@@ -27,8 +27,6 @@ export interface Corail {
   kind: CorailKind;
   /** Reservation number on the plate by each door, and the vehicle's own number. */
   number: number; uic: string;
-  /** The end of the train: its lamps are lit and nothing hangs on its hook. */
-  tail?: boolean;
 }
 
 export const COACH_M = 26.4, COACH_HALF_WIDTH = 2.825 / 2, COACH_ROOF_TOP = 4.05;
@@ -259,7 +257,8 @@ export const wheel = (x: number, r: number, z: number, out: Side) => new THREE.L
 // ── The coach ────────────────────────────────────────────────────────────
 
 /** Makes coaches that share their geometry and paint: `(coach) => group`, its origin at rail height in the middle, the lavatory end towards +x. */
-export function corailCoaches(gaugeM: number): (coach: Corail) => THREE.Group {
+/** `leads` is the end that goes first. The last coach of a train has lit lamps at the other, and lets its coupling hang. */
+export function corailCoaches(gaugeM: number): (coach: Corail, leads: Side, last: boolean) => THREE.Group {
   const standard = (color: number, roughness: number, metalness = 0, more: THREE.MeshStandardMaterialParameters = {}) =>
     new THREE.MeshStandardMaterial({ color, roughness, metalness, ...more });
   const soiled = { soiling: canvasTexture(2048, 512, paintSoiling, false), lengthM: COACH_M, low: LOW, high: COACH_ROOF_TOP };
@@ -511,13 +510,13 @@ export function corailCoaches(gaugeM: number): (coach: Corail) => THREE.Group {
     for (const s of [-1, 1]) put(M.dome, new THREE.ConeGeometry(0.09, 0.14, 4).translate(x, COACH_ROOF_TOP + 0.1, s * 0.16));
   }
 
-  const shell = (kind: CorailKind, tail: boolean) => {
+  const shell = (kind: CorailKind, leads: Side, last: boolean) => {
     const parts: Parts = new Map(), put: Put = (m, ...g) => { parts.set(m, [...(parts.get(m) ?? []), ...g]); };
     bodySide(put, kind, 1); bodySide(put, kind, -1);
     interior(put, kind);
     running(put, 9, 1); running(put, -9, -1);
     underfloor(put);
-    endFace(put, 1, "holds"); endFace(put, -1, tail ? "free" : "held");
+    for (const e of [1, -1] as const) endFace(put, e, e === leads ? "holds" : last ? "free" : "held");
     roofGear(put, kind);
     return merge(parts, occlusion);
   };
@@ -532,9 +531,9 @@ export function corailCoaches(gaugeM: number): (coach: Corail) => THREE.Group {
     blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
   });
 
-  return ({ kind, number, uic, tail = false }) => {
-    const key = `${kind} ${tail}`;
-    if (!made.has(key)) made.set(key, shell(kind, tail));
+  return ({ kind, number, uic }, leads, last) => {
+    const key = `${kind} ${leads} ${last}`;
+    if (!made.has(key)) made.set(key, shell(kind, leads, last));
     const body = toGroup(made.get(key)!);
     // Blue plates: the reservation number by each door, and the vehicle's number on the ribs.
     const plates = new THREE.MeshStandardMaterial({
@@ -553,13 +552,14 @@ export function corailCoaches(gaugeM: number): (coach: Corail) => THREE.Group {
       body.add(plate);
     }
     for (const e of [-1, 1] as const) for (const s of [-1, 1]) {
-      const on = tail && e < 0, x = U(e * END) + e * 0.02;
+      const on = last && e !== leads, x = U(e * END) + e * 0.02;
       const lens = new THREE.Mesh(new THREE.SphereGeometry(0.07, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.4, 1).rotateZ(-e * Math.PI / 2), on ? LENS.on : LENS.off);
       lens.position.set(x, 2.02, s * 1.03);
       body.add(lens);
       if (on) { const glow = new THREE.Sprite(halo); glow.scale.setScalar(0.5); glow.position.set(x + e * 0.12, 2.02, s * 1.03); body.add(glow); }
     }
-    body.position.x = -MID;
+    body.position.x = -leads * MID;
+    body.rotation.y = leads > 0 ? 0 : Math.PI;
     return new THREE.Group().add(body);
   };
 }

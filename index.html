@@ -26,8 +26,8 @@
   <div class="menu-bg" aria-hidden="true"></div>
   <header class="brand-corner" lang="ja">沿線 <span lang="en">ENSEN</span></header>
   <nav class="menu" aria-label="Main menu">
-    <button class="menu-item" data-go="#routes">Filmed routes</button>
     <button class="menu-item" data-go="#departures">Departures</button>
+    <button class="menu-item" data-go="#routes">Filmed routes</button>
     <button class="menu-item" data-overlay="how">How it works</button>
     <button class="menu-item" data-overlay="about">About</button>
   </nav>
@@ -68,13 +68,14 @@
 <!-- ── Overlays ───────────────────────────────────────────────────────── -->
 <dialog id="overlay-how" class="overlay">
   <h3>How it works</h3>
-  <p>Every route is a real cab-ride recording. You drive; the footage obeys.
-     Slower than the original driver and the world slows with you, faster and it
-     hurries — the recording is time-warped to your driving, frame-exact.</p>
-  <p>Each route is driven with its real unit — the one the camera rode in.
-     Speeds, distances and timetables are measured from the recording itself.</p>
   <p>Departures lists every train in the railway's own timetable, by station and
-     by the clock there. Most have no recording, and cannot be driven yet.</p>
+     by the clock there. Take any of them: you drive it in the unit that runs it,
+     over the real track and land, by daylight or in the dark as the hour has it,
+     and to the railway's times. What is assumed, the page says.</p>
+  <p>A filmed route is a real cab-ride recording. You drive; the footage obeys.
+     Slower than the original driver and the world slows with you, faster and it
+     hurries — the recording is time-warped to your driving, frame-exact. Its
+     speeds, distances and timetable are measured from the recording itself.</p>
   <table class="keys">
     <tr><th scope="row">↑ / ↓</th><td>master controller — power / brake</td></tr>
     <tr><th scope="row">space</th><td>coast</td></tr>
@@ -82,7 +83,11 @@
     <tr><th scope="row">P</th><td>pause</td></tr>
     <tr><th scope="row">R</th><td>reset to departure</td></tr>
     <tr><th scope="row">M</th><td>mute</td></tr>
-    <tr><th scope="row">esc</th><td>back to this menu</td></tr>
+    <tr><th scope="row">enter</th><td>confirm what the service or the unit asks</td></tr>
+    <tr><th scope="row">T</th><td>timetable card</td></tr>
+    <tr><th scope="row">I</th><td>about this drive: what is assumed, and whose data it is</td></tr>
+    <tr><th scope="row">V</th><td>the train from outside, and back to the cab</td></tr>
+    <tr><th scope="row">esc</th><td>back to the station's departures, or to the filmed routes</td></tr>
   </table>
   <button class="overlay-close" data-close>Close</button>
 </dialog>

@@ -12,25 +12,15 @@ import makeCab from "../src/unit-models/cp-le-2600-cab.ts";
 import makeModel, { COACHES, LOCO_M, TRAIN_M } from "../src/unit-models/cp-le-2600.ts";
 import { COACH_HALF_WIDTH_M, COACH_M, COACH_ROOF_M } from "../src/unit-models/coach-arco.ts";
 
+import { paintNothing } from "./helpers.ts";
+
 import type { UnitCar, UnitModel } from "../src/content/trains.ts";
 
 const profile = parseYaml(fs.readFileSync("trains/cp-le-2600/profile.yaml", "utf8"));
 
-function blankCanvas() {
-  const canvas = { width: 1, height: 1, getContext: () => ctx };
-  const state: Record<string | symbol, unknown> = { canvas };
-  const ctx: unknown = new Proxy(state, {
-    get: (target, key) => (key in target ? target[key]
-      : key === "createImageData" ? (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) })
-        : () => ({ addColorStop() {} })),
-    set: (target, key, value) => { target[key] = value; return true; },
-  });
-  return canvas;
-}
-
 let model: UnitModel, cars: UnitCar[];
 beforeAll(() => {
-  (globalThis as { document?: unknown }).document = { createElement: blankCanvas };
+  paintNothing();
   model = makeModel(profile);
   cars = model.build(0, 1);
 });

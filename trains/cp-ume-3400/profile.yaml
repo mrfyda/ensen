@@ -11,9 +11,9 @@ spec:
   builder: Bombardier (body) / Siemens (traction)
   introduced: 2002
   propulsion: 3-phase asynchronous motors (6 x 1TB2016), Siemens IGBT inverter; regenerative brake
-  powerKW: 1400            # at the wheel [1]; [4] says 1700
+  powerKW: 1400            # at the wheel [1]; [4] and [17] say 1700, [17] as the most
   startingTE_kN: 185
-  massT: 117.8             # tare [1]; 148.7 t with the seats full and 3 standing per m²; [5] says 116
+  massT: 117.8             # tare [1]; 148.7 t with the seats full and 3 standing per m²; [5] and [17] say 116
   cars: 4 (articulated, 2'Bo'Bo'Bo'2'), 66.8 m # over couplers [2]
   lengthM: 66.8
   maxSpeedKmh: 140
@@ -21,11 +21,15 @@ spec:
   gaugeMm: 1668
 
 # ── Physics ───────────────────────────────────────────────────────────────
-# No acceleration or braking rate was found. Both are DERIVED as effort / loaded
-# mass x 0.94, the factor that gives the UTE 2240 its official 0.6 m/s².
+# Its published 1 m/s² from rest to 40 km/h [17] sets the pull. Where no rate is
+# published, for this train or others, it is DERIVED as effort / loaded mass x 0.94, the
+# factor that gives the UTE 2240 its official 0.6 m/s².
 physics:
-  maxAccel: 1.23   # m/s²  185 kN / 148.7 t gives 1.17, plus the rolling the engine takes off
-  maxBrake: 0.95   # m/s²  the electric brake's 160 kN gives 1.01, less rolling
+  maxAccel: 1.13   # m/s²  1 m/s² on average up to 40 km/h [17]; 185 kN / 148.7 t would give 1.17 plus rolling
+  # m/s²  DERIVED: the electric brake's 160 kN gives 1.01, less rolling. [17] publishes a mean
+  # 0.64 from 140 km/h to a stand, which cannot be all the brake there is: with no more than
+  # that, the median arrival would be a minute behind CP's times.
+  maxBrake: 0.95
   ebBrake: 1.17    # m/s²  EMERGENCY brake — ESTIMATE, service x1.22, the ratio known for the CPA 4000
   rolling: 0.06    # m/s²  feel-tuned, as for the UQE 2300
   maxSpeed: 140
@@ -90,3 +94,4 @@ sources:
   - https://commons.wikimedia.org/wiki/File:CP_3400_-_Scharfenberg_(4689082528).jpg                  # [14] coupler; Tiago Miranda, CC BY 2.0
   - https://web.archive.org/web/2024id_/https://www.trainlogistic.com/Imagens/Comboios/unid_elec/CP3400bogie.jpg   # [15] shared bogie; Tiago Henriques
   - https://commons.wikimedia.org/wiki/File:CP3400Cab.png                                            # [16] the driving desk; Frizkedblizz, CC BY-SA 4.0
+  - https://web.archive.org/web/2010id_/http://www.transportes-xxi.net/comboios/artigos/material/CBP2003-01.pdf   # [17] article of 2003 off Bombardier's and CP's data: 1 m/s² from 0 to 40 km/h, 0.64 on average from top speed to a stand, 1700 kW, 116 t

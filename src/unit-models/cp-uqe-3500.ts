@@ -17,6 +17,7 @@ import * as THREE from "three";
 import {
   box, canvasTexture, cpMark, flank, lerpTable, merge, noseLoft, pantograph, rod, roundRect, surface, toGroup,
 } from "./shapes.ts";
+import { perText, SMALL, stationSign, writeDots } from "./signs.ts";
 import { weather } from "./weathering.ts";
 
 import type { TrainProfile } from "../../schemas/types.js";
@@ -91,9 +92,11 @@ function noseInset(y: number, z: number): number {
 
 type Layer = "colour" | "finish" | "glow";
 const RED = "#c4161c", GREY = "#5c5f5e";
+/** The sign on 3578, and the short form of the other name a 2300 was photographed with. */
+const AS_PHOTOGRAPHED = { "Alcântara - Terra": "ALCANTARA-TERRA", "Castanheira do Ribatejo": "CAST.DO RIBATEJO" };
 const FRONT_W = 5.2, FRONT_H = ROOF_TOP_M - NOSE_LOW;  // the front unrolled: across it, then back along each cheek
 
-function paintFront(ctx: CanvasRenderingContext2D, layer: Layer, number: string) {
+function paintFront(ctx: CanvasRenderingContext2D, layer: Layer, number: string, sign: string) {
   const { width, height } = ctx.canvas;
   ctx.setTransform(width / FRONT_W, 0, 0, height / FRONT_H, width / 2, 0);
   const Y = (y: number) => ROOF_TOP_M - y;
@@ -154,10 +157,8 @@ function paintFront(ctx: CanvasRenderingContext2D, layer: Layer, number: string)
 
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
   if (layer !== "finish") {
-    // As photographed on 3575.
     ctx.fillStyle = "#ff4a35";
-    ctx.font = "700 0.135px ui-monospace, Menlo, monospace";
-    ctx.fillText("ALCANTARA-TERRA", 0, Y(3.325), 1.45);
+    writeDots(ctx, sign, SMALL, 0, Y(3.333), [0.0165, 0.0195], 0.7);
   }
   if (layer !== "colour") return;
   cpMark(ctx, -0.8, Y(3.595), 0.42);
@@ -548,14 +549,14 @@ export default (P: TrainProfile): UnitModel => {
     }, true),
     blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
   });
-  const front = (l: Layer, w: number, number = "") => canvasTexture(w, Math.round((w * FRONT_H) / FRONT_W), (c) => paintFront(c, l, number), l !== "finish");
-  const finish = front("finish", 1024), display = front("glow", 2048);
+  const front = (l: Layer, w: number, number = "", sign = "") => canvasTexture(w, Math.round((w * FRONT_H) / FRONT_W), (c) => paintFront(c, l, number, sign), l !== "finish");
+  const finish = front("finish", 1024), glow = perText((sign) => front("glow", 2048, "", sign));
 
-  function cab(number: string, state: "head" | "tail" | null): THREE.Group {
-    const car = toGroup(shared.motor);
+  function cab(number: string, state: "head" | "tail" | null, says: string): THREE.Group {
+    const car = toGroup(shared.motor), sign = state === "head" ? says : "";      // dark at the tail, as on 3519
     const face = new THREE.Mesh(mask, worn(new THREE.MeshPhysicalMaterial({
-      map: front("colour", 3072, number), roughnessMap: finish, metalnessMap: finish, roughness: 1, metalness: 1,
-      emissive: 0xffffff, emissiveMap: display, emissiveIntensity: state === "head" ? 1.5 : 0,
+      map: front("colour", 3072, number, sign), roughnessMap: finish, metalnessMap: finish, roughness: 1, metalness: 1,
+      emissive: 0xffffff, emissiveMap: glow(sign), emissiveIntensity: state === "head" ? 1.5 : 0,
     }), 0.3, 0.3, 0.015));
     face.castShadow = face.receiveShadow = true;
     car.add(face);
@@ -588,19 +589,19 @@ export default (P: TrainProfile): UnitModel => {
   return {
     lengthM: 2 * (MOTOR_M + TRAILER_M),
     contactWireM: CONTACT_WIRE_M,
-    build(index, count) {
-      const number = NUMBERS[index % NUMBERS.length];
+    build(index, count, trip) {
+      const number = NUMBERS[index % NUMBERS.length], sign = trip ? stationSign(trip.destination, 98, SMALL, AS_PHOTOGRAPHED) : "ALCANTARA-TERRA";
       // Hang each car from the middle of its bogies, which is what the track steers.
       const hang = (body: THREE.Group, length: number, ahead: number, turned: boolean) => {
         body.position.x = turned ? length / 2 : -length / 2;
         body.rotation.y = turned ? Math.PI : 0;
-        return { object: new THREE.Group().add(body), behind: ahead + length / 2, pivot: length / 2 - BOGIE_IN[length === MOTOR_M ? "motor" : "trailer"] };
+        return { object: new THREE.Group().add(body), behind: ahead + length / 2, pivot: length / 2 - BOGIE_IN[length === MOTOR_M ? "motor" : "trailer"], lengthM: length - 0.5 };
       };
       return [
-        hang(cab(String(number), index === 0 ? "head" : null), MOTOR_M, 0, false),
+        hang(cab(String(number), index === 0 ? "head" : null, sign), MOTOR_M, 0, false),
         hang(toGroup(shared.trailer), TRAILER_M, MOTOR_M, false),
         hang(toGroup(shared.trailer), TRAILER_M, MOTOR_M + TRAILER_M, true),
-        hang(cab(String(number + 50), index === count - 1 ? "tail" : null), MOTOR_M, MOTOR_M + 2 * TRAILER_M, true),
+        hang(cab(String(number + 50), index === count - 1 ? "tail" : null, sign), MOTOR_M, MOTOR_M + 2 * TRAILER_M, true),
       ];
     },
   };

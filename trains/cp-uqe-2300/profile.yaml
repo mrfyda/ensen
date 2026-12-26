@@ -162,3 +162,8 @@ sources:
   - https://www.trainlogistic.eu/pt/Comboios/Gabinete/fich_atm2300.htm   # full datasheet
   - https://pt.wikipedia.org/wiki/Série_2300_da_CP                       # identity + propulsion
   - https://www.youtube.com/watch?v=0Xwnh6quADk                          # the exact unit/route (audio ref)
+  # What its sign says, Wikimedia Commons.
+  - https://commons.wikimedia.org/wiki/File:CP_2363,_Cruz_da_Pedra._07-25.jpg                                    # S2 ROSSIO, 2025
+  - https://commons.wikimedia.org/wiki/File:UQE_2461,_Mira_Sintra-Meleças.jpg                                    # M4 ORIENTE
+  - https://commons.wikimedia.org/wiki/File:Urbano,_Praias_do_Sado,_2012.10.17_(8100532423).jpg                  # BA6 PRAIAS DO SADO A, on two lines
+  - https://commons.wikimedia.org/wiki/File:Portuguese_Railways_2312_EMU_at_Campolide_Railway_Station.jpg        # ESP RESERV, empty

@@ -178,19 +178,20 @@ export function makeSorefame(gaugeM: number) {
     for (const z of [-1.0, 1.0]) put(M.steel, new THREE.TorusGeometry(0.105, 0.016, 8, 28).rotateY(Math.PI / 2).translate(at(END - 0.045), 2.07, z), rod([at(END), 2.07, z], [at(END - 0.045), 2.07, z], 0.11, 24));
   }
   const common = merge(body, occlusion);
-  const joint = (from: number, to: number, coupled: boolean) => {
-    const parts: Parts = new Map(), at: Put = (m, ...g) => add(parts, m, ...g);
+  const hook = (out: Side, coupled: boolean) => {
+    const parts: Parts = new Map(), at: Put = (m, ...g) => add(parts, m, ...g), [from, to] = out > 0 ? [LENGTH_M - END, LENGTH_M] : [END, 0];
     screwCoupling(at, M, from, to, BUFFER_Y, coupled); brakeHoses(at, M, from, to, 0.96, coupled);
     return merge(parts, occlusion);
   };
-  const front = joint(LENGTH_M - END, LENGTH_M, true), joined = joint(END, 0, true), hanging = joint(END, 0, false);
+  const joined = { [1]: hook(1, true), [-1]: hook(-1, true) }, hanging = { [1]: hook(1, false), [-1]: hook(-1, false) };
   const off = standard(0x5a1416, 0.15), on = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff1408).multiplyScalar(1.6) }), lens = new THREE.CircleGeometry(0.095, 24);
 
-  /** A coach facing +x. The last of a train carries the lit tail lamps and has nothing on its hook. */
-  return (o: { last: boolean }): THREE.Group => {
-    const coach = new THREE.Group().add(toGroup(common), toGroup(front), toGroup(o.last ? hanging : joined));
+  /** `tail` is the end that closes the train, if either does: it has the lit tail lamps, and nothing on its hook. */
+  return (o: { tail: Side | null }): THREE.Group => {
+    const coach = new THREE.Group().add(toGroup(common));
+    for (const out of [1, -1] as const) coach.add(toGroup((out === o.tail ? hanging : joined)[out]));
     for (const out of [1, -1]) for (const z of [-1.0, 1.0]) {
-      const it = new THREE.Mesh(lens, out < 0 && o.last ? on : off);
+      const it = new THREE.Mesh(lens, out === o.tail ? on : off);
       it.position.set(out > 0 ? LENGTH_M - END + 0.048 : END - 0.048, 2.07, z);
       it.rotation.y = out * Math.PI / 2;
       coach.add(it);

@@ -14,7 +14,8 @@
 //
 // ESTIMATED: how round the nose's corners are in plan, where the two drawings show only
 // their edges; the depth of everything under the floor and on the roof; the order of the
-// coaches, of which a dated photograph shows the first class one behind the locomotive.
+// coaches, of which a dated photograph shows the first class one behind the locomotive on a
+// train southwards over the bridge at Viana, so it is the last towards Valença.
 //
 // Locomotive-local axes: x from the rear buffers to the front ones, y up from the rail
 // head, z to the right of travel. Its two ends and sides are alike when turned half round.
@@ -496,15 +497,20 @@ export default (P: TrainProfile): UnitModel => {
   return {
     lengthM: TRAIN_M,
     contactWireM: CONTACT_WIRE_M,
-    build(index, count) {
+    build(index, count, trip) {
+      const turned = trip?.destination === "Valença";
       /** Hang a vehicle from the middle of its bogies, which is what the track steers. */
-      const hang = (body: THREE.Group, length: number, front: number, pivot: number): UnitCar => {
-        body.position.x = -length / 2;
-        return { object: new THREE.Group().add(body), behind: front + length / 2, pivot };
+      const hang = (body: THREE.Group, length: number, front: number, pivot: number, lengthM: number, way = 1): UnitCar => {
+        body.position.x = (-way * length) / 2;
+        body.rotation.y = way > 0 ? 0 : Math.PI;
+        return { object: new THREE.Group().add(body), behind: front + length / 2, pivot, lengthM };
       };
       return [
-        hang(dressed(index === 0), LOCO_M, 0, LOCO_PIVOT_M),
-        ...COACHES.map((kind, i) => hang(coach(kind, index === count - 1 && i === COACHES.length - 1), COACH_M, LOCO_M + i * COACH_M, COACH_PIVOT_M)),
+        hang(dressed(index === 0), LOCO_M, 0, LOCO_PIVOT_M, HEADSTOCKS_M),
+        ...(turned ? COACHES.toReversed() : COACHES).map((kind, i) => {
+          const last = index === count - 1 && i === COACHES.length - 1;
+          return hang(coach(kind, last ? (turned ? 1 : -1) : null), COACH_M, LOCO_M + i * COACH_M, COACH_PIVOT_M, COACH_M - 0.3, turned ? -1 : 1);
+        }),
       ];
     },
   };

@@ -12,7 +12,7 @@ import { HALF_WIDTH_M, MOTOR_M as DOUBLE_DECK_MOTOR_M, ROOF_TOP_M, TRAILER_M as 
 import * as UTE_2240 from "../src/unit-models/cp-ute-2240.ts";
 import { UNIT_M } from "../src/unit-models/cp-ute-3150.ts";
 import { Alignment, BED_M, straightTrack } from "../src/route/alignment.ts";
-import { sleeperVisibility } from "../src/route/outside-view.ts";
+import { sleeperVisibility } from "../src/route/world-surfaces.ts";
 import { UNIT_MODEL_IDS } from "../src/content/trains.ts";
 import { profileProblems } from "../src/content/content-invariants.ts";
 import type { RouteTrack } from "../schemas/types.js";

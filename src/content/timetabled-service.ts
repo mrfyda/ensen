@@ -13,6 +13,7 @@
 // ─────────────────────────────────────────────────────────────────────────
 
 import { noseAt } from "../engine/traffic.ts";
+import { unpack } from "./packed.ts";
 import { trainOn } from "./timetable.ts";
 
 import type { Call, TimetabledTrain } from "./timetable.ts";
@@ -52,6 +53,13 @@ export interface ServiceRun {
   trackAssumed: Stretch[];
   /** As in a Route's track.json, but on the network's own grid, as the pieces are. */
   track: Pick<RouteTrack, "path" | "pathZ" | "railed" | "fit">;
+  /** The track it runs over, in order, from the tail's end to past the last call. Negative: from the section's end to its start. */
+  sections: (Stretch & { id: number })[];
+  /** Stretches of it in a tunnel. */
+  tunnels: Stretch[];
+  /** Where it runs over a switch, and over a level crossing with a bell or lights. */
+  switches: number[];
+  bells: number[];
   /** The pieces whose track it runs over, in order, and where. What stands beside it can also be in the squares next to those. */
   pieces: (Stretch & { id: string })[];
   /** Rise per metre under the whole train, with its nose at `posM`. */
@@ -148,9 +156,9 @@ async function layRun(net: Tracks, run: Run, calls: Call[], { unit, lengthM, ser
     return { ...calls[i], posM: noses[i] - start, platform: there ? at : null, fits: !!at && lengthM <= at.toM - at.fromM };
   });
 
-  const limits: ServiceRun["limits"] = [], coarse: Stretch[] = [], pieces = new Map<string, Stretch>();
+  const limits: ServiceRun["limits"] = [], coarse: Stretch[] = [], tunnels: Stretch[] = [], switches: number[] = [], bells: number[] = [], pieces = new Map<string, Stretch>();
   sections.forEach((i, k) => {
-    const { limits: posted = [[0, null, null, null]], coarse: vague = [] } = net.section(i), length = begins[k + 1] - begins[k];
+    const { limits: posted = [[0, null, null, null]], coarse: vague = [], tunnels: under = [] } = net.section(i), length = begins[k + 1] - begins[k];
     const signs = posted.map(([from, on, back, slow], j) => {
       const kmh = (unit.spec.tilts ? null : slow) ?? (i > 0 ? on : back);
       return { ...along(k, from!, posted[j + 1]?.[0] ?? length), kmh: kmh ?? CAUTIOUS_KMH, assumed: kmh == null };
@@ -161,6 +169,9 @@ async function layRun(net: Tracks, run: Run, calls: Call[], { unit, lengthM, ser
       else limits.push(sign);
     }
     for (const [from, to] of i > 0 ? vague : vague.toReversed()) coarse.push(along(k, from, to));
+    for (const [from, to] of i > 0 ? under : under.toReversed()) tunnels.push(along(k, from, to));
+    if (net.isSwitch(net.joints(i)[0])) switches.push(begins[k] - start);
+    for (const at of net.bellsOn(i)) bells.push(along(k, at, at).fromM);
     const piece = pieces.get(net.pieceOf(i)), here = along(k, 0, length);
     pieces.set(net.pieceOf(i), { fromM: piece?.fromM ?? here.fromM, toM: here.toM });
   });
@@ -195,6 +206,8 @@ async function layRun(net: Tracks, run: Run, calls: Call[], { unit, lengthM, ser
     coarse,
     trackAssumed: run.calls.flatMap((c, i) => (c.trackAssumed && i ? [{ fromM: stands[i - 1].posM, toM: stands[i].posM }] : [])),
     track,
+    tunnels, switches, bells,
+    sections: sections.map((id, k) => ({ id, ...along(k, 0, begins[k + 1] - begins[k]) })),
     pieces: [...pieces].map(([id, stretch]) => ({ id, ...stretch })),
     gradient: slope(z, s, start, lengthM),
     originM: start - zero,
@@ -256,6 +269,8 @@ class Tracks {
   private readonly platforms = new Map<number, { stop: string; from: number; to: number }[]>();
   /** Joint -> the sections that lead away from it. */
   private readonly away = new Map<number, number[]>();
+  private readonly switches = new Set<number>();
+  private readonly bells = new Map<number, number[]>();
   private readonly asked = new Map<string, Promise<void>>();
   private readonly from: ServiceSources<UnitFacts>;
   private readonly known: Set<string>;
@@ -279,6 +294,8 @@ class Tracks {
       file(this.away, s.joints[0], s.id);
       file(this.away, s.joints[1], -s.id);
     }
+    for (const joint of piece.switches ?? []) this.switches.add(joint);
+    for (const c of piece.crossings ?? []) if (c.has?.some((v) => v !== "barrier")) file(this.bells, c.section, c.at);
     for (const p of piece.platforms ?? []) for (const e of p.edges) file(this.platforms, e.section, { stop: p.stop, from: e.from, to: e.to });
   }
 
@@ -301,6 +318,9 @@ class Tracks {
   }
 
   platformsAt(i: number) { return this.platforms.get(Math.abs(i)) ?? []; }
+
+  isSwitch(joint: number): boolean { return this.switches.has(joint); }
+  bellsOn(i: number): number[] { return this.bells.get(Math.abs(i)) ?? []; }
 
   stationName(stop: string): string {
     return this.from.timetable.stations.find((s) => s.id === stop)?.name ?? this.from.index.stops.find((s) => s.id === stop)?.name ?? stop;
@@ -338,14 +358,4 @@ class Tracks {
     }
     return on;
   }
-}
-
-/** Whole millimetres stored as the first, the first step, and then how much each step differs from the one before. */
-function unpack(packed: number[]): number[] {
-  let at = 0, step = 0;
-  return packed.map((v, i) => {
-    if (i) step += v;
-    at += i ? step : v;
-    return at / 1000;
-  });
 }

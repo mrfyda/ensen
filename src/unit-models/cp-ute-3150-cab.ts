@@ -350,7 +350,7 @@ export default (P: TrainProfile): CabModel => {
   const mushroom = (x: number, z: number, r: number, high: number, cap: THREE.Material, stem: THREE.Material) => {
     const g = flat(x, z, 0.0028);
     mesh(new THREE.CylinderGeometry(r * 0.28, r * 0.28, high, 24).rotateX(Math.PI / 2), stem, [0, 0, high / 2], g);
-    mesh(new THREE.LatheGeometry(([[0, 1], [0.55, 0.93], [0.88, 0.68], [1, 0.38], [0.94, 0.16], [0.5, 0], [0, 0]] as const).map(([a, b]) => new THREE.Vector2(a * r, high + b * r * 0.62)), 48).rotateX(Math.PI / 2), cap, [0, 0, 0], g);
+    mesh(new THREE.LatheGeometry(([[0, 0], [0.5, 0], [0.94, 0.16], [1, 0.38], [0.88, 0.68], [0.55, 0.93], [0, 1]] as const).map(([a, b]) => new THREE.Vector2(a * r, high + b * r * 0.62)), 48).rotateX(Math.PI / 2), cap, [0, 0, 0], g);
     return g;
   };
   const stop = mushroom(-0.493, 0.288, 0.0285, 0.042, M.red, M.red);

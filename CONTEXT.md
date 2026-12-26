@@ -8,7 +8,7 @@ video — the footage is time-warped to match how *you* drive, rather than repla
 ### The sim
 
 **Free-driving warp**:
-The core mechanic. Your inertial driving sets a position along the Route, and the
+The core mechanic of a filmed Route. Your inertial driving sets a position along the Route, and the
 matching frame of the real Recording is shown — drive slower or faster than the
 original and the footage runs in slow-motion or fast-forward.
 _Avoid_: scrubbing, playback-rate
@@ -18,9 +18,10 @@ The raw, continuous real cab-ride video of one rail line, as filmed.
 _Avoid_: footage, clip, video
 
 **Route**:
-A full real rail line offered as a drivable experience, derived from one Recording
-(can be an hour or more, à la JR East). May traverse several Lines.
-_Avoid_: level, map
+A real rail line offered through its own Recording (can be an hour or more, à la JR
+East). May traverse several Lines. A train of the timetable needs no Route: it runs
+over the Network.
+_Avoid_: level, map; "filmed Route" is fine where the difference matters
 
 **Segment**:
 A chosen stretch of a Service — from the station the Player books on at to the
@@ -52,8 +53,8 @@ consumes — data, fetched at run time, never code (ADR-0010).
 _Avoid_: level files, assets
 
 **Authentic pairing**:
-The product rule that a Route is driven with its real Unit — the one the Recording
-was filmed from. The Route declares it; there is no unit picker.
+The product rule that a Service is driven with its real Unit. The Route declares it, or
+the timetable's assignments do; there is no unit picker.
 _Avoid_: locked train, realism mode
 
 **Train profile**:
@@ -96,10 +97,31 @@ _Avoid_: user; never "Driver" (that's the original operator)
 ### The scored run
 
 **Service**:
-The real scheduled working its Recording captured — the stops it called at and the
-timetable measured off the footage. Driving a Route *is* running its Service;
-there is no unscored mode.
+A real scheduled working: the stations it calls at and its times. Either a train of the
+railway's published timetable on one date, or the one a Recording captured, its times
+measured off the footage. Driving *is* running a Service; there is no unscored mode.
 _Avoid_: mission, scenario, level, session
+
+**Call**:
+A station where a Service stops, with its arrival and departure. A station it runs
+through is passed, not called at.
+_Avoid_: stop (that is the act of coming to a stand, which is scored)
+
+**Run**:
+A Service, or part of one, driven forwards from end to end. A train that changes ends on
+the way has two: the second starts from the other cab, takes over the clock the first
+came in at, and both are debriefed as the one Service they are.
+_Avoid_: leg (that is the way from one Call to the next)
+
+**Departure board**:
+What leaves a station next, by the clock there: where the Player chooses a Service.
+_Avoid_: menu, list
+
+**Assumed**:
+Worked out or chosen, because no source says: which Unit of two sister series runs a
+Service, how many are coupled, a speed limit the map lacks. Always said to the Player,
+and never scored.
+_Avoid_: default, fallback
 
 **Stop band**:
 The ±3 m zone centred on a stop's marker, inside which coming to rest commits the
@@ -173,10 +195,27 @@ Running past a main signal at red. The emergency brake goes in, the safety axis
 pays, and the train is placed back before the signal.
 _Avoid_: running a red light, SPAD (in anything the Player reads)
 
-### The real railway (Recording metadata)
+### The built world
+
+**Network**:
+The country's railway as one set of real track, from open map and survey data, in square
+pieces. Every Service of the timetable is a path over it.
+_Avoid_: map, graph
+
+**Scenery**:
+The land along the Network and what stands on it: ground, water, houses, woods, roads.
+Where things are is sourced; what they look like is generic.
+_Avoid_: environment (that is what is heard), decoration
+
+**Built world**:
+What is seen from the cab where there is no Recording: Network and Scenery, in the light
+of the Service's own date and time.
+_Avoid_: simulation, 3D mode, graphics
+
+### The real railway
 
 **Driver**:
-The original operator *person* whose run is captured in the Recording. The Player's
+The *person* who really drives: on a filmed Route, the one whose run the Recording captured. The Player's
 deviation from the Driver's speed is what creates the warp.
 _Avoid_: operator (that's the company), maquinista
 
@@ -186,12 +225,13 @@ _Avoid_: company, agency, driver
 
 **Line**:
 A named physical railway line (e.g., Linha de Cintura). A Route may traverse
-several Lines. In the shell's IA the same word names the CORRIDOR that groups the
+several Lines, and so may a Service. In the shell's IA the same word names the CORRIDOR that groups the
 Services recorded over it — what the line list offers and the globe traces
 (`lines.yaml`). A corridor authors only its own name; its country, region, railway
 lines and geometry are derived from the Route that carries it (ADR-0010 D8).
 _Avoid_: route (that's the product offering), track
 
 **Unit**:
-The train vehicle the Recording was filmed from (e.g., 2× UQE 2300 EMU).
+The train vehicle that runs a Service: the one its Recording was filmed from, or the one
+the railway gives it in the timetable (e.g., 2× UQE 2300 EMU).
 _Avoid_: rolling stock, consist, train

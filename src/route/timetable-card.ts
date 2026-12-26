@@ -30,7 +30,8 @@ const signed = (n: number | null) => (n == null ? "" : n > 0 ? `+${n}` : `${n}`)
 // seconds are on the clock in the corner. The debrief keeps the full precision.
 const hhmm = (clock: string | null) => (clock ? clock.slice(0, 5) : "·");
 
-function render(card: Scorecard, v: ServiceView): string {
+/** `notes` is what there is to know of the drive besides its times. */
+function render(card: Scorecard, v: ServiceView, notes: string[] = []): string {
   // "Where am I on this card" — by name, against whatever the runner says it is
   // holding at or driving to.
   const here = v.nextStop ? v.nextStop.name : v.station;
@@ -70,6 +71,7 @@ function render(card: Scorecard, v: ServiceView): string {
         </thead>
         <tbody>${rows}</tbody>
       </table>
+      ${notes.map((text) => `<p class="tc-foot">${esc(text)}</p>`).join("")}
       <p class="tc-foot">T to put the card away</p>
     </div>`;
 }
@@ -90,16 +92,16 @@ function el(): HTMLElement {
 }
 
 /** Redraw the card if it is up. Cheap enough to call from the rAF loop. */
-function update(card: Scorecard, v: ServiceView) {
+function update(card: Scorecard, v: ServiceView, notes?: string[]) {
   const h = el();
   if (h.hidden) return;
-  h.innerHTML = render(card, v);
+  h.innerHTML = render(card, v, notes);
 }
 
-function toggle(card: Scorecard, v: ServiceView): boolean {
+function toggle(card: Scorecard, v: ServiceView, notes?: string[]): boolean {
   const h = el();
   h.hidden = !h.hidden;
-  if (!h.hidden) h.innerHTML = render(card, v);
+  if (!h.hidden) h.innerHTML = render(card, v, notes);
   return !h.hidden;
 }
 

@@ -6,6 +6,11 @@ the **free-driving warp** (drive slower or faster than the original Driver and
 the footage runs slow-motion or fast-forward, never `playbackRate`). Product
 framing in `PRODUCT.md`; vocabulary in `CONTEXT.md`.
 
+**Departures** opens the rest of the railway: every CP passenger train in the published
+timetable, driven over the real national track in the unit that runs it, against CP's own
+times. No film is needed. The world outside is made from open map and survey data as the
+train moves, in the light of that date and hour. `docs/adr/0011` has the reasons.
+
 Four Routes are ingested: Campolide→Alverca and Alcântara→Castanheira (CP,
 Lisbon), St. Moritz→Tirano (RhB Bernina), Minami-Ōtari→Itoigawa (JR West Ōito).
 
@@ -25,8 +30,14 @@ browser, then run `pnpm timetable ~/Downloads/gtfs.zip`. It is kept in `timetabl
 (not committed), and the command says which train runs each Service. It needs
 Python 3 with `pyyaml` and `jsonschema`. **Departures** in the menu reads it: every
 station's board on Lisbon's clock, and each train's calls. Without it that screen says
-what to do, and the filmed Routes work as before. A built copy of the game shows
-departures if `timetable/` is served beside it, like the other content.
+what to do, and the filmed Routes work as before.
+
+Take a train from the board and **Start driving** drives it: `route.html?service=<number>&date=<date>`,
+with `&from=` and `&to=` for a stretch of it. The track comes from `network/`. The land,
+houses and woods come from `scenery/`, which is not committed (see The national network for
+how to make it): without it the train still drives, over bare ground level with the track. A built copy of the game can do all this if
+`network/`, `scenery/`, `timetable/` and `trains/` are served beside it, like the other
+content.
 
 `tools/serve.py 8137` remains as a standalone Range-capable fallback, out of the
 dev path.
@@ -36,11 +47,13 @@ position below full service brake, 10 s release lockout) · `Space` coast ·
 `Enter` confirm (the departure check, the 600 m approach, and whatever your
 Unit's own safety device asks) · `T` the paper timetable card · `H` horn · `M`
 mute · `P` pause (freezes clock and physics together) · `V` cab / outside view,
-where the Unit has a 3D model (UQE 2300 so far) · `R` restart the service (asks
-first) · `D` debug · `Esc` abandon — records nothing. In the outside view, drag or
+where the Unit has a 3D model · `I` what is assumed on this drive and whose data it is
+(trains of the timetable) · `R` restart the service (asks
+first) · `D` debug · `Esc` abandon, back to the station's board or the filmed Routes —
+records nothing. In the outside view, drag or
 `←`/`→` rotates, scroll or `+`/`-` zooms, and `C` steps through camera positions.
-The same controls look around the cab where it is modelled in 3D (UQE 2300);
-without WebGL it falls back to the flat HUD.
+The same controls look around the cab where it is modelled in 3D; without WebGL it falls
+back to the flat HUD.
 
 A Unit with a 3D model can also be driven without its Recording: the Route opens
 in the outside view instead.
@@ -51,6 +64,10 @@ the land. Rail heights across bridges and through tunnels are carried over from 
 side. Grass, masts, station furniture and the look of the bridges are generic; buildings,
 signals and roads are not there. Without one, the train runs on plain, straight, level
 track. Gradients are for the eye only: the train drives as if on the level.
+
+On a train of the timetable gradients are felt, posted limits are scored, and where the map
+has no limit an assumed one is shown and not scored. A train that changes ends on the way
+is driven as two runs and debriefed once.
 
 Driving a Route **is** running its real scheduled service, always scored: a task
 panel states the current duty, a wall clock runs 1:1 against the measured
@@ -79,6 +96,31 @@ check. `network/` is a database derived from OpenStreetMap and is available unde
 the credits in `network/index.json`: © OpenStreetMap contributors, Direção-Geral do
 Território, and, where the national survey is not finished, Copernicus GLO-30 and Spain's IGN.
 
+### The land beside it
+
+```bash
+uv venv /tmp/scenery && VIRTUAL_ENV=/tmp/scenery uv pip install numpy pillow pyyaml shapely osmium pyarrow
+/tmp/scenery/bin/python tools/scenery.py --map /tmp/corridor.osm.pbf --buildings /tmp/eubucco --cover /tmp/worldcover --tiles /tmp/tiles --keep /tmp/keep
+/tmp/scenery/bin/python tools/scenery_line.py line-net-cais-do-sodre-cascais --ground
+```
+
+The first command makes `scenery/`: the ground, water, buildings, trees, fields, roads,
+bridges and walls along all of `network/`, in the same squares. It is not committed. What is
+missing is downloaded first, about 2.5 GB. It ends with a report, kept in `scenery/report.txt`:
+totals, sizes, what is guessed or coarse, and what was dropped and why. The second puts the
+scenery beside a line already exported by `tools/network_line.py`; `--ground` also lays the
+line's ground from it, in place of terrain tiles.
+
+Besides numpy and pillow, these tools need `shapely`, `osmium` (it reads the map extract)
+and `pyarrow` (it reads the building files).
+
+The map extract is cut by [SliceOSM](https://slice.openstreetmap.us). Buildings that the map
+lacks come from [EUBUCCO v0.2](https://eubucco.com): they are Microsoft's footprints. Where
+the map leaves open ground blank, [ESA WorldCover](https://esa-worldcover.org) (CC BY 4.0) says
+whether it is wood, scrub, field or grass.
+`scenery/` is a database derived from OpenStreetMap and EUBUCCO and is available under the
+ODbL 1.0. Wherever it is shown it needs the credits in `scenery/index.json`.
+
 ## Test
 
 ```bash
@@ -88,7 +130,12 @@ pnpm schema:check    # every content file against schemas/ + its invariants
 pnpm drive:all       # an autopilot drives every train path in CP's timetable; half a minute
 pnpm traffic:day     # every train of a day at once, watched for two in one block; half a minute
 pnpm drive:late      # what a late or early Player does to the other trains; two minutes
+pnpm drive:browser   # the same autopilot on the real page: its stops must be the same ones
+pnpm world:all       # builds the world along every path, and looks for anything in a train's way
 ```
+
+The test of the scenery's builder needs `shapely`. Where `python3` lacks it, that test is
+skipped: name a Python that has it in `SCENERY_PYTHON`.
 
 Gameplay logic is tested at one seam — the Service runner — with scripted drive
 traces: clock / position / velocity / notch go in, emitted events, engine
@@ -107,6 +154,12 @@ drives one train of each among all the others and their signals, which takes abo
 minutes. The other two commands need `timetable/` as well. What the signals mean and where
 they stand is in `docs/signalling.md`.
 
+`pnpm drive:browser` needs `pnpm dev` running, Chrome, and `timetable/`. It drives four
+trains of different kinds from end to end, many times faster than real time; name others as
+`19221/2026-12-28`, or `19221/2026-12-28/Oeiras/Cascais` for a stretch. `--shots DIR` keeps
+pictures on the way. `pnpm world:all` needs `scenery/` and `timetable/`, and takes some
+minutes.
+
 Two things no headless test can reach: the decoded IMAGE (verified frame-exact
 against ffmpeg with `tools/spot_check.py` — ADR-0010 D5) and the audio, which is
 verified by ear (ADR-0005).
@@ -123,7 +176,9 @@ verified by ear (ADR-0005).
 | Simulation — no browser API, what the suite drives | `src/engine/` (`engine-coordinate.ts`, `service-runner.ts`, `train-physics.ts`, `autopilot.ts`) |
 | Content loaders + validation | `src/content/` (`route-package.ts`, `trains.ts`, `lines-catalogue.ts`, `timetable.ts`, `content-invariants.ts`); `timetabled-service.ts` turns one train on one date into a Service to drive |
 | Media decode + synthesized audio | `src/media/` (`webcodec-source.ts`, `audio.ts`) |
-| The route page (boot, rAF loop, input, canvas, HUD, card, debrief, outside view) | `src/route/` — entry `route.html` |
+| The drive page (boot, rAF loop, input, canvas, HUD, card, debrief) | `src/route/` — entry `route.html`; what it drives is `drive.ts`, made by `filmed-drive.ts` or `timetabled-drive.ts` |
+| The world outside: the train and cameras; the world of one line, or of the Network as it is driven; light | `src/route/outside-view.ts`; `route-world.ts`, `network-world.ts`; `route-light.ts`, `daylight.ts` |
+| How that world is made, in a worker: track near the train, tunnels, wires, land, houses | `src/route/world-builder.ts` and what it uses: `near-track.ts`, `bores.ts`, `overhead-line.ts`, `world-parts.ts`, `land*.ts` |
 | 3D models: a Unit's exterior, named by id from its profile, and the cab its HUD skin brings | `src/unit-models/` |
 | The shell (splash → menu → line → service) | `src/shell/` — entry `index.html` |
 | Cab HUD skins (code, named by id from data) | `src/hud-skins/<id>.ts` (ADR-0010 D4) |
@@ -133,6 +188,7 @@ verified by ear (ADR-0005).
 | A Route's real track plan, for the outside view: authored hints → generated plan | `routes/<id>/track.yaml` → `tools/track_osm.py` → `track.json` (tracks © OpenStreetMap contributors, ODbL; heights Direção-Geral do Território via Mapterhorn, CC BY 4.0) |
 | The national network: every CP stopping pattern as a path over real track, in 10 km squares | `tools/network.py` → `network/` (`report.txt` says what is guessed or coarse); one path as a line to drive today: `tools/network_line.py` |
 | The signals of that network, and the other trains between them | `tools/signals.py` → `network/signals.json` (`signals.txt` counts what is mapped and assumed); `src/engine/interlocking.ts`, `src/engine/traffic.ts`; the rules and their sources: `docs/signalling.md` |
+| The land and everything on it along the network → generated, not committed | `tools/scenery.py` → `scenery/` (`report.txt` says what is guessed, coarse or dropped), drawn as a train moves; beside one exported line: `tools/scenery_line.py` |
 | Train profiles (physics + audio voice + cab HUD skin id) | `trains/<id>/profile.yaml` (ADR-0007) |
 | CP's timetable: every train, its calls and times → generated, not committed | `tools/cp_timetable.py` → `timetable/timetable.json` (accents in station names © OpenStreetMap contributors, ODbL) |
 | Which train runs each Service, with sources | `trains/assignments.yaml` |

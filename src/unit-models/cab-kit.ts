@@ -272,7 +272,8 @@ export function cabKit(root: THREE.Object3D, M: Record<"steel" | "rubber" | "glo
     const g = new THREE.Group();
     g.position.set(x, y, 0);
     parent.add(g);
-    const ring = [[0.845, 0.001], [0.86, 0.0065], [0.89, 0.0088], [0.94, 0.0095], [0.985, 0.0075], [1, 0.002], [1, 0]]
+    // From the rim inwards: three.js turns a profile inside out otherwise.
+    const ring = [[1, 0], [1, 0.002], [0.985, 0.0075], [0.94, 0.0095], [0.89, 0.0088], [0.86, 0.0065], [0.845, 0.001]]
       .map(([a, b]) => new THREE.Vector2(a * r, b));
     mesh(new THREE.LatheGeometry(ring, 96).rotateX(Math.PI / 2), M.gloss, [0, 0, 0], g);
     mesh(new THREE.CircleGeometry(r * 0.87, 72), printed(painted(1024, 1024, paintDial(face)), 0.24), [0, 0, 0.001], g);

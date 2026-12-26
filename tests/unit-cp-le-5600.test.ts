@@ -35,7 +35,6 @@ test("the coaches match the figures on their drawings", () => {
 test("the train is the formation of IC 723: four second class, the bar, and first class at the tail", () => {
   assert.deepEqual(COACHES.map((c) => c.kind), ["second", "second", "second", "second", "bar", "first"]);
   assert.deepEqual(COACHES.map((c) => c.number), [24, 23, 22, 21, 81, 11]);
-  assert.deepEqual(COACHES.map((c) => !!c.tail), [false, false, false, false, false, true], "only the last coach shows tail lamps");
   assert.ok(near(LOCO_M + COACHES.length * COACH_M, profile.spec.lengthM, 0.001), "178.84 m in all, as the profile says");
 });
 

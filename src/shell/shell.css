@@ -399,7 +399,6 @@ a:hover { color: var(--accent); }
 .timetable .pass summary { cursor: pointer; width: fit-content; }
 .timetable .pass details span { display: block; max-width: 70ch; padding: var(--s1) 0; }
 .start-btn.second { background: none; color: var(--ink); border: 1px solid var(--muted); font-size: var(--fs-m); padding: var(--s3); }
-.start-btn + .tt-cap { flex-shrink: 0; }
 
 /* ── Overlays ───────────────────────────────────────────────────────── */
 .overlay {

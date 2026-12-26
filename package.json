@@ -17,6 +17,8 @@
     "drive:all": "node tests/drive-all.ts",
     "drive:late": "node tests/drive-late.ts",
     "traffic:day": "node tests/traffic-day.ts",
+    "drive:browser": "node tests/drive-browser.ts",
+    "world:all": "node tests/world-all.ts",
     "typecheck": "tsc --noEmit",
     "schema:types": "node tools/schema-types.ts",
     "schema:check": "node tools/schema-check.ts",
@@ -34,6 +36,7 @@
     "@types/three": "^0.185.3",
     "ajv": "^8.20.0",
     "json-schema-to-typescript": "^15.0.4",
+    "playwright-core": "1.66.1",
     "typescript": "7.0.2",
     "vite": "8.2.0",
     "vitest": "4.1.10"

@@ -47,7 +47,7 @@ import makeCpUte2240Hud from "../hud-skins/cp-ute-2240.ts";
 import makeCpUte3150Hud from "../hud-skins/cp-ute-3150.ts";
 import makeRhbAbe812Hud from "../hud-skins/rhb-abe812.ts";
 
-import type { Group } from "three";
+import type { Group, Object3D } from "three";
 import type { TrainProfile } from "../../schemas/types.js";
 
 /** What the engine hands a skin on every frame (route-page.ts). */
@@ -60,8 +60,8 @@ export interface HudState {
 /** What route-page.ts asks of a cab skin — the whole engine contract (ADR-0007). */
 export interface HudSkin {
   draw?(ctx: CanvasRenderingContext2D, s: HudState): void;
-  /** The cab in 3D, where one is modelled. Without WebGL, `draw` or the text HUD stands in. */
-  cab?: () => Promise<CabModel>;
+  /** The cab in 3D that leads on this `trip`, where one is modelled. Without WebGL, `draw` or the text HUD stands in. */
+  cab?: (trip?: Trip) => Promise<CabModel>;
 }
 
 export interface CabState extends HudState {
@@ -85,9 +85,23 @@ export interface UnitModel {
   lengthM: number;
   /** Height of the contact wire its pantographs reach (m above the rail head). */
   contactWireM: number;
-  /** The cars of Unit `index` of `count` coupled, front to back. */
-  build(index: number, count: number): UnitCar[];
+  /** For a train whose bodies lean into curves. */
+  tilt?: Tilt;
+  /** The cars of Unit `index` of `count` coupled, front to back. Without a `trip` its signs say what they were photographed saying. */
+  build(index: number, count: number, trip?: Trip): UnitCar[];
 }
+
+/** What a Unit has to know of the Service it runs: what its signs say, and which way about a locomotive stands. */
+export interface Trip {
+  /** The first and the last station, as the timetable spells them. */
+  origin: string;
+  destination: string;
+  /** Whether it calls at every station on the way. */
+  everyStation: boolean;
+}
+
+/** The most a train leans, and the speed it starts to at. */
+export interface Tilt { upToDeg: number; fromKmh: number }
 
 /** One car, free to follow the track on its own two bogies. */
 export interface UnitCar {
@@ -97,6 +111,12 @@ export interface UnitCar {
   behind: number;
   /** Half the distance between the bogie centres (m). */
   pivot: number;
+  /** The body's length, whose shade lies on the track under it (m). Left out, there is none. */
+  lengthM?: number;
+  /** How far the middle of the body is ahead of the origin (m), where it is not at it. */
+  centreM?: number;
+  /** The part of `object` that leans on a train that tilts, about its own x axis. */
+  leans?: Object3D;
 }
 
 /** A Unit as the engine holds it: its profile data, with its skin built. */

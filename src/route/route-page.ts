@@ -1,6 +1,7 @@
 // ─────────────────────────────────────────────────────────────────────────
-//  ROUTE PAGE — the host for route.html?route=<id>: boot, the rAF loop, input,
-//  and the canvas. Formerly `sim.ts`, renamed with the src/ split
+//  ROUTE PAGE — the host for route.html, whether a filmed Route (?route=<id>) or a
+//  train of the timetable (?service=<number>&date=<date>): boot, the rAF loop, input,
+//  and the canvas. What it drives is drive.ts's. Formerly `sim.ts`, renamed with the src/ split
 //  because the SIMULATION is not here: the DOM-free half lives in src/engine/
 //  (engine-coordinate.ts, service-runner.ts, train-physics.ts) and is what the
 //  test suite drives.
@@ -25,18 +26,18 @@
 //  an <img>-or-VideoFrame union that no type could pin down.
 // ─────────────────────────────────────────────────────────────────────────
 
-import { createEngineCoordinate } from "../engine/engine-coordinate.ts";
-import { VideoSource } from "../media/webcodec-source.ts";
 import { createAudioEngine } from "../media/audio.ts";
-import { loadRoutePackage, loadRouteTrack, routeDir } from "../content/route-package.ts";
-import { loadTrain } from "../content/trains.ts";
-import { createServiceRunner, PENALTY_LABELS, formatClock } from "../engine/service-runner.ts";
+import { createServiceRunner, joinScorecards, PENALTY_LABELS, formatClock } from "../engine/service-runner.ts";
 import { EB_NOTCH, step } from "../engine/train-physics.ts";
+import * as DriveNotes from "./drive-notes.ts";
 import * as ServiceHud from "./service-hud.ts";
 import * as ServiceResults from "./service-results.ts";
 import * as TimetableCard from "./timetable-card.ts";
+import { PLAIN_EYE } from "./view-3d.ts";
 
-import type { ServiceRunner, ServiceView } from "../engine/service-runner.ts";
+import type { Scorecard, ServiceRunner, ServiceView } from "../engine/service-runner.ts";
+import type { Hands, Sight } from "../engine/autopilot.ts";
+import type { Drive } from "./drive.ts";
 import type { Toast, CompressFade } from "./service-hud.ts";
 import type { CabView } from "./cab-view.ts";
 import type { OutsideView } from "./outside-view.ts";
@@ -56,34 +57,16 @@ function need<T extends HTMLElement>(id: string): T {
 const status = need<HTMLDivElement>("status");
 status.textContent = "loading…";
 
-// A train of the timetable has no Route package. This page cannot draw its world yet, so it stops here.
-if (params.has("service")) {
-  await (await import("./timetabled-page.ts")).showTimetabled(params, status);
-  await new Promise(() => {});
-}
-
 // Content arrives at run time, so the engine cannot be configured before it does.
 // Top-level await rather than wrapping the whole module in an async function:
 // everything below is unchanged, and a failure here belongs on screen anyway.
-const PKG = await loadRoutePackage(params.get("route"));
-const cfg = PKG.cfg;
-
-// ── Train: AUTHENTIC pairing (product call, 2026-07-19) — the Route declares
-//    its real unit (route.yaml `unit`) and that is what you drive. ?train=<id>
-//    remains as a dev/debug override only. ─────────────────────────────────
-const TRAIN_ID = params.get("train") || cfg.unit;
-const TRAIN = await loadTrain(TRAIN_ID);
-const PHYS = TRAIN.physics;
-
-// ── Telemetry → the engine coordinate (engine-coordinate.ts) ──────────────
-// Cumulative real-driver distance at each source frame, plus the frame⇄time
-// and distance⇄frame mappings. Pure and shared with the test suite, so the
-// suite drives the same arithmetic the engine does.
-const COORD = createEngineCoordinate(cfg);
-const speedAt = COORD.speedAt;
+const DRIVE: Drive = params.has("service")
+  ? await (await import("./timetabled-drive.ts")).openTimetabled(params, status) ?? await new Promise<never>(() => {})
+  : await (await import("./filmed-drive.ts")).openFilmed(params);
+const { train: TRAIN, film: FILM } = DRIVE, PHYS = TRAIN.physics;
 
 // ── State ─────────────────────────────────────────────────────────────────
-const TOTAL = COORD.totalM;
+let legAt = 0, LEG = DRIVE.legs[0];     // a train that changes ends on the way is driven as two
 let pos = 0;      // m along route
 let vel = 0;      // m/s
 let notch = 0;    // master controller: +1..+4 power, 0 coast, -1..-4 brake, -5 EB
@@ -95,29 +78,18 @@ const bootMs = performance.now();                  // help-line fade timing
 
 // Scrub one or more source frames while paused (for pinning switch crossings).
 function stepFrame(d: number) {
-  pos = COORD.distAtFrame(COORD.frameAtPos(pos) + d);
+  if (!FILM) return;
+  pos = FILM.coord.distAtFrame(FILM.coord.frameAtPos(pos) + d);
   vel = 0;
 }
 
-const source = new VideoSource({ url: cfg.video, frameCount: cfg.frameCount });
-
 // ── Service layer (ensen#1): driving a Route IS running its scheduled
-//    Service. The Route package's meta.json carries the stop table, the
-//    wall-clock anchor and the sourced limits map; `service-runner.ts` turns
-//    them into the always-on scored run. A Route without meta.json (the POC
-//    segment in config.js) still drives — engine-only, no Service. ───────────
-const META = PKG.meta;
-const SERVICE_ACTIVE = true;               // every Route package carries a Service
-let SERVICE: ServiceRunner | null = null;
+//    Service: `service-runner.ts` turns the stop table, the wall-clock anchor and
+//    the sourced limits map into the always-on scored run. ─────────────────────
+let SERVICE: ServiceRunner;
 let finished = false, confirmRestart = false;
-
-// Where the Player books on (story 31) — a station NAME, so the URL says what
-// it means and survives the stop table's untimed rows being filtered out. The
-// runner validates it and throws, listing the bookable stations, rather than
-// silently handing back the full 54-minute run.
-const START_AT = params.get("from") ?? undefined;
-// …and where it is brought to a stand. Absent → its own terminus.
-const END_AT = params.get("to") ?? undefined;
+/** Runs already brought home, where the train has changed ends. */
+let home: Scorecard[] = [];
 
 // The confirm key is an EDGE, not a state: it is consumed by exactly one tick,
 // so holding Enter cannot answer a prompt that has not been asked yet. Same for
@@ -130,29 +102,21 @@ let fade: { t0: number; durMs: number } | null = null;
 const REDUCED_MOTION = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // Synthesized cab + environment audio (ADR-0005). Unlocked on 1st keydown.
-// With a Service running, the dwell ritual owns the departure chime, so the
-// Route's authored departure_chime triggers stand down — otherwise the platform
-// would chime twice, once for the Driver's schedule and once for the Player's.
-const audioRoute = SERVICE_ACTIVE
-  ? Object.assign({}, cfg, {
-      environment: Object.assign({}, cfg.environment, {
-        triggers: (cfg.environment?.triggers || []).filter((t) => t.kind !== "departure_chime"),
-      }),
-    })
-  : cfg;
-const audio = createAudioEngine(TRAIN, audioRoute);
-
-// Engine coordinate ← source time (engine-coordinate.ts). The stop markers come
-// from the Recording's own measured arr/dep offsets, so a marker sits exactly
-// where the Driver stood — the marker and the Player share this coordinate,
-// which is what makes the centimetre scoring internally exact whatever
-// Telemetry's geographic error.
-const posAtSourceT = COORD.posAtSourceT;
+let audio = createAudioEngine(TRAIN, LEG.sounds);
 
 // Put a fresh Service on the blocks. `rewind` is false at boot — the frame
 // source is still initialising there and has no decoder to seek yet; it opens
 // on frame 0 anyway. A restart does need the discrete seek back to the origin.
 function startService({ rewind = true } = {}) {
+  home = [];
+  if (legAt) { void changeEnds(0); return; }
+  putOnBlocks();
+  // A part-way start is a real position, so the world has to be moved to it —
+  // and through the same discrete seek an overrun uses, never a bypass of it.
+  if (rewind || pos > 0) placeAt(pos);
+}
+
+function putOnBlocks(readyS?: number) {
   finished = false;
   confirmRestart = false;
   confirmEdge = false;
@@ -160,30 +124,28 @@ function startService({ rewind = true } = {}) {
   toasts = [];
   clockRoll = null;
   TimetableCard.hide();
-  pos = 0; vel = 0; notch = 0;
-  if (!META) {
-    if (rewind) { source.seek(0); audio.rearmFrom(0); }
-    return;
-  }
-  SERVICE = createServiceRunner({
-    stations: META.stations,
-    anchor: META.anchor,
-    limits: META.limits,
-    service: META.service,
-    totalM: TOTAL,
-    unitMaxKmh: PHYS.maxSpeed,
-    // The Unit's REAL safety equipment, from its own profile (story 29) — the
-    // engine models what the unit carries and nothing where a profile declares
-    // none, rather than inventing a nag of its own.
-    safety: TRAIN.safety,
-    startAt: START_AT,
-    endAt: END_AT,
-    posAtSourceT,
-  });
-  // A part-way start is a real position, so the world has to be moved to it —
-  // and through the same discrete seek an overrun uses, never a bypass of it.
+  vel = 0; notch = 0;
+  SERVICE = createServiceRunner({ ...LEG.runner, readyS });
   pos = SERVICE.startPosM;
-  if (rewind || pos > 0) placeAt(pos);
+}
+
+/** The Driver walks to the other cab: the next run, or for a restart the first, in a world of its own. */
+async function changeEnds(to: number, readyS?: number) {
+  waiting = true;
+  say(to ? `Changing ends at ${SERVICE.view().station}…` : "Back to the first cab…");
+  legAt = to;
+  LEG = DRIVE.legs[to];
+  const heard = audio.started, muted = audio.muted;
+  audio.stop();
+  audio = createAudioEngine(TRAIN, LEG.sounds);
+  if (muted) audio.toggleMute();
+  if (heard) audio.start();
+  outside?.dispose();
+  outside = null;
+  outsideLoad = null;
+  putOnBlocks(readyS);
+  placeAt(pos);
+  await openWorld();
 }
 
 // Put the world where `pos` already is. At BOOT there is no decoder to seek yet
@@ -192,9 +154,14 @@ function startService({ rewind = true } = {}) {
 // which is the only place that knows the decoder exists.
 let sourceReady = false;
 function placeAt(posM: number) {
-  const idx = COORD.frameAtPos(posM);
-  if (sourceReady) source.seek(idx);
-  audio.rearmFrom(posM > 0 ? COORD.frameToSrcT(idx) : 0);
+  if (FILM && sourceReady) FILM.source.seek(FILM.coord.frameAtPos(posM));
+  audio.rearmFrom(posM > 0 || !FILM ? LEG.heardAt(posM) : 0);
+}
+
+/** The scorecard of the whole Service: what is done, what is being done, and what is still to come. */
+function wholeCard(): Scorecard {
+  const ahead = DRIVE.legs.slice(legAt + 1).map((leg) => createServiceRunner(leg.runner).scorecard());
+  return joinScorecards([...home, SERVICE.scorecard(), ...ahead]);
 }
 
 function toast(text: string, tone?: Toast["tone"]) {
@@ -207,36 +174,38 @@ let outsideOn = false, outsideSinceMs = 0;
 let outside: OutsideView | null = null;
 let outsideLoad: Promise<OutsideView> | null = null;
 let noCab: string | null = null;                   // why there is no Recording to go back to
-let mapCredit = "";                                // the map licence asks for it wherever the map is seen
 
 async function loadOutside(): Promise<OutsideView> {
-  if (!TRAIN.spec.gaugeMm) throw new Error(`${TRAIN.name} declares no gauge to lay its track to`);
-  const [{ createOutsideView }, { straightTrack }, model, track] = await Promise.all([
-    import("./outside-view.ts"), import("./alignment.ts"), TRAIN.model?.() ?? null, loadRouteTrack(PKG.id),
-  ]);
-  mapCredit = track ? `${track.source.data} · ${track.source.heights}` : "";
-  const view = createOutsideView({
-    surface: canvas,
-    model,
-    coupledUnits: cfg.coupledUnits ?? 1,
-    gaugeM: TRAIN.spec.gaugeMm / 1000,
-    sleeperSpacingM: cfg.sleeperSpacingM,
-    track: track ?? straightTrack(TOTAL),
-    volts: Number(/^(\d+) V/.exec(TRAIN.spec.supply ?? "")?.[1] ?? 0),
-  });
+  const view = await LEG.outside(canvas, pos);
   canvas.before(view.canvas);
   return view;
+}
+
+// Without a Recording the windscreen shows the built world, cab or no cab. It is behind
+// this canvas and the cab's, and the drive waits until it is there to be seen.
+const BUILT = !FILM;
+let waiting = BUILT;
+function say(text: string | null) {
+  status.textContent = text;
+  status.style.display = text ? "" : "none";
+}
+
+async function openWorld() {
+  outside = await (outsideLoad ??= loadOutside());
+  outside.onTrouble = (message) => toast(message, "bad");
+  outside.canvas.parentElement!.prepend(outside.canvas);
+  LEG.tellTime?.(outside, SERVICE.view().clockS, pos);
+  showView();
 }
 
 // ── The cab in 3D, where the Unit's skin models one. Until it has loaded, or if
 //    it cannot, the cab is the footage with the flat skin over it. ───────────
 let cab: CabView | null = null;
-const footageFree = import.meta.env.DEV && params.has("variant");       // PROTOTYPE - wipe me
 
 async function loadCab() {
   if (!TRAIN.hud?.cab) return;
   try {
-    const [{ createCabView }, model] = await Promise.all([import("./cab-view.ts"), TRAIN.hud.cab()]);
+    const [{ createCabView }, model] = await Promise.all([import("./cab-view.ts"), TRAIN.hud.cab(DRIVE.trip)]);
     cab = createCabView(canvas, model);
     canvas.before(cab.canvas);
     showView();
@@ -246,15 +215,22 @@ async function loadCab() {
 }
 
 const view3d = (): View3D | null => (outsideOn ? outside : cab);
+const overWorld = () => BUILT || proto !== null;
 
 let proto: WindscreenPrototype | null = null;
 
 function showView() {
   cab?.setActive(!outsideOn);
   outside?.setActive(outsideOn);
+  if (BUILT) {
+    cab?.clearGlass(true);
+    outside?.inCab(!outsideOn);
+    if (outside) outside.canvas.style.display = "block";
+  }
   proto?.show(!outsideOn);
   canvas.classList.toggle("over-3d", view3d() !== null);
-  if (proto) canvas.style.background = "none";         // its world is drawn behind this canvas, cab or no cab
+  if (overWorld()) canvas.style.background = "none";         // the world is drawn behind this canvas, cab or no cab
+  DriveNotes.credit(DRIVE.credits(), outsideOn);
 }
 
 async function toggleOutside() {
@@ -276,7 +252,9 @@ async function toggleOutside() {
 addEventListener("keydown", (e) => {
   audio.start(); // first user gesture unlocks Web Audio (browser autoplay policy)
   if (finished) return;                      // the debrief owns the keyboard
-  const ebLocked = !!SERVICE?.view().ebLock.active;
+  if (e.key === "Escape") { location.href = DRIVE.back.href; return; } // abandon — records nothing
+  if (waiting) return;
+  const ebLocked = SERVICE.view().ebLock.active;
   // The release lockout holds the handle in EB for its full period — the one
   // input the Player does not get back on demand.
   if (e.key === "ArrowUp" && !ebLocked)   { notch = Math.min(4, notch + 1); e.preventDefault(); }
@@ -288,7 +266,6 @@ addEventListener("keydown", (e) => {
   if (e.key === "Enter") { confirmEdge = true; e.preventDefault(); }
   // Restart wipes the run in progress, so it asks first; anything else cancels.
   if (e.key.toLowerCase() === "r") {
-    if (!SERVICE_ACTIVE) { startService(); return; }
     if (confirmRestart) startService();
     else confirmRestart = true;
     return;
@@ -298,9 +275,8 @@ addEventListener("keydown", (e) => {
   if (e.key.toLowerCase() === "m") { audio.toggleMute(); }
   // The paper card, lifted into view and put away again (story 30). It takes no
   // focus, so the handle still answers while it is up.
-  if (e.key.toLowerCase() === "t" && SERVICE) {
-    TimetableCard.toggle(SERVICE.scorecard(), SERVICE.view());
-  }
+  if (e.key.toLowerCase() === "t") TimetableCard.toggle(wholeCard(), SERVICE.view(), DRIVE.notes);
+  if (e.key.toLowerCase() === "i") DriveNotes.toggle(DRIVE);
   if (e.key.toLowerCase() === "p") { paused = !paused; }   // freezes clock AND physics
   if (e.key.toLowerCase() === "d") { debug = !debug; }
   if (e.key.toLowerCase() === "v" && !e.repeat) { void toggleOutside(); }
@@ -312,7 +288,6 @@ addEventListener("keydown", (e) => {
     if (e.key === "+" || e.key === "=") view.zoom(0.9);
     if (e.key === "-") view.zoom(1 / 0.9);
   }
-  if (e.key === "Escape") { location.href = "index.html#routes"; } // abandon — records nothing
   // frame scrub while paused (for pinning switch crossings)
   if (paused && e.key === ".") { stepFrame(+1); e.preventDefault(); }
   if (paused && e.key === ",") { stepFrame(-1); e.preventDefault(); }
@@ -328,7 +303,7 @@ addEventListener("keyup", (e) => {
 // the rest of the profile physics). The engine invents no number of its own
 // (ADR-0007): a profile without one falls back to full service brake and says so.
 if (PHYS.ebBrake == null) {
-  console.warn(`[train] ${TRAIN_ID} declares no ebBrake — falling back to full service brake.`
+  console.warn(`[train] ${TRAIN.name} declares no ebBrake — falling back to full service brake.`
     + " Derive one in trains/<id>/profile.yaml.");
 }
 
@@ -359,7 +334,7 @@ function hud(frameIdx: number) {
   // src/hud-skins/<id>.ts), else the minimal text fallback — which is also what
   // the outside view gets, since a cab desk there would cover the train.
   if (!outsideOn && !cab && TRAIN.hud && TRAIN.hud.draw) {
-    TRAIN.hud.draw(ctx, { kmh: vel * KMH, notch, atEnd: pos >= TOTAL });
+    TRAIN.hud.draw(ctx, { kmh: vel * KMH, notch, atEnd: pos >= LEG.totalM });
   } else {
     // The 3D cab has its own speedometer, but its levers can be out of sight.
     if (outsideOn || !cab) {
@@ -383,27 +358,18 @@ function hud(frameIdx: number) {
     ctx.fillStyle = col;
     ctx.fillText(label, canvas.width - 204, canvas.height - 38);
   }
-  if (outsideOn && mapCredit) {
-    ctx.font = "500 15px ui-monospace, Menlo, monospace";
-    ctx.fillStyle = "rgba(255,255,255,0.6)";
-    ctx.textAlign = "center";
-    ctx.fillText(`track plan ${mapCredit}`, canvas.width / 2, canvas.height - 30);
-    ctx.textAlign = "left";
-  }
-
   // Engine chrome: product view stays clean — the help line fades out after
   // ~10 s, audio status only shows when actionable, and the authoring aids
   // (frame counter, trigger flash) live behind the D debug toggle.
   ctx.font = "500 15px ui-monospace, Menlo, monospace";
-  const helpAlpha = debug ? 1 : Math.max(0, Math.min(1, 1 - (nowMs - Math.max(bootMs, outsideSinceMs) - 9000) / 1500));
+  const helpAlpha = debug ? 1 : Math.max(0, Math.min(1, 1 - (nowMs - Math.max(bootMs, outsideSinceMs, shownMs) - 9000) / 1500));
+  if (BUILT) { ctx.shadowColor = "rgba(0,0,0,0.9)"; ctx.shadowBlur = 5; }
   if (helpAlpha > 0) {
     ctx.fillStyle = `rgba(255,255,255,${0.75 * helpAlpha})`;
     const help = view3d()
-      ? `↑/↓ notch   space coast   ↵ confirm   H horn   T card   P pause   R restart   M mute   esc abandon   ·   ${outsideOn ? "V cab   " : TRAIN.model ? "V outside   " : ""}C camera   ←/→ or drag look   +/− or scroll zoom`
-      : SERVICE_ACTIVE
-      ? "↑/↓ notch (↓ past B4 = EB)   space coast   ↵ confirm   T card   H horn   P pause   R restart   M mute   D debug   esc abandon"
-        + (TRAIN.model ? "   V outside view" : "")
-      : "↑/↓ notch   space coast   H horn   P pause   R reset   M mute   D debug   esc menu";
+      ? `↑/↓ notch   space coast   ↵ confirm   H horn   T card   ${DRIVE.notes.length ? "I about this drive   " : ""}P pause   R restart   M mute   esc abandon   ·   ${outsideOn ? "V cab   " : TRAIN.model ? "V outside   " : ""}C camera   ←/→ or drag look   +/− or scroll zoom`
+      : `↑/↓ notch (↓ past B4 = EB)   space coast   ↵ confirm   T card   ${DRIVE.notes.length ? "I about this drive   " : ""}H horn   P pause   R restart   M mute   D debug   esc abandon`
+        + (TRAIN.model ? "   V outside view" : "");
     ctx.fillText(help, 16, 26);
   }
   // Restarting wipes the run, so it asks first.
@@ -422,10 +388,11 @@ function hud(frameIdx: number) {
     ctx.fillStyle = "rgba(255,138,122,0.9)";
     ctx.fillText("♪ muted (M)", 16, 48);
   }
-  if (debug) {
+  ctx.shadowColor = "transparent";
+  if (debug && FILM) {
     // Live frame + source-time readout (pause over a switch and read off the frame).
     ctx.fillStyle = "rgba(255,255,255,0.7)";
-    ctx.fillText(`frame ${frameIdx}   ·   src t=${COORD.frameToSrcT(frameIdx).toFixed(2)} s`, 16, 70);
+    ctx.fillText(`frame ${frameIdx}   ·   src t=${FILM.coord.frameToSrcT(frameIdx).toFixed(2)} s`, 16, 70);
   }
   if (paused) {
     ctx.fillStyle = "rgba(255,210,90,0.96)";
@@ -442,31 +409,22 @@ function hud(frameIdx: number) {
     ctx.textAlign = "left";
   }
 
-  // Engine-only fallback (no Service): the run has nowhere else to end.
-  if (pos >= TOTAL && !SERVICE) {
-    ctx.font = "700 40px ui-monospace, Menlo, monospace";
-    ctx.fillStyle = "#fff";
-    ctx.fillText("— END OF ROUTE (R to reset) —", 16, 64);
-  }
-
   if (debug) {
     ctx.font = "500 16px ui-monospace, Menlo, monospace";
     ctx.fillStyle = "rgba(255,255,0,0.9)";
-    const realKmh = Math.round(speedAt(COORD.frameToSrcT(frameIdx)) * KMH);
     const a = audio.stats();
     const lines: string[] = [
       `train  ${TRAIN.name}`,
-      `frame  ${frameIdx} / ${cfg.frameCount - 1}`,
-      `pos    ${pos.toFixed(1)} / ${TOTAL.toFixed(1)} m`,
+      ...(FILM ? [`frame  ${frameIdx} / ${FILM.frames - 1}`] : []),
+      `pos    ${pos.toFixed(1)} / ${LEG.totalM.toFixed(1)} m`,
       `you    ${(vel * KMH).toFixed(1)} km/h`,
-      `driver ${realKmh} km/h @ this frame`,
+      ...(FILM ? [`driver ${Math.round(FILM.coord.speedAt(FILM.coord.frameToSrcT(frameIdx)) * KMH)} km/h @ this frame`] : []),
       `audio  ${a.state}${a.state === "running"
         ? `  whine ${a.whineHz}Hz/${a.whineG}  wind ${a.windG}  amb ${a.ambG}  horn ${a.horn}  trig ${a.trig}`
         : ""}`,
     ];
-    if (SERVICE) {
-      const v = SERVICE.view();
-      lines.push(
+    const v = SERVICE.view();
+    lines.push(
         `svc    ${v.phase}  ${v.clock}  score ${v.score}`,
         `next   ${v.nextStop ? `${v.nextStop.name} ${v.nextStop.distanceM.toFixed(1)} m` : v.station}`,
         `limit  ${v.limit ? `${v.limit.kmh} km/h${v.limit.over ? " OVER" : v.limit.warn ? " warn" : ""}` : "unsourced"}`,
@@ -476,10 +434,9 @@ function hud(frameIdx: number) {
           ? `${TRAIN.safety.device} ${TRAIN.safety.cadenceM != null
             ? `${TRAIN.safety.cadenceM}m` : `${TRAIN.safety.cadenceS}s`}/${TRAIN.safety.alertS}s`
           : "none"}`,
-      );
-    }
+    );
     // Drop below the Service clock panel so the two never overlap.
-    const dbgY = SERVICE ? 260 : 28;
+    const dbgY = 260;
     lines.forEach((s, i) => ctx.fillText(s, canvas.width - 340, dbgY + i * 22));
   }
 }
@@ -490,7 +447,6 @@ function hud(frameIdx: number) {
 // the discrete seek, the clock roll, the audio, the debrief — happens
 // here, so the runner stays testable and the engine stays generic.
 function serviceTick(dt: number) {
-  if (!SERVICE) return;
   const { events, commands } = SERVICE.tick({
     dt, pos, vel, notch,
     confirm: confirmEdge,
@@ -539,8 +495,10 @@ function serviceTick(dt: number) {
     } else if (e.type === "penalty" && e.reason !== "overrun" && e.reason !== "missed-confirm") {
       toast(`${PENALTY_LABELS[e.reason] || e.reason} −${e.points}`, "bad");
     } else if (e.type === "finished") {
+      home.push(e.scorecard);
+      if (legAt < DRIVE.legs.length - 1) { void changeEnds(legAt + 1, SERVICE.view().clockS); return; }
       finished = true;
-      ServiceResults.show(e.scorecard, { onAgain: startService });
+      ServiceResults.show(joinScorecards(home), { onAgain: startService, back: DRIVE.back, notes: DRIVE.notes, credits: DRIVE.credits() });
     }
   }
 
@@ -551,43 +509,54 @@ function serviceTick(dt: number) {
   if (v.limit && v.limit.warn) audio.serviceSound("limit_warn");
 }
 
+function tick(dt: number) {
+  ({ pos, vel } = step(PHYS, { pos, vel }, { dt, notch, gradient: proto?.gradient(pos) ?? LEG.gradient(pos), totalM: LEG.totalM }));
+  serviceTick(dt);
+}
+
+let shownMs = 0, toldMs = 0;
 function frame(now: number) {
   if (last == null) last = now;
   const dt = Math.min(0.05, (now - last) / 1000);
   last = now;
   nowMs = now;
-  const live = !paused && !finished;
+  // The built world is made ahead of the train. Should it ever fall behind, clock and train wait for it.
+  const there = !BUILT || (outside?.readyAt(pos) ?? false);
+  if (waiting && there && outside) { waiting = false; say(null); shownMs = now; if (BUILT) DriveNotes.open(DRIVE, now); }
+  const live = !paused && !finished && !waiting && there;
   if (live) {
-    ({ pos, vel } = step(PHYS, { pos, vel }, { dt, notch, gradient: proto?.gradient(pos) ?? 0, totalM: TOTAL }));
-    serviceTick(dt);
+    if (hands) drivenByHands(dt); else tick(dt);
   }
-  const idx = COORD.frameAtPos(pos);
+  const idx = FILM ? FILM.coord.frameAtPos(pos) : 0;
   if (live) {
-    audio.update(vel, notch, COORD.frameToSrcT(idx)); // srcTime drives position-linked env audio
+    audio.update(vel, notch, LEG.heardAt(pos)); // drives position-linked env audio
     const astat = audio.stats();             // flash on screen whenever a trigger fires
     // stats() is a debug bag of mixed types; the trigger label is the one field
     // the engine reads back out of it.
     const trig = String(astat.trig ?? "");
     if (trig && trig !== prevTrig) { prevTrig = trig; trigFlashUntil = now + 1800; }
   }
-  if (sourceReady) source.ensure(idx);       // keeps decoding, so the cab is there to cut back to
+  if (sourceReady) FILM?.source.ensure(idx);  // keeps decoding, so the cab is there to cut back to
+  if (outside && now - toldMs > 500) { toldMs = now; LEG.tellTime?.(outside, SERVICE.view().clockS, pos); }
   if (outsideOn && outside) {
     ctx.clearRect(0, 0, canvas.width, canvas.height);
     outside.render(pos, paused ? 0 : vel, dt);
   } else {
-    const fr = source.get(idx);
+    const fr = FILM?.source.get(idx) ?? null;
     if (cab) {
+      if (BUILT && outside) outside.daylightAt(pos, cab.outside);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       cab.render(fr, {
-        kmh: vel * KMH, notch, atEnd: pos >= TOTAL,
-        vigilance: SERVICE?.view().confirm?.kind === "device",
-        doorsOpen: SERVICE?.view().doorsOpen ?? false,
+        kmh: vel * KMH, notch, atEnd: pos >= LEG.totalM,
+        vigilance: SERVICE.view().confirm?.kind === "device",
+        doorsOpen: SERVICE.view().doorsOpen,
       }, dt);
-    } else if (proto?.world()) {
+    } else if (BUILT || proto?.world()) {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
     } else if (fr) {
       drawCover(fr);
     }
+    if (BUILT) outside?.renderFrom(pos, paused ? 0 : vel, cab?.eye ?? PLAIN_EYE);
     proto?.render(pos, paused ? 0 : vel);
   }
   serviceHud();
@@ -597,17 +566,18 @@ function frame(now: number) {
   // scorecard means walking every station, and rewriting the card's markup at
   // frame rate would also throw away the scroll position of a 17-stop table on
   // every frame.
-  if (SERVICE && live && TimetableCard.shown() && now - cardPaintedMs > 500) {
+  if (live && TimetableCard.shown() && now - cardPaintedMs > 500) {
     cardPaintedMs = now;
-    TimetableCard.update(SERVICE.scorecard(), SERVICE.view());
+    TimetableCard.update(wholeCard(), SERVICE.view(), DRIVE.notes);
   }
+  DriveNotes.tick(now);
   requestAnimationFrame(frame);
 }
 
 // The gameplay chrome, drawn under the cab HUD skin so the instruments stay on
 // top. Nothing here mutates the runner.
 function serviceHud() {
-  if (!SERVICE || finished) return;
+  if (finished || waiting) return;
   const v = SERVICE.view();
   let shown: ServiceView = v;
   if (clockRoll) {
@@ -623,15 +593,32 @@ function serviceHud() {
     if (f >= 1) fade = null;
     else dip = { alpha: 0.75 * Math.sin(Math.PI * f) };   // in and back out
   }
-  ServiceHud.draw(ctx, shown, { toasts, nowMs, fade: dip });
+  ServiceHud.draw(ctx, shown, { toasts, nowMs, fade: dip, unpostedKmh: v.limit ? null : LEG.unposted(pos), bright: BUILT });
+}
+
+// ── The autopilot, for the checks that drive the page (tests/drive-browser.ts) ──
+let hands: ((see: Sight) => Hands) | null = null, warp = 0, looks = 0, handed: unknown = null;
+/** Seconds: as the checks without a screen have it (tests/drive.ts), and every how many of them it looks up. */
+const HAND_DT = 0.05, LOOKS = 4;
+function drivenByHands(dt: number) {
+  const leg = LEG;
+  if (handed !== leg) { handed = leg; looks = 0; }
+  for (let n = Math.max(1, warp); n > 0 && !finished && !waiting && leg === LEG; n--) {
+    if (looks++ % (warp ? LOOKS : 1) === 0) {
+      const did = hands!({ posM: pos, vel, notch, gradient: LEG.gradient(pos), view: SERVICE.view() });
+      if (!SERVICE.view().ebLock.active) notch = did.notch;
+      confirmEdge ||= did.confirm;
+    }
+    tick(warp ? HAND_DT : dt);
+    if (n % 20 === 0 && BUILT && !outside?.readyAt(pos)) break;
+  }
 }
 
 // ── Boot ────────────────────────────────────────────────────────────────
-// The Route package's meta.json carries the Service — stop table, wall-clock
-// anchor, sourced limits (ADR-0004/ADR-0009) — and arrived with the package, so
-// there is nothing left to fetch. It is put on the blocks without a rewind: the
-// frame source is still initialising and has no decoder to seek yet.
-document.title = `${META.service.name} — ${META.service.from} → ${META.service.to} · 沿線 ENSEN`;
+// The Service arrived with the content, so there is nothing left to fetch. It is put
+// on the blocks without a rewind: the frame source is still initialising and has no
+// decoder to seek yet.
+document.title = `${DRIVE.title} · 沿線 ENSEN`;
 startService({ rewind: false });
 
 // ── Dev-only inspection handle ───────────────────────────────────────────
@@ -641,27 +628,46 @@ startService({ rewind: false });
 // is the one thing no headless test can do. Vite strips this from a production
 // build, so it cannot become a back door into a shipped engine.
 if (import.meta.env.DEV) {
+  const { createAutopilot } = await import("../engine/autopilot.ts");
+  let made: unknown = null;
   (window as unknown as { __ensen: unknown }).__ensen = {
-    COORD, TRAIN, source, meta: META,
+    COORD: FILM?.coord, TRAIN, source: FILM?.source, DRIVE,
     srcW, srcH,
     get pos() { return pos; },
     get vel() { return vel; },
-    get frameIdx() { return COORD.frameAtPos(pos); },
+    get frameIdx() { return FILM?.coord.frameAtPos(pos); },
     get service() { return SERVICE; },
+    get outside() { return outside; },
+    get waiting() { return waiting; },
+    get leg() { return legAt; },
+    get finished() { return finished; },
+    get home() { return home; },
+    /** Drives by itself: in real time at 0, else so many steps of 50 ms a frame. Null hands the controls back. */
+    autopilot(speed: number | null) {
+      warp = speed ?? 0;
+      made = null;
+      hands = speed === null ? null : (see) => {
+        if (made !== LEG) { made = LEG; pilot = createAutopilot(PHYS, LEG.boards ?? [{ fromM: -1e6, kmh: PHYS.maxSpeed }]); }
+        return pilot(see);
+      };
+      let pilot: (see: Sight) => Hands;
+    },
     // Teleport by the engine's OWN discrete-seek path (ADR-0003) — a cut, never
     // a reverse — so what gets verified is the real seek, not a bypass of it.
     seekTo(posM: number) {
       pos = posM; vel = 0; notch = 0; paused = true;
-      const idx = COORD.frameAtPos(pos);
-      if (sourceReady) source.seek(idx);
+      if (!FILM) return pos;
+      const idx = FILM.coord.frameAtPos(pos);
+      if (sourceReady) FILM.source.seek(idx);
       return idx;
     },
     async awaitFrame(idx: number, tries = 900) {
-      for (let i = 0; i < tries && !source.decoded.has(idx); i++) {
-        source.ensure(idx);
+      if (!FILM) return false;
+      for (let i = 0; i < tries && !FILM.source.decoded.has(idx); i++) {
+        FILM.source.ensure(idx);
         await new Promise((r) => requestAnimationFrame(r));
       }
-      return source.decoded.has(idx);
+      return FILM.source.decoded.has(idx);
     },
   };
 }
@@ -669,39 +675,47 @@ if (import.meta.env.DEV) {
 const cabLoad = loadCab();     // alongside the Recording, so both tend to be ready together
 // PROTOTYPE - wipe me: route.html?route=campolide-alverca&variant=built, or a line with no Recording at all
 async function loadProto(recording: boolean) {
+  const { dir, world } = DRIVE.prototype!;
   const [m, view] = await Promise.all([import("./windscreen-prototype.ts"), outsideLoad ??= loadOutside(), cabLoad]);
   outside = view;
-  proto = await m.createWindscreenPrototype({ dir: routeDir(PKG.id), recording, cab, outside });
+  proto = await m.createWindscreenPrototype({ dir, recording, cab, outside, world: world() });
   showView();
 }
-source.init((msg: string) => { status.textContent = msg; })
-  .then(() => {
+
+async function openFilm({ source, coord }: NonNullable<Drive["film"]>) {
+  try {
+    await source.init((msg: string) => { status.textContent = msg; });
     sourceReady = true;
-    if (footageFree) void loadProto(true);
+    if (DRIVE.prototype) void loadProto(true);
     // A Service taken up part-way was placed before there was a decoder to
     // place it with; now there is one.
-    if (pos > 0) source.seek(COORD.frameAtPos(pos));
-    status.style.display = "none";
-    requestAnimationFrame(frame);
-  })
-  .catch(async (err: unknown) => {
+    if (pos > 0) source.seek(coord.frameAtPos(pos));
+  } catch (err) {
     const why = err instanceof Error ? err.message : String(err);
-    if (footageFree) {
-      await loadProto(false);
-      status.style.display = "none";
-      requestAnimationFrame(frame);
-      return;
-    }
-    console.error(err);
-    // The simulation needs no footage, so a Unit with a model can still be driven.
-    if (!outsideOn) await toggleOutside();
-    if (outsideOn) {
+    if (DRIVE.prototype) await loadProto(false);
+    else {
+      console.error(err);
+      // The simulation needs no footage, so a Unit with a model can still be driven.
+      if (!outsideOn) await toggleOutside();
+      if (!outsideOn) { say("ERROR: " + why); return; }
       noCab = why;
-      status.style.display = "none";
       nowMs = performance.now();             // no frame has set it yet, and toasts expire by it
       toast(why, "bad");
-      requestAnimationFrame(frame);
-    } else {
-      status.textContent = "ERROR: " + why;
     }
-  });
+  }
+  say(null);
+  requestAnimationFrame(frame);
+}
+
+if (FILM) void openFilm(FILM);
+else {
+  say("Laying the track…");
+  try {
+    await Promise.all([openWorld(), cabLoad]);
+    showView();
+    requestAnimationFrame(frame);
+  } catch (err) {
+    console.error(err);
+    (await import("./timetabled-drive.ts")).refuse(status, "This train cannot be driven", err instanceof Error ? err.message : String(err), DRIVE.back.href);
+  }
+}

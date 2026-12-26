@@ -32,10 +32,12 @@ function recordingCtx(width = 1920, height = 1080) {
   const ctx = {
     canvas: { width, height },
     font: "", fillStyle: "", strokeStyle: "", lineWidth: 0,
-    textAlign: "left", textBaseline: "alphabetic", globalAlpha: 1,
+    textAlign: "left", textBaseline: "alphabetic", globalAlpha: 1, shadowColor: "transparent", shadowBlur: 0,
     save() {}, restore() {},
     beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, stroke() {},
-    arc() {}, fill() {},
+    arc() {}, fill() {}, setLineDash() {},
+    // A monospaced face is 0.6 of its size wide.
+    measureText(text: string) { return { width: text.length * 0.6 * Number(/(\d+)px/.exec(this.font)?.[1]) }; },
     fillRect(x: number, y: number, w: number, h: number) { rects.push({ x, y, w, h }); },
     strokeRect() {},
     fillText(text: string, x: number, y: number) { texts.push({ text, x, y }); },
@@ -103,6 +105,31 @@ test("a device prompt says out loud that letting it lapse brakes the train", () 
 
   assert.ok(rec.said("EB装置"), "the real device, by the name its cab uses");
   assert.ok(rec.said("BRAKES") || rec.said("BRAKE"), "the consequence is in words, not just colour");
+});
+
+// ── Trains of the timetable ──────────────────────────────────────────────
+
+test("a speed that nobody posted is shown as assumed and not scored, and only then", () => {
+  const view: ServiceView = { ...mkRunner().view(), limit: null }, with30 = recordingCtx(), without = recordingCtx();
+  ServiceHud.draw(with30.ctx, view, { unpostedKmh: 30, bright: true });
+  ServiceHud.draw(without.ctx, view);
+  assert.ok(with30.said("30") && with30.said("ASSUMED") && with30.said("not scored"));
+  assert.ok(!without.said("ASSUMED"));
+});
+
+test("a long station name in the clock panel stops short of the time beside it", () => {
+  const view = mkRunner().view(), rec = recordingCtx(), station = "Bifurcação de Lares e mais além";
+  ServiceHud.draw(rec.ctx, { ...view, nextEvents: [{ station, kind: "arr", clock: "10:03:00", scheduledS: 0 }] });
+  const row = must(rec.texts.find((t) => t.text.startsWith("arr ")), "its row"), clock = must(rec.texts.find((t) => t.text === "10:03:00"), "its time");
+  assert.ok(row.text.endsWith("…") && row.x + row.text.length * 0.6 * 17 < clock.x - clock.text.length * 0.6 * 17);
+});
+
+test("what is assumed is on the card and in the debrief, which leads back to the board", () => {
+  const card = mkRunner().scorecard(), notes = ["Assumed: the type of train."];
+  assert.ok(TimetableCard.render(card, mkRunner().view(), notes).includes(notes[0]));
+  const html = ServiceResults.render(card, { back: { href: "index.html#departures/94_2006", label: "Back to departures" }, notes, credits: ["© those who drew the map"] });
+  for (const text of [notes[0], "Back to departures", "© those who drew the map"]) assert.ok(html.includes(text), text);
+  assert.ok(ServiceResults.render(card).includes("Back to services"), "and a filmed Route's as it did");
 });
 
 // ── The paper timetable card (G3, story 30) ──────────────────────────────

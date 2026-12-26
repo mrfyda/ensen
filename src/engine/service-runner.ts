@@ -502,6 +502,42 @@ function resolveEndIdx(stations: Station[], want: string | undefined | null, sta
   return idx;
 }
 
+// A train that changes ends on the way is driven as two runs, each with a runner of
+// its own, and debriefed as the one Service it is. The station it turns round at is
+// the last row of one and the first of the next.
+function joinScorecards(cards: Scorecard[]): Scorecard {
+  if (cards.length === 1) return cards[0];
+  const stations: StationRow[] = [];
+  for (const card of cards) {
+    const last = stations.pop(), [first, ...rest] = card.stations, km = last?.km ?? 0;
+    stations.push(last ? { ...last, dep: first.dep } : first, ...rest.map((s) => ({ ...s, km: km + s.km })));
+  }
+  const penalties = new Map<string, { reason: string; points: number; count: number }>();
+  for (const p of cards.flatMap((c) => c.penalties)) {
+    const had = penalties.get(p.reason);
+    penalties.set(p.reason, { reason: p.reason, points: round1(p.points + (had?.points ?? 0)), count: p.count + (had?.count ?? 0) });
+  }
+  const penaltyTotal = round1(cards.reduce((sum, c) => sum + c.penaltyTotal, 0));
+  // Each axis counts for as much as there was of it: stops, times, and approaches for the riding.
+  const joined = (name: keyof Scorecard["axes"], worth: (c: Scorecard) => number): AxisScore => {
+    const judged = cards.filter((c) => c.axes[name].score != null), all = judged.reduce((sum, c) => sum + worth(c), 0);
+    return { score: all ? round1(judged.reduce((sum, c) => sum + c.axes[name].score! * worth(c), 0) / all) : null, weight: RULES.axes[name], samples: cards.reduce((sum, c) => sum + c.axes[name].samples, 0) };
+  };
+  const axes: Scorecard["axes"] = {
+    driving: joined("driving", (c) => c.stations.length - 1), stopping: joined("stopping", (c) => c.axes.stopping.samples),
+    punctuality: joined("punctuality", (c) => c.axes.punctuality.samples), safety: { score: clamp100(round1(100 - penaltyTotal)), weight: RULES.axes.safety, samples: 1 },
+  };
+  const signals = cards.flatMap((c) => c.signals ?? []);
+  const live = Object.values(axes).filter((a) => a.score != null), total = round1(live.reduce((sum, a) => sum + a.score! * a.weight, 0) / live.reduce((sum, a) => sum + a.weight, 0));
+  return {
+    service: { ...cards[0].service, to: cards[cards.length - 1].service.to }, syntheticAnchor: cards.some((c) => c.syntheticAnchor),
+    grade: gradeFor(total, RULES), total, axes, penalties: [...penalties.values()], penaltyTotal,
+    driving: { jerk: 0, notch: 0, jolt: 0, ...Object.fromEntries((["jerk", "notch", "jolt"] as const).map((k) => [k, round1(cards.reduce((sum, c) => sum + c.driving[k], 0))])) },
+    signals: signals.length ? { passed: signals.reduce((sum, g) => sum + g.passed, 0), heldS: signals.reduce((sum, g) => sum + g.heldS, 0) } : null,
+    stations,
+  };
+}
+
 // ── The runner ─────────────────────────────────────────────────────────
 function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
   const rules: Rules = Object.assign({}, RULES, opts.rules || {});
@@ -1277,4 +1313,4 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
   return { view, tick, scorecard, rules, startPosM: stations[0].posM };
 }
 
-export { createServiceRunner, RULES, PENALTY_LABELS, formatClock, parseClock };
+export { createServiceRunner, joinScorecards, RULES, PENALTY_LABELS, formatClock, parseClock };

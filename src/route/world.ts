@@ -1,0 +1,48 @@
+// What the outside view asks of the world around the train, however that is come by:
+// all of one line at once (route-world.ts), or piece by piece from the national
+// network (network-world.ts).
+
+import type { Camera, Group, Mesh, Scene, WebGLRenderer } from "three";
+import type { Alignment } from "./alignment.ts";
+import type { Place } from "./ribbon.ts";
+import type { Tunnels } from "./tunnels.ts";
+import type { Mesher } from "./world-surfaces.ts";
+
+/** Something built, about a place of its own: single precision is only good near its origin. */
+export interface Chunk extends Place { group: Group }
+
+export interface World {
+  /** The driven path. */
+  readonly line: Alignment;
+  /** Everything there is, to be put in the scene. */
+  readonly root: Group;
+  /** Those near the train, at least. */
+  readonly tunnels: Tunnels;
+  readonly mesher: Mesher;
+  /** Whether the land is known as far as the horizon. */
+  readonly horizon: boolean;
+  /** Whether the train can come where daylight does not, or by the lamps of a platform. */
+  readonly shades: boolean;
+  groundAt(s: number, off: number): number;
+  /** How much platform lamps light the track at a distance along the path. */
+  lampsAt(s: number): number;
+  /** Builds what is near a distance along the path, and lets go of what is not. `ahead` is how far is seen; `jumped` that the train did not drive here. */
+  keep(s: number, ahead: number, jumped: boolean): void;
+  /** Whether all there is to see close to a distance along the path is there. */
+  readyAt(s: number): boolean;
+  /** Compiles every kind of surface, so that none has to be when it first comes into view. */
+  prepare?(renderer: WebGLRenderer, scene: Scene, camera: Camera): Promise<void>;
+  /** Whether the train's shadow falls on it. It does not have to be looked for where no train is seen. */
+  shadowed?(on: boolean): void;
+  /** Lights windows, name boards and the like: 0 by day, 1 at night. */
+  setNight?(night: number): void;
+  /** Told what of the world could not be had. */
+  onTrouble?: (message: string) => void;
+  /** Puts everything where it is as seen from the train's nose, which is the scene's origin. */
+  place(nose: Place, velMs: number): void;
+  dispose(): void;
+}
+
+/** What is worth drawing only near the train. */
+export const GRASS_M = 450;
+export const isGrass = (it: Mesh, mesher: Mesher) => it.material === mesher.surfaces.grass;

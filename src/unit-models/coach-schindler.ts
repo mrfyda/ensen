@@ -184,24 +184,20 @@ export function makeSchindler(gaugeM: number) {
     return merge(parts, occlusion);
   };
   const roofs = { brown: crown(M.roof.brown), white: crown(M.roof.white) };
-  const rear = (coupled: boolean) => {
-    const parts: Parts = new Map(), at: Put = (m, ...g) => add(parts, m, ...g);
-    screwCoupling(at, M, ENDS[0], 0, BUFFER_Y, coupled); brakeHoses(at, M, ENDS[0], 0, 0.98, coupled);
+  const hook = (out: Side, coupled: boolean) => {
+    const parts: Parts = new Map(), at: Put = (m, ...g) => add(parts, m, ...g), [from, to] = out > 0 ? [ENDS[1], LENGTH_M] : [ENDS[0], 0];
+    screwCoupling(at, M, from, to, BUFFER_Y, coupled); brakeHoses(at, M, from, to, 0.98, coupled);
     return merge(parts, occlusion);
   };
-  const front = (() => {
-    const parts: Parts = new Map(), at: Put = (m, ...g) => add(parts, m, ...g);
-    screwCoupling(at, M, ENDS[1], LENGTH_M, BUFFER_Y, true); brakeHoses(at, M, ENDS[1], LENGTH_M, 0.98, true);
-    return merge(parts, occlusion);
-  })();
-  const joined = rear(true), hanging = rear(false);
+  const joined = { [1]: hook(1, true), [-1]: hook(-1, true) }, hanging = { [1]: hook(1, false), [-1]: hook(-1, false) };
   const off = standard(0x5a1416, 0.15), on = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff1408).multiplyScalar(1.6) }), lens = new THREE.CircleGeometry(0.095, 24);
 
-  /** A coach facing +x. The last of a train carries the lit tail lamps and has nothing on its hook. */
-  return (o: { roof: "brown" | "white"; last: boolean }): THREE.Group => {
-    const coach = new THREE.Group().add(toGroup(common), toGroup(roofs[o.roof]), toGroup(front), toGroup(o.last ? hanging : joined));
+  /** `tail` is the end that closes the train, if either does: it has the lit tail lamps, and nothing on its hook. */
+  return (o: { roof: "brown" | "white"; tail: Side | null }): THREE.Group => {
+    const coach = new THREE.Group().add(toGroup(common), toGroup(roofs[o.roof]));
+    for (const out of [1, -1] as const) coach.add(toGroup((out === o.tail ? hanging : joined)[out]));
     for (const out of [1, -1]) for (const z of [-1.12, 1.12]) {
-      const it = new THREE.Mesh(lens, out < 0 && o.last ? on : off);
+      const it = new THREE.Mesh(lens, out === o.tail ? on : off);
       it.position.set((out > 0 ? ENDS[1] : ENDS[0]) + out * 0.053, 1.95, z);
       it.rotation.y = out * Math.PI / 2;
       coach.add(it);

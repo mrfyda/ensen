@@ -1,0 +1,173 @@
+// BORES — which covered tracks share a tunnel, how big it is, and what lies over it.
+// tools/network_tunnels.py, for the part of a line that is being driven.
+//
+// The map tags stretches of track. Those side by side on one level are one bore. What
+// lies over it is judged from the land, which is the bare earth:
+//   slab   up to 15 m long, or the land over it mostly lower than its roof would be: a
+//          road or a building across a cutting
+//   box    under the land, but nowhere deep, or wider than an arch is built
+//   arch   anything else: a tunnel through a hill
+// A bore may end in another, where tracks from two mouths come together. ASSUMED: every size.
+
+import type { Alignment } from "./alignment.ts";
+import type { Bore } from "./tunnels.ts";
+
+/** A track, and what is over each of its points: a tunnel, a bridge under it, and wires from each point to the next. */
+export interface Laid {
+  p: number[];
+  z: number[];
+  dark: boolean[];
+  bridge: boolean[];
+  wired: boolean[];
+  /** The same wires as [first point, last point, volts]. */
+  wiredAs?: number[][];
+}
+
+const STEP_M = 5;
+const SHORT_M = 15, SHALLOW_M = 6.5, DEEP_M = 10;
+/** Closer tracks share a bore, further ones never do; in between it takes a wall that lasts. */
+const THIN_M = 8, WIDE_M = 10, LASTS_M = 80;
+/** Closer than this to an open track no wall fits between: that one is in there too. */
+const TIGHT_M = 4.9;
+/** From the first track to the last: more than an arch is built over. */
+const SPAN_M = 16;
+const LEVEL_M = 1.5;
+const SIDE_M = 2.6, SPRING_M = 2.2, WIRE_M = 5.5;
+/** Places either side over which a changing width is eased. */
+const EVEN = 3;
+
+interface Met { off: number; z: number; dark: boolean; wired: boolean }
+interface Group { left: number; right: number; z: number; wired: boolean; up: number }
+type Found = Map<number, Group>;
+
+/** The bores between two distances. */
+export function findBores(line: Alignment, tracks: Laid[], from: number, to: number): Bore[] {
+  const rows = crossings(line, tracks, from, to);
+  const met = new Map([...rows].flatMap(([k, row]): [number, Met[][]][] => (row.some((m) => m.dark) ? [[k, floors(row.filter((m) => m.dark))]] : [])));
+  const places = [...met.keys()].sort((a, b) => a - b), walls = wallsBetween(met, places), found: Found[] = [];
+  const row = (k: number) => rows.get(k) ?? [];
+  const mine = (k: number, g: Group) => row(k).filter((m) => m.dark && Math.abs(m.z - g.z) < LEVEL_M && g.left - 1 < m.off && m.off < g.right + 1);
+  const outAt = (k: number, tracks: Met[]) => tracks.some((m) => row(k).some((o) => !o.dark && Math.abs(o.z - m.z) < LEVEL_M && Math.abs(o.off - m.off) < 1.5));
+
+  let last: Found[] = [];
+  for (const k of places) {
+    const groups: Group[] = [];
+    met.get(k)!.forEach((floor, n) => floor.forEach(({ off, z, wired }, i) => {
+      const g = groups[groups.length - 1];
+      if (i && !walls.has(`${k},${n},${i - 1}`)) { g.right = off; g.wired ||= wired; } else groups.push({ left: off, right: off, z, wired, up: Infinity });
+    }));
+    for (const g of groups) {
+      for (const { off, z, dark } of [...row(k), ...row(k).toReversed()]) {
+        if (Math.abs(z - g.z) < LEVEL_M) {
+          if (!dark && g.left - TIGHT_M < off && off < g.right + TIGHT_M) { g.left = Math.min(g.left, off); g.right = Math.max(g.right, off); }
+        } else if (z > g.z && g.left - 6 < off && off < g.right + 6) g.up = Math.min(g.up, z - g.z);
+      }
+    }
+    /** Whether a track of `now` passes a mouth on the way to place `j`, where the bore is `was`. */
+    const mouthBetween = (j: number, k: number, now: Group, was: Group) =>
+      outAt(j, mine(k, now).filter((m) => !(was.left - TIGHT_M < m.off && m.off < was.right + TIGHT_M)));
+    const pairs = groups.flatMap((g, i) => last.flatMap((b, j) => {
+      const was = b.get(k - 1);
+      return was && Math.abs(g.z - was.z) < LEVEL_M && g.left - SIDE_M < was.right + SIDE_M && was.left - SIDE_M < g.right + SIDE_M
+        ? [{ apart: Math.abs(g.left + g.right - was.left - was.right), i, j, was }] : [];
+    })).sort((a, b) => a.apart - b.apart || a.i - b.i || a.j - b.j);
+    const on = new Map<number, Found>(), gone = new Set<number>();
+    for (const { i, j, was } of pairs) {
+      if (on.has(i) || gone.has(j) || mouthBetween(k - 1, k, groups[i], was) || mouthBetween(k, k - 1, was, groups[i])) continue;
+      on.set(i, last[j]); gone.add(j);
+    }
+    groups.forEach((g, i) => {
+      if (!on.has(i)) { const b: Found = new Map(); on.set(i, b); found.push(b); }
+      on.get(i)!.set(k, g);
+    });
+    last = [...on.values()];
+  }
+
+  /** One or two places cut off the end of another bore by tags that do not start together. */
+  const sliver = (b: Found) => {
+    const at = [...b.keys()], a = Math.min(...at), z = Math.max(...at);
+    return b.size < 3 && ([[a - 1, b.get(a)!], [z + 1, b.get(z)!]] as const).some(([n, g]) => found.some((c) => {
+      const o = c.get(n);
+      return o && c !== b && Math.abs(o.z - g.z) < LEVEL_M && o.left - SIDE_M < g.right && g.left < o.right + SIDE_M;
+    }));
+  };
+  return found.filter((b) => !sliver(b)).map((b): Bore => {
+    const at = [...b.keys()].sort((p, q) => p - q), a = at[0], z = at[at.length - 1], each = at.length > 1 ? at : [a, a];
+    const g = each.map((k) => b.get(k)!), start = a * STEP_M - STEP_M / 2, end = z * STEP_M + STEP_M / 2;      // the ends lie anywhere between two places
+    const over = g.map((v, i) => line.groundAt(start + ((end - start) * i) / (g.length - 1), (v.left + v.right) / 2) - v.z), wide = g.map((v) => v.right - v.left);
+    const kind = end - start <= SHORT_M || median(over) < SHALLOW_M ? "slab" : Math.max(...over) < DEEP_M || median(wide) > SPAN_M ? "box" : "arch";
+    const left = ease(g.map((v) => v.left), Math.min), right = ease(g.map((v) => v.right), Math.max), wired = g.some((v) => v.wired);
+    const low = ease(g.map((v) => (v.up < Infinity ? v.up - 1.1 : 99)), Math.min);
+    return {
+      kind, from: start, to: end, opens: [outAt(a - 1, mine(a, g[0])), outAt(z + 1, mine(z, g[g.length - 1]))], wired,
+      left, right, z: g.map((v) => v.z), roof: left.map((v, i) => Math.min(roofOver(kind, (right[i] - v) / 2, wired), low[i])),
+    };
+  }).sort((p, q) => p.from - q.from || p.left[0] - q.left[0]);
+}
+
+/** Where tracks cross each STEP_M of the line. */
+function crossings(line: Alignment, tracks: Laid[], from: number, to: number): Map<number, Met[]> {
+  const out = new Map<number, Met[]>();
+  for (const t of tracks) {
+    const { s, off } = line.trace(t.p);
+    for (let i = 0; i + 1 < s.length; i++) {
+      const a = Math.min(s[i], s[i + 1]) / STEP_M, b = Math.max(s[i], s[i + 1]) / STEP_M;
+      if (b * STEP_M < from || a * STEP_M > to || b <= a) continue;
+      for (let k = Math.ceil(a); k <= Math.floor(b); k++) {
+        const f = (k * STEP_M - s[i]) / (s[i + 1] - s[i]), list = out.get(k), here: Met = { off: off[i] + f * (off[i + 1] - off[i]), z: t.z[i] + f * (t.z[i + 1] - t.z[i]), dark: t.dark[i] && t.dark[i + 1], wired: t.wired[i] };
+        if (list) list.push(here); else out.set(k, [here]);
+      }
+    }
+  }
+  return out;
+}
+
+/** A row of tracks as rows on one level each, left to right. */
+function floors(met: Met[]): Met[][] {
+  const out: Met[][] = [];
+  for (const m of [...met].sort((a, b) => a.z - b.z)) {
+    const last = out[out.length - 1];
+    if (last && m.z - last[last.length - 1].z < LEVEL_M) last.push(m); else out.push([m]);
+  }
+  return out.map((v) => v.sort((a, b) => a.off - b.off));
+}
+
+/** Which gaps between neighbours have a wall in them, as "place,floor,gap". */
+function wallsBetween(met: Map<number, Met[][]>, places: number[]): Set<string> {
+  interface Chain { k: number; middle: number; z: number; at: { key: string; wide: boolean }[] }
+  const chains: Chain[] = [];
+  let last: Chain[] = [];
+  for (const k of places) {
+    const now: Chain[] = [];
+    met.get(k)!.forEach((row, n) => row.slice(1).forEach((v, i) => {
+      const u = row[i], gap = v.off - u.off, middle = (u.off + v.off) / 2;
+      if (gap < THIN_M) return;
+      let chain = last.find((c) => c.k === k - 1 && Math.abs(c.middle - middle) < 2 && Math.abs(c.z - u.z) < LEVEL_M && !now.includes(c));
+      if (!chain) chains.push(chain = { k, middle, z: u.z, at: [] });
+      Object.assign(chain, { k, middle, z: u.z });
+      chain.at.push({ key: `${k},${n},${i}`, wide: gap >= WIDE_M });
+      now.push(chain);
+    }));
+    last = now;
+  }
+  return new Set(chains.flatMap((c) => c.at.filter((a) => a.wide || c.at.length * STEP_M >= LASTS_M).map((a) => a.key)));
+}
+
+/** Values that change no faster than they have to, and never the wrong side of the ones given. */
+function ease(v: number[], pick: (...v: number[]) => number): number[] {
+  const around = (list: number[], i: number) => Array.from({ length: 2 * EVEN + 1 }, (_, k) => list[Math.max(0, Math.min(list.length - 1, i + k - EVEN))]);
+  const most = v.map((_, i) => pick(...around(v, i)));
+  return most.map((_, i) => around(most, i).reduce((a, b) => a + b, 0) / (2 * EVEN + 1));
+}
+
+/** Height of a bore's middle above the rail: enough for the wires and the corners of a train on its outer track, `half` m from the middle. */
+function roofOver(kind: Bore["kind"], half: number, wired: boolean): number {
+  if (kind !== "arch") return wired ? WIRE_M + 0.9 : 5.2;
+  const wall = half + SIDE_M;
+  return SPRING_M + Math.max(...[[half + 0.9, wired ? WIRE_M + 0.6 : 4.7], [half + 1.5, 4.4]].map(([off, high]) => (high - SPRING_M) / Math.sqrt(1 - (off / wall) ** 2)));
+}
+
+function median(v: number[]): number {
+  const s = [...v].sort((a, b) => a - b), i = s.length >> 1;
+  return s.length % 2 ? s[i] : (s[i - 1] + s[i]) / 2;
+}

@@ -11,7 +11,7 @@ import path from "node:path";
 
 import { timetabledService } from "../src/content/timetabled-service.ts";
 import { createAutopilot } from "../src/engine/autopilot.ts";
-import { createServiceRunner } from "../src/engine/service-runner.ts";
+import { createServiceRunner, joinScorecards } from "../src/engine/service-runner.ts";
 import { validate } from "../tools/schema-validate.ts";
 import { drive } from "./drive.ts";
 import { loadProfile, must, ROOT } from "./helpers.ts";
@@ -151,6 +151,17 @@ describe("a train of the timetable", () => {
     assert.deepEqual(run.trackAssumed.map((c) => [Math.round(c.fromM), Math.round(c.toM)]), [[2350, 5850]]);
   });
 
+  test("knows what its track sounds like: switches, bells and tunnels, whichever way each section is drawn", async () => {
+    const [first, second, third] = ["0_0", "1_0", "2_0"].map((id) => PIECES[id]);
+    const { runs: [run] } = await service(1, { piece: async (id) => ({
+      "0_0": first, "1_0": { ...second, switches: [3], crossings: [{ section: 2, at: 700, for: "road" as const, has: ["bell" as const] }, { section: 2, at: 800, for: "foot" as const }] },
+      "2_0": { ...third, sections: [{ ...third.sections![0], tunnels: [[100, 300]] }, third.sections![1]] },
+    })[id]! });
+    // The nose starts at 140 m; section 3 runs back from 5000 m.
+    assert.deepEqual([run.switches, run.bells, run.tunnels].map((v) => JSON.stringify(v)), ["[3360]", "[2060]", '[{"fromM":4560,"toM":4760}]']);
+    assert.deepEqual(run.sections.map((v) => [v.id, Math.round(v.fromM), Math.round(v.toM)]), [[1, -140, 1360], [2, 1360, 3360], [-3, 3360, 4860], [4, 4860, 5860]]);
+  });
+
   test("lists a station it runs through, with no time, and the pieces it needs in order", async () => {
     const { runs: [run] } = await service(2);
     assert.deepEqual(run.runner.stations.map((s) => [s.name, s.stop]), [["Alfa", true], ["Bravo", false], ["Charlie", true]]);
@@ -207,6 +218,18 @@ describe("the autopilot", () => {
     const [inTime, late] = [booked - 300, booked + 100].map((readyS) => events(drive(back, UNIT.physics, readyS), "departure")[0].deltaS);
     near(inTime, 1, 2);
     near(late, 121, 2);
+  });
+
+  test("is debriefed once for a train that changes ends", async () => {
+    const { runs, unit } = await service(3), there = drive(runs[0], unit.physics), back = drive(runs[1], unit.physics, there.clockS), one = joinScorecards([there.scorecard, back.scorecard]);
+    assert.deepEqual(one.stations.map((s) => s.name), ["Alfa", "Bravo", "Alfa-Norte"]);
+    const [, turn, end] = one.stations;
+    assert.deepEqual([turn.arr, turn.dep, turn.stopErrorM], [there.scorecard.stations[1].arr, back.scorecard.stations[0].dep, there.scorecard.stations[1].stopErrorM]);
+    near(end.km, there.scorecard.stations[1].km + back.scorecard.stations[1].km);
+    assert.deepEqual([one.service.from, one.service.to], [there.scorecard.service.from, back.scorecard.service.to]);
+    assert.equal(one.axes.punctuality.samples, there.scorecard.axes.punctuality.samples + back.scorecard.axes.punctuality.samples);
+    near(one.penaltyTotal, there.scorecard.penaltyTotal + back.scorecard.penaltyTotal);
+    assert.equal(joinScorecards([there.scorecard]), there.scorecard);
   });
 
   test("does not take the brake off a train standing on a slope", () => {

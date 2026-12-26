@@ -2,7 +2,7 @@
 //
 // Limits from the series' datasheet (trainlogistic.com, "Série 0350 - Ficha
 // Técnica"): an electric brake of 146 kW at most, blended with SAB-WABCO's
-// electropneumatic one, and 52.8 t in working order.
+// electropneumatic one.
 //
 // The simulator's own, as nothing names the gauges: that they read, left to right, the
 // brake cylinders, the brake pipe and the main reservoir, a bar to each mark; the

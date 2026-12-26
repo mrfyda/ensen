@@ -71,6 +71,12 @@ check("network-signals", "network/signals.json");
 for (const f of fs.existsSync(path.join(ROOT, "network/pieces")) ? fs.readdirSync(path.join(ROOT, "network/pieces")).sort() : []) {
   check("network-piece", `network/pieces/${f}`, { id: path.basename(f, ".json") });
 }
+if (fs.existsSync(path.join(ROOT, "scenery/index.json"))) {      // generated, not committed
+  check("scenery", "scenery/index.json");
+  for (const kind of ["ground", "things"] as const) {
+    for (const f of fs.readdirSync(path.join(ROOT, "scenery", kind)).sort()) check(`scenery-${kind}`, `scenery/${kind}/${f}`, { id: path.basename(f, ".json") });
+  }
+}
 check("assignments", "trains/assignments.yaml");
 const { rules } = readData(path.join(ROOT, "trains/assignments.yaml")) as TrainAssignments;
 for (const id of new Set(rules.map((r) => r.train))) {

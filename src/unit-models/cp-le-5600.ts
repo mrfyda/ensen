@@ -11,7 +11,9 @@
 // equipment, underframe, and the shape of the buffers, which are round on some of the class.
 //
 // The formation and every number are those of IC 723 on 23 January 2020 (GPIAAF report
-// RI2021/03, table 2): second class leading, first class at the end.
+// RI2021/03, table 2), away from Lisbon: second class leading, first class at the end. Towards
+// Lisbon the first class leads, as the sets are not turned: at Santa Apolónia it stands by the
+// buffers. That the sets of the south and of Guarda stand the same way about is ASSUMED.
 //
 // Car-local axes: x from the rear buffers towards the front, y up from the rail head, z to
 // the right of travel. Most lengths here are metres behind the front buffers, called b.
@@ -33,7 +35,7 @@ const NUMBER = "5616-6";
 export const COACHES: Corail[] = [
   { kind: "second", number: 24, uic: "61 94 219 7013-5" }, { kind: "second", number: 23, uic: "61 94 219 7026-7" },
   { kind: "second", number: 22, uic: "61 94 219 7036-6" }, { kind: "second", number: 21, uic: "61 94 219 7001-0" },
-  { kind: "bar", number: 81, uic: "61 94 859 7010-4" }, { kind: "first", number: 11, uic: "61 94 199 7006-3", tail: true },
+  { kind: "bar", number: 81, uic: "61 94 859 7010-4" }, { kind: "first", number: 11, uic: "61 94 199 7006-3" },
 ];
 
 // Heights: foot of the red front, top of the dark band, shoulder, roof deck, crown of the cab roof.
@@ -470,10 +472,11 @@ export default (P: TrainProfile): UnitModel => {
   return {
     lengthM: LOCO_M + COACHES.length * COACH_M,
     contactWireM: CONTACT_WIRE_M,
-    build(index, count) {
+    build(index, count, trip) {
+      const turned = !!trip && !trip.origin.startsWith("Lisboa");
       return [
-        { object: locomotive(index === 0), behind: LOCO_M / 2, pivot: bogieGapM / 2 },
-        ...COACHES.map((it, i) => ({ object: coach({ ...it, tail: it.tail && index === count - 1 }), behind: LOCO_M + COACH_M * (i + 0.5), pivot: COACH_BOGIE_GAP_M / 2 })),
+        { object: locomotive(index === 0), behind: LOCO_M / 2, pivot: bogieGapM / 2, lengthM: LOCO_M - 0.9 },
+        ...(turned ? COACHES.toReversed() : COACHES).map((it, i) => ({ object: coach(it, turned ? -1 : 1, index === count - 1 && i === COACHES.length - 1), behind: LOCO_M + COACH_M * (i + 0.5), pivot: COACH_BOGIE_GAP_M / 2, lengthM: COACH_M - 0.4 })),
       ];
     },
   };

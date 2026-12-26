@@ -3,8 +3,8 @@
 //
 // Which end leads: towards Pocinho the short hood does (train 865 photographed at Pinhão),
 // and towards Porto the long one (IR 868, and an arrival at Campanhã), as the locomotive
-// runs round its coaches without being turned. This is the train towards Pocinho, so the
-// coaches stand as IR 868 shows them, the other way about.
+// runs round its coaches without being turned. The coaches stand as IR 868 shows them, and
+// towards Pocinho the other way about.
 //
 // Sourced: lengths, bogie and axle spacing, widths over the cab and the steps, and the
 // heights of the roof, the running plate and the buffers, as written on the dimensioned
@@ -20,14 +20,14 @@
 import * as THREE from "three";
 
 import { box, canvasTexture, lerpTable, merge, rod, roundRect, surface, toGroup } from "./shapes.ts";
-import { LENGTH_M as SCHINDLER_M, makeSchindler, PIVOTS_M as SCHINDLER_PIVOTS_M } from "./coach-schindler.ts";
+import { BODY_M as SCHINDLER_BODY_M, LENGTH_M as SCHINDLER_M, makeSchindler, PIVOTS_M as SCHINDLER_PIVOTS_M } from "./coach-schindler.ts";
 import { LENGTH_M as SOREFAME_M, makeSorefame, PIVOTS_M as SOREFAME_PIVOTS_M } from "./coach-sorefame.ts";
 import { cpRibbon } from "./cp-logo.ts";
 import { brakeHoses, buffers, coil, hose, screwCoupling, sideplate, wheelset } from "./drawgear.ts";
 import { weather } from "./weathering.ts";
 
 import type { TrainProfile } from "../../schemas/types.js";
-import type { UnitModel } from "../content/trains.ts";
+import type { Trip, UnitModel } from "../content/trains.ts";
 import type { Pair, Parts, Put, Side, Vec } from "./shapes.ts";
 
 export const LOCO_M = 12.72, BODY_M = 11.58, PIVOTS_M = 6.55, AXLES_M = 2.36, CAB_WIDTH_M = 3.0, STEPS_WIDTH_M = 3.26, ROOF_M = 4.355, PLATE_M = 1.407;
@@ -65,10 +65,13 @@ function hoodShell(low: number, length: number): THREE.BufferGeometry {
 }
 /** The leading hood as the Driver sees it over the desk: its end's middle at x = 0. */
 export const shortHood = () => [hoodEnd(3.0), hoodShell(3.0, 1.5)];
+export const longHood = () => [hoodEnd(3.0), hoodShell(3.0, LOCO_M - FACE - 2 * CAB_MID + 1.99)];
 export const HOOD_FACE_M = FACE;
+export const longHoodLeads = (trip?: Pick<Trip, "origin">) => trip?.origin === "Pocinho";
 
 // ── The cab, the same at both ends about its middle ──────────────────────
-const CAB_MID = 3.19, HALF = CAB_WIDTH_M / 2, WAIST = 3.42;
+export const CAB_MID = 3.19;
+const HALF = CAB_WIDTH_M / 2, WAIST = 3.42;
 const ROOF: Pair[] = [[0, ROOF_M], [0.4, 4.329], [0.75, 4.263], [1.1, 4.15], [1.35, 4.045], [1.45, 3.985], [HALF, 3.91], [HALF + 0.005, 3.86]];
 const roofAt = (z: number) => lerpTable(ROOF, Math.abs(z));
 /** Metres back to the front wall: a shallow V, upright to the waist and leaning back above it. */
@@ -76,6 +79,35 @@ export const windscreenAt = (y: number, z: number) => 2.0 + 0.18 * Math.abs(z) +
 /** One windscreen's glass, (z, y); its foot follows the hood. The other is its mirror image. */
 export const WINDSCREEN: Pair[] = [[0.29, 3.84], [0.55, 3.775], [0.8, 3.675], [1.0, 3.565], [1.16, 3.475], [1.3, 3.47], [1.415, 3.56], [1.425, 3.75], [1.4, 3.91], [1.1, 4.035], [0.75, 4.15], [0.45, 4.21], [0.29, 4.225]];
 const SIDE_WINDOW = [2.36, 3.14, 3.35, 3.87] as const, SPLIT = 2.84, CAB_DOOR = [3.47, 1.69, 4.02, 3.45] as const;
+
+const X = (s: number) => LOCO_M - s;
+/** Bars through points, and boxes given by their distance back from the short hood's buffers. */
+const shapers = (put: Put) => ({
+  rail: (m: THREE.Material, r: number, ...p: Vec[]) => { for (let i = 1; i < p.length; i++) put(m, rod(p[i - 1], p[i], r, 8)); },
+  block: (m: THREE.Material, s0: number, s1: number, y0: number, y1: number, z0: number, z1: number) => put(m, box(X(s1), X(s0), y0, y1, z0, z1)),
+});
+/** What stands up on the long hood, in the way of a Driver who looks along it. */
+export function longHoodTop(put: Put, M: Record<"orange" | "dark" | "fin" | "brown" | "roof", THREE.Material>) {
+  const { rail, block } = shapers(put);
+  for (const side of [1, -1]) {
+    for (const s of [6.5, 7.44, 8.36]) put(M.orange, ...[0, 1, 2, 3, 4, 5].map((i) => { const a = i * 0.17, b = a + 0.17; return rod([X(s), crown(a) + 0.012, side * a], [X(s), crown(b) + 0.012, side * b], 0.016, 6); }));
+    for (const s of [6.75, 7.15, 7.7, 8.1]) rail(M.orange, 0.013, [X(s - 0.14), 3.4, side * 1.0], [X(s - 0.1), 3.45, side * 1.05], [X(s + 0.1), 3.45, side * 1.05], [X(s + 0.14), 3.4, side * 1.0]);
+    block(M.dark, 11.38, 11.88, 3.34, 3.54, side * 0.9, side * 1.095);
+  }
+  // The fan opening over the radiator, its mesh on ribs, and the exhaust.
+  const patch = (m: THREE.Material, s0: number, s1: number, halfZ: number, lift: number, lens: boolean) => put(m, surface(19, 25, (r, c) => {
+    const k = c / 12 - 1, s = (s0 + s1) / 2 + ((s1 - s0) / 2) * k, w = halfZ * (lens ? Math.sqrt(Math.max(0, 1 - k * k)) : 1), z = w * (1 - r / 9);
+    return [X(s), crown(z) + lift, z, 0, 0];
+  }, true));
+  patch(M.orange, 9.0, 11.0, 0.98, 0.02, false); patch(M.dark, 9.16, 10.88, 0.86, 0.028, true);
+  for (let i = -3; i <= 3; i++) { const w = 0.86 * Math.sqrt(1 - (i / 4) ** 2), s = 10.02 + i * 0.215; put(M.fin, ...[-3, -2, -1, 0, 1, 2].map((k) => rod([X(s), crown((w * k) / 3) + 0.04, (w * k) / 3], [X(s), crown((w * (k + 1)) / 3) + 0.04, (w * (k + 1)) / 3], 0.009, 6))); }
+  {
+    const foot: Pair = [4.34, 4.66], head: Pair = [4.16, 4.45], y0 = 3.6, y1 = 4.3;
+    for (const z of [-0.2, 0.2]) put(M.brown, surface(2, 2, (r, c) => [X((r ? head : foot)[c]), r ? y1 : y0, z, 0, 0]));
+    for (const c of [0, 1]) put(M.brown, surface(2, 2, (r, k) => [X((r ? head : foot)[c]), r ? y1 : y0, k ? 0.2 : -0.2, 0, 0]));
+    block(M.roof, 4.17, 4.43, 4.3, 4.41, -0.17, 0.17); block(M.dark, 4.2, 4.4, 4.405, 4.415, -0.14, 0.14); block(M.orange, 4.34, 4.72, 3.6, 3.68, -0.27, 0.27);
+  }
+}
 
 type Layer = "colour" | "finish";
 const ORANGE = "#e2540c";
@@ -132,7 +164,7 @@ function rounded(points: Pair[], k = 0.32): THREE.Shape {
 
 export default (P: TrainProfile): UnitModel => {
   if (!P.spec.gaugeMm) throw new Error(`${P.id}: this Unit model reads spec.gaugeMm, which the profile does not carry`);
-  const gaugeM = P.spec.gaugeMm / 1000, X = (s: number) => LOCO_M - s;
+  const gaugeM = P.spec.gaugeMm / 1000;
   const standard = (color: THREE.ColorRepresentation, roughness: number, metalness = 0, more: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ color, roughness, metalness, ...more });
   const dirt = { soiling: canvasTexture(2048, 512, paintSoiling, false), lengthM: LOCO_M, low: 0.2, high: ROOF_M };
   const worn = <T extends THREE.MeshStandardMaterial>(m: T, grime: number, dust: number, wave = 0, colour = 0x4d443a) => weather(m, { ...dirt, grime, dust, wave, dirt: colour });
@@ -162,10 +194,7 @@ export default (P: TrainProfile): UnitModel => {
       c.strokeStyle = "#c0201c"; c.lineWidth = 11; c.beginPath(); c.moveTo(196, 78); c.lineTo(142, 158); c.lineTo(178, 150); c.lineTo(128, 236); c.stroke();
     }, true) }),
   };
-  const parts: Parts = new Map(), put: Put = (m, ...g) => { parts.set(m, [...(parts.get(m) ?? []), ...g]); };
-  const rail = (m: THREE.Material, r: number, ...p: Vec[]) => { for (let i = 1; i < p.length; i++) put(m, rod(p[i - 1], p[i], r, 8)); };
-  /** Boxes given by their distance back from the leading buffers. */
-  const block = (m: THREE.Material, s0: number, s1: number, y0: number, y1: number, z0: number, z1: number) => put(m, box(X(s1), X(s0), y0, y1, z0, z1));
+  const parts: Parts = new Map(), put: Put = (m, ...g) => { parts.set(m, [...(parts.get(m) ?? []), ...g]); }, { rail, block } = shapers(put);
   const label = (m: THREE.Material, side: Side, s: number, y: number, w: number, h: number, z: number) => put(m, new THREE.PlaneGeometry(w, h).rotateY(side > 0 ? 0 : Math.PI).translate(X(s), y, side * z));
 
   // ── Hoods ──
@@ -217,33 +246,19 @@ export default (P: TrainProfile): UnitModel => {
       const y = 3.35 + i * 0.026, w = hoodHalf(y);
       block(M.dark, s0, s1, y - 0.006, y + 0.006, side * (w - 0.05), side * (w + 0.006));
     }
-    for (const s of [6.5, 7.44, 8.36]) put(M.orange, ...[0, 1, 2, 3, 4, 5].map((i) => { const a = i * 0.17, b = a + 0.17; return rod([X(s), crown(a) + 0.012, side * a], [X(s), crown(b) + 0.012, side * b], 0.016, 6); }));
-    for (const s of [6.75, 7.15, 7.7, 8.1]) rail(M.orange, 0.013, [X(s - 0.14), 3.4, side * 1.0], [X(s - 0.1), 3.45, side * 1.05], [X(s + 0.1), 3.45, side * 1.05], [X(s + 0.14), 3.4, side * 1.0]);
     const plate = new THREE.PlaneGeometry(0.46, 0.18);
     put(M.number, plate.rotateX(-0.12).rotateY(side > 0 ? 0 : Math.PI).translate(X(11.63), 3.44, side * 1.115));
-    block(M.dark, 11.38, 11.88, 3.34, 3.54, side * 0.9, side * 1.095);
 
     // Handrails at the corners, and up past the cab.
     for (const s of [0.83, LOCO_M - 0.83]) rail(M.rail, 0.017, [X(s), PLATE_M, off(0.09)], [X(s), 2.62, off(0.09)], [X(s) + (s < 3 ? 0.03 : -0.03), 2.68, z]);
     rail(M.rail, 0.017, [X(5.7), PLATE_M, off(0.12)], [X(5.66), 3.2, off(0.12)], [X(5.55), 3.3, off(0.1)], [X(5.2), 3.33, off(0.02)]);
     label(M.mark, side, 7.945, 2.53, 2.05, 1.04, HOOD_HALF_M + 0.03);
   }
-  // Fan opening over the radiator, its mesh on ribs; hatches over the short hood; the exhaust.
-  const patch = (m: THREE.Material, s0: number, s1: number, halfZ: number, lift: number, lens: boolean) => put(m, surface(19, 25, (r, c) => {
-    const k = c / 12 - 1, s = (s0 + s1) / 2 + ((s1 - s0) / 2) * k, w = halfZ * (lens ? Math.sqrt(Math.max(0, 1 - k * k)) : 1), z = w * (1 - r / 9);
-    return [X(s), crown(z) + lift, z, 0, 0];
-  }, true));
-  patch(M.orange, 9.0, 11.0, 0.98, 0.02, false); patch(M.dark, 9.16, 10.88, 0.86, 0.028, true);
-  for (let i = -3; i <= 3; i++) { const w = 0.86 * Math.sqrt(1 - (i / 4) ** 2), s = 10.02 + i * 0.215; put(M.fin, ...[-3, -2, -1, 0, 1, 2].map((k) => rod([X(s), crown((w * k) / 3) + 0.04, (w * k) / 3], [X(s), crown((w * (k + 1)) / 3) + 0.04, (w * (k + 1)) / 3], 0.009, 6))); }
+  longHoodTop(put, M);
+  // Hatches over the short hood.
   for (const z of [-0.66, -0.22, 0.22, 0.66]) {
     const lean = (crown(z + 0.1) - crown(z - 0.1)) / 0.2, hatch = (m: THREE.Material, w: number, d: number, h: number) => put(m, box(-d, d, 0, h, -w, w).rotateX(-Math.atan(lean)).translate(X(1.6), crown(z) + 0.005, z));
     hatch(M.orange, 0.19, 0.32, 0.03); hatch(M.brown, 0.14, 0.27, 0.05);
-  }
-  {
-    const foot: Pair = [4.24, 4.66], head: Pair = [4.12, 4.45], y0 = 3.6, y1 = 4.3;
-    for (const z of [-0.2, 0.2]) put(M.brown, surface(2, 2, (r, c) => [X((r ? head : foot)[c]), r ? y1 : y0, z, 0, 0]));
-    for (const c of [0, 1]) put(M.brown, surface(2, 2, (r, k) => [X((r ? head : foot)[c]), r ? y1 : y0, k ? 0.2 : -0.2, 0, 0]));
-    block(M.roof, 4.14, 4.43, 4.3, 4.41, -0.17, 0.17); block(M.dark, 4.17, 4.4, 4.405, 4.415, -0.14, 0.14); block(M.orange, 4.18, 4.72, 3.6, 3.68, -0.27, 0.27);
   }
   // Lamps, sockets and the rail across each end.
   for (const end of [1, -1] as const) {
@@ -409,44 +424,45 @@ export default (P: TrainProfile): UnitModel => {
     g.addColorStop(0, "rgba(255,240,210,0.9)"); g.addColorStop(0.18, "rgba(255,228,186,0.3)"); g.addColorStop(1, "rgba(255,214,160,0)");
     c.fillStyle = g; c.fillRect(0, 0, 128, 128);
   }, true), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
-  function locomotive(leading: boolean): THREE.Group {
+  /** `lit` is the end that leads the train, if either does. */
+  function locomotive(lit: Side | null): THREE.Group {
     const car = toGroup(built);
-    for (const end of [1, -1]) {
+    for (const end of [1, -1] as const) {
       const lens = (r: number, m: THREE.Material, s: number, y: number, z: number, glow = 0) => {
         const it = new THREE.Mesh(new THREE.CircleGeometry(r, 28), m), x = end > 0 ? X(s) : s;
         it.position.set(x, y, z); it.rotation.y = end * Math.PI / 2;
         car.add(it);
         if (glow) { const g = new THREE.Sprite(halo); g.scale.setScalar(glow); g.position.set(x + end * 0.06, y, z); car.add(g); }
       };
-      const on = end > 0 && leading;
+      const on = end === lit;
       lens(0.162, on ? LENS.warm : LENS.off, FACE - 0.05, 3.5, 0, on ? 0.9 : 0);
       for (const z of [-0.77, 0.77]) { const s = FACE + fall(z, 1.8) - 0.096; lens(0.075, on ? LENS.white : LENS.off, s, 1.79, z, on ? 0.5 : 0); lens(0.075, LENS.red, s, 1.6, z); }
     }
     return car;
   }
 
-  // The outside view darkens the track for 11.7 m either way of every car's middle, which is
-  // 5 m too far ahead of a locomotive this short. Unseen itself, this keeps it off that stretch.
-  const keepLight = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 4.6).rotateX(-Math.PI / 2).translate(LOCO_M / 2 + 2.75, -0.147, 0), new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true }));
-  keepLight.renderOrder = 0.5;
-
   const sorefame = makeSorefame(gaugeM), schindler = makeSchindler(gaugeM);
   return {
     lengthM: TRAIN_M, contactWireM: CONTACT_WIRE_M,
-    build(index, count) {
+    build(index, count, trip) {
+      // Towards Porto everything stands turned about, and the coaches run in the other order.
+      const turned = longHoodLeads(trip), leads = turned ? -1 : 1, last = index === count - 1;
       let ahead = 0;
       // Each vehicle hangs from the middle of its bogies, which is what the track steers.
-      const next = (body: THREE.Group, length: number, pivots: number) => {
-        body.position.x = -length / 2;
-        const car = { object: new THREE.Group().add(body), behind: ahead + length / 2, pivot: pivots / 2 };
+      const next = (body: THREE.Group, length: number, pivots: number, lengthM: number) => {
+        body.position.x = (-leads * length) / 2;
+        body.rotation.y = turned ? Math.PI : 0;
+        const car = { object: new THREE.Group().add(body), behind: ahead + length / 2, pivot: pivots / 2, lengthM };
         ahead += length;
         return car;
       };
-      const loco = next(locomotive(index === 0), LOCO_M, PIVOTS_M);
-      if (index === 0) loco.object.add(keepLight);
+      const formation = ["sorefame", "white", "brown", "brown"] as const;
       return [
-        loco, next(sorefame({ last: false }), SOREFAME_M, SOREFAME_PIVOTS_M),
-        ...(["white", "brown", "brown"] as const).map((roof, i) => next(schindler({ roof, last: i === 2 && index === count - 1 }), SCHINDLER_M, SCHINDLER_PIVOTS_M)),
+        next(locomotive(index === 0 ? leads : null), LOCO_M, PIVOTS_M, BODY_M),
+        ...(turned ? formation.toReversed() : formation).map((kind, i, all) => {
+          const tail = last && i === all.length - 1 ? (-leads as Side) : null;
+          return kind === "sorefame" ? next(sorefame({ tail }), SOREFAME_M, SOREFAME_PIVOTS_M, SOREFAME_M - 1.1) : next(schindler({ roof: kind, tail }), SCHINDLER_M, SCHINDLER_PIVOTS_M, SCHINDLER_BODY_M);
+        }),
       ];
     },
   };

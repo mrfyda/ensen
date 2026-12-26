@@ -10,3 +10,16 @@ export interface View3D {
   /** Below 1 is closer. */
   zoom(factor: number): void;
 }
+
+/** Where a Driver looks out from: metres from their usual place, how they hold their head, and where that place is on the Unit. */
+export interface Eye {
+  position: { x: number; y: number; z: number };
+  yaw: number;
+  pitch: number;
+  /** Degrees, up and down. */
+  fov: number;
+  seat: { behind: number; up: number; right: number };
+}
+
+/** ESTIMATE, for a Unit with no cab modelled: between the two that are, 2.54 and 2.83 m above the rail. */
+export const PLAIN_EYE: Eye = { position: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: -0.09, fov: 58, seat: { behind: 1.3, up: 2.7, right: 0 } };

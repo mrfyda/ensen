@@ -104,7 +104,7 @@ function occlusion(y: number, z: number, ny: number): number {
 }
 
 /** Builds the coaches of a train; what they share is made once. */
-export function arcoCoaches(gaugeM: number): (kind: Arco, last: boolean) => THREE.Group {
+export function arcoCoaches(gaugeM: number): (kind: Arco, tail: Side | null) => THREE.Group {
   const standard = (color: number, roughness: number, metalness = 0, more: THREE.MeshStandardMaterialParameters = {}) =>
     new THREE.MeshStandardMaterial({ color, roughness, metalness, ...more });
   const soiling = { soiling: canvasTexture(2048, 256, paintSoiling, false), lengthM: COACH_M, low: 0.4, high: COACH_ROOF_M };
@@ -293,7 +293,7 @@ export function arcoCoaches(gaugeM: number): (kind: Arco, last: boolean) => THRE
   const glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff1408).multiplyScalar(1.4) }), unlit = standard(0x7d1216, 0.15);
   const grille = standard(0x33332f, 0.6);
 
-  return (kind, last) => {
+  return (kind, tail) => {
     let coat = coats.get(kind);
     if (!coat) coats.set(kind, coat = { built: painted(kind), label: label(kind) });
     const coach = toGroup(shared);
@@ -314,9 +314,9 @@ export function arcoCoaches(gaugeM: number): (kind: Arco, last: boolean) => THRE
       vent.position.set(wide(3.74), 1.755, -(COACH_HALF_WIDTH_M + 0.004));
       coach.add(vent);
     }
-    // A red lens low on each end; the train's last coach shows the pair behind.
+    // A red lens low on each end; `tail` is the end that closes the train, if either does.
     for (const end of [1, -1] as const) for (const s of [-1, 1]) {
-      const lens = new THREE.Mesh(new THREE.SphereGeometry(0.06, 24, 12).scale(0.4, 1.25, 0.85), last && end < 0 ? glow : unlit);
+      const lens = new THREE.Mesh(new THREE.SphereGeometry(0.06, 24, 12).scale(0.4, 1.25, 0.85), end === tail ? glow : unlit);
       lens.position.set(end > 0 ? wide(-0.01) : END - 0.01, 1.95, s * 1.24);
       coach.add(lens);
     }
