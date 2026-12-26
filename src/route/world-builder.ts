@@ -61,7 +61,7 @@ export type Made = { centre: Place } & (
     lamps: number[];
   }
   | { what: "tunnel"; id: string; parts: Part[] }
-  | { what: "tile"; id: string; ground: THREE.BufferGeometry; picture: Picture; houses: THREE.BufferGeometry | null; spans: THREE.BufferGeometry | null; plants: { species: Species; places: Float32Array }[] }
+  | { what: "tile"; id: string; ground: THREE.BufferGeometry; picture: Picture; houses: THREE.BufferGeometry | null; boards: Board[]; spans: THREE.BufferGeometry | null; plants: { species: Species; places: Float32Array }[] }
   | { what: "square"; id: string; ground: THREE.BufferGeometry; picture: Picture; houses: THREE.BufferGeometry | null; water: THREE.BufferGeometry | null }
 );
 
@@ -111,6 +111,12 @@ export class WorldBuilder {
     }
   }
 
+  /** A station's name as the timetable spells it. */
+  private nameOf(name: string): string {
+    const stop = this.sources.index.stops.find((s) => s.name === name);
+    return (stop && this.run.names[stop.id]) ?? name;
+  }
+
   /** The driven path, from end to end. */
   get line(): Alignment { return this.track.line; }
 
@@ -148,6 +154,7 @@ export class WorldBuilder {
     const parts = createPartsBuilder({
       line, plan: stretch, tunnels, overhead, gaugeM: stretch.gaugeM, sleeperSpacingM: this.run.sleeperSpacingM, ownGround: false, lamps: true,
       paved: () => (x, y) => this.bare(x, y),
+      roofOver: (x, y) => this.land.things(x, y)?.roofOver(x, y) ?? null,
     });
     return { stretch, tunnels, parts };
   }
@@ -200,7 +207,7 @@ export class WorldBuilder {
     }
     return {
       what: "tile", id, centre, ground: bounded(ground), picture: this.picture(ours.length ? NEAR_PX : TILE_PX, x, y, TILE_M, square, false),
-      houses: nullable(things?.houses(id, centre, at, rails, (u, v) => far !== null && far(u, v) < CLOSE_M) ?? null), spans: things ? nullable(things.spans(x, y, TILE_M, centre, at, rails)) : null, plants,
+      houses: nullable(things?.houses(id, centre, at, rails, (u, v) => far !== null && far(u, v) < CLOSE_M) ?? null), boards: things?.names(id, centre, at, rails, (name) => this.nameOf(name)) ?? [], spans: things ? nullable(things.spans(x, y, TILE_M, centre, at, rails)) : null, plants,
     };
   }
 
@@ -336,6 +343,9 @@ class Land {
     this.last = square;
     return square.land.at(x, y);
   }
+
+  /** What stands in the square of a place, if that is loaded. */
+  things(x: number, y: number): SquareThings | null { return this.there.get(`${Math.floor(x / this.cellM)}_${Math.floor(y / this.cellM)}`)?.things ?? null; }
 
   async load(x: number, y: number): Promise<Square | null> {
     const id = `${Math.floor(x / this.cellM)}_${Math.floor(y / this.cellM)}`;

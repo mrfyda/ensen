@@ -35,3 +35,16 @@ test("what does not stand on the ground is as thick as it says, from its undersi
   const z = heights(built(square("tower", 40, { base: [[0, 500]] }), 0.4));
   assert.deepEqual([Math.min(...z), Math.max(...z)], [50, 54]);
 });
+
+const RAILS = { ...NO_RAILS, all: Array.from({ length: 41 }, (_, i) => ({ x: 5 * i, y: 130, z: 20, open: true })) };
+
+test("a station has its name on the side towards the track and on both ends, as the timetable spells it", () => {
+  const boards = new SquareThings(KINDS, "0_0", null, { ...square("station", 70, { name: [[0, 0]] }), names: ["Tua"] }, 625).names("0_0", AT, () => 20, RAILS, (name) => name.toUpperCase());
+  assert.deepEqual(boards.map((b) => [b.text, Math.round(b.x), Math.round(b.y)]).sort(), [["TUA", 100, 105], ["TUA", 105, 110], ["TUA", 110, 105]]);
+  assert.ok(boards.every((b) => b.z > 26 && b.z < 27 && b.bandM! < 10));
+});
+
+test("a place under a platform's roof knows how high that is", () => {
+  const things = new SquareThings(KINDS, "0_0", null, square("canopy", 5, { base: [[0, 245]] }), 625);
+  assert.deepEqual([things.roofOver(105, 105), things.roofOver(120, 105)], [24.5, null]);
+});

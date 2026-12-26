@@ -91,6 +91,9 @@ export interface House {
   seed: number;
 }
 
+/** A sheet on posts, not a building with walls: platform roofs, shelters, and halls over the tracks. */
+export const onPosts = ({ kind, lifted }: Pick<House, "kind" | "lifted">) => kind === "canopy" || kind === "roof" || (lifted && kind === "station");
+
 export class Houses {
   private readonly pos: number[] = [];
   private readonly nor: number[] = [];
@@ -113,7 +116,7 @@ export class Houses {
   }
 
   add(it: House): void {
-    const { outline: p, kind, middle, top, base, ground, lifted, close, seed } = it, area = Math.abs(THREE.ShapeUtils.area(p)), h = top - middle, thin = kind === "canopy" || kind === "roof" || (lifted && kind === "station");
+    const { outline: p, kind, middle, top, base, ground, lifted, close, seed } = it, area = Math.abs(THREE.ShapeUtils.area(p)), h = top - middle, thin = onPosts(it);
     const style = thin ? STYLES.canopy : styleOf(kind, lifted ? top - base : h, area), paint = style.paints[seed % style.paints.length];
     const floors = Math.max(1, Math.round((lifted ? top - base : h) / FLOOR_M)), floor = (lifted ? top - base : h) / floors, from = lifted ? base : middle, shift = seed % BAYS;
     const blank = thin || (lifted && top - base < 2.4);

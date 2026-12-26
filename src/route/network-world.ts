@@ -18,7 +18,7 @@ import { Mesher, sleeperVisibility } from "./world-surfaces.ts";
 
 import type { Bore } from "./tunnels.ts";
 import type { Made, Wanted, WorldRun } from "./world-builder.ts";
-import type { Part } from "./world-parts.ts";
+import type { Board, Part } from "./world-parts.ts";
 import type { Answer, Packed, PackedGeometry, Request } from "./world-worker.ts";
 import type { Chunk, World } from "./world.ts";
 import type { Scenery } from "../../schemas/types.js";
@@ -112,6 +112,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
       hang(item, it);
     } });
   };
+  const nameBoards = (item: Item, boards: Board[]) => { for (const b of boards) uploads.push({ item, run: () => { item.group.add(mesher.board(b, item)); } }); };
   /** A picture of the land, on the card and off the page's hands. */
   const picture = (item: Item, bitmap: ImageBitmap | null): THREE.Texture | null => {
     if (!bitmap) return null;
@@ -150,13 +151,14 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
           planned = NaN;                                                                      // there is a tunnel to ask for
         }
         item.length = made as unknown as Length;
-        for (const b of made.boards) uploads.push({ item, run: () => { const it = mesher.board(b, item); item.group.add(it); } });
+        nameBoards(item, made.boards);
       }
     } else if (made.what === "tile") {
       const map = picture(item, made.picture);
       plain(item, made.ground, () => S.ground(map, TILE_M, null), true);
       plain(item, made.houses, () => houses, false);
       plain(item, made.spans, () => S.deck, false);
+      nameBoards(item, made.boards);
       for (const { species, places } of made.plants) uploads.push({ item, run: () => hang(item, mesher.placed(S.shapes[species], S.plants, places)) });
     } else {
       const map = picture(item, made.picture), mask = maskOf(made.id);

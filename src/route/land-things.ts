@@ -10,11 +10,13 @@
 import * as THREE from "three";
 
 import { unstep } from "../content/packed.ts";
-import { Houses } from "./houses.ts";
+import { Houses, onPosts } from "./houses.ts";
 import { Ribbon } from "./ribbon.ts";
 
 import type { Scenery, SceneryGround, SceneryThings } from "../../schemas/types.js";
+import type { House } from "./houses.ts";
 import type { Place, Section } from "./ribbon.ts";
+import type { Board } from "./world-parts.ts";
 
 /** Shapes stored as lists: the corners of all of them end to end. */
 interface Shapes {
@@ -91,6 +93,8 @@ export class SquareThings {
   private readonly tileM: number;
   private readonly buildings: (Shapes & { h: number[]; kind: number[]; base: Map<number, number> }) | null;
   private readonly byTile = new Map<string, number[]>();
+  /** Stations by their building: of several of one name, the largest. */
+  private readonly named = new Map<number, string>();
   private readonly trees: { x: Float64Array; y: Float64Array; h: number[]; leaf: number[] } | null;
   private readonly rows: (Shapes & { h: number[]; leaf: number[] }) | null;
   private readonly cover: (Shapes & { kind: number[]; leaf?: number[] }) | null;
@@ -116,6 +120,9 @@ export class SquareThings {
       const key = this.tileOf(b.x[b.start[i]], b.y[b.start[i]]), list = this.byTile.get(key);
       if (list) list.push(i); else this.byTile.set(key, [i]);
     }
+    const largest = new Map<number, number>(), size = (i: number) => (b!.box[4 * i + 2] - b!.box[4 * i]) * (b!.box[4 * i + 3] - b!.box[4 * i + 1]);
+    for (const [i, name] of t.buildings?.name ?? []) { const now = largest.get(name); if (now === undefined || size(i) > size(now)) largest.set(name, i); }
+    for (const [name, i] of largest) this.named.set(i, t.names![name]);
   }
 
   private tileOf(x: number, y: number): string { return `${Math.floor(x / this.tileM)}_${Math.floor(y / this.tileM)}`; }
@@ -215,21 +222,54 @@ export class SquareThings {
   }
 
   private build(which: number[], at: Place, ground: GroundAt, seen: { near(x: number, y: number): boolean; close(x: number, y: number): boolean } | null, least?: Map<number, number>): THREE.BufferGeometry | null {
-    const b = this.buildings!, out = new Houses(), here = (x: number, y: number) => ground(x + at.x, y + at.y) - at.z;
+    const out = new Houses(), here = (x: number, y: number) => ground(x + at.x, y + at.y) - at.z;
     for (const i of which) {
-      const outline: THREE.Vector2[] = [];
-      for (let k = b.start[i]; k < b.start[i + 1]; k++) outline.push(new THREE.Vector2(b.x[k] - at.x, b.y[k] - at.y));
-      if (outline.length < 3) continue;
-      if (THREE.ShapeUtils.isClockWise(outline)) outline.reverse();
-      const kind = this.kinds.buildingKinds[b.kind[i]], c = middleOf(outline), middle = here(c.x, c.y), heights = seen ? outline.map((v) => here(v.x, v.y)) : [];
-      const under = b.base.get(i), lifted = under !== undefined, low = Math.min(middle, ...heights), high = Math.max(middle, ...heights), h = b.h[i] / 10, thin = kind === "canopy" || kind === "roof", floor = (least?.get(i) ?? -Infinity) - at.z;
-      // Uphill a house is lower than it is in the middle, but not buried.
-      const top = lifted ? under - at.z + Math.max(0.3, h) : thin ? Math.max(middle + h, high + 2.4) : Math.max(middle + h, high + LEAST_M, floor + 1);
-      const base = lifted ? under - at.z : thin ? top - SHEET_M : Math.max(low - 0.5, floor), close = seen?.close(c.x + at.x, c.y + at.y) ?? false;
-      out.add({ outline, kind, middle, top, base, ground: seen && here, lifted, close, seed: Math.abs(i * 7 + Math.round(b.x[b.start[i]])) % 97 });
-      if (seen && (thin || (lifted && kind === "station"))) out.posts(outline, base, here, (x, y) => seen.near(x + at.x, y + at.y));
+      const it = this.stand(i, at, here, seen, least?.get(i));
+      if (!it) continue;
+      out.add(it);
+      if (seen && onPosts(it)) out.posts(it.outline, it.base, here, (x, y) => seen.near(x + at.x, y + at.y));
     }
     return out.geometry();
+  }
+
+  /** One building where it stands, on ground in the heights of its tile. */
+  private stand(i: number, at: Place, here: GroundAt, seen: { close(x: number, y: number): boolean } | null, least = -Infinity): House | null {
+    const b = this.buildings!, outline: THREE.Vector2[] = [];
+    for (let k = b.start[i]; k < b.start[i + 1]; k++) outline.push(new THREE.Vector2(b.x[k] - at.x, b.y[k] - at.y));
+    if (outline.length < 3) return null;
+    if (THREE.ShapeUtils.isClockWise(outline)) outline.reverse();
+    const kind = this.kinds.buildingKinds[b.kind[i]], c = middleOf(outline), middle = here(c.x, c.y), heights = seen ? outline.map((v) => here(v.x, v.y)) : [];
+    const under = b.base.get(i), lifted = under !== undefined, low = Math.min(middle, ...heights), high = Math.max(middle, ...heights), h = b.h[i] / 10, thin = kind === "canopy" || kind === "roof", floor = least - at.z;
+    // Uphill a house is lower than it is in the middle, but not buried.
+    const top = lifted ? under - at.z + Math.max(0.3, h) : thin ? Math.max(middle + h, high + 2.4) : Math.max(middle + h, high + LEAST_M, floor + 1);
+    const base = lifted ? under - at.z : thin ? top - SHEET_M : Math.max(low - 0.5, floor), close = seen?.close(c.x + at.x, c.y + at.y) ?? false;
+    return { outline, kind, middle, top, base, ground: seen && here, lifted, close, seed: Math.abs(i * 7 + Math.round(b.x[b.start[i]])) % 97 };
+  }
+
+  /** The names on the station buildings of a tile: on the side towards the track and on both ends, where one who comes by train sees them. */
+  names(tile: string, at: Place, ground: GroundAt, { all }: Rails, nameOf: (name: string) => string): Board[] {
+    const out: Board[] = [], here = (x: number, y: number) => ground(x + at.x, y + at.y) - at.z;
+    for (const i of this.byTile.get(tile) ?? []) {
+      const name = this.named.get(i), it = name === undefined ? null : this.stand(i, at, here, { close: () => true });
+      if (!it || it.lifted || !all.length) continue;
+      const text = nameOf(name!), c = middleOf(it.outline), rail = all.reduce((a, b) => (Math.hypot(b.x - at.x - c.x, b.y - at.y - c.y) < Math.hypot(a.x - at.x - c.x, a.y - at.y - c.y) ? b : a)), way = new THREE.Vector2(rail.x - at.x - c.x, rail.y - at.y - c.y);
+      if (way.length() > 60) continue;
+      way.normalize();
+      const sides = it.outline.map((a, k) => { const b = it.outline[(k + 1) % it.outline.length], l = a.distanceTo(b), n = new THREE.Vector2(b.y - a.y, a.x - b.x).divideScalar(l || 1); return { a, b, l, n, m: a.clone().add(b).multiplyScalar(0.5).sub(c) }; }).filter((v) => v.l > 3);
+      const along = new THREE.Vector2(-way.y, way.x), front = sides.filter((v) => v.n.dot(way) > 0.8).sort((p, q) => q.l - p.l)[0], ends = [1, -1].map((s) => sides.filter((v) => v.n.dot(along) * s > 0.8).sort((p, q) => (q.m.dot(along) - p.m.dot(along)) * s)[0]);
+      const wide = Math.max(1.6, 0.26 * text.length + 0.7);
+      for (const v of new Set([front, ...ends])) if (v) out.push({
+        text, x: c.x + v.m.x + v.n.x * 0.05 + at.x, y: c.y + v.m.y + v.n.y * 0.05 + at.y, z: it.top - 0.42 + at.z, turn: Math.atan2(v.n.y, v.n.x) + Math.PI / 2, lamp: 1, bandM: Math.min(wide, v.l - 0.4),
+      });
+    }
+    return out;
+  }
+
+  /** The underside of a roof on posts over a place, m above the sea; null if there is none. */
+  roofOver(x: number, y: number): number | null {
+    const b = this.buildings;
+    if (b) for (const [i, z] of b.base) if (onPosts({ kind: this.kinds.buildingKinds[b.kind[i]], lifted: true }) && meets(b, i, x, y, x, y) && holds(b, i, x, y)) return z;
+    return null;
   }
 
   // ── What grows ───────────────────────────────────────────────────────────
@@ -334,6 +374,13 @@ export class SquareThings {
     g.setIndex(index);
     return g;
   }
+}
+
+/** Whether a place is inside the outline of a thing. */
+function holds(s: Shapes, i: number, x: number, y: number): boolean {
+  let within = false;
+  for (let from = s.start[s.ring[i]], k = from, j = s.start[s.ring[i] + 1] - 1, end = j; k <= end; j = k++) if ((s.y[k] > y) !== (s.y[j] > y) && x < ((s.x[j] - s.x[k]) * (y - s.y[k])) / (s.y[j] - s.y[k]) + s.x[k]) within = !within;
+  return within;
 }
 
 /** The middle of an outline, by its area: where the scenery measures a building's height from. */

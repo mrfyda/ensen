@@ -180,15 +180,20 @@ function createSurfaces(): Surfaces {
   };
 }
 
+/** A station's name board, and the height of the band with its name on a wall (m). */
+const PLATE_M = [3.2, 0.6] as const;
+export const BAND_M = 0.5;
+const BAND_FONT = "600 76px Helvetica, Arial, sans-serif";
+
 /** Makes meshes of parts, and unmakes them. */
 export class Mesher {
   readonly surfaces = createSurfaces();
   private readonly tuft = tuftShape();
   private readonly sleepers = new Map<number, THREE.BufferGeometry>();
   private readonly shared = new Set<THREE.BufferGeometry>([this.tuft]);
-  /** Station names in use: how many boards show each. */
+  /** Station names in use, on boards and on walls: how many show each. */
   private readonly names = new Map<string, { face: THREE.MeshStandardMaterial; used: number }>();
-  private readonly plate = new THREE.PlaneGeometry(3.2, 0.6);
+  private readonly plate = new THREE.PlaneGeometry(...PLATE_M);
   private readonly post = new THREE.BoxGeometry(0.07, 2.8, 0.05);
 
   constructor() {
@@ -248,15 +253,23 @@ export class Mesher {
     return mesh;
   }
 
-  board({ text, x, y, z, turn, lamp }: Board, centre: { x: number; y: number; z: number }): THREE.Group {
-    let name = this.names.get(text);
+  /**
+   * White with dark letters, on platforms as on photos of Loulé, Tunes, Entroncamento, Agualva-Cacém and Campanhã
+   * (2009 to 2022); in capitals and a frame on a building, as at Covelinhas, Mosteirô, Penafiel and Caminha.
+   */
+  board({ text, x, y, z, turn, lamp, bandM }: Board, centre: { x: number; y: number; z: number }): THREE.Group {
+    const key = bandM ? `${text} on a wall` : text;
+    let name = this.names.get(key);
     if (!name) {
-      this.names.set(text, name = { used: 0, face: new THREE.MeshStandardMaterial({
-        map: painted(1024, 192, (ctx) => {
-          ctx.fillStyle = "#1c2a4a"; ctx.fillRect(0, 0, 1024, 192);
-          ctx.fillStyle = "#f2f2ee"; ctx.font = "600 118px Helvetica, Arial, sans-serif";
+      const [w, h] = bandM ? [Math.round((128 * bandM) / BAND_M), 128] : [1024, 192];
+      this.names.set(key, name = { used: 0, face: new THREE.MeshStandardMaterial({
+        map: painted(w, h, (ctx) => {
+          ctx.fillStyle = "#f1f0ec"; ctx.fillRect(0, 0, w, h);
+          ctx.strokeStyle = ctx.fillStyle = "#1d2126"; ctx.lineWidth = 6;
+          if (bandM) ctx.strokeRect(9, 9, w - 18, h - 18);
+          ctx.font = bandM ? BAND_FONT : "500 112px Helvetica, Arial, sans-serif";
           ctx.textAlign = "center"; ctx.textBaseline = "middle";
-          ctx.fillText(text, 512, 102, 960);
+          ctx.fillText(bandM ? text.toUpperCase() : text, w / 2, h / 2 + 6, w - 60);
         }), roughness: 0.5,
       }) });
       if (lamp) { name.face.emissiveMap = name.face.map; name.face.emissive.set(0xffffff); }
@@ -264,7 +277,15 @@ export class Mesher {
     }
     name.used++;
     const board = new THREE.Group();
-    board.name = text;
+    board.name = key;
+    board.position.set(x - centre.x, z - centre.z, -(y - centre.y));
+    board.rotation.y = turn;
+    if (bandM) {
+      const it = new THREE.Mesh(this.plate, name.face);
+      it.scale.set(bandM / PLATE_M[0], BAND_M / PLATE_M[1], 1);
+      board.add(it);
+      return board;
+    }
     for (const way of [0, Math.PI]) {
       const it = new THREE.Mesh(this.plate, name.face);
       it.rotation.y = way;
@@ -276,8 +297,6 @@ export class Mesher {
       post.position.set(px, 1.4, 0);
       board.add(post);
     }
-    board.position.set(x - centre.x, z - centre.z, -(y - centre.y));
-    board.rotation.y = turn;
     return board;
   }
 
