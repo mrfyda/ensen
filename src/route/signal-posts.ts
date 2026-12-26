@@ -25,7 +25,7 @@ const REACH_M = 2800, AGAIN_M = 250;
 /** How soon one is looked for again whose track had not come, and what they show is looked at (ms). */
 const ASK_MS = 400, LOOK_MS = 200;
 /** From the middle of the track to the post, left and then right, and how far on from its place it can stand (m), by which is tried first; and the least from there to any track. */
-const BESIDE_M = [2.35, 2.05, -2.35, -2.05], ALONG_M = [0, -4, -8, 5, 10, 15, 22, 30], CLEAR_M = 1.95;
+const BESIDE_M = [2.35, 2.05, -2.35, -2.05], ALONG_M = [0, -4, -8, 5, 10, 15, 25, 40, 60], CLEAR_M = 1.95;
 /** How much lower they stand in a tunnel. */
 const LOW_M = 2.1;
 const PITCH_M = 0.35, FOOT_M = 4.05, LENS_M = 0.21, HOOD_M = 0.2, FACE_X = -0.13;
