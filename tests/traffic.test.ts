@@ -104,30 +104,32 @@ describe("on a single line", () => {
   const linger = (lateS: number) => {
     const { e, w } = both(), traffic = createTraffic({ signals: SINGLE, services: [e, w], startS: 40, player: e }), other = traffic.trains[1];
     const me = { run: 0, noseM: 250, vel: 0 }, look = watch(SINGLE), stops = [5700, 11150];
-    let leaves = 100 + lateS, next = 0;
+    let leaves = 100 + lateS, next = 0, crossedAt = "";
     // The Player: drives as the signals allow, once the time has come.
     for (let s = 40; s < 6000 && (next < stops.length || traffic.running.includes(other)); s++) {
       traffic.tick(1, me);
       assert.deepEqual(look(traffic), []);
+      if (!crossedAt && me.noseM > 11300 - other.noseM) crossedAt = me.noseM > 5400 && me.noseM < 6000 ? "Bravo" : me.noseM < 400 ? "Alfa" : "elsewhere";
       if (s < leaves || next === stops.length) continue;
       const stopM = traffic.signalAhead()?.stopM ?? Infinity, there = stops[next] - me.noseM, left = stopM < there ? stopM - 10 : there;
       me.vel = left < 1 ? 0 : Math.min(25, me.vel + 0.8, Math.sqrt(left));
       me.noseM += me.vel;
       if (stops[next] - me.noseM < 1) { me.noseM = stops[next++]; me.vel = 0; leaves = s + 30; }
     }
-    return { arrives: me.noseM, other: other.record, held: other.record.held.reduce((n, h) => n + h.seconds, 0) };
+    return { arrives: me.noseM, crossedAt, other: other.record };
   };
 
   test("a Player who is a little late is waited for: the crossing stays where it is booked", () => {
-    const { arrives, other, held } = linger(180);
+    const { arrives, crossedAt, other } = linger(180);
     assert.equal(arrives, 11150);
+    assert.equal(crossedAt, "Bravo");
     assert.deepEqual(other.arrivals.map((a) => a.name), ["B", "A"]);
-    assert.ok(held > 60 && held <= PATIENCE_S + 200, `waited ${held} s`);
   });
 
   test("a Player who is very late is not: the other goes on, crosses elsewhere, and both get home", () => {
-    const { arrives, other } = linger(1800);
+    const { arrives, crossedAt, other } = linger(1800);
     assert.equal(arrives, 11150);
+    assert.equal(crossedAt, "Alfa");
     assert.ok(other.arrivals.at(-1)!.lateS < PATIENCE_S + 120, `${other.arrivals.at(-1)!.lateS} s late`);
   });
 

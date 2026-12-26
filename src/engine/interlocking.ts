@@ -263,6 +263,8 @@ export function createInterlocking(plan: NetworkSignals, booked: Iterable<number
     return 0;
   }
 
+  /** Track used both ways that the Player's train will run over: it has no way round anyone who waits there. */
+  const kept = new Set<number>();
   /** Whom the last trial found locked in; and whether a train has run past a signal, after which anyone can be. */
   let stuck: Movement[] = [];
   let locked = false;
@@ -306,6 +308,8 @@ export function createInterlocking(plan: NetworkSignals, booked: Iterable<number
       for (const { way, rounds } of m.later) { meet(way.parts); for (const r of rounds) meet(r.parts); }
     }
     let left = [...met].map((id) => trains.get(id)!);
+    kept.clear();
+    for (const m of left) if (m.driven) for (let p = m.front; p < m.way.parts.length; p++) if (bothWays[m.way.parts[p]]) kept.add(m.way.parts[p]);
     while (left.length) {
       stuck = left.filter((m) => { if (inTheWay(m)) return true; gone.add(m.id); return false; });
       let moved = stuck.length < left.length;
@@ -320,11 +324,15 @@ export function createInterlocking(plan: NetworkSignals, booked: Iterable<number
   function runsOn(m: Movement): boolean {
     const { way, id } = m, here = came.get(id);
     const from = here?.front ?? m.front;
-    let p = from, best = -1, straight = true;
+    let p = from, best = -1, loop: Round | undefined, straight = true;
     for (let g = here ? here.at : m.stopAt; ; g++) {
-      if (straight && (!here || g > here.at) && standsClear(m, g)) {
-        best = g;
-        if (!here) break;
+      if (straight && (!here || g > here.at)) {
+        const round = standsClear(m, g) ? undefined : loopBeside(m, g, from);
+        if (round || standsClear(m, g)) {
+          best = g;
+          loop = round;
+          if (!here) break;
+        }
       }
       if (g >= way.main.length) break;
       const end = way.main[g + 1]?.part ?? way.parts.length;
@@ -342,16 +350,26 @@ export function createInterlocking(plan: NetworkSignals, booked: Iterable<number
     if (best < 0) return false;
     const to = way.main[best]?.part ?? way.parts.length;
     for (const part of asides) if (aside[part] === id) aside[part] = 0;
-    for (let q = standsFrom(m, best, to); q < to; q++) { aside[way.parts[q]] = id; asides.push(way.parts[q]); }
-    came.set(id, { front: to, at: best });
+    for (const part of loop ? loop.parts : way.parts.slice(standsFrom(m, best, to), to)) { aside[part] = id; asides.push(part); }
+    came.set(id, { front: loop ? loop.to - 1 : to, at: best });
     return true;
+  }
+
+  /** The loop where a train can wait instead of on its booked track beside it, if both are free. */
+  function loopBeside(m: Movement, g: number, front: number): Round | undefined {
+    const { parts } = m.way, to = m.way.main[g]?.part ?? parts.length, from = standsFrom(m, g, to);
+    return m.driven ? undefined : m.rounds.find((r) => r.fits && r.from >= front && r.from <= from && to <= r.to && r.to < parts.length
+      && freeFor(m.id, r.parts) && !r.parts.some((part) => kept.has(part)) && freeFor(m.id, parts.slice(r.from, r.to)));
   }
 
   /** Whether a train that waits at a main signal leaves opposing trains a way past: no train runs against it there, or there is a free track beside it. */
   function standsClear(m: Movement, g: number): boolean {
     const { parts } = m.way, to = m.way.main[g]?.part ?? parts.length, from = standsFrom(m, g, to);
     let oneWay = true;
-    for (let p = from; p < to && oneWay; p++) oneWay = !bothWays[parts[p]];
+    for (let p = from; p < to; p++) {
+      if (!m.driven && kept.has(parts[p])) return false;
+      oneWay &&= !bothWays[parts[p]];
+    }
     return oneWay || m.rounds.some((r) => r.from <= from && to <= r.to && r.parts.every((part) => !on(part)));
   }
 
