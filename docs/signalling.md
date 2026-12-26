@@ -56,7 +56,7 @@ signals shown there stand for that order.
 - **Distant**: where a train that brakes at 0.5 m/s² from the posted speed has to begin.
 
 The first four distances are the medians of the map's own signals (106 starting, 52
-home, 208 block). Everything placed by them carries `assumed`. The counts for each
+home, and 211 pairs of block signals). Everything placed by them carries `assumed`. The counts for each
 line are in `network/signals.txt`.
 
 ASSUMED: a passing loop beside a mapped platform has one too. DR's Annex 2.3.3 lists

@@ -15,21 +15,18 @@
 // ─────────────────────────────────────────────────────────────────────────
 
 import { fork } from "node:child_process";
-import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
-
-import YAML from "yaml";
 
 import { timetabledService } from "../src/content/timetabled-service.ts";
 import { teFactor } from "../src/engine/train-physics.ts";
 import { drive } from "./drive.ts";
+import { FILES, openSources, readJson } from "./sources.ts";
 
 import type { ServiceRun, ServiceSources, TimetabledService } from "../src/content/timetabled-service.ts";
 import type { TrainPhysics } from "../src/engine/train-physics.ts";
 import type { TrainProfile } from "../schemas/types.js";
 
-const ROOT = path.join(import.meta.dirname, "..");
 const PROCESSES = 4;
 const BAND_M = 3;
 /** CP gives times to the half minute, so a leg can really be this much longer (s). */
@@ -41,7 +38,7 @@ const KINK = 0.0125;
 
 const { values: opts, positionals: only } = parseArgs({
   allowPositionals: true,
-  options: { network: { type: "string", default: path.join(ROOT, "network") }, trains: { type: "string", default: path.join(ROOT, "trains") } },
+  options: { network: { type: "string", default: FILES.network }, trains: { type: "string", default: FILES.trains } },
 });
 
 interface Leg { from: string; to: string; unit: string; km: number; cpS: number; bestS: number; why: string }
@@ -66,25 +63,7 @@ interface Result {
   shortPlatforms: string[];
 }
 
-const readJson = (file: string) => JSON.parse(fs.readFileSync(file, "utf8"));
-
 // ── One pattern ───────────────────────────────────────────────────────────
-function openSources(): ServiceSources<TrainProfile> {
-  const file = path.join(ROOT, "timetable/timetable.json");
-  if (!fs.existsSync(file)) throw new Error("no timetable/timetable.json: run `pnpm timetable` to make it");
-  const pieces = new Map<string, Promise<ReturnType<typeof readJson>>>();
-  return {
-    timetable: readJson(file),
-    index: readJson(path.join(opts.network, "index.json")),
-    paths: readJson(path.join(opts.network, "paths.json")),
-    piece(id) {
-      if (!pieces.has(id)) pieces.set(id, Promise.resolve(readJson(path.join(opts.network, "pieces", `${id}.json`))));
-      return pieces.get(id)!;
-    },
-    unit: async (id) => YAML.parse(fs.readFileSync(path.join(opts.trains, id, "profile.yaml"), "utf8")),
-  };
-}
-
 async function drivePattern(sources: ServiceSources<TrainProfile>, id: string): Promise<Result> {
   const tt = sources.timetable;
   const runs = sources.paths.paths.find((p) => p.id === id)!.runs;
@@ -263,7 +242,7 @@ function report(results: Result[], of: number, tookS: number): void {
 
 // ── The processes ─────────────────────────────────────────────────────────
 if (process.send) {
-  const sources = openSources();
+  const sources = openSources(opts);
   process.on("message", async (id: string) => process.send!(await drivePattern(sources, id)));
   process.send(null);
 } else {
