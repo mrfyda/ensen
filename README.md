@@ -103,7 +103,7 @@ stopping patterns were driven from end to end, each in its own train, through th
 physics and the real Service runner; then come the failures, and the legs that no driving
 can keep to CP's time, which point at a wrong limit, path or train. It exits with 1 if any
 pattern fails. Name paths from `network/paths.json` to drive only those. With `--traffic` it
-drives one train of each among all the others and their signals, which takes about ten
+drives one train of each among all the others and their signals, which takes about three
 minutes. The other two commands need `timetable/` as well. What the signals mean and where
 they stand is in `docs/signalling.md`.
 

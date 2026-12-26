@@ -485,8 +485,8 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
   }
 
   function askFor(t: Train, nowS: number): void {
-    const spare = (way: Way, fromM: number, toM: number): boolean => {
-      if (!isWanted(t, way, fromM, toM, nowS)) return false;
+    const spare = (way: Way, fromM: number, toM: number, byLoop: boolean): boolean => {
+      if (!isWanted(t, way, fromM, toM, nowS, byLoop)) return false;
       const signal = t.way.main[t.stopAt].id;
       if (t.spares?.signal !== signal) t.spares = { signal, sinceS: nowS };
       makesRoom(t, nowS);
@@ -626,13 +626,13 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
     return true;
   }
 
-  /** Whether the Player, who keeps to the booked track, or a train that runs through without a stop, will want a block while this train is on it. */
-  function isWanted(t: Train, way: Way, fromM: number, toM: number, nowS: number): boolean {
+  /** Whether the Player, who keeps to the booked track, or a train that runs through without a stop, will want a block while this train is on it. A loop is only left to the Player. */
+  function isWanted(t: Train, way: Way, fromM: number, toM: number, nowS: number, byLoop: boolean): boolean {
     const call = t.noses.findIndex((m) => m > fromM && m <= toM), stop = t.calls[call], leavesS = stop ? stop.depS ?? nowS + GONE_S : nowS;
     // It can also have the time to wait where it does not call: some passing loops have no platform.
     const spare = standsLong(t, stop ? leavesS : leftS(t, fromM)), untilS = Math.max(nowS + 60, leavesS) + (spare ? VAGUE_S + spare : 30);
     return beyondSwitch(way, fromM, toM).some((i) => running.some((o) => {
-      if (o === t || (!o.driven && (stop ? o.calls.some((c) => c.stop === stop.stop) : !spare || !aheadInTheEnd(o, t)))) return false;
+      if (o === t || (!o.driven && (byLoop || (stop ? o.calls.some((c) => c.stop === stop.stop) : !spare || !aheadInTheEnd(o, t))))) return false;
       const over = comesOver(o, i, nowS);
       return over !== null && over.inS < untilS && over.offS > nowS;
     }));
