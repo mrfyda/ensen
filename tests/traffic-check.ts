@@ -74,8 +74,8 @@ export function watch(plan: NetworkSignals) {
         for (const o of bodies.get(i) ?? []) if (o.train !== t && o.from < to - 0.1 && o.to > from + 0.1) say("shares a block", `${name(t)} and ${name(o.train)} on section ${i}`);
       }
       // As far as the next switch nobody can get out of its way, so nobody may come towards it.
-      for (const [i, , , facing] of track(t, t.noseM, points.find((m) => m > t.noseM) ?? ends)) {
-        for (const o of bodies.get(i) ?? []) if (o.train !== t && o.facing !== facing) say("opposing on a single line", `${name(t)} and ${name(o.train)} on section ${i}`);
+      for (const [i, from, to, facing] of track(t, t.noseM, points.find((m) => m > t.noseM) ?? ends)) {
+        for (const o of bodies.get(i) ?? []) if (o.train !== t && o.facing !== facing && o.from < to && o.to > from) say("opposing on a single line", `${name(t)} and ${name(o.train)} on section ${i}`);
       }
       const k = t.way.begins.findLastIndex((m) => m <= t.noseM), i = t.way.sections[Math.min(k, t.way.sections.length - 1)], s = sections.get(Math.abs(i))!;
       const at = i > 0 ? t.noseM - t.way.begins[k] : s.lengthM - (t.noseM - t.way.begins[k]), row = s.limits?.findLast((l) => l[0]! <= at + 0.01);

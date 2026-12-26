@@ -63,7 +63,7 @@ function explain(t: Train): void {
 }
 
 for (let s = startS; s < endS; s++) {
-  if (blind) { blind.stopAt = blind.way?.main.length ?? 0; blind.askS = Infinity; }
+  if (blind && traffic.running.includes(blind)) { blind.stopAt = blind.way?.main.length ?? 0; blind.askS = Infinity; }
   traffic.tick(1);
   steps++;
   most = Math.max(most, traffic.running.length);

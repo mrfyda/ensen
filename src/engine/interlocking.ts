@@ -389,6 +389,21 @@ export function createInterlocking(plan: NetworkSignals, booked: Iterable<number
     return true;
   }
 
+  /** The ways round it could be sent over from the signal it may run up to. */
+  function roundsAhead(m: Movement): Round[] {
+    const fromM = m.way.main[m.stopAt]?.atM ?? Infinity, toM = m.way.main[m.stopAt + 1]?.atM ?? m.way.begins.at(-1)!;
+    return m.driven ? [] : m.rounds.filter((r) => r.fits && m.way.begins[r.after + 1] >= fromM && m.way.begins[r.after + 1] <= toM);
+  }
+
+  /** Every other train on the block it asks for, or on another way through it. */
+  function around(m: Movement): Movement[] {
+    const to = m.way.main[m.stopAt + 1]?.part ?? m.way.parts.length, ids = new Set<number>();
+    for (let p = m.front; p < to; p++) ids.add(holder[m.way.parts[p]]);
+    for (const r of roundsAhead(m)) for (const part of r.parts) ids.add(holder[part]);
+    ids.delete(m.id);
+    return [...ids].flatMap((id) => trains.get(id) ?? []);
+  }
+
   /**
    * Clears the signal a train may run up to, if the rules allow it, by another way round if need be.
    * `spare` says of a block that it had better be left to somebody else: it is given only if there is no other.
@@ -413,11 +428,8 @@ export function createInterlocking(plan: NetworkSignals, booked: Iterable<number
       return given;
     };
     const end = m.way.main[m.stopAt + 1]?.atM ?? m.way.begins.at(-1)!;
-    const others = (m.driven ? [] : m.rounds).filter((r) => {
-      const leaves = m.way.begins[r.after + 1];
-      return r.fits && leaves >= g.atM && leaves <= end && r.parts.every((p) => !holder[p] || holder[p] === m.id);
-    });
-    const spared = others.length > 0 && spare?.(m.way, g.atM, end);
+    const there = roundsAhead(m), spared = there.length > 0 && spare?.(m.way, g.atM, end);
+    const others = there.filter((r) => r.parts.every((p) => !holder[p] || holder[p] === m.id));
     if (!spared && take(m.way)) return true;
     for (const r of others) if (take(byRound(m.way, r), r)) return true;
     return !!spared && take(m.way);
@@ -518,5 +530,5 @@ export function createInterlocking(plan: NetworkSignals, booked: Iterable<number
     return { on: [], lockedIn };
   }
 
-  return { lay, rounds, place, leave, clear, moved, trespass, setBack, getsPast, waitsFor, aspect, sections };
+  return { lay, rounds, place, leave, clear, moved, trespass, setBack, getsPast, around, waitsFor, aspect, sections };
 }
