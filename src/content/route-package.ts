@@ -84,11 +84,11 @@ export function routeHref(id: string, startAt?: string | null, endAt?: string | 
   return `route.html?route=${encodeURIComponent(id)}${from}${to}`;
 }
 
-/** A train of the timetable. The date is the one CP runs it under; `startAt` and `endAt` are as in `routeHref`. */
-export function serviceHref(number: number, date: string, startAt?: string | null, endAt?: string | null): string {
+/** A train of the timetable. The date is the one CP runs it under; `startAt` and `endAt` are as in `routeHref`; `board` is the departure board to come back to. */
+export function serviceHref(number: number, date: string, startAt?: string | null, endAt?: string | null, board?: string): string {
   const from = startAt ? `&from=${encodeURIComponent(startAt)}` : "";
   const to = endAt ? `&to=${encodeURIComponent(endAt)}` : "";
-  return `route.html?service=${number}&date=${date}${from}${to}`;
+  return `route.html?service=${number}&date=${date}${from}${to}${board ? `&board=${encodeURIComponent(board)}` : ""}`;
 }
 
 /** The real track plan, where the Route has one. Fetched only by the outside view. */

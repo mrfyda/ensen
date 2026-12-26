@@ -75,8 +75,8 @@ export interface Stretch extends TrackPlan {
   tunnels: Bore[];
   signals: Signal[];
   crossings: Crossing[];
-  /** Every few metres of track that no tunnel is over. */
-  open: Points;
+  /** Every few metres of track: x, y and height, and whether a tunnel is over it. */
+  laid: { x: number; y: number; z: number; open: boolean }[];
 }
 
 interface Section {
@@ -179,7 +179,7 @@ export class NearTrack {
         const on = placed(it);
         return on ? [{ ...on, road: whose === "road", barrier: has.includes("barrier"), light: has.includes("light") }] : [];
       }),
-      open: tracks.flatMap((t) => t.p.filter((_, i) => !t.dark[i >> 1])),
+      laid: tracks.flatMap((t) => t.z.map((z, i) => ({ x: t.p[2 * i], y: t.p[2 * i + 1], z, open: !t.dark[i] }))),
     };
   }
 

@@ -23,7 +23,7 @@ const SKIRT_M = 6;                // a tile's edge goes this far down, to close 
 /** Around a mouth: how far along the track ground is parted, and how far beside the bore that fades out. */
 const PART_M = 16, FADE_M = 8;
 /** How far into a tunnel its bore is kept free of ground. Further in, the ground lies over its roof. */
-const FREE_IN_M = 22;
+const FREE_IN_M = 22, MOUTH_M = 12;
 
 /** Ground heights by place, wherever they come from. */
 export interface Heights {
@@ -36,8 +36,8 @@ export interface Heights {
 export interface Digging {
   line: Alignment;
   tunnels: Tunnels;
-  /** Whether a place is right by a track that is out in the open. */
-  byOpenTrack(x: number, y: number): boolean;
+  /** The highest the ground can be at a place for the track out in the open near it; Infinity where there is none. */
+  ceiling(x: number, y: number): number;
   /** Part of the path that is near the tile, as first and last point. */
   points: [number, number];
 }
@@ -72,6 +72,9 @@ function slopeAt(land: Heights, x: number, y: number, e: number): number[] {
 export function tileMesh(land: Heights, at: Place, sizeM: number, dig: Digging | null): THREE.BufferGeometry {
   const soup = new Soup(), square = land.square(at.x + 1, at.y + 1), near = dig && digging(dig);
   const patch = (x0: number, y0: number, step: number, n: number) => {
+    // By a tunnel the ground is worked on, and has to be fine enough for it.
+    const worked = near?.touches(x0, y0, step * n) ?? false;
+    if (worked) { const finer = Math.ceil(step / 5); step /= finer; n *= finer; }
     const ids: number[] = [], places: number[][] = [];
     for (let r = 0; r <= n; r++) for (let c = 0; c <= n; c++) {
       const x = x0 + c * step, y = y0 + r * step, own = land.at(x, y), z = near ? near.settle(x, y, own) : own;
@@ -83,7 +86,8 @@ export function tileMesh(land: Heights, at: Place, sizeM: number, dig: Digging |
       const k = r * (n + 1) + c, quad = [[k, k + 1, k + n + 1], [k + 1, k + n + 2, k + n + 1]];
       for (const t of quad) if (!near?.parts(t.map(corner), soup, at)) soup.index.push(ids[t[0]], ids[t[1]], ids[t[2]]);
     }
-    // Down from the tile's own edge.
+    if (worked) return;
+    // Down from the tile's own edge, but not into a tunnel.
     const rim = (on: boolean, from: number, stride: number, flip: boolean) => {
       if (!on) return;
       for (let i = 0; i < n; i++) {
@@ -115,20 +119,31 @@ export function tileMesh(land: Heights, at: Place, sizeM: number, dig: Digging |
 }
 
 /** What tunnels do to the ground: their roofs are covered, their covered ways dug out, and at a mouth it is parted. */
-function digging({ line, tunnels, byOpenTrack, points: [i0, i1] }: Digging) {
+function digging({ line, tunnels, ceiling, points: [i0, i1] }: Digging) {
   const { points: p } = line, from = line.along[i0] - 30, to = line.along[i1] + 30;
   const bores = tunnels.bores.filter((b) => b.to > from && b.from < to), mouths = tunnels.mouths.filter((m) => m.bore.kind !== "slab" && m.s > from && m.s < to);
-  if (!bores.length) return null;
   let box = [Infinity, Infinity, -Infinity, -Infinity];
   for (let i = i0; i <= i1; i++) box = [Math.min(box[0], p[2 * i]), Math.min(box[1], p[2 * i + 1]), Math.max(box[2], p[2 * i]), Math.max(box[3], p[2 * i + 1])];
   const locate = (x: number, y: number) => {
     if (x < box[0] - 60 || y < box[1] - 60 || x > box[2] + 60 || y > box[3] + 60) return null;
-    const at = line.locate(x, y, (i0 + i1) >> 1, (i1 - i0) / 2 + 2);
+    const at = line.locate(x, y, (i0 + i1) >> 1, ((i1 - i0) >> 1) + 3);
     return Math.abs(at.off) < 60 ? at : null;
   };
 
+  /** Whether part of a tunnel lies in a square. */
+  function touches(x: number, y: number, sizeM: number): boolean {
+    for (let i = i0; i <= i1; i++) {
+      if (p[2 * i] < x - 14 || p[2 * i] > x + sizeM + 14 || p[2 * i + 1] < y - 14 || p[2 * i + 1] > y + sizeM + 14) continue;
+      if (bores.some((b) => line.along[i] > b.from - 25 && line.along[i] < b.to + 25)) return true;
+    }
+    return false;
+  }
+
   function settle(x: number, y: number, z: number): number {
-    const at = locate(x, y);
+    // Whatever the survey made of it.
+    const most = ceiling(x, y);
+    z = Math.min(z, most);
+    const at = bores.length ? locate(x, y) : null;
     if (!at) return z;
     for (const b of bores) {
       if (at.s < b.from - 6 || at.s > b.to + 6) continue;
@@ -136,7 +151,14 @@ function digging({ line, tunnels, byOpenTrack, points: [i0, i1] }: Digging) {
       if (b.kind === "slab") {
         const beside = Math.max(0, a.left + 2.6 - at.off, at.off - a.right + 2.6);
         z = Math.min(z, a.z - BED_M + Math.max(beside - 6, 0) / 1.5);
-      } else if (at.s > b.from && at.s < b.to && at.off > a.left - 1 && at.off < a.right + 1 && z < a.z + a.roof + COVER_M && !byOpenTrack(x, y)) z = a.z + a.roof + COVER_M;
+        continue;
+      }
+      // Wide enough that no triangle dips into the bore; but by a mouth no wider than its front wall hides.
+      const deep = Math.min(b.opens[0] ? at.s - b.from : Infinity, b.opens[1] ? b.to - at.s : Infinity) > MOUTH_M ? 5.5 : 1;
+      if (at.s < b.from || at.s > b.to || at.off < a.left - deep || at.off > a.right + deep) continue;
+      const cover = a.z + a.roof + COVER_M, within = at.off > a.left && at.off < a.right;
+      // Open track beside or over the tunnel stays open; but a piece of it inside is only track the map forgot to say is covered.
+      z = Math.max(z, within && most < a.z + 3 ? cover : Math.min(cover, most));
     }
     return z;
   }
@@ -162,7 +184,10 @@ function digging({ line, tunnels, byOpenTrack, points: [i0, i1] }: Digging) {
    */
   function parts(t: Corner[], soup: Soup, at: Place): boolean {
     const middle = { x: (t[0].x + t[1].x + t[2].x) / 3, y: (t[0].y + t[1].y + t[2].y) / 3 };
-    const close = near.filter((n) => Math.abs(n.ahead(middle)) < FREE_IN_M + 8 && n.past(n.right(middle)) < FADE_M + 5);
+    const close = near.filter((n) => {
+      const d = t.map(n.ahead), off = t.map(n.right);
+      return Math.min(...d) < FREE_IN_M && Math.max(...d) > -FREE_IN_M && Math.min(...off) < n.hi + FADE_M && Math.max(...off) > n.lo - FADE_M;
+    });
     if (!close.length) return false;
     const across = close.filter((n) => {
       const d = t.map(n.ahead);
@@ -211,7 +236,7 @@ function digging({ line, tunnels, byOpenTrack, points: [i0, i1] }: Digging) {
     }
     return sides;
   }
-  return { settle, parts };
+  return { settle, parts, touches };
 }
 
 /** What is left of a flat, convex shape when what lies inside all of these bounds is taken away. */

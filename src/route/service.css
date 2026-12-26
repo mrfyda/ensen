@@ -287,7 +287,7 @@
   .tc-card { transform: none; }
 }
 
-/* A train of the timetable that cannot be driven yet (timetabled-page.ts). */
+/* Why there is nothing to drive (timetabled-drive.ts). */
 #status.not-yet { z-index: 2; padding: 2rem; background: oklch(0.14 0.006 250); color: oklch(0.95 0.005 250);
   font: 400 1rem/1.5 -apple-system, "SF Pro Text", system-ui, "Segoe UI", Arial, sans-serif; }
 .not-yet > div { max-width: 36rem; }

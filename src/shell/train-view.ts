@@ -102,8 +102,7 @@ function paint(host: HTMLElement, rail: Railway, train: TrainWithCalls, start: n
     <aside class="unit-aside">
       ${segmentControls(stops, start)}
       ${film ? `<button class="start-btn" id="drive-film">Drive the film</button>` : ""}
-      <button class="start-btn second" id="drive-train"></button>
-      <p class="tt-cap">The train itself cannot be driven yet: the view from its cab is still being built.</p>
+      <button class="start-btn${film ? " second" : ""}" id="drive-train"></button>
       ${unitBlock(train.train, unit, unit.name, assumed ? "type assumed" : "type confirmed", [
         ["Coupled", `${coupled}${units == null ? ", assumed" : ""}`],
         ...(lengthM ? [["Length", `${(lengthM * coupled).toFixed(0)} m`] as [string, string]] : []),
@@ -132,7 +131,7 @@ function paint(host: HTMLElement, rail: Railway, train: TrainWithCalls, start: n
   wireSegment(host, stops, markStretch);
   markStretch();
   sayAssumed(host, train, []);
-  const driveTrain = () => { const { from, to } = segment(); location.href = serviceHref(number, date, from, to); };
+  const driveTrain = () => { const { from, to } = segment(); location.href = serviceHref(number, date, from, to, back.split("departures/")[1]); };
   // The film makes the same calls under its own spellings.
   const driveFilm = () => {
     const { from, to, a, b } = segment(), names = film!.meta.stations.filter((s) => s.stop).map((s) => s.name);

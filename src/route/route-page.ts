@@ -595,11 +595,12 @@ function serviceHud() {
 }
 
 // ── The autopilot, for the checks that drive the page (tests/drive-browser.ts) ──
-let hands: ((see: Sight) => Hands) | null = null, warp = 0, looks = 0;
+let hands: ((see: Sight) => Hands) | null = null, warp = 0, looks = 0, handed: unknown = null;
 /** Seconds: as the checks without a screen have it (tests/drive.ts), and every how many of them it looks up. */
 const HAND_DT = 0.05, LOOKS = 4;
 function drivenByHands(dt: number) {
   const leg = LEG;
+  if (handed !== leg) { handed = leg; looks = 0; }
   for (let n = Math.max(1, warp); n > 0 && !finished && !waiting && leg === LEG; n--) {
     if (looks++ % (warp ? LOOKS : 1) === 0) {
       const did = hands!({ posM: pos, vel, notch, gradient: LEG.gradient(pos), view: SERVICE.view() });

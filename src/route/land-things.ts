@@ -52,6 +52,17 @@ export const BARE = 200, RASTER = 256;
 const PLASTER = [0xd8cfbf, 0xe3ded3, 0xd9bfa0, 0xcfa98f, 0xc9ccc9, 0xe0d3ae, 0xb9b4ab, 0xd3c4c0, 0xe6e4de, 0xe9e6dd].map((c) => new THREE.Color(c).multiplyScalar(0.82));
 const TILED = [0x9a5b41, 0xa5664a, 0x8c5340].map((c) => new THREE.Color(c)), FLAT = new THREE.Color(0x85817a), METAL = new THREE.Color(0x9a9c9b);
 const FLOOR_M = 3.1, WINDOW_M = 3;
+/** From the rails of a tunnel to a building over it. */
+const OVER_M = 7.5;
+
+/** The track near a tile: every few metres of it, and what a place is near. */
+export interface Rails {
+  all: { x: number; y: number; z: number; open: boolean }[];
+  /** Whether a place is so near a track that nothing may stand there. */
+  near(x: number, y: number): boolean;
+  /** The highest the ground can be beside track with no tunnel over it: under the ballast of all there is, and rising from there as a cutting does. */
+  ceiling(x: number, y: number): number;
+}
 
 /** Where things stand on, in the scene of one tile. */
 export type GroundAt = (x: number, y: number) => number;
@@ -177,9 +188,32 @@ export class SquareThings {
   }
 
   // ── Houses ───────────────────────────────────────────────────────────────
-  /** Walls and roofs of the buildings in one tile. `onTrack` says where no post may stand. */
-  houses(tile: string, at: Place, ground: GroundAt, onTrack: (x: number, y: number) => boolean): { walls: THREE.BufferGeometry | null; roofs: THREE.BufferGeometry | null } {
-    return this.build(this.byTile.get(tile) ?? [], at, ground, onTrack);
+  /** Walls and roofs of the buildings in one tile, but for any that the survey or the map has standing on open track. */
+  houses(tile: string, at: Place, ground: GroundAt, rails: Rails): { walls: THREE.BufferGeometry | null; roofs: THREE.BufferGeometry | null } {
+    const least = new Map<number, number>();
+    return this.build((this.byTile.get(tile) ?? []).filter((i) => {
+      const floor = this.floorOver(i, rails);
+      if (floor > -Infinity) least.set(i, floor);
+      return floor < Infinity;
+    }), at, ground, rails.near, least);
+  }
+
+  /** How high a building must begin to stand clear of what runs under it: Infinity on open track, -Infinity if there is nothing. */
+  private floorOver(i: number, { all }: Rails): number {
+    const b = this.buildings!, [x0, y0, x1, y1] = b.box.subarray(4 * i, 4 * i + 4);
+    if (b.base.has(i)) return -Infinity;
+    let floor = -Infinity;
+    for (const t of all) {
+      if (t.x < x0 - 1.7 || t.x > x1 + 1.7 || t.y < y0 - 1.7 || t.y > y1 + 1.7) continue;
+      let within = false, least = Infinity;
+      for (let k = b.start[i], j = b.start[i + 1] - 1; k < b.start[i + 1]; j = k++) {
+        const ax = b.x[j], ay = b.y[j], dx = b.x[k] - ax, dy = b.y[k] - ay, f = Math.max(0, Math.min(1, ((t.x - ax) * dx + (t.y - ay) * dy) / (dx * dx + dy * dy || 1)));
+        if ((b.y[k] > t.y) !== (ay > t.y) && t.x < (dx * (t.y - ay)) / dy + ax) within = !within;
+        least = Math.min(least, Math.hypot(ax + f * dx - t.x, ay + f * dy - t.y));
+      }
+      if (within || least < 1.7) floor = Math.max(floor, t.open ? Infinity : t.z + OVER_M);
+    }
+    return floor;
   }
 
   /** Every building of the square but the smallest, as seen from afar. */
@@ -188,7 +222,7 @@ export class SquareThings {
     return b ? this.build(Array.from({ length: count(b) }, (_, i) => i).filter((i) => !b.base.has(i) && (b.box[4 * i + 2] - b.box[4 * i]) * (b.box[4 * i + 3] - b.box[4 * i + 1]) > 90), at, ground, null) : { walls: null, roofs: null };
   }
 
-  private build(which: number[], at: Place, ground: GroundAt, near: ((x: number, y: number) => boolean) | null) {
+  private build(which: number[], at: Place, ground: GroundAt, near: ((x: number, y: number) => boolean) | null, least?: Map<number, number>) {
     const b = this.buildings!, wall = { pos: [] as number[], nor: [] as number[], uv: [] as number[], col: [] as number[], index: [] as number[] }, roof = { pos: [] as number[], nor: [] as number[], col: [] as number[], index: [] as number[] };
     const names = this.kinds.buildingKinds;
     for (const i of which) {
@@ -198,8 +232,8 @@ export class SquareThings {
       if (THREE.ShapeUtils.isClockWise(pts)) pts.reverse();
       const kind = names[b.kind[i]], heights = near ? pts.map((v) => ground(v.x + at.x, v.y + at.y)) : [ground(pts[0].x + at.x, pts[0].y + at.y)];
       const lifted = b.base.get(i), low = Math.min(...heights), high = Math.max(...heights), h = b.h[i] / 10, thin = kind === "canopy" || kind === "roof";
-      const base = lifted !== undefined ? lifted - at.z : thin ? high - at.z + Math.max(2, h - 0.4) : low - at.z - 0.5;
-      const top = lifted !== undefined ? base + (thin ? 0.4 : Math.max(1, h)) : thin ? base + 0.4 : high - at.z + h;
+      const base = lifted !== undefined ? lifted - at.z : thin ? high - at.z + Math.max(2, h - 0.4) : Math.max(low - 0.5, least?.get(i) ?? -Infinity) - at.z;
+      const top = lifted !== undefined ? base + (thin ? 0.4 : Math.max(1, h)) : thin ? base + 0.4 : Math.max(high - at.z + h, base + 1);
       const seed = Math.abs(i * 7 + Math.round(b.x[b.start[i]])) % 97, area = Math.abs(THREE.ShapeUtils.area(pts)), works = kind === "works" || kind === "shed" || kind === "greenhouse";
       const paint = works || thin ? METAL : PLASTER[seed % PLASTER.length];
       pts.forEach((v, k) => {
