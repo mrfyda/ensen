@@ -5,6 +5,7 @@
   python3 tools/film_lineup.py align campolide-alverca --work /tmp/lineup
   python3 tools/film_lineup.py check campolide-alverca --work /tmp/lineup --other prototype-lines/line-cascais/track.json
   python3 tools/film_lineup.py score campolide-alverca --work /tmp/lineup
+  python3 tools/film_lineup.py timed --work /tmp/lineup --speed routes/alcantara-castanheira/speed-ocr.csv
 
 `signals` decodes the film once and measures, from the picture alone:
   - the vanishing point of the track, second by second, from how features spread;
@@ -15,7 +16,8 @@
 platforms the film starts and ends at.
 `check` tries wrong plans, parts of the film and other settings.
 `score` holds a run against the platform edges timed in track.yaml and the turnouts
-in turnout-labels.tsv. Nothing else here may read those, nor the `fit` in track.json.
+in turnout-labels.tsv. `timed` does so against the platform ends listed in docs/film-lineup.md.
+Nothing else here may read those, nor the `fit` in track.json.
 
 MEASURES only: it writes to --work, never to a Route. Needs numpy, scipy,
 opencv-python-headless and ffmpeg. Method and results: docs/film-lineup.md.
@@ -48,10 +50,11 @@ GAPS = (1, 4, 16)   # frames between the two strips compared: long gaps resolve 
 
 def probe(film):
     out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
-                          "stream=width,height,nb_frames,r_frame_rate", "-of", "json", film], capture_output=True, check=True)
+                          "stream=width,height,nb_frames,duration,r_frame_rate", "-of", "json", film], capture_output=True, check=True)
     s = json.loads(out.stdout)["streams"][0]
     a, b = map(int, s["r_frame_rate"].split("/"))
-    return s["width"], s["height"], int(s["nb_frames"]), a / b
+    n = s.get("nb_frames") or round(float(s["duration"]) * a / b)      # a fragmented MP4 gives no frame count
+    return s["width"], s["height"], int(n), a / b
 
 
 def read(film, first, count, w, h, fps):
@@ -119,6 +122,25 @@ def spread(tracks, at, w, h, rounds=10, slid=None):
             turn[i] += a @ (e - b @ d)
     sd = np.sqrt(np.diag(np.linalg.inv(hh + 1e-9 * np.eye(2)))) * scale
     return at, sd, turn
+
+
+STILL = 0.2         # px at half size: where most corners move less than this between frames, the train stands
+
+
+def horizon(tracks, at, w, h):
+    """The vanishing point of a window near the last one, or None if it cannot be told.
+
+    A film's picture may shift by a quarter of its height in a second, as a train sets off for one, so the point may also
+    be far from the last one. That counts only if every start leads to it: noise and a hand on the camera give one each."""
+    t = np.concatenate(tracks)
+    if not len(t) or np.percentile(np.hypot(t[:, 2] - t[:, 0], t[:, 3] - t[:, 1]), 75) < STILL:
+        return None
+    p, sd, _ = spread(tracks, at, w, h)
+    if sd.max() <= 3 and np.abs(p - at).max() <= 40:
+        return p
+    found = np.array([spread(tracks, (w * x, h * y), w, h, 20)[0] for x, y in ((.5, .1), (.5, .5), (.3, .35), (.7, .35))])
+    p = np.median(found, 0)
+    return p if np.abs(found - p).max() < 5 else None
 
 
 def lay_flat(g, at, cols, bend=0.0, q=Q):
@@ -217,9 +239,8 @@ def measure(job):
         last = s
         frames.append(g)
         if len(tracks) == W or (j == b - 1 and tracks):
-            p, sd, _ = spread(tracks, at, w // 2, h // 2)
-            if sd.max() > 3 or np.abs(p - at).max() > 40:       # standing still: nothing spreads
-                p = at
+            p = horizon(tracks, at, w // 2, h // 2)
+            p = at if p is None else p
             k = a + W * len(seen)
             if lo <= k < hi:
                 rec["at"].append(p)
@@ -654,6 +675,43 @@ def score(a):
         print(f"  {n:12s}{near(s):6.0f}   the same run moved 100-400 m along: {np.median(chance):.0f} (best {min(chance):.0f})")
 
 
+def timed(a):
+    """A run, the bare slide and a speed read off the film, against the table of platform ends in docs/film-lineup.md."""
+    import csv
+    number = lambda x: float(x.replace("\u00a0", "").replace(" ", "").rstrip("R"))
+    marks = {}
+    for row in re.findall(r"^\|(.+)\| ±\d+ m \|$", (ROOT / "docs/film-lineup.md").read_text(), re.M):
+        row = [c.strip() for c in row.split("|")]
+        if len(row) != 5:
+            continue
+        # an end beyond the next track leaves the picture sooner: 9 m ahead of the camera, not 3
+        marks[row[0]] = [(number(t), number(m) - (9 if "R" in t else 3)) for t, m in (row[1:3], row[3:5]) if m]
+    t, at = np.loadtxt(a.work / "lineup.csv", delimiter=",", skiprows=1).T
+    film = film_run(np.load(a.work / "signals.npz"))
+    rows = [(float(r["t_s"]), float(r["v_kmh"]) / 3.6) for r in csv.DictReader(a.speed.open()) if r["v_kmh"]]
+    second = np.arange(0, rows[-1][0] + 1)
+    speed = np.interp(second, *np.array(rows).T)
+    gone = np.r_[0, np.cumsum((speed[1:] + speed[:-1]) / 2)]
+    names = list(marks)
+    first, last = marks[names[0]][0], marks[names[-1]][0]
+    stretch = lambda f: lambda x: first[1] + (f(x) - f(first[0])) * (last[1] - first[1]) / (f(last[0]) - f(first[0]))
+    slid, read_off = lambda x: np.interp(x, film["t"], film["rows"]), lambda x: np.interp(x, second, gone)
+    runs = {"line-up": lambda x: np.interp(x, t, at), "slide only": stretch(slid),
+            "speed": lambda x: first[1] + read_off(x) - read_off(first[0]), "stretched": stretch(read_off)}
+    true = np.array([np.mean([m for _, m in marks[n]]) for n in names])
+    got = np.array([[np.mean([f(x) for x, _ in marks[n]]) for f in runs.values()] for n in names])
+    print(f"{'position error, m (+ is too far on)':52s}" + "".join(f"{r:>12s}" for r in runs))
+    for n, m, g in zip(names, true, got):
+        print(f"{n:42s}{m:10.0f}" + "".join(f"{v:+12.0f}" for v in g - m))
+    off = 100 * (np.diff(got, axis=0) / np.diff(true)[:, None] - 1)
+    print("leg length error, %")
+    for x, y, d, v in zip(names, names[1:], np.diff(true), off):
+        print(f"{x + ' - ' + y:42s}{d:10.0f}" + "".join(f"{e:+12.1f}" for e in v))
+    mean, worst = np.abs(off).mean(0), np.abs(off).max(0)
+    print(f"{'mean':52s}" + "".join(f"{v:12.2f}" for v in mean) + f"\n{'worst':52s}" + "".join(f"{v:12.2f}" for v in worst))
+    print("PASS" if mean[0] <= 2 and worst[0] <= 5 else "FAIL", "against 2% on average and 5% at worst")
+
+
 if __name__ == "__main__":
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -664,5 +722,7 @@ if __name__ == "__main__":
     p = sub.add_parser("check"); p.add_argument("route"); p.add_argument("--work", type=Path, required=True); p.set_defaults(run=check)
     p.add_argument("--other", type=Path, nargs="*", help="track.json of other lines, to try as the wrong place")
     p = sub.add_parser("score"); p.add_argument("route"); p.add_argument("--work", type=Path, required=True); p.set_defaults(run=score)
+    p = sub.add_parser("timed"); p.add_argument("--work", type=Path, required=True); p.set_defaults(run=timed)
+    p.add_argument("--speed", type=Path, required=True, help="csv with t_s and v_kmh")
     a = ap.parse_args()
     a.run(a)
