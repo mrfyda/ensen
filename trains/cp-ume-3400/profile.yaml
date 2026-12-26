@@ -67,7 +67,11 @@ safety:
     this 2002 unit) as quoted in trains/cp-uqe-2300. No CP figure was found; one
     would supersede it. This Unit's Convel is unmodelled.
 
-hud: null                  # no cab yet: the text HUD stands in
+# The skin brings the 3D cab, measured off [16] with the plan in [2]; the model is the
+# exterior, with its dimensions from [2], its front from [7] to [10] and its livery and
+# details from [6] to [15].
+hud: cp-ume-3400
+model: cp-ume-3400
 
 sources:
   - https://web.archive.org/web/20241003200103/http://trainlogistic.com/pt/Comboios/Gabinete/fich_atm3400.htm   # [1] full datasheet
@@ -75,3 +79,14 @@ sources:
   - https://cp.pt/info/w/institucional/serie-cp-3400                 # [3] CP: in service, 140 km/h, Porto suburban
   - http://www.railfaneurope.net/list/portugal_cp-us.html            # [4] fleet list, power and effort
   - https://pt.wikipedia.org/wiki/Série_3400_da_CP                   # [5] brake blending, IGBT, mass
+  - https://commons.wikimedia.org/wiki/File:Estação_de_Porto-São_Bento_(8227158989).jpg              # [6] left side; IngolfBLN, CC BY-SA 2.0
+  - https://commons.wikimedia.org/wiki/File:Estação_de_São_Bento_P4220041_(53729554925).jpg          # [7] front, 3408; Tom Page, CC BY-SA 2.0
+  - https://commons.wikimedia.org/wiki/File:Train_in_Braga.JPG                                       # [8] front and left side, 3426; Joseolgon, CC BY-SA 4.0
+  - https://commons.wikimedia.org/wiki/File:UME_em_Rio_Tinto_(4968776338).jpg                        # [9] front and right side; Nelso Silva, CC BY-SA 2.0
+  - https://commons.wikimedia.org/wiki/File:Porto_-_gare_de_São_Bento_30_(32418596464).jpg           # [10] front and left side, 3427; Alain Rouiller, CC BY-SA 2.0
+  - https://commons.wikimedia.org/wiki/File:Porto_-_São_Bento_(51065961252).jpg                      # [11] lettering; hakzelf, CC BY 2.0
+  - https://commons.wikimedia.org/wiki/File:Porto-Bahnhof_Sao_Bento-16-2011-gje.jpg                  # [12] a joint and a middle car; Gerd Eichmann, CC BY-SA 4.0
+  - https://commons.wikimedia.org/wiki/File:CP_3400_-_Coimbrões_(10576156284).jpg                    # [13] roof; Tiago Miranda, CC BY 2.0
+  - https://commons.wikimedia.org/wiki/File:CP_3400_-_Scharfenberg_(4689082528).jpg                  # [14] coupler; Tiago Miranda, CC BY 2.0
+  - https://web.archive.org/web/2024id_/https://www.trainlogistic.com/Imagens/Comboios/unid_elec/CP3400bogie.jpg   # [15] shared bogie; Tiago Henriques
+  - https://commons.wikimedia.org/wiki/File:CP3400Cab.png                                            # [16] the driving desk; Frizkedblizz, CC BY-SA 4.0
