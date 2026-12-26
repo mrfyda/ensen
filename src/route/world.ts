@@ -32,6 +32,8 @@ export interface World {
   readyAt(s: number): boolean;
   /** Compiles every kind of surface, so that none has to be when it first comes into view. */
   prepare?(renderer: WebGLRenderer, scene: Scene, camera: Camera): Promise<void>;
+  /** Whether the train's shadow falls on it. It does not have to be looked for where no train is seen. */
+  shadowed?(on: boolean): void;
   /** Lights windows, name boards and the like: 0 by day, 1 at night. */
   setNight?(night: number): void;
   /** Told what of the world could not be had. */

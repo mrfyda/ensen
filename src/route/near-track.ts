@@ -199,8 +199,10 @@ export class NearTrack {
     };
 
     // Ours: the path itself, told what its sections know.
-    const first = Math.max(0, railed[0] - i0), last = Math.min(line.heights.length - 1, railed[1] - i0), n = last - first + 1;
-    const s = Array.from(line.along.subarray(first, last + 1)), dark = new Array<boolean>(n).fill(false), bridge = new Array<boolean>(n).fill(false);
+    const first = Math.max(0, railed[0] - i0), last = Math.min(line.heights.length - 1, railed[1] - i0);
+    // Past the buffers the path runs on without rails, and a stretch can lie wholly there.
+    const n = Math.max(0, last - first + 1);
+    const s = Array.from(line.along.subarray(first, first + n)), dark = new Array<boolean>(n).fill(false), bridge = new Array<boolean>(n).fill(false);
     const wired: [number, number, number][] = [];
     let gaugeM = BROAD_MM / 1000;
     for (const { id, from, to } of this.run.sections) {
@@ -208,13 +210,13 @@ export class NearTrack {
       const on = sections.get(Math.abs(id));
       if (!on) throw new Error(`track ${Math.abs(id)} is not in the pieces near it`);
       const along = ([u, v]: Span): Span => (id > 0 ? [from + u, from + v] : [to - v, to - u]);
-      if (from <= a || from < s[0] + 1) gaugeM = on.gaugeM;
+      if (from <= a || !(from >= s[0] + 1)) gaugeM = on.gaugeM;
       mask(s, on.tunnels.map(along), dark); mask(s, on.bridges.map(along), bridge);
       for (const [u, v, volts] of wiring(on)) wired.push([...along([u, v]), volts]);
     }
     const ourWires = hold(wired, s);
     const tracks: Kept[] = [{
-      p: line.points.slice(2 * first, 2 * last + 2), z: line.heights.slice(first, last + 1), dark, bridge, wired: covering(ourWires, n), wiredAs: ourWires, section: null, first, edgeM: edgeBy(gaugeM),
+      p: line.points.slice(2 * first, 2 * (first + n)), z: line.heights.slice(first, first + n), dark, bridge, wired: covering(ourWires, n), wiredAs: ourWires, section: null, first, edgeM: edgeBy(gaugeM),
     }];
     const spots = new Map<number, Section>();
     const [x0, y0, x1, y1] = bounds(line.points);

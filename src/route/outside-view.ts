@@ -284,6 +284,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
     inCab(on) {
       cab = on;
       light.show(on);
+      world.shadowed?.(!on);
       for (const { object } of cars) object.traverse((it) => { if (it instanceof THREE.Mesh || it instanceof THREE.Sprite) it.visible = !on; });
       controls.enabled = !on;
       heading = null;

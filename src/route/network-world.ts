@@ -99,6 +99,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
   /** Puts one mesh in an item. It is drawn once wherever it is, so that its arrays go to the graphics card now and not when it is first seen. */
   function hang(item: Item, it: THREE.Mesh | null): void {
     if (!it) return;
+    it.receiveShadow &&= shaded;
     if (it.frustumCulled) { it.frustumCulled = false; it.onAfterRender = () => { it.frustumCulled = true; it.onAfterRender = () => {}; }; }
     item.group.add(it);
   }
@@ -196,6 +197,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
     return tilesNear(x, y, TILE_M * 0.9).every((id) => items.get(`tile ${id}`)?.done);
   };
   const said = new Set<string>();
+  let shaded = true;
 
   const world: NetworkWorld = {
     line, root, mesher, shades: true,
@@ -251,6 +253,12 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
       renderer.render(scene, camera);                        // and their pictures go to the card
       scene.remove(all);
       shape.dispose();
+    },
+    shadowed(on) {
+      if (on === shaded) return;
+      shaded = on;
+      // Only what is near can be under the train's shadow, and squares never are.
+      for (const { group, wanted } of items.values()) if (wanted.what !== "square") group.traverse((it) => { if (it instanceof THREE.Mesh) it.receiveShadow = on; });
     },
     setNight(v) { S.windows.value = 0.9 * v; mesher.glow = 0.55 * v; },
     dispose() { worker.terminate(); for (const [key, item] of [...items]) drop(key, item); },

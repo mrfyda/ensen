@@ -83,6 +83,13 @@ test("wires go on over the seam between two stretches from the same masts", asyn
   assert.deepEqual(rows[0].met.map((m) => m.off.toFixed(3)), rows[1].met.map((m) => m.off.toFixed(3)));
 });
 
+test("past the buffers there is still a world, with no rails of ours in it", async () => {
+  const short = { ...RUN, railed: [0, 700], sections: [{ id: 1, from: 0, to: 3500 }] }, net = new NearTrack(short, INDEX, async (id) => PIECES[id], (stop) => stop, { at: hill, near: async () => {} });
+  const s = await net.stretch(5000, 6000);
+  assert.ok(s.railed[1] < s.railed[0] && !s.pathWires?.length);
+  assert.equal(s.tracks.length, 3, "only the others, and what was ours is one of them no more");
+});
+
 test("signals and level crossings stand where they are mapped, and no post in a tunnel", async () => {
   const net = railway(), { signals, crossings } = await net.stretch(0, 2000);
   assert.deepEqual(signals.map((v) => [Math.round(v.s), v.light]), [[1000, true]]);

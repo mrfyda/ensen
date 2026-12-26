@@ -48,7 +48,8 @@ function skyAt(height: number): Sky {
 }
 
 const DOME = {
-  vertexShader: "varying vec3 vWay; void main() { vWay = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+  // At the very back, whatever its radius, so that it can be drawn last and only where nothing else is.
+  vertexShader: "varying vec3 vWay; void main() { vWay = position; gl_Position = (projectionMatrix * modelViewMatrix * vec4(position, 1.0)).xyww; }",
   fragmentShader: `
     varying vec3 vWay;
     uniform vec3 top, low, glow, disc, sunWay;
@@ -79,8 +80,8 @@ const SKYLIGHT = 1.7, CALM = 0.6;
 export function createDaylight({ renderer, scene, sun, surfaces: M }: Stage, world: World): Light {
   const fog = scene.fog = new THREE.Fog(0xffffff, 150, 1250), way = new THREE.Vector3(0, 1, 0), daylight = new THREE.Color();
   const uniforms = { top: { value: new THREE.Color() }, low: { value: new THREE.Color() }, glow: { value: new THREE.Color() }, disc: { value: new THREE.Color() }, sunWay: { value: way }, dim: { value: 1 }, calm: { value: 0 } };
-  const dome = new THREE.Mesh(new THREE.SphereGeometry(1300, 32, 24), new THREE.ShaderMaterial({ ...DOME, uniforms, side: THREE.BackSide, fog: false, dithering: true, depthTest: false, depthWrite: false }));
-  dome.renderOrder = -1;                      // behind land further off than its own radius
+  const dome = new THREE.Mesh(new THREE.SphereGeometry(1300, 32, 24), new THREE.ShaderMaterial({ ...DOME, uniforms, side: THREE.BackSide, fog: false, dithering: true, depthWrite: false }));
+  dome.renderOrder = 1000;
   dome.frustumCulled = false;
   const alone = new THREE.Scene(), pmrem = new THREE.PMREMGenerator(renderer);
   let mirrored: THREE.WebGLRenderTarget | null = null, shown = { height: NaN, bearing: NaN }, inCab = true;

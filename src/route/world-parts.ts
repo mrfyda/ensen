@@ -142,6 +142,7 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
   };
   const lit = (x: number, y: number) => (o.lamps ? lampLight(x, y, plan.platforms) : 0);
   function share(into: Map<number, Piece[]>, points: number[], z: number[], gaugeM: number) {
+    if (z.length < 2) return;
     const { s, off } = line.trace(points);
     let key = NaN, piece: Piece | null = null, along = 0, covered = false;
     for (let k = 0; k < z.length; k++) {
