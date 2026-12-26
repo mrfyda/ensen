@@ -462,7 +462,7 @@ def refine(u, turned, F, plan, back, g, s, first, last):
     x = np.interp(k, g, s); x[k > g[-1]] = s[-1] + k[k > g[-1]] - g[-1]
     psi = np.interp(k, u, turned) / F
     psi = psi - psi[0] + plan.heading(x[0] - back)
-    drift, scale = np.zeros(n), 1.0
+    drift, scale, loose = np.zeros(n), 1.0, np.ones(n - 1)
     rho = np.exp(-du / DRIFTS)
     sh, sb, se = np.radians(HEADING), np.radians(WANDER), SLACK * np.sqrt(1 - rho ** 2)
     psi0 = plan.heading(x[0] - back)
@@ -481,7 +481,7 @@ def refine(u, turned, F, plan, back, g, s, first, last):
         miss = psi0 + (psi - psi0) * scale + drift - plan.heading(x - back)
         w = 1 / sh / np.sqrt(1 + (miss / (2 * sh)) ** 2)
         add([(i, slope), (n + i, -1.0), (2 * n, -(psi - psi0))], w, slope * x + psi0 - plan.heading(x - back))
-        add([(n + i[1:], 1.0), (n + i[:-1], -1.0), (2 * n + 1, -1.0)], 1 / sb, np.zeros(n - 1))
+        add([(n + i[1:], 1.0), (n + i[:-1], -1.0), (2 * n + 1, -1.0)], loose / sb, np.zeros(n - 1))
         a = i[1:-1]
         add([(a + 1, 1 / du), (a, -(1 + rho) / du), (a - 1, rho / du)], 1 / se, np.full(n - 2, 1 - rho))
         add([(i[1:2], 1 / du), (i[:1], -1 / du)], 1 / SLACK, np.ones(1))
@@ -494,6 +494,7 @@ def refine(u, turned, F, plan, back, g, s, first, last):
         y = spsolve((A.T @ A + 1e-9 * coo_matrix((np.ones(2 * n + 2), (np.arange(2 * n + 2),) * 2))).tocsc(), A.T @ np.concatenate(rhs))
         step = np.clip(y[:n] - x, -10, 10)
         x, drift, scale = np.maximum.accumulate(x + step), y[n:2 * n], float(np.clip(y[2 * n], .8, 1.25))
+        loose = 1 / np.sqrt(1 + ((np.diff(drift) - y[2 * n + 1]) / (2 * sb)) ** 2)      # in tunnels the film may turn tens of degrees too far
         if np.abs(step).max() < .05:
             break
     miss = np.degrees(psi0 + (psi - psi0) * scale + drift - plan.heading(x - back))
