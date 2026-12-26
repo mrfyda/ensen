@@ -1318,7 +1318,7 @@ export interface SceneryThings {
      */
     y: number[];
     /**
-     * Height above the ground in decimetres. Of those with a `base`: thickness, from there up.
+     * Height above the ground under its middle, in decimetres: on a slope the uphill side is lower. Of those with a `base`: thickness, from there up.
      */
     h: number[];
     /**

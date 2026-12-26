@@ -9,6 +9,7 @@ import shapely
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 import scenery_ground as G
+import scenery_line as L
 import scenery_pack as K
 import scenery_sources as Q
 import scenery_things as T
@@ -253,6 +254,37 @@ class Files(unittest.TestCase):
         for t, area, sort in (({"building": "yes"}, True, "building"), ({"building": "no", "landuse": "vineyard"}, True, "cover"), ({"natural": "water"}, True, "water"), ({"highway": "primary_link"}, False, "road"),
                               ({"highway": "primary", "tunnel": "yes"}, False, None), ({"highway": "footway"}, False, None), ({"highway": "footway", "bridge": "yes"}, False, "path"), ({"landuse": "residential"}, True, None)):
             self.assertEqual(Q.sort_of(t, area), sort, t)
+
+
+class Line(unittest.TestCase):
+    """One exported line, as the app of today draws it."""
+
+    def setUp(self):
+        # A straight line along x at 10 m, and a river 60 to 160 m to the right whose bed falls away from the banks.
+        self.path = np.column_stack([np.arange(0, 1000, 5.0), np.zeros(200)])
+        across = [-200, 0, 50, 60, 80, 110, 140, 160, 170, 300]
+        self.app = L.Drawn(self.path, {"rowM": 10, "across": across, "z": [10, 10, 9, 4.85, 4.2, 4.0, 4.2, 4.85, 9, 12] * 100})
+
+    def level(self, p, s):
+        return min(self.app.at(q, s) for q in p) + 0.15
+
+    def test_ground_is_read_as_the_app_reads_it(self):
+        self.assertAlmostEqual(self.app.at(np.array([500.0, -55.0]), 500), (9 + 4.85) / 2)
+        self.assertAlmostEqual(self.app.at(np.array([500.0, 200.0]), 500), 10)
+
+    def test_water_ends_up_at_its_level(self):
+        across = np.array([(400, -60), (600, -60), (600, -160), (400, -160)], float)
+        self.assertAlmostEqual(self.level(self.app.settle(across, 500, 5.0), 500), 5.0)
+        stream = np.insert(across, 2, (600, -110), 0)                   # a corner out in the stream would pull it down
+        self.assertAlmostEqual(self.level(self.app.settle(stream, 500, 5.0), 500), 5.0)
+        dry = np.array([(400, -45), (600, -45), (600, -172), (400, -172)], float)      # and none in it would leave it up on the bank
+        self.assertAlmostEqual(self.level(self.app.settle(dry, 500, 5.0), 500), 5.0, delta=0.6)
+        self.assertIsNone(self.app.settle(across + (0, 200), 500, 5.0))      # nowhere near the water
+
+    def test_islands_are_cut_out(self):
+        lake = shapely.box(0, 0, 100, 100).difference(shapely.box(40, 40, 60, 60)).difference(shapely.box(10, 10, 20, 20))
+        got = L.solid(lake)
+        self.assertTrue(all(not g.interiors for g in got)); self.assertAlmostEqual(sum(g.area for g in got), lake.area)
 
 
 if __name__ == "__main__":
