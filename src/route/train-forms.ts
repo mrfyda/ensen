@@ -52,6 +52,7 @@ export class TrainForms {
   /** Drawn once where nobody looks, so that what they are made of is on the card. */
   private readonly warm = new THREE.Group();
   private readonly studio = new THREE.Scene();
+  private readonly daylight: THREE.WebGLRenderTarget;
   private readonly eye = new THREE.OrthographicCamera();
   private camera: THREE.Camera = new THREE.PerspectiveCamera();
   private waiting: (() => void)[] = [];
@@ -65,7 +66,8 @@ export class TrainForms {
     scene.add(this.warm);
     const white = new THREE.Scene(), pmrem = new THREE.PMREMGenerator(renderer);
     white.background = new THREE.Color(1, 1, 1);
-    this.studio.environment = pmrem.fromScene(white).texture;
+    this.daylight = pmrem.fromScene(white);
+    this.studio.environment = this.daylight.texture;
     pmrem.dispose();
   }
 
@@ -271,7 +273,7 @@ export class TrainForms {
     for (const next of this.waiting.splice(0)) next();
     for (const made of this.looks.values()) if (made) this.letGo(made);
     for (const { afar, target, glow } of this.known.values()) { target?.dispose(); glow?.dispose(); afar?.material.dispose(); for (const c of afar?.cars ?? []) c.geometry.dispose(); }
-    this.studio.environment?.dispose();
+    this.daylight.dispose();
     this.scene.remove(this.warm);
   }
 }
