@@ -193,6 +193,56 @@ describe("on a double line", () => {
     assert.deepEqual(faults, []);
   });
 
+  test("a Player who runs past a red is told so, and once put back can wait there and go on", () => {
+    const ahead = over([[0, 0], [300, 900], [1100, 0]], [["h", 6000], ["c", 8200]]), me = over([[0, 240], [1700, 0]], [["c", 8200]]);
+    const traffic = createTraffic({ signals: DOUBLE, services: [ahead, me], startS: 170, player: me }), player = { run: 0, noseM: 5350, vel: 20 };
+    // Brought up to the signal at 5.4 km, behind the train at the halt, and 60 m past it.
+    for (let m = 300; m < 5350; m += 25) { player.noseM = m; traffic.tick(1, player); }
+    player.noseM = 5460;
+    traffic.tick(1, player);
+    assert.deepEqual([traffic.signalAhead()!.aspect, traffic.signalAhead()!.distanceM], ["red", -60]);
+
+    Object.assign(player, { noseM: 5390, vel: 0 });
+    const look = watch(DOUBLE), showed = new Set<string>();
+    while (traffic.clockS() < 1500) {
+      traffic.tick(1, player);
+      assert.deepEqual(look(traffic), []);
+      assert.equal(traffic.signalAhead()!.distanceM, 10);
+      showed.add(traffic.signalAhead()!.aspect);
+    }
+    assert.equal([...showed][0], "red");
+    assert.equal([...showed].at(-1), "green", "the train ahead has left");
+    assert.equal(ahead.runs[0].calls.length - 1, traffic.trains[0].record.arrivals.length);
+  });
+
+  test("while it is past the signal, nobody comes onto the track it will be put back on", () => {
+    const ahead = over([[0, 0], [300, 1500], [1700, 0]], [["h", 6000], ["c", 8200]]), me = over([[0, 240], [1700, 0]], [["c", 8200]]);
+    const behind = over([[0, 420], [800, 0]], [["c", 8200]]);
+    const traffic = createTraffic({ signals: DOUBLE, services: [ahead, me, behind], startS: 170, player: me }), player = { run: 0, noseM: 300, vel: 25 };
+    const look = watch(DOUBLE), third = traffic.trains[2];
+    while (player.noseM < 5880) { player.noseM += 20; traffic.tick(1, player); }
+    player.vel = 0;
+    // It stands there until the one behind has come as near as it is let.
+    while (traffic.clockS() < 1000) traffic.tick(1, player);
+    assert.ok(third.noseM > 3000 && third.vel === 0, `the train behind waits, at ${third.noseM.toFixed(0)} m`);
+    player.noseM = 5390;
+    for (let s = 0; s < 60; s++) { traffic.tick(1, player); assert.deepEqual(look(traffic), []); }
+  });
+
+  test("on a free line the Player meets green up to the last two before the end, and no signal changes in front of it", () => {
+    const me = over([[0, 240], [1700, 0]], [["c", 8200]]), traffic = createTraffic({ signals: DOUBLE, services: [me], startS: 170, player: me });
+    const player = { run: 0, noseM: 300, vel: 0 }, showed = new Map<number, string[]>();
+    while (player.noseM < 8000) {
+      if (traffic.clockS() > 240) { player.vel = Math.min(33, player.vel + 0.8); player.noseM += player.vel; }
+      traffic.tick(1, player);
+      const next = traffic.signalAhead();
+      if (!next || traffic.clockS() < 200) continue;
+      const list = showed.get(next.id) ?? [];
+      if (list.at(-1) !== next.aspect) showed.set(next.id, [...list, next.aspect]);
+    }
+    assert.deepEqual([...showed.values()], [...Array(6).fill(["green"]), ["double-yellow"], ["yellow"]]);
+  });
+
   test("one that ignores them is caught: the watcher can fail", () => {
     const { faults } = follow(true);
     for (const kind of ["passed a red", "shares a block"]) assert.ok(faults.includes(kind), kind);

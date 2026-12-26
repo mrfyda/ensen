@@ -138,6 +138,8 @@ export function createInterlocking(plan: NetworkSignals, booked: Iterable<number
   }
   /** Who a signal is cleared for. */
   const cleared: (Movement | null)[] = Array(signals.length).fill(null);
+  /** Who was last told that it cannot have a signal yet. */
+  const refused: (Movement | null)[] = Array(signals.length).fill(null);
 
   const joint = (i: number) => sections.get(Math.abs(i))!.joints[i > 0 ? 1 : 0];
 
@@ -454,10 +456,12 @@ export function createInterlocking(plan: NetworkSignals, booked: Iterable<number
     const end = m.way.main[m.stopAt + 1]?.atM ?? m.way.begins.at(-1)!;
     const there = roundsAhead(m), spared = (way: Way): boolean => there.length > 0 && !!spare?.(way, g.atM, way.main[m.stopAt + 1]?.atM ?? end, way !== m.way);
     if (!spared(m.way) && take(m.way)) return true;
-    return there.some((r) => {
+    const given = there.some((r) => {
       const way = byRound(m.way, r);
       return r.parts.every((p) => !holder[p] || holder[p] === m.id) && !spared(way) && take(way, r);
     });
+    if (!given) refused[g.id] = m;
+    return given;
   }
 
   /** Puts the signals ahead of a standing train back to danger. False if none was cleared. */
@@ -501,16 +505,18 @@ export function createInterlocking(plan: NetworkSignals, booked: Iterable<number
     const j = joint(i), on = switches.has(j) ? [] : (leads.get(j) ?? []).filter((v) => v !== -i);
     return on.length === 1 ? on[0] : null;
   };
-  const after: ({ parts: number[]; main: number | null } | undefined)[] = [];
+  const after: ({ parts: number[]; main: number | null; metres: number } | undefined)[] = [];
   /** The parts from a signal to the next main one, as far as there is no switch. */
-  function beyond(id: number): { parts: number[]; main: number | null } {
+  function beyond(id: number): { parts: number[]; main: number | null; metres: number } {
     const g = signals[id];
     const run = [g.section * g.facing];
     for (let i = next(run[0]); i !== null && run.length < 40 && !run.includes(i); i = next(i)) run.push(i);
     const way = lay(run), at = g.facing > 0 ? g.at : sections.get(g.section)!.lengthM - g.at;
     const main = way.main.find((v) => v.atM > at + EDGE_M && v.id !== id), first = way.toM.findIndex((to) => to > at + EDGE_M);
-    return { parts: first < 0 ? [] : way.parts.slice(first, main ? main.part : way.parts.length), main: main?.id ?? null };
+    return { parts: first < 0 ? [] : way.parts.slice(first, main ? main.part : way.parts.length), main: main?.id ?? null, metres: (main?.atM ?? way.begins.at(-1)!) - at };
   }
+  const blockOf = (id: number) => after[id] ??= beyond(id);
+
   /** Track used both ways, where an automatic signal stays at danger until a train is let onto the line. */
   const single = (i: number) => {
     for (let at: number | null = i, n = 0; at !== null && n < 40; at = next(at), n++) if (facing.get(-at)?.some((id) => signals[id].kind !== "distant")) return true;
@@ -524,31 +530,47 @@ export function createInterlocking(plan: NetworkSignals, booked: Iterable<number
   });
   const automatic = (id: number) => plan.systems[signals[id].system].block === "automatic";
 
-  function aspect(id: number): Aspect {
-    const g = signals[id];
-    if (g.kind === "distant") {
-      const { main } = after[id] ??= beyond(id);
-      return main !== null && aspect(main) !== "red" ? "green" : "yellow";
-    }
-    const m = cleared[id];
-    if (m) {
-      const at = m.way.main.findIndex((v) => v.id === id), stop = m.stopAt, endM = m.way.main[stop]?.atM ?? m.way.begins.at(-1)!;
-      if (stop === at + 1) {
-        const told = m.way.distant.some((d) => d.atM > m.way.main[at].atM && d.atM < endM);
-        return told ? "green" : "yellow";
-      }
-      return stop === at + 2 && automatic(id) && endM - m.way.main[at + 1].atM < braking[id] ? "double-yellow" : "green";
-    }
-    if (g.kind !== "block" || !automatic(id)) return "red";
-    const i = g.section * g.facing;
+  /** Whether a main signal is at danger: unless it is cleared for a train, or it is an automatic one on a double line whose block is free. */
+  function isRed(id: number): boolean {
+    if (cleared[id]) return false;
+    const g = signals[id], no = refused[id], i = g.section * g.facing;
+    if (g.kind !== "block" || !automatic(id) || (no && trains.has(no.id) && no.way.main[no.stopAt]?.id === id)) return true;
     if (!isSingle.has(i)) isSingle.set(i, single(i));
-    if (isSingle.get(i)) return "red";
-    const { parts, main } = after[id] ??= beyond(id);
-    if (parts.some((p) => holder[p])) return "red";
-    if (main === null) return "yellow";
-    const then = aspect(main);
-    if (then === "red") return "yellow";
-    return then === "yellow" && signals[main].section === g.section && Math.abs(signals[main].at - g.at) < braking[id] ? "double-yellow" : "green";
+    return isSingle.get(i)! || blockOf(id).parts.some((p) => holder[p]);
+  }
+
+  /** The first signal at danger on a train's way beyond those it was given, by its place in `way.main`; looks no further than `to`. */
+  function danger(m: Movement, to: number): number {
+    let g = m.stopAt;
+    while (g < to && g < m.way.main.length && !isRed(m.way.main[g].id)) g++;
+    return g;
+  }
+
+  function aspect(id: number): Aspect {
+    if (signals[id].kind === "distant") {
+      const { main } = blockOf(id);
+      return main !== null && !isRed(main) ? "green" : "yellow";
+    }
+    if (isRed(id)) return "red";
+    const m = cleared[id];
+    if (!m) {
+      const { main } = blockOf(id);
+      if (main === null || isRed(main)) return "yellow";
+      const then = blockOf(main);
+      return (then.main === null || isRed(then.main)) && then.metres < braking[id] ? "double-yellow" : "green";
+    }
+    const at = m.way.main.findIndex((v) => v.id === id), stop = Math.max(danger(m, at + 3), at + 1), endM = m.way.main[stop]?.atM ?? m.way.begins.at(-1)!;
+    if (stop === at + 1) return m.way.distant.some((d) => d.atM > m.way.main[at].atM && d.atM < endM) ? "green" : "yellow";      // where a distant tells, this one does not
+    return stop === at + 2 && automatic(id) && endM - m.way.main[at + 1].atM < braking[id] ? "double-yellow" : "green";
+  }
+
+  /** Where a train is first told of the signal it may run up to, if that stays at danger: metres along its way. */
+  function toldFrom({ way: { main, distant }, stopAt }: Movement): number {
+    const endM = main[stopAt].atM, last = main[stopAt - 1], before = main[stopAt - 2];
+    if (!last) return endM;
+    const by = distant.find((d) => d.atM > last.atM && d.atM < endM);
+    if (by) return by.atM;
+    return before && automatic(before.id) && endM - last.atM < braking[before.id] ? before.atM : last.atM;
   }
 
   /** Why a train's signal is at danger: who is on the block it protects, or, if that is free, whom letting it on would lock in. */
@@ -565,5 +587,5 @@ export function createInterlocking(plan: NetworkSignals, booked: Iterable<number
     return { on: [], lockedIn };
   }
 
-  return { lay, rounds, place, leave, clear, takeBack, moved, trespass, setBack, getsPast, around, waitsFor, aspect, sections };
+  return { lay, rounds, place, leave, clear, takeBack, moved, trespass, setBack, getsPast, around, waitsFor, aspect, danger, toldFrom, sections };
 }

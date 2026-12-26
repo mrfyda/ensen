@@ -95,6 +95,8 @@ const CLEAR_S = 45;
 const BOARDING_S = 20;
 /** Where a train stands before a signal at danger (m). */
 const SHORT_M = 10;
+/** How far before a signal the Player's train can be put back to, having run past it: more than the Service runner does (m). */
+const BACK_M = 30;
 /** Seconds early that a train aims to be, and the share of its brake it uses: as the autopilot. */
 const EARLY_S = 5, EASY = 0.5;
 /** Seconds between two tries for a signal, and for a platform to start from. */
@@ -474,8 +476,10 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
   function asks(t: Train, nowS: number): boolean {
     const g = t.way.main[t.stopAt];
     if (!g || nowS < t.askS) return false;
-    const v = Math.min(allowedAt(t, t.noseM), t.cap, t.vel + 10), starts = t.standing && isStarting(t, g);
-    if (!starts && g.atM - t.noseM > Math.max(NEXT_M, (v * v) / (2 * BRAKING) + v * SIGHT_S)) return false;
+    // How fast the Player will be is not known. It is not to see a signal that holds it back only because the next has not been asked for.
+    const v = Math.min(allowedAt(t, t.noseM), t.cap, t.driven ? Infinity : t.vel + 10), starts = t.standing && isStarting(t, g);
+    const far = g.atM - t.noseM > Math.max(NEXT_M, (v * v) / (2 * BRAKING) + v * SIGHT_S);
+    if (!starts && far && !(t.driven && lock.toldFrom(t) - t.noseM < v * SIGHT_S)) return false;
     for (let c = t.standing ? t.call : t.call + 1; c < t.noses.length && t.noses[c] <= g.atM; c++) {
       if (c === t.noses.length - 1) return false;
       const leavesS = c === t.call ? t.leavesS : t.calls[c].depS!;
@@ -716,9 +720,10 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
     if (stands && !(t.standing && t.call === at)) t.leavesS = Math.max(t.calls[at].depS ?? Infinity, clockS + BOARDING_S);
     t.call = Math.max(0, at);
     t.standing = stands;
-    const g = t.way.main[t.stopAt];
-    if (g && noseM > g.atM) lock.trespass(t, noseM);
-    lock.moved(t, t.tailM, noseM);
+    const g = t.way.main[t.stopAt], past = g && noseM > g.atM;
+    if (past) lock.trespass(t, noseM);
+    // It keeps the track before a signal it has run past: that is where it is put back to.
+    lock.moved(t, past ? Math.min(t.tailM, g.atM - BACK_M - t.lengthM) : t.tailM, noseM);
   }
 
   function signalAhead(): SignalAhead | null {
@@ -728,9 +733,9 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
       const { noseM } = turning, first = booked(t.service.runs[turning.run].sections).way.main.find((v) => v.atM > noseM);
       return first ? told(first.id, "red", first.atM - noseM, first.atM - noseM) : null;
     }
-    const { main, distant } = t.way, end = main[t.stopAt];
-    const past = end && t.noseM > end.atM ? end : null;
-    const g = past ?? [main.find((v) => v.atM > t.noseM), distant.find((v) => v.atM > t.noseM)].filter((v) => v != null).sort((a, b) => a.atM - b.atM)[0];
+    const { main, distant } = t.way, given = main[t.stopAt], end = main[lock.danger(t, t.stopAt + CONVEL_AHEAD)];
+    if (given && t.noseM > given.atM) return told(given.id, "red", given.atM - t.noseM, given.atM - t.noseM);
+    const g = [main.find((v) => v.atM > t.noseM), distant.find((v) => v.atM > t.noseM)].filter((v) => v != null).sort((a, b) => a.atM - b.atM)[0];
     if (!g) return null;
     const aspect = lock.aspect(g.id), between = main.filter((v) => v.atM > t.noseM && v.atM < (end?.atM ?? 0)).length;
     const known = aspect !== "green" || (plan.systems[plan.signals[g.id].system].protection === "convel" && between < CONVEL_AHEAD);
