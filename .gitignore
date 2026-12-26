@@ -27,5 +27,8 @@ dist/
 .agents/
 .impeccable/
 
+# The land and everything on it along the network (tools/scenery.py): too large to commit, and one command rebuilds it
+/scenery/
+
 # Lines exported from network/ to drive today (tools/network_line.py); any of them is rebuilt in a minute
 prototype-lines/line-net-*/
