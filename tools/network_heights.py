@@ -19,7 +19,7 @@ from network_shape import KNOT, fit, read_off
 
 CREDITS = [
     {"credit": "Terrain: Direção-Geral do Território, via Mapterhorn", "licence": "CC BY 4.0"},
-    {"credit": "Terrain where that survey is not finished: Copernicus GLO-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA; "
+    {"credit": "Terrain where that survey is not finished: produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. "
                "MDT © Instituto Geográfico Nacional de España, via Mapterhorn", "licence": "Copernicus free, full and open licence; CC BY 4.0"},
 ]
 URL = "https://tiles.mapterhorn.com/%d/%d/%d.webp"

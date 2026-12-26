@@ -223,9 +223,10 @@ export const carryDark = (car: THREE.Object3D, dark: number) => { car.scale.setS
  * Shuts sun and sky out of whatever a geometry's `dark` attribute says is inside, so
  * that only lamps light it. A geometry without one reads as 0, out in the open.
  * "train" goes by the distance behind the nose instead. "ground" is dark from below,
- * where only a gap in a lining would show it. What a geometry's `lamp` says is lit by
- * platform lamps gets their light, whatever becomes of the sun's. "other" is for another
- * train's cars, which share their materials: each carries it in its size (`carryDark`).
+ * where only a gap in a lining would show it, but not far off, where that is the back of
+ * a ridge. What a geometry's `lamp` says is lit by platform lamps gets their light,
+ * whatever becomes of the sun's. "other" is for another train's cars, which share their
+ * materials: each carries it in its size (`carryDark`).
  */
 export function shutOut<M extends THREE.Material>(material: M, kind: "inside" | "train" | "ground" | "other" = "inside"): M {
   const train = kind === "train", other = kind === "other", { ShaderChunk } = THREE, before = material.onBeforeCompile, key = material.customProgramCacheKey();
@@ -243,7 +244,7 @@ export function shutOut<M extends THREE.Material>(material: M, kind: "inside" | 
       : other ? `#include <begin_vertex>\nvDark = clamp((length(modelMatrix[0].xyz) - 1.0) / ${CARRIED.toFixed(4)}, 0.0, 1.0);\nvLamp = lampsHere * (1.0 - smoothstep(60.0, 220.0, length((modelMatrix * vec4(position, 1.0)).xz)));`
         : "#include <begin_vertex>\nvDark = dark;\nvLamp = lamp;");
     shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vDark;\nvarying float vLamp;\nuniform float openAirM;\nuniform vec3 lampOutside;\nuniform vec3 lampInside;")
-      .replace("void main() {", `void main() {\nfloat gone = ${kind === "ground" ? "gl_FrontFacing ? vDark : 1.0" : "vDark"};`)
+      .replace("void main() {", `void main() {\nfloat gone = ${kind === "ground" ? "gl_FrontFacing ? vDark : 1.0 - smoothstep(200.0, 300.0, vFogDepth)" : "vDark"};`)
       .replace("#include <lights_fragment_begin>", ShaderChunk.lights_fragment_begin.replace(/getDirectionalLightInfo\([^;]*;/, "$& directLight.color *= 1.0 - gone;"))
       .replace("#include <lights_fragment_maps>", `#include <lights_fragment_maps>
         irradiance *= 1.0 - gone; iblIrradiance *= 1.0 - gone; radiance *= 1.0 - gone;
