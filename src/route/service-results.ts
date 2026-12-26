@@ -58,7 +58,14 @@ function stationRow(s: StationRow) {
   return `<tr><th scope="row">${esc(s.name)}</th>${cell(s.arr)}${cell(s.dep)}${stop}</tr>`;
 }
 
-function render(card: Scorecard) {
+/** What the debrief says besides the score: where it goes back to, and what there is to know of the drive. */
+export interface Around {
+  back?: { href: string; label: string };
+  notes?: string[];
+  credits?: string[];
+}
+
+function render(card: Scorecard, { back, notes = [], credits = [] }: Around = {}) {
   const axes = Object.entries(card.axes)
     .filter(([, a]) => a.score != null)
     .map(([k, a]) => `
@@ -119,15 +126,16 @@ function render(card: Scorecard) {
             <tbody>${card.stations.map(stationRow).join("")}</tbody>
           </table>
         </div>
-        <p class="rs-cap">Times are wall-clock against the measured timetable · stop error to the centimetre${
+        <p class="rs-cap">Times are wall-clock against the ${notes.length ? "published" : "measured"} timetable · stop error to the centimetre${
           card.stations.some((s) => s.stopErrorM != null && s.stopScore == null)
-            ? " · <b>n/s</b> — the Recording ends on that marker, so the stop is measured but not scored"
+            ? ` · <b>n/s</b> — the ${notes.length ? "track" : "Recording"} ends on that marker, so the stop is measured but not scored`
             : ""}</p>
+        ${[...notes, credits.join(" · ")].filter(Boolean).map((text) => `<p class="rs-cap">${esc(text)}</p>`).join("")}
       </section>
 
       <footer class="rs-actions">
         <button class="rs-btn" data-action="again">Drive it again</button>
-        <button class="rs-btn ghost" data-action="services">Back to services</button>
+        <button class="rs-btn ghost" data-action="services">${esc(back?.label ?? "Back to services")}</button>
       </footer>
     </div>`;
 }
@@ -135,14 +143,14 @@ function render(card: Scorecard) {
 // Mount the debrief over the cab. `onAgain` restarts the run; leaving goes
 // back to the service list. Focus lands on the primary action so the whole
 // screen is operable from the keyboard alone.
-function show(card: Scorecard, { onAgain, backHref = "index.html#routes" }: { onAgain?: () => void; backHref?: string } = {}) {
+function show(card: Scorecard, { onAgain, ...around }: Around & { onAgain?: () => void } = {}) {
   let host = document.getElementById("service-results");
   if (!host) {
     host = document.createElement("div");
     host.id = "service-results";
     document.body.appendChild(host);
   }
-  host.innerHTML = render(card);
+  host.innerHTML = render(card, around);
   host.hidden = false;
   host.setAttribute("role", "dialog");
   host.setAttribute("aria-modal", "true");
@@ -150,7 +158,7 @@ function show(card: Scorecard, { onAgain, backHref = "index.html#routes" }: { on
 
   const go = (action: string) => {
     if (action === "again" && onAgain) { hide(); onAgain(); }
-    else if (action === "services") location.href = backHref;
+    else if (action === "services") location.href = around.back?.href ?? "index.html#routes";
   };
   host.querySelectorAll<HTMLElement>("[data-action]").forEach((b) =>
     b.addEventListener("click", () => go(b.dataset.action ?? "")));

@@ -1,0 +1,435 @@
+// NEAR TRACK — the track plan of one stretch of a run, put together from the
+// network's pieces: the driven path and every track, bridge, tunnel, platform,
+// signal and level crossing near it. What tools/network_line.py works out for a
+// whole line in advance, worked out here for a few kilometres at a time.
+//
+// Distances (`s`) are metres along the run's path, so every stretch agrees on them.
+//
+// Pure: pieces arrive through `load`, and no browser API is used.
+
+import { unpack } from "../content/packed.ts";
+import { Alignment } from "./alignment.ts";
+import { findBores } from "./bores.ts";
+
+import type { ServiceRun } from "../content/timetabled-service.ts";
+import type { NetworkPiece, RailwayNetwork } from "../../schemas/types.js";
+import type { TrackPlan } from "./alignment.ts";
+import type { Laid } from "./bores.ts";
+import type { Bore } from "./tunnels.ts";
+
+type Points = number[];
+type Span = [from: number, to: number];
+type RawSection = NonNullable<NetworkPiece["sections"]>[number];
+
+/** Track, platforms and the rest further than this from ours are left out (m). */
+export const NEAR_M = 75;
+/** Platform edge from the track centre: clear of the UQE 2300's steps, 1.68 m. */
+const EDGE_M = 1.78;
+/** A mapped platform edge this close to a track belongs beside it. */
+const BESIDE_M = 2.9;
+/** Path kept on both sides of a stretch, so that what crosses its ends is known whole. */
+const MARGIN_M = 600;
+/** The longest a section can reach out of the square it is filed in (m): half the longest there is. */
+const REACH_M = 1260;
+const BROAD_MM = 1668;
+const NO_ROWS: TrackPlan["ground"] = { rowM: 10, across: [], z: [] };
+
+/** Heights of the land, once those of some stretch of the path are there. */
+export interface Ground {
+  at(x: number, y: number): number;
+  near(line: Alignment, from: number, to: number): Promise<void>;
+}
+
+/** What a run says of its track, in the form that can be sent to a worker. */
+export interface RunTrack {
+  path: Points;
+  pathZ: number[];
+  railed: number[];
+  /** Engine distance against distance along the path. */
+  fit: number[][];
+  /** Along the path, in order; negative where it is run from its end to its start. */
+  sections: { id: number; from: number; to: number }[];
+}
+
+/** One track beside or under us. */
+export type NearbyTrack = TrackPlan["tracks"][number] & { gaugeM: number };
+
+export interface Signal { x: number; y: number; z: number; s: number; heading: number; light: boolean }
+export interface Crossing {
+  x: number; y: number; z: number; s: number; off: number;
+  /** Of the track it crosses. */
+  heading: number;
+  road: boolean;
+  barrier: boolean;
+  light: boolean;
+}
+
+/** A stretch of a run as the views draw it. */
+export interface Stretch extends TrackPlan {
+  from: number;
+  to: number;
+  line: Alignment;
+  tracks: NearbyTrack[];
+  gaugeM: number;
+  tunnels: Bore[];
+  signals: Signal[];
+  crossings: Crossing[];
+  /** Every few metres of track that no tunnel is over. */
+  open: Points;
+}
+
+interface Section {
+  id: number; kind: RawSection["kind"]; joints: number[]; gaugeM: number;
+  p: Points; z: number[]; s: number[];
+  box: number[];
+  bridges: Span[]; tunnels: Span[];
+  wires: RawSection["wires"];
+}
+interface Piece {
+  sections: Section[];
+  platforms: NonNullable<NetworkPiece["platforms"]>;
+  signals: NonNullable<NetworkPiece["signals"]>;
+  crossings: NonNullable<NetworkPiece["crossings"]>;
+}
+/** A track cut to what is near us, with what a tunnel or wire needs to know of it. */
+interface Kept extends Laid { section: Section | null; first: number }
+interface Cluster { from: number; to: number; bores: Bore[] }
+
+export function runTrack(run: Pick<ServiceRun, "track" | "sections">): RunTrack {
+  const { path, pathZ, railed, fit } = run.track, nose = fit[0][1];
+  return { path, pathZ, railed, fit, sections: run.sections.map(({ id, fromM, toM }) => ({ id, from: fromM + nose, to: toM + nose })) };
+}
+
+export class NearTrack {
+  readonly line: Alignment;
+  private readonly run: RunTrack;
+  private readonly index: RailwayNetwork;
+  private readonly fetchPiece: (id: string) => Promise<NetworkPiece>;
+  private readonly known: Set<string>;
+  private readonly names: (stop: string) => string;
+  private readonly ground: Ground;
+  private readonly pieces = new Map<string, Promise<Piece>>();
+  private clusters: Cluster[] = [];
+
+  constructor(run: RunTrack, index: RailwayNetwork, fetchPiece: (id: string) => Promise<NetworkPiece>, names: (stop: string) => string, ground: Ground) {
+    this.run = run; this.index = index; this.fetchPiece = fetchPiece; this.names = names; this.ground = ground;
+    this.known = new Set(index.pieces.map((p) => p.id));
+    this.line = new Alignment({ ...run, ground: NO_ROWS });
+  }
+
+  /** The squares with anything near this much of the path. */
+  squares(from: number, to: number): string[] {
+    const { cellM } = this.index, found = new Set<string>(), p = this.line.points;
+    for (let i = this.line.indexAt(from), end = this.line.indexAt(to) + 1; i <= end; i += 20) {
+      const k = Math.min(i, p.length / 2 - 1);
+      for (const a of [-REACH_M, 0, REACH_M]) for (const b of [-REACH_M, 0, REACH_M]) {
+        found.add(`${Math.floor((p[2 * k] + a) / cellM)}_${Math.floor((p[2 * k + 1] + b) / cellM)}`);
+      }
+    }
+    return [...found].filter((id) => this.known.has(id));
+  }
+
+  private load(from: number, to: number): Promise<Piece[]> {
+    return Promise.all(this.squares(from, to).map((id) => {
+      let piece = this.pieces.get(id);
+      if (!piece) this.pieces.set(id, piece = this.fetchPiece(id).then(open));
+      return piece;
+    }));
+  }
+
+  /** Lets go of pieces and tunnels that no part of the path between these needs. */
+  forget(from: number, to: number): void {
+    const keep = new Set(this.squares(from, to));
+    for (const id of this.pieces.keys()) if (!keep.has(id)) this.pieces.delete(id);
+    this.clusters = this.clusters.filter((c) => c.to > from && c.from < to);
+  }
+
+  /** The track plan from one distance to another. */
+  async stretch(from: number, to: number): Promise<Stretch> {
+    const a = Math.max(0, from - MARGIN_M), b = Math.min(this.line.length, to + MARGIN_M);
+    const tunnels = await this.bores(a, b), pieces = await this.load(a, b);
+    await this.ground.near(this.line, a, b);
+    const { line, tracks, spots, gaugeM, wires } = this.cut(pieces, a, b);
+    const [ours, ...others] = tracks;
+    const inTunnel = (s: number, off: number, z: number) => tunnels.some((t) => s > t.from && s < t.to && off > at(t, "left", s) - 2.6 && off < at(t, "right", s) + 2.6 && Math.abs(z - at(t, "z", s)) < 1.5);
+    const placed = <T extends { section: number; at: number }>(it: T) => {
+      const on = spots.get(it.section);
+      if (!on) return null;
+      const { s, p, z } = on, i = Math.max(1, s.findIndex((v) => v >= it.at)), f = Math.max(0, Math.min(1, (it.at - s[i - 1]) / (s[i] - s[i - 1])));
+      const x = p[2 * i - 2] + f * (p[2 * i] - p[2 * i - 2]), y = p[2 * i - 1] + f * (p[2 * i + 1] - p[2 * i - 1]);
+      const where = line.locate(x, y);
+      if (Math.abs(where.off) > NEAR_M || where.s < a + 5 || where.s > b - 5) return null;
+      return { x, y, z: z[i - 1] + f * (z[i] - z[i - 1]), s: where.s, off: where.off, heading: Math.atan2(p[2 * i + 1] - p[2 * i - 1], p[2 * i] - p[2 * i - 2]) };
+    };
+    return {
+      from, to, line, gaugeM, tunnels,
+      path: line.points, pathZ: line.heights, fit: [[0, 0], [1, 1]], ground: NO_ROWS,
+      railed: [ours.first, ours.first + ours.z.length - 1],
+      pathWires: wires,
+      tracks: others.map(({ p, z, section, wiredAs }) => ({ main: section!.kind === "running", points: p, z, gaugeM: section!.gaugeM, ...(wiredAs?.length ? { wires: wiredAs } : {}) })),
+      bridges: tracks.flatMap((t) => spans(t.bridge).map(([i, j]) => ({ points: t.p.slice(2 * i, 2 * j + 2), z: t.z.slice(i, j + 1) }))),
+      platforms: pieces.flatMap((piece) => piece.platforms).flatMap((p) => this.platform(p, line, tracks) ?? []),
+      signals: pieces.flatMap((piece) => piece.signals).flatMap(({ facing, shows, ...it }): Signal[] => {
+        const on = placed(it);
+        if (!on || inTunnel(on.s, on.off, on.z)) return [];
+        return [{ ...on, heading: on.heading + (facing < 0 ? Math.PI : 0), light: !shows?.length || shows.some((v) => /main|distant|minor|shunting|wrong_road/.test(v)) }];
+      }),
+      crossings: pieces.flatMap((piece) => piece.crossings).flatMap(({ has = [], for: whose, ...it }): Crossing[] => {
+        const on = placed(it);
+        return on ? [{ ...on, road: whose === "road", barrier: has.includes("barrier"), light: has.includes("light") }] : [];
+      }),
+      open: tracks.flatMap((t) => t.p.filter((_, i) => !t.dark[i >> 1])),
+    };
+  }
+
+  /** Every track near a part of the path, ours first. */
+  private cut(pieces: Piece[], a: number, b: number) {
+    const { path, pathZ, railed } = this.run, i0 = this.line.indexAt(a), i1 = Math.min(path.length / 2 - 1, this.line.indexAt(b) + 1);
+    const line = new Alignment({ path: path.slice(2 * i0, 2 * i1 + 2), pathZ: pathZ.slice(i0, i1 + 1), fit: [[0, 0], [1, 1]], ground: NO_ROWS }, this.line.along[i0], (x, y) => this.ground.at(x, y));
+    const near = nearness(line.points, NEAR_M);
+    const sections = new Map(pieces.flatMap((p) => p.sections).map((s) => [s.id, s])), own = new Set(this.run.sections.map((s) => Math.abs(s.id)));
+    const ends = Map.groupBy([...sections.values()].flatMap((s) => s.joints.map((joint) => ({ joint, s }))), (e) => e.joint);
+    const wiring = (s: Section): [number, number, number][] => {
+      const length = s.s.at(-1)!;
+      if (s.kind !== "slip") return steps(s.wires ?? [], length);
+      // A slip has no tags: it is wired if what it joins is.
+      const volts = Math.max(-1, ...s.joints.flatMap((j) => ends.get(j) ?? []).flatMap((e) => (e.s.wires ?? []).map((w) => w[1])));
+      return volts < 0 ? [] : [[0, length, volts]];
+    };
+
+    // Ours: the path itself, told what its sections know.
+    const first = Math.max(0, railed[0] - i0), last = Math.min(line.heights.length - 1, railed[1] - i0), n = last - first + 1;
+    const s = Array.from(line.along.subarray(first, last + 1)), dark = new Array<boolean>(n).fill(false), bridge = new Array<boolean>(n).fill(false);
+    const wired: [number, number, number][] = [];
+    let gaugeM = BROAD_MM / 1000;
+    for (const { id, from, to } of this.run.sections) {
+      if (to < a || from > b) continue;
+      const on = sections.get(Math.abs(id));
+      if (!on) throw new Error(`track ${Math.abs(id)} is not in the pieces near it`);
+      const along = ([u, v]: Span): Span => (id > 0 ? [from + u, from + v] : [to - v, to - u]);
+      if (from <= a || from < s[0] + 1) gaugeM = on.gaugeM;
+      mask(s, on.tunnels.map(along), dark); mask(s, on.bridges.map(along), bridge);
+      for (const [u, v, volts] of wiring(on)) wired.push([...along([u, v]), volts]);
+    }
+    const ourWires = hold(wired, s);
+    const tracks: Kept[] = [{
+      p: line.points.slice(2 * first, 2 * last + 2), z: line.heights.slice(first, last + 1), dark, bridge, wired: covering(ourWires, n), wiredAs: ourWires, section: null, first,
+    }];
+    const spots = new Map<number, { p: Points; z: number[]; s: number[] }>();
+    const [x0, y0, x1, y1] = bounds(line.points);
+    for (const t of sections.values()) {
+      if (t.box[0] > x1 + NEAR_M || t.box[2] < x0 - NEAR_M || t.box[1] > y1 + NEAR_M || t.box[3] < y0 - NEAR_M) continue;
+      const kept = t.z.map((_, i) => near(t.p[2 * i], t.p[2 * i + 1]));
+      if (!kept.includes(true)) continue;
+      spots.set(t.id, t);
+      if (own.has(t.id)) continue;
+      const cover = mask(t.s, t.tunnels, new Array<boolean>(kept.length).fill(false)), over = mask(t.s, t.bridges, new Array<boolean>(kept.length).fill(false)), volts = wiring(t);
+      for (const [i, j] of spans(kept)) {
+        const wiredAs = hold(volts, t.s.slice(i, j + 1));
+        tracks.push({
+          p: t.p.slice(2 * i, 2 * j + 2), z: t.z.slice(i, j + 1), dark: cover.slice(i, j + 1), bridge: over.slice(i, j + 1),
+          wired: covering(wiredAs, j - i + 1), wiredAs, section: t, first: 0,
+        });
+      }
+    }
+    return { line, tracks, spots, gaugeM, wires: ourWires.map(([u, v, w]) => [u + first, v + first, w]) };
+  }
+
+  // ── Tunnels, each worked out whole, whichever stretch asks first ────────
+  private async bores(a: number, b: number): Promise<Bore[]> {
+    let lo = a, hi = b, dark: Span[] = [], cut: ReturnType<NearTrack["cut"]>;
+    for (;;) {
+      cut = this.cut(await this.load(lo, hi), lo, hi);
+      dark = merged(cut.tracks.flatMap((t) => (t.dark.includes(true) ? spans(t.dark, 0).map(([i, j]): Span => {
+        const { s } = cut.line.trace(t.p.slice(2 * i, 2 * j + 2));
+        return [Math.min(...s), Math.max(...s)];
+      }) : [])), 60).filter(([from, to]) => to > a && from < b);
+      const [least, most] = [Math.min(lo, ...dark.map((d) => d[0] - 100)), Math.max(hi, ...dark.map((d) => d[1] + 100))];
+      if ((least >= lo || lo === 0) && (most <= hi || hi === this.line.length)) break;
+      if (least < lo) lo = Math.max(0, least - 1000);
+      if (most > hi) hi = Math.min(this.line.length, most + 1000);
+    }
+    for (const [from, to] of dark) {
+      const known = () => this.clusters.some((c) => c.from < to && c.to > from);
+      if (known()) continue;
+      await this.ground.near(this.line, from - 60, to + 60);
+      if (known()) continue;                          // another stretch asked meanwhile
+      this.clusters.push({ from, to, bores: findBores(cut.line, cut.tracks, from - 60, to + 60) });
+    }
+    return this.clusters.filter((c) => c.to > a && c.from < b).flatMap((c) => c.bores).sort((p, q) => p.from - q.from || p.left[0] - q.left[0]);
+  }
+
+  // ── Platforms, brought to the track they serve ──────────────────────────
+  private platform(raw: Piece["platforms"][number], line: Alignment, tracks: Kept[]): TrackPlan["platforms"] | null {
+    const x = unpack(raw.x), y = unpack(raw.y), n = x.length;
+    let outline = x.flatMap((v, i) => [v, y[i]]);
+    const [mx, my] = [x.reduce((p, q) => p + q, 0) / n, y.reduce((p, q) => p + q, 0) / n], middle = line.locate(mx, my);
+    if (Math.abs(middle.off) > NEAR_M || middle.s < line.start + 5 || middle.s > line.length - 5) return null;
+    const by = tracks.flatMap((t) => {
+      const beside = outline.some((_, i) => i % 2 === 0 && distance(outline[i], outline[i + 1], t.p) < 12);
+      return beside ? [t] : [];
+    });
+    if (!by.length) return null;
+    const closed = n > 3 && Math.hypot(x[0] - x[n - 1], y[0] - y[n - 1]) < 0.5;
+    outline = closed ? outline.slice(0, -2) : widened(outline, by);
+    const { corners, edges } = setBack(outline, by), served = by.filter((t) => edges.some((e) => ends(e).some(([u, v]) => distance(u, v, t.p) < EDGE_M + 0.1)));
+    const top = (p: Points) => pairs(p).map(([u, v]) => (served.length ? served : by).map((t) => footOn(u, v, t)).reduce((k, q) => (q.d < k.d ? q : k)).z + raw.aboveRailM);
+    return [{
+      station: this.names(raw.stop), ref: raw.ref ?? "", outline: corners, z: top(corners), edges: edges.map((points) => ({ points, z: top(points) })),
+    }];
+  }
+}
+
+function open(piece: NetworkPiece): Piece {
+  return {
+    sections: (piece.sections ?? []).map((raw) => {
+      const x = unpack(raw.x), y = unpack(raw.y), p = x.flatMap((v, i) => [v, y[i]]);
+      return {
+        id: raw.id, kind: raw.kind, joints: raw.joints, gaugeM: (raw.gaugeMm ?? BROAD_MM) / 1000, p, z: unpack(raw.z), s: lengths(p), box: bounds(p),
+        bridges: (raw.bridges ?? []) as Span[], tunnels: (raw.tunnels ?? []) as Span[], wires: raw.wires,
+      };
+    }),
+    platforms: piece.platforms ?? [], signals: piece.signals ?? [], crossings: piece.crossings ?? [],
+  };
+}
+
+// ── Lines on the ground, as [x0, y0, x1, y1, …] ─────────────────────────────
+function lengths(p: Points): number[] {
+  const s = [0];
+  for (let i = 2; i < p.length; i += 2) s.push(s[s.length - 1] + Math.hypot(p[i] - p[i - 2], p[i + 1] - p[i - 1]));
+  return s;
+}
+
+function bounds(p: Points): number[] {
+  const box = [Infinity, Infinity, -Infinity, -Infinity];
+  for (let i = 0; i < p.length; i += 2) {
+    box[0] = Math.min(box[0], p[i]); box[1] = Math.min(box[1], p[i + 1]);
+    box[2] = Math.max(box[2], p[i]); box[3] = Math.max(box[3], p[i + 1]);
+  }
+  return box;
+}
+
+const pairs = (p: Points) => Array.from({ length: p.length / 2 }, (_, i): [number, number] => [p[2 * i], p[2 * i + 1]]);
+const ends = (p: Points): [number, number][] => [[p[0], p[1]], [p[p.length - 2], p[p.length - 1]]];
+
+/** The nearest place on a line: how far off, on which side (left is positive), and the way it runs there. */
+function foot(x: number, y: number, p: Points): { d: number; left: number; x: number; y: number; ux: number; uy: number; i: number; f: number } {
+  let best = Infinity, out = { d: Infinity, left: 1, x: 0, y: 0, ux: 1, uy: 0, i: 0, f: 0 };
+  for (let i = 0; i + 3 < p.length; i += 2) {
+    const dx = p[i + 2] - p[i], dy = p[i + 3] - p[i + 1], l2 = dx * dx + dy * dy || 1e-9;
+    const f = Math.max(0, Math.min(1, ((x - p[i]) * dx + (y - p[i + 1]) * dy) / l2)), fx = p[i] + f * dx, fy = p[i + 1] + f * dy, d2 = (x - fx) ** 2 + (y - fy) ** 2;
+    if (d2 >= best) continue;
+    const l = Math.sqrt(l2);
+    best = d2;
+    out = { d: Math.sqrt(d2), left: dx * (y - fy) - dy * (x - fx) >= 0 ? 1 : -1, x: fx, y: fy, ux: dx / l, uy: dy / l, i: i / 2, f };
+  }
+  return out;
+}
+const distance = (x: number, y: number, p: Points) => foot(x, y, p).d;
+const footOn = (x: number, y: number, t: Laid) => { const { d, i, f } = foot(x, y, t.p); return { d, z: t.z[i] + f * (t.z[i + 1] - t.z[i]) }; };
+
+/** Tells quickly whether a place is within `reach` of a line whose points are a few metres apart. */
+function nearness(p: Points, reach: number): (x: number, y: number) => boolean {
+  const cells = new Map<number, number[]>(), key = (i: number, j: number) => i * 1e6 + j;
+  for (let i = 0; i < p.length; i += 4) {
+    const k = key(Math.floor(p[i] / reach), Math.floor(p[i + 1] / reach)), list = cells.get(k);
+    if (list) list.push(i); else cells.set(k, [i]);
+  }
+  return (x, y) => {
+    const u = Math.floor(x / reach), v = Math.floor(y / reach);
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) {
+      for (const i of cells.get(key(u + a, v + b)) ?? []) if ((p[i] - x) ** 2 + (p[i + 1] - y) ** 2 < reach * reach) return true;
+    }
+    return false;
+  };
+}
+
+// ── What is known by the metre, given to points ─────────────────────────────
+/** Marks the points inside any of these stretches. */
+function mask(s: number[], stretches: Span[], into: boolean[]): boolean[] {
+  for (const [a, b] of stretches) for (let i = 0; i < s.length; i++) if (s[i] >= a - 0.1 && s[i] <= b + 0.1) into[i] = true;
+  return into;
+}
+
+/** Where a list is true, as [first, last]; only runs of more than `least` points past the first. */
+function spans(on: boolean[], least = 1): Span[] {
+  const out: Span[] = [];
+  for (let i = 0, from = -1; i <= on.length; i++) {
+    if (on[i] && from < 0) from = i;
+    else if (!on[i] && from >= 0) { if (i - 1 - from >= least) out.push([from, i - 1]); from = -1; }
+  }
+  return out;
+}
+
+function merged(list: Span[], gap: number): Span[] {
+  const out: Span[] = [];
+  for (const [a, b] of list.sort((p, q) => p[0] - q[0])) {
+    const last = out[out.length - 1];
+    if (last && a - last[1] < gap) last[1] = Math.max(last[1], b); else out.push([a, b]);
+  }
+  return out;
+}
+
+/** [m, volts] from each place on, as [from, to, volts] where there are wires. */
+function steps(list: number[][], length: number): [number, number, number][] {
+  return list.flatMap(([m, volts], i): [number, number, number][] => (volts < 0 ? [] : [[m, list[i + 1]?.[0] ?? length, volts]]));
+}
+
+/** Stretches in metres as [first, last, value] in points at `s`: neighbours share the point between them. */
+function hold(stretches: [number, number, number][], s: number[]): number[][] {
+  const out: number[][] = [];
+  for (let i = 0; i + 1 < s.length; i++) {
+    const middle = (s[i] + s[i + 1]) / 2, volts = stretches.findLast(([a, b]) => middle >= a && middle < b)?.[2] ?? -1, last = out[out.length - 1];
+    if (volts < 0) continue;
+    if (last?.[1] === i && last[2] === volts) last[1] = i + 1; else out.push([i, i + 1, volts]);
+  }
+  return out;
+}
+
+/** Whether the step after each point is wired. */
+function covering(wires: number[][], n: number): boolean[] {
+  const out = new Array<boolean>(n).fill(false);
+  for (const [a, b] of wires) out.fill(true, a, b);
+  return out;
+}
+
+function at(bore: Bore, what: "left" | "right" | "z", s: number): number {
+  const v = bore[what], f = Math.max(0, Math.min(v.length - 1.001, ((s - bore.from) / (bore.to - bore.from)) * (v.length - 1))), i = Math.floor(f);
+  return v[i] + (f - i) * (v[i + 1] - v[i]);
+}
+
+// ── Platform outlines ───────────────────────────────────────────────────────
+/** A platform mapped only as its middle line, made as wide as it can be: its edge beside the track, and as far again on the other side. */
+function widened(middle: Points, by: Laid[]): Points {
+  const near: number[][] = [], far: number[][] = [];
+  for (const [x, y] of pairs(middle)) {
+    const f = by.map((t) => foot(x, y, t.p)).reduce((a, b) => (b.d < a.d ? b : a)), half = Math.max(1, Math.min(4, f.d - EDGE_M));
+    const [nx, ny] = [-f.uy * f.left, f.ux * f.left];                       // away from the track
+    near.push([x - nx * half, y - ny * half]); far.push([x + nx * half, y + ny * half]);
+  }
+  return [...near, ...far.reverse()].flat();
+}
+
+/** Brings a platform's track-side edges to EDGE_M from the rails: mapped outlines are a metre or so out either way. */
+function setBack(outline: Points, by: Laid[]): { corners: Points; edges: Points[] } {
+  const p: number[][] = [], on: boolean[] = [], corner = pairs(outline);
+  corner.forEach(([x, y], k) => {
+    const [u, v] = corner[(k + 1) % corner.length], n = Math.max(1, Math.round(Math.hypot(u - x, v - y) / 4));
+    for (let i = 0; i < n; i++) p.push([x + ((u - x) * i) / n, y + ((v - y) * i) / n]);
+  });
+  p.forEach(([x, y], i) => {
+    const f = by.map((t) => foot(x, y, t.p)).reduce((a, b) => (b.d < a.d ? b : a)), close = f.d < BESIDE_M;
+    if (close) p[i] = [f.x - f.uy * f.left * EDGE_M, f.y + f.ux * f.left * EDGE_M];
+    on.push(close);
+  });
+  const n = p.length, first = Math.max(0, on.indexOf(false)), edges: number[][][] = [[]];
+  for (let k = 0; k < n; k++) {
+    const i = (first + k) % n;
+    if (on[i]) edges[edges.length - 1].push(p[i]); else if (edges[edges.length - 1].length) edges.push([]);
+  }
+  const bends = (i: number) => {
+    const a = p[(i + n - 1) % n], b = p[i], c = p[(i + 1) % n];
+    return Math.abs((b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0])) > 0.02;
+  };
+  return { corners: p.filter((_, i) => i % 3 === 0 || bends(i)).flat(), edges: edges.filter((e) => e.length > 3).map((e) => e.flat()) };
+}

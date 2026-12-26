@@ -11,12 +11,13 @@ export class Ribbon {
   private nor: number[] = [];
   private world: number[] = [];
   private dark: number[] = [];
+  private lamp: number[] = [];
   private index: number[] = [];
   private centre: Place;
   constructor(centre: Place) { this.centre = centre; }
 
-  /** `z` is the height at each point, which the section stands on, and `dark` how far daylight is shut out there (tunnels.ts). */
-  lay(p: number[], z: number[], section: Section, dark?: number[]): void {
+  /** `z` is the height at each point, which the section stands on, `dark` how far daylight is shut out there (tunnels.ts), and `lamp` how much a platform's lamps light it. */
+  lay(p: number[], z: number[], section: Section, dark?: number[], lamp?: number[]): void {
     const n = p.length / 2;
     if (n < 2) return;
     for (let e = 0; e + 1 < section.length; e++) {
@@ -32,6 +33,7 @@ export class Ribbon {
           this.nor.push(rx * across, upward, -ry * across);
           this.world.push(wx, wy);
           this.dark.push(dark?.[i] ?? 0);
+          this.lamp.push(lamp?.[i] ?? 0);
         }
         if (i) {
           const k = base + 2 * i;
@@ -50,6 +52,7 @@ export class Ribbon {
     const [ox, oy] = [Math.round(this.centre.x / tileM) * tileM, Math.round(this.centre.y / tileM) * tileM];
     g.setAttribute("uv", new THREE.Float32BufferAttribute(this.world.map((v, i) => (v - (i % 2 ? oy : ox)) / tileM), 2));
     if (this.dark.some((d) => d > 0)) g.setAttribute("dark", new THREE.Float32BufferAttribute(this.dark, 1));
+    if (this.lamp.some((d) => d > 0)) g.setAttribute("lamp", new THREE.Float32BufferAttribute(this.lamp, 1));
     g.setIndex(this.index);
     return g;
   }

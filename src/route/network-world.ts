@@ -1,0 +1,282 @@
+// NETWORK WORLD — the world of a run over the national network, which can be 600 km
+// long: made by a worker ahead of the train, put in the scene a little a frame, and
+// dropped behind.
+//
+// Three sizes of it at once. The railway itself in lengths of 200 m; the land and what
+// stands on it in tiles of 625 m, near the train; and whole squares of 10 km as far as
+// the horizon, coarse, which leave out the tiles that are there in full.
+
+import * as THREE from "three";
+
+import { Alignment } from "./alignment.ts";
+import { createLandSurfaces } from "./land-surfaces.ts";
+import { Tunnels } from "./tunnels.ts";
+import { boreId, ROW_M, TILE_M, TILES, tilesNear } from "./world-builder.ts";
+import { CHUNK_M } from "./world-parts.ts";
+import { GRASS_M, isGrass } from "./world.ts";
+import { Mesher, sleeperVisibility } from "./world-surfaces.ts";
+
+import type { Bore } from "./tunnels.ts";
+import type { Made, Wanted, WorldRun } from "./world-builder.ts";
+import type { Part } from "./world-parts.ts";
+import type { Answer, Packed, PackedGeometry, Request } from "./world-worker.ts";
+import type { Chunk, World } from "./world.ts";
+import type { Scenery } from "../../schemas/types.js";
+
+export interface NetworkWorld extends World {
+  /** Whose data the scenery is, or null where there is none. */
+  readonly scenery: Scenery["source"] | null;
+  /** Something of the world could not be had. */
+  onTrouble: (message: string) => void;
+}
+
+const AHEAD_M = 1600, BEHIND_M = 500;
+/** Tiles to the sides, and along the path ahead. */
+const TILE_REACH_M = 1500, TILE_AHEAD_M = 2600, TILE_BESIDE_M = 700;
+/** Squares to the horizon; and dropped once this much further away. */
+const SQUARE_REACH_M = 11_000, SLACK = 1.25;
+/** Requests under way at once: the next is ready when one comes back, and a jump does not wait for a queue. */
+const AT_ONCE = 2;
+/** Milliseconds a frame for putting what was made in the scene. */
+const BUDGET_MS = 2.5, HURRY_MS = 25;
+const SEA_M = 0;
+
+interface Item extends Chunk { wanted: Wanted; done: boolean; length?: Made & { what: "length" }; own: (() => void)[] }
+type Length = Extract<Made, { what: "length" }>;
+
+export function createNetworkWorld(run: WorldRun, cellM: number): Promise<NetworkWorld> {
+  const line = new Alignment({ ...run.track, ground: { rowM: ROW_M, across: [], z: [] } });
+  const root = new THREE.Group(), mesher = new Mesher(run.gaugeM), S = createLandSurfaces(cellM), items = new Map<string, Item>();
+  const worker = new Worker(new URL("./world-worker.ts", import.meta.url), { type: "module", name: "world" });
+  const post = (r: Request) => worker.postMessage(r);
+  let tunnels = new Tunnels(line, []), source: Scenery["source"] | null = null, flying = 0, queue: Wanted[] = [], settling = true;
+  let uploads: { item: Item; run: () => void }[] = [], at = { s: 0, x: 0, y: 0 }, planned = NaN;
+  const walls = S.walls(null), roofs = S.roofs(null);
+  for (const shape of Object.values(S.shapes)) mesher.share(shape);
+  const gone = new Map<string, THREE.DataTexture>();             // of each square: which of its tiles are there in full
+
+  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(60_000, 60_000).rotateX(-Math.PI / 2), S.water);
+
+  // ── What is wanted ───────────────────────────────────────────────────────
+  const name = (w: Wanted) => `${w.what} ${w.id}`;
+  function plan(s: number): Wanted[] {
+    const { x, y } = line.at(s), first = Math.floor((s - BEHIND_M) / CHUNK_M), last = Math.min(Math.floor((s + AHEAD_M) / CHUNK_M), Math.floor((line.length - 1) / CHUNK_M));
+    const lengths: Wanted[] = [];
+    for (let id = Math.max(0, first); id <= last; id++) lengths.push({ what: "length", id });
+    lengths.sort((a, b) => Math.abs((Number(a.id) + 0.5) * CHUNK_M - s) - Math.abs((Number(b.id) + 0.5) * CHUNK_M - s));
+    const near = tunnels.bores.filter((b) => b.to > s - BEHIND_M - CHUNK_M && b.from < s + AHEAD_M + CHUNK_M).map((b): Wanted => ({ what: "tunnel", id: boreId(b) }));
+    const tiles = new Set(tilesNear(x, y, TILE_REACH_M)), squares = new Map<string, number>();
+    for (let m = TILE_M / 2; m <= TILE_AHEAD_M; m += TILE_M / 2) { const p = line.at(Math.min(line.length - 5, s + m)); for (const t of tilesNear(p.x, p.y, TILE_BESIDE_M)) tiles.add(t); }
+    if (source) {
+      const [i0, i1, j0, j1] = [x - SQUARE_REACH_M, x + SQUARE_REACH_M, y - SQUARE_REACH_M, y + SQUARE_REACH_M].map((v) => Math.floor(v / cellM));
+      for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
+        const d = Math.hypot(Math.max(i * cellM - x, 0, x - (i + 1) * cellM), Math.max(j * cellM - y, 0, y - (j + 1) * cellM));
+        if (d < SQUARE_REACH_M) squares.set(`${i}_${j}`, d);
+      }
+    }
+    const ordered = [...tiles].map((id): Wanted => ({ what: "tile", id }));
+    // What is under the wheels first, then the ground there, the horizon, and the rest.
+    return [...lengths.slice(0, 4), ...near, ...ordered.slice(0, 5), ...lengths.slice(4), ...[...squares].sort((a, b) => a[1] - b[1]).map(([id]): Wanted => ({ what: "square", id })), ...ordered.slice(5)];
+  }
+
+  function away(w: Wanted, s: number, x: number, y: number): boolean {
+    if (w.what === "length") return (w.id + 1) * CHUNK_M < s - BEHIND_M * SLACK || w.id * CHUNK_M > s + AHEAD_M * SLACK;
+    if (w.what === "tunnel") { const b = tunnels.bores.find((v) => boreId(v) === w.id); return !b || b.to < s - BEHIND_M * 2 || b.from > s + AHEAD_M * 1.5; }
+    const size = w.what === "tile" ? TILE_M : cellM, [i, j] = w.id.split("_").map(Number), d = Math.hypot((i + 0.5) * size - x, (j + 0.5) * size - y);
+    return d > (w.what === "tile" ? TILE_AHEAD_M + TILE_M : SQUARE_REACH_M + cellM * 0.71) * SLACK;
+  }
+
+  // ── From the worker to the scene ─────────────────────────────────────────
+  const fresh = (p: PackedGeometry): THREE.BufferGeometry => {
+    const g = new THREE.BufferGeometry();
+    for (const [k, [array, size, normalized]] of Object.entries(p.attributes)) g.setAttribute(k, new THREE.BufferAttribute(array, size, normalized));
+    if (p.index) g.setIndex(new THREE.BufferAttribute(p.index, 1));
+    g.boundingSphere = new THREE.Sphere(new THREE.Vector3(p.sphere[0], p.sphere[1], p.sphere[2]), p.sphere[3]);
+    return g;
+  };
+
+  /** Puts one mesh in an item. It is drawn once wherever it is, so that its arrays go to the graphics card now and not when it is first seen. */
+  function hang(item: Item, it: THREE.Mesh | null): void {
+    if (!it) return;
+    if (it.frustumCulled) { it.frustumCulled = false; it.onAfterRender = () => { it.frustumCulled = true; it.onAfterRender = () => {}; }; }
+    item.group.add(it);
+  }
+  const plain = (item: Item, g: PackedGeometry | null, material: () => THREE.Material, own: boolean) => {
+    if (!g?.index) return;
+    uploads.push({ item, run: () => {
+      const m = material(), it = new THREE.Mesh(fresh(g), m);
+      it.receiveShadow = item.wanted.what === "tile";
+      if (own) item.own.push(() => m.dispose());
+      hang(item, it);
+    } });
+  };
+  /** A picture of the land, on the card and off the page's hands. */
+  const picture = (item: Item, bitmap: ImageBitmap | null): THREE.Texture | null => {
+    if (!bitmap) return null;
+    const t = new THREE.Texture(bitmap);
+    t.colorSpace = THREE.SRGBColorSpace;
+    t.flipY = false;
+    t.anisotropy = 8;
+    t.needsUpdate = true;
+    t.onUpdate = () => bitmap.close();
+    item.own.push(() => t.dispose());
+    return t;
+  };
+  const maskOf = (square: string): THREE.DataTexture => {
+    let t = gone.get(square);
+    if (!t) { gone.set(square, t = new THREE.DataTexture(new Uint8Array(TILES * TILES), TILES, TILES, THREE.RedFormat)); t.needsUpdate = true; }
+    return t;
+  };
+  function leaveOut(tile: string, on: boolean): void {
+    const [i, j] = tile.split("_").map(Number), square = `${Math.floor(i / TILES)}_${Math.floor(j / TILES)}`, mask = maskOf(square);
+    mask.image.data![(j - Math.floor(j / TILES) * TILES) * TILES + i - Math.floor(i / TILES) * TILES] = on ? 255 : 0;
+    mask.needsUpdate = true;
+  }
+
+  function received(made: Packed<Made>): void {
+    const item = items.get(name(made as Wanted));
+    if (!item) { if ("picture" in made) made.picture?.close(); return; }                     // left behind meanwhile
+    Object.assign(item, made.centre);
+    const finish = () => uploads.push({ item, run: () => { item.done = true; if (made.what === "tile") leaveOut(made.id, true); } });
+    if (made.what === "length" || made.what === "tunnel") {
+      for (const p of made.parts) uploads.push({ item, run: () => hang(item, mesher.mesh({ ...p, geometry: p.geometry && fresh(p.geometry) } as Part)) });
+      if (made.what === "length") {
+        const known = new Map(tunnels.bores.map((b) => [boreId(b), b]));
+        if (made.tunnels.some((b) => !known.has(boreId(b)))) {
+          for (const b of made.tunnels) known.set(boreId(b), b as Bore);
+          tunnels = new Tunnels(line, [...known.values()].filter((b) => b.to > at.s - 6000 && b.from < at.s + 6000));
+          planned = NaN;                                                                      // there is a tunnel to ask for
+        }
+        item.length = made as unknown as Length;
+        for (const b of made.boards) uploads.push({ item, run: () => { const it = mesher.board(b, item); item.group.add(it); } });
+      }
+    } else if (made.what === "tile") {
+      const map = picture(item, made.picture);
+      plain(item, made.ground, () => S.ground(map, TILE_M, null), true);
+      plain(item, made.walls, () => walls, false);
+      plain(item, made.roofs, () => roofs, false);
+      plain(item, made.spans, () => S.deck, false);
+      for (const { species, places } of made.plants) uploads.push({ item, run: () => hang(item, mesher.placed(S.shapes[species], S.plants, places)) });
+    } else {
+      const map = picture(item, made.picture), mask = maskOf(made.id);
+      plain(item, made.ground, () => S.ground(map, cellM, mask), true);
+      plain(item, made.walls, () => S.walls(mask), true);
+      plain(item, made.roofs, () => S.roofs(mask), true);
+      plain(item, made.water, () => S.water, false);
+    }
+    finish();
+  }
+
+  function drop(key: string, item: Item): void {
+    root.remove(item.group);
+    mesher.drop(item.group);
+    for (const free of item.own) free();
+    if (item.wanted.what === "tile" && item.done) leaveOut(item.wanted.id, false);
+    if (item.wanted.what === "square") { gone.get(item.wanted.id)?.dispose(); gone.delete(item.wanted.id); }
+    items.delete(key);
+    uploads = uploads.filter((u) => u.item !== item);
+  }
+
+  function send(): void {
+    while (flying < AT_ONCE && queue.length) {
+      const wanted = queue.shift()!, key = name(wanted);
+      if (items.has(key)) continue;
+      const item: Item = { wanted, group: new THREE.Group(), x: 0, y: 0, z: 0, done: false, own: [] };
+      items.set(key, item);
+      root.add(item.group);
+      flying++;
+      post({ make: wanted });
+    }
+  }
+
+  const inPlace = (s: number, around: number) => {
+    for (let k = Math.max(0, Math.floor((s - around) / CHUNK_M)); k <= Math.min((line.length - 1) / CHUNK_M, (s + around) / CHUNK_M); k++) if (!items.get(`length ${k}`)?.done) return false;
+    const { x, y } = line.at(s);
+    return tilesNear(x, y, TILE_M * 0.9).every((id) => items.get(`tile ${id}`)?.done);
+  };
+  const said = new Set<string>();
+
+  const world: NetworkWorld = {
+    line, root, mesher, shades: true,
+    get tunnels() { return tunnels; },
+    get horizon() { return source !== null; },
+    get scenery() { return source; },
+    onTrouble: (message) => console.warn(message),
+    groundAt(s, off) {
+      const l = items.get(`length ${Math.floor(s / CHUNK_M)}`)?.length;
+      if (!l) return -Infinity;
+      const { across, z } = l.ground, n = across.length, r = Math.min(z.length / n - 1.001, (s - l.id * CHUNK_M) / ROW_M), i = Math.floor(r);
+      let c = 0;
+      while (c < n - 2 && across[c + 1] < off) c++;
+      const u = Math.max(0, Math.min(1, (off - across[c]) / (across[c + 1] - across[c]))), row = (k: number) => z[k * n + c] + u * (z[k * n + c + 1] - z[k * n + c]);
+      return row(i) + (r - i) * (row(i + 1) - row(i));
+    },
+    lampsAt(s) { const l = items.get(`length ${Math.floor(s / CHUNK_M)}`)?.length; return l ? l.lamps[Math.round((s - l.id * CHUNK_M) / ROW_M)] ?? 0 : 0; },
+    keep(s, _ahead, jumped) {
+      const { x, y } = line.at(s);
+      at = { s, x, y };
+      if (jumped || !(Math.abs(s - planned) < 60)) {
+        planned = s;
+        settling ||= jumped;
+        for (const [key, item] of [...items]) if (away(item.wanted, s, x, y)) drop(key, item);
+        queue = plan(s).filter((w) => !items.has(name(w)));
+        send();
+      }
+      // A cut to somewhere new is waited for; driving, a little is done each frame.
+      if (settling && inPlace(s, 400)) settling = false;
+      for (const end = performance.now() + (settling ? HURRY_MS : BUDGET_MS); uploads.length && performance.now() < end;) uploads.shift()!.run();
+    },
+    place(nose, velMs) {
+      for (const { group, x, y, z, wanted } of items.values()) {
+        group.position.set(x - nose.x, z - nose.z, -(y - nose.y));
+        if (wanted.what === "length") for (const it of group.children) if (it instanceof THREE.Mesh && isGrass(it, mesher)) it.visible = !it.frustumCulled || Math.hypot(x - nose.x, y - nose.y) < GRASS_M;
+      }
+      sheet.position.y = SEA_M - nose.z;
+      const { sleeper } = mesher.surfaces;
+      sleeper.opacity = sleeperVisibility(velMs, run.sleeperSpacingM);
+      sleeper.visible = sleeper.opacity > 0.01;
+    },
+    readyAt: (s) => !settling && inPlace(s, 100),
+    async prepare(renderer, scene, camera) {
+      const all = new THREE.Group(), shape = new THREE.BoxGeometry(0.01, 0.01, 0.01), mask = maskOf("none"), one = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
+      const colour = new THREE.BufferAttribute(new Uint8Array(4 * shape.getAttribute("position").count).fill(255), 4, true);
+      shape.setAttribute("color", colour);
+      const mats: THREE.Material[] = [...Object.values(mesher.surfaces), S.ground(null, 1, null), S.ground(null, 1, mask), walls, S.walls(mask), roofs, S.roofs(mask), S.deck, S.water];
+      for (const m of mats) all.add(new THREE.Mesh(shape, m));
+      for (const m of [mesher.surfaces.sleeper, mesher.surfaces.grass, S.plants]) all.add(mesher.placed(shape, m, one));
+      for (const it of all.children) { (it as THREE.Mesh).receiveShadow = true; it.frustumCulled = false; }
+      scene.add(all);
+      await renderer.compileAsync(scene, camera);
+      renderer.render(scene, camera);                        // and their pictures go to the card
+      scene.remove(all);
+      shape.dispose();
+    },
+    setNight(v) { S.windows.value = 0.9 * v; mesher.glow = 0.55 * v; },
+    dispose() { worker.terminate(); for (const [key, item] of [...items]) drop(key, item); },
+  };
+
+  return new Promise((ready, broken) => {
+    worker.onerror = (e) => broken(new Error(`the world could not be built: ${e.message}`));
+    worker.onmessage = ({ data }: MessageEvent<Answer>) => {
+      if ("ready" in data) {
+        source = data.ready;
+        if (source) root.add(sheet);
+        ready(world);
+        return;
+      }
+      if ("failed" in data) {
+        if (!data.wanted) { broken(new Error(data.failed)); return; }
+        flying--;
+        const item = items.get(name(data.wanted));
+        if (item) item.done = true;                          // it will not come: do not wait for it
+        if (!said.has(data.failed)) { said.add(data.failed); world.onTrouble(data.failed); }
+      } else {
+        flying--;
+        for (const m of data.missing) if (!said.has(m)) { said.add(m); world.onTrouble(m); }
+        received(data.made);
+      }
+      send();
+    };
+    post({ start: run, base: document.baseURI });
+  });
+}

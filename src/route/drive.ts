@@ -1,0 +1,56 @@
+// What the drive page drives: a filmed Route (filmed-drive.ts), or a train of the
+// timetable over the national network (timetabled-drive.ts). The page itself, its
+// controls, clock and score, are the same for both.
+
+import type { EngineCoordinate } from "../engine/engine-coordinate.ts";
+import type { Board } from "../engine/autopilot.ts";
+import type { ServiceRunnerOpts } from "../engine/service-runner.ts";
+import type { Train } from "../content/trains.ts";
+import type { AudioRoute } from "../media/audio.ts";
+import type { VideoSource } from "../media/webcodec-source.ts";
+import type { OutsideView } from "./outside-view.ts";
+import type { RouteWorld } from "./route-world.ts";
+
+/** One run of a Service, driven forwards from end to end. A train that changes ends on the way has two. */
+export interface Leg {
+  /** All the runner is told but the clock it takes over at. */
+  runner: ServiceRunnerOpts;
+  /** Where its track, or its Recording, ends. */
+  totalM: number;
+  /** Rise per metre under the train. */
+  gradient(posM: number): number;
+  /** What it sounds like along the way. Times in it are what `heardAt` gives. */
+  sounds: AudioRoute;
+  heardAt(posM: number): number;
+  /** The speed to keep to where none is posted, which is not scored; null where one is, or nothing is known. */
+  unposted(posM: number): number | null;
+  /** The same speeds as the autopilot wants them told, in order along the line. */
+  boards?: Board[];
+  /** Makes the view of its world. */
+  outside(surface: HTMLCanvasElement): Promise<OutsideView>;
+  /** Lets the world know what the clock reads. */
+  tellTime?(view: OutsideView, clockS: number, posM: number): void;
+}
+
+/** A Recording, and how distance along it turns into frames. */
+export interface Film {
+  coord: EngineCoordinate;
+  source: VideoSource;
+  /** For the debug readout. */
+  frames: number;
+}
+
+export interface Drive {
+  title: string;
+  train: Train;
+  legs: Leg[];
+  film: Film | null;
+  /** Where a Player goes who has had enough, and what that is called. */
+  back: { href: string; label: string };
+  /** What the Player should know of this drive: a bus instead of the train, what is assumed. */
+  notes: string[];
+  /** Whose data is seen. Can grow as the world loads. */
+  credits(): string[];
+  /** PROTOTYPE (windscreen-prototype.ts): where the surroundings of a line with no Recording are, and its world once there is a view of it. */
+  prototype: { dir: string; world(): RouteWorld } | null;
+}

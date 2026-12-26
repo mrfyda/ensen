@@ -1,0 +1,423 @@
+// WORLD BUILDER — makes the world of a run piece by piece, as it is asked to: a
+// length of the railway, a tunnel, a tile of the land near the train, or a whole
+// square of it as seen from afar. Runs in a worker (world-worker.ts).
+//
+// The railway comes from network/, the land and what stands on it from scenery/. Where
+// there is no scenery the ground is level with the track and bare: a stand-in.
+//
+// Pure but for the canvases it paints maps on: files arrive through `sources`.
+
+import * as THREE from "three";
+
+import { MissingFile } from "../content/fetch-json.ts";
+import { BED_M } from "./alignment.ts";
+import { LandSquare } from "./land.ts";
+import { squareMesh, tileMesh, TILES } from "./land-mesh.ts";
+import { BARE, LAND_COLOURS, RASTER, SquareThings } from "./land-things.ts";
+import { NearTrack } from "./near-track.ts";
+import { createOverheadLine } from "./overhead-line.ts";
+import { Tunnels } from "./tunnels.ts";
+import { CHUNK_M, createPartsBuilder, lampLight } from "./world-parts.ts";
+
+import type { Alignment, TrackPlan } from "./alignment.ts";
+import type { Digging, Heights } from "./land-mesh.ts";
+import type { Species } from "./land-things.ts";
+import type { Ground, RunTrack, Stretch } from "./near-track.ts";
+import type { Place } from "./ribbon.ts";
+import type { Bore } from "./tunnels.ts";
+import type { Board, Part, PartsBuilder } from "./world-parts.ts";
+import type { NetworkPiece, RailwayNetwork, Scenery, SceneryGround, SceneryThings } from "../../schemas/types.js";
+
+export interface WorldSources {
+  index: RailwayNetwork;
+  piece(id: string): Promise<NetworkPiece>;
+  /** Null where this copy of the game has none. */
+  scenery: Scenery | null;
+  ground(id: string): Promise<SceneryGround>;
+  things(id: string): Promise<SceneryThings>;
+}
+
+export interface WorldRun {
+  track: RunTrack;
+  /** Names of stations by their id, where the timetable spells them otherwise than the map. */
+  names: Record<string, string>;
+  gaugeM: number;
+  sleeperSpacingM: number;
+  /** Height of the contact wire above the rail (m). */
+  wireM: number;
+}
+
+/** Something to build. A length by its number, a tile and a square by their place, a tunnel by its name. */
+export type Wanted = { what: "length"; id: number } | { what: "tunnel" | "tile" | "square"; id: string };
+
+/** A picture of the land, or in a browser without the means to paint one, none. */
+type Picture = ImageBitmap | null;
+
+export type Made = { centre: Place } & (
+  | {
+    what: "length"; id: number; parts: Part[]; boards: Board[];
+    tunnels: Bore[];
+    /** Heights of the ground in rows across the path, and how much platform lamps light the path at each. */
+    ground: { across: number[]; z: Float32Array };
+    lamps: number[];
+  }
+  | { what: "tunnel"; id: string; parts: Part[] }
+  | { what: "tile"; id: string; ground: THREE.BufferGeometry; picture: Picture; walls: THREE.BufferGeometry | null; roofs: THREE.BufferGeometry | null; spans: THREE.BufferGeometry | null; plants: { species: Species; places: Float32Array }[] }
+  | { what: "square"; id: string; ground: THREE.BufferGeometry; picture: Picture; walls: THREE.BufferGeometry | null; roofs: THREE.BufferGeometry | null; water: THREE.BufferGeometry | null }
+);
+
+/** Track is planned this much at a time. */
+const STRETCH_M = 10 * CHUNK_M;
+const STRETCHES_KEPT = 4;
+/** Squares of land kept in memory: enough for the tiles round a train where four meet, and what is ahead. */
+const SQUARES_KEPT = 9;
+/** Rows of ground for the camera to keep above, every ROW_M. */
+export const ROW_M = 10;
+const ACROSS = [-160, -120, -90, -65, -48, -36, -27, -20, -14, -9, -5, 0, 5, 9, 14, 20, 27, 36, 48, 65, 90, 120, 160];
+const NEAR_PX = 1024, TILE_PX = 512, SQUARE_PX = 512;
+/** Metres of path left out of a tile's own business. */
+const BY_TILE_M = 110;
+export const TILE_M = 625;
+/** How far from the track plants are drawn at all. */
+const GREEN_M = 520;
+
+export const boreId = (b: Bore) => `${Math.round(b.from)}:${b.left[0].toFixed(1)}`;
+
+interface Square { land: LandSquare; ground: SceneryGround; things: SquareThings | null }
+
+export class WorldBuilder {
+  private readonly sources: WorldSources;
+  private readonly run: WorldRun;
+  private readonly track: NearTrack;
+  private readonly land: Land;
+  private readonly stretches = new Map<number, Promise<{ stretch: Stretch; tunnels: Tunnels; parts: PartsBuilder }>>();
+  /** Points of the path in each tile. */
+  private readonly along = new Map<string, number[]>();
+  private readonly rasters = new Map<string, Uint8ClampedArray>();
+  private readonly canvas: ((px: number) => OffscreenCanvas) | null;
+
+  constructor(sources: WorldSources, run: WorldRun, canvas: ((px: number) => OffscreenCanvas) | null) {
+    this.sources = sources; this.run = run; this.canvas = canvas;
+    const names = new Map(sources.index.stops.map((s) => [s.id, s.name]));
+    this.track = new NearTrack(run.track, sources.index, (id) => sources.piece(id), (stop) => run.names[stop] ?? names.get(stop) ?? stop, {
+      at: (x, y) => this.land.at(x, y), near: (line, from, to) => this.land.along(line, from, to),
+    } satisfies Ground);
+    this.land = new Land(sources, this.track.line);
+    const { points: p } = this.track.line;
+    for (let i = 0; i < p.length / 2; i++) {
+      const key = tileId(p[2 * i], p[2 * i + 1]), list = this.along.get(key);
+      if (list) list.push(i); else this.along.set(key, [i]);
+    }
+  }
+
+  /** Squares that ought to be there and are not. */
+  get missing(): string[] { return this.land.missing; }
+
+  async make(wanted: Wanted): Promise<Made> {
+    if (wanted.what === "length") return this.length(wanted.id);
+    if (wanted.what === "tile") return this.tile(wanted.id);
+    if (wanted.what === "square") return this.square(wanted.id);
+    return this.tunnel(wanted.id);
+  }
+
+  // ── The railway ──────────────────────────────────────────────────────────
+  private stretch(n: number) {
+    let made = this.stretches.get(n);
+    if (!made) {
+      made = this.plan(n);
+      this.stretches.set(n, made);
+      for (const old of this.stretches.keys()) if (this.stretches.size > STRETCHES_KEPT) this.stretches.delete(old);
+      this.track.forget((n - 3) * STRETCH_M, (n + 4) * STRETCH_M);
+    }
+    return made;
+  }
+
+  private async plan(n: number) {
+    const from = n * STRETCH_M, to = from + STRETCH_M, stretch = await this.track.stretch(from, to), { line } = stretch;
+    const tunnels = new Tunnels(line, stretch.tunnels), overhead = createOverheadLine(line, stretch, tunnels, this.run.wireM, 0, [from, to]);
+    const parts = createPartsBuilder({
+      line, plan: stretch, tunnels, overhead, gaugeM: stretch.gaugeM, sleeperSpacingM: this.run.sleeperSpacingM, ownGround: false, lamps: true,
+      paved: () => (x, y) => this.bare(x, y),
+    });
+    return { stretch, tunnels, parts };
+  }
+
+  private async length(key: number): Promise<Made> {
+    const from = key * CHUNK_M, { stretch, parts: builder } = await this.stretch(Math.floor(from / STRETCH_M)), { line } = stretch, centre = builder.centre(key);
+    await this.land.along(line, from - 50, from + CHUNK_M + 50);
+    await this.rasterNear(line, from, from + CHUNK_M);
+    const parts: Part[] = [], boards: Board[] = [];
+    for (const job of builder.jobs(key, centre)) { const made = job(); parts.push(...made.parts); boards.push(...made.boards); }
+    const rows = CHUNK_M / ROW_M + 1, z = new Float32Array(rows * ACROSS.length), lamps: number[] = [];
+    for (let r = 0; r < rows; r++) {
+      const s = Math.max(line.start + 3, Math.min(line.length - 3, from + r * ROW_M)), { x, y } = line.at(s);
+      lamps.push(lampLight(x, y, stretch.platforms));
+      ACROSS.forEach((off, c) => { z[r * ACROSS.length + c] = line.groundAt(s, off); });
+    }
+    return { what: "length", id: key, centre, parts: parts.map(settled), boards, tunnels: stretch.tunnels, ground: { across: ACROSS, z }, lamps };
+  }
+
+  private async tunnel(id: string): Promise<Made> {
+    for (const made of this.stretches.values()) {
+      const { stretch, parts } = await made, bore = stretch.tunnels.find((b) => boreId(b) === id);
+      if (!bore) continue;
+      const { line } = this.track, whole = new Tunnels(line, stretch.tunnels), { x, y, z } = line.at((bore.from + bore.to) / 2), centre = { x, y, z };
+      return { what: "tunnel", id, centre, parts: (bore.from > stretch.line.start && bore.to < stretch.line.length ? parts : builderFor(line, stretch, whole)).hollow(bore, centre).map(settled) };
+    }
+    throw new Error(`no tunnel ${id} near the train`);
+  }
+
+  // ── The land near the train ──────────────────────────────────────────────
+  private async tile(id: string): Promise<Made> {
+    const [tx, ty] = id.split("_").map(Number), x = tx * TILE_M, y = ty * TILE_M, square = await this.land.load(x + 1, y + 1);
+    await this.land.near(x - 60, y - 60, x + TILE_M + 60, y + TILE_M + 60);
+    const centre: Place = { x, y, z: Math.round(this.land.at(x + TILE_M / 2, y + TILE_M / 2)) }, ours = this.pathIn(tx, ty);
+    let dig: Digging | null = null, platforms: TrackPlan["platforms"] = [];
+    if (ours.length) {
+      const { line } = this.track, first = Math.floor(line.along[ours[0]] / STRETCH_M), last = Math.floor(line.along[ours[ours.length - 1]] / STRETCH_M);
+      const near = await Promise.all([...new Set(ours.map((i) => Math.floor(line.along[i] / STRETCH_M)))].slice(0, last - first > 3 ? 2 : 4).map((n) => this.stretch(n)));
+      platforms = [...new Map(near.flatMap((n) => n.stretch.platforms).map((p) => [p.outline.slice(0, 2).join(), p])).values()];
+      const bores = [...new Map(near.flatMap((n) => n.stretch.tunnels).map((b) => [boreId(b), b])).values()];
+      if (bores.length) {
+        const open = new Set<number>(), cell = (u: number, v: number) => Math.floor(u / 3) * 1e6 + Math.floor(v / 3);
+        for (const { stretch: s } of near) for (let i = 0; i < s.open.length; i += 2) open.add(cell(s.open[i], s.open[i + 1]));
+        const byOpenTrack = (u: number, v: number) => [-3, 0, 3].some((a) => [-3, 0, 3].some((b) => open.has(cell(u + a, v + b))));
+        dig = { line, tunnels: new Tunnels(line, bores), byOpenTrack, points: [ours[0], ours[ours.length - 1]] };
+      }
+    }
+    const heights: Heights = { at: (u, v) => this.land.at(u, v), square: () => square?.land ?? null }, ground = tileMesh(heights, centre, TILE_M, dig);
+    lampsOn(ground, centre, platforms.filter((p) => p.outline.some((_, i) => i % 2 === 0 && p.outline[i] > x - 20 && p.outline[i] < x + TILE_M + 20 && p.outline[i + 1] > y - 20 && p.outline[i + 1] < y + TILE_M + 20)));
+    const at = (u: number, v: number) => this.land.at(u, v), things = square?.things ?? null;
+    const plants: { species: Species; places: Float32Array }[] = [], raster = await this.raster(tx, ty);
+    if (things && raster) {
+      const far = this.farFromPath(x, y);
+      if (far) for (const [species, places] of things.plants(x, y, TILE_M, centre, at, raster, far)) plants.push({ species, places: matrices(places, species === "leafy" || species === "bush" ? 1.12 : 1) });
+    }
+    return {
+      what: "tile", id, centre, ground: bounded(ground), picture: this.picture(ours.length ? NEAR_PX : TILE_PX, x, y, TILE_M, square, false),
+      ...(things ? bothBounded(things.houses(id, centre, at)) : { walls: null, roofs: null }), spans: things ? nullable(things.spans(x, y, TILE_M, centre, at)) : null, plants,
+    };
+  }
+
+  private async square(id: string): Promise<Made> {
+    const { cellM } = this.sources.index, [x, y] = id.split("_").map((v) => Number(v) * cellM), square = await this.land.glance(id), centre = { x, y, z: 0 };
+    if (!square) return { what: "square", id, centre, ground: new THREE.BufferGeometry(), picture: null, walls: null, roofs: null, water: null };
+    const { land, things } = square, water = new SquareThings(this.sources.scenery!, id, square.ground, null, TILE_M).waters(centre);
+    return {
+      what: "square", id, centre, ground: bounded(squareMesh(land)), picture: this.picture(SQUARE_PX, x, y, cellM, square, true),
+      ...(things ? bothBounded(things.town(centre, (u, v) => land.at(u, v))) : { walls: null, roofs: null }), water: nullable(water),
+    };
+  }
+
+  /** Points of the path in or right beside a tile. */
+  private pathIn(tx: number, ty: number): number[] {
+    const { points: p } = this.track.line, x = tx * TILE_M, y = ty * TILE_M;
+    return [-1, 0, 1].flatMap((a) => [-1, 0, 1].flatMap((b) => this.along.get(`${tx + a}_${ty + b}`) ?? []))
+      .filter((i) => p[2 * i] > x - BY_TILE_M && p[2 * i] < x + TILE_M + BY_TILE_M && p[2 * i + 1] > y - BY_TILE_M && p[2 * i + 1] < y + TILE_M + BY_TILE_M).sort((a, b) => a - b);
+  }
+
+  /** How far places in a tile are from the path, to the nearest few metres; null where all of them are too far for plants. */
+  private farFromPath(x: number, y: number): ((x: number, y: number) => number) | null {
+    const { points: p } = this.track.line, CELL = 625 / 40, n = 40, near: number[] = [], [tx, ty] = [Math.round(x / TILE_M), Math.round(y / TILE_M)];
+    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const i of this.along.get(`${tx + a}_${ty + b}`) ?? []) if (i % 2 === 0) near.push(p[2 * i], p[2 * i + 1]);
+    if (!near.length) return null;
+    const grid = new Float32Array((n + 1) ** 2);
+    let least = Infinity;
+    for (let r = 0; r <= n; r++) for (let c = 0; c <= n; c++) {
+      let d2 = Infinity;
+      for (let i = 0; i < near.length; i += 2) d2 = Math.min(d2, (near[i] - x - c * CELL) ** 2 + (near[i + 1] - y - r * CELL) ** 2);
+      least = Math.min(least, grid[r * (n + 1) + c] = Math.sqrt(d2));
+    }
+    return least > GREEN_M ? null : (u, v) => {
+      const a = Math.max(0, Math.min(n - 0.001, (u - x) / CELL)), b = Math.max(0, Math.min(n - 0.001, (v - y) / CELL)), c = Math.floor(a), r = Math.floor(b), f = a - c, g = b - r, k = r * (n + 1) + c;
+      return (grid[k] * (1 - f) + grid[k + 1] * f) * (1 - g) + (grid[k + n + 1] * (1 - f) + grid[k + n + 2] * f) * g;
+    };
+  }
+
+  // ── Pictures of the land ─────────────────────────────────────────────────
+  private picture(px: number, x: number, y: number, sizeM: number, square: Square | null, far: boolean): Picture {
+    if (!this.canvas || !square) return null;
+    const canvas = this.canvas(px), ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = LAND_COLOURS.open;
+    ctx.fillRect(0, 0, px, px);
+    square.things?.paint(ctx, x, y, sizeM, far);
+    return canvas.transferToImageBitmap();
+  }
+
+  /** What covers each place of a tile, as a small picture of kinds. */
+  private async raster(tx: number, ty: number): Promise<Uint8ClampedArray | null> {
+    const id = `${tx}_${ty}`;
+    let made = this.rasters.get(id);
+    if (made) return made;
+    const x = tx * TILE_M, y = ty * TILE_M, square = await this.land.load(x + 1, y + 1);
+    if (!this.canvas || !square?.things) return null;
+    const ctx = this.canvas(RASTER).getContext("2d", { willReadFrequently: true })!;
+    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, RASTER, RASTER);
+    square.things.mark(ctx, x, y, TILE_M);
+    this.rasters.set(id, made = ctx.getImageData(0, 0, RASTER, RASTER).data);
+    for (const old of this.rasters.keys()) if (this.rasters.size > 40) this.rasters.delete(old);
+    return made;
+  }
+
+  private async rasterNear(line: Alignment, from: number, to: number): Promise<void> {
+    const tiles = new Set<string>();
+    for (let s = from; s <= to; s += 40) { const { x, y } = line.at(Math.max(line.start + 3, Math.min(line.length - 3, s))); for (const a of [-66, 0, 66]) for (const b of [-66, 0, 66]) tiles.add(tileId(x + a, y + b)); }
+    await Promise.all([...tiles].map((id) => { const [tx, ty] = id.split("_").map(Number); return this.raster(tx, ty); }));
+  }
+
+  private bare(x: number, y: number): boolean {
+    const tx = Math.floor(x / TILE_M), ty = Math.floor(y / TILE_M), r = this.rasters.get(`${tx}_${ty}`);
+    if (!r) return false;
+    const c = Math.floor((x / TILE_M - tx) * RASTER), v = RASTER - 1 - Math.floor((y / TILE_M - ty) * RASTER), kind = r[4 * (v * RASTER + c)];
+    return kind === BARE || this.sources.scenery?.coverKinds[kind - 1] === "farmland" || this.sources.scenery?.coverKinds[kind - 1] === "sand";
+  }
+}
+
+const tileId = (x: number, y: number) => `${Math.floor(x / TILE_M)}_${Math.floor(y / TILE_M)}`;
+
+/** A builder that can hollow out a tunnel longer than the stretch it was found in. */
+function builderFor(line: Alignment, stretch: Stretch, tunnels: Tunnels): PartsBuilder {
+  const none: TrackPlan = { ...stretch, path: line.points, pathZ: line.heights, railed: [0, 1], tracks: [], bridges: [], platforms: [], tunnels: [], pathWires: [] };
+  return createPartsBuilder({ line, plan: none, tunnels, overhead: { rows: [], build: () => { throw new Error("no wires here"); } }, gaugeM: stretch.gaugeM, sleeperSpacingM: 1, ownGround: false, lamps: false });
+}
+
+// ── The land's heights ──────────────────────────────────────────────────────
+class Land {
+  readonly missing: string[] = [];
+  private readonly sources: WorldSources;
+  private readonly cellM: number;
+  private readonly known: Map<string, boolean>;
+  private readonly asked = new Map<string, Promise<Square | null>>();
+  private readonly there = new Map<string, Square>();
+  private last: Square | null = null;
+  private readonly standIn: (x: number, y: number) => number;
+
+  constructor(sources: WorldSources, line: Alignment) {
+    this.sources = sources;
+    this.cellM = sources.index.cellM;
+    this.known = new Map(sources.scenery?.pieces.map((p) => [p.id, p.things]));
+    this.standIn = levelWith(line);
+  }
+
+  at(x: number, y: number): number {
+    const { cellM } = this;
+    if (this.last && x >= this.last.land.x && y >= this.last.land.y && x < this.last.land.x + cellM && y < this.last.land.y + cellM) return this.last.land.at(x, y);
+    const square = this.there.get(`${Math.floor(x / cellM)}_${Math.floor(y / cellM)}`);
+    if (!square) return this.standIn(x, y);
+    this.last = square;
+    return square.land.at(x, y);
+  }
+
+  async load(x: number, y: number): Promise<Square | null> {
+    const id = `${Math.floor(x / this.cellM)}_${Math.floor(y / this.cellM)}`;
+    if (!this.known.has(id)) return null;
+    let asked = this.asked.get(id);
+    if (asked) { this.asked.delete(id); this.asked.set(id, asked); return asked; }        // now the one used last
+    asked = this.fetch(id);
+    this.asked.set(id, asked);
+    for (const old of this.asked.keys()) if (this.asked.size > SQUARES_KEPT) { this.asked.delete(old); this.there.delete(old); }
+    return asked;
+  }
+
+  /** A square that is only wanted once: it takes no other's place in memory. */
+  glance(id: string): Promise<Square | null> {
+    return this.asked.get(id) ?? (this.known.has(id) ? this.fetch(id) : Promise.resolve(null));
+  }
+
+  private async fetch(id: string): Promise<Square | null> {
+    const { scenery } = this.sources;
+    try {
+      const [ground, things] = await Promise.all([this.sources.ground(id), this.known.get(id) ? this.sources.things(id) : null]);
+      const square = { land: new LandSquare(ground, this.cellM), ground, things: things && new SquareThings(scenery!, id, ground, things, TILE_M) };
+      if (this.asked.has(id)) this.there.set(id, square);
+      return square;
+    } catch (err) {
+      if (!(err instanceof MissingFile)) throw err;
+      this.missing.push(err.message);
+      return null;
+    }
+  }
+
+  async near(x0: number, y0: number, x1: number, y1: number): Promise<void> {
+    const jobs: Promise<unknown>[] = [];
+    for (let i = Math.floor(x0 / this.cellM); i <= Math.floor(x1 / this.cellM); i++) for (let j = Math.floor(y0 / this.cellM); j <= Math.floor(y1 / this.cellM); j++) jobs.push(this.load((i + 0.5) * this.cellM, (j + 0.5) * this.cellM));
+    await Promise.all(jobs);
+  }
+
+  /** The land under a stretch of the path, and a little to its sides. */
+  async along(line: Alignment, from: number, to: number): Promise<void> {
+    const p = line.points, squares = new Set<string>(), i1 = line.indexAt(to) + 1;
+    for (let i = line.indexAt(from); i <= i1; i += 10) {
+      const k = 2 * Math.min(i, p.length / 2 - 1);
+      for (const a of [-170, 170]) for (const b of [-170, 170]) squares.add(`${Math.floor((p[k] + a) / this.cellM)}_${Math.floor((p[k + 1] + b) / this.cellM)}`);
+    }
+    await Promise.all([...squares].map((id) => { const [i, j] = id.split("_").map(Number); return this.load((i + 0.5) * this.cellM, (j + 0.5) * this.cellM); }));
+  }
+}
+
+/** Ground level with the nearest part of the path, less the ballast, for want of a survey. */
+function levelWith(line: Alignment): (x: number, y: number) => number {
+  const CELL = 500, cells = new Map<string, number[]>(), p = line.points;
+  for (let i = 0; i < p.length / 2; i += 4) {
+    const key = `${Math.floor(p[2 * i] / CELL)}_${Math.floor(p[2 * i + 1] / CELL)}`, list = cells.get(key);
+    if (list) list.push(i); else cells.set(key, [i]);
+  }
+  return (x, y) => {
+    const u = Math.floor(x / CELL), v = Math.floor(y / CELL);
+    let best = Infinity, z = line.heights[0];
+    for (let ring = 0; ring < 24 && best > ((ring - 1) * CELL) ** 2; ring++) {
+      for (let a = -ring; a <= ring; a++) for (let b = -ring; b <= ring; b++) {
+        if (Math.max(Math.abs(a), Math.abs(b)) !== ring) continue;
+        for (const i of cells.get(`${u + a}_${v + b}`) ?? []) {
+          const d = (p[2 * i] - x) ** 2 + (p[2 * i + 1] - y) ** 2;
+          if (d < best) { best = d; z = line.heights[i]; }
+        }
+      }
+    }
+    return z - BED_M;
+  };
+}
+
+// ── Made ready to be drawn, so that the page has nothing left to work out ──────
+function bounded(g: THREE.BufferGeometry): THREE.BufferGeometry {
+  g.computeBoundingSphere();
+  g.boundingBox = null;
+  return g;
+}
+const nullable = (g: THREE.BufferGeometry | null) => g && bounded(g);
+const bothBounded = ({ walls, roofs }: { walls: THREE.BufferGeometry | null; roofs: THREE.BufferGeometry | null }) => ({ walls: nullable(walls), roofs: nullable(roofs) });
+
+function settled(p: Part): Part {
+  if (p.geometry) { bounded(p.geometry); return p; }
+  return { ...p, places: p.places && matrices(p.places, p.surface === "grass" ? 1.7 : 1), placed: true };
+}
+
+/** Places given as x, y, z, heading and size, as the matrices the graphics card wants. */
+function matrices(places: ArrayLike<number>, wide: number): Float32Array {
+  const n = places.length / 5, out = new Float32Array(16 * n);
+  for (let i = 0; i < n; i++) {
+    const h = places[5 * i + 3], k = places[5 * i + 4], c = Math.cos(h) * k * wide, s = Math.sin(h) * k * wide;
+    out.set([c, 0, -s, 0, 0, k, 0, 0, s, 0, c, 0, places[5 * i], places[5 * i + 1], places[5 * i + 2], 1], 16 * i);
+  }
+  return out;
+}
+
+/** Tells the ground how much platform lamps light it. */
+function lampsOn(g: THREE.BufferGeometry, centre: Place, platforms: TrackPlan["platforms"]): void {
+  if (!platforms.length) return;
+  const at = g.getAttribute("position"), lamp = new Float32Array(at.count);
+  for (let i = 0; i < at.count; i++) lamp[i] = lampLight(at.getX(i) + centre.x, centre.y - at.getZ(i), platforms);
+  g.setAttribute("lamp", new THREE.BufferAttribute(lamp, 1));
+}
+
+/** Tiles near a place, nearest first: `reach` metres to their middle. */
+export function tilesNear(x: number, y: number, reach: number): string[] {
+  const out: { id: string; d: number }[] = [], n = Math.ceil(reach / TILE_M), tx = Math.floor(x / TILE_M), ty = Math.floor(y / TILE_M);
+  for (let a = -n; a <= n; a++) for (let b = -n; b <= n; b++) {
+    const d = Math.hypot((tx + a + 0.5) * TILE_M - x, (ty + b + 0.5) * TILE_M - y);
+    if (d < reach) out.push({ id: `${tx + a}_${ty + b}`, d });
+  }
+  return out.sort((a, b) => a.d - b.d).map((t) => t.id);
+}
+
+export { TILES };

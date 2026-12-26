@@ -45,6 +45,8 @@ export interface HudChrome {
   toasts?: Toast[];
   nowMs?: number;
   fade?: CompressFade | null;
+  /** The speed to keep to where the map has no limit: assumed, and not scored. */
+  unpostedKmh?: number | null;
 }
 
 const MONO = (w: number | string, px: number) => `${w} ${px}px ui-monospace, "SF Mono", Menlo, monospace`;
@@ -238,6 +240,31 @@ function drawLimit(ctx: CanvasRenderingContext2D, v: ServiceView, W: number, now
   ctx.restore();
 }
 
+// ── Where none is posted: the same roundel with nothing solid about it ──
+function drawUnposted(ctx: CanvasRenderingContext2D, kmh: number, W: number) {
+  const r = LIMIT_R, cx = W - PAD - r, cy = CLOCK_Y + CLOCK_H + 20 + r;
+  ctx.save();
+  ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fillStyle = PANEL;
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.setLineDash([9, 7]);
+  ctx.strokeStyle = INK;
+  ctx.stroke();
+  ctx.fillStyle = INK;
+  ctx.font = MONO(700, 30);
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(String(kmh), cx, cy + 1);
+  ctx.textBaseline = "alphabetic";
+  ctx.textAlign = "right";
+  ctx.font = MONO(700, LABEL);
+  ctx.fillStyle = INK;
+  ctx.fillText("ASSUMED", W - PAD, cy + r + 24);
+  ctx.fillText("not scored", W - PAD, cy + r + 46);
+  ctx.restore();
+}
+
 // ── Score counter + one quiet toast per completed event ────────────────
 function drawScore(ctx: CanvasRenderingContext2D, v: ServiceView) {
   const y = TASK_Y + TASK_H + 34;
@@ -342,6 +369,7 @@ function draw(ctx: CanvasRenderingContext2D, v: ServiceView, opts: HudChrome = {
     drawClock(ctx, v, W);
     drawStopGauge(ctx, v, W, H);
     drawLimit(ctx, v, W, o.nowMs || 0);
+    if (o.unpostedKmh != null) drawUnposted(ctx, o.unpostedKmh, W);
     drawScore(ctx, v);
     drawConfirm(ctx, v, W, H);
     drawEb(ctx, v, W);

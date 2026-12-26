@@ -8,14 +8,17 @@
 import * as THREE from "three";
 
 import type { CabModel, CabState } from "../content/trains.ts";
-import type { Eye } from "./outside-view.ts";
-import type { View3D } from "./view-3d.ts";
+import type { Eye, View3D } from "./view-3d.ts";
 
 export interface CabView extends View3D {
   /** `frame` is null while a seek is still decoding; the last one stays up. */
   render(frame: VideoFrame | null, state: CabState, dt: number): void;
-  /** PROTOTYPE (windscreen-prototype.ts): clear glass, with whatever is behind this canvas showing through. `dark` is how much of its daylight a tunnel shuts out. */
-  proto: { open(on: boolean): void; eye: Eye; dark: number };
+  /** Clears the glass, so that whatever is behind this canvas shows through it instead of the Recording. */
+  clearGlass(on: boolean): void;
+  /** Where the Driver is looking, and from where. */
+  eye: Eye;
+  /** With the glass clear: the light outside. */
+  outside: THREE.Color;
 }
 
 const FOV = 58, PITCH = THREE.MathUtils.degToRad(-13);
@@ -176,17 +179,14 @@ export function createCabView(surface: HTMLCanvasElement, cab: CabModel): CabVie
 
   let shown: VideoFrame | null = null, open = false;
   const eye: Eye = { position: camera.position, yaw: 0, pitch: 0, fov: FOV, seat: cab.seat };
-  const proto: CabView["proto"] = {
-    eye,
-    dark: 0,
-    open(on) {
+  const outside = new THREE.Color();
+  return {
+    eye, outside,
+    clearGlass(on) {
       open = on;
       backdrop.visible = !on;
       scene.background = on ? null : daylight;
     },
-  };
-  return {
-    proto,
     canvas: renderer.domElement,
     setActive(on) {
       active = on;
@@ -205,7 +205,7 @@ export function createCabView(surface: HTMLCanvasElement, cab: CabModel): CabVie
         shown = frame;
         film.setFrame(frame);
       }
-      if (open) seen.setRGB(0.6, 0.55, 0.52, THREE.SRGBColorSpace).multiplyScalar(1 - 0.95 * proto.dark);
+      if (open) seen.copy(outside);
       if (frame || open) readLight(open ? null : frame, dt);
       if (cab.update(state, dt)) renderer.shadowMap.needsUpdate = true;
 

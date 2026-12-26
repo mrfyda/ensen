@@ -18,23 +18,30 @@ export class Alignment {
   readonly points: number[];
   /** Distance along the path at every point. */
   readonly along: Float64Array;
-  private heights: number[];
+  readonly heights: number[];
   private fit: number[][];
   private ground: RouteTrack["ground"];
+  private land: ((x: number, y: number) => number) | null;
 
-  constructor(track: Pick<TrackPlan, "path" | "pathZ" | "fit" | "ground">) {
+  /** `from` is the distance at its first point, where it is a part of a longer path. `land` gives the ground's height by place, where the plan has no rows of it. */
+  constructor(track: Pick<TrackPlan, "path" | "pathZ" | "fit" | "ground">, from = 0, land: ((x: number, y: number) => number) | null = null) {
     this.points = track.path;
     this.heights = track.pathZ;
     this.fit = track.fit;
     this.ground = track.ground;
+    this.land = land;
     const n = track.path.length / 2;
     this.along = new Float64Array(n);
+    this.along[0] = from;
     for (let i = 1; i < n; i++) {
       this.along[i] = this.along[i - 1]
         + Math.hypot(track.path[2 * i] - track.path[2 * i - 2], track.path[2 * i + 1] - track.path[2 * i - 1]);
     }
   }
 
+  /** Distance at its first point, 0 unless it is a part of a longer path. */
+  get start(): number { return this.along[0]; }
+  /** Distance at its last. */
   get length(): number { return this.along[this.along.length - 1]; }
 
   /** Path distance of an engine distance; past either end it runs on at the last rate. */
@@ -104,6 +111,10 @@ export class Alignment {
 
   /** Height of the ground at a path distance and a distance right of it. */
   groundAt(s: number, off: number): number {
+    if (this.land) {
+      const { x, y, heading } = this.at(s);
+      return this.land(x + Math.sin(heading) * off, y - Math.cos(heading) * off);
+    }
     const { rowM, across, z } = this.ground, n = across.length, rows = z.length / n;
     const r = Math.max(0, Math.min(rows - 1.001, s / rowM)), i = Math.floor(r);
     let c = 0;

@@ -140,8 +140,12 @@ export interface OverheadLine {
   build(from: number, to: number, centre: Place): { frame: Frame; wire: Ribbon };
 }
 
-/** `volts` is what to assume where the plan knows nothing of wires. */
-export function createOverheadLine(line: Alignment, plan: TrackPlan, tunnels: Tunnels, wireY: number, volts: number): OverheadLine {
+/**
+ * `volts` is what to assume where the plan knows nothing of wires. `part` is what the
+ * plan covers of a longer line, [from, to]: a row stands at both ends of it, so that
+ * the next part goes on from the same masts.
+ */
+export function createOverheadLine(line: Alignment, plan: TrackPlan, tunnels: Tunnels, wireY: number, volts: number, part: number[] = []): OverheadLine {
   const [railFrom, railTo] = plan.railed;
   const tracks = [
     { points: line.points.slice(2 * railFrom, 2 * railTo + 2), z: plan.pathZ.slice(railFrom, railTo + 1), wires: plan.pathWires?.map(([a, b, v]) => [a - railFrom, b - railFrom, v]) },
@@ -158,7 +162,7 @@ export function createOverheadLine(line: Alignment, plan: TrackPlan, tunnels: Tu
     const i = e ? r.s.length - 1 : 0, inward = Math.sign(r.s[e ? i - 1 : 1] - r.s[i]);
     return met || Math.abs(r.off[i]) > 65 ? [] : [{ s: r.s[i] + 0.3 * inward, ours: r.ours }];
   })).sort((a, b) => Number(b.ours) - Number(a.ours));
-  const all = runs.flatMap((r) => [r.s[0], r.s[r.s.length - 1]]), fixed: number[] = [];
+  const all = runs.flatMap((r) => [r.s[0], r.s[r.s.length - 1]]), fixed = runs.length ? [...part] : [];
   for (const { s } of stops) if (fixed.every((f) => Math.abs(f - s) >= APART_M)) fixed.push(s);
   for (const { from, to, wired } of tunnels.bores) if (wired) for (const s of [from + 1.5, to - 1.5]) if (fixed.every((f) => Math.abs(f - s) >= APART_M)) fixed.push(s);
   if (runs.length) for (const s of [all.reduce((a, b) => Math.min(a, b)), all.reduce((a, b) => Math.max(a, b))]) if (fixed.every((f) => Math.abs(f - s) >= APART_M)) fixed.push(s);
@@ -167,7 +171,7 @@ export function createOverheadLine(line: Alignment, plan: TrackPlan, tunnels: Tu
     const turn = line.at(s + 20, 10).heading - line.at(s - 20, 10).heading;
     return Math.atan2(Math.sin(turn), Math.cos(turn)) / 40;
   };
-  const inside = (s: number) => Math.max(40, Math.min(line.length - 40, s));
+  const inside = (s: number) => Math.max(line.start + 40, Math.min(line.length - 40, s));
   const decks = plan.bridges.flatMap(({ points }) => {
     const { s, off } = line.trace(points), from = Math.min(...s), to = Math.max(...s);
     return to - from > LONG_BRIDGE_M && Math.abs(off[off.length >> 1]) < 8 ? [{ from, to }] : [];
@@ -178,8 +182,8 @@ export function createOverheadLine(line: Alignment, plan: TrackPlan, tunnels: Tu
     return tunnels.bores.some((b) => b.wired && s + 1 > b.from && s < b.to) ? Math.min(span, TUNNEL_SPAN_M) : span;
   };
   const rows: Row[] = rowPlaces(fixed, longest).map((s, k) => {
-    const { x, y, heading } = line.at(Math.max(3, Math.min(line.length - 3, s))), k0 = bend(inside(s));
-    return { s, x, y, heading, stagger: STAGGER_M * (Math.abs(k0) > 1 / 1200 ? Math.sign(k0) : k % 2 ? 1 : -1), met: [], platforms: [] };
+    const { x, y, heading } = line.at(Math.max(line.start + 3, Math.min(line.length - 3, s))), k0 = bend(inside(s)), odd = part.includes(s) ? 1 : k % 2;
+    return { s, x, y, heading, stagger: STAGGER_M * (Math.abs(k0) > 1 / 1200 ? Math.sign(k0) : odd ? 1 : -1), met: [], platforms: [] };
   });
   const rowAfter = (s: number) => {
     let lo = 0, hi = rows.length;
