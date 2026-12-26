@@ -40,7 +40,7 @@ physics:
     - { kmh: 120, kN: 87 }
     - { kmh: 160, kN: 66.7 }
 
-# ── Running gear: ESTIMATE, scaled off the drawing [6] ────────────────────
+# ── Running gear, off the dimensioned scheme [8] ───────────────────────────
 bogie: { axleGapM: 2.2, bogieGapM: 10.294, tail: 5 }
 
 # ── Audio voice (ADR-0005) ────────────────────────────────────────────────
