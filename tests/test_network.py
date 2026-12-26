@@ -73,6 +73,21 @@ def pair(length=6000):
     return m, {"a": (400, 2), "b": (length - 400, 2)}
 
 
+def single():
+    """A single line with a passing loop to its north at c, platforms on both tracks there, and a mapped route that takes the loop eastbound."""
+    m = Map()
+    west, east = m.way([(0, 0), (400, 0), (2600, 0)]), m.way([(3400, 0), (5600, 0), (6000, 0)])
+    m.way([(2600, 0), (2700, 0), (3300, 0), (3400, 0)])
+    loop = m.way([(2600, 0), (2700, 5), (3000, 5), (3300, 5), (3400, 0)], service="siding")
+    for x, y in ((300, -2), (5500, -2), (2900, -2), (2900, 7)):
+        m.platform(x, x + 200, y)
+    for p in ((400, 0), (3000, 5), (5600, 0)):
+        m.node(p, railway="stop")
+    m.elements.append({"type": "relation", "id": 7, "tags": {"route": "train", "operator": N.OPERATOR, "ref": "R A-B"},
+                       "members": [*({"type": "node", "role": "stop", "ref": m.node(p)} for p in ((400, 0), (3000, 5), (5600, 0))), *({"type": "way", "role": "", "ref": w} for w in (west, loop, east))]})
+    return m, {"a": (400, 0), "c": (3000, 0), "b": (5600, 0)}
+
+
 class Paths(unittest.TestCase):
     def test_projection_is_true_to_scale(self):
         a, b = N.project(np.array([38.7, 38.7]), np.array([-9.2, -9.19]))
@@ -105,6 +120,28 @@ class Paths(unittest.TestCase):
         self.assertEqual([l["route"] for l in out[0]["legs"]], [7])
         self.assertEqual([l["route"] for l in out[1]["legs"]], [None])           # the route runs one way only
         self.assertEqual(N.agreement(net, out, known, {"a": ("a",), "b": ("b",)})[:2], (1.0, 1.0))
+
+    def test_a_train_that_does_not_call_goes_past_the_loop(self):
+        m, stops = single()
+        net, out, failed, known = paths(m, stops, {("a", "b"): [("t", "R", [0, 5200])]}, routes=True)
+        self.assertEqual(failed, [])
+        self.assertTrue(known[0]["on"][net.loop].all())                         # though the route has it
+        self.assertAlmostEqual(side(net, out[0], 3000), 0, delta=0.1)
+        self.assertAlmostEqual(out[0]["m"], 5200, delta=3)
+        way, _, past, *_ = N.agreement(net, out, known, {i: (i,) for i in stops})
+        self.assertAlmostEqual(past, 800 / 5200, delta=0.001); self.assertAlmostEqual(way + past, 1)
+
+    def test_a_call_leaves_the_loop_unless_another_train_is_met_there(self):
+        both = {("a", "c", "b"): [("t", "R", [0, 2600, 5200])], ("b", "c", "a"): [("u", "R", [0, 2600, 5200])]}
+        for other, y in ((30, 5), (300, 0)):
+            m, stops = single()
+            net, out, _, _ = paths(m, stops, both, routes=True)
+            self.assertAlmostEqual(side(net, out[0], 3000), 5, delta=0.1)       # as the route has it
+            place = N.places(net, m.elements, {i: (i,) for i in stops}, list(stops), N.project(*np.array([[*m.geo(p).values()] for p in stops.values()]).T))[0]
+            N.unloop(net, place, out, {"t": ({1, 2, 3, 4}, [0, 0, 3, 5, 8, 8]), "u": ({1, 2, 3, 4}, [v + other - 30 for v in (0, 0, 3, 5, 8, 8)])})
+            self.assertAlmostEqual(side(net, out[0], 3000), y, delta=0.1)
+            self.assertAlmostEqual(out[0]["m"], 5200, delta=3)
+            self.assertEqual(N.flaws(net, {**out[0], "cp": 5200}, []), [])
 
     def test_a_train_changes_ends_rather_than_turn_sharply(self):
         m = Map()                       # two branches that meet head on at c: from a to b means going into c and back out
