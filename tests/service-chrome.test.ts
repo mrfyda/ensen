@@ -17,6 +17,7 @@ import assert from "node:assert/strict";
 import * as ServiceHud from "../src/route/service-hud.ts";
 import * as TimetableCard from "../src/route/timetable-card.ts";
 import * as ServiceResults from "../src/route/service-results.ts";
+import { reason } from "../src/route/drive-traffic.ts";
 import { mkRunner, cab, must } from "./helpers.ts";
 
 import type { ServiceRunner, ServiceView } from "../src/engine/service-runner.ts";
@@ -35,7 +36,7 @@ function recordingCtx(width = 1920, height = 1080) {
     textAlign: "left", textBaseline: "alphabetic", globalAlpha: 1, shadowColor: "transparent", shadowBlur: 0,
     save() {}, restore() {},
     beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, stroke() {},
-    arc() {}, fill() {}, setLineDash() {},
+    arc() {}, fill() {}, setLineDash() {}, roundRect() {},
     // A monospaced face is 0.6 of its size wide.
     measureText(text: string) { return { width: text.length * 0.6 * Number(/(\d+)px/.exec(this.font)?.[1]) }; },
     fillRect(x: number, y: number, w: number, h: number) { rects.push({ x, y, w, h }); },
@@ -194,4 +195,35 @@ test("a missed confirm reaches the debrief as a named penalty", () => {
 
   assert.ok(html.includes("Missed confirmation"), "the debrief names it in words");
   assert.ok(html.includes("−10"), "…with what it cost");
+});
+
+// ── Signals ──────────────────────────────────────────────────────────────
+const signal = (over: object = {}) => ({ id: 7, name: "S1", kind: "home" as const, assumed: false, order: false, aspect: "red" as const, distanceM: 420, stopM: 420, ...over });
+
+test("the next signal is told in words, with its distance, and so is why the train waits", () => {
+  const r = mkRunner(), said = (chrome: object) => { const { ctx, texts } = recordingCtx(); ServiceHud.draw(ctx as never, r.view(), chrome); return texts.map((t) => t.text); };
+  const lines = said({ signal: signal(), wait: "Red signal: IR 995 has the single line to Pinhão" });
+  for (const text of ["SIGNAL S1", "Red", "420 m", "Red signal: IR 995 has the single line to Pinhão"]) assert.ok(lines.includes(text), text);
+  assert.ok(said({ signal: signal({ kind: "distant", aspect: "yellow" }) }).includes("DISTANT S1"));
+  assert.ok(said({ signal: signal({ distanceM: -26 }) }).includes("26 m past"));
+  const order = said({ signal: signal({ kind: "starting", order: true, aspect: "green" }) });
+  assert.ok(order.includes("ORDER TO GO") && order.includes("Given"));
+  assert.ok(!said({}).some((text) => /SIGNAL|ORDER/.test(text)), "a filmed Route has none");
+});
+
+test("the reason at a signal names the train and what it does there", () => {
+  const train = { category: "IR", number: 995 } as never, red = { order: false };
+  assert.equal(reason({ train, first: false, how: "single", standsAt: null, to: "Pinhão" }, red), "Red signal: IR 995 has the single line to Pinhão");
+  assert.equal(reason({ train, first: true, how: "single", standsAt: null, to: "Pinhão" }, red), "Red signal: IR 995 comes first over the single line to Pinhão");
+  assert.equal(reason({ train, first: false, how: "ahead", standsAt: "Tua", to: "Pinhão" }, red), "Red signal: IR 995 stands at Tua");
+  assert.equal(reason({ train, first: false, how: "across", standsAt: null, to: "Pinhão" }, { order: true }), "No order to go: IR 995 is crossing ahead");
+  assert.equal(reason({ train: null, first: false, how: "across", standsAt: null, to: "Pinhão" }, red), "Red signal: the way ahead is not set yet");
+});
+
+test("the debrief tells of signals where the line has them", () => {
+  const card = mkRunner().scorecard();
+  assert.ok(!ServiceResults.render(card).includes("Passed at danger"));
+  const html = ServiceResults.render({ ...card, signals: { passed: 1, heldS: 294 } });
+  assert.match(html, /Passed at danger<\/span><b>1</);
+  assert.match(html, /4 min 54 s/);
 });

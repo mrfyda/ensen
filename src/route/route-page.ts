@@ -501,8 +501,8 @@ function serviceTick(dt: number) {
     } else if (e.type === "overrun") {
       toast(`Overrun at ${e.station} — placed at the stop`, "bad");
     } else if (e.type === "signal-passed") {
-      toast(`Past ${e.name ? `signal ${e.name}` : "the signal"} at danger — braked, and put back before it`, "bad");
-    } else if (e.type === "penalty" && e.reason !== "overrun" && e.reason !== "missed-confirm") {
+      toast(`Passed ${e.name ? `signal ${e.name}` : "a signal"} at danger −${SERVICE.rules.penSignal} — put back before it`, "bad");
+    } else if (e.type === "penalty" && !["overrun", "missed-confirm", "signal-at-danger"].includes(e.reason)) {
       toast(`${PENALTY_LABELS[e.reason] || e.reason} −${e.points}`, "bad");
     } else if (e.type === "finished") {
       home.push(e.scorecard);
