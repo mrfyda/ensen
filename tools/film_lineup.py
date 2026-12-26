@@ -17,6 +17,7 @@ platforms the film starts and ends at.
 `check` tries wrong plans, parts of the film and other settings.
 `score` holds a run against the platform edges timed in track.yaml and the turnouts
 in turnout-labels.tsv. `timed` does so against the platform ends listed in docs/film-lineup.md.
+`align` writes nothing when the run it finds is not to be trusted.
 Nothing else here may read those, nor the `fit` in track.json.
 
 MEASURES only: it writes to --work, never to a Route. Needs numpy, scipy,
@@ -501,7 +502,23 @@ def refine(u, turned, F, plan, back, g, s, first, last):
     return dict(u=k, x=x, F=F / scale, miss=miss, drift=np.degrees(drift))
 
 
+MISFIT = 3.0        # deg rms; right runs on three films give 0.4-1.1, the wrong line 33 and more
+STRAIN = 3 * SLACK  # how far the run may depart from the bare slide over a kilometre; ends given wrong and cuts in the film go further
 LENS = np.arange(.76, 1.17, .04)     # turning may read this much smaller or larger than the gauge says: lenses are not ideal
+
+
+def strain(go, at, over=1000.0):
+    """The most the run departs from the slide over a kilometre, as a fraction."""
+    moving = np.r_[True, np.diff(go) > 1e-6]
+    g = np.arange(go[0], go[-1], KNOT)
+    s, n = np.interp(g, go[moving], at[moving]), int(over / KNOT)
+    return float(np.abs((s[n:] - s[:-n]) / over - 1).max()) if len(s) > n else 0.0
+
+
+def doubts(r):
+    """Why a run is not to be trusted, from the run alone."""
+    return [why for bad, why in ((r["miss"] > MISFIT, f"film and plan headings differ by {r['miss']:.1f} deg rms, over {MISFIT:g}"),
+                                 (r["strain"] > STRAIN, f"the run departs from the slide by {r['strain']:.1%} over a kilometre, over {STRAIN:.0%}")) if bad]
 
 
 def line_up(film, plan, first, last, reach=600.0):
@@ -529,7 +546,7 @@ def line_up(film, plan, first, last, reach=600.0):
     cost, metre, F, back, u, turned, g, s, go = best
     fit = refine(u, turned, F, plan, back, g, s, first, last)
     at = np.interp(go, fit["u"], fit["x"])
-    return dict(t=film["t"], at=at, metre=metre, F=fit["F"], gauge_F=metre / row(1.0), back=back, cost=cost / len(g), miss=float(np.sqrt(np.mean(fit["miss"] ** 2))),
+    return dict(t=film["t"], at=at, strain=strain(go, at), metre=metre, F=fit["F"], gauge_F=metre / row(1.0), back=back, cost=cost / len(g), miss=float(np.sqrt(np.mean(fit["miss"] ** 2))),
                 turn=float(np.degrees(np.std(plan.heading(fit["x"])))))
 
 
@@ -545,10 +562,16 @@ def align(a):
     film = film_run(np.load(a.work / "signals.npz"))
     t0 = time.time()
     r = line_up(film, plan, *ends_of(track, plan, route))
-    print(f"aligned in {time.time() - t0:.1f} s: film and plan headings differ by {r['miss']:.2f} deg rms, of {r['turn']:.0f} deg of turning")
+    out = a.work / "lineup.csv"
+    out.unlink(missing_ok=True)
+    if r is None:
+        sys.exit("film_lineup: refused: no run between these ends")
+    print(f"aligned in {time.time() - t0:.1f} s: film and plan headings differ by {r['miss']:.2f} deg rms, of {r['turn']:.0f} deg of turning; off the slide by {r['strain']:.1%} at most over a kilometre")
     print(f"found from the film: {r['metre'] * 1000:.1f} mm per row, turning scale {r['F']:.0f} px, gauge scale {r['gauge_F']:.0f} px, pivot {r['back']:.1f} m behind")
-    np.savetxt(a.work / "lineup.csv", np.c_[r["t"], r["at"]], "%.2f", ",", header="t_s,path_m", comments="")
-    print(f"wrote {a.work / 'lineup.csv'}")
+    if doubts(r):
+        sys.exit("film_lineup: refused, nothing written: " + "; ".join(doubts(r)))
+    np.savetxt(out, np.c_[r["t"], r["at"]], "%.2f", ",", header="t_s,path_m", comments="")
+    print(f"wrote {out}")
 
 
 def check(a):
@@ -565,9 +588,9 @@ def check(a):
         if r is None:
             return print(f"  {name:34s} no run possible")
         d = np.abs(back(r["at"]) - np.interp(f["t"], film["t"], whole["at"]))
-        print(f"  {name:34s}{r['miss']:8.1f}{r['cost']:8.2f}{np.median(d):10.0f}{d.max():8.0f}{d[0]:8.0f}{d[-1]:8.0f}")
+        print(f"  {name:34s}{r['miss']:8.1f}{r['cost']:8.2f}{100 * r['strain']:9.1f}{'refused' if doubts(r) else '':>9s}{np.median(d):10.0f}{d.max():8.0f}{d[0]:8.0f}{d[-1]:8.0f}", flush=True)
 
-    print(f"  {'':34s}{'misfit':>8s}{'cost':>8s}   away from the run on the right plan, m\n  {'':34s}{'deg':>8s}{'':8s}{'median':>10s}{'most':>8s}{'start':>8s}{'end':>8s}")
+    print(f"  {'':34s}{'misfit':>8s}{'cost':>8s}{'strain':>9s}{'':9s}   away from the run on the right plan, m\n  {'':34s}{'deg':>8s}{'':8s}{'%':>9s}{'':9s}{'median':>10s}{'most':>8s}{'start':>8s}{'end':>8s}")
     show("the right plan", whole)
     n = plan.s[-1]
     print("wrong plans")
@@ -677,28 +700,29 @@ def score(a):
 
 
 def timed(a):
-    """A run, the bare slide and a speed read off the film, against the table of platform ends in docs/film-lineup.md."""
+    """A run, the bare slide and a speed read off the film, against a table of platform ends in docs/film-lineup.md."""
     import csv
     number = lambda x: float(x.replace("\u00a0", "").replace(" ", "").rstrip("R"))
     marks = {}
-    for row in re.findall(r"^\|(.+)\| ±\d+ m \|$", (ROOT / "docs/film-lineup.md").read_text(), re.M):
+    for row in re.findall(r"^\|(.+)\| ±\d+" + (" m" if a.film == 2 else "") + r" \|$", (ROOT / "docs/film-lineup.md").read_text(), re.M):
         row = [c.strip() for c in row.split("|")]
-        if len(row) != 5:
+        if len(row) != 5 and row[5:] not in (["L"], ["R"]):         # the third film's platforms name their side; its tunnels do not
             continue
         # an end beyond the next track leaves the picture sooner: 9 m ahead of the camera, not 3
         marks[row[0]] = [(number(t), number(m) - (9 if "R" in t else 3)) for t, m in (row[1:3], row[3:5]) if m]
     t, at = np.loadtxt(a.work / "lineup.csv", delimiter=",", skiprows=1).T
     film = film_run(np.load(a.work / "signals.npz"))
-    rows = [(float(r["t_s"]), float(r["v_kmh"]) / 3.6) for r in csv.DictReader(a.speed.open()) if r["v_kmh"]]
-    second = np.arange(0, rows[-1][0] + 1)
-    speed = np.interp(second, *np.array(rows).T)
-    gone = np.r_[0, np.cumsum((speed[1:] + speed[:-1]) / 2)]
     names = list(marks)
     first, last = marks[names[0]][0], marks[names[-1]][0]
     stretch = lambda f: lambda x: first[1] + (f(x) - f(first[0])) * (last[1] - first[1]) / (f(last[0]) - f(first[0]))
-    slid, read_off = lambda x: np.interp(x, film["t"], film["rows"]), lambda x: np.interp(x, second, gone)
-    runs = {"line-up": lambda x: np.interp(x, t, at), "slide only": stretch(slid),
-            "speed": lambda x: first[1] + read_off(x) - read_off(first[0]), "stretched": stretch(read_off)}
+    runs = {"line-up": lambda x: np.interp(x, t, at), "slide only": stretch(lambda x: np.interp(x, film["t"], film["rows"]))}
+    if a.speed:
+        rows = [(float(r["t_s"]), float(r["v_kmh"]) / 3.6) for r in csv.DictReader(a.speed.open()) if r["v_kmh"]]
+        second = np.arange(0, rows[-1][0] + 1)
+        speed = np.interp(second, *np.array(rows).T)
+        gone = np.r_[0, np.cumsum((speed[1:] + speed[:-1]) / 2)]
+        read_off = lambda x: np.interp(x, second, gone)
+        runs |= {"speed": lambda x: first[1] + read_off(x) - read_off(first[0]), "stretched": stretch(read_off)}
     true = np.array([np.mean([m for _, m in marks[n]]) for n in names])
     got = np.array([[np.mean([f(x) for x, _ in marks[n]]) for f in runs.values()] for n in names])
     print(f"{'position error, m (+ is too far on)':52s}" + "".join(f"{r:>12s}" for r in runs))
@@ -724,6 +748,6 @@ if __name__ == "__main__":
     p.add_argument("--other", type=Path, nargs="*", help="track.json of other lines, to try as the wrong place")
     p = sub.add_parser("score"); p.add_argument("route"); p.add_argument("--work", type=Path, required=True); p.set_defaults(run=score)
     p = sub.add_parser("timed"); p.add_argument("--work", type=Path, required=True); p.set_defaults(run=timed)
-    p.add_argument("--speed", type=Path, required=True, help="csv with t_s and v_kmh")
+    p.add_argument("--film", type=int, choices=(2, 3), default=2, help="whose table of platform ends"); p.add_argument("--speed", type=Path, help="csv with t_s and v_kmh")
     a = ap.parse_args()
     a.run(a)
