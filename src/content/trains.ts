@@ -93,6 +93,8 @@ export interface UnitModel {
 export interface Trip {
   /** The last station, as the timetable spells it. */
   destination: string;
+  /** Whether it calls at every station on the way. */
+  everyStation: boolean;
 }
 
 /** One car, free to follow the track on its own two bogies. */

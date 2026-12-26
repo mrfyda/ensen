@@ -19,6 +19,7 @@ import * as THREE from "three";
 import {
   acUnit, box, canvasTexture, equipment, flank, lerpTable, merge, noseLoft, rod, roundRect, surface, toGroup,
 } from "./shapes.ts";
+import { BIG, stationSign, writeDots } from "./signs.ts";
 import { weather } from "./weathering.ts";
 
 import type { TrainProfile } from "../../schemas/types.js";
@@ -109,6 +110,8 @@ const shellAt = (b: number, y: number) => {
 
 type Layer = "colour" | "finish" | "glow";
 const YELLOW = "#e4981b", RED = "#861d2e", NAVY = "#171d2b", SILVER = "#b3b4b1", SLATE = "#2b3037", INK = "#22262b", SKIRT = "#4a535e";
+/** What its sign was photographed saying, on 3426 and others; on one, "Pára em todas" stood under "Ovar" in small letters, which is left out. */
+const AS_PHOTOGRAPHED = { "Porto São Bento": "P. S. Bento", "Porto Campanhã": "P. Campanha" };
 /** The front unrolled: across it to the seams, then back along each cheek from `CHEEK` metres behind the coupler. */
 const SEAM = 1.42, CHEEK = 0.45, FRONT_W = 2 * (SEAM + END_M - SHELL_X - CHEEK), FRONT_H = CANT + 0.03 - LOFT_LOW;
 
@@ -131,7 +134,7 @@ function mark(ctx: CanvasRenderingContext2D, w: number, colour: string) {
   ctx.restore();
 }
 
-function paintFront(ctx: CanvasRenderingContext2D, layer: Layer, number: string) {
+function paintFront(ctx: CanvasRenderingContext2D, layer: Layer, number: string, sign: string) {
   const { width, height } = ctx.canvas;
   ctx.setTransform(width / FRONT_W, 0, 0, height / FRONT_H, width / 2, 0);
   const Y = (y: number) => LOFT_LOW + FRONT_H - y;
@@ -206,10 +209,8 @@ function paintFront(ctx: CanvasRenderingContext2D, layer: Layer, number: string)
 
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
   if (layer !== "finish") {
-    // As photographed on 3426.
     ctx.fillStyle = "#c3dc3e";
-    ctx.font = "600 0.15px ui-monospace, Menlo, monospace";
-    ctx.fillText("P. S. Bento", -0.08, Y(3.37), 0.78);
+    writeDots(ctx, sign, BIG, -0.05, Y(3.397), [0.0097, 0.0097]);
   }
   if (layer !== "colour") return;
   ctx.save(); ctx.translate(-0.583, Y(2.045)); mark(ctx, 0.34, "#f4f4f2"); ctx.restore();
@@ -681,14 +682,14 @@ export default (P: TrainProfile): UnitModel => {
     }, true),
     blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
   });
-  const front = (l: Layer, w: number, number = "") => canvasTexture(w, Math.round((w * FRONT_H) / FRONT_W), (c) => paintFront(c, l, number), l !== "finish");
-  const finish = front("finish", 1536), display = front("glow", 2048);
+  const front = (l: Layer, w: number, number = "", sign = "") => canvasTexture(w, Math.round((w * FRONT_H) / FRONT_W), (c) => paintFront(c, l, number, sign), l !== "finish");
+  const finish = front("finish", 1536);
 
-  function cab(number: string, state: "head" | "tail" | null): THREE.Group {
-    const car = toGroup(shared.end);
+  function cab(number: string, state: "head" | "tail" | null, says: string): THREE.Group {
+    const car = toGroup(shared.end), sign = state ? says : "";
     const paint = worn(new THREE.MeshStandardMaterial({
-      map: front("colour", 4096, number), roughnessMap: finish, metalnessMap: finish, roughness: 1, metalness: 1,
-      emissive: 0xffffff, emissiveMap: display, emissiveIntensity: state === "head" ? 0.9 : 0,
+      map: front("colour", 4096, number, sign), roughnessMap: finish, metalnessMap: finish, roughness: 1, metalness: 1,
+      emissive: 0xffffff, emissiveMap: front("glow", 4096, "", sign), emissiveIntensity: state === "head" ? 0.9 : 0,
     }), 0.3, 0.25, 0.012);
     for (const g of [mask, shell, shellLeft, brow]) {
       const face = new THREE.Mesh(g, paint);
@@ -725,11 +726,11 @@ export default (P: TrainProfile): UnitModel => {
   return {
     lengthM: 2 * (END_M + MIDDLE_M),
     contactWireM: CONTACT_WIRE_M,
-    build(index, count) {
-      const number = NUMBERS[index % NUMBERS.length];
+    build(index, count, trip) {
+      const number = NUMBERS[index % NUMBERS.length], sign = trip ? stationSign(trip.destination, 155, BIG, AS_PHOTOGRAPHED, false) : "P. S. Bento";
       const cars = [
-        cab(String(number), index === 0 ? "head" : null), toGroup(shared.pantograph),
-        toGroup(shared.plain), cab(String(number + 50), index === count - 1 ? "tail" : null),
+        cab(String(number), index === 0 ? "head" : null, sign), toGroup(shared.pantograph),
+        toGroup(shared.plain), cab(String(number + 50), index === count - 1 ? "tail" : null, sign),
       ];
       // Hang each car from the middle of its bogies: neighbours then meet over the one they share.
       return cars.map((body, i) => {

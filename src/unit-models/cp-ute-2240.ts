@@ -18,6 +18,7 @@ import * as THREE from "three";
 import {
   acUnit, bogie, box, brushedTexture, canvasTexture, cpMark, equipment, flank, lerpTable, merge, noseLoft, pantograph, rod, roundRect, surface, toGroup,
 } from "./shapes.ts";
+import { SMALL, stationSign, writeDots } from "./signs.ts";
 import { weather } from "./weathering.ts";
 
 import type { TrainProfile } from "../../schemas/types.js";
@@ -469,26 +470,24 @@ export default (P: TrainProfile): UnitModel => {
   });
   const front = (l: Layer, size: number, number = "") => canvasTexture(size, size, (c) => paintFront(c, l, number), l === "colour");
   const finish = front("finish", 1024);
-  // "Regional", as 2244 showed it.
-  const display = (on: boolean) => new THREE.MeshStandardMaterial({
-    roughness: 0.08, metalness: 0.2, emissive: 0xffffff, emissiveIntensity: on ? 1.3 : 0,
-    ...(() => { const map = canvasTexture(1024, 224, (c) => {
-      c.fillStyle = "#08090a"; c.fillRect(0, 0, 1024, 224);
-      if (!on) return;
-      c.fillStyle = "#ff8a1e"; c.font = "700 104px ui-monospace, Menlo, monospace"; c.textAlign = "center"; c.textBaseline = "middle";
-      c.fillText("REGIONAL", 512, 116, 620);
-    }, true); return { map, emissiveMap: map }; })(),
-  });
-  const DISPLAY = { on: display(true), off: display(false) };
+  /** In small letters of light a little above the middle, as on 2244 and 2289; dark at the tail, as on 2267. */
+  const display = (says: string) => {
+    const map = canvasTexture(1520, 310, (c) => {
+      c.fillStyle = "#08090a"; c.fillRect(0, 0, 1520, 310);
+      c.fillStyle = "#ff8a1e"; writeDots(c, says, SMALL, 760, 145, [10.6, 13.5], 0.75);
+    }, true);
+    return new THREE.MeshStandardMaterial({ roughness: 0.08, metalness: 0.2, emissive: 0xffffff, emissiveIntensity: says ? 1.5 : 0, map, emissiveMap: map });
+  };
+  const dark = display("");
 
-  function cab(number: string, state: "head" | "tail" | null): THREE.Group {
+  function cab(number: string, state: "head" | "tail" | null, says: string): THREE.Group {
     const car = toGroup(shared.cab), B = BODY_M.cab;
     const face = new THREE.Mesh(mask, worn(new THREE.MeshPhysicalMaterial({
       map: front("colour", 2048, number), roughnessMap: finish, metalnessMap: finish, roughness: 1, metalness: 1,
     }), 0.28, 0.3, 0.02));
     face.castShadow = face.receiveShadow = true;
     car.add(face);
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.52, 0.31).rotateY(Math.PI / 2), state === "head" ? DISPLAY.on : DISPLAY.off);
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(1.52, 0.31).rotateY(Math.PI / 2), state === "head" ? display(says) : dark);
     sign.position.set(B + 0.228, 3.335, 0);
     car.add(sign);
     for (const s of [-1, 1]) {
@@ -513,8 +512,8 @@ export default (P: TrainProfile): UnitModel => {
   return {
     lengthM: UNIT_M,
     contactWireM: CONTACT_WIRE_M,
-    build(index, count) {
-      const number = String(NUMBERS[index % NUMBERS.length]);
+    build(index, count, trip) {
+      const number = String(NUMBERS[index % NUMBERS.length]), sign = trip ? stationSign(trip.destination, 113, SMALL, { "Vila Real de Santo António": "V.R.STO.ANT" }) : "REGIONAL";
       // Hang each car from the middle of its bogies, which is what the track steers.
       const hang = (body: THREE.Group, car: Car, turned: boolean, behind: number) => {
         body.position.x = turned ? MID[car] : -MID[car];
@@ -523,9 +522,9 @@ export default (P: TrainProfile): UnitModel => {
       };
       const inner = COUPLER_M + BODY_M.cab;                       // back to the leading car's inner end
       return [
-        hang(cab(number, index === 0 ? "head" : null), "cab", false, inner - MID.cab),
+        hang(cab(number, index === 0 ? "head" : null, sign), "cab", false, inner - MID.cab),
         hang(toGroup(shared.motor), "motor", false, inner + GANGWAY_M + BODY_M.motor - MID.motor),
-        hang(cab(number, index === count - 1 ? "tail" : null), "cab", true, inner + 2 * GANGWAY_M + BODY_M.motor + MID.cab),
+        hang(cab(number, index === count - 1 ? "tail" : null, sign), "cab", true, inner + 2 * GANGWAY_M + BODY_M.motor + MID.cab),
       ];
     },
   };

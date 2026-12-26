@@ -13,6 +13,7 @@ import * as THREE from "three";
 import {
   acUnit, bogie, box, brushedTexture, canvasTexture, cpMark, equipment, flank, lerpTable, merge, noseLoft, pantograph, rod, roundRect, surface, toGroup,
 } from "./shapes.ts";
+import { BIG, stationSign, writeDots } from "./signs.ts";
 import { weather } from "./weathering.ts";
 
 import type { TrainProfile } from "../../schemas/types.js";
@@ -98,8 +99,14 @@ const LAMP_Y = 1.62, LAMP_Z = 0.78;
 
 type Layer = "colour" | "finish" | "glow";
 
+/**
+ * The sign as Units of the series were photographed from 2010 to 2025: "SINTRA", "ROSSIO", "ORIENTE", "MELECAS",
+ * "ALVERCA", "BARREIRO". Left out is the code before it, such as S2: nothing found says which train has which.
+ */
+export const signFor = (station: string) => ({ "Praias do Sado-A": ["PRAIAS DO", "SADO A"], "Castanheira do Ribatejo": ["CAST. DO", "RIBATEJO"] }[station] ?? [stationSign(station, 80, BIG)]);
+
 /** The fibreglass front, projected flat: x across as seen from ahead, in metres. */
-function paintFront(ctx: CanvasRenderingContext2D, layer: Layer, number: string) {
+function paintFront(ctx: CanvasRenderingContext2D, layer: Layer, number: string, sign: string[]) {
   const { width, height } = ctx.canvas;
   ctx.setTransform(width / 3, 0, 0, height / (ROOF_TOP - 1.32), width / 2, 0);
   const Y = (y: number) => ROOF_TOP - y;
@@ -142,10 +149,10 @@ function paintFront(ctx: CanvasRenderingContext2D, layer: Layer, number: string)
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
   if (layer !== "finish") {
-    // Empty stock runs as "ES RESERV…" on the photographed 2354.
-    ctx.fillStyle = "#ffb52e";
-    ctx.font = "700 0.135px ui-monospace, Menlo, monospace";
-    ctx.fillText("RESERVADO", 0, Y(3.45), 0.8);
+    ctx.fillStyle = "#e0d777";
+    // One line in tall letters, or two in low ones.
+    if (sign.length === 1) writeDots(ctx, sign[0], BIG, 0, Y(3.455), [0.0107, 0.0137]);
+    else sign.forEach((line, i) => writeDots(ctx, line, BIG, 0, Y(3.508 - i * 0.105), [0.0107, 0.0078]));
   }
   if (layer !== "colour") return;
   cpMark(ctx, -0.76, Y(2.16), 0.46);
@@ -585,15 +592,15 @@ export default (P: TrainProfile): UnitModel => {
     blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
   });
 
-  const front = (l: Layer, size: number, number = "") =>
-    canvasTexture(size, size, (c) => paintFront(c, l, number), l !== "finish");
-  const finish = front("finish", 1024), display = front("glow", 2048);
+  const front = (l: Layer, size: number, number = "", sign: string[] = []) =>
+    canvasTexture(size, size, (c) => paintFront(c, l, number, sign), l !== "finish");
+  const finish = front("finish", 1024);
 
-  function motorCar(number: string, lit: "head" | "tail" | null): THREE.Group {
-    const car = toGroup(shared.motor);
+  function motorCar(number: string, lit: "head" | "tail" | null, says: string[]): THREE.Group {
+    const car = toGroup(shared.motor), sign = lit ? says : [];
     const mask = new THREE.Mesh(maskGeometry, worn(new THREE.MeshPhysicalMaterial({
-      map: front("colour", 2048, number), roughnessMap: finish, metalnessMap: finish, roughness: 1, metalness: 1,
-      emissive: 0xffffff, emissiveMap: display, emissiveIntensity: 1.6,
+      map: front("colour", 2048, number, sign), roughnessMap: finish, metalnessMap: finish, roughness: 1, metalness: 1,
+      emissive: 0xffffff, emissiveMap: front("glow", 2048, "", sign), emissiveIntensity: 0.9,
     }), 0.5, 0.35, 0.02));
     mask.castShadow = mask.receiveShadow = true;
     car.add(mask);
@@ -626,10 +633,10 @@ export default (P: TrainProfile): UnitModel => {
   return {
     lengthM: 2 * (MOTOR_M + TRAILER_M),
     contactWireM: CONTACT_WIRE_M,
-    build(index, count) {
-      const number = NUMBERS[index % NUMBERS.length];
-      const lead = motorCar(String(number), index === 0 ? "head" : null);
-      const rear = motorCar(String(number + 50), index === count - 1 ? "tail" : null);
+    build(index, count, trip) {
+      const number = NUMBERS[index % NUMBERS.length], sign = trip ? signFor(trip.destination) : ["ESP RESERV"];       // as empty 2312 was photographed
+      const lead = motorCar(String(number), index === 0 ? "head" : null, sign);
+      const rear = motorCar(String(number + 50), index === count - 1 ? "tail" : null, sign);
       // Hang each car from the middle of its bogies, which is what the track steers.
       const car = (body: THREE.Group, centre: number, inner: number, turned = false) => {
         body.position.x = turned ? centre : -centre;

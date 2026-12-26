@@ -110,7 +110,7 @@ function leg(service: TimetabledService<Train>, run: ServiceRun, index: RailwayN
       ]);
       const names = Object.fromEntries(service.runs.flatMap((r) => r.calls.map((c) => [c.station.id, c.station.name])));
       return createOutsideView({
-        surface, startM, model, coupledUnits, lengthM: unit.spec.lengthM, trip: { destination: service.runs.at(-1)!.calls.at(-1)!.station.name },
+        surface, startM, model, coupledUnits, lengthM: unit.spec.lengthM, trip: { destination: service.runs.at(-1)!.calls.at(-1)!.station.name, everyStation: service.runs.every((r) => r.runner.stations.every((s) => s.stop)) },
         async world(_trainM, wireM) {
           const world = await createNetworkWorld({ track: runTrack(run), names, sleeperSpacingM: SLEEPERS_M, wireM }, index.cellM);
           const { heights = [], buildings = [], cover = [] } = world.scenery ?? {};
