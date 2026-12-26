@@ -3,10 +3,12 @@
 Can a cab-ride film be placed on a known track plan automatically, with no camera
 calibration entered by hand? Tested on Campolide → Alverca with `tools/film_lineup.py`.
 
-**Two films so far.** On the second, which it had never seen, the tool
-[failed](#second-film-alcântara-terra--castanheira-do-ribatejo): 31% on average, 92% at worst.
-One fault was behind it. With that mended both films pass, but the second is then no longer a
-blind test. Whether it holds on any film is still open.
+**Three films so far.** On the second and on the third, which it had never seen, the tool failed
+at first: [31% on average, 92% at worst](#second-film-alcântara-terra--castanheira-do-ribatejo), and
+[2.3% and 13.3%](#third-film-régua--pocinho). Each time one fault was behind it, and with that mended all
+films pass: 0.7 / 1.4, 0.4 / 1.7 and 0.3 / 1.2. The tool now also refuses a run that it cannot
+trust, and would have refused both failures. **No film that it was not made on
+has yet passed the first time**, so whether it holds on any film is still open.
 
 **On the first film: yes.** Leg lengths are wrong by 0.7% on average and 1.5% at worst.
 At the timed platforms the position is at most 44 m out, mostly under 20 m. That is good enough to
@@ -416,3 +418,312 @@ platforms do not happen by chance on a wrong plan.
   line. Ends given wrong need the search cost or the check on stands.
 - **Straights** need something that does not drift, such as the bend of the rails ahead, or the
   platforms and switches seen in the picture. Stopping at a platform needs the same.
+
+# Third film: Régua → Pocinho
+
+The test that decides whether this works in general: another channel, another camera, 60 frames
+a second, and a winding single-track line with tunnels. This section was committed before the
+tool saw the film.
+
+## Set before any result
+
+- **Film:** Régua to Pocinho on the Douro line, July 2026, by Rail Relaxation: 1080p, 59.94 fps,
+  5317.8 s. All times below are film times.
+- **Tool:** `tools/film_lineup.py` exactly as at commit `0970e2f` (last changed in `941fe09`,
+  blob `c672674`). It is given the film, the plan, the names of the two end stations and the trim.
+- **Trim:** seconds 96 to 5316, through `--span`. The film opens with a logo, a preview made of
+  cuts and a map, and closes on a logo. The rule: from the first whole second after the opening
+  dissolve is over (95.7 s) to the last whole second before the closing one starts (5316.1 s).
+  The train stands at both. The rule looks at the picture only, not at any result.
+- **Plan:** the national network's path, `network_line.py porto-sao-bento-pocinho --from Régua`.
+- **Pass:** over the legs between the stations, the length error is **2% or less on average
+  and 5% or less at worst**, with no setting entered by hand for this film.
+- **Truth:** the film times at which the ends of the platforms and the mouths of the tunnels pass
+  the camera, read by eye, at their positions on the map. A station's position is the mean of its
+  two ends. A leg counts only if both its stations are timed. Times and uncertainties go in
+  before the tool is scored.
+- **Second truth:** the distance covered that the film shows, to 0.1 km, once its zero and
+  its scale are checked against the first.
+- **Baselines:** the tool's own speed with no matching of turns, and the distance shown on the
+  film, both stretched between the two ends.
+- **Wrong track:** mirrored, backwards, another line, and both ends given wrong. Is a misfit limit
+  of 3°, suggested by the first two films, enough for the tool to judge itself?
+- What the untouched tool scores is reported first. Anything after a change is reported apart.
+
+## The truth, timed before the tool was scored
+
+Film seconds at which each edge leaves the picture, read by eye from close-ups 0.03 to 0.4 s apart. "Map" is
+where that edge lies along the path. The camera is then 3 m short of it. The signals were being
+measured meanwhile, but nothing had been aligned or looked at.
+
+| station | near end: film s | map m | far end: film s | map m | side | good to, m |
+|---|---|---|---|---|---|---|
+| Régua | (starts beside it) |  | 165.4 | 507.2 | R | ±8 |
+| Covelinhas | 844.9 | 9 353.5 | 856.1 | 9 433.6 | L | ±5 |
+| Ferrão | 1224.9 | 16 210.5 | 1258.1 | 16 320.5 | L | ±5 |
+| Pinhão | 1836.7 | 23 780.7 | 1864.9 | 24 003.9 | R | ±6 |
+| Tua | 2572.55 | 36 840.2 | 2621.0 | 37 024.5 | L | ±4 |
+| Alegria | 3049.72 | 42 223.9 | 3059.75 | 42 298.9 | R | ±4 |
+| Ferradosa | 3618.6 | 48 502.9 | 3654.0 | 48 662.9 | R | ±5 |
+| Vargelas | 3817.25 | 50 004.0 | 3823.35 | 50 079.4 | R | ±4 |
+| Vesúvio | 4200.8 | 55 278.7 | 4215.2 | 55 403.7 | R | ±4 |
+| Freixo de Numão | 4503.85 | 59 844.8 | 4523.5 | 59 995.0 | L | ±5 |
+| Pocinho | 5288.35 | 68 419.1 | 5305.1 | 68 578.5 | R | ±5 |
+
+| tunnel | entrance: film s | map m | exit: film s | map m | length in the caption, m | good to, m |
+|---|---|---|---|---|---|---|
+| Bagaúste | 475.54 | 4 142.5 | 494.9 | 4 562.4 | 425 | ±4 |
+| Pedra Caldeira | 598.55 | 6 082.7 | 617.92 | 6 257.8 | 174 | ±4 |
+| Rapa | 2820.52 | 39 307.2 | 2825.13 | 39 382.2 | 68 | ±4 |
+| Valeira | 3231.5 | 44 110.4 | 3288.83 | 44 915.6 | 712 | ±11 |
+| Vargelas | 3891.23 | 50 445.5 | 3921.46 | 50 816.5 | 364 | ±4 |
+| Arnozelo I | 4033.76 | 52 797.6 | 4035.19 | 52 832.6 | 31 | ±4 |
+| Arnozelo II | 4041.69 | 52 962.6 | 4044.5 | 53 022.6 | 57 | ±4 |
+| Arnozelo III | 4045.76 | 53 042.6 | 4048.76 | 53 107.6 | 62 | ±4 |
+| Fontainhas I | 4901.6 | 63 681.5 | 4909.72 | 63 841.6 | 162 | ±4 |
+| Meão | 5043.16 | 65 497.4 | 5050.86 | 65 562.2 | 62 | ±4 |
+| Saião | 5077.83 | 65 797.4 | 5144.37 | 66 547.4 | 752 | ±4 |
+| Vale Meão | 5160.9 | 66 767.5 | 5167.47 | 66 862.6 | 91 | ±4 |
+
+- "Good to" is an estimate: about 4 m for an edge on the map, and more where it is not clear which edge the
+  map means (ramps at Covelinhas and Pinhão, a concrete gallery before the Valeira tunnel).
+- **The map is good here.** The film names the length of all twelve tunnels in captions. But for Valeira, whose
+  gallery the caption leaves out, the map agrees to 7 m or better. The bends on the map also
+  come where the picture shows them round the first and the ninth tunnel.
+- The platform is on the side the plan has it at ten stations. At **Régua the train leaves
+  from the far side of the island platform**, one track over from the plan's, some 10 m to the side.
+- **The train stops past the platform at Pocinho.** The camera comes to rest beyond its end, where the
+  plan's last station ends too, so the tool must place the end of the film too short, by about 30 m.
+- **The distance shown on the film is not a strong truth.** Its zero and its total are good: stretched between the
+  ends by 0.06% it is 28 m out (median) at the 45 edges. But it runs in and out of step with the picture: 97 m
+  rms, 295 m at worst. It is some 12 s ahead early on and stalls after tunnels. The speed shown is no
+  better: it reads 0 at Ferrão from 1232 s while the platform still goes by, and its sum
+  is 2.4% short and up to 333 m out. Distance and speed do not agree with each other either.
+  So the platform ends and tunnel mouths decide, and what the film shows is kept as a baseline only.
+
+## Untouched result: it fails
+
+The tool ran as it is, with no change of any kind: 60 frames a second does not stop it.
+
+| leg | map m | truth good to | line-up | slide only | shown distance, stretched | shown speed, stretched |
+|---|---|---|---|---|---|---|
+| Régua – Covelinhas | 8886 | 0.1% | +0.1% | −0.9% | +0.1% | +1.9% |
+| Covelinhas – Ferrão | 6872 | 0.1% | +0.6% | +0.2% | +0.8% | +0.6% |
+| Ferrão – Pinhão | 7627 | 0.1% | −0.3% | −0.6% | −0.5% | +1.2% |
+| Pinhão – Tua | 13 040 | 0.0% | −0.1% | −0.4% | −0.1% | −1.5% |
+| Tua – Alegria | 5329 | 0.1% | +0.4% | +0.3% | +1.3% | −0.4% |
+| Alegria – Ferradosa | 6322 | 0.1% | **−5.1%** | −0.2% | −1.5% | +0.2% |
+| Ferradosa – Vargelas | 1459 | 0.3% | **+13.3%** | +1.7% | 0.0% | −1.1% |
+| Vargelas – Vesúvio | 5300 | 0.1% | +2.0% | −0.1% | −0.4% | −2.0% |
+| Vesúvio – Freixo de Numão | 4579 | 0.1% | −0.8% | +0.5% | +0.1% | +1.3% |
+| Freixo de Numão – Pocinho | 8579 | 0.1% | +0.4% | +1.2% | +0.3% | −0.6% |
+| **mean / worst** | | | **2.3 / 13.3** | 0.6 / 1.7 | 0.5 / 1.5 | 1.1 / 2.0 |
+
+| station | map m | truth good to | line-up | slide only | shown distance | shown speed |
+|---|---|---|---|---|---|---|
+| Régua (leaving) | 504 | ±8 | −18 | 0 | 0 | 0 |
+| Covelinhas | 9391 | ±4 | −10 | −80 | +9 | +172 |
+| Ferrão | 16 262 | ±3 | +30 | −68 | +61 | +216 |
+| Pinhão | 23 889 | ±4 | +6 | −112 | +20 | +306 |
+| Tua | 36 929 | ±3 | −11 | −160 | +8 | +113 |
+| Alegria | 42 258 | ±3 | +8 | −145 | +75 | +92 |
+| Ferradosa | 48 580 | ±4 | **−315** | −159 | −17 | +105 |
+| Vargelas | 50 039 | ±3 | **−121** | −134 | −17 | +88 |
+| Vesúvio | 55 338 | ±3 | −13 | −142 | −36 | −16 |
+| Freixo de Numão | 59 917 | ±3 | −51 | −117 | −32 | +44 |
+| Pocinho | 68 496 | ±4 | −18 | −13 | −6 | −9 |
+
+Position errors in metres. The baselines are set right at Régua's far end and Pocinho's near end.
+
+- **Fail**: 2.3% on average and 13.3% at worst, against 2% and 5%. Eight of the ten legs are within
+  1%, and the median of the 45 timed edges is 17 m. It is lost round Ferradosa: up to 324 m out.
+- **The speed did not fail this time.** The bare slide, stretched between the ends, passes: 0.6 / 1.7. This
+  is the reverse of the second film. It is the matching of turns that makes it worse.
+- **The tool can tell.** The film's and the plan's headings differ by 13.0° rms, far over the 3° suggested.
+- 72 parts, 10 591 s of processor time for the 5220 s film, 629 MB at most per worker. The alignment
+  takes 19 s and 1.8 GB. The Mac slept for part of the run, so its 9209 s on the clock mean little.
+
+### Does the untouched tool know a wrong track?
+
+| plan | misfit | search cost |
+|---|---|---|
+| the right one | 13° | 2.40 |
+| mirrored | 429° | 6.39 |
+| run backwards | 137° | 6.75 |
+| Cascais line, scaled to length; backwards | 103°; 288° | 5.30; 5.56 |
+| twelve other stretches of the national network, 68 km each | 71–429° | 5.62–6.36 |
+| both ends given 100 m wrong | 13° | 2.40–2.50 |
+| 300 m wrong | 13° | 2.75–3.05 |
+| 500 m wrong | 13° | 3.35–5.61 |
+| 1000 m wrong | 62° (the other way: no run possible) | 6.62 |
+| a track 8 m to either side | 13° | 2.42–2.45 |
+
+- **It could have told by itself, both ways.** A limit of 3° refuses this run, which is right. And it is
+  still plain which plan is the right one: all sixteen wrong ones fit at least five times worse.
+- The "twelve others" are new: real lines of the same length with ends that fit, not scaled to size.
+- With the ends given up to 500 m wrong the middle does not move at all (median 0 m).
+
+## Why it failed
+
+**In curved tunnels the film turns more, or less, than the track.** The turn is read off corners followed from
+frame to frame. In the Bagaúste tunnel the film says 57° where the track turns 18°; four more tunnels
+are 5 to 32° out. In the four that bend, the error per half second is 3 to 6 times that in the open; in the straight
+Saião tunnel it is no worse. In the dark there are a third as many corners, all on walls close
+by. The horizon cannot be told there either, and the last one is kept.
+
+**The coarse search did not mind; the smooth fit after it did.** The search counts any single miss up to
+a limit only, and its run was right: 7 m out at the 45 edges (median), 43 m at worst. The smooth fit starts from
+that run but lets the heading drift slowly and evenly. 40° within a tunnel do not fit that, so it
+moved the train instead, by up to 325 m round the Valeira tunnel. The first two films could not show this: their
+dark stretches are straight.
+
+Looked at and **not** the cause:
+
+- **The overlay, the logo and the captions.** 7% of the corners stand still on the picture (median), up to 65% in
+  the dark. Leaving them out changes nothing.
+- **The start of the horizon search.** From the film's median horizon, or with more rounds, the tunnels are as bad.
+- **60 frames a second.** With samples twice as long, as at 30 fps, the bare slide is as good: 0.6 / 1.8.
+- **The other track at Régua.** With the path moved 8 m to a side the run changes by 1 m (median).
+
+## A second fault, found on the way
+
+The speed is a path through a table, traced back from its end. The trace was kept in 8-bit numbers and
+wrapped round at 6.35 rows a frame, **some 75 to 85 km/h on the first two films**. Above that it jumped to a wrong
+speed until it found its way back: in a third of the first film's samples and a tenth of the second's. The third film, at 60 fps,
+slides less per frame and never gets there. With this mended the bare slide on the first film goes from
+1.3 / 2.1 to 0.5 / 0.9, and its stations from 31 m out to 6 m (median).
+
+## After three changes: all three films pass
+
+1. The trace is no longer 8-bit.
+2. In the smooth fit a sudden change of the heading drift counts for less, by the rule the tool has for every other
+   outlier (twice the expected size).
+3. The heading may wander by 0.1° every 20 m, not 0.05°. That was a guess made on the first film.
+
+**This film is no longer a blind test.** The third change was chosen by looking at the scores. With the first two
+alone the films already pass (0.8 / 1.6, 0.4 / 1.6, 0.3 / 1.3), but at half the old value the third is lost. From 0.05° to 0.2°
+all three pass.
+
+| film | untouched | now | bare slide, before | bare slide, now | misfit, before | misfit, now |
+|---|---|---|---|---|---|---|
+| 1: Campolide – Alverca | 0.7 / 1.6 | 0.7 / 1.4 | 1.3 / 2.1 | 0.5 / 0.9 | 0.66° | 0.56° |
+| 2: Alcântara-Terra – Castanheira | 0.7 / 2.4 | 0.4 / 1.7 | 1.0 / 2.5 | 0.8 / 2.4 | 0.53° | 0.36° |
+| 3: Régua – Pocinho | **2.3 / 13.3** | **0.3 / 1.2** | 0.6 / 1.7 | 0.6 / 1.7 | 13.0° | 0.80° |
+
+Leg length error in %, mean / worst. "Untouched" is the tool at `0970e2f`. Films 1 and 2 were run again from the
+start. The third film's signals are those of its first run: none of the changes alters them. To score it again:
+`align ../prototype-lines/line-net-regua-pocinho --work DIR`, then `timed --film 3 --work DIR`.
+
+| station | line-up, m | leg from the one before |
+|---|---|---|
+| Régua (leaving) | −19 | |
+| Covelinhas | −7 | +0.1% |
+| Ferrão | +26 | +0.5% |
+| Pinhão | +15 | −0.1% |
+| Tua | −1 | −0.1% |
+| Alegria | +3 | +0.1% |
+| Ferradosa | −38 | −0.6% |
+| Vargelas | −21 | +1.2% |
+| Vesúvio | −8 | +0.2% |
+| Freixo de Numão | −5 | +0.1% |
+| Pocinho | −6 | 0.0% |
+
+- **At the 45 timed edges:** 7 m out (median), 48 m at worst. At the 24 tunnel mouths 19 m at worst.
+- **The worst edge may be the truth's fault.** Only the far end of Ferrão is 48 m out; its near end is 3 m out. The old high
+  platform goes on past the station house there, and the map may mean an end some 40 m sooner. It
+  was left as timed.
+- **A check nobody planned: speed boards.** [Fourteen of them](#speed-boards-read-off-the-film) stand where the map
+  changes to the same limit. The line-up puts them 7 m from there (median), 31 m at worst. Neither the tool nor the truth used them.
+- **Half the film with one end left open** lands within 15 m of the whole run.
+- **Settings** halved or doubled move this run by 2 m or less (median), 32 m at most. All three films pass with
+  every one of them.
+- **Is the matching of turns worth it?** On leg length the bare slide passes on all three films. In position it is 160 m
+  out at worst here and 125 m on the second film, against 38 and 45 m for the line-up. On the first film it is better: 33 m
+  against 47 m, because of the false turning on straights described above.
+
+## Can a run judge itself?
+
+Yes for a wrong line, mostly for wrong ends and cuts. `align` now refuses, and writes nothing, over either limit:
+
+- **misfit, 3°**: how far the film's heading and the plan's differ;
+- **strain, 6%**: how far the run departs from the bare slide over a kilometre. That is three times what
+  the slide is trusted to.
+
+| misfit, strain | film 1 | film 2 | film 3 |
+|---|---|---|---|
+| **the right plan** | 0.6°, 3.8% | 0.4°, 2.7% | 0.8°, 3.7% |
+| the untouched tool's first run | | (33.5°) | 13°, 13.6% |
+| mirrored; backwards | 106°; 56° | 83°; 57° | 343°; 171° |
+| Cascais line, both ways | 64°; 38° | 62°; 33° | 158°; 131° |
+| twelve other lines of the right length | 33–85° | 30–70° | 105–227° |
+| ends given 100 m wrong | 0.6°, 3.8–4.4% | 0.4°, 2.7–5.7% | 0.8°, 3.7–7.4% |
+| 300 m wrong | 1.0–1.5°, 6.8–15.9% | 1.0–1.1°, 13.9–17.9% | 0.8–0.9°, 13.2–22.6% |
+| 500 m wrong | 10–13°, 3.7–6.5% | 0.9–1.3°, 28–30% | 1.3–1.7°, 28–35% |
+| 1000 m wrong (one way; the other way no run is possible) | 34°, 3.7% | 24°, 8.8% | 131°, 11.8% |
+| 10 s cut out of the middle | 0.7°, 8.2% | 0.4°, **3.9%** | 0.9°, 16.7% |
+| 30 s cut out | 0.7°, 8.1% | 0.4°, 9.1% | 1.6°, 25.6% |
+
+- **A wrong line cannot pass for the right one**: 48 tries, and the best of them is 30° out.
+- **Ends 300 m wrong or more, and cuts of 30 s, are refused** on all three films.
+- **Ends 100 m wrong mostly go unseen.** They pull that end of the run up to 82 m away; the middle stays. A
+  10 s cut went unseen once, and did little harm (54 m).
+- The strain limit was chosen on these films, and the first film with ends 300 m wrong is only just over it.
+
+## Speed boards read off the film
+
+The 41 diamond boards that face the train, found by two searches of the film (2 and 10 frames a second) and read by eye.
+All stand to the left. "km" is from Régua as in the line's `meta.json`, by the line-up: good to about 10 m, and to 40 m near
+Ferrão, Pinhão and Ferradosa. "Map" is the limit it has 45 m past the board. "Speed" is the train's, by the line-up; the one
+shown in the film is up to 18 s out of step with the picture. Yellow boards are taken to be temporary, which the film does not say.
+
+| film s | km | board | map | speed | | film s | km | board | map | speed |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 553 | 5.28 | yellow 30 | 80 | 34 | | 3330 | 45.03 | 30 | 50 | 34 |
+| 579 | 5.51 | 80 | 80 | 30 | | 3443 | 46.14 | 20 | 50 | 23 |
+| 633 | 5.97 | 30 | 80 | 30 | | 3448 | 46.17 | 50 | 50 | 16 |
+| 668 | 6.26 | 80 | 80 | 33 | | 3632 | 48.13 | yellow 10 | 50 | 17 |
+| 843 | 8.92 | 70 | 80 | 26 | | 3712 | 48.41 | 50 | 50 | 15 |
+| 898 | 9.18 | 80 | 80 | 30 | | 3755 | 48.73 | 80 | 80 | 37 |
+| 1308 | 16.25 | 30 | 80 | 28 | | 4139 | 54.35 | 30 | 80 | 27 |
+| 1320 | 16.36 | 80 | 80 | 29 | | 4145 | 54.39 | 80 | 80 | 23 |
+| 1478 | 18.45 | 10 | 30 | 14 | | 4470 | 58.81 | 70 | 70 | 70 |
+| 1495 | 18.50 | 80 | 80 | 13 | | 4483 | 59.05 | 80 | 80 | 68 |
+| 1540 | 18.83 | 60 | 60 | 40 | | 4515 | 59.53 | 10 | 10 | 21 |
+| 1583 | 19.42 | 80 | 80 | 58 | | 4563 | 59.60 | yellow 30 | 80 | 16 |
+| 1753 | 22.66 | yellow 30 | 80 | 30 | | 4564 | 59.61 | 80 | 80 | 13 |
+| 1758 | 22.70 | 80 | 80 | 29 | | 4763 | 61.23 | 80 | 80 | 34 |
+| 1789 | 22.96 | 30 | 80 | 31 | | 4931 | 63.81 | 60 | 60 | 61 |
+| 1798 | 23.03 | 60 | 60 | 32 | | 4938 | 63.93 | 80 | 80 | 59 |
+| 1968 | 24.38 | 80 | 80 | 54 | | 4973 | 64.42 | yellow 30 | 80 | 46 |
+| 2462 | 34.85 | 60 | 60 | 62 | | 5077 | 65.36 | 80 | 80 | 30 |
+| 2553 | 36.25 | 30 | 30 | 35 | | 5212 | 67.12 | 60 | 60 | 48 |
+| 2691 | 37.10 | 50 | 50 | 33 | | 5243 | 67.50 | 40? | 40 | 42 |
+| 2925 | 40.21 | 50 | 50 | 30 | |  | | | |  |
+
+- **Pinhão – Tua: the map has 60 km/h from km 28.05 to 36.25. The film contradicts the first 6.8 km of that.**
+  An 80 board stands at km 24.38, the next one, 60, only at km 34.85, and a 30 at km 36.25. From km 26 to 34 the
+  train runs at 75 to 83 km/h. Neither search found another board there, though each alone missed some that the other
+  found. By eye there is none within 450 m of where the map begins its 60.
+- The map lacks the short limits at km 5.97, 8.92, 16.25, 22.96, 45.03, 46.14 and 54.35. At km 18.45 the board
+  says 10 and the map 30.
+- The last board is so faded that only its 0 can be read; the 4 is a guess from its outline.
+
+## Cost
+
+10 591 s of processor time for the 5220 s of film, 629 MB at most per worker. That is twice the film's length, for 60 fps;
+the first two films take 0.6 and 0.9 times theirs. The alignment takes 20 to 30 s, and 1.8 GB
+as the whole film's signals are held at once. The Mac slept in between, so this run gives no time on the clock. At the
+pace of its undisturbed parts, two workers would need about 40 minutes.
+
+## Is it ready?
+
+As a tool run by us, yes. As a feature for any film a Player loads, not yet:
+
+- **No film has yet passed that the tool was not made or mended on.** The fault was a different one each time, so a
+  fourth film may well show another. It should be scored untouched, like this one.
+- **What has changed is what a failure does.** Both blind failures would now be refused, not used.
+- **It cannot stop a train at a platform.** It is 7 m out in the median and up to 40 or 50 m, and a stop needs 3 m.
+- **The trim is still by hand**, and this film opens on 95 s of preview and map. A cut of 30 s inside the ride is
+  refused, a shorter one may not be.
+- **Not tried:** rain, night, a dirty window, other gauges, a line with long straights at 25 fps, and a film from a camera
+  that zooms or is stabilised.
