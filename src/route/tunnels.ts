@@ -215,6 +215,8 @@ export const lampLight = { outside: { value: new THREE.Color(0, 0, 0) }, inside:
 
 /** How much larger a car is drawn deep in a tunnel: 3 cm on the longest. Nothing in it may have a size of its own. */
 const CARRIED = 0.001;
+/** The platform lamps where the Player's train is, which light the trains beside it as well: no other is asked where it stands. */
+export const lampsHere = { value: 0 };
 export const carryDark = (car: THREE.Object3D, dark: number) => { car.scale.setScalar(1 + CARRIED * dark); };
 
 /**
@@ -229,16 +231,16 @@ export function shutOut<M extends THREE.Material>(material: M, kind: "inside" | 
   const train = kind === "train", other = kind === "other", { ShaderChunk } = THREE, before = material.onBeforeCompile, key = material.customProgramCacheKey();
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
-    Object.assign(shader.uniforms, { openAirM, trainInDark: trainInDark.along, trainByLamp: trainInDark.lamp, trainM: trainInDark.lengthM, lampOutside: lampLight.outside, lampInside: lampLight.inside });
+    Object.assign(shader.uniforms, { openAirM, trainInDark: trainInDark.along, trainByLamp: trainInDark.lamp, trainM: trainInDark.lengthM, lampOutside: lampLight.outside, lampInside: lampLight.inside, lampsHere });
     shader.vertexShader = shader.vertexShader.replace("#include <common>", train
       ? `#include <common>\nuniform float trainInDark[${TRAIN_STEPS + 1}];\nuniform float trainByLamp[${TRAIN_STEPS + 1}];\nuniform float trainM;\nvarying float vDark;\nvarying float vLamp;`
-      : `#include <common>${other ? "" : "\nattribute float dark;\nattribute float lamp;"}\nvarying float vDark;\nvarying float vLamp;`);
+      : `#include <common>${other ? "\nuniform float lampsHere;" : "\nattribute float dark;\nattribute float lamp;"}\nvarying float vDark;\nvarying float vLamp;`);
     shader.vertexShader = shader.vertexShader.replace("#include <begin_vertex>", train
       ? `#include <begin_vertex>
         float behind = min(length((modelMatrix * vec4(position, 1.0)).xz) / trainM, 0.999) * ${TRAIN_STEPS}.0;
         vDark = mix(trainInDark[int(behind)], trainInDark[int(behind) + 1], fract(behind));
         vLamp = mix(trainByLamp[int(behind)], trainByLamp[int(behind) + 1], fract(behind));`
-      : other ? `#include <begin_vertex>\nvDark = clamp((length(modelMatrix[0].xyz) - 1.0) / ${CARRIED.toFixed(4)}, 0.0, 1.0);\nvLamp = 0.0;`
+      : other ? `#include <begin_vertex>\nvDark = clamp((length(modelMatrix[0].xyz) - 1.0) / ${CARRIED.toFixed(4)}, 0.0, 1.0);\nvLamp = lampsHere * (1.0 - smoothstep(60.0, 220.0, length((modelMatrix * vec4(position, 1.0)).xz)));`
         : "#include <begin_vertex>\nvDark = dark;\nvLamp = lamp;");
     shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vDark;\nvarying float vLamp;\nuniform float openAirM;\nuniform vec3 lampOutside;\nuniform vec3 lampInside;")
       .replace("void main() {", `void main() {\nfloat gone = ${kind === "ground" ? "gl_FrontFacing ? vDark : 1.0" : "vDark"};`)

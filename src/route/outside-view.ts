@@ -15,7 +15,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 
 import { leanAt, leanOver } from "./tilting.ts";
 import { trackShade } from "./track-shade.ts";
-import { openAirM, shutOut, trainInDark } from "./tunnels.ts";
+import { lampsHere, openAirM, shutOut, trainInDark } from "./tunnels.ts";
 
 import type { Trip, UnitCar, UnitModel } from "../content/trains.ts";
 import type { Light, Stage } from "./light.ts";
@@ -250,6 +250,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
       object.rotation.set(0, p.heading, p.pitch, "YZX");
     }
     world.place(nose, velMs);
+    lampsHere.value = world.lampsAt(s);
     if (world.shades && !cab) trainInDark.along.value.forEach((_, i, along) => { const at = s - (i / (along.length - 1)) * trainM; along[i] = darkAt(at); trainInDark.lamp.value[i] = world.lampsAt(at); });
     return s;
   }
