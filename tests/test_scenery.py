@@ -300,6 +300,12 @@ class Line(unittest.TestCase):
         self.assertAlmostEqual(self.level(self.app.settle(dry, 500, 5.0), 500), 5.0, delta=0.6)
         self.assertIsNone(self.app.settle(across + (0, 200), 500, 5.0))      # nowhere near the water
 
+    def test_the_bed_of_a_river_is_a_number(self):
+        land = G.Land(lambda c: None); land.at = lambda p: np.full(len(p), 3.0)
+        pinched = shapely.Polygon([(0, 0), (50, 0), (50, 50), (50, 90), (50, 50), (0, 50)])        # with a spur that repairs to a line
+        z = L.Ground(land, np.zeros(2), [(g, 5.0) for g in A.parts(shapely.make_valid(pinched))]).at(np.array([(25.0, 25.0), (1.0, 25.0), (80.0, 25.0)]))
+        self.assertTrue(np.isfinite(z).all()); self.assertAlmostEqual(z[0], 5 - 0.15 - L.DEEP); self.assertAlmostEqual(z[1], 5 - 0.15 - L.SHELF); self.assertEqual(z[2], 3)
+
     def test_islands_are_cut_out(self):
         lake = shapely.box(0, 0, 100, 100).difference(shapely.box(40, 40, 60, 60)).difference(shapely.box(10, 10, 20, 20))
         got = L.solid(lake)

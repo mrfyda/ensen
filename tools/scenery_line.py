@@ -26,6 +26,7 @@ from network import project
 from network_pack import CELL, Network
 from scenery_ground import Track
 from scenery_pack import Scenery, areas, back, corners, rings
+from scenery_water import parts
 
 ROOT = K.ROOT
 WIDE = 440.0            # m from the path that things are kept
@@ -150,10 +151,10 @@ def main():
         ground = scenery.load("ground", cell)
         if ground and "water" in ground:
             w = ground["water"]; seas = set(w.get("sea", ()))
-            for i, (g, level) in enumerate(zip(areas(w, cell), w["level"])):
-                g = shapely.make_valid(g)
-                if i not in seas and shapely.intersects(g, reach):
-                    (water if level > TIDAL else tidal).append((g, level / 10))
+            for i, (whole, level) in enumerate(zip(areas(w, cell), w["level"])):
+                if i not in seas:
+                    for g in parts(shapely.intersection(shapely.make_valid(whole), reach)):
+                        (water if level > TIDAL else tidal).append((g, level / 10))
         t = scenery.load("things", cell)
         if not t:
             continue
@@ -226,7 +227,7 @@ def main():
         ours_z = np.array(track["pathZ"]); r0, r1 = track["railed"]
         laid = [(path[r0:r1 + 1], ours_z[r0:r1 + 1])] + [(np.array(k["points"]).reshape(-1, 2), np.array(k["z"])) for k in track["tracks"]]
         slabs = [(np.array(p["outline"]).reshape(-1, 2), np.array(p["z"])) for p in track["platforms"]]
-        under = Ground(scenery.land, origin, [(g, level) for g, level in ((shapely.intersection(g, reach), level) for g, level in [*water, *((g, -99.0) for g, _ in tidal)]) if not g.is_empty])
+        under = Ground(scenery.land, origin, [*water, *((g, -99.0) for g, _ in tidal)])
         across, z = K.lay_ground(under, path, laid, slabs)
         track["ground"] = {"rowM": K.ROW, "across": across.tolist(), "z": np.round(z, 1).ravel().tolist(), "far": K.far_land(under, path)}
         (folder / "track.json").write_text(json.dumps(track, ensure_ascii=False, separators=(",", ":")) + "\n")
@@ -236,7 +237,7 @@ def main():
             q = np.array(b["p"]).reshape(-1, 2)
             b["h"] = round(max(EAVES, b["h"] + app.at(q.mean(0), b["s"]) - max(app.at(v, b["s"]) for v in q)), 1)
     # Each length of line gets the water beside it, cut from bank to bank, so that no corner is out in the stream.
-    drawn = [shapely.intersection(g, reach) for g, _ in water]
+    drawn = [g for g, _ in water]
     turn = np.arctan2(*np.gradient(path, axis=0).T[::-1]); side = np.stack([np.sin(turn), -np.cos(turn)], 1) * (WIDE + 20)
     near_water = shapely.STRtree(drawn)
     for k in range(int(s[-1] // PIECE) + 1):
