@@ -13,7 +13,7 @@ import { MissingFile } from "../content/fetch-json.ts";
 import { BED_M } from "./alignment.ts";
 import { LandSquare } from "./land.ts";
 import { squareMesh, tileMesh, TILES } from "./land-mesh.ts";
-import { BARE, LAND_COLOURS, RASTER, SquareThings } from "./land-things.ts";
+import { BARE, OPEN_LAND, RASTER, SquareThings } from "./land-things.ts";
 import { NearTrack } from "./near-track.ts";
 import { createOverheadLine } from "./overhead-line.ts";
 import { Tunnels } from "./tunnels.ts";
@@ -243,7 +243,7 @@ export class WorldBuilder {
   private picture(px: number, x: number, y: number, sizeM: number, square: Square | null, far: boolean): Picture {
     if (!this.canvas || !square) return null;
     const canvas = this.canvas(px), ctx = canvas.getContext("2d")!;
-    ctx.fillStyle = LAND_COLOURS.open;
+    ctx.fillStyle = OPEN_LAND;
     ctx.fillRect(0, 0, px, px);
     square.things?.paint(ctx, x, y, sizeM, far);
     return canvas.transferToImageBitmap();

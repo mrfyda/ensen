@@ -28,7 +28,6 @@ interface Shapes {
 }
 
 export type Species = "leafy" | "needles" | "palm" | "bush" | "vine";
-export const SPECIES: Species[] = ["leafy", "needles", "palm", "bush", "vine"];
 
 /** m² of ground for each plant, its height and how much that varies, and how far from the track there are any (m). */
 const PLANTS: Record<string, { species: Species; each: number; high: number; more: number; reach: number }> = {
@@ -44,7 +43,9 @@ const ROW_APART_M = 8;
 const COLOUR: Record<string, string> = {
   farmland: "#8d8459", grass: "#727d4c", vineyard: "#7d7152", orchard: "#747650", scrub: "#666a47", wood: "#4a5334", sand: "#cbbb95", rock: "#8f897c",
 };
-const OPEN_LAND = "#757650", PAVED = "#a09a8e", TAR = "#6d6b69", EARTH = "#9b8f78", ROCKY = "#7b766c";
+/** Of land the map says nothing about. */
+export const OPEN_LAND = "#757650";
+const PAVED = "#a09a8e", TAR = "#6d6b69", EARTH = "#9b8f78";
 const PATHS = new Set(["footway", "steps", "path", "pedestrian", "cycleway"]);
 /** What the raster of a tile says of a place, besides the kinds of cover from 1 on. */
 export const BARE = 200, RASTER = 256;
@@ -67,7 +68,7 @@ export interface Rails {
 }
 
 /** Where things stand on, in the scene of one tile. */
-export type GroundAt = (x: number, y: number) => number;
+type GroundAt = (x: number, y: number) => number;
 
 function shapes(d: { corners?: number[]; rings?: number[]; x: number[]; y: number[] }, x0: number, y0: number): Shapes {
   const x = unstep(d.x).map((v) => v + x0), y = unstep(d.y).map((v) => v + y0), counts = d.corners ?? x.length > 0 ? d.corners ?? Array.from(x, () => 1) : [];
@@ -411,5 +412,3 @@ function mulberry(seed: number): () => number {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-
-export const LAND_COLOURS = { open: OPEN_LAND, rocky: ROCKY };

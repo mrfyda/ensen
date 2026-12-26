@@ -157,7 +157,7 @@ function stoneTexture() {
 
 export type Surfaces = Record<Exclude<Surface, "wire">, THREE.MeshStandardMaterial> & { wire: THREE.MeshBasicMaterial };
 
-export function createSurfaces(): Surfaces {
+function createSurfaces(): Surfaces {
   const ballast = ballastTextures(), concrete = concreteTexture();
   return {
     ballast: shutOut(new THREE.MeshStandardMaterial({ map: ballast.map, bumpMap: ballast.relief, bumpScale: 5, roughness: 0.95 })),

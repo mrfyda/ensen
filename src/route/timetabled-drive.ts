@@ -4,7 +4,7 @@
 
 import { MissingFile } from "../content/fetch-json.ts";
 import { networkSources } from "../content/network-files.ts";
-import { loadTimetable } from "../content/timetable.ts";
+import { lisbonDate, loadTimetable } from "../content/timetable.ts";
 import { timetabledService } from "../content/timetabled-service.ts";
 import { parseClock } from "../engine/service-runner.ts";
 import { CATEGORIES, dayName, isDate, km, lisbonClock } from "../shell/board.ts";
@@ -59,13 +59,11 @@ function drive(service: TimetabledService<Train>, index: RailwayNetwork, from: s
   return {
     title: `${label} — ${from ?? calls[0].station.name} → ${to ?? calls.at(-1)!.station.name}`,
     train: unit, legs, film: null, prototype: null,
-    back: { href: `index.html#departures/${board ?? `${taken.station.id}/${boardMoment(leaves)}`}`, label: "Back to departures" },
+    back: { href: `index.html#departures/${board ?? `${taken.station.id}/${lisbonDate(leaves)}T${lisbonClock(leaves).hm}`}`, label: "Back to departures" },
     notes: told,
     credits: () => [...new Set([`Track and map: ${source.data}, ${source.licence}`, ...source.heights.map((h) => `${h.credit} (${h.licence})`), ...scenery, `Timetable: ${source.timetable}`])],
   };
 }
-
-const boardMoment = (at: Date) => `${new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Lisbon" }).format(at)}T${lisbonClock(at).hm}`;
 
 function notes(service: TimetabledService<Train>): string[] {
   const { calls: [first] } = service.runs[0], metres = (parts: { fromM: number; toM: number }[]) => parts.reduce((sum, p) => sum + p.toM - p.fromM, 0);
@@ -75,10 +73,10 @@ function notes(service: TimetabledService<Train>): string[] {
     ...(guessed ? [`which track it takes, for ${km(guessed)} km`] : []), ...(unposted > 50 ? [`a limit, not scored, for the ${km(unposted)} km where the map has none`] : []),
     "a clear sky", "the look of everything beside the line",
   ];
-  const { coupledUnits: n } = service;
+  const { coupledUnits: n } = service, day = lisbonDate(first.dep!), when = day === lisbonDate(new Date()) ? "today" : "that day";
   return [
-    `${CATEGORIES[service.category]} ${service.number}, ${dayName(new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Lisbon" }).format(first.dep!), true)}, with ${n === 1 ? "a" : `${n}`} ${service.unit.name}.`,
-    ...(service.bus ? ["CP runs a bus instead of this train that day. You drive the train that runs here when the line is open."] : []),
+    `${CATEGORIES[service.category]} ${service.number}, ${dayName(day, true)}, with ${n === 1 ? "a" : `${n}`} ${service.unit.name}.`,
+    ...(service.bus ? [`CP runs a bus instead of this train ${when}. You drive the train that runs here when the line is open.`] : []),
     ...(service.runs.length > 1 ? [`Changes ends at ${service.runs[0].calls.at(-1)!.station.name}.`] : []),
     `Assumed: ${assumed.join("; ")}.`,
   ];

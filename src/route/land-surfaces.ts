@@ -14,7 +14,7 @@ const GRAIN_M = 625 / 39;
 const GRAIN_MEAN = 0.094;
 const ATLAS = 4;
 
-export interface LandSurfaces {
+interface LandSurfaces {
   /** Ground wearing `map`, which covers `sizeM` from its south-west corner. With `gone`, squares of it marked there are left out. */
   ground(map: THREE.Texture | null, sizeM: number, gone: THREE.Texture | null): THREE.MeshStandardMaterial;
   walls(gone: THREE.Texture | null): THREE.MeshStandardMaterial;

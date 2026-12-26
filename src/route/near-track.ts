@@ -22,7 +22,7 @@ type Span = [from: number, to: number];
 type RawSection = NonNullable<NetworkPiece["sections"]>[number];
 
 /** Track, platforms and the rest further than this from ours are left out (m). */
-export const NEAR_M = 75;
+const NEAR_M = 75;
 /** Platform edge from the track centre: clear of the UQE 2300's steps, 1.68 m; and by a metre-gauge track, of the 9630's sides, 1.31 m. */
 const EDGE_M = 1.78, METRE_EDGE_M = 1.5;
 /** A mapped platform edge this close to a track belongs beside it. */

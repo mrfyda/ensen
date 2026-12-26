@@ -22,7 +22,7 @@ export interface RouteWorld extends World {
   dress(build: (key: number, chunk: Chunk) => void, paved: (x: number, y: number) => boolean): void;
 }
 
-export interface RouteWorldOpts {
+interface RouteWorldOpts {
   track: TrackPlan;
   gaugeM: number;
   sleeperSpacingM: number;

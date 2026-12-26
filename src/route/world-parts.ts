@@ -23,7 +23,7 @@ import type { Bore, Mouth } from "./tunnels.ts";
 
 /** The world is built and dropped in lengths of this. */
 export const CHUNK_M = 200;
-export const GROUND_TILE_M = 16, BALLAST_TILE_M = 2.6;
+const GROUND_TILE_M = 16, BALLAST_TILE_M = 2.6;
 
 const BALLAST_Y = -0.2, GROUND_Y = -BED_M;
 const PIER_M = 20;
@@ -60,7 +60,7 @@ export interface Built { parts: Part[]; boards: Board[] }
 type Platform = TrackPlan["platforms"][number];
 interface Piece { points: number[]; z: number[]; along: number; covered: boolean; dark?: number[]; lamp?: number[]; gaugeM: number }
 
-export interface PartsOpts {
+interface PartsOpts {
   line: Alignment;
   plan: TrackPlan & { signals?: Signal[]; crossings?: Crossing[]; tracks: (TrackPlan["tracks"][number] & Partial<Pick<NearbyTrack, "gaugeM">>)[] };
   tunnels: Tunnels;
