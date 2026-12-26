@@ -425,7 +425,7 @@ def pivot(film, metre):
 SLACK = 0.02        # the slide is trusted to about this, as an error that drifts; sleepers and gauge look steady to 1-2%
 DRIFTS = 500.0      # m over which that error changes
 HEADING = 0.6       # deg the plan and the film may differ by at a knot; more than the residual, as a map's errors run on
-WANDER = 0.05       # deg the summed turn wanders per KNOT
+WANDER = 0.1        # deg the summed turn wanders per KNOT; three films agree from 0.07 to 0.2, at 0.025 one is lost
 COARSE, OFF = 40.0, 5.0     # m between steps, and between positions tried, in the first search
 
 
