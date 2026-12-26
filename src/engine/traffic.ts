@@ -107,6 +107,8 @@ const BRAKING = 0.5;
 export const PATIENCE_S = 300;
 /** Seconds after its time that the Player's train can stand with its signal cleared, before it is put back for another. ASSUMED. */
 const TAKEN_BACK_S = 120;
+/** Seconds that a train waits for a loop to be free rather than take the track that another will need. ASSUMED. */
+const LOOP_S = 120;
 /** A stop booked for longer than this (s) is there to let another train by; and how far out the time is that a train is reckoned to pass a place where it does not stop. ASSUMED. */
 const LONG_S = 100, VAGUE_S = 240;
 /** Share of the time between two stops that any train has to spare, and the most time it takes against the quickest. ASSUMED. */
@@ -174,6 +176,8 @@ export class Train implements Movement {
   askS = -Infinity;
   /** Since when it gives way to another at the signal it is at. */
   gives: { signal: number; sinceS: number; to: Train } | null = null;
+  /** Since when it waits for a loop, to leave the booked track to another. */
+  spares: { signal: number; sinceS: number } | null = null;
   /** When the timetable has it come onto each section, and leave it; and the seconds to spare between one call of a run and the next. */
   times: Map<number, [number, number]> | null = null;
   slack: number[][] = [];
@@ -479,8 +483,10 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
   function askFor(t: Train, nowS: number): void {
     const spare = (way: Way, fromM: number, toM: number): boolean => {
       if (!isWanted(t, way, fromM, toM, nowS)) return false;
+      const signal = t.way.main[t.stopAt].id;
+      if (t.spares?.signal !== signal) t.spares = { signal, sinceS: nowS };
       makesRoom(t, nowS);
-      return true;
+      return nowS - t.spares.sinceS < LOOP_S;
     };
     while (asks(t, nowS)) {
       if (givesWay(t, nowS)) t.askS = nowS + RETRY_S;

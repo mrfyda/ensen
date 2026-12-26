@@ -410,7 +410,7 @@ export function createInterlocking(plan: NetworkSignals, booked: Iterable<number
 
   /**
    * Clears the signal a train may run up to, if the rules allow it, by another way round if need be.
-   * `spare` says of a block that it had better be left to somebody else: it is given only if there is no other.
+   * `spare` says of a block that it is to be left to somebody else: then only another way round will do.
    */
   function clear(m: Movement, spare?: (way: Way, fromM: number, toM: number) => boolean): boolean {
     const g = m.way.main[m.stopAt];
@@ -435,8 +435,7 @@ export function createInterlocking(plan: NetworkSignals, booked: Iterable<number
     const there = roundsAhead(m), spared = there.length > 0 && spare?.(m.way, g.atM, end);
     const others = there.filter((r) => r.parts.every((p) => !holder[p] || holder[p] === m.id));
     if (!spared && take(m.way)) return true;
-    for (const r of others) if (take(byRound(m.way, r), r)) return true;
-    return !!spared && take(m.way);
+    return others.some((r) => take(byRound(m.way, r), r));
   }
 
   /** Puts the signals ahead of a standing train back to danger. False if none was cleared. */
