@@ -63,6 +63,7 @@ audio:
 # its timing, and at 1967 it is too old to assume the UIC 641 figures (ADR-0009).
 
 hud: null                  # no cab yet: the text HUD stands in
+model: cp-ld-1400
 
 sources:
   - https://web.archive.org/web/20241003194531/http://trainlogistic.com/pt/Comboios/Gabinete/fich_loc1400.htm   # [1] the locomotive's datasheet
