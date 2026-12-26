@@ -15,6 +15,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "drive:all": "node tests/drive-all.ts",
+    "traffic:day": "node tests/traffic-day.ts",
     "typecheck": "tsc --noEmit",
     "schema:types": "node tools/schema-types.ts",
     "schema:check": "node tools/schema-check.ts",
