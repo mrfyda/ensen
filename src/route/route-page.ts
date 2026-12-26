@@ -230,7 +230,7 @@ function showView() {
   proto?.show(!outsideOn);
   canvas.classList.toggle("over-3d", view3d() !== null);
   if (overWorld()) canvas.style.background = "none";         // the world is drawn behind this canvas, cab or no cab
-  DriveNotes.credit(DRIVE.credits(), outsideOn);
+  DriveNotes.credit(DRIVE, outsideOn, performance.now());
 }
 
 async function toggleOutside() {
@@ -570,7 +570,7 @@ function frame(now: number) {
     cardPaintedMs = now;
     TimetableCard.update(wholeCard(), SERVICE.view(), DRIVE.notes);
   }
-  DriveNotes.tick(now);
+  DriveNotes.tick(DRIVE, now);
   requestAnimationFrame(frame);
 }
 
