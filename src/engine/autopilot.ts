@@ -114,7 +114,7 @@ export function createAutopilot(phys: TrainPhysics, boards: Board[]): (see: Sigh
     };
     heed(Math.max(0.1, stopM), 0);
     const shortM = signalM - SHORT_M;
-    if (shortM < stopM) {
+    if (signalM < stopM) {
       if (shortM < NEAR_M) return -Math.max(slowing(EASY, gradient), vel ** 2 / (2 * Math.max(1, signalM - SHORT_M / 2)));
       heed(shortM, 0);
     }

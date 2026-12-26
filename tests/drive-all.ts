@@ -5,6 +5,7 @@
 //    pnpm drive:all                      all of them, on 4 processes
 //    pnpm drive:all beja-evora ...       only these paths, by their id in network/paths.json
 //    --network DIR   --trains DIR        other files than the repo's, to see the check fail
+//    --traffic                           one train of each, on a Wednesday, among all the others and their signals
 //
 //  A pattern counts when the Service runner accepted every stop inside its band
 //  and the track under it is whole: a platform at every call, no gap, no step.
@@ -21,7 +22,8 @@ import { parseArgs } from "node:util";
 import { timetabledService } from "../src/content/timetabled-service.ts";
 import { teFactor } from "../src/engine/train-physics.ts";
 import { drive } from "./drive.ts";
-import { FILES, openSources, readJson } from "./sources.ts";
+import { parseClock } from "../src/engine/service-runner.ts";
+import { FILES, openSignals, openSources, readJson, trafficFor } from "./sources.ts";
 
 import type { ServiceRun, ServiceSources, TimetabledService } from "../src/content/timetabled-service.ts";
 import type { TrainPhysics } from "../src/engine/train-physics.ts";
@@ -38,7 +40,7 @@ const KINK = 0.0125;
 
 const { values: opts, positionals: only } = parseArgs({
   allowPositionals: true,
-  options: { network: { type: "string", default: FILES.network }, trains: { type: "string", default: FILES.trains } },
+  options: { network: { type: "string", default: FILES.network }, trains: { type: "string", default: FILES.trains }, traffic: { type: "boolean", default: false } },
 });
 
 interface Leg { from: string; to: string; unit: string; km: number; cpS: number; bestS: number; why: string }
@@ -61,7 +63,11 @@ interface Result {
   systemEbs: number;
   rides: number[];
   shortPlatforms: string[];
+  /** Among other trains: the signals it went by, and how it fared at them. */
+  signals: { by: number; notGreen: number; assumed: number; passed: number; heldS: number; stoodAt: string[] };
 }
+/** A Wednesday on which nearly everything runs. The feed starts weeks before most of its trains do. */
+const WEDNESDAY = "2027-01-13", FULL_FROM = "2026-12-14";
 
 // ── One pattern ───────────────────────────────────────────────────────────
 async function drivePattern(sources: ServiceSources<TrainProfile>, id: string): Promise<Result> {
@@ -76,15 +82,20 @@ async function drivePattern(sources: ServiceSources<TrainProfile>, id: string): 
   const result: Result = {
     path: id, trains: ways.map((t) => `${t.category} ${t.number}`), unit: tt.assignments[ways[0].assignment].train, bus, services: all.length,
     km: 0, failures: [], stopErrors: [], arrivals: [], departures: [], legs: [], overspeedS: 0, systemEbs: 0, rides: [], shortPlatforms: [],
+    signals: { by: 0, notGreen: 0, assumed: 0, passed: 0, heldS: 0, stoodAt: [] },
   };
   const fail = (where: string, cause: string) => {
     if (!result.failures.some((f) => f.where === where && f.cause === cause)) result.failures.push({ where, cause });
   };
-  for (const trip of ways) {
-    const day = Date.parse(tt.feed.from) + tt.calendars[trip.calendar].indexOf("1") * 86_400_000;
+  const dayOf = (date: string) => (Date.parse(date) - Date.parse(tt.feed.from)) / 86_400_000;
+  const runsOn = (trip: (typeof all)[number], day: number) => tt.calendars[trip.calendar][day] === "1";
+  const first = ways.find((t) => runsOn(t, dayOf(WEDNESDAY))) ?? ways[0];
+  for (const trip of opts.traffic ? [first] : ways) {
+    const day = !opts.traffic ? tt.calendars[trip.calendar].indexOf("1")
+      : runsOn(trip, dayOf(WEDNESDAY)) ? dayOf(WEDNESDAY) : tt.calendars[trip.calendar].indexOf("1", dayOf(FULL_FROM));
     try {
-      const service = (await timetabledService(sources, trip.number, new Date(day).toISOString().slice(0, 10)))!;
-      driveService(service, result, fail);
+      const service = (await timetabledService(sources, trip.number, new Date(Date.parse(tt.feed.from) + day * 86_400_000).toISOString().slice(0, 10)))!;
+      driveService(service, result, fail, opts.traffic ? await trafficFor(sources, openSignals(opts), service) : undefined);
     } catch (err) {
       fail("before the start", err instanceof Error ? err.message : String(err));
     }
@@ -92,7 +103,9 @@ async function drivePattern(sources: ServiceSources<TrainProfile>, id: string): 
   return result;
 }
 
-function driveService(service: TimetabledService<TrainProfile>, result: Result, fail: (where: string, cause: string) => void): void {
+function driveService(
+  service: TimetabledService<TrainProfile>, result: Result, fail: (where: string, cause: string) => void, others?: Awaited<ReturnType<typeof trafficFor>>,
+): void {
   const { unit } = service, train = `${service.category} ${service.number}`;
   let readyS: number | undefined;
   for (const run of service.runs) {
@@ -101,7 +114,19 @@ function driveService(service: TimetabledService<TrainProfile>, result: Result, 
     for (const c of calls) if (c.platform && !c.fits) result.shortPlatforms.push(`${c.station.name}: ${Math.round(c.platform.toM - c.platform.fromM)} m for ${unit.name}, ${service.lengthM} m`);
     result.km += calls.at(-1)!.posM / 1000;
 
-    const driven = drive(run, unit.physics, readyS);
+    const driven = drive(run, unit.physics, readyS, others && {
+      traffic: others.traffic, run: service.runs.indexOf(run),
+      offsetS: others.player.runs[0].calls[0].depS! - parseClock(run.runner.anchor.wallClock),
+    });
+    for (const g of driven.signals) {
+      result.signals.by++;
+      if (g.aspect !== "green") result.signals.notGreen++;
+      if (g.assumed) result.signals.assumed++;
+      if (g.stood) result.signals.stoodAt.push(whereabouts(run, g.posM));
+    }
+    result.signals.passed += driven.scorecard.signals?.passed ?? 0;
+    result.signals.heldS += driven.scorecard.signals?.heldS ?? 0;
+    if (driven.scorecard.signals?.passed) fail("a signal", `passed ${driven.scorecard.signals.passed} at danger`);
     readyS = driven.clockS;
     for (const o of driven.overruns) fail(o.station, `ran past it at ${o.kmh.toFixed(0)} km/h, handle at ${o.notch}, on a slope of ${(o.gradient * 1000).toFixed(0)} per thousand`);
     if (!driven.finished) fail(whereabouts(run, driven.posM), "stands still and cannot go on");
@@ -217,6 +242,12 @@ function report(results: Result[], of: number, tookS: number): void {
   }
   say(`overspeed: ${results.reduce((n, r) => n + r.overspeedS, 0)} s; emergency brakes put in by the system: ${results.reduce((n, r) => n + r.systemEbs, 0)}; `
     + `ride quality: median ${quantile(results.flatMap((r) => r.rides), 0.5).toFixed(0)} of 100, worst ${quantile(results.flatMap((r) => r.rides), 0).toFixed(0)}`);
+  if (opts.traffic) {
+    const sum = (of: (s: Result["signals"]) => number) => results.reduce((n, r) => n + of(r.signals), 0), by = sum((s) => s.by), held = results.filter((r) => r.signals.heldS > 0);
+    say(`\nsignals: went by ${by}, ${((100 * sum((s) => s.assumed)) / by).toFixed(0)}% of them assumed; ${((100 * sum((s) => s.notGreen)) / by).toFixed(1)}% did not show green; passed at danger: ${sum((s) => s.passed)}`);
+    say(`kept waiting at signals: ${sum((s) => s.heldS)} s in all, by ${held.length} of ${results.length} trains`);
+    for (const r of held.sort((a, b) => b.signals.heldS - a.signals.heldS).slice(0, 25)) say(`  ${String(r.signals.heldS).padStart(5)} s  ${r.trains[0]}, ${r.path}: ${r.signals.stoodAt.slice(0, 3).join("; ") || "at a platform"}`);
+  }
 
   const legs = byRail.flatMap((r) => r.legs), short = legs.filter(isShort);
   say(`\nlegs that no driving can keep to CP's time: ${short.length} of ${legs.length}; another ${legs.filter((l) => l.bestS > l.cpS).length - short.length} are short by less than its rounding, ${ROUNDING_S} s`);
@@ -237,7 +268,7 @@ function report(results: Result[], of: number, tookS: number): void {
   }
   say(`\nplatforms shorter than the train: ${new Set(results.flatMap((r) => r.shortPlatforms)).size}`);
   say(`patterns that a bus runs these days, driven as their train and left out of the times: ${results.length - byRail.length}`);
-  say(`${results.reduce((n, r) => n + r.trains.length, 0)} trains, ${results.reduce((n, r) => n + r.km, 0).toFixed(0)} km, in ${tookS.toFixed(0)} s`);
+  say(`${opts.traffic ? results.length : results.reduce((n, r) => n + r.trains.length, 0)} trains, ${results.reduce((n, r) => n + r.km, 0).toFixed(0)} km, in ${tookS.toFixed(0)} s`);
 }
 
 // ── The processes ─────────────────────────────────────────────────────────

@@ -87,6 +87,8 @@ export interface Movement {
 /** m/s², as tools/signals.py sets distant signals by. */
 const BRAKING = 0.5;
 const EDGE_M = 0.05;
+/** Metres of track that one station can have, as tools/signals.py. */
+const STATION_M = 3500;
 const UNPOSTED_KMH = 30;
 
 type Section = NetworkSignals["sections"][number];
@@ -181,6 +183,8 @@ export function createInterlocking(plan: NetworkSignals, booked: Iterable<number
     const found: Round[] = [];
     way.sections.forEach((i, after) => {
       for (const l of loopsAfter.get(i) ?? []) {
+        // One that comes back nowhere is only a way round where this way itself ends, at that station.
+        if (l.before == null && way.begins.at(-1)! - way.begins[after + 1] > STATION_M) continue;
         const before = l.before == null ? way.sections.length : way.sections.indexOf(l.before, after + 2);
         if (before < 0 || l.over.every((v, k) => v === way.sections[after + 1 + k])) continue;
         found.push({ fits: fits(l, way.begins[after + 1], way.begins[before]), after, before, loop: l, parts: partsOf(l), from: way.firstPart[after + 1], to: way.firstPart[before] ?? way.parts.length });

@@ -7,9 +7,9 @@ import type { TrafficService } from "../engine/traffic.ts";
 
 const DAY = 86_400_000;
 
-/** Times are in seconds since `since`. CP's replacement buses are left out: they are not on the track. */
+/** Times are in seconds since `since`. CP's replacement buses are left out, as they are not on the track, but for one that the Player drives as a train. */
 export async function trafficServices<U extends UnitFacts>(
-  { timetable, paths, unit }: Pick<ServiceSources<U>, "timetable" | "paths" | "unit">, from: Date, to: Date, since: Date,
+  { timetable, paths, unit }: Pick<ServiceSources<U>, "timetable" | "paths" | "unit">, from: Date, to: Date, since: Date, driven?: number,
 ): Promise<TrafficService[]> {
   const seconds = (at: Date | null) => (at ? (at.getTime() - since.getTime()) / 1000 : null);
   const byStops = new Map(paths.paths.map((p) => [p.runs.flatMap((r, i) => r.calls.slice(i && 1)).map((c) => c.stop).join(), p]));
@@ -17,7 +17,7 @@ export async function trafficServices<U extends UnitFacts>(
   // A train of the day before can still be out after midnight.
   for (let day = Date.parse(lisbonDate(from)) - DAY; day <= Date.parse(lisbonDate(to)); day += DAY) {
     for (const { number, category, train, units, bus, calls } of trainsOn(timetable, new Date(day).toISOString().slice(0, 10))) {
-      if (bus || calls.at(-1)!.arr! < from || calls[0].dep! > to) continue;
+      if ((bus && number !== driven) || calls.at(-1)!.arr! < from || calls[0].dep! > to) continue;
       const path = byStops.get(calls.map((c) => c.station.id).join());
       if (!path) throw new Error(`the network has no path for train ${number}`);
       const { spec, physics } = await unit(train), coupledUnits = units ?? 1;

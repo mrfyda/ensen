@@ -113,6 +113,8 @@ const SPARE = 0.1, DAWDLE = 1.3;
 const TURN_S = [120, 1800];
 /** Signals ahead that Convel tells the Driver of. */
 const CONVEL_AHEAD = 5;
+/** Share of a train that has to stand beside a platform: CP's own calls include platforms this much too short. */
+const ENOUGH = 0.6;
 const GRID_M = 25, BUFFER_M = 5, UNPOSTED_KMH = 30;
 
 /** Where a train's nose comes to a stand: centred on the platform, or at its far end if the train is longer. */
@@ -284,10 +286,10 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
     return here;
   }
 
-  /** The platform a loop has for a call, if it is as good as the booked one. */
+  /** The platform a loop has for a call, if it is long enough. */
   function platformOn(loop: Loop, { lengthM }: TrafficService, c: TrafficCall): number[] | null {
     const p = loop.platforms?.find((v) => v.stop === c.stop), need = c.platform ? Math.min(lengthM, c.platform[1] - c.platform[0]) : 0;
-    return p && p.to - p.from > 0.8 * need ? [p.from, p.to] : null;
+    return p && p.to - p.from >= ENOUGH * need ? [p.from, p.to] : null;
   }
 
   /** The signalman has sent it round: what lies beyond is nearer or further by what the loop is shorter or longer. */
@@ -462,8 +464,8 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
   function asks(t: Train, nowS: number): boolean {
     const g = t.way.main[t.stopAt];
     if (!g || nowS < t.askS) return false;
-    const v = Math.min(allowedAt(t, t.noseM), t.cap, t.vel + 10);
-    if (g.atM - t.noseM > Math.max(NEXT_M, (v * v) / (2 * BRAKING) + v * SIGHT_S)) return false;
+    const v = Math.min(allowedAt(t, t.noseM), t.cap, t.vel + 10), starts = t.standing && plan.signals[g.id].kind === "starting";
+    if (!starts && g.atM - t.noseM > Math.max(NEXT_M, (v * v) / (2 * BRAKING) + v * SIGHT_S)) return false;
     for (let c = t.standing ? t.call : t.call + 1; c < t.noses.length && t.noses[c] <= g.atM; c++) {
       if (c === t.noses.length - 1) return false;
       const leavesS = c === t.call ? t.leavesS : t.calls[c].depS!;
@@ -626,12 +628,12 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
     const { physics } = t.service, brake = EASY * physics.maxBrake, g = t.way.main[t.stopAt], stop = t.noses[t.call + 1];
     const toM = g && g.atM < stop ? g.atM - SHORT_M : stop, left = toM - t.noseM;
     // Nobody leaves a platform while the starting signal is at danger.
-    if (t.standing && toM !== stop && plan.signals[g.id].kind === "starting" && g.atM - t.noseM <= NEXT_M) {
+    if (t.standing && toM !== stop && plan.signals[g.id].kind === "starting") {
       waits(t, g.id);
       return true;
     }
     if (toM !== stop && t.vel ** 2 / (2 * brake) > left - 3 * t.vel) t.checked = true;
-    if (t.vel === 0 && left < 1) {
+    if (t.vel === 0 && left < 1 && toM !== stop) {
       waits(t, g.id);
       return true;
     }
@@ -661,10 +663,16 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
   }
 
   // ── The Player ──────────────────────────────────────────────────────────
+  /** The Player has changed ends, but the track that way is still somebody else's. */
+  let turning: PlayerInput | null = null;
   function follow({ run, noseM, vel }: PlayerInput): void {
     const t = mine;
     if (!t || !running.includes(t)) return;
-    if (run !== t.run) { t.noseM = t.noses.at(-1)!; turns(t, clockS); if (run !== t.run) return; }
+    turning = null;
+    if (run !== t.run) {
+      t.noseM = t.noses.at(-1)!;
+      if (!turns(t, clockS)) { turning = { run, noseM, vel }; return; }
+    }
     const back = noseM < t.noseM - 0.5;
     t.noseM = noseM;
     t.vel = vel;
@@ -681,14 +689,22 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
   function signalAhead(): SignalAhead | null {
     const t = mine;
     if (!t || !running.includes(t)) return null;
+    if (turning) {
+      const { noseM } = turning, first = booked(t.service.runs[turning.run].sections).way.main.find((v) => v.atM > noseM);
+      return first ? told(first.id, "red", first.atM - noseM, first.atM - noseM) : null;
+    }
     const { main, distant } = t.way, end = main[t.stopAt];
     const past = end && t.noseM > end.atM ? end : null;
     const g = past ?? [main.find((v) => v.atM > t.noseM), distant.find((v) => v.atM > t.noseM)].filter((v) => v != null).sort((a, b) => a.atM - b.atM)[0];
     if (!g) return null;
-    const { name = null, kind, assumed = false, system } = plan.signals[g.id], aspect = lock.aspect(g.id);
-    const between = main.filter((v) => v.atM > t.noseM && v.atM < (end?.atM ?? 0)).length;
-    const told = aspect !== "green" || (plan.systems[system].protection === "convel" && between < CONVEL_AHEAD);
-    return { id: g.id, name, kind, assumed, aspect, distanceM: g.atM - t.noseM, stopM: end && told ? end.atM - t.noseM : null };
+    const aspect = lock.aspect(g.id), between = main.filter((v) => v.atM > t.noseM && v.atM < (end?.atM ?? 0)).length;
+    const known = aspect !== "green" || (plan.systems[plan.signals[g.id].system].protection === "convel" && between < CONVEL_AHEAD);
+    return told(g.id, aspect, g.atM - t.noseM, end && known ? end.atM - t.noseM : null);
+  }
+
+  function told(id: number, aspect: Aspect, distanceM: number, stopM: number | null): SignalAhead {
+    const { name = null, kind, assumed = false } = plan.signals[id];
+    return { id, name, kind, assumed, aspect, distanceM, stopM };
   }
 
   // ── From outside ────────────────────────────────────────────────────────

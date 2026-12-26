@@ -49,7 +49,7 @@ export async function trafficFor(
   sources: ServiceSources<TrainProfile>, signals: NetworkSignals, service: TimetabledService<TrainProfile>, { leadS = 60, earlyS = 0 } = {},
 ): Promise<{ traffic: Traffic; player: TrafficService; midnight: Date }> {
   const midnight = lisbonTime(service.date, "00:00"), leaves = service.runs[0].calls[0].dep!, ends = service.runs.at(-1)!.calls.at(-1)!.arr!;
-  const services = await trafficServices(sources, new Date(leaves.getTime() - HOUR / 4), new Date(ends.getTime() + AFTER_H * HOUR), midnight);
+  const services = await trafficServices(sources, new Date(leaves.getTime() - HOUR / 4), new Date(ends.getTime() + AFTER_H * HOUR), midnight, service.number);
   const player = services.find((s) => s.number === service.number && s.runs[0].calls[0].depS === (leaves.getTime() - midnight.getTime()) / 1000)!;
   if (earlyS) for (const r of player.runs) for (const c of r.calls) { if (c.arrS != null) c.arrS -= earlyS; if (c.depS != null) c.depS -= earlyS; }
   return { traffic: createTraffic({ signals, services, startS: player.runs[0].calls[0].depS! - leadS, player }), player, midnight };
