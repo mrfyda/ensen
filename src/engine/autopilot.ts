@@ -5,6 +5,7 @@
 //  under it, and the Service runner's own view (stop distance, clock, prompts).
 //  It answers with the handle, one notch at a time, and the confirm key. It knows
 //  its train and its line as a Driver does: the profile, and the speed boards.
+//  It stops for signals at danger, and leaves no platform against one.
 //
 //  Runs to the timetable: with time in hand it holds back, and late it goes as
 //  hard as the limits let it.
@@ -50,6 +51,8 @@ const EARLY_S = 5, REPLAN_S = 5;
 const DAWDLE_KMH = 40;
 /** Metres short of the marker from which it brakes to a stand, and how far past it still counts as there. */
 const THERE_M = 0.3, PAST_M = 2;
+/** Metres short of a signal at danger where it means to stand, and how near that is there. */
+const SHORT_M = 15, NEAR_M = 2;
 const HOLD_NOTCH = -3;
 
 /** `boards` in order along the line, the first at or before the start. */
@@ -58,6 +61,7 @@ export function createAutopilot(phys: TrainPhysics, boards: Board[]): (see: Sigh
   let board = 0;                  // the one in force
   let braking = false, closing = false;      // `closing`: has braked for what is next, so no more power towards it
   let cap = Infinity, planAt = -Infinity;
+  let dangerAt = Infinity;        // where the signal at danger is that it knows of (m)
 
   /** What `n` notches of brake do on this slope (m/s²). */
   const slowing = (n: number, gradient: number) => (n / 4) * phys.maxBrake + phys.rolling + G * gradient;
@@ -95,6 +99,9 @@ export function createAutopilot(phys: TrainPhysics, boards: Board[]): (see: Sigh
   /** The acceleration to ask for (m/s²). */
   function wanted(see: Sight, stopM: number): number {
     const { posM, vel, gradient, view } = see;
+    const signalM = view.signal?.stopM ?? Infinity, danger = posM + signalM;
+    if (danger > dangerAt + 1) { closing = false; planAt = -Infinity; }          // it has cleared
+    dangerAt = danger;
     if (Math.abs(view.clockS - planAt) >= REPLAN_S) { planAt = view.clockS; cap = pace(see, stopM); }
     const planned = Math.max(0.1, Math.min(slowing(cap === Infinity ? FIRM : EASY, gradient), slowing(4, -STEEPEST) - 0.05));
 
@@ -106,6 +113,11 @@ export function createAutopilot(phys: TrainPhysics, boards: Board[]): (see: Sigh
       near = Math.min(near, Math.sqrt(speed ** 2 + (closing ? 1 : 2) * planned * metres));
     };
     heed(Math.max(0.1, stopM), 0);
+    const shortM = signalM - SHORT_M;
+    if (shortM < stopM) {
+      if (shortM < NEAR_M) return -Math.max(slowing(EASY, gradient), vel ** 2 / (2 * Math.max(1, signalM - SHORT_M / 2)));
+      heed(shortM, 0);
+    }
     for (let i = board + 1; i < boards.length && boards[i].fromM - posM < vel ** 2 / planned; i++) {
       if (allowed[i] < allowed[board]) heed(Math.max(1, boards[i].fromM - posM - 2 * vel), allowed[i]);
     }
@@ -122,7 +134,7 @@ export function createAutopilot(phys: TrainPhysics, boards: Board[]): (see: Sigh
     let to: number;
     if (view.phase !== "running" || !view.nextStop) {
       closing = false; planAt = -Infinity;
-      to = view.departWindowOpen ? 4 : HOLD_NOTCH;
+      to = view.departWindowOpen && !(view.signal?.kind === "starting" && view.signal.aspect === "red") ? 4 : HOLD_NOTCH;
     } else {
       const a = wanted(see, view.nextStop.distanceM), coasting = -(vel > 0 ? phys.rolling : 0) - G * gradient;
       const full = a > coasting ? phys.maxAccel * teFactor(phys, vel * KMH) : phys.maxBrake;

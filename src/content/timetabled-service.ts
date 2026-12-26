@@ -55,6 +55,8 @@ export interface ServiceRun {
   pieces: (Stretch & { id: string })[];
   /** Rise per metre under the whole train, with its nose at `posM`. */
   gradient(posM: number): number;
+  /** Where the run starts along its path in network/paths.json: add it to a place here to get the traffic's. */
+  originM: number;
 }
 
 export interface TimetabledService<U extends UnitFacts> extends TimetabledTrain {
@@ -195,6 +197,7 @@ async function layRun(net: Tracks, run: Run, calls: Call[], { unit, lengthM, ser
     track,
     pieces: [...pieces].map(([id, stretch]) => ({ id, ...stretch })),
     gradient: slope(z, s, start, lengthM),
+    originM: start - zero,
   };
 }
 

@@ -120,8 +120,9 @@ export interface TrafficOpts {
   services: TrafficService[];
   /** The clock at the start (s): the one the calls are timed by. */
   startS: number;
-  /** The train the Player drives, one of `services`. It is never sent another way than its booked one. */
+  /** The train the Player drives, one of `services`, and where it is if not at its first platform. It is never sent another way than its booked one. */
   player?: TrafficService;
+  at?: PlayerInput;
 }
 
 /** What became of a train. */
@@ -185,7 +186,7 @@ export class Train implements Movement {
 
 export type Traffic = ReturnType<typeof createTraffic>;
 
-export function createTraffic({ signals: plan, services, startS, player }: TrafficOpts) {
+export function createTraffic({ signals: plan, services, startS, player, at: starts }: TrafficOpts) {
   const lock = createInterlocking(plan, services.flatMap((s) => s.runs.map((r) => r.sections)));
   const trains = services.map((s, i) => new Train(i + 1, s, s === player, sentRound));
   const mine = trains.find((t) => t.driven) ?? null;
@@ -624,7 +625,13 @@ export function createTraffic({ signals: plan, services, startS, player }: Traff
     return [ax + f * (bx - ax), ay + f * (by - ay)];
   }
 
-  if (mine && startS > mine.leavesS - READY_S) { due.splice(due.indexOf(mine), 1); if (!comes(mine)) throw new Error(`no room for train ${mine.service.number} at its own platform`); }
+  if (mine) {                                                   // first, so that the others find their places around it
+    due.splice(due.indexOf(mine), 1);
+    mine.run = starts?.run ?? 0;
+    takeRun(mine);
+    mine.noseM = starts?.noseM ?? mine.noses[0];
+    if (!put(mine)) throw new Error(`train ${mine.service.number} has no track to stand on`);
+  }
   while (due.length && due.at(-1)!.leavesS <= startS) { const t = due.pop()!; if (!joins(t, startS)) adrift.push(t); }
 
   return {

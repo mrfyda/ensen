@@ -51,6 +51,22 @@ export interface TickInput {
    * right: the JR EB device's sourced reset list is mascon, brake AND horn.
    */
   horn?: boolean;
+  /** The next signal ahead, where the line has working ones. Absent on a filmed Route: its signals are in the film. */
+  signal?: SignalInput | null;
+}
+
+/** A signal as the Driver knows it. */
+export interface SignalInput {
+  /** Tells it from every other. */
+  id: number;
+  /** What its plate says, where that is known. */
+  name: string | null;
+  kind: "home" | "starting" | "block" | "distant";
+  aspect: "red" | "yellow" | "double-yellow" | "green";
+  /** Metres to it; negative where the train has run past it at danger. */
+  distanceM: number;
+  /** Metres to the signal at danger that this one, or Convel, tells of; null while there is none. */
+  stopM: number | null;
 }
 
 export interface ServiceRunnerOpts {
@@ -111,7 +127,7 @@ interface Station {
 
 export type ServiceEventType =
   | "penalty" | "compress" | "doors" | "chime" | "depart-window" | "departure"
-  | "stop" | "overrun" | "arrival" | "finished" | "eb" | "overspeed"
+  | "stop" | "overrun" | "arrival" | "finished" | "eb" | "overspeed" | "signal-passed"
   | "confirm" | "confirm-due";
 
 /**
@@ -168,6 +184,8 @@ export interface Scorecard {
   penalties: { reason: string; points: number; count: number }[];
   penaltyTotal: number;
   driving: { jerk: number; notch: number; jolt: number };
+  /** Signals passed at danger, and seconds kept waiting at others. Null where the line has no working signals. */
+  signals: { passed: number; heldS: number } | null;
   stations: StationRow[];
 }
 
@@ -221,6 +239,8 @@ export interface ServiceView {
   confirm: ConfirmView | null;
   ebLock: { active: boolean; remainS: number };
   limit: LimitView | null;
+  /** The next signal, as it came in. */
+  signal: SignalInput | null;
   overspeed: { active: boolean; points: number; sustainedS: number };
   score: number;
   driving: { jerk: number; notch: number; jolt: number; score: number };
@@ -292,6 +312,11 @@ const RULES = {
   penOverrun: 100,
   penEarlyDeparture: 100,
   penMissedConfirm: 10,
+  penSignal: 100,
+
+  // Signals.
+  signalSetBackM: 10,      // a train that ran past one at danger is put back this far short of it
+  signalHeldM: 60,         // standing this near one at danger is waiting for it
 
   // Ride quality. In this engine acceleration steps only when the Notch
   // moves, so "jerk" is measured as that step in m/s² (frame-rate
@@ -420,6 +445,7 @@ const PENALTY_LABELS: Record<string, string> = {
   "overrun": "Station overrun",
   "early-departure": "Departed before the ritual completed",
   "missed-confirm": "Missed confirmation",
+  "signal-at-danger": "Passed a signal at danger",
 };
 
 const clamp100 = (x: number) => Math.max(0, Math.min(100, x));
@@ -645,6 +671,10 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
     }
   }
   let overspeedOn = false, overspeedSustainedS = 0;
+
+  let signal: SignalInput | null = null;
+  let passedId: number | null = null;          // the signal run past at danger, until the train is back before it
+  const signalled = { seen: false, passed: 0, heldS: 0 };
 
   const limitAt = (posM: number) =>
     limitSegments.find((s) => posM >= s.fromM - EPS && posM < s.toM) || null;
@@ -901,6 +931,7 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
       penalties: [...byReason.values()],
       penaltyTotal: round1(ledger.penalties.reduce((a, p) => a + p.points, 0) + overspeedPoints()),
       driving: { jerk: round1(drivePen.jerk), notch: round1(drivePen.notch), jolt: round1(drivePen.jolt) },
+      signals: signalled.seen ? { passed: signalled.passed, heldS: Math.round(signalled.heldS) } : null,
       stations: stationRows(),
     };
   }
@@ -923,7 +954,7 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
   function engageEb(reason: "player" | "system", cause?: string) {
     ebUntil = clockS + rules.ebLockoutS;
     overspeedSustainedS = 0;
-    if (reason === "system") penalise("system-eb", rules.penSystemEb);
+    if (reason === "system" && cause !== "signal") penalise("system-eb", rules.penSystemEb);   // a signal has its own price
     emit("eb", { reason, cause: cause || null });
   }
 
@@ -1088,6 +1119,32 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
     };
   }
 
+  // A signal at danger is a stop. Running past one puts the emergency brake in, as
+  // Convel does, and keeps it in until the train stands. Then, like an overrun, it is
+  // placed back where it should have stopped: the track beyond is somebody else's.
+  function tickSignal(input: TickInput) {
+    signal = input.signal ?? null;
+    if (!signal) return;
+    signalled.seen = true;
+    const atRest = input.vel <= rules.restSpeedMps;
+    if (signal.distanceM >= 0) {
+      passedId = null;
+      const waiting = phase === "running" || (phase === "hold" && departWindowOpen && signal.kind === "starting");
+      if (atRest && waiting && signal.aspect === "red" && (phase === "hold" || signal.distanceM <= rules.signalHeldM)) signalled.heldS += input.dt;
+      return;
+    }
+    if (passedId !== signal.id) {
+      passedId = signal.id;
+      signalled.passed += 1;
+      penalise("signal-at-danger", rules.penSignal);
+      emit("signal-passed", { name: signal.name, kmh: input.vel * KMH });
+      engageEb("system", "signal");
+    }
+    if (!atRest) { ebUntil = clockS + rules.ebLockoutS; return; }
+    lastPos = input.pos + signal.distanceM - rules.signalSetBackM;
+    command({ cmd: "seek", posM: lastPos });
+  }
+
   function tickEb(input: TickInput) {
     const wasEb = prevNotch <= rules.ebNotch;
     const isEb = input.notch <= rules.ebNotch;
@@ -1162,7 +1219,7 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
     return {
       phase,
       objective: phase === "hold"
-        ? (departWindowOpen ? "Depart" : "Wait for departure")
+        ? (!departWindowOpen ? "Wait for departure" : signal?.kind === "starting" && signal.aspect === "red" ? "Wait for the signal" : "Depart")
         : phase === "running" ? `Drive to ${stations[nextStopIdx()].name}`
         : "Service complete",
       station: target.name,
@@ -1179,6 +1236,7 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
       confirm: confirmView(),
       ebLock: ebLockView(),
       limit: limitView(lastPos, lastVel),
+      signal,
       overspeed: { active: overspeedOn, points: round1(overspeedPoints()), sustainedS: round1(overspeedSustainedS) },
       score: round1(weightedTotal(axisScores())),
       driving: {
@@ -1207,6 +1265,7 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
     tickEb(input);
     tickRide(input);
     tickLimits(input);
+    tickSignal(input);
     tickDevice(input, notchMoved, movedM);
     if (phase === "hold") tickHold(input);
     else if (phase === "running") tickRunning(input);
