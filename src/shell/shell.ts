@@ -1,6 +1,7 @@
 // ─────────────────────────────────────────────────────────────────────────
 //  沿線 ENSEN — shell logic. Splash → menu → line selection → service
-//  selection → hands off to the route pages. Keyboard-first; esc backs out.
+//  selection → hands off to the route pages; or menu → departures → one train
+//  (departures-view.ts, train-view.ts). Keyboard-first; esc backs out.
 //  IA: a LINE (corridor) groups the recorded SERVICES that run on it — each
 //  service is one Route package (Recording + its run). Authentic pairing:
 //  the service card carries its real unit (ADR-0008).
@@ -10,23 +11,15 @@ import EnsenMusic from "./shell-music.ts";
 import { loadTrains } from "../content/trains.ts";
 import { loadRouteCard, routeHref } from "../content/route-package.ts";
 import { loadLines, lineFacets, lineCoords } from "../content/lines-catalogue.ts";
+import { $, $$, need } from "./dom.ts";
+import * as Departures from "./departures-view.ts";
+import { chosenSegment, photoCredit, segmentControls, segmentLabel, unitBlock, wireSegment } from "./service-panel.ts";
+import * as TrainPage from "./train-view.ts";
 
 import type { Line } from "../content/lines-catalogue.ts";
 import type { RouteConfig, RouteMeta } from "../../schemas/types.js";
 import type { Train } from "../content/trains.ts";
 import type GlobeModule from "./globe.ts";
-
-const $ = <T extends HTMLElement = HTMLElement>(sel: string, el: ParentNode = document) =>
-  el.querySelector<T>(sel);
-// index.html is first-party markup shipped with this file, so a mount point that
-// is not there is a broken build. Failing loudly beats painting into nothing.
-const need = <T extends HTMLElement = HTMLElement>(sel: string, el: ParentNode = document): T => {
-  const found = el.querySelector<T>(sel);
-  if (!found) throw new Error(`shell: index.html has no ${sel}`);
-  return found;
-};
-const $$ = <T extends HTMLElement = HTMLElement>(sel: string, el: ParentNode = document) =>
-  [...el.querySelectorAll<T>(sel)];
 
 // Everything the shell paints is CONTENT, fetched at run time (ensen#9 D8):
 // lines.yaml, then each line's Route packages, then each Route's Unit profile.
@@ -39,12 +32,6 @@ let LINES: Line[] = [];
 const metas = new Map<string, RouteMeta>();
 const configs = new Map<string, RouteConfig>();   // for the authentic unit
 let trains = new Map<string, Train>();            // unit id → profile + its HUD skin
-
-// Content is first-party and the shell interpolates it as text throughout — but
-// a station NAME is the one piece that lands inside a quoted attribute (the
-// book-on select's option values), where a stray quote would end the attribute
-// rather than merely look wrong.
-const attr = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
 
 // Which Unit a service is driven as. Read from the Route's own package rather
 // than a table here: ADR-0008 makes the Route the single source of that pairing,
@@ -79,20 +66,20 @@ const fmt = (s: number | null | undefined) => s == null ? "—" :
 // ── View router ────────────────────────────────────────────────────────
 const VIEWS: Record<string, string> = {
   splash: "#view-splash", menu: "#view-menu", routes: "#view-routes", service: "#view-service",
+  departures: "#view-departures", train: "#view-train",
 };
 let current: string | null = null;
 let lineSel = 0, menuSel = 0, svcSel = 0;
 
-function parseHash(): { view: string; id: string | null } {
-  const h = location.hash || "#splash";
-  if (h.startsWith("#service/")) return { view: "service", id: h.slice(9) };
-  const name = h.slice(1);
-  return { view: VIEWS[name] ? name : "splash", id: null };
+/** `#service/<line>/<route>`, `#departures/<station>/<moment>`, `#train/<number>/<date>/<station>`: all but the first part can be left out, except a train's. */
+function parseHash(): { view: string; id: string | null; rest: string | null } {
+  const [name, ...parts] = (location.hash || "#splash").slice(1).split("/");
+  return { view: VIEWS[name] ? name : "splash", id: parts[0] ?? null, rest: parts.length ? parts.join("/") : null };
 }
 
 async function show() {
   const prev = current;
-  const { view, id } = parseHash();
+  const { view, id, rest } = parseHash();
   Object.values(VIEWS).forEach((sel) => { const v = $(sel); if (v) v.hidden = true; });
   const el = $(VIEWS[view]);
   if (!el) throw new Error(`shell: no element for the "${view}" view`);
@@ -101,13 +88,28 @@ async function show() {
   requestAnimationFrame(() => el.classList.add("fade-in"));
   current = view;
   if (prev === "routes" && view !== "routes") whenGlobe((g) => g.setActive(false));
+  if (prev === "departures") Departures.close();
+  // Both screens carry the Segment controls, whose ids must be on one of them only.
+  if (view !== "service") need("#service-body").innerHTML = "";
+  if (view !== "train") need("#train-body").innerHTML = "";
   EnsenMusic.start();   // arm early; ctx stays suspended until the first gesture resumes it
   if (view === "menu") paintMenu();
   if (view === "routes") {
     await loadCatalogue(); paintLineList(); paintLineDetail();
     whenGlobe((g) => g.setActive(true));   // resume the render loop while visible
   }
-  if (view === "service") { await loadCatalogue(); svcSel = 0; paintService(id); }
+  if (view === "service") {
+    await loadCatalogue();
+    svcSel = Math.max(0, lineById(id)?.services.indexOf(rest?.split("/")[1] ?? "") ?? 0);
+    paintService(id);
+  }
+  if (view === "departures" || view === "train") {
+    await loadCatalogue();
+    if (current !== view) return;          // backed out while it loaded
+    const films = LINES.flatMap((l) => l.services.map((route) => ({ id: route, line: l.id, unit: unitIdFor(route), meta: metaOf(route) })));
+    await (view === "departures" ? Departures.open(rest, films) : TrainPage.open(rest ?? "", films));
+    return;                                // they place the focus themselves
+  }
   if (view !== "splash") focusFirst(el);   // splash advances on space/enter/click — no focus ring on load
 }
 
@@ -356,10 +358,9 @@ function paintSvcDetail(lineId: string | null) {
   const m = metaOf(id);
   const uid = unitIdFor(id);
   const train = trainFor(id);
-  const spec = train?.spec;
-  const photo = train?.photo;   // credit lives on the unit's own profile (D8)
   const st = m.stations || [];
   const isStopSvc = st.some((s) => s.stop);
+  const stops = isStopSvc ? callsAt(st).map((s) => s.name) : [];
   const cond = m.conditions || {};
   // One timetable layout for every service: Station · km · elapsed time.
   // Stops read in ink, passed stations muted, termini bold.
@@ -391,57 +392,23 @@ function paintSvcDetail(lineId: string | null) {
       </section>
     </div>
     <aside class="unit-aside">
-        <div class="unit-block">
-          ${photo ? `<img class="u-photo" src="assets/units/${uid}.jpg" alt="${train?.name ?? m.railway.unit}">` : ""}
-          <div class="unit-info">
-            <div class="u-name">${train?.name ?? m.railway.unit}</div>
-            <div class="u-class">${train?.unitClass ?? ""}${train ? " · authentic pairing" : ""}</div>
-            <dl class="u-specs">
-              <dt>Builder</dt><dd>${spec?.builder ?? "—"}</dd>
-              <dt>In service</dt><dd>${spec?.introduced ?? "—"}</dd>
-              <dt>Power</dt><dd>${spec?.powerKW ? spec.powerKW + " kW" : "—"}</dd>
-              <dt>Max speed</dt><dd>${spec?.maxSpeedKmh ? spec.maxSpeedKmh + " km/h" : "—"}</dd>
-            </dl>
-          </div>
-        </div>
-        ${bookOnControl(st, isStopSvc)}
+        ${unitBlock(uid, train, m.railway.unit, "authentic pairing")}
+        ${segmentControls(stops)}
         <button class="start-btn">Start driving</button>
-        <p class="svc-credit">Cab-ride footage — <a href="${m.source.url}" rel="external noopener" target="_blank">${m.source.channel}</a> · ${m.source.platform}.${photo ? ` Unit photo — ${photo.credit}, <a href="${photo.licenseUrl}" rel="external noopener" target="_blank">${photo.license}</a>, via <a href="${photo.source}" rel="external noopener" target="_blank">Wikimedia Commons</a>.` : ""} Unit data compiled from public technical sources.</p>
+        <p class="svc-credit">Cab-ride footage — <a href="${m.source.url}" rel="external noopener" target="_blank">${m.source.channel}</a> · ${m.source.platform}.${photoCredit(train)} Unit data compiled from public technical sources.</p>
       </aside>`;
   // The Segment controls (story 31): where to book on and where to finish. The
   // default is the whole published Service, and only stations it actually calls
   // at are offered — there is nothing to take up or finish on at one it runs
   // through.
-  const bookOn = document.querySelector<HTMLSelectElement>("#book-on");
-  const finishAt = document.querySelector<HTMLSelectElement>("#finish-at");
-  const startFrom = () => (bookOn && bookOn.selectedIndex > 0 ? bookOn.value : null);
-  // The LAST option is the terminus, which is the runner's own default — so
-  // choosing it sends no `to` at all rather than a redundant one.
-  const endAt = () => (finishAt && finishAt.selectedIndex < finishAt.options.length - 1
-    ? finishAt.value : null);
+  const host = need("#svc-detail");
+  wireSegment(host, stops, () => { need(".start-btn", host).textContent = segmentLabel(chosenSegment(host)); });
+  need(".start-btn", host).addEventListener("click", () => startDriving(id));
+}
 
-  // The end options depend on the start: you cannot finish where you began or
-  // before it. Repainted on every start change, which also resets the end to the
-  // terminus — the safe default, and never a stale pairing the runner refuses.
-  const paintFinish = () => {
-    if (!finishAt) return;
-    const from = startFrom();
-    const fromIdx = from ? callsAt(st).findIndex((s) => s.name === from) : 0;
-    finishAt.innerHTML = endOptions(st, fromIdx);
-    label();
-  };
-  const label = () => {
-    const a = startFrom(), b = endAt();
-    need(".start-btn").textContent = a && b ? `Drive ${a} → ${b}`
-      : a ? `Start driving from ${a}`
-      : b ? `Drive as far as ${b}`
-      : "Start driving";
-  };
-  bookOn?.addEventListener("change", paintFinish);
-  finishAt?.addEventListener("change", label);
-  need(".start-btn").addEventListener("click", () => {
-    location.href = routeHref(id, startFrom(), endAt());
-  });
+function startDriving(id: string) {
+  const { from, to } = chosenSegment(need("#svc-detail"));
+  location.href = routeHref(id, from, to);
 }
 
 // The stations a Service calls at, minus its terminus — the ones a run can be
@@ -451,37 +418,6 @@ function paintSvcDetail(lineId: string | null) {
 const callsAt = (st: RouteMeta["stations"]) =>
   st.filter((s, i) => (i === 0 || s.stop === true) && (s.dep != null || s.arr != null || s.t != null));
 
-// A long Route fits a shorter session by driving a chosen stretch of it. Hidden
-// where there is nothing to choose: a non-stop working calls only at its termini.
-function bookOnControl(st: RouteMeta["stations"], isStopSvc: boolean): string {
-  if (!isStopSvc) return "";
-  const stops = callsAt(st);
-  if (stops.length < 3) return "";          // origin + terminus alone offers nothing
-  const startOpts = stops.slice(0, -1)
-    .map((s, i) => `<option value="${attr(s.name)}">${s.name}${i === 0 ? " (from the top)" : ""}</option>`)
-    .join("");
-  return `<p class="book-on">
-    <label for="book-on">Take up at</label>
-    <select id="book-on">${startOpts}</select>
-  </p>
-  <p class="book-on">
-    <label for="finish-at">Finish at</label>
-    <select id="finish-at">${endOptions(st, 0)}</select>
-  </p>`;
-}
-
-// Everything the Service still calls at beyond `fromIdx`, in ROUTE order, with
-// the terminus preselected — the whole published run is what most Players want,
-// and a dropdown of stations that is not in station order is a puzzle.
-function endOptions(st: RouteMeta["stations"], fromIdx: number): string {
-  const beyond = callsAt(st).slice(Math.max(0, fromIdx) + 1);
-  return beyond.map((s, i) => {
-    const last = i === beyond.length - 1;
-    return `<option value="${attr(s.name)}"${last ? " selected" : ""}>`
-      + `${s.name}${last ? " (to the end)" : ""}</option>`;
-  }).join("");
-}
-
 // ── Keyboard ───────────────────────────────────────────────────────────
 addEventListener("keydown", (e) => {
   if ($$("dialog[open]").length > 0) return;
@@ -490,7 +426,7 @@ addEventListener("keydown", (e) => {
   // element mid-interaction. So while a form control has the keys, it keeps
   // them. Enter still falls through, because Enter on the book-on select means
   // the same thing it means on the button: drive this.
-  const onControl = (e.target as HTMLElement | null)?.tagName === "SELECT";
+  const onControl = ["SELECT", "INPUT"].includes((e.target as HTMLElement | null)?.tagName ?? "");
   if (onControl && e.key !== "Enter" && e.key !== "Escape") return;
   if (e.key.toLowerCase() === "m" && current !== "splash") { EnsenMusic.toggle(); paintMusicHint(); return; }
   if (current === "splash") {
@@ -502,7 +438,8 @@ addEventListener("keydown", (e) => {
   const nav: Record<string, number> = { ArrowUp: -1, ArrowDown: 1 };
   if (current === "menu") {
     if (e.key in nav) {
-      menuSel = (menuSel + nav[e.key] + 3) % 3; paintMenu();
+      const n = $$(".menu-item").length;
+      menuSel = (menuSel + nav[e.key] + n) % n; paintMenu();
       $$(".menu-item")[menuSel].focus({ preventScroll: true }); e.preventDefault();
     }
     if (e.key === "Enter") {
@@ -534,15 +471,11 @@ addEventListener("keydown", (e) => {
     // this can only ever read the choice made for the service on screen.
     if (e.key === "Enter" && L) {
       e.preventDefault();
-      const bookOn = document.querySelector<HTMLSelectElement>("#book-on");
-      const finishAt = document.querySelector<HTMLSelectElement>("#finish-at");
-      const from = bookOn && bookOn.selectedIndex > 0 ? bookOn.value : null;
-      const to = finishAt && finishAt.selectedIndex < finishAt.options.length - 1
-        ? finishAt.value : null;
-      location.href = routeHref(L.services[svcSel], from, to);
+      startDriving(L.services[svcSel]);
     }
     if (e.key === "Escape") location.hash = "#routes";
-  }
+  } else if (current === "departures") Departures.key(e);
+  else if (current === "train") TrainPage.key(e);
 });
 
 function paintMusicHint() {

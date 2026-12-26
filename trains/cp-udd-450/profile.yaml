@@ -15,6 +15,7 @@ spec:
   startingTE_kN: 84.3      # 8600 kgf [1]; [4] says 62
   massT: 92.7              # tare [1]; 113.5 t with the seats full and 3 standing per m²
   cars: 2 (M-R), 51.96 m   # over buffers
+  lengthM: 51.96
   maxSpeedKmh: 120
   supply: none — diesel
   gaugeMm: 1668
@@ -66,7 +67,10 @@ safety:
     series worked trains to Spain, the traffic that leaflet covers. No CP figure was
     found; one would supersede it.
 
-hud: null                  # no cab yet: the text HUD stands in
+# The skin brings the 3D cab, measured off [6]; the model is the exterior, with its
+# dimensions from [5], its front, livery and details from [7] to [15].
+hud: cp-udd-450
+model: cp-udd-450
 
 sources:
   - https://web.archive.org/web/20241003204013/http://trainlogistic.com/pt/Comboios/Gabinete/fich_atm0450.htm   # [1] full datasheet
@@ -76,3 +80,14 @@ sources:
   - https://web.archive.org/web/20230222181231/http://www.trainlogistic.com/Imagens/Comboios/unid_die/eg-0450.jpg   # [5] dimensioned drawing
   - https://www.cp.pt/info/en/w/institucional/cp-0400-0450-diesel-multiple-units   # CP: history, disc brakes, trains to Spain
   - https://cp.pt/info/w/institucional/serie-cp-0450                 # CP: in service, Intercidades, Regional and InterRegional
+  - https://web.archive.org/web/2024id_/https://www.trainlogistic.com/Imagens/Comboios/unid_die/CP0450cab.jpg    # [6] "Mesa de Condução", the desk; Tiago Henriques
+  - https://web.archive.org/web/2024id_/https://www.trainlogistic.com/Imagens/Comboios/unid_die/CP0450Bogie.jpg  # [7] bogie, side on; Tiago Henriques
+  - https://web.archive.org/web/2024id_/https://www.trainlogistic.com/Imagens/Comboios/unid_die/CP0450intprim.jpg  # the saloon's blue seats; Tiago Henriques
+  - https://commons.wikimedia.org/wiki/File:CP_0467_(13125765863).jpg         # [8] front, driving trailer's right side; Nelso Silva, CC BY-SA 2.0
+  - https://commons.wikimedia.org/wiki/File:CP_0463,_Malveira._01-20.jpg      # [9] front, motor car's left side; Rúdisicyon, CC BY-SA 4.0
+  - https://commons.wikimedia.org/wiki/File:CP_0460_(53175045478).jpg         # [10] the whole Unit from above, 2022; Nelso Silva, CC BY-SA 2.0
+  - https://commons.wikimedia.org/wiki/File:CP_0466_(52956541453).jpg         # [11] the whole Unit, left side, roof casing; Nelso Silva, CC BY-SA 2.0
+  - https://commons.wikimedia.org/wiki/File:CP_DMU_at_Vila_Real_de_Santo_António_(53297874620).jpg   # [12] front of 0455, livery in 2023; Jon Worth, CC BY 2.0
+  - https://commons.wikimedia.org/wiki/File:CP_0450_(4886151016).jpg          # [13] cab door and handrails, 0460; Tiago Miranda, CC BY 2.0
+  - https://commons.wikimedia.org/wiki/File:UDD_0467_Figueira_2017.jpg        # [14] motor car's right side and weight plate; Bextrel, CC BY-SA 4.0
+  - https://commons.wikimedia.org/wiki/File:2017-08-19_Train_type_0450,_Tunes_railway_station_(1).JPG   # [15] the whole Unit, right side; Kolforn, CC BY-SA 4.0

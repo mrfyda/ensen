@@ -1,0 +1,306 @@
+// LAND MESH — the ground as geometry: in tiles near the train, cut open where a
+// tunnel goes into it, and in whole squares, coarser, as far as the horizon.
+//
+// Pure geometry, for a worker.
+
+import * as THREE from "three";
+
+import { BED_M } from "./alignment.ts";
+import { LandSquare, SIDE } from "./land.ts";
+import { Tunnels } from "./tunnels.ts";
+
+import type { Alignment } from "./alignment.ts";
+import type { Place } from "./ribbon.ts";
+
+/** A square is this many tiles wide. */
+export const TILES = 16;
+/** Blocks of a square seen from afar are split no further than this. */
+const FAR_DEPTH = 5;
+/** Of a tile with no survey under it: cells along a side. */
+const PLAIN = 32;
+const COVER_M = 1;                // of ground at least over a tunnel's roof
+const SKIRT_M = 6;                // a tile's edge goes this far down, to close the gap to coarser ground
+/** Around a mouth: how far along the track ground is parted, and how far beside the bore that fades out. */
+const PART_M = 16, FADE_M = 8;
+/** How far into a tunnel its bore is kept free of ground. Further in, the ground lies over its roof. */
+const FREE_IN_M = 22, MOUTH_M = 12;
+/** Either side of our own track that steep ground may not come nearer than. */
+const ROOM_M = 2.9;
+
+/** Ground heights by place, wherever they come from. */
+export interface Heights {
+  at(x: number, y: number): number;
+  /** The square a place is in, if it is loaded and surveyed. */
+  square(x: number, y: number): LandSquare | null;
+}
+
+/** What the railway does to the ground of one tile. */
+export interface Digging {
+  line: Alignment;
+  tunnels: Tunnels;
+  /** The highest the ground can be at a place for the track out in the open near it; Infinity where there is none. */
+  ceiling(x: number, y: number): number;
+  /** Part of the path that is near the tile, as first and last point. */
+  points: [number, number];
+}
+
+class Soup {
+  readonly pos: number[] = [];
+  readonly nor: number[] = [];
+  readonly index: number[] = [];
+
+  add(x: number, y: number, z: number, n: number[]): number {
+    this.pos.push(x, y, z); this.nor.push(n[0], n[1], n[2]);
+    return this.pos.length / 3 - 1;
+  }
+
+  geometry(): THREE.BufferGeometry {
+    const g = new THREE.BufferGeometry(), nor = new Int8Array((this.nor.length / 3) * 4);
+    for (let i = 0; i < this.nor.length / 3; i++) for (let k = 0; k < 3; k++) nor[4 * i + k] = Math.round(this.nor[3 * i + k] * 127);
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(this.pos), 3));
+    g.setAttribute("normal", new THREE.BufferAttribute(nor, 4, true));
+    g.setIndex(this.index);
+    return g;
+  }
+}
+
+/** The ground's upward direction at a place, in the scene's axes. */
+function slopeAt(land: Heights, x: number, y: number, e: number): number[] {
+  const dx = (land.at(x + e, y) - land.at(x - e, y)) / (2 * e), dy = (land.at(x, y + e) - land.at(x, y - e)) / (2 * e), l = Math.hypot(dx, dy, 1);
+  return [-dx / l, 1 / l, dy / l];
+}
+
+/** The ground of one tile, `sizeM` wide, about its south-west corner `at`. */
+export function tileMesh(land: Heights, at: Place, sizeM: number, dig: Digging | null): THREE.BufferGeometry {
+  const soup = new Soup(), square = land.square(at.x + 1, at.y + 1), near = dig && digging(dig);
+  const patch = (x0: number, y0: number, step: number, n: number) => {
+    // By a tunnel the ground is worked on, and has to be fine enough for it.
+    const worked = near?.touches(x0, y0, step * n) ?? false;
+    if (worked) { const finer = Math.ceil(step / 5); step /= finer; n *= finer; }
+    const ids: number[] = [], places: number[][] = [];
+    for (let r = 0; r <= n; r++) for (let c = 0; c <= n; c++) {
+      const x = x0 + c * step, y = y0 + r * step, own = land.at(x, y), z = near ? near.settle(x, y, own) : own;
+      ids.push(soup.add(x - at.x, z - at.z, -(y - at.y), slopeAt(land, x, y, step)));
+      places.push([x, y, z]);
+    }
+    const corner = (i: number) => ({ id: ids[i], x: places[i][0], y: places[i][1], z: places[i][2] });
+    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+      const k = r * (n + 1) + c, quad = [[k, k + 1, k + n + 1], [k + 1, k + n + 2, k + n + 1]];
+      for (const t of quad) if (!near?.parts(t.map(corner), soup, at)) soup.index.push(ids[t[0]], ids[t[1]], ids[t[2]]);
+    }
+    if (worked) return;
+    // Down from the tile's own edge, but not into a tunnel.
+    const rim = (on: boolean, from: number, stride: number, flip: boolean) => {
+      if (!on) return;
+      for (let i = 0; i < n; i++) {
+        const [a, b] = [from + i * stride, from + (i + 1) * stride], low = [a, b].map((k) => soup.add(places[k][0] - at.x, places[k][2] - at.z - SKIRT_M, -(places[k][1] - at.y), soup.nor.slice(3 * ids[k], 3 * ids[k] + 3)));
+        soup.index.push(...(flip ? [ids[a], ids[b], low[0], ids[b], low[1], low[0]] : [ids[a], low[0], ids[b], ids[b], low[0], low[1]]));
+      }
+    };
+    const is = (v: number, w: number) => Math.abs(v - w) < 0.01, end = n * (n + 1);
+    rim(is(y0, at.y), 0, 1, true);
+    rim(is(y0 + n * step, at.y + sizeM), end, 1, false);
+    rim(is(x0, at.x), 0, n + 1, false);
+    rim(is(x0 + n * step, at.x + sizeM), n, n + 1, true);
+  };
+
+  if (!square) patch(at.x, at.y, sizeM / PLAIN, PLAIN);
+  else {
+    const over = square.blocks[square.blockAt(at.x + sizeM / 2, at.y + sizeM / 2)];
+    if (square.cellM / (1 << over.depth) >= sizeM) {
+      const n = Math.max(1, Math.round(sizeM / square.stepM(over)));
+      patch(at.x, at.y, sizeM / n, n);
+    } else {
+      for (const b of square.blocks) {
+        const wide = square.cellM / (1 << b.depth), x = square.x + b.col * wide, y = square.y + b.row * wide;
+        if (x > at.x - 0.01 && x < at.x + sizeM - 0.01 && y > at.y - 0.01 && y < at.y + sizeM - 0.01) patch(x, y, wide / SIDE, SIDE);
+      }
+    }
+  }
+  return soup.geometry();
+}
+
+/** What tunnels do to the ground: their roofs are covered, their covered ways dug out, and at a mouth it is parted. */
+function digging({ line, tunnels, ceiling, points: [i0, i1] }: Digging) {
+  const { points: p } = line, from = line.along[i0] - 30, to = line.along[i1] + 30;
+  const bores = tunnels.bores.filter((b) => b.to > from && b.from < to), mouths = tunnels.mouths.filter((m) => m.bore.kind !== "slab" && m.s > from && m.s < to);
+  let box = [Infinity, Infinity, -Infinity, -Infinity];
+  for (let i = i0; i <= i1; i++) box = [Math.min(box[0], p[2 * i]), Math.min(box[1], p[2 * i + 1]), Math.max(box[2], p[2 * i]), Math.max(box[3], p[2 * i + 1])];
+  const locate = (x: number, y: number) => {
+    if (x < box[0] - 60 || y < box[1] - 60 || x > box[2] + 60 || y > box[3] + 60) return null;
+    const at = line.locate(x, y, (i0 + i1) >> 1, ((i1 - i0) >> 1) + 3);
+    return Math.abs(at.off) < 60 ? at : null;
+  };
+
+  /** Whether part of a tunnel lies in a square. */
+  function touches(x: number, y: number, sizeM: number): boolean {
+    for (let i = i0; i <= i1; i++) {
+      if (p[2 * i] < x - 14 || p[2 * i] > x + sizeM + 14 || p[2 * i + 1] < y - 14 || p[2 * i + 1] > y + sizeM + 14) continue;
+      if (bores.some((b) => line.along[i] > b.from - 25 && line.along[i] < b.to + 25)) return true;
+    }
+    return false;
+  }
+
+  function settle(x: number, y: number, z: number): number {
+    // Whatever the survey made of it.
+    const most = ceiling(x, y);
+    z = Math.min(z, most);
+    const at = bores.length ? locate(x, y) : null;
+    if (!at) return z;
+    for (const b of bores) {
+      if (at.s < b.from - 6 || at.s > b.to + 6) continue;
+      const a = tunnels.across(b, Math.max(b.from, Math.min(b.to, at.s)));
+      if (b.kind === "slab") {
+        const beside = Math.max(0, a.left + 2.6 - at.off, at.off - a.right + 2.6);
+        z = Math.min(z, a.z - BED_M + Math.max(beside - 6, 0) / 1.5);
+        continue;
+      }
+      // Wide enough that no triangle dips into the bore; but by a mouth no wider than its front wall hides.
+      const deep = Math.min(b.opens[0] ? at.s - b.from : Infinity, b.opens[1] ? b.to - at.s : Infinity) > MOUTH_M ? 5.5 : 1;
+      if (at.s < b.from || at.s > b.to || at.off < a.left - deep || at.off > a.right + deep) continue;
+      const cover = a.z + a.roof + COVER_M, within = at.off > a.left && at.off < a.right;
+      // Open track beside or over the tunnel stays open; but a piece of it inside is only track the map forgot to say is covered.
+      z = Math.max(z, within && most < a.z + 3 ? cover : Math.min(cover, most));
+    }
+    return z;
+  }
+
+  interface Corner { id: number; x: number; y: number; z: number }
+  type Point = Pick<Corner, "x" | "y" | "z">;
+  /** Each mouth in its own axes, and how far from a place it is along the track and beyond its front wall. */
+  const near = mouths.map((m) => {
+    const pose = line.at(m.s), ux = Math.cos(pose.heading), uy = Math.sin(pose.heading), { beside, top } = Tunnels.front(m), lo = m.left - beside, hi = m.right + beside;
+    const ahead = (v: Pick<Point, "x" | "y">) => (v.x - pose.x) * ux + (v.y - pose.y) * uy, right = (v: Pick<Point, "x" | "y">) => (v.x - pose.x) * uy - (v.y - pose.y) * ux;
+    // What must be free of ground: the way in, and the bore behind it. Positive inside.
+    const free = [
+      (v: Point) => right(v) - m.left + 0.2, (v: Point) => m.right + 0.2 - right(v), (v: Point) => v.z - m.z + BED_M - 0.07, (v: Point) => m.z + m.roof + 0.3 - v.z,
+      (v: Point) => ahead(v) * m.out + FREE_IN_M, (v: Point) => PART_M - ahead(v) * m.out,
+    ];
+    return { m, pose, ux, uy, top, lo, hi, ahead, right, free, past: (off: number) => Math.max(0, lo - off, off - hi) };
+  });
+
+  /**
+   * Parts a triangle that lies across a mouth. The ground does not slope from the track
+   * up to the hill over it: it stops at the mouth, level on both sides, and a wall stands
+   * between, with a hole for the way in. True if it has been dealt with.
+   */
+  function parts(t: Corner[], soup: Soup, at: Place): boolean {
+    const heights = t.map((v) => v.z), low = Math.min(...heights), high = Math.max(...heights), middle = { x: (t[0].x + t[1].x + t[2].x) / 3, y: (t[0].y + t[1].y + t[2].y) / 3 };
+    const close = near.filter((n) => {
+      const d = t.map(n.ahead), off = t.map(n.right);
+      return Math.min(...d) < FREE_IN_M && Math.max(...d) > -FREE_IN_M && Math.min(...off) < n.hi + FADE_M && Math.max(...off) > n.lo - FADE_M;
+    });
+    const beside = high - low > 1.5 ? open(middle, low, high) : null;
+    if (!close.length && !beside) return false;
+    const across = close.filter((n) => {
+      const d = t.map(n.ahead);
+      return Math.min(...d) <= 0 && Math.max(...d) > 0 && t.some((v) => n.past(n.right(v)) < FADE_M);
+    }).sort((a, b) => a.past(a.right(middle)) - b.past(b.right(middle)))[0];
+    let polygons: Point[][] = [t];
+    if (across) polygons = part(t, across, close, soup, at);
+    // Whatever still hangs in a way in is taken out.
+    let cleared = close.reduce((list, n) => list.flatMap((p) => without(p, n.free)), polygons);
+    if (beside) {
+      cleared = cleared.flatMap((p) => without(p, beside.free));
+      // The bank that is left stands up straight beside the track.
+      for (const p of cleared) p.forEach((v, i) => {
+        const w = p[(i + 1) % p.length];
+        if (!beside.onEdge(v) || !beside.onEdge(w) || Math.max(v.z, w.z) < beside.foot + 0.1) return;
+        const k = [v, w].flatMap((e) => [soup.add(e.x - at.x, e.z - at.z, -(e.y - at.y), beside.face), soup.add(e.x - at.x, beside.foot - at.z, -(e.y - at.y), beside.face)]);
+        soup.index.push(k[0], k[1], k[2], k[2], k[1], k[3]);
+      });
+    }
+    if (cleared.length === 1 && cleared[0] === t) return false;
+    const nor = soup.nor.slice(3 * t[0].id, 3 * t[0].id + 3), up = across ? [0, 1, 0] : nor;
+    for (const p of cleared) {
+      const ids = p.map((v) => soup.add(v.x - at.x, v.z - at.z, -(v.y - at.y), up));
+      for (let i = 1; i + 1 < ids.length; i++) soup.index.push(ids[0], ids[i], ids[i + 1]);
+    }
+    return true;
+  }
+
+  /** Our own open track by a steep piece of ground: the room a train needs along it. */
+  function open(middle: Pick<Point, "x" | "y">, low: number, high: number) {
+    const on = locate(middle.x, middle.y);
+    if (!on || Math.abs(on.off) > 12) return null;
+    const pose = line.at(on.s), foot = pose.z - BED_M + 0.07;
+    if (high < foot || low > pose.z + 5.2 || tunnels.at(on.s, 0, pose.z)) return null;
+    const sin = Math.sin(pose.heading), cos = Math.cos(pose.heading), right = (v: Point) => (v.x - pose.x) * sin - (v.y - pose.y) * cos;
+    const free = [(v: Point) => right(v) + ROOM_M, (v: Point) => ROOM_M - right(v), (v: Point) => v.z - foot, (v: Point) => pose.z + 5.2 - v.z];
+    return { free, foot, face: [sin, 0.2, cos], onEdge: (v: Point) => Math.abs(Math.abs(right(v)) - ROOM_M) < 1e-3 };
+  }
+
+  function part(t: Corner[], n: (typeof near)[number], close: typeof near, soup: Soup, at: Place): Point[][] {
+    const d = t.map(n.ahead);
+    // The two edges that cross the plane of the mouth.
+    const cut = [0, 1, 2].flatMap((i) => {
+      const j = (i + 1) % 3;
+      if ((d[i] > 0) === (d[j] > 0)) return [];
+      const f = d[i] / (d[i] - d[j]), a = t[i], b = t[j], x = a.x + f * (b.x - a.x), y = a.y + f * (b.y - a.y), plain = a.z + f * (b.z - a.z), off = n.right({ x, y }), w = 1 - Math.min(1, n.past(off) / FADE_M);
+      const [front, back] = d[i] > 0 ? [a, b] : [b, a];                       // ahead of the plane, and behind it
+      return [{ i, x, y, off, front: plain + w * (front.z - plain), back: plain + w * (back.z - plain) }];
+    });
+    if (cut.length !== 2) return [t];
+    const sides = [true, false].map((ahead) => [0, 1, 2].flatMap((i): Point[] => {
+      const c = cut.find((v) => v.i === i);
+      return [...((d[i] > 0) === ahead ? [t[i]] : []), ...(c ? [{ x: c.x, y: c.y, z: ahead ? c.front : c.back }] : [])];
+    }));
+    // The face between, but for the places of the front walls: those are tunnels.ts's.
+    const [a, b] = cut[0].off < cut[1].off ? cut : [cut[1], cut[0]], face = [n.ux * n.m.out, 0, -n.uy * n.m.out];
+    const holes = close.filter((o) => o.m.out === n.m.out && Math.abs(o.m.s - n.m.s) < 12).map((o) => ({ from: o.lo + 0.1, to: o.hi - 0.1, over: o.m.z + o.top - 0.1 }));
+    const stops = [a.off, ...holes.flatMap((h) => [h.from, h.to]).filter((v) => v > a.off && v < b.off).sort((p, q) => p - q), b.off];
+    for (let i = 0; i + 1 < stops.length; i++) {
+      const mid = (stops[i] + stops[i + 1]) / 2, over = Math.max(-Infinity, ...holes.filter((h) => mid > h.from && mid < h.to).map((h) => h.over));
+      const ends = [stops[i], stops[i + 1]].map((v) => {
+        const f = (v - a.off) / (b.off - a.off || 1), one = a.front + f * (b.front - a.front), two = a.back + f * (b.back - a.back), foot = Math.max(Math.min(one, two), over);
+        return { x: n.pose.x + n.uy * v, y: n.pose.y - n.ux * v, foot, head: Math.max(one, two, foot) };
+      });
+      const k = ends.flatMap((e) => [soup.add(e.x - at.x, e.foot - at.z, -(e.y - at.y), face), soup.add(e.x - at.x, e.head - at.z, -(e.y - at.y), face)]);
+      soup.index.push(k[0], k[2], k[1], k[1], k[2], k[3]);
+    }
+    return sides;
+  }
+  return { settle, parts, touches };
+}
+
+/** What is left of a flat, convex shape when what lies inside all of these bounds is taken away. */
+function without<P extends { x: number; y: number; z: number }>(shape: P[], bounds: ((v: P) => number)[]): P[][] {
+  if (bounds.some((f) => shape.every((v) => f(v) <= 0))) return [shape];
+  const kept: P[][] = [];
+  let rest = shape;
+  for (const f of bounds) {
+    const side = (sign: number) => rest.flatMap((v, i) => {
+      const w = rest[(i + 1) % rest.length], a = f(v) * sign, b = f(w) * sign, k = a / (a - b);
+      return [...(a >= 0 ? [v] : []), ...((a >= 0) !== (b >= 0) ? [{ x: v.x + k * (w.x - v.x), y: v.y + k * (w.y - v.y), z: v.z + k * (w.z - v.z) } as P] : [])];
+    });
+    const outside = side(-1);
+    if (outside.length > 2) kept.push(outside);
+    rest = side(1);
+    if (rest.length < 3) return kept;
+  }
+  return kept;
+}
+
+/** Lowered a little, so that the finer ground lies over it, but never under the sea. */
+const sunk = (z: number) => z - Math.min(1.2, 0.3 * Math.max(0, z));
+
+/** The ground of a whole square as seen from afar, about its south-west corner. */
+export function squareMesh(square: LandSquare): THREE.BufferGeometry {
+  const soup = new Soup(), land: Heights = { at: (x, y) => square.at(x, y), square: () => square }, done = new Set<string>();
+  for (const b of square.blocks) {
+    const up = Math.max(0, b.depth - FAR_DEPTH), depth = b.depth - up, row = b.row >> up, col = b.col >> up, key = `${depth} ${row} ${col}`;
+    if (done.has(key)) continue;
+    done.add(key);
+    const step = square.cellM / (SIDE << depth), x0 = col * SIDE * step, y0 = row * SIDE * step, first = soup.pos.length / 3;
+    for (let r = 0; r <= SIDE; r++) for (let c = 0; c <= SIDE; c++) {
+      const x = square.x + x0 + c * step, y = square.y + y0 + r * step;
+      soup.add(x0 + c * step, sunk(square.at(x, y)), -(y0 + r * step), slopeAt(land, x, y, step));
+    }
+    for (let r = 0; r < SIDE; r++) for (let c = 0; c < SIDE; c++) {
+      const k = first + r * (SIDE + 1) + c, n = SIDE + 1;
+      soup.index.push(k, k + 1, k + n, k + 1, k + n + 1, k + n);
+    }
+  }
+  return soup.geometry();
+}
+

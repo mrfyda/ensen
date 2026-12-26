@@ -72,10 +72,12 @@ rules:
     calls: [Pocinho]
     train: cp-ld-1400
     assumed: true
-    note: The 592 works this section too, and no source says which train is which.
+    note: The 592 works this section too, and no source lists which train is which. CP's times fit either, the 1400 with up to four coaches.
     sources:
+      - { says: "A 1400 with Schindler and Sorefame coaches runs daily, both ways, between Porto and Pocinho", read: "2026-12-25", url: "https://www.cp.pt/info/miradouro-train" }
       - { says: "Cab ride Régua–Pocinho with a class 1400 locomotive", date: "2026-07", url: "https://www.youtube.com/watch?v=Uz2KmgK-ct4" }
-      - { says: "A 1400 with Schindler and Sorefame coaches runs daily to Pocinho", read: "2026-12-25", url: "https://www.cp.pt/info/miradouro-train" }
+      - { says: "Photo of a 1400 with four coaches on IR 868, Pocinho–Porto", date: "2024-07-24", url: "https://commons.wikimedia.org/wiki/File:CP_1461_(53964130680).jpg" }
+      - { says: "Photo of IR 869 at Pinhão, with the MiraDouro's coaches", date: "2020-09-30", url: "https://commons.wikimedia.org/wiki/File:CP_-_Comboios_de_Portugal_na_linha_do_Douro,_Estação_Ferroviária_do_Pinhão.jpg" }
       - { says: "The 592 runs regional trains on the Oeste and Douro lines", read: "2026-12-25", url: "https://www.cp.pt/info/w/institucional/automotoras-serie-592" }
 
   - id: douro-regua

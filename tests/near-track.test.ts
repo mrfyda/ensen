@@ -1,0 +1,131 @@
+// The world made of the network's pieces while driving, on a small made-up railway:
+// what must be the same whichever part of the line is asked for first, and what must
+// not be in a train's way.
+//
+// Our track runs 6 km due east at 50 m, over two squares of the grid. A second one, wired
+// like ours, runs 4 m to its left, and a metre-gauge one 9 m to its right. All three go
+// through a hill from 2500 to 3100 m.
+
+import { test } from "vitest";
+import assert from "node:assert/strict";
+
+import { Tunnels } from "../src/route/tunnels.ts";
+import { createOverheadLine } from "../src/route/overhead-line.ts";
+import { NearTrack } from "../src/route/near-track.ts";
+import { WorldBuilder } from "../src/route/world-builder.ts";
+
+import type { NetworkPiece, RailwayNetwork } from "../schemas/types.js";
+
+type Section = NonNullable<NetworkPiece["sections"]>[number];
+
+function pack(metres: number[]): number[] {
+  const mm = metres.map((v) => Math.round(v * 1000)), steps = mm.map((v, i) => (i ? v - mm[i - 1] : v));
+  return steps.map((v, i) => (i > 1 ? v - steps[i - 1] : v));
+}
+const NORTH = 1000, RAIL = 50, CELL = 3000, HILL = [2500, 3100];
+function track(id: number, from: number, to: number, north: number, more: Partial<Section> = {}): Section {
+  const n = (to - from) / 5, x = Array.from({ length: n + 1 }, (_, i) => from + i * 5), dark = [Math.max(0, HILL[0] - from), Math.min(to, HILL[1]) - from];
+  return { id, joints: [id * 10, id * 10 + 1], x: pack(x), y: pack(x.map(() => north)), z: pack(x.map(() => RAIL)), kind: "running", wires: [[0, 25000]], ...(dark[1] > dark[0] ? { tunnels: [dark] } : {}), ...more };
+}
+const box = (stop: string, from: number, to: number, south: number, north: number, section: number) => ({
+  stop, x: pack([from, to, to, from, from]), y: pack([south, south, north, north, south]), z: pack([50.9, 50.9, 50.9, 50.9, 50.9]), aboveRailM: 0.9, edges: [{ section, from, to, side: "right" as const }],
+});
+const PIECES: Record<string, NetworkPiece> = {
+  "0_0": {
+    id: "0_0", lines: [], sections: [track(1, 0, 3000, NORTH), track(2, 0, 3000, NORTH + 4), track(3, 0, 3000, NORTH - 9, { gaugeMm: 1000, wires: undefined })],
+    // Between ours and the metre-gauge track, mapped half a metre too near to both.
+    platforms: [box("a", 400, 520, NORTH - 7.7, NORTH - 1.3, 1)],
+    crossings: [{ section: 1, at: 1500, for: "road", has: ["barrier", "bell"] }], signals: [{ section: 1, at: 1000, facing: 1, shows: ["main"] }, { section: 1, at: 2700, facing: 1 }],
+  },
+  "1_0": { id: "1_0", lines: [], sections: [track(4, 3000, 6000, NORTH), track(5, 3000, 6000, NORTH + 4), track(6, 3000, 6000, NORTH - 9, { gaugeMm: 1000, wires: undefined })] },
+};
+const INDEX = {
+  source: { data: "made up", licence: "", url: "", asOf: "", tool: "", heights: [{ credit: "", licence: "" }], timetable: "" }, grid: "EPSG:3763", cellM: CELL,
+  pieces: [{ id: "0_0", first: 1, sections: 3 }, { id: "1_0", first: 4, sections: 3 }], stops: [{ id: "a", name: "Alfa" }],
+} as RailwayNetwork;
+const east = Array.from({ length: 1201 }, (_, i) => i * 5);
+const RUN = { path: east.flatMap((x) => [x, NORTH]), pathZ: east.map(() => RAIL), railed: [0, 1200], fit: [[0, 0], [1000, 1000]], sections: [{ id: 1, from: 0, to: 3000 }, { id: 4, from: 3000, to: 6000 }] };
+/** A hill 30 m high over the tunnel, and the plain at the foot of the ballast. */
+const hill = (x: number) => (x > HILL[0] && x < HILL[1] ? RAIL + 30 : RAIL - 0.85);
+const railway = () => new NearTrack(RUN, INDEX, async (id) => PIECES[id], (stop) => stop, { at: hill, near: async () => {} });
+
+test("every track near ours is there, to its own gauge", async () => {
+  const s = await railway().stretch(0, 2000);
+  assert.equal(s.gaugeM, 1.668);
+  assert.deepEqual(s.tracks.map((t) => [t.gaugeM, t.points[1] - NORTH, !!t.wires]).sort((a, b) => Number(a[0]) - Number(b[0])), [[1, -9, false], [1.668, 4, true]]);
+});
+
+test("a platform is brought to where the trains of each track want its edge", async () => {
+  const { platforms: [p] } = await railway().stretch(0, 2000), north = p.outline.filter((_, i) => i % 2).map((y) => y - NORTH);
+  assert.equal(p.edges.length, 2);
+  assert.ok(Math.abs(Math.max(...north) + 1.78) < 1e-6, "1.78 m from the middle of broad gauge");
+  assert.ok(Math.abs(Math.min(...north) + 9 - 1.5) < 1e-6, "1.5 m from the middle of metre gauge");
+  assert.ok(p.z.every((z) => Math.abs(z - RAIL - 0.9) < 1e-6));
+});
+
+test("a tunnel is the same whole tunnel from whichever side it is come upon", async () => {
+  const one = railway(), two = railway(), before = (await one.stretch(0, 1000)).tunnels, after = (await two.stretch(5000, 6000)).tunnels;
+  assert.deepEqual([before, after], [[], []], "neither end can see it");
+  const from = (await one.stretch(1500, 2000)).tunnels, back = (await two.stretch(3400, 4000)).tunnels;          // each sees one mouth of it
+  assert.deepEqual(from, back);
+  assert.ok(from.every((b) => Math.abs(b.from - HILL[0]) <= 5 && Math.abs(b.to - HILL[1]) <= 5 && b.opens.every(Boolean)));
+  assert.ok(from.some((b) => b.left[0] < 0.1 && b.right[0] > -0.1), "one of them is ours");
+});
+
+test("wires go on over the seam between two stretches from the same masts", async () => {
+  const net = railway(), rows = [];
+  for (const [from, to] of [[0, 2000], [2000, 4000]]) {
+    const s = await net.stretch(from, to), o = createOverheadLine(s.line, s, new Tunnels(s.line, s.tunnels), 5.5, 0, [from, to]);
+    rows.push(o.rows.find((r) => Math.abs(r.s - 2000) < 0.01));
+  }
+  assert.ok(rows[0] && rows[1]);
+  assert.equal(rows[0].stagger, rows[1].stagger);
+  assert.deepEqual(rows[0].met.map((m) => m.off.toFixed(3)), rows[1].met.map((m) => m.off.toFixed(3)));
+});
+
+test("past the buffers there is still a world, with no rails of ours in it", async () => {
+  const short = { ...RUN, railed: [0, 700], sections: [{ id: 1, from: 0, to: 3500 }] }, net = new NearTrack(short, INDEX, async (id) => PIECES[id], (stop) => stop, { at: hill, near: async () => {} });
+  const s = await net.stretch(5000, 6000);
+  assert.ok(s.railed[1] < s.railed[0] && !s.pathWires?.length);
+  assert.equal(s.tracks.length, 3, "only the others, and what was ours is one of them no more");
+});
+
+test("signals and level crossings stand where they are mapped, and no post in a tunnel", async () => {
+  const net = railway(), { signals, crossings } = await net.stretch(0, 2000);
+  assert.deepEqual(signals.map((v) => [Math.round(v.s), v.light]), [[1000, true]]);
+  assert.deepEqual(crossings.map((v) => [Math.round(v.s), v.road, v.barrier, v.light]), [[1500, true, true, false]]);
+  assert.deepEqual((await net.stretch(2000, 4000)).signals, []);
+});
+
+test("no ground is in a train's way, through the hill and out again", async () => {
+  // The survey as it comes: one square, a height every 12 m, that knows nothing of the tunnel.
+  const n = 257, z: number[] = [], over = (x: number) => Math.round(hill(x) * 10), step = CELL / (n - 1), blocks: number[][] = [];
+  const split = (depth: number, x: number, y: number, size: number) => {
+    if (depth < 5) { const h = size / 2; for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) split(depth + 1, x + i * h, y + j * h, h); return; }
+    blocks.push(Array.from({ length: 81 }, (_, k) => over(x + (k % 9) * step)));
+  };
+  split(0, 0, 0, CELL);
+  const at = (b: number[], r: number, c: number) => (r < 0 || c < 0 ? 0 : b[r * 9 + c]);
+  blocks.forEach((b, i) => { for (let r = 0; r < 9; r++) for (let c = 0; c < 9; c++) z.push(r || c ? at(b, r, c) - at(b, r, c - 1) - at(b, r - 1, c) + at(b, r - 1, c - 1) : b[0] - (i ? blocks[i - 1][0] : 0)); });
+  const tree = (depth: number): string => (depth < 5 ? `1${tree(depth + 1).repeat(4)}` : "0");
+  const builder = new WorldBuilder({
+    index: INDEX, piece: async (id) => PIECES[id], ground: async (id) => ({ id, tree: tree(0), z }), things: async (id) => ({ id }),
+    scenery: { cellM: CELL, coverKinds: [], buildingKinds: [], roadKinds: [], wallKinds: [], leafKinds: [], pieces: [{ id: "0_0", things: false }] } as never,
+  }, { track: RUN, names: {}, sleeperSpacingM: 0.6, wireM: 5.5 }, null);
+  for (const id of ["3_1", "4_1"]) {                                                      // 1875 to 3125 m, with both mouths
+    const made = await builder.make({ what: "tile", id });
+    assert.ok(made.what === "tile");
+    const p = made.ground.getAttribute("position"), index = made.ground.index!;
+    let covered = 0;
+    for (let t = 0; t < index.count; t += 3) {
+      const v: number[][] = [0, 1, 2].map((k) => { const i = index.getX(t + k); return [p.getX(i) + made.centre.x, made.centre.y - p.getZ(i) - NORTH, p.getY(i) + made.centre.z - RAIL]; });
+      for (let i = 0; i <= 12; i++) for (let j = 0; i + j <= 12; j++) {
+        const [x, off, high]: number[] = [0, 1, 2].map((k) => v[0][k] + (i / 12) * (v[1][k] - v[0][k]) + (j / 12) * (v[2][k] - v[0][k]));
+        if (x > 3000 || Math.abs(off) > 1.6) continue;
+        assert.ok(high < -0.2 || high > 4.3, `ground ${high.toFixed(1)} m above the rail at ${x.toFixed(0)} m`);
+        if (high > 20) covered++;
+      }
+    }
+    if (id === "4_1") assert.ok(covered > 100, "and the hill is over it");
+  }
+});

@@ -10,7 +10,8 @@ gives the same files.
   1. makes one graph of the mapped track, and finds for every stopping pattern in the
      feed one drivable run that passes a platform at each call: over the tracks the
      map's own train routes take, or where it has none on the left of a pair and off
-     the sidings, and never round a turn a train could not take;
+     the sidings, past a loop where it does not call, and never round a turn a train
+     could not take;
   2. shapes all track used by a path or near one (network_shape.py) and gives it its
      heights (network_heights.py);
   3. cuts it into sections and writes them square by square (network_parts.py,
@@ -21,7 +22,7 @@ gives the same files.
 Map data (c) OpenStreetMap contributors, ODbL 1.0; heights see network_heights.py.
 """
 
-import argparse, collections, csv, gzip, heapq, io, json, math, sys, time, urllib.parse, urllib.request, zipfile
+import argparse, collections, csv, datetime, gzip, heapq, io, json, math, sys, time, urllib.parse, urllib.request, zipfile
 from pathlib import Path
 
 import numpy as np
@@ -49,6 +50,8 @@ WRONG, SIDING, DIVERGE = 2.0, 0.6, 60.0     # what running on the right, on a si
 ASTRAY = 3.0        # ... and leaving the tracks the map says this train takes
 CLOSED = 20.0       # ... and track no passenger train may use
 REVERSE = 4000.0    # cost of changing ends, in m
+MEETING = 0.75      # share of a pattern's trains that must meet another in a loop for all of them to be sent through it
+REJOIN = 500.0      # m past the end of a loop by which it is back on the through track
 STATION = 450.0     # platforms further than this from CP's own point belong to another station
 SHORT = 120.0       # a platform with less than this beside the track is a poor place to stop
 ELSEWHERE = 800.0   # cost of standing at another track than the one the map stops this train on
@@ -212,9 +215,11 @@ class Network:
         count = np.bincount(own, minlength=len(self.nodes))
         cost = np.zeros(2 * len(self.nodes))
         self.closed = np.array([self.shut(k) for k in range(len(self.nodes))])
+        self.loop = np.zeros(len(self.nodes), bool)
         self.wrong = np.zeros(2 * len(self.nodes))
         for k in range(len(self.nodes)):
             siding = np.mean([t is not None for t, _ in self.tag(k, "service")])
+            self.loop[k] = siding > 0.5
             wrong = [left[k] / count[k], right[k] / count[k]]
             for way in {t if s > 0 else {"forward": "backward", "backward": "forward"}.get(t, t) for t, s in self.tag(k, "railway:preferred_direction")} - {None}:
                 wrong = {"forward": [0, 1], "backward": [1, 0]}.get(way, [0, 0])
@@ -264,6 +269,91 @@ class Network:
                 n = self.len[f >> 1]
                 heapq.heappush(q, (c + extra + n * cost[f], m + n, k, f, e))
         return found
+
+
+def through(net, run):
+    """A run with each loop on the way swapped for the through track beside it, where the rules know one: (sections, [(loop, through track)])."""
+    out, swaps, j = [run[0]], [], 1
+    while j < len(run):
+        if net.loop[run[j] >> 1] and not net.loop[out[-1] >> 1]:
+            back, gone = {}, 0.0                                # where the loop may have joined the through track again
+            for e in range(j + 1, len(run)):
+                gone += net.len[run[e - 1] >> 1]
+                if not net.loop[run[e] >> 1]:
+                    back[run[e], 0.0] = e, gone
+                    if gone > min(m for _, m in back.values()) + REJOIN:
+                        break
+            found = net.reach(out[-1], net.len[out[-1] >> 1], list(back), 2 * gone) if back else {}
+            for g, (e, gone) in back.items():
+                if g in found and not net.loop[[d >> 1 for d in found[g][2]]].any():
+                    way = found[g][2][1:-1]
+                    out += way; swaps.append((run[j:e], way)); j = e
+                    break
+        out.append(run[j]); j += 1
+    return out, swaps
+
+
+def metres(net, l):
+    """How long a leg is."""
+    return sum(net.len[d >> 1] for d in l["run"][:-1]) + l["to"][1] - l["from"][1]
+
+
+def left(net, loop, way):
+    """Whether a train finds the loop on the left of the through track."""
+    (x, y), (u, v) = net.out[way[0]], net.out[loop[0]]
+    return x * v > y * u
+
+
+def unloop(net, place, out, trains):
+    """Move calls from a loop of a single line to its through track, if that has a platform too.
+
+    The map's routes were drawn on the left through a station, so a loop on the left says nothing by itself. Trains both ways
+    are booked on the through track, and one is sent to the loop to meet another: GPIAAF's report F_RI2019/03 has a day of that at
+    Livração. So a loop is kept where trains call in it the other way too, or where nearly all of a pattern's trains have a meeting there."""
+    called = {l["to"][0] for o in out for l in o["legs"][:-1]}
+    at, over = [], collections.defaultdict(set)                 # where on its way a path has each section and each call, and which paths run a section
+    for x, o in enumerate(out):
+        gone, where = 0.0, {}
+        for l in o["legs"]:
+            m = gone - l["from"][1]
+            for d in l["run"]:
+                where[d] = m, m + net.len[d >> 1]; m = where[d][1]; over[d].add(x)
+            gone += metres(net, l)
+        at.append((where, np.repeat(np.cumsum([0.0] + [metres(net, l) for l in o["legs"]]), 2)))
+
+    def inside(x, t, first, last):
+        """The minutes from which to which trip t of path x is between the start of one section and the end of another."""
+        where, calls = at[x]
+        return np.interp((where[first][0], where[last][1]), calls, trains[t][1])
+
+    def meet(x, loop, back):
+        """The share of a pattern's trains that are in the station with one of those that go the other way over the sections `back`."""
+        others = [(trains[t][0], *inside(y, t, *back)) for y in over[back[0]] & over[back[1]] for t in out[y]["trips"]]
+        run = met = 0
+        for t in out[x]["trips"]:
+            a, b = inside(x, t, loop[0], loop[-1])
+            run += len(trains[t][0]); met += len(trains[t][0] & set().union(*(days for days, c, d in others if c <= b and a <= d)))
+        return met / max(run, 1)
+
+    for x, o in enumerate(out):
+        for n, i in enumerate(o["calls"][1:-1], 1):
+            a, b = o["legs"][n - 1:n + 1]
+            if not net.loop[a["to"][0] >> 1] or b["turned"]:
+                continue
+            run = a["run"] + b["run"][1:]
+            for loop, way in through(net, run)[1]:
+                if a["to"][0] not in loop:
+                    continue
+                j = run.index(loop[0]); back = run[j + len(loop)] ^ 1, run[j - 1] ^ 1
+                stand = max((c for c in place[i] if c[0] in way), key=lambda c: c[3], default=None)
+                if (stand and stand[3] >= min(SHORT, a["platform"]) and over[back[0]] & over[back[1]] and left(net, loop, way)
+                        and not {d ^ 1 for d in loop} & called and meet(x, loop, back) < MEETING):
+                    k = way.index(stand[0])
+                    a["run"], b["run"] = run[:j] + way[:k + 1], way[k:] + run[j + len(loop):]
+                    a["to"] = b["from"] = stand[:2]
+                    a["platform"] = stand[3]; o["moved"][n] = loop, way
+                    a["m"], b["m"] = metres(net, a), metres(net, b)
+                    o["m"] = sum(l["m"] for l in o["legs"])
 
 
 def platforms(elements):
@@ -320,7 +410,7 @@ def berths(net, elements, stations):
 
 
 def read(feed):
-    """CP's stops, and its stopping patterns: {calls: [(trip, train type, metres from the first call)]}."""
+    """CP's stops, its stopping patterns {calls: [(trip, train type, metres from the first call)]}, and when each trip runs {trip: (days, [minutes at its first call, ...])}, arrival and departure by turns."""
     with zipfile.ZipFile(feed) as z:
         table = lambda n: csv.DictReader(io.TextIOWrapper(z.open(n + ".txt"), "utf-8-sig"))
         stops = {r["stop_id"]: (r["stop_name"], float(r["stop_lat"]), float(r["stop_lon"])) for r in table("stops")}
@@ -328,12 +418,20 @@ def read(feed):
         kind = {r["trip_id"]: kind[r["route_id"]] for r in table("trips")}
         calls = collections.defaultdict(list)
         for r in table("stop_times"):
-            calls[r["trip_id"]].append((int(r["stop_sequence"]), r["stop_id"], float(r["shape_dist_traveled"])))
-    patterns = collections.defaultdict(list)
+            clock = [sum(int(v) * u for v, u in zip(r[k].split(":"), (60, 1, 1 / 60))) for k in ("arrival_time", "departure_time")]
+            calls[r["trip_id"]].append((int(r["stop_sequence"]), r["stop_id"], float(r["shape_dist_traveled"]), clock))
+        day = lambda v: datetime.date(int(v[:4]), int(v[4:6]), int(v[6:])).toordinal()
+        week = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+        runs = {r["service_id"]: {d for d in range(day(r["start_date"]), day(r["end_date"]) + 1) if r[week[(d - 1) % 7]] == "1"} for r in table("calendar")}
+        for r in table("calendar_dates"):
+            (runs[r["service_id"]].add if r["exception_type"] == "1" else runs[r["service_id"]].discard)(day(r["date"]))
+        days = {r["trip_id"]: runs[r["service_id"]] for r in table("trips")}
+    patterns, trains = collections.defaultdict(list), {}
     for t, c in calls.items():
         c.sort()
         patterns[tuple(v[1] for v in c)].append((t, kind[t], [v[2] - c[0][2] for v in c]))     # a train from over the border does not start at 0
-    return stops, patterns
+        trains[t] = days[t], [m for v in c for m in v[3]]
+    return stops, patterns, trains
 
 
 def routes(net, elements, ids, at):
@@ -424,12 +522,14 @@ def choose(net, place, patterns, known):
             for n in range(len(back) - 1, -1, -1):
                 _, (y0, x), turned = back[n][y]
                 end = place[calls[n + 1]][y]
-                _, m, run = hop(calls[n], calls[n + 1], by[n], 0)[x][end[:2]]
-                legs.append({"from": place[calls[n]][x][:2], "to": end[:2], "m": m, "run": run, "platform": end[3], "turned": bool(turned),
-                             "route": None if by[n] == len(known) else known[by[n]]["id"]})
+                _, _, run = hop(calls[n], calls[n + 1], by[n], 0)[x][end[:2]]
+                run, loops = through(net, run)
+                legs.append({"from": place[calls[n]][x][:2], "to": end[:2], "run": run, "platform": end[3], "turned": bool(turned),
+                             "route": None if by[n] == len(known) else known[by[n]]["id"], "loops": loops})
+                legs[-1]["m"] = metres(net, legs[-1])
                 y = y0
             out.append({"calls": calls, "trips": [t for t, *_ in trips], "kind": kind, "cp": dist[-1], "hops": np.diff(dist).tolist(),
-                        "m": sum(l["m"] for l in legs), "legs": legs[::-1], "platform": place[calls[0]][y][3]})
+                        "m": sum(l["m"] for l in legs), "legs": legs[::-1], "platform": place[calls[0]][y][3], "moved": {}})
     return out, failed
 
 
@@ -440,18 +540,26 @@ def followed(net, o):
             yield n, d, l["from"][1] if j == 0 else 0.0, l["to"][1] if j == len(l["run"]) - 1 else float(net.len[d >> 1])
 
 
+def passed(o, n):
+    """The loops that leg n of a path is taken past: [(loop, through track)]."""
+    return o["legs"][n]["loops"] + [o["moved"][c] for c in (n, n + 1) if c in o["moved"]]
+
+
 def agreement(net, out, known, stops):
-    """How far paths keep to the map's own train routes: share of the way on their tracks, share of stops on the track they stop on, and the stops that are not."""
-    on = off = right = 0.0
-    wrong = collections.Counter()
+    """How far paths keep to the map's own train routes: share of the way on their tracks, share of stops on the track they stop on, share of the way beside their loops, the stops moved out of one, and the others on another track."""
+    on = off = past = right = 0.0
+    moved, wrong = collections.Counter(), collections.Counter()
     for o in out:
         by = [known[r] if r is not None else None for r in likeliest(known, o["calls"], o["kind"])]
         for n, d, a, b in followed(net, o):
             if by[n]:
                 on, off = (on + b - a, off) if by[n]["on"][d >> 1] else (on, off + b - a)
+                past += b - a if not by[n]["on"][d >> 1] and any(d in way for _, way in passed(o, n)) else 0
         for n, i in enumerate(o["calls"]):
             r = by[max(0, n - 1)]
-            if r and i in r["calls"]:
+            if n in o["moved"]:
+                moved[stops[i][0]] += 1
+            elif r and i in r["calls"]:
                 q, near = net.p[r["calls"][i][1]], []
                 for l in o["legs"][max(0, n - 1):n + 1]:
                     for d in l["run"]:
@@ -462,7 +570,7 @@ def agreement(net, out, known, stops):
                     right += 1
                 else:
                     wrong[stops[i][0]] += 1
-    return on / (on + off), right / (right + sum(wrong.values())), wrong
+    return on / (on + off), right / (right + sum(moved.values()) + sum(wrong.values())), past / (on + off), moved, wrong
 
 
 def posts(net, elements, out):
@@ -612,7 +720,7 @@ def main():
     osm = json.loads(a.osm.read_text()); elements = osm["elements"]
     net = Network(elements)
     step(f"{net.len.sum() / 1000:.0f} km of mapped track in {len(net.nodes)} sections")
-    stops, patterns = read(a.feed)
+    stops, patterns, trains = read(a.feed)
     ids = list(stops)
     at = project(*np.array([stops[i][1:] for i in ids]).T)
     place, bare = places(net, elements, stops, ids, at)
@@ -622,15 +730,23 @@ def main():
     say("agreement with the map's own CP train routes:")
     for what, use in (("chosen by the rules alone", []), ("chosen with those routes as evidence", known)):
         out, failed = choose(net, place, patterns, use)
-        way, halt, wrong = agreement(net, out, known, stops)
-        say(f"  {what}: {way:.1%} of the way and {halt:.1%} of stops on the same track")
-    say("  stops on another track: " + (", ".join(f"{k} ({v})" for k, v in wrong.most_common()) or "none"))
+        if use:
+            unloop(net, place, out, trains)
+        way, halt, past, moved, wrong = agreement(net, out, known, stops)
+        say(f"  {what}: {way:.1%} of the way and {halt:.1%} of stops on the same track" + (f", {past:.1%} of the way beside one of their loops" if past else ""))
+    aside = {tuple(a): b for o in out for l in o["legs"] for a, b in l["loops"]}
+    say(f"  taken past {len(aside)} loops those routes go through though the train does not call. {sum(left(net, a, b) for a, b in aside.items())} of them are on its left: that is how the routes were drawn, not a choice of track")
+    say(f"  called at on the through track of a single line, not in a loop on the left, for the same reason: {', '.join(f'{k} ({v})' for k, v in sorted(moved.items()))}")
+    say("  CP's times cannot be kept over many of those loops. That makes the times evidence for these paths, and no longer an independent check of them")
+    say("  other stops on another track: " + (", ".join(f"{k} ({v})" for k, v in wrong.most_common()) or "none"))
     assumed = collections.Counter(f"{stops[o['calls'][n]][0]} > {stops[o['calls'][n + 1]][0]}" for o in out for n, l in enumerate(o["legs"]) if l["route"] is None)
     say(f"  ASSUMED, no mapped route there: {', '.join(assumed) or 'none'}")
     step("paths chosen")
 
     used = {d >> 1 for o in out for _, d, *_ in followed(net, o)}
-    runs = near(net, used, Grid)
+    runs = near(net, used | {d >> 1 for o in out for n in range(len(o["legs"])) for a, _ in passed(o, n) for d in a}, Grid)     # a loop trains go past is built like the rest
+    for r in runs:
+        r.used = r.k in used
     shape = Shape(net, runs)
     samples = [shape.sample(i) for i in range(len(runs))]
     p = np.concatenate([q for _, q in samples])

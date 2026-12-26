@@ -17,6 +17,7 @@ spec:
   startingTE_kN: 330       # [1]; Wikipedia says 300
   massT: 339               # tare, 87 + 6 x 42 [2]; 369.7 t with every seat taken. [3] says 46 for the bar coach
   cars: locomotive + 6 Corail (4 second class, 1 first with bar, 1 first), 178.84 m
+  lengthM: 178.84
   maxSpeedKmh: 200         # the coaches' limit [3][4]; the locomotive alone does 220
   supply: 25 kV 50 Hz AC
   gaugeMm: 1668
@@ -70,7 +71,11 @@ safety:
     international trains, which that leaflet covers. No CP figure was found; one would
     supersede it. Its Convel is unmodelled.
 
-hud: null                  # no cab yet: the text HUD stands in
+# The skin brings the 3D cab, measured off [9]; the model is the exterior: the locomotive
+# with its dimensions from [7] and [10] and its shape and livery from [11] to [18], ahead of
+# the coaches of [2], theirs from [3] and [19] to [21] and [11] to [24].
+hud: cp-le-5600
+model: cp-le-5600
 
 sources:
   - https://web.archive.org/web/20241003211201/http://trainlogistic.com/pt/Comboios/Gabinete/fich_loc5600.htm   # [1] the locomotive's datasheet
@@ -82,3 +87,20 @@ sources:
   - https://web.archive.org/web/20230222165117/http://www.trainlogistic.com/Imagens/Comboios/locs_elec/eg-5600.jpg   # [7] dimensioned drawing, axle loads
   - https://web.archive.org/web/20230222165111/http://www.trainlogistic.com/Imagens/Comboios/locs_elec/buzinas/CP5600_Buzina.mp3   # [8] horn, for reference only
   - https://pt.wikipedia.org/wiki/Série_5600_da_CP                   # international work, 87 t
+  # Photographs and drawings below were measured or looked at, and are not shipped.
+  - https://web.archive.org/web/2024/https://www.trainlogistic.com/Imagens/Comboios/locs_elec/CP5600Cab.jpg   # [9] cab photo, T. Henriques
+  - https://web.archive.org/web/2024/http://www.trainlogistic.com/Imagens/Comboios/tecnicas/CP5600esq.jpg   # [10] second drawing: 3.00 m wide, 4.30 m high; same folder: CP5600bogiegrande.jpg, the bogie's
+  - https://commons.wikimedia.org/wiki/File:CP_Class_5600_locomotive_and_Corail_Intercidades_passenger_car.jpg   # [11] Benjamin Fauvel, 2021, CC BY-SA 4.0
+  - https://commons.wikimedia.org/wiki/File:CP_Class_5600_driving_an_Intercidades.jpg   # [12] Benjamin Fauvel, 2021, CC BY-SA 4.0
+  - https://commons.wikimedia.org/wiki/File:Envidia_(50283245223).jpg   # [13] Daniel Luis Gómez Adenis, 2020, CC BY 2.0
+  - https://commons.wikimedia.org/wiki/File:Alfarelos-Granja_do_Ulmeiro_06.jpg   # [14] Joehawkins, 2017, CC BY-SA 4.0
+  - https://web.archive.org/web/2024/https://www.trainlogistic.com/Imagens/Comboios/locs_elec/CP5629(01).jpg   # [15] front, T. Henriques; same folder: CP5600bogie.jpg
+  - https://commons.wikimedia.org/wiki/File:Porto_Campanhã_CP_5611_IC_Lisboa_Apolonia_(52031488708).jpg   # [16] Rob Dammers, 2022, CC BY 2.0
+  - https://commons.wikimedia.org/wiki/File:Santa_Apolónia_CP_5600_02.jpg   # [17] DiogoBaptista, 2023, CC BY-SA 4.0
+  - https://commons.wikimedia.org/wiki/File:CP_5611_(53468585053).jpg   # [18] roof, Nelso Silva, 2022, CC BY-SA 2.0
+  - https://web.archive.org/web/2024/http://www.trainlogistic.com/Imagens/Comboios/tecnicas/C-Corail2.jpg   # [19] coach drawing, second class
+  - https://web.archive.org/web/2024/http://www.trainlogistic.com/Imagens/Comboios/tecnicas/C-Corail1.jpg   # [20] first class
+  - https://web.archive.org/web/2024/http://www.trainlogistic.com/Imagens/Comboios/tecnicas/C-Corail1B.jpg   # [21] first class with bar
+  - https://commons.wikimedia.org/wiki/File:Corail_passenger_car_in_the_Portuguese_Intercidades_version.jpg   # [22] Benjamin Fauvel, 2021, CC BY-SA 4.0
+  - https://commons.wikimedia.org/wiki/File:CP_5604_(49506573453).jpg   # [23] bar and first class, Nelso Silva, 2020, CC BY-SA 2.0
+  - https://commons.wikimedia.org/wiki/File:2016-10-24_Lissabon_6207_(30824104552).jpg   # [24] first class, swissbert, 2016, CC0; window pitch off trainlogistic.com's Car_Corail(07)

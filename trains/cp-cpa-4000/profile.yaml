@@ -1,6 +1,6 @@
 # CP CPA 4000 — the Alfa Pendular, a six-car tilting train. Profiles are DATA; see
-# trains/cp-uqe-2300/profile.yaml for what each block drives. The tilt has no
-# effect here: the engine has no curve speeds to raise.
+# trains/cp-uqe-2300/profile.yaml for what each block drives. `tilts` lets it keep
+# the higher of two limits where the line posts a lower one for other trains.
 
 id: cp-cpa-4000
 name: CP CPA 4000
@@ -15,6 +15,8 @@ spec:
   startingTE_kN: 210
   massT: 298.3             # tare [1][2]; 323.3 t with every seat taken
   cars: 6 (BAS-BBS-RNB-RNH-BBN-BAN), 158.9 m
+  lengthM: 158.9
+  tilts: true
   maxSpeedKmh: 220
   supply: 25 kV 50 Hz AC
   gaugeMm: 1668
@@ -67,7 +69,10 @@ safety:
     member. No CP figure was found; one would supersede it. This Unit's Convel is
     unmodelled.
 
-hud: null                  # no cab yet: the text HUD stands in
+# The skin brings the 3D cab, measured off [5] and checked against [6]; the model is the
+# exterior, with its dimensions from [3], its nose from [7] to [10] and its livery from [8] to [12].
+hud: cp-cpa-4000
+model: cp-cpa-4000
 
 sources:
   - https://web.archive.org/web/20250313141441/https://www.trainlogistic.com/pt/Comboios/Gabinete/fich_atm4000.htm   # [1] full datasheet
@@ -75,3 +80,14 @@ sources:
   - https://web.archive.org/web/20230222182532/http://www.trainlogistic.com/Imagens/Comboios/unid_elec/eg-4000.jpg   # [3] dimensioned drawing
   - https://web.archive.org/web/2020/http://www.trainlogistic.com/Imagens/Comboios/unid_elec/buzinas/CP4000_Buzina.mp3   # [4] horn, for reference only
   - https://cp.pt/info/w/institucional/serie-cp-4000                 # CP: in service, 220 km/h, Alfa Pendular
+  - https://web.archive.org/web/2024id_/https://www.trainlogistic.com/Imagens/Comboios/unid_elec/CP4000cab.jpg   # [5] "Mesa de Condução", the desk; Tiago Henriques & Cláudio Amendoeira
+  - https://commons.wikimedia.org/wiki/File:Cabine_de_uma_4003.jpg                                               # [6] the desk with its displays lit; MisterMistr, CC BY-SA 4.0
+  - https://commons.wikimedia.org/wiki/File:CP4007_resting_at_Lisboa_St._Apolonia_(46640476145).jpg              # [7] nose and leading bogie side on, old livery; Nicky Boogaard, CC BY 2.0
+  - https://commons.wikimedia.org/wiki/File:CP_4004_(55209712879).jpg                                            # [8] front and right side, 2026; Skye Haynes, CC BY-SA 4.0
+  - https://commons.wikimedia.org/wiki/File:CPA_4009.jpg                                                         # [9] front and left side; Comboios360, CC BY-SA 4.0
+  - https://commons.wikimedia.org/wiki/File:CP4007_resting_at_Lisboa_St._Apolonia_(46832255114).jpg              # [10] front, old livery; Nicky Boogaard, CC BY 2.0
+  - https://commons.wikimedia.org/wiki/File:Alfa_Pendular_New_Livery.jpg                                         # [11] the mark and cab door, left side; LuisFerreira4x4, CC0
+  - https://commons.wikimedia.org/wiki/File:CP_4009_(36096244016).jpg                                            # [12] the whole Unit from its left; Nelso Silva, CC BY-SA 2.0
+  - https://commons.wikimedia.org/wiki/File:CP_4003_(51916797885).jpg                                            # the whole Unit from its right, roof; Nelso Silva, CC BY-SA 2.0
+  - https://commons.wikimedia.org/wiki/File:Alfa_Pendular_at_Santa_Apólonia_(48813284293).jpg                    # numbers, marks and skirts; Andrey Filippov, CC BY 2.0
+  - https://commons.wikimedia.org/wiki/File:Lisboa,_Portugal_(48813793667).jpg                                   # pantograph and roof equipment; Andrey Filippov, CC BY 2.0

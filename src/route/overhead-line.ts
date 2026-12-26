@@ -1,0 +1,425 @@
+// OVERHEAD LINE — where the masts stand and the wires run, over every electrified
+// track near ours, and how they are drawn.
+//
+// Masts stand in rows square to our path. The layout is that of the design for the
+// Douro line (APA, AIA 3412, opinion of September 2021): 3.2 m from track to mast,
+// 2.9 at the least and more on platforms; 50, 40 or 30 m apart, 20 on bridges; on
+// the left of single track, on both sides in stations. Double track has a mast
+// outside each track, as OpenStreetMap maps them. Three tracks or more between masts
+// hang from ropes across them, as photographs show at Campanhã, Ermesinde and Algés.
+// In a tunnel wires hang from the roof.
+// On the 1500 V Cascais line masts are lattices, and two tracks share a beam, as at
+// Parede. ASSUMED: which curve gets which spacing, and every size not given above.
+
+import { Frame, Ribbon } from "./ribbon.ts";
+import { Tunnels } from "./tunnels.ts";
+
+import type { Alignment, TrackPlan } from "./alignment.ts";
+import type { Place, Tint, Vec } from "./ribbon.ts";
+import type { Bore } from "./tunnels.ts";
+
+const SETBACK_M = 3.2, CLOSEST_M = 2.9;
+const PLATFORM_SETBACK_M = 3.8, EDGE_M = 1.5;    // from the track, and from the edge, on a platform
+const SHARED_M = 13;                             // a wider gap between tracks has a mast for each
+const STAGGER_M = 0.2;                           // the wire runs from side to side, to wear the pantograph evenly
+const CARRIER_M = 1.2, LOW_CARRIER_M = 0.35;     // of the carrying wire above the contact wire, at a mast and in a tunnel
+const SPANS_M = [50, 40, 30, 20];
+const LONG_BRIDGE_M = 40;
+const TUNNEL_SPAN_M = 30;
+const APART_M = 12;                              // the closest two rows may stand
+const JOIN_M = 1.2;
+const DC_VOLTS = 3000;                           // below this it is the Cascais kind
+
+// ── Placing ──────────────────────────────────────────────────────────────
+
+/** Distances are metres right of our path. */
+export interface Crossing { off: number; wired: boolean }
+export interface Across { from: number; to: number }
+export interface Supports {
+  masts: number[];
+  /** Tracks held by an arm from one mast; `track` is a place in the list given. */
+  arms: { mast: number; track: number }[];
+  /** Tracks hung between two masts. */
+  hung: { from: number; to: number; tracks: number[] }[];
+}
+
+/** What holds up the wires of one row of tracks, given from left to right. `beams`: two tracks hang from one beam, not from an arm each. */
+export function supports(tracks: Crossing[], platforms: Across[] = [], beams = false): Supports {
+  const n = tracks.length, out: Supports = { masts: [], arms: [], hung: [] };
+  if (!tracks.some((t) => t.wired)) return out;
+
+  /** Where a mast may stand between track g - 1 and track g. */
+  const room = (g: number): Across[] => {
+    const lo = g ? tracks[g - 1].off + CLOSEST_M : tracks[0].off - 12, hi = g < n ? tracks[g].off - CLOSEST_M : tracks[n - 1].off + 12;
+    let free = lo <= hi ? [{ from: lo, to: hi }] : [];
+    for (const { from, to } of platforms) {
+      const edge = (at: number) => (tracks.some((t) => Math.abs(t.off - at) < 2.6) ? EDGE_M : 0.2);
+      for (const [a, b] of [[from - 0.3, from + edge(from)], [to - edge(to), to + 0.3]]) {
+        free = free.flatMap((f) => [{ from: f.from, to: Math.min(f.to, a) }, { from: Math.max(f.from, b), to: f.to }].filter((k) => k.to >= k.from));
+      }
+    }
+    return free;
+  };
+  const rooms = Array.from({ length: n + 1 }, (_, g) => room(g));
+  const spot = (g: number, want: number) => rooms[g]
+    .map(({ from, to }) => Math.max(from, Math.min(to, want)))
+    .reduce((a, b) => (Math.abs(b - want) < Math.abs(a - want) ? b : a));
+
+  // Tracks with no room for a mast between them go together.
+  const groups: [first: number, last: number][] = [];
+  for (let i = 0; i < n; i++) {
+    if (!i || rooms[i].length) groups.push([i, i]); else groups[groups.length - 1][1] = i;
+  }
+  const wanted = new Map<number, number[]>();        // gap -> tracks with a mast in it
+  const want = (g: number, track: number) => wanted.set(g, [...(wanted.get(g) ?? []), track]);
+  const lone: number[] = [];
+  const ropes: { left: number; right: number; tracks: number[] }[] = [];
+  for (const [a, b] of groups) {
+    const wired = tracks.flatMap((t, i) => (t.wired && i >= a && i <= b ? [i] : []));
+    if (!wired.length) continue;
+    if (a === b) lone.push(a);
+    else if (wired.every((i) => i === a || i === b) && !(beams && wired.length > 1)) for (const i of wired) want(i === a ? a : b + 1, i);
+    else { want(a, a); want(b + 1, b); ropes.push({ left: a, right: b + 1, tracks: wired }); }
+  }
+  for (const i of lone) {
+    const outer = i === 0 ? 0 : i === n - 1 ? n : -1;
+    want(outer >= 0 ? outer : wanted.has(i + 1) && !wanted.has(i) ? i + 1 : i, i);
+  }
+
+  const place = (g: number, track: number) => {
+    const held = wanted.get(g)!, side = track < g ? 1 : -1, off = tracks[track].off;
+    if (g > 0 && g < n && held.includes(g - 1) && held.includes(g) && tracks[g].off - tracks[g - 1].off <= SHARED_M) {
+      return spot(g, (tracks[g - 1].off + tracks[g].off) / 2);
+    }
+    const beside = platforms.some((p) => p.from < off + side * 2.5 + 0.8 && p.to > off + side * 2.5 - 0.8);
+    return spot(g, off + side * (beside ? PLATFORM_SETBACK_M : SETBACK_M));
+  };
+  const roped = new Set(ropes.flatMap((r) => r.tracks));
+  for (const [g, held] of wanted) {
+    for (const track of held) if (!roped.has(track) && tracks[track].wired) out.arms.push({ mast: place(g, track), track });
+  }
+  for (const { left, right, tracks: hung } of ropes) out.hung.push({ from: place(left, left), to: place(right, right - 1), tracks: hung });
+  out.masts = [...new Set([...out.arms.map((a) => a.mast), ...out.hung.flatMap((h) => [h.from, h.to])])].sort((a, b) => a - b);
+  return out;
+}
+
+/** The furthest apart masts may stand: on a curve the straight wire must stay within its stagger either side of the track. */
+export function longestSpan(radiusM: number, bridge: boolean): number {
+  const reach = bridge ? 20 : Math.sqrt(8 * radiusM * 2 * STAGGER_M);
+  return SPANS_M.find((l) => l <= reach) ?? SPANS_M[SPANS_M.length - 1];
+}
+
+/** Rows from the first fixed place to the last, evenly between each two, none further apart than `longest` allows. */
+export function rowPlaces(fixed: number[], longest: (s: number) => number): number[] {
+  const kept: number[] = [];
+  for (const s of [...fixed].sort((a, b) => a - b)) if (!kept.length || s - kept[kept.length - 1] >= APART_M) kept.push(s);
+  const out = kept.slice(0, 1);
+  for (let i = 1; i < kept.length; i++) {
+    const from = kept[i - 1], to = kept[i], steps = [from];
+    while (steps[steps.length - 1] < to) steps.push(steps[steps.length - 1] + longest(steps[steps.length - 1]));
+    const squeeze = (to - from) / (steps[steps.length - 1] - from);
+    out.push(...steps.slice(1).map((s) => from + (s - from) * squeeze));
+  }
+  return out;
+}
+
+// ── The line as a whole ──────────────────────────────────────────────────
+
+/** A stretch of wired track, first point to last. `ends` says what each end meets: null where the wire stops. */
+interface Run { points: number[]; z: number[]; s: number[]; off: number[]; dc: boolean; ours: boolean; ends: [Joint | null, Joint | null] }
+interface Joint { run: Run; end?: 0 | 1 }
+interface Node { x: number; y: number; z: number; s: number; row: number; up: number; dark: number }
+interface Met extends Crossing { x: number; y: number; z: number; dc: boolean; bore?: Bore }
+interface Row { s: number; x: number; y: number; heading: number; stagger: number; met: Met[]; platforms: Across[] }
+
+const STEEL: Tint = [1, 1, 1], RUSTED: Tint = [0.62, 0.6, 0.56], GLAZE: Tint = [0.2, 0.1, 0.07], ROPE: Tint = [0.12, 0.11, 0.1];
+
+export interface OverheadLine {
+  readonly rows: readonly Row[];
+  /** The masts and wires of one length of our path. */
+  build(from: number, to: number, centre: Place): { frame: Frame; wire: Ribbon };
+}
+
+/**
+ * `volts` is what to assume where the plan knows nothing of wires. `part` is what the
+ * plan covers of a longer line, [from, to]: a row stands at both ends of it, so that
+ * the next part goes on from the same masts.
+ */
+export function createOverheadLine(line: Alignment, plan: TrackPlan, tunnels: Tunnels, wireY: number, volts: number, part: number[] = []): OverheadLine {
+  const [railFrom, railTo] = plan.railed;
+  const tracks = [
+    { points: line.points.slice(2 * railFrom, 2 * railTo + 2), z: plan.pathZ.slice(railFrom, railTo + 1), wires: plan.pathWires?.map(([a, b, v]) => [a - railFrom, b - railFrom, v]) },
+    ...plan.tracks,
+  ].map((t) => ({ ...t, ...line.trace(t.points), wires: plan.pathWires ? t.wires ?? [] : [[0, t.z.length - 1, volts]] }));
+
+  const runs = tracks.flatMap((t, i) => t.wires.map(([a, b, v]): Run => ({
+    points: t.points.slice(2 * a, 2 * b + 2), z: t.z.slice(a, b + 1), s: t.s.slice(a, b + 1), off: t.off.slice(a, b + 1), dc: v > 0 && v < DC_VOLTS, ours: i === 0, ends: [null, null],
+  })));
+  join(runs);
+
+  // A row where each wire stops, the first and last included, and rows between.
+  const stops = runs.flatMap((r) => r.ends.flatMap((met, e) => {
+    const i = e ? r.s.length - 1 : 0, inward = Math.sign(r.s[e ? i - 1 : 1] - r.s[i]);
+    return met || Math.abs(r.off[i]) > 65 ? [] : [{ s: r.s[i] + 0.3 * inward, ours: r.ours }];
+  })).sort((a, b) => Number(b.ours) - Number(a.ours));
+  const all = runs.flatMap((r) => [r.s[0], r.s[r.s.length - 1]]), fixed = runs.length ? [...part] : [];
+  for (const { s } of stops) if (fixed.every((f) => Math.abs(f - s) >= APART_M)) fixed.push(s);
+  for (const { from, to, wired } of tunnels.bores) if (wired) for (const s of [from + 1.5, to - 1.5]) if (fixed.every((f) => Math.abs(f - s) >= APART_M)) fixed.push(s);
+  if (runs.length) for (const s of [all.reduce((a, b) => Math.min(a, b)), all.reduce((a, b) => Math.max(a, b))]) if (fixed.every((f) => Math.abs(f - s) >= APART_M)) fixed.push(s);
+
+  const bend = (s: number) => {
+    const turn = line.at(s + 20, 10).heading - line.at(s - 20, 10).heading;
+    return Math.atan2(Math.sin(turn), Math.cos(turn)) / 40;
+  };
+  const inside = (s: number) => Math.max(line.start + 40, Math.min(line.length - 40, s));
+  const decks = plan.bridges.flatMap(({ points }) => {
+    const { s, off } = line.trace(points), from = Math.min(...s), to = Math.max(...s);
+    return to - from > LONG_BRIDGE_M && Math.abs(off[off.length >> 1]) < 8 ? [{ from, to }] : [];
+  });
+  const longest = (s: number) => {
+    const tightest = Math.max(...[0, 15, 30, 45].map((d) => Math.abs(bend(inside(s + d)))));
+    const span = longestSpan(1 / Math.max(tightest, 1e-6), decks.some((d) => s + 20 > d.from && s < d.to));
+    return tunnels.bores.some((b) => b.wired && s + 1 > b.from && s < b.to) ? Math.min(span, TUNNEL_SPAN_M) : span;
+  };
+  const rows: Row[] = rowPlaces(fixed, longest).map((s, k) => {
+    const { x, y, heading } = line.at(Math.max(line.start + 3, Math.min(line.length - 3, s))), k0 = bend(inside(s)), odd = part.includes(s) ? 1 : k % 2;
+    return { s, x, y, heading, stagger: STAGGER_M * (Math.abs(k0) > 1 / 1200 ? Math.sign(k0) : odd ? 1 : -1), met: [], platforms: [] };
+  });
+  const rowAfter = (s: number) => {
+    let lo = 0, hi = rows.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (rows[mid].s < s) lo = mid + 1; else hi = mid; }
+    return lo;
+  };
+  /** Every place a line crosses a row: the row, and how far past point i. */
+  const crossings = (s: number[], found: (row: number, i: number, f: number) => void) => {
+    for (let i = 0; i + 1 < s.length; i++) {
+      const a = Math.min(s[i], s[i + 1]), b = Math.max(s[i], s[i + 1]);
+      const from = rowAfter(a), to = rowAfter(b);
+      for (let q = 0; q < to - from; q++) { const k = s[i] < s[i + 1] ? from + q : to - 1 - q; found(k, i, (rows[k].s - s[i]) / (s[i + 1] - s[i])); }
+    }
+  };
+  const mix = (v: number[], i: number, f: number, step = 1, at = 0) => v[step * i + at] + f * (v[step * i + step + at] - v[step * i + at]);
+
+  for (const t of tracks) {
+    crossings(t.s, (k, i, f) => {
+      const on = t.wires.find(([a, b]) => i >= a && i < b), off = mix(t.off, i, f), same = rows[k].met.find((m) => Math.abs(m.off - off) < 0.3);
+      if (same) same.wired ||= !!on;
+      else rows[k].met.push({ off, wired: !!on, bore: tunnels.at(rows[k].s, off, mix(t.z, i, f)), x: mix(t.points, i, f, 2), y: mix(t.points, i, f, 2, 1), z: mix(t.z, i, f), dc: !!on && on[2] > 0 && on[2] < DC_VOLTS });
+    });
+  }
+  for (const row of rows) row.met.sort((a, b) => a.off - b.off);
+  for (const p of plan.platforms) {
+    const { s, off } = line.trace([...p.outline, p.outline[0], p.outline[1]]), cuts = new Map<number, number[]>();
+    crossings(s, (k, i, f) => { cuts.set(k, [...(cuts.get(k) ?? []), mix(off, i, f)]); });
+    for (const [k, at] of cuts) {
+      at.sort((a, b) => a - b);
+      for (let i = 0; i + 1 < at.length; i += 2) rows[k].platforms.push({ from: at[i], to: at[i + 1] });
+    }
+  }
+
+  // ── The wires, from row to row. Real ones hang straight between supports, on curves too ──
+  const beside = (row: Row, x: number, y: number): [number, number] => [x + Math.sin(row.heading) * row.stagger, y - Math.cos(row.heading) * row.stagger];
+  const nodes = new Map(runs.map((r) => {
+    const found: Node[] = [];
+    crossings(r.s, (k, i, f) => {
+      const [x, y] = beside(rows[k], mix(r.points, i, f, 2), mix(r.points, i, f, 2, 1));
+      const z = mix(r.z, i, f), off = mix(r.off, i, f), at = rows[k].s;
+      found.push({ x, y, z, s: at, row: k, up: tunnels.at(at, off, z) ? LOW_CARRIER_M : CARRIER_M, dark: tunnels.dark(at, off, z) });
+    });
+    return [r, found];
+  }));
+  /** Height of the carrying wire above the contact wire, some way from one row to the next. */
+  const sagging = (a: Node, b: Node, f: number) => {
+    const up = a.up + f * (b.up - a.up);
+    return up - Math.min(0.8 * (Math.abs(b.s - a.s) / 50) ** 2, 0.7 * Math.min(a.up, b.up)) * 4 * f * (1 - f);
+  };
+  /** The wire where run `r` ends on another: on that one's wire. */
+  const meeting = (r: Run, e: 0 | 1): Node => {
+    const i = e ? r.s.length - 1 : 0, s = r.s[i], k = rowAfter(s);
+    const own: Node = { x: r.points[2 * i], y: r.points[2 * i + 1], z: r.z[i], s, row: -1, up: CARRIER_M, dark: 0 };
+    const host = nodes.get(r.ends[e]!.run)!;
+    const [a, b] = [k - 1, k].map((row) => host.filter((h) => h.row === row).sort((p, q) => Math.hypot(p.x - own.x, p.y - own.y) - Math.hypot(q.x - own.x, q.y - own.y))[0]);
+    if (!a || !b) return own;
+    const f = (s - a.s) / (b.s - a.s);
+    return { ...own, x: a.x + f * (b.x - a.x), y: a.y + f * (b.y - a.y), up: sagging(a, b, f), dark: Math.min(a.dark, b.dark) };
+  };
+  const spans = runs.flatMap((r) => {
+    const n = [...nodes.get(r)!];
+    // A plain join of two runs is passed over from one side only.
+    const link = (e: 0 | 1): Node[] => {
+      const met = r.ends[e];
+      if (!met) return [];
+      if (met.end === undefined) return [meeting(r, e)];
+      const next = nodes.get(met.run)!;
+      if (!next.length || !n.length) return [meeting(r, e)];
+      return runs.indexOf(met.run) > runs.indexOf(r) ? [met.end ? next[next.length - 1] : next[0]] : [];
+    };
+    const path = [...link(0), ...n, ...link(1)];
+    return path.slice(1).map((b, i) => ({ a: path[i], b, dc: r.dc }));
+  }).filter(({ a, b }) => Math.abs(a.s - b.s) < 90 && Math.hypot(a.x - b.x, a.y - b.y) > 0.5);
+
+  return {
+    rows,
+    build(from, to, centre) {
+      const frame = new Frame(), wire = new Ribbon(centre);
+      for (let k = rowAfter(from); k < rows.length && rows[k].s < to; k++) stand(rows[k], frame, centre);
+      for (const { a, b, dc } of spans) {
+        const middle = Math.min(a.s, b.s);
+        if (middle < from || middle >= to) continue;
+        frame.dark = Math.min(a.dark, b.dark);
+        const l = Math.hypot(b.x - a.x, b.y - a.y), n = Math.max(1, Math.round(l / 7)), points: number[] = [], low: number[] = [], high: number[] = [];
+        for (let i = 0; i <= n; i++) {
+          const f = i / n, z = a.z + f * (b.z - a.z) + wireY, up = sagging(a, b, f);
+          points.push(a.x + f * (b.x - a.x), a.y + f * (b.y - a.y)); low.push(z); high.push(z + up);
+          if (i && i < n) frame.bar(at(centre, points[2 * i], points[2 * i + 1], z), at(centre, points[2 * i], points[2 * i + 1], z + up), 0.005, ROPE, 3);
+        }
+        // The Cascais line carries its heavier current in a pair of wires.
+        for (const side of dc ? [-0.04, 0.04] : [0]) wire.lay(points, low, [[side - 0.007, 0], [side + 0.007, 0.014]]);
+        wire.lay(points, high, [[-0.007, 0], [0.007, 0.014]]);
+      }
+      return { frame, wire };
+    },
+  };
+
+  function stand(row: Row, frame: Frame, centre: Place) {
+    const { met } = row, dc = met.some((m) => m.dc && m.wired);
+    const { masts, arms, hung } = supports(met.map((m) => ({ off: m.off, wired: m.wired && !m.bore })), row.platforms, dc);
+    const [ax, ay] = [Math.cos(row.heading), Math.sin(row.heading)];
+    /** A place in the row: metres right of our path and metres up, and along it. */
+    const p = (off: number, z: number, along = 0): Vec => at(centre, row.x + ay * off + ax * along, row.y - ax * off + ay * along, z);
+    const along = (d: number): Vec => [ax * d, 0, -ay * d], across = (d: number): Vec => [ay * d, 0, ax * d];
+    const beside = (off: number) => met.reduce((a, b) => (Math.abs(b.off - off) < Math.abs(a.off - off) ? b : a));
+    const top = new Map(masts.map((m) => [m, beside(m).z + wireY + CARRIER_M + 0.9]));
+    for (const h of hung) if (!(dc && h.tracks.length < 3)) for (const m of [h.from, h.to]) top.set(m, Math.max(top.get(m)!, hangs(h).top + 0.3));
+
+    for (const m of masts) {
+      const rail = beside(m).z, fall = line.groundAt(row.s, m) - rail, platform = row.platforms.some((q) => q.from <= m && q.to >= m);
+      // Further down than that, it stands on a bridge.
+      const foot = rail + (platform ? 0.5 : fall < -6 ? -1.2 : Math.min(fall, -0.85)), high = top.get(m)!;
+      if (dc) lattice(m, foot, high); else {
+        frame.beam(p(m, foot), p(m, high), along(0.008), across(0.1), STEEL);
+        for (const s of [-0.1, 0.1]) frame.beam(p(m + s, foot), p(m + s, high), along(0.1), across(0.01), STEEL);
+      }
+      if (!platform) frame.beam(p(m, foot - 0.3), p(m, foot + 0.3), along(0.35), across(0.35), RUSTED);
+    }
+    frame.dark = 0;
+    for (const { off, z, wired, bore } of met) {
+      if (!wired || !bore) continue;
+      frame.dark = tunnels.dark(row.s, off, z);
+      const wire = off + row.stagger, y = z + wireY, roof = z + Tunnels.ceiling(bore.kind, tunnels.across(bore, row.s), wire);
+      frame.bar(p(wire, roof), p(wire, y + LOW_CARRIER_M + 0.25), 0.03, STEEL);
+      frame.bar(p(wire, y + LOW_CARRIER_M + 0.25), p(wire, y + LOW_CARRIER_M), 0.07, GLAZE, 6);
+      frame.bar(p(wire, y + LOW_CARRIER_M + 0.3), p(wire + 0.7, y + 0.25), 0.02, STEEL, 4);
+      frame.bar(p(wire + 0.7, y + 0.25), p(wire, y), 0.012, STEEL, 4);
+    }
+    frame.dark = 0;
+    for (const { mast, track } of arms) {
+      const t = met[track], wire = t.off + row.stagger, side = Math.sign(mast - t.off), z = t.z + wireY;
+      if (dc) {
+        boom(mast, wire - side * 0.4, z);
+        hanger(wire, z);
+      } else {
+        // Two tubes to the carrying wire, each through an insulator, and one that holds the contact wire to its side.
+        const reach = (h: number, f: number): [number, number] => [mast + f * (wire - mast), z + h + f * (CARRIER_M - h)];
+        for (const h of [0.1, CARRIER_M + 0.1]) {
+          const f = Math.min(0.4, 0.5 / Math.abs(mast - wire));
+          frame.bar(p(...reach(h, 0)), p(...reach(h, f)), 0.07, GLAZE, 6);
+          frame.bar(p(...reach(h, f)), p(...reach(h, 1)), h < 1 ? 0.03 : 0.02, STEEL);
+        }
+        const [ro, rz] = reach(0.1, 0.62);
+        frame.bar(p(ro, rz), p(wire - side * 0.5, z + 0.3), 0.018, STEEL, 4);
+        frame.bar(p(wire - side * 0.45, z + 0.3), p(wire, z), 0.012, STEEL, 4);
+      }
+    }
+    for (const h of hung) {
+      const { from, to, tracks: on } = h, tz = Math.max(...on.map((i) => met[i].z)) + wireY;
+      if (dc && on.length < 3) {
+        boom(from, to, tz);
+        for (const i of on) hanger(met[i].off + row.stagger, met[i].z + wireY);
+        continue;
+      }
+      const { rope } = hangs(h), STEPS = 10;
+      for (let i = 0; i < STEPS; i++) {
+        const [a, b] = [i / STEPS, (i + 1) / STEPS].map((f) => from + f * (to - from));
+        frame.bar(p(a, rope(a)), p(b, rope(b)), 0.014, ROPE, 3);
+      }
+      for (const y of [0.35, CARRIER_M + 0.05]) frame.bar(p(from, tz + y), p(to, tz + y), 0.01, ROPE, 3);
+      for (const i of on) {
+        const wire = met[i].off + row.stagger, z = met[i].z + wireY;
+        frame.bar(p(wire, rope(wire)), p(wire, z + CARRIER_M), 0.01, ROPE, 3);
+        for (const y of [0.35, CARRIER_M + 0.05]) for (const s of [-1, 1]) frame.bar(p(wire + s * 0.7, tz + y), p(wire + s * 1.15, tz + y), 0.06, GLAZE, 6);
+        frame.bar(p(wire + 0.6, tz + 0.35), p(wire, z), 0.012, STEEL, 4);
+      }
+    }
+
+    /** Heights of the rope a row of tracks hangs from. */
+    function hangs({ from, to, tracks: on }: Supports["hung"][number]) {
+      const sag = Math.max(0.8, (to - from) / 10), low = Math.max(...on.map((i) => met[i].z)) + wireY + CARRIER_M + 0.6;
+      return { top: low + sag, rope: (off: number) => { const f = (off - from) / (to - from); return low + sag * (1 - 4 * f * (1 - f)); } };
+    }
+    function boom(from: number, to: number, z: number) {
+      for (const y of [CARRIER_M + 0.45, CARRIER_M - 0.4]) frame.bar(p(from, z + y), p(to, z + y), 0.05, STEEL, 6);
+    }
+    function hanger(off: number, z: number) {
+      frame.bar(p(off, z + CARRIER_M + 0.45), p(off, z + CARRIER_M), 0.06, GLAZE, 6);
+      frame.bar(p(off + 0.7, z + CARRIER_M - 0.4), p(off + 0.5, z + 0.3), 0.02, STEEL, 4);
+      frame.bar(p(off + 0.5, z + 0.3), p(off, z), 0.012, STEEL, 4);
+    }
+    function lattice(m: number, foot: number, high: number) {
+      const wide = (z: number) => 0.18 - 0.07 * ((z - foot) / (high - foot)), n = Math.ceil((high - foot) / 0.55);
+      for (const [a, b] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
+        frame.beam(p(m + b * wide(foot), foot, a * wide(foot)), p(m + b * wide(high), high, a * wide(high)), along(0.02), across(0.02), STEEL);
+      }
+      for (let i = 0; i < n; i++) {
+        const [z0, z1] = [foot + ((high - foot) * i) / n, foot + ((high - foot) * (i + 1)) / n], w0 = wide(z0), w1 = wide(z1), s = i % 2 ? 1 : -1;
+        for (const side of [-1, 1]) {
+          frame.bar(p(m - s * w0, z0, side * w0), p(m + s * w1, z1, side * w1), 0.011, STEEL, 3);
+          frame.bar(p(m + side * w0, z0, -s * w0), p(m + side * w1, z1, s * w1), 0.011, STEEL, 3);
+        }
+      }
+    }
+  }
+}
+
+function at(centre: Place, x: number, y: number, z: number): Vec {
+  return [x - centre.x, z - centre.z, -(y - centre.y)];
+}
+
+/** Finds what each end of each run meets: the straightest pair of ends go on as one wire, and the rest end on whatever they touch. */
+function join(runs: Run[]) {
+  interface End { run: Run; e: 0 | 1; x: number; y: number; out: number }
+  const CELL = 4, cells = new Map<string, End[]>(), key = (x: number, y: number) => `${Math.round(x / CELL)},${Math.round(y / CELL)}`;
+  const ends = runs.flatMap((run) => ([0, 1] as const).map((e): End => {
+    const p = run.points, i = e ? p.length - 2 : 0, j = e ? Math.max(0, i - 4) : Math.min(p.length - 2, 4);
+    return { run, e, x: p[i], y: p[i + 1], out: Math.atan2(p[i + 1] - p[j + 1], p[i] - p[j]) };
+  }));
+  const near = <T>(m: Map<string, T[]>, x: number, y: number) => [-1, 0, 1].flatMap((a) => [-1, 0, 1].flatMap((b) => m.get(key(x + a * CELL, y + b * CELL)) ?? []));
+  for (const end of ends) { const k = key(end.x, end.y); cells.set(k, [...(cells.get(k) ?? []), end]); }
+  const pairs = ends.flatMap((a) => near(cells, a.x, a.y).flatMap((b) => {
+    if (a.run === b.run || Math.hypot(a.x - b.x, a.y - b.y) > JOIN_M) return [];
+    const turn = Math.abs(Math.PI - Math.abs(Math.atan2(Math.sin(a.out - b.out), Math.cos(a.out - b.out))));
+    return turn < 0.26 ? [{ a, b, turn }] : [];
+  })).sort((p, q) => p.turn - q.turn);
+  for (const { a, b } of pairs) {
+    if (a.run.ends[a.e] || b.run.ends[b.e]) continue;
+    a.run.ends[a.e] = { run: b.run, end: b.e };
+    b.run.ends[b.e] = { run: a.run, end: a.e };
+  }
+  const left = ends.filter(({ run, e }) => !run.ends[e]);
+  if (!left.length) return;
+  const points = new Map<string, { run: Run; i: number }[]>();
+  for (const run of runs) for (let i = 0; i + 2 < run.points.length; i += 2) {
+    const k = key((run.points[i] + run.points[i + 2]) / 2, (run.points[i + 1] + run.points[i + 3]) / 2);
+    const list = points.get(k);
+    if (list) list.push({ run, i }); else points.set(k, [{ run, i }]);
+  }
+  for (const { run, e, x, y } of left) {
+    let best = JOIN_M;
+    for (const { run: other, i } of near(points, x, y)) {
+      if (other === run) continue;
+      const p = other.points, dx = p[i + 2] - p[i], dy = p[i + 3] - p[i + 1], t = Math.max(0, Math.min(1, ((x - p[i]) * dx + (y - p[i + 1]) * dy) / (dx * dx + dy * dy || 1)));
+      const d = Math.hypot(p[i] + t * dx - x, p[i + 1] + t * dy - y);
+      if (d < best) { best = d; run.ends[e] = { run: other }; }
+    }
+  }
+}

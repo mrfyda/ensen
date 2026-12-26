@@ -324,8 +324,10 @@ def covered(plan, run, q, kind, reach):
     return np.array([np.hypot(*(p - v).T).min() < reach for v in q])
 
 
-def lay_ground(survey, ours, tracks, platforms):
-    """Ground heights in rows across the path, dug clear of every track and platform."""
+def lay_ground(survey, ours, tracks, platforms, tunnels=(), roofed=None):
+    """Ground heights in rows across the path, dug clear of every track and platform.
+
+    `tracks` leaves out what a hill lies over. Beside one of `tunnels`, for which `roofed` gives (left, right, rail, least height of the ground) at a place, a row is dug only by track that is open right there."""
     s = lengths(ours)
     at = np.arange(0, s[-1], ROW)
     mid = np.stack([np.interp(at, s, ours[:, k]) for k in (0, 1)], 1)
@@ -337,17 +339,25 @@ def lay_ground(survey, ours, tracks, platforms):
     z = np.empty(p.shape[:2])
     z[:, near] = survey.at(p[:, near].reshape(-1, 2), 16).reshape(len(p), -1)
     z[:, ~near] = survey.at(p[:, ~near].reshape(-1, 2), 14).reshape(len(p), -1)
-    rails = np.concatenate([np.column_stack(t) for t in tracks])
+    rails, lid = np.concatenate([np.column_stack(t) for t in tracks]), np.zeros(z.shape, bool)
     for r in range(len(p)):
-        about = rails[np.hypot(*(rails[:, :2] - mid[r]).T) < 215]
-        if not len(about):
-            continue
+        about, lids = rails[np.hypot(*(rails[:, :2] - mid[r]).T) < 215], []
+        for left, right, rail, over in filter(None, (roofed(b, at[r]) for b in tunnels)):
+            q = about[:, :2] - mid[r]
+            off = q @ (way[r, 1], -way[r, 0])
+            about = about[(np.abs(q @ way[r]) < 4) & ((off < left) | (off > right) | (np.abs(about[:, 2] - rail) > 3))]
+            lids.append((over, (np.append(across[1:], 999) > left) & (np.insert(across[:-1], 0, -999) < right)))
         dig = np.abs(across) <= 120
-        d = np.hypot(p[r, dig, None, 0] - about[None, :, 0], p[r, dig, None, 1] - about[None, :, 1])
-        z[r, dig] = np.minimum(z[r, dig], (about[None, :, 2] - BED + np.maximum(d - 6, 0) / 1.5).min(1))
+        d = np.full((len(across), 1), 999.0)
+        if len(about):
+            d = np.hypot(p[r, :, None, 0] - about[None, :, 0], p[r, :, None, 1] - about[None, :, 1])
+            z[r, dig] = np.minimum(z[r, dig], (about[None, :, 2] - BED + np.maximum(d[dig] - 6, 0) / 1.5).min(1))
+        for over, above in lids:                            # not over open track, which may cross above
+            above &= d.min(1) > 6
+            z[r, above], lid[r, above] = np.maximum(z[r, above], over), True
     for outline, top in platforms:                          # the survey's ground is the platform itself
         for r in np.flatnonzero(np.hypot(*(mid - outline.mean(0)).T) < 400):
-            for c in np.flatnonzero(near):
+            for c in np.flatnonzero(near & ~lid[r]):
                 a, b = outline, np.roll(outline, -1, 0)
                 q = p[r, c]
                 t = np.clip(((q - a) * (b - a)).sum(1) / np.maximum(((b - a) ** 2).sum(1), 1e-9), 0, 1)

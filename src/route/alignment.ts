@@ -9,7 +9,7 @@ import type { RouteTrack } from "../../schemas/types.js";
 
 export interface Pose { x: number; y: number; z: number; heading: number; pitch: number }
 
-export type TrackPlan = Pick<RouteTrack, "path" | "pathZ" | "railed" | "fit" | "tracks" | "bridges" | "platforms" | "ground">;
+export type TrackPlan = Pick<RouteTrack, "path" | "pathZ" | "pathWires" | "railed" | "fit" | "tracks" | "bridges" | "tunnels" | "platforms" | "ground">;
 
 /** Ground this far below the rail head is just clear of the ballast. */
 export const BED_M = 0.85;
@@ -18,23 +18,30 @@ export class Alignment {
   readonly points: number[];
   /** Distance along the path at every point. */
   readonly along: Float64Array;
-  private heights: number[];
+  readonly heights: number[];
   private fit: number[][];
   private ground: RouteTrack["ground"];
+  private land: ((x: number, y: number) => number) | null;
 
-  constructor(track: Pick<TrackPlan, "path" | "pathZ" | "fit" | "ground">) {
+  /** `from` is the distance at its first point, where it is a part of a longer path. `land` gives the ground's height by place, where the plan has no rows of it. */
+  constructor(track: Pick<TrackPlan, "path" | "pathZ" | "fit" | "ground">, from = 0, land: ((x: number, y: number) => number) | null = null) {
     this.points = track.path;
     this.heights = track.pathZ;
     this.fit = track.fit;
     this.ground = track.ground;
+    this.land = land;
     const n = track.path.length / 2;
     this.along = new Float64Array(n);
+    this.along[0] = from;
     for (let i = 1; i < n; i++) {
       this.along[i] = this.along[i - 1]
         + Math.hypot(track.path[2 * i] - track.path[2 * i - 2], track.path[2 * i + 1] - track.path[2 * i - 1]);
     }
   }
 
+  /** Distance at its first point, 0 unless it is a part of a longer path. */
+  get start(): number { return this.along[0]; }
+  /** Distance at its last. */
   get length(): number { return this.along[this.along.length - 1]; }
 
   /** Path distance of an engine distance; past either end it runs on at the last rate. */
@@ -86,8 +93,28 @@ export class Alignment {
     return found;
   }
 
+  /** `locate` for every point of a line, each looked for near the one before. */
+  trace(points: number[]): { s: number[]; off: number[] } {
+    const s: number[] = [], off: number[] = [], p = this.points;
+    let least = Infinity, start = 0;
+    for (let i = 0; i < p.length; i += 8) {               // every fourth point is near enough to look around
+      const d = (p[i] - points[0]) ** 2 + (p[i + 1] - points[1]) ** 2;
+      if (d < least) { least = d; start = i / 2; }
+    }
+    let at = this.locate(points[0], points[1], start, 12);
+    for (let i = 0; i < points.length; i += 2) {
+      at = this.locate(points[i], points[i + 1], at.index, 12);
+      s.push(at.s); off.push(at.off);
+    }
+    return { s, off };
+  }
+
   /** Height of the ground at a path distance and a distance right of it. */
   groundAt(s: number, off: number): number {
+    if (this.land) {
+      const { x, y, heading } = this.at(s);
+      return this.land(x + Math.sin(heading) * off, y - Math.cos(heading) * off);
+    }
     const { rowM, across, z } = this.ground, n = across.length, rows = z.length / n;
     const r = Math.max(0, Math.min(rows - 1.001, s / rowM)), i = Math.floor(r);
     let c = 0;

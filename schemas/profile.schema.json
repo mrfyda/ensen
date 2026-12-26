@@ -61,6 +61,15 @@
         "cars": {
           "type": "string"
         },
+        "lengthM": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "The whole train over couplers or buffers. Decides where it stops along a platform."
+        },
+        "tilts": {
+          "type": "boolean",
+          "description": "True for a train that leans into curves, which the map lets run faster on some of them."
+        },
         "maxSpeedKmh": {
           "type": "number",
           "exclusiveMinimum": 0

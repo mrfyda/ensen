@@ -286,3 +286,25 @@
 @media (prefers-reduced-motion: reduce) {
   .tc-card { transform: none; }
 }
+
+/* Why there is nothing to drive (timetabled-drive.ts). */
+#status.not-yet { z-index: 2; padding: 2rem; background: oklch(0.14 0.006 250); color: oklch(0.95 0.005 250);
+  font: 400 1rem/1.5 -apple-system, "SF Pro Text", system-ui, "Segoe UI", Arial, sans-serif; }
+.not-yet > div { max-width: 36rem; }
+.not-yet h1 { margin: 0 0 1rem; font-size: 1.5rem; font-weight: 650; }
+.not-yet p { margin: 0 0 1rem; }
+.not-yet a { color: inherit; font-weight: 600; text-underline-offset: 3px; }
+.not-yet a:hover { color: oklch(0.66 0.15 156); }
+.not-yet a:focus-visible { outline: 2px solid oklch(0.66 0.15 156); outline-offset: 3px; border-radius: 2px; }
+
+/* ── What to know of this drive, and whose data it is (drive-notes.ts) ───── */
+#drive-notes { position: fixed; z-index: 3; left: 1.5rem; bottom: 1.5rem; max-width: min(46rem, calc(100vw - 3rem)); max-height: 60vh; overflow: auto;
+  padding: 1rem 1.25rem; background: oklch(0.14 0.006 250 / 0.9); border: 1px solid oklch(0.95 0.005 250 / 0.2); color: oklch(0.95 0.005 250);
+  font: 400 0.9375rem/1.5 -apple-system, "SF Pro Text", system-ui, "Segoe UI", Arial, sans-serif; }
+#drive-notes p { margin: 0 0 0.5rem; }
+#drive-notes footer { margin-top: 0.75rem; color: oklch(0.8 0.005 250); font-size: 0.8125rem; }
+#drive-notes footer p { margin: 0; }
+#drive-credits { position: fixed; z-index: 2; left: 50%; bottom: 0.75rem; translate: -50% 0; box-sizing: border-box; width: max-content; max-width: min(70rem, calc(100vw - 32rem)); padding: 0.25rem 0.75rem;
+  color: oklch(0.95 0.005 250); background: oklch(0.14 0.006 250 / 0.55); font: 400 0.75rem/1.4 -apple-system, "SF Pro Text", system-ui, "Segoe UI", Arial, sans-serif; text-align: center; text-wrap: balance; pointer-events: none; }
+@media (max-width: 60rem) { #drive-credits { max-width: calc(100vw - 2rem); } }
+#drive-notes[hidden], #drive-credits[hidden] { display: none; }

@@ -18,6 +18,7 @@ spec:
   startingTE_kN: 206       # high-speed gear, 21 000 kgf [1]; [2] says 205
   massT: 204               # tare: 78 [2] + 3 x 42, the coach ESTIMATED as a Corail; 220.8 t with every seat taken
   cars: locomotive + 3 Arco
+  lengthM: 96.7            # over buffers: locomotive 17.5 [8] + 3 x 26.4 [7]
   maxSpeedKmh: 160         # high-speed gear; the coaches are good for 200 [4]
   supply: 25 kV 50 Hz AC
   gaugeMm: 1668
@@ -39,8 +40,8 @@ physics:
     - { kmh: 120, kN: 87 }
     - { kmh: 160, kN: 66.7 }
 
-# ── Running gear: ESTIMATE, scaled off the drawing [6] ────────────────────
-bogie: { axleGapM: 2.2, bogieGapM: 10.7, tail: 5 }
+# ── Running gear, off the dimensioned scheme [8] ───────────────────────────
+bogie: { axleGapM: 2.2, bogieGapM: 10.294, tail: 5 }
 
 # ── Audio voice (ADR-0005) ────────────────────────────────────────────────
 #  Type-grounded, NOT matched to a recording. No inverter, so nothing sweeps: rectified
@@ -57,7 +58,11 @@ audio:
 # No safety block: the dead-man is a Davies & Metcalf [1], but nothing found gives its
 # timing, and at 1974 it is too old to assume the UIC 641 figures (ADR-0009).
 
-hud: null                  # no cab yet: the text HUD stands in
+# The skin brings the 3D cab, measured off [9] with the controls named by [10]; the model is
+# the locomotive from [6] and [8], painted as 2602 runs now [11], and the set of coaches
+# reported when they entered service, one of each kind [12], from [7] and [13] to [16].
+hud: cp-le-2600
+model: cp-le-2600
 
 sources:
   - https://web.archive.org/web/20241003200633/http://trainlogistic.com/pt/Comboios/Gabinete/fich_loc2600.htm   # [1] the locomotive's datasheet
@@ -66,5 +71,17 @@ sources:
   - https://www.cp.pt/info/w/institucional/arco-2-classe             # [4] CP: Arco coaches, 200 km/h, 80 seats, InterRegional
   - https://www.traction-electrique.ch/documents/Doc0.pdf            # [5] EPFL, fig. 3.4: running resistance of passenger trains
   - https://web.archive.org/web/20230222180627/http://www.trainlogistic.com/Imagens/Comboios/locs_elec/eg-2600.jpg   # [6] drawing with a scale bar
-  - https://cp.pt/info/w/institucional/series-cp-2600-2620           # CP: in service, 160 km/h, Regional and InterRegional
+  - https://es.wikipedia.org/wiki/Arco_(Renfe)                       # [7] Arco coaches, 26.4 m
+  - https://web.archive.org/web/2024id_/http://www.trainlogistic.com/Imagens/Comboios/tecnicas/CP2600esq.jpg   # [8] dimensioned scheme: 17 500 over buffers, bogies 10 294 apart, axles 2200, 3057 wide, 4300 high
+  - https://web.archive.org/web/2024id_/https://www.trainlogistic.com/Imagens/Comboios/locs_elec/CP2600cab.jpg   # [9] "Mesa de Condução", the desk; Tiago Henriques
+  - https://web.archive.org/web/2024id_/http://www.trainlogistic.com/Imagens/Comboios/tecnicas/CP2600cabgrande.jpg   # [10] the cab from the front, every control numbered and named; Cláudio Amendoeira
+  - https://web.archive.org/web/2024id_/http://www.trainlogistic.com/Imagens/Comboios/tecnicas/CP2600cab2grande.jpg   # [10] and from above
+  - https://web.archive.org/web/2024id_/https://www.trainlogistic.com/Imagens/Comboios/locs_elec/CP2600bogie.jpg   # bogie; Tiago Henriques
+  - https://cp.pt/info/w/institucional/series-cp-2600-2620           # [11] CP: 2602 as it runs now; in service, 160 km/h, Regional and InterRegional
+  - https://echoboomer.pt/carruagens-arco-entraram-ao-servico-da-cp/   # [12] the set: one coach of first class (56 seats), one of second (80), one with bar (25)
+  - https://es.wikipedia.org/wiki/Serie_10000_de_Renfe               # [13] the coaches the Arcos were made from: 26.4 x 2.87 x 4.05 m
+  - https://commons.wikimedia.org/wiki/File:05_053a_Bf_Irún,_RENFE-Bm_Corail.jpg   # [14] one of them, side and end; Falk2, CC BY-SA 3.0
+  - https://www.cp.pt/info/w/institucional/arco-1-classe             # [15] first class: blue ends, 56 seats
+  - https://www.cp.pt/info/w/institucional/arco-mista                # [16] second class with bar; red ends are [4]
+  - https://commons.wikimedia.org/wiki/File:Eiffel_Bridge,_Viana_do_Castelo_-_CP_2600_crossing_(53297727588).jpg   # the first class coach next to the locomotive, October 2023; Jon Worth, CC BY 2.0
   - https://dinheirovivo.dn.pt/comboios-regionais-do-minho-com-antigas-carruagens-espanholas-2   # CP on running the 2600 with second-class Arcos

@@ -20,6 +20,7 @@ spec:
   startingTE_kN: 278       # [3], which gives the 2300 the same; that one's datasheet says 277
   massT: 180.4             # ESTIMATE: the 2300's tare [5]; no figure found for the 2400
   cars: 4 (M-R-R-M)        # as the 2300 [5]
+  lengthM: 95.6            # ESTIMATE: the 2300's [5]; no figure found for the 2400
   maxSpeedKmh: 120         # [1]
   supply: 25 kV 50 Hz AC
   gaugeMm: 1668

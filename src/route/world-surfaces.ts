@@ -1,0 +1,305 @@
+// WORLD SURFACES — what the railway and the ground beside it are made of, and the
+// meshes made of them from the parts world-parts.ts lays out.
+//
+// All of it generic and painted here: grass, ballast, concrete, steel.
+
+import * as THREE from "three";
+
+import { shutOut } from "./tunnels.ts";
+import { sleeperShape, tuftShape } from "./world-parts.ts";
+
+import type { Board, Part, Surface } from "./world-parts.ts";
+
+/**
+ * How visible individual sleepers are at a speed. Once they pass at a good
+ * fraction of their pitch per displayed frame they alias, and the track appears
+ * to stand still or run backwards — so they blur into the ballast before that.
+ */
+export function sleeperVisibility(velMs: number, spacingM: number, fps = 60): number {
+  const pitchPerFrame = velMs / fps / spacingM;
+  return 1 - THREE.MathUtils.smoothstep(pitchPerFrame, 0.12, 0.4);
+}
+
+export function painted(w: number, h: number, paint: (ctx: CanvasRenderingContext2D) => void, srgb = true): THREE.CanvasTexture {
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  const ctx = c.getContext("2d");
+  if (!ctx) throw new Error("outside view: no 2D context to paint the surroundings with");
+  paint(ctx);
+  const t = new THREE.CanvasTexture(c);
+  if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.anisotropy = 16;
+  return t;
+}
+
+export const rnd = (a: number, b: number) => a + Math.random() * (b - a);
+
+/** Draw at (x, y) and at every wrapped copy that also touches the tile. */
+function tiled(size: number, x: number, y: number, r: number, draw: (x: number, y: number) => void) {
+  for (const dx of [-size, 0, size]) {
+    for (const dy of [-size, 0, size]) {
+      if (x + dx > -r && x + dx < size + r && y + dy > -r && y + dy < size + r) draw(x + dx, y + dy);
+    }
+  }
+}
+
+function ballastTextures() {
+  const S = 1024;
+  const stones = Array.from({ length: 5200 }, () => ({
+    x: rnd(0, S), y: rnd(0, S), r: rnd(6, 15), v: rnd(0.35, 1), warm: rnd(-7, 9),
+    pts: Array.from({ length: 5 }, (_, i) => [(i / 5) * Math.PI * 2 + rnd(-0.45, 0.45), rnd(0.75, 1.25)]),
+  }));
+  const paint = (relief: boolean) => (ctx: CanvasRenderingContext2D) => {
+    ctx.fillStyle = relief ? "#000" : "#393836";
+    ctx.fillRect(0, 0, S, S);
+    for (const s of stones) {
+      tiled(S, s.x, s.y, s.r * 1.2, (x, y) => {
+        const v = relief ? 90 + s.v * 160 : 88 + s.v * 82;
+        const g = ctx.createRadialGradient(x - s.r * 0.3, y - s.r * 0.3, 0, x, y, s.r * 1.1);
+        const tone = (k: number) => (relief
+          ? `rgb(${v * k},${v * k},${v * k})`
+          : `rgb(${v * k + s.warm},${v * k + s.warm * 0.4},${v * k - s.warm * 0.4})`);
+        g.addColorStop(0, tone(1));
+        g.addColorStop(1, tone(relief ? 0.45 : 0.72));
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        for (const [a, k] of s.pts) ctx.lineTo(x + Math.cos(a) * s.r * k, y + Math.sin(a) * s.r * k);
+        ctx.fill();
+      });
+    }
+  };
+  return { map: painted(S, S, paint(false)), relief: painted(S, S, paint(true), false) };
+}
+
+export function groundTexture() {
+  const S = 1024;
+  return painted(S, S, (ctx) => {
+    ctx.fillStyle = "#565c45";
+    ctx.fillRect(0, 0, S, S);
+    // Broad patches under fine blades: the patches are what still reads at speed.
+    for (let i = 0; i < 240; i++) {
+      const r = rnd(30, 130), dry = Math.random();
+      tiled(S, rnd(0, S), rnd(0, S), r, (x, y) => {
+        const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+        const c = dry > 0.6 ? "112,108,84" : "58,70,46";
+        g.addColorStop(0, `rgba(${c},0.32)`);
+        g.addColorStop(1, `rgba(${c},0)`);
+        ctx.fillStyle = g;
+        ctx.fillRect(x - r, y - r, r * 2, r * 2);
+      });
+    }
+    for (let i = 0; i < 42000; i++) {
+      const x = rnd(0, S), y = rnd(0, S), v = rnd(-28, 34);
+      ctx.strokeStyle = `rgba(${88 + v},${97 + v},${68 + v * 0.7},0.55)`;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + rnd(-4, 4), y + rnd(-5, 5));
+      ctx.stroke();
+    }
+  });
+}
+
+function tuftTexture() {
+  return painted(256, 256, (ctx) => {
+    for (let i = 0; i < 150; i++) {
+      const x = rnd(70, 186), lean = (x - 128) * rnd(0.3, 1.3), h = rnd(80, 235), v = rnd(-22, 30);
+      ctx.strokeStyle = `rgb(${90 + v},${99 + v},${66 + v * 0.6})`;
+      ctx.lineWidth = rnd(1.5, 4);
+      ctx.beginPath();
+      ctx.moveTo(x, 256);
+      ctx.quadraticCurveTo(x + lean * 0.2, 256 - h * 0.6, x + lean, 256 - h);
+      ctx.stroke();
+    }
+  });
+}
+
+function concreteTexture() {
+  const t = painted(512, 512, (ctx) => {
+    ctx.fillStyle = "#8f8b81";
+    ctx.fillRect(0, 0, 512, 512);
+    for (let i = 0; i < 9000; i++) {
+      const v = rnd(-22, 22);
+      ctx.fillStyle = `rgba(${143 + v},${139 + v},${129 + v},0.5)`;
+      ctx.fillRect(rnd(0, 512), rnd(0, 512), rnd(1, 4), rnd(1, 4));
+    }
+    ctx.strokeStyle = "rgba(60,56,50,0.5)";
+    ctx.lineWidth = 2;
+    for (let i = 0; i <= 512; i += 128) { ctx.strokeRect(i, -2, 0, 520); ctx.strokeRect(-2, i, 520, 0); }
+  });
+  t.repeat.set(0.4, 0.4);
+  return t;
+}
+
+/** Courses of cut stone, a tile of them three metres wide and high. */
+function stoneTexture() {
+  const t = painted(768, 768, (ctx) => {
+    ctx.fillStyle = "#3b3934";
+    ctx.fillRect(0, 0, 768, 768);
+    for (let row = 0; row < 8; row++) {
+      for (let x = row % 2 ? -80 : 0; x < 768; x += 160) {
+        const v = rnd(-16, 16);
+        for (const at of x < 0 ? [x, x + 768] : [x]) {
+          ctx.fillStyle = `rgb(${126 + v},${120 + v},${108 + v})`;
+          ctx.fillRect(at + 2, row * 96 + 2, 156, 92);
+        }
+      }
+    }
+    for (let i = 0; i < 14000; i++) {
+      const v = rnd(-30, 26);
+      ctx.fillStyle = `rgba(${118 + v},${112 + v},${100 + v},0.35)`;
+      ctx.fillRect(rnd(0, 768), rnd(0, 768), rnd(1, 5), rnd(1, 4));
+    }
+  });
+  t.repeat.set(1 / 3, 1 / 3);
+  return t;
+}
+
+export type Surfaces = Record<Exclude<Surface, "wire">, THREE.MeshStandardMaterial> & { wire: THREE.MeshBasicMaterial };
+
+function createSurfaces(): Surfaces {
+  const ballast = ballastTextures(), concrete = concreteTexture();
+  return {
+    ballast: shutOut(new THREE.MeshStandardMaterial({ map: ballast.map, bumpMap: ballast.relief, bumpScale: 5, roughness: 0.95 })),
+    rust: shutOut(new THREE.MeshStandardMaterial({ color: 0x49352a, roughness: 0.85, metalness: 0.2 })),
+    polished: shutOut(new THREE.MeshStandardMaterial({ color: 0xc9c6c0, roughness: 0.22, metalness: 0.95 })),
+    sleeper: shutOut(new THREE.MeshStandardMaterial({ color: 0x9a948a, roughness: 0.92, transparent: true })),
+    concrete: shutOut(new THREE.MeshStandardMaterial({ map: concrete, roughness: 0.9 })),
+    tactile: shutOut(new THREE.MeshStandardMaterial({ color: 0xb98f2c, roughness: 0.85 })),
+    coping: shutOut(new THREE.MeshStandardMaterial({ color: 0xb9b4a8, roughness: 0.8 })),
+    steel: new THREE.MeshStandardMaterial({ color: 0x8d9396, roughness: 0.5, metalness: 0.6 }),
+    mast: shutOut(new THREE.MeshStandardMaterial({ color: 0x8d9396, roughness: 0.5, metalness: 0.6, vertexColors: true })),
+    wire: new THREE.MeshBasicMaterial({ color: 0x1d1a18, side: THREE.DoubleSide }),
+    deck: new THREE.MeshStandardMaterial({ map: concrete, color: 0xb5b0a6, roughness: 0.9, side: THREE.DoubleSide }),
+    ground: shutOut(new THREE.MeshStandardMaterial({ map: groundTexture(), roughness: 1, side: THREE.DoubleSide, vertexColors: true }), "ground"),
+    stone: shutOut(new THREE.MeshStandardMaterial({ map: stoneTexture(), roughness: 0.95, side: THREE.DoubleSide })),
+    lining: shutOut(new THREE.MeshStandardMaterial({ map: concrete, color: 0xb5b0a6, roughness: 0.9, side: THREE.DoubleSide })),
+    grass: new THREE.MeshStandardMaterial({ map: tuftTexture(), alphaTest: 0.35, alphaToCoverage: true, roughness: 1 }),
+    painted: shutOut(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.1 })),
+    lampglass: new THREE.MeshStandardMaterial({ color: 0xd8dad8, roughness: 0.4, emissive: 0xffe2b0, emissiveIntensity: 0 }),
+  };
+}
+
+/** Makes meshes of parts, and unmakes them. */
+export class Mesher {
+  readonly surfaces = createSurfaces();
+  private readonly tuft = tuftShape();
+  private readonly sleepers = new Map<number, THREE.BufferGeometry>();
+  private readonly shared = new Set<THREE.BufferGeometry>([this.tuft]);
+  /** Station names in use: how many boards show each. */
+  private readonly names = new Map<string, { face: THREE.MeshStandardMaterial; used: number }>();
+  private readonly plate = new THREE.PlaneGeometry(3.2, 0.6);
+  private readonly post = new THREE.BoxGeometry(0.07, 2.8, 0.05);
+
+  constructor() {
+    this.shared.add(this.plate); this.shared.add(this.post);
+  }
+
+  /** Keeps a shape when what was made of it is dropped. */
+  share(shape: THREE.BufferGeometry): void { this.shared.add(shape); }
+
+  private sleeper(gaugeM: number): THREE.BufferGeometry {
+    let shape = this.sleepers.get(gaugeM);
+    if (!shape) { this.sleepers.set(gaugeM, shape = sleeperShape(gaugeM)); this.shared.add(shape); }
+    return shape;
+  }
+
+  /** Many of one shape, by their matrices. */
+  placed(shape: THREE.BufferGeometry, material: THREE.Material, matrices: Float32Array): THREE.InstancedMesh {
+    const mesh = new THREE.InstancedMesh(shape, material, 0);
+    mesh.instanceMatrix = new THREE.InstancedBufferAttribute(matrices, 16);
+    mesh.count = matrices.length / 16;
+    mesh.receiveShadow = true;
+    // Around all of them: their places are what matters, not their size.
+    const box = new THREE.Box3(), at = new THREE.Vector3();
+    for (let i = 0; i < matrices.length; i += 16 * Math.max(1, Math.floor(mesh.count / 400))) box.expandByPoint(at.set(matrices[i + 12], matrices[i + 13], matrices[i + 14]));
+    mesh.boundingSphere = box.expandByScalar(30).getBoundingSphere(new THREE.Sphere());
+    return mesh;
+  }
+
+  /** Null for a part with nothing in it. */
+  mesh({ surface, geometry, places, placed, dark, lamp, gaugeM }: Part): THREE.Mesh | null {
+    const material = this.surfaces[surface];
+    if (geometry) {
+      if (!geometry.getAttribute("position").count) return null;
+      const it = new THREE.Mesh(geometry, material);
+      it.receiveShadow = true;
+      return it;
+    }
+    if (!places?.length) return null;
+    let shape = surface === "sleeper" ? this.sleeper(gaugeM!) : this.tuft;
+    if (dark || lamp) {
+      shape = shape.clone();
+      if (dark) shape.setAttribute("dark", new THREE.InstancedBufferAttribute(dark, 1));
+      if (lamp) shape.setAttribute("lamp", new THREE.InstancedBufferAttribute(lamp, 1));
+    }
+    if (placed) return this.placed(shape, material, places);
+    const mesh = new THREE.InstancedMesh(shape, material, places.length / 5), wide = surface === "grass" ? 1.7 : 1;
+    for (let i = 0; i < mesh.count; i++) {
+      const [x, y, z, heading, size] = places.subarray(5 * i, 5 * i + 5);
+      DUMMY.position.set(x, y, z);
+      DUMMY.rotation.set(0, heading, 0);
+      DUMMY.scale.set(size * wide, size, size * wide);
+      DUMMY.updateMatrix();
+      mesh.setMatrixAt(i, DUMMY.matrix);
+    }
+    mesh.receiveShadow = true;
+    mesh.computeBoundingSphere();
+    return mesh;
+  }
+
+  board({ text, x, y, z, turn, lamp }: Board, centre: { x: number; y: number; z: number }): THREE.Group {
+    let name = this.names.get(text);
+    if (!name) {
+      this.names.set(text, name = { used: 0, face: new THREE.MeshStandardMaterial({
+        map: painted(1024, 192, (ctx) => {
+          ctx.fillStyle = "#1c2a4a"; ctx.fillRect(0, 0, 1024, 192);
+          ctx.fillStyle = "#f2f2ee"; ctx.font = "600 118px Helvetica, Arial, sans-serif";
+          ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          ctx.fillText(text, 512, 102, 960);
+        }), roughness: 0.5,
+      }) });
+      if (lamp) { name.face.emissiveMap = name.face.map; name.face.emissive.set(0xffffff); }
+      name.face.emissiveIntensity = this.boardGlow;
+    }
+    name.used++;
+    const board = new THREE.Group();
+    board.name = text;
+    for (const way of [0, Math.PI]) {
+      const it = new THREE.Mesh(this.plate, name.face);
+      it.rotation.y = way;
+      it.position.set(0, 2.5, way ? -0.03 : 0.03);
+      board.add(it);
+    }
+    for (const px of [-1.4, 1.4]) {
+      const post = new THREE.Mesh(this.post, this.surfaces.steel);
+      post.position.set(px, 1.4, 0);
+      board.add(post);
+    }
+    board.position.set(x - centre.x, z - centre.z, -(y - centre.y));
+    board.rotation.y = turn;
+    return board;
+  }
+
+  private boardGlow = 0;
+  /** How brightly boards on lit platforms shine by themselves. */
+  set glow(v: number) {
+    this.boardGlow = v;
+    for (const { face } of this.names.values()) face.emissiveIntensity = v;
+  }
+
+  /** Gives back what a group holds of the graphics card's memory. */
+  drop(group: THREE.Object3D): void {
+    group.traverse((it) => {
+      const name = it.name && this.names.get(it.name);
+      if (name && !--name.used) {
+        name.face.map?.dispose(); name.face.dispose();
+        this.names.delete(it.name);
+      }
+      if (it instanceof THREE.InstancedMesh) it.dispose();
+      if (it instanceof THREE.Mesh && !this.shared.has(it.geometry)) it.geometry.dispose();
+    });
+  }
+}
+
+const DUMMY = new THREE.Object3D();

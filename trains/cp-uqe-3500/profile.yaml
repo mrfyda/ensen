@@ -20,6 +20,7 @@ spec:
   startingTE_kN: 305.6     # tapers to 52.97 kN @ 140 km/h
   massT: 225.2             # tare, in service
   cars: 4 (Bo'Bo'+2'2'+2'2'+Bo'Bo'), double-deck
+  lengthM: 106.6           # over couplers [1]
   maxSpeedKmh: 140
   supply: 25 kV 50 Hz AC
   gaugeMm: 1668
@@ -39,9 +40,11 @@ physics:
     - { kmh: 41, kN: 305.6 }
     - { kmh: 140, kN: 52.97 }
 
-# ── Running gear — clunk cadence (src/media/audio.ts). Axle/bogie gaps NOT sourced:
-#  standard-ish values; 4-car single unit → shorter tail than the 2×UQE 2300.
-bogie: { axleGapM: 2.5, bogieGapM: 18, tail: 3 }
+# ── Running gear — clunk cadence (src/media/audio.ts), and the exterior's motor bogies.
+#  Off the dimensioned drawing [1]: 2450 mm between a motor bogie's axles (2400 under
+#  the trailers), 20 000 mm between bogie centres in all four cars. The tail is a feel
+#  value: a 4-car single unit, so shorter than the 2×UQE 2300.
+bogie: { axleGapM: 2.45, bogieGapM: 20.0, tail: 3 }
 
 # ── Audio voice — SAMPLE-MATCHED to the recording (2026-07-19) ─────────────
 #  Method: 1 Hz GPS speed (speed-ocr.csv) aligned to the soundtrack;
@@ -106,10 +109,10 @@ safety:
     and this is a suburban working, so it is the standard the hardware was built
     to rather than a rule binding this service.
 
-# No cab HUD skin yet (engine falls back to the text HUD). Reference IS
-# sourced: portugalferroviario.net série 373 carries a colour driving-desk
-# photo (fotomotor/2391, credited Manuel Costa). Tracked as ensen#11.
-hud: null
+# The skin brings the 3D cab, measured off [2]; the model is the exterior, with its
+# dimensions from [1] and its livery and front from [3] to [7].
+hud: cp-uqe-3500
+model: cp-uqe-3500
 
 # ── Unit photo credit for assets/units/cp-uqe-3500.jpg (Wikimedia Commons).
 #  Moved here from src/shell/shell.ts's UNIT_PHOTO table (ensen#9 D8).
@@ -124,3 +127,11 @@ sources:
   - https://trainlogistic.eu/pt/Comboios/Gabinete/fich_atm3500.htm   # full datasheet (ONIX 1500, TE, mass)
   - https://pt.wikipedia.org/wiki/Série_3500_da_CP                   # async motors quote, identity
   - https://www.youtube.com/watch?v=bg64rdnJw_g                     # the recording the voice is matched to
+  - https://web.archive.org/web/2024id_/http://www.trainlogistic.com/Imagens/Comboios/unid_elec/eg-3500.jpg     # [1] dimensioned drawing
+  - https://web.archive.org/web/2024id_/https://www.trainlogistic.com/Imagens/Comboios/unid_elec/CP3500cab.jpg  # [2] "Mesa de Condução", the desk; Tiago Henriques & Cláudio Amendoeira
+  - https://web.archive.org/web/2024id_/https://www.trainlogistic.com/Imagens/Comboios/unid_elec/CP3500bogie.jpg  # motor bogie; Tiago Henriques
+  - https://commons.wikimedia.org/wiki/File:CP_'3575'_Lisbon_1403_(53175064148).jpg       # [3] front and left side; Industrial Wales, CC BY-SA 2.0
+  - https://commons.wikimedia.org/wiki/File:Lisboa_Campolide_CP3576.jpg                    # [4] front and right side; Andrzej Otrębski, CC BY-SA 4.0
+  - https://commons.wikimedia.org/wiki/File:CP_3575_(32010448657).jpg                      # [5] the whole Unit; Nelso Silva, CC BY-SA 2.0
+  - https://commons.wikimedia.org/wiki/File:Urbano_16424,_Apeadeiro_de_Vila_Nova_da_Rainha,_2013.11.05_(10871114535).jpg   # [6] front, 3529; Nuno Morão, CC BY-SA 2.0
+  - https://commons.wikimedia.org/wiki/File:CP_Double_Deck_EMU_at_Alcântara_Terra,_Lisboa_(52712609431).jpg                 # [7] tail lamps, 3519; Jon Worth, CC BY 2.0

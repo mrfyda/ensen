@@ -8,17 +8,22 @@
 import * as THREE from "three";
 
 import type { CabModel, CabState } from "../content/trains.ts";
-import type { Eye } from "./outside-view.ts";
-import type { View3D } from "./view-3d.ts";
+import type { Eye, View3D } from "./view-3d.ts";
 
 export interface CabView extends View3D {
   /** `frame` is null while a seek is still decoding; the last one stays up. */
   render(frame: VideoFrame | null, state: CabState, dt: number): void;
-  /** PROTOTYPE (windscreen-prototype.ts): clear glass, with whatever is behind this canvas showing through. */
-  proto: { open(on: boolean): void; eye: Eye };
+  /** Clears the glass, so that whatever is behind this canvas shows through it instead of the Recording. */
+  clearGlass(on: boolean): void;
+  /** Where the Driver is looking, and from where. */
+  eye: Eye;
+  /** With the glass clear: the light outside. */
+  outside: THREE.Color;
 }
 
 const FOV = 58, PITCH = THREE.MathUtils.degToRad(-13);
+/** What a cab has of its own to read its instruments by, where no Recording says how dark it was. */
+const NIGHT_LAMP = 0.6;
 const SCREEN_M = 60;              // far enough that head movement does not shift it
 const SPREAD = 5;                 // the backdrop is this many frames across
 // Straight ahead, then down at the desk.
@@ -130,12 +135,12 @@ export function createCabView(surface: HTMLCanvasElement, cab: CabModel): CabVie
     const level = Math.max(daylight.r, daylight.g, daylight.b, 0.004);
     // Half-way to white: the footage tints the cab, it does not dye it.
     fill.color.copy(daylight).multiplyScalar(1 / level).lerp(white, 0.5);
-    fill.intensity = 0.35 + level * 2.6;
+    fill.intensity = (open ? NIGHT_LAMP : 0.35) + level * 2.6;
     for (const { light, share } of windows) {
       light.color.copy(fill.color);
       light.intensity = level * 2.3 * share;
     }
-    scene.environmentIntensity = 0.12 + level * 1.6;
+    scene.environmentIntensity = (open ? 0.2 : 0.12) + level * 1.6;
   }
 
   // ── The Driver's head ──────────────────────────────────────────────────
@@ -176,14 +181,13 @@ export function createCabView(surface: HTMLCanvasElement, cab: CabModel): CabVie
 
   let shown: VideoFrame | null = null, open = false;
   const eye: Eye = { position: camera.position, yaw: 0, pitch: 0, fov: FOV, seat: cab.seat };
+  const outside = new THREE.Color();
   return {
-    proto: {
-      eye,
-      open(on) {
-        open = on;
-        backdrop.visible = !on;
-        scene.background = on ? null : daylight;
-      },
+    eye, outside,
+    clearGlass(on) {
+      open = on;
+      backdrop.visible = !on;
+      scene.background = on ? null : daylight;
     },
     canvas: renderer.domElement,
     setActive(on) {
@@ -203,7 +207,7 @@ export function createCabView(surface: HTMLCanvasElement, cab: CabModel): CabVie
         shown = frame;
         film.setFrame(frame);
       }
-      if (open) seen.setRGB(0.6, 0.55, 0.52, THREE.SRGBColorSpace);
+      if (open) seen.copy(outside);
       if (frame || open) readLight(open ? null : frame, dt);
       if (cab.update(state, dt)) renderer.shadowMap.needsUpdate = true;
 

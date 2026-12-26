@@ -14,6 +14,7 @@ spec:
   startingTE_kN: 75        # [1]; [3] says 45, about this curve's pull at 25 km/h
   massT: 72.8              # tare [1]; 87.7 t with the seats full and 3 standing per m²
   cars: 2 (R-M), 38.55 m   # over couplers [4]
+  lengthM: 38.55
   maxSpeedKmh: 90
   supply: none — diesel
   gaugeMm: 1000
@@ -36,8 +37,8 @@ physics:
     - { kmh: 65, kN: 17.7 }
     - { kmh: 90, kN: 12.5 }
 
-# ── Running gear, off the drawing [4] ─────────────────────────────────────
-bogie: { axleGapM: 2.875, bogieGapM: 15.625, tail: 2 }
+# ── Running gear, off the drawing [4], whose figures here are printed 1.25 times too large ──
+bogie: { axleGapM: 2.3, bogieGapM: 12.5, tail: 2 }
 
 # ── Audio voice (ADR-0005) ────────────────────────────────────────────────
 #  Generic diesel, as trains/jrw-kiha120: the engine note carries it and the
@@ -54,7 +55,8 @@ audio:
 # No safety block: the dead-man is a Sécheron/Knorr-Bremse [1], but nothing found
 # gives its timing, and UIC 641 covers international trains, not a metre-gauge branch.
 
-hud: null                  # no cab yet: the text HUD stands in
+hud: cp-9630
+model: cp-9630             # outside, off [4] and [6]; the skin above brings the cab, measured off [7] and [8]
 
 sources:
   - https://web.archive.org/web/20241003205846/http://trainlogistic.com/pt/Comboios/Gabinete/fich_atm9630.htm   # [1] full datasheet
@@ -63,3 +65,15 @@ sources:
   - https://web.archive.org/web/20230222181306/http://www.trainlogistic.com/Imagens/Comboios/unid_die/eg-9630.jpg   # [4] dimensioned drawing
   - https://web.archive.org/web/2020/http://www.trainlogistic.com/Imagens/Comboios/unid_die/buzinas/CP9630_Buzina.mp3   # [5] horn, for reference only
   - https://cp.pt/info/w/institucional/serie-cp-9630                 # CP: in service, 90 km/h, Regional, 1000 mm
+  - https://cp.pt/info/documents/20117/341092/cp-9635-3x2.jpg        # [6] 9635 today, front and left side: CP, no licence stated
+  - https://cp.pt/info/documents/20117/402775/cp9636-3x2.jpg         # 9636 today, front and right side: CP, no licence stated
+  - https://web.archive.org/web/2024/https://www.trainlogistic.com/Imagens/Comboios/unid_die/CP9630cab.jpg    # [7] "Mesa de Condução", the desk: T. Henriques and C. Amendoeira
+  - https://web.archive.org/web/2024/https://www.trainlogistic.com/Imagens/Comboios/unid_die/CP9630bogie.jpg  # the bogie: T. Henriques and C. Amendoeira
+  - https://web.archive.org/web/2024/https://www.trainlogistic.com/Imagens/Comboios/unid_die/CP9630int.jpg    # the saloon: T. Henriques
+  # Wikimedia Commons.
+  - https://commons.wikimedia.org/wiki/File:Flickr_-_nmorao_-_Automotora_9635,_2010.07.06_(1).jpg             # [8] the cab from behind, under way: Nuno Morão, CC BY-SA 2.0
+  - https://commons.wikimedia.org/wiki/File:Flickr_-_nmorao_-_Automotora_9635,_2010.07.06.jpg                 # the same: Nuno Morão, CC BY-SA 2.0
+  - https://commons.wikimedia.org/wiki/File:CP_9630.jpg                                                       # 9636 in 2022, right side and roof: Helloimbernardo, CC0
+  - https://commons.wikimedia.org/wiki/File:CP_9635_(8659961395).jpg                                          # 9635, coupler, roof and grilles: Nelso Silva, CC BY-SA 2.0
+  - https://commons.wikimedia.org/wiki/File:CP_9630_-_Contumil_(13093223824).jpg                              # roof and exhaust: Tiago Miranda, CC BY 2.0
+  - https://commons.wikimedia.org/wiki/File:Comboios_em_Portugal_DSC2459_(15601991184).jpg                    # the engine under the floor: _morgado, CC BY 2.0

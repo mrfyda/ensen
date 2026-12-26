@@ -17,6 +17,7 @@ spec:
   startingTE_kN: 106       # [1]
   massT: 135.7             # tare [1]; 165.6 t with the seats full and 3 standing per m²
   cars: 3 (Rp1-M-Rp2), 71.05 m # over couplers [3]
+  lengthM: 71.05
   maxSpeedKmh: 120
   supply: 25 kV 50 Hz AC
   gaugeMm: 1668
@@ -69,10 +70,20 @@ safety:
     2003 rebuild) as quoted in trains/cp-uqe-2300. No CP figure was found; one would
     supersede it. This Unit's Convel is unmodelled.
 
-hud: null                  # no cab yet: the text HUD stands in
+hud: cp-ute-2240
+model: cp-ute-2240          # outside, off [3]; the skin above brings the cab, measured off [4]
 
 sources:
   - https://web.archive.org/web/20241003205736/http://trainlogistic.com/pt/Comboios/Gabinete/fich_atm2240.htm   # [1] full datasheet
   - https://www.era.europa.eu/system/files/2023-08/PT%2008.11.2016%20F_RI_2018_04_PNSantarem_web.pdf             # [2] GPIAAF report F2018/04, table 2
   - https://web.archive.org/web/20240726220230/https://www.trainlogistic.com/Imagens/Comboios/unid_elec/eg-2240.jpg   # [3] dimensioned drawing
   - https://cp.pt/info/w/institucional/serie-cp-2240                 # CP: in service, 120 km/h, Regional and InterRegional
+  - https://web.archive.org/web/2024/https://www.trainlogistic.com/Imagens/Comboios/unid_elec/CP2240Cab.jpg      # [4] "Mesa de Condução", the desk: T. Henriques and C. Amendoeira
+  - https://web.archive.org/web/2024/https://www.trainlogistic.com/Imagens/Comboios/unid_elec/CP2240Interior.jpg # the saloon: T. Henriques and C. Amendoeira
+  # Exterior photographs, Wikimedia Commons: colours and fittings.
+  - https://commons.wikimedia.org/wiki/File:2025-08-06,_CP_Series_2240_at_Entroncamento_station.jpg              # 2253, today's livery: Patrycja Rosa, CC BY 4.0
+  - https://commons.wikimedia.org/wiki/File:CP_2267_(55102679442).jpg                                            # 2267 in 2026: Joaquim Morgado, CC BY 4.0
+  - https://commons.wikimedia.org/wiki/File:Vila_Nova_de_Gaia_voorstadtrein_2286_(52043207212).jpg               # 2286, the front: Rob Dammers, CC BY 2.0
+  - https://commons.wikimedia.org/wiki/File:Santa_apolonia_cp2240.jpg                                            # 2288, front and side: MdeVicente, CC BY-SA 4.0
+  - https://commons.wikimedia.org/wiki/File:CP_2259_(53478673209).jpg                                            # 2259, a whole Unit: Nelso Silva, CC BY-SA 2.0
+  - https://commons.wikimedia.org/wiki/File:CP_2244,_Póvoa_de_Santa_Iria._06-19.jpg                              # 2244, the roof: Rúdisicyon, CC BY-SA 4.0

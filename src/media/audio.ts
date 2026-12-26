@@ -45,6 +45,8 @@ export interface AudioEngine {
   rearmFrom(srcTime: number): void;
   serviceSound(kind: string): void;
   chime(): void;
+  /** Falls silent for good. */
+  stop(): void;
   readonly started: boolean;
   readonly muted: boolean;
 }
@@ -435,6 +437,7 @@ export function createAudioEngine(train: AudioTrain, route: AudioRoute): AudioEn
   return {
     start, update, horn, toggleMute, stats, rearmFrom, serviceSound,
     chime: () => fireTrigger("departure_chime", 0, null),
+    stop() { if (started && ctx) void ctx.close(); },
     get started() { return started; },
     get muted() { return muted; },
   };

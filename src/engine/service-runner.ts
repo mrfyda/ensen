@@ -88,6 +88,12 @@ export interface ServiceRunnerOpts {
    * short of that has footage running past it, so the Player owns the stop.
    */
   endAt?: string;
+  /**
+   * What the clock read when the train came in here from an earlier run. A train
+   * that changes ends on the way is two runs, and a late first one makes the
+   * second late: its hold opens at this reading if that is past the usual lead.
+   */
+  readyS?: number;
   rules?: Partial<Rules>;
 }
 
@@ -470,6 +476,40 @@ function resolveEndIdx(stations: Station[], want: string | undefined | null, sta
   return idx;
 }
 
+// A train that changes ends on the way is driven as two runs, each with a runner of
+// its own, and debriefed as the one Service it is. The station it turns round at is
+// the last row of one and the first of the next.
+function joinScorecards(cards: Scorecard[]): Scorecard {
+  if (cards.length === 1) return cards[0];
+  const stations: StationRow[] = [];
+  for (const card of cards) {
+    const last = stations.pop(), [first, ...rest] = card.stations, km = last?.km ?? 0;
+    stations.push(last ? { ...last, dep: first.dep } : first, ...rest.map((s) => ({ ...s, km: km + s.km })));
+  }
+  const penalties = new Map<string, { reason: string; points: number; count: number }>();
+  for (const p of cards.flatMap((c) => c.penalties)) {
+    const had = penalties.get(p.reason);
+    penalties.set(p.reason, { reason: p.reason, points: round1(p.points + (had?.points ?? 0)), count: p.count + (had?.count ?? 0) });
+  }
+  const penaltyTotal = round1(cards.reduce((sum, c) => sum + c.penaltyTotal, 0));
+  // Each axis counts for as much as there was of it: stops, times, and approaches for the riding.
+  const joined = (name: keyof Scorecard["axes"], worth: (c: Scorecard) => number): AxisScore => {
+    const judged = cards.filter((c) => c.axes[name].score != null), all = judged.reduce((sum, c) => sum + worth(c), 0);
+    return { score: all ? round1(judged.reduce((sum, c) => sum + c.axes[name].score! * worth(c), 0) / all) : null, weight: RULES.axes[name], samples: cards.reduce((sum, c) => sum + c.axes[name].samples, 0) };
+  };
+  const axes: Scorecard["axes"] = {
+    driving: joined("driving", (c) => c.stations.length - 1), stopping: joined("stopping", (c) => c.axes.stopping.samples),
+    punctuality: joined("punctuality", (c) => c.axes.punctuality.samples), safety: { score: clamp100(round1(100 - penaltyTotal)), weight: RULES.axes.safety, samples: 1 },
+  };
+  const live = Object.values(axes).filter((a) => a.score != null), total = round1(live.reduce((sum, a) => sum + a.score! * a.weight, 0) / live.reduce((sum, a) => sum + a.weight, 0));
+  return {
+    service: { ...cards[0].service, to: cards[cards.length - 1].service.to }, syntheticAnchor: cards.some((c) => c.syntheticAnchor),
+    grade: gradeFor(total, RULES), total, axes, penalties: [...penalties.values()], penaltyTotal,
+    driving: { jerk: 0, notch: 0, jolt: 0, ...Object.fromEntries((["jerk", "notch", "jolt"] as const).map((k) => [k, round1(cards.reduce((sum, c) => sum + c.driving[k], 0))])) },
+    stations,
+  };
+}
+
 // ── The runner ─────────────────────────────────────────────────────────
 function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
   const rules: Rules = Object.assign({}, RULES, opts.rules || {});
@@ -523,7 +563,8 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
   if (originDep == null) {
     throw new Error(`service-runner: ${stations[0].name} carries no departure time — nothing to schedule against`);
   }
-  let clockS = sched(originDep) - rules.preDepartureLeadS;
+  const readyS = opts.readyS ?? -Infinity;
+  let clockS = Math.max(sched(originDep) - rules.preDepartureLeadS, readyS);
 
   // The timetable as a flat event list in schedule order — every arrival and
   // every departure. The strip shows the next two; punctuality scores them
@@ -539,7 +580,7 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
   // ── state ────────────────────────────────────────────────────────────
   let phase: ServiceView["phase"] = "hold";
   let stationIdx = 0;          // the station being held at, or approached
-  let departAt: number | null = sched(originDep);
+  let departAt: number | null = Math.max(sched(originDep), readyS + rules.minRitualS);
   let departWindowOpen = false;
   let holdEnteredAt = clockS;  // wall time the current hold began
   let holdPosM = stations[0].posM; // where the train stands during this hold
@@ -1211,4 +1252,4 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
   return { view, tick, scorecard, rules, startPosM: stations[0].posM };
 }
 
-export { createServiceRunner, RULES, PENALTY_LABELS, formatClock, parseClock };
+export { createServiceRunner, joinScorecards, RULES, PENALTY_LABELS, formatClock, parseClock };

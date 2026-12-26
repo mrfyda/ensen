@@ -21,6 +21,7 @@ spec:
   startingTE_kN: 105       # [3]
   massT: 118               # tare [2]
   cars: 3 (R-M-R), 59.34 m # over couplers [1]
+  lengthM: 59.34
   maxSpeedKmh: 90          # [3]
   supply: 1500 V DC
   gaugeMm: 1668
