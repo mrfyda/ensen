@@ -68,10 +68,22 @@ safety:
     this series for international trains, the traffic that leaflet covers. No CP
     figure was found; one would supersede it.
 
-hud: null                  # no cab yet: the text HUD stands in
+hud: cp-0350
+model: cp-0350             # outside, off [3]; the skin above brings the cab, measured off [4]
 
 sources:
   - https://web.archive.org/web/20241003203931/http://trainlogistic.com/pt/Comboios/Gabinete/fich_atm0350.htm   # [1] full datasheet
   - http://www.railfaneurope.net/list/portugal_cp-uvir.html          # [2] fleet list: left on the Leste line, 269 kW
   - https://web.archive.org/web/20230730045345/http://www.trainlogistic.com/Imagens/Comboios/unid_die/eg-0350.jpg   # [3] dimensioned drawing
   - https://cp.pt/info/w/institucional/serie-cp-0350                 # CP: in service, 100 km/h, Regional and international
+  - https://web.archive.org/web/2024/https://www.trainlogistic.com/Imagens/Comboios/unid_die/CP0350cab.jpg       # [4] the cab: T. Henriques
+  - https://web.archive.org/web/2024/https://www.trainlogistic.com/Imagens/Comboios/unid_die/CP0350int.jpg       # the saloon: T. Henriques
+  - https://web.archive.org/web/2024/https://www.trainlogistic.com/Imagens/Comboios/unid_die/CP0350bogie.jpg     # a bogie, from the side: T. Henriques
+  # Exterior photographs, Wikimedia Commons: colours and fittings.
+  - https://commons.wikimedia.org/wiki/File:CP_0361_(54399993292).jpg                                            # 0361 in 2025, today's livery and the roof: Nelso Silva, CC BY-SA 2.0
+  - https://commons.wikimedia.org/wiki/File:CP_0364.jpg                                                          # 0364 in 2025: Joaogabrielcosta.fzz, CC BY-SA 4.0
+  - https://commons.wikimedia.org/wiki/File:CP_Class_0350_Allan_railcar_at_Entroncamento,_service_to_Badajoz_(53297485921).jpg   # 0361 in 2023, cab 2's end: Jon Worth, CC BY 2.0
+  - https://commons.wikimedia.org/wiki/File:20230310_Spanien_Badajoz_Nahverkehrszug_Entroncamento_BR_0350.jpg    # 0360 in 2023, the front: Bvcmz248.5, CC0
+  - https://commons.wikimedia.org/wiki/File:Automotora_CP0360_no_Entroncamento_(22471862314).jpg                 # 0358 head on: _morgado, CC BY 2.0
+  - https://commons.wikimedia.org/wiki/File:Automotora_CP0360_no_Entroncamento_(22676288117).jpg                 # 0358 and 0360, the ends side on: _morgado, CC BY 2.0
+  - https://commons.wikimedia.org/wiki/File:Automotora_CP0360_no_Entroncamento_(22471859354).jpg                 # 0358, the middle side on: _morgado, CC BY 2.0
