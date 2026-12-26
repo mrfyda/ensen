@@ -19,10 +19,12 @@ import { Alignment, BED_M } from "./alignment.ts";
 
 import { createOverheadLine } from "./overhead-line.ts";
 import { Ribbon } from "./ribbon.ts";
+import { openAirM, shutOut, trainInDark, Tunnels } from "./tunnels.ts";
 
 import type { CabModel, UnitCar, UnitModel } from "../content/trains.ts";
 import type { TrackPlan } from "./alignment.ts";
 import type { Place, Section } from "./ribbon.ts";
+import type { Bore, Mouth } from "./tunnels.ts";
 import type { View3D } from "./view-3d.ts";
 
 export interface OutsideView extends View3D {
@@ -31,6 +33,8 @@ export interface OutsideView extends View3D {
   proto: {
     line: Alignment;
     trainM: number;
+    /** How much daylight a tunnel shuts out of the cab: 0 in the open, 1 deep inside. */
+    dark(posM: number): number;
     dress(build: (key: number, chunk: Chunk) => void, paved: (x: number, y: number) => boolean): void;
     inCab(on: boolean): void;
     renderFrom(posM: number, velMs: number, eye: Eye): void;
@@ -68,6 +72,7 @@ const BALLAST_TILE_M = 2.6;
 const BALLAST_Y = -0.2;
 const GROUND_Y = -BED_M;
 const SLICE_M = 10;
+const CLEAR_OF_TRAIN_M = 7;        // the least between its end and a camera in a tunnel
 const PLATFORM_DEPTH_M = 3;        // deep enough to reach the ground on a slope
 // Lisbon's summer sunrise, east-north-east, a little way up.
 const SUN_AZIMUTH = THREE.MathUtils.degToRad(68), SUN_HEIGHT = THREE.MathUtils.degToRad(19);
@@ -195,6 +200,30 @@ function concreteTexture() {
   return t;
 }
 
+/** Courses of cut stone, a tile of them three metres wide and high. */
+function stoneTexture() {
+  const t = painted(768, 768, (ctx) => {
+    ctx.fillStyle = "#3b3934";
+    ctx.fillRect(0, 0, 768, 768);
+    for (let row = 0; row < 8; row++) {
+      for (let x = row % 2 ? -80 : 0; x < 768; x += 160) {
+        const v = rnd(-16, 16);
+        for (const at of x < 0 ? [x, x + 768] : [x]) {
+          ctx.fillStyle = `rgb(${126 + v},${120 + v},${108 + v})`;
+          ctx.fillRect(at + 2, row * 96 + 2, 156, 92);
+        }
+      }
+    }
+    for (let i = 0; i < 14000; i++) {
+      const v = rnd(-30, 26);
+      ctx.fillStyle = `rgba(${118 + v},${112 + v},${100 + v},0.35)`;
+      ctx.fillRect(rnd(0, 768), rnd(0, 768), rnd(1, 5), rnd(1, 4));
+    }
+  });
+  t.repeat.set(1 / 3, 1 / 3);
+  return t;
+}
+
 function skyTexture(glow = false) {
   const W = 4096, H = 2048;
   // SphereGeometry's own mapping: u runs from -x round through +z.
@@ -275,7 +304,8 @@ export function createOutsideView(o: OutsideViewOpts): OutsideView {
   const model = o.model ?? UNSEEN;
   const trainM = model.lengthM * o.coupledUnits;
   const line = new Alignment(o.track);
-  const overhead = createOverheadLine(line, o.track, model.contactWireM, o.volts);
+  const tunnels = new Tunnels(line, o.track.tunnels);
+  const overhead = createOverheadLine(line, o.track, tunnels, model.contactWireM, o.volts);
 
   const sun = new THREE.DirectionalLight(0xffeada, 3.7);
   sun.castShadow = true;
@@ -309,7 +339,12 @@ export function createOutsideView(o: OutsideViewOpts): OutsideView {
     object.add(dark);
     scene.add(object);
   }
-  const beam = new THREE.SpotLight(0xffe9c4, 260, 90, 0.34, 0.9, 1.4);
+  const skins = new Set<THREE.Material>();
+  for (const { object } of cars) object.traverse((it) => { if (it instanceof THREE.Mesh) for (const m of [it.material].flat()) if (m instanceof THREE.MeshStandardMaterial) skins.add(m); });
+  if (o.track.tunnels?.length) for (const m of skins) shutOut(m, "train");
+  trainInDark.lengthM.value = trainM;
+  const BEAM = { power: 260, angle: 0.34 }, IN_DARK = { power: 130, angle: 0.85 };      // in a tunnel its faint edges are seen too
+  const beam = new THREE.SpotLight(0xffe9c4, BEAM.power, 90, BEAM.angle, 0.9, 1.4);
   beam.position.set(cars[0].behind + 0.3, 1.7, 0);
   beam.target.position.set(cars[0].behind + 24, -0.6, 0);
   cars[0].object.add(beam, beam.target);
@@ -326,18 +361,20 @@ export function createOutsideView(o: OutsideViewOpts): OutsideView {
 
   const ballast = ballastTextures(), concrete = concreteTexture();
   const M = {
-    ballast: new THREE.MeshStandardMaterial({ map: ballast.map, bumpMap: ballast.relief, bumpScale: 5, roughness: 0.95 }),
-    rust: new THREE.MeshStandardMaterial({ color: 0x49352a, roughness: 0.85, metalness: 0.2 }),
-    polished: new THREE.MeshStandardMaterial({ color: 0xc9c6c0, roughness: 0.22, metalness: 0.95 }),
-    sleeper: new THREE.MeshStandardMaterial({ color: 0x9a948a, roughness: 0.92, transparent: true }),
-    concrete: new THREE.MeshStandardMaterial({ map: concrete, roughness: 0.9 }),
-    tactile: new THREE.MeshStandardMaterial({ color: 0xb98f2c, roughness: 0.85 }),
-    coping: new THREE.MeshStandardMaterial({ color: 0xb9b4a8, roughness: 0.8 }),
+    ballast: shutOut(new THREE.MeshStandardMaterial({ map: ballast.map, bumpMap: ballast.relief, bumpScale: 5, roughness: 0.95 })),
+    rust: shutOut(new THREE.MeshStandardMaterial({ color: 0x49352a, roughness: 0.85, metalness: 0.2 })),
+    polished: shutOut(new THREE.MeshStandardMaterial({ color: 0xc9c6c0, roughness: 0.22, metalness: 0.95 })),
+    sleeper: shutOut(new THREE.MeshStandardMaterial({ color: 0x9a948a, roughness: 0.92, transparent: true })),
+    concrete: shutOut(new THREE.MeshStandardMaterial({ map: concrete, roughness: 0.9 })),
+    tactile: shutOut(new THREE.MeshStandardMaterial({ color: 0xb98f2c, roughness: 0.85 })),
+    coping: shutOut(new THREE.MeshStandardMaterial({ color: 0xb9b4a8, roughness: 0.8 })),
     steel: new THREE.MeshStandardMaterial({ color: 0x8d9396, roughness: 0.5, metalness: 0.6 }),
-    mast: new THREE.MeshStandardMaterial({ color: 0x8d9396, roughness: 0.5, metalness: 0.6, vertexColors: true }),
+    mast: shutOut(new THREE.MeshStandardMaterial({ color: 0x8d9396, roughness: 0.5, metalness: 0.6, vertexColors: true })),
     wire: new THREE.MeshBasicMaterial({ color: 0x1d1a18, side: THREE.DoubleSide }),
     deck: new THREE.MeshStandardMaterial({ map: concrete, color: 0xb5b0a6, roughness: 0.9, side: THREE.DoubleSide }),
-    ground: new THREE.MeshStandardMaterial({ map: ground, roughness: 1, side: THREE.DoubleSide, vertexColors: true }),
+    ground: shutOut(new THREE.MeshStandardMaterial({ map: ground, roughness: 1, side: THREE.DoubleSide, vertexColors: true }), "ground"),
+    stone: shutOut(new THREE.MeshStandardMaterial({ map: stoneTexture(), roughness: 0.95, side: THREE.DoubleSide })),
+    lining: shutOut(new THREE.MeshStandardMaterial({ map: concrete, color: 0xb5b0a6, roughness: 0.9, side: THREE.DoubleSide })),
     grass: new THREE.MeshStandardMaterial({ map: tuftTexture(), alphaTest: 0.35, alphaToCoverage: true, roughness: 1 }),
   };
   const clips = [-1, 1].flatMap((s) => [-0.12, 0.12].map((dz) =>
@@ -359,7 +396,7 @@ export function createOutsideView(o: OutsideViewOpts): OutsideView {
   const railAt = [-1, 1].map((s) => s * (o.gaugeM / 2 + 0.036));
 
   // ── Which piece of which track belongs to which length of the line ─────
-  interface Piece { points: number[]; z: number[]; along: number }
+  interface Piece { points: number[]; z: number[]; along: number; covered: boolean; dark?: number[] }
   type Platform = TrackPlan["platforms"][number];
   const pieces = new Map<number, Piece[]>(), decksIn = new Map<number, Piece[]>();
   const platformsIn = new Map<number, Platform[]>();
@@ -368,17 +405,19 @@ export function createOutsideView(o: OutsideViewOpts): OutsideView {
     if (list) list.push(value); else map.set(key, [value]);
   };
   function share(into: Map<number, Piece[]>, points: number[], z: number[]) {
-    const { s } = line.trace(points);
-    let key = NaN, piece: Piece | null = null, along = 0;
+    const { s, off } = line.trace(points);
+    let key = NaN, piece: Piece | null = null, along = 0, covered = false;
     for (let k = 0; k < z.length; k++) {
       const x = points[2 * k], y = points[2 * k + 1];
       if (k) along += Math.hypot(x - points[2 * k - 2], y - points[2 * k - 1]);
-      const here = Math.floor(s[k] / CHUNK_M);
+      const here = Math.floor(s[k] / CHUNK_M), hidden = tunnels.at(s[k], off[k], z[k]) !== undefined, dark = hidden ? tunnels.dark(s[k], off[k], z[k]) : 0;
       piece?.points.push(x, y);                       // the seam belongs to both
       piece?.z.push(z[k]);
-      if (here !== key) {
+      piece?.dark?.push(dark);
+      if (here !== key || hidden !== covered) {
         key = here;
-        piece = { points: [x, y], z: [z[k]], along };
+        covered = hidden;
+        piece = { points: [x, y], z: [z[k]], along, covered, ...(hidden ? { dark: [dark] } : {}) };
         push(into, key, piece);
       }
     }
@@ -419,8 +458,10 @@ export function createOutsideView(o: OutsideViewOpts): OutsideView {
       return new THREE.Vector3(
         x + Math.sin(heading) * across[col] - centre.x, z[row * n + col] - centre.z, -(y - Math.cos(heading) * across[col] - centre.y));
     };
-    const pos: number[] = [], nor: number[] = [], uv: number[] = [], tint: number[] = [], index: number[] = [];
+    const pos: number[] = [], nor: number[] = [], uv: number[] = [], tint: number[] = [], dark: number[] = [], index: number[] = [];
     const [ox, oy] = [centre.x % GROUND_TILE_M, centre.y % GROUND_TILE_M];
+    const cut = Map.groupBy(tunnels.mouths.filter((m) => m.bore.kind !== "slab"), (m) => Math.floor(m.s / rowM));
+    const covers = tunnels.bores.filter((b) => b.kind === "slab" && b.from < (last + 1) * rowM && b.to > (first - 1) * rowM);
     for (let r = first; r <= last; r++) {
       for (let c = 0; c < n; c++) {
         const v = vertex(r, c), up = vertex(r + 1, c).sub(vertex(r - 1, c)).cross(vertex(r, c + 1).sub(vertex(r, c - 1))).normalize();
@@ -429,9 +470,43 @@ export function createOutsideView(o: OutsideViewOpts): OutsideView {
         nor.push(up.x, up.y, up.z);
         uv.push((v.x + ox) / GROUND_TILE_M, (oy - v.z) / GROUND_TILE_M);
         tint.push(...(paved?.(v.x + centre.x, centre.y - v.z) ? [2.3, 2.0, 2.6] : [1, 1, 1]));
-        if (r < last && c < n - 1) {
+        dark.push(Math.max(0, ...covers.map((b) => tunnels.dark(r * rowM, across[c], tunnels.across(b, r * rowM).z))));
+        if (r < last && c < n - 1 && !cut.has(r)) {
           const k = (r - first) * n + c;
           index.push(k, k + 1, k + n, k + 1, k + n + 1, k + n);
+        }
+      }
+    }
+    for (const [r, mouths] of cut) if (r >= first && r < last) breakGround(r, mouths);
+
+    /** Between two rows with a tunnel mouth between them the ground does not slope: it stops at the mouth, with a hole for it. */
+    function breakGround(r: number, mouths: Mouth[]) {
+      const at = across.map((x) => mouths.reduce((a, b) => (Math.abs(b.left + b.right - 2 * x) < Math.abs(a.left + a.right - 2 * x) ? b : a)));
+      const point = (s: number, off: number, h: number) => {
+        const { x, y, heading } = line.at(s);
+        return new THREE.Vector3(x + Math.sin(heading) * off - centre.x, h - centre.z, -(y - Math.cos(heading) * off - centre.y));
+      };
+      const quad = (corners: THREE.Vector3[], on: [number, number][], up = corners[1].clone().sub(corners[0]).cross(corners[2].clone().sub(corners[0])).normalize()) => {
+        const k = pos.length / 3;
+        corners.forEach((v, i) => { pos.push(v.x, v.y, v.z); nor.push(up.x, up.y, up.z); uv.push(on[i][0] / GROUND_TILE_M, on[i][1] / GROUND_TILE_M); tint.push(1, 1, 1); dark.push(0); });
+        index.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+      };
+      const flat = (v: THREE.Vector3): [number, number] => [v.x + ox, oy - v.z];
+      for (let c = 0; c + 1 < n; c++) {
+        const [x0, x1] = [across[c], across[c + 1]], [a0, a1, b0, b1] = [z[r * n + c], z[r * n + c + 1], z[(r + 1) * n + c], z[(r + 1) * n + c + 1]];
+        const near = [point(r * rowM, x0, a0), point(r * rowM, x1, a1), point(at[c].s, x0, a0), point(at[c + 1].s, x1, a1)];
+        const far = [point(at[c].s, x0, b0), point(at[c + 1].s, x1, b1), point((r + 1) * rowM, x0, b0), point((r + 1) * rowM, x1, b1)];
+        for (const q of [near, far]) quad(q, q.map(flat));                   // like the rest, these face up
+        const m = at[c], way = line.at(m.s).heading, { beside, top } = Tunnels.front(m), hole = [m.left - beside + 0.1, m.right + beside - 0.1];
+        const stops = [x0, ...hole.filter((x) => x > x0 && x < x1), x1];
+        for (let i = 0; i + 1 < stops.length; i++) {
+          const [u, v] = [stops[i], stops[i + 1]], open = (u + v) / 2 > hole[0] && (u + v) / 2 < hole[1];
+          const ends = [u, v].map((x) => {
+            const f = (x - x0) / (x1 - x0), a = a0 + f * (a1 - a0), b = b0 + f * (b1 - b0), foot = open ? Math.max(Math.min(a, b), m.z + top - 0.1) : Math.min(a, b);
+            return { x, s: at[c].s + f * (at[c + 1].s - at[c].s), foot, head: Math.max(a, b, foot) };
+          });
+          if (m.out > 0) ends.reverse();                                       // to face the way out
+          quad([...ends.map((e) => point(e.s, e.x, e.foot)), ...ends.map((e) => point(e.s, e.x, e.head))], [...ends.map((e): [number, number] => [e.x, e.foot]), ...ends.map((e): [number, number] => [e.x, e.head])], new THREE.Vector3(Math.cos(way) * m.out, 0, -Math.sin(way) * m.out));
         }
       }
     }
@@ -440,8 +515,21 @@ export function createOutsideView(o: OutsideViewOpts): OutsideView {
     g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
     g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
     g.setAttribute("color", new THREE.Float32BufferAttribute(tint, 3));
+    if (covers.length) g.setAttribute("dark", new THREE.Float32BufferAttribute(dark, 1));
     g.setIndex(index);
     return g;
+  }
+
+  /** Tells a geometry in one length of the line how dark it is, where a tunnel is near. */
+  function shade(g: THREE.BufferGeometry, key: number, centre: Place): THREE.BufferGeometry {
+    const from = (key - 1) * CHUNK_M, to = (key + 2) * CHUNK_M;
+    if (!tunnels.bores.some((b) => b.from < to && b.to > from)) return g;
+    const at = g.getAttribute("position"), dark = new Float32Array(at.count), i = line.indexAt(Math.max(0, (key + 0.5) * CHUNK_M));
+    for (let k = 0; k < at.count; k++) {
+      const { s, off } = line.locate(at.getX(k) + centre.x, centre.y - at.getZ(k), i, 60);
+      dark[k] = tunnels.dark(s, off, line.at(s).z);
+    }
+    return g.setAttribute("dark", new THREE.BufferAttribute(dark, 1));
   }
 
   const dummy = new THREE.Object3D();
@@ -466,7 +554,7 @@ export function createOutsideView(o: OutsideViewOpts): OutsideView {
     const chunk: Chunk = { group: new THREE.Group(), x: mid.x, y: mid.y, z: mid.z };
     const mine = pieces.get(key) ?? [], stops = platformsIn.get(key) ?? [];
     // Neighbours too, so nothing sprouts on a track just over the seam.
-    const around = [key - 1, key, key + 1].flatMap((k) => pieces.get(k) ?? []);
+    const around = [key - 1, key, key + 1].flatMap((k) => pieces.get(k) ?? []).filter((p) => !p.covered);
     const slabs = [key - 1, key, key + 1].flatMap((k) => platformsIn.get(k) ?? []);
     const mesh = (g: THREE.BufferGeometry, m: THREE.Material) => {
       const it = new THREE.Mesh(g, m);
@@ -519,33 +607,36 @@ export function createOutsideView(o: OutsideViewOpts): OutsideView {
       },
       () => {
         const bed = new Ribbon(chunk), rust = new Ribbon(chunk), head = new Ribbon(chunk);
-        for (const { points, z } of mine) {
-          bed.lay(points, z, BED);
-          for (const at of railAt) { rust.lay(points, z, shifted(RAIL, at)); head.lay(points, z, shifted(HEAD, at)); }
+        for (const { points, z, dark } of mine) {
+          bed.lay(points, z, BED, dark);
+          for (const at of railAt) { rust.lay(points, z, shifted(RAIL, at), dark); head.lay(points, z, shifted(HEAD, at), dark); }
         }
         mesh(bed.geometry(BALLAST_TILE_M), M.ballast);
         mesh(rust.geometry(1), M.rust);
         mesh(head.geometry(1), M.polished);
       },
       () => {
-        const places: number[][] = [];
-        for (const { points: p, z, along } of mine) {
+        const places: number[][] = [], shade: number[] = [];
+        for (const { points: p, z, along, dark } of mine) {
           let run = along;
           for (let i = 0; i + 3 < p.length; i += 2) {
             const dx = p[i + 2] - p[i], dy = p[i + 3] - p[i + 1], l = Math.hypot(dx, dy), turn = Math.atan2(dy, dx);
             for (let at = Math.ceil(run / o.sleeperSpacingM) * o.sleeperSpacingM - run; at < l; at += o.sleeperSpacingM) {
               const h = z[i / 2] + ((z[i / 2 + 1] - z[i / 2]) * at) / l - chunk.z;
               places.push([p[i] + (dx * at) / l - chunk.x, h - 0.225, -(p[i + 1] + (dy * at) / l - chunk.y), turn, 1]);
+              shade.push(dark ? dark[i / 2] + ((dark[i / 2 + 1] - dark[i / 2]) * at) / l : 0);
             }
             run += l;
           }
         }
-        instances(chunk.group, sleeper, M.sleeper, places);
+        const shaded = shade.some((d) => d > 0);
+        const geometry = shaded ? sleeper.clone().setAttribute("dark", new THREE.InstancedBufferAttribute(new Float32Array(shade), 1)) : sleeper;
+        instances(chunk.group, geometry, M.sleeper, places);
       },
       () => {
         for (const p of stops) {
           const slices = slabs3d(p, chunk);
-          if (slices.length) mesh(mergeGeometries(slices), M.concrete);
+          if (slices.length) mesh(shade(mergeGeometries(slices), key, chunk), M.concrete);
           const coping = new Ribbon(chunk), tactile = new Ribbon(chunk);
           for (const { points: e, z } of p.edges) {
             // The platform lies to one side of its edge; find out which.
@@ -557,8 +648,8 @@ export function createOutsideView(o: OutsideViewOpts): OutsideView {
             coping.lay(e, z, band(-0.04, 0.34, 0.03));
             tactile.lay(e, z, band(0.62, 1.02, 0.025));
           }
-          mesh(coping.geometry(1), M.coping);
-          mesh(tactile.geometry(1), M.tactile);
+          mesh(shade(coping.geometry(1), key, chunk), M.coping);
+          mesh(shade(tactile.geometry(1), key, chunk), M.tactile);
           nameBoards(chunk, p);
         }
       },
@@ -568,11 +659,12 @@ export function createOutsideView(o: OutsideViewOpts): OutsideView {
         mesh(wire.geometry(1), M.wire);
       },
       () => {
-        const places: number[][] = [];
+        const places: number[][] = [], mouths = tunnels.mouths.filter((m) => m.s > (key - 1) * CHUNK_M && m.s < (key + 2) * CHUNK_M);
         for (let i = 0; i < 9500; i++) {
           const s = THREE.MathUtils.clamp((key + Math.random()) * CHUNK_M, 5, line.length - 5), { x, y, heading } = line.at(s);
           const off = (Math.random() < 0.5 ? -1 : 1) * (3.7 + Math.random() ** 1.7 * 62);
           const gx = x + Math.sin(heading) * off, gy = y - Math.cos(heading) * off;
+          if (mouths.some((m) => Math.abs(s - m.s) < 11 && off > m.left - 9 && off < m.right + 9)) continue;
           if (paved?.(gx, gy) || clearance(gx, gy, 3.6) < 3.6 || slabs.some((p) => inside(gx, gy, p.outline))) continue;
           places.push([gx - chunk.x, line.groundAt(s, off) - chunk.z - 0.02, -(gy - chunk.y), Math.random() * 3, 0.14 + Math.random() ** 2.5 * 0.5]);
         }
@@ -657,15 +749,30 @@ export function createOutsideView(o: OutsideViewOpts): OutsideView {
     }
   }
 
+  /** A tunnel whole, however long, or its far end would let in the sky. */
+  function hollow(bore: Bore, chunk: Chunk) {
+    const add = (g: THREE.BufferGeometry, m: THREE.Material) => {
+      const it = new THREE.Mesh(g, m);
+      it.receiveShadow = true;
+      chunk.group.add(it);
+    };
+    const { lining, floor } = tunnels.bore(bore, chunk, BALLAST_TILE_M);
+    const masonry = bore.kind === "arch" ? M.stone : M.lining;
+    add(lining, masonry);
+    add(floor, M.ballast);
+    for (const m of tunnels.mouths) if (m.bore === bore) add(tunnels.front(m, chunk), masonry);
+  }
+
   const shared = new Set<THREE.BufferGeometry>([sleeper, tuft]);
-  const chunks = new Map<number, Chunk>();
-  let jobs: { key: number; run: () => void }[] = [];
+  const chunks = new Map<number | Bore, Chunk>();
+  let jobs: { key: number | Bore; run: () => void }[] = [];
   let dressing: ((key: number, chunk: Chunk) => void) | null = null;
   let paved: ((x: number, y: number) => boolean) | null = null;
   function keepWorld(s: number, all: boolean) {
     const first = Math.floor((s - trainM - 250) / CHUNK_M), last = Math.floor((s + viewM) / CHUNK_M);
+    const near = (b: Bore) => b.to > first * CHUNK_M && b.from < (last + 1) * CHUNK_M;
     for (const [key, { group }] of chunks) {
-      if (key >= first && key <= last) continue;
+      if (typeof key === "number" ? key >= first && key <= last : near(key)) continue;
       scene.remove(group);
       group.traverse((it) => {
         if (it instanceof THREE.InstancedMesh) it.dispose();
@@ -681,6 +788,13 @@ export function createOutsideView(o: OutsideViewOpts): OutsideView {
       scene.add(chunk.group);
       jobs.push(...steps.map((run) => ({ key, run })));
       if (dressing) jobs.push({ key, run: () => dressing!(key, chunk) });
+    }
+    for (const bore of tunnels.bores) {
+      if (chunks.has(bore) || !near(bore)) continue;
+      const { x, y, z } = line.at((bore.from + bore.to) / 2), chunk: Chunk = { group: new THREE.Group(), x, y, z };
+      chunks.set(bore, chunk);
+      scene.add(chunk.group);
+      jobs.push({ key: bore, run: () => hollow(bore, chunk) });
     }
     // A cut to somewhere new is built at once; driving, one job a frame.
     for (let n = all ? jobs.length : 1; n > 0 && jobs.length; n--) jobs.shift()!.run();
@@ -706,8 +820,8 @@ export function createOutsideView(o: OutsideViewOpts): OutsideView {
     { behind: trainM - 5, up: 2.0, from: [-14.5, 1.2, 8.5], reach: 34 },
     { behind: 36, up: 0, from: [68, 13, 36], reach: 120 },
   ];
-  let shot = 0, turning = 0, heading: number | null = null, shadowedAt = NaN, nose: Place = { x: 0, y: 0, z: 0 }, lifted = 0;
-  const up = new THREE.Vector3(0, 1, 0), arm = new THREE.Vector3(), target = new THREE.Vector3();
+  let shot = 0, turning = 0, heading: number | null = null, shadowedAt = NaN, nose: Place = { x: 0, y: 0, z: 0 }, inside = 0;
+  const up = new THREE.Vector3(0, 1, 0), arm = new THREE.Vector3(), target = new THREE.Vector3(), moved = new THREE.Vector3(), left = new THREE.Vector3();
 
   function frameShot() {
     const { from: [ahead, high, right], reach } = SHOTS[shot], h = heading ?? 0;
@@ -718,10 +832,29 @@ export function createOutsideView(o: OutsideViewOpts): OutsideView {
     shadowedAt = NaN;
   }
 
+  /**
+   * Where a tunnel would hide the train the camera rides in it with the train instead:
+   * on the line's axis, as far ahead or behind as it was, looking the same way.
+   * Returns how far it has gone over to that, eased in on the way to the mouth.
+   */
+  function rideInside(s: number, behind: number, h: number): number {
+    const c = camera.position, ahead = (c.x - target.x) * Math.cos(h) - (c.z - target.z) * Math.sin(h);
+    const dir = ahead < -1 ? -1 : 1, clear = CLEAR_OF_TRAIN_M + (dir > 0 ? behind : trainM - behind);
+    const at = s - behind + dir * Math.max(clear, Math.hypot(c.x - target.x, c.z - target.z)), p = line.at(at);
+    const under = THREE.MathUtils.smoothstep(tunnels.underCover(at, p.z, 40), 0, 1);
+    if (!under) return 0;
+    const bore = tunnels.at(at, 0, p.z), wall = bore && tunnels.across(bore, at);
+    const off = wall && wall.right - wall.left > 7 ? (wall.left + wall.right) / 2 : 0;       // between two tracks; on the only one
+    arm.set(p.x + Math.sin(p.heading) * off - nose.x, p.z - nose.z + 2.6, -(p.y - Math.cos(p.heading) * off - nose.y));
+    c.lerp(arm, under);
+    camera.lookAt(controls.target);
+    return under;
+  }
+
   function placeCamera(s: number, dt: number) {
     const { behind, up: high } = SHOTS[shot], p = line.at(s - behind, 8);
     target.set(p.x - nose.x, p.z - nose.z + high, -(p.y - nose.y));
-    camera.position.y -= lifted;                      // back to where the user left it
+    camera.position.sub(moved);                       // back to where the user left it
     if (heading === null) {
       heading = p.heading;
       frameShot();
@@ -742,6 +875,9 @@ export function createOutsideView(o: OutsideViewOpts): OutsideView {
       renderer.shadowMap.needsUpdate = true;
     }
 
+    left.copy(camera.position);
+    inside = rideInside(s, behind, p.heading);
+
     // Keep out of the ground, and pass over the train instead of through it.
     const c = camera.position, wx = c.x + nose.x, wy = nose.y - c.z;
     const { s: beside, off: right } = line.locate(wx, wy, line.indexAt(s), 80);
@@ -751,11 +887,11 @@ export function createOutsideView(o: OutsideViewOpts): OutsideView {
     }
     const over = 1 - THREE.MathUtils.smoothstep(off, 2.6, 4.2);
     const floor = Math.max(line.groundAt(beside, right) + 0.45, over ? line.at(beside).z - 0.4 + 6.4 * over : -Infinity) - nose.z;
-    lifted = Math.max(0, floor - c.y);
-    if (lifted) {
+    if (c.y < floor && inside < 1) {
       c.y = floor;
       camera.lookAt(controls.target);
     }
+    moved.copy(c).sub(left);
   }
 
   let width = 0, height = 0, ratio = 0;
@@ -767,6 +903,13 @@ export function createOutsideView(o: OutsideViewOpts): OutsideView {
     renderer.setSize(w, h);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+  }
+
+  /** What an eye at `s` makes of the headlight, and of haze, from out in the open (`dark` is 0) to deep in a tunnel (1). */
+  function eyeAt(s: number, dark: number) {
+    openAirM.value = (1 - dark) * tunnels.mouths.reduce((least, m) => Math.min(least, Math.abs(m.s - s)), 1e4);
+    beam.intensity = THREE.MathUtils.lerp(BEAM.power, IN_DARK.power, dark);
+    beam.angle = THREE.MathUtils.lerp(BEAM.angle, IN_DARK.angle, dark);
   }
 
   let lastS = NaN;
@@ -784,6 +927,7 @@ export function createOutsideView(o: OutsideViewOpts): OutsideView {
       group.position.set(x - nose.x, z - nose.z, -(y - nose.y));
       for (const it of group.children) if (it instanceof THREE.Mesh && it.material === M.grass) it.visible = Math.hypot(x - nose.x, y - nose.y) < 450;
     }
+    trainInDark.along.value.forEach((_, i, along) => { const at = s - (i / (along.length - 1)) * trainM; along[i] = tunnels.dark(at, 0, line.at(at).z); });
     beyond.position.y = far ? SEA_M - nose.z : -nose.z - 20;
     horizon?.position.set(-nose.x, -nose.z, nose.y);
     M.sleeper.opacity = sleeperVisibility(velMs, o.sleeperSpacingM);
@@ -798,6 +942,7 @@ export function createOutsideView(o: OutsideViewOpts): OutsideView {
   return {
     proto: {
       line, trainM,
+      dark: (posM) => { const s = line.fromEngine(posM); return tunnels.dark(s, 0, line.at(s).z); },
       dress(build, isPaved) { dressing = build; paved = isPaved; },
       inCab(on) {
         viewM = on ? 1300 : 700;
@@ -830,6 +975,8 @@ export function createOutsideView(o: OutsideViewOpts): OutsideView {
         eyeCamera.fov = eye.fov;
         eyeCamera.aspect = camera.aspect;
         eyeCamera.updateProjectionMatrix();
+        const s = line.fromEngine(posM);
+        eyeAt(s, tunnels.dark(s, 0, line.at(s).z));
         renderer.render(scene, eyeCamera);
       },
     },
@@ -852,6 +999,8 @@ export function createOutsideView(o: OutsideViewOpts): OutsideView {
     render(posM, velMs, dt) {
       fit();
       placeCamera(placeWorld(posM, velMs), dt);
+      const { s } = line.locate(camera.position.x + nose.x, nose.y - camera.position.z, line.indexAt(line.fromEngine(posM)), 80);
+      eyeAt(s, inside * tunnels.dark(s, 0, line.at(s).z));
       renderer.render(scene, camera);
     },
   };

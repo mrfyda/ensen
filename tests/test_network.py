@@ -13,6 +13,8 @@ import network_line as L
 import network_pack as K
 import network_parts as R
 import network_shape as G
+import network_tunnels as T
+import track_osm as O
 
 
 class Map:
@@ -324,6 +326,63 @@ class Files(unittest.TestCase):
 
         ends = {1: [1], 2: [-1, 2], 3: [-2, 3], 4: [-3]}
         self.assertEqual([L.wiring(Fake(), i, ends) for i in (1, 2, 3)], [[(0, 20, 25000)], [(0, 30.0, 25000)], []])
+
+
+class Tunnels(unittest.TestCase):
+    """Made-up track along x; a track is (metres right, from, to, tunnel from, tunnel to, height)."""
+
+    def bores(self, *tracks, over=30.0, end=600):
+        x = np.arange(0, end + 1, 5.0)
+        line = O.Line(np.stack([x, 0 * x], 1))
+        given = []
+        for off, a, b, u, v, z in tracks:
+            q = np.arange(a, b + 1, 5.0)
+            right = off(q) if callable(off) else np.full(len(q), float(off))
+            middle = (q[1:] + q[:-1]) / 2
+            given.append((np.stack([q, -right], 1), np.full(len(q), float(z)), (middle > u) & (middle < v), np.ones(len(q) - 1, bool)))
+        return T.bores(line, given, lambda s, off: over)
+
+    def test_tracks_side_by_side_share_a_bore_and_far_ones_do_not(self):
+        found = self.bores((0, 0, 600, 100, 400, 0), (4, 0, 600, 100, 400, 0), (18, 0, 600, 100, 400, 0))
+        self.assertEqual([(b["kind"], b["left"][0], b["right"][0]) for b in found], [("arch", 0, 4), ("arch", 18, 18)])
+        self.assertTrue(all(abs(b["from"] - 100) <= 2.5 and abs(b["to"] - 400) <= 2.5 for b in found))
+        self.assertGreater(found[0]["roof"][0], found[1]["roof"][0])
+
+    def test_a_side_mouth_runs_into_the_main_bore(self):
+        found = self.bores((0, 0, 600, 100, 400, 0), (lambda q: np.maximum(4, 24 - (q - 100) * 0.1), 0, 600, 100, 400, 0))
+        main, side = sorted(found, key=lambda b: b["from"] - b["to"])
+        self.assertEqual((main["from"], main["left"][0]), (97.5, 0)); self.assertLess(side["to"], 270)
+        self.assertGreater(max(main["right"]), 7)
+        self.assertEqual((main["opens"], side["opens"]), ([True, True], [True, False]))
+
+    def test_a_wider_bore_begins_where_another_track_goes_under(self):
+        found = self.bores((0, 0, 600, 100, 400, 0), (5.5, 0, 600, 200, 400, 0))
+        self.assertEqual([(b["right"][0], b["opens"]) for b in found], [(0, [True, False]), (5.5, [True, True])])
+        self.assertLess(abs(found[1]["from"] - 200), 3)
+
+    def test_track_on_another_level_has_a_bore_of_its_own_under_the_other(self):
+        found = self.bores((0, 0, 600, 100, 400, 0), (3, 0, 600, 100, 400, -7))
+        self.assertEqual(len(found), 2)
+        deep = min(found, key=lambda b: b["z"][0])
+        self.assertLess(max(deep["roof"]), 7 - 0.86)
+
+    def test_a_short_or_shallow_cover_is_a_slab_and_a_street_over_a_trench_a_box(self):
+        kinds = lambda **k: [b["kind"] for b in self.bores((0, 0, 600, 100, k.pop("to", 400), 0), **k)]
+        self.assertEqual([kinds(to=110), kinds(over=1.0), kinds(over=8.0), kinds(over=12.0)], [["slab"], ["slab"], ["box"], ["arch"]])
+
+    def test_the_ground_over_a_tunnel_is_as_surveyed_and_either_side_it_is_dug(self):
+        x = np.arange(0, 601, 5.0); p = np.stack([x, 0 * x], 1)
+
+        class Hill:
+            def at(self, q, zoom=16):
+                return np.full(len(q), 30.0)
+
+        tunnels = self.bores((0, 0, 600, 200, 400, 10), over=40.0)
+        open_ = (x < 200) | (x > 400)
+        across, z = O.lay_ground(Hill(), p, [(p[open_], np.full(open_.sum(), 10.0))], [], tunnels, T.across)
+        middle = list(across).index(0)
+        self.assertTrue((z[21:40] == 30).all())
+        self.assertTrue(np.allclose(z[5:19, middle], 10 - O.BED) and np.allclose(z[42:55, middle], 10 - O.BED))
 
 
 if __name__ == "__main__":

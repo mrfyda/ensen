@@ -7,21 +7,25 @@
 // the left of single track, on both sides in stations. Double track has a mast
 // outside each track, as OpenStreetMap maps them. Three tracks or more between masts
 // hang from ropes across them, as photographs show at Campanhã, Ermesinde and Algés.
+// In a tunnel wires hang from the roof.
 // On the 1500 V Cascais line masts are lattices, and two tracks share a beam, as at
 // Parede. ASSUMED: which curve gets which spacing, and every size not given above.
 
 import { Frame, Ribbon } from "./ribbon.ts";
+import { Tunnels } from "./tunnels.ts";
 
 import type { Alignment, TrackPlan } from "./alignment.ts";
 import type { Place, Tint, Vec } from "./ribbon.ts";
+import type { Bore } from "./tunnels.ts";
 
 const SETBACK_M = 3.2, CLOSEST_M = 2.9;
 const PLATFORM_SETBACK_M = 3.8, EDGE_M = 1.5;    // from the track, and from the edge, on a platform
 const SHARED_M = 13;                             // a wider gap between tracks has a mast for each
 const STAGGER_M = 0.2;                           // the wire runs from side to side, to wear the pantograph evenly
-const CARRIER_M = 1.2;                           // of the carrying wire above the contact wire, at a mast
+const CARRIER_M = 1.2, LOW_CARRIER_M = 0.35;     // of the carrying wire above the contact wire, at a mast and in a tunnel
 const SPANS_M = [50, 40, 30, 20];
 const LONG_BRIDGE_M = 40;
+const TUNNEL_SPAN_M = 30;
 const APART_M = 12;                              // the closest two rows may stand
 const JOIN_M = 1.2;
 const DC_VOLTS = 3000;                           // below this it is the Cascais kind
@@ -124,8 +128,8 @@ export function rowPlaces(fixed: number[], longest: (s: number) => number): numb
 /** A stretch of wired track, first point to last. `ends` says what each end meets: null where the wire stops. */
 interface Run { points: number[]; z: number[]; s: number[]; off: number[]; dc: boolean; ours: boolean; ends: [Joint | null, Joint | null] }
 interface Joint { run: Run; end?: 0 | 1 }
-interface Node { x: number; y: number; z: number; s: number; row: number }
-interface Met extends Crossing { x: number; y: number; z: number; dc: boolean }
+interface Node { x: number; y: number; z: number; s: number; row: number; up: number; dark: number }
+interface Met extends Crossing { x: number; y: number; z: number; dc: boolean; bore?: Bore }
 interface Row { s: number; x: number; y: number; heading: number; stagger: number; met: Met[]; platforms: Across[] }
 
 const STEEL: Tint = [1, 1, 1], RUSTED: Tint = [0.62, 0.6, 0.56], GLAZE: Tint = [0.2, 0.1, 0.07], ROPE: Tint = [0.12, 0.11, 0.1];
@@ -137,7 +141,7 @@ export interface OverheadLine {
 }
 
 /** `volts` is what to assume where the plan knows nothing of wires. */
-export function createOverheadLine(line: Alignment, plan: TrackPlan, wireY: number, volts: number): OverheadLine {
+export function createOverheadLine(line: Alignment, plan: TrackPlan, tunnels: Tunnels, wireY: number, volts: number): OverheadLine {
   const [railFrom, railTo] = plan.railed;
   const tracks = [
     { points: line.points.slice(2 * railFrom, 2 * railTo + 2), z: plan.pathZ.slice(railFrom, railTo + 1), wires: plan.pathWires?.map(([a, b, v]) => [a - railFrom, b - railFrom, v]) },
@@ -156,6 +160,7 @@ export function createOverheadLine(line: Alignment, plan: TrackPlan, wireY: numb
   })).sort((a, b) => Number(b.ours) - Number(a.ours));
   const all = runs.flatMap((r) => [r.s[0], r.s[r.s.length - 1]]), fixed: number[] = [];
   for (const { s } of stops) if (fixed.every((f) => Math.abs(f - s) >= APART_M)) fixed.push(s);
+  for (const { from, to, wired } of tunnels.bores) if (wired) for (const s of [from + 1.5, to - 1.5]) if (fixed.every((f) => Math.abs(f - s) >= APART_M)) fixed.push(s);
   if (runs.length) for (const s of [all.reduce((a, b) => Math.min(a, b)), all.reduce((a, b) => Math.max(a, b))]) if (fixed.every((f) => Math.abs(f - s) >= APART_M)) fixed.push(s);
 
   const bend = (s: number) => {
@@ -169,7 +174,8 @@ export function createOverheadLine(line: Alignment, plan: TrackPlan, wireY: numb
   });
   const longest = (s: number) => {
     const tightest = Math.max(...[0, 15, 30, 45].map((d) => Math.abs(bend(inside(s + d)))));
-    return longestSpan(1 / Math.max(tightest, 1e-6), decks.some((d) => s + 20 > d.from && s < d.to));
+    const span = longestSpan(1 / Math.max(tightest, 1e-6), decks.some((d) => s + 20 > d.from && s < d.to));
+    return tunnels.bores.some((b) => b.wired && s + 1 > b.from && s < b.to) ? Math.min(span, TUNNEL_SPAN_M) : span;
   };
   const rows: Row[] = rowPlaces(fixed, longest).map((s, k) => {
     const { x, y, heading } = line.at(Math.max(3, Math.min(line.length - 3, s))), k0 = bend(inside(s));
@@ -194,7 +200,7 @@ export function createOverheadLine(line: Alignment, plan: TrackPlan, wireY: numb
     crossings(t.s, (k, i, f) => {
       const on = t.wires.find(([a, b]) => i >= a && i < b), off = mix(t.off, i, f), same = rows[k].met.find((m) => Math.abs(m.off - off) < 0.3);
       if (same) same.wired ||= !!on;
-      else rows[k].met.push({ off, wired: !!on, x: mix(t.points, i, f, 2), y: mix(t.points, i, f, 2, 1), z: mix(t.z, i, f), dc: !!on && on[2] > 0 && on[2] < DC_VOLTS });
+      else rows[k].met.push({ off, wired: !!on, bore: tunnels.at(rows[k].s, off, mix(t.z, i, f)), x: mix(t.points, i, f, 2), y: mix(t.points, i, f, 2, 1), z: mix(t.z, i, f), dc: !!on && on[2] > 0 && on[2] < DC_VOLTS });
     });
   }
   for (const row of rows) row.met.sort((a, b) => a.off - b.off);
@@ -213,19 +219,25 @@ export function createOverheadLine(line: Alignment, plan: TrackPlan, wireY: numb
     const found: Node[] = [];
     crossings(r.s, (k, i, f) => {
       const [x, y] = beside(rows[k], mix(r.points, i, f, 2), mix(r.points, i, f, 2, 1));
-      found.push({ x, y, z: mix(r.z, i, f), s: rows[k].s, row: k });
+      const z = mix(r.z, i, f), off = mix(r.off, i, f), at = rows[k].s;
+      found.push({ x, y, z, s: at, row: k, up: tunnels.at(at, off, z) ? LOW_CARRIER_M : CARRIER_M, dark: tunnels.dark(at, off, z) });
     });
     return [r, found];
   }));
+  /** Height of the carrying wire above the contact wire, some way from one row to the next. */
+  const sagging = (a: Node, b: Node, f: number) => {
+    const up = a.up + f * (b.up - a.up);
+    return up - Math.min(0.8 * (Math.abs(b.s - a.s) / 50) ** 2, 0.7 * Math.min(a.up, b.up)) * 4 * f * (1 - f);
+  };
   /** The wire where run `r` ends on another: on that one's wire. */
   const meeting = (r: Run, e: 0 | 1): Node => {
     const i = e ? r.s.length - 1 : 0, s = r.s[i], k = rowAfter(s);
-    const own: Node = { x: r.points[2 * i], y: r.points[2 * i + 1], z: r.z[i], s, row: -1 };
+    const own: Node = { x: r.points[2 * i], y: r.points[2 * i + 1], z: r.z[i], s, row: -1, up: CARRIER_M, dark: 0 };
     const host = nodes.get(r.ends[e]!.run)!;
     const [a, b] = [k - 1, k].map((row) => host.filter((h) => h.row === row).sort((p, q) => Math.hypot(p.x - own.x, p.y - own.y) - Math.hypot(q.x - own.x, q.y - own.y))[0]);
     if (!a || !b) return own;
     const f = (s - a.s) / (b.s - a.s);
-    return { ...own, x: a.x + f * (b.x - a.x), y: a.y + f * (b.y - a.y) };
+    return { ...own, x: a.x + f * (b.x - a.x), y: a.y + f * (b.y - a.y), up: sagging(a, b, f), dark: Math.min(a.dark, b.dark) };
   };
   const spans = runs.flatMap((r) => {
     const n = [...nodes.get(r)!];
@@ -242,14 +254,6 @@ export function createOverheadLine(line: Alignment, plan: TrackPlan, wireY: numb
     return path.slice(1).map((b, i) => ({ a: path[i], b, dc: r.dc }));
   }).filter(({ a, b }) => Math.abs(a.s - b.s) < 90 && Math.hypot(a.x - b.x, a.y - b.y) > 0.5);
 
-  /** Height of the carrying wire above the contact wire, some way between two rows. */
-  function carrier(s: number): number {
-    const k = rowAfter(s);
-    if (k <= 0 || k >= rows.length) return CARRIER_M;
-    const l = rows[k].s - rows[k - 1].s, f = (s - rows[k - 1].s) / l;
-    return CARRIER_M - 0.8 * (l / 50) ** 2 * 4 * f * (1 - f);
-  }
-
   return {
     rows,
     build(from, to, centre) {
@@ -258,9 +262,10 @@ export function createOverheadLine(line: Alignment, plan: TrackPlan, wireY: numb
       for (const { a, b, dc } of spans) {
         const middle = Math.min(a.s, b.s);
         if (middle < from || middle >= to) continue;
+        frame.dark = Math.min(a.dark, b.dark);
         const l = Math.hypot(b.x - a.x, b.y - a.y), n = Math.max(1, Math.round(l / 7)), points: number[] = [], low: number[] = [], high: number[] = [];
         for (let i = 0; i <= n; i++) {
-          const f = i / n, z = a.z + f * (b.z - a.z) + wireY, up = carrier(a.s + f * (b.s - a.s));
+          const f = i / n, z = a.z + f * (b.z - a.z) + wireY, up = sagging(a, b, f);
           points.push(a.x + f * (b.x - a.x), a.y + f * (b.y - a.y)); low.push(z); high.push(z + up);
           if (i && i < n) frame.bar(at(centre, points[2 * i], points[2 * i + 1], z), at(centre, points[2 * i], points[2 * i + 1], z + up), 0.005, ROPE, 3);
         }
@@ -273,7 +278,8 @@ export function createOverheadLine(line: Alignment, plan: TrackPlan, wireY: numb
   };
 
   function stand(row: Row, frame: Frame, centre: Place) {
-    const { met } = row, dc = met.some((m) => m.dc && m.wired), { masts, arms, hung } = supports(met, row.platforms, dc);
+    const { met } = row, dc = met.some((m) => m.dc && m.wired);
+    const { masts, arms, hung } = supports(met.map((m) => ({ off: m.off, wired: m.wired && !m.bore })), row.platforms, dc);
     const [ax, ay] = [Math.cos(row.heading), Math.sin(row.heading)];
     /** A place in the row: metres right of our path and metres up, and along it. */
     const p = (off: number, z: number, along = 0): Vec => at(centre, row.x + ay * off + ax * along, row.y - ax * off + ay * along, z);
@@ -292,6 +298,17 @@ export function createOverheadLine(line: Alignment, plan: TrackPlan, wireY: numb
       }
       if (!platform) frame.beam(p(m, foot - 0.3), p(m, foot + 0.3), along(0.35), across(0.35), RUSTED);
     }
+    frame.dark = 0;
+    for (const { off, z, wired, bore } of met) {
+      if (!wired || !bore) continue;
+      frame.dark = tunnels.dark(row.s, off, z);
+      const wire = off + row.stagger, y = z + wireY, roof = z + Tunnels.ceiling(bore.kind, tunnels.across(bore, row.s), wire);
+      frame.bar(p(wire, roof), p(wire, y + LOW_CARRIER_M + 0.25), 0.03, STEEL);
+      frame.bar(p(wire, y + LOW_CARRIER_M + 0.25), p(wire, y + LOW_CARRIER_M), 0.07, GLAZE, 6);
+      frame.bar(p(wire, y + LOW_CARRIER_M + 0.3), p(wire + 0.7, y + 0.25), 0.02, STEEL, 4);
+      frame.bar(p(wire + 0.7, y + 0.25), p(wire, y), 0.012, STEEL, 4);
+    }
+    frame.dark = 0;
     for (const { mast, track } of arms) {
       const t = met[track], wire = t.off + row.stagger, side = Math.sign(mast - t.off), z = t.z + wireY;
       if (dc) {

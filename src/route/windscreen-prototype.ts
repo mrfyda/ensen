@@ -99,6 +99,7 @@ export async function createWindscreenPrototype(o: { dir: string; recording: boo
     world,
     gradient: (posM) => (world() ? grade(posM) : 0),
     render(posM, velMs) {
+      if (o.cab) o.cab.proto.dark = world() ? o.outside.proto.dark(posM) : 0;
       if (world()) o.outside.proto.renderFrom(posM, velMs, o.cab?.proto.eye ?? EYE);
       if (performance.now() - noted > 200) {
         noted = performance.now();

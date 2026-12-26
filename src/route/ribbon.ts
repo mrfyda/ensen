@@ -10,12 +10,13 @@ export class Ribbon {
   private pos: number[] = [];
   private nor: number[] = [];
   private world: number[] = [];
+  private dark: number[] = [];
   private index: number[] = [];
   private centre: Place;
   constructor(centre: Place) { this.centre = centre; }
 
-  /** `z` is the height at each point, which the section stands on. */
-  lay(p: number[], z: number[], section: Section): void {
+  /** `z` is the height at each point, which the section stands on, and `dark` how far daylight is shut out there (tunnels.ts). */
+  lay(p: number[], z: number[], section: Section, dark?: number[]): void {
     const n = p.length / 2;
     if (n < 2) return;
     for (let e = 0; e + 1 < section.length; e++) {
@@ -30,6 +31,7 @@ export class Ribbon {
           this.pos.push(wx - this.centre.x, y + h, -(wy - this.centre.y));
           this.nor.push(rx * across, upward, -ry * across);
           this.world.push(wx, wy);
+          this.dark.push(dark?.[i] ?? 0);
         }
         if (i) {
           const k = base + 2 * i;
@@ -47,6 +49,7 @@ export class Ribbon {
     // Taken from a whole number of tiles away, to stay precise 20 km from the origin.
     const [ox, oy] = [Math.round(this.centre.x / tileM) * tileM, Math.round(this.centre.y / tileM) * tileM];
     g.setAttribute("uv", new THREE.Float32BufferAttribute(this.world.map((v, i) => (v - (i % 2 ? oy : ox)) / tileM), 2));
+    if (this.dark.some((d) => d > 0)) g.setAttribute("dark", new THREE.Float32BufferAttribute(this.dark, 1));
     g.setIndex(this.index);
     return g;
   }
@@ -60,11 +63,14 @@ export class Frame {
   private pos: number[] = [];
   private nor: number[] = [];
   private tint: number[] = [];
+  private shade: number[] = [];
   private index: number[] = [];
+  /** How far daylight is shut out of whatever is added next (tunnels.ts). */
+  dark = 0;
 
   get empty(): boolean { return !this.index.length; }
 
-  private corner(p: Vec, n: Vec, c: Tint) { this.pos.push(...p); this.nor.push(...n); this.tint.push(...c); }
+  private corner(p: Vec, n: Vec, c: Tint) { this.pos.push(...p); this.nor.push(...n); this.tint.push(...c); this.shade.push(this.dark); }
 
   /** A round bar, or a cone if `r1` differs. */
   bar(a: Vec, b: Vec, r: number, c: Tint, sides = 5, r1 = r): void {
@@ -103,6 +109,7 @@ export class Frame {
     g.setAttribute("position", new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute("normal", new THREE.Float32BufferAttribute(this.nor, 3));
     g.setAttribute("color", new THREE.Float32BufferAttribute(this.tint, 3));
+    if (this.shade.some((d) => d > 0)) g.setAttribute("dark", new THREE.Float32BufferAttribute(this.shade, 1));
     g.setIndex(this.index);
     return g;
   }

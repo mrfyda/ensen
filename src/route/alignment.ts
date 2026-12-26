@@ -9,7 +9,7 @@ import type { RouteTrack } from "../../schemas/types.js";
 
 export interface Pose { x: number; y: number; z: number; heading: number; pitch: number }
 
-export type TrackPlan = Pick<RouteTrack, "path" | "pathZ" | "pathWires" | "railed" | "fit" | "tracks" | "bridges" | "platforms" | "ground">;
+export type TrackPlan = Pick<RouteTrack, "path" | "pathZ" | "pathWires" | "railed" | "fit" | "tracks" | "bridges" | "tunnels" | "platforms" | "ground">;
 
 /** Ground this far below the rail head is just clear of the ballast. */
 export const BED_M = 0.85;

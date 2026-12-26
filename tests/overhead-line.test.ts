@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 
 import { Alignment, straightTrack } from "../src/route/alignment.ts";
 import { createOverheadLine, longestSpan, rowPlaces, supports } from "../src/route/overhead-line.ts";
+import { Tunnels } from "../src/route/tunnels.ts";
 import type { TrackPlan } from "../src/route/alignment.ts";
 
 const wired = (...offs: number[]) => offs.map((off) => ({ off, wired: true }));
@@ -80,14 +81,15 @@ const beside = (y: number, from: number, to: number) => {
   return { main: true, points, z };
 };
 const plan = (over: Partial<TrackPlan> = {}): TrackPlan => ({ ...straightTrack(1000), ...over });
+const overhead = (p: TrackPlan) => { const line = new Alignment(p); return createOverheadLine(line, p, new Tunnels(line, p.tunnels), 5.4, 0); };
 const drawn = (p: TrackPlan, from: number, to: number) => {
-  const line = new Alignment(p), { frame, wire } = createOverheadLine(line, p, 5.4, 0).build(from, to, { x: 0, y: 0, z: 0 });
+  const line = new Alignment(p), { frame, wire } = createOverheadLine(line, p, new Tunnels(line, p.tunnels), 5.4, 0).build(from, to, { x: 0, y: 0, z: 0 });
   const xs = (g: { getAttribute(name: string): { count: number; getX(i: number): number } }) => { const a = g.getAttribute("position"); return Array.from({ length: a.count }, (_, i) => a.getX(i)); };
   return { frame, wires: xs(wire.geometry(1)) };
 };
 
 test("the wire ends at a mast where the electrified track does, and nothing stands beyond", () => {
-  const p = plan({ pathWires: [[0, 200, 25000]] }), line = new Alignment(p), { rows } = createOverheadLine(line, p, 5.4, 0);
+  const p = plan({ pathWires: [[0, 200, 25000]] }), line = new Alignment(p), { rows } = createOverheadLine(line, p, new Tunnels(line, p.tunnels), 5.4, 0);
   const end = line.along[200], last = rows.filter((r) => r.met.some((m) => m.wired)).at(-1)!;
   assert.ok(end - last.s < 1, `wired to ${end} m, last mast at ${last.s} m`);
   const { frame, wires } = drawn(p, end + 1, line.length);
@@ -96,7 +98,7 @@ test("the wire ends at a mast where the electrified track does, and nothing stan
 
 test("where the plan says nothing of wires every track has them; where it does, only those it names", () => {
   const tracks = [beside(4.3, 0, 500)], at = 700;         // our path starts at x = -500
-  const row = (p: TrackPlan) => createOverheadLine(new Alignment(p), p, 5.4, 0).rows.find((r) => r.s > at)!.met.map((m) => m.wired);
+  const row = (p: TrackPlan) => overhead(p).rows.find((r) => r.s > at)!.met.map((m) => m.wired);
   assert.deepEqual(row(plan({ tracks })), [true, true]);
   assert.deepEqual(row(plan({ tracks, pathWires: [[0, 499, 25000]] })), [false, true]);
 });
@@ -105,7 +107,7 @@ test("a siding's wire joins the main one at its switch, with no mast of its own 
   const siding = beside(0, 115, 315);
   siding.points = siding.points.map((v, i) => (i % 2 ? Math.min(4.5, (siding.points[i - 1] - 115) * 0.09) : v));
   const p = plan({ tracks: [{ ...siding, wires: [[0, siding.z.length - 1, 25000]] }], pathWires: [[0, 499, 25000]] });
-  const { rows } = createOverheadLine(new Alignment(p), p, 5.4, 0), start = 615;
+  const { rows } = overhead(p), start = 615;
   assert.ok(!rows.some((r) => Math.abs(r.s - start) < 5));
   const lone = drawn({ ...p, tracks: [] }, 550, 650).wires.length;
   assert.ok(drawn(p, 550, 650).wires.length > lone);

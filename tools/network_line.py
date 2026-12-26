@@ -5,7 +5,7 @@
   python3 tools/network_line.py alcantara-terra-alverca --from Campolide --as line-net-campolide-alverca --unit cp-uqe-2300 --tiles /tmp/tiles
   python3 tools/network_line.py --list pocinho
 
-Writes prototype-lines/<id>/, in the shape of a Route package. Track, heights, limits,
+Writes prototype-lines/<id>/, in the shape of a Route package. Track, heights, limits, tunnels,
 wires and stops come from network/ (tools/network.py) alone; only the ground beside the track is
 sampled here, from the terrain tiles, which are downloaded if missing. The Unit is
 whichever one is named, not the one CP runs, and the timetable is SIMULATED under the
@@ -23,6 +23,7 @@ import track_osm as K
 from network import project, unproject
 from network_heights import COARSE, CREDITS, Ground
 from network_pack import Network, plain, unpack
+from network_tunnels import LEVEL, SIDE, across as roofed, bores, hides
 
 ROOT = K.ROOT
 DWELL, BRAKE, KEEP = 30, 0.6, 0.97      # s at each stop; m/s2; how close to the limit the timetable runs
@@ -184,8 +185,16 @@ def main():
         i = [k for u in (-1, 0, 1) for v in (-1, 0, 1) for k in cells.get((x + u, y + v), ())]
         return bool(i) and float(np.hypot(*(ours[::4][i] - q).T).min()) < reach
 
-    tracks, bridges, switches, laid = [], [], [], [(ours[railed[0]:railed[1] + 1], ours_z[railed[0]:railed[1] + 1])]
-    under = [i for i in sections if "tunnels" in net.section(i)]
+    dark = np.zeros(len(ours), bool)
+    for k, i in enumerate(sections):
+        for u, v in net.section(i).get("tunnels", ()):
+            u, v = (along[k] + u, along[k] + v) if i > 0 else (along[k + 1] - v, along[k + 1] - u)
+            dark |= (metre >= u - 0.1) & (metre <= v + 0.1)
+    wired = np.zeros(len(ours), bool)
+    for u, v, _ in wires:
+        wired[u:v] = True
+    r0, r1 = railed[0], railed[1] + 1
+    tracks, bridges, switches, laid, hollow = [], [], [], [(ours[r0:r1], ours_z[r0:r1])], [(dark[r0:r1], wired[r0:r1])]
     lo, hi = ours.min(0) + origin - 200, ours.max(0) + origin + 200
     for piece in net.loaded.values():
         for x in piece.get("sections", ()):
@@ -196,18 +205,18 @@ def main():
             keep = np.array([near(v, K.NEAR) for v in q])
             if not keep.any():
                 continue
-            mask = lambda spans: np.any([(x["s"] >= u) & (x["s"] <= v) for u, v in spans], 0) if spans else np.zeros(len(q), bool)
+            mask = lambda spans: np.any([(x["s"] >= u - 0.1) & (x["s"] <= v + 0.1) for u, v in spans], 0) if spans else np.zeros(len(q), bool)
             for b, e in zip(*(np.flatnonzero(np.diff(np.concatenate([[False], mask(x.get("bridges")) & keep, [False]]).astype(int)) == k) for k in (1, -1))):
                 if e - b > 1:
                     bridges.append({"points": np.round(q[b:e], 2).ravel().tolist(), "z": np.round(z[b:e], 2).tolist()})
             if x["id"] in taken:
                 continue
-            if not under:
-                keep &= ~mask(x.get("tunnels"))                 # out of sight, unless ours is in there with it
+            dark = mask(x.get("tunnels"))
             for b, e in zip(*(np.flatnonzero(np.diff(np.concatenate([[False], keep, [False]]).astype(int)) == k) for k in (1, -1))):
                 if e - b > 1:
                     laid.append((q[b:e], z[b:e]))
                     on = hold(wiring(net, x["id"], ends), x["s"][b:e])
+                    hollow.append((dark[b:e], np.array([any(u <= j < v for u, v, _ in on) for j in range(e - b)])))
                     tracks.append({"main": x["kind"] == "running", "points": np.round(q[b:e], 2).ravel().tolist(), "z": np.round(z[b:e], 2).tolist(), **({"wires": on} if on else {})})
         for j in piece.get("switches", ()):
             q = way(net, ends[j][0])[0][0] - origin
@@ -235,7 +244,25 @@ def main():
             platforms.append({"station": net.names.get(x["stop"], x["stop"]), "ref": x.get("ref", ""), "outline": np.round(outline, 2).ravel().tolist(), "z": np.round(slabs[-1][1], 2).tolist(),
                               "edges": [{"points": np.round(e, 2).ravel().tolist(), "z": np.round(top(e), 2).tolist()} for e in edges]})
     survey = Local(Ground(a.tiles, unproject), origin)
-    across, ground = K.lay_ground(survey, ours, laid, slabs)
+    # Tunnels, and the ground: dug clear of every track but those with a hill over them.
+    line = K.Line(ours)
+    under = np.concatenate([q[d] for (q, _), (d, _) in zip(laid, hollow)])
+    beside = [len(under) > 0 and any(np.hypot(*(under - v).T).min() < 12 for v in q[::2]) for q, _ in laid]
+    ahead = np.gradient(ours, axis=0); ahead /= np.hypot(*ahead.T)[:, None]
+
+    def surface(at, off):
+        i = min(int(np.searchsorted(line.s, at)), len(ours) - 1)
+        return float(survey.at((ours[i] + off * np.array([ahead[i, 1], -ahead[i, 0]]))[None])[0])
+
+    tunnels = bores(line, [(q, z, d[:-1] & d[1:], w) for (q, z), (d, w), b in zip(laid, hollow, beside) if b], surface)
+    bare = []
+    for (q, z), (d, _) in zip(laid, hollow):
+        d = d.copy()
+        for i in np.flatnonzero(d):
+            at_s, left = line.place(q[i])
+            d[i] = any(hides(b, at_s, -left, z[i]) for b in tunnels)
+        bare.append((q[~d], z[~d]))
+    across, ground = K.lay_ground(survey, ours, bare, slabs, tunnels, roofed)
 
     # A simulated run under the posted limits, for the timetable; the engine turns it into its own metres.
     posted, names = [], set()
@@ -290,7 +317,7 @@ def main():
     dump("track.json", {
         "source": {**{k: source[k] for k in ("data", "licence", "url", "asOf")}, "tool": "tools/network_line.py", "heights": "; ".join(c["credit"] for c in credits), "heightsLicence": "; ".join(c["licence"] for c in credits)},
         "origin": [lat, lon], "fit": [[round(float(x), 1), round(float(to_path(y)), 1)] for x, y in fit],
-        "path": np.round(ours, 2).ravel().tolist(), "pathZ": np.round(ours_z, 2).tolist(), "railed": railed, "pathWires": wires, "tracks": tracks, "bridges": bridges, "switches": switches, "platforms": platforms,
+        "path": np.round(ours, 2).ravel().tolist(), "pathZ": np.round(ours_z, 2).tolist(), "railed": railed, "pathWires": wires, "tracks": tracks, "bridges": bridges, "tunnels": tunnels, "switches": switches, "platforms": platforms,
         "ground": {"rowM": K.ROW, "across": across.tolist(), "z": np.round(ground, 1).ravel().tolist(), "far": K.far_land(survey, ours)}})
     dump("prototype-surroundings.json", {"credit": source["data"], **{k: [] for k in ("buildings", "trees", "signals", "walls", "roads", "water")}})       # the app will not start without one
     dump("telemetry.json", {"source": {"regenerable": False, "note": "Simulated by tools/network_line.py, not measured."}, "keyframes": [{"t": float(t), "v": round(float(q) * 3.6, 3)} for t, q in zip(grid, v)]})
@@ -307,9 +334,16 @@ def main():
         "service": {"name": f"{path['train']} service", "from": start, "to": end},
         "anchor": {"wallClock": "07:00:00", "sourceT": times[0][1], "synthetic": True, "source": "SYNTHETIC. The timetable is a simulated run under the mapped speed limits, not CP's own."},
         "limits": limits, "limitsCoverage": "Every stretch the map gives a maxspeed for; nothing is checked against IP's tables."}, ensure_ascii=False, indent=1) + "\n")
-    (folder / "route.yaml").write_text(yaml.safe_dump({"id": name, "unit": a.unit, "coupledUnits": a.coupled, "fps": 30, "frameCount": int(grid[-1] * 30) + 1, "sleeperSpacingM": 0.6}, allow_unicode=True, sort_keys=False))
+    # The cab hears a tunnel while the nose is in one.
+    beds = [{"t": 0.0, "bed": "open"}]
+    for b in tunnels:
+        u = np.linspace(b["from"], b["to"], len(b["z"]))
+        here = u[(np.array(b["left"]) < SIDE) & (np.array(b["right"]) > -SIDE) & (np.abs(np.array(b["z"]) - np.interp(u, line.s, ours_z)) < LEVEL)]
+        if b["kind"] != "slab" and len(here) > 1:
+            beds += [{"t": round(float(np.interp(v - lead * K.STEP + first, there, grid)), 1), "bed": k} for v, k in ((here[0], "tunnel"), (here[-1], "open"))]
+    (folder / "route.yaml").write_text(yaml.safe_dump({"id": name, "unit": a.unit, "coupledUnits": a.coupled, "fps": 30, "frameCount": int(grid[-1] * 30) + 1, "sleeperSpacingM": 0.6, "environment": {"ambience": beds}}, allow_unicode=True, sort_keys=False))
     print(f"{start} → {end}: {ran[-1] / 1000:.2f} km, {len(rows)} stops, {grid[-1] / 60:.0f} min simulated, limits mapped on {np.isfinite(kmh).mean():.0%}, rail {ours_z.min():.0f} to {ours_z.max():.0f} m, "
-          f"{len(tracks)} other tracks, {len(platforms)} platforms, {(folder / 'track.json').stat().st_size // 1024} KB")
+          f"{len(tracks)} other tracks, {len(platforms)} platforms, {len(tunnels)} tunnels, {(folder / 'track.json').stat().st_size // 1024} KB")
     print(f"drive it: pnpm dev, then route.html?route={name}")
 
 
