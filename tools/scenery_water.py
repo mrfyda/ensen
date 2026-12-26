@@ -15,6 +15,7 @@ LENGTH = 250.0          # m: a falling river is cut into squares of this
 LEVEL = 1.0             # m of difference across one water under which it is all one height
 STEP = 0.2              # m between the heights of a falling river's lengths
 POOL = 0.55             # m either side of a height that most of a water has, within which it is that height
+LAP = 25.0              # m that lower water runs on under higher water: from a boat's height, no gap shows at the step
 SHORE = 4.0             # m in from the bank where the survey sees water alone
 SMALL = 150.0           # m2: ponds smaller than this are left out
 WIDTH = {"river": 8.0, "canal": 5.0}    # GUESSED width of a river mapped only as a line, without a width
@@ -121,8 +122,8 @@ def surface(body, p, z, bank, shore, narrow):
         if last[k] - first[k] < max(8, len(left) / 2):
             break
         pool = left[first[k]:last[k]]; one = float(np.median(pool))
-        height = {c: one if pool[0] <= h <= pool[-1] else h for c, h in height.items()}
-        left = np.concatenate([left[:first[k]], left[last[k]:]])
+        height = {c: one if abs(h - one) <= LEVEL else h for c, h in height.items()}
+        left = left[np.abs(left - one) > LEVEL]
     by = {}
     for (x, y), h in height.items():
         by.setdefault(round(h, 2), []).append(shapely.box(x * LENGTH, y * LENGTH, (x + 1) * LENGTH, (y + 1) * LENGTH))
@@ -131,6 +132,12 @@ def surface(body, p, z, bank, shore, narrow):
         for g in parts(shapely.intersection(body, shapely.union_all(boxes))):
             if g.area > 1:
                 out.append((g, h))
+    whole = np.array([g for g, _ in out], object); tree, high = shapely.STRtree(whole), np.array([h for _, h in out])
+    for k, (g, h) in enumerate(out):
+        above = [j for j in tree.query(g, "dwithin", LAP).tolist() if high[j] > h]
+        if above:
+            under = shapely.intersection(shapely.union_all(whole[above]), shapely.buffer(g, LAP, quad_segs=2))
+            out[k] = max(parts(shapely.union_all([g, under, shapely.intersection(shapely.buffer(g, 0.05), shapely.buffer(under, 0.05))])), key=lambda p: p.area), h
     return out
 
 

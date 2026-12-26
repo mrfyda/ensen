@@ -9,6 +9,7 @@ import shapely
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 import scenery_ground as G
+import scenery_line as L
 import scenery_pack as K
 import scenery_sources as Q
 import scenery_things as T
@@ -133,9 +134,14 @@ class Water(unittest.TestCase):
         fall = lambda p: 100 - p[:, 0] / 200
         got = self.ask(shapely.box(0, 0, 6000, 60), fall)
         self.assertGreater(len(got), 10)
-        self.assertAlmostEqual(sum(g.area for g, _ in got), 6000 * 60, delta=1)
+        self.assertAlmostEqual(shapely.union_all([g for g, _ in got]).area, 6000 * 60, delta=5)
         for g, h in got:
             self.assertLess(abs(h - fall(shapely.get_coordinates(shapely.centroid(g)))[0]), 1.0)
+
+    def test_lower_water_runs_on_under_higher(self):
+        got = sorted(self.ask(shapely.box(0, 0, 6000, 60), lambda p: 100 - p[:, 0] / 200), key=lambda v: -v[1])
+        for (upper, _), (lower, _) in zip(got, got[1:]):
+            self.assertAlmostEqual(upper.intersection(lower).area, A.LAP * 60, delta=A.LAP * 30)
 
     def test_a_dam_parts_two_levels(self):
         step = lambda p: np.where(p[:, 0] < 5000, 73.6, 45.6)
@@ -200,6 +206,20 @@ class Things(unittest.TestCase):
         base, keep, _, _ = self.clear(b)
         self.assertEqual(keep.tolist(), [True, False]); self.assertEqual(T.KINDS[b["kind"][0]], "canopy"); self.assertAlmostEqual(base[0], 50 + T.CANOPY)
 
+    def test_a_bridges_tower_is_two_legs_and_its_piers_are_left_out(self):
+        rail = T.Railway(track(((0, 0), (1000, 0), 60.0, {"bridges": [[0, 1000]]})), [])
+        b = town(shapely.box(400, -15, 408, 15), shapely.box(600, -10, 640, 10), shapely.box(800, -10, 830, 10), tags=[{"building": "service"}, {"building": "yes"}, {"building": "yes"}])
+        b["h"], b["from"] = np.array([190.0, 8.0, 80.0]), np.array([0, 2, 2])
+        base, keep, _ = T.clear_buildings(b, rail, [(np.zeros(2), "Vila")], Counter(), np.zeros(3), np.array([True, True, False]))
+        self.assertEqual(keep.tolist(), [False, False, True, True, True]); self.assertTrue(np.isnan(base).all())
+        for g in b["shape"][3:]:
+            self.assertAlmostEqual(g.distance(shapely.linestrings([(0, 0), (1000, 0)])), T.LEGS, places=3)
+        self.assertEqual(b["h"].tolist(), [190.0, 8.0, 60 - T.UNDER, 190.0, 190.0])        # and a house on land under the bridge ends below it
+
+    def test_a_house_on_a_slope_is_measured_from_its_highest_corner(self):
+        land = G.Land(lambda c: None); land.at = lambda p: p[:, 0] / 10
+        self.assertEqual(T.highest(np.array([shapely.box(0, 0, 100, 10), shapely.box(0, 0, 20, 10)], object), land).tolist(), [10, 2])
+
     def test_a_station_gets_its_stops_name(self):
         b = town(shapely.box(210, 12, 260, 30), shapely.box(800, 12, 860, 30), tags=[{"building": "train_station"}] * 2)
         _, _, name, _ = self.clear(b)
@@ -253,6 +273,43 @@ class Files(unittest.TestCase):
         for t, area, sort in (({"building": "yes"}, True, "building"), ({"building": "no", "landuse": "vineyard"}, True, "cover"), ({"natural": "water"}, True, "water"), ({"highway": "primary_link"}, False, "road"),
                               ({"highway": "primary", "tunnel": "yes"}, False, None), ({"highway": "footway"}, False, None), ({"highway": "footway", "bridge": "yes"}, False, "path"), ({"landuse": "residential"}, True, None)):
             self.assertEqual(Q.sort_of(t, area), sort, t)
+
+
+class Line(unittest.TestCase):
+    """One exported line, as the app of today draws it."""
+
+    def setUp(self):
+        # A straight line along x at 10 m, and a river 60 to 160 m to the right whose bed falls away from the banks.
+        self.path = np.column_stack([np.arange(0, 1000, 5.0), np.zeros(200)])
+        across = [-200, 0, 50, 60, 80, 110, 140, 160, 170, 300]
+        self.app = L.Drawn(self.path, {"rowM": 10, "across": across, "z": [10, 10, 9, 4.85, 4.2, 4.0, 4.2, 4.85, 9, 12] * 100})
+
+    def level(self, p, s):
+        return min(self.app.at(q, s) for q in p) + 0.15
+
+    def test_ground_is_read_as_the_app_reads_it(self):
+        self.assertAlmostEqual(self.app.at(np.array([500.0, -55.0]), 500), (9 + 4.85) / 2)
+        self.assertAlmostEqual(self.app.at(np.array([500.0, 200.0]), 500), 10)
+
+    def test_water_ends_up_at_its_level(self):
+        across = np.array([(400, -60), (600, -60), (600, -160), (400, -160)], float)
+        self.assertAlmostEqual(self.level(self.app.settle(across, 500, 5.0), 500), 5.0)
+        stream = np.insert(across, 2, (600, -110), 0)                   # a corner out in the stream would pull it down
+        self.assertAlmostEqual(self.level(self.app.settle(stream, 500, 5.0), 500), 5.0)
+        dry = np.array([(400, -45), (600, -45), (600, -172), (400, -172)], float)      # and none in it would leave it up on the bank
+        self.assertAlmostEqual(self.level(self.app.settle(dry, 500, 5.0), 500), 5.0, delta=0.6)
+        self.assertIsNone(self.app.settle(across + (0, 200), 500, 5.0))      # nowhere near the water
+
+    def test_the_bed_of_a_river_is_a_number(self):
+        land = G.Land(lambda c: None); land.at = lambda p: np.full(len(p), 3.0)
+        pinched = shapely.Polygon([(0, 0), (50, 0), (50, 50), (50, 90), (50, 50), (0, 50)])        # with a spur that repairs to a line
+        z = L.Ground(land, np.zeros(2), [(g, 5.0) for g in A.parts(shapely.make_valid(pinched))]).at(np.array([(25.0, 25.0), (1.0, 25.0), (80.0, 25.0)]))
+        self.assertTrue(np.isfinite(z).all()); self.assertAlmostEqual(z[0], 5 - 0.15 - L.DEEP); self.assertAlmostEqual(z[1], 5 - 0.15 - L.SHELF); self.assertEqual(z[2], 3)
+
+    def test_islands_are_cut_out(self):
+        lake = shapely.box(0, 0, 100, 100).difference(shapely.box(40, 40, 60, 60)).difference(shapely.box(10, 10, 20, 20))
+        got = L.solid(lake)
+        self.assertTrue(all(not g.interiors for g in got)); self.assertAlmostEqual(sum(g.area for g in got), lake.area)
 
 
 if __name__ == "__main__":
