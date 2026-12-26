@@ -498,3 +498,45 @@ measured meanwhile, but nothing had been aligned or looked at.
   better: it reads 0 at Ferrão from 1232 s while the platform still goes by, and its sum
   is 2.4% short and up to 333 m out. Distance and speed do not agree with each other either.
   So the platform ends and tunnel mouths decide, and what the film shows is kept as a baseline only.
+
+## Untouched result: it fails
+
+The tool ran as it is, with no change of any kind: 60 frames a second does not stop it.
+
+| leg | map m | truth good to | line-up | slide only | shown distance, stretched | shown speed, stretched |
+|---|---|---|---|---|---|---|
+| Régua – Covelinhas | 8886 | 0.1% | +0.1% | −0.9% | +0.1% | +1.9% |
+| Covelinhas – Ferrão | 6872 | 0.1% | +0.6% | +0.2% | +0.8% | +0.6% |
+| Ferrão – Pinhão | 7627 | 0.1% | −0.3% | −0.6% | −0.5% | +1.2% |
+| Pinhão – Tua | 13 040 | 0.0% | −0.1% | −0.4% | −0.1% | −1.5% |
+| Tua – Alegria | 5329 | 0.1% | +0.4% | +0.3% | +1.3% | −0.4% |
+| Alegria – Ferradosa | 6322 | 0.1% | **−5.1%** | −0.2% | −1.5% | +0.2% |
+| Ferradosa – Vargelas | 1459 | 0.3% | **+13.3%** | +1.7% | 0.0% | −1.1% |
+| Vargelas – Vesúvio | 5300 | 0.1% | +2.0% | −0.1% | −0.4% | −2.0% |
+| Vesúvio – Freixo de Numão | 4579 | 0.1% | −0.8% | +0.5% | +0.1% | +1.3% |
+| Freixo de Numão – Pocinho | 8579 | 0.1% | +0.4% | +1.2% | +0.3% | −0.6% |
+| **mean / worst** | | | **2.3 / 13.3** | 0.6 / 1.7 | 0.5 / 1.5 | 1.1 / 2.0 |
+
+| station | map m | truth good to | line-up | slide only | shown distance | shown speed |
+|---|---|---|---|---|---|---|
+| Régua (leaving) | 504 | ±8 | −18 | 0 | 0 | 0 |
+| Covelinhas | 9391 | ±4 | −10 | −80 | +9 | +172 |
+| Ferrão | 16 262 | ±3 | +30 | −68 | +61 | +216 |
+| Pinhão | 23 889 | ±4 | +6 | −112 | +20 | +306 |
+| Tua | 36 929 | ±3 | −11 | −160 | +8 | +113 |
+| Alegria | 42 258 | ±3 | +8 | −145 | +75 | +92 |
+| Ferradosa | 48 580 | ±4 | **−315** | −159 | −17 | +105 |
+| Vargelas | 50 039 | ±3 | **−121** | −134 | −17 | +88 |
+| Vesúvio | 55 338 | ±3 | −13 | −142 | −36 | −16 |
+| Freixo de Numão | 59 917 | ±3 | −51 | −117 | −32 | +44 |
+| Pocinho | 68 496 | ±4 | −18 | −13 | −6 | −9 |
+
+Position errors in metres. The baselines are set right at Régua's far end and Pocinho's near end.
+
+- **Fail**: 2.3% on average and 13.3% at worst, against 2% and 5%. Eight of the ten legs are within
+  1%, and the median of the 45 timed edges is 17 m. It is lost round Ferradosa: up to 324 m out.
+- **The speed did not fail this time.** The bare slide, stretched between the ends, passes: 0.6 / 1.7. This
+  is the reverse of the second film. It is the matching of turns that makes it worse.
+- **The tool can tell.** The film's and the plan's headings differ by 13.0° rms, far over the 3° suggested.
+- 72 parts, 10 591 s of processor time for the 5220 s film, 629 MB at most per worker. The alignment
+  takes 19 s and 1.8 GB. The Mac slept for part of the run, so its 9209 s on the clock mean little.
