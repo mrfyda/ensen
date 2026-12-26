@@ -107,8 +107,8 @@ const BRAKING = 0.5;
 export const PATIENCE_S = 300;
 /** A stop booked for longer than this (s) is there to let another train by; and how far out the time is that a train is reckoned to pass a place where it does not stop. ASSUMED. */
 const LONG_S = 100, VAGUE_S = 240;
-/** Share of the time between two stops that any train has to spare. ASSUMED. */
-const SPARE = 0.1;
+/** Share of the time between two stops that any train has to spare, and the most time it takes against the quickest. ASSUMED. */
+const SPARE = 0.1, DAWDLE = 1.3;
 /** Seconds between a train's arrival at its last stop and its leaving as another, for it to be the same train. ASSUMED. */
 const TURN_S = [120, 1800];
 /** Signals ahead that Convel tells the Driver of. */
@@ -345,9 +345,12 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
 
   const pace = (t: Train, nowS: number): void => { t.cap = paced(t, t.calls[t.call + 1].arrS! - EARLY_S - nowS); };
 
-  /** The speed that takes it to its next call in the seconds that are left; no limit if there are too few. */
-  function paced(t: Train, left: number): number {
-    if (runTo(t, Infinity).s >= left) return Infinity;
+  /** The speed that takes it to its next call in the seconds that are left; no limit if there are too few. With far too many it goes on, and waits there if others can pass it. */
+  function paced(t: Train, leftS: number): number {
+    const quickest = runTo(t, Infinity).s, there = t.noses[t.call + 1], { begins } = t.way;
+    const passable = t.call + 2 < t.noses.length && t.rounds.some((r) => begins[r.after + 1] < there && there < begins[r.before]);
+    const left = passable ? Math.min(leftS, Math.max(quickest * DAWDLE, quickest + LONG_S)) : leftS;
+    if (quickest >= left) return Infinity;
     let lo = 3, hi = t.service.physics.maxSpeed / KMH;
     for (let i = 0; i < 9; i++) {
       const mid = (lo + hi) / 2;
@@ -530,13 +533,16 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
     return sections.slice(first, begins.findIndex((m) => m >= toM));
   }
 
-  /** Whether a train is booked to wait for another at or after the last stop it makes by a moment: it stands longer than its passengers need, or has more time to the next than it can use. */
-  function standsLong(t: Train, byS: number): boolean {
+  /**
+   * Whether a train is booked to wait for another at or after the last stop it makes by a moment: it stands longer than its
+   * passengers need, or has more time to the next than it can use. If so, how much longer it could stand there (s); else 0.
+   */
+  function standsLong(t: Train, byS: number): number {
     timesOf(t);
     const c = t.calls.findLastIndex(({ depS }) => depS !== null && depS <= byS), next = t.calls[c + 1];
-    if (c < 0 || !next) return false;
-    const { arrS, depS } = t.calls[c], spare = t.slack[t.run][c] - SPARE * (next.arrS! - depS!);
-    return (arrS === null ? 0 : depS! - arrS) + Math.max(0, spare) > LONG_S;
+    if (c < 0 || !next) return 0;
+    const { arrS, depS } = t.calls[c], spare = Math.max(1, t.slack[t.run][c] - SPARE * (next.arrS! - depS!));
+    return (arrS === null ? 0 : depS! - arrS) + spare > LONG_S ? spare : 0;
   }
 
   /** Whether another is ahead at the last place that both run over. */
@@ -547,10 +553,9 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
 
   /** Whether the timetable has one train over a place before another, by the times it is reckoned to have them there. */
   function isFirst(o: Train, oS: number, t: Train, tS: number, against: boolean): boolean {
-    if (Math.abs(oS - tS) < VAGUE_S) {
-      if (standsLong(t, tS + 1) && (against || aheadInTheEnd(o, t))) return true;
-      if (standsLong(o, oS + 1) && (against || aheadInTheEnd(t, o))) return false;
-    }
+    const mine = standsLong(t, tS + 1), theirs = standsLong(o, oS + 1);
+    if (mine && oS >= tS && oS - tS < VAGUE_S + mine && (against || aheadInTheEnd(o, t))) return true;
+    if (theirs && tS >= oS && tS - oS < VAGUE_S + theirs && (against || aheadInTheEnd(t, o))) return false;
     return oS < tS;
   }
 
@@ -558,15 +563,16 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
   function givesWay(t: Train, nowS: number): boolean {
     const g = t.way.main[t.stopAt];
     if (t.driven || plan.signals[g.id].kind === "block") return false;
-    if (t.gives && t.gives.signal === g.id && nowS - t.gives.sinceS > PATIENCE_S) return false;
+    const patience = PATIENCE_S + standsLong(t, t.calls[t.call].depS!);
+    if (t.gives && t.gives.signal === g.id && nowS - t.gives.sinceS > patience) return false;
     const mineS = timesOf(t);
     for (const i of beyondSwitch(t.way, g.atM, t.way.main[t.stopAt + 1]?.atM ?? t.way.begins.at(-1)!)) {
       const on = mineS.get(i);
       if (!on) continue;
       for (const o of running) {
-        if (o === t || (o.atEnd && !o.later.length)) continue;
+        if (o === t || (o.atEnd && !o.later.length) || (o.gives?.to === t && o.way.main[o.stopAt]?.id === o.gives.signal)) continue;
         const over = comesOver(o, i, nowS);
-        if (!over || over.offS - nowS > PATIENCE_S) continue;
+        if (!over || over.offS - nowS > patience) continue;
         if (!isFirst(o, over.bookedS, t, on[0], over.against) || !lock.getsPast(o, t) || isGoneBefore(t, o, i, nowS)) continue;
         t.gives = { signal: g.id, sinceS: t.gives?.signal === g.id ? t.gives.sinceS : nowS, to: o };
         return true;
@@ -586,11 +592,13 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
 
   /** Whether the Player, who keeps to the booked track, or a train that runs through without a stop, will want a block while this train is on it. */
   function isWanted(t: Train, way: Way, fromM: number, toM: number, nowS: number): boolean {
-    const call = t.noses.findIndex((m) => m > fromM && m <= toM), untilS = call < 0 ? nowS + 60 : Math.max(nowS + 60, t.calls[call].depS ?? nowS + GONE_S);
+    const call = t.noses.findIndex((m) => m > fromM && m <= toM), stop = t.calls[call], leavesS = stop ? stop.depS ?? nowS + GONE_S : nowS;
+    // It can also have the time to wait where it does not call: some passing loops have no platform.
+    const spare = standsLong(t, stop ? leavesS : t.calls[t.call].depS!), untilS = Math.max(nowS + 60, leavesS) + (spare ? VAGUE_S + spare : 30);
     return beyondSwitch(way, fromM, toM).some((i) => running.some((o) => {
-      if (o === t || (!o.driven && (call < 0 || o.calls.some((c) => c.stop === t.calls[call].stop)))) return false;
+      if (o === t || (!o.driven && (stop ? o.calls.some((c) => c.stop === stop.stop) : !spare || !aheadInTheEnd(o, t)))) return false;
       const over = comesOver(o, i, nowS);
-      return over !== null && over.inS < untilS + (call >= 0 && standsLong(t, t.calls[call].depS ?? -Infinity) ? VAGUE_S : 30) && over.offS > nowS;
+      return over !== null && over.inS < untilS && over.offS > nowS;
     }));
   }
 

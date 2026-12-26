@@ -87,7 +87,8 @@ say(`  did not get to the end of its run: ${unfinished.length}${unfinished.lengt
 say(`  longest wait at a signal: ${longest ? `${longest.seconds} s, ${name(longest.train)} before ${longest.before} at ${clock(longest.at)}` : "none"}`);
 say(`arrivals: ${late.length}, median ${quantile(late, 0.5)} s late, 90% within ${quantile(late, 0.9)} s, 99% within ${quantile(late, 0.99)} s, latest ${quantile(late, 1)} s`);
 const waited = new Set(held.filter((h) => h.seconds >= NOTED_S).map((h) => h.train)), total = held.reduce((n, h) => n + h.seconds, 0);
-say(`waiting at signals: ${total} s in all, ${(total / services.length).toFixed(1)} s for each train; ${waited.size} trains wait ${NOTED_S} s or more`);
+const behind = out.filter((t) => t.record.arrivals.some((a) => a.lateS >= 60)).length;
+say(`waiting at signals: ${total} s in all, ${(total / services.length).toFixed(1)} s for each train; ${waited.size} trains wait ${NOTED_S} s or more; ${behind} are a minute late or more at some stop`);
 for (const [key, list] of Map.groupBy([...why.values()], (w) => w.key)) {
   const seconds = (w: (typeof list)[number]) => w.train.record.held.find((h) => why.get(`${name(w.train)} ${h.at}`) === w)?.seconds ?? 0;
   const long = list.filter((w) => seconds(w) >= NOTED_S).sort((a, b) => seconds(b) - seconds(a));
