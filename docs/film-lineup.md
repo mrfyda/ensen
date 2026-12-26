@@ -416,3 +416,34 @@ platforms do not happen by chance on a wrong plan.
   line. Ends given wrong need the search cost or the check on stands.
 - **Straights** need something that does not drift, such as the bend of the rails ahead, or the
   platforms and switches seen in the picture. Stopping at a platform needs the same.
+
+# Third film: Régua → Pocinho
+
+The test that decides whether this works in general: another channel, another camera, 60 frames
+a second, and a winding single-track line with tunnels. This section was committed before the
+tool saw the film.
+
+## Set before any result
+
+- **Film:** Régua to Pocinho on the Douro line, July 2026, by Rail Relaxation: 1080p, 59.94 fps,
+  5317.8 s. All times below are film times.
+- **Tool:** `tools/film_lineup.py` exactly as at commit `0970e2f` (last changed in `941fe09`,
+  blob `c672674`). It is given the film, the plan, the names of the two end stations and the trim.
+- **Trim:** seconds 96 to 5316, through `--span`. The film opens with a logo, a preview made of
+  cuts and a map, and closes on a logo. The rule: from the first whole second after the opening
+  dissolve is over (95.7 s) to the last whole second before the closing one starts (5316.1 s).
+  The train stands at both. The rule looks at the picture only, not at any result.
+- **Plan:** the national network's path, `network_line.py porto-sao-bento-pocinho --from Régua`.
+- **Pass:** over the legs between the stations, the length error is **2% or less on average
+  and 5% or less at worst**, with no setting entered by hand for this film.
+- **Truth:** the film times at which the ends of the platforms and the mouths of the tunnels pass
+  the camera, read by eye, at their positions on the map. A station's position is the mean of its
+  two ends. A leg counts only if both its stations are timed. Times and uncertainties go in
+  before the tool is scored.
+- **Second truth:** the distance covered that the film shows, to 0.1 km, once its zero and
+  its scale are checked against the first.
+- **Baselines:** the tool's own speed with no matching of turns, and the distance shown on the
+  film, both stretched between the two ends.
+- **Wrong track:** mirrored, backwards, another line, and both ends given wrong. Is a misfit limit
+  of 3°, suggested by the first two films, enough for the tool to judge itself?
+- What the untouched tool scores is reported first. Anything after a change is reported apart.
