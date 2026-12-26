@@ -24,6 +24,8 @@ const SKIRT_M = 6;                // a tile's edge goes this far down, to close 
 const PART_M = 16, FADE_M = 8;
 /** How far into a tunnel its bore is kept free of ground. Further in, the ground lies over its roof. */
 const FREE_IN_M = 22, MOUTH_M = 12;
+/** Either side of our own track that steep ground may not come nearer than. */
+const ROOM_M = 2.9;
 
 /** Ground heights by place, wherever they come from. */
 export interface Heights {
@@ -183,12 +185,13 @@ function digging({ line, tunnels, ceiling, points: [i0, i1] }: Digging) {
    * between, with a hole for the way in. True if it has been dealt with.
    */
   function parts(t: Corner[], soup: Soup, at: Place): boolean {
-    const middle = { x: (t[0].x + t[1].x + t[2].x) / 3, y: (t[0].y + t[1].y + t[2].y) / 3 };
+    const heights = t.map((v) => v.z), low = Math.min(...heights), high = Math.max(...heights), middle = { x: (t[0].x + t[1].x + t[2].x) / 3, y: (t[0].y + t[1].y + t[2].y) / 3 };
     const close = near.filter((n) => {
       const d = t.map(n.ahead), off = t.map(n.right);
       return Math.min(...d) < FREE_IN_M && Math.max(...d) > -FREE_IN_M && Math.min(...off) < n.hi + FADE_M && Math.max(...off) > n.lo - FADE_M;
     });
-    if (!close.length) return false;
+    const beside = high - low > 1.5 ? open(middle, low, high) : null;
+    if (!close.length && !beside) return false;
     const across = close.filter((n) => {
       const d = t.map(n.ahead);
       return Math.min(...d) <= 0 && Math.max(...d) > 0 && t.some((v) => n.past(n.right(v)) < FADE_M);
@@ -196,7 +199,17 @@ function digging({ line, tunnels, ceiling, points: [i0, i1] }: Digging) {
     let polygons: Point[][] = [t];
     if (across) polygons = part(t, across, close, soup, at);
     // Whatever still hangs in a way in is taken out.
-    const cleared = close.reduce((list, n) => list.flatMap((p) => without(p, n.free)), polygons);
+    let cleared = close.reduce((list, n) => list.flatMap((p) => without(p, n.free)), polygons);
+    if (beside) {
+      cleared = cleared.flatMap((p) => without(p, beside.free));
+      // The bank that is left stands up straight beside the track.
+      for (const p of cleared) p.forEach((v, i) => {
+        const w = p[(i + 1) % p.length];
+        if (!beside.onEdge(v) || !beside.onEdge(w) || Math.max(v.z, w.z) < beside.foot + 0.1) return;
+        const k = [v, w].flatMap((e) => [soup.add(e.x - at.x, e.z - at.z, -(e.y - at.y), beside.face), soup.add(e.x - at.x, beside.foot - at.z, -(e.y - at.y), beside.face)]);
+        soup.index.push(k[0], k[1], k[2], k[2], k[1], k[3]);
+      });
+    }
     if (cleared.length === 1 && cleared[0] === t) return false;
     const nor = soup.nor.slice(3 * t[0].id, 3 * t[0].id + 3), up = across ? [0, 1, 0] : nor;
     for (const p of cleared) {
@@ -204,6 +217,17 @@ function digging({ line, tunnels, ceiling, points: [i0, i1] }: Digging) {
       for (let i = 1; i + 1 < ids.length; i++) soup.index.push(ids[0], ids[i], ids[i + 1]);
     }
     return true;
+  }
+
+  /** Our own open track by a steep piece of ground: the room a train needs along it. */
+  function open(middle: Pick<Point, "x" | "y">, low: number, high: number) {
+    const on = locate(middle.x, middle.y);
+    if (!on || Math.abs(on.off) > 12) return null;
+    const pose = line.at(on.s), foot = pose.z - BED_M + 0.07;
+    if (high < foot || low > pose.z + 5.2 || tunnels.at(on.s, 0, pose.z)) return null;
+    const sin = Math.sin(pose.heading), cos = Math.cos(pose.heading), right = (v: Point) => (v.x - pose.x) * sin - (v.y - pose.y) * cos;
+    const free = [(v: Point) => right(v) + ROOM_M, (v: Point) => ROOM_M - right(v), (v: Point) => v.z - foot, (v: Point) => pose.z + 5.2 - v.z];
+    return { free, foot, face: [sin, 0.2, cos], onEdge: (v: Point) => Math.abs(Math.abs(right(v)) - ROOM_M) < 1e-3 };
   }
 
   function part(t: Corner[], n: (typeof near)[number], close: typeof near, soup: Soup, at: Place): Point[][] {

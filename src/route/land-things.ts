@@ -60,6 +60,8 @@ export interface Rails {
   all: { x: number; y: number; z: number; open: boolean }[];
   /** Whether a place is so near a track that nothing may stand there. */
   near(x: number, y: number): boolean;
+  /** Whether something that stands there from one height to another would be hit by a train. */
+  inTheWay(x: number, y: number, low: number, high: number): boolean;
   /** The highest the ground can be beside track with no tunnel over it: under the ballast of all there is, and rising from there as a cutting does. */
   ceiling(x: number, y: number): number;
 }
@@ -333,17 +335,25 @@ export class SquareThings {
 
   // ── Built across the land ────────────────────────────────────────────────
   /** Road bridges whose first corner is in a tile, and the walls in it. */
-  spans(x: number, y: number, sizeM: number, at: Place, ground: GroundAt, onTrack: (x: number, y: number) => boolean): THREE.BufferGeometry | null {
+  spans(x: number, y: number, sizeM: number, at: Place, ground: GroundAt, rails: Rails): THREE.BufferGeometry | null {
     const deck = new Ribbon(at), here = (px: number, py: number) => px >= x && px < x + sizeM && py >= y && py < y + sizeM, g = this.bridges, w = this.walls;
     let any = false;
     if (g) for (let i = 0; i < count(g); i++) {
       const [a, b] = [g.start[i], g.start[i + 1]];
       if (!here(g.x[a], g.y[a])) continue;
-      const p: number[] = [], z: number[] = [], h = g.w[i] / 20;
-      for (let k = a; k < b; k++) { p.push(g.x[k], g.y[k]); z.push(g.z[k]); }
+      const h = g.w[i] / 20;
       const box: Section = [[-h - 0.4, -1.1], [-h - 0.4, 1], [-h - 0.15, 1], [-h - 0.15, 0], [h + 0.15, 0], [h + 0.15, 1], [h + 0.4, 1], [h + 0.4, -1.1], [-h - 0.4, -1.1]];
-      deck.lay(p, z, box);
-      any = true;
+      let p: number[] = [], z: number[] = [];
+      const lay = () => { if (z.length > 1) { deck.lay(p, z, box); any = true; } p = []; z = []; };
+      for (let k = a; k < b; k++) {
+        const n = k > a ? Math.max(1, Math.ceil(Math.hypot(g.x[k] - g.x[k - 1], g.y[k] - g.y[k - 1]) / 4)) : 1;
+        for (let j = 1; j <= n; j++) {
+          const f = k > a ? j / n : 0, from = Math.max(a, k - 1), px = g.x[from] + f * (g.x[k] - g.x[from]), py = g.y[from] + f * (g.y[k] - g.y[from]), pz = g.z[from] + f * (g.z[k] - g.z[from]);
+          // Some come down between the tracks as the map has it, and through a train.
+          if (rails.inTheWay(px, py, pz - 1.1, pz + 1)) lay(); else { p.push(px, py); z.push(pz); }
+        }
+      }
+      lay();
     }
     if (w) for (let i = 0; i < count(w); i++) {
       if (!here(w.x[w.start[i]], w.y[w.start[i]])) continue;
@@ -352,8 +362,8 @@ export class SquareThings {
       walk(w, i, 4, (px, py) => {
         const level = ground(px, py);
         // At the edge of a cutting the ground's height jumps, and a wall there would hang across it.
-        if (onTrack(px, py) || (z.length && Math.abs(level - z[z.length - 1]) > 2.5)) lay();
-        if (!onTrack(px, py)) { p.push(px, py); z.push(level); }
+        if (rails.near(px, py) || (z.length && Math.abs(level - z[z.length - 1]) > 2.5)) lay();
+        if (!rails.near(px, py)) { p.push(px, py); z.push(level); }
       });
       lay();
     }

@@ -77,6 +77,8 @@ const NEAR_PX = 1024, TILE_PX = 512, SQUARE_PX = 512;
 /** Metres of path left out of a tile's own business. */
 const BY_TILE_M = 110;
 export const TILE_M = 625;
+/** How far out of its tile a thing can reach: a platform's roof is this long. */
+const LONG_M = 320;
 /** How far from the track plants are drawn at all. */
 const GREEN_M = 520;
 
@@ -177,7 +179,7 @@ export class WorldBuilder {
       const near = await Promise.all([...new Set(ours.map((i) => Math.floor(line.along[i] / STRETCH_M)))].slice(0, last - first > 3 ? 2 : 4).map((n) => this.stretch(n)));
       platforms = [...new Map(near.flatMap((n) => n.stretch.platforms).map((p) => [p.outline.slice(0, 2).join(), p])).values()];
       const bores = [...new Map(near.flatMap((n) => n.stretch.tunnels).map((b) => [boreId(b), b])).values()];
-      rails = railsIn(near.flatMap((n) => n.stretch.laid).filter((t) => t.x > x - 40 && t.x < x + TILE_M + 40 && t.y > y - 40 && t.y < y + TILE_M + 40));
+      rails = railsIn(near.flatMap((n) => n.stretch.laid).filter((t) => t.x > x - LONG_M && t.x < x + TILE_M + LONG_M && t.y > y - LONG_M && t.y < y + TILE_M + LONG_M));
       dig = { line, tunnels: new Tunnels(line, bores), ceiling: rails.ceiling, points: [ours[0], ours[ours.length - 1]] };
     }
     const heights: Heights = { at: (u, v) => this.land.at(u, v), square: () => square?.land ?? null }, ground = tileMesh(heights, centre, TILE_M, dig);
@@ -190,7 +192,7 @@ export class WorldBuilder {
     }
     return {
       what: "tile", id, centre, ground: bounded(ground), picture: this.picture(ours.length ? NEAR_PX : TILE_PX, x, y, TILE_M, square, false),
-      ...(things ? bothBounded(things.houses(id, centre, at, rails)) : { walls: null, roofs: null }), spans: things ? nullable(things.spans(x, y, TILE_M, centre, at, rails.near)) : null, plants,
+      ...(things ? bothBounded(things.houses(id, centre, at, rails)) : { walls: null, roofs: null }), spans: things ? nullable(things.spans(x, y, TILE_M, centre, at, rails)) : null, plants,
     };
   }
 
@@ -269,7 +271,7 @@ export class WorldBuilder {
 }
 
 type Laid = Stretch["laid"][number];
-const NO_RAILS: Rails = { all: [], near: () => false, ceiling: () => Infinity };
+const NO_RAILS: Rails = { all: [], near: () => false, ceiling: () => Infinity, inTheWay: () => false };
 /** Either side of a track the ground is level with its bed; from there a cutting rises, this much per metre. */
 const LEVEL_M = 5.5, CUTTING = 1.5;
 
@@ -288,6 +290,7 @@ function railsIn(all: Laid[]): Rails {
   return {
     all,
     near(x, y) { let is = false; each(x, y, (_, d) => { is ||= d < 3; }); return is; },
+    inTheWay(x, y, low, high) { let is = false; each(x, y, (t, d) => { is ||= d < 2 && low < t.z + 4.8 && high > t.z - 0.4; }); return is; },
     ceiling(x, y) { let most = Infinity; each(x, y, (t, d) => { if (t.open) most = Math.min(most, t.z - BED_M + Math.max(0, d - LEVEL_M) * CUTTING); }); return most; },
   };
 }
