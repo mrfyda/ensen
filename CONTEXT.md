@@ -123,6 +123,56 @@ its own sourced cadence. Every control input satisfies it; an unanswered alert
 brakes the train.
 _Avoid_: nag, watchdog, alarm
 
+### The line shared with other trains
+
+**Traffic**:
+Every other train of the timetable, run on its path to its booked times around the
+Player. CP's passenger trains only: freight and other companies' trains are in no
+timetable the game has.
+_Avoid_: NPCs, AI trains
+
+**Main signal**:
+A signal that can order a stop: a **home** signal before a station or junction, a
+**starting** signal at the end of a station track, a **block** signal in between.
+_Avoid_: semaphore, light
+
+**Distant signal**:
+A signal that only tells what the next main signal shows, and never orders a stop
+itself (*sinal avançado*).
+_Avoid_: warning light, pre-signal
+
+**Aspect**:
+What a signal shows: red, yellow, double yellow or green. What each orders the
+Driver to do is in `docs/signalling.md`.
+_Avoid_: colour, state
+
+**Block**:
+The track from one main signal to the next. One train at a time.
+_Avoid_: section (that is a piece of the network's track), segment (the Player's)
+
+**Block system**:
+How trains are kept apart on a stretch of line, as the infrastructure manager
+publishes it: automatic, automatic with distants, interposed, telephone, simplified.
+_Avoid_: signalling type
+
+**Assumed signal**:
+One that no source has, placed by rule and marked as such in the data.
+_Avoid_: fake signal, generated signal
+
+**Passing loop**:
+A second track through a station, where a train can be sent so that another gets by.
+_Avoid_: siding (a track where trains are left)
+
+**Crossing**:
+Two opposing trains passing each other on a single line, at a passing loop. The
+timetable says where; a very late train moves it.
+_Avoid_: meet; level crossing is always called that in full
+
+**Signal passed at danger**:
+Running past a main signal at red. The emergency brake goes in, the safety axis
+pays, and the train is placed back before the signal.
+_Avoid_: running a red light, SPAD (in anything the Player reads)
+
 ### The real railway (Recording metadata)
 
 **Driver**:
