@@ -29,7 +29,8 @@
         "asOf",
         "tool",
         "heights",
-        "buildings"
+        "buildings",
+        "cover"
       ],
       "properties": {
         "data": {
@@ -75,6 +76,30 @@
         "buildings": {
           "type": "array",
           "description": "Who found the buildings that the map lacks.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "credit",
+              "licence"
+            ],
+            "properties": {
+              "credit": {
+                "type": "string"
+              },
+              "licence": {
+                "type": "string"
+              },
+              "url": {
+                "type": "string"
+              }
+            }
+          },
+          "minItems": 1
+        },
+        "cover": {
+          "type": "array",
+          "description": "Who saw what covers the ground where the map is blank.",
           "items": {
             "type": "object",
             "additionalProperties": false,

@@ -113,8 +113,8 @@ function leg(service: TimetabledService<Train>, run: ServiceRun, index: RailwayN
         surface, startM, model, coupledUnits, lengthM: unit.spec.lengthM, trip: { destination: service.runs.at(-1)!.calls.at(-1)!.station.name },
         async world(_trainM, wireM) {
           const world = await createNetworkWorld({ track: runTrack(run), names, sleeperSpacingM: SLEEPERS_M, wireM }, index.cellM);
-          const { heights = [], buildings = [] } = world.scenery ?? {};
-          learnt([...heights, ...buildings].map((v) => `${v.credit} (${v.licence})`), !world.scenery);
+          const { heights = [], buildings = [], cover = [] } = world.scenery ?? {};
+          learnt([...heights, ...buildings, ...cover].map((v) => `${v.credit} (${v.licence})`), !world.scenery);
           return world;
         },
         light: (stage, world) => createDaylight(stage, world),

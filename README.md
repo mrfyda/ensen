@@ -34,8 +34,8 @@ what to do, and the filmed Routes work as before.
 
 Take a train from the board and **Start driving** drives it: `route.html?service=<number>&date=<date>`,
 with `&from=` and `&to=` for a stretch of it. The track comes from `network/`. The land,
-houses and woods come from `scenery/`, which is not committed: without it the train still
-drives, over bare ground level with the track. A built copy of the game can do all this if
+houses and woods come from `scenery/`, which is not committed (see The national network for
+how to make it): without it the train still drives, over bare ground level with the track. A built copy of the game can do all this if
 `network/`, `scenery/`, `timetable/` and `trains/` are served beside it, like the other
 content.
 
@@ -96,6 +96,31 @@ check. `network/` is a database derived from OpenStreetMap and is available unde
 the credits in `network/index.json`: © OpenStreetMap contributors, Direção-Geral do
 Território, and, where the national survey is not finished, Copernicus GLO-30 and Spain's IGN.
 
+### The land beside it
+
+```bash
+uv venv /tmp/scenery && VIRTUAL_ENV=/tmp/scenery uv pip install numpy pillow pyyaml shapely osmium pyarrow
+/tmp/scenery/bin/python tools/scenery.py --map /tmp/corridor.osm.pbf --buildings /tmp/eubucco --cover /tmp/worldcover --tiles /tmp/tiles --keep /tmp/keep
+/tmp/scenery/bin/python tools/scenery_line.py line-net-cais-do-sodre-cascais --ground
+```
+
+The first command makes `scenery/`: the ground, water, buildings, trees, fields, roads,
+bridges and walls along all of `network/`, in the same squares. It is not committed. What is
+missing is downloaded first, about 2.5 GB. It ends with a report, kept in `scenery/report.txt`:
+totals, sizes, what is guessed or coarse, and what was dropped and why. The second puts the
+scenery beside a line already exported by `tools/network_line.py`; `--ground` also lays the
+line's ground from it, in place of terrain tiles.
+
+Besides numpy and pillow, these tools need `shapely`, `osmium` (it reads the map extract)
+and `pyarrow` (it reads the building files).
+
+The map extract is cut by [SliceOSM](https://slice.openstreetmap.us). Buildings that the map
+lacks come from [EUBUCCO v0.2](https://eubucco.com): they are Microsoft's footprints. Where
+the map leaves open ground blank, [ESA WorldCover](https://esa-worldcover.org) (CC BY 4.0) says
+whether it is wood, scrub, field or grass.
+`scenery/` is a database derived from OpenStreetMap and EUBUCCO and is available under the
+ODbL 1.0. Wherever it is shown it needs the credits in `scenery/index.json`.
+
 ## Test
 
 ```bash
@@ -106,6 +131,9 @@ pnpm drive:all       # an autopilot drives every train path in CP's timetable; h
 pnpm drive:browser   # the same autopilot on the real page: its stops must be the same ones
 pnpm world:all       # builds the world along every path, and looks for anything in a train's way
 ```
+
+The test of the scenery's builder needs `shapely`. Where `python3` lacks it, that test is
+skipped: name a Python that has it in `SCENERY_PYTHON`.
 
 Gameplay logic is tested at one seam — the Service runner — with scripted drive
 traces: clock / position / velocity / notch go in, emitted events, engine
@@ -154,7 +182,7 @@ verified by ear (ADR-0005).
 | Route packages | `routes/<id>/` (ADR-0004) |
 | A Route's real track plan, for the outside view: authored hints → generated plan | `routes/<id>/track.yaml` → `tools/track_osm.py` → `track.json` (tracks © OpenStreetMap contributors, ODbL; heights Direção-Geral do Território via Mapterhorn, CC BY 4.0) |
 | The national network: every CP stopping pattern as a path over real track, in 10 km squares | `tools/network.py` → `network/` (`report.txt` says what is guessed or coarse); one path as a line to drive today: `tools/network_line.py` |
-| The land along the network and what stands on it → generated, not committed | `scenery/`, shape in `schemas/scenery*.schema.json` |
+| The land and everything on it along the network → generated, not committed | `tools/scenery.py` → `scenery/` (`report.txt` says what is guessed, coarse or dropped), drawn as a train moves; beside one exported line: `tools/scenery_line.py` |
 | Train profiles (physics + audio voice + cab HUD skin id) | `trains/<id>/profile.yaml` (ADR-0007) |
 | CP's timetable: every train, its calls and times → generated, not committed | `tools/cp_timetable.py` → `timetable/timetable.json` (accents in station names © OpenStreetMap contributors, ODbL) |
 | Which train runs each Service, with sources | `trains/assignments.yaml` |

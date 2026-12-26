@@ -236,7 +236,7 @@ export class SquareThings {
       const kind = names[b.kind[i]], heights = near ? pts.map((v) => ground(v.x + at.x, v.y + at.y)) : [ground(pts[0].x + at.x, pts[0].y + at.y)];
       const lifted = b.base.get(i), low = Math.min(...heights), high = Math.max(...heights), h = b.h[i] / 10, thin = kind === "canopy" || kind === "roof";
       const base = lifted !== undefined ? lifted - at.z : thin ? high - at.z + Math.max(2, h - 0.4) : Math.max(low - 0.5, least?.get(i) ?? -Infinity) - at.z;
-      const top = lifted !== undefined ? base + (thin ? 0.4 : Math.max(1, h)) : thin ? base + 0.4 : Math.max(high - at.z + h, base + 1);
+      const top = lifted !== undefined ? base + Math.max(0.3, h) : thin ? base + 0.4 : Math.max(high - at.z + h, base + 1);
       const seed = Math.abs(i * 7 + Math.round(b.x[b.start[i]])) % 97, area = Math.abs(THREE.ShapeUtils.area(pts)), works = kind === "works" || kind === "shed" || kind === "greenhouse";
       const paint = works || thin ? METAL : PLASTER[seed % PLASTER.length];
       pts.forEach((v, k) => {
