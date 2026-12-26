@@ -19,12 +19,14 @@ type Index = Pick<RailwayNetwork, "pieces">;
 const DAYLIGHT_M = 8;
 
 export class SectionTrack {
-  private readonly index: Index;
+  /** The network's pieces in the order of their sections, which the file does not have. */
+  private readonly order: Index["pieces"];
   private readonly load: (id: string) => Promise<NetworkPiece>;
   private readonly pieces = new Map<string, Map<number, Rails> | null>();
 
   constructor(index: Index, load: (id: string) => Promise<NetworkPiece>) {
-    this.index = index; this.load = load;
+    this.order = index.pieces.filter((p) => p.sections).sort((a, b) => a.first - b.first);
+    this.load = load;
   }
 
   private ask(id: string): Map<number, Rails> | null {
@@ -37,10 +39,10 @@ export class SectionTrack {
   }
 
   private rails(section: number): Rails | null {
-    const { pieces } = this.index;
-    let lo = 0, hi = pieces.length - 1;
-    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (pieces[mid].first <= section) lo = mid; else hi = mid - 1; }
-    return this.ask(pieces[lo].id)?.get(section) ?? null;
+    const { order } = this;
+    let lo = 0, hi = order.length - 1;
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (order[mid].first <= section) lo = mid; else hi = mid - 1; }
+    return this.ask(order[lo].id)?.get(section) ?? null;
   }
 
   /** Metres on the network's grid, and the height of the rail. Off either end it runs straight on. */

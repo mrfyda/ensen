@@ -24,8 +24,8 @@ type Aspect = ReturnType<Traffic["aspect"]>;
 const REACH_M = 2800, AGAIN_M = 250;
 /** How soon one is looked for again whose track had not come, and what they show is looked at (ms). */
 const ASK_MS = 400, LOOK_MS = 200;
-/** From the middle of the track to the post, where there is room; and the least from there to any track. */
-const BESIDE_M = 2.35, CLEAR_M = 1.95;
+/** From the middle of the track to the post, left and then right, and how far on from its place it can stand (m), by which is tried first; and the least from there to any track. */
+const BESIDE_M = [2.35, 2.05, -2.35, -2.05], ALONG_M = [0, -4, -8, 5, 10, 15, 22, 30], CLEAR_M = 1.95;
 /** How much lower they stand in a tunnel. */
 const LOW_M = 2.1;
 const PITCH_M = 0.35, FOOT_M = 4.05, LENS_M = 0.21, HOOD_M = 0.2, FACE_X = -0.13;
@@ -107,6 +107,22 @@ export interface SignalPosts {
   dispose(): void;
 }
 
+/** Where the post of a signal stands: beside its place, on the left if it is clear of every track there, and else wherever near by it is, or nearly. Null until its track is known. */
+export function footOf(track: SectionTrack, { section, at, facing }: Pick<NetworkSignals["signals"][number], "section" | "at" | "facing">): (Place & { heading: number; left: number; clearM: number }) | null {
+  let best: ReturnType<typeof footOf> = null;
+  for (const along of ALONG_M) {
+    const here = track.at({ section, at: at + facing * along }), on = track.at({ section, at: at + facing * (along + 0.5) });
+    if (!here || !on) return null;
+    const heading = Math.atan2(on.y - here.y, on.x - here.x);
+    for (const left of BESIDE_M) {
+      const x = here.x - Math.sin(heading) * left, y = here.y + Math.cos(heading) * left, clearM = track.clearance(x, y, 4);
+      if (clearM > (best?.clearM ?? 0)) best = { x, y, z: here.z, heading, left, clearM };
+      if (clearM >= CLEAR_M) return best;
+    }
+  }
+  return best;
+}
+
 export function createSignalPosts(plan: NetworkSignals, track: SectionTrack, material: THREE.Material): SignalPosts {
   const root = new THREE.Group(), shapes = new Map<Form, THREE.BufferGeometry>(), meshes = new Map<Form, THREE.InstancedMesh>(), plates = new Map<string, THREE.Mesh>();
   const sections = new Map(plan.sections.map((s) => [s.id, s]));
@@ -126,14 +142,9 @@ export function createSignalPosts(plan: NetworkSignals, track: SectionTrack, mat
     return kind === "block" ? "main" : "station";
   };
 
-  /** Where a signal stands: on the left if it is clear of every track there, else on the right. Null until its track is known. */
   function find(id: number): Post | null {
-    const g = plan.signals[id], here = track.at(g), on = here && track.at({ section: g.section, at: g.at + 0.5 });
-    if (!here || !on) return null;
-    const heading = Math.atan2(g.facing * (on.y - here.y), g.facing * (on.x - here.x)), dark = track.dark(g);
-    const spots = [BESIDE_M, 2.05, -BESIDE_M, -2.05].map((left) => ({ left, x: here.x - Math.sin(heading) * left, y: here.y + Math.cos(heading) * left }));
-    const room = spots.map((s) => track.clearance(s.x, s.y, 4)), best = Math.max(0, room.findIndex((m) => m >= CLEAR_M)), { left, x, y } = spots[best];
-    return { id, form: formOf(g), x, y, z: here.z - (dark ? LOW_M : 0), heading, dark, right: left < 0, name: g.name, aspect: null };
+    const g = plan.signals[id], foot = footOf(track, g), dark = track.dark(g);
+    return foot && { id, form: formOf(g), ...foot, z: foot.z - (dark ? LOW_M : 0), dark, right: foot.left < 0, name: g.name, aspect: null };
   }
 
   function putUp(nose: Place): void {
