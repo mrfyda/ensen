@@ -52,7 +52,7 @@ const DOME = {
   fragmentShader: `
     varying vec3 vWay;
     uniform vec3 top, low, glow, disc, sunWay;
-    uniform float dim;
+    uniform float dim, calm;
     #include <common>
     #include <dithering_pars_fragment>
     void main() {
@@ -63,6 +63,7 @@ const DOME = {
       vec3 sky = mix(rim, top, 1.0 - exp(-up * 3.6));
       float near = max(dot(way, sunWay), 0.0);
       sky += disc * (smoothstep(0.99994, 0.99998, near) * 30.0 + pow(near, 700.0) * 0.8 + pow(near, 60.0) * 0.10);
+      sky = mix(sky, vec3(dot(sky, vec3(0.2126, 0.7152, 0.0722))), calm);
       gl_FragColor = vec4(sky * dim, 1.0);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -72,17 +73,19 @@ const DOME = {
 
 /** Degrees the sun moves before the light is worked out again. */
 const STEP = 0.4;
+/** How much more the sky lights by than it shows, and how much of its colour that light loses. By eye. */
+const SKYLIGHT = 1.7, CALM = 0.6;
 
 export function createDaylight({ renderer, scene, sun, surfaces: M }: Stage, world: World): Light {
   const fog = scene.fog = new THREE.Fog(0xffffff, 150, 1250), way = new THREE.Vector3(0, 1, 0), daylight = new THREE.Color();
-  const uniforms = { top: { value: new THREE.Color() }, low: { value: new THREE.Color() }, glow: { value: new THREE.Color() }, disc: { value: new THREE.Color() }, sunWay: { value: way }, dim: { value: 1 } };
+  const uniforms = { top: { value: new THREE.Color() }, low: { value: new THREE.Color() }, glow: { value: new THREE.Color() }, disc: { value: new THREE.Color() }, sunWay: { value: way }, dim: { value: 1 }, calm: { value: 0 } };
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1300, 32, 24), new THREE.ShaderMaterial({ ...DOME, uniforms, side: THREE.BackSide, fog: false, dithering: true, depthTest: false, depthWrite: false }));
   dome.renderOrder = -1;                      // behind land further off than its own radius
   dome.frustumCulled = false;
   const alone = new THREE.Scene(), pmrem = new THREE.PMREMGenerator(renderer);
   let mirrored: THREE.WebGLRenderTarget | null = null, shown = { height: NaN, bearing: NaN }, inCab = true;
   M.polished.color.set(0xffffff);
-  M.sleeper.color.set(0x7d766c); M.ballast.color.set(0xb4aea6); M.concrete.color.set(0xc4bdb2);
+  M.sleeper.color.set(0x7d766c); M.ballast.color.set(0xb9b2a8); M.concrete.color.set(0xc4bdb2);
   const wire = M.wire.color.clone();
 
   const light: Light = {
@@ -98,14 +101,15 @@ export function createDaylight({ renderer, scene, sun, surfaces: M }: Stage, wor
       sun.color.fromArray(s.sun);
       sun.intensity = s.power;
 
-      // The sky lights everything, and steel mirrors it.
-      uniforms.dim.value = 1;
+      // The sky lights everything, and steel mirrors it. An eye out in that light takes most of its blue for white.
+      uniforms.dim.value = SKYLIGHT; uniforms.calm.value = CALM;
       scene.remove(dome); alone.add(dome);
       const before = mirrored;
       mirrored = pmrem.fromScene(alone, 0, 1, 2000);
       before?.dispose();
       scene.environment = mirrored.texture;
       scene.add(dome);
+      uniforms.calm.value = 0;
 
       const bright = Math.max(...s.low), night = 1 - THREE.MathUtils.smoothstep(height, -7, 1);
       (light as { night: number }).night = night;

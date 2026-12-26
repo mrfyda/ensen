@@ -39,7 +39,7 @@ export async function openFilmed(params: URLSearchParams): Promise<Drive> {
       sounds: { ...cfg, environment: { ...cfg.environment, triggers: (cfg.environment?.triggers ?? []).filter((t) => t.kind !== "departure_chime") } },
       heardAt: (posM) => coord.frameToSrcT(coord.frameAtPos(posM)),
       unposted: () => null,
-      async outside(surface) {
+      async outside(surface, startM) {
         const { gaugeMm, supply } = train.spec;
         if (!gaugeMm) throw new Error(`${train.name} declares no gauge to lay its track to`);
         const [{ createOutsideView }, { createRouteWorld }, { createRouteLight }, { straightTrack }, model, track] = await Promise.all([
@@ -47,7 +47,7 @@ export async function openFilmed(params: URLSearchParams): Promise<Drive> {
         ]);
         credit = track ? `track plan ${track.source.data} · ${track.source.heights}` : "";
         return createOutsideView({
-          surface, model, coupledUnits: cfg.coupledUnits ?? 1,
+          surface, startM, model, coupledUnits: cfg.coupledUnits ?? 1,
           world: (trainM, contactWireM) => (world = createRouteWorld({
             track: track ?? straightTrack(coord.totalM), gaugeM: gaugeMm / 1000, sleeperSpacingM: cfg.sleeperSpacingM, trainM, contactWireM, volts: Number(/^(\d+) V/.exec(supply ?? "")?.[1] ?? 0),
           })),

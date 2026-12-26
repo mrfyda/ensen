@@ -49,6 +49,8 @@ interface OutsideViewOpts {
   /** Made for a train this long, whose pantographs reach this high. */
   world(trainM: number, contactWireM: number): World | Promise<World>;
   light(stage: Stage, world: World): Light;
+  /** Where the train will be first. */
+  startM: number;
   /** The Unit's length, for one with no model (m). */
   lengthM?: number;
 }
@@ -111,7 +113,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
   if (world.shades) for (const m of skins) shutOut(m, "train");
   trainInDark.lengthM.value = trainM;
   // By day, in a tunnel, where its faint edges are seen too, and at night, when it is all there is to see by.
-  const BEAM = { power: 260, angle: 0.34, reach: 90 }, IN_DARK = { power: 130, angle: 0.85, reach: 90 }, AT_NIGHT = { power: 5200, angle: 0.3, reach: 420 };
+  const BEAM = { power: 260, angle: 0.34, reach: 90, aim: 24 }, IN_DARK = { power: 130, angle: 0.85, reach: 90, aim: 24 }, AT_NIGHT = { power: 1500, angle: 0.24, reach: 500, aim: 75 };
   const beam = new THREE.SpotLight(0xffe9c4, BEAM.power, BEAM.reach, BEAM.angle, 0.9, 1.4);
   beam.position.set(cars[0].behind + 0.3, 1.7, 0);
   beam.target.position.set(cars[0].behind + 24, -0.6, 0);
@@ -229,6 +231,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
     beam.intensity = mix("power");
     beam.angle = mix("angle");
     beam.distance = mix("reach");
+    beam.target.position.x = cars[0].behind + mix("aim");
   }
 
   let lastS = NaN, cab = false;
@@ -250,6 +253,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
 
   const eyeCamera = new THREE.PerspectiveCamera(58, 16 / 9, world.horizon ? 1 : 0.4, world.horizon ? 16_000 : 9000);
   eyeCamera.rotation.order = "YXZ";
+  world.keep(line.fromEngine(o.startM), 1300, true);        // it can be made while the rest is made ready
   renderer.shadowMap.needsUpdate = true;         // or the materials sample a map that was never drawn
   await world.prepare?.(renderer, scene, eyeCamera);
   const view: OutsideView = {

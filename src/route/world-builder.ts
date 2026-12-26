@@ -172,18 +172,16 @@ export class WorldBuilder {
     const [tx, ty] = id.split("_").map(Number), x = tx * TILE_M, y = ty * TILE_M, square = await this.land.load(x + 1, y + 1);
     await this.land.near(x - 60, y - 60, x + TILE_M + 60, y + TILE_M + 60);
     const centre: Place = { x, y, z: Math.round(this.land.at(x + TILE_M / 2, y + TILE_M / 2)) }, ours = this.pathIn(tx, ty);
-    let dig: Digging | null = null, platforms: TrackPlan["platforms"] = [];
+    let dig: Digging | null = null, platforms: TrackPlan["platforms"] = [], onTrack = (_x: number, _y: number) => false;
     if (ours.length) {
       const { line } = this.track, first = Math.floor(line.along[ours[0]] / STRETCH_M), last = Math.floor(line.along[ours[ours.length - 1]] / STRETCH_M);
       const near = await Promise.all([...new Set(ours.map((i) => Math.floor(line.along[i] / STRETCH_M)))].slice(0, last - first > 3 ? 2 : 4).map((n) => this.stretch(n)));
       platforms = [...new Map(near.flatMap((n) => n.stretch.platforms).map((p) => [p.outline.slice(0, 2).join(), p])).values()];
       const bores = [...new Map(near.flatMap((n) => n.stretch.tunnels).map((b) => [boreId(b), b])).values()];
-      if (bores.length) {
-        const open = new Set<number>(), cell = (u: number, v: number) => Math.floor(u / 3) * 1e6 + Math.floor(v / 3);
-        for (const { stretch: s } of near) for (let i = 0; i < s.open.length; i += 2) open.add(cell(s.open[i], s.open[i + 1]));
-        const byOpenTrack = (u: number, v: number) => [-3, 0, 3].some((a) => [-3, 0, 3].some((b) => open.has(cell(u + a, v + b))));
-        dig = { line, tunnels: new Tunnels(line, bores), byOpenTrack, points: [ours[0], ours[ours.length - 1]] };
-      }
+      const open = new Set<number>(), cell = (u: number, v: number) => Math.floor(u / 3) * 1e6 + Math.floor(v / 3);
+      for (const { stretch: s } of near) for (let i = 0; i < s.open.length; i += 2) open.add(cell(s.open[i], s.open[i + 1]));
+      onTrack = (u, v) => [-3, 0, 3].some((a) => [-3, 0, 3].some((b) => open.has(cell(u + a, v + b))));
+      if (bores.length) dig = { line, tunnels: new Tunnels(line, bores), byOpenTrack: onTrack, points: [ours[0], ours[ours.length - 1]] };
     }
     const heights: Heights = { at: (u, v) => this.land.at(u, v), square: () => square?.land ?? null }, ground = tileMesh(heights, centre, TILE_M, dig);
     lampsOn(ground, centre, platforms.filter((p) => p.outline.some((_, i) => i % 2 === 0 && p.outline[i] > x - 20 && p.outline[i] < x + TILE_M + 20 && p.outline[i + 1] > y - 20 && p.outline[i + 1] < y + TILE_M + 20)));
@@ -195,7 +193,7 @@ export class WorldBuilder {
     }
     return {
       what: "tile", id, centre, ground: bounded(ground), picture: this.picture(ours.length ? NEAR_PX : TILE_PX, x, y, TILE_M, square, false),
-      ...(things ? bothBounded(things.houses(id, centre, at)) : { walls: null, roofs: null }), spans: things ? nullable(things.spans(x, y, TILE_M, centre, at)) : null, plants,
+      ...(things ? bothBounded(things.houses(id, centre, at, onTrack)) : { walls: null, roofs: null }), spans: things ? nullable(things.spans(x, y, TILE_M, centre, at)) : null, plants,
     };
   }
 

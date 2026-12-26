@@ -176,7 +176,7 @@ let outsideLoad: Promise<OutsideView> | null = null;
 let noCab: string | null = null;                   // why there is no Recording to go back to
 
 async function loadOutside(): Promise<OutsideView> {
-  const view = await LEG.outside(canvas);
+  const view = await LEG.outside(canvas, pos);
   canvas.before(view.canvas);
   return view;
 }

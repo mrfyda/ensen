@@ -102,13 +102,13 @@ function leg(service: TimetabledService<Train>, run: ServiceRun, index: RailwayN
       const near = run.calls.reduce((a, b) => (Math.abs(b.posM - posM) < Math.abs(a.posM - posM) ? b : a)).station;
       view.at(new Date(since + (clockS - clock0) * 1000), near.lat, near.lon);
     },
-    async outside(surface) {
+    async outside(surface, startM) {
       const [{ createOutsideView }, { createNetworkWorld }, { createDaylight }, { runTrack }, model] = await Promise.all([
         import("./outside-view.ts"), import("./network-world.ts"), import("./daylight.ts"), import("./near-track.ts"), unit.model?.() ?? null,
       ]);
       const names = Object.fromEntries(service.runs.flatMap((r) => r.calls.map((c) => [c.station.id, c.station.name])));
       return createOutsideView({
-        surface, model, coupledUnits, lengthM: unit.spec.lengthM,
+        surface, startM, model, coupledUnits, lengthM: unit.spec.lengthM,
         async world(_trainM, wireM) {
           const world = await createNetworkWorld({ track: runTrack(run), names, gaugeM: (unit.spec.gaugeMm ?? BROAD_MM) / 1000, sleeperSpacingM: SLEEPERS_M, wireM }, index.cellM);
           const { heights = [], buildings = [] } = world.scenery ?? {};

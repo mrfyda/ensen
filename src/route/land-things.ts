@@ -49,7 +49,7 @@ const PATHS = new Set(["footway", "steps", "path", "pedestrian", "cycleway"]);
 /** What the raster of a tile says of a place, besides the kinds of cover from 1 on. */
 export const BARE = 200, RASTER = 256;
 
-const PLASTER = [0xd8cfbf, 0xe3ded3, 0xd9bfa0, 0xcfa98f, 0xc9ccc9, 0xe0d3ae, 0xb9b4ab, 0xd3c4c0, 0xe6e4de, 0xe9e6dd].map((c) => new THREE.Color(c));
+const PLASTER = [0xd8cfbf, 0xe3ded3, 0xd9bfa0, 0xcfa98f, 0xc9ccc9, 0xe0d3ae, 0xb9b4ab, 0xd3c4c0, 0xe6e4de, 0xe9e6dd].map((c) => new THREE.Color(c).multiplyScalar(0.82));
 const TILED = [0x9a5b41, 0xa5664a, 0x8c5340].map((c) => new THREE.Color(c)), FLAT = new THREE.Color(0x85817a), METAL = new THREE.Color(0x9a9c9b);
 const FLOOR_M = 3.1, WINDOW_M = 3;
 
@@ -177,18 +177,18 @@ export class SquareThings {
   }
 
   // ── Houses ───────────────────────────────────────────────────────────────
-  /** Walls and roofs of the buildings in one tile. */
-  houses(tile: string, at: Place, ground: GroundAt): { walls: THREE.BufferGeometry | null; roofs: THREE.BufferGeometry | null } {
-    return this.build(this.byTile.get(tile) ?? [], at, ground, true);
+  /** Walls and roofs of the buildings in one tile. `onTrack` says where no post may stand. */
+  houses(tile: string, at: Place, ground: GroundAt, onTrack: (x: number, y: number) => boolean): { walls: THREE.BufferGeometry | null; roofs: THREE.BufferGeometry | null } {
+    return this.build(this.byTile.get(tile) ?? [], at, ground, onTrack);
   }
 
   /** Every building of the square but the smallest, as seen from afar. */
   town(at: Place, ground: GroundAt): { walls: THREE.BufferGeometry | null; roofs: THREE.BufferGeometry | null } {
     const b = this.buildings;
-    return b ? this.build(Array.from({ length: count(b) }, (_, i) => i).filter((i) => !b.base.has(i) && (b.box[4 * i + 2] - b.box[4 * i]) * (b.box[4 * i + 3] - b.box[4 * i + 1]) > 90), at, ground, false) : { walls: null, roofs: null };
+    return b ? this.build(Array.from({ length: count(b) }, (_, i) => i).filter((i) => !b.base.has(i) && (b.box[4 * i + 2] - b.box[4 * i]) * (b.box[4 * i + 3] - b.box[4 * i + 1]) > 90), at, ground, null) : { walls: null, roofs: null };
   }
 
-  private build(which: number[], at: Place, ground: GroundAt, near: boolean) {
+  private build(which: number[], at: Place, ground: GroundAt, near: ((x: number, y: number) => boolean) | null) {
     const b = this.buildings!, wall = { pos: [] as number[], nor: [] as number[], uv: [] as number[], col: [] as number[], index: [] as number[] }, roof = { pos: [] as number[], nor: [] as number[], col: [] as number[], index: [] as number[] };
     const names = this.kinds.buildingKinds;
     for (const i of which) {
@@ -218,7 +218,7 @@ export class SquareThings {
         for (const v of pts) { roof.pos.push(v.x, top, -v.y); roof.nor.push(0, 1, 0); roof.col.push(cap.r, cap.g, cap.b); }
         for (const [p, q, r] of THREE.ShapeUtils.triangulateShape(pts, [])) roof.index.push(first + p, first + q, first + r);
       }
-      if (near && thin) for (const v of pts) this.post(wall, v, (low - at.z), base, pts);
+      if (near && thin) for (const v of pts) this.post(wall, v, low - at.z, base, pts, (x, y) => near(x + at.x, y + at.y));
     }
     return { walls: wall.index.length ? buffer(wall) : null, roofs: roof.index.length ? buffer(roof) : null };
 
@@ -240,10 +240,11 @@ export class SquareThings {
     }
   }
 
-  /** A post under a roof's corner, a little in from it. */
-  private post(wall: { pos: number[]; nor: number[]; uv: number[]; col: number[]; index: number[] }, v: THREE.Vector2, low: number, high: number, all: THREE.Vector2[]): void {
-    const middle = all.reduce((a, b) => a.add(b), new THREE.Vector2()).divideScalar(all.length), p = v.clone().lerp(middle, Math.min(0.3, 0.6 / Math.max(0.6, v.distanceTo(middle)))), R = 0.09;
-    if (high - low < 1) return;
+  /** A post under a roof's corner, a little in from it, and further in if that is on a track. */
+  private post(wall: { pos: number[]; nor: number[]; uv: number[]; col: number[]; index: number[] }, v: THREE.Vector2, low: number, high: number, all: THREE.Vector2[], onTrack: (x: number, y: number) => boolean): void {
+    const middle = all.reduce((a, b) => a.add(b), new THREE.Vector2()).divideScalar(all.length), R = 0.09;
+    const p = [0.6, 2, 3.5].map((m) => v.clone().lerp(middle, Math.min(0.6, m / Math.max(0.6, v.distanceTo(middle))))).find((q) => !onTrack(q.x, q.y));
+    if (!p || high - low < 1) return;
     [[1, 0], [0, 1], [-1, 0], [0, -1]].forEach(([nx, ny]) => {
       const first = wall.pos.length / 3, [ax, ay, bx, by] = [p.x + (nx + ny) * R, p.y + (ny - nx) * R, p.x + (nx - ny) * R, p.y + (ny + nx) * R];
       wall.pos.push(ax, low, -ay, bx, low, -by, bx, high, -by, ax, high, -ay);

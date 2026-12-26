@@ -26,8 +26,8 @@ export interface Leg {
   unposted(posM: number): number | null;
   /** The same speeds as the autopilot wants them told, in order along the line. */
   boards?: Board[];
-  /** Makes the view of its world. */
-  outside(surface: HTMLCanvasElement): Promise<OutsideView>;
+  /** Makes the view of its world, for a train that stands at `startM`. */
+  outside(surface: HTMLCanvasElement, startM: number): Promise<OutsideView>;
   /** Lets the world know what the clock reads. */
   tellTime?(view: OutsideView, clockS: number, posM: number): void;
 }
