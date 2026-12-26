@@ -1,13 +1,14 @@
-# CP LD 1400 — the MiraDouro: one 1400 diesel locomotive and six Schindler coaches.
+# CP LD 1400 — the MiraDouro: one 1400 diesel locomotive and four Schindler coaches.
 # Profiles are DATA; see trains/cp-uqe-2300/profile.yaml for what each block drives.
 #
 # Mass, pull and braking are the WHOLE TRAIN's. CP names the locomotive and the coaches,
-# Schindler and Sorefame [2]; six is the number a 2017 report of the launch gives [3].
-# All six are Schindlers here, because no mass was found for the Sorefames.
+# Schindler and Sorefame [2], but not how many. Three photos of 2024 show three Schindlers
+# and one Sorefame [3], one of August 2025 a Schindler fewer [11]; none of 2026 was found.
+# All four are Schindlers here, because no mass was found for the Sorefames.
 
 id: cp-ld-1400
 name: CP LD 1400
-unitClass: Diesel-electric locomotive (English Electric/Sorefame) with 6 Schindler coaches
+unitClass: Diesel-electric locomotive (English Electric/Sorefame) with 4 Schindler coaches
 
 # ── Spec: locomotive from its datasheet [1], coaches from theirs [4] ──────
 spec:
@@ -16,16 +17,16 @@ spec:
   propulsion: 1 English Electric 8 CSVT V8 diesel, 1340 hp at 850 rpm; DC generator and four DC motors
   powerKW: 713             # at the wheel, 970 hp [1]; [5] says 754
   startingTE_kN: 157.9     # 16 100 kgf [1]
-  massT: 251.6             # tare: 64.4 [6] + 6 x 31.2 second class [4]; 290.2 t with every seat taken
-  cars: locomotive + 6 Schindler
-  lengthM: 154.6           # 12.72 [6] + 6 x 23.64 [10]
+  massT: 189.2             # tare: 64.4 [6] + 4 x 31.2 second class [4]; 215.0 t with every seat taken
+  cars: locomotive + 4 Schindler
+  lengthM: 107.3           # 12.72 [6] + 4 x 23.64 [10]
   maxSpeedKmh: 105         # the locomotive's; the coaches are good for 120 [4]
   supply: none — diesel
   gaugeMm: 1668
 
 # ── Physics ───────────────────────────────────────────────────────────────
 physics:
-  maxAccel: 0.55   # m/s²  DERIVED: 157.9 kN / 290.2 t x 0.94 (see trains/cp-ume-3400) gives 0.51, plus rolling
+  maxAccel: 0.73   # m/s²  DERIVED: 157.9 kN / 215.0 t x 0.94 (see trains/cp-ume-3400) gives 0.69, plus rolling
   maxBrake: 0.56   # m/s²  ESTIMATE: emergency / 1.22, the ratio known for the CPA 4000, less rolling
   # m/s²  EMERGENCY brake — ESTIMATE: ERA's example coach train, 143% braked weight, does
   # 1.3 [7]; a full Schindler has 30 t of brake for 37.6 t [4], 80%, so 0.73. Less rolling.
@@ -66,7 +67,7 @@ hud: null                  # no cab yet: the text HUD stands in
 sources:
   - https://web.archive.org/web/20241003194531/http://trainlogistic.com/pt/Comboios/Gabinete/fich_loc1400.htm   # [1] the locomotive's datasheet
   - https://www.cp.pt/info/miradouro                                 # [2] CP: the MiraDouro is a 1400 with Schindler and Sorefame coaches
-  - https://rr.pt/noticia/87594/conhecer_o_douro_vinhateiro_num_comboio_da_decada_de_1960   # [3] six coaches; read only as a search excerpt, the site refuses automated access
+  - https://commons.wikimedia.org/wiki/File:CP_1461_(53964130680).jpg   # [3] IR 868, 2024-07-24; the others are File:MiraDouro_na_Ponte_da_Murça_(53775252402).jpg and File:Caminho_da_Pala_(53817556788).jpg, 2024-04
   - https://web.archive.org/web/20241003195052/http://trainlogistic.com/pt/Comboios/Gabinete/fich_C_Schindler.htm   # [4] the coaches' datasheet: tare, seats, braked weight
   - http://www.railfaneurope.net/list/portugal_cp-uvir.html          # [5] fleet list: Douro line passenger trains, 161 kN
   - https://pt.wikipedia.org/wiki/Série_1400_da_CP                   # [6] 64.4 t
@@ -74,4 +75,5 @@ sources:
   - https://www.traction-electrique.ch/documents/Doc0.pdf            # [8] EPFL, fig. 3.4: running resistance of passenger trains
   - https://web.archive.org/web/20230222164408/http://www.trainlogistic.com/Imagens/Comboios/locs_die/eg-1400.jpg   # [9] drawing with a scale bar
   - https://colecao.fmnf.pt/ficha.aspx?id=2935                       # [10] national railway museum: a second-class Schindler, 23.64 m
+  - https://commons.wikimedia.org/wiki/File:2025-08-05,_Douro_Valley_train_arriving_at_Porto-Campanhã.jpg   # [11] three coaches
   - https://cp.pt/info/w/institucional/serie-cp-1400                 # CP: in service, 105 km/h, InterRegional and tourist trains
