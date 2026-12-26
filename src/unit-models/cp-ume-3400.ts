@@ -530,7 +530,9 @@ export default (P: TrainProfile): UnitModel => {
       return [wallX + (joint - wallX) * k, y + (r > 6 ? fold : 0), side * Math.max(0, z + (r > 6 ? 0 : fold)), k, r];
     }, (side < 0) !== (joint < wallX)));
     add(parts, M.dark, surface(26, 2, (r, c) => { const y = SOLE + (CANT - SOLE) * (r / 25); return [wallX, y, (c ? 1 : -1) * (halfWidth(y) - 0.004), 0, 0]; }));
-    add(parts, M.dark, box(Math.min(wallX, joint), Math.max(wallX, joint), 3.6, 3.62, -1.0, 1.0));
+    // A core past the joint, for the wedge that opens on the outside of a curve.
+    const past = joint + Math.sign(joint - wallX) * 0.07;
+    add(parts, M.dark, ...([[0.84, 3.6, 1.0], [0.86, 3.3, 1.27], [1.1, 3.1, 1.38]] as const).map(([y0, y1, z]) => box(Math.min(wallX, past), Math.max(wallX, past), y0, y1, -z, z)));
   }
 
   function carBody(car: Car): Parts {
