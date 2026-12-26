@@ -132,6 +132,7 @@ verified by ear (ADR-0005).
 | Route packages | `routes/<id>/` (ADR-0004) |
 | A Route's real track plan, for the outside view: authored hints → generated plan | `routes/<id>/track.yaml` → `tools/track_osm.py` → `track.json` (tracks © OpenStreetMap contributors, ODbL; heights Direção-Geral do Território via Mapterhorn, CC BY 4.0) |
 | The national network: every CP stopping pattern as a path over real track, in 10 km squares | `tools/network.py` → `network/` (`report.txt` says what is guessed or coarse); one path as a line to drive today: `tools/network_line.py` |
+| The signals of that network, and the other trains between them | `tools/signals.py` → `network/signals.json` (`signals.txt` counts what is mapped and assumed); `src/engine/interlocking.ts`, `src/engine/traffic.ts`; the rules and their sources: `docs/signalling.md` |
 | Train profiles (physics + audio voice + cab HUD skin id) | `trains/<id>/profile.yaml` (ADR-0007) |
 | CP's timetable: every train, its calls and times → generated, not committed | `tools/cp_timetable.py` → `timetable/timetable.json` (accents in station names © OpenStreetMap contributors, ODbL) |
 | Which train runs each Service, with sources | `trains/assignments.yaml` |
