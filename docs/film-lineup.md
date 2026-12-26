@@ -540,3 +540,23 @@ Position errors in metres. The baselines are set right at Régua's far end and P
 - **The tool can tell.** The film's and the plan's headings differ by 13.0° rms, far over the 3° suggested.
 - 72 parts, 10 591 s of processor time for the 5220 s film, 629 MB at most per worker. The alignment
   takes 19 s and 1.8 GB. The Mac slept for part of the run, so its 9209 s on the clock mean little.
+
+### Does the untouched tool know a wrong track?
+
+| plan | misfit | search cost |
+|---|---|---|
+| the right one | 13° | 2.40 |
+| mirrored | 429° | 6.39 |
+| run backwards | 137° | 6.75 |
+| Cascais line, scaled to length; backwards | 103°; 288° | 5.30; 5.56 |
+| twelve other stretches of the national network, 68 km each | 71–429° | 5.62–6.36 |
+| both ends given 100 m wrong | 13° | 2.40–2.50 |
+| 300 m wrong | 13° | 2.75–3.05 |
+| 500 m wrong | 13° | 3.35–5.61 |
+| 1000 m wrong | 62° (the other way: no run possible) | 6.62 |
+| a track 8 m to either side | 13° | 2.42–2.45 |
+
+- **It could have told by itself, both ways.** A limit of 3° refuses this run, which is right. And it is
+  still plain which plan is the right one: all sixteen wrong ones fit at least five times worse.
+- The "twelve others" are new: real lines of the same length with ends that fit, not scaled to size.
+- With the ends given up to 500 m wrong the middle does not move at all (median 0 m).
