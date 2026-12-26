@@ -626,12 +626,13 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
     return true;
   }
 
-  /** Whether the Player, who keeps to the booked track, or a train that runs through without a stop, will want a block while this train is on it. A loop is only left to the Player. */
+  /** Whether the Player, who keeps to the booked track, or a train that runs through without a stop, will want a block while this train is on it. A loop is only left to the Player, and only if it would stand where the Player has to run. */
   function isWanted(t: Train, way: Way, fromM: number, toM: number, nowS: number, byLoop: boolean): boolean {
     const call = t.noses.findIndex((m) => m > fromM && m <= toM), stop = t.calls[call], leavesS = stop ? stop.depS ?? nowS + GONE_S : nowS;
     // It can also have the time to wait where it does not call: some passing loops have no platform.
     const spare = standsLong(t, stop ? leavesS : leftS(t, fromM)), untilS = Math.max(nowS + 60, leavesS) + (spare ? VAGUE_S + spare : 30);
-    return beyondSwitch(way, fromM, toM).some((i) => running.some((o) => {
+    const track = byLoop ? way.sections.filter((_, k) => way.begins[k + 1] > toM - t.lengthM && way.begins[k] < toM) : beyondSwitch(way, fromM, toM);
+    return track.some((i) => running.some((o) => {
       if (o === t || (!o.driven && (byLoop || (stop ? o.calls.some((c) => c.stop === stop.stop) : !spare || !aheadInTheEnd(o, t))))) return false;
       const over = comesOver(o, i, nowS);
       return over !== null && over.inS < untilS && over.offS > nowS;
