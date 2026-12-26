@@ -33,6 +33,9 @@ SHARED = 60.0           # m that a bridge can run along a track before it is tak
 RAMP = 0.06             # how steeply a road bridge climbs to that
 STOREY, LOFT = 3.1, 1.0         # m for each mapped floor, and the roof above them
 HALL = 0.2              # share of a station's outline over tracks and platforms from which it is a hall they run through, not a house beside them
+SUPPORTS = {"pillar", "support", "pier", "pylon", "bridge"}     # what the map calls the legs of a bridge; one that stands in water needs no such name
+LEGS = 3.5              # m either side of a track that the two legs of a bridge's tower stand clear
+UNDER = 2.5             # m from rail to the top of a house beneath a railway bridge: under the deck
 THICK = 1.5             # m of what is overhead, from its underside to its top, and ...
 SHEET = 0.5             # ... of a roof over a platform. GUESSED
 STATION = 250.0         # m from a stop within which a building the map calls a station is that stop's
@@ -223,11 +226,37 @@ class Railway:
         return g
 
 
-def clear_buildings(b, rail, stops, said):
-    """Cut or lift every building that stands in the way, and name the stations. Returns the underside of what does not stand on the ground,
-    m above the sea; which to keep; and the names. The height of what is lifted becomes its thickness."""
+def supports(b, rail, ground, wet, said):
+    """The legs of the railway's own bridges, which the map has as buildings: a tower becomes its two legs beside the track, and a pier that ends under the deck is left to whoever draws the deck.
+    Adds the legs to `b`, and returns which buildings they replace."""
+    gone, legs = np.zeros(len(b["shape"]), bool), []
+    for i, lines in rail.near(np.where(b["mapped"], b["shape"], None), GAUGE).items():
+        t = b["tags"][i]
+        if not rail.on_bridge[lines].any() or not (wet[i] or SUPPORTS & {t.get("building"), t.get("man_made")}):
+            continue
+        gone[i] = True
+        if b["from"][i] != GUESS and ground[i] + b["h"][i] > rail.z[lines].max() + OVER:
+            parts = shapely.get_parts(shapely.difference(shapely.make_valid(b["shape"][i]), shapely.buffer(shapely.union_all(rail.lines[lines]), LEGS, quad_segs=2)))
+            legs += [(p, i) for p in parts if shapely.get_type_id(p) == 3 and p.area > 6]
+            said["towers of railway bridges, drawn as their two legs"] += 1
+        else:
+            said["piers under railway bridges, left to the bridge itself"] += 1
+    if legs:
+        of = np.array([i for _, i in legs])
+        for k in ("h", "from", "mapped"):
+            b[k] = np.append(b[k], b[k][of])
+        b["shape"] = np.append(b["shape"], np.array([p for p, _ in legs], object)); b["kind"] = np.append(b["kind"], np.full(len(of), KINDS.index("tower"))); b["tags"] = b["tags"] + [{}] * len(of)
+    return np.append(gone, np.zeros(len(legs), bool))
+
+
+def clear_buildings(b, rail, stops, said, ground=None, wet=None):
+    """Cut or lift every building that stands in the way, and name the stations. `ground` is the height under each, m above the sea, and `wet` whether it stands in water.
+    Returns the underside of what does not stand on the ground, m above the sea; which to keep; and the names. The height of what is lifted becomes its thickness."""
+    ground = np.full(len(b["shape"]), np.nan) if ground is None else ground
+    gone = supports(b, rail, ground, np.zeros(len(b["shape"]), bool) if wet is None else wet, said)
+    ground = np.append(ground, np.full(len(gone) - len(ground), np.nan))
     g, n = b["shape"], len(b["shape"])
-    base, keep, name = np.full(n, np.nan), np.ones(n, bool), [None] * n
+    base, keep, name = np.full(n, np.nan), ~gone, [None] * n
     tags = b["tags"]
     where, names = np.array([p for p, _ in stops]).reshape(-1, 2), [k for _, k in stops]
     near = shapely.STRtree(shapely.points(where))
@@ -261,7 +290,10 @@ def clear_buildings(b, rail, stops, said):
     for i, lines in rail.near(np.where(hall, None, g), GAUGE).items():
         if not keep[i]:
             continue
-        high = float(rail.z[lines].max())
+        high, low = float(rail.z[lines].max()), float(rail.z[lines].min())
+        if rail.on_bridge[lines].all() and ground[i] + 3 < low - UNDER:       # a house under a viaduct
+            b["h"][i] = min(b["h"][i], low - UNDER - ground[i])
+            continue
         way = shapely.buffer(shapely.union_all(rail.lines[lines]), ROOM, quad_segs=2)
         left = shapely.get_parts(shapely.difference(shapely.make_valid(g[i]), way)); left = left[shapely.get_type_id(left) == 3]
         most = max(left, key=lambda p: p.area) if len(left) else None

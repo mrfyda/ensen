@@ -134,9 +134,14 @@ class Water(unittest.TestCase):
         fall = lambda p: 100 - p[:, 0] / 200
         got = self.ask(shapely.box(0, 0, 6000, 60), fall)
         self.assertGreater(len(got), 10)
-        self.assertAlmostEqual(sum(g.area for g, _ in got), 6000 * 60, delta=1)
+        self.assertAlmostEqual(shapely.union_all([g for g, _ in got]).area, 6000 * 60, delta=5)
         for g, h in got:
             self.assertLess(abs(h - fall(shapely.get_coordinates(shapely.centroid(g)))[0]), 1.0)
+
+    def test_lower_water_runs_on_under_higher(self):
+        got = sorted(self.ask(shapely.box(0, 0, 6000, 60), lambda p: 100 - p[:, 0] / 200), key=lambda v: -v[1])
+        for (upper, _), (lower, _) in zip(got, got[1:]):
+            self.assertAlmostEqual(upper.intersection(lower).area, A.LAP * 60, delta=A.LAP * 30)
 
     def test_a_dam_parts_two_levels(self):
         step = lambda p: np.where(p[:, 0] < 5000, 73.6, 45.6)
@@ -200,6 +205,16 @@ class Things(unittest.TestCase):
         b = town(shapely.box(210, 3, 260, 7), shapely.box(270, 3, 280, 7), tags=[{"building": "roof"}, {"building": "kiosk"}])
         base, keep, _, _ = self.clear(b)
         self.assertEqual(keep.tolist(), [True, False]); self.assertEqual(T.KINDS[b["kind"][0]], "canopy"); self.assertAlmostEqual(base[0], 50 + T.CANOPY)
+
+    def test_a_bridges_tower_is_two_legs_and_its_piers_are_left_out(self):
+        rail = T.Railway(track(((0, 0), (1000, 0), 60.0, {"bridges": [[0, 1000]]})), [])
+        b = town(shapely.box(400, -15, 408, 15), shapely.box(600, -10, 640, 10), shapely.box(800, -10, 830, 10), tags=[{"building": "service"}, {"building": "yes"}, {"building": "yes"}])
+        b["h"], b["from"] = np.array([190.0, 8.0, 80.0]), np.array([0, 2, 2])
+        base, keep, _ = T.clear_buildings(b, rail, [(np.zeros(2), "Vila")], Counter(), np.zeros(3), np.array([True, True, False]))
+        self.assertEqual(keep.tolist(), [False, False, True, True, True]); self.assertTrue(np.isnan(base).all())
+        for g in b["shape"][3:]:
+            self.assertAlmostEqual(g.distance(shapely.linestrings([(0, 0), (1000, 0)])), T.LEGS, places=3)
+        self.assertEqual(b["h"].tolist(), [190.0, 8.0, 60 - T.UNDER, 190.0, 190.0])        # and a house on land under the bridge ends below it
 
     def test_a_station_gets_its_stops_name(self):
         b = town(shapely.box(210, 12, 260, 30), shapely.box(800, 12, 860, 30), tags=[{"building": "train_station"}] * 2)
