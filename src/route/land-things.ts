@@ -294,7 +294,7 @@ export class SquareThings {
       const it = this.stand(i, at, here, seen, least?.get(i));
       if (!it) continue;
       out.add(it);
-      if (seen && onPosts(it)) out.posts(it.outline, it.base, here, (x, y) => seen.near(x + at.x, y + at.y));
+      if (seen && onPosts(it)) out.posts(it, here, (x, y) => seen.near(x + at.x, y + at.y));
     }
     return out.geometry();
   }
@@ -314,10 +314,10 @@ export class SquareThings {
   }
 
   /** The names on the station buildings of a tile: on the side towards the track and on both ends, where one who comes by train sees them. */
-  names(tile: string, at: Place, ground: GroundAt, { all }: Rails, nameOf: (name: string) => string): Board[] {
-    const out: Board[] = [], here = (x: number, y: number) => ground(x + at.x, y + at.y) - at.z;
+  names(tile: string, at: Place, ground: GroundAt, rails: Rails, nameOf: (name: string) => string): Board[] {
+    const out: Board[] = [], { all } = rails, here = (x: number, y: number) => ground(x + at.x, y + at.y) - at.z;
     for (const i of this.byTile.get(tile) ?? []) {
-      const name = this.named.get(i), it = name === undefined ? null : this.stand(i, at, here, { close: () => true });
+      const name = this.named.get(i), it = name === undefined || this.floorOver(i, rails) > -Infinity ? null : this.stand(i, at, here, { close: () => true });
       if (!it || it.lifted || !all.length) continue;
       const text = nameOf(name!), c = middleOf(it.outline), rail = all.reduce((a, b) => (Math.hypot(b.x - at.x - c.x, b.y - at.y - c.y) < Math.hypot(a.x - at.x - c.x, a.y - at.y - c.y) ? b : a)), way = new THREE.Vector2(rail.x - at.x - c.x, rail.y - at.y - c.y);
       if (way.length() > 60) continue;

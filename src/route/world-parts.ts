@@ -343,7 +343,7 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
           }
           out.parts.push({ surface: "coping", geometry: shade(coping.geometry(1), key, centre) }, { surface: "tactile", geometry: shade(tactile.geometry(1), key, centre) });
           out.boards.push(...nameBoards(p));
-          if (o.lamps) out.parts.push(...lampPosts(p, centre), ...benches(p, centre));
+          if (o.lamps) for (const it of [...lampPosts(p, centre), ...benches(p, centre)]) out.parts.push({ ...it, geometry: it.geometry && shade(it.geometry, key, centre) });
         }
         return out;
       },

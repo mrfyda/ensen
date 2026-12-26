@@ -12,7 +12,7 @@
 import * as THREE from "three";
 
 /** What a surface can be faced with, in the order of the texture's layers. */
-export const FACINGS = ["plain", "windows", "door", "balconies", "shopfront", "sheeting", "offices", "tall", "arches", "church", "glass", "concrete", "tiles", "metal", "gravel"] as const;
+export const FACINGS = ["plain", "windows", "door", "balconies", "shopfront", "sheeting", "offices", "tall", "arches", "church", "glass", "concrete", "tiles", "metal", "soffit", "gravel"] as const;
 export type Facing = (typeof FACINGS)[number];
 /** A texture shows so many bays across, and floors up. */
 export const BAYS = 4;
@@ -152,9 +152,12 @@ export class Houses {
       for (let i = 0; i < parts; i++) { const [f, g] = [i, i + 1].map((v) => Math.min(1, (v * 3) / bays)); side(parts > 1 ? a.clone().lerp(b, f) : a, parts > 1 ? a.clone().lerp(b, g) : b, 3 * i); }
     });
 
-    if (lifted || thin) this.level(thin ? "metal" : "plain", paint, p, base, false);
-    if (!style.slope || (!close && p.length > 4 && !thin)) { this.level(style.roof === "tiles" && !close ? "tiles" : style.roof, style.roof === "gravel" ? PLAIN : style.roof === "concrete" ? paint : TINTS[seed % TINTS.length], p, top, true); return; }
-    this.roof(p, top, style, thin ? paint : style.roof === "tiles" ? TINTS[seed % TINTS.length] : paint, close && style.roof === "tiles" ? EAVES_M : 0);
+    // A platform's lamps hang under its roof.
+    if (lifted || thin) this.level(thin ? (lifted ? "soffit" : "metal") : "plain", paint, p, base, false);
+    const tint = style.roof === "tiles" ? TINTS[seed % TINTS.length] : style.roof === "gravel" ? PLAIN : paint;
+    // Far off, only a plain house is worth the slopes of its roof.
+    if (!style.slope || (!close && p.length > 4 && !thin)) { this.level(style.roof, tint, p, top, true); return; }
+    this.roof(p, top, style, tint, close && style.roof === "tiles" ? EAVES_M : 0);
     if (kind === "church" && area > 110 && !lifted) this.belfry(p, base, top + 0.6 * h);
   }
 
@@ -198,7 +201,7 @@ export class Houses {
   }
 
   /** Posts under a roof, from the ground up to it, in one row along its middle or two if it is wide. */
-  posts(p: THREE.Vector2[], base: number, ground: (x: number, y: number) => number, blocked: (x: number, y: number) => boolean): void {
+  posts({ outline: p, base, lifted }: House, ground: (x: number, y: number) => number, blocked: (x: number, y: number) => boolean): void {
     const { u, lo, hi } = along(p), n = new THREE.Vector2(-u.y, u.x), long = hi - lo, each = Math.max(1, Math.round((long - 3) / POST_APART_M)), end = Math.min(1.5, long / 4);
     for (let i = 0; i <= each; i++) {
       const t = lo + end + ((long - 2 * end) * i) / each;
@@ -207,18 +210,18 @@ export class Houses {
         for (const r of rows) {
           // Beside a track rather than on it.
           const at = [0, 1.4, -1.4, 2.6, -2.6].map((s) => u.clone().multiplyScalar(t).addScaledVector(n, r + s)).find((q) => !blocked(q.x, q.y));
-          if (at) this.post(at, ground(at.x, at.y) - 0.3, base);
+          if (at) this.post(at, ground(at.x, at.y) - 0.3, base, lifted ? "soffit" : "metal");
         }
       }
     }
   }
 
-  private post(at: THREE.Vector2, low: number, high: number): void {
+  private post(at: THREE.Vector2, low: number, high: number, facing: Facing): void {
     if (high - low < 1) return;
     const R = 0.11;
     for (const [x, y] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
       const [ax, ay, bx, by] = [at.x + (x + y) * R, at.y + (y - x) * R, at.x + (x - y) * R, at.y + (y + x) * R];
-      this.face("plain", STEEL, [x, y, 0], [[ax, ay, low, 0, 0], [bx, by, low, 0.05, 0], [bx, by, high, 0.05, 0.5], [ax, ay, high, 0, 0.5]]);
+      this.face(facing, STEEL, [x, y, 0], [[ax, ay, low, 0, 0], [bx, by, low, 0.05, 0], [bx, by, high, 0.05, 0.5], [ax, ay, high, 0, 0.5]]);
     }
   }
 

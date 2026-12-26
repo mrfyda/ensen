@@ -27,7 +27,7 @@ test("every kind of building is faced as what it is", () => {
   assert.deepEqual(facings(built(HOUSE, "flats", 18.6)), ["balconies", "gravel", "shopfront"]);
   assert.deepEqual(facings(built(HOUSE, "works", 8)), ["metal", "sheeting"]);
   assert.deepEqual(facings(built(HOUSE, "greenhouse", 4)), ["glass"]);
-  assert.deepEqual(facings(built(HOUSE, "canopy", 4, { base: 3.6 })), ["metal"]);
+  assert.deepEqual(facings(built(HOUSE, "canopy", 4, { base: 3.6, lifted: true })), ["metal", "soffit"]);
   assert.ok(facings(built(HOUSE, "station", 7)).includes("arches"));
 });
 
