@@ -8,6 +8,7 @@
 // ─────────────────────────────────────────────────────────────────────────
 
 import { assertContent, timetableProblems } from "./content-invariants.ts";
+import { fetchJson } from "./fetch-json.ts";
 
 import type { Timetable } from "../../schemas/types.js";
 
@@ -49,10 +50,9 @@ export interface Call {
 const TIMETABLE = "timetable/timetable.json";
 const HALF_MINUTE = 30_000, HOUR = 3_600_000, DAY = 24 * HOUR;
 
+/** Throws MissingFile where `pnpm timetable` has not made it. */
 export async function loadTimetable(): Promise<Timetable> {
-  const resp = await fetch(TIMETABLE);
-  if (!resp.ok) throw new Error(`timetable: ${TIMETABLE} → HTTP ${resp.status}. Run \`pnpm timetable\` to make it.`);
-  const data: Timetable = await resp.json();
+  const data = await fetchJson<Timetable>(TIMETABLE);
   assertContent(TIMETABLE, timetableProblems(data));
   return data;
 }
