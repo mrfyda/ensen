@@ -61,7 +61,7 @@ const QUAY_M = 6;
  * they are 2 to 3 m apart on any slope. The first is for level ground, where they run straight.
  * GUESSED, as is that they do: the map has the vineyards but not their rows.
  */
-export const RISES = [0, 0.18, 0.3, 0.5, 0.8, 1.3, 2.1], VINES_APART_M = 2.5;
+export const RISES = [0, 0.18, 0.3, 0.5, 0.8, 1.3, 2.1], VINES_APART_M = 2.5, WIDEST_M = 5;
 /** What `marks` says of a place: how far inside the edge of a road it is, up to this (m) either way. */
 export const EDGE_M = 2.4;
 /** What the raster of a tile says of a place, besides the kinds of cover from 1 on. */
@@ -226,7 +226,7 @@ export class SquareThings {
 
   /** Marks on a small raster what each place is covered with, so that plants can be put there or kept away. Read it as its red channel; green is a vineyard's place in `RISES`. */
   mark(ctx: OffscreenCanvasRenderingContext2D, x: number, y: number, sizeM: number, ground: GroundAt): void {
-    const { px, trace } = this.canvas(ctx, x, y, sizeM), red = (v: number, green = 0) => `rgb(${v},${green},0)`;
+    const { px, trace } = this.canvas(ctx, x, y, sizeM), red = (v: number, green = 0) => `rgb(${v},${green},${proof(v)})`;
     const each = (s: Shapes | null, draw: (i: number) => void) => { if (s) for (let i = 0; i < count(s); i++) if (meets(s, i, x - 20, y - 20, x + sizeM + 20, y + sizeM + 20)) draw(i); };
     each(this.cover, (i) => { ctx.fillStyle = red(1 + this.cover!.kind[i], this.kinds.coverKinds[this.cover!.kind[i]] === "vineyard" ? this.rise(i, ground) : 0); trace(this.cover!, i, true); ctx.fill("evenodd"); });
     ctx.fillStyle = ctx.strokeStyle = red(BARE);
@@ -234,6 +234,9 @@ export class SquareThings {
     each(this.roads, (i) => { ctx.lineWidth = (this.roads!.w[i] / 10 + 1.5) * px; trace(this.roads!, i, false); ctx.stroke(); });
     each(this.buildings, (i) => { if (this.buildings!.base.has(i)) return; ctx.lineWidth = 5 * px; trace(this.buildings!, i, true); ctx.fill(); ctx.stroke(); });
   }
+
+  /** Clears what `mark` drew of places on the edge between two kinds, which would read as a third. */
+  static settle(raster: Uint8ClampedArray): void { for (let i = 0; i < raster.length; i += 4) if (raster[i + 2] !== proof(raster[i])) raster[i] = 0; }
 
   private canvas(ctx: OffscreenCanvasRenderingContext2D, x: number, y: number, sizeM: number) {
     const px = ctx.canvas.width / sizeM, high = ctx.canvas.height;
@@ -485,11 +488,18 @@ export class SquareThings {
   }
 }
 
+/** Where part of a vineyard is flatter than the rest, how often the climb from row to row is halved to keep them near. */
+const between = (apartM: number) => Math.max(0, Math.min(4, Math.floor(Math.log2(apartM / WIDEST_M) + 1)));
+
+/** What a kind of ground has in blue on the raster of a tile. No mixture of two kinds has what is right for its red. */
+const proof = (kind: number) => (kind === BARE ? 255 : 3 * kind * kind);
+
 /** The place in a row of vines nearest to another, and the way that row runs: level along the slope, or north to south. */
 function inRow(x: number, y: number, rise: number, ground: GroundAt): { x: number; y: number; turn: number } | null {
   if (!rise) return { x: (Math.floor(x / VINES_APART_M) + 0.5) * VINES_APART_M, y, turn: Math.PI / 2 };
-  const E = 2, dx = (ground(x + E, y) - ground(x - E, y)) / (2 * E), dy = (ground(x, y + E) - ground(x, y - E)) / (2 * E), slope = Math.hypot(dx, dy), z = ground(x, y);
+  const E = 4, dx = (ground(x + E, y) - ground(x - E, y)) / (2 * E), dy = (ground(x, y + E) - ground(x, y - E)) / (2 * E), slope = Math.hypot(dx, dy), z = ground(x, y);
   if (slope < 0.02 || slope > 1.2) return null;
+  rise /= 2 ** between(rise / slope);
   const by = ((Math.floor(z / rise) + 0.5) * rise - z) / (slope * slope);
   return Math.abs(by * slope) > 4 ? null : { x: x + by * dx, y: y + by * dy, turn: Math.atan2(dx, -dy) };
 }

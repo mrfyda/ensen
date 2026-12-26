@@ -3,7 +3,7 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 
-import { SquareThings } from "../src/route/land-things.ts";
+import { RASTER, RISES, SquareThings } from "../src/route/land-things.ts";
 
 import type { BufferGeometry } from "three";
 import type { Scenery, SceneryThings } from "../schemas/types.js";
@@ -47,4 +47,33 @@ test("a station has its name on the side towards the track and on both ends, as 
 test("a place under a platform's roof knows how high that is", () => {
   const things = new SquareThings(KINDS, "0_0", null, square("canopy", 5, { base: [[0, 245]] }), 625);
   assert.deepEqual([things.roofOver(105, 105), things.roofOver(120, 105)], [24.5, null]);
+});
+
+test("vines stand in rows that keep level along a slope", () => {
+  const raster = new Uint8ClampedArray(4 * RASTER * RASTER), slope = 0.4, rise = RISES.indexOf(0.8);
+  for (let i = 0; i < raster.length; i += 4) raster.set([1, rise, 3, 255], i);
+  SquareThings.settle(raster);
+  const vines = new SquareThings(KINDS, "0_0", null, { id: "0_0" }, 625).plants(0, 0, 625, AT, (x) => slope * x, raster, () => 50).get("vine")!;
+  assert.ok(vines.length / 5 > 10_000);
+  for (let i = 0; i < vines.length; i += 5) {
+    const level = (vines[i + 1] + 0.1) / 0.8;
+    assert.ok(Math.abs(level - Math.floor(level) - 0.5) < 1e-6, "in the middle between two terraces");
+    assert.ok(Math.abs(Math.abs(vines[i + 3]) - Math.PI / 2) < 1e-6, "and along it, not up it");
+  }
+});
+
+test("the edge between two kinds of ground is not taken for a third", () => {
+  const raster = new Uint8ClampedArray([1, 0, 3, 255, 3, 0, 27, 255, 2, 0, 15, 255, 200, 0, 255, 255, 100, 0, 128, 255]);
+  SquareThings.settle(raster);
+  assert.deepEqual([0, 4, 8, 12, 16].map((i) => raster[i]), [1, 3, 0, 200, 0]);
+});
+
+test("a street at the water has a quay, and a hillside has none", () => {
+  const water = { corners: [4], x: [0, 1000, 0, -1000], y: [0, 0, 6000, 0], level: [0] };
+  const row = (n: number) => ({ id: "0_0", buildings: { corners: Array(n).fill(4), x: Array.from({ length: n }, (_, i) => (i ? [0, 80, 0, -80] : [1200, 80, 0, -80])).flat(), y: Array.from({ length: n }, (_, i) => (i ? [20, 0, 80, 0] : [1000, 0, 80, 0])).flat(), h: Array(n).fill(60), kind: Array(n).fill(0), from: Array(n).fill(0) } });
+  const spans = (ground: (x: number) => number, n: number) => new SquareThings(KINDS, "0_0", { water } as never, row(n), 625).spans(0, 0, 625, AT, ground, NO_RAILS);
+  const flat = (x: number) => Math.max(-3, Math.min(2, x - 101)), quay = spans(flat, 14)!;
+  assert.ok(Math.abs(Math.max(...heights(quay)) - 2.04) < 1e-4);
+  assert.equal(spans(flat, 1), null, "one house is no street");
+  assert.equal(spans((x) => 0.3 * (x - 100), 14), null);
 });

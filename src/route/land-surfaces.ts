@@ -5,7 +5,7 @@ import * as THREE from "three";
 
 import { facingsTexture } from "./facings.ts";
 import { shutOut } from "./tunnels.ts";
-import { EDGE_M, RISES, VINES_APART_M } from "./land-things.ts";
+import { EDGE_M, RISES, VINES_APART_M, WIDEST_M } from "./land-things.ts";
 import { groundTexture, painted, rnd } from "./world-surfaces.ts";
 
 import type { Species } from "./land-things.ts";
@@ -66,11 +66,11 @@ export function createLandSurfaces(cellM: number): LandSurfaces {
       m.onBeforeCompile = (shader, renderer) => {
         before.call(m, shader, renderer);
         Object.assign(shader.uniforms, { grain: { value: grain }, sizeM: { value: sizeM }, ...(marks && { marks: { value: marks }, baseM: { value: baseM } }) });
-        shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nuniform float sizeM;\nvarying vec2 vGrain;\nvarying float vSteep;\nvarying vec3 vPlace;")
-          .replace("#include <uv_vertex>", `#include <uv_vertex>\nvPlace = position;\nvMapUv = vec2(position.x / sizeM, 1.0 + position.z / sizeM);\nvSteep = 1.0 - smoothstep(0.35, 0.72, normal.y);
+        shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nuniform float sizeM;\nvarying vec2 vGrain;\nvarying float vSteep;\nvarying vec3 vPlace;\nvarying float vClimb;")
+          .replace("#include <uv_vertex>", `#include <uv_vertex>\nvPlace = position; vClimb = length(normal.xz) / max(normal.y, 0.05);\nvMapUv = vec2(position.x / sizeM, 1.0 + position.z / sizeM);\nvSteep = 1.0 - smoothstep(0.35, 0.72, normal.y);
             vGrain = (normal.y < 0.2 ? vec2(position.x + position.z, position.y) : position.xz) / ${GRAIN_M.toFixed(5)};`);
         // Its colour from the map, its light and dark from the grass; and that twice, at two sizes, so that no pattern shows.
-        shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>\nuniform sampler2D grain;\nvarying vec2 vGrain;\nvarying float vSteep;\nvarying vec3 vPlace;${marks ? MARKED : ""}`)
+        shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>\nuniform sampler2D grain;\nvarying vec2 vGrain;\nvarying float vSteep;\nvarying vec3 vPlace;\nvarying float vClimb;${marks ? MARKED : ""}`)
           .replace("#include <map_fragment>", `diffuseColor.rgb *= mix(texture2D(map, vMapUv).rgb, vec3(0.19, 0.165, 0.13), vSteep);          // nothing much grows on a face that steep
             float blades = dot(texture2D(grain, vGrain).rgb, vec3(0.3333)) / ${GRAIN_MEAN};
             float patches = dot(texture2D(grain, vGrain * 0.173 + 0.31).rgb, vec3(0.3333)) / ${GRAIN_MEAN};
@@ -113,7 +113,9 @@ const MARKED = `
     vec3 colour = ground * rough;
     if (mark.b > 0.12) {
       float rise = floor((mark.b * 255.0 - 40.0) / 30.0 + 0.5);
-      float rows = rise < 0.5 ? vPlace.x / ${VINES_APART_M.toFixed(2)} : (vPlace.y + baseM) / (${RISES.slice(1).map((h, i) => `rise < ${(i + 1.5).toFixed(1)} ? ${h.toFixed(2)} : `).join("")}1.0), fine = fwidth(rows);
+      float climb = ${RISES.slice(1).map((h, i) => `rise < ${(i + 1.5).toFixed(1)} ? ${h.toFixed(2)} : `).join("")}1.0;
+      climb /= exp2(clamp(floor(log2(climb / max(vClimb, 0.001) / ${WIDEST_M.toFixed(1)}) + 1.0), 0.0, 4.0));
+      float rows = rise < 0.5 ? vPlace.x / ${VINES_APART_M.toFixed(2)} : (vPlace.y + baseM) / climb, fine = fwidth(rows);
       // A row of vines, the bare path beside it, and the bank down to the next. Together they are as light as the field.
       float vines = band(rows, 0.3, 0.72, fine), bank = band(rows, 0.76, 0.98, fine), wall = rise < 0.5 ? 0.0 : band(rows / 6.0 + 0.04, 0.0, 0.09, fine / 6.0);
       colour = ground * mix(1.0, rough, 0.6) * mix(mix(vec3(1.28, 1.2, 1.14), vec3(0.66, 0.9, 0.5), vines), vec3(0.95, 0.8, 0.66), bank);

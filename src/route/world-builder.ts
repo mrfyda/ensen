@@ -290,7 +290,9 @@ export class WorldBuilder {
     const ctx = this.canvas(RASTER).getContext("2d", { willReadFrequently: true })!;
     ctx.fillStyle = "#000"; ctx.fillRect(0, 0, RASTER, RASTER);
     square.things.mark(ctx, x, y, TILE_M, (u, v) => square.land.at(u, v));
-    this.rasters.set(id, made = ctx.getImageData(0, 0, RASTER, RASTER).data);
+    made = ctx.getImageData(0, 0, RASTER, RASTER).data;
+    SquareThings.settle(made);
+    this.rasters.set(id, made);
     for (const old of this.rasters.keys()) if (this.rasters.size > 40) this.rasters.delete(old);
     return made;
   }
