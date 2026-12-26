@@ -51,11 +51,12 @@ export function createLandSurfaces(cellM: number): LandSurfaces {
       m.onBeforeCompile = (shader, renderer) => {
         before.call(m, shader, renderer);
         Object.assign(shader.uniforms, { grain: { value: grain }, sizeM: { value: sizeM } });
-        shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nuniform float sizeM;\nvarying vec2 vGrain;")
-          .replace("#include <uv_vertex>", `#include <uv_vertex>\nvMapUv = vec2(position.x / sizeM, 1.0 + position.z / sizeM);\nvGrain = position.xz / ${GRAIN_M.toFixed(5)};`);
+        shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nuniform float sizeM;\nvarying vec2 vGrain;\nvarying float vSteep;")
+          .replace("#include <uv_vertex>", `#include <uv_vertex>\nvMapUv = vec2(position.x / sizeM, 1.0 + position.z / sizeM);\nvSteep = 1.0 - smoothstep(0.35, 0.72, normal.y);
+            vGrain = (normal.y < 0.2 ? vec2(position.x + position.z, position.y) : position.xz) / ${GRAIN_M.toFixed(5)};`);
         // Its colour from the map, its light and dark from the grass; and that twice, at two sizes, so that no pattern shows.
-        shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D grain;\nvarying vec2 vGrain;")
-          .replace("#include <map_fragment>", `diffuseColor.rgb *= texture2D(map, vMapUv).rgb;
+        shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D grain;\nvarying vec2 vGrain;\nvarying float vSteep;")
+          .replace("#include <map_fragment>", `diffuseColor.rgb *= mix(texture2D(map, vMapUv).rgb, vec3(0.19, 0.165, 0.13), vSteep);          // nothing much grows on a face that steep
             float blades = dot(texture2D(grain, vGrain).rgb, vec3(0.3333)) / ${GRAIN_MEAN};
             float patches = dot(texture2D(grain, vGrain * 0.173 + 0.31).rgb, vec3(0.3333)) / ${GRAIN_MEAN};
             diffuseColor.rgb *= clamp(blades, 0.35, 1.9) * mix(1.0, clamp(patches, 0.5, 1.6), 0.55);`);

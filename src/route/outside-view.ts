@@ -16,7 +16,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { openAirM, shutOut, trainInDark } from "./tunnels.ts";
 import { painted } from "./world-surfaces.ts";
 
-import type { UnitCar, UnitModel } from "../content/trains.ts";
+import type { Trip, UnitCar, UnitModel } from "../content/trains.ts";
 import type { Light, Stage } from "./light.ts";
 import type { Place } from "./ribbon.ts";
 import type { Eye, View3D } from "./view-3d.ts";
@@ -49,6 +49,8 @@ interface OutsideViewOpts {
   /** Made for a train this long, whose pantographs reach this high. */
   world(trainM: number, contactWireM: number): World | Promise<World>;
   light(stage: Stage, world: World): Light;
+  /** What the train's signs say, where that is known. */
+  trip?: Trip;
   /** Where the train will be first. */
   startM: number;
   /** The Unit's length, for one with no model (m). */
@@ -61,7 +63,16 @@ const unseen = (lengthM: number): UnitModel => ({
   build: () => [{ object: new THREE.Group(), behind: 12, pivot: 8 }],
 });
 
+const SHADE_M = 23.4;              // the longest of the shadows under the cars
 const CLEAR_OF_TRAIN_M = 7;        // the least between its end and a camera in a tunnel
+
+/** How far a car reaches along the track, either way from its origin. */
+function extent(car: THREE.Object3D): { min: number; max: number } {
+  const box = new THREE.Box3(), part = new THREE.Box3();
+  car.updateMatrixWorld();
+  car.traverse((it) => { if (it instanceof THREE.Mesh) { it.geometry.computeBoundingBox(); box.union(part.copy(it.geometry.boundingBox!).applyMatrix4(it.matrixWorld)); } });
+  return box.isEmpty() ? { min: -SHADE_M, max: SHADE_M } : { min: box.min.x, max: box.max.x };
+}
 
 export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView> {
   const model = o.model ?? unseen(o.lengthM ?? 100);
@@ -88,7 +99,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
   // ── The train, each car on its own two bogies ──────────────────────────
   const cars: UnitCar[] = [];
   for (let i = 0; i < o.coupledUnits; i++) {
-    for (const car of model.build(i, o.coupledUnits)) cars.push({ ...car, behind: car.behind + i * model.lengthM });
+    for (const car of model.build(i, o.coupledUnits, o.trip)) cars.push({ ...car, behind: car.behind + i * model.lengthM });
   }
   // Sky light cannot reach the track bed under a train; the sun's shadow map only
   // accounts for the sun.
@@ -102,8 +113,10 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
     }, false),
   });
   for (const { object } of cars) {
-    const dark = new THREE.Mesh(new THREE.PlaneGeometry(23.4, 4.4).rotateX(-Math.PI / 2), underneath);
-    dark.position.y = -0.155;
+    // As long as the car, or it would show beyond a short one.
+    const { min, max } = extent(object), long = Math.min(SHADE_M, max - min - 0.4);
+    const dark = new THREE.Mesh(new THREE.PlaneGeometry(long, 4.4).rotateX(-Math.PI / 2), underneath);
+    dark.position.set(long < SHADE_M ? (min + max) / 2 : 0, -0.155, 0);
     dark.renderOrder = 1;
     object.add(dark);
     scene.add(object);
@@ -113,7 +126,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
   if (world.shades) for (const m of skins) shutOut(m, "train");
   trainInDark.lengthM.value = trainM;
   // By day, in a tunnel, where its faint edges are seen too, and at night, when it is all there is to see by.
-  const BEAM = { power: 260, angle: 0.34, reach: 90, aim: 24 }, IN_DARK = { power: 130, angle: 0.85, reach: 90, aim: 24 }, AT_NIGHT = { power: 1500, angle: 0.24, reach: 500, aim: 75 };
+  const BEAM = { power: 260, angle: 0.34, reach: 90, aim: 24 }, IN_DARK = { power: 130, angle: 0.85, reach: 90, aim: 24 }, AT_NIGHT = { power: 1000, angle: 0.4, reach: 500, aim: 70 };
   const beam = new THREE.SpotLight(0xffe9c4, BEAM.power, BEAM.reach, BEAM.angle, 0.9, 1.4);
   beam.position.set(cars[0].behind + 0.3, 1.7, 0);
   beam.target.position.set(cars[0].behind + 24, -0.6, 0);
@@ -231,6 +244,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
     beam.intensity = mix("power");
     beam.angle = mix("angle");
     beam.distance = mix("reach");
+    beam.penumbra = light.night > 0.5 ? 1 : 0.9;
     beam.target.position.x = cars[0].behind + mix("aim");
   }
 

@@ -190,10 +190,8 @@ export class Mesher {
   private readonly names = new Map<string, { face: THREE.MeshStandardMaterial; used: number }>();
   private readonly plate = new THREE.PlaneGeometry(3.2, 0.6);
   private readonly post = new THREE.BoxGeometry(0.07, 2.8, 0.05);
-  private readonly gaugeM: number;
 
-  constructor(gaugeM: number) {
-    this.gaugeM = gaugeM;
+  constructor() {
     this.shared.add(this.plate); this.shared.add(this.post);
   }
 
@@ -229,7 +227,7 @@ export class Mesher {
       return it;
     }
     if (!places?.length) return null;
-    let shape = surface === "sleeper" ? this.sleeper(gaugeM ?? this.gaugeM) : this.tuft;
+    let shape = surface === "sleeper" ? this.sleeper(gaugeM!) : this.tuft;
     if (dark || lamp) {
       shape = shape.clone();
       if (dark) shape.setAttribute("dark", new THREE.InstancedBufferAttribute(dark, 1));

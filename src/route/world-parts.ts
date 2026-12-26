@@ -50,6 +50,7 @@ export interface Part {
   /** For each place, how dark a tunnel makes it, and how much a lamp lights it. */
   dark?: Float32Array;
   lamp?: Float32Array;
+  /** Of the track that sleepers lie under. */
   gaugeM?: number;
 }
 /** A station's name on two posts. */
@@ -338,7 +339,7 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
           const off = (Math.random() < 0.5 ? -1 : 1) * (3.7 + Math.random() ** 1.7 * 62);
           const gx = x + Math.sin(heading) * off, gy = y - Math.cos(heading) * off;
           if (mouths.some((m) => Math.abs(s - m.s) < 11 && off > m.left - 9 && off < m.right + 9)) continue;
-          if (paved?.(gx, gy) || clearance(gx, gy, 3.6) < 3.6 || slabs.some((p) => inside(gx, gy, p.outline))) continue;
+          if (paved?.(gx, gy) || clearance(gx, gy, 3.6) < 3.6 || slabs.some((p) => inside(gx, gy, p.outline)) || lit(gx, gy) > 0.05) continue;
           places.push(gx - centre.x, line.groundAt(s, off) - centre.z - 0.02, -(gy - centre.y), Math.random() * 3, 0.14 + Math.random() ** 2.5 * 0.5);
         }
         return made({ surface: "grass", geometry: null, places: new Float32Array(places) });
@@ -458,7 +459,7 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
       for (const c of group) if (left.includes(c)) left.splice(left.indexOf(c), 1);
       const wide = first.road ? 6 : 2.4;
       for (const c of group) {
-        for (const [off, across] of [[0, o.gaugeM - 0.16], [-(o.gaugeM / 2 + 0.75), 1.3], [o.gaugeM / 2 + 0.75, 1.3]]) {
+        for (const [off, across] of [[0, c.gaugeM - 0.16], [-(c.gaugeM / 2 + 0.75), 1.3], [c.gaugeM / 2 + 0.75, 1.3]]) {
           panels.push(new THREE.BoxGeometry(wide, 0.16, across).rotateY(c.heading)
             .translate(c.x - centre.x + Math.sin(c.heading) * off, c.z - centre.z - 0.09, -(c.y - centre.y) + Math.cos(c.heading) * off));
         }

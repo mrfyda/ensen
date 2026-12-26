@@ -37,7 +37,7 @@ const SEA_M = 0.3;
 
 export function createRouteWorld(o: RouteWorldOpts): RouteWorld {
   const line = new Alignment(o.track), tunnels = new Tunnels(line, o.track.tunnels), overhead = createOverheadLine(line, o.track, tunnels, o.contactWireM, o.volts);
-  const root = new THREE.Group(), mesher = new Mesher(o.gaugeM);
+  const root = new THREE.Group(), mesher = new Mesher();
   let dressing: ((key: number, chunk: Chunk) => void) | null = null, paved: ((x: number, y: number) => boolean) | null = null;
   const builder = createPartsBuilder({ line, plan: o.track, tunnels, overhead, gaugeM: o.gaugeM, sleeperSpacingM: o.sleeperSpacingM, ownGround: true, lamps: false, paved: () => paved });
 

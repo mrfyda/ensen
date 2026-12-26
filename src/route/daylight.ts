@@ -29,8 +29,8 @@ export function sunAt(moment: Date, lat: number, lon: number): { height: number;
 /** What the sky is like with the sun at a height: linear light, brightest about 1 by day. */
 interface Sky { height: number; top: number[]; low: number[]; glow: number[]; sun: number[]; power: number }
 const SKIES: Sky[] = [
-  { height: -18, top: [0.0008, 0.0011, 0.0024], low: [0.0022, 0.0026, 0.0040], glow: [0.0022, 0.0026, 0.0040], sun: [1, 0.5, 0.3], power: 0 },
-  { height: -12, top: [0.0014, 0.0022, 0.0060], low: [0.0040, 0.0052, 0.0105], glow: [0.0110, 0.0085, 0.0100], sun: [1, 0.5, 0.3], power: 0 },
+  { height: -18, top: [0.0022, 0.0030, 0.0066], low: [0.0090, 0.0100, 0.0140], glow: [0.0090, 0.0100, 0.0140], sun: [1, 0.5, 0.3], power: 0 },
+  { height: -12, top: [0.0032, 0.0050, 0.0125], low: [0.0125, 0.0150, 0.0240], glow: [0.0240, 0.0190, 0.0230], sun: [1, 0.5, 0.3], power: 0 },
   { height: -6, top: [0.010, 0.019, 0.052], low: [0.034, 0.043, 0.075], glow: [0.190, 0.092, 0.050], sun: [1, 0.45, 0.25], power: 0 },
   { height: -1.5, top: [0.045, 0.085, 0.190], low: [0.155, 0.165, 0.230], glow: [0.760, 0.370, 0.160], sun: [1, 0.42, 0.2], power: 0 },
   { height: 1, top: [0.070, 0.135, 0.290], low: [0.250, 0.270, 0.345], glow: [1.000, 0.560, 0.260], sun: [1, 0.48, 0.23], power: 0.9 },
@@ -115,7 +115,7 @@ export function createDaylight({ renderer, scene, sun, surfaces: M }: Stage, wor
       (light as { night: number }).night = night;
       daylight.setRGB((s.top[0] + 2 * s.low[0]) / 3, (s.top[1] + 2 * s.low[1]) / 3, (s.top[2] + 2 * s.low[2]) / 3).lerp(new THREE.Color(bright, bright, bright), 0.4);
       M.wire.color.copy(wire).multiplyScalar(Math.min(1, bright * 2));
-      lampLight.outside.value.setRGB(3.1, 2.35, 1.45).multiplyScalar(night);
+      lampLight.outside.value.setRGB(2.5, 2.1, 1.5).multiplyScalar(night);
       lampLight.inside.value.setRGB(2.2, 2.0, 1.7);
       M.lampglass.emissiveIntensity = 5 * night;
       world.setNight?.(night);

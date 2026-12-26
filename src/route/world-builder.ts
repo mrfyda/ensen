@@ -41,7 +41,6 @@ export interface WorldRun {
   track: RunTrack;
   /** Names of stations by their id, where the timetable spells them otherwise than the map. */
   names: Record<string, string>;
-  gaugeM: number;
   sleeperSpacingM: number;
   /** Height of the contact wire above the rail (m). */
   wireM: number;
@@ -193,7 +192,7 @@ export class WorldBuilder {
     }
     return {
       what: "tile", id, centre, ground: bounded(ground), picture: this.picture(ours.length ? NEAR_PX : TILE_PX, x, y, TILE_M, square, false),
-      ...(things ? bothBounded(things.houses(id, centre, at, onTrack)) : { walls: null, roofs: null }), spans: things ? nullable(things.spans(x, y, TILE_M, centre, at)) : null, plants,
+      ...(things ? bothBounded(things.houses(id, centre, at, onTrack)) : { walls: null, roofs: null }), spans: things ? nullable(things.spans(x, y, TILE_M, centre, at, onTrack)) : null, plants,
     };
   }
 

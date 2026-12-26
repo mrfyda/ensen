@@ -280,11 +280,13 @@ export class SquareThings {
       }
     }
     const t = this.trees, tall = this.kinds.leafKinds;
-    if (t) for (let i = 0; i < t.h.length; i++) if (t.x[i] >= x && t.x[i] < x + sizeM && t.y[i] >= y && t.y[i] < y + sizeM) put(LEAF[tall[t.leaf[i]]] ?? "leafy", t.x[i], t.y[i], t.h[i] / 10);
+    /** Trees by the track are kept cut back from it. */
+    const single = (species: Species, px: number, py: number, h: number) => { const d = far(px, py); if (d > 5) put(species, px, py, Math.min(h, 1.1 * d)); };
+    if (t) for (let i = 0; i < t.h.length; i++) if (t.x[i] >= x && t.x[i] < x + sizeM && t.y[i] >= y && t.y[i] < y + sizeM) single(LEAF[tall[t.leaf[i]]] ?? "leafy", t.x[i], t.y[i], t.h[i] / 10);
     const r = this.rows;
     if (r) for (let i = 0; i < count(r); i++) {
       if (!meets(r, i, x, y, x + sizeM, y + sizeM)) continue;
-      walk(r, i, ROW_APART_M, (px, py) => { if (px >= x && px < x + sizeM && py >= y && py < y + sizeM) put(LEAF[tall[r.leaf[i]]] ?? "leafy", px, py, (r.h[i] / 10) * (0.8 + 0.4 * rnd())); });
+      walk(r, i, ROW_APART_M, (px, py) => { if (px >= x && px < x + sizeM && py >= y && py < y + sizeM) single(LEAF[tall[r.leaf[i]]] ?? "leafy", px, py, (r.h[i] / 10) * (0.8 + 0.4 * rnd())); });
     }
     return out;
   }
@@ -297,7 +299,7 @@ export class SquareThings {
 
   // ── Built across the land ────────────────────────────────────────────────
   /** Road bridges whose first corner is in a tile, and the walls in it. */
-  spans(x: number, y: number, sizeM: number, at: Place, ground: GroundAt): THREE.BufferGeometry | null {
+  spans(x: number, y: number, sizeM: number, at: Place, ground: GroundAt, onTrack: (x: number, y: number) => boolean): THREE.BufferGeometry | null {
     const deck = new Ribbon(at), here = (px: number, py: number) => px >= x && px < x + sizeM && py >= y && py < y + sizeM, g = this.bridges, w = this.walls;
     let any = false;
     if (g) for (let i = 0; i < count(g); i++) {
@@ -311,10 +313,15 @@ export class SquareThings {
     }
     if (w) for (let i = 0; i < count(w); i++) {
       if (!here(w.x[w.start[i]], w.y[w.start[i]])) continue;
-      const p: number[] = [], z: number[] = [], h = w.h[i] / 10;
-      walk(w, i, 6, (px, py) => { p.push(px, py); z.push(ground(px, py)); });
-      deck.lay(p, z, [[-0.12, -1.5], [-0.12, h], [0.12, h], [0.12, -1.5]]);
-      any = true;
+      const h = w.h[i] / 10, lay = () => { if (z.length > 1) { deck.lay(p, z, [[-0.12, -1.5], [-0.12, h], [0.12, h], [0.12, -1.5]]); any = true; } p = []; z = []; };
+      let p: number[] = [], z: number[] = [];
+      walk(w, i, 4, (px, py) => {
+        const level = ground(px, py);
+        // At the edge of a cutting the ground's height jumps, and a wall there would hang across it.
+        if (onTrack(px, py) || (z.length && Math.abs(level - z[z.length - 1]) > 2.5)) lay();
+        if (!onTrack(px, py)) { p.push(px, py); z.push(level); }
+      });
+      lay();
     }
     return any ? deck.geometry(4) : null;
   }

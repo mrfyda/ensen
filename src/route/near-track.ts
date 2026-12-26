@@ -23,8 +23,8 @@ type RawSection = NonNullable<NetworkPiece["sections"]>[number];
 
 /** Track, platforms and the rest further than this from ours are left out (m). */
 export const NEAR_M = 75;
-/** Platform edge from the track centre: clear of the UQE 2300's steps, 1.68 m. */
-const EDGE_M = 1.78;
+/** Platform edge from the track centre: clear of the UQE 2300's steps, 1.68 m; and by a metre-gauge track, of the 9630's sides, 1.31 m. */
+const EDGE_M = 1.78, METRE_EDGE_M = 1.5;
 /** A mapped platform edge this close to a track belongs beside it. */
 const BESIDE_M = 2.9;
 /** Path kept on both sides of a stretch, so that what crosses its ends is known whole. */
@@ -59,6 +59,7 @@ export interface Crossing {
   x: number; y: number; z: number; s: number; off: number;
   /** Of the track it crosses. */
   heading: number;
+  gaugeM: number;
   road: boolean;
   barrier: boolean;
   light: boolean;
@@ -92,7 +93,7 @@ interface Piece {
   crossings: NonNullable<NetworkPiece["crossings"]>;
 }
 /** A track cut to what is near us, with what a tunnel or wire needs to know of it. */
-interface Kept extends Laid { section: Section | null; first: number }
+interface Kept extends Laid { section: Section | null; first: number; edgeM: number }
 interface Cluster { from: number; to: number; bores: Bore[] }
 
 export function runTrack(run: Pick<ServiceRun, "track" | "sections">): RunTrack {
@@ -155,11 +156,11 @@ export class NearTrack {
     const placed = <T extends { section: number; at: number }>(it: T) => {
       const on = spots.get(it.section);
       if (!on) return null;
-      const { s, p, z } = on, i = Math.max(1, s.findIndex((v) => v >= it.at)), f = Math.max(0, Math.min(1, (it.at - s[i - 1]) / (s[i] - s[i - 1])));
+      const { s, p, z, gaugeM } = on, i = Math.max(1, s.findIndex((v) => v >= it.at)), f = Math.max(0, Math.min(1, (it.at - s[i - 1]) / (s[i] - s[i - 1])));
       const x = p[2 * i - 2] + f * (p[2 * i] - p[2 * i - 2]), y = p[2 * i - 1] + f * (p[2 * i + 1] - p[2 * i - 1]);
       const where = line.locate(x, y);
       if (Math.abs(where.off) > NEAR_M || where.s < a + 5 || where.s > b - 5) return null;
-      return { x, y, z: z[i - 1] + f * (z[i] - z[i - 1]), s: where.s, off: where.off, heading: Math.atan2(p[2 * i + 1] - p[2 * i - 1], p[2 * i] - p[2 * i - 2]) };
+      return { x, y, z: z[i - 1] + f * (z[i] - z[i - 1]), s: where.s, off: where.off, gaugeM, heading: Math.atan2(p[2 * i + 1] - p[2 * i - 1], p[2 * i] - p[2 * i - 2]) };
     };
     return {
       from, to, line, gaugeM, tunnels,
@@ -213,9 +214,9 @@ export class NearTrack {
     }
     const ourWires = hold(wired, s);
     const tracks: Kept[] = [{
-      p: line.points.slice(2 * first, 2 * last + 2), z: line.heights.slice(first, last + 1), dark, bridge, wired: covering(ourWires, n), wiredAs: ourWires, section: null, first,
+      p: line.points.slice(2 * first, 2 * last + 2), z: line.heights.slice(first, last + 1), dark, bridge, wired: covering(ourWires, n), wiredAs: ourWires, section: null, first, edgeM: edgeBy(gaugeM),
     }];
-    const spots = new Map<number, { p: Points; z: number[]; s: number[] }>();
+    const spots = new Map<number, Section>();
     const [x0, y0, x1, y1] = bounds(line.points);
     for (const t of sections.values()) {
       if (t.box[0] > x1 + NEAR_M || t.box[2] < x0 - NEAR_M || t.box[1] > y1 + NEAR_M || t.box[3] < y0 - NEAR_M) continue;
@@ -228,7 +229,7 @@ export class NearTrack {
         const wiredAs = hold(volts, t.s.slice(i, j + 1));
         tracks.push({
           p: t.p.slice(2 * i, 2 * j + 2), z: t.z.slice(i, j + 1), dark: cover.slice(i, j + 1), bridge: over.slice(i, j + 1),
-          wired: covering(wiredAs, j - i + 1), wiredAs, section: t, first: 0,
+          wired: covering(wiredAs, j - i + 1), wiredAs, section: t, first: 0, edgeM: edgeBy(t.gaugeM),
         });
       }
     }
@@ -272,7 +273,7 @@ export class NearTrack {
     if (!by.length) return null;
     const closed = n > 3 && Math.hypot(x[0] - x[n - 1], y[0] - y[n - 1]) < 0.5;
     outline = closed ? outline.slice(0, -2) : widened(outline, by);
-    const { corners, edges } = setBack(outline, by), served = by.filter((t) => edges.some((e) => ends(e).some(([u, v]) => distance(u, v, t.p) < EDGE_M + 0.1)));
+    const { corners, edges } = setBack(outline, by), served = by.filter((t) => edges.some((e) => ends(e).some(([u, v]) => distance(u, v, t.p) < t.edgeM + 0.1)));
     const top = (p: Points) => pairs(p).map(([u, v]) => (served.length ? served : by).map((t) => footOn(u, v, t)).reduce((k, q) => (q.d < k.d ? q : k)).z + raw.aboveRailM);
     return [{
       station: this.names(raw.stop), ref: raw.ref ?? "", outline: corners, z: top(corners), edges: edges.map((points) => ({ points, z: top(points) })),
@@ -400,26 +401,29 @@ function at(bore: Bore, what: "left" | "right" | "z", s: number): number {
 
 // ── Platform outlines ───────────────────────────────────────────────────────
 /** A platform mapped only as its middle line, made as wide as it can be: its edge beside the track, and as far again on the other side. */
-function widened(middle: Points, by: Laid[]): Points {
+function widened(middle: Points, by: Kept[]): Points {
   const near: number[][] = [], far: number[][] = [];
   for (const [x, y] of pairs(middle)) {
-    const f = by.map((t) => foot(x, y, t.p)).reduce((a, b) => (b.d < a.d ? b : a)), half = Math.max(1, Math.min(4, f.d - EDGE_M));
+    const f = nearest(x, y, by), half = Math.max(1, Math.min(4, f.d - f.edgeM));
     const [nx, ny] = [-f.uy * f.left, f.ux * f.left];                       // away from the track
     near.push([x - nx * half, y - ny * half]); far.push([x + nx * half, y + ny * half]);
   }
   return [...near, ...far.reverse()].flat();
 }
 
-/** Brings a platform's track-side edges to EDGE_M from the rails: mapped outlines are a metre or so out either way. */
-function setBack(outline: Points, by: Laid[]): { corners: Points; edges: Points[] } {
+const nearest = (x: number, y: number, by: Kept[]) => by.map((t) => ({ ...foot(x, y, t.p), edgeM: t.edgeM })).reduce((a, b) => (b.d < a.d ? b : a));
+const edgeBy = (gaugeM: number) => (gaugeM < 1.2 ? METRE_EDGE_M : EDGE_M);
+
+/** Brings a platform's track-side edges to where the trains there want them: mapped outlines are a metre or so out either way. */
+function setBack(outline: Points, by: Kept[]): { corners: Points; edges: Points[] } {
   const p: number[][] = [], on: boolean[] = [], corner = pairs(outline);
   corner.forEach(([x, y], k) => {
     const [u, v] = corner[(k + 1) % corner.length], n = Math.max(1, Math.round(Math.hypot(u - x, v - y) / 4));
     for (let i = 0; i < n; i++) p.push([x + ((u - x) * i) / n, y + ((v - y) * i) / n]);
   });
   p.forEach(([x, y], i) => {
-    const f = by.map((t) => foot(x, y, t.p)).reduce((a, b) => (b.d < a.d ? b : a)), close = f.d < BESIDE_M;
-    if (close) p[i] = [f.x - f.uy * f.left * EDGE_M, f.y + f.ux * f.left * EDGE_M];
+    const f = nearest(x, y, by), close = f.d < BESIDE_M;
+    if (close) p[i] = [f.x - f.uy * f.left * f.edgeM, f.y + f.ux * f.left * f.edgeM];
     on.push(close);
   });
   const n = p.length, first = Math.max(0, on.indexOf(false)), edges: number[][][] = [[]];

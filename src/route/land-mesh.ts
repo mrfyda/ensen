@@ -22,6 +22,8 @@ const COVER_M = 1;                // of ground at least over a tunnel's roof
 const SKIRT_M = 6;                // a tile's edge goes this far down, to close the gap to coarser ground
 /** Around a mouth: how far along the track ground is parted, and how far beside the bore that fades out. */
 const PART_M = 16, FADE_M = 8;
+/** How far into a tunnel its bore is kept free of ground. Further in, the ground lies over its roof. */
+const FREE_IN_M = 22;
 
 /** Ground heights by place, wherever they come from. */
 export interface Heights {
@@ -134,62 +136,100 @@ function digging({ line, tunnels, byOpenTrack, points: [i0, i1] }: Digging) {
       if (b.kind === "slab") {
         const beside = Math.max(0, a.left + 2.6 - at.off, at.off - a.right + 2.6);
         z = Math.min(z, a.z - BED_M + Math.max(beside - 6, 0) / 1.5);
-      } else if (at.s > b.from && at.s < b.to && at.off > a.left - 4 && at.off < a.right + 4 && z < a.z + a.roof + COVER_M && !byOpenTrack(x, y)) z = a.z + a.roof + COVER_M;
+      } else if (at.s > b.from && at.s < b.to && at.off > a.left - 1 && at.off < a.right + 1 && z < a.z + a.roof + COVER_M && !byOpenTrack(x, y)) z = a.z + a.roof + COVER_M;
     }
     return z;
   }
 
   interface Corner { id: number; x: number; y: number; z: number }
+  type Point = Pick<Corner, "x" | "y" | "z">;
+  /** Each mouth in its own axes, and how far from a place it is along the track and beyond its front wall. */
+  const near = mouths.map((m) => {
+    const pose = line.at(m.s), ux = Math.cos(pose.heading), uy = Math.sin(pose.heading), { beside, top } = Tunnels.front(m), lo = m.left - beside, hi = m.right + beside;
+    const ahead = (v: Pick<Point, "x" | "y">) => (v.x - pose.x) * ux + (v.y - pose.y) * uy, right = (v: Pick<Point, "x" | "y">) => (v.x - pose.x) * uy - (v.y - pose.y) * ux;
+    // What must be free of ground: the way in, and the bore behind it. Positive inside.
+    const free = [
+      (v: Point) => right(v) - m.left + 0.2, (v: Point) => m.right + 0.2 - right(v), (v: Point) => v.z - m.z + BED_M - 0.07, (v: Point) => m.z + m.roof + 0.3 - v.z,
+      (v: Point) => ahead(v) * m.out + FREE_IN_M, (v: Point) => PART_M - ahead(v) * m.out,
+    ];
+    return { m, pose, ux, uy, top, lo, hi, ahead, right, free, past: (off: number) => Math.max(0, lo - off, off - hi) };
+  });
+
   /**
    * Parts a triangle that lies across a mouth. The ground does not slope from the track
    * up to the hill over it: it stops at the mouth, level on both sides, and a wall stands
    * between, with a hole for the way in. True if it has been dealt with.
    */
   function parts(t: Corner[], soup: Soup, at: Place): boolean {
-    for (const m of mouths) {
-      const pose = line.at(m.s), ux = Math.cos(pose.heading), uy = Math.sin(pose.heading);
-      const ahead = (v: { x: number; y: number }) => (v.x - pose.x) * ux + (v.y - pose.y) * uy, right = (v: { x: number; y: number }) => (v.x - pose.x) * uy - (v.y - pose.y) * ux;
-      const d = t.map(ahead), off = t.map(right);
-      if (Math.min(...d) > 0 || Math.max(...d) <= 0 || d.some((v) => Math.abs(v) > PART_M)) continue;
-      const { beside, top } = Tunnels.front(m), lo = m.left - beside, hi = m.right + beside;
-      const past = (v: number) => Math.max(0, lo - v, v - hi);
-      if (Math.min(...off.map(past)) > FADE_M) continue;
-      // The two edges that cross the plane of the mouth.
-      const cut = [0, 1, 2].flatMap((i) => {
-        const j = (i + 1) % 3;
-        if ((d[i] > 0) === (d[j] > 0)) return [];
-        const f = d[i] / (d[i] - d[j]), a = t[i], b = t[j], x = a.x + f * (b.x - a.x), y = a.y + f * (b.y - a.y), plain = a.z + f * (b.z - a.z), w = 1 - Math.min(1, past(right({ x, y })) / FADE_M);
-        const [front, back] = d[i] > 0 ? [a, b] : [b, a];                       // ahead of the plane, and behind it
-        return [{ i, x, y, off: right({ x, y }), front: plain + w * (front.z - plain), back: plain + w * (back.z - plain) }];
-      });
-      if (cut.length !== 2) continue;
-      const flat = [0, 1, 0], put = (x: number, y: number, z: number) => soup.add(x - at.x, z - at.z, -(y - at.y), flat);
-      for (const ahead_ of [true, false]) {
-        const poly: number[] = [];
-        for (let i = 0; i < 3; i++) {
-          if (d[i] > 0 === ahead_) poly.push(t[i].id);
-          const c = cut.find((v) => v.i === i);
-          if (c) poly.push(put(c.x, c.y, ahead_ ? c.front : c.back));
-        }
-        for (let i = 1; i + 1 < poly.length; i++) soup.index.push(poly[0], poly[i], poly[i + 1]);
-      }
-      // The face between, but for the front wall's place: that wall is tunnels.ts's.
-      const [a, b] = cut[0].off < cut[1].off ? cut : [cut[1], cut[0]], n = [ux * m.out, 0, -uy * m.out];
-      const stops = [a.off, ...[lo + 0.1, hi - 0.1].filter((v) => v > a.off && v < b.off), b.off];
-      for (let i = 0; i + 1 < stops.length; i++) {
-        const open = (stops[i] + stops[i + 1]) / 2 > lo + 0.1 && (stops[i] + stops[i + 1]) / 2 < hi - 0.1;
-        const ends = [stops[i], stops[i + 1]].map((v) => {
-          const f = (v - a.off) / (b.off - a.off || 1), one = a.front + f * (b.front - a.front), two = a.back + f * (b.back - a.back), low = Math.min(one, two), foot = open ? Math.max(low, m.z + top - 0.1) : low;
-          return { x: pose.x + uy * v, y: pose.y - ux * v, foot, head: Math.max(one, two, foot) };
-        });
-        const k = ends.flatMap((e) => [soup.add(e.x - at.x, e.foot - at.z, -(e.y - at.y), n), soup.add(e.x - at.x, e.head - at.z, -(e.y - at.y), n)]);
-        soup.index.push(k[0], k[2], k[1], k[1], k[2], k[3]);
-      }
-      return true;
+    const middle = { x: (t[0].x + t[1].x + t[2].x) / 3, y: (t[0].y + t[1].y + t[2].y) / 3 };
+    const close = near.filter((n) => Math.abs(n.ahead(middle)) < FREE_IN_M + 8 && n.past(n.right(middle)) < FADE_M + 5);
+    if (!close.length) return false;
+    const across = close.filter((n) => {
+      const d = t.map(n.ahead);
+      return Math.min(...d) <= 0 && Math.max(...d) > 0 && t.some((v) => n.past(n.right(v)) < FADE_M);
+    }).sort((a, b) => a.past(a.right(middle)) - b.past(b.right(middle)))[0];
+    let polygons: Point[][] = [t];
+    if (across) polygons = part(t, across, close, soup, at);
+    // Whatever still hangs in a way in is taken out.
+    const cleared = close.reduce((list, n) => list.flatMap((p) => without(p, n.free)), polygons);
+    if (cleared.length === 1 && cleared[0] === t) return false;
+    const nor = soup.nor.slice(3 * t[0].id, 3 * t[0].id + 3), up = across ? [0, 1, 0] : nor;
+    for (const p of cleared) {
+      const ids = p.map((v) => soup.add(v.x - at.x, v.z - at.z, -(v.y - at.y), up));
+      for (let i = 1; i + 1 < ids.length; i++) soup.index.push(ids[0], ids[i], ids[i + 1]);
     }
-    return false;
+    return true;
+  }
+
+  function part(t: Corner[], n: (typeof near)[number], close: typeof near, soup: Soup, at: Place): Point[][] {
+    const d = t.map(n.ahead);
+    // The two edges that cross the plane of the mouth.
+    const cut = [0, 1, 2].flatMap((i) => {
+      const j = (i + 1) % 3;
+      if ((d[i] > 0) === (d[j] > 0)) return [];
+      const f = d[i] / (d[i] - d[j]), a = t[i], b = t[j], x = a.x + f * (b.x - a.x), y = a.y + f * (b.y - a.y), plain = a.z + f * (b.z - a.z), off = n.right({ x, y }), w = 1 - Math.min(1, n.past(off) / FADE_M);
+      const [front, back] = d[i] > 0 ? [a, b] : [b, a];                       // ahead of the plane, and behind it
+      return [{ i, x, y, off, front: plain + w * (front.z - plain), back: plain + w * (back.z - plain) }];
+    });
+    if (cut.length !== 2) return [t];
+    const sides = [true, false].map((ahead) => [0, 1, 2].flatMap((i): Point[] => {
+      const c = cut.find((v) => v.i === i);
+      return [...((d[i] > 0) === ahead ? [t[i]] : []), ...(c ? [{ x: c.x, y: c.y, z: ahead ? c.front : c.back }] : [])];
+    }));
+    // The face between, but for the places of the front walls: those are tunnels.ts's.
+    const [a, b] = cut[0].off < cut[1].off ? cut : [cut[1], cut[0]], face = [n.ux * n.m.out, 0, -n.uy * n.m.out];
+    const holes = close.filter((o) => o.m.out === n.m.out && Math.abs(o.m.s - n.m.s) < 12).map((o) => ({ from: o.lo + 0.1, to: o.hi - 0.1, over: o.m.z + o.top - 0.1 }));
+    const stops = [a.off, ...holes.flatMap((h) => [h.from, h.to]).filter((v) => v > a.off && v < b.off).sort((p, q) => p - q), b.off];
+    for (let i = 0; i + 1 < stops.length; i++) {
+      const mid = (stops[i] + stops[i + 1]) / 2, over = Math.max(-Infinity, ...holes.filter((h) => mid > h.from && mid < h.to).map((h) => h.over));
+      const ends = [stops[i], stops[i + 1]].map((v) => {
+        const f = (v - a.off) / (b.off - a.off || 1), one = a.front + f * (b.front - a.front), two = a.back + f * (b.back - a.back), foot = Math.max(Math.min(one, two), over);
+        return { x: n.pose.x + n.uy * v, y: n.pose.y - n.ux * v, foot, head: Math.max(one, two, foot) };
+      });
+      const k = ends.flatMap((e) => [soup.add(e.x - at.x, e.foot - at.z, -(e.y - at.y), face), soup.add(e.x - at.x, e.head - at.z, -(e.y - at.y), face)]);
+      soup.index.push(k[0], k[2], k[1], k[1], k[2], k[3]);
+    }
+    return sides;
   }
   return { settle, parts };
+}
+
+/** What is left of a flat, convex shape when what lies inside all of these bounds is taken away. */
+function without<P extends { x: number; y: number; z: number }>(shape: P[], bounds: ((v: P) => number)[]): P[][] {
+  if (bounds.some((f) => shape.every((v) => f(v) <= 0))) return [shape];
+  const kept: P[][] = [];
+  let rest = shape;
+  for (const f of bounds) {
+    const side = (sign: number) => rest.flatMap((v, i) => {
+      const w = rest[(i + 1) % rest.length], a = f(v) * sign, b = f(w) * sign, k = a / (a - b);
+      return [...(a >= 0 ? [v] : []), ...((a >= 0) !== (b >= 0) ? [{ x: v.x + k * (w.x - v.x), y: v.y + k * (w.y - v.y), z: v.z + k * (w.z - v.z) } as P] : [])];
+    });
+    const outside = side(-1);
+    if (outside.length > 2) kept.push(outside);
+    rest = side(1);
+    if (rest.length < 3) return kept;
+  }
+  return kept;
 }
 
 /** Lowered a little, so that the finer ground lies over it, but never under the sea. */

@@ -46,7 +46,7 @@ type Length = Extract<Made, { what: "length" }>;
 
 export function createNetworkWorld(run: WorldRun, cellM: number): Promise<NetworkWorld> {
   const line = new Alignment({ ...run.track, ground: { rowM: ROW_M, across: [], z: [] } });
-  const root = new THREE.Group(), mesher = new Mesher(run.gaugeM), S = createLandSurfaces(cellM), items = new Map<string, Item>();
+  const root = new THREE.Group(), mesher = new Mesher(), S = createLandSurfaces(cellM), items = new Map<string, Item>();
   const worker = new Worker(new URL("./world-worker.ts", import.meta.url), { type: "module", name: "world" });
   const post = (r: Request) => worker.postMessage(r);
   let tunnels = new Tunnels(line, []), source: Scenery["source"] | null = null, flying = 0, queue: Wanted[] = [], settling = true;

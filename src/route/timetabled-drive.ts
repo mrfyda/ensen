@@ -16,7 +16,6 @@ import type { RailwayNetwork } from "../../schemas/types.js";
 
 /** ASSUMED: the map says nothing of sleepers. The spacing of the concrete ones on the filmed CP lines. */
 const SLEEPERS_M = 0.6;
-const BROAD_MM = 1668;
 /** How loud the air is by speed, as in every Route package. */
 const WIND = { gainPerKmh: 0.0016, maxGain: 0.14, colorBase: 450, colorPerKmh: 9 };
 
@@ -108,9 +107,9 @@ function leg(service: TimetabledService<Train>, run: ServiceRun, index: RailwayN
       ]);
       const names = Object.fromEntries(service.runs.flatMap((r) => r.calls.map((c) => [c.station.id, c.station.name])));
       return createOutsideView({
-        surface, startM, model, coupledUnits, lengthM: unit.spec.lengthM,
+        surface, startM, model, coupledUnits, lengthM: unit.spec.lengthM, trip: { destination: service.runs.at(-1)!.calls.at(-1)!.station.name },
         async world(_trainM, wireM) {
-          const world = await createNetworkWorld({ track: runTrack(run), names, gaugeM: (unit.spec.gaugeMm ?? BROAD_MM) / 1000, sleeperSpacingM: SLEEPERS_M, wireM }, index.cellM);
+          const world = await createNetworkWorld({ track: runTrack(run), names, sleeperSpacingM: SLEEPERS_M, wireM }, index.cellM);
           const { heights = [], buildings = [] } = world.scenery ?? {};
           learnt([...heights, ...buildings].map((v) => `${v.credit} (${v.licence})`));
           return world;

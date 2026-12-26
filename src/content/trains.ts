@@ -79,8 +79,14 @@ export interface UnitModel {
   lengthM: number;
   /** Height of the contact wire its pantographs reach (m above the rail head). */
   contactWireM: number;
-  /** The cars of Unit `index` of `count` coupled, front to back. */
-  build(index: number, count: number): UnitCar[];
+  /** The cars of Unit `index` of `count` coupled, front to back. `trip` is what its signs should say; without one they say what they were photographed saying. */
+  build(index: number, count: number, trip?: Trip): UnitCar[];
+}
+
+/** What a Unit tells its passengers of the Service it runs. */
+export interface Trip {
+  /** The last station, as the timetable spells it. */
+  destination: string;
 }
 
 /** One car, free to follow the track on its own two bogies. */
