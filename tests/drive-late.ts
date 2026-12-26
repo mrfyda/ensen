@@ -38,9 +38,14 @@ async function run(number: number, lateS: number): Promise<Outcome> {
   const { traffic, player } = await trafficFor(sources, plan, service, { earlyS }), look = watch(plan);
   const faults: Fault[] = [], signals: Driven["signals"] = [];
   let readyS: number | undefined, last: Driven | null = null, heldS = 0, passed = 0, at = 0;
-  // The watcher looks once a second, wherever the drive loop is.
+  // The watcher looks once a second, also through the dead time that the runner skips.
   const tick = traffic.tick;
-  traffic.tick = (dt, me) => { tick(dt, me); if (Math.floor(traffic.clockS()) !== at) { at = Math.floor(traffic.clockS()); faults.push(...look(traffic)); } };
+  traffic.tick = (dt, me) => {
+    for (let left = dt; left > 0; left -= 1) {
+      tick(Math.min(1, left), me);
+      if (Math.floor(traffic.clockS()) !== at) { at = Math.floor(traffic.clockS()); faults.push(...look(traffic)); }
+    }
+  };
   for (const [i, r] of service.runs.entries()) {
     const wallClock = formatClock(parseClock(r.runner.anchor.wallClock) - earlyS), shifted = { ...r, runner: { ...r.runner, anchor: { ...r.runner.anchor, wallClock } } };
     last = drive(shifted, service.unit.physics, readyS, { traffic, run: i, offsetS: player.runs[0].calls[0].depS! - parseClock(wallClock), lingerS: i ? 0 : Math.max(0, lateS) });
@@ -81,8 +86,8 @@ if (process.send) {
     const wrong = [...r.faults.map((f) => `${formatClock(f.atS)} ${f.kind}: ${f.what}`), ...(r.finished ? [] : ["the Player never got home"]), ...(r.passed ? ["passed a signal at danger"] : []), ...r.stuck.map((t) => `${t} waits for ever`)];
     if (wrong.length) bad++;
     const hit = Object.entries(r.others).map(([t, s]) => [t, s - (base.others[t] ?? 0)] as const).filter(([, s]) => s >= NOTED_S).sort((a, b) => b[1] - a[1]);
-    const aspects = r.signals.slice(0, 400).filter((g) => g.aspect !== "green" || g.stood);
-    console.log(`${(CASES.find(([, t]) => t === n)?.[0] ?? "").padEnd(27)} ${n}, ${lateS < 0 ? "early" : "late"} ${clock(Math.abs(lateS)).slice(1)}: home ${r.arrivesLateS == null ? "never" : clock(r.arrivesLateS)}, waited ${r.heldS} s at signals, ${aspects.length} of ${r.signals.length} not green`);
+    const notGreen = (o: Outcome) => o.signals.filter((g) => g.aspect !== "green").length;
+    console.log(`${(CASES.find(([, t]) => t === n)?.[0] ?? "").padEnd(27)} ${n}, ${lateS < 0 ? "early" : "late"} ${clock(Math.abs(lateS)).slice(1)}: home ${r.arrivesLateS == null ? "never" : clock(r.arrivesLateS)}, waited ${r.heldS} s at signals, ${notGreen(r)} of ${r.signals.length} not green (${notGreen(base)} when it is on time)`);
     console.log(`${" ".repeat(28)}${hit.length} others a minute later than when it is on time${hit.length ? `: ${hit.slice(0, 6).map(([t, s]) => `${t} ${clock(s)}`).join(", ")}${hit.length > 6 ? ", ..." : ""}` : ""}`);
     for (const w of wrong.slice(0, 4)) console.log(`${" ".repeat(28)}WRONG: ${w}`);
   }

@@ -595,14 +595,17 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
     if (t.driven || plan.signals[g.id].kind === "block") return false;
     const patience = PATIENCE_S + standsLong(t, leftS(t, g.atM));
     if (t.gives && t.gives.signal === g.id && nowS - t.gives.sinceS > patience) return false;
-    const mineS = timesOf(t);
+    // Each is judged where it leaves the track they share: an opposing one has then come through all of it.
+    const mineS = timesOf(t), judged = new Set<Train>();
     for (const i of beyondSwitch(t.way, g.atM, t.way.main[t.stopAt + 1]?.atM ?? t.way.begins.at(-1)!)) {
       const on = mineS.get(i);
       if (!on) continue;
       for (const o of running) {
-        if (o === t || (o.atEnd && !o.later.length) || isHeld(o, nowS)) continue;
+        if (o === t || (o.atEnd && !o.later.length) || isHeld(o, nowS) || judged.has(o)) continue;
         const over = comesOver(o, i, nowS);
-        if (!over || over.offS - nowS > patience) continue;
+        if (!over) continue;
+        judged.add(o);
+        if (over.offS - nowS > patience) continue;
         if (!isFirst(o, over.bookedS, t, on[0], over.against) || !lock.getsPast(o, t) || isGoneBefore(t, o, i, nowS)) continue;
         t.gives = { signal: g.id, sinceS: t.gives?.signal === g.id ? t.gives.sinceS : nowS, to: o };
         return true;
