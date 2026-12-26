@@ -26,7 +26,8 @@
   <div class="menu-bg" aria-hidden="true"></div>
   <header class="brand-corner" lang="ja">沿線 <span lang="en">ENSEN</span></header>
   <nav class="menu" aria-label="Main menu">
-    <button class="menu-item" data-go="#routes">Drive</button>
+    <button class="menu-item" data-go="#routes">Filmed routes</button>
+    <button class="menu-item" data-go="#departures">Departures</button>
     <button class="menu-item" data-overlay="how">How it works</button>
     <button class="menu-item" data-overlay="about">About</button>
   </nav>
@@ -50,6 +51,20 @@
   <p class="screen-hint" aria-hidden="true">↑↓ service · enter start · esc back</p>
 </section>
 
+<!-- ── Departures ────────────────────────────────────────────────────── -->
+<section id="view-departures" class="view" aria-label="Departures" hidden>
+  <header class="brand-corner" lang="ja">沿線 <span lang="en">ENSEN</span></header>
+  <div id="departures-body" class="service-layout"></div>
+  <p class="screen-hint">↑↓ train · enter open · ←→ day · S station · N now · esc back</p>
+</section>
+
+<!-- ── One train ──────────────────────────────────────────────────────── -->
+<section id="view-train" class="view" aria-label="Train" hidden>
+  <header class="brand-corner" lang="ja">沿線 <span lang="en">ENSEN</span></header>
+  <div id="train-body" class="svc-detail"></div>
+  <p class="screen-hint">↑↓ calls · tab stretch · enter drive · esc back</p>
+</section>
+
 <!-- ── Overlays ───────────────────────────────────────────────────────── -->
 <dialog id="overlay-how" class="overlay">
   <h3>How it works</h3>
@@ -58,6 +73,8 @@
      hurries — the recording is time-warped to your driving, frame-exact.</p>
   <p>Each route is driven with its real unit — the one the camera rode in.
      Speeds, distances and timetables are measured from the recording itself.</p>
+  <p>Departures lists every train in the railway's own timetable, by station and
+     by the clock there. Most have no recording, and cannot be driven yet.</p>
   <table class="keys">
     <tr><th scope="row">↑ / ↓</th><td>master controller — power / brake</td></tr>
     <tr><th scope="row">space</th><td>coast</td></tr>
