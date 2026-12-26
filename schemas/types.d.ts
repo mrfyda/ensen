@@ -1168,6 +1168,16 @@ export interface Scenery {
       licence: string;
       url?: string;
     }[];
+    /**
+     * Who saw what covers the ground where the map is blank.
+     *
+     * @minItems 1
+     */
+    cover: {
+      credit: string;
+      licence: string;
+      url?: string;
+    }[];
   };
   /**
    * ETRS89 / Portugal TM06: metres east and north, true to scale.
@@ -1308,7 +1318,7 @@ export interface SceneryThings {
      */
     y: number[];
     /**
-     * Height above the ground in decimetres.
+     * Height above the ground in decimetres. Of those with a `base`: thickness, from there up.
      */
     h: number[];
     /**
@@ -1410,6 +1420,10 @@ export interface SceneryThings {
      * In the index's `leafKinds`.
      */
     leaf?: number[];
+    /**
+     * Which of them are not on the map: seen by satellite at 10 m, and gathered into patches of 25 m.
+     */
+    satellite?: number[];
   };
   /**
    * Middle lines of roads on the ground. Bridges and tunnels are left out.

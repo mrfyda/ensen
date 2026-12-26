@@ -57,7 +57,7 @@
         },
         "h": {
           "type": "array",
-          "description": "Height above the ground in decimetres.",
+          "description": "Height above the ground in decimetres. Of those with a `base`: thickness, from there up.",
           "items": {
             "type": "integer",
             "minimum": 0
@@ -271,6 +271,14 @@
         "leaf": {
           "type": "array",
           "description": "In the index's `leafKinds`.",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "satellite": {
+          "type": "array",
+          "description": "Which of them are not on the map: seen by satellite at 10 m, and gathered into patches of 25 m.",
           "items": {
             "type": "integer",
             "minimum": 0
