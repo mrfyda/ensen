@@ -241,7 +241,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
   function eyeAt(s: number, dark: number) {
     openAirM.value = (1 - dark) * world.tunnels.mouths.reduce((least, m) => Math.min(least, Math.abs(m.s - s)), 1e4);
     const mix = (k: keyof typeof BEAM) => THREE.MathUtils.lerp(THREE.MathUtils.lerp(BEAM[k], AT_NIGHT[k], light.night), IN_DARK[k], dark);
-    beam.intensity = mix("power");
+    beam.intensity = mix("power") * THREE.MathUtils.lerp(light.headlight, 1, Math.max(dark, light.night));
     beam.angle = mix("angle");
     beam.distance = mix("reach");
     beam.penumbra = light.night > 0.5 ? 1 : 0.9;

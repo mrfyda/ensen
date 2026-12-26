@@ -16,6 +16,8 @@ export interface Light {
   readonly sun: Vector3;
   /** 0 by day, 1 in the dark. */
   readonly night: number;
+  /** How much of the headlight can be told from the daylight. */
+  readonly headlight: number;
   /** What comes in through the windows of a cab. */
   readonly daylight: Color;
   /** The most display pixels drawn for each one of the page. */

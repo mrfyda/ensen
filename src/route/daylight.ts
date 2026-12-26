@@ -89,7 +89,7 @@ export function createDaylight({ renderer, scene, sun, surfaces: M }: Stage, wor
   const wire = M.wire.color.clone();
 
   const light: Light = {
-    sun: way, night: 0, daylight, pixelRatio: 1.5,
+    sun: way, night: 0, headlight: 0.25, daylight, pixelRatio: 1.5,
     at(moment, lat, lon) {
       const { height, bearing } = sunAt(moment, lat, lon);
       if (Math.abs(height - shown.height) < STEP && Math.abs(bearing - shown.bearing) < STEP * 4) return;

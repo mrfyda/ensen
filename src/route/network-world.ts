@@ -9,7 +9,7 @@
 import * as THREE from "three";
 
 import { Alignment } from "./alignment.ts";
-import { createLandSurfaces } from "./land-surfaces.ts";
+import { createLandSurfaces, matte } from "./land-surfaces.ts";
 import { Tunnels } from "./tunnels.ts";
 import { boreId, ROW_M, TILE_M, TILES, tilesNear } from "./world-builder.ts";
 import { CHUNK_M } from "./world-parts.ts";
@@ -53,6 +53,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
   let uploads: { item: Item; run: () => void }[] = [], at = { s: 0, x: 0, y: 0 }, planned = NaN;
   const walls = S.walls(null), roofs = S.roofs(null);
   for (const shape of Object.values(S.shapes)) mesher.share(shape);
+  matte(mesher.surfaces.grass);
   const gone = new Map<string, THREE.DataTexture>();             // of each square: which of its tiles are there in full
 
   const sheet = new THREE.Mesh(new THREE.PlaneGeometry(60_000, 60_000).rotateX(-Math.PI / 2), S.water);

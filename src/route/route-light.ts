@@ -87,7 +87,7 @@ export function createRouteLight({ renderer, scene, sun, surfaces: M }: Stage, h
   let dawn: THREE.Texture | null = null;
   const plain = skyMaterial.map;
   return {
-    sun: SUN, night: 0, daylight: new THREE.Color().setRGB(0.6, 0.55, 0.52, THREE.SRGBColorSpace), pixelRatio: 2,
+    sun: SUN, night: 0, headlight: 1, daylight: new THREE.Color().setRGB(0.6, 0.55, 0.52, THREE.SRGBColorSpace), pixelRatio: 2,
     at() {},
     show(inCab) {
       this.pixelRatio = inCab ? 1.5 : 2;

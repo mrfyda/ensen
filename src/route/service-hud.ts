@@ -47,6 +47,8 @@ export interface HudChrome {
   fade?: CompressFade | null;
   /** The speed to keep to where the map has no limit: assumed, and not scored. */
   unpostedKmh?: number | null;
+  /** Whether what is behind the panels can be as bright as a midday sky: text with no panel of its own then gets a shadow. */
+  bright?: boolean;
 }
 
 const MONO = (w: number | string, px: number) => `${w} ${px}px ui-monospace, "SF Mono", Menlo, monospace`;
@@ -79,6 +81,13 @@ function panel(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h
 const fmtDist = (m: number) =>
   m >= 1000 ? `${(m / 1000).toFixed(2)} km` : m >= 10 ? `${Math.round(m)} m` : `${m.toFixed(1)} m`;
 
+/** As much of a text as fits, and a sign that there is more. */
+function cut(ctx: CanvasRenderingContext2D, text: string, width: number): string {
+  if (ctx.measureText(text).width <= width) return text;
+  while (text && ctx.measureText(`${text}…`).width > width) text = text.slice(0, -1);
+  return `${text.trimEnd()}…`;
+}
+
 // ── Task panel: what the Service asks of you next ──────────────────────
 function drawTask(ctx: CanvasRenderingContext2D, v: ServiceView) {
   const x = PAD, y = TASK_Y, w = TASK_W;
@@ -98,7 +107,7 @@ function drawTask(ctx: CanvasRenderingContext2D, v: ServiceView) {
 
   ctx.font = MONO(700, 28);
   ctx.fillStyle = INK;
-  ctx.fillText(v.objective, x + 18, y + 68);
+  ctx.fillText(v.objective, x + 18, y + 68, w - 36);
 
   ctx.font = MONO(500, BODY);
   ctx.fillStyle = DIM;
@@ -144,7 +153,7 @@ function drawClock(ctx: CanvasRenderingContext2D, v: ServiceView, W: number) {
   (v.nextEvents || []).slice(0, 2).forEach((e, i) => {
     const ry = y + 106 + i * 22;
     ctx.fillStyle = i === 0 ? INK : DIM;
-    ctx.fillText(`${e.kind === "arr" ? "arr" : "dep"} ${e.station}`.slice(0, 22), x + 18, ry);
+    ctx.fillText(cut(ctx, `${e.kind === "arr" ? "arr" : "dep"} ${e.station}`, w - 48 - ctx.measureText(e.clock).width), x + 18, ry);
     ctx.textAlign = "right";
     ctx.fillText(e.clock, x + w - 18, ry);
     ctx.textAlign = "left";
@@ -368,12 +377,14 @@ function draw(ctx: CanvasRenderingContext2D, v: ServiceView, opts: HudChrome = {
     drawTask(ctx, v);
     drawClock(ctx, v, W);
     drawStopGauge(ctx, v, W, H);
+    if (o.bright) { ctx.shadowColor = "rgba(0,0,0,0.9)"; ctx.shadowBlur = 7; }
     drawLimit(ctx, v, W, o.nowMs || 0);
     if (o.unpostedKmh != null) drawUnposted(ctx, o.unpostedKmh, W);
     drawScore(ctx, v);
+    drawToasts(ctx, o.toasts || [], o.nowMs || 0);
+    ctx.shadowColor = "transparent";
     drawConfirm(ctx, v, W, H);
     drawEb(ctx, v, W);
-    drawToasts(ctx, o.toasts || [], o.nowMs || 0);
   }
   ctx.restore();
 }

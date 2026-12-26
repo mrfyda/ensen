@@ -363,6 +363,7 @@ function hud(frameIdx: number) {
   // (frame counter, trigger flash) live behind the D debug toggle.
   ctx.font = "500 15px ui-monospace, Menlo, monospace";
   const helpAlpha = debug ? 1 : Math.max(0, Math.min(1, 1 - (nowMs - Math.max(bootMs, outsideSinceMs, shownMs) - 9000) / 1500));
+  if (BUILT) { ctx.shadowColor = "rgba(0,0,0,0.9)"; ctx.shadowBlur = 5; }
   if (helpAlpha > 0) {
     ctx.fillStyle = `rgba(255,255,255,${0.75 * helpAlpha})`;
     const help = view3d()
@@ -387,6 +388,7 @@ function hud(frameIdx: number) {
     ctx.fillStyle = "rgba(255,138,122,0.9)";
     ctx.fillText("♪ muted (M)", 16, 48);
   }
+  ctx.shadowColor = "transparent";
   if (debug && FILM) {
     // Live frame + source-time readout (pause over a switch and read off the frame).
     ctx.fillStyle = "rgba(255,255,255,0.7)";
@@ -591,7 +593,7 @@ function serviceHud() {
     if (f >= 1) fade = null;
     else dip = { alpha: 0.75 * Math.sin(Math.PI * f) };   // in and back out
   }
-  ServiceHud.draw(ctx, shown, { toasts, nowMs, fade: dip, unpostedKmh: v.limit ? null : LEG.unposted(pos) });
+  ServiceHud.draw(ctx, shown, { toasts, nowMs, fade: dip, unpostedKmh: v.limit ? null : LEG.unposted(pos), bright: BUILT });
 }
 
 // ── The autopilot, for the checks that drive the page (tests/drive-browser.ts) ──

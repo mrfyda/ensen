@@ -27,6 +27,17 @@ export interface LandSurfaces {
   windows: { value: number };
 }
 
+/** Takes the sky's glare off leaves and earth, which mirror nothing: seen along their face they would shine. */
+export function matte<M extends THREE.Material>(m: M): M {
+  const before = m.onBeforeCompile, key = m.customProgramCacheKey();
+  m.onBeforeCompile = (shader, renderer) => {
+    before.call(m, shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\nreflectedLight.indirectSpecular = vec3(0.0);\nreflectedLight.directSpecular *= 0.2;");
+  };
+  m.customProgramCacheKey = () => `${key} matte`;
+  return m;
+}
+
 export function createLandSurfaces(cellM: number): LandSurfaces {
   const grain = groundTexture(), facade = facadeTexture(false), lit = facadeTexture(true), windows = { value: 0 };
 
@@ -62,7 +73,7 @@ export function createLandSurfaces(cellM: number): LandSurfaces {
             diffuseColor.rgb *= clamp(blades, 0.35, 1.9) * mix(1.0, clamp(patches, 0.5, 1.6), 0.55);`);
       };
       m.customProgramCacheKey = () => `${key} land`;
-      return leaveOut(m, gone);
+      return leaveOut(matte(m), gone);
     },
     walls(gone) {
       const m = new THREE.MeshStandardMaterial({ map: facade, emissiveMap: lit, emissive: 0xffffff, vertexColors: true, roughness: 0.92, side: gone ? THREE.DoubleSide : THREE.FrontSide }), key = m.customProgramCacheKey();
@@ -71,10 +82,10 @@ export function createLandSurfaces(cellM: number): LandSurfaces {
         shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nuniform float windows;").replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance *= windows;");
       };
       m.customProgramCacheKey = () => `${key} house`;
-      return leaveOut(m, gone);
+      return leaveOut(matte(m), gone);
     },
-    roofs: (gone) => leaveOut(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide }), gone),
-    plants: new THREE.MeshStandardMaterial({ map: plantAtlas(), alphaTest: 0.4, alphaToCoverage: true, roughness: 1, side: THREE.DoubleSide }),
+    roofs: (gone) => leaveOut(matte(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide })), gone),
+    plants: matte(new THREE.MeshStandardMaterial({ map: plantAtlas(), alphaTest: 0.4, alphaToCoverage: true, roughness: 1, side: THREE.DoubleSide })),
     deck: new THREE.MeshStandardMaterial({ color: 0x9a958c, roughness: 0.9, side: THREE.DoubleSide }),
     water: new THREE.MeshStandardMaterial({ color: 0x3d5560, roughness: 0.16, metalness: 0.15 }),
     shapes: { leafy: crossed(0, 0.86), needles: crossed(1, 0.62), palm: crossed(2, 0.62), bush: crossed(3, 1.5), vine: crossed(4, 1.25) },
