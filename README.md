@@ -86,6 +86,8 @@ pnpm test            # Vitest, 116 trace-driven tests
 pnpm typecheck       # tsc --noEmit at strict — Vite does NOT type-check
 pnpm schema:check    # every content file against schemas/ + its invariants
 pnpm drive:all       # an autopilot drives every train path in CP's timetable; half a minute
+pnpm traffic:day     # every train of a day at once, watched for two in one block; half a minute
+pnpm drive:late      # what a late or early Player does to the other trains; two minutes
 ```
 
 Gameplay logic is tested at one seam — the Service runner — with scripted drive
@@ -100,7 +102,10 @@ pre-migration baseline, exactly.
 stopping patterns were driven from end to end, each in its own train, through the real
 physics and the real Service runner; then come the failures, and the legs that no driving
 can keep to CP's time, which point at a wrong limit, path or train. It exits with 1 if any
-pattern fails. Name paths from `network/paths.json` to drive only those.
+pattern fails. Name paths from `network/paths.json` to drive only those. With `--traffic` it
+drives one train of each among all the others and their signals, which takes about ten
+minutes. The other two commands need `timetable/` as well. What the signals mean and where
+they stand is in `docs/signalling.md`.
 
 Two things no headless test can reach: the decoded IMAGE (verified frame-exact
 against ffmpeg with `tools/spot_check.py` — ADR-0010 D5) and the audio, which is
