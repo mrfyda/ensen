@@ -9,7 +9,7 @@ national grid (EPSG:3763), each list stored as its first value, its first step, 
 then how much every step differs from the one before: small numbers, and exact.
 """
 
-import collections, json, unicodedata
+import collections, json, math, unicodedata
 from pathlib import Path
 
 import numpy as np
@@ -20,6 +20,7 @@ from network_shape import speed
 CELL = 10000        # m: the side of a square
 ABOVE = 0.9         # m from rail to platform where the map does not say. ASSUMED: CP's suburban platforms
 BESIDE, LOOSE = 5.0, 9.0    # as in network.py: how close a platform's edge, or its middle line, is to the track it serves
+MOVED = 10.0        # m: a limit correction that covers more or less than it was made for, by this much, no longer fits the map
 REACH = 450.0       # m: a platform further than this from a stop is not that stop's
 
 
@@ -63,7 +64,7 @@ def number(v):
 class Pack:
     """Sections numbered square by square, and everything the map has beside them."""
 
-    def __init__(self, sections, vague, ids, stops, at, elements, project):
+    def __init__(self, sections, vague, ids, stops, at, elements, project, corrections=()):
         self.s, self.net, self.vague = sections, sections.net, vague
         self.ids, self.at = ids, at
         parts = sections.parts
@@ -77,8 +78,12 @@ class Pack:
         self.order, self.joints = order, joints
         self.names = self.called(stops, elements, project)
         self.pieces = collections.defaultdict(lambda: collections.defaultdict(list))
+        self.corrections, self.mended = corrections, [0.0] * len(corrections)
         for k in order:
             self.pieces[parts[k].cell]["sections"].append(self.section(parts[k]))
+        for c, m in zip(corrections, self.mended):
+            if abs(m - c["lengthM"]) > MOVED:
+                raise SystemExit(f"limit correction {c['line']}, {c['where']}: the map has {c['mapKmh']} km/h on {m:.0f} m of its ways, not on {c['lengthM']} m. Look at the map again")
         self.points(elements)
         self.platforms(elements, project)
 
@@ -99,7 +104,7 @@ class Pack:
         ways = self.s.tags(part)
         if ways is None:
             return {**out, "kind": "slip"}
-        tags = [t for t, _ in ways]
+        tags = [t for t, *_ in ways]
         out["kind"] = max(set(kinds := [t.get("service", "running") for t in tags]), key=lambda v: (kinds.count(v), v))
         if not part.used:
             out["unused"] = True
@@ -109,8 +114,8 @@ class Pack:
         if gauge != "1668":
             out["gaugeMm"] = int(number(gauge.split(";")[0]) or 1668)
         limits = []
-        for t, way in ways:
-            a, b, slow = speed(t)
+        for (t, way, i, at), m in zip(ways, np.diff(part.s).tolist()):
+            a, b, slow = self.corrected(speed(t), i, at, m)
             limits.append((a, b, slow) if way > 0 else (b, a, slow))
         if any(v != (None, None, None) for v in limits):
             out["limits"] = [[m, *v] for m, v in steps(limits, part.s)]
@@ -124,6 +129,15 @@ class Pack:
         if (on := spans(self.vague[i + part.i:i + part.j], part.s)):
             out["coarse"] = on
         return out
+
+    def corrected(self, limits, way, at, m):
+        """The map's limits of a step of m metres, at a place along a mapped way, or what a correction has there.
+        Not corrected in the tags, because the track is shaped by the map's limits and would move."""
+        for n, c in enumerate(self.corrections):
+            if limits == (c["mapKmh"], c["mapKmh"], None) and any(w["id"] == way and w.get("fromM", 0) <= at < w.get("toM", math.inf) for w in c["ways"]):
+                self.mended[n] += m
+                return float(c["kmh"]), float(c["kmh"]), None
+        return limits
 
     def spot(self, i, place):
         """The section and metre of a place on the chain of run i."""

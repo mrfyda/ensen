@@ -274,7 +274,7 @@ class Heights(unittest.TestCase):
 
 
 class Files(unittest.TestCase):
-    def build(self, folder, m, stops, patterns):
+    def build(self, folder, m, stops, patterns, corrections=()):
         net, out, failed, known = paths(m, stops, patterns)
         self.assertEqual(failed, [])
         shape = G.Shape(net, G.near(net, {d >> 1 for o in out for _, d, *_ in N.followed(net, o)}, N.Grid))
@@ -284,12 +284,40 @@ class Files(unittest.TestCase):
         ids = list(stops)
         at = N.project(*np.array([[*m.geo(stops[i]).values()] for i in ids]).T)
         s = R.Sections(net, shape, samples, z, out)
-        K.Pack(s, np.zeros(len(p), bool), ids, {i: (i,) for i in ids}, at, m.elements, N.project).write(folder, out, {})
+        K.Pack(s, np.zeros(len(p), bool), ids, {i: (i,) for i in ids}, at, m.elements, N.project, corrections).write(folder, out, {})
         return K.Network(folder), s
 
     def test_whole_numbers_survive_packing(self):
         for v in ([5, 5], [-108788733, -108783741, -108778750, -108773760], [7, 0, -9, 100000, 3]):
             self.assertEqual(K.unpack(K.pack(v)).tolist(), v)
+
+    def test_a_wrong_limit_is_corrected_and_nothing_else(self):
+        m = Map()
+        m.way([(x, 0) for x in range(0, 3001, 500)], maxspeed="60")
+        m.way([(x, 0) for x in range(6000, 2999, -500)], maxspeed="60")     # drawn the other way round
+        for x in (300, 5500):
+            m.platform(x, x + 200, -2)
+        stops, patterns = {"a": (400, 2), "b": (5600, 2)}, {("a", "b"): [("t", "U", [0, 5200])]}
+        right = {"line": "l", "where": "w", "ways": [{"id": 1000, "fromM": 1000}, {"id": 1001, "fromM": 1000, "toM": 2000}], "lengthM": 3000, "mapKmh": 60, "kmh": 80}
+
+        def built(corrections):
+            with tempfile.TemporaryDirectory() as d:
+                files, _ = self.build(d, m, stops, patterns, corrections)
+                (run,) = files.paths["a-b"]["runs"]
+                return [files.section(i) for i in run["sections"]]
+
+        def limit(sections, x):
+            s = next(s for s in sections if min(s["p"][:, 0]) <= x < max(s["p"][:, 0]))
+            return [v[1:3] for v in s["limits"] if v[0] <= abs(x - s["p"][0, 0])][-1]
+
+        plain, corrected = built(()), built([right])
+        for x, kmh in ((990, 60), (1010, 80), (2990, 80), (3010, 60), (3990, 60), (4010, 80), (4990, 80), (5010, 60)):
+            self.assertEqual((limit(plain, x), limit(corrected, x)), ([60, 60], [kmh, kmh]), x)
+        for a, b in zip(plain, corrected):
+            self.assertEqual([a[k] for k in ("id", "joints", "x", "y", "z")], [b[k] for k in ("id", "joints", "x", "y", "z")])
+        for wrong in ({"ways": right["ways"][:1]}, {"ways": [{"id": 7}]}, {"mapKmh": 70}):
+            with self.assertRaises(SystemExit):
+                built([{**right, **wrong}])
 
     def test_a_path_can_be_driven_from_the_files(self):
         m, stops = pair()

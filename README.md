@@ -187,6 +187,7 @@ verified by ear (ADR-0005).
 | Route packages | `routes/<id>/` (ADR-0004) |
 | A Route's real track plan, for the outside view: authored hints → generated plan | `routes/<id>/track.yaml` → `tools/track_osm.py` → `track.json` (tracks © OpenStreetMap contributors, ODbL; heights Direção-Geral do Território via Mapterhorn, CC BY 4.0) |
 | The national network: every CP stopping pattern as a path over real track, in 10 km squares | `tools/network.py` → `network/` (`report.txt` says what is guessed or coarse); one path as a line to drive today: `tools/network_line.py` |
+| Speed limits that the map has wrong, with sources | `network/limit-corrections.yaml` |
 | The signals of that network, and the other trains between them | `tools/signals.py` → `network/signals.json` (`signals.txt` counts what is mapped and assumed); `src/engine/interlocking.ts`, `src/engine/traffic.ts`; drawn by `src/route/living.ts`; the rules, the looks and their sources: `docs/signalling.md` |
 | The land and everything on it along the network → generated, not committed | `tools/scenery.py` → `scenery/` (`report.txt` says what is guessed, coarse or dropped), drawn as a train moves; beside one exported line: `tools/scenery_line.py` |
 | Train profiles (physics + audio voice + cab HUD skin id) | `trains/<id>/profile.yaml` (ADR-0007) |

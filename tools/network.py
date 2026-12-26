@@ -4,8 +4,8 @@
   python3 tools/network.py --osm /tmp/portugal.json --feed /tmp/gtfs.zip --tiles /tmp/tiles [--out network]
 
 --osm is a cached Overpass reply and --tiles a folder of terrain tiles; what is missing
-is downloaded there. --feed is CP's timetable. Needs numpy and pillow. The same input
-gives the same files.
+is downloaded there. --feed is CP's timetable. Needs numpy, pillow and pyyaml. The
+same input gives the same files.
 
   1. makes one graph of the mapped track, and finds for every stopping pattern in the
      feed one drivable run that passes a platform at each call: over the tracks the
@@ -15,17 +15,19 @@ gives the same files.
   2. shapes all track used by a path or near one (network_shape.py) and gives it its
      heights (network_heights.py);
   3. cuts it into sections and writes them square by square (network_parts.py,
-     network_pack.py);
+     network_pack.py), with the speed limits that network/limit-corrections.yaml
+     corrects;
   4. drives every path from the files alone, and reports. The first line is how many
      pass every check; what is guessed or coarse is listed.
 
 Map data (c) OpenStreetMap contributors, ODbL 1.0; heights see network_heights.py.
 """
 
-import argparse, collections, csv, datetime, gzip, heapq, io, json, math, sys, time, urllib.parse, urllib.request, zipfile
+import argparse, collections, csv, datetime, functools, gzip, heapq, io, json, math, sys, time, urllib.parse, urllib.request, zipfile
 from pathlib import Path
 
 import numpy as np
+import yaml
 
 from network_heights import COARSE, CREDITS, RAIL, Ground, beside, level, rough, under
 from network_pack import ABOVE, Network as Files, Pack
@@ -56,6 +58,7 @@ STATION = 450.0     # platforms further than this from CP's own point belong to 
 SHORT = 120.0       # a platform with less than this beside the track is a poor place to stop
 ELSEWHERE = 800.0   # cost of standing at another track than the one the map stops this train on
 OPERATOR = "Comboios de Portugal"
+ROOT = Path(__file__).resolve().parent.parent
 # What a train can run on. Curves: see TIGHTEST. Ramps, over 100 m: IP's Network Statement 2028, Annex 2.3.6, has none on broad gauge
 # above 22 per thousand, rounded down and leaving out short ones; for the metre gauge INF TSI (EU 1299/2014) 4.2.3.3. Vertical curves: 4.2.3.5.
 RAMP = {"1668": 0.025, "1000": 0.035}
@@ -233,6 +236,12 @@ class Network:
         t = [self.ways[self.of[a, b][0]]["tags"] for a, b in zip(self.nodes[k], self.nodes[k][1:])]
         no = [v.get("service") in ("yard", "spur") or v.get("usage") == "industrial" or v.get("railway:traffic_mode") == "freight" for v in t]
         return float(np.average(no, weights=np.maximum(np.diff(self.s[k]), 1e-6)))
+
+    @functools.cache
+    def measure(self, i):
+        """Metres along mapped way i to each of its nodes."""
+        nodes = [self.ids[n] for n in self.ways[i]["nodes"]]
+        return dict(zip(nodes, np.concatenate([[0], np.cumsum(np.hypot(*np.diff(self.p[nodes], axis=0).T))]).tolist()))
 
     def along(self, ways):
         """Which sections these ways run along. A route can end part-way, but only a junction lets it leave."""
@@ -705,8 +714,9 @@ def stretches(shape, samples, on, where, line):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--osm", type=Path, required=True); ap.add_argument("--feed", type=Path, required=True); ap.add_argument("--tiles", type=Path, required=True)
-    ap.add_argument("--out", type=Path, default=Path(__file__).resolve().parent.parent / "network")
+    ap.add_argument("--out", type=Path, default=ROOT / "network")
     a = ap.parse_args()
+    corrections = yaml.safe_load((ROOT / "network/limit-corrections.yaml").read_text())["corrections"]
     if not a.osm.exists():
         download(a.osm)
     began, said = time.time(), []
@@ -759,7 +769,7 @@ def main():
     sections = Sections(net, shape, samples, z, out)
     source = {"data": "© OpenStreetMap contributors", "licence": "ODbL 1.0", "url": "https://www.openstreetmap.org/copyright", "asOf": osm["osm3s"]["timestamp_osm_base"], "tool": "tools/network.py",
               "heights": CREDITS, "timetable": "CP – Comboios de Portugal, published timetable feed"}
-    paths = Pack(sections, vague, ids, stops, at, elements, project).write(a.out, out, source)
+    paths = Pack(sections, vague, ids, stops, at, elements, project, corrections).write(a.out, out, source)
     step(f"written to {a.out}")
 
     files = Files(a.out)
@@ -812,6 +822,9 @@ def main():
         say(f"{what}: {on.sum() * STEP / 1000:.0f} km of track, {on.sum() / mine.sum():.1%}")
         for l, x, y, km in stretches(shape, samples, on, where, line):
             say(f"  {l}: {x} - {y}, {km:.1f} km")
+    say("CORRECTED speed limits, from network/limit-corrections.yaml:")
+    for c in corrections:
+        say(f"  {c['line']}: {c['where']}, {c['lengthM'] / 1000:.1f} km at {c['kmh']} km/h, where the map has {c['mapKmh']}" + (", ASSUMED for one of the two ways" if c.get("assumed") else ""))
     tops = [p.get("heightAssumed", False) for q in files.index["pieces"] for p in files.piece(q["id"]).get("platforms", ())]
     say(f"platforms: {len(tops)}, {sum(tops)} of them at an ASSUMED {ABOVE:g} m above the rail")
     size = [f for f in a.out.rglob("*.json") if f.name != "signals.json"]       # that one is from tools/signals.py

@@ -1867,3 +1867,59 @@ export interface TrainAssignments {
   }[];
 }
 
+/**
+ * AUTHORED — Speed limits that OpenStreetMap has wrong, each with what shows it. tools/network.py puts them on the network's sections, and stops if the map no longer has what one corrects.
+ */
+export interface LimitCorrections {
+  $schema?: string;
+  corrections: {
+    line: string;
+    where: string;
+    /**
+     * @minItems 1
+     */
+    ways: {
+      /**
+       * The way's id in OpenStreetMap.
+       */
+      id: number;
+      /**
+       * Metres along the way, as it is drawn, from which the correction holds. Its start if left out.
+       */
+      fromM?: number;
+      /**
+       * ... and up to which. Its end if left out.
+       */
+      toM?: number;
+    }[];
+    /**
+     * Metres of track corrected, to notice when the map changes.
+     */
+    lengthM: number;
+    /**
+     * What the map has there, for trains both ways.
+     */
+    mapKmh: number;
+    /**
+     * What is posted there, for trains both ways.
+     */
+    kmh: number;
+    /**
+     * The sources do not show the limit for trains both ways.
+     */
+    assumed?: boolean;
+    note?: string;
+    /**
+     * @minItems 1
+     */
+    sources: {
+      says: string;
+      /**
+       * When it was published, filmed or came into force.
+       */
+      date: string;
+      url: string;
+    }[];
+  }[];
+}
+

@@ -146,5 +146,7 @@ NO SPEED LIMIT on the map: 62 km of track, 2.1%
   Linha do Minho: Porto Campanha - Porto Campanha, 0.1 km
   unnamed track: Cacia - Cacia, 0.1 km
   unnamed track: Braco de Prata - Braco de Prata, 0.1 km
+CORRECTED speed limits, from network/limit-corrections.yaml:
+  Linha do Douro: Pinhão – Tua, 6.8 km at 80 km/h, where the map has 60, ASSUMED for one of the two ways
 platforms: 969, 954 of them at an ASSUMED 0.9 m above the rail
 244 files, 7.5 MB, 1.7 MB compressed

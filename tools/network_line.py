@@ -306,7 +306,7 @@ def main():
         else:
             if limits and limits[-1]:
                 limits[-1]["toKm"] = km(q)
-            limits.append({"fromKm": km(q), "toKm": km(q), "kmh": k, "source": "OpenStreetMap maxspeed on the track taken, not checked against IP's tables"})
+            limits.append({"fromKm": km(q), "toKm": km(q), "kmh": k, "source": "OpenStreetMap maxspeed on the track taken, with network/limit-corrections.yaml, not checked against IP's tables"})
     limits = [x for x in limits if x and x["toKm"] > x["fromKm"]]
 
     credits = CREDITS if survey.coarse or any("coarse" in net.section(i) for i in sections) else CREDITS[:1]

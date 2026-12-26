@@ -1,0 +1,32 @@
+# LIMIT CORRECTIONS — where OpenStreetMap has a wrong speed limit, and what shows it.
+#
+# Kept by hand, unlike the rest of this folder. tools/network.py puts `kmh` in the
+# place of the map's limit, for trains both ways.
+#
+# `ways` are the map's own, by id. `fromM` and `toM` cut one short, in metres along it
+# the way it is drawn. The build stops unless the map still has `mapKmh` on `lengthM`
+# metres of them: if it does not, somebody changed the map, so look at it again.
+#
+# `assumed: true` marks a limit that the sources do not show for trains both ways.
+
+corrections:
+  - line: Linha do Douro
+    where: Pinhão – Tua
+    ways:
+      - { id: 88508987 }
+      - { id: 221123227 }
+      - { id: 221123217 }
+      - { id: 127205112 }
+      - { id: 127350667, toM: 2147 }
+    lengthM: 6797
+    mapKmh: 60
+    kmh: 80
+    assumed: true
+    note: >-
+      The film shows the boards for trains to Pocinho only. The other way is assumed the same: the map
+      has one limit for both, and most of CP's times are too short for 60 in either. The map gives IP's
+      speed table of 2020-08-11 as the source of its 60.
+    sources:
+      - says: "Cab film: an 80 board at 32:48, 0.9 km past Pinhão, and the next board, 60, at 41:02, about 10 m before the bridge that is way 123592227. In between the train runs at 75 to 83 km/h"
+        date: "2026-07"
+        url: "https://www.youtube.com/watch?v=Uz2KmgK-ct4"

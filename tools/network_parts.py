@@ -175,7 +175,7 @@ class Sections:
         return p, z, np.concatenate([[0], np.cumsum(np.hypot(*np.diff(p, axis=0).T))])
 
     def tags(self, part):
-        """The tags of the mapped way under every step of a part, and whether it is drawn the same way round. None for a slip."""
+        """The tags of the mapped way under every step of a part, whether it is drawn the same way round, its id, and the metres along it. None for a slip."""
         if part.run is None:
             return None
         r = self.shape.runs[part.run]
@@ -184,4 +184,5 @@ class Sections:
         up = r.marks if r.marks[-1] > r.marks[0] else -r.marks
         e = np.clip(np.searchsorted(up, mid if r.marks[-1] > r.marks[0] else -mid, "right") - 1, 0, len(r.nodes) - 2)
         ways = [self.net.of[a, b] for a, b in zip(r.nodes, r.nodes[1:])]
-        return [(self.net.ways[ways[x][0]]["tags"], ways[x][1]) for x in e.tolist()]
+        past = np.abs(mid - r.marks[e]).tolist()
+        return [(self.net.ways[i]["tags"], way, self.net.ways[i]["id"], self.net.measure(i)[r.nodes[x]] + way * m) for x, m in zip(e.tolist(), past) for i, way in [ways[x]]]

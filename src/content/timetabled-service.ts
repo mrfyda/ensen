@@ -89,7 +89,7 @@ const STEP_M = 5;
 const BUFFER_M = 5;
 /** Degrees: track that goes on from another leaves its end within this. */
 const STRAIGHT = 4;
-const LIMIT_SOURCE = "OpenStreetMap maxspeed on the track taken, not checked against IP's tables";
+const LIMIT_SOURCE = "OpenStreetMap maxspeed on the track taken, with network/limit-corrections.yaml, not checked against IP's tables";
 
 /** Null if the train does not run under that date. */
 export async function timetabledService<U extends UnitFacts>(
