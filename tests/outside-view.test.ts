@@ -6,6 +6,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { parse as parseYaml } from "yaml";
 
+import * as articulated from "../src/unit-models/cp-ume-3400.ts";
 import { MOTOR_M, TRAILER_M } from "../src/unit-models/cp-uqe-2300.ts";
 import { HALF_WIDTH_M, MOTOR_M as DOUBLE_DECK_MOTOR_M, ROOF_TOP_M, TRAILER_M as DOUBLE_DECK_TRAILER_M } from "../src/unit-models/cp-uqe-3500.ts";
 import { UNIT_M } from "../src/unit-models/cp-ute-3150.ts";
@@ -37,6 +38,35 @@ test("the double-deck Unit is as long, wide and high as its dimensioned drawing"
   assert.equal(2 * HALF_WIDTH_M, drawn.widthM);
   assert.equal(ROOF_TOP_M, drawn.heightM);
   assert.deepEqual([uqe.bogie.bogieGapM, uqe.bogie.axleGapM], [drawn.bogieGapM, drawn.axleGapM]);
+});
+
+test("the articulated Unit is as long, wide and high as its dimensioned drawing", () => {
+  const ume = parseYaml(fs.readFileSync("trains/cp-ume-3400/profile.yaml", "utf8"));
+  const drawn = { overCouplersM: 66.8, overhangM: 3.02, endBogiesM: 15.06, betweenJointsM: 15.32, widthM: 3.122, heightM: 3.946, axleGapM: 2.2 };
+  const { END_M, MIDDLE_M, END_BOGIES_M, HALF_WIDTH_M, ROOF_TOP_M: heightM } = articulated;
+  assert.ok(Math.abs(2 * (END_M + MIDDLE_M) - drawn.overCouplersM) < 1e-9);
+  assert.equal(ume.spec.lengthM, drawn.overCouplersM, "and the profile says so");
+  assert.ok(Math.abs(END_M - END_BOGIES_M - drawn.overhangM) < 1e-9);
+  assert.deepEqual([END_BOGIES_M, MIDDLE_M], [drawn.endBogiesM, drawn.betweenJointsM]);
+  assert.deepEqual([2 * HALF_WIDTH_M, heightM], [drawn.widthM, drawn.heightM]);
+  assert.deepEqual([ume.bogie.bogieGapM, ume.bogie.axleGapM], [drawn.endBogiesM, drawn.axleGapM]);
+});
+
+test("cars that share a bogie stay joined over it, whatever the curve", () => {
+  const line = new Alignment(track), end = (s: number, car: { behind: number; pivot: number }, way: 1 | -1) => {
+    const p = line.at(s - car.behind, car.pivot), flat = way * car.pivot * Math.cos(p.pitch);
+    return { x: p.x + flat * Math.cos(p.heading), y: p.y + flat * Math.sin(p.heading), z: p.z + way * car.pivot * Math.sin(p.pitch), heading: p.heading };
+  };
+  let sharpest = 0;
+  for (let s = 100; s < line.length; s += 7) {
+    articulated.PLACES.slice(1).forEach((car, i) => {
+      const ahead = end(s, articulated.PLACES[i], -1), behind = end(s, car, 1);
+      const gap = Math.hypot(ahead.x - behind.x, ahead.y - behind.y, ahead.z - behind.z);
+      assert.ok(gap < 0.03, `${(gap * 1000).toFixed(0)} mm apart ${s} m along`);
+      sharpest = Math.max(sharpest, Math.abs(ahead.heading - behind.heading));
+    });
+  }
+  assert.ok(sharpest > 0.02, "and the route did bend them");
 });
 
 test("sleepers are drawn at rest and gone before they can alias", () => {
