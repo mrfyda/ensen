@@ -79,7 +79,7 @@ The positioning line says "not a 3D imitation of a place, the place itself". Pro
   drives, over bare ground level with the track. Without the timetable there are no trains
   to choose, and the page says what is missing.
 - Credits are owed for all of it wherever it is seen: OpenStreetMap, Direção-Geral do
-  Território, Copernicus and Spain's IGN, EUBUCCO, and CP.
+  Território, Copernicus and Spain's IGN, EUBUCCO, ESA WorldCover, and CP.
 - The rail's height across long bridges is carried over from either side, so the Tagus
   bridge at Lisbon stands far lower than the real one, and on plain piers.
 - Taking up a filmed Service in the built world, and the film on a timetabled drive, are
