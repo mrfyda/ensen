@@ -67,6 +67,8 @@ export interface SignalInput {
   distanceM: number;
   /** Metres to the signal at danger that this one, or Convel, tells of; null while there is none. */
   stopM: number | null;
+  /** It stands for a person's order to go. */
+  order?: boolean;
 }
 
 export interface ServiceRunnerOpts {
@@ -1255,7 +1257,7 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
     return {
       phase,
       objective: phase === "hold"
-        ? (!departWindowOpen ? "Wait for departure" : signal?.kind === "starting" && signal.aspect === "red" ? "Wait for the signal" : "Depart")
+        ? (!departWindowOpen ? "Wait for departure" : signal?.kind === "starting" && signal.aspect === "red" ? (signal.order ? "Wait for the order to go" : "Wait for the signal") : "Depart")
         : phase === "running" ? `Drive to ${stations[nextStopIdx()].name}`
         : "Service complete",
       station: target.name,

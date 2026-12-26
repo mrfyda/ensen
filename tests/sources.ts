@@ -5,8 +5,7 @@ import path from "node:path";
 
 import YAML from "yaml";
 
-import { trafficServices } from "../src/content/traffic-services.ts";
-import { lisbonTime } from "../src/content/timetable.ts";
+import { trainsAround } from "../src/content/traffic-services.ts";
 import { createTraffic } from "../src/engine/traffic.ts";
 
 import type { ServiceSources, TimetabledService } from "../src/content/timetabled-service.ts";
@@ -40,17 +39,11 @@ export function openSources({ network, trains }: Files = FILES): ServiceSources<
 
 export const openSignals = ({ network }: Files = FILES): NetworkSignals => readJson(path.join(network, "signals.json"));
 
-const HOUR = 3_600_000;
-/** Hours after its booked end for which the other trains are there for a late Player. */
-const AFTER_H = 1.5;
-
 /** The other trains around one that the Player drives. `midnight` is the moment both clocks count from. */
 export async function trafficFor(
   sources: ServiceSources<TrainProfile>, signals: NetworkSignals, service: TimetabledService<TrainProfile>, { leadS = 60, earlyS = 0 } = {},
 ): Promise<{ traffic: Traffic; player: TrafficService; midnight: Date }> {
-  const midnight = lisbonTime(service.date, "00:00"), leaves = service.runs[0].calls[0].dep!, ends = service.runs.at(-1)!.calls.at(-1)!.arr!;
-  const services = await trafficServices(sources, new Date(leaves.getTime() - HOUR / 4), new Date(ends.getTime() + AFTER_H * HOUR), midnight, service.number);
-  const player = services.find((s) => s.number === service.number && s.runs[0].calls[0].depS === (leaves.getTime() - midnight.getTime()) / 1000)!;
+  const { services, player, midnight } = await trainsAround(sources, signals, service);
   if (earlyS) for (const r of player.runs) for (const c of r.calls) { if (c.arrS != null) c.arrS -= earlyS; if (c.depS != null) c.depS -= earlyS; }
   return { traffic: createTraffic({ signals, services, startS: player.runs[0].calls[0].depS! - leadS, player }), player, midnight };
 }

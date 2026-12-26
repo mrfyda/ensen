@@ -1,11 +1,39 @@
 // The trains of the timetable as the traffic runs them: every one that is out between two moments, on its path and in its Unit.
 
-import { lisbonDate, trainsOn } from "./timetable.ts";
+import { parseClock } from "../engine/service-runner.ts";
+import { createTraffic } from "../engine/traffic.ts";
+import { lisbonDate, lisbonTime, trainsOn } from "./timetable.ts";
 
-import type { ServiceSources, UnitFacts } from "./timetabled-service.ts";
-import type { TrafficService } from "../engine/traffic.ts";
+import type { ServiceSources, TimetabledService, UnitFacts } from "./timetabled-service.ts";
+import type { PlayerInput, Traffic, TrafficService } from "../engine/traffic.ts";
+import type { NetworkSignals } from "../../schemas/types.js";
 
-const DAY = 86_400_000;
+const HOUR = 3_600_000, DAY = 24 * HOUR;
+/** Hours after its booked end for which the other trains are there for a late Player. */
+const AFTER_H = 1.5;
+
+/** All the trains there are while the Player drives one of them. */
+export interface AllTrains {
+  signals: NetworkSignals;
+  services: TrafficService[];
+  /** The one the Player drives. */
+  player: TrafficService;
+  /** What the traffic's clock counts from: midnight in Lisbon on the train's date. */
+  midnight: Date;
+  /** The traffic's clock when the Service runner's reads 00:00 (s). */
+  offsetS: number;
+}
+
+export async function trainsAround<U extends UnitFacts>(sources: ServiceSources<U>, signals: NetworkSignals, service: TimetabledService<U>): Promise<AllTrains> {
+  const midnight = lisbonTime(service.date, "00:00"), leaves = service.runs[0].calls[0].dep!, ends = service.runs.at(-1)!.calls.at(-1)!.arr!;
+  const services = await trafficServices(sources, new Date(leaves.getTime() - HOUR / 4), new Date(ends.getTime() + AFTER_H * HOUR), midnight, service.number);
+  const depS = (leaves.getTime() - midnight.getTime()) / 1000, player = services.find((s) => s.number === service.number && s.runs[0].calls[0].depS === depS)!;
+  return { signals, services, player, midnight, offsetS: depS - parseClock(service.runs[0].runner.anchor.wallClock) };
+}
+
+/** Sets them all going at a moment of the Service runner's clock, with the Player's train where it is then. */
+export const trafficAt = ({ signals, services, player, offsetS }: AllTrains, runnerS: number, at: PlayerInput): Traffic =>
+  createTraffic({ signals, services, startS: runnerS + offsetS, player, at });
 
 /** Times are in seconds since `since`. CP's replacement buses are left out, as they are not on the track, but for one that the Player drives as a train. */
 export async function trafficServices<U extends UnitFacts>(

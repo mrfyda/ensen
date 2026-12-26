@@ -62,11 +62,27 @@ export interface SignalAhead {
   kind: NetworkSignals["signals"][number]["kind"];
   /** Placed by rule: no source has it here. */
   assumed: boolean;
+  /** Stands for a person's order to go, given by telephone or to the train. */
+  order: boolean;
   aspect: Aspect;
   /** Metres to it; negative where the train has run past it at danger. */
   distanceM: number;
   /** Metres to the signal at danger that the Driver knows of, from this one or from Convel. Null while there is none. */
   stopM: number | null;
+}
+
+/** Why the signal ahead of the Player is at danger. */
+export interface Wait {
+  /** Who has the track beyond it, or is to have it first. Null where nobody has: it is only not cleared yet. */
+  train: TrafficService | null;
+  /** It is not on that track yet, but is to come over it before the Player. */
+  first: boolean;
+  /** single: it comes the other way over a single line. ahead: it goes the same way. across: it only crosses or joins. */
+  how: "single" | "ahead" | "across";
+  /** The station it stands at. */
+  standsAt: string | null;
+  /** The Player's own next stop. */
+  to: string;
 }
 
 /** A place on the network: metres from the start of a section, and which way along it. */
@@ -121,6 +137,8 @@ const TURN_S = [120, 1800];
 const CONVEL_AHEAD = 5;
 /** Share of a train that has to stand beside a platform: CP's own calls include platforms this much too short. */
 const ENOUGH = 0.6;
+/** Track shared with an opposing train that is longer than a station's (m): a single line. */
+const SINGLE_M = 800;
 const GRID_M = 25, BUFFER_M = 5, UNPOSTED_KMH = 30;
 
 /** Where a train's nose comes to a stand: centred on the platform, or at its far end if the train is longer. */
@@ -743,8 +761,20 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
   }
 
   function told(id: number, aspect: Aspect, distanceM: number, stopM: number | null): SignalAhead {
-    const { name = null, kind, assumed = false } = plan.signals[id];
-    return { id, name, kind, assumed, aspect, distanceM, stopM };
+    const { name = null, kind, assumed = false, system } = plan.signals[id], { block } = plan.systems[system];
+    return { id, name, kind, assumed, order: kind === "starting" && (block === "telephone" || block === "simplified"), aspect, distanceM, stopM };
+  }
+
+  /** Why the Player has to stop at the next signal at danger. Null if it need not. */
+  function waitsAt(): Wait | null {
+    const t = mine, g = t?.way.main[t.stopAt];
+    if (!t || !g || turning || !running.includes(t)) return null;
+    const { on, lockedIn } = lock.waitsFor(t), train = (on[0] ?? lockedIn.find((o) => o !== t)) as Train | undefined;
+    const to = t.calls[Math.min(t.call + 1, t.calls.length - 1)].name;
+    if (!train) return { train: null, first: false, how: "across", standsAt: null, to };
+    const { begins, sections } = t.way, endM = t.way.main[t.stopAt + 1]?.atM ?? begins.at(-1)!;
+    const shared = (sign: 1 | -1) => sections.reduce((sum, i, k) => sum + (begins[k + 1] > g.atM && begins[k] < endM && train.way.sections.includes(sign * i) ? begins[k + 1] - begins[k] : 0), 0);
+    return { train: train.service, first: !on.length, how: shared(-1) > SINGLE_M ? "single" : shared(1) ? "ahead" : "across", standsAt: train.standing ? train.calls[train.call].name : null, to };
   }
 
   // ── From outside ────────────────────────────────────────────────────────
@@ -788,6 +818,7 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
       while (steppedS + 1 <= clockS) step(++steppedS);
     },
     signalAhead,
+    waitsAt,
     /** What any signal shows, by its place in the list in network/signals.json. */
     aspect: lock.aspect,
     /** The trains within some metres of a place on the network's grid, without the Player's. */

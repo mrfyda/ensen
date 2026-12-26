@@ -133,6 +133,14 @@ describe("on a single line", () => {
     assert.ok(other.arrivals.at(-1)!.lateS < PATIENCE_S + 120, `${other.arrivals.at(-1)!.lateS} s late`);
   });
 
+  test("a Player who is kept at Alfa is told who has the single line", () => {
+    const { e, w } = both(), traffic = createTraffic({ signals: SINGLE, services: [e, w], startS: 40, player: e }), me = { run: 0, noseM: 250, vel: 0 };
+    assert.equal(traffic.waitsAt()?.train ?? null, null, "nobody has it yet");
+    while (traffic.trains[1].noseM < 6500) traffic.tick(1, me);
+    assert.deepEqual([traffic.signalAhead()!.aspect, traffic.signalAhead()!.kind], ["red", "starting"]);
+    assert.deepEqual(traffic.waitsAt(), { train: w, first: false, how: "single", standsAt: null, to: "B" });
+  });
+
   test("four trains, two each way at once, never lock each other in", () => {
     const services = [east([[0, 100], [380, 400], [800, 0]]), east([[0, 110], [390, 410], [810, 0]]), west([[0, 100], [380, 400], [800, 0]]), west([[0, 110], [390, 410], [810, 0]])];
     const traffic = createTraffic({ signals: SINGLE, services, startS: -400 });
@@ -181,15 +189,16 @@ describe("on a double line", () => {
       if (last && now?.id !== last.id) passed.push(last.aspect);
       last = now;
     }
-    return { passed, last: last!, faults, noseM: player.noseM };
+    return { passed, last: last!, faults, noseM: player.noseM, waits: traffic.waitsAt() };
   }
 
   test("a train behind another passes green, double yellow, yellow, and stands at red", () => {
-    const { passed, last, faults, noseM } = follow();
+    const { passed, last, faults, noseM, waits } = follow();
     // 900 m is less than 140 km/h needs to stop in at 0.5 m/s², so the last but two shows double yellow.
     assert.deepEqual(passed, ["green", "green", "green", "double-yellow", "yellow"]);
     assert.equal(last.aspect, "red");
     assert.equal(Math.round(noseM), 5390, "10 m before the signal at 5.4 km");
+    assert.deepEqual([waits!.how, waits!.first, waits!.standsAt], ["ahead", false, "H"]);
     assert.deepEqual(faults, []);
   });
 
