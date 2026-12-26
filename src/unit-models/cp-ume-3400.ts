@@ -19,7 +19,7 @@ import * as THREE from "three";
 import {
   acUnit, box, canvasTexture, equipment, flank, lerpTable, merge, noseLoft, rod, roundRect, surface, toGroup,
 } from "./shapes.ts";
-import { BIG, stationSign, writeDots } from "./signs.ts";
+import { BIG, perText, stationSign, writeDots } from "./signs.ts";
 import { weather } from "./weathering.ts";
 
 import type { TrainProfile } from "../../schemas/types.js";
@@ -683,13 +683,13 @@ export default (P: TrainProfile): UnitModel => {
     blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
   });
   const front = (l: Layer, w: number, number = "", sign = "") => canvasTexture(w, Math.round((w * FRONT_H) / FRONT_W), (c) => paintFront(c, l, number, sign), l !== "finish");
-  const finish = front("finish", 1536);
+  const finish = front("finish", 1536), glow = perText((sign) => front("glow", 2048, "", sign));
 
   function cab(number: string, state: "head" | "tail" | null, says: string): THREE.Group {
     const car = toGroup(shared.end), sign = state ? says : "";
     const paint = worn(new THREE.MeshStandardMaterial({
       map: front("colour", 4096, number, sign), roughnessMap: finish, metalnessMap: finish, roughness: 1, metalness: 1,
-      emissive: 0xffffff, emissiveMap: front("glow", 4096, "", sign), emissiveIntensity: state === "head" ? 0.9 : 0,
+      emissive: 0xffffff, emissiveMap: glow(sign), emissiveIntensity: state === "head" ? 0.9 : 0,
     }), 0.3, 0.25, 0.012);
     for (const g of [mask, shell, shellLeft, brow]) {
       const face = new THREE.Mesh(g, paint);

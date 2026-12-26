@@ -19,7 +19,7 @@
 import * as THREE from "three";
 
 import { box, canvasTexture, cpMark, flank, lerpTable, merge, rod, roundRect, surface, toGroup } from "./shapes.ts";
-import { SMALL, stationSign, writeDots } from "./signs.ts";
+import { perText, SMALL, stationSign, writeDots } from "./signs.ts";
 import { weather } from "./weathering.ts";
 
 import type { TrainProfile } from "../../schemas/types.js";
@@ -670,13 +670,13 @@ export default (P: TrainProfile): UnitModel => {
   });
   const paper = (l: Layer, w: number, number = "", sign = "") => canvasTexture(w, Math.round((w * FRONT_H) / FRONT_W), (c) => paintFront(c, l, number, sign), l !== "finish");
   const diodesLit = new THREE.MeshBasicMaterial({ map: diodes, color: new THREE.Color(2.4, 1.6, 1.6) }), diodesDark = standard(0x9a8d8d, 0.4, 0, { map: diodes });
-  const finish = paper("finish", 1024);
+  const finish = paper("finish", 1024), glow = perText((sign) => paper("glow", 1536, "", sign));
 
   function build(car: Car, number: string, state: "head" | "tail" | null, says: string): THREE.Group {
     const group = toGroup(shared[car]), sign = state ? says : "";
     const face = new THREE.Mesh(mask, skins[car].worn(new THREE.MeshPhysicalMaterial({
       map: paper("colour", 3072, number, sign), roughnessMap: finish, metalnessMap: finish, roughness: 1, metalness: 1,
-      emissive: 0xffffff, emissiveMap: paper("glow", 1536, "", sign), emissiveIntensity: state === "head" ? 0.9 : 0.15,
+      emissive: 0xffffff, emissiveMap: glow(sign), emissiveIntensity: state === "head" ? 0.9 : 0.15,
     }), 0.35, 0.3, 0.015));
     face.castShadow = face.receiveShadow = true;
     group.add(face);
@@ -695,10 +695,10 @@ export default (P: TrainProfile): UnitModel => {
       lampAt(1.705, s * 0.736, 0.07, state === "tail" ? LENS.red : LENS.offRed, 0.026);
       lampAt(3.564, s * 0.141, 0.088, LENS.clear, 0.036);
       if (state === "head") {
-        const glow = new THREE.Sprite(halo);
-        glow.scale.setScalar(1.0);
-        glow.position.set(noseX(1.72, 0.993) + 0.1, 1.72, s * 0.993);
-        group.add(glow);
+        const shine = new THREE.Sprite(halo);
+        shine.scale.setScalar(1.0);
+        shine.position.set(noseX(1.72, 0.993) + 0.1, 1.72, s * 0.993);
+        group.add(shine);
       }
     }
     return group;

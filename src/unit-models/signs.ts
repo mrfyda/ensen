@@ -81,3 +81,12 @@ export function writeDots(ctx: CanvasRenderingContext2D, text: string, from: Alp
     at += (rows[0].length + 1) * w;
   }
 }
+
+/** One texture for each text, however many cabs show it. */
+export function perText<T>(make: (text: string) => T): (text: string) => T {
+  const made = new Map<string, T>();
+  return (text) => {
+    if (!made.has(text)) made.set(text, make(text));
+    return made.get(text)!;
+  };
+}

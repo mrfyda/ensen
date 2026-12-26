@@ -13,7 +13,7 @@ import * as THREE from "three";
 import {
   acUnit, bogie, box, brushedTexture, canvasTexture, cpMark, equipment, flank, lerpTable, merge, noseLoft, pantograph, rod, roundRect, surface, toGroup,
 } from "./shapes.ts";
-import { BIG, stationSign, writeDots } from "./signs.ts";
+import { BIG, perText, stationSign, writeDots } from "./signs.ts";
 import { weather } from "./weathering.ts";
 
 import type { TrainProfile } from "../../schemas/types.js";
@@ -103,10 +103,10 @@ type Layer = "colour" | "finish" | "glow";
  * The sign as Units of the series were photographed from 2010 to 2025: "SINTRA", "ROSSIO", "ORIENTE", "MELECAS",
  * "ALVERCA", "BARREIRO". Left out is the code before it, such as S2: nothing found says which train has which.
  */
-export const signFor = (station: string) => ({ "Praias do Sado-A": ["PRAIAS DO", "SADO A"], "Castanheira do Ribatejo": ["CAST. DO", "RIBATEJO"] }[station] ?? [stationSign(station, 80, BIG)]);
+export const signFor = (station: string) => ({ "Praias do Sado-A": "PRAIAS DO\nSADO A", "Castanheira do Ribatejo": "CAST. DO\nRIBATEJO" }[station] ?? stationSign(station, 80, BIG));
 
 /** The fibreglass front, projected flat: x across as seen from ahead, in metres. */
-function paintFront(ctx: CanvasRenderingContext2D, layer: Layer, number: string, sign: string[]) {
+function paintFront(ctx: CanvasRenderingContext2D, layer: Layer, number: string, sign: string) {
   const { width, height } = ctx.canvas;
   ctx.setTransform(width / 3, 0, 0, height / (ROOF_TOP - 1.32), width / 2, 0);
   const Y = (y: number) => ROOF_TOP - y;
@@ -151,8 +151,8 @@ function paintFront(ctx: CanvasRenderingContext2D, layer: Layer, number: string,
   if (layer !== "finish") {
     ctx.fillStyle = "#e0d777";
     // One line in tall letters, or two in low ones.
-    if (sign.length === 1) writeDots(ctx, sign[0], BIG, 0, Y(3.455), [0.0107, 0.0137]);
-    else sign.forEach((line, i) => writeDots(ctx, line, BIG, 0, Y(3.508 - i * 0.105), [0.0107, 0.0078]));
+    const lines = sign.split("\n"), one = lines.length === 1;
+    lines.forEach((line, i) => writeDots(ctx, line, BIG, 0, Y(one ? 3.455 : 3.508 - i * 0.105), [0.0107, one ? 0.0137 : 0.0078]));
   }
   if (layer !== "colour") return;
   cpMark(ctx, -0.76, Y(2.16), 0.46);
@@ -592,23 +592,23 @@ export default (P: TrainProfile): UnitModel => {
     blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
   });
 
-  const front = (l: Layer, size: number, number = "", sign: string[] = []) =>
+  const front = (l: Layer, size: number, number = "", sign = "") =>
     canvasTexture(size, size, (c) => paintFront(c, l, number, sign), l !== "finish");
-  const finish = front("finish", 1024);
+  const finish = front("finish", 1024), display = perText((sign) => front("glow", 2048, "", sign));
 
-  function motorCar(number: string, lit: "head" | "tail" | null, says: string[]): THREE.Group {
-    const car = toGroup(shared.motor), sign = lit ? says : [];
+  function motorCar(number: string, state: "head" | "tail" | null, says: string): THREE.Group {
+    const car = toGroup(shared.motor), sign = state ? says : "";
     const mask = new THREE.Mesh(maskGeometry, worn(new THREE.MeshPhysicalMaterial({
       map: front("colour", 2048, number, sign), roughnessMap: finish, metalnessMap: finish, roughness: 1, metalness: 1,
-      emissive: 0xffffff, emissiveMap: front("glow", 2048, "", sign), emissiveIntensity: 0.9,
+      emissive: 0xffffff, emissiveMap: display(sign), emissiveIntensity: 0.9,
     }), 0.5, 0.35, 0.02));
     mask.castShadow = mask.receiveShadow = true;
     car.add(mask);
     for (const s of [-1, 1]) {
       // From the outside in: white headlamp, red tail lamp, amber.
       const row: [number, number, THREE.Material][] = [
-        [0.18, 0.095, lit === "head" ? LENS.white : LENS.offWhite],
-        [0, 0.072, lit === "tail" ? LENS.red : LENS.offRed],
+        [0.18, 0.095, state === "head" ? LENS.white : LENS.offWhite],
+        [0, 0.072, state === "tail" ? LENS.red : LENS.offRed],
         [-0.18, 0.072, LENS.offAmber],
       ];
       for (const [dz, r, material] of row) {
@@ -617,7 +617,7 @@ export default (P: TrainProfile): UnitModel => {
         disc.position.set(noseSurfaceX(LAMP_Y, z) - 0.04, LAMP_Y, z);
         car.add(disc);
       }
-      if (lit === "head") {
+      if (state === "head") {
         const halo = new THREE.Sprite(glow);
         halo.scale.setScalar(1.1);
         halo.position.set(SEAM_X + 2.35, LAMP_Y, s * (LAMP_Z + 0.18));
@@ -634,7 +634,7 @@ export default (P: TrainProfile): UnitModel => {
     lengthM: 2 * (MOTOR_M + TRAILER_M),
     contactWireM: CONTACT_WIRE_M,
     build(index, count, trip) {
-      const number = NUMBERS[index % NUMBERS.length], sign = trip ? signFor(trip.destination) : ["ESP RESERV"];       // as empty 2312 was photographed
+      const number = NUMBERS[index % NUMBERS.length], sign = trip ? signFor(trip.destination) : "ESP RESERV";       // as empty 2312 was photographed
       const lead = motorCar(String(number), index === 0 ? "head" : null, sign);
       const rear = motorCar(String(number + 50), index === count - 1 ? "tail" : null, sign);
       // Hang each car from the middle of its bogies, which is what the track steers.

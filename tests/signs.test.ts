@@ -22,7 +22,7 @@ test("a name is shortened as the 450's sign was photographed", () => {
 
 test("the 2300 leaves the city out, and breaks two names over two lines", () => {
   const says = ["Sintra", "Lisboa Rossio", "Lisboa Oriente", "Barreiro", "Praias do Sado-A", "Castanheira do Ribatejo"].map(UQE_2300.signFor);
-  assert.deepEqual(says, [["SINTRA"], ["ROSSIO"], ["ORIENTE"], ["BARREIRO"], ["PRAIAS DO", "SADO A"], ["CAST. DO", "RIBATEJO"]]);
+  assert.deepEqual(says, ["SINTRA", "ROSSIO", "ORIENTE", "BARREIRO", "PRAIAS DO\nSADO A", "CAST. DO\nRIBATEJO"]);
 });
 
 test("the 3150 says so when it calls everywhere, if that fits its twelve letters", () => {
