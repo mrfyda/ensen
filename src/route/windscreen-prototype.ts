@@ -11,9 +11,10 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
-import { Ribbon } from "./outside-view.ts";
+import { Ribbon } from "./ribbon.ts";
 import type { CabView } from "./cab-view.ts";
-import type { Chunk, Eye, OutsideView, Section } from "./outside-view.ts";
+import type { Chunk, Eye, OutsideView } from "./outside-view.ts";
+import type { Section } from "./ribbon.ts";
 
 interface Around {
   buildings: { p: number[]; s: number; h: number; over: number; area: number }[];
@@ -98,6 +99,7 @@ export async function createWindscreenPrototype(o: { dir: string; recording: boo
     world,
     gradient: (posM) => (world() ? grade(posM) : 0),
     render(posM, velMs) {
+      if (o.cab) o.cab.proto.dark = world() ? o.outside.proto.dark(posM) : 0;
       if (world()) o.outside.proto.renderFrom(posM, velMs, o.cab?.proto.eye ?? EYE);
       if (performance.now() - noted > 200) {
         noted = performance.now();

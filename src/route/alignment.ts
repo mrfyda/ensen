@@ -9,7 +9,7 @@ import type { RouteTrack } from "../../schemas/types.js";
 
 export interface Pose { x: number; y: number; z: number; heading: number; pitch: number }
 
-export type TrackPlan = Pick<RouteTrack, "path" | "pathZ" | "railed" | "fit" | "tracks" | "bridges" | "platforms" | "ground">;
+export type TrackPlan = Pick<RouteTrack, "path" | "pathZ" | "pathWires" | "railed" | "fit" | "tracks" | "bridges" | "tunnels" | "platforms" | "ground">;
 
 /** Ground this far below the rail head is just clear of the ballast. */
 export const BED_M = 0.85;
@@ -84,6 +84,22 @@ export class Alignment {
       }
     }
     return found;
+  }
+
+  /** `locate` for every point of a line, each looked for near the one before. */
+  trace(points: number[]): { s: number[]; off: number[] } {
+    const s: number[] = [], off: number[] = [], p = this.points;
+    let least = Infinity, start = 0;
+    for (let i = 0; i < p.length; i += 8) {               // every fourth point is near enough to look around
+      const d = (p[i] - points[0]) ** 2 + (p[i + 1] - points[1]) ** 2;
+      if (d < least) { least = d; start = i / 2; }
+    }
+    let at = this.locate(points[0], points[1], start, 12);
+    for (let i = 0; i < points.length; i += 2) {
+      at = this.locate(points[i], points[i + 1], at.index, 12);
+      s.push(at.s); off.push(at.off);
+    }
+    return { s, off };
   }
 
   /** Height of the ground at a path distance and a distance right of it. */

@@ -222,6 +222,7 @@ async function loadOutside(): Promise<OutsideView> {
     gaugeM: TRAIN.spec.gaugeMm / 1000,
     sleeperSpacingM: cfg.sleeperSpacingM,
     track: track ?? straightTrack(TOTAL),
+    volts: Number(/^(\d+) V/.exec(TRAIN.spec.supply ?? "")?.[1] ?? 0),
   });
   canvas.before(view.canvas);
   return view;

@@ -104,6 +104,19 @@
       "maxItems": 2,
       "description": "First and last point of `path` that has rails. Past a buffer stop the path runs on over bare ground."
     },
+    "pathWires": {
+      "type": "array",
+      "description": "Overhead line along `path`: [first point, last point, volts], 0 volts where the map does not say. Absent when nothing is known about wires here; every track is then taken to have them.",
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "minItems": 3,
+        "maxItems": 3
+      }
+    },
     "tracks": {
       "type": "array",
       "description": "Every other track within ~75 m.",
@@ -134,6 +147,19 @@
             },
             "minItems": 2,
             "description": "Rail height."
+          },
+          "wires": {
+            "type": "array",
+            "description": "Overhead line, as in `pathWires`. Absent: none.",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "minItems": 3,
+              "maxItems": 3
+            }
           }
         }
       }
@@ -162,6 +188,87 @@
               "type": "number"
             },
             "minItems": 2
+          }
+        }
+      }
+    },
+    "tunnels": {
+      "type": "array",
+      "description": "Tunnels these tracks run through, in order along `path`. Absent when nothing is known of tunnels here.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "from",
+          "to",
+          "opens",
+          "wired",
+          "left",
+          "right",
+          "z",
+          "roof"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "arch",
+              "box",
+              "slab"
+            ],
+            "description": "Judged from the ground above. `arch`: through a hill. `box`: shallow, under level ground such as a street, or very wide. `slab`: a short or shallow cover over a cutting, whose ground is dug as for open track."
+          },
+          "from": {
+            "type": "number",
+            "description": "Metres along `path`."
+          },
+          "to": {
+            "type": "number"
+          },
+          "opens": {
+            "type": "array",
+            "items": {
+              "type": "boolean"
+            },
+            "minItems": 2,
+            "maxItems": 2,
+            "description": "Whether it opens to the air at `from`, and at `to`. If not, it runs into another there."
+          },
+          "wired": {
+            "type": "boolean",
+            "description": "Whether any track in it has overhead line."
+          },
+          "left": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "description": "The outermost track's centre, in metres right of `path`, at places evenly from `from` to `to`."
+          },
+          "right": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "description": "Likewise on the other side."
+          },
+          "z": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "description": "Rail height at the same places."
+          },
+          "roof": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "description": "Height of the roof's highest point above the rail. ASSUMED: enough for the wires and a train on the outermost track."
           }
         }
       }
@@ -250,7 +357,7 @@
         "across",
         "z"
       ],
-      "description": "The ground, in rows square to the path: row r stands at r × `rowM` along it, with a height at each distance in `across` (m, right of travel). Dug clear of tracks and platforms.",
+      "description": "The ground, in rows square to the path: row r stands at r × `rowM` along it, with a height at each distance in `across` (m, right of travel). Dug clear of tracks and platforms, but over an `arch` or `box` in `tunnels` it is the ground as surveyed.",
       "properties": {
         "rowM": {
           "type": "number",

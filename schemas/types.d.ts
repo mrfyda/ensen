@@ -728,6 +728,10 @@ export interface RouteTrack {
    */
   railed: number[];
   /**
+   * Overhead line along `path`: [first point, last point, volts], 0 volts where the map does not say. Absent when nothing is known about wires here; every track is then taken to have them.
+   */
+  pathWires?: number[][];
+  /**
    * Every other track within ~75 m.
    */
   tracks: {
@@ -745,6 +749,10 @@ export interface RouteTrack {
      * @minItems 2
      */
     z: number[];
+    /**
+     * Overhead line, as in `pathWires`. Absent: none.
+     */
+    wires?: number[][];
   }[];
   /**
    * Stretches of these tracks that the map has on a bridge.
@@ -758,6 +766,55 @@ export interface RouteTrack {
      * @minItems 2
      */
     z: number[];
+  }[];
+  /**
+   * Tunnels these tracks run through, in order along `path`. Absent when nothing is known of tunnels here.
+   */
+  tunnels?: {
+    /**
+     * Judged from the ground above. `arch`: through a hill. `box`: shallow, under level ground such as a street, or very wide. `slab`: a short or shallow cover over a cutting, whose ground is dug as for open track.
+     */
+    kind: "arch" | "box" | "slab";
+    /**
+     * Metres along `path`.
+     */
+    from: number;
+    to: number;
+    /**
+     * Whether it opens to the air at `from`, and at `to`. If not, it runs into another there.
+     *
+     * @minItems 2
+     * @maxItems 2
+     */
+    opens: boolean[];
+    /**
+     * Whether any track in it has overhead line.
+     */
+    wired: boolean;
+    /**
+     * The outermost track's centre, in metres right of `path`, at places evenly from `from` to `to`.
+     *
+     * @minItems 2
+     */
+    left: number[];
+    /**
+     * Likewise on the other side.
+     *
+     * @minItems 2
+     */
+    right: number[];
+    /**
+     * Rail height at the same places.
+     *
+     * @minItems 2
+     */
+    z: number[];
+    /**
+     * Height of the roof's highest point above the rail. ASSUMED: enough for the wires and a train on the outermost track.
+     *
+     * @minItems 2
+     */
+    roof: number[];
   }[];
   switches: number[][];
   platforms: {
@@ -788,7 +845,7 @@ export interface RouteTrack {
     z: number[];
   }[];
   /**
-   * The ground, in rows square to the path: row r stands at r × `rowM` along it, with a height at each distance in `across` (m, right of travel). Dug clear of tracks and platforms.
+   * The ground, in rows square to the path: row r stands at r × `rowM` along it, with a height at each distance in `across` (m, right of travel). Dug clear of tracks and platforms, but over an `arch` or `box` in `tunnels` it is the ground as surveyed.
    */
   ground: {
     rowM: number;
