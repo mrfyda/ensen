@@ -351,7 +351,7 @@ def ride(z):
         best = c[k, np.arange(m)] + s[i]
     o, j = np.empty(n, int), int(best.argmax())
     for i in range(n - 1, -1, -1):
-        o[i] = j; j += back[i, j]
+        o[i] = j; j += int(back[i, j])      # a sum with an int8 stays one, and wraps past 127 steps
     v = d[o]
     for c, reach in ((one, 5), (four, 3), (many, 1)):      # sharpen on the longest gap that still holds this speed
         w = np.nan_to_num(np.take_along_axis(c, np.clip(o[:, None] + np.arange(-reach - 1, reach + 2), 0, m - 1), 1), nan=-1)
