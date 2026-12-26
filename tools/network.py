@@ -814,7 +814,7 @@ def main():
             say(f"  {l}: {x} - {y}, {km:.1f} km")
     tops = [p.get("heightAssumed", False) for q in files.index["pieces"] for p in files.piece(q["id"]).get("platforms", ())]
     say(f"platforms: {len(tops)}, {sum(tops)} of them at an ASSUMED {ABOVE:g} m above the rail")
-    size = sorted(a.out.rglob("*.json"))
+    size = [f for f in a.out.rglob("*.json") if f.name != "signals.json"]       # that one is from tools/signals.py
     say(f"{len(size)} files, {sum(f.stat().st_size for f in size) / 1e6:.1f} MB, {sum(len(gzip.compress(f.read_bytes(), 9, mtime=0)) for f in size) / 1e6:.1f} MB compressed")
     (a.out / "report.txt").write_text("\n".join(said) + "\n")
     print("\n".join(said))
