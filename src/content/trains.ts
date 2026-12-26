@@ -36,6 +36,7 @@ import makeCp0350Hud from "../hud-skins/cp-0350.ts";
 import makeCp9630Hud from "../hud-skins/cp-9630.ts";
 import makeCpCpa4000Hud from "../hud-skins/cp-cpa-4000.ts";
 import makeCpLe2600Hud from "../hud-skins/cp-le-2600.ts";
+import makeCpLe5600Hud from "../hud-skins/cp-le-5600.ts";
 import makeCpUdd450Hud from "../hud-skins/cp-udd-450.ts";
 import makeCpUme3400Hud from "../hud-skins/cp-ume-3400.ts";
 import makeCpUqe2300Hud from "../hud-skins/cp-uqe-2300.ts";
@@ -108,6 +109,7 @@ const HUD_SKINS: Record<string, (profile: TrainProfile) => HudSkin> = {
   "cp-9630": makeCp9630Hud,
   "cp-cpa-4000": makeCpCpa4000Hud,
   "cp-le-2600": makeCpLe2600Hud,
+  "cp-le-5600": makeCpLe5600Hud,
   "cp-udd-450": makeCpUdd450Hud,
   "cp-ume-3400": makeCpUme3400Hud,
   "cp-uqe-2300": makeCpUqe2300Hud,
@@ -127,6 +129,7 @@ const UNIT_MODELS: Record<string, () => Promise<{ default: (profile: TrainProfil
   "cp-9630": () => import("../unit-models/cp-9630.ts"),
   "cp-cpa-4000": () => import("../unit-models/cp-cpa-4000.ts"),
   "cp-le-2600": () => import("../unit-models/cp-le-2600.ts"),
+  "cp-le-5600": () => import("../unit-models/cp-le-5600.ts"),
   "cp-udd-450": () => import("../unit-models/cp-udd-450.ts"),
   "cp-ume-3400": () => import("../unit-models/cp-ume-3400.ts"),
   "cp-uqe-2300": () => import("../unit-models/cp-uqe-2300.ts"),
