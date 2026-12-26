@@ -226,6 +226,14 @@ class Railway:
         return g
 
 
+def highest(shapes, land):
+    """The highest ground at any corner of each shape: what a house on a slope is built up from."""
+    p, of = shapely.get_coordinates(shapes, return_index=True)
+    out = np.full(len(shapes), -np.inf)
+    np.maximum.at(out, of, np.nan_to_num(land.at(p), nan=-np.inf))
+    return out
+
+
 def supports(b, rail, ground, wet, said):
     """The legs of the railway's own bridges, which the map has as buildings: a tower becomes its two legs beside the track, and a pier that ends under the deck is left to whoever draws the deck.
     Adds the legs to `b`, and returns which buildings they replace."""
@@ -250,7 +258,7 @@ def supports(b, rail, ground, wet, said):
 
 
 def clear_buildings(b, rail, stops, said, ground=None, wet=None):
-    """Cut or lift every building that stands in the way, and name the stations. `ground` is the height under each, m above the sea, and `wet` whether it stands in water.
+    """Cut or lift every building that stands in the way, and name the stations. `ground` is the highest under each, m above the sea, and `wet` whether it stands in water.
     Returns the underside of what does not stand on the ground, m above the sea; which to keep; and the names. The height of what is lifted becomes its thickness."""
     ground = np.full(len(b["shape"]), np.nan) if ground is None else ground
     gone = supports(b, rail, ground, np.zeros(len(b["shape"]), bool) if wet is None else wet, said)

@@ -216,6 +216,10 @@ class Things(unittest.TestCase):
             self.assertAlmostEqual(g.distance(shapely.linestrings([(0, 0), (1000, 0)])), T.LEGS, places=3)
         self.assertEqual(b["h"].tolist(), [190.0, 8.0, 60 - T.UNDER, 190.0, 190.0])        # and a house on land under the bridge ends below it
 
+    def test_a_house_on_a_slope_is_measured_from_its_highest_corner(self):
+        land = G.Land(lambda c: None); land.at = lambda p: p[:, 0] / 10
+        self.assertEqual(T.highest(np.array([shapely.box(0, 0, 100, 10), shapely.box(0, 0, 20, 10)], object), land).tolist(), [10, 2])
+
     def test_a_station_gets_its_stops_name(self):
         b = town(shapely.box(210, 12, 260, 30), shapely.box(800, 12, 860, 30), tags=[{"building": "train_station"}] * 2)
         _, _, name, _ = self.clear(b)

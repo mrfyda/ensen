@@ -422,9 +422,9 @@ def main():
     rail = T.Railway(track, W["platforms"])
     b, test = T.buildings(found, more, [w["shape"] for w in water], said)
     b["shape"] = shapely.simplify(b["shape"], 0.25)
-    at, wet = shapely.centroid(b["shape"]), np.zeros(len(b["shape"]), bool)
-    wet[np.unique(W["wet"].query(at, "within")[0])] = True
-    b["base"], ok, b["name"] = T.clear_buildings(b, rail, stops(net), said, land.at(shapely.get_coordinates(at)), wet)
+    wet = np.zeros(len(b["shape"]), bool)
+    wet[np.unique(W["wet"].query(shapely.centroid(b["shape"]), "within")[0])] = True
+    b["base"], ok, b["name"] = T.clear_buildings(b, rail, stops(net), said, T.highest(b["shape"], land), wet)
     b = {k: v[ok] if k != "tags" else None for k, v in b.items()}
     at = shapely.get_coordinates(shapely.centroid(b["shape"]))
     step(f"{len(at)} buildings measured")
@@ -496,7 +496,7 @@ def verify(folder, track, rail, cells):
                 g = areas(t[kind], cell) if kind == "buildings" else [shapely.linestrings(r[0]) for r in rings(t[kind], cell)]
                 i, k = way.query(g, "dwithin", room)
                 if kind == "buildings" and len(i):              # a house may stand under a railway bridge, if it ends there
-                    top = s.land.at(shapely.get_coordinates(shapely.centroid(np.array(g, object)[i]))) + np.array(t[kind]["h"])[i] / 10
+                    top = T.highest(np.array(g, object)[i], s.land) + np.array(t[kind]["h"])[i] / 10
                     i = i[~(rail.on_bridge[k] & (top < rail.z[k] - 2.0))]
                 for i in np.unique(i).tolist():
                     if kind != "buildings" or i not in lifted:
