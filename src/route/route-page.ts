@@ -56,6 +56,12 @@ function need<T extends HTMLElement>(id: string): T {
 const status = need<HTMLDivElement>("status");
 status.textContent = "loading…";
 
+// A train of the timetable has no Route package. This page cannot draw its world yet, so it stops here.
+if (params.has("service")) {
+  await (await import("./timetabled-page.ts")).showTimetabled(params, status);
+  await new Promise(() => {});
+}
+
 // Content arrives at run time, so the engine cannot be configured before it does.
 // Top-level await rather than wrapping the whole module in an async function:
 // everything below is unchanged, and a failure here belongs on screen anyway.
