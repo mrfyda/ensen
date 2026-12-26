@@ -439,6 +439,16 @@ export function createInterlocking(plan: NetworkSignals, booked: Iterable<number
     return !!spared && take(m.way);
   }
 
+  /** Puts the signals ahead of a standing train back to danger. False if none was cleared. */
+  function takeBack(m: Movement, noseM: number): boolean {
+    const at = m.way.main.findIndex((g) => g.atM > noseM);
+    if (at < 0 || at >= m.stopAt) return false;
+    for (let g = at; g < m.stopAt; g++) cleared[m.way.main[g].id] = null;
+    release(m.way, m.way.main[at].part, m.front);
+    Object.assign(m, { front: m.way.main[at].part, stopAt: at });
+    return true;
+  }
+
   /** The train has moved: signals behind its nose go back to danger, and the track behind its tail is free. */
   function moved(m: Movement, tailM: number, noseM: number): void {
     const { way } = m;
@@ -534,5 +544,5 @@ export function createInterlocking(plan: NetworkSignals, booked: Iterable<number
     return { on: [], lockedIn };
   }
 
-  return { lay, rounds, place, leave, clear, moved, trespass, setBack, getsPast, around, waitsFor, aspect, sections };
+  return { lay, rounds, place, leave, clear, takeBack, moved, trespass, setBack, getsPast, around, waitsFor, aspect, sections };
 }

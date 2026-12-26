@@ -105,6 +105,8 @@ const LATEST_S = 90;
 const BRAKING = 0.5;
 /** Seconds that a train gives way to one that is booked before it and late, before it goes first. ASSUMED. */
 export const PATIENCE_S = 300;
+/** Seconds after its time that the Player's train can stand with its signal cleared, before it is put back for another. ASSUMED. */
+const TAKEN_BACK_S = 120;
 /** A stop booked for longer than this (s) is there to let another train by; and how far out the time is that a train is reckoned to pass a place where it does not stop. ASSUMED. */
 const LONG_S = 100, VAGUE_S = 240;
 /** Share of the time between two stops that any train has to spare, and the most time it takes against the quickest. ASSUMED. */
@@ -482,8 +484,18 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
     };
     while (asks(t, nowS)) {
       if (givesWay(t, nowS)) t.askS = nowS + RETRY_S;
-      else if (!lock.clear(t, spare)) { makesRoom(t, nowS); t.askS = nowS + RETRY_S; }
+      else if (!lock.clear(t, spare)) {
+        makesRoom(t, nowS);
+        if (!takesBack(t, nowS) || !lock.clear(t, spare)) t.askS = nowS + RETRY_S;
+      }
     }
+  }
+
+  /** Whether the Player's train, which was given the track ahead and does not leave, has to give it up for this one. */
+  function takesBack(t: Train, nowS: number): boolean {
+    if (!mine || t === mine || !mine.standing || nowS < mine.leavesS + TAKEN_BACK_S) return false;
+    const { on, lockedIn } = lock.waitsFor(t);
+    return (on.includes(mine) || lockedIn.includes(mine)) && lock.takeBack(mine, mine.noseM);
   }
 
   // ── The booked order ────────────────────────────────────────────────────

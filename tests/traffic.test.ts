@@ -1,0 +1,214 @@
+// The other trains and the signals between them, on two small made-up railways,
+// with the same watcher as `pnpm traffic:day`.
+//
+// SINGLE: Alfa, 5 km of single line, Bravo with a loop, 5 km more, Charlie. Two
+// tracks at each end, one block from station to station.
+//
+//   1 ──┐                   ┌─ 3 ─┐                   ┌── 6
+//       ├──────── 2 ────────┤     ├──────── 5 ────────┤
+//   8 ──┘                   └─ 4 ─┘                   └── 7
+//
+// DOUBLE: one track of a double line, 8 km, with a signal every 900 m and a halt.
+
+import { describe, test } from "vitest";
+import assert from "node:assert/strict";
+
+import { createAutopilot } from "../src/engine/autopilot.ts";
+import { createTraffic, PATIENCE_S, READY_S } from "../src/engine/traffic.ts";
+import { validate } from "../tools/schema-validate.ts";
+import { watch } from "./traffic-check.ts";
+
+import type { ServiceView } from "../src/engine/service-runner.ts";
+import type { Traffic, TrafficService } from "../src/engine/traffic.ts";
+import type { NetworkSignals } from "../schemas/types.js";
+
+type Signal = NetworkSignals["signals"][number];
+const signal = (section: number, at: number, facing: 1 | -1, kind: Signal["kind"]): Signal => ({ section, at, facing, kind, system: 0, assumed: true });
+const section = (id: number, joints: [number, number], lengthM: number, from: number, kmh = 100) => ({ id, joints, lengthM, ends: [from, 0, from + lengthM, 0], limits: [[0, kmh, kmh, null]] });
+const plan = (block: "automatic" | "interposed", rest: Pick<NetworkSignals, "sections" | "switches" | "signals" | "loops">): NetworkSignals => ({
+  source: { map: "made up", asOf: "today", tool: "none", systems: "made up" }, systems: [{ block, protection: "convel" }], ...rest,
+});
+
+const A = { stop: "a", from: 100, to: 300 }, B = { stop: "b", from: 150, to: 350 }, C = { stop: "c", from: 100, to: 300 };
+const SINGLE = plan("interposed", {
+  sections: [section(1, [1, 3], 400, 0), section(8, [2, 3], 400, 0), section(2, [3, 4], 5000, 400), section(3, [4, 5], 500, 5400), section(4, [4, 5], 500, 5400, 40),
+    section(5, [5, 6], 5000, 5900), section(6, [6, 7], 400, 10900), section(7, [6, 8], 400, 10900)],
+  switches: [3, 4, 5, 6],
+  signals: [
+    signal(1, 380, 1, "starting"), signal(8, 380, 1, "starting"), signal(2, 240, -1, "home"), signal(2, 4760, 1, "home"), signal(2, 3900, 1, "distant"),
+    ...[3, 4].flatMap((i) => [signal(i, 480, 1, "starting"), signal(i, 20, -1, "starting")]),
+    signal(5, 240, -1, "home"), signal(5, 4760, 1, "home"), signal(6, 20, -1, "starting"), signal(7, 20, -1, "starting"),
+  ],
+  loops: [
+    ...[3, 4].flatMap((i) => [{ after: 2, over: [i], before: 5, platforms: [B] }, { after: -5, over: [-i], before: -2, platforms: [B] }]),
+    { after: 5, over: [7], platforms: [C] }, { after: 5, over: [6], platforms: [C] }, { over: [-7], before: -5, platforms: [C] }, { over: [-6], before: -5, platforms: [C] },
+    { after: -2, over: [-8], platforms: [A] }, { after: -2, over: [-1], platforms: [A] }, { over: [8], before: 2, platforms: [A] }, { over: [1], before: 2, platforms: [A] },
+  ],
+});
+const DOUBLE = plan("automatic", {
+  sections: [section(1, [1, 2], 8000, 0, 140), section(2, [2, 3], 400, 8000), section(3, [2, 4], 400, 8000)],
+  switches: [2],
+  signals: [...[900, 1800, 2700, 3600, 4500, 5400, 6300].map((at) => signal(1, at, 1, "block")), signal(1, 7700, 1, "home")],
+  loops: [],
+});
+
+const PHYSICS = { maxAccel: 0.8, maxBrake: 1, ebBrake: 1.2, rolling: 0.05, maxSpeed: 120 };
+let number = 0;
+/** `times` are the arrival and departure at each call, in seconds. */
+function service(sections: number[], calls: [stop: string, atM: number][], times: [number, number][], over: Partial<TrafficService> = {}): TrafficService {
+  return {
+    number: ++number, category: "R", train: "unit", coupledUnits: 1, lengthM: 100, physics: PHYSICS, tilts: false,
+    runs: [{ sections, calls: calls.map(([stop, atM], i) => ({ stop, name: stop.toUpperCase(), atM, platform: [atM - 100, atM + 100],
+      arrS: i ? times[i][0] : null, depS: i < calls.length - 1 ? times[i][1] : null })) }], ...over,
+  };
+}
+const east = (times: [number, number][], over = {}) => service([1, 2, 3, 5, 6], [["a", 200], ["b", 5650], ["c", 11100]], times, over);
+const west = (times: [number, number][], over = {}) => service([-6, -5, -3, -2, -1], [["c", 200], ["b", 5650], ["a", 11100]], times, over);
+
+/** Runs on, watched, until a moment or until `done`. */
+function run(traffic: Traffic, on: NetworkSignals, untilS: number, each?: () => void): void {
+  const look = watch(on);
+  while (traffic.clockS() < untilS) {
+    traffic.tick(1);
+    assert.deepEqual(look(traffic), []);
+    each?.();
+  }
+}
+const arrivals = (traffic: Traffic) => traffic.trains.map((t) => t.record.arrivals.map((a) => `${a.name} ${a.lateS > 60 ? "late" : "on time"}`));
+
+test("the made-up railways are valid content", () => {
+  assert.deepEqual(validate("network-signals", SINGLE), []);
+  assert.deepEqual(validate("network-signals", DOUBLE), []);
+});
+
+describe("on a single line", () => {
+  // Both are booked over the same track at Bravo, as the network's paths are.
+  const both = () => ({ e: east([[0, 100], [380, 480], [800, 0]]), w: west([[0, 100], [430, 480], [800, 0]]) });
+
+  test("two trains cross at the loop, though both are booked on the same track", () => {
+    const { e, w } = both(), traffic = createTraffic({ signals: SINGLE, services: [e, w], startS: -400 });
+    run(traffic, SINGLE, 1100);
+    assert.deepEqual(arrivals(traffic), [["B on time", "C on time"], ["B on time", "A on time"]]);
+    assert.equal(traffic.running.length, 0, "both are gone a while after they arrive");
+  });
+
+  test("an empty train is at its platform before it leaves, and not for long after it arrives", () => {
+    const { e } = both(), traffic = createTraffic({ signals: SINGLE, services: [e], startS: -400 });
+    const seen: number[] = [];
+    run(traffic, SINGLE, 1200, () => { if (traffic.running.length) seen.push(traffic.clockS()); });
+    assert.equal(seen[0], 100 - READY_S);
+    assert.ok(seen.at(-1)! < 800 + 200);
+  });
+
+  // The Player's train stands at Alfa on section 1; the other comes from Charlie.
+  const linger = (lateS: number) => {
+    const { e, w } = both(), traffic = createTraffic({ signals: SINGLE, services: [e, w], startS: 40, player: e }), other = traffic.trains[1];
+    const me = { run: 0, noseM: 250, vel: 0 }, look = watch(SINGLE), stops = [5700, 11150];
+    let leaves = 100 + lateS, next = 0;
+    // The Player: drives as the signals allow, once the time has come.
+    for (let s = 40; s < 6000 && (next < stops.length || traffic.running.includes(other)); s++) {
+      traffic.tick(1, me);
+      assert.deepEqual(look(traffic), []);
+      if (s < leaves || next === stops.length) continue;
+      const stopM = traffic.signalAhead()?.stopM ?? Infinity, there = stops[next] - me.noseM, left = stopM < there ? stopM - 10 : there;
+      me.vel = left < 1 ? 0 : Math.min(25, me.vel + 0.8, Math.sqrt(left));
+      me.noseM += me.vel;
+      if (stops[next] - me.noseM < 1) { me.noseM = stops[next++]; me.vel = 0; leaves = s + 30; }
+    }
+    return { arrives: me.noseM, other: other.record, held: other.record.held.reduce((n, h) => n + h.seconds, 0) };
+  };
+
+  test("a Player who is a little late is waited for: the crossing stays where it is booked", () => {
+    const { arrives, other, held } = linger(180);
+    assert.equal(arrives, 11150);
+    assert.deepEqual(other.arrivals.map((a) => a.name), ["B", "A"]);
+    assert.ok(held > 60 && held <= PATIENCE_S + 200, `waited ${held} s`);
+  });
+
+  test("a Player who is very late is not: the other goes on, crosses elsewhere, and both get home", () => {
+    const { arrives, other } = linger(1800);
+    assert.equal(arrives, 11150);
+    assert.ok(other.arrivals.at(-1)!.lateS < PATIENCE_S + 120, `${other.arrivals.at(-1)!.lateS} s late`);
+  });
+
+  test("four trains, two each way at once, never lock each other in", () => {
+    const services = [east([[0, 100], [380, 400], [800, 0]]), east([[0, 110], [390, 410], [810, 0]]), west([[0, 100], [380, 400], [800, 0]]), west([[0, 110], [390, 410], [810, 0]])];
+    const traffic = createTraffic({ signals: SINGLE, services, startS: -400 });
+    run(traffic, SINGLE, 3000);
+    assert.deepEqual(traffic.trains.map((t) => t.record.arrivals.length), [2, 2, 2, 2]);
+  });
+
+  test("a train that ends turns round as the next one of its kind", () => {
+    const e = east([[0, 100], [380, 400], [800, 0]]), back = west([[0, 1400], [1700, 1720], [2100, 0]]);
+    const traffic = createTraffic({ signals: SINGLE, services: [e, back], startS: -400 });
+    let gone = 0;
+    run(traffic, SINGLE, 1390, () => { if (traffic.clockS() > 100 && !traffic.running.length) gone++; });
+    assert.equal(gone, 0, "there is always a train standing at Charlie");
+  });
+
+  test("the signals at Bravo are at danger until one is cleared, and the distant tells of it", () => {
+    const { e } = both(), traffic = createTraffic({ signals: SINGLE, services: [e], startS: -400 });
+    const home = SINGLE.signals.findIndex((g) => g.section === 2 && g.at === 4760), distant = SINGLE.signals.findIndex((g) => g.kind === "distant"), showed: string[] = [];
+    run(traffic, SINGLE, 900, () => {
+      const now = `${traffic.aspect(distant)} ${traffic.aspect(home)}`;
+      if (showed.at(-1) !== now) showed.push(now);
+    });
+    // Yellow at the home signal: the train stops at Bravo, and the starting signal there is at danger.
+    assert.deepEqual(showed, ["yellow red", "green yellow", "yellow red"]);
+  });
+});
+
+describe("on a double line", () => {
+  const over = (times: [number, number][], stops: [string, number][], more = {}) => service([1, 2], [["a", 250], ...stops], times, more);
+
+  /** The Player runs up behind a train that stands at the halt at 6 km. Tells what each signal showed as it was passed. */
+  function follow(blind = false) {
+    const ahead = over([[0, 0], [300, 1500], [1700, 0]], [["h", 6000], ["c", 8200]]), me = over([[0, 240], [1700, 0]], [["c", 8200]]);
+    const traffic = createTraffic({ signals: DOUBLE, services: [ahead, me], startS: 170, player: me }), look = watch(DOUBLE);
+    const player = { run: 0, noseM: 300, vel: 0 }, passed: string[] = [], faults: string[] = [];
+    let last = traffic.signalAhead();
+    for (let s = 170; s < 900; s++) {
+      if (s > 240) {
+        const stopM = blind ? null : traffic.signalAhead()?.stopM ?? null, left = stopM === null ? Infinity : stopM - 10;
+        player.vel = left < 1 ? 0 : Math.min(30, player.vel + 0.8, Math.sqrt(left));
+        player.noseM += player.vel;
+      }
+      traffic.tick(1, player);
+      faults.push(...look(traffic).map((f) => f.kind));
+      const now = traffic.signalAhead();
+      if (last && now?.id !== last.id) passed.push(last.aspect);
+      last = now;
+    }
+    return { passed, last: last!, faults, noseM: player.noseM };
+  }
+
+  test("a train behind another passes green, double yellow, yellow, and stands at red", () => {
+    const { passed, last, faults, noseM } = follow();
+    // 900 m is less than 140 km/h needs to stop in at 0.5 m/s², so the last but two shows double yellow.
+    assert.deepEqual(passed, ["green", "green", "green", "double-yellow", "yellow"]);
+    assert.equal(last.aspect, "red");
+    assert.equal(Math.round(noseM), 5390, "10 m before the signal at 5.4 km");
+    assert.deepEqual(faults, []);
+  });
+
+  test("one that ignores them is caught: the watcher can fail", () => {
+    const { faults } = follow(true);
+    for (const kind of ["passed a red", "shares a block"]) assert.ok(faults.includes(kind), kind);
+  });
+});
+
+test("the autopilot stops before a signal at danger, and leaves no platform against one", () => {
+  const hands = createAutopilot(PHYSICS, [{ fromM: 0, kmh: 100 }]);
+  const view = (over: object) => ({ phase: "running", clockS: 0, nextStop: { distanceM: 5000 }, nextEvents: [], confirm: null, departWindowOpen: false, ...over }) as unknown as ServiceView;
+  const signalled = (stopM: number, kind = "block") => ({ signal: { id: 1, name: null, kind, aspect: "red", distanceM: stopM, stopM } });
+  let pos = 0, vel = 0, notch = 0;
+  for (let i = 0; i < 4000; i++) {
+    ({ notch } = hands({ posM: pos, vel, notch, gradient: 0, view: view({ clockS: i * 0.2, ...signalled(2000 - pos) }) }));
+    vel = Math.max(0, vel + ((notch / 4) * (notch > 0 ? PHYSICS.maxAccel : PHYSICS.maxBrake) - (vel > 0 ? PHYSICS.rolling : 0)) * 0.2);
+    pos += vel * 0.2;
+  }
+  assert.ok(pos > 1950 && pos < 2000, `stands at ${pos.toFixed(0)} m, before the signal at 2000`);
+  const held = { phase: "hold", departWindowOpen: true, nextStop: null };
+  assert.ok(hands({ posM: 0, vel: 0, notch: -3, gradient: 0, view: view({ ...held, ...signalled(60, "starting") }) }).notch <= -3);
+  assert.ok(hands({ posM: 0, vel: 0, notch: -3, gradient: 0, view: view({ ...held, signal: null }) }).notch > -3);
+});

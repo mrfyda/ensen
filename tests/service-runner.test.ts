@@ -8,7 +8,7 @@ import {
   mkRunner, mkNonStopRunner, cab, firstOf, allOf, cmdsOf, penalty, posAtSourceT, must,
 } from "./helpers.ts";
 
-import type { ServiceRunner, ServiceRunnerOpts, StationRow } from "../src/engine/service-runner.ts";
+import type { ServiceCommand, ServiceEvent, ServiceRunner, ServiceRunnerOpts, StationRow } from "../src/engine/service-runner.ts";
 
 // ── The pre-departure hold ───────────────────────────────────────────────
 
@@ -974,4 +974,60 @@ test("an end that is not beyond the start, or not a call, is refused loudly", ()
   assert.throws(() => mkNonStopRunner({ endAt: "B" }), /runs through without calling/);
   // The refusal names what WOULD work — the caller is a URL a human typed.
   assert.throws(() => mkRunner({ endAt: "Nowhere" }), /Finish at one of: B, C/);
+});
+
+// ── Signals, where the line has working ones ─────────────────────────────
+
+const RED = { id: 7, name: "S3", kind: "home", aspect: "red" } as const;
+
+/** Runs at a steady speed from a place on, past a signal at danger, and stops as the brake is told to. */
+function runPast(r: ServiceRunner, signalM: number, fromM: number, vel: number) {
+  const events: ServiceEvent[] = [], commands: ServiceCommand[] = [];
+  let pos = fromM, v = vel;
+  for (let i = 0; i < 600; i++) {
+    if (r.view().ebLock.active) v = Math.max(0, v - 0.12);
+    pos += v * 0.1;
+    const out = r.tick({ dt: 0.1, pos, vel: v, notch: v ? 0 : -3, signal: { ...RED, distanceM: signalM - pos, stopM: signalM - pos } });
+    events.push(...out.events); commands.push(...out.commands);
+    const back = out.commands.find((c) => c.cmd === "seek");
+    if (back?.cmd === "seek") { pos = back.posM; v = 0; }
+  }
+  return { events, commands, pos };
+}
+
+test("running past a signal at danger brakes the train to a stand, costs once, and puts it back before the signal", () => {
+  const r = mkRunner();
+  cab(r).standUntil((v) => v.departWindowOpen);
+  const { events, commands, pos } = runPast(r, 400, 300, 12);
+
+  assert.deepEqual(events.filter((e) => e.type === "eb").map((e) => [e.reason, e.cause]), [["system", "signal"]]);
+  assert.deepEqual(events.filter((e) => e.type === "penalty").map((e) => [e.reason, e.points]).filter(([why]) => why === "signal-at-danger" || why === "system-eb"), [["signal-at-danger", 100]]);
+  assert.equal(events.filter((e) => e.type === "signal-passed").length, 1);
+  assert.equal(commands.filter((c) => c.cmd === "seek").length, 1, "set back once");
+  assert.equal(pos, 390);
+  assert.equal(r.view().signal!.distanceM, 10);
+  assert.deepEqual(r.scorecard().signals!.passed, 1);
+  assert.equal(r.scorecard().axes.safety.score, 0);
+});
+
+test("a starting signal at danger keeps the train at its platform, and the debrief says for how long", () => {
+  const r = mkRunner();
+  cab(r).standUntil((v) => v.departWindowOpen);
+  const signal = { ...RED, kind: "starting" as const, distanceM: 60, stopM: 60 };
+  for (let i = 0; i < 300; i++) r.tick({ dt: 0.1, pos: 0, vel: 0, notch: -3, signal });
+
+  assert.equal(r.view().objective, "Wait for the signal");
+  r.tick({ dt: 0.1, pos: 0, vel: 0, notch: -3, signal: { ...signal, aspect: "green", stopM: null } });
+  assert.equal(r.view().objective, "Depart");
+  assert.deepEqual(r.scorecard().signals, { passed: 0, heldS: 30 });
+});
+
+test("a filmed Route has no signals to obey or to report", () => {
+  const r = mkRunner();
+  const c = cab(r);
+  c.standUntil((v) => v.departWindowOpen);
+  c.accelTo(30);
+
+  assert.equal(r.view().signal, null);
+  assert.equal(r.scorecard().signals, null);
 });
