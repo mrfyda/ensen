@@ -1,0 +1,128 @@
+// ─────────────────────────────────────────────────────────────────────────
+//  node tests/drive-browser.ts [train/date[/from[/to]] …] [options]
+//
+//  The autopilot at the controls of the real page: it opens route.html in a browser,
+//  drives the train home, and compares every stop with what the same autopilot does
+//  without a screen (tests/drive.ts). It fails on a page error, on a stop that
+//  differs, and on a train that does not get home.
+//
+//    --url URL        where the game is served   (http://localhost:5173/)
+//    --chrome FILE    the browser to use         ($CHROME, or the Chrome that is installed)
+//    --speed N        steps of 50 ms a frame, 0 for real time        (20)
+//    --metres M       stop after so many, and leave the comparison out
+//    --shots DIR      keep a picture of the start, of every --every metres, and of the debrief
+//    --hold S         seconds of real time to measure frames in, each 60 s at speed 0
+//
+//  Needs a running dev server (`pnpm dev`), whose page has the test handle, the
+//  timetable, and playwright-core.
+// ─────────────────────────────────────────────────────────────────────────
+
+import fs from "node:fs";
+import path from "node:path";
+import { parseArgs } from "node:util";
+
+import YAML from "yaml";
+
+import { timetabledService } from "../src/content/timetabled-service.ts";
+import { drive } from "./drive.ts";
+
+import type { ServiceSources } from "../src/content/timetabled-service.ts";
+import type { Scorecard } from "../src/engine/service-runner.ts";
+import type { TrainProfile } from "../schemas/types.js";
+
+const ROOT = path.join(import.meta.dirname, "..");
+/** What the two may differ by at a stop (m): the page prints what the runner rounds to a centimetre. */
+const SAME_M = 0.02;
+/** One of each kind of drive there is. */
+const DEFAULT = [
+  "19221/2026-12-28",          // Cascais, all stations
+  "18801/2026-12-26",          // Rossio to Sintra, just after midnight
+  "15703/2026-12-14",          // São Bento to Aveiro: changes ends, tunnels, before dawn
+  "5200/2026-12-26",           // the Vouga: metre gauge
+];
+
+const { values: o, positionals } = parseArgs({
+  allowPositionals: true,
+  options: {
+    url: { type: "string", default: "http://localhost:5173/" }, chrome: { type: "string", default: process.env.CHROME }, speed: { type: "string", default: "20" },
+    metres: { type: "string" }, shots: { type: "string" }, every: { type: "string", default: "0" }, outside: { type: "boolean", default: false },
+  },
+});
+
+const readJson = (file: string) => JSON.parse(fs.readFileSync(path.join(ROOT, file), "utf8"));
+const sources: ServiceSources<TrainProfile> = {
+  timetable: readJson("timetable/timetable.json"), index: readJson("network/index.json"), paths: readJson("network/paths.json"),
+  piece: async (id) => readJson(`network/pieces/${id}.json`),
+  unit: async (id) => YAML.parse(fs.readFileSync(path.join(ROOT, "trains", id, "profile.yaml"), "utf8")),
+};
+
+/** Every stop's error, as the same autopilot makes them with no page. */
+async function withoutScreen(number: number, date: string, from?: string, to?: string): Promise<Scorecard["stations"]> {
+  const service = (await timetabledService(sources, number, date))!, rows: Scorecard["stations"] = [];
+  let readyS: number | undefined;
+  for (const run of service.runs) {
+    const names = run.calls.map((c) => c.station.name), startAt = from && names.slice(0, -1).includes(from) ? from : undefined, endAt = to && names.slice(1).includes(to) ? to : undefined;
+    if ((from && !startAt && !rows.length)) continue;
+    const driven = drive({ ...run, runner: { ...run.runner, startAt, endAt } }, service.unit.physics, readyS);
+    readyS = driven.clockS;
+    rows.push(...driven.scorecard.stations);
+    if (endAt) break;
+  }
+  return rows;
+}
+
+const { chromium } = await import("playwright-core");
+const browser = await chromium.launch({ ...(o.chrome ? { executablePath: o.chrome } : { channel: "chrome" }), args: ["--enable-gpu", ...(process.platform === "darwin" ? ["--use-angle=metal"] : [])] });
+let bad = 0;
+for (const train of positionals.length ? positionals : DEFAULT) {
+  const [number, date, from, to] = train.split("/"), problems: string[] = [], began = performance.now();
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+  page.on("pageerror", (e) => problems.push(`page error: ${e.message}`));
+  page.on("console", (m) => { if (["error", "warning"].includes(m.type()) && !/GPU stall|status of 404/.test(m.text())) problems.push(`${m.type()}: ${m.text().slice(0, 300)}`); });
+  const shot = async (what: string) => { if (o.shots) await page.screenshot({ path: path.join(o.shots, `${number}-${what}.jpg`), type: "jpeg", quality: 85 }); };
+  try {
+    const query = new URLSearchParams({ service: number, date, ...(from ? { from } : {}), ...(to ? { to } : {}) });
+    await page.goto(new URL(`route.html?${query}`, o.url).href);
+    await page.waitForFunction(() => "__ensen" in window || document.querySelector(".not-yet"), null, { timeout: 60_000 });
+    if (await page.$(".not-yet")) throw new Error((await page.innerText(".not-yet")).replaceAll("\n", " "));
+    await page.evaluate((speed) => (window as any).__ensen.autopilot(speed), Number(o.speed));
+    await page.waitForFunction(() => !(window as any).__ensen.waiting, null, { timeout: 90_000 });
+    const readyS = (performance.now() - began) / 1000;
+    if (o.outside) await page.keyboard.press("v");
+    await page.waitForTimeout(1500);
+    await shot("start");
+
+    const see = () => page.evaluate(() => { const e = (window as any).__ensen; return { pos: e.pos as number, leg: e.leg as number, finished: e.finished as boolean, clock: e.service.view().clock as string }; });
+    let last = await see(), still = 0, next = Number(o.every), gone = 0;
+    while (!last.finished && still < 60 && !(o.metres && gone > Number(o.metres))) {
+      await page.waitForTimeout(500);
+      const now = await see();
+      still = now.pos === last.pos && now.clock === last.clock ? still + 0.5 : 0;
+      gone += now.leg === last.leg ? Math.max(0, now.pos - last.pos) : now.pos;
+      last = now;
+      if (next && gone > next) { await shot(`${Math.round(gone / 1000)}km`); next += Number(o.every); }
+    }
+    if (still >= 60) problems.push(`stands still at ${last.pos.toFixed(0)} m, ${last.clock}`);
+    let verdict = `${(gone / 1000).toFixed(1)} km`;
+    if (last.finished) {
+      await shot("debrief");
+      const seen = await page.evaluate(() => (window as any).__ensen.home) as Scorecard[], rows = seen.flatMap((c) => c.stations), plain = await withoutScreen(Number(number), date, from, to);
+      if (rows.length !== plain.length) problems.push(`${rows.length} stations, ${plain.length} without a screen`);
+      rows.forEach((r, i) => {
+        const p = plain[i];
+        if (p && (r.name !== p.name || Math.abs((r.stopErrorM ?? 0) - (p.stopErrorM ?? 0)) > SAME_M)) problems.push(`${r.name}: stopped ${r.stopErrorM} m off, ${p.stopErrorM} m at ${p.name} without a screen`);
+      });
+      const errors = rows.flatMap((r) => (r.stopErrorM == null ? [] : [Math.abs(r.stopErrorM)]));
+      verdict += `, ${errors.length} stops, worst ${Math.max(...errors).toFixed(2)} m off, the same as without a screen; grade ${seen.map((c) => c.grade).join(" and ")}`;
+    }
+    console.log(`${problems.length ? "FAILED" : "ok    "} ${train}: ${verdict}; ready in ${readyS.toFixed(1)} s, ${((performance.now() - began) / 1000).toFixed(0)} s in all`);
+  } catch (err) {
+    problems.push(err instanceof Error ? err.message.split("\n")[0] : String(err));
+    console.log(`FAILED ${train}`);
+  }
+  for (const p of [...new Set(problems)].slice(0, 8)) console.log(`         ${p}`);
+  if (problems.length) bad++;
+  await page.close();
+}
+await browser.close();
+process.exitCode = bad ? 1 : 0;
