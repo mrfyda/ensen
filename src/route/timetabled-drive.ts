@@ -10,7 +10,7 @@ import { parseClock } from "../engine/service-runner.ts";
 import { CATEGORIES, dayName, isDate, km, lisbonClock } from "../shell/board.ts";
 
 import type { TimetabledService, ServiceRun } from "../content/timetabled-service.ts";
-import type { Train } from "../content/trains.ts";
+import type { Train, Trip } from "../content/trains.ts";
 import type { Drive, Leg } from "./drive.ts";
 import type { RailwayNetwork } from "../../schemas/types.js";
 
@@ -58,12 +58,17 @@ function drive(service: TimetabledService<Train>, index: RailwayNetwork, from: s
   const label = `${service.category} ${service.number}`;
   return {
     title: `${label} — ${from ?? calls[0].station.name} → ${to ?? calls.at(-1)!.station.name}`,
-    train: unit, legs, film: null, prototype: null,
+    train: unit, legs, trip: tripOf(service), film: null, prototype: null,
     back: { href: `index.html#departures/${board ?? `${taken.station.id}/${lisbonDate(leaves)}T${lisbonClock(leaves).hm}`}`, label: "Back to departures" },
     notes: told,
     credits: () => [...new Set([`Track and map: ${source.data}, ${source.licence}`, ...source.heights.map((h) => `${h.credit} (${h.licence})`), ...scenery, `Timetable: ${source.timetable}`])],
   };
 }
+
+const tripOf = ({ runs }: TimetabledService<Train>): Trip => ({
+  origin: runs[0].calls[0].station.name, destination: runs.at(-1)!.calls.at(-1)!.station.name,
+  everyStation: runs.every((r) => r.runner.stations.every((s) => s.stop)),
+});
 
 function notes(service: TimetabledService<Train>): string[] {
   const { calls: [first] } = service.runs[0], metres = (parts: { fromM: number; toM: number }[]) => parts.reduce((sum, p) => sum + p.toM - p.fromM, 0);
@@ -110,7 +115,7 @@ function leg(service: TimetabledService<Train>, run: ServiceRun, index: RailwayN
       ]);
       const names = Object.fromEntries(service.runs.flatMap((r) => r.calls.map((c) => [c.station.id, c.station.name])));
       return createOutsideView({
-        surface, startM, model, coupledUnits, lengthM: unit.spec.lengthM, trip: { destination: service.runs.at(-1)!.calls.at(-1)!.station.name, everyStation: service.runs.every((r) => r.runner.stations.every((s) => s.stop)) },
+        surface, startM, model, coupledUnits, lengthM: unit.spec.lengthM, trip: tripOf(service),
         async world(_trainM, wireM) {
           const world = await createNetworkWorld({ track: runTrack(run), names, sleeperSpacingM: SLEEPERS_M, wireM }, index.cellM);
           const { heights = [], buildings = [], cover = [] } = world.scenery ?? {};

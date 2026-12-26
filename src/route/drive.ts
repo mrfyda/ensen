@@ -5,7 +5,7 @@
 import type { EngineCoordinate } from "../engine/engine-coordinate.ts";
 import type { Board } from "../engine/autopilot.ts";
 import type { ServiceRunnerOpts } from "../engine/service-runner.ts";
-import type { Train } from "../content/trains.ts";
+import type { Train, Trip } from "../content/trains.ts";
 import type { AudioRoute } from "../media/audio.ts";
 import type { VideoSource } from "../media/webcodec-source.ts";
 import type { OutsideView } from "./outside-view.ts";
@@ -44,6 +44,8 @@ export interface Drive {
   title: string;
   train: Train;
   legs: Leg[];
+  /** Left out where the timetable does not say. */
+  trip?: Trip;
   film: Film | null;
   /** Where a Player goes who has had enough, and what that is called. */
   back: { href: string; label: string };

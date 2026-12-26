@@ -205,7 +205,7 @@ let cab: CabView | null = null;
 async function loadCab() {
   if (!TRAIN.hud?.cab) return;
   try {
-    const [{ createCabView }, model] = await Promise.all([import("./cab-view.ts"), TRAIN.hud.cab()]);
+    const [{ createCabView }, model] = await Promise.all([import("./cab-view.ts"), TRAIN.hud.cab(DRIVE.trip)]);
     cab = createCabView(canvas, model);
     canvas.before(cab.canvas);
     showView();

@@ -83,7 +83,7 @@ const YELLOW = "#f0a80a";
 
 const CELLS = 12;
 /** As 3157, 3162 and their sisters 3255 and 3263 were photographed: "CSODRE-TODAS", "CASCAISTODAS" for all stations. */
-export function signFor({ destination, everyStation }: Trip): string {
+export function signFor({ destination, everyStation }: Pick<Trip, "destination" | "everyStation">): string {
   const name = stationSign(destination, CELLS * 6 - 1, SMALL, { "Cais do Sodré": "CSODRE" });
   return (everyStation && [`${name}-TODAS`, `${name}TODAS`].find((text) => text.length <= CELLS)) || name;
 }

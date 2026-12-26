@@ -370,3 +370,19 @@ export {
   ROOT, readRepo, loadRouteConfig, loadMeta, loadTelemetry, loadRouteYaml,
   loadProfile, loadLines,
 };
+
+/** Node has no canvas for the Unit models to paint their textures on, so one that paints nothing stands in. */
+export function paintNothing(): void {
+  (globalThis as { document?: unknown }).document = { createElement: blankCanvas };
+}
+function blankCanvas() {
+  const canvas = { width: 1, height: 1, getContext: () => ctx };
+  const state: Record<string | symbol, unknown> = { canvas };
+  const ctx: unknown = new Proxy(state, {
+    get: (target, key) => (key in target ? target[key]
+      : key === "createImageData" ? (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) })
+        : () => ({ addColorStop() {} })),
+    set: (target, key, value) => { target[key] = value; return true; },
+  });
+  return canvas;
+}

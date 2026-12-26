@@ -60,8 +60,8 @@ export interface HudState {
 /** What route-page.ts asks of a cab skin — the whole engine contract (ADR-0007). */
 export interface HudSkin {
   draw?(ctx: CanvasRenderingContext2D, s: HudState): void;
-  /** The cab in 3D, where one is modelled. Without WebGL, `draw` or the text HUD stands in. */
-  cab?: () => Promise<CabModel>;
+  /** The cab in 3D that leads on this `trip`, where one is modelled. Without WebGL, `draw` or the text HUD stands in. */
+  cab?: (trip?: Trip) => Promise<CabModel>;
 }
 
 export interface CabState extends HudState {
@@ -85,13 +85,14 @@ export interface UnitModel {
   lengthM: number;
   /** Height of the contact wire its pantographs reach (m above the rail head). */
   contactWireM: number;
-  /** The cars of Unit `index` of `count` coupled, front to back. `trip` is what its signs should say; without one they say what they were photographed saying. */
+  /** The cars of Unit `index` of `count` coupled, front to back. Without a `trip` its signs say what they were photographed saying. */
   build(index: number, count: number, trip?: Trip): UnitCar[];
 }
 
-/** What a Unit tells its passengers of the Service it runs. */
+/** What a Unit has to know of the Service it runs: what its signs say, and which way about a locomotive stands. */
 export interface Trip {
-  /** The last station, as the timetable spells it. */
+  /** The first and the last station, as the timetable spells them. */
+  origin: string;
   destination: string;
   /** Whether it calls at every station on the way. */
   everyStation: boolean;
