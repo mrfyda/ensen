@@ -1,25 +1,26 @@
-# CP LD 1400 — the MiraDouro: one 1400 diesel locomotive and four Schindler coaches.
+# CP LD 1400 — the MiraDouro: one 1400 diesel locomotive, a Sorefame and three Schindler coaches.
 # Profiles are DATA; see trains/cp-uqe-2300/profile.yaml for what each block drives.
 #
 # Mass, pull and braking are the WHOLE TRAIN's. CP names the locomotive and the coaches,
 # Schindler and Sorefame [2], but not how many. Three photos of 2024 show three Schindlers
 # and one Sorefame [3], one of August 2025 a Schindler fewer [11]; none of 2026 was found.
-# All four are Schindlers here, because no mass was found for the Sorefames.
+# The length is of that train. The mass, and so the physics, are still of four Schindlers:
+# a Sorefame of the same size has 41 t painted on it [16], against a Schindler's 31.2.
 
 id: cp-ld-1400
 name: CP LD 1400
-unitClass: Diesel-electric locomotive (English Electric/Sorefame) with 4 Schindler coaches
+unitClass: Diesel-electric locomotive (English Electric/Sorefame) with a Sorefame and 3 Schindler coaches
 
 # ── Spec: locomotive from its datasheet [1], coaches from theirs [4] ──────
 spec:
-  builder: English Electric and Sorefame (locomotive); Schindler (coaches)
+  builder: English Electric and Sorefame (locomotive); Sorefame and Schindler (coaches)
   introduced: 1967
   propulsion: 1 English Electric 8 CSVT V8 diesel, 1340 hp at 850 rpm; DC generator and four DC motors
   powerKW: 713             # at the wheel, 970 hp [1]; [5] says 754
   startingTE_kN: 157.9     # 16 100 kgf [1]
-  massT: 189.2             # tare: 64.4 [6] + 4 x 31.2 second class [4]; 215.0 t with every seat taken
-  cars: locomotive + 4 Schindler
-  lengthM: 107.3           # 12.72 [6] + 4 x 23.64 [10]
+  massT: 189.2             # tare, with 4 Schindlers: 64.4 [6] + 4 x 31.2 second class [4]; 215.0 t with every seat taken
+  cars: locomotive + 1 Sorefame + 3 Schindler
+  lengthM: 110.26          # 12.72 [6] + 26.62 [16] + 3 x 23.64 [10]
   maxSpeedKmh: 105         # the locomotive's; the coaches are good for 120 [4]
   supply: none — diesel
   gaugeMm: 1668
@@ -44,8 +45,8 @@ physics:
     - { kmh: 72, kN: 35.7 }
     - { kmh: 105, kN: 23.5 }
 
-# ── Running gear: ESTIMATE, scaled off the drawing [9] ────────────────────
-bogie: { axleGapM: 2.45, bogieGapM: 6.65, tail: 5 }
+# ── Running gear, off the dimensioned sketch [13] ─────────────────────────
+bogie: { axleGapM: 2.36, bogieGapM: 6.55, tail: 5 }
 
 # ── Audio voice (ADR-0005) ────────────────────────────────────────────────
 #  Generic diesel, as trains/jrw-kiha120, but slower and heavier: the engine note
@@ -62,7 +63,11 @@ audio:
 # No safety block: the dead-man is a Davies & Metcalf-Oerlikon [1], but nothing found gives
 # its timing, and at 1967 it is too old to assume the UIC 641 figures (ADR-0009).
 
-hud: null                  # no cab yet: the text HUD stands in
+# The skin brings the 3D cab, measured off [12]: the desk used with the short hood leading,
+# towards Pocinho [18], which is the way the exterior is made up too. Towards Porto the
+# same locomotive runs with its long hood leading [3] [11].
+hud: cp-ld-1400
+model: cp-ld-1400
 
 sources:
   - https://web.archive.org/web/20241003194531/http://trainlogistic.com/pt/Comboios/Gabinete/fich_loc1400.htm   # [1] the locomotive's datasheet
@@ -77,3 +82,16 @@ sources:
   - https://colecao.fmnf.pt/ficha.aspx?id=2935                       # [10] national railway museum: a second-class Schindler, 23.64 m
   - https://commons.wikimedia.org/wiki/File:2025-08-05,_Douro_Valley_train_arriving_at_Porto-Campanhã.jpg   # [11] three coaches
   - https://cp.pt/info/w/institucional/serie-cp-1400                 # CP: in service, 105 km/h, InterRegional and tourist trains
+  - https://web.archive.org/web/2024id_/https://www.trainlogistic.com/Imagens/Comboios/locs_die/CP1400cab.jpg     # [12] the cab; Tiago Henriques & Cláudio Amendoeira
+  - https://web.archive.org/web/2024id_/http://www.trainlogistic.com/Imagens/Comboios/tecnicas/CP1400esq.jpg      # [13] dimensioned sketch: bogies 6.55 m apart, axles 2.36
+  - https://web.archive.org/web/2024id_/https://www.trainlogistic.com/Imagens/Comboios/tecnicas/C-Schindler2.jpg  # [14] dimensioned drawing of the second-class Schindler
+  - https://commons.wikimedia.org/wiki/File:Sorefame_22-40_010_(34888983395).jpg                                  # [15] the Sorefame, measured; Nelso Silva, CC BY-SA 2.0
+  - https://commons.wikimedia.org/wiki/File:2025-08-05,_Sorefame_train_car_at_Porto-Campanhã.jpg                  # [16] its plate: 26.62 m, 19.00 m, 41 t; Patrycja Rosa, CC BY 4.0
+  - https://commons.wikimedia.org/wiki/File:CP_1455.jpg                                                           # [17] front, short hood; Nelso M. Silva, CC BY-SA 2.0
+  - https://commons.wikimedia.org/wiki/File:Pinhão_CP_1436_train_865_Porto_Sao_Bento-Pocinho_(52036379273).jpg    # [18] towards Pocinho, short hood leading; Rob Dammers, CC BY 2.0
+  - https://commons.wikimedia.org/wiki/File:CP_1436_(53006520908).jpg                                             # [19] front from above; Nelso Silva, CC BY-SA 2.0
+  - https://commons.wikimedia.org/wiki/File:CP_1436_(51360739592).jpg                                             # [20] long hood and bogies; Nelso Silva, CC BY-SA 2.0
+  - https://commons.wikimedia.org/wiki/File:IR_861,_Estação_do_Tua,_2008.06.17.jpg                                # [21] front, 1455; Nuno Morão, CC BY-SA 2.0
+  - https://commons.wikimedia.org/wiki/File:CP_81-22_(Schindler)_(14127910946).jpg                                # [22] Schindler end, lamps and running gear; Nelso Silva, CC BY-SA 2.0
+  - https://commons.wikimedia.org/wiki/File:Miroduoro_(53093656075).jpg                                           # [23] Schindler side and lettering; tomislav medak, CC BY-SA 2.0
+  - https://commons.wikimedia.org/wiki/File:2025-08-05,_Museu_Nacional_Ferroviário_train_car_at_Porto-Campanhã.jpg   # [24] Schindler doors and ventilators; Patrycja Rosa, CC BY 4.0

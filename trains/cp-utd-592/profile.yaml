@@ -42,8 +42,8 @@ physics:
     - { kmh: 105, kN: 25.8 }
     - { kmh: 140, kN: 19.3 }
 
-# ── Running gear: ESTIMATE, usual spacings for a 23 m car ─────────────────
-bogie: { axleGapM: 2.5, bogieGapM: 16, tail: 4 }
+# ── Running gear: bogies off the lettering in [8], axles measured on photos ──
+bogie: { axleGapM: 2.4, bogieGapM: 16.74, tail: 4 }
 
 # ── Audio voice (ADR-0005) ────────────────────────────────────────────────
 #  Generic diesel, as trains/jrw-kiha120: the engine note carries it and the
@@ -59,7 +59,11 @@ audio:
 
 # No safety block: nothing found names this Unit's dead-man device (ADR-0009).
 
-hud: null                  # no cab yet: the text HUD stands in
+# The skin brings the 3D cab, measured off [6]; the model is the exterior, measured off
+# photos, chiefly [7] and [8], as no dimensioned drawing was found. The photo in [6] may
+# be of an unrebuilt 592.0.
+hud: cp-utd-592
+model: cp-utd-592
 
 sources:
   - https://cp.pt/info/w/institucional/serie-592-2                   # [1] CP: 592.2, 140 km/h, 200 seats; its page for the 592 gives 120
@@ -68,3 +72,14 @@ sources:
   - https://www.loco-info.com/view.aspx?id=14548                     # [4] axles, mass, length, power of both versions
   - https://es.wikipedia.org/wiki/Serie_592_de_Renfe                 # [5] mass, length, the 592.2 rebuild
   - https://www.cp.pt/info/w/institucional/automotoras-serie-592     # CP: history at CP, Oeste, Douro and Celta services
+  - https://web.archive.org/web/2024id_/https://www.trainlogistic.com/Imagens/Comboios/unid_die/CP592Cab.jpg    # [6] the desk of 592.004 or 592.204, not known which; Tiago Henriques & Cláudio Amendoeira
+  - https://web.archive.org/web/2024id_/https://www.trainlogistic.com/Imagens/Comboios/unid_die/CP592Cab2.jpg   # the switch cabinet behind the Driver, not modelled; same authors
+  - https://web.archive.org/web/2020id_/http://www.trensim.com/lib/msts/index.php?act=view&id=951               # another 592 cab, drawn for a simulator: it has a rev counter
+  - https://commons.wikimedia.org/wiki/File:CP_592.2_(26264728996).jpg                      # [7] 592.221 (car 242), right side and front; Nelso Silva, CC BY-SA 2.0
+  - https://commons.wikimedia.org/wiki/File:Porto,_Portugal_(53973584787).jpg                # [8] 212, left side, and its lettering: 16,74 m between bogies, 23,54 m long; flowcomm, CC BY 2.0
+  - https://commons.wikimedia.org/wiki/File:2025-08-04,_CP_Série_592_217M,_Porto-Campanhã.jpg   # livery and front in August 2025; Patrycja Rosa, CC BY 4.0
+  - https://commons.wikimedia.org/wiki/File:CP_592.2,_Mira_Sintra-Meleças._01-20.jpg         # front, square on, 249; Rúdisicyon, CC BY-SA 4.0
+  - https://commons.wikimedia.org/wiki/File:Tren_Celta_en_Vigo.jpg                          # right side and front, 205; Pedro Seoane Prado, CC BY-SA 4.0
+  - https://commons.wikimedia.org/wiki/File:CP_DMU_at_Viana_do_Castelo_(52712606996).jpg    # the front from the side, 249; Jon Worth, CC BY 2.0
+  - https://commons.wikimedia.org/wiki/File:Comboios_em_Portugal_DSC2614_(16030106928).jpg  # cab sides of two 592.0; _morgado, CC BY 2.0
+  - https://commons.wikimedia.org/wiki/File:CP_592_"Camelo"_-_panoramio_(6).jpg             # the roof from above; JCNazza, CC BY 3.0

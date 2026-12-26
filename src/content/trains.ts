@@ -32,11 +32,17 @@ import { parse as parseYaml } from "yaml";
 
 import { assertContent, profileProblems } from "./content-invariants.ts";
 
+import makeCp0350Hud from "../hud-skins/cp-0350.ts";
 import makeCp9630Hud from "../hud-skins/cp-9630.ts";
+import makeCpCpa4000Hud from "../hud-skins/cp-cpa-4000.ts";
+import makeCpLd1400Hud from "../hud-skins/cp-ld-1400.ts";
+import makeCpLe2600Hud from "../hud-skins/cp-le-2600.ts";
+import makeCpLe5600Hud from "../hud-skins/cp-le-5600.ts";
 import makeCpUdd450Hud from "../hud-skins/cp-udd-450.ts";
 import makeCpUme3400Hud from "../hud-skins/cp-ume-3400.ts";
 import makeCpUqe2300Hud from "../hud-skins/cp-uqe-2300.ts";
 import makeCpUqe3500Hud from "../hud-skins/cp-uqe-3500.ts";
+import makeCpUtd592Hud from "../hud-skins/cp-utd-592.ts";
 import makeCpUte2240Hud from "../hud-skins/cp-ute-2240.ts";
 import makeCpUte3150Hud from "../hud-skins/cp-ute-3150.ts";
 import makeRhbAbe812Hud from "../hud-skins/rhb-abe812.ts";
@@ -107,11 +113,17 @@ export type Train = Omit<TrainProfile, "hud" | "model"> & {
 };
 
 const HUD_SKINS: Record<string, (profile: TrainProfile) => HudSkin> = {
+  "cp-0350": makeCp0350Hud,
   "cp-9630": makeCp9630Hud,
+  "cp-cpa-4000": makeCpCpa4000Hud,
+  "cp-ld-1400": makeCpLd1400Hud,
+  "cp-le-2600": makeCpLe2600Hud,
+  "cp-le-5600": makeCpLe5600Hud,
   "cp-udd-450": makeCpUdd450Hud,
   "cp-ume-3400": makeCpUme3400Hud,
   "cp-uqe-2300": makeCpUqe2300Hud,
   "cp-uqe-3500": makeCpUqe3500Hud,
+  "cp-utd-592": makeCpUtd592Hud,
   "cp-ute-2240": makeCpUte2240Hud,
   "cp-ute-3150": makeCpUte3150Hud,
   "rhb-abe812": makeRhbAbe812Hud,
@@ -123,11 +135,17 @@ const HUD_SKINS: Record<string, (profile: TrainProfile) => HudSkin> = {
 export const HUD_SKIN_IDS = new Set(Object.keys(HUD_SKINS));
 
 const UNIT_MODELS: Record<string, () => Promise<{ default: (profile: TrainProfile) => UnitModel }>> = {
+  "cp-0350": () => import("../unit-models/cp-0350.ts"),
   "cp-9630": () => import("../unit-models/cp-9630.ts"),
+  "cp-cpa-4000": () => import("../unit-models/cp-cpa-4000.ts"),
+  "cp-ld-1400": () => import("../unit-models/cp-ld-1400.ts"),
+  "cp-le-2600": () => import("../unit-models/cp-le-2600.ts"),
+  "cp-le-5600": () => import("../unit-models/cp-le-5600.ts"),
   "cp-udd-450": () => import("../unit-models/cp-udd-450.ts"),
   "cp-ume-3400": () => import("../unit-models/cp-ume-3400.ts"),
   "cp-uqe-2300": () => import("../unit-models/cp-uqe-2300.ts"),
   "cp-uqe-3500": () => import("../unit-models/cp-uqe-3500.ts"),
+  "cp-utd-592": () => import("../unit-models/cp-utd-592.ts"),
   "cp-ute-2240": () => import("../unit-models/cp-ute-2240.ts"),
   "cp-ute-3150": () => import("../unit-models/cp-ute-3150.ts"),
 };
