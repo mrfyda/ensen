@@ -45,8 +45,8 @@ physics:
     - { kmh: 72, kN: 35.7 }
     - { kmh: 105, kN: 23.5 }
 
-# ── Running gear: ESTIMATE, scaled off the drawing [9] ────────────────────
-bogie: { axleGapM: 2.45, bogieGapM: 6.65, tail: 5 }
+# ── Running gear, off the dimensioned sketch [13] ─────────────────────────
+bogie: { axleGapM: 2.36, bogieGapM: 6.55, tail: 5 }
 
 # ── Audio voice (ADR-0005) ────────────────────────────────────────────────
 #  Generic diesel, as trains/jrw-kiha120, but slower and heavier: the engine note

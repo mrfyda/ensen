@@ -42,8 +42,8 @@ physics:
     - { kmh: 105, kN: 25.8 }
     - { kmh: 140, kN: 19.3 }
 
-# ── Running gear: ESTIMATE, usual spacings for a 23 m car ─────────────────
-bogie: { axleGapM: 2.5, bogieGapM: 16, tail: 4 }
+# ── Running gear: bogies off the lettering in [8], axles measured on photos ──
+bogie: { axleGapM: 2.4, bogieGapM: 16.74, tail: 4 }
 
 # ── Audio voice (ADR-0005) ────────────────────────────────────────────────
 #  Generic diesel, as trains/jrw-kiha120: the engine note carries it and the
