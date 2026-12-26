@@ -44,6 +44,18 @@ test("a wait with real dead time compresses: 10 s lived, then the clock rolls to
   assert.equal(cmdsOf(tr, "compress").length, 1, "a hold compresses once, not every tick");
 });
 
+test("the wait is not cut past a train that is crossed there", () => {
+  const r = mkRunner(), jumps: number[] = [];
+  let left = 30;                                             // it comes by at T−30, and takes 4 s over it
+  for (let i = 0; i < 1000 && r.view().clock !== "09:59:47"; i++) {
+    left -= 0.05;
+    const { commands } = r.tick({ dt: 0.05, pos: 0, vel: 0, notch: -3, confirm: false, crossingS: left > -4 ? Math.max(0, left) : null });
+    for (const c of commands) if (c.cmd === "compress") { jumps.push(Math.round(left)); left -= c.jumpS; }
+  }
+  assert.deepEqual(jumps, [-4], "once, when it has gone by");
+  assert.equal(r.view().clock, "09:59:47");
+});
+
 test("a wait with little dead time is lived out in real time", () => {
   // Opening the run 25 s out leaves under the 30 s threshold — nothing to skip.
   const r = mkRunner({ rules: { preDepartureLeadS: 25 } });

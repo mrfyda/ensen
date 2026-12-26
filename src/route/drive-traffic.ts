@@ -19,6 +19,8 @@ export interface DriveTraffic {
   /** `dt` seconds on. Returns the next signal, as the Service runner wants it. */
   tick(dt: number, at: Standing): SignalAhead | null;
   readonly signal: SignalAhead | null;
+  /** Seconds until a train that is crossed here comes by. */
+  readonly crossingS: number | null;
   /** Why the Player has to wait at the next signal, for it to read. Null where it need not. Before the time to go, `due` is false, and a signal that nobody holds up is no news. */
   wait(nowMs: number, due: boolean): string | null;
   /** The trains and signals now, for whoever draws them. */
@@ -61,6 +63,7 @@ export function createDriveTraffic(all: AllTrains, runs: { run: number; originM:
       return signal = traffic!.signalAhead();
     },
     get signal() { return signal; },
+    get crossingS() { return traffic?.crossingS() ?? null; },
     wait(nowMs, due) {
       if (!traffic || signal?.aspect !== "red" || signal.distanceM > TOLD_M) return null;
       if (nowMs - askedMs > ASK_MS || askedOf !== signal.id) {

@@ -49,7 +49,10 @@ export interface RunTrack {
   fit: number[][];
   /** Along the path, in order; negative where it is run from its end to its start. */
   sections: { id: number; from: number; to: number }[];
+  /** Signals that somebody else puts up, by `signalKey`: the mapped ones that work. */
+  working?: string[];
 }
+export const signalKey = ({ section, at, facing }: { section: number; at: number; facing: number }) => `${section} ${at} ${facing}`;
 
 /** One track beside or under us. */
 export type NearbyTrack = TrackPlan["tracks"][number] & { gaugeM: number };
@@ -109,12 +112,14 @@ export class NearTrack {
   private readonly known: Set<string>;
   private readonly names: (stop: string) => string;
   private readonly ground: Ground;
+  private readonly working: Set<string>;
   private readonly pieces = new Map<string, Promise<Piece>>();
   private clusters: Cluster[] = [];
 
   constructor(run: RunTrack, index: RailwayNetwork, fetchPiece: (id: string) => Promise<NetworkPiece>, names: (stop: string) => string, ground: Ground) {
     this.run = run; this.index = index; this.fetchPiece = fetchPiece; this.names = names; this.ground = ground;
     this.known = new Set(index.pieces.map((p) => p.id));
+    this.working = new Set(run.working);
     this.line = new Alignment({ ...run, ground: NO_ROWS });
   }
 
@@ -171,7 +176,7 @@ export class NearTrack {
       bridges: tracks.flatMap((t) => spans(t.bridge).map(([i, j]) => ({ points: t.p.slice(2 * i, 2 * j + 2), z: t.z.slice(i, j + 1) }))),
       platforms: pieces.flatMap((piece) => piece.platforms).flatMap((p) => this.platform(p, line, tracks) ?? []),
       signals: pieces.flatMap((piece) => piece.signals).flatMap(({ facing, shows, ...it }): Signal[] => {
-        const on = placed(it);
+        const on = this.working.has(signalKey({ ...it, facing })) ? null : placed(it);
         if (!on || inTunnel(on.s, on.off, on.z)) return [];
         return [{ ...on, heading: on.heading + (facing < 0 ? Math.PI : 0), light: !shows?.length || shows.some((v) => /main|distant|minor|shunting|wrong_road/.test(v)) }];
       }),

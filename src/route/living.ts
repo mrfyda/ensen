@@ -13,7 +13,7 @@ import type { Traffic, TrafficService } from "../engine/traffic.ts";
 import type { NetworkSignals } from "../../schemas/types.js";
 import type { Lamp } from "./glow.ts";
 import type { Light, Stage } from "./light.ts";
-import type { Seen } from "./other-trains.ts";
+import type { OtherTrains, Seen } from "./other-trains.ts";
 import type { Place } from "./ribbon.ts";
 import type { SectionTrack } from "./section-track.ts";
 
@@ -25,6 +25,8 @@ export interface Living {
   show(nose: Place, camera: THREE.PerspectiveCamera): void;
   /** For whoever checks it: what is near, and how each car is drawn. */
   readonly seen: Seen[];
+  /** The train that can be heard, if any. */
+  readonly nearest: OtherTrains["nearest"];
   dispose(): void;
 }
 
@@ -65,6 +67,7 @@ export function createLiving({ renderer, scene, surfaces }: Stage, light: Light,
       glow.see(camera, renderer.getDrawingBufferSize(size).y, light.night);
     },
     get seen() { return others.seen(); },
+    get nearest() { return others.nearest; },
     dispose() { posts.dispose(); forms.dispose(); glow.dispose(); },
   };
 }

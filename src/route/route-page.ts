@@ -457,6 +457,7 @@ function serviceTick(dt: number) {
     confirm: confirmEdge,
     horn: hornEdge,
     signal: TRAFFIC?.tick(dt, standing()),
+    crossingS: TRAFFIC?.crossingS,
   });
   // Consumed by exactly one tick, whatever it did or did not answer.
   confirmEdge = false;
@@ -545,6 +546,7 @@ function frame(now: number) {
     const trig = String(astat.trig ?? "");
     if (trig && trig !== prevTrig) { prevTrig = trig; trigFlashUntil = now + 1800; }
   }
+  audio.passing(live ? outside?.living?.nearest ?? null : null);
   if (sourceReady) FILM?.source.ensure(idx);  // keeps decoding, so the cab is there to cut back to
   if (outside && now - toldMs > 500) { toldMs = now; LEG.tellTime?.(outside, SERVICE.view().clockS, pos); }
   if (outsideOn && outside) {

@@ -53,6 +53,8 @@ export interface TickInput {
   horn?: boolean;
   /** The next signal ahead, where the line has working ones. Absent on a filmed Route: its signals are in the film. */
   signal?: SignalInput | null;
+  /** Seconds until a train that crosses this one here comes by, 0 while it does: the wait is not cut past that. */
+  crossingS?: number | null;
 }
 
 /** A signal as the Driver knows it. */
@@ -284,6 +286,7 @@ const RULES = {
   compressMinDeadS: 30,    // only waits longer than this compress
   compressLiveS: 10,       // …after this much lived time
   compressToS: 15,         // clock rolls to T−15 s
+  compressSightS: 20,      // …or to so long before a train that is to be crossed comes by
   compressFadeS: 1,        // presentation only (hard cut under reduced motion)
   chimeLeadS: 8,           // doors close / departure chime at T−8 s
   minRitualS: 20,          // late arrival: minimum boarding ritual
@@ -751,12 +754,15 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
   // A hold with real dead time in it is cut down rather than left as dead
   // screen time: live the first stretch, then roll the clock to just before
   // departure. Timetable arithmetic is untouched — only lived time is.
-  function maybeCompress(departS: number) {
+  function maybeCompress(departS: number, crossingS: number | null) {
     if (compressed) return;
     if (departS - holdEnteredAt < rules.compressMinDeadS - EPS) { compressed = true; return; }
     if (clockS - holdEnteredAt < rules.compressLiveS - EPS) return;
-    const target = departS - rules.compressToS;
-    compressed = true;
+    let target = departS - rules.compressToS;
+    if (crossingS != null && clockS + crossingS - rules.compressSightS < target) {
+      target = clockS + crossingS - rules.compressSightS;
+      if (target < clockS + rules.compressToS) return;       // it is about to come: the rest of the wait is cut once it has
+    } else compressed = true;
     if (target <= clockS + EPS) return;
     const jumpS = round3(target - clockS);
     clockS = target;
@@ -773,7 +779,7 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
     if (departS == null) {
       throw new Error(`service-runner: holding at ${stations[stationIdx].name} with no scheduled departure`);
     }
-    maybeCompress(departS);
+    maybeCompress(departS, input.crossingS ?? null);
     // Doors close and the chime rings shortly before the off — the ritual
     // that makes a dwell read as railway operation rather than a pause.
     if (!chimed && clockS >= departS - rules.chimeLeadS - EPS) {

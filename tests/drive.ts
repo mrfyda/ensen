@@ -66,7 +66,7 @@ export function drive(run: ServiceRun, phys: TrainPhysics, readyS?: number, line
     }
     at = step(phys, at, { dt: DT, notch, gradient, totalM });
     if (line) others(DT);
-    const out = runner.tick({ dt: DT, pos: at.pos, vel: at.vel, notch, confirm, signal: ahead });
+    const out = runner.tick({ dt: DT, pos: at.pos, vel: at.vel, notch, confirm, signal: ahead, crossingS: line?.traffic.crossingS() });
     for (const e of out.events) {
       events.push(e);
       if (e.type === "finished") finished = true;

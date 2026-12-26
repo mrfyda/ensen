@@ -27,8 +27,50 @@ the infrastructure manager and others publish about it.
 
 - A **main signal** (home, starting or block) shows any of them. A **distant signal**
   (*sinal avançado*) shows only yellow or green, for the main signal after it (T, L).
+- What a signal shows follows from the next one at danger on the way. An automatic signal
+  on a double line is green by itself while its block is free, whether a train has asked
+  for it or not. The Player's signals are asked for early enough that none holds it back
+  only because the next has not been cleared yet.
 - ASSUMED: a line shows double yellow where the next block is shorter than a train
   needs to stop at 0.5 m/s² from the posted speed.
+
+## What signals look like
+
+From dated photographs on Wikimedia Commons, whose authors describe what they show. They
+were looked at; none is in the repository. Drawn by `src/route/signal-posts.ts`.
+
+| What | Photograph |
+|---|---|
+| A black board with round ends and a white edge. Green above red above yellow. | [Combined station signal](https://commons.wikimedia.org/wiki/File:Sinal_combinado_de_esta%C3%A7%C3%A3o_(fechado).jpg), 2012; [Castelo Branco](https://commons.wikimedia.org/wiki/File:Castelo_Branco_Sinais_(27627824278).jpg), 2018 |
+| Four lamps in the board, red the third, and one more on a round board under it. The post in black and white bands of 75 cm: a main signal. Its name, "S1", on a black plate. | [Home signal at Aveiro](https://commons.wikimedia.org/wiki/File:Sinal_ferrovi%C3%A1rio_principal_de_entrada_em_Portugal_(5_luzes,_fechado).jpg), 2020 |
+| Bands of 30 cm: a distant signal, "SA 31". Signals stand on the left of the track. This one stands on the right, and an arrow points to its track. | [Distant signal near Aveiro](https://commons.wikimedia.org/wiki/File:Sinal_avan%C3%A7ado_ferrovi%C3%A1rio_em_Portugal_(vermelho_e_amarelo).jpg), 2020 |
+| Signals left of their tracks, three lamps and a round board. | [Entrecampos](https://commons.wikimedia.org/wiki/File:Linha_de_Cintura_01.jpg), 2025 |
+| On the Vouga line, a black box at the end of a station: a level red bar is closed, an upright white one is open. | [SCAC](https://commons.wikimedia.org/wiki/File:Sinal_Ferrovi%C3%A1rio_de_%C2%ABCondi%C3%A7%C3%B5es_de_Acesso_a_Cant%C3%A3o%C2%BB_(fechado).jpg), 2020 |
+| A square board of red and white squares, where a train on a simplified line has to stop before it leaves a station. | [Absolute stop, RES and SISE](https://commons.wikimedia.org/wiki/File:Sinal_ferrovi%C3%A1rio_de_paragem_absoluta_(RES_e_SISE).jpg), 2021 |
+
+- ASSUMED: every height and distance; that the lamp above the green is the second yellow;
+  four lamps on every main signal, as any of them can have to show double yellow in the
+  game. The photographs show boards with three as well.
+- The round board under a home or starting signal is drawn with its lamp out. What it
+  shows is for shunting, which is left out.
+- **On telephone lines the order to go is a person's.** ASSUMED: the board of red and
+  white squares stands where the starting signal would. It never changes. The order is
+  told on the screen, as "Order to go: not yet" or "given".
+- On the Vouga line the black box shows it. Home signals on both kinds of line are drawn
+  as colour lights, which is ASSUMED.
+- No semaphore is drawn. L says that some lines had mechanical signals, but no source was
+  found for where one still works.
+- Lamps are drawn no smaller than a few pixels, so that they can be read from as far as a
+  Driver would read them, and fade out at 2.6 km.
+
+## What the Player sees and does
+
+- The next signal, its distance and what it shows are at the top right, in words and with
+  the lit lamp in its place. A distant signal is called one.
+- A signal at danger has its reason under the task: "Red signal: IR 995 has the single
+  line to Pinhão".
+- The debrief says how many were passed at danger, and how long the train was kept.
+- Where a train has to stand before a signal, the Service's clock runs on.
 
 ## What keeps trains apart
 
@@ -43,7 +85,7 @@ DR gives the block system of every stretch of line, by map (2.3.10) and in kilom
 | `simplified` | SISE, on the Vouga line | One block from station to station, by orders to the train. | R, for the older RES |
 
 On telephone and simplified lines the order to go is a person's, not a signal's. The
-signals shown there stand for that order.
+starting signals there stand for that order.
 
 ## Where signals stand
 
@@ -75,6 +117,7 @@ automatic braking (DR 2.3.13).
 The game takes the last two. **Passing a signal at danger** puts the emergency brake in
 until the train stands and costs 100 points on the safety axis. The train is then put
 back before the signal, as after an overrun: the track beyond belongs to another train.
+Until then nobody is let onto the track that it will stand on again.
 On lines without Convel nothing would brake the train but the Driver; the game brakes
 it there too.
 
@@ -116,10 +159,14 @@ where the others can pass it.
   and at its last for 3 minutes. One that is followed from there by a train of the
   same Unit within 30 minutes stays, and becomes that train.
 - Slopes are left out of the other trains' running.
+- They are drawn (`src/route/other-trains.ts`) up to 2.6 km away: as the Unit's own model
+  within 105 m of the eye, and further off as a box a car with pictures of that model.
+  ASSUMED: the red tail lamps of a train that is far away, and the sound of one that passes.
 - `pnpm traffic:day` runs a whole day of them and checks every second that no two are
   in one block, that no two opposing ones are on one single line, and that none passes
   a signal at danger. `pnpm drive:all --traffic` and `pnpm drive:late` put the Player
-  among them.
+  among them. `pnpm drive:browser` drives the real page among them, and fails if a stop
+  or a wait differs from the run without a screen.
 
 ## Left out
 

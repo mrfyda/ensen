@@ -139,6 +139,8 @@ const CONVEL_AHEAD = 5;
 const ENOUGH = 0.6;
 /** Track shared with an opposing train that is longer than a station's (m): a single line. */
 const SINGLE_M = 800;
+/** Beyond the end of the single line, how far a train that has crossed is still worth a look (m); and how fast one is reckoned to come that has yet to gather speed (m/s). */
+const STATION_M = 400, AT_LEAST = 15;
 const GRID_M = 25, BUFFER_M = 5, UNPOSTED_KMH = 30;
 
 /** Where a train's nose comes to a stand: centred on the platform, or at its far end if the train is longer. */
@@ -777,6 +779,27 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
     return { train: train.service, first: !on.length, how: shared(-1) > SINGLE_M ? "single" : shared(1) ? "ahead" : "across", standsAt: train.standing ? train.calls[train.call].name : null, to };
   }
 
+  /** Seconds until an opposing train off the single line ahead comes by, where the Player stands: 0 while it does, null if none is to come. */
+  let crossing: { lookedS: number; inS: number | null } = { lookedS: -Infinity, inS: null };
+  function crossingS(): number | null {
+    if (crossing.lookedS !== steppedS) crossing = { lookedS: steppedS, inS: mine?.standing && running.includes(mine) ? crossedIn(mine) : null };
+    return crossing.inS;
+  }
+  function crossedIn(t: Train): number | null {
+    const { begins, sections } = t.way, from = sectionAt(t, t.noseM);
+    let soonest: number | null = null;
+    for (const o of running) {
+      const k = o === t ? -1 : sections.findIndex((i, n) => n >= from && begins[n + 1] - begins[n] > SINGLE_M / 2 && timesOf(o).has(-i));
+      const there = k < 0 ? -1 : o.way.sections.indexOf(-sections[k]);
+      if (there < 0) continue;
+      const leftM = o.way.begins[there + 1] - o.noseM;
+      if (leftM < -(o.lengthM + t.lengthM + STATION_M)) continue;
+      const s = leftM <= 0 ? 0 : (o.standing ? Math.max(0, o.leavesS - clockS) : 0) + leftM / Math.max(o.vel, AT_LEAST);
+      soonest = Math.min(soonest ?? Infinity, s);
+    }
+    return soonest;
+  }
+
   // ── From outside ────────────────────────────────────────────────────────
   /** Which section of its way a place on it is on. */
   function sectionAt({ way: { begins } }: Train, m: number): number {
@@ -819,6 +842,7 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
     },
     signalAhead,
     waitsAt,
+    crossingS,
     /** What any signal shows, by its place in the list in network/signals.json. */
     aspect: lock.aspect,
     /** The trains within some metres of a place on the network's grid, without the Player's. */

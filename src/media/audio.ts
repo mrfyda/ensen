@@ -40,6 +40,8 @@ export interface AudioEngine {
   start(): void;
   update(velMs: number, notch: number, srcTime?: number | null): void;
   horn(on: boolean): void;
+  /** The rush of another train beside this one, by how far its side is and how fast it goes. Null: there is none. */
+  passing(train: { awayM: number; velMs: number } | null): void;
   toggleMute(): boolean;
   stats(): Record<string, unknown>;
   rearmFrom(srcTime: number): void;
@@ -74,6 +76,7 @@ export function createAudioEngine(train: AudioTrain, route: AudioRoute): AudioEn
   let hornGain: GainNode | undefined, hornOn = false;
   // environment layers
   let windGain: GainNode | undefined, windLP: BiquadFilterNode | undefined;
+  let passGain: GainNode | undefined, passBP: BiquadFilterNode;
   let ambBP: BiquadFilterNode | undefined, ambGain: GainNode | undefined;
   let lastSrcTime = 0, lastTrig = "—";
   const firedTriggers = new Set();
@@ -171,6 +174,10 @@ export function createAudioEngine(train: AudioTrain, route: AudioRoute): AudioEn
       const first = BEDS[ENV.ambience[0].bed] || BEDS.open;
       ambBP = bandNoise(ctx, noise, "bandpass", first.color, first.q, ambGain);
     }
+
+    // Another train going by: the air it pushes and its wheels, brighter the faster it goes
+    passGain = ctx.createGain(); passGain.gain.value = 0; passGain.connect(master);
+    passBP = bandNoise(ctx, noise, "bandpass", 420, 0.6, passGain);
 
     // Unlock blip (diagnostic)
     const blip = ctx.createOscillator(), bg = ctx.createGain();
@@ -405,6 +412,14 @@ export function createAudioEngine(train: AudioTrain, route: AudioRoute): AudioEn
     lastSrcTime = srcTime;
   }
 
+  // ASSUMED: how loud, and how it falls off with distance. Nothing here was measured.
+  function passing(train: { awayM: number; velMs: number } | null) {
+    if (!started || !ctx || !passGain) return;
+    const speed = train ? Math.min(1.4, train.velMs / 40) : 0, near = train ? 4 / (4 + train.awayM) : 0;
+    passGain.gain.setTargetAtTime(0.5 * speed * near, ctx.currentTime, 0.08);
+    if (train) passBP.frequency.setTargetAtTime(260 + 520 * speed, ctx.currentTime, 0.1);
+  }
+
   function horn(on: boolean) {
     if (!started || !ctx || !hornGain || hornOn === on) return;
     hornOn = on;
@@ -435,7 +450,7 @@ export function createAudioEngine(train: AudioTrain, route: AudioRoute): AudioEn
   }
 
   return {
-    start, update, horn, toggleMute, stats, rearmFrom, serviceSound,
+    start, update, horn, passing, toggleMute, stats, rearmFrom, serviceSound,
     chime: () => fireTrigger("departure_chime", 0, null),
     stop() { if (started && ctx) void ctx.close(); },
     get started() { return started; },

@@ -139,6 +139,10 @@ describe("on a single line", () => {
     while (traffic.trains[1].noseM < 6500) traffic.tick(1, me);
     assert.deepEqual([traffic.signalAhead()!.aspect, traffic.signalAhead()!.kind], ["red", "starting"]);
     assert.deepEqual(traffic.waitsAt(), { train: w, first: false, how: "single", standsAt: null, to: "B" });
+    const soon = traffic.crossingS()!, from = traffic.clockS();
+    assert.ok(soon > 60, `${soon} s until it comes by`);
+    while (traffic.crossingS()) traffic.tick(1, me);
+    assert.ok(Math.abs(traffic.clockS() - from - soon) < 60, `it came after ${traffic.clockS() - from} s, not ${soon}`);
   });
 
   test("four trains, two each way at once, never lock each other in", () => {

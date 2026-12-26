@@ -140,14 +140,15 @@ function leg(service: TimetabledService<Train>, run: ServiceRun, { index, all, t
       view.at(new Date(since + (clockS - clock0) * 1000), near.lat, near.lon);
     },
     async outside(surface, startM) {
-      const [{ createOutsideView }, { createNetworkWorld }, { createDaylight }, { createLiving }, { runTrack }, model] = await Promise.all([
+      const [{ createOutsideView }, { createNetworkWorld }, { createDaylight }, { createLiving }, { runTrack, signalKey }, model] = await Promise.all([
         import("./outside-view.ts"), import("./network-world.ts"), import("./daylight.ts"), import("./living.ts"), import("./near-track.ts"), unit.model?.() ?? null,
       ]);
       const names = Object.fromEntries(service.runs.flatMap((r) => r.calls.map((c) => [c.station.id, c.station.name])));
+      const working = all.signals.signals.filter((g) => !g.assumed).map(signalKey);
       return createOutsideView({
         surface, startM, model, coupledUnits, lengthM: unit.spec.lengthM, trip: tripOf(service),
         async world(_trainM, wireM) {
-          const world = await createNetworkWorld({ track: runTrack(run), names, sleeperSpacingM: SLEEPERS_M, wireM }, index.cellM);
+          const world = await createNetworkWorld({ track: { ...runTrack(run), working }, names, sleeperSpacingM: SLEEPERS_M, wireM }, index.cellM);
           const { heights = [], buildings = [], cover = [] } = world.scenery ?? {};
           learnt([...heights, ...buildings, ...cover].map((v) => `${v.credit} (${v.licence})`), !world.scenery);
           return world;
