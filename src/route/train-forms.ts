@@ -28,6 +28,7 @@ export interface Afar {
 export const LEANS = "leans";
 
 interface Type { model: UnitModel; afar: Afar | null; target: THREE.WebGLRenderTarget | null; glow: THREE.WebGLRenderTarget | null }
+/** `usedMs`: when a train last had it; never too long ago for what was made before the drive. */
 interface Made { look: Look; uses: (THREE.BufferGeometry | THREE.Material | THREE.Texture)[]; usedMs: number }
 
 /** Pixels a metre on the boxes: as many as a page has for a car 100 m away. */
@@ -68,11 +69,17 @@ export class TrainForms {
     pmrem.dispose();
   }
 
-  /** Everything that trains of these kinds need, before the drive begins. */
+  /** What takes too long to make while driving, for trains of these kinds: one of each type, and every one that is built in another order. A new sign takes little. */
   async prepare(kinds: Kind[], camera: THREE.Camera): Promise<void> {
     this.camera = camera;
     this.hurry = true;
-    for (const kind of kinds) this.look(kind);
+    const types = new Set<string>();
+    for (const kind of kinds) {
+      if (types.has(kind.train) && !this.known.get(kind.train)?.model.variant) continue;
+      types.add(kind.train);
+      if (!this.types.has(kind.train)) this.types.set(kind.train, this.open(kind.train));
+      if (await this.types.get(kind.train)) this.look(kind);
+    }
     for (let last = null; last !== this.queue;) await (last = this.queue);      // what one job asks for goes to the end
     this.hurry = false;
   }
@@ -104,7 +111,7 @@ export class TrainForms {
       return null;
     }
     const key = this.key(kind, type), made = this.looks.get(key);
-    if (made) { made.usedMs = performance.now(); return made.look; }
+    if (made) { made.usedMs = Math.max(made.usedMs, performance.now()); return made.look; }
     if (made === undefined) { this.looks.set(key, null); this.then(() => this.make(key, kind, type)); }
     return null;
   }
@@ -148,7 +155,7 @@ export class TrainForms {
     await this.renderer.compileAsync(bench, this.camera, this.scene);
     await this.send([...parts.values()]);
     if (!type.afar) await this.draw(type, cars.slice(0, cars.length / kind.coupledUnits));
-    this.looks.set(key, { look: { cars, tilt: model.tilt }, uses: [...uses], usedMs: performance.now() });
+    this.looks.set(key, { look: { cars, tilt: model.tilt }, uses: [...uses], usedMs: this.hurry ? Infinity : performance.now() });
     this.tidy();
   }
 

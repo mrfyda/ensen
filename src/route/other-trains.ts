@@ -53,7 +53,7 @@ export interface OtherTrains {
   readonly nearest: { awayM: number; velMs: number } | null;
 }
 
-export function createOtherTrains(track: SectionTrack, forms: TrainForms, kindOf: ReturnType<typeof kindsOf>): OtherTrains {
+export function createOtherTrains(track: SectionTrack, forms: TrainForms, kindOf: ReturnType<typeof kindsOf>, drawn: Set<TrafficService>): OtherTrains {
   const root = new THREE.Group(), bodies = new Map<TrafficService, Body>(), shade = trackShade();
   let frame = 0, lastS = NaN, nearest: OtherTrains["nearest"] = null;
 
@@ -89,6 +89,7 @@ export function createOtherTrains(track: SectionTrack, forms: TrainForms, kindOf
       const nowS = traffic.clockS(), passed = Math.max(0, nowS - lastS);
       lastS = nowS;
       for (const o of traffic.near(nose.x, nose.y, SEEN_M)) {
+        if (!drawn.has(o.service)) continue;
         let body = bodies.get(o.service);
         if (!body) bodies.set(o.service, body = { kind: kindOf(o.service), cars: [], afar: null, look: null, seen: 0, awayM: Infinity, vel: 0 });
         body.seen = frame;

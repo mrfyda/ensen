@@ -6,6 +6,7 @@
 import { trafficAt } from "../content/traffic-services.ts";
 
 import type { AllTrains } from "../content/traffic-services.ts";
+import type { ServiceView } from "../engine/service-runner.ts";
 import type { SignalAhead, Traffic, Wait } from "../engine/traffic.ts";
 
 /** Where the Player's train is: its nose along the leg it is on, as the page has it. */
@@ -21,8 +22,8 @@ export interface DriveTraffic {
   readonly signal: SignalAhead | null;
   /** Seconds until a train that is crossed here comes by. */
   readonly crossingS: number | null;
-  /** Why the Player has to wait at the next signal, for it to read. Null where it need not. Before the time to go, `due` is false, and a signal that nobody holds up is no news. */
-  wait(nowMs: number, due: boolean): string | null;
+  /** Why the Player has to wait at the next signal, for it to read. Null where it need not. */
+  wait(nowMs: number, view: Pick<ServiceView, "phase" | "departWindowOpen" | "nextStop">): string | null;
   /** The trains and signals now, for whoever draws them. */
   now(): Traffic | null;
 }
@@ -64,13 +65,14 @@ export function createDriveTraffic(all: AllTrains, runs: { run: number; originM:
     },
     get signal() { return signal; },
     get crossingS() { return traffic?.crossingS() ?? null; },
-    wait(nowMs, due) {
-      if (!traffic || signal?.aspect !== "red" || signal.distanceM > TOLD_M) return null;
+    wait(nowMs, { phase, departWindowOpen, nextStop }) {
+      // One beyond the next stop is no matter yet; and before the time to go it is no news that nobody has cleared it.
+      if (!traffic || signal?.aspect !== "red" || signal.distanceM > TOLD_M || (nextStop && nextStop.distanceM < signal.distanceM)) return null;
       if (nowMs - askedMs > ASK_MS || askedOf !== signal.id) {
         askedMs = nowMs; askedOf = signal.id;
         why = traffic.waitsAt();
       }
-      return why && (why.train || due) ? reason(why, signal) : null;
+      return why && (why.train || phase === "running" || departWindowOpen) ? reason(why, signal) : null;
     },
     now: () => traffic,
   };

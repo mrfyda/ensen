@@ -23,6 +23,8 @@ import type { RailwayNetwork } from "../../schemas/types.js";
 
 /** ASSUMED: the map says nothing of sleepers. The spacing of the concrete ones on the filmed CP lines. */
 const SLEEPERS_M = 0.6;
+/** How near another line has to be for its trains to be drawn (m). */
+const BESIDE_M = 700;
 const BARE = "This copy of the game came without the land beside the line. The ground is drawn bare, and level with the track.";
 /** How loud the air is by speed, as in every Route package. */
 const WIND = { gainPerKmh: 0.0016, maxGain: 0.14, colorBase: 450, colorPerKmh: 9 };
@@ -111,10 +113,15 @@ function ofTheLine({ runs }: TimetabledService<Train>, { signals: { signals, sys
 /** What every leg has around it. */
 interface Surroundings { index: RailwayNetwork; all: AllTrains; traffic: DriveTraffic; track: SectionTrack }
 
-/** The trains that run over any of a run's track, by when they leave. */
-function met(run: ServiceRun, { services, player }: AllTrains): TrafficService[] {
-  const ours = new Set(run.sections.map((s) => Math.abs(s.id)));
-  return services.filter((s) => s !== player && s.runs.some((r) => r.sections.some((i) => ours.has(Math.abs(i))))).sort((a, b) => a.runs[0].calls[0].depS! - b.runs[0].calls[0].depS!);
+/** The trains that come anywhere near a run, by when they leave: those that share its track, or run beside it or across. */
+function met(run: ServiceRun, { signals: { sections }, services, player }: AllTrains): TrafficService[] {
+  const cell = (v: number) => Math.floor(v / BESIDE_M), cells = new Set<string>(), near = new Map<number, boolean>(), ours = new Set(run.sections.map((s) => Math.abs(s.id)));
+  /** Places along a section, straight from end to end. */
+  const along = ({ ends: [ax, ay, bx, by], lengthM }: (typeof sections)[number]) =>
+    Array.from({ length: Math.ceil(lengthM / 300) + 1 }, (_, i, f = i / Math.ceil(lengthM / 300)) => [cell(ax + f * (bx - ax)), cell(ay + f * (by - ay))]);
+  for (const s of sections) if (ours.has(s.id)) for (const [i, j] of along(s)) for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) cells.add(`${i + a} ${j + b}`);
+  for (const s of sections) near.set(s.id, along(s).some(([i, j]) => cells.has(`${i} ${j}`)));
+  return services.filter((s) => s !== player && s.runs.some((r) => r.sections.some((i) => near.get(Math.abs(i))))).sort((a, b) => a.runs[0].calls[0].depS! - b.runs[0].calls[0].depS!);
 }
 
 function leg(service: TimetabledService<Train>, run: ServiceRun, { index, all, traffic, track }: Surroundings, stretch: Pick<Leg["runner"], "startAt" | "endAt">, learnt: (credits: string[], bare: boolean) => void): Leg {

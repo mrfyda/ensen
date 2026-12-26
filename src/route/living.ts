@@ -37,20 +37,18 @@ export interface LivingOpts {
   unit(id: string): Promise<Train>;
   /** Every train there is, by which it is seen which of them call at all stations. */
   services: TrafficService[];
-  /** The trains that come near on the drive, the soonest first. */
+  /** The trains that come near on the drive, the soonest first. No other is drawn. */
   expected: TrafficService[];
 }
 
 export function createLiving({ renderer, scene, surfaces }: Stage, light: Light, o: LivingOpts): Living {
   const root = new THREE.Group(), posts = createSignalPosts(o.signals, o.track, surfaces.painted), forms = new TrainForms(renderer, scene, o.unit);
-  const kindOf = kindsOf(o.services), others = createOtherTrains(o.track, forms, kindOf), glow = new Glow(), size = new THREE.Vector2(), lamps: Lamp[] = [];
+  const kindOf = kindsOf(o.services), others = createOtherTrains(o.track, forms, kindOf, new Set(o.expected)), glow = new Glow(), size = new THREE.Vector2(), lamps: Lamp[] = [];
   root.add(posts.root, others.root, glow.points);
   return {
     root,
     async prepare(nose, camera) {
-      // One of each type: another with its own sign takes little more, and is made on the way.
-      const types = new Map(o.expected.toReversed().map((s) => [s.train, s]));
-      await forms.prepare([...types.values()].map(kindOf), camera);
+      await forms.prepare(o.expected.map(kindOf), camera);
       posts.place(nose);
     },
     show(nose, camera) {
