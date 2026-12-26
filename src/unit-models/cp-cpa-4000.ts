@@ -14,8 +14,10 @@
 //
 // ESTIMATED: the roof equipment, the skirts' panels past the first cars, the saloons.
 // Left out, as no photo shows them clearly: the vehicle numbers, the notices along the
-// sill and the yellow maintenance marks. The real train leans into curves; the bodies here
-// stay upright on their bogies.
+// sill and the yellow maintenance marks.
+//
+// The bodies lean into curves, up to 8 degrees from 65 km/h (datasheet), while the bogies and
+// pantographs stay upright on the track. The height they turn about is ESTIMATED.
 //
 // Car-local axes: x from the inner end towards the cab, or towards car 1 in the middle
 // cars; y up from the rail head; z to the right.
@@ -34,6 +36,7 @@ import type { Built, Pair, Parts, Put, Side, Vec } from "./shapes.ts";
 export const END_M = 27.2, MIDDLE_M = 25, GAP_M = 0.9;
 export const UNIT_M = 2 * END_M + 4 * MIDDLE_M + 5 * GAP_M;
 export const HALF_WIDTH_M = 2.92 / 2, ROOF_TOP_M = 3.653, ROOF_BOX_TOP_M = 3.957, FOLDED_PANTOGRAPH_M = 4.39;
+const TILT = { upToDeg: 8, fromKmh: 65 }, ROLL_M = 1.7;
 const ROOF_TOP = ROOF_TOP_M, HUMP_TOP = 3.845, BOGIE_IN = 3, WHEEL_R = 0.42, CONTACT_WIRE_M = 5.5;
 export const NOSE_BACK = END_M - 3.23;                       // where the moulded front begins
 
@@ -502,7 +505,7 @@ export default (P: TrainProfile): UnitModel => {
   }
 
   /** The bogie as photographed under 4007: coil springs under a bolster beam, a long yaw damper, and a swan-necked frame. */
-  function running(parts: Parts, centre: number, out: Side) {
+  function running(parts: Parts, body: Parts, centre: number, out: Side) {
     const half = axleGapM / 2, track = gaugeM / 2 + 0.1;
     for (const s of [-1, 1] as const) {
       const outline: Pair[] = [[0, 0.09], [0.86, 0.09], [1.0, 0.2], [1.16, 0.45], [1.86, 0.5], [1.86, 0.72], [1.02, 0.72], [0.84, 0.65], [0.68, 0.4], [0.5, 0.32], [0, 0.31]];
@@ -525,11 +528,12 @@ export default (P: TrainProfile): UnitModel => {
           rod(at(dx - e * 0.36, 0.26, 0.12), at(dx - e * 0.36, 0.66, 0.12), 0.034, 12), new THREE.CylinderGeometry(0.075, 0.075, 0.09, 20).rotateX(Math.PI / 2).translate(centre + dx - e * 0.2, 0.18, z + s * 0.1));
       }
       // Two covers on the sill stand over the bolster.
-      for (const dx of [-0.75, 0.55]) add(parts, M.dark, box(centre + dx - 0.25, centre + dx + 0.25, 0.92, 1.08, s * 1.42, s * 1.482));
+      for (const dx of [-0.75, 0.55]) add(body, M.dark, box(centre + dx - 0.25, centre + dx + 0.25, 0.92, 1.08, s * 1.42, s * 1.482));
     }
     for (const e of [-1, 1]) add(parts, M.wheel, rod([centre + e * half, WHEEL_R, -track], [centre + e * half, WHEEL_R, track], 0.085, 16));
-    add(parts, M.under, box(centre - 0.4, centre + 0.4, 0.3, 0.7, -1.05, 1.05), box(centre - 1.85, centre + 1.85, 0.91, SOLE + 0.01, -1.42, 1.42));
-    add(parts, M.dark2, box(centre - 1.8, centre + 1.8, 0.83, 0.91, -0.9, 0.9));
+    add(parts, M.under, box(centre - 0.4, centre + 0.4, 0.3, 0.7, -1.05, 1.05));
+    add(body, M.under, box(centre - 1.85, centre + 1.85, 0.91, SOLE + 0.01, -1.42, 1.42));
+    add(body, M.dark2, box(centre - 1.8, centre + 1.8, 0.83, 0.91, -0.9, 0.9));
   }
 
   /** A body end: a black collar with the gangway's sheets reaching half way to the next car. */
@@ -555,8 +559,8 @@ export default (P: TrainProfile): UnitModel => {
       rod([x + 0.65, 4.1, 0], [x - 0.95, 4.2, 0], 0.05, 12), rod([x - 0.95, 4.2, 0], [x + 0.35, top - 0.12, 0], 0.035, 12), rod([x + 0.35, top - 0.12, -0.45], [x + 0.35, top - 0.12, 0.45], 0.02));
     for (const dx of [0.2, 0.5]) for (const s of [-1, 1]) add(parts, M.pan, box(x + dx - 0.02, x + dx + 0.02, top - 0.03, top, 0, s * 0.55), rod([x + dx, top - 0.015, s * 0.55], [x + dx, top - 0.2, s * 0.88], 0.015), rod([x + 0.35, top - 0.12, s * 0.4], [x + dx, top - 0.02, s * 0.4], 0.012));
   }
-  function roofGear(parts: Parts, kind: Kind) {
-    const base = ROOF_TOP - 0.03, { length, roof } = PLAN[kind], put: Put = (m, ...g) => add(parts, m, ...g);
+  function roofGear(parts: Parts, upright: Parts, kind: Kind) {
+    const base = ROOF_TOP - 0.03, { length, roof } = PLAN[kind], put: Put = (m, ...g) => add(upright, m, ...g);
     if (roof === "ribs") {
       const to = kind === "end" ? 20.6 : 23.2;
       for (const z of [-0.62, -0.24, 0.24, 0.62]) { const y = CANT + (ROOF_TOP - CANT) * (1 - (Math.abs(z) / CANT_HALF) ** 2) ** (1 / 1.7); add(parts, M.roof, box(1.6, to, y - 0.03, y + 0.025, z - 0.045, z + 0.045)); }
@@ -565,7 +569,7 @@ export default (P: TrainProfile): UnitModel => {
     }
     // Both pantographs stand over the outer bogies, joined by a busbar along the roof.
     const bar = roof === "bar", at = bar ? length - 3.04 : length - 21.97, inward = bar ? -1 : 1;
-    if (bar) folded(parts, at); else pantograph(put, M, at, CONTACT_WIRE_M, base);
+    if (bar) folded(upright, at); else pantograph(put, M, at, CONTACT_WIRE_M, base);
     const [c0, c1] = bar ? [10.5, 12.73] : [4.8, 7.0];
     for (const [x0, x1, y, w] of [[c0, c1, ROOF_BOX_TOP_M - 0.02, 0.72], [c0 + 0.25, c1 - 0.25, ROOF_BOX_TOP_M, 0.6]]) add(parts, M.roof, new THREE.ExtrudeGeometry(soft([[x0, 3.45], [x1, 3.45], [x1 - 0.22, y, 0.05], [x0 + 0.22, y, 0.05]]), { depth: 2 * w, bevelEnabled: false }).translate(0, 0, -w));
     for (let x = c0 + 0.32; x < c1 - 0.3; x += 0.09) for (const s of [-1, 1]) add(parts, M.seam, box(x, x + 0.04, 3.7, 3.88, s * 0.715, s * 0.726));
@@ -599,17 +603,18 @@ export default (P: TrainProfile): UnitModel => {
     return new THREE.Mesh(merge(new Map([[M.letters, g]]), () => 1)[0].geometry, M.letters);
   }
 
-  function carBody(kind: Kind): Parts {
-    const parts: Parts = new Map(), { length } = PLAN[kind], end = kind === "end";
+  /** What leans, and what stays upright. */
+  function carParts(kind: Kind): { parts: Parts; upright: Parts } {
+    const parts: Parts = new Map(), upright: Parts = new Map(), { length } = PLAN[kind], end = kind === "end";
     for (const side of [1, -1] as const) { bodySide(parts, kind, side); skirts(parts, side); }
     saloon(parts, 1.5, end ? END_M - 6.6 : length - 1.5);
     inner(parts, 0, -1);
     if (!end) inner(parts, length, 1);
-    running(parts, BOGIE_IN, -1); running(parts, BOGIE_IN + bogieGapM, 1);
-    roofGear(parts, kind);
+    running(upright, parts, BOGIE_IN, -1); running(upright, parts, BOGIE_IN + bogieGapM, 1);
+    roofGear(parts, upright, kind);
     // Under the entrances, outside the bogies.
     for (const x of end ? [0.05] : [0.05, length - 1.1]) add(parts, M.skirt, box(x, x + 1.05, 0.72, SOLE + 0.02, -1.42, 1.42));
-    return parts;
+    return { parts, upright };
   }
 
   // ── The front ──────────────────────────────────────────────────────────
@@ -629,7 +634,7 @@ export default (P: TrainProfile): UnitModel => {
   }
   const sidePoint = (side: Side, b: number, y: number): Vec => [END_M - b, y, side * noseZ(y, END_M - b)];
 
-  function frontParts(parts: Parts) {
+  function frontParts(parts: Parts, upright: Parts) {
     // Seams: the slanted joint to the car, the moulding round the lamps, the coupler's hatch.
     for (const s of [1, -1] as const) {
       add(parts, M.seam, seamLine(Array.from({ length: 14 }, (_, i) => { const y = 0.7 + (i / 13) * 2.68; return sidePoint(s, 2.212 + (y - 0.988) * 0.403, y); }), 0.016),
@@ -667,8 +672,8 @@ export default (P: TrainProfile): UnitModel => {
       surface(6, 2, (r, c) => { const y = 0.28 + (SOLE - 0.28) * (r / 5); return [ploughBack + Math.max(0, 0.62 - y) * 0.65, y, (c ? 1 : -1) * lerpTable(WIDE, y), 0, 0]; }));
     // Steps up to the cab door, hung from the leading bogie.
     for (const s of [1, -1]) {
-      for (const b of [3.96, 3.63]) add(parts, M.under, box(END_M - b - 0.016, END_M - b + 0.016, 0.38, 0.86, s * 1.36, s * 1.4));
-      for (const y of [0.4, 0.82]) add(parts, M.under, box(END_M - 3.96, END_M - 3.63, y - 0.012, y + 0.012, s * 1.33, s * 1.41));
+      for (const b of [3.96, 3.63]) add(upright, M.under, box(END_M - b - 0.016, END_M - b + 0.016, 0.38, 0.86, s * 1.36, s * 1.4));
+      for (const y of [0.4, 0.82]) add(upright, M.under, box(END_M - 3.96, END_M - 3.63, y - 0.012, y + 0.012, s * 1.33, s * 1.41));
     }
 
     // ── The hump over the cab: a ventilator's cover, louvred at its shoulders ──
@@ -684,10 +689,10 @@ export default (P: TrainProfile): UnitModel => {
   const finish = noseTexture("finish", 1024, 512);
   const skin = worn(new THREE.MeshPhysicalMaterial({ map: noseTexture("colour", 4096, 1536), roughnessMap: finish, metalnessMap: finish, roughness: 1, metalness: 1 }), 0.3, 0.3, 0.012);
 
-  const shared = perKind((k): Built => {
-    const parts = carBody(k);
-    if (k === "end") frontParts(parts);
-    return merge(parts, occlusion);
+  const shared = perKind((k): { body: Built; upright: Built } => {
+    const { parts, upright } = carParts(k);
+    if (k === "end") frontParts(parts, upright);
+    return { body: merge(parts, occlusion), upright: merge(upright, occlusion) };
   });
 
   const glowing = (color: number, power: number) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(power) });
@@ -704,7 +709,7 @@ export default (P: TrainProfile): UnitModel => {
 
   /** An end car with its lamps lit for the way it is going. */
   function cab(n: 1 | 6, unit: Cell, state: "head" | "tail" | null): THREE.Group {
-    const car = toGroup(shared.end), face = new THREE.Mesh(nose, skin);
+    const car = toGroup(shared.end.body), face = new THREE.Mesh(nose, skin);
     face.castShadow = face.receiveShadow = true;
     car.add(face, lettering("end", n));
     const lens = (y: number, z: number, r: number, m: THREE.Material) => {
@@ -739,16 +744,19 @@ export default (P: TrainProfile): UnitModel => {
   return {
     lengthM: UNIT_M,
     contactWireM: CONTACT_WIRE_M,
+    tilt: TILT,
     build(index, count) {
       let ahead = 0;
       return TRAIN.map(([kind, turned], i) => {
         const n = (i + 1) as 1 | 2 | 3 | 4 | 5 | 6, unit = UNITS[index % UNITS.length];
-        const body = n === 1 || n === 6 ? cab(n, unit, n === 1 && index === 0 ? "head" : n === 6 && index === count - 1 ? "tail" : null) : toGroup(shared[kind]).add(lettering(kind, n));
+        const body = n === 1 || n === 6 ? cab(n, unit, n === 1 && index === 0 ? "head" : n === 6 && index === count - 1 ? "tail" : null) : toGroup(shared[kind].body).add(lettering(kind, n));
         // Every car's bogies stand 3 and 22 m from its inner or rear end; hang it from their middle.
         const middle = BOGIE_IN + bogieGapM / 2, length = PLAN[kind].length;
-        body.position.x = turned ? middle : -middle;
-        body.rotation.y = turned ? Math.PI : 0;
-        const car = { object: new THREE.Group().add(body), behind: ahead + (turned ? middle : length - middle), pivot: bogieGapM / 2, lengthM: length, centreM: (turned ? -1 : 1) * (length / 2 - middle) };
+        const upright = toGroup(shared[kind].upright), leans = new THREE.Group().add(body);
+        for (const it of [body, upright]) { it.position.x = turned ? middle : -middle; it.rotation.y = turned ? Math.PI : 0; }
+        body.position.y = -ROLL_M;
+        leans.position.y = ROLL_M;
+        const car = { object: new THREE.Group().add(upright, leans), leans, behind: ahead + (turned ? middle : length - middle), pivot: bogieGapM / 2, lengthM: length, centreM: (turned ? -1 : 1) * (length / 2 - middle) };
         ahead += length + GAP_M;
         return car;
       });

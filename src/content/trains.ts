@@ -47,7 +47,7 @@ import makeCpUte2240Hud from "../hud-skins/cp-ute-2240.ts";
 import makeCpUte3150Hud from "../hud-skins/cp-ute-3150.ts";
 import makeRhbAbe812Hud from "../hud-skins/rhb-abe812.ts";
 
-import type { Group } from "three";
+import type { Group, Object3D } from "three";
 import type { TrainProfile } from "../../schemas/types.js";
 
 /** What the engine hands a skin on every frame (route-page.ts). */
@@ -85,6 +85,8 @@ export interface UnitModel {
   lengthM: number;
   /** Height of the contact wire its pantographs reach (m above the rail head). */
   contactWireM: number;
+  /** For a train whose bodies lean into curves. */
+  tilt?: Tilt;
   /** The cars of Unit `index` of `count` coupled, front to back. Without a `trip` its signs say what they were photographed saying. */
   build(index: number, count: number, trip?: Trip): UnitCar[];
 }
@@ -98,6 +100,9 @@ export interface Trip {
   everyStation: boolean;
 }
 
+/** The most a train leans, and the speed it starts to at. */
+export interface Tilt { upToDeg: number; fromKmh: number }
+
 /** One car, free to follow the track on its own two bogies. */
 export interface UnitCar {
   /** Origin at rail height midway between the bogies, facing +x. */
@@ -110,6 +115,8 @@ export interface UnitCar {
   lengthM?: number;
   /** How far the middle of the body is ahead of the origin (m), where it is not at it. */
   centreM?: number;
+  /** The part of `object` that leans on a train that tilts, about its own x axis. */
+  leans?: Object3D;
 }
 
 /** A Unit as the engine holds it: its profile data, with its skin built. */

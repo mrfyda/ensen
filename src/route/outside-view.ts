@@ -13,6 +13,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 
+import { leanAt, leanOver } from "./tilting.ts";
 import { openAirM, shutOut, trainInDark } from "./tunnels.ts";
 import { painted } from "./world-surfaces.ts";
 
@@ -238,12 +239,17 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
     beam.target.position.x = cars[0].behind + mix("aim");
   }
 
+  // A world that rolls is not for a Player who asked for less motion.
+  const tilt = matchMedia("(prefers-reduced-motion: reduce)").matches ? undefined : model.tilt;
   let lastS = NaN, cab = false;
   const darkAt = (s: number) => world.tunnels.dark(s, 0, line.at(s).z);
   function placeWorld(posM: number, velMs: number): number {
     const s = line.fromEngine(posM);
     nose = line.at(s);
-    world.keep(s, cab ? 1300 : 700, !(Math.abs(s - lastS) < 100));
+    const near = Math.abs(s - lastS) < 100;
+    world.keep(s, cab ? 1300 : 700, !near);
+    // Where the train has not moved the game is paused, and it stays as it leans.
+    if (tilt && s !== lastS) for (const { leans, behind } of cars) if (leans) leans.rotation.x = leanOver(leans.rotation.x, leanAt(line, s - behind, velMs, tilt), near && velMs ? Math.abs(s - lastS) / velMs : Infinity);
     lastS = s;
     for (const { object, behind, pivot } of cars) {
       const p = line.at(s - behind, pivot);
@@ -257,6 +263,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
 
   const eyeCamera = new THREE.PerspectiveCamera(58, 16 / 9, world.horizon ? 1 : 0.4, world.horizon ? 16_000 : 9000);
   eyeCamera.rotation.order = "YXZ";
+  const roll = new THREE.Quaternion();
   world.keep(line.fromEngine(o.startM), 1300, true);        // it can be made while the rest is made ready
   renderer.shadowMap.needsUpdate = true;         // or the materials sample a map that was never drawn
   await world.prepare?.(renderer, scene, eyeCamera);
@@ -282,10 +289,11 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
     },
     renderFrom(posM, velMs, eye) {
       fit();
-      const s = placeWorld(posM, velMs), car = cars[0].object;
+      const s = placeWorld(posM, velMs), { object: car, leans, behind } = cars[0];
       car.updateMatrixWorld();
-      eyeCamera.position.set(cars[0].behind - eye.seat.behind - eye.position.z, eye.seat.up + eye.position.y, eye.seat.right + eye.position.x).applyMatrix4(car.matrixWorld);
+      eyeCamera.position.set(behind - eye.seat.behind - eye.position.z, eye.seat.up + eye.position.y - (leans?.position.y ?? 0), eye.seat.right + eye.position.x).applyMatrix4((leans ?? car).matrixWorld);
       eyeCamera.rotation.set(car.rotation.z + eye.pitch, car.rotation.y - Math.PI / 2 + eye.yaw, 0);
+      if (leans) eyeCamera.quaternion.premultiply(roll.setFromAxisAngle(arm.set(1, 0, 0).applyQuaternion(car.quaternion), leans.rotation.x));
       eyeCamera.fov = eye.fov;
       eyeCamera.aspect = camera.aspect;
       eyeCamera.updateProjectionMatrix();
