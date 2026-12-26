@@ -34,6 +34,7 @@ import { assertContent, profileProblems } from "./content-invariants.ts";
 
 import makeCp0350Hud from "../hud-skins/cp-0350.ts";
 import makeCp9630Hud from "../hud-skins/cp-9630.ts";
+import makeCpCpa4000Hud from "../hud-skins/cp-cpa-4000.ts";
 import makeCpLe2600Hud from "../hud-skins/cp-le-2600.ts";
 import makeCpUdd450Hud from "../hud-skins/cp-udd-450.ts";
 import makeCpUme3400Hud from "../hud-skins/cp-ume-3400.ts";
@@ -105,6 +106,7 @@ export type Train = Omit<TrainProfile, "hud" | "model"> & {
 const HUD_SKINS: Record<string, (profile: TrainProfile) => HudSkin> = {
   "cp-0350": makeCp0350Hud,
   "cp-9630": makeCp9630Hud,
+  "cp-cpa-4000": makeCpCpa4000Hud,
   "cp-le-2600": makeCpLe2600Hud,
   "cp-udd-450": makeCpUdd450Hud,
   "cp-ume-3400": makeCpUme3400Hud,
@@ -123,6 +125,7 @@ export const HUD_SKIN_IDS = new Set(Object.keys(HUD_SKINS));
 const UNIT_MODELS: Record<string, () => Promise<{ default: (profile: TrainProfile) => UnitModel }>> = {
   "cp-0350": () => import("../unit-models/cp-0350.ts"),
   "cp-9630": () => import("../unit-models/cp-9630.ts"),
+  "cp-cpa-4000": () => import("../unit-models/cp-cpa-4000.ts"),
   "cp-le-2600": () => import("../unit-models/cp-le-2600.ts"),
   "cp-udd-450": () => import("../unit-models/cp-udd-450.ts"),
   "cp-ume-3400": () => import("../unit-models/cp-ume-3400.ts"),
