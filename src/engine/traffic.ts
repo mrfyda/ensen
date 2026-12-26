@@ -375,6 +375,7 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
     if (!lock.place(t, t.tailM, t.noseM)) return false;
     t.wasM = t.noseM;
     running.push(t);
+    timesOf(t);                                                 // now, one by one, rather than all when the first train asks
     return true;
   };
 
@@ -634,9 +635,9 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
   // ── One second ──────────────────────────────────────────────────────────
   function step(nowS: number): void {
     adrift = adrift.filter((t) => !joins(t, nowS));
-    for (let i = due.length - 1; i >= 0 && due[i].leavesS - READY_S <= nowS; i--) {
-      if (nowS >= due[i].askS) { if (comes(due[i], nowS)) due.splice(i, 1); else due[i].askS = nowS + COME_S; }
-    }
+    // One new train a second: laying its way is the longest thing done here.
+    const next = due.findLastIndex((t) => t.leavesS - READY_S > nowS) + 1, i = due.findLastIndex((t, k) => k >= next && nowS >= t.askS);
+    if (i >= next && i >= 0) { if (comes(due[i], nowS)) due.splice(i, 1); else due[i].askS = nowS + COME_S; }
     for (const t of [...running]) {
       if (!running.includes(t)) continue;                       // it has just made room
       askFor(t, nowS);
@@ -765,6 +766,7 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
     if (!put(mine)) throw new Error(`train ${mine.service.number} has no track to stand on`);
   }
   while (due.length && due.at(-1)!.leavesS <= startS) { const t = due.pop()!; if (!joins(t, startS)) adrift.push(t); }
+  for (const t of [...running]) if (running.includes(t)) askFor(t, startS);     // all at once only here, before anything is drawn
 
   return {
     /** `dt` seconds on. The Player's train goes in as it is at the end of them. */
