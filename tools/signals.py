@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Signals for the national network, and the other tracks a train can be sent over in a station.
 
-  python3 tools/signals.py [--network network]
+  python3 tools/signals.py [--network network] [--out network]
 
 Reads the files tools/network.py wrote and adds two of its own: signals.json and
 signals.txt, the report. Needs numpy. The same input gives the same files.
@@ -391,7 +391,9 @@ def place(t, chain_list, system):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--network", type=Path, default=Path(__file__).resolve().parent.parent / "network")
+    ap.add_argument("--out", type=Path, help="where to write, if not beside the network")
     a = ap.parse_args()
+    out = a.out or a.network
     t = Track(a.network)
     ways = ways_round(t)
     add_platforms(t, ways)
@@ -415,10 +417,10 @@ def main():
         "signals": [{**g, "system": kinds.index(g["system"])} for g in signals],
         "loops": loops,
     }
-    (a.network / "signals.json").write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n")
+    (out / "signals.json").write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n")
     lines = {i: t.s[i]["name"].split(" - ")[0] for i in sorted(abs(v) for v in t.taken) if t.s[i]["name"]}
     text = report(t, signals, dropped, loops, system, missing, spread(t, ways, lines))
-    (a.network / "signals.txt").write_text(text + "\n")
+    (out / "signals.txt").write_text(text + "\n")
     print(text)
 
 
