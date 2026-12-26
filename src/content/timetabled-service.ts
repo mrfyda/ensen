@@ -12,6 +12,7 @@
 //  Pure: the files arrive through `sources`, so a browser and Node both can.
 // ─────────────────────────────────────────────────────────────────────────
 
+import { noseAt } from "../engine/traffic.ts";
 import { trainOn } from "./timetable.ts";
 
 import type { Call, TimetabledTrain } from "./timetable.ts";
@@ -131,8 +132,7 @@ async function layRun(net: Tracks, run: Run, calls: Call[], { unit, lengthM, ser
   // Centred on the platform, as tools/network_line.py does; its far end if the train is longer.
   const zero = begins[before.length];
   const noses = run.calls.map((c) => {
-    const [lo, hi] = c.platform ?? [c.at, c.at];
-    const nose = zero + Math.max(lo, Math.min((lo + hi + lengthM) / 2, hi - 2));
+    const nose = zero + noseAt(c.platform ?? [c.at, c.at], lengthM);
     return Math.max(lengthM, Math.min(nose, s.at(-1)! - BUFFER_M));
   });
   const start = noses[0], end = noses.at(-1)! - start;
