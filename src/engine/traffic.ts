@@ -505,7 +505,7 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
     for (let c = t.standing ? t.call : t.call + 1; c < t.noses.length && t.noses[c] <= g.atM; c++) {
       if (c === t.noses.length - 1) return false;
       const leavesS = c === t.call ? t.leavesS : t.calls[c].depS!;
-      if (plan.signals[g.id].kind === "starting" && nowS < leavesS - ROUTE_S) return false;
+      if ((!t.driven || plan.signals[g.id].kind === "starting") && nowS < leavesS - ROUTE_S) return false;
     }
     return true;
   }
@@ -643,13 +643,20 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
     return false;
   }
 
-  /** Whether a train that goes now is off the track it shares with another, from a section on, before that one comes to it. */
+  /** Whether a train that goes now is off the track it shares with another before that one comes to it: from a section on, to the next place where that one gets by. */
   function isGoneBefore(t: Train, o: Train, section: number, nowS: number): boolean {
     const mineS = timesOf(t), theirs = timesOf(o), way = t.way.sections, late = lateBy(t, nowS), behind = lateBy(o, nowS), sign = theirs.has(section) ? 1 : -1;
     for (let k = way.indexOf(section); k < way.length && theirs.has(sign * way[k]) && mineS.has(way[k]); k++) {
+      if (letsBy(t, k, sign < 0)) return true;
       if (mineS.get(way[k])![1] + late + CLEAR_S > theirs.get(sign * way[k])![0] + behind) return false;
     }
     return true;
+  }
+
+  /** Whether another can get by a train on a section ahead: an opposing one at any loop, one that follows only where the train is booked to stand for long. */
+  function letsBy(t: Train, k: number, against: boolean): boolean {
+    const { begins } = t.way, stands = t.calls.some(({ arrS, depS }, c) => arrS !== null && depS! - arrS > LONG_S && t.noses[c] > begins[k] && t.noses[c] <= begins[k + 1]);
+    return (against || stands) && t.rounds.some((r) => r.fits && r.from >= t.front && r.after < k && k < r.before);
   }
 
   /** Whether the Player, who keeps to the booked track, or a train that runs through without a stop, will want a block while this train is on it. A loop is only left to the Player, and only if it would stand where the Player has to run. */
@@ -659,9 +666,9 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
     const spare = standsLong(t, stop ? leavesS : leftS(t, fromM)), untilS = Math.max(nowS + 60, leavesS) + (spare ? VAGUE_S + spare : 30);
     const track = byLoop ? way.sections.filter((_, k) => way.begins[k + 1] > toM - t.lengthM && way.begins[k] < toM) : beyondSwitch(way, fromM, toM);
     return track.some((i) => running.some((o) => {
-      if (o === t || (!o.driven && (byLoop || (stop ? o.calls.some((c) => c.stop === stop.stop) : !spare || !aheadInTheEnd(o, t))))) return false;
+      if (o === t || (!o.driven && (byLoop || (stop ? o.calls.some((c) => c.stop === stop.stop) : !spare)))) return false;
       const over = comesOver(o, i, nowS);
-      return over !== null && over.inS < untilS && over.offS > nowS;
+      return over !== null && over.inS < untilS && over.offS > nowS && (o.driven || !!stop || over.against || aheadInTheEnd(o, t));
     }));
   }
 
@@ -693,12 +700,13 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
       waits(t, g.id);
       return true;
     }
-    if (toM !== stop && t.vel ** 2 / (2 * brake) > left - 3 * t.vel) t.checked = true;
+    const slows = toM !== stop && t.vel ** 2 / (2 * brake) > left - 3 * t.vel;
+    if (slows) t.checked = true;
     if (t.vel === 0 && left < 1 && toM !== stop) {
       waits(t, g.id);
       return true;
     }
-    if (t.standing || (t.checked && toM === stop)) { t.standing = false; t.checked = false; pace(t, nowS); }
+    if (t.standing || (t.checked && !slows)) { t.standing = false; t.checked = false; pace(t, nowS); }
     // The speed from which the braking it plans still stops it there, a second from now.
     const stopping = -brake / 2 + Math.sqrt(Math.max(0, brake ** 2 / 4 + 2 * brake * (left - t.vel / 2)));
     const v = Math.max(0, t.vel - physics.maxBrake, Math.min(t.vel + pull(physics, t.vel), t.cap, allowedAt(t, t.noseM + t.vel), stopping));

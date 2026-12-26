@@ -349,7 +349,10 @@ export function createInterlocking(plan: NetworkSignals, booked: Iterable<number
       }
       if (p === Infinity) break;
     }
-    if (best < 0) return false;
+    if (best < 0) {
+      if (here) return false;
+      best = m.stopAt;                                          // it has the track to there, and leaves what is behind it
+    }
     const to = way.main[best]?.part ?? way.parts.length;
     for (const part of asides) if (aside[part] === id) aside[part] = 0;
     for (const part of loop ? loop.parts : way.parts.slice(standsFrom(m, best, to), to)) { aside[part] = id; asides.push(part); }
@@ -404,11 +407,12 @@ export function createInterlocking(plan: NetworkSignals, booked: Iterable<number
     m.rear = m.front;
   }
 
-  /** Whether there is a way for a train past where another stands, whoever else is on it now. */
-  function getsPast(m: Movement, { id }: Movement): boolean {
+  /** Whether there is a way for a train past where another waits at the signal it may run up to, whoever else is on it now. */
+  function getsPast(m: Movement, waits: Movement): boolean {
+    const under = waits.way.parts.slice(standsFrom(waits, waits.stopAt, waits.front), waits.front);
     for (let p = m.front; p < m.way.parts.length; p++) {
-      if (holder[m.way.parts[p]] !== id) continue;
-      const round = m.driven ? undefined : m.rounds.find((r) => r.fits && r.from <= p && p < r.to && r.from >= m.front && r.parts.every((part) => holder[part] !== id));
+      if (!under.includes(m.way.parts[p])) continue;
+      const round = m.driven ? undefined : m.rounds.find((r) => r.fits && r.from <= p && p < r.to && r.from >= m.front && !r.parts.some((part) => under.includes(part)));
       if (!round) return false;
       p = round.to - 1;
     }

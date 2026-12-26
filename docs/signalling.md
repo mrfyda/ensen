@@ -138,7 +138,8 @@ where the others can pass it.
 
 - Trains keep to the booked track. Where it is taken, or the Player or a train that
   does not stop will need it, a train goes round by a loop. It waits up to 2 minutes
-  for that loop to be free (ASSUMED).
+  for that loop to be free (ASSUMED). A train that has the time to wait for an opposing
+  one that does not stop leaves the booked track to it.
 - **The booked order holds for 5 minutes** (ASSUMED). A train lets one that is booked
   before it go first, if that one is on the move and can be there within 5 minutes. A
   train that is booked to stand for longer than its passengers need, or has more time
@@ -146,6 +147,14 @@ where the others can pass it.
   crossing stays where the timetable has it while a train is a little late. If it is
   very late the other goes on, and they cross at another station. R describes both:
   the booked crossing, and the regulator who moves it.
+- **It waits as far on as it can.** It goes on if it reaches the next loop before an
+  opposing train comes there, or, before a train that overtakes it, the next station
+  where it is booked to stand for long. CP gives no times where a train passes without a
+  stop. They are ASSUMED from an even speed between its stops, so a train that is
+  overtaken can be let go some minutes later than CP has it.
+- A signal beyond a stop is cleared 45 s before the train leaves that stop (ASSUMED), so
+  that it keeps no junction from others while it stands. The Player's block and home
+  signals are cleared earlier.
 - The Player's train holds track like any other, and is never sent another way. If it
   still stands at a platform 2 minutes after its time with its signal cleared, and
   another train needs the track, the signal goes back to danger (ASSUMED).
