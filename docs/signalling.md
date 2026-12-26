@@ -92,14 +92,21 @@ The second rule keeps opposing trains off a single line, and it makes a deadlock
 impossible: there is always a train that can go on. A train may wait on the way only
 where the others can pass it.
 
-- Trains keep to the booked track. Where it is taken, or a train that does not stop
-  will need it, a train goes round by a loop.
+- Trains keep to the booked track. Where it is taken, or the Player or a train that
+  does not stop will need it, a train goes round by a loop. It waits up to 2 minutes
+  for that loop to be free (ASSUMED).
 - **The booked order holds for 5 minutes** (ASSUMED). A train lets one that is booked
-  before it go first, if that one can be there within 5 minutes and nobody has waited
-  longer. So a crossing stays where the timetable has it while a train is a little
-  late. If it is very late the other goes on, and they cross at another station.
-  R describes both: the booked crossing, and the regulator who moves it.
-- The Player's train holds track like any other, and is never sent another way.
+  before it go first, if that one is on the move and can be there within 5 minutes. A
+  train that is booked to stand for longer than its passengers need, or has more time
+  to its next stop than it can use, waits for as long as it has that time. So a
+  crossing stays where the timetable has it while a train is a little late. If it is
+  very late the other goes on, and they cross at another station. R describes both:
+  the booked crossing, and the regulator who moves it.
+- The Player's train holds track like any other, and is never sent another way. If it
+  still stands at a platform 2 minutes after its time with its signal cleared, and
+  another train needs the track, the signal goes back to danger (ASSUMED).
+- An empty train that has ended its run, or has long to wait, leaves a track that
+  another train needs.
 
 ## The other trains
 
@@ -109,6 +116,10 @@ where the others can pass it.
   and at its last for 3 minutes. One that is followed from there by a train of the
   same Unit within 30 minutes stays, and becomes that train.
 - Slopes are left out of the other trains' running.
+- `pnpm traffic:day` runs a whole day of them and checks every second that no two are
+  in one block, that no two opposing ones are on one single line, and that none passes
+  a signal at danger. `pnpm drive:all --traffic` and `pnpm drive:late` put the Player
+  among them.
 
 ## Left out
 

@@ -16,7 +16,7 @@
 import { createInterlocking } from "./interlocking.ts";
 import { teFactor } from "./train-physics.ts";
 
-import type { Aspect, Loop, Movement, Round, Way } from "./interlocking.ts";
+import type { Aspect, Loop, Movement, Round, Way, WaySignal } from "./interlocking.ts";
 import type { TrainPhysics } from "./train-physics.ts";
 import type { NetworkSignals } from "../../schemas/types.js";
 
@@ -467,11 +467,14 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
   }
 
   // ── Signals ─────────────────────────────────────────────────────────────
+  /** Whether a signal is the starting signal of the station a train stands at, and not of a later one. */
+  const isStarting = (t: Train, g: WaySignal): boolean => plan.signals[g.id].kind === "starting" && t.way.main.find((v) => v.atM > t.noseM) === g;
+
   /** Whether it is time to ask for the signal a train may run up to. */
   function asks(t: Train, nowS: number): boolean {
     const g = t.way.main[t.stopAt];
     if (!g || nowS < t.askS) return false;
-    const v = Math.min(allowedAt(t, t.noseM), t.cap, t.vel + 10), starts = t.standing && plan.signals[g.id].kind === "starting";
+    const v = Math.min(allowedAt(t, t.noseM), t.cap, t.vel + 10), starts = t.standing && isStarting(t, g);
     if (!starts && g.atM - t.noseM > Math.max(NEXT_M, (v * v) / (2 * BRAKING) + v * SIGHT_S)) return false;
     for (let c = t.standing ? t.call : t.call + 1; c < t.noses.length && t.noses[c] <= g.atM; c++) {
       if (c === t.noses.length - 1) return false;
@@ -659,7 +662,7 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
     const { physics } = t.service, brake = EASY * physics.maxBrake, g = t.way.main[t.stopAt], stop = t.noses[t.call + 1];
     const toM = g && g.atM < stop ? g.atM - SHORT_M : stop, left = toM - t.noseM;
     // Nobody leaves a platform while the starting signal is at danger.
-    if (t.standing && toM !== stop && plan.signals[g.id].kind === "starting") {
+    if (t.standing && toM !== stop && isStarting(t, g)) {
       waits(t, g.id);
       return true;
     }

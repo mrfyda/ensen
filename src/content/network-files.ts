@@ -1,18 +1,21 @@
 // The national network as a browser fetches it: what a timetabled Service is built from.
 
-import { assertContent, networkPathsProblems, networkPieceProblems, networkProblems } from "./content-invariants.ts";
+import { assertContent, networkPathsProblems, networkPieceProblems, networkProblems, networkSignalsProblems } from "./content-invariants.ts";
 import { fetchJson } from "./fetch-json.ts";
 import { loadTrain } from "./trains.ts";
 
 import type { ServiceSources } from "./timetabled-service.ts";
 import type { Train } from "./trains.ts";
-import type { NetworkPaths, NetworkPiece, RailwayNetwork, Timetable } from "../../schemas/types.js";
+import type { NetworkPaths, NetworkPiece, NetworkSignals, RailwayNetwork, Timetable } from "../../schemas/types.js";
 
 async function load<T>(url: string, problems: (data: T) => string[]): Promise<T> {
   const data = await fetchJson<T>(url);
   assertContent(url, problems(data));
   return data;
 }
+
+/** What the other trains and the signals run on: src/engine/traffic.ts. */
+export const loadSignals = () => load<NetworkSignals>("network/signals.json", networkSignalsProblems);
 
 export async function networkSources(timetable: Timetable): Promise<ServiceSources<Train>> {
   const [index, paths] = await Promise.all([
