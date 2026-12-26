@@ -64,7 +64,7 @@ function hoodShell(low: number, length: number): THREE.BufferGeometry {
   return surface(over.length, 2, (r, c) => { const [z, y] = over[r]; return [c ? -fall(z, y) : -length, y, z, c ? 0 : -length, r * 0.1]; });
 }
 /** The leading hood as the Driver sees it over the desk: its end's middle at x = 0. */
-export const shortHood = () => [hoodEnd(3.0), hoodShell(3.0, 1.75)];
+export const shortHood = () => [hoodEnd(3.0), hoodShell(3.0, 1.5)];
 export const HOOD_FACE_M = FACE;
 
 // ── The cab, the same at both ends about its middle ──────────────────────
@@ -219,9 +219,9 @@ export default (P: TrainProfile): UnitModel => {
     }
     for (const s of [6.5, 7.44, 8.36]) put(M.orange, ...[0, 1, 2, 3, 4, 5].map((i) => { const a = i * 0.17, b = a + 0.17; return rod([X(s), crown(a) + 0.012, side * a], [X(s), crown(b) + 0.012, side * b], 0.016, 6); }));
     for (const s of [6.75, 7.15, 7.7, 8.1]) rail(M.orange, 0.013, [X(s - 0.14), 3.4, side * 1.0], [X(s - 0.1), 3.45, side * 1.05], [X(s + 0.1), 3.45, side * 1.05], [X(s + 0.14), 3.4, side * 1.0]);
-    const plate = new THREE.PlaneGeometry(0.46, 0.18), board = Math.atan2(0.1, 0.2);
+    const plate = new THREE.PlaneGeometry(0.46, 0.18);
     put(M.number, plate.rotateX(-0.12).rotateY(side > 0 ? 0 : Math.PI).translate(X(11.63), 3.44, side * 1.115));
-    block(M.dark, 11.38, 11.88, 3.34, 3.54, side * 0.9, side * (1.095 + board * 0));
+    block(M.dark, 11.38, 11.88, 3.34, 3.54, side * 0.9, side * 1.095);
 
     // Handrails at the corners, and up past the cab.
     for (const s of [0.83, LOCO_M - 0.83]) rail(M.rail, 0.017, [X(s), PLATE_M, off(0.09)], [X(s), 2.62, off(0.09)], [X(s) + (s < 3 ? 0.03 : -0.03), 2.68, z]);
@@ -252,7 +252,7 @@ export default (P: TrainProfile): UnitModel => {
     put(M.white, new THREE.LatheGeometry([[0.165, 0], [0.21, 0], [0.212, 0.1], [0.19, 0.115], [0.166, 0.1], [0.16, 0.06]].map(([a, b]) => new THREE.Vector2(a, b)), 40).rotateZ(-end * Math.PI / 2).translate(e(FACE - 0.02), 3.5, 0),
       rod([e(FACE + 0.3), 3.5, 0], [e(FACE - 0.02), 3.5, 0], 0.18, 32), ...[-1, 1].map((s) => box(...x(e(FACE - 0.1), e(FACE - 0.04)), 3.47, 3.53, s * 0.2, s * 0.25)));
     const across: Vec[] = Array.from({ length: 15 }, (_, i): Vec => { const z = (i / 7 - 1) * 1.0; return [on(z, 3.2, 0.07), 3.295, z]; });
-    rail(M.rail, 0.013, ...across);
+    rail(M.orange, 0.014, ...across);
     for (const z of [-0.77, 0.77]) {
       const back = e(FACE + 0.12), face = on(z, 1.8, 0.09), shell = new THREE.ExtrudeGeometry(roundRect(-0.12, 1.47, 0.12, 1.92, 0.09), { depth: Math.abs(face - back) - 0.02, bevelEnabled: true, bevelSize: 0.012, bevelThickness: 0.02, bevelSegments: 3 });
       put(M.orange, shell.rotateY(end * Math.PI / 2).translate(back, 0, z));
@@ -298,11 +298,15 @@ export default (P: TrainProfile): UnitModel => {
     const panel = (s0: number, y0: number, s1: number, y1: number, r: number) => { const [a, b] = order(s0, s1); return roundRect(a, y0, b, y1, r); };
     const lay = (m: THREE.Material, shape: THREE.Shape, d: number) => put(m, new THREE.ShapeGeometry(shape, 6).translate(0, 0, z + side * d));
     for (const [a, b] of [[SIDE_WINDOW[0], SPLIT - 0.02], [SPLIT + 0.02, SIDE_WINDOW[2]]]) {
-      const pane = panel(a, SIDE_WINDOW[1], b, SIDE_WINDOW[3], 0.025);
+      // The front one's leading edge leans back with the windscreen.
+      const pane = a === SIDE_WINDOW[0]
+        ? new THREE.Shape(([[a, SIDE_WINDOW[1]], [a, 3.5], [2.47, SIDE_WINDOW[3]], [b, SIDE_WINDOW[3]], [b, SIDE_WINDOW[1]]] as Pair[]).map(([s, y]) => new THREE.Vector2(S(s), y)))
+        : panel(a, SIDE_WINDOW[1], b, SIDE_WINDOW[3], 0.025);
       wall.holes.push(pane);
       lay(M.glass, pane, -0.02);
-      for (const [p, q, y0, y1] of [[a, b, SIDE_WINDOW[1] - 0.02, SIDE_WINDOW[1] + 0.01], [a, b, SIDE_WINDOW[3] - 0.01, SIDE_WINDOW[3] + 0.02], [a - 0.02, a + 0.01, SIDE_WINDOW[1], SIDE_WINDOW[3]], [b - 0.01, b + 0.02, SIDE_WINDOW[1], SIDE_WINDOW[3]]]) put(M.rubber, box(...order(p, q), y0, y1, z - side * 0.03, z + side * 0.012));
+      for (const [p, q, y0, y1] of [[a, b, SIDE_WINDOW[1] - 0.02, SIDE_WINDOW[1] + 0.01], [Math.max(a, 2.47), b, SIDE_WINDOW[3] - 0.01, SIDE_WINDOW[3] + 0.02], [a - 0.02, a + 0.01, SIDE_WINDOW[1], a < 2.4 ? 3.5 : SIDE_WINDOW[3]], [b - 0.01, b + 0.02, SIDE_WINDOW[1], SIDE_WINDOW[3]]]) put(M.rubber, box(...order(p, q), y0, y1, z - side * 0.03, z + side * 0.012));
     }
+    put(M.rubber, rod([S(2.355), 3.5, z], [S(2.465), 3.88, z], 0.012, 8));
     lay(M.brown, wall, 0);
     const [d0, e0, d1, e1] = CAB_DOOR, frame = panel(d0 - 0.03, e0 - 0.03, d1 + 0.03, e1 + 0.03, 0.03);
     frame.holes.push(panel(d0, e0, d1, e1, 0.02));
@@ -348,7 +352,7 @@ export default (P: TrainProfile): UnitModel => {
     };
     for (const lead of [true, false]) { const s = (v: number) => (lead ? v : LOCO_M - v), [a, b] = lead ? [s(0.58), s(1.05)] : [s(1.05), s(0.58)]; ladder(a, b, 1.17, 0.42, [0.44, 0.8, 1.16], 1.55); }
     const [a, b] = side < 0 ? [3.42, 3.9] : [mirrored(3.9), mirrored(3.42)];
-    ladder(a, b, side < 0 ? 1.4 : 1.4, 0.55, [0.57, 0.95], STEPS_WIDTH_M / 2);
+    ladder(a, b, 1.4, 0.55, [0.57, 0.95], STEPS_WIDTH_M / 2);
     const lug = side < 0 ? [3.36, 4.62] : [mirrored(4.62), mirrored(3.36)];
     block(M.orange, lug[0], lug[1], 1.36, 1.39, side * 1.6, side * STEPS_WIDTH_M / 2); for (const s of lug) block(M.orange, s - 0.015, s + 0.015, 1.14, 1.4, side * 1.6, side * STEPS_WIDTH_M / 2);
   }

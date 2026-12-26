@@ -32,6 +32,7 @@ import { parse as parseYaml } from "yaml";
 
 import { assertContent, profileProblems } from "./content-invariants.ts";
 
+import makeCpLd1400Hud from "../hud-skins/cp-ld-1400.ts";
 import makeCpUqe2300Hud from "../hud-skins/cp-uqe-2300.ts";
 import makeCpUqe3500Hud from "../hud-skins/cp-uqe-3500.ts";
 import makeCpUte2240Hud from "../hud-skins/cp-ute-2240.ts";
@@ -98,6 +99,7 @@ export type Train = Omit<TrainProfile, "hud" | "model"> & {
 };
 
 const HUD_SKINS: Record<string, (profile: TrainProfile) => HudSkin> = {
+  "cp-ld-1400": makeCpLd1400Hud,
   "cp-uqe-2300": makeCpUqe2300Hud,
   "cp-uqe-3500": makeCpUqe3500Hud,
   "cp-ute-2240": makeCpUte2240Hud,
