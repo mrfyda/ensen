@@ -3,7 +3,12 @@
 Can a cab-ride film be placed on a known track plan automatically, with no camera
 calibration entered by hand? Tested on Campolide → Alverca with `tools/film_lineup.py`.
 
-**Yes, on this one film.** Leg lengths are wrong by 0.7% on average and 1.5% at worst.
+**Two films so far.** On the second, which it had never seen, the tool
+[failed](#second-film-alcântara-terra--castanheira-do-ribatejo): 31% on average, 92% at worst.
+One fault was behind it. With that mended both films pass, but the second is then no longer a
+blind test. Whether it holds on any film is still open.
+
+**On the first film: yes.** Leg lengths are wrong by 0.7% on average and 1.5% at worst.
 At the timed platforms the position is at most 44 m out, mostly under 20 m. That is good enough to
 replace the measured telemetry, but not to stop a train at a platform by.
 
@@ -149,7 +154,8 @@ have not been tried on another.
 - **The map's path is sometimes not the film's.** Near 1.9 km the film changes track at
   other places than `track.json` does.
 - **Darkness.** In the tunnel at 340 s the speed is carried across, not measured.
-- **One film, one camera, 30 fps.** Windows and the limit on acceleration count frames.
+- **One film, one camera, 30 fps.** Windows and the limit on acceleration count frames. A second
+  film is [below](#second-film-alcântara-terra--castanheira-do-ribatejo).
 - **Intros, cuts and credits** are not handled. This film was trimmed by hand.
 
 ## Cost
@@ -268,3 +274,145 @@ measured changed, and the alignment ran from the file as it is at `33789b4`.
   platforms to 12 m rms a leg, 21 m at worst, so no station in the truth is far out.
 - 1128 s for the 3262 s film with two workers, 2627 s of processor time, 549 MB per worker.
   The alignment takes 9 s and 737 MB.
+
+## Why it failed
+
+**The tool lost the horizon at every stop.** Each time this train sets off, the whole picture
+shifts down by a quarter of its height within a second, from row 290 to row 550 of 1080.
+A minute or so later it goes back. The tool looks for the horizon again every second, but it
+refused any answer more than 80 px from the last one, taking it for noise while standing. So
+after a stop it refused every right answer, until its next 145 s part of the film began. It was
+wrong for 47% of the time the train moved. With a wrong horizon the strip of "ground" is partly
+sky and hills, which stand still, so the speed reads as nearly zero.
+
+The first film could not show this: that train never goes below 1 m/s, and its horizon moves by
+64 px in all.
+
+Looked at and **not** the cause:
+
+- **Overlays.** The speed box is outside the strip of ground and holds 1.4% of the corners.
+- **The tunnel** (76–155 s). With the fix the leg through it is right to 0.1%.
+- **Another track than the plan's.** The platforms agree at all 17 stations.
+- **The camera's tilt.** The shift moves the picture and does not turn the camera: the metres per row
+  of slide are the same in both states (107.9 ± 0.5 and 107.1 ± 0.3 mm), where a tilt would change
+  them by about 4%.
+
+## After one fix: it passes, but this is no longer a blind test
+
+A far answer now counts if four different starts agree on it, and nothing is looked for while
+the picture stands still. Nothing else that measures was changed, and no setting was tuned on the
+stations. Halving or doubling the three new limits moves the horizon by over 10 px in none of the
+594 seconds tried.
+
+| station | line-up | slide only | GPS stretched |
+|---|---|---|---|
+| Alcântara-Terra (leaving) | −1 | 0 | 0 |
+| Campolide | +1 | −55 | −958 |
+| Sete Rios | −5 | −76 | −1279 |
+| Entrecampos | −13 | −92 | −1266 |
+| Roma-Areeiro | −8 | −121 | −1287 |
+| Marvila | −7 | −102 | −1198 |
+| Braço de Prata | −7 | −105 | −1180 |
+| Oriente | +20 | −116 | −1122 |
+| Moscavide | −2 | −132 | −1126 |
+| Sacavém | −48 | −133 | −1090 |
+| Bobadela | −25 | −112 | −1036 |
+| Santa Iria | −32 | −124 | −837 |
+| Póvoa | +2 | −110 | −728 |
+| Alverca | −30 | −85 | −535 |
+| Alhandra | −14 | −47 | −371 |
+| Vila Franca de Xira | −10 | +6 | −169 |
+| Castanheira (arriving) | −7 | 0 | 0 |
+
+Position errors in metres. The truth is good to 4–6 m.
+
+| leg | line-up | slide only |
+|---|---|---|
+| Alcântara-Terra – Campolide | +0.1% | −2.2% |
+| Campolide – Sete Rios | −0.6% | −1.8% |
+| Sete Rios – Entrecampos | −0.4% | −0.9% |
+| Entrecampos – Roma-Areeiro | +0.4% | −2.5% |
+| Roma-Areeiro – Marvila | 0.0% | +0.7% |
+| Marvila – Braço de Prata | 0.0% | −0.3% |
+| Braço de Prata – Oriente | +1.2% | −0.5% |
+| Oriente – Moscavide | −2.0% | −1.4% |
+| Moscavide – Sacavém | −2.4% | 0.0% |
+| Sacavém – Bobadela | +1.7% | +1.5% |
+| Bobadela – Santa Iria | −0.2% | −0.3% |
+| Santa Iria – Póvoa | +1.4% | +0.5% |
+| Póvoa – Alverca | −0.7% | +0.6% |
+| Alverca – Alhandra | +0.4% | +0.9% |
+| Alhandra – Vila Franca de Xira | +0.1% | +1.2% |
+| Vila Franca de Xira – Castanheira | +0.1% | −0.2% |
+| **mean / worst** | **0.7 / 2.4** | 1.0 / 2.5 |
+
+- The first film, run again from the start, still passes: 0.7 / 1.6 (it was 0.7 / 1.5).
+- **Again the speed does most of the work.** Stretched between the two ends it passes alone.
+  Matching the turns cuts the worst position error from 133 m to 48 m, but on the straights
+  from Oriente to Póvoa it makes the legs worse.
+- Between stations, against the GPS fitted to the timed ends: at most 61 m out.
+
+### Does it know a wrong track now?
+
+| plan | misfit before the fix | misfit | search cost |
+|---|---|---|---|
+| the right one | 33.5° | 0.5° | 0.80 |
+| mirrored | 45° | 85° | 3.31 |
+| run backwards | 49° | 81° | 3.63 |
+| Cascais line, scaled to length | 22° | 61° | 4.21 |
+| Cascais line backwards | 22° | 24° | 4.08 |
+| both ends given 100 m wrong | 32–36° | 0.5° | 0.80–0.94 |
+| 300 m wrong | 32–35° | 1.1–1.2° | 1.27–1.95 |
+| 500 m wrong | 31–33° | 1.0–1.7° | 2.16–3.12 |
+| 1000 m wrong | 34° (the other way: no run possible) | 20° | 3.27 |
+
+- With the ends given up to 500 m wrong the middle of the run stays where it was, and only the
+  ends are pulled away. The misfit hardly shows it; the search cost does.
+- Each half and each outer third of the film, with one end left open, lands within 28 m of the
+  whole run. But with the start given 500 m wrong **and** the end left open the run is lost by
+  kilometres, at a misfit of 108°.
+- A track 8 m to either side changes positions by 2 m (median) and 12 m at most, so which of
+  the parallel tracks is taken hardly matters. Settings halved or doubled: 39 m at most.
+- Cost: 2689 s of processor time for the 3262 s film, 554 MB per worker. The Mac
+  slept during this run, so it gives no time on the clock; the untouched run took 1128 s.
+
+## Errors are short again
+
+14 of 17 stations are short, by 11 m on average. On the first film it was 12 of 14, by 15 m. Two things
+add up:
+
+- **A fixed part of 6–8 m**, seen on the curves of both films, where the line-up holds best.
+  The film's heading belongs to a point some way behind the camera, and a wrong distance to it
+  moves every position by just that much. The match cannot notice: its misfit stays the same for
+  any distance from 0 to 30 m. On this film the tool takes 10 m. The timed curves say 14 m
+  (12–18), so about 4 m of the 6 is explained. No delay in time shows up. On the first film the
+  curves are too few to say.
+- **On long straights the film turns when the track does not**, by some 2–3° per kilometre,
+  unevenly. The match can only explain it by shifting the run along the track, up to 50 m. This
+  goes either way: +20 m at Oriente, −48 m at Sacavém. Through Oriente, on straight track, the
+  film turns by about 3°. Where the false turning comes from is not shown.
+
+## Does "it stands at a platform here" help?
+
+No, not for the position. The 16 times this film stands still (one stop counts twice) all fell on
+a platform already, the right one each time, without being told which. So the plain rule changes
+nothing. Expecting the same spot along each platform does not help either: this train stands
+79 m past the middle on average but varies by 21 m, and the tool is already at 17 m. Pulled a
+quarter of the way there, the worst station goes from 48 to 42 m and the median from 8 to 14 m.
+
+It would make a good **check**. Platforms are a tenth of this line, so sixteen stands on
+platforms do not happen by chance on a wrong plan.
+
+## What is still missing
+
+- **Two films from one channel are not "any film".** A third film, not looked at beforehand, has to
+  pass untouched. Best from another camera, with rain, night or a dirty window, and at 25 or
+  50 fps: windows and the limit on acceleration still count frames.
+- **The trim is still by hand.** Titles and credits have to be cut off.
+- **Standing is not always seen.** In 94 s at Póvoa a sign laid over the track and a grainy
+  picture add 72 m of false movement. The curves took it out again.
+- **A run should refuse itself.** The misfit does tell: 33° when lost, 0.5–0.7° when right. The
+  tool prints it but accepts any value. A limit near 3° would catch a lost horizon or a wrong
+  line. Ends given wrong need the search cost or the check on stands.
+- **Straights** need something that does not drift, such as the bend of the rails ahead, or the
+  platforms and switches seen in the picture. Stopping at a platform needs the same.
