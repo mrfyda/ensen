@@ -61,8 +61,8 @@ export type Made = { centre: Place } & (
     lamps: number[];
   }
   | { what: "tunnel"; id: string; parts: Part[] }
-  | { what: "tile"; id: string; ground: THREE.BufferGeometry; picture: Picture; walls: THREE.BufferGeometry | null; roofs: THREE.BufferGeometry | null; spans: THREE.BufferGeometry | null; plants: { species: Species; places: Float32Array }[] }
-  | { what: "square"; id: string; ground: THREE.BufferGeometry; picture: Picture; walls: THREE.BufferGeometry | null; roofs: THREE.BufferGeometry | null; water: THREE.BufferGeometry | null }
+  | { what: "tile"; id: string; ground: THREE.BufferGeometry; picture: Picture; houses: THREE.BufferGeometry | null; spans: THREE.BufferGeometry | null; plants: { species: Species; places: Float32Array }[] }
+  | { what: "square"; id: string; ground: THREE.BufferGeometry; picture: Picture; houses: THREE.BufferGeometry | null; water: THREE.BufferGeometry | null }
 );
 
 /** Track is planned this much at a time. */
@@ -79,8 +79,8 @@ const BY_TILE_M = 110;
 export const TILE_M = 625;
 /** How far out of its tile a thing can reach: a platform's roof is this long. */
 const LONG_M = 320;
-/** How far from the track plants are drawn at all. */
-const GREEN_M = 520;
+/** How far from the track plants are drawn at all, and houses with their doors and eaves. */
+const GREEN_M = 520, CLOSE_M = 220;
 
 export const boreId = (b: Bore) => `${Math.round(b.from)}:${b.left[0].toFixed(1)}`;
 
@@ -194,24 +194,23 @@ export class WorldBuilder {
     const heights: Heights = { at: (u, v) => this.land.at(u, v), square: () => square?.land ?? null }, ground = tileMesh(heights, centre, TILE_M, dig);
     lampsOn(ground, centre, platforms.filter((p) => p.outline.some((_, i) => i % 2 === 0 && p.outline[i] > x - 20 && p.outline[i] < x + TILE_M + 20 && p.outline[i + 1] > y - 20 && p.outline[i + 1] < y + TILE_M + 20)));
     const at = (u: number, v: number) => this.land.at(u, v), things = square?.things ?? null;
-    const plants: { species: Species; places: Float32Array }[] = [], raster = await this.raster(tx, ty);
-    if (things && raster) {
-      const far = this.farFromPath(x, y);
-      if (far) for (const [species, places] of things.plants(x, y, TILE_M, centre, at, raster, far)) plants.push({ species, places: matrices(places, species === "leafy" || species === "bush" ? 1.12 : 1) });
+    const plants: { species: Species; places: Float32Array }[] = [], raster = await this.raster(tx, ty), far = this.farFromPath(x, y);
+    if (things && raster && far) {
+      for (const [species, places] of things.plants(x, y, TILE_M, centre, at, raster, far)) plants.push({ species, places: matrices(places, species === "leafy" || species === "bush" ? 1.12 : 1) });
     }
     return {
       what: "tile", id, centre, ground: bounded(ground), picture: this.picture(ours.length ? NEAR_PX : TILE_PX, x, y, TILE_M, square, false),
-      ...(things ? bothBounded(things.houses(id, centre, at, rails)) : { walls: null, roofs: null }), spans: things ? nullable(things.spans(x, y, TILE_M, centre, at, rails)) : null, plants,
+      houses: nullable(things?.houses(id, centre, at, rails, (u, v) => far !== null && far(u, v) < CLOSE_M) ?? null), spans: things ? nullable(things.spans(x, y, TILE_M, centre, at, rails)) : null, plants,
     };
   }
 
   private async square(id: string): Promise<Made> {
     const { cellM } = this.sources.index, [x, y] = id.split("_").map((v) => Number(v) * cellM), square = await this.land.glance(id), centre = { x, y, z: 0 };
-    if (!square) return { what: "square", id, centre, ground: new THREE.BufferGeometry(), picture: null, walls: null, roofs: null, water: null };
+    if (!square) return { what: "square", id, centre, ground: new THREE.BufferGeometry(), picture: null, houses: null, water: null };
     const { land, things } = square, water = new SquareThings(this.sources.scenery!, id, square.ground, null, TILE_M).waters(centre);
     return {
       what: "square", id, centre, ground: bounded(squareMesh(land)), picture: this.picture(SQUARE_PX, x, y, cellM, square, true),
-      ...(things ? bothBounded(things.town(centre, (u, v) => land.at(u, v))) : { walls: null, roofs: null }), water: nullable(water),
+      houses: nullable(things?.town(centre, (u, v) => land.at(u, v)) ?? null), water: nullable(water),
     };
   }
 
@@ -416,7 +415,6 @@ function bounded(g: THREE.BufferGeometry): THREE.BufferGeometry {
   return g;
 }
 const nullable = (g: THREE.BufferGeometry | null) => g && bounded(g);
-const bothBounded = ({ walls, roofs }: { walls: THREE.BufferGeometry | null; roofs: THREE.BufferGeometry | null }) => ({ walls: nullable(walls), roofs: nullable(roofs) });
 
 function settled(p: Part): Part {
   if (p.geometry) { bounded(p.geometry); return p; }

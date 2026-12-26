@@ -1,0 +1,287 @@
+// HOUSES — buildings as geometry: walls and roofs that say what they are faced with.
+//
+// Which building is a house, a hall or a church is the map's. What that looks like is
+// generic, and the same everywhere: GUESSED are how steep roofs are, where windows and
+// doors go, the colour of a wall, and that a church has a tower.
+//
+// Everything is one mesh for one material: a corner's colour carries the paint, and in
+// its fourth part the layer of the facings' texture (facings.ts).
+//
+// For a worker: geometry only.
+
+import * as THREE from "three";
+
+/** What a surface can be faced with, in the order of the texture's layers. */
+export const FACINGS = ["plain", "windows", "door", "balconies", "shopfront", "sheeting", "offices", "tall", "arches", "church", "glass", "concrete", "tiles", "metal", "gravel"] as const;
+export type Facing = (typeof FACINGS)[number];
+/** A texture shows so many bays across, and floors up. */
+export const BAYS = 4;
+/** Metres that a texture of a roof, or of anything without windows, covers. */
+const SPREAD_M = 4;
+export const FLOOR_M = 3.1;
+
+interface Style {
+  front: Facing;
+  /** Of the floor at the ground. */
+  ground?: Facing;
+  bayM: number;
+  /** Its front is drawn once from the ground to the eaves, not once a floor. */
+  whole?: boolean;
+  roof: Facing;
+  /** Rise of the roof for every metre in from the eaves, and the most it rises (m). */
+  slope: number;
+  most: number;
+  paints: THREE.Color[];
+}
+
+const colours = (...c: number[]) => c.map((v) => new THREE.Color(v).multiplyScalar(0.84));
+const PLASTER = colours(0xeceae4, 0xf0ede6, 0xe6e4de, 0xe9e2d2, 0xd9d6cf, 0xe8d9b8, 0xe2cdb4, 0xdcc7bd, 0xf0ede6, 0xcfd2d0);
+const BLOCKS = colours(0xe6e4de, 0xdedbd3, 0xe3dccb, 0xcfccc5, 0xd8c8b2, 0xe9e6df, 0xc9c5bd, 0xd9bfa6);
+const SHEETS = colours(0xc4c7c6, 0xd6d6d1, 0xb4bcc0, 0xcdc6b6, 0xa9adad), WHITE = colours(0xf2f0ea), STONE = colours(0xa9a59b), PANES = colours(0xdfe6e2);
+export const STEEL = new THREE.Color(0x8c9192);
+const PLAIN = new THREE.Color(1, 1, 1);
+
+const HOUSE: Style = { front: "windows", ground: "door", bayM: 3, roof: "tiles", slope: 0.42, most: 3.4, paints: PLASTER };
+const BLOCK: Style = { front: "balconies", ground: "shopfront", bayM: 3.4, roof: "gravel", slope: 0, most: 0, paints: BLOCKS };
+const STYLES: Record<string, Style> = {
+  house: HOUSE, residential: HOUSE, other: HOUSE, flats: BLOCK,
+  works: { front: "sheeting", bayM: 5, whole: true, roof: "metal", slope: 0.12, most: 2.2, paints: SHEETS },
+  shop: { front: "offices", ground: "shopfront", bayM: 3, roof: "gravel", slope: 0, most: 0, paints: BLOCKS },
+  public: { front: "tall", ground: "tall", bayM: 3, roof: "tiles", slope: 0.36, most: 3, paints: PLASTER },
+  church: { front: "church", bayM: 5, whole: true, roof: "tiles", slope: 0.6, most: 6, paints: WHITE },
+  shed: { front: "plain", bayM: 4, roof: "tiles", slope: 0.3, most: 1.6, paints: PLASTER },
+  greenhouse: { front: "glass", bayM: 4, whole: true, roof: "glass", slope: 0.4, most: 1.4, paints: PANES },
+  tower: { front: "concrete", bayM: 4, roof: "concrete", slope: 0, most: 0, paints: STONE },
+  belfry: { front: "church", bayM: 3, whole: true, roof: "tiles", slope: 0.9, most: 4, paints: WHITE },
+  station: { front: "windows", ground: "arches", bayM: 3, roof: "tiles", slope: 0.42, most: 3.4, paints: WHITE },
+  // Sheets on posts: over a platform, a petrol station, a bus stop.
+  canopy: { front: "metal", bayM: 4, roof: "metal", slope: 0.09, most: 0.4, paints: SHEETS },
+};
+STYLES.roof = STYLES.canopy;
+/** From here on up, houses are blocks (m), and roofs flat. */
+const TALL_M = 11, WIDE_M2 = 1100;
+const EAVES_M = 0.35, POST_APART_M = 8;
+/** From a floor to its windows: the ground can come so high before they are left out. */
+const SILL_M = 0.9;
+/** Tiles are redder or greyer with age. */
+const TINTS = [0xffffff, 0xe9ded6, 0xd8c8be, 0xf4e6da].map((v) => new THREE.Color(v));
+
+function styleOf(kind: string, h: number, area: number): Style {
+  const tall = h > TALL_M, style = (kind === "residential" || kind === "other") && tall ? BLOCK : STYLES[kind] ?? HOUSE;
+  if (style.roof === "tiles" && kind !== "church" && (h > TALL_M + 3 || area > WIDE_M2)) return { ...style, roof: "gravel", slope: 0, most: 0 };
+  // A low block of flats has tiles like any house.
+  return kind === "flats" && !tall && area < 500 ? { ...style, roof: "tiles", slope: 0.36, most: 3 } : style;
+}
+
+export interface House {
+  /** Its corners about the tile's place, anticlockwise. */
+  outline: THREE.Vector2[];
+  kind: string;
+  /** Heights in the scene of the tile: the ground under its middle, its eaves, and the underside or, where it stands on the ground, a little below that. */
+  middle: number;
+  top: number;
+  base: number;
+  /** The ground around it, in the same heights; null for one seen from afar. */
+  ground: ((x: number, y: number) => number) | null;
+  /** Does not stand on the ground. */
+  lifted: boolean;
+  /** Near enough to be worth doors and eaves. */
+  close: boolean;
+  /** Which of the paints and bays it has. */
+  seed: number;
+}
+
+export class Houses {
+  private readonly pos: number[] = [];
+  private readonly nor: number[] = [];
+  private readonly col: number[] = [];
+  private readonly uv: number[] = [];
+  private readonly index: number[] = [];
+
+  /** A flat, convex face, its corners anticlockwise as seen from outside: x, y (north) and z, and their places on the texture. */
+  private face(facing: Facing, c: THREE.Color, n: [number, number, number], corners: [x: number, y: number, z: number, u: number, v: number][]): void {
+    const first = this.pos.length / 3, layer = FACINGS.indexOf(facing) / 255;
+    for (const [x, y, z, u, v] of corners) { this.pos.push(x, z, -y); this.nor.push(n[0], n[2], -n[1]); this.uv.push(u, v); this.col.push(c.r, c.g, c.b, layer); }
+    for (let i = 1; i + 1 < corners.length; i++) this.index.push(first, first + i, first + i + 1);
+  }
+
+  /** A level face over a whole outline, looking up or down. */
+  private level(facing: Facing, c: THREE.Color, p: THREE.Vector2[], z: number, up: boolean): void {
+    const first = this.pos.length / 3, layer = FACINGS.indexOf(facing) / 255;
+    for (const v of p) { this.pos.push(v.x, z, -v.y); this.nor.push(0, up ? 1 : -1, 0); this.uv.push(v.x / SPREAD_M, v.y / SPREAD_M); this.col.push(c.r, c.g, c.b, layer); }
+    for (const [i, j, k] of THREE.ShapeUtils.triangulateShape(p, [])) this.index.push(first + i, first + (up ? j : k), first + (up ? k : j));
+  }
+
+  add(it: House): void {
+    const { outline: p, kind, middle, top, base, ground, lifted, close, seed } = it, area = Math.abs(THREE.ShapeUtils.area(p)), h = top - middle, thin = kind === "canopy" || kind === "roof" || (lifted && kind === "station");
+    const style = thin ? STYLES.canopy : styleOf(kind, lifted ? top - base : h, area), paint = style.paints[seed % style.paints.length];
+    const floors = Math.max(1, Math.round((lifted ? top - base : h) / FLOOR_M)), floor = (lifted ? top - base : h) / floors, from = lifted ? base : middle, shift = seed % BAYS;
+    const blank = thin || (lifted && top - base < 2.4);
+    const side = (a: THREE.Vector2, b: THREE.Vector2, first: number) => {
+      const l = a.distanceTo(b);
+      if (l < 0.05) return;
+      const n: [number, number, number] = [(b.y - a.y) / l, -(b.x - a.x) / l, 0], bays = Math.max(1, Math.round(l / style.bayM));
+      const wall = (facing: Facing, lo: number, hi: number, v0: number, v1: number, u0 = (shift + first) / BAYS, u1 = (shift + first + bays) / BAYS) => {
+        if (hi - lo > 0.01) this.face(facing, paint, n, [[a.x, a.y, lo, u0, v0], [b.x, b.y, lo, u1, v0], [b.x, b.y, hi, u1, v1], [a.x, a.y, hi, u0, v1]]);
+      };
+      const plain = (lo: number, hi: number, facing: Facing = thin ? "metal" : style.front === "concrete" ? "concrete" : "plain") => wall(facing, lo, hi, lo / SPREAD_M, hi / SPREAD_M, 0, l / SPREAD_M);
+      if (blank || l < 0.7 * style.bayM || style.front === "plain" || style.front === "concrete") { plain(base, top); return; }
+      // The lowest floor that is clear of the ground all along the wall; under it there is only plaster.
+      const foot = lifted || !ground ? from : Math.max(ground(a.x, a.y), ground((a.x + b.x) / 2, (a.y + b.y) / 2), ground(b.x, b.y));
+      if (style.whole) {
+        if (top - foot < 2) { plain(base, top); return; }
+        if (foot - base > 0.7) plain(base, foot);
+        wall(style.front, foot - base > 0.7 ? foot : base, top, 0, 1);
+        return;
+      }
+      const row = Math.ceil((foot - from - SILL_M) / floor), start = from + row * floor;
+      if (start > top - 0.5 * floor) { plain(base, top); return; }
+      const door = close && style.ground && foot - start < 0.45, upper = start + (door ? floor : 0), sink = start - base < 0.7 ? base : start;
+      if (sink > base) plain(base, start);
+      const v = (z: number) => ((z - from) / floor + (seed % 3)) / BAYS;
+      if (door) wall(style.ground!, sink, Math.min(top, upper), v(sink), v(Math.min(top, upper)));
+      if (top - upper > 0.01) wall(style.front, door ? upper : sink, top, v(door ? upper : sink), v(top));
+    };
+    p.forEach((a, k) => {
+      const b = p[(k + 1) % p.length], bays = Math.round(a.distanceTo(b) / style.bayM);
+      // Where the ground climbs along a long wall, its windows begin higher bit by bit.
+      const parts = ground && !blank && bays > 5 && Math.abs(ground(a.x, a.y) - ground(b.x, b.y)) + Math.abs(ground(a.x, a.y) - ground((a.x + b.x) / 2, (a.y + b.y) / 2)) > SILL_M ? Math.ceil(bays / 3) : 1;
+      for (let i = 0; i < parts; i++) { const [f, g] = [i, i + 1].map((v) => Math.min(1, (v * 3) / bays)); side(parts > 1 ? a.clone().lerp(b, f) : a, parts > 1 ? a.clone().lerp(b, g) : b, 3 * i); }
+    });
+
+    if (lifted || thin) this.level(thin ? "metal" : "plain", paint, p, base, false);
+    if (!style.slope || (!close && p.length > 4 && !thin)) { this.level(style.roof === "tiles" && !close ? "tiles" : style.roof, style.roof === "gravel" ? PLAIN : style.roof === "concrete" ? paint : TINTS[seed % TINTS.length], p, top, true); return; }
+    this.roof(p, top, style, thin ? paint : style.roof === "tiles" ? TINTS[seed % TINTS.length] : paint, close && style.roof === "tiles" ? EAVES_M : 0);
+    if (kind === "church" && area > 110 && !lifted) this.belfry(p, base, top + 0.6 * h);
+  }
+
+  /** Slopes up from every side of an outline until they meet, or as far as they rise. An outline that would fall apart on the way ends level there. */
+  private roof(outline: THREE.Vector2[], z: number, { slope, most, roof }: Style, c: THREE.Color, eaves: number): void {
+    let ring = tidy(outline);
+    if (ring.length < 3) return;
+    const flat = 1 / Math.hypot(1, slope), long = Math.hypot(1, slope) / SPREAD_M;
+    if (eaves) {
+      const out = ways(ring)?.map((v, i) => ring[i].clone().addScaledVector(v, -eaves));
+      if (out && out.every((v, i) => v.distanceTo(ring[i]) < 3 * eaves)) {
+        out.forEach((v, i) => { const j = (i + 1) % out.length, w = out[j]; this.face("plain", WHITE[0], [0, 0, -1], [[ring[i].x, ring[i].y, z, 0, 0], [v.x, v.y, z, 0, 0.1], [w.x, w.y, z, 0.1, 0.1], [ring[j].x, ring[j].y, z, 0.1, 0]].reverse() as [number, number, number, number, number][]); });
+        ring = out;
+      }
+    }
+    let inset = 0;
+    for (let step = 0; step < 40 && ring.length > 2 && inset < most / slope - 0.01; step++) {
+      const way = ways(ring);
+      if (!way) break;
+      const on = Math.min(most / slope - inset, untilChange(ring, way)), next = ring.map((v, i) => v.clone().addScaledVector(way[i], on));
+      if (on > 0.001) ring.forEach((a, i) => {
+        const j = (i + 1) % ring.length, b = ring[j], d = b.clone().sub(a).normalize(), at = (v: THREE.Vector2, on: number): [number, number, number, number, number] => [v.x, v.y, z + on * slope, (v.x * d.x + v.y * d.y) / SPREAD_M, on * long];
+        const corners = [at(a, inset), at(b, inset), at(next[j], inset + on), at(next[i], inset + on)];
+        this.face(roof, c, [d.y * slope * flat, -d.x * slope * flat, flat], next[i].distanceTo(next[j]) < 0.02 ? corners.slice(0, 3) : corners);
+      });
+      inset += on;
+      ring = tidy(next);
+      if (on <= 0.001 && ring.length === next.length) break;
+    }
+    if (ring.length > 2 && Math.abs(THREE.ShapeUtils.area(ring)) > 0.2) this.level(roof, c, ring, z + inset * slope, true);
+  }
+
+  /** A square tower at the western end, where most of them have it. */
+  private belfry(p: THREE.Vector2[], base: number, top: number): void {
+    const { u, lo, hi } = along(p), west = u.x < 0 ? 1 : -1, area = Math.abs(THREE.ShapeUtils.area(p)), wide = THREE.MathUtils.clamp(0.22 * Math.sqrt(area), 2.6, 5) / 2;
+    const cut = across(p, u, west > 0 ? hi - wide - 0.1 : lo + wide + 0.1)[0];
+    if (!cut || cut[1] - cut[0] < 2 * wide) return;
+    const n = new THREE.Vector2(-u.y, u.x), t = west > 0 ? hi - wide : lo + wide, c = u.clone().multiplyScalar(t).addScaledVector(n, (cut[0] + cut[1]) / 2);
+    const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => c.clone().addScaledVector(u, a * wide * 1.02).addScaledVector(n, b * wide * 1.02));
+    this.add({ outline: q, kind: "belfry", middle: base, top, base, ground: null, lifted: false, close: false, seed: 0 });
+  }
+
+  /** Posts under a roof, from the ground up to it, in one row along its middle or two if it is wide. */
+  posts(p: THREE.Vector2[], base: number, ground: (x: number, y: number) => number, blocked: (x: number, y: number) => boolean): void {
+    const { u, lo, hi } = along(p), n = new THREE.Vector2(-u.y, u.x), long = hi - lo, each = Math.max(1, Math.round((long - 3) / POST_APART_M)), end = Math.min(1.5, long / 4);
+    for (let i = 0; i <= each; i++) {
+      const t = lo + end + ((long - 2 * end) * i) / each;
+      for (const [a, b] of across(p, u, t)) {
+        const wide = b - a, rows = wide < 1 ? [] : wide < 8 ? [(a + b) / 2] : wide < 20 ? [a + 1.8, b - 1.8] : Array.from({ length: Math.ceil(wide / 14) + 1 }, (_, k, m = Math.ceil(wide / 14)) => a + 1.8 + ((wide - 3.6) * k) / m);
+        for (const r of rows) {
+          // Beside a track rather than on it.
+          const at = [0, 1.4, -1.4, 2.6, -2.6].map((s) => u.clone().multiplyScalar(t).addScaledVector(n, r + s)).find((q) => !blocked(q.x, q.y));
+          if (at) this.post(at, ground(at.x, at.y) - 0.3, base);
+        }
+      }
+    }
+  }
+
+  private post(at: THREE.Vector2, low: number, high: number): void {
+    if (high - low < 1) return;
+    const R = 0.11;
+    for (const [x, y] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+      const [ax, ay, bx, by] = [at.x + (x + y) * R, at.y + (y - x) * R, at.x + (x - y) * R, at.y + (y + x) * R];
+      this.face("plain", STEEL, [x, y, 0], [[ax, ay, low, 0, 0], [bx, by, low, 0.05, 0], [bx, by, high, 0.05, 0.5], [ax, ay, high, 0, 0.5]]);
+    }
+  }
+
+  geometry(): THREE.BufferGeometry | null {
+    if (!this.index.length) return null;
+    const g = new THREE.BufferGeometry(), n = this.pos.length / 3, nor = new Int8Array(4 * n), col = new Uint8Array(4 * n);
+    for (let i = 0; i < n; i++) {
+      for (let k = 0; k < 3; k++) nor[4 * i + k] = Math.round(this.nor[3 * i + k] * 127);
+      for (let k = 0; k < 4; k++) col[4 * i + k] = Math.round(this.col[4 * i + k] * 255);
+    }
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(this.pos), 3));
+    g.setAttribute("normal", new THREE.BufferAttribute(nor, 4, true));
+    g.setAttribute("color", new THREE.BufferAttribute(col, 4, true));
+    g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(this.uv), 2));
+    g.setIndex(this.index);
+    return g;
+  }
+}
+
+/** Without corners that are none: doubled, on a straight, or at the tip of a sliver. */
+function tidy(p: THREE.Vector2[]): THREE.Vector2[] {
+  const out = p.slice();
+  for (let i = 0; i < out.length && out.length > 2;) {
+    const a = out[(i + out.length - 1) % out.length], b = out[i], c = out[(i + 1) % out.length], [ux, uy, vx, vy] = [b.x - a.x, b.y - a.y, c.x - b.x, c.y - b.y], l = Math.hypot(ux, uy), m = Math.hypot(vx, vy);
+    if (l < 0.03 || m < 0.03 || Math.abs(ux * vy - uy * vx) < 0.015 * Math.max(l, m)) { out.splice(i, 1); i = Math.max(0, i - 2); } else i++;
+  }
+  return out;
+}
+
+/** Where each corner goes as all sides move in by a metre; null for an outline with a corner too sharp for that. */
+function ways(p: THREE.Vector2[]): THREE.Vector2[] | null {
+  const inward = p.map((a, i) => { const b = p[(i + 1) % p.length], l = a.distanceTo(b); return new THREE.Vector2(-(b.y - a.y) / l, (b.x - a.x) / l); });
+  const out = p.map((_, i) => { const m = inward[(i + p.length - 1) % p.length], n = inward[i]; return m.clone().add(n).divideScalar(1 + m.dot(n)); });
+  return out.every((v) => v.length() < 8) ? out : null;
+}
+
+/** How far all sides can move in before one is gone, or a corner runs into the side across from it. */
+function untilChange(p: THREE.Vector2[], way: THREE.Vector2[]): number {
+  let least = Infinity;
+  const n = p.length;
+  for (let j = 0; j < n; j++) {
+    const a = p[j], b = p[(j + 1) % n], l = a.distanceTo(b), d = b.clone().sub(a).divideScalar(l), va = way[j], vb = way[(j + 1) % n], closing = va.clone().sub(vb).dot(d);
+    if (closing > 1e-6) least = Math.min(least, l / closing);
+    for (let i = 0; i < n; i++) {
+      if (i === j || i === (j + 1) % n) continue;
+      const before = p[(i + n - 1) % n], after = p[(i + 1) % n], v = p[i];
+      if ((v.x - before.x) * (after.y - v.y) - (v.y - before.y) * (after.x - v.x) >= 0) continue;         // only a corner that points in can
+      const off = -(v.x - a.x) * d.y + (v.y - a.y) * d.x, rate = 1 - (-way[i].x * d.y + way[i].y * d.x);
+      if (off <= 0 || rate <= 1e-6) continue;
+      const t = off / rate, at = v.clone().addScaledVector(way[i], t).sub(a).dot(d);
+      if (at > va.dot(d) * t - 0.01 && at < l + vb.dot(d) * t + 0.01) least = Math.min(least, t);
+    }
+  }
+  return least;
+}
+
+/** The way an outline runs, by its longest side, and how far it reaches along that. */
+export function along(p: THREE.Vector2[]): { u: THREE.Vector2; lo: number; hi: number } {
+  let u = new THREE.Vector2(1, 0), most = 0;
+  p.forEach((a, i) => { const b = p[(i + 1) % p.length], l = a.distanceTo(b); if (l > most) { most = l; u = b.clone().sub(a).divideScalar(l); } });
+  const t = p.map((v) => v.dot(u));
+  return { u, lo: Math.min(...t), hi: Math.max(...t) };
+}
+
+/** The parts of a line square to `u`, `t` along it, that lie inside an outline. */
+export function across(p: THREE.Vector2[], u: THREE.Vector2, t: number): [number, number][] {
+  const n = new THREE.Vector2(-u.y, u.x), hits = p.flatMap((a, i) => { const b = p[(i + 1) % p.length], s = a.dot(u) - t, e = b.dot(u) - t; return s > 0 === e > 0 ? [] : [a.dot(n) + (s / (s - e)) * (b.dot(n) - a.dot(n))]; }).sort((a, b) => a - b);
+  return Array.from({ length: hits.length >> 1 }, (_, i) => [hits[2 * i], hits[2 * i + 1]]);
+}

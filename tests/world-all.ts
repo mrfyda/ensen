@@ -92,7 +92,7 @@ async function lookAlong(sources: ServiceSources<TrainProfile>, run: ServiceRun,
       const long = line.along[i + 1] - line.along[i];
       for (let m = 0; m < long; m++) rails.set(cell(p[2 * i] + (m / long) * (p[2 * i + 2] - p[2 * i]), p[2 * i + 1] + (m / long) * (p[2 * i + 3] - p[2 * i + 1])), i + m / long);
     }
-    for (const [what, g] of Object.entries({ ground: made.ground, "a building": made.walls, "a roof": made.roofs, "a wall or a road bridge": made.spans })) {
+    for (const [what, g] of Object.entries({ ground: made.ground, "a building": made.houses, "a wall or a road bridge": made.spans })) {
       let places = 0, high = -Infinity, at = 0;
       if (g) each(g, (gx, gy, gz) => {
         const u = gx + made.centre.x, v = made.centre.y - gz, on = rails.get(cell(u, v));

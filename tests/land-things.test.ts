@@ -18,20 +18,20 @@ const AT = { x: 0, y: 0, z: 0 };
 const square = (kind: string, h: number, more: object = {}): SceneryThings => ({
   id: "0_0", buildings: { corners: [4], x: [1000, 100, 0, -100], y: [1000, 0, 100, 0], h: [h], kind: [KINDS.buildingKinds.indexOf(kind)], from: [0], ...more },
 });
-const heights = (...of: (BufferGeometry | null)[]) => of.flatMap((g) => (g ? Array.from({ length: g.getAttribute("position").count }, (_, i) => g.getAttribute("position").getY(i)) : []));
-const built = (things: SceneryThings, slope: number) => new SquareThings(KINDS, "0_0", null, things, 625).houses("0_0", AT, (x) => 20 + slope * (x - 105), NO_RAILS);
+const heights = (g: BufferGeometry | null) => Array.from({ length: g!.getAttribute("position").count }, (_, i) => g!.getAttribute("position").getY(i));
+const built = (things: SceneryThings, slope: number) => new SquareThings(KINDS, "0_0", null, things, 625).houses("0_0", AT, (x) => 20 + slope * (x - 105), NO_RAILS, () => true);
 
 test("a house on a slope is as high as mapped over the ground under its middle", () => {
-  const { walls } = built(square("house", 70), 0.4);
-  assert.ok(Math.abs(Math.max(...heights(walls)) - 27) < 1e-4);
-  assert.ok(Math.min(...heights(walls)) < 18, "and stands on the ground at its foot");
+  const walls = heights(built(square("tower", 70), 0.4));
+  assert.ok(Math.abs(Math.max(...walls) - 27) < 1e-4);
+  assert.ok(Math.min(...walls) < 18, "and stands on the ground at its foot");
 });
 
 test("a house in a steep hillside is not buried on its uphill side", () => {
-  assert.ok(Math.max(...heights(built(square("house", 30), 1).walls)) >= 26);
+  assert.ok(Math.max(...heights(built(square("tower", 30), 1))) >= 26);
 });
 
 test("what does not stand on the ground is as thick as it says, from its underside up", () => {
-  const { walls } = built(square("tower", 40, { base: [[0, 500]] }), 0.4);
-  assert.deepEqual([Math.min(...heights(walls)), Math.max(...heights(walls))], [50, 54]);
+  const z = heights(built(square("tower", 40, { base: [[0, 500]] }), 0.4));
+  assert.deepEqual([Math.min(...z), Math.max(...z)], [50, 54]);
 });

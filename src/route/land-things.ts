@@ -3,13 +3,14 @@
 //
 // Where they are is real. What they look like is generic, and where the scenery says
 // that a height or width is a guess, so is what is drawn here. GUESSED besides: colours,
-// the pitch of roofs, and how thick plants stand.
+// and how thick plants stand. What a building looks like is houses.ts's.
 //
 // For a worker: geometry and pixels, no meshes.
 
 import * as THREE from "three";
 
 import { unstep } from "../content/packed.ts";
+import { Houses } from "./houses.ts";
 import { Ribbon } from "./ribbon.ts";
 
 import type { Scenery, SceneryGround, SceneryThings } from "../../schemas/types.js";
@@ -50,11 +51,8 @@ const PATHS = new Set(["footway", "steps", "path", "pedestrian", "cycleway"]);
 /** What the raster of a tile says of a place, besides the kinds of cover from 1 on. */
 export const BARE = 200, RASTER = 256;
 
-const PLASTER = [0xd8cfbf, 0xe3ded3, 0xd9bfa0, 0xcfa98f, 0xc9ccc9, 0xe0d3ae, 0xb9b4ab, 0xd3c4c0, 0xe6e4de, 0xe9e6dd].map((c) => new THREE.Color(c).multiplyScalar(0.82));
-const TILED = [0x9a5b41, 0xa5664a, 0x8c5340].map((c) => new THREE.Color(c)), FLAT = new THREE.Color(0x85817a), METAL = new THREE.Color(0x9a9c9b);
-const FLOOR_M = 3.1, WINDOW_M = 3;
-/** Of a house that must show above the ground on its uphill side. */
-const LEAST_M = 1.5;
+/** Of a house that must show above the ground on its uphill side, and the thickness of a roof on posts. */
+const LEAST_M = 1.5, SHEET_M = 0.4;
 /** From the rails of a tunnel to a building over it. */
 const OVER_M = 7.5;
 
@@ -85,17 +83,6 @@ function shapes(d: { corners?: number[]; rings?: number[]; x: number[]; y: numbe
 }
 const count = (s: Shapes) => s.ring.length - 1;
 const meets = ({ box }: Shapes, i: number, x0: number, y0: number, x1: number, y1: number) => box[4 * i] < x1 && box[4 * i + 2] > x0 && box[4 * i + 1] < y1 && box[4 * i + 3] > y0;
-
-function buffer(d: { pos: number[]; nor: number[]; col?: number[]; uv?: number[]; index: number[] }): THREE.BufferGeometry {
-  const g = new THREE.BufferGeometry(), n = d.pos.length / 3;
-  const four = <T extends Int8Array | Uint8Array>(out: T, v: number[], k: number, last: number) => { for (let i = 0; i < n; i++) { for (let j = 0; j < 3; j++) out[4 * i + j] = Math.round(v[3 * i + j] * k); out[4 * i + 3] = last; } return out; };
-  g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(d.pos), 3));
-  g.setAttribute("normal", new THREE.BufferAttribute(four(new Int8Array(4 * n), d.nor, 127, 0), 4, true));
-  if (d.col) g.setAttribute("color", new THREE.BufferAttribute(four(new Uint8Array(4 * n), d.col, 255, 255), 4, true));
-  if (d.uv) g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(d.uv), 2));
-  g.setIndex(d.index);
-  return g;
-}
 
 export class SquareThings {
   private readonly kinds: Scenery;
@@ -193,14 +180,14 @@ export class SquareThings {
   }
 
   // ── Houses ───────────────────────────────────────────────────────────────
-  /** Walls and roofs of the buildings in one tile, but for any that the survey or the map has standing on open track. */
-  houses(tile: string, at: Place, ground: GroundAt, rails: Rails): { walls: THREE.BufferGeometry | null; roofs: THREE.BufferGeometry | null } {
+  /** The buildings in one tile, but for any that the survey or the map has standing on open track. `close` is whether a place is near the path. */
+  houses(tile: string, at: Place, ground: GroundAt, rails: Rails, close: (x: number, y: number) => boolean): THREE.BufferGeometry | null {
     const least = new Map<number, number>();
     return this.build((this.byTile.get(tile) ?? []).filter((i) => {
       const floor = this.floorOver(i, rails);
       if (floor > -Infinity) least.set(i, floor);
       return floor < Infinity;
-    }), at, ground, rails.near, least);
+    }), at, ground, { near: rails.near, close }, least);
   }
 
   /** How high a building must begin to stand clear of what runs under it: Infinity on open track, -Infinity if there is nothing. */
@@ -222,75 +209,27 @@ export class SquareThings {
   }
 
   /** Every building of the square but the smallest, as seen from afar. */
-  town(at: Place, ground: GroundAt): { walls: THREE.BufferGeometry | null; roofs: THREE.BufferGeometry | null } {
+  town(at: Place, ground: GroundAt): THREE.BufferGeometry | null {
     const b = this.buildings;
-    return b ? this.build(Array.from({ length: count(b) }, (_, i) => i).filter((i) => !b.base.has(i) && (b.box[4 * i + 2] - b.box[4 * i]) * (b.box[4 * i + 3] - b.box[4 * i + 1]) > 90), at, ground, null) : { walls: null, roofs: null };
+    return b ? this.build(Array.from({ length: count(b) }, (_, i) => i).filter((i) => !b.base.has(i) && (b.box[4 * i + 2] - b.box[4 * i]) * (b.box[4 * i + 3] - b.box[4 * i + 1]) > 90), at, ground, null) : null;
   }
 
-  private build(which: number[], at: Place, ground: GroundAt, near: ((x: number, y: number) => boolean) | null, least?: Map<number, number>) {
-    const b = this.buildings!, wall = { pos: [] as number[], nor: [] as number[], uv: [] as number[], col: [] as number[], index: [] as number[] }, roof = { pos: [] as number[], nor: [] as number[], col: [] as number[], index: [] as number[] };
-    const names = this.kinds.buildingKinds;
+  private build(which: number[], at: Place, ground: GroundAt, seen: { near(x: number, y: number): boolean; close(x: number, y: number): boolean } | null, least?: Map<number, number>): THREE.BufferGeometry | null {
+    const b = this.buildings!, out = new Houses(), here = (x: number, y: number) => ground(x + at.x, y + at.y) - at.z;
     for (const i of which) {
-      const pts: THREE.Vector2[] = [];
-      for (let k = b.start[i]; k < b.start[i + 1]; k++) pts.push(new THREE.Vector2(b.x[k] - at.x, b.y[k] - at.y));
-      if (pts.length < 3) continue;
-      if (THREE.ShapeUtils.isClockWise(pts)) pts.reverse();
-      const kind = names[b.kind[i]], c = middleOf(pts), middle = ground(c.x + at.x, c.y + at.y), heights = near ? pts.map((v) => ground(v.x + at.x, v.y + at.y)) : [middle];
-      const lifted = b.base.get(i), low = Math.min(...heights), high = Math.max(...heights), h = b.h[i] / 10, thin = kind === "canopy" || kind === "roof";
+      const outline: THREE.Vector2[] = [];
+      for (let k = b.start[i]; k < b.start[i + 1]; k++) outline.push(new THREE.Vector2(b.x[k] - at.x, b.y[k] - at.y));
+      if (outline.length < 3) continue;
+      if (THREE.ShapeUtils.isClockWise(outline)) outline.reverse();
+      const kind = this.kinds.buildingKinds[b.kind[i]], c = middleOf(outline), middle = here(c.x, c.y), heights = seen ? outline.map((v) => here(v.x, v.y)) : [];
+      const under = b.base.get(i), lifted = under !== undefined, low = Math.min(middle, ...heights), high = Math.max(middle, ...heights), h = b.h[i] / 10, thin = kind === "canopy" || kind === "roof", floor = (least?.get(i) ?? -Infinity) - at.z;
       // Uphill a house is lower than it is in the middle, but not buried.
-      const top = (lifted !== undefined ? lifted + Math.max(0.3, h) : thin ? Math.max(middle + h, high + 2.4) : Math.max(middle + h, high + LEAST_M, (least?.get(i) ?? -Infinity) + 1)) - at.z;
-      const base = lifted !== undefined ? lifted - at.z : thin ? top - 0.4 : Math.max(low - 0.5, least?.get(i) ?? -Infinity) - at.z;
-      const seed = Math.abs(i * 7 + Math.round(b.x[b.start[i]])) % 97, area = Math.abs(THREE.ShapeUtils.area(pts)), works = kind === "works" || kind === "shed" || kind === "greenhouse";
-      const paint = works || thin ? METAL : PLASTER[seed % PLASTER.length];
-      pts.forEach((v, k) => {
-        const w = pts[(k + 1) % pts.length], l = v.distanceTo(w), nx = (w.y - v.y) / l, ny = -(w.x - v.x) / l;
-        if (l < 0.05) return;
-        const first = wall.pos.length / 3;
-        wall.pos.push(v.x, base, -v.y, w.x, base, -w.y, w.x, top, -w.y, v.x, top, -v.y);
-        // Whole windows only: a wall too short for one, or a mere roof, shows plain plaster.
-        const n = thin || works || l < 2.5 ? 0 : Math.max(1, Math.round(l / WINDOW_M)) / 4, floors = Math.max(1, Math.round((top - base) / FLOOR_M)) / 4, shift = (seed % 4) / 4;
-        for (const [u, t] of [[0, 0], [1, 0], [1, 1], [0, 1]]) { wall.uv.push(n ? shift + u * n : 0.02, n ? t * floors : 0.3); wall.nor.push(nx, 0, -ny); wall.col.push(paint.r, paint.g, paint.b); }
-        wall.index.push(first, first + 1, first + 2, first, first + 2, first + 3);
-      });
-      const pitched = !thin && !works && area < 260, cap = pitched ? TILED[seed % 3] : works || thin ? METAL : FLAT;
-      if (pitched && pts.length === 4) hip(pts, top, cap); else {
-        const first = roof.pos.length / 3;
-        for (const v of pts) { roof.pos.push(v.x, top, -v.y); roof.nor.push(0, 1, 0); roof.col.push(cap.r, cap.g, cap.b); }
-        for (const [p, q, r] of THREE.ShapeUtils.triangulateShape(pts, [])) roof.index.push(first + p, first + q, first + r);
-      }
-      if (near && thin) for (const v of pts) this.post(wall, v, low - at.z, base, pts, (x, y) => near(x + at.x, y + at.y));
+      const top = lifted ? under - at.z + Math.max(0.3, h) : thin ? Math.max(middle + h, high + 2.4) : Math.max(middle + h, high + LEAST_M, floor + 1);
+      const base = lifted ? under - at.z : thin ? top - SHEET_M : Math.max(low - 0.5, floor), close = seen?.close(c.x + at.x, c.y + at.y) ?? false;
+      out.add({ outline, kind, middle, top, base, ground: seen && here, lifted, close, seed: Math.abs(i * 7 + Math.round(b.x[b.start[i]])) % 97 });
+      if (seen && (thin || (lifted && kind === "station"))) out.posts(outline, base, here, (x, y) => seen.near(x + at.x, y + at.y));
     }
-    return { walls: wall.index.length ? buffer(wall) : null, roofs: roof.index.length ? buffer(roof) : null };
-
-    /** Four slopes up from a four-cornered house to a ridge along its longer side. */
-    function hip(p: THREE.Vector2[], top: number, c: THREE.Color) {
-      const long = p[0].distanceTo(p[1]) + p[2].distanceTo(p[3]) >= p[1].distanceTo(p[2]) + p[3].distanceTo(p[0]) ? 0 : 1, q = [0, 1, 2, 3].map((i) => p[(i + long) % 4]);
-      const wide = Math.min(q[1].distanceTo(q[2]), q[3].distanceTo(q[0])), length = Math.min(q[0].distanceTo(q[1]), q[2].distanceTo(q[3])), rise = 0.2 * wide;
-      const middle = (a: THREE.Vector2, b: THREE.Vector2) => a.clone().add(b).multiplyScalar(0.5), west = middle(q[3], q[0]), east = middle(q[1], q[2]), f = Math.min(0.5, (0.5 * wide) / Math.max(length, 0.1));
-      const r0 = west.clone().lerp(east, f), r1 = east.clone().lerp(west, f);
-      const face = (...v: [THREE.Vector2, number][]) => {
-        const at = v.map(([w, z]) => new THREE.Vector3(w.x, z, -w.y)), n = at[1].clone().sub(at[0]).cross(at[2].clone().sub(at[0])).normalize(), first = roof.pos.length / 3;
-        for (const w of at) { roof.pos.push(w.x, w.y, w.z); roof.nor.push(n.x, n.y, n.z); roof.col.push(c.r, c.g, c.b); }
-        for (let i = 1; i + 1 < at.length; i++) roof.index.push(first, first + i, first + i + 1);
-      };
-      face([q[0], top], [q[1], top], [r1, top + rise], [r0, top + rise]);
-      face([q[1], top], [q[2], top], [r1, top + rise]);
-      face([q[2], top], [q[3], top], [r0, top + rise], [r1, top + rise]);
-      face([q[3], top], [q[0], top], [r0, top + rise]);
-    }
-  }
-
-  /** A post under a roof's corner, a little in from it, and further in if that is on a track. */
-  private post(wall: { pos: number[]; nor: number[]; uv: number[]; col: number[]; index: number[] }, v: THREE.Vector2, low: number, high: number, all: THREE.Vector2[], onTrack: (x: number, y: number) => boolean): void {
-    const middle = all.reduce((a, b) => a.add(b), new THREE.Vector2()).divideScalar(all.length), R = 0.09;
-    const p = [0.6, 2, 3.5].map((m) => v.clone().lerp(middle, Math.min(0.6, m / Math.max(0.6, v.distanceTo(middle))))).find((q) => !onTrack(q.x, q.y));
-    if (!p || high - low < 1) return;
-    [[1, 0], [0, 1], [-1, 0], [0, -1]].forEach(([nx, ny]) => {
-      const first = wall.pos.length / 3, [ax, ay, bx, by] = [p.x + (nx + ny) * R, p.y + (ny - nx) * R, p.x + (nx - ny) * R, p.y + (ny + nx) * R];
-      wall.pos.push(ax, low, -ay, bx, low, -by, bx, high, -by, ax, high, -ay);
-      for (let k = 0; k < 4; k++) { wall.nor.push(nx, 0, -ny); wall.uv.push(0.02, 0.3); wall.col.push(METAL.r, METAL.g, METAL.b); }
-      wall.index.push(first, first + 1, first + 2, first, first + 2, first + 3);
-    });
+    return out.geometry();
   }
 
   // ── What grows ───────────────────────────────────────────────────────────
@@ -376,7 +315,7 @@ export class SquareThings {
 
   /** The surface of every river, lake and reservoir in the square. The sea is one sheet, drawn once. */
   waters(at: Place): THREE.BufferGeometry | null {
-    const w = this.water, d = { pos: [] as number[], nor: [] as number[], index: [] as number[] };
+    const w = this.water, pos: number[] = [], index: number[] = [];
     if (w) for (let i = 0; i < count(w); i++) {
       if (w.sea.has(i)) continue;
       const rings = Array.from({ length: w.ring[i + 1] - w.ring[i] }, (_, r) => {
@@ -384,11 +323,16 @@ export class SquareThings {
         for (let k = w.start[w.ring[i] + r]; k < w.start[w.ring[i] + r + 1]; k++) pts.push(new THREE.Vector2(w.x[k] - at.x, w.y[k] - at.y));
         return pts;
       });
-      const first = d.pos.length / 3;
-      for (const v of rings.flat()) { d.pos.push(v.x, w.level[i] / 10 - at.z, -v.y); d.nor.push(0, 1, 0); }
-      for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(rings[0], rings.slice(1))) d.index.push(first + a, first + b, first + c);
+      const first = pos.length / 3;
+      for (const v of rings.flat()) pos.push(v.x, w.level[i] / 10 - at.z, -v.y);
+      for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(rings[0], rings.slice(1))) index.push(first + a, first + b, first + c);
     }
-    return d.index.length ? buffer(d) : null;
+    if (!index.length) return null;
+    const g = new THREE.BufferGeometry(), n = pos.length / 3;
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pos), 3));
+    g.setAttribute("normal", new THREE.BufferAttribute(Int8Array.from({ length: 4 * n }, (_, i) => (i % 4 === 1 ? 127 : 0)), 4, true));
+    g.setIndex(index);
+    return g;
   }
 }
 

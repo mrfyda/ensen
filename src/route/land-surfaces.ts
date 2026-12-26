@@ -3,6 +3,7 @@
 
 import * as THREE from "three";
 
+import { facingsTexture } from "./facings.ts";
 import { shutOut } from "./tunnels.ts";
 import { groundTexture, painted, rnd } from "./world-surfaces.ts";
 
@@ -17,8 +18,7 @@ const ATLAS = 4;
 interface LandSurfaces {
   /** Ground wearing `map`, which covers `sizeM` from its south-west corner. With `gone`, squares of it marked there are left out. */
   ground(map: THREE.Texture | null, sizeM: number, gone: THREE.Texture | null): THREE.MeshStandardMaterial;
-  walls(gone: THREE.Texture | null): THREE.MeshStandardMaterial;
-  roofs(gone: THREE.Texture | null): THREE.MeshStandardMaterial;
+  houses(gone: THREE.Texture | null): THREE.MeshStandardMaterial;
   plants: THREE.MeshStandardMaterial;
   deck: THREE.MeshStandardMaterial;
   water: THREE.MeshStandardMaterial;
@@ -39,7 +39,7 @@ export function matte<M extends THREE.Material>(m: M): M {
 }
 
 export function createLandSurfaces(cellM: number): LandSurfaces {
-  const grain = groundTexture(), facade = facadeTexture(false), lit = facadeTexture(true), windows = { value: 0 };
+  const grain = groundTexture(), facings = facingsTexture(), windows = { value: 0 };
 
   /** Leaves out what lies in tiles that are there in full. */
   function leaveOut<M extends THREE.Material>(m: M, gone: THREE.Texture | null): M {
@@ -75,16 +75,18 @@ export function createLandSurfaces(cellM: number): LandSurfaces {
       m.customProgramCacheKey = () => `${key} land`;
       return leaveOut(matte(m), gone);
     },
-    walls(gone) {
-      const m = new THREE.MeshStandardMaterial({ map: facade, emissiveMap: lit, emissive: 0xffffff, vertexColors: true, roughness: 0.92, side: gone ? THREE.DoubleSide : THREE.FrontSide }), key = m.customProgramCacheKey();
+    houses(gone) {
+      const m = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: 0xffffff, roughness: 0.92 }), key = m.customProgramCacheKey();
       m.onBeforeCompile = (shader) => {
-        Object.assign(shader.uniforms, { windows });
-        shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nuniform float windows;").replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance *= windows;");
+        Object.assign(shader.uniforms, { facings: { value: facings }, windows });
+        shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vFacing;").replace("#include <uv_vertex>", "#include <uv_vertex>\nvFacing = uv;");
+        shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nuniform mediump sampler2DArray facings;\nuniform float windows;\nvarying vec2 vFacing;")
+          .replace("#include <color_fragment>", "vec4 facing = texture(facings, vec3(vFacing, floor(vColor.a * 255.0 + 0.5)));\ndiffuseColor.rgb *= vColor.rgb * facing.rgb;")
+          .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance = vec3(0.72, 0.44, 0.19) * facing.a * windows;");
       };
       m.customProgramCacheKey = () => `${key} house`;
       return leaveOut(matte(m), gone);
     },
-    roofs: (gone) => leaveOut(matte(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, side: THREE.DoubleSide })), gone),
     plants: matte(new THREE.MeshStandardMaterial({ map: plantAtlas(), alphaTest: 0.4, alphaToCoverage: true, roughness: 1, side: THREE.DoubleSide })),
     deck: new THREE.MeshStandardMaterial({ color: 0x9a958c, roughness: 0.9, side: THREE.DoubleSide }),
     water: new THREE.MeshStandardMaterial({ color: 0x3d5560, roughness: 0.16, metalness: 0.15 }),
@@ -163,20 +165,4 @@ function plantAtlas(): THREE.CanvasTexture {
   });
   t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
   return t;
-}
-
-/** Four windows by four floors: one to every 3 m of wall, and as many again lit after dark. */
-function facadeTexture(lit: boolean): THREE.CanvasTexture {
-  return painted(512, 512, (c) => {
-    c.fillStyle = lit ? "#000" : "#fff"; c.fillRect(0, 0, 512, 512);
-    for (let i = 0; i < 16; i++) {
-      const x = (i % 4) * 128, y = (i >> 2) * 128, on = [1, 6, 8, 13, 15].includes(i);
-      if (lit) { if (on) { c.fillStyle = i % 2 ? "#d99a4a" : "#e8c48c"; c.fillRect(x + 38, y + 30, 52, 66); } continue; }
-      c.fillStyle = "#d9d5cd"; c.fillRect(x, y + 118, 128, 10);
-      c.fillStyle = "#c9c4ba"; c.fillRect(x + 32, y + 24, 64, 78);
-      const g = c.createLinearGradient(0, y + 28, 0, y + 98); g.addColorStop(0, "#59636d"); g.addColorStop(1, "#2a2f35");
-      c.fillStyle = g; c.fillRect(x + 37, y + 29, 54, 68);
-      c.fillStyle = "#c9c4ba"; c.fillRect(x + 62, y + 29, 4, 68);
-    }
-  });
 }

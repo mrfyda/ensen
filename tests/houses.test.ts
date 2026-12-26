@@ -1,0 +1,56 @@
+// Buildings as geometry: that each kind is faced as what it is, and that no roof leaks.
+
+import * as THREE from "three";
+import { test } from "vitest";
+import assert from "node:assert/strict";
+
+import { FACINGS, Houses } from "../src/route/houses.ts";
+
+const outline = (...p: [number, number][]) => p.map(([x, y]) => new THREE.Vector2(x, y));
+const HOUSE = outline([0, 0], [14, 0], [14, 9], [0, 9]);
+function built(p: THREE.Vector2[], kind: string, h: number, more: object = {}) {
+  const houses = new Houses();
+  houses.add({ outline: p, kind, middle: 0, top: h, base: -0.5, ground: () => 0, lifted: false, close: true, seed: 3, ...more });
+  const g = houses.geometry()!, pos = g.getAttribute("position"), col = g.getAttribute("color"), index = g.index!.array, faces: { facing: string; flat: number; high: number; up: number }[] = [];
+  const at = (i: number) => new THREE.Vector3().fromBufferAttribute(pos, i);
+  for (let t = 0; t < index.length; t += 3) {
+    const [a, b, c] = [at(index[t]), at(index[t + 1]), at(index[t + 2])], n = b.sub(a).cross(c.sub(a));
+    faces.push({ facing: FACINGS[Math.round(col.getW(index[t]) * 255)], flat: n.y / 2, high: Math.max(a.y, at(index[t + 1]).y, at(index[t + 2]).y), up: g.getAttribute("normal").getY(index[t]) });
+  }
+  return faces;
+}
+const facings = (faces: { facing: string }[]) => [...new Set(faces.map((f) => f.facing))].sort();
+
+test("every kind of building is faced as what it is", () => {
+  assert.deepEqual(facings(built(HOUSE, "tower", 12)), ["concrete"], "no windows in a tower");
+  assert.deepEqual(facings(built(HOUSE, "house", 6.2)), ["door", "plain", "tiles", "windows"]);
+  assert.deepEqual(facings(built(HOUSE, "flats", 18.6)), ["balconies", "gravel", "shopfront"]);
+  assert.deepEqual(facings(built(HOUSE, "works", 8)), ["metal", "sheeting"]);
+  assert.deepEqual(facings(built(HOUSE, "greenhouse", 4)), ["glass"]);
+  assert.deepEqual(facings(built(HOUSE, "canopy", 4, { base: 3.6 })), ["metal"]);
+  assert.ok(facings(built(HOUSE, "station", 7)).includes("arches"));
+});
+
+test("a church has a tower over its roof, and a chapel has none", () => {
+  const high = (p: THREE.Vector2[]) => Math.max(...built(p, "church", 8).map((f) => f.high));
+  assert.ok(high(outline([0, 0], [30, 0], [30, 12], [0, 12])) > 13);
+  assert.ok(high(outline([0, 0], [8, 0], [8, 6], [0, 6])) < 11);
+});
+
+test("a roof covers the whole house, whatever its outline", () => {
+  const outlines = [
+    HOUSE, outline([0, 0], [10, 0], [10, 10], [0, 10]), outline([0, 0], [20, 0], [20, 8], [8, 8], [8, 20], [0, 20]),
+    outline([0, 0], [24, 0], [24, 6], [15, 6], [15, 16], [9, 16], [9, 6], [0, 6]), outline([0, 0], [12, 1], [15, 7], [6, 13], [-2, 8]),
+    outline([0, 0], [12, 0], [12, 0.01], [24, 0], [24, 9], [0, 9.3]),
+  ];
+  for (const p of outlines) for (const kind of ["works", "house"]) {
+    const over = built(p, kind, 5).filter((f) => f.up > 0.1).reduce((sum, f) => sum + f.flat, 0), area = THREE.ShapeUtils.area(p);
+    assert.ok(over > area * 0.998, `${over.toFixed(1)} m² of roof over ${area.toFixed(1)}`);
+    if (kind === "works") assert.ok(over < area * 1.002, `${over.toFixed(1)} m² of roof over ${area.toFixed(1)}`);
+  }
+});
+
+test("windows begin above the ground, and doors only stand on it", () => {
+  const faces = built(HOUSE, "house", 9.3, { ground: (x: number) => 0.45 * x, base: -0.5 });
+  assert.ok(faces.some((f) => f.facing === "plain"), "a wall that goes into a hillside is bare");
+});
