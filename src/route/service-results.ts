@@ -105,6 +105,11 @@ function render(card: Scorecard, { back, notes = [], credits = [] }: Around = {}
         ${card.penaltyTotal
           ? `<p class="rs-pen-total">Total deducted from safety <b>−${card.penaltyTotal}</b></p>`
           : `<p class="rs-pen-total">Nothing deducted from safety</p>`}
+        ${card.signals ? `<h2>Signals</h2>
+        <ul>
+          <li${card.signals.passed ? "" : ` class="clean"`}><span>Passed at danger</span><b>${card.signals.passed || "none"}</b></li>
+          <li class="clean"><span>Kept waiting at signals</span><b>${card.signals.heldS >= 60 ? `${Math.floor(card.signals.heldS / 60)} min ` : ""}${card.signals.heldS % 60} s</b></li>
+        </ul>` : ""}
       </section>
 
       <section class="rs-table" aria-label="Per-station results">

@@ -26,7 +26,10 @@ const ALERT = "#FF8A7A";
 const PANEL = "rgba(8,12,16,0.80)";
 const RULE = "rgba(236,242,247,0.20)";
 
+import { SHOWS } from "./drive-traffic.ts";
+
 import type { ServiceView } from "../engine/service-runner.ts";
+import type { SignalAhead } from "../engine/traffic.ts";
 
 /** A scoring toast, as route-page.ts queues them. */
 export interface Toast {
@@ -49,6 +52,9 @@ export interface HudChrome {
   unpostedKmh?: number | null;
   /** Whether what is behind the panels can be as bright as a midday sky: text with no panel of its own then gets a shadow. */
   bright?: boolean;
+  /** The next signal, where the line has working ones, and why it keeps the Player waiting. */
+  signal?: SignalAhead | null;
+  wait?: string | null;
 }
 
 const MONO = (w: number | string, px: number) => `${w} ${px}px ui-monospace, "SF Mono", Menlo, monospace`;
@@ -64,6 +70,8 @@ const PAD = 28;
 // terminus the objective ran out of the panel and onto the footage. Measured in
 // the browser with the real context, not estimated (G3 verification pass).
 const TASK_Y = 110, TASK_W = 620, TASK_H = 128;
+/** One more line in it, for why the train has to wait. */
+const WAIT_H = 32;
 const CLOCK_Y = 28, CLOCK_W = 330, CLOCK_H = 132;
 const LIMIT_R = 36;
 // The canvas is authored at 1920×1080 but presented letterboxed at roughly
@@ -89,7 +97,7 @@ function cut(ctx: CanvasRenderingContext2D, text: string, width: number): string
 }
 
 // ── Task panel: what the Service asks of you next ──────────────────────
-function drawTask(ctx: CanvasRenderingContext2D, v: ServiceView) {
+function drawTask(ctx: CanvasRenderingContext2D, v: ServiceView, wait: string | null | undefined) {
   const x = PAD, y = TASK_Y, w = TASK_W;
   const showCountdown = v.phase === "hold" && !v.departWindowOpen;
   // The panel is tall whenever a THIRD line will be drawn, which is any hold and
@@ -98,8 +106,13 @@ function drawTask(ctx: CanvasRenderingContext2D, v: ServiceView) {
   // +100: the words "· window open" appeared 14 px below the panel, on bare
   // footage, at exactly the moment the Player is being told to go.
   const thirdLine = v.phase === "hold" || v.nextStop != null;
-  const h = thirdLine ? TASK_H : 86;
+  const h = (thirdLine ? TASK_H : 86) + (wait ? WAIT_H : 0);
   panel(ctx, x, y, w, h);
+  if (wait) {
+    ctx.font = MONO(500, LABEL);
+    ctx.fillStyle = WARN;
+    ctx.fillText(wait, x + 18, y + h - 20, w - 36);
+  }
 
   ctx.font = MONO(500, LABEL);
   ctx.fillStyle = DIM;
@@ -257,6 +270,41 @@ function drawLimit(ctx: CanvasRenderingContext2D, v: ServiceView, W: number, now
   ctx.restore();
 }
 
+// ── The next signal: a small head with its lit lamp in its place, and in words ──
+const LAMPS: Record<SignalAhead["aspect"], number[]> = { green: [1], red: [2], yellow: [3], "double-yellow": [0, 3] };
+const LIT = { red: "#FF5B4D", yellow: "#FFC83D", "double-yellow": "#FFC83D", green: "#46E08A" };
+
+function drawSignal(ctx: CanvasRenderingContext2D, g: SignalAhead, W: number) {
+  const x = W - PAD - CLOCK_W, y = CLOCK_Y + CLOCK_H + 16, w = 224, h = 92, headW = 26, headH = 72, hx = x + 14, hy = y + 10;
+  panel(ctx, x, y, w, h);
+  ctx.save();
+  if (g.order) {
+    // The board of red and white squares where a train waits for a person's order.
+    const at = hy + (headH - headW) / 2, half = headW / 2;
+    for (const [i, j] of [[0, 0], [1, 0], [0, 1], [1, 1]]) { ctx.fillStyle = i === j ? "#e8e8e4" : "#A8202A"; ctx.fillRect(hx + i * half, at + j * half, half, half); }
+  } else {
+    ctx.beginPath(); ctx.roundRect(hx, hy, headW, headH, headW / 2);
+    ctx.fillStyle = "#0b0d0f"; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = "rgba(236,242,247,0.85)"; ctx.stroke();
+    for (let i = 0; i < 4; i++) {
+      ctx.beginPath(); ctx.arc(hx + headW / 2, hy + 12 + i * 16, 6, 0, Math.PI * 2);
+      ctx.fillStyle = LAMPS[g.aspect].includes(i) ? LIT[g.aspect] : "rgba(236,242,247,0.14)";
+      ctx.fill();
+    }
+  }
+  const tx = hx + headW + 14, room = x + w - 12 - tx;
+  ctx.font = MONO(500, 15);
+  ctx.fillStyle = DIM;
+  ctx.fillText(cut(ctx, g.order ? "ORDER TO GO" : `${g.kind === "distant" ? "DISTANT" : "SIGNAL"}${g.name ? ` ${g.name}` : ""}`, room), tx, y + 26);
+  ctx.font = MONO(700, 21);
+  ctx.fillStyle = INK;
+  ctx.fillText(g.order ? (g.aspect === "red" ? "Not yet" : "Given") : SHOWS[g.aspect], tx, y + 52, room);
+  ctx.font = MONO(500, BODY);
+  ctx.fillStyle = g.aspect === "green" ? DIM : INK;
+  ctx.fillText(g.distanceM < 0 ? `${fmtDist(-g.distanceM)} past` : fmtDist(g.distanceM), tx, y + 78, room);
+  ctx.restore();
+}
+
 // ── Where none is posted: the same roundel with nothing solid about it ──
 function drawUnposted(ctx: CanvasRenderingContext2D, kmh: number, W: number) {
   const r = LIMIT_R, cx = W - PAD - r, cy = CLOCK_Y + CLOCK_H + 20 + r;
@@ -283,8 +331,8 @@ function drawUnposted(ctx: CanvasRenderingContext2D, kmh: number, W: number) {
 }
 
 // ── Score counter + one quiet toast per completed event ────────────────
-function drawScore(ctx: CanvasRenderingContext2D, v: ServiceView) {
-  const y = TASK_Y + TASK_H + 34;
+function drawScore(ctx: CanvasRenderingContext2D, v: ServiceView, down: number) {
+  const y = TASK_Y + TASK_H + 34 + down;
   ctx.font = MONO(500, LABEL);
   ctx.fillStyle = DIM;
   bare(ctx, "SCORE", PAD, y);
@@ -293,11 +341,11 @@ function drawScore(ctx: CanvasRenderingContext2D, v: ServiceView) {
   bare(ctx, v.score.toFixed(0), PAD + 82, y + 2);
 }
 
-function drawToasts(ctx: CanvasRenderingContext2D, toasts: Toast[], nowMs: number) {
+function drawToasts(ctx: CanvasRenderingContext2D, toasts: Toast[], nowMs: number, down: number) {
   const live = toasts.filter((t) => nowMs < t.until);
   live.slice(-3).forEach((t, i) => {
     const alpha = Math.min(1, (t.until - nowMs) / 600);
-    const y = TASK_Y + TASK_H + 80 + i * 34;
+    const y = TASK_Y + TASK_H + 80 + i * 34 + down;
     ctx.globalAlpha = alpha;
     ctx.font = MONO(500, BODY);
     ctx.fillStyle = t.tone === "bad" ? ALERT : t.tone === "warn" ? WARN : INK;
@@ -382,14 +430,16 @@ function draw(ctx: CanvasRenderingContext2D, v: ServiceView, opts: HudChrome = {
   ctx.textAlign = "left";
   drawCompress(ctx, o.fade, W, H);
   if (v) {
-    drawTask(ctx, v);
+    const down = o.wait ? WAIT_H : 0;
+    drawTask(ctx, v, o.wait);
     drawClock(ctx, v, W);
     drawStopGauge(ctx, v, W, H);
     shade = !!o.bright;
     drawLimit(ctx, v, W, o.nowMs || 0);
     if (o.unpostedKmh != null) drawUnposted(ctx, o.unpostedKmh, W);
-    drawScore(ctx, v);
-    drawToasts(ctx, o.toasts || [], o.nowMs || 0);
+    if (o.signal) drawSignal(ctx, o.signal, W);
+    drawScore(ctx, v, down);
+    drawToasts(ctx, o.toasts || [], o.nowMs || 0, down);
     drawConfirm(ctx, v, W, H);
     drawEb(ctx, v, W);
   }

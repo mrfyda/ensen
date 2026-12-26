@@ -20,6 +20,7 @@ export async function openFilmed(params: URLSearchParams): Promise<Drive> {
     title: `${meta.service.name} — ${meta.service.from} → ${meta.service.to}`,
     train,
     film: { coord, source: new VideoSource({ url: cfg.video, frameCount: cfg.frameCount }), frames: cfg.frameCount },
+    traffic: null,
     back: { href: "index.html#routes", label: "Back to services" },
     notes: [],
     credits: () => (credit ? [credit] : []),

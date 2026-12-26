@@ -3,13 +3,16 @@
 // go back to: a station's id and, where the Player chose one, a moment.
 
 import { MissingFile } from "../content/fetch-json.ts";
-import { networkSources } from "../content/network-files.ts";
+import { loadSignals, networkSources } from "../content/network-files.ts";
 import { lisbonDate, loadTimetable } from "../content/timetable.ts";
 import { timetabledService } from "../content/timetabled-service.ts";
+import { trainsAround } from "../content/traffic-services.ts";
 import { parseClock } from "../engine/service-runner.ts";
 import { CATEGORIES, dayName, isDate, km, lisbonClock } from "../shell/board.ts";
+import { createDriveTraffic } from "./drive-traffic.ts";
 
 import type { TimetabledService, ServiceRun } from "../content/timetabled-service.ts";
+import type { AllTrains } from "../content/traffic-services.ts";
 import type { Train, Trip } from "../content/trains.ts";
 import type { Drive, Leg } from "./drive.ts";
 import type { RailwayNetwork } from "../../schemas/types.js";
@@ -28,9 +31,10 @@ export async function openTimetabled(params: URLSearchParams, status: HTMLElemen
   try {
     if (!Number.isInteger(number) || !number || !isDate(date)) throw new Error("The address needs a train and a date, as in route.html?service=19229&date=2026-12-28.");
     status.textContent = "Looking up the train…";
-    const sources = await networkSources(await loadTimetable()), service = await timetabledService(sources, number, date);
+    const sources = await networkSources(await loadTimetable()), signals = loadSignals(), service = await timetabledService(sources, number, date);
     if (!service) throw new Error(`The timetable has no train ${number} on ${dayName(date, true)}.`);
-    return drive(service, sources.index, params.get("from"), params.get("to"), board);
+    status.textContent = "Finding the other trains…";
+    return drive(service, await trainsAround(sources, await signals, service), sources.index, params.get("from"), params.get("to"), board);
   } catch (err) {
     const missing = err instanceof MissingFile;
     if (!missing) console.error(err);
@@ -39,7 +43,7 @@ export async function openTimetabled(params: URLSearchParams, status: HTMLElemen
   }
 }
 
-function drive(service: TimetabledService<Train>, index: RailwayNetwork, from: string | null, to: string | null, board: string | null): Drive {
+function drive(service: TimetabledService<Train>, all: AllTrains, index: RailwayNetwork, from: string | null, to: string | null, board: string | null): Drive {
   const { unit, runs } = service, names = (r: ServiceRun) => r.calls.map((c) => c.station.name);
   // The station a train changes ends at is in both runs: it is taken up there in the second, and finished in the first.
   const first = from ? runs.findIndex((r) => names(r).slice(0, -1).includes(from)) : 0, last = to ? runs.findIndex((r) => names(r).slice(1).includes(to)) : runs.length - 1;
@@ -54,11 +58,12 @@ function drive(service: TimetabledService<Train>, index: RailwayNetwork, from: s
       scenery = credits;
       if (bare && !told.includes(BARE)) told.push(BARE);
     }));
-  const told = notes(service);
+  const told = [...notes(service), ...ofTheLine(service, all)];
   const label = `${service.category} ${service.number}`;
   return {
     title: `${label} — ${from ?? calls[0].station.name} → ${to ?? calls.at(-1)!.station.name}`,
     train: unit, legs, trip: tripOf(service), film: null, prototype: null,
+    traffic: createDriveTraffic(all, runs.slice(first, last + 1).map((r, i) => ({ run: first + i, originM: r.originM }))),
     back: { href: `index.html#departures/${board ?? `${taken.station.id}/${lisbonDate(leaves)}T${lisbonClock(leaves).hm}`}`, label: "Back to departures" },
     notes: told,
     credits: () => [...new Set([`Track and map: ${source.data}, ${source.licence}`, ...source.heights.map((h) => `${h.credit} (${h.licence})`), ...scenery, `Timetable: ${source.timetable}`])],
@@ -84,6 +89,17 @@ function notes(service: TimetabledService<Train>): string[] {
     ...(service.bus ? [`CP runs a bus instead of this train ${when}. You drive the train that runs here when the line is open.`] : []),
     ...(service.runs.length > 1 ? [`Changes ends at ${service.runs[0].calls.at(-1)!.station.name}.`] : []),
     `Assumed: ${assumed.join("; ")}.`,
+  ];
+}
+
+/** What is known of the signals and of the other trains, and what is assumed. */
+function ofTheLine({ runs }: TimetabledService<Train>, { signals: { signals, systems } }: AllTrains): string[] {
+  const faced = new Set(runs.flatMap((r) => r.sections.map((s) => s.id))), met = signals.filter((g) => faced.has(g.section * g.facing));
+  const placed = met.filter((g) => g.assumed).length, byPerson = met.some((g) => ["telephone", "simplified"].includes(systems[g.system].block));
+  return [
+    ...(met.length ? [`Of the ${met.length} signals on the way, ${placed === met.length ? "every one is" : `${placed} are`} placed by rule: no source has ${placed === met.length ? "them" : "those"}.`] : []),
+    ...(byPerson ? ["On part of this line the order to go is a person's, by telephone or to the train. A board stands where the train waits for it, and the order comes on the screen."] : []),
+    "The other trains are CP's, by its timetable. Freight and Fertagus trains are left out: the timetable does not have them.",
   ];
 }
 

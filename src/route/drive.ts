@@ -8,6 +8,7 @@ import type { ServiceRunnerOpts } from "../engine/service-runner.ts";
 import type { Train, Trip } from "../content/trains.ts";
 import type { AudioRoute } from "../media/audio.ts";
 import type { VideoSource } from "../media/webcodec-source.ts";
+import type { DriveTraffic } from "./drive-traffic.ts";
 import type { OutsideView } from "./outside-view.ts";
 import type { RouteWorld } from "./route-world.ts";
 
@@ -47,6 +48,8 @@ export interface Drive {
   /** Left out where the timetable does not say. */
   trip?: Trip;
   film: Film | null;
+  /** The other trains, and the signals. Null on a filmed Route: they are in the film. */
+  traffic: DriveTraffic | null;
   /** Where a Player goes who has had enough, and what that is called. */
   back: { href: string; label: string };
   /** What the Player should know of this drive: a bus instead of the train, what is assumed. */

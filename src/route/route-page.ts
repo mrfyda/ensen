@@ -63,7 +63,7 @@ status.textContent = "loading…";
 const DRIVE: Drive = params.has("service")
   ? await (await import("./timetabled-drive.ts")).openTimetabled(params, status) ?? await new Promise<never>(() => {})
   : await (await import("./filmed-drive.ts")).openFilmed(params);
-const { train: TRAIN, film: FILM } = DRIVE, PHYS = TRAIN.physics;
+const { train: TRAIN, film: FILM, traffic: TRAFFIC } = DRIVE, PHYS = TRAIN.physics;
 
 // ── State ─────────────────────────────────────────────────────────────────
 let legAt = 0, LEG = DRIVE.legs[0];     // a train that changes ends on the way is driven as two
@@ -111,6 +111,7 @@ function startService({ rewind = true } = {}) {
   home = [];
   if (legAt) { void changeEnds(0); return; }
   putOnBlocks();
+  beginTraffic();
   // A part-way start is a real position, so the world has to be moved to it —
   // and through the same discrete seek an overrun uses, never a bypass of it.
   if (rewind || pos > 0) placeAt(pos);
@@ -129,6 +130,9 @@ function putOnBlocks(readyS?: number) {
   pos = SERVICE.startPosM;
 }
 
+const standing = () => ({ leg: legAt, posM: pos, vel });
+function beginTraffic() { TRAFFIC?.begin(SERVICE.view().clockS, standing()); }
+
 /** The Driver walks to the other cab: the next run, or for a restart the first, in a world of its own. */
 async function changeEnds(to: number, readyS?: number) {
   waiting = true;
@@ -144,6 +148,7 @@ async function changeEnds(to: number, readyS?: number) {
   outside = null;
   outsideLoad = null;
   putOnBlocks(readyS);
+  if (to) TRAFFIC?.goOn(SERVICE.view().clockS, standing()); else beginTraffic();
   placeAt(pos);
   await openWorld();
 }
@@ -451,6 +456,7 @@ function serviceTick(dt: number) {
     dt, pos, vel, notch,
     confirm: confirmEdge,
     horn: hornEdge,
+    signal: TRAFFIC?.tick(dt, standing()),
   });
   // Consumed by exactly one tick, whatever it did or did not answer.
   confirmEdge = false;
@@ -462,6 +468,7 @@ function serviceTick(dt: number) {
       pos = c.posM; vel = 0; notch = 0;
       placeAt(pos);
     } else if (c.cmd === "compress") {
+      TRAFFIC?.tick(c.jumpS, standing());
       // The clock has already rolled inside the runner; show it rolling.
       if (!REDUCED_MOTION) {
         clockRoll = { fromS: SERVICE.view().clockS - c.jumpS, toS: SERVICE.view().clockS, t0: nowMs, durMs: c.fadeS * 1000 };
@@ -492,6 +499,8 @@ function serviceTick(dt: number) {
       toast(`Departed ${e.station} ${e.deltaS > 0 ? "+" : ""}${e.deltaS}s`, e.early ? "bad" : "ok");
     } else if (e.type === "overrun") {
       toast(`Overrun at ${e.station} — placed at the stop`, "bad");
+    } else if (e.type === "signal-passed") {
+      toast(`Past ${e.name ? `signal ${e.name}` : "the signal"} at danger — braked, and put back before it`, "bad");
     } else if (e.type === "penalty" && e.reason !== "overrun" && e.reason !== "missed-confirm") {
       toast(`${PENALTY_LABELS[e.reason] || e.reason} −${e.points}`, "bad");
     } else if (e.type === "finished") {
@@ -593,7 +602,7 @@ function serviceHud() {
     if (f >= 1) fade = null;
     else dip = { alpha: 0.75 * Math.sin(Math.PI * f) };   // in and back out
   }
-  ServiceHud.draw(ctx, shown, { toasts, nowMs, fade: dip, unpostedKmh: v.limit ? null : LEG.unposted(pos), bright: BUILT });
+  ServiceHud.draw(ctx, shown, { toasts, nowMs, fade: dip, unpostedKmh: v.limit ? null : LEG.unposted(pos), bright: BUILT, signal: TRAFFIC?.signal, wait: TRAFFIC?.wait(nowMs) });
 }
 
 // ── The autopilot, for the checks that drive the page (tests/drive-browser.ts) ──

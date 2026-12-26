@@ -17,20 +17,18 @@
 //  timetable, and playwright-core.
 // ─────────────────────────────────────────────────────────────────────────
 
-import fs from "node:fs";
 import path from "node:path";
 import { parseArgs } from "node:util";
 
-import YAML from "yaml";
-
 import { timetabledService } from "../src/content/timetabled-service.ts";
+import { trafficAt, trainsAround } from "../src/content/traffic-services.ts";
+import { createServiceRunner } from "../src/engine/service-runner.ts";
 import { drive } from "./drive.ts";
+import { openSignals, openSources } from "./sources.ts";
 
-import type { ServiceSources } from "../src/content/timetabled-service.ts";
 import type { Scorecard } from "../src/engine/service-runner.ts";
-import type { TrainProfile } from "../schemas/types.js";
+import type { Traffic } from "../src/engine/traffic.ts";
 
-const ROOT = path.join(import.meta.dirname, "..");
 /** What the two may differ by at a stop (m): the page prints what the runner rounds to a centimetre. */
 const SAME_M = 0.02;
 /** One of each kind of drive there is. */
@@ -49,26 +47,23 @@ const { values: o, positionals } = parseArgs({
   },
 });
 
-const readJson = (file: string) => JSON.parse(fs.readFileSync(path.join(ROOT, file), "utf8"));
-const sources: ServiceSources<TrainProfile> = {
-  timetable: readJson("timetable/timetable.json"), index: readJson("network/index.json"), paths: readJson("network/paths.json"),
-  piece: async (id) => readJson(`network/pieces/${id}.json`),
-  unit: async (id) => YAML.parse(fs.readFileSync(path.join(ROOT, "trains", id, "profile.yaml"), "utf8")),
-};
+const sources = openSources(), signals = openSignals();
 
-/** Every stop's error, as the same autopilot makes them with no page. */
-async function withoutScreen(number: number, date: string, from?: string, to?: string): Promise<Scorecard["stations"]> {
-  const service = (await timetabledService(sources, number, date))!, rows: Scorecard["stations"] = [];
-  let readyS: number | undefined;
-  for (const run of service.runs) {
+/** Each leg's scorecard, as the same autopilot among the same trains makes it with no page. */
+async function withoutScreen(number: number, date: string, from?: string, to?: string): Promise<Scorecard[]> {
+  const service = (await timetabledService(sources, number, date))!, all = await trainsAround(sources, signals, service), cards: Scorecard[] = [];
+  let readyS: number | undefined, traffic: Traffic | null = null;
+  for (const [i, run] of service.runs.entries()) {
     const names = run.calls.map((c) => c.station.name), startAt = from && names.slice(0, -1).includes(from) ? from : undefined, endAt = to && names.slice(1).includes(to) ? to : undefined;
-    if ((from && !startAt && !rows.length)) continue;
-    const driven = drive({ ...run, runner: { ...run.runner, startAt, endAt } }, service.unit.physics, readyS);
+    if (from && !startAt && !cards.length) continue;
+    const runner = { ...run.runner, startAt, endAt }, first = createServiceRunner({ ...runner, readyS });
+    traffic ??= trafficAt(all, first.view().clockS, { run: i, noseM: run.originM + first.startPosM, vel: 0 });
+    const driven = drive({ ...run, runner }, service.unit.physics, readyS, { traffic, run: i, offsetS: all.offsetS });
     readyS = driven.clockS;
-    rows.push(...driven.scorecard.stations);
+    cards.push(driven.scorecard);
     if (endAt) break;
   }
-  return rows;
+  return cards;
 }
 
 const { chromium } = await import("playwright-core");
@@ -106,14 +101,16 @@ for (const train of positionals.length ? positionals : DEFAULT) {
     let verdict = `${(gone / 1000).toFixed(1)} km`;
     if (last.finished) {
       await shot("debrief");
-      const seen = await page.evaluate(() => (window as any).__ensen.home) as Scorecard[], rows = seen.flatMap((c) => c.stations), plain = await withoutScreen(Number(number), date, from, to);
+      const seen = await page.evaluate(() => (window as any).__ensen.home) as Scorecard[], alone = await withoutScreen(Number(number), date, from, to), rows = seen.flatMap((c) => c.stations), plain = alone.flatMap((c) => c.stations);
       if (rows.length !== plain.length) problems.push(`${rows.length} stations, ${plain.length} without a screen`);
       rows.forEach((r, i) => {
         const p = plain[i];
         if (p && (r.name !== p.name || Math.abs((r.stopErrorM ?? 0) - (p.stopErrorM ?? 0)) > SAME_M)) problems.push(`${r.name}: stopped ${r.stopErrorM} m off, ${p.stopErrorM} m at ${p.name} without a screen`);
       });
+      const told = (cards: Scorecard[]) => cards.map((c) => `${c.signals?.passed} passed at danger, ${c.signals?.heldS} s kept waiting`).join(", then ");
+      if (told(seen) !== told(alone)) problems.push(`signals: ${told(seen)}; without a screen ${told(alone)}`);
       const errors = rows.flatMap((r) => (r.stopErrorM == null ? [] : [Math.abs(r.stopErrorM)]));
-      verdict += `, ${errors.length} stops, worst ${Math.max(...errors).toFixed(2)} m off, the same as without a screen; grade ${seen.map((c) => c.grade).join(" and ")}`;
+      verdict += `, ${errors.length} stops, worst ${Math.max(...errors).toFixed(2)} m off, the same as without a screen; signals: ${told(seen)}; grade ${seen.map((c) => c.grade).join(" and ")}`;
     }
     console.log(`${problems.length ? "FAILED" : "ok    "} ${train}: ${verdict}; ready in ${readyS.toFixed(1)} s, ${((performance.now() - began) / 1000).toFixed(0)} s in all`);
   } catch (err) {
