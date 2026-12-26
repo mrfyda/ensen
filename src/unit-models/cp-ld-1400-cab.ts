@@ -154,8 +154,10 @@ export default (P: TrainProfile): CabModel => {
     return g;
   };
   const gaugePlate = (x: number, y: number, m: THREE.Material) => {
-    cut(panel, rounded(PLATE, PLATE, 0.006), 0.004, m, 0, 0.0008).position.set(x, y, 0);
+    const it = cut(panel, rounded(PLATE, PLATE, 0.006), 0.004, m, 0, 0.0008);
+    it.position.set(x, y, 0);
     for (const s of [-1, 1]) for (const t of [-1, 1]) head(panel, x + s * 0.0495, y + t * 0.0495, 0.004, 0.0052, m === M.plateBlack ? M.bronze : M.steel);
+    return it.geometry;
   };
 
   /** One of the two ten-bar gauges: `at` is how far out its numerals stand. */
@@ -196,7 +198,7 @@ export default (P: TrainProfile): CabModel => {
   pointer(vacuumDial, vacuumHand, M.white, 0.0034, [-0.0036, 0.001], 0.0034)(deg(96)); pointer(vacuumDial, vacuumHand, M.white, 0.0034, [0.0036, 0.001], 0.0034)(deg(84));
 
   // The six-bar gauge on its engine-turned plate, a later addition.
-  gaugePlate(-0.147, 0.12, standard(0xffffff, 0.3, 0.75, { map: painted(512, 512, (c) => {
+  const turnedPlate = gaugePlate(-0.147, 0.12, standard(0xffffff, 0.3, 0.75, { map: painted(512, 512, (c) => {
     c.fillStyle = "#b9b9bb"; c.fillRect(0, 0, 512, 512);
     for (let r = 7; r >= -1; r--) for (let k = -1; k < 8; k++) {
       const [x, y] = [k * 74 + 20, r * 74 + 20];
@@ -204,9 +206,8 @@ export default (P: TrainProfile): CabModel => {
     }
   }), side: THREE.DoubleSide }));
   {
-    // The plate's own texture runs in metres; bring one copy of it onto the square.
-    const p = panel.children.filter((it): it is THREE.Mesh => it instanceof THREE.Mesh && (it.material as THREE.MeshStandardMaterial).metalness === 0.75 && it.geometry instanceof THREE.ExtrudeGeometry)[0];
-    const uv = p.geometry.getAttribute("uv");
+    // Its texture runs in metres; bring one copy onto the square.
+    const uv = turnedPlate.getAttribute("uv");
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / PLATE + 0.5, uv.getY(i) / PLATE + 0.5);
   }
   const pipeDial = instrument(-0.1464, 0.12, 0.033, 0.0418, face("#17181d", (c) => {
