@@ -5,6 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { parse as parseYaml } from "yaml";
 
+import { BRAKE_KN as UME_BRAKE_KN, createInstruments as makeUmeInstruments, electricBrake } from "../src/hud-skins/cp-ume-3400.ts";
 import { createInstruments } from "../src/hud-skins/cp-uqe-2300.ts";
 import { BRAKE_KN, createInstruments as makeUqe3500Instruments, MOTOR_BOGIES } from "../src/hud-skins/cp-uqe-3500.ts";
 import { createInstruments as make2240Instruments } from "../src/hud-skins/cp-ute-2240.ts";
@@ -145,4 +146,45 @@ test("the 2240's line voltage sags as it pulls and rises as it brakes", () => {
   const coasting = settled2240(60, 0).kv;
   assert.ok(Math.abs(coasting - 25) < 0.01);
   assert.ok(settled2240(60, 4).kv < coasting && settled2240(60, -4).kv > coasting);
+});
+
+// ── CP UME 3400: brake gauges only; the motors brake first and air makes up the rest ──
+function umeReads(kmh: number, notch: number, seconds = 8, dt = 1 / 60) {
+  const read = makeUmeInstruments();
+  let r = read({ kmh, notch, atEnd: false }, dt);
+  for (let t = 0; t < seconds; t += dt) r = read({ kmh, notch, atEnd: false }, dt);
+  return { ...r };
+}
+
+test("the 3400's electric brake follows its datasheet: 160 kN from 42.8 to 10 km/h, 48.9 at 140", () => {
+  for (const kmh of [42.8, 25, 10]) assert.equal(electricBrake(kmh), UME_BRAKE_KN, `full at ${kmh} km/h`);
+  assert.ok(Math.abs(electricBrake(140) - 48.9) < 0.1);
+  assert.ok(electricBrake(3) < UME_BRAKE_KN / 3 && electricBrake(0) === 0, "and it lets go as the train stops");
+});
+
+test("the 3400's cylinders fill only for what its motors cannot brake", () => {
+  assert.ok(umeReads(30, -4).cylinder < 0.01, "all electric at suburban speeds");
+  const fast = umeReads(120, -4), slow = umeReads(2, -4), standing = umeReads(0, -4);
+  assert.ok(fast.cylinder > 1.5 && fast.cylinder < standing.cylinder);
+  assert.ok(slow.cylinder > 2 && standing.cylinder > 3.7);
+  assert.ok(umeReads(120, -1).cylinder < 0.01, "a light touch is all electric, even at speed");
+  assert.ok(umeReads(60, 4).cylinder < 0.01);
+});
+
+test("an emergency empties the 3400's brake pipe and fills its cylinders at any speed", () => {
+  const emergency = umeReads(30, -5), service = umeReads(30, -4), running = umeReads(30, 0);
+  assert.ok(running.pipe > 4.9);
+  assert.ok(service.pipe > 3.4 && service.pipe < 3.6);
+  assert.ok(emergency.pipe < 0.05 && emergency.cylinder > 3.7);
+});
+
+test("the 3400's main reservoir stays on its gauge, however long the shift", () => {
+  const read = makeUmeInstruments();
+  let [low, high] = [Infinity, 0];
+  for (let i = 0; i < 40_000; i++) {
+    const { reservoir } = read({ kmh: 40, notch: Math.floor(i / 100) % 2 ? -5 : 2, atEnd: false }, 0.1);
+    low = Math.min(low, reservoir); high = Math.max(high, reservoir);
+  }
+  assert.ok(low > 7.5 && high < 9.6, `${low.toFixed(1)} to ${high.toFixed(1)} bar`);
+  assert.ok(high - low > 1, "and it does move");
 });

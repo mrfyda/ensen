@@ -32,6 +32,7 @@ import { parse as parseYaml } from "yaml";
 
 import { assertContent, profileProblems } from "./content-invariants.ts";
 
+import makeCpUme3400Hud from "../hud-skins/cp-ume-3400.ts";
 import makeCpUqe2300Hud from "../hud-skins/cp-uqe-2300.ts";
 import makeCpUqe3500Hud from "../hud-skins/cp-uqe-3500.ts";
 import makeCpUte2240Hud from "../hud-skins/cp-ute-2240.ts";
@@ -98,6 +99,7 @@ export type Train = Omit<TrainProfile, "hud" | "model"> & {
 };
 
 const HUD_SKINS: Record<string, (profile: TrainProfile) => HudSkin> = {
+  "cp-ume-3400": makeCpUme3400Hud,
   "cp-uqe-2300": makeCpUqe2300Hud,
   "cp-uqe-3500": makeCpUqe3500Hud,
   "cp-ute-2240": makeCpUte2240Hud,
@@ -111,6 +113,7 @@ const HUD_SKINS: Record<string, (profile: TrainProfile) => HudSkin> = {
 export const HUD_SKIN_IDS = new Set(Object.keys(HUD_SKINS));
 
 const UNIT_MODELS: Record<string, () => Promise<{ default: (profile: TrainProfile) => UnitModel }>> = {
+  "cp-ume-3400": () => import("../unit-models/cp-ume-3400.ts"),
   "cp-uqe-2300": () => import("../unit-models/cp-uqe-2300.ts"),
   "cp-uqe-3500": () => import("../unit-models/cp-uqe-3500.ts"),
   "cp-ute-2240": () => import("../unit-models/cp-ute-2240.ts"),
