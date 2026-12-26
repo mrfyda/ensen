@@ -263,20 +263,22 @@ export function createInterlocking(plan: NetworkSignals, booked: Iterable<number
     return 0;
   }
 
-  /** Whom the last trial found locked in; and whether, against rule 2, anyone is. */
+  /** Whom the last trial found locked in; and whether a train has run past a signal, after which anyone can be. */
   let stuck: Movement[] = [];
   let locked = false;
 
-  /** Rule 2. It was true before `asking` moved, or if not, those that are locked in already are no reason to hold up the rest. */
+  /** Rule 2. It was true before `asking` moved. The trial can miss a way out, so those for whom it found none before either are no reason to hold up a train that gets home itself. */
   function locksNobodyIn(asking: Movement, withIt: () => void, without: () => void): boolean {
     withIt();
     if (allGetHome(asking)) return true;
     const now = stuck;
     without();
-    const before = !locked || allGetHome(asking) ? [] : stuck;
-    if (now.some((m) => !before.includes(m))) { stuck = now; return false; }
-    withIt();
-    return true;
+    if (locked || !now.includes(asking)) {
+      const before = allGetHome(asking) ? [] : stuck;
+      if (now.every((m) => before.includes(m))) { withIt(); return true; }
+    }
+    stuck = now;
+    return false;
   }
 
   /** Whether everyone that `asking` can meet gets home. */
