@@ -454,7 +454,7 @@ export default (P: TrainProfile): CabModel => {
   };
   const leftDesk = onCounter(-0.665, -0.462);
   mesh(new THREE.CylinderGeometry(0.0085, 0.0095, 0.022, 24).rotateX(Math.PI / 2), M.steel, [0, 0, 0.011], leftDesk);
-  mesh(new THREE.LatheGeometry([[0, 0.052], [0.013, 0.0512], [0.0225, 0.047], [0.027, 0.0395], [0.0262, 0.032], [0.018, 0.024], [0.0105, 0.021], [0, 0.021]]
+  mesh(new THREE.LatheGeometry([[0, 0.021], [0.0105, 0.021], [0.018, 0.024], [0.0262, 0.032], [0.027, 0.0395], [0.0225, 0.047], [0.013, 0.0512], [0, 0.052]]
     .map(([a, b]) => new THREE.Vector2(a, b)), 48).rotateX(Math.PI / 2), M.black, [0, 0, 0], leftDesk);
   mesh(disc(0.004, 0.002), M.steel, [-0.038, -0.004, 0.001], leftDesk);
   const socket = onCounter(-0.528, -0.51);
