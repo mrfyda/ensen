@@ -12,7 +12,6 @@
 //    --speed N        steps of 50 ms a frame, 0 for real time        (20)
 //    --metres M       stop after so many, and leave the comparison out
 //    --shots DIR      keep a picture of the start, of every --every metres, and of the debrief
-//    --hold S         seconds of real time to measure frames in, each 60 s at speed 0
 //
 //  Needs a running dev server (`pnpm dev`), whose page has the test handle, the
 //  timetable, and playwright-core.
