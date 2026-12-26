@@ -67,9 +67,10 @@ safety:
     this 2002 unit) as quoted in trains/cp-uqe-2300. No CP figure was found; one
     would supersede it. This Unit's Convel is unmodelled.
 
-hud: null                  # no cab yet: the text HUD stands in
-# The exterior, with its dimensions from [2], its front from [6] to [9] and its livery and
+# The skin brings the 3D cab, measured off [16] with the plan in [2]; the model is the
+# exterior, with its dimensions from [2], its front from [7] to [10] and its livery and
 # details from [6] to [15].
+hud: cp-ume-3400
 model: cp-ume-3400
 
 sources:
@@ -88,3 +89,4 @@ sources:
   - https://commons.wikimedia.org/wiki/File:CP_3400_-_Coimbrões_(10576156284).jpg                    # [13] roof; Tiago Miranda, CC BY 2.0
   - https://commons.wikimedia.org/wiki/File:CP_3400_-_Scharfenberg_(4689082528).jpg                  # [14] coupler; Tiago Miranda, CC BY 2.0
   - https://web.archive.org/web/2024id_/https://www.trainlogistic.com/Imagens/Comboios/unid_elec/CP3400bogie.jpg   # [15] shared bogie; Tiago Henriques
+  - https://commons.wikimedia.org/wiki/File:CP3400Cab.png                                            # [16] the driving desk; Frizkedblizz, CC BY-SA 4.0
