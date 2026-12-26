@@ -53,6 +53,8 @@ export const BARE = 200, RASTER = 256;
 const PLASTER = [0xd8cfbf, 0xe3ded3, 0xd9bfa0, 0xcfa98f, 0xc9ccc9, 0xe0d3ae, 0xb9b4ab, 0xd3c4c0, 0xe6e4de, 0xe9e6dd].map((c) => new THREE.Color(c).multiplyScalar(0.82));
 const TILED = [0x9a5b41, 0xa5664a, 0x8c5340].map((c) => new THREE.Color(c)), FLAT = new THREE.Color(0x85817a), METAL = new THREE.Color(0x9a9c9b);
 const FLOOR_M = 3.1, WINDOW_M = 3;
+/** Of a house that must show above the ground on its uphill side. */
+const LEAST_M = 1.5;
 /** From the rails of a tunnel to a building over it. */
 const OVER_M = 7.5;
 
@@ -233,10 +235,11 @@ export class SquareThings {
       for (let k = b.start[i]; k < b.start[i + 1]; k++) pts.push(new THREE.Vector2(b.x[k] - at.x, b.y[k] - at.y));
       if (pts.length < 3) continue;
       if (THREE.ShapeUtils.isClockWise(pts)) pts.reverse();
-      const kind = names[b.kind[i]], heights = near ? pts.map((v) => ground(v.x + at.x, v.y + at.y)) : [ground(pts[0].x + at.x, pts[0].y + at.y)];
+      const kind = names[b.kind[i]], c = middleOf(pts), middle = ground(c.x + at.x, c.y + at.y), heights = near ? pts.map((v) => ground(v.x + at.x, v.y + at.y)) : [middle];
       const lifted = b.base.get(i), low = Math.min(...heights), high = Math.max(...heights), h = b.h[i] / 10, thin = kind === "canopy" || kind === "roof";
-      const base = lifted !== undefined ? lifted - at.z : thin ? high - at.z + Math.max(2, h - 0.4) : Math.max(low - 0.5, least?.get(i) ?? -Infinity) - at.z;
-      const top = lifted !== undefined ? base + Math.max(0.3, h) : thin ? base + 0.4 : Math.max(high - at.z + h, base + 1);
+      // Uphill a house is lower than it is in the middle, but not buried.
+      const top = (lifted !== undefined ? lifted + Math.max(0.3, h) : thin ? Math.max(middle + h, high + 2.4) : Math.max(middle + h, high + LEAST_M, (least?.get(i) ?? -Infinity) + 1)) - at.z;
+      const base = lifted !== undefined ? lifted - at.z : thin ? top - 0.4 : Math.max(low - 0.5, least?.get(i) ?? -Infinity) - at.z;
       const seed = Math.abs(i * 7 + Math.round(b.x[b.start[i]])) % 97, area = Math.abs(THREE.ShapeUtils.area(pts)), works = kind === "works" || kind === "shed" || kind === "greenhouse";
       const paint = works || thin ? METAL : PLASTER[seed % PLASTER.length];
       pts.forEach((v, k) => {
@@ -387,6 +390,16 @@ export class SquareThings {
     }
     return d.index.length ? buffer(d) : null;
   }
+}
+
+/** The middle of an outline, by its area: where the scenery measures a building's height from. */
+function middleOf(p: THREE.Vector2[]): THREE.Vector2 {
+  let area = 0, x = 0, y = 0;
+  p.forEach((a, i) => {
+    const b = p[(i + 1) % p.length], w = (a.x - p[0].x) * (b.y - p[0].y) - (b.x - p[0].x) * (a.y - p[0].y);
+    area += w; x += w * (a.x + b.x - 2 * p[0].x); y += w * (a.y + b.y - 2 * p[0].y);
+  });
+  return Math.abs(area) < 0.01 ? p[0].clone() : new THREE.Vector2(p[0].x + x / (3 * area), p[0].y + y / (3 * area));
 }
 
 /** Places along a line, first and last included. */
