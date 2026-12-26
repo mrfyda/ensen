@@ -181,6 +181,11 @@ _Avoid_: signalling type
 One that no source has, placed by rule and marked as such in the data.
 _Avoid_: fake signal, generated signal
 
+**Order to go**:
+Leave to enter the next stretch of line, given by a person where no signal gives it: by
+telephone or to the train. The game tells it on the screen.
+_Avoid_: departure signal, permission
+
 **Passing loop**:
 A second track through a station, where a train can be sent so that another gets by.
 _Avoid_: siding (a track where trains are left)

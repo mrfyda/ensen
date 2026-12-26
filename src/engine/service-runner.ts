@@ -71,6 +71,8 @@ export interface SignalInput {
   stopM: number | null;
   /** It stands for a person's order to go. */
   order?: boolean;
+  /** Past one at danger: metres to the next train on the way, if any. */
+  roomM?: number | null;
 }
 
 export interface ServiceRunnerOpts {
@@ -321,6 +323,7 @@ const RULES = {
 
   // Signals.
   signalSetBackM: 10,      // a train that ran past one at danger is put back this far short of it
+  signalRoomM: 30,         // …at once, and not at rest, if it comes so near another train there
   signalHeldM: 60,         // standing this near one at danger is waiting for it
 
   // Ride quality. In this engine acceleration steps only when the Notch
@@ -1184,7 +1187,8 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
       emit("signal-passed", { name: signal.name, kmh: input.vel * KMH });
       engageEb("system", "signal");
     }
-    if (!atRest) { ebUntil = clockS + rules.ebLockoutS; return; }
+    if (!atRest) ebUntil = clockS + rules.ebLockoutS;
+    if (!atRest && (signal.roomM ?? Infinity) > rules.signalRoomM) return;
     lastPos = input.pos + signal.distanceM - rules.signalSetBackM;
     command({ cmd: "seek", posM: lastPos });
   }

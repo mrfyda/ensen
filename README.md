@@ -154,8 +154,8 @@ drives one train of each among all the others and their signals, which takes abo
 minutes. The other two commands need `timetable/` as well. What the signals mean and where
 they stand is in `docs/signalling.md`.
 
-`pnpm drive:browser` needs `pnpm dev` running, Chrome, and `timetable/`. It drives four
-trains of different kinds from end to end, many times faster than real time; name others as
+`pnpm drive:browser` needs `pnpm dev` running, Chrome, and `timetable/`. It drives five
+trains of different kinds from end to end among the others, many times faster than real time; name others as
 `19221/2026-12-28`, or `19221/2026-12-28/Oeiras/Cascais` for a stretch. `--shots DIR` keeps
 pictures on the way. `pnpm world:all` needs `scenery/` and `timetable/`, and takes some
 minutes.
@@ -187,7 +187,7 @@ verified by ear (ADR-0005).
 | Route packages | `routes/<id>/` (ADR-0004) |
 | A Route's real track plan, for the outside view: authored hints → generated plan | `routes/<id>/track.yaml` → `tools/track_osm.py` → `track.json` (tracks © OpenStreetMap contributors, ODbL; heights Direção-Geral do Território via Mapterhorn, CC BY 4.0) |
 | The national network: every CP stopping pattern as a path over real track, in 10 km squares | `tools/network.py` → `network/` (`report.txt` says what is guessed or coarse); one path as a line to drive today: `tools/network_line.py` |
-| The signals of that network, and the other trains between them | `tools/signals.py` → `network/signals.json` (`signals.txt` counts what is mapped and assumed); `src/engine/interlocking.ts`, `src/engine/traffic.ts`; the rules and their sources: `docs/signalling.md` |
+| The signals of that network, and the other trains between them | `tools/signals.py` → `network/signals.json` (`signals.txt` counts what is mapped and assumed); `src/engine/interlocking.ts`, `src/engine/traffic.ts`; drawn by `src/route/living.ts`; the rules, the looks and their sources: `docs/signalling.md` |
 | The land and everything on it along the network → generated, not committed | `tools/scenery.py` → `scenery/` (`report.txt` says what is guessed, coarse or dropped), drawn as a train moves; beside one exported line: `tools/scenery_line.py` |
 | Train profiles (physics + audio voice + cab HUD skin id) | `trains/<id>/profile.yaml` (ADR-0007) |
 | CP's timetable: every train, its calls and times → generated, not committed | `tools/cp_timetable.py` → `timetable/timetable.json` (accents in station names © OpenStreetMap contributors, ODbL) |

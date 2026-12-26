@@ -2,9 +2,10 @@
 //  node tests/drive-browser.ts [train/date[/from[/to]] …] [options]
 //
 //  The autopilot at the controls of the real page: it opens route.html in a browser,
-//  drives the train home, and compares every stop with what the same autopilot does
-//  without a screen (tests/drive.ts). It fails on a page error, on a stop that
-//  differs, and on a train that does not get home.
+//  drives the train home among the other trains, and compares every stop, and the
+//  waiting at signals, with what the same autopilot does without a screen
+//  (tests/drive.ts). It fails on a page error, on a stop that differs, and on a train
+//  that does not get home.
 //
 //    --url URL        where the game is served   (http://localhost:5173/)
 //    --chrome FILE    the browser to use         ($CHROME, or the Chrome that is installed)
@@ -37,6 +38,7 @@ const DEFAULT = [
   "18801/2026-12-26",          // Rossio to Sintra, just after midnight
   "15703/2026-12-14",          // São Bento to Aveiro: changes ends, tunnels, before dawn
   "5200/2026-12-26",           // the Vouga: metre gauge
+  "995/2026-12-28",            // the Douro: crosses another train on a single line
 ];
 
 const { values: o, positionals } = parseArgs({

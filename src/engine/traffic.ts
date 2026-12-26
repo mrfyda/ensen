@@ -69,6 +69,8 @@ export interface SignalAhead {
   distanceM: number;
   /** Metres to the signal at danger that the Driver knows of, from this one or from Convel. Null while there is none. */
   stopM: number | null;
+  /** Past one at danger: metres to the next train on the way, if any. */
+  roomM?: number | null;
 }
 
 /** Why the signal ahead of the Player is at danger. */
@@ -754,12 +756,24 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
       return first ? told(first.id, "red", first.atM - noseM, first.atM - noseM) : null;
     }
     const { main, distant } = t.way, given = main[t.stopAt], end = main[lock.danger(t, t.stopAt + CONVEL_AHEAD)];
-    if (given && t.noseM > given.atM) return told(given.id, "red", given.atM - t.noseM, given.atM - t.noseM);
+    if (given && t.noseM > given.atM) return { ...told(given.id, "red", given.atM - t.noseM, given.atM - t.noseM), roomM: roomAhead(t) };
     const g = [main.find((v) => v.atM > t.noseM), distant.find((v) => v.atM > t.noseM)].filter((v) => v != null).sort((a, b) => a.atM - b.atM)[0];
     if (!g) return null;
     const aspect = lock.aspect(g.id), between = main.filter((v) => v.atM > t.noseM && v.atM < (end?.atM ?? 0)).length;
     const known = aspect !== "green" || (plan.systems[plan.signals[g.id].system].protection === "convel" && between < CONVEL_AHEAD);
     return told(g.id, aspect, g.atM - t.noseM, end && known ? end.atM - t.noseM : null);
+  }
+
+  /** Metres from a train's nose to the next one that stands or runs on its way. */
+  function roomAhead(t: Train): number | null {
+    const { begins, sections } = t.way;
+    let least = Infinity;
+    for (const o of running) for (const backM of o === t ? [] : [0, o.lengthM / 2, o.lengthM]) {
+      const { section, at } = spot(o, backM), k = sections.findIndex((i) => Math.abs(i) === section);
+      const m = k < 0 ? -1 : (sections[k] > 0 ? begins[k] + at : begins[k + 1] - at) - t.noseM;
+      if (m >= 0) least = Math.min(least, m);
+    }
+    return least < Infinity ? least : null;
   }
 
   function told(id: number, aspect: Aspect, distanceM: number, stopM: number | null): SignalAhead {

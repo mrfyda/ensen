@@ -214,6 +214,7 @@ describe("on a double line", () => {
     player.noseM = 5460;
     traffic.tick(1, player);
     assert.deepEqual([traffic.signalAhead()!.aspect, traffic.signalAhead()!.distanceM], ["red", -60]);
+    assert.equal(traffic.signalAhead()!.roomM, 5950 - 5460, "to the tail of the train at the halt");
 
     Object.assign(player, { noseM: 5390, vel: 0 });
     const look = watch(DOUBLE), showed = new Set<string>();

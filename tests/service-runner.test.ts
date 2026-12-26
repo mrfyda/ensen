@@ -1022,6 +1022,12 @@ test("running past a signal at danger brakes the train to a stand, costs once, a
   assert.equal(r.scorecard().axes.safety.score, 0);
 });
 
+test("a train that comes near another past a signal at danger is put back at once", () => {
+  const r = mkRunner(), at = (roomM: number) => cmdsOf(r.tick({ dt: 0.1, pos: 700, vel: 20, notch: -5, signal: { ...RED, distanceM: -100, stopM: -100, roomM } }), "seek");
+  assert.deepEqual(at(31), []);
+  assert.deepEqual(at(29).map((c) => c.posM), [590]);
+});
+
 test("a starting signal at danger keeps the train at its platform, and the debrief says for how long", () => {
   const r = mkRunner();
   cab(r).standUntil((v) => v.departWindowOpen);

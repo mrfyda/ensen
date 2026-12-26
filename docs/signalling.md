@@ -117,7 +117,8 @@ automatic braking (DR 2.3.13).
 The game takes the last two. **Passing a signal at danger** puts the emergency brake in
 until the train stands and costs 100 points on the safety axis. The train is then put
 back before the signal, as after an overrun: the track beyond belongs to another train.
-Until then nobody is let onto the track that it will stand on again.
+Until then nobody is let onto the track that it will stand on again. If it comes within
+30 m of another train there, it is put back at once (ASSUMED: the game shows no collision).
 On lines without Convel nothing would brake the train but the Driver; the game brakes
 it there too.
 
