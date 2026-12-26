@@ -40,7 +40,10 @@ LINE = 1500.0       # m: track longer than this between switches is open line, n
 CLEAR = 5.0         # m from a signal to the switch it guards, at the least
 TURN = 25           # degrees between two tracks that a train can still take, as in network.py
 ROUND = 3500.0      # m: the longest way round
+WRONG = 1000.0      # m: on a single line, a longer track that trains only run over the other way is a line, not a loop
+ACROSS = 250.0      # m of the other track of a double line that a way round can lead over
 CHOICES, ENDS = 3, 12   # ways round, and other platforms to end at, kept for one switch
+PLATFORM = 35.0     # m of platform beside a track, for a train to call there: the shortest IP lists
 UNPOSTED = 30       # km/h where the map has no limit, as src/content/timetabled-service.ts
 
 AUTOMATIC, WITH_DISTANTS, INTERPOSED, TELEPHONE, SIMPLIFIED = "automatic", "automatic-distants", "interposed", "telephone", "simplified"
@@ -102,7 +105,7 @@ class Track:
             self.mapped += piece.get("signals", ())
         self.runs = [r for p in self.net.paths.values() for r in p["runs"]]
         self.taken = collections.Counter(i for r in self.runs for i in r["sections"])
-        self.on = {}
+        self.on, self.guessed = {}, set()
 
     def length(self, i):
         return float(self.s[abs(i)]["s"][-1])
@@ -163,16 +166,18 @@ def ways_round(t):
             while stack:
                 way, m = stack.pop()
                 x = way[-1]
-                if m > ROUND or len(way) > 12 or x in ahead or -x in ahead or t.s[abs(x)]["kind"] in ("yard", "spur"):
+                if m > ROUND or len(way) > 12 or x in ahead or -x in ahead or t.s[abs(x)]["kind"] == "spur":
                     continue
-                if not single and taken(-x) and not taken(x):           # against the trains of a double line
+                against = lambda v: taken(-v) and not taken(v) and t.s[abs(v)]["kind"] == "running"
+                if against(x) and t.length(x) > (WRONG if single else ACROSS):
                     continue
-                roomy = max(map(t.length, way)) > THROAT
-                if last and roomy and any(s == stop and b - a > 50 for a, b, s in t.platforms(x)):
+                roomy = any(t.length(v) > THROAT and (single or not against(v)) for v in way)
+                if last and roomy and any(s == stop and b - a > PLATFORM for a, b, s in t.platforms(x)):
                     halts.append((m, (i, *way), 0))
+                sided = all(t.s[abs(v)]["kind"] != "yard" or t.beside[abs(v)] or t.taken[v] or t.taken[-v] for v in way)
                 for y in t.onward(x):
                     if y in ahead:
-                        if roomy and y != booked:
+                        if sided and roomy and y != booked:
                             some.append((abs(m - ahead[y]) + 0.2 * m, (i, *way), y))
                     elif y not in way and -y not in way:
                         stack.append((way + [y], m + t.length(y)))
@@ -192,6 +197,21 @@ def ways_round(t):
         if booked and w[-1]:
             found.setdefault((w[0], *booked, w[-1]), list(w[1:-1]))
     return dict(sorted(found.items()))
+
+
+def add_platforms(t, ways):
+    """Crossing stations have a platform on both tracks (Annex 2.3.3), of which the map often has one. The other is put beside the middle of the loop's longest track."""
+    for w, booked in ways.items():
+        way = w[1:-1]
+        here, there = stands(t, way), stands(t, booked)
+        if not booked or not 0.8 < sum(map(t.length, way)) / sum(map(t.length, booked)) < 1.25:
+            continue
+        i = max((abs(v) for v in way), key=t.length)
+        for stop, (lo, hi) in there.items():
+            n = min(hi - lo, t.length(i) - 4 * PAST)
+            if stop not in here and n > PLATFORM:
+                a = (t.length(i) - n) / 2
+                t.beside[i].append((a, a + n, stop)); t.guessed.add((i, stop))
 
 
 # ── Where trains wait ─────────────────────────────────────────────────────
@@ -374,18 +394,16 @@ def main():
     a = ap.parse_args()
     t = Track(a.network)
     ways = ways_round(t)
+    add_platforms(t, ways)
     chain_list, switch = chains(t, ways)
     system, missing = systems(t, ways)
     signals, dropped = place(t, chain_list, system)
     over = sorted({abs(i) for c in chain_list for i in c.sections})
     loops = []
-    for w, booked in ways.items():
+    for w in ways:
         way = w[1:-1]
-        here, there = stands(t, way), stands(t, booked)
-        scale = sum(map(t.length, way)) / (sum(map(t.length, booked)) or 1)
-        halts = [{"stop": s, "from": round(lo, 1), "to": round(hi, 1)} for s, (lo, hi) in here.items() if hi - lo > 50]
-        # Crossing stations have a platform on both tracks (Annex 2.3.3), of which the map often has one.
-        halts += [{"stop": s, "from": round(lo * scale, 1), "to": round(hi * scale, 1), "assumed": True} for s, (lo, hi) in there.items() if s not in here and 0.8 < scale < 1.25]
+        halts = [{"stop": s, "from": round(lo, 1), "to": round(hi, 1), **({"assumed": True} if any((abs(i), s) in t.guessed for i in way) else {})}
+                 for s, (lo, hi) in stands(t, way).items() if hi - lo > PLATFORM]
         loops.append({**({"after": w[0]} if w[0] else {}), "over": list(way), **({"before": w[-1]} if w[-1] else {}), **({"platforms": sorted(halts, key=lambda h: h["stop"])} if halts else {})})
     kinds = sorted({g["system"] for g in signals}, key=str)
     data = {

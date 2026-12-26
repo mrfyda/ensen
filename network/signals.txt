@@ -1,32 +1,32 @@
-3630 signals for the trains of CP's timetable: 526 where the map has them, 3104 ASSUMED by rule
+3798 signals for the trains of CP's timetable: 518 where the map has them, 3280 ASSUMED by rule
 
 line                                  km  mapped  assumed         home  starting     block   distant
-Linha do Norte                       727     145      798           53       219       671         0
-Linha do Sul                         293      88      222           42       121       122        25
+Linha do Norte                       727     147      857           61       294       649         0
+Linha do Sul                         293      93      237           43       142       120        25
 Linha da Beira Baixa                 245       4      226           46       131         4        49
-Linha do Oeste                       221      15      396           49       139       203        20
-Linha da Beira Alta                  209       7      254           38       133        34        56
-Linha do Douro                       207       0      209           28        82        73        26
-Linha do Alentejo                    186      44      143           25        71        66        25
-Linha do Minho                       182      31      222           37       122        70        24
-Linha do Algarve                     142       0      131           31        69         0        31
+Linha do Oeste                       221      13      413           49       161       196        20
+Linha da Beira Alta                  209       8      256           38       136        34        56
+Linha do Douro                       207       0      236           30       100        81        25
+Linha do Alentejo                    186      43      151           25        81        61        27
+Linha do Minho                       182      26      234           33       141        62        24
+Linha do Algarve                     142       0      145           32        81         0        32
 Linha do Leste                       131       2       42            8        25         2         9
-Linha de Sintra                       77     116       29           20        31        94         0
-Linha do Vouga                        68       6       61           15        30         4        18
-Linha de Cascais                      51       0       97            6        21        70         0
+Linha de Sintra                       77     114       29           20        32        91         0
+Linha do Vouga                        68       6       68           17        33         4        20
+Linha de Cascais                      51       0      100            4        26        70         0
 Linha de Guimarães                    33       0       59           12        27         4        16
 Ramal de Braga                        31       0       41            2         9        30         0
 Variante de Alcácer                   30       0       14            2         6         2         4
 Linha de Évora                        28       0       27            4        15         2         6
-Linha de Cintura                      24      56       15            2        55        14         0
-Ramal de Tomar                        16       0       20            4        12         0         4
-Ramal de Alfarelos                    16       0       22            4        14         0         4
-Linha de Leixões                      16       0       39            8        19         8         4
+Linha de Cintura                      24      50       19            2        54        13         0
+Ramal de Tomar                        16       0       24            4        16         0         4
+Ramal de Alfarelos                    16       0       24            4        16         0         4
+Linha de Leixões                      16       0       38            8        18         8         4
 Concordância do Poceirão              13       0       14            3         0        11         0
 Concordância de Sete Rios              6       8        1            1         0         8         0
 Concordância de Verride                3       0        6            2         2         0         2
 Concordância de Xabregas               2       4        0            2         0         2         0
-Linha de Sines                         1       0        4            0         4         0         0
+Linha de Sines                         1       0        7            0         7         0         0
 Linha Mãe de Ramais                    1       0        6            0         6         0         0
 Linha Internacional Elvas              1       0        1            0         1         0         0
 Ramal Internacional de Valença         1       0        1            0         1         0         0
@@ -34,11 +34,11 @@ Ramal de Cacia                         0       0        2            0         2
 Complexo de Mercadorias do Sado        0       0        2            0         0         2         0
 
 the map's signals that are not used:
-   383  on track, or facing a way, that no train here takes
+   387  on track, or facing a way, that no train here takes
    119  the map does not say which way it faces
-    79  not for a running train: a shunting signal or a sign
-    23  beside a platform, before the place where a train stops
-     3  too close to the one that guards the switch
+    77  not for a running train: a shunting signal or a sign
+    27  beside a platform, before the place where a train stops
+     5  too close to the one that guards the switch
 
 km of track by block system (IP, Network Statement 2027):
   automatic             1413
@@ -47,6 +47,6 @@ km of track by block system (IP, Network Statement 2027):
   automatic-distants     369
   simplified              68
 
-ways round in stations: 1298; other platforms to start from: 282; to end at: 246
+ways round in stations: 1438; other platforms to start from: 579; to end at: 546
   ASSUMED: that a loop beside a platform has one too, where the map shows none (IP's Annex 2.3.3 has one on both tracks of a crossing station): at 27 stops
-stops with one track each way, and no other to send a train over: 252
+stops with one track each way, and no other to send a train over: 255

@@ -87,16 +87,24 @@ export const READY_S = 300, GONE_S = 180;
 const ROUTE_S = 45;
 /** Seconds of running, beyond what it needs to stop, for which a train asks for clear signals. ASSUMED. */
 const SIGHT_S = 30;
+/** However slowly it goes, it asks for a signal this near (m). */
+const NEXT_M = 700;
 /** Shortest stop of a late train, as the Service runner's. */
 const BOARDING_S = 20;
 /** Where a train stands before a signal at danger (m). */
 const SHORT_M = 10;
 /** Seconds early that a train aims to be, and the share of its brake it uses: as the autopilot. */
 const EARLY_S = 5, EASY = 0.5;
-/** Seconds between two tries for what is not to be had yet. */
-const RETRY_S = 2;
+/** Seconds between two tries for a signal, and for a platform to start from. */
+const RETRY_S = 3, COME_S = 10;
 /** m/s² that a train asks for clear signals by, as tools/signals.py places distants. */
 const BRAKING = 0.5;
+/** Seconds that a train gives way to one that is booked before it and late, before it goes first. ASSUMED. */
+export const PATIENCE_S = 300;
+/** A stop booked for longer than this (s) is there to let another train by; and how far out the time is that a train is reckoned to pass a place where it does not stop. ASSUMED. */
+const LONG_S = 100, VAGUE_S = 240;
+/** Seconds between a train's arrival at its last stop and its leaving as another, for it to be the same train. ASSUMED. */
+const TURN_S = [120, 1800];
 /** Signals ahead that Convel tells the Driver of. */
 const CONVEL_AHEAD = 5;
 const GRID_M = 25, BUFFER_M = 5, UNPOSTED_KMH = 30;
@@ -131,7 +139,7 @@ export class Train implements Movement {
   readonly record: TrainRecord;
   run = 0;
   way!: Way;
-  later: Way[] = [];
+  later: { way: Way; rounds: Round[] }[] = [];
   rounds: Round[] = [];
   rear = 0; front = 0; stopAt = 0;
   /** The platforms it calls at, along the way it is on, and where its nose stands at each. */
@@ -153,6 +161,10 @@ export class Train implements Movement {
   /** A signal has kept it from running as it wanted. */
   checked = false;
   askS = -Infinity;
+  /** Since when it gives way to another at the signal it is at. */
+  gives: { signal: number; sinceS: number; to: Train } | null = null;
+  /** When the timetable has it come onto each section, and leave it. */
+  times: Map<number, [number, number]> | null = null;
   private readonly onRound: (t: Train, was: Way, round: Round) => () => void;
 
   constructor(id: number, service: TrafficService, driven: boolean, onRound: Train["onRound"]) {
@@ -198,33 +210,39 @@ export function createTraffic({ signals: plan, services, startS, player }: Traff
     t.way = way;
     t.allowed = allowed.get(train)!;
     t.allowedOn = way;
-    t.later = runs.slice(t.run + 1).map((r) => booked(r.sections).way);
-    callAt(t, calls.map((c) => c.platform ?? [c.atM, c.atM]));
-  }
-
-  const calls = new WeakMap<Way, Map<string, Pick<Train, "platforms" | "noses" | "rounds">>>();
-  /** Trains of one Unit on one path call at the same places, so this is worked out once for them all. */
-  function callAt(t: Train, platforms: number[][]): void {
-    const { train, coupledUnits } = t.service, key = `${train} ${coupledUnits} ${t.run} ${t.later.length}`;
-    let known = calls.get(t.way);
-    if (!known) calls.set(t.way, known = new Map());
-    if (!known.has(key)) known.set(key, callsAt(t, platforms));
-    Object.assign(t, known.get(key));
-  }
-
-  function callsAt(t: Train, platforms: number[][]): Pick<Train, "platforms" | "noses" | "rounds"> {
-    const endM = t.way.begins.at(-1)!, { lengthM } = t.service;
-    const noses = platforms.map((p) => Math.min(noseAt(p, lengthM), endM - BUFFER_M));
-    const rounds = lock.rounds(t.way, (loop, fromM, toM) => {
-      if (loop.before == null && (t.later.length || !platformOn(loop, t, t.calls.length - 1))) return false;
-      return platforms.every(([a, b], i) => (a + b) / 2 < fromM || (a + b) / 2 > toM || platformOn(loop, t, i));
+    t.later = runs.slice(t.run + 1).map((r, i) => {
+      const other = booked(r.sections).way;
+      return { way: other, rounds: callsAt(other, platformsOf(r.calls), t.service, t.run + 1 + i).rounds };
     });
-    return { platforms, noses, rounds };
+    callAt(t, platformsOf(calls));
+  }
+  const platformsOf = (calls: TrafficCall[]) => calls.map((c) => c.platform ?? [c.atM, c.atM]);
+
+  type Halts = Pick<Train, "platforms" | "noses" | "rounds">;
+  const halts = new WeakMap<Way, Map<string, Halts>>();
+  const callAt = (t: Train, platforms: number[][]): void => { Object.assign(t, callsAt(t.way, platforms, t.service, t.run)); };
+
+  /** Trains of one Unit on one path call at the same places, so this is worked out once for them all. */
+  function callsAt(way: Way, platforms: number[][], service: TrafficService, run: number): Halts {
+    const key = `${service.train} ${service.coupledUnits} ${run}`;
+    let known = halts.get(way);
+    if (!known) halts.set(way, known = new Map());
+    let here = known.get(key);
+    if (!here) {
+      const { calls } = service.runs[run], endM = way.begins.at(-1)!;
+      const noses = platforms.map((p) => Math.min(noseAt(p, service.lengthM), endM - BUFFER_M));
+      const rounds = lock.rounds(way, (loop, fromM, toM) => {
+        if (loop.before == null && (run < service.runs.length - 1 || !platformOn(loop, service, calls.at(-1)!))) return false;
+        return platforms.every(([a, b], i) => (a + b) / 2 < fromM || (a + b) / 2 > toM || platformOn(loop, service, calls[i]));
+      });
+      known.set(key, here = { platforms, noses, rounds });
+    }
+    return here;
   }
 
   /** The platform a loop has for a call, if it is as good as the booked one. */
-  function platformOn(loop: Loop, t: Train, call: number): number[] | null {
-    const c = t.calls[call], p = loop.platforms?.find((v) => v.stop === c.stop), need = c.platform ? Math.min(t.service.lengthM, c.platform[1] - c.platform[0]) : 0;
+  function platformOn(loop: Loop, { lengthM }: TrafficService, c: TrafficCall): number[] | null {
+    const p = loop.platforms?.find((v) => v.stop === c.stop), need = c.platform ? Math.min(lengthM, c.platform[1] - c.platform[0]) : 0;
     return p && p.to - p.from > 0.8 * need ? [p.from, p.to] : null;
   }
 
@@ -235,7 +253,7 @@ export function createTraffic({ signals: plan, services, startS, player }: Traff
     callAt(t, platforms.map((p, i) => {
       const middle = (p[0] + p[1]) / 2;
       if (middle < fromM) return p;
-      return middle > toM ? p.map((m) => m + shift) : platformOn(loop, t, i)!.map((m) => m + fromM);
+      return middle > toM ? p.map((m) => m + shift) : platformOn(loop, t.service, t.calls[i])!.map((m) => m + fromM);
     }));
     return () => Object.assign(t, { platforms, noses, rounds });
   }
@@ -264,8 +282,8 @@ export function createTraffic({ signals: plan, services, startS, player }: Traff
   // ── Speed ───────────────────────────────────────────────────────────────
   const pull = (p: TrainPhysics, v: number) => Math.max(0.03, p.maxAccel * teFactor(p, v * KMH) - p.rolling);
 
-  /** Seconds to its next call at no more than `cap`; or, stopping the clock at `untilS`, where it is then. */
-  function runTo(t: Train, cap: number, untilS = Infinity): { s: number; noseM: number; vel: number } {
+  /** Seconds to its next call at no more than `cap`; or, stopping the clock at `untilS`, where it is then. `passes` hears of every step. */
+  function runTo(t: Train, cap: number, untilS = Infinity, passes?: (noseM: number, s: number) => void): { s: number; noseM: number; vel: number } {
     const { physics } = t.service, brake = 2 * EASY * physics.maxBrake, toM = t.noses[t.call + 1];
     let v = t.vel, s = 0;
     for (let m = t.noseM; m < toM;) {
@@ -274,21 +292,22 @@ export function createTraffic({ signals: plan, services, startS, player }: Traff
       const dt = (2 * ds) / Math.max(0.5, v + next);
       if (s + dt >= untilS) return { s: untilS, noseM: m + ds * ((untilS - s) / dt), vel: v + (next - v) * ((untilS - s) / dt) };
       s += dt; m += ds; v = next;
+      passes?.(m, s);
     }
     return { s, noseM: toM, vel: 0 };
   }
 
-  /** The speed that brings it to its next call on time; no limit if it is late. */
-  function pace(t: Train, nowS: number): void {
-    const left = t.calls[t.call + 1].arrS! - EARLY_S - nowS;
-    t.cap = Infinity;
-    if (runTo(t, Infinity).s >= left) return;
+  const pace = (t: Train, nowS: number): void => { t.cap = paced(t, t.calls[t.call + 1].arrS! - EARLY_S - nowS); };
+
+  /** The speed that takes it to its next call in the seconds that are left; no limit if there are too few. */
+  function paced(t: Train, left: number): number {
+    if (runTo(t, Infinity).s >= left) return Infinity;
     let lo = 3, hi = t.service.physics.maxSpeed / KMH;
     for (let i = 0; i < 9; i++) {
       const mid = (lo + hi) / 2;
       if (runTo(t, mid).s > left) lo = mid; else hi = mid;
     }
-    t.cap = hi;
+    return hi;
   }
 
   // ── Coming, turning and going ───────────────────────────────────────────
@@ -302,17 +321,17 @@ export function createTraffic({ signals: plan, services, startS, player }: Traff
     return true;
   };
 
-  /** An empty train comes to its first platform, or to another that is free. */
-  function comes(t: Train): boolean {
+  /** An empty train comes to its first platform, or to another that is free. With `track`, only to the one on that section. */
+  function comes(t: Train, track?: number): boolean {
     takeRun(t);
     t.noseM = t.noses[0];
-    if (put(t)) return true;
+    if ((!track || track === under(t)) && put(t)) return true;
     if (t.driven) return false;
     const { sections, calls } = t.service.runs[0], own = t.platforms;
     for (let k = 1; k < sections.length && t.way.begins[k] < own[0][1] + 3500; k++) {
       for (const loop of startLoops.get(sections[k]) ?? []) {
-        const platform = platformOn(loop, t, 0);
-        if (!platform || (calls[1] && t.noses[1] < t.way.begins[k])) continue;
+        const platform = platformOn(loop, t.service, calls[0]);
+        if (!platform || (track && !loop.over.includes(track)) || (calls[1] && t.noses[1] < t.way.begins[k])) continue;
         const was = t.way;
         t.way = lock.lay([...loop.over, ...sections.slice(k)]);
         const shift = t.way.begins[loop.over.length] - was.begins[k];
@@ -322,6 +341,18 @@ export function createTraffic({ signals: plan, services, startS, player }: Traff
         t.way = was;
       }
     }
+    return false;
+  }
+
+  /** A train that has come to its last stop leaves again as the next one of its kind from there. */
+  function turnsRound(t: Train, nowS: number): boolean {
+    const { service } = t, { stop } = t.calls.at(-1)!;
+    const next = due.findLastIndex(({ service: s, driven, leavesS }) => !driven && s.runs[0].calls[0].stop === stop && s.train === service.train
+      && s.coupledUnits === service.coupledUnits && leavesS >= nowS + TURN_S[0] && leavesS <= nowS + TURN_S[1]);
+    if (next < 0) return false;
+    lock.leave(t);
+    if (comes(due[next], -under(t))) { due.splice(next, 1); return true; }
+    lock.place(t, t.tailM, t.noseM);
     return false;
   }
 
@@ -367,8 +398,8 @@ export function createTraffic({ signals: plan, services, startS, player }: Traff
   function asks(t: Train, nowS: number): boolean {
     const g = t.way.main[t.stopAt];
     if (!g || nowS < t.askS) return false;
-    const v = allowedAt(t, t.noseM);
-    if (g.atM - t.noseM > (v * v) / (2 * BRAKING) + v * SIGHT_S) return false;
+    const v = Math.min(allowedAt(t, t.noseM), t.cap, t.vel + 10);
+    if (g.atM - t.noseM > Math.max(NEXT_M, (v * v) / (2 * BRAKING) + v * SIGHT_S)) return false;
     for (let c = t.standing ? t.call : t.call + 1; c < t.noses.length && t.noses[c] <= g.atM; c++) {
       if (c === t.noses.length - 1) return false;
       const leavesS = c === t.call ? t.leavesS : t.calls[c].depS!;
@@ -378,19 +409,119 @@ export function createTraffic({ signals: plan, services, startS, player }: Traff
   }
 
   function askFor(t: Train, nowS: number): void {
-    while (asks(t, nowS)) if (!lock.clear(t)) t.askS = nowS + RETRY_S;
+    while (asks(t, nowS)) if (givesWay(t, nowS) || !lock.clear(t, (way, fromM, toM) => isWanted(t, way, fromM, toM, nowS))) t.askS = nowS + RETRY_S;
+  }
+
+  // ── The booked order ────────────────────────────────────────────────────
+  /** When the timetable has a train on each section it runs over: the same running as `pace` would have. */
+  function timesOf(t: Train): Map<number, [number, number]> {
+    if (t.times) return t.times;
+    const times = t.times = new Map<number, [number, number]>(), ghost = new Train(0, t.service, true, () => () => {});
+    for (let run = 0; run < t.service.runs.length; run++) {
+      ghost.run = run;
+      takeRun(ghost);
+      const { way: { begins, sections }, noses, calls } = ghost, at: number[] = [calls[0].depS!];
+      let k = 1;
+      for (let c = 0; c < noses.length - 1; c++) {
+        const leavesS = calls[c].depS!, left = calls[c + 1].arrS! - leavesS;
+        Object.assign(ghost, { call: c, noseM: noses[c], vel: 0 });
+        const marks: number[] = [];
+        const { s } = runTo(ghost, paced(ghost, left), Infinity, (m, s) => { while (k + marks.length < begins.length && begins[k + marks.length] <= m) marks.push(s); });
+        for (const m of marks) at[k++] = leavesS + m * Math.min(1, left / s);
+      }
+      while (k < begins.length) at[k++] = calls.at(-1)!.arrS! + GONE_S;
+      sections.forEach((i, n) => times.set(i, [at[n], at[n + 1]]));
+    }
+    return times;
+  }
+
+  /** How late a train is where it is now (s); early is 0. */
+  function lateBy(t: Train, nowS: number): number {
+    if (t.standing) return Math.max(0, nowS - t.calls[t.call].depS!);
+    const { begins, sections } = t.way, k = sectionAt(t, t.noseM), on = timesOf(t).get(sections[k]);
+    if (!on) return 0;
+    return Math.max(0, nowS - on[0] - ((t.noseM - begins[k]) / (begins[k + 1] - begins[k])) * (on[1] - on[0]));
+  }
+
+  /** Whether a train has still to come over a section, in either direction, and when it will be off it. */
+  function comesOver(t: Train, section: number, nowS: number): { bookedS: number; inS: number; offS: number; against: boolean } | null {
+    for (const i of [section, -section]) {
+      const on = timesOf(t).get(i), k = on ? t.way.sections.indexOf(i) : -1;
+      if (!on || (k >= 0 ? t.way.begins[k] < t.noseM : !t.later.some(({ way }) => way.sections.includes(i)))) continue;
+      const late = lateBy(t, nowS);
+      return { bookedS: on[i === section ? 0 : 1], inS: on[0] + late, offS: on[1] + late, against: i !== section };
+    }
+    return null;
+  }
+
+  /** The sections of a way beyond the first switch between two places on it. */
+  function beyondSwitch({ begins, sections }: Way, fromM: number, toM: number): number[] {
+    const first = begins.findIndex((m) => m > fromM + 0.1);
+    return sections.slice(first, begins.findIndex((m) => m >= toM));
+  }
+
+  /** Whether the last stop a train is booked to make by a moment is longer than its passengers need. */
+  function standsLong(t: Train, byS: number): boolean {
+    const c = t.calls.findLast(({ depS }) => depS !== null && depS <= byS);
+    return !!c && c.arrS !== null && c.depS! - c.arrS > LONG_S;
+  }
+
+  /** Whether another is ahead at the last place that both run over. */
+  function aheadInTheEnd(o: Train, t: Train): boolean {
+    const mineS = timesOf(t), theirs = timesOf(o), last = t.way.sections.findLast((i) => mineS.has(i) && theirs.has(i));
+    return last !== undefined && theirs.get(last)![0] < mineS.get(last)![0];
+  }
+
+  /** Whether the timetable has one train over a place before another, by the times it is reckoned to have them there. */
+  function isFirst(o: Train, oS: number, t: Train, tS: number, against: boolean): boolean {
+    if (Math.abs(oS - tS) < VAGUE_S) {
+      if (standsLong(t, tS + 1) && (against || aheadInTheEnd(o, t))) return true;
+      if (standsLong(o, oS + 1) && (against || aheadInTheEnd(t, o))) return false;
+    }
+    return oS < tS;
+  }
+
+  /** Whether another train is booked before this one over the track it asks for, and close enough to be let go first. */
+  function givesWay(t: Train, nowS: number): boolean {
+    const g = t.way.main[t.stopAt];
+    if (t.driven || plan.signals[g.id].kind === "block") return false;
+    if (t.gives && t.gives.signal === g.id && nowS - t.gives.sinceS > PATIENCE_S) return false;
+    const mineS = timesOf(t);
+    for (const i of beyondSwitch(t.way, g.atM, t.way.main[t.stopAt + 1]?.atM ?? t.way.begins.at(-1)!)) {
+      const on = mineS.get(i);
+      if (!on) continue;
+      for (const o of running) {
+        if (o === t || (o.atEnd && !o.later.length)) continue;
+        const over = comesOver(o, i, nowS);
+        if (!over || over.offS - nowS > PATIENCE_S) continue;
+        if (!isFirst(o, over.bookedS, t, on[0], over.against) || !lock.getsPast(o, t)) continue;
+        t.gives = { signal: g.id, sinceS: t.gives?.signal === g.id ? t.gives.sinceS : nowS, to: o };
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Whether the Player, who keeps to the booked track, or a train that runs through without a stop, will want a block while this train is on it. */
+  function isWanted(t: Train, way: Way, fromM: number, toM: number, nowS: number): boolean {
+    const call = t.noses.findIndex((m) => m > fromM && m <= toM), untilS = call < 0 ? nowS + 60 : Math.max(nowS + 60, t.calls[call].depS ?? nowS + GONE_S);
+    return beyondSwitch(way, fromM, toM).some((i) => running.some((o) => {
+      if (o === t || (!o.driven && (call < 0 || o.calls.some((c) => c.stop === t.calls[call].stop)))) return false;
+      const over = comesOver(o, i, nowS);
+      return over !== null && over.inS < untilS + (call >= 0 && standsLong(t, t.calls[call].depS ?? -Infinity) ? VAGUE_S : 30) && over.offS > nowS;
+    }));
   }
 
   // ── One second ──────────────────────────────────────────────────────────
   function step(nowS: number): void {
     adrift = adrift.filter((t) => !joins(t, nowS));
     for (let i = due.length - 1; i >= 0 && due[i].leavesS - READY_S <= nowS; i--) {
-      if (nowS >= due[i].askS) { if (comes(due[i])) due.splice(i, 1); else due[i].askS = nowS + RETRY_S; }
+      if (nowS >= due[i].askS) { if (comes(due[i])) due.splice(i, 1); else due[i].askS = nowS + COME_S; }
     }
     for (let i = running.length - 1; i >= 0; i--) {
       const t = running[i];
       askFor(t, nowS);
-      if (!t.driven && !goes(t, nowS)) { lock.leave(t); running.splice(i, 1); }
+      if (!t.driven && !goes(t, nowS)) { lock.leave(t); running.splice(running.indexOf(t), 1); }
     }
   }
 
@@ -404,6 +535,11 @@ export function createTraffic({ signals: plan, services, startS, player }: Traff
     }
     const { physics } = t.service, brake = EASY * physics.maxBrake, g = t.way.main[t.stopAt], stop = t.noses[t.call + 1];
     const toM = g && g.atM < stop ? g.atM - SHORT_M : stop, left = toM - t.noseM;
+    // Nobody leaves a platform while the starting signal is at danger.
+    if (t.standing && toM !== stop && plan.signals[g.id].kind === "starting" && g.atM - t.noseM <= NEXT_M) {
+      waits(t, g.id);
+      return true;
+    }
     if (toM !== stop && t.vel ** 2 / (2 * brake) > left - 3 * t.vel) t.checked = true;
     if (t.vel === 0 && left < 1) {
       waits(t, g.id);
@@ -423,6 +559,7 @@ export function createTraffic({ signals: plan, services, startS, player }: Traff
       const { name, arrS, depS } = t.calls[t.call];
       t.record.arrivals.push({ name, lateS: nowS - arrS! });
       t.leavesS = t.atEnd ? nowS + GONE_S : Math.max(depS!, nowS + BOARDING_S);
+      if (t.atEnd && !t.later.length && turnsRound(t, nowS)) return false;
     }
     return true;
   }
@@ -465,11 +602,19 @@ export function createTraffic({ signals: plan, services, startS, player }: Traff
   }
 
   // ── From outside ────────────────────────────────────────────────────────
+  /** Which section of its way a place on it is on. */
+  function sectionAt({ way: { begins } }: Train, m: number): number {
+    let lo = 0, hi = begins.length - 2;
+    while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (begins[mid] <= m) lo = mid; else hi = mid - 1; }
+    return lo;
+  }
+
+  /** The section under its middle. */
+  const under = (t: Train): number => t.way.sections[sectionAt(t, t.noseM - t.lengthM / 2)];
+
   function spot(t: Train, backM: number): Spot {
-    const m = t.wasM + (t.noseM - t.wasM) * Math.min(1, clockS - steppedS) - backM, { begins, sections } = t.way;
-    let k = sections.length - 1;
-    while (k > 0 && begins[k] > m) k--;
-    const i = sections[k], at = m - begins[k];
+    const m = t.wasM + (t.noseM - t.wasM) * Math.min(1, clockS - steppedS) - backM, k = sectionAt(t, m);
+    const i = t.way.sections[k], at = m - t.way.begins[k];
     return { section: Math.abs(i), at: i > 0 ? at : lock.sections.get(Math.abs(i))!.lengthM - at, facing: i > 0 ? 1 : -1 };
   }
 

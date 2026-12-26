@@ -56,6 +56,8 @@ export interface Round {
   /** The parts of the way that it leaves out: from one up to another. */
   from: number;
   to: number;
+  /** Whether this train can be sent over it. If not, others still can, past where it stands. */
+  fits: boolean;
 }
 
 export type Loop = NetworkSignals["loops"][number];
@@ -66,7 +68,7 @@ export interface Movement {
   readonly id: number;
   way: Way;
   /** What it runs over afterwards, having changed ends. */
-  later: Way[];
+  later: { way: Way; rounds: Round[] }[];
   lengthM: number;
   /** It keeps to its way, whatever other there is: the Player's train. */
   readonly driven: boolean;
@@ -174,14 +176,14 @@ export function createInterlocking(plan: NetworkSignals, booked: Iterable<number
     return parts;
   };
 
-  /** Every way round on this way that `fits` allows: it is asked with the loop and the metres of the booked track it leaves out. */
+  /** Every way round on this way. `fits` is asked with the loop and the metres of the booked track it leaves out. */
   function rounds(way: Way, fits: (loop: Loop, fromM: number, toM: number) => boolean): Round[] {
     const found: Round[] = [];
     way.sections.forEach((i, after) => {
       for (const l of loopsAfter.get(i) ?? []) {
         const before = l.before == null ? way.sections.length : way.sections.indexOf(l.before, after + 2);
-        if (before < 0 || !fits(l, way.begins[after + 1], way.begins[before])) continue;
-        found.push({ after, before, loop: l, parts: partsOf(l), from: way.firstPart[after + 1], to: way.firstPart[before] ?? way.parts.length });
+        if (before < 0 || l.over.every((v, k) => v === way.sections[after + 1 + k])) continue;
+        found.push({ fits: fits(l, way.begins[after + 1], way.begins[before]), after, before, loop: l, parts: partsOf(l), from: way.firstPart[after + 1], to: way.firstPart[before] ?? way.parts.length });
       }
     });
     return found;
@@ -236,25 +238,30 @@ export function createInterlocking(plan: NetworkSignals, booked: Iterable<number
     for (const part of parts) { const h = on(part); if (h && h !== id) return false; }
     return true;
   };
-  const roundAt = (m: Movement, p: number, front: number): Round | undefined =>
-    (m.driven ? undefined : m.rounds.find((r) => r.from <= p && p < r.to && r.from >= front && freeFor(m.id, r.parts)));
+  const roundAt = (m: Movement, rounds: Round[], p: number, front: number): Round | undefined =>
+    (m.driven ? undefined : rounds.find((r) => r.fits && r.from <= p && p < r.to && r.from >= front && freeFor(m.id, r.parts)));
 
   /** The first train in the way of one that would run on to its end now; 0 if there is none. */
   function inTheWay(m: Movement): number {
-    const { id, way: { parts } } = m, front = came.get(id)?.front ?? m.front;
-    for (let p = front; p < parts.length; p++) {
-      const h = on(parts[p]);
-      if (!h || h === id) continue;
-      const round = roundAt(m, p, front);
-      if (!round) return h;
-      p = round.to - 1;
-    }
-    for (const way of m.later) for (const part of way.parts) { const h = on(part); if (h && h !== id) return h; }
+    const over = ({ parts }: Way, rounds: Round[], front: number): number => {
+      for (let p = front; p < parts.length; p++) {
+        const h = on(parts[p]);
+        if (!h || h === m.id) continue;
+        const round = roundAt(m, rounds, p, front);
+        if (!round) return h;
+        p = round.to - 1;
+      }
+      return 0;
+    };
+    const h = over(m.way, m.rounds, came.get(m.id)?.front ?? m.front);
+    if (h) return h;
+    for (const { way, rounds } of m.later) { const then = over(way, rounds, 0); if (then) return then; }
     return 0;
   }
 
-  /** Whom the last trial found locked in. */
+  /** Whom the last trial found locked in; and whether, against rule 2, anyone is. */
   let stuck: Movement[] = [];
+  let locked = false;
 
   /** Rule 2. It was true before `asking` moved, or if not, those that are locked in already are no reason to hold up the rest. */
   function locksNobodyIn(asking: Movement, withIt: () => void, without: () => void): boolean {
@@ -262,7 +269,7 @@ export function createInterlocking(plan: NetworkSignals, booked: Iterable<number
     if (allGetHome(asking)) return true;
     const now = stuck;
     without();
-    const before = allGetHome(asking) ? [] : stuck;
+    const before = !locked || allGetHome(asking) ? [] : stuck;
     if (now.some((m) => !before.includes(m))) { stuck = now; return false; }
     withIt();
     return true;
@@ -281,14 +288,16 @@ export function createInterlocking(plan: NetworkSignals, booked: Iterable<number
     return true;
   }
 
-  /** Where trains are in each other's way: whether all get home if each runs on, home or as far as it can stand clear of the others, over and over. */
+  /** Where trains are in each other's way: whether all get home if each first runs to where it stands clear of the others, and on from there, over and over. */
   function crossing(asking: Movement): boolean {
     fresh();
     const met = new Set([asking.id]);
+    const meet = (parts: number[], from = 0) => { for (let p = from; p < parts.length; p++) { const h = holder[parts[p]]; if (h) met.add(h); } };
     for (const id of met) {                                     // it grows as it goes
       const m = trains.get(id)!;
-      for (let p = m.front; p < m.way.parts.length; p++) { const h = holder[m.way.parts[p]]; if (h) met.add(h); }
-      for (const way of m.later) for (const part of way.parts) if (holder[part]) met.add(holder[part]);
+      meet(m.way.parts, m.front);
+      for (const r of m.rounds) if (r.from >= m.front) meet(r.parts);
+      for (const { way, rounds } of m.later) { meet(way.parts); for (const r of rounds) meet(r.parts); }
     }
     let left = [...met].map((id) => trains.get(id)!);
     while (left.length) {
@@ -301,20 +310,23 @@ export function createInterlocking(plan: NetworkSignals, booked: Iterable<number
     return true;
   }
 
-  /** Runs a train on paper to the furthest main signal it can reach where it stands clear. False if that is where it is. */
+  /** Runs a train on paper to the nearest main signal where it stands clear, and from there to the furthest it can reach. False if it is there. */
   function runsOn(m: Movement): boolean {
     const { way, id } = m, here = came.get(id);
     const from = here?.front ?? m.front;
     let p = from, best = -1, straight = true;
     for (let g = here ? here.at : m.stopAt; ; g++) {
-      if (straight && (!here || g > here.at) && standsClear(m, g)) best = g;
+      if (straight && (!here || g > here.at) && standsClear(m, g)) {
+        best = g;
+        if (!here) break;
+      }
       if (g >= way.main.length) break;
       const end = way.main[g + 1]?.part ?? way.parts.length;
       straight = true;
       for (; p < end; p++) {
         const h = on(way.parts[p]);
         if (!h || h === id) continue;
-        const round = roundAt(m, p, from);
+        const round = roundAt(m, m.rounds, p, from);
         if (!round) { p = Infinity; break; }
         straight = false;                                       // it would be on the other track here
         p = round.to - 1;
@@ -363,10 +375,25 @@ export function createInterlocking(plan: NetworkSignals, booked: Iterable<number
     release(m.way, m.rear, m.front);
     for (let g = 0; g < m.way.main.length; g++) if (cleared[m.way.main[g].id] === m) cleared[m.way.main[g].id] = null;
     trains.delete(m.id);
+    m.rear = m.front;
   }
 
-  /** Clears the signal a train may run up to, if the rules allow it, by another way round if need be. */
-  function clear(m: Movement): boolean {
+  /** Whether there is a way for a train past where another stands, whoever else is on it now. */
+  function getsPast(m: Movement, { id }: Movement): boolean {
+    for (let p = m.front; p < m.way.parts.length; p++) {
+      if (holder[m.way.parts[p]] !== id) continue;
+      const round = m.driven ? undefined : m.rounds.find((r) => r.fits && r.from <= p && p < r.to && r.from >= m.front && r.parts.every((part) => holder[part] !== id));
+      if (!round) return false;
+      p = round.to - 1;
+    }
+    return true;
+  }
+
+  /**
+   * Clears the signal a train may run up to, if the rules allow it, by another way round if need be.
+   * `spare` says of a block that it had better be left to somebody else: it is given only if there is no other.
+   */
+  function clear(m: Movement, spare?: (way: Way, fromM: number, toM: number) => boolean): boolean {
     const g = m.way.main[m.stopAt];
     if (!g) return false;
     const take = (way: Way, round?: Round): boolean => {
@@ -385,14 +412,15 @@ export function createInterlocking(plan: NetworkSignals, booked: Iterable<number
       if (given) cleared[g.id] = m;
       return given;
     };
-    if (take(m.way)) return true;
-    const end = m.way.main[m.stopAt + 1]?.atM ?? Infinity;
-    for (const r of m.driven ? [] : m.rounds) {
+    const end = m.way.main[m.stopAt + 1]?.atM ?? m.way.begins.at(-1)!;
+    const others = (m.driven ? [] : m.rounds).filter((r) => {
       const leaves = m.way.begins[r.after + 1];
-      if (leaves < g.atM || leaves > end || !r.parts.every((p) => !holder[p] || holder[p] === m.id)) continue;
-      if (take(byRound(m.way, r), r)) return true;
-    }
-    return false;
+      return r.fits && leaves >= g.atM && leaves <= end && r.parts.every((p) => !holder[p] || holder[p] === m.id);
+    });
+    const spared = others.length > 0 && spare?.(m.way, g.atM, end);
+    if (!spared && take(m.way)) return true;
+    for (const r of others) if (take(byRound(m.way, r), r)) return true;
+    return !!spared && take(m.way);
   }
 
   /** The train has moved: signals behind its nose go back to danger, and the track behind its tail is free. */
@@ -404,6 +432,7 @@ export function createInterlocking(plan: NetworkSignals, booked: Iterable<number
 
   /** A train has run past the signal it had to stop at: it is on that track, whatever the rules say. */
   function trespass(m: Movement, noseM: number): void {
+    locked = true;
     for (let p = m.front; p < m.way.parts.length && (p ? m.way.toM[p - 1] : 0) < noseM; p++) {
       if (!hold(m, m.way, p, p + 1)) return;
       m.front = p + 1;
@@ -489,5 +518,5 @@ export function createInterlocking(plan: NetworkSignals, booked: Iterable<number
     return { on: [], lockedIn };
   }
 
-  return { lay, rounds, place, leave, clear, moved, trespass, setBack, waitsFor, aspect, sections };
+  return { lay, rounds, place, leave, clear, moved, trespass, setBack, getsPast, waitsFor, aspect, sections };
 }
