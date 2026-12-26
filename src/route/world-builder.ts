@@ -355,17 +355,18 @@ class Land {
   }
 
   private async fetch(id: string): Promise<Square | null> {
-    const { scenery } = this.sources;
-    try {
-      const [ground, things] = await Promise.all([this.sources.ground(id), this.known.get(id) ? this.sources.things(id) : null]);
-      const square = { land: new LandSquare(ground, this.cellM), ground, things: things && new SquareThings(scenery!, id, ground, things, TILE_M) };
-      if (this.asked.has(id)) this.there.set(id, square);
-      return square;
-    } catch (err) {
-      if (!(err instanceof MissingFile)) throw err;
-      this.missing.push(err.message);
-      return null;
-    }
+    const { scenery } = this.sources, or = async <T>(what: string, file: Promise<T>): Promise<T | null> => {
+      try { return await file; } catch (err) {
+        if (!(err instanceof MissingFile)) throw err;
+        this.missing.push(`${what} is missing: ${err.message}`);
+        return null;
+      }
+    };
+    const [ground, things] = await Promise.all([or("The land here", this.sources.ground(id)), this.known.get(id) ? or("What stands on the land here", this.sources.things(id)) : null]);
+    if (!ground) return null;
+    const square = { land: new LandSquare(ground, this.cellM), ground, things: things && new SquareThings(scenery!, id, ground, things, TILE_M) };
+    if (this.asked.has(id)) this.there.set(id, square);
+    return square;
   }
 
   async near(x0: number, y0: number, x1: number, y1: number): Promise<void> {

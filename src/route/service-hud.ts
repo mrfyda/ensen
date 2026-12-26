@@ -221,6 +221,14 @@ function drawStopGauge(ctx: CanvasRenderingContext2D, v: ServiceView, W: number,
   ctx.restore();
 }
 
+let shade = false;
+/** Text with no panel under it, that has to read over whatever there is. */
+function bare(ctx: CanvasRenderingContext2D, text: string, x: number, y: number) {
+  if (shade) { ctx.shadowColor = "rgba(0,0,0,0.9)"; ctx.shadowBlur = 7; }
+  ctx.fillText(text, x, y);
+  ctx.shadowColor = "transparent";
+}
+
 // ── Sourced limit badge. Nothing sourced → nothing shown. ──────────────
 // The word under the roundel carries the state as well as the colour does —
 // and an overspeed flashes, which is what the spec asks for. No information
@@ -245,7 +253,7 @@ function drawLimit(ctx: CanvasRenderingContext2D, v: ServiceView, W: number, now
   ctx.textBaseline = "alphabetic";
   ctx.font = MONO(700, LABEL);
   ctx.fillStyle = v.limit.over ? ALERT : v.limit.warn ? WARN : DIM;
-  ctx.fillText(v.limit.over ? "OVER" : v.limit.warn ? "AT LIMIT" : "LIMIT", cx, cy + r + 24);
+  bare(ctx, v.limit.over ? "OVER" : v.limit.warn ? "AT LIMIT" : "LIMIT", cx, cy + r + 24);
   ctx.restore();
 }
 
@@ -269,8 +277,8 @@ function drawUnposted(ctx: CanvasRenderingContext2D, kmh: number, W: number) {
   ctx.textAlign = "right";
   ctx.font = MONO(700, LABEL);
   ctx.fillStyle = INK;
-  ctx.fillText("ASSUMED", W - PAD, cy + r + 24);
-  ctx.fillText("not scored", W - PAD, cy + r + 46);
+  bare(ctx, "ASSUMED", W - PAD, cy + r + 24);
+  bare(ctx, "not scored", W - PAD, cy + r + 46);
   ctx.restore();
 }
 
@@ -279,10 +287,10 @@ function drawScore(ctx: CanvasRenderingContext2D, v: ServiceView) {
   const y = TASK_Y + TASK_H + 34;
   ctx.font = MONO(500, LABEL);
   ctx.fillStyle = DIM;
-  ctx.fillText("SCORE", PAD, y);
+  bare(ctx, "SCORE", PAD, y);
   ctx.font = MONO(700, 28);
   ctx.fillStyle = v.score >= 85 ? ACCENT : v.score >= 50 ? WARN : ALERT;
-  ctx.fillText(v.score.toFixed(0), PAD + 82, y + 2);
+  bare(ctx, v.score.toFixed(0), PAD + 82, y + 2);
 }
 
 function drawToasts(ctx: CanvasRenderingContext2D, toasts: Toast[], nowMs: number) {
@@ -293,7 +301,7 @@ function drawToasts(ctx: CanvasRenderingContext2D, toasts: Toast[], nowMs: numbe
     ctx.globalAlpha = alpha;
     ctx.font = MONO(500, BODY);
     ctx.fillStyle = t.tone === "bad" ? ALERT : t.tone === "warn" ? WARN : INK;
-    ctx.fillText(t.text, 28, y);
+    bare(ctx, t.text, 28, y);
     ctx.globalAlpha = 1;
   });
 }
@@ -377,12 +385,11 @@ function draw(ctx: CanvasRenderingContext2D, v: ServiceView, opts: HudChrome = {
     drawTask(ctx, v);
     drawClock(ctx, v, W);
     drawStopGauge(ctx, v, W, H);
-    if (o.bright) { ctx.shadowColor = "rgba(0,0,0,0.9)"; ctx.shadowBlur = 7; }
+    shade = !!o.bright;
     drawLimit(ctx, v, W, o.nowMs || 0);
     if (o.unpostedKmh != null) drawUnposted(ctx, o.unpostedKmh, W);
     drawScore(ctx, v);
     drawToasts(ctx, o.toasts || [], o.nowMs || 0);
-    ctx.shadowColor = "transparent";
     drawConfirm(ctx, v, W, H);
     drawEb(ctx, v, W);
   }

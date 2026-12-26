@@ -16,6 +16,7 @@ import type { RailwayNetwork } from "../../schemas/types.js";
 
 /** ASSUMED: the map says nothing of sleepers. The spacing of the concrete ones on the filmed CP lines. */
 const SLEEPERS_M = 0.6;
+const BARE = "This copy of the game came without the land beside the line. The ground is drawn bare, and level with the track.";
 /** How loud the air is by speed, as in every Route package. */
 const WIND = { gainPerKmh: 0.0016, maxGain: 0.14, colorBase: 450, colorPerKmh: 9 };
 
@@ -23,7 +24,7 @@ const WIND = { gainPerKmh: 0.0016, maxGain: 0.14, colorBase: 450, colorPerKmh: 9
 export async function openTimetabled(params: URLSearchParams, status: HTMLElement): Promise<Drive | null> {
   const number = Number(params.get("service")), date = params.get("date") ?? "", board = params.get("board");
   document.title = `Train ${number || ""} · 沿線 ENSEN`;
-  const back = board ? `index.html#departures/${board}` : `index.html#train/${number}/${date}`;
+  const back = `index.html#departures${board ? `/${board}` : ""}`;
   try {
     if (!Number.isInteger(number) || !number || !isDate(date)) throw new Error("The address needs a train and a date, as in route.html?service=19229&date=2026-12-28.");
     status.textContent = "Looking up the train…";
@@ -49,13 +50,17 @@ function drive(service: TimetabledService<Train>, index: RailwayNetwork, from: s
   const { source } = index;
   let scenery: string[] = [];
   const legs = runs.slice(first, last + 1).map((run, i, all) =>
-    leg(service, run, index, { startAt: (i === 0 && from) || undefined, endAt: (i === all.length - 1 && to) || undefined }, (credits) => { scenery = credits; }));
+    leg(service, run, index, { startAt: (i === 0 && from) || undefined, endAt: (i === all.length - 1 && to) || undefined }, (credits, bare) => {
+      scenery = credits;
+      if (bare && !told.includes(BARE)) told.push(BARE);
+    }));
+  const told = notes(service);
   const label = `${service.category} ${service.number}`;
   return {
     title: `${label} — ${from ?? calls[0].station.name} → ${to ?? calls.at(-1)!.station.name}`,
     train: unit, legs, film: null, prototype: null,
     back: { href: `index.html#departures/${board ?? `${taken.station.id}/${boardMoment(leaves)}`}`, label: "Back to departures" },
-    notes: notes(service),
+    notes: told,
     credits: () => [...new Set([`Track and map: ${source.data}, ${source.licence}`, ...source.heights.map((h) => `${h.credit} (${h.licence})`), ...scenery, `Timetable: ${source.timetable}`])],
   };
 }
@@ -79,7 +84,7 @@ function notes(service: TimetabledService<Train>): string[] {
   ];
 }
 
-function leg(service: TimetabledService<Train>, run: ServiceRun, index: RailwayNetwork, stretch: Pick<Leg["runner"], "startAt" | "endAt">, learnt: (credits: string[]) => void): Leg {
+function leg(service: TimetabledService<Train>, run: ServiceRun, index: RailwayNetwork, stretch: Pick<Leg["runner"], "startAt" | "endAt">, learnt: (credits: string[], bare: boolean) => void): Leg {
   const { unit, coupledUnits } = service;
   // Every run's clock counts from the train's first departure of all.
   const clock0 = parseClock(run.runner.anchor.wallClock), since = service.runs[0].calls[0].dep!.getTime();
@@ -111,7 +116,7 @@ function leg(service: TimetabledService<Train>, run: ServiceRun, index: RailwayN
         async world(_trainM, wireM) {
           const world = await createNetworkWorld({ track: runTrack(run), names, sleeperSpacingM: SLEEPERS_M, wireM }, index.cellM);
           const { heights = [], buildings = [] } = world.scenery ?? {};
-          learnt([...heights, ...buildings].map((v) => `${v.credit} (${v.licence})`));
+          learnt([...heights, ...buildings].map((v) => `${v.credit} (${v.licence})`), !world.scenery);
           return world;
         },
         light: (stage, world) => createDaylight(stage, world),

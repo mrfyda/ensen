@@ -22,6 +22,8 @@ export interface CabView extends View3D {
 }
 
 const FOV = 58, PITCH = THREE.MathUtils.degToRad(-13);
+/** What a cab has of its own to read its instruments by, where no Recording says how dark it was. */
+const NIGHT_LAMP = 0.6;
 const SCREEN_M = 60;              // far enough that head movement does not shift it
 const SPREAD = 5;                 // the backdrop is this many frames across
 // Straight ahead, then down at the desk.
@@ -133,12 +135,12 @@ export function createCabView(surface: HTMLCanvasElement, cab: CabModel): CabVie
     const level = Math.max(daylight.r, daylight.g, daylight.b, 0.004);
     // Half-way to white: the footage tints the cab, it does not dye it.
     fill.color.copy(daylight).multiplyScalar(1 / level).lerp(white, 0.5);
-    fill.intensity = 0.35 + level * 2.6;
+    fill.intensity = (open ? NIGHT_LAMP : 0.35) + level * 2.6;
     for (const { light, share } of windows) {
       light.color.copy(fill.color);
       light.intensity = level * 2.3 * share;
     }
-    scene.environmentIntensity = 0.12 + level * 1.6;
+    scene.environmentIntensity = (open ? 0.2 : 0.12) + level * 1.6;
   }
 
   // ── The Driver's head ──────────────────────────────────────────────────
