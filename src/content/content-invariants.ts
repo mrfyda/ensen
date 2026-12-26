@@ -21,8 +21,8 @@
 // ─────────────────────────────────────────────────────────────────────────
 
 import type {
-  LinesCatalogue, NetworkPaths, NetworkPiece, RailwayNetwork, RouteConfig, RouteMeta, RouteTelemetry, RouteTrack, Timetable,
-  TrainAssignments, TrainProfile,
+  LinesCatalogue, NetworkPaths, NetworkPiece, RailwayNetwork, RouteConfig, RouteMeta, RouteTelemetry, RouteTrack, Scenery, SceneryGround,
+  SceneryThings, Timetable, TrainAssignments, TrainProfile,
 } from "../../schemas/types.js";
 
 /** `id` is the directory the content lives in — what its own id must match. */
@@ -304,6 +304,48 @@ export function networkPathsProblems(data: NetworkPaths): string[] {
   return errs;
 }
 
+// ── the land beside the network, and what stands on it ────────────────────
+export function sceneryProblems(data: Scenery): string[] {
+  const ids = data.pieces.map((p) => p.id);
+  return ids.filter((id, i) => ids.indexOf(id) !== i).map((id) => `duplicate piece "${id}"`);
+}
+
+/** Things stored as lists side by side: every list as long as there are things, and as many corners as were counted. */
+function listProblems(what: string, d: { corners?: number[]; rings?: number[]; x: number[]; y: number[] }, each: Record<string, number[] | undefined>, corner: Record<string, number[]> = {}): string[] {
+  const errs: string[] = [], sum = (v: number[]) => v.reduce((a, b) => a + b, 0);
+  const points = d.corners ? sum(d.corners) : d.x.length, things = d.rings?.length ?? d.corners?.length ?? d.x.length;
+  if (d.rings && sum(d.rings) !== d.corners!.length) errs.push(`${what}: ${d.corners!.length} outlines for ${sum(d.rings)} rings`);
+  for (const [name, list] of Object.entries({ x: d.x, y: d.y, ...corner })) if (list.length !== points) errs.push(`${what}.${name}: ${list.length} places for ${points} corners`);
+  for (const [name, list] of Object.entries(each)) if (list && list.length !== things) errs.push(`${what}.${name}: ${list.length} for ${things} things`);
+  return errs;
+}
+
+export function sceneryGroundProblems(data: SceneryGround, { id }: InvariantOpts = {}): string[] {
+  const errs: string[] = [];
+  if (id && data.id !== id) errs.push(`id "${data.id}" does not match its file (${id})`);
+  // Every split adds three blocks to the one there was; a block at the greatest depth has no digit of its own.
+  const blocks = 1 + 3 * [...data.tree].filter((c) => c === "1").length;
+  if (data.z.length % blocks) errs.push(`${data.z.length} heights do not go into ${blocks} blocks`);
+  if (data.coarse?.some((i) => i >= blocks)) errs.push(`coarse: names a block past the last of ${blocks}`);
+  if (data.water) errs.push(...listProblems("water", data.water, { level: data.water.level }));
+  return errs;
+}
+
+export function sceneryThingsProblems(data: SceneryThings, { id }: InvariantOpts = {}): string[] {
+  const { buildings: b, trees: t, rows: r, cover: c, roads: o, bridges: g, walls: w } = data, errs: string[] = [];
+  if (id && data.id !== id) errs.push(`id "${data.id}" does not match its file (${id})`);
+  if (b) errs.push(...listProblems("buildings", b, { h: b.h, kind: b.kind, from: b.from }));
+  if (b?.name?.some(([i, n]) => i >= b.h.length || !data.names?.[n])) errs.push("buildings.name: names a building or a name that is not there");
+  if (b?.base?.some(([i]) => i >= b.h.length)) errs.push("buildings.base: past the last building");
+  if (t) errs.push(...listProblems("trees", t, { h: t.h, leaf: t.leaf }));
+  if (r) errs.push(...listProblems("rows", r, { h: r.h, leaf: r.leaf }));
+  if (c) errs.push(...listProblems("cover", c, { kind: c.kind, leaf: c.leaf }));
+  if (o) errs.push(...listProblems("roads", o, { w: o.w, kind: o.kind }));
+  if (g) errs.push(...listProblems("bridges", g, { w: g.w, kind: g.kind }, { z: g.z }));
+  if (w) errs.push(...listProblems("walls", w, { h: w.h, kind: w.kind }));
+  return errs;
+}
+
 // ── CP's timetable, and the trains that run it ────────────────────────────
 export function timetableProblems(data: Timetable): string[] {
   const errs: string[] = [];
@@ -357,7 +399,7 @@ export function assignmentsProblems(data: TrainAssignments): string[] {
   return errs;
 }
 
-export type ContentKind = "telemetry" | "route" | "meta" | "profile" | "lines" | "track" | "network" | "network-piece" | "network-paths" | "timetable" | "assignments";
+export type ContentKind = "telemetry" | "route" | "meta" | "profile" | "lines" | "track" | "network" | "network-piece" | "network-paths" | "scenery" | "scenery-ground" | "scenery-things" | "timetable" | "assignments";
 
 // The dispatch table is `any`-typed on its data parameter, and only here: the
 // callers hold freshly parsed JSON/YAML keyed by a kind string, so the type is
@@ -374,6 +416,9 @@ export const INVARIANTS: Record<ContentKind, (data: any, opts?: InvariantOpts) =
   network: networkProblems,
   "network-piece": networkPieceProblems,
   "network-paths": networkPathsProblems,
+  scenery: sceneryProblems,
+  "scenery-ground": sceneryGroundProblems,
+  "scenery-things": sceneryThingsProblems,
   timetable: timetableProblems,
   assignments: assignmentsProblems,
 };
