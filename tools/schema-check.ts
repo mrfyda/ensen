@@ -67,6 +67,7 @@ for (const id of dirsIn("trains")) {
 check("lines", "lines.yaml");
 check("network", "network/index.json");
 check("network-paths", "network/paths.json");
+check("network-signals", "network/signals.json");
 for (const f of fs.existsSync(path.join(ROOT, "network/pieces")) ? fs.readdirSync(path.join(ROOT, "network/pieces")).sort() : []) {
   check("network-piece", `network/pieces/${f}`, { id: path.basename(f, ".json") });
 }

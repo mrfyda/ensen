@@ -113,7 +113,15 @@ export function departures(tt: Timetable, stationId: string, from: Date, to: Dat
 /** One train and its calls, or null if it does not run under that date. */
 export function trainOn(tt: Timetable, number: number, date: string): (TimetabledTrain & { calls: Call[] }) | null {
   const trip = tt.trips.find((t) => t.number === number && runsOn(tt, t, date));
-  if (!trip) return null;
+  return trip ? withCalls(tt, trip, date) : null;
+}
+
+/** Every train CP runs under a date, buses too. */
+export function trainsOn(tt: Timetable, date: string): (TimetabledTrain & { calls: Call[] })[] {
+  return tt.trips.filter((t) => runsOn(tt, t, date)).map((t) => withCalls(tt, t, date));
+}
+
+function withCalls(tt: Timetable, trip: Trip, date: string): TimetabledTrain & { calls: Call[] } {
   const { pattern, arr, dep } = tt.timings[trip.timing];
   const { stations, m } = tt.patterns[pattern];
   const start = firstDeparture(trip, date), last = stations.length - 1;

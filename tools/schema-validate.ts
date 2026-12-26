@@ -41,7 +41,7 @@ export interface ValidateOpts extends InvariantOpts {
 const ROOT = path.join(import.meta.dirname, "..");
 const SCHEMA_DIR = path.join(ROOT, "schemas");
 
-const SCHEMAS: ContentKind[] = ["telemetry", "route", "meta", "profile", "lines", "track", "network", "network-piece", "network-paths", "timetable", "assignments"];
+const SCHEMAS: ContentKind[] = ["telemetry", "route", "meta", "profile", "lines", "track", "network", "network-piece", "network-paths", "network-signals", "timetable", "assignments"];
 
 function loadSchemas() {
   const ajv = new Ajv2020({ allErrors: true, strict: true });

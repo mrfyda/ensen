@@ -21,7 +21,7 @@
 // ─────────────────────────────────────────────────────────────────────────
 
 import type {
-  LinesCatalogue, NetworkPaths, NetworkPiece, RailwayNetwork, RouteConfig, RouteMeta, RouteTelemetry, RouteTrack, Timetable,
+  LinesCatalogue, NetworkPaths, NetworkPiece, NetworkSignals, RailwayNetwork, RouteConfig, RouteMeta, RouteTelemetry, RouteTrack, Timetable,
   TrainAssignments, TrainProfile,
 } from "../../schemas/types.js";
 
@@ -304,6 +304,25 @@ export function networkPathsProblems(data: NetworkPaths): string[] {
   return errs;
 }
 
+export function networkSignalsProblems(data: NetworkSignals): string[] {
+  const errs: string[] = [], sections = new Map(data.sections.map((s) => [s.id, s]));
+  const joint = (i: number, end: 0 | 1) => sections.get(Math.abs(i))!.joints[i > 0 ? end : 1 - end];
+  data.signals.forEach((g, i) => {
+    const s = sections.get(g.section);
+    if (!s) errs.push(`signals[${i}]: stands on section ${g.section}, which is not listed`);
+    else if (g.at > s.lengthM + 0.1) errs.push(`signals[${i}]: ${g.at} m along section ${g.section}, which is ${s.lengthM} m long`);
+    if (!data.systems[g.system]) errs.push(`signals[${i}]: no system ${g.system}`);
+  });
+  data.loops.forEach((l, i) => {
+    const way = [l.after, ...l.over, l.before].filter((v) => v != null);
+    const unknown = way.filter((v) => !sections.has(Math.abs(v)));
+    if (unknown.length) errs.push(`loops[${i}]: section ${unknown[0]} is not listed`);
+    else if (way.some((v, k) => k > 0 && joint(way[k - 1], 1) !== joint(v, 0))) errs.push(`loops[${i}]: its track does not join up`);
+    if (l.after == null && l.before == null) errs.push(`loops[${i}]: leads nowhere`);
+  });
+  return errs;
+}
+
 // ── CP's timetable, and the trains that run it ────────────────────────────
 export function timetableProblems(data: Timetable): string[] {
   const errs: string[] = [];
@@ -357,7 +376,7 @@ export function assignmentsProblems(data: TrainAssignments): string[] {
   return errs;
 }
 
-export type ContentKind = "telemetry" | "route" | "meta" | "profile" | "lines" | "track" | "network" | "network-piece" | "network-paths" | "timetable" | "assignments";
+export type ContentKind = "telemetry" | "route" | "meta" | "profile" | "lines" | "track" | "network" | "network-piece" | "network-paths" | "network-signals" | "timetable" | "assignments";
 
 // The dispatch table is `any`-typed on its data parameter, and only here: the
 // callers hold freshly parsed JSON/YAML keyed by a kind string, so the type is
@@ -374,6 +393,7 @@ export const INVARIANTS: Record<ContentKind, (data: any, opts?: InvariantOpts) =
   network: networkProblems,
   "network-piece": networkPieceProblems,
   "network-paths": networkPathsProblems,
+  "network-signals": networkSignalsProblems,
   timetable: timetableProblems,
   assignments: assignmentsProblems,
 };
