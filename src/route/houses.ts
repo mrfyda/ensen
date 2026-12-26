@@ -139,11 +139,12 @@ export class Houses {
       }
       const row = Math.ceil((foot - from - SILL_M) / floor), start = from + row * floor;
       if (start > top - 0.5 * floor) { plain(base, top); return; }
-      const door = close && style.ground && foot - start < 0.45, upper = start + (door ? floor : 0), sink = start - base < 0.7 ? base : start;
+      // A house over a tunnel begins higher than its lowest floor.
+      const door = close && style.ground && foot - start < 0.45, sink = start - base < 0.7 ? base : start, upper = door ? Math.max(sink, start + floor) : sink;
       if (sink > base) plain(base, start);
       const v = (z: number) => ((z - from) / floor + (seed % 3)) / BAYS;
       if (door) wall(style.ground!, sink, Math.min(top, upper), v(sink), v(Math.min(top, upper)));
-      if (top - upper > 0.01) wall(style.front, door ? upper : sink, top, v(door ? upper : sink), v(top));
+      wall(style.front, upper, top, v(upper), v(top));
     };
     p.forEach((a, k) => {
       const b = p[(k + 1) % p.length], bays = Math.round(a.distanceTo(b) / style.bayM);
@@ -173,11 +174,14 @@ export class Houses {
         ring = out;
       }
     }
+    const all = ring;
     let inset = 0;
     for (let step = 0; step < 40 && ring.length > 2 && inset < most / slope - 0.01; step++) {
       const way = ways(ring);
       if (!way) break;
       const on = Math.min(most / slope - inset, untilChange(ring, way)), next = ring.map((v, i) => v.clone().addScaledVector(way[i], on));
+      // From an outline that crosses itself a corner can fly off.
+      if (on > 0.001 && !next.every((v) => holds(all, v))) break;
       if (on > 0.001) ring.forEach((a, i) => {
         const j = (i + 1) % ring.length, b = ring[j], d = b.clone().sub(a).normalize(), at = (v: THREE.Vector2, on: number): [number, number, number, number, number] => [v.x, v.y, z + on * slope, (v.x * d.x + v.y * d.y) / SPREAD_M, on * long];
         const corners = [at(a, inset), at(b, inset), at(next[j], inset + on), at(next[i], inset + on)];
@@ -256,6 +260,13 @@ function ways(p: THREE.Vector2[]): THREE.Vector2[] | null {
   const inward = p.map((a, i) => { const b = p[(i + 1) % p.length], l = a.distanceTo(b); return new THREE.Vector2(-(b.y - a.y) / l, (b.x - a.x) / l); });
   const out = p.map((_, i) => { const m = inward[(i + p.length - 1) % p.length], n = inward[i]; return m.clone().add(n).divideScalar(1 + m.dot(n)); });
   return out.every((v) => v.length() < 8) ? out : null;
+}
+
+/** Whether a place is inside an outline. */
+function holds(p: THREE.Vector2[], v: THREE.Vector2): boolean {
+  let within = false;
+  p.forEach((a, i) => { const b = p[(i + 1) % p.length]; if (a.y > v.y !== b.y > v.y && v.x < ((b.x - a.x) * (v.y - a.y)) / (b.y - a.y) + a.x) within = !within; });
+  return within;
 }
 
 /** How far all sides can move in before one is gone, or a corner runs into the side across from it. */

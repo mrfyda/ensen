@@ -51,11 +51,10 @@ export const COLOUR: Record<string, string> = {
 export const OPEN_LAND = "#757650";
 const PAVED = "#a09a8e", EARTH = "#8f8268", SHORE = "#7f7860", ROAD_FAR = "rgba(120, 118, 112, 0.6)";
 const PATHS = new Set(["footway", "steps", "path"]), MAIN = new Set(["motorway", "trunk", "primary", "secondary"]);
-/** Houses with so many others within 50 m stand in a street, on paving. */
-const STREET = 5;
-const TOWN_M = 50, townCell = (x: number, y: number) => Math.floor(x / TOWN_M) * 1e6 + Math.floor(y / TOWN_M);
+/** Houses with so many others near stand in a street, on paving; and a place with so many within some hundred metres is in a town. */
+const STREET = 10, TOWN = 60, TOWN_M = 250;
 /** How wide a quay is, behind its wall. */
-const QUAY_M = 6;
+const QUAY_M = 4;
 /**
  * Rows of vines keep level: from one to the next the ground climbs by one of these heights (m), so that
  * they are 2 to 3 m apart on any slope. The first is for level ground, where they run straight.
@@ -111,8 +110,7 @@ export class SquareThings {
   private readonly named = new Map<number, string>();
   /** Whether each building stands in a street, and the rise from row to row of each vineyard asked for. */
   private readonly inStreet: Uint8Array;
-  /** Where there are streets, by cells of TOWN_M. */
-  private readonly streets = new Set<number>();
+  private inTown: (x: number, y: number) => boolean = () => false;
   private readonly rises = new Map<number, number>();
   private readonly trees: { x: Float64Array; y: Float64Array; h: number[]; leaf: number[] } | null;
   private readonly rows: (Shapes & { h: number[]; leaf: number[] }) | null;
@@ -142,18 +140,20 @@ export class SquareThings {
     const largest = new Map<number, number>(), size = (i: number) => (b!.box[4 * i + 2] - b!.box[4 * i]) * (b!.box[4 * i + 3] - b!.box[4 * i + 1]);
     for (const [i, name] of t.buildings?.name ?? []) { const now = largest.get(name); if (now === undefined || size(i) > size(now)) largest.set(name, i); }
     for (const [name, i] of largest) this.named.set(i, t.names![name]);
-    if (this.roads) for (let i = 0; i < count(this.roads); i++) if (MAIN.has(kinds.roadKinds[this.roads.kind[i]])) this.alongRoad(this.roads, i);
     this.inStreet = new Uint8Array(b ? count(b) : 0);
     if (b) {
-      const cells = new Map<number, number>(), key = (i: number, a: number, c: number) => townCell(b.box[4 * i] + a * TOWN_M, b.box[4 * i + 1] + c * TOWN_M);
-      for (let i = 0; i < count(b); i++) cells.set(key(i, 0, 0), (cells.get(key(i, 0, 0)) ?? 0) + 1);
-      for (let i = 0; i < count(b); i++) { let n = 0; for (const a of [-1, 0, 1]) for (const c of [-1, 0, 1]) n += cells.get(key(i, a, c)) ?? 0; this.inStreet[i] = Number(n > 2 * STREET); }
-      for (let i = 0; i < count(b); i++) if (this.inStreet[i] || (b.box[4 * i + 2] - b.box[4 * i]) * (b.box[4 * i + 3] - b.box[4 * i + 1]) > 400) for (const a of [-1, 0, 1]) for (const c of [-1, 0, 1]) this.streets.add(townCell(b.box[4 * i] + a * TOWN_M, b.box[4 * i + 1] + c * TOWN_M));
+      const near = this.crowd(50), wide = this.crowd(TOWN_M);
+      for (let i = 0; i < count(b); i++) this.inStreet[i] = Number(near(b.box[4 * i], b.box[4 * i + 1]) > STREET);
+      this.inTown = (x, y) => wide(x, y) > TOWN;
     }
   }
 
-  /** Notes the cells around a line as streets. */
-  private alongRoad(r: Shapes, i: number): void { walk(r, i, TOWN_M / 2, (x, y) => { for (const a of [-0.6, 0.6]) for (const c of [-0.6, 0.6]) this.streets.add(townCell(x + a * TOWN_M, y + c * TOWN_M)); }); }
+  /** Counts the buildings in the cell of this size that a place is in, and in the eight around it. */
+  private crowd(cellM: number): (x: number, y: number) => number {
+    const b = this.buildings!, cells = new Map<number, number>(), key = (x: number, y: number, a = 0, c = 0) => (Math.floor(x / cellM) + a) * 1e6 + Math.floor(y / cellM) + c;
+    for (let i = 0; i < count(b); i++) { const k = key(b.box[4 * i], b.box[4 * i + 1]); cells.set(k, (cells.get(k) ?? 0) + 1); }
+    return (x, y) => { let n = 0; for (const a of [-1, 0, 1]) for (const c of [-1, 0, 1]) n += cells.get(key(x, y, a, c)) ?? 0; return n; };
+  }
 
   private tileOf(x: number, y: number): string { return `${Math.floor(x / this.tileM)}_${Math.floor(y / this.tileM)}`; }
 
@@ -437,8 +437,8 @@ export class SquareThings {
   }
 
   /**
-   * Walls along the water in towns. GUESSED: the map has hardly any, but where there are streets at the water, and
-   * a few metres in the ground is level and well above it, the bank is built. The ground's cells are too wide to show that.
+   * Walls along the water in towns. GUESSED: the map has hardly any, but where the ground a few metres in is level and
+   * well above the water, the bank is built. The ground's cells are too wide to show that.
    */
   private quays(x: number, y: number, sizeM: number, at: Place, ground: GroundAt, rails: Rails): Ribbon | null {
     const w = this.water, out = new Ribbon(at);
@@ -454,7 +454,7 @@ export class SquareThings {
           for (let j = z.length ? 1 : 0; j <= n; j++) {
             // The water is on the left of its outline, and the land on the right.
             const px = w.x[k] + (dx * j) / n, py = w.y[k] + (dy * j) / n, inland = (m: number): [number, number] => [px + (dy / l) * m, py - (dx / l) * m], top = ground(...inland(QUAY_M + 2));
-            const built = top > level + 0.9 && top < level + 7 && Math.abs(ground(...inland(20)) - top) < 1.2 && px >= x && px < x + sizeM && py >= y && py < y + sizeM && this.streets.has(townCell(px, py)) && [0, 3, QUAY_M].every((m) => !rails.near(...inland(m))) && !this.onSand(...inland(4));
+            const built = top > level + 0.9 && top < level + 7 && Math.abs(ground(...inland(20)) - top) < 1.2 && px >= x && px < x + sizeM && py >= y && py < y + sizeM && this.inTown(px, py) && [0, 2, QUAY_M].every((m) => !rails.near(...inland(m))) && !this.onSand(...inland(4));
             if (!built || (z.length && Math.abs(top - z[z.length - 1]) > 1.5)) lay();
             if (built) { p.push(px, py); z.push(top + 0.04); }
           }

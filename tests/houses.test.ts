@@ -54,3 +54,19 @@ test("windows begin above the ground, and doors only stand on it", () => {
   const faces = built(HOUSE, "house", 9.3, { ground: (x: number) => 0.45 * x, base: -0.5 });
   assert.ok(faces.some((f) => f.facing === "plain"), "a wall that goes into a hillside is bare");
 });
+
+test("a house over a tunnel stays above it", () => {
+  const houses = new Houses();
+  houses.add({ outline: HOUSE, kind: "house", middle: 0, top: 12, base: 7.5, ground: () => 0, lifted: false, close: true, seed: 0 });
+  const y = houses.geometry()!.getAttribute("position");
+  assert.ok(Array.from({ length: y.count }, (_, i) => y.getY(i)).every((v) => v >= 7.5));
+});
+
+test("no roof reaches beyond its eaves, not even over an outline that crosses itself", () => {
+  for (const p of [outline([0, 0], [20, 0], [20.4, 0.2], [12, 9], [30, 12], [0, 10]), outline([0, 0], [10, 0], [2, 6], [12, 6], [12, 7], [0, 7]), outline([0, 0], [30, 0], [0.5, 1.2], [0, 9])]) {
+    const houses = new Houses(), xs = p.map((v) => v.x), ys = p.map((v) => v.y);
+    houses.add({ outline: p, kind: "house", middle: 0, top: 6, base: -0.5, ground: () => 0, lifted: false, close: true, seed: 0 });
+    const at = houses.geometry()!.getAttribute("position");
+    for (let i = 0; i < at.count; i++) assert.ok(at.getX(i) > Math.min(...xs) - 1.1 && at.getX(i) < Math.max(...xs) + 1.1 && -at.getZ(i) > Math.min(...ys) - 1.1 && -at.getZ(i) < Math.max(...ys) + 1.1);
+  }
+});
