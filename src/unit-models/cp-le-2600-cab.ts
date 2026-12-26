@@ -7,7 +7,8 @@
 // the rings of its drum and the book rest share one axis and one 6° tilt; the wings turn
 // in 13° and 15.5° (14° on the cab's own plan drawing, same site, C. Amendoeira); and
 // the gauges come out at 160 and 85 mm. The Convel panel, 603 mm long in the 2240's cab,
-// sets the scale.
+// sets the scale. From the photographer's place the fittings fall within 5 mm of the
+// photograph; how high the levers stand is known less well, to about 10 mm.
 //
 // What each control is comes from the numbered legends of those cab drawings: the wheel
 // works the tap changer (see the skin), its rim is the dead-man's ring, the crank at its

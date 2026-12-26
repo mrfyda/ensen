@@ -159,7 +159,7 @@ export default (P: TrainProfile): UnitModel => {
     roof: worn(standard(0x46282b, 0.72, 0, { side: THREE.DoubleSide, ...shaded }), 0.3, 0.4, 0.02, 0x3a3632),
     deck: worn(standard(0x33282a, 0.8, 0.05), 0.4, 0.7, 0, 0x2f2b28),
     slat: worn(standard(0x716e68, 0.45, 0.6), 0.8, 0.4, 0, 0x3d362d),
-    slot: standard(0x2a2825, 0.9),
+    slot: standard(0x403d38, 0.9),
     rubber: standard(0x0d0d0e, 0.8, 0, { side: THREE.DoubleSide }),
     glass: standard(0x171d21, 0.05, 0.75),
     under: worn(standard(0x35291f, 0.85, 0.2, shaded), 0.8, 0.6, 0, 0x4a3c2e),
@@ -330,8 +330,8 @@ export default (P: TrainProfile): UnitModel => {
 
     // ── Under the floor: sandbox, and half the transformer's case ──
     const [b0, b1] = [ahead(6.18), ahead(5.6)];
-    for (const s of [1]) {
-      const z = s * 1.18, taper = new THREE.CylinderGeometry(0.4, 0.14, 0.34, 4, 1).rotateY(Math.PI / 4).scale(1, 1, 0.75);
+    {
+      const z = 1.18, taper = new THREE.CylinderGeometry(0.4, 0.14, 0.34, 4, 1).rotateY(Math.PI / 4).scale(1, 1, 0.75);
       add(parts, M.under, box(b0, b1, 0.97, SOLE, z - 0.22, z + 0.22), taper.translate((b0 + b1) / 2, 0.8, z), rod([(b0 + b1) / 2, 0.64, z], [(b0 + b1) / 2, 0.54, z], 0.065, 14));
       add(parts, M.rubber, tube([[(b0 + b1) / 2, 0.55, z], [b1 - 0.1, 0.42, z - 0.05], [b1 + 0.3, 0.22, z - 0.18], [b1 + 0.62, 0.12, z - 0.3]], 0.022, 8));
       add(parts, M.under, box(b1 + 0.02, b1 + 0.16, 0.72, 1.05, z - 0.1, z + 0.16));
