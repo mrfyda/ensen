@@ -23,7 +23,10 @@ pnpm dev                               # http://localhost:5173 — line → serv
 CP's timetable is downloaded by hand: open <https://publico.cp.pt/gtfs/gtfs.zip> in a
 browser, then run `pnpm timetable ~/Downloads/gtfs.zip`. It is kept in `timetable/`
 (not committed), and the command says which train runs each Service. It needs
-Python 3 with `pyyaml` and `jsonschema`.
+Python 3 with `pyyaml` and `jsonschema`. **Departures** in the menu reads it: every
+station's board on Lisbon's clock, and each train's calls. Without it that screen says
+what to do, and the filmed Routes work as before. A built copy of the game shows
+departures if `timetable/` is served beside it, like the other content.
 
 `tools/serve.py 8137` remains as a standalone Range-capable fallback, out of the
 dev path.
