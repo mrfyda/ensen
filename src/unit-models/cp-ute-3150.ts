@@ -434,7 +434,7 @@ export default (P: TrainProfile): UnitModel => {
       const hang = (body: THREE.Group, n: number, turned: boolean) => {
         body.position.x = turned ? MID : -MID;
         body.rotation.y = turned ? Math.PI : 0;
-        return { object: new THREE.Group().add(body), behind: NOSE_M + MID + n * (BODY_M + GANGWAY_M), pivot: bogieGapM / 2 };
+        return { object: new THREE.Group().add(body), behind: NOSE_M + MID + n * (BODY_M + GANGWAY_M), pivot: bogieGapM / 2, lengthM: n === 1 ? BODY_M : BODY_M + 0.5, centreM: 0.25 * (1 - n) };
       };
       return [
         hang(cab(number, index === 0 ? "head" : null, sign), 0, false),

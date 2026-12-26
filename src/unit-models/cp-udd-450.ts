@@ -715,7 +715,7 @@ export default (P: TrainProfile): UnitModel => {
       const hang = (body: THREE.Group, behind: number, turned: boolean) => {
         body.position.x = turned ? at(middle) : -at(middle);
         body.rotation.y = turned ? Math.PI : 0;
-        return { object: new THREE.Group().add(body), behind, pivot };
+        return { object: new THREE.Group().add(body), behind, pivot, lengthM: 25, centreM: turned ? -0.1 : 0.1 };
       };
       return [
         hang(build("motor", number, index === 0 ? "head" : null, sign), middle, false),

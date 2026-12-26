@@ -498,13 +498,13 @@ export default (P: TrainProfile): UnitModel => {
     contactWireM: CONTACT_WIRE_M,
     build(index, count) {
       /** Hang a vehicle from the middle of its bogies, which is what the track steers. */
-      const hang = (body: THREE.Group, length: number, front: number, pivot: number): UnitCar => {
+      const hang = (body: THREE.Group, length: number, front: number, pivot: number, lengthM: number): UnitCar => {
         body.position.x = -length / 2;
-        return { object: new THREE.Group().add(body), behind: front + length / 2, pivot };
+        return { object: new THREE.Group().add(body), behind: front + length / 2, pivot, lengthM };
       };
       return [
-        hang(dressed(index === 0), LOCO_M, 0, LOCO_PIVOT_M),
-        ...COACHES.map((kind, i) => hang(coach(kind, index === count - 1 && i === COACHES.length - 1), COACH_M, LOCO_M + i * COACH_M, COACH_PIVOT_M)),
+        hang(dressed(index === 0), LOCO_M, 0, LOCO_PIVOT_M, HEADSTOCKS_M),
+        ...COACHES.map((kind, i) => hang(coach(kind, index === count - 1 && i === COACHES.length - 1), COACH_M, LOCO_M + i * COACH_M, COACH_PIVOT_M, COACH_M - 0.3)),
       ];
     },
   };

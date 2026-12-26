@@ -737,7 +737,8 @@ export default (P: TrainProfile): UnitModel => {
         const { pivot } = PLACES[i], turned = i > 1;
         body.position.x = turned ? pivot : -pivot;
         body.rotation.y = turned ? Math.PI : 0;
-        return { ...PLACES[i], object: new THREE.Group().add(body) };
+        const lengthM = i % 3 ? MIDDLE_M : END_M - 0.4;
+        return { ...PLACES[i], object: new THREE.Group().add(body), lengthM, centreM: (turned ? -1 : 1) * (lengthM / 2 - pivot) };
       });
     },
   };

@@ -646,7 +646,7 @@ export default (P: TrainProfile): UnitModel => {
         const middle = PIVOT_IN[car] + PIVOTS_M / 2, { length } = PLAN[car];
         body.position.x = turned ? middle : -middle;
         body.rotation.y = turned ? Math.PI : 0;
-        return { object: new THREE.Group().add(body), behind: ahead + (turned ? middle : length - middle), pivot: PIVOTS_M / 2 };
+        return { object: new THREE.Group().add(body), behind: ahead + (turned ? middle : length - middle), pivot: PIVOTS_M / 2, lengthM: car === "motor" ? MOTOR_BODY_M : TRAILER_BODY_M };
       };
       return [
         hang(cab(built.lead, front(plate.lead), index === 0 ? "head" : null), "motor", 0, false),

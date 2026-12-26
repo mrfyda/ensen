@@ -472,8 +472,8 @@ export default (P: TrainProfile): UnitModel => {
     contactWireM: CONTACT_WIRE_M,
     build(index, count) {
       return [
-        { object: locomotive(index === 0), behind: LOCO_M / 2, pivot: bogieGapM / 2 },
-        ...COACHES.map((it, i) => ({ object: coach({ ...it, tail: it.tail && index === count - 1 }), behind: LOCO_M + COACH_M * (i + 0.5), pivot: COACH_BOGIE_GAP_M / 2 })),
+        { object: locomotive(index === 0), behind: LOCO_M / 2, pivot: bogieGapM / 2, lengthM: LOCO_M - 0.9 },
+        ...COACHES.map((it, i) => ({ object: coach({ ...it, tail: it.tail && index === count - 1 }), behind: LOCO_M + COACH_M * (i + 0.5), pivot: COACH_BOGIE_GAP_M / 2, lengthM: COACH_M - 0.4 })),
       ];
     },
   };

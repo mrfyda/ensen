@@ -649,7 +649,7 @@ export default (P: TrainProfile): UnitModel => {
       const hang = (body: THREE.Group, behind: number, turned: boolean) => {
         body.position.x = turned ? MID : -MID;
         body.rotation.y = turned ? Math.PI : 0;
-        return { object: new THREE.Group().add(body), behind, pivot: BOGIE_GAP_M / 2 };
+        return { object: new THREE.Group().add(body), behind, pivot: BOGIE_GAP_M / 2, lengthM: 2 * OVERHANG_M + BOGIE_GAP_M };
       };
       return [
         hang(dress("engine", number, amber, index === 0 ? "head" : null), CAR_M - MID, false),

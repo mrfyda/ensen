@@ -63,16 +63,7 @@ const unseen = (lengthM: number): UnitModel => ({
   build: () => [{ object: new THREE.Group(), behind: 12, pivot: 8 }],
 });
 
-const SHADE_M = 23.4;              // the longest of the shadows under the cars
 const CLEAR_OF_TRAIN_M = 7;        // the least between its end and a camera in a tunnel
-
-/** How far a car reaches along the track, either way from its origin. */
-function extent(car: THREE.Object3D): { min: number; max: number } {
-  const box = new THREE.Box3(), part = new THREE.Box3();
-  car.updateMatrixWorld();
-  car.traverse((it) => { if (it instanceof THREE.Mesh) { it.geometry.computeBoundingBox(); box.union(part.copy(it.geometry.boundingBox!).applyMatrix4(it.matrixWorld)); } });
-  return box.isEmpty() ? { min: -SHADE_M, max: SHADE_M } : { min: box.min.x, max: box.max.x };
-}
 
 export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView> {
   const model = o.model ?? unseen(o.lengthM ?? 100);
@@ -112,14 +103,13 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
       ctx.fillRect(0, 0, 4, 128);
     }, false),
   });
-  for (const { object } of cars) {
-    // As long as the car, or it would show beyond a short one.
-    const { min, max } = extent(object), long = Math.min(SHADE_M, max - min - 0.4);
-    const dark = new THREE.Mesh(new THREE.PlaneGeometry(long, 4.4).rotateX(-Math.PI / 2), underneath);
-    dark.position.set(long < SHADE_M ? (min + max) / 2 : 0, -0.155, 0);
+  for (const { object, lengthM = 0, centreM = 0 } of cars) {
+    scene.add(object);
+    if (!lengthM) continue;
+    const dark = new THREE.Mesh(new THREE.PlaneGeometry(lengthM, 4.4).rotateX(-Math.PI / 2), underneath);
+    dark.position.set(centreM, -0.155, 0);
     dark.renderOrder = 1;
     object.add(dark);
-    scene.add(object);
   }
   const skins = new Set<THREE.Material>();
   for (const { object } of cars) object.traverse((it) => { if (it instanceof THREE.Mesh) for (const m of [it.material].flat()) if (m instanceof THREE.MeshStandardMaterial) skins.add(m); });

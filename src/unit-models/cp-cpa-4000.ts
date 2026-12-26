@@ -748,7 +748,7 @@ export default (P: TrainProfile): UnitModel => {
         const middle = BOGIE_IN + bogieGapM / 2, length = PLAN[kind].length;
         body.position.x = turned ? middle : -middle;
         body.rotation.y = turned ? Math.PI : 0;
-        const car = { object: new THREE.Group().add(body), behind: ahead + (turned ? middle : length - middle), pivot: bogieGapM / 2 };
+        const car = { object: new THREE.Group().add(body), behind: ahead + (turned ? middle : length - middle), pivot: bogieGapM / 2, lengthM: length, centreM: (turned ? -1 : 1) * (length / 2 - middle) };
         ahead += length + GAP_M;
         return car;
       });

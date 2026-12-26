@@ -518,7 +518,7 @@ export default (P: TrainProfile): UnitModel => {
       const hang = (body: THREE.Group, car: Car, turned: boolean, behind: number) => {
         body.position.x = turned ? MID[car] : -MID[car];
         body.rotation.y = turned ? Math.PI : 0;
-        return { object: new THREE.Group().add(body), behind, pivot: bogieGapM / 2 };
+        return { object: new THREE.Group().add(body), behind, pivot: bogieGapM / 2, lengthM: BODY_M[car] };
       };
       const inner = COUPLER_M + BODY_M.cab;                       // back to the leading car's inner end
       return [

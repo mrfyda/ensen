@@ -105,6 +105,10 @@ export interface UnitCar {
   behind: number;
   /** Half the distance between the bogie centres (m). */
   pivot: number;
+  /** The body's length, whose shade lies on the track under it (m). Left out, there is none. */
+  lengthM?: number;
+  /** How far the middle of the body is ahead of the origin (m), where it is not at it. */
+  centreM?: number;
 }
 
 /** A Unit as the engine holds it: its profile data, with its skin built. */

@@ -642,7 +642,7 @@ export default (P: TrainProfile): UnitModel => {
         body.position.x = turned ? centre : -centre;
         body.rotation.y = turned ? Math.PI : 0;
         const behind = turned ? inner + centre : inner - centre;
-        return { object: new THREE.Group().add(body), behind, pivot: bogieGapM / 2 };
+        return { object: new THREE.Group().add(body), behind, pivot: bogieGapM / 2, lengthM: 2 * (centre - END_GAP) };
       };
       return [
         car(lead, MOTOR_MID, MOTOR_M),

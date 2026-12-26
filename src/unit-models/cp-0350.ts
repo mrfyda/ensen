@@ -569,7 +569,7 @@ export default (P: TrainProfile): UnitModel => {
       car.add(face(number, index === 0 ? "head" : null), rear);
       // Hang the car from the middle of its bogies, which is what the track steers.
       car.position.x = -L / 2;
-      return [{ object: new THREE.Group().add(car), behind: UNIT_M / 2, pivot: bogieGapM / 2 }];
+      return [{ object: new THREE.Group().add(car), behind: UNIT_M / 2, pivot: bogieGapM / 2, lengthM: BODY_M }];
     },
   };
 };

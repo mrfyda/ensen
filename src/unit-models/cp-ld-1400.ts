@@ -20,7 +20,7 @@
 import * as THREE from "three";
 
 import { box, canvasTexture, lerpTable, merge, rod, roundRect, surface, toGroup } from "./shapes.ts";
-import { LENGTH_M as SCHINDLER_M, makeSchindler, PIVOTS_M as SCHINDLER_PIVOTS_M } from "./coach-schindler.ts";
+import { BODY_M as SCHINDLER_BODY_M, LENGTH_M as SCHINDLER_M, makeSchindler, PIVOTS_M as SCHINDLER_PIVOTS_M } from "./coach-schindler.ts";
 import { LENGTH_M as SOREFAME_M, makeSorefame, PIVOTS_M as SOREFAME_PIVOTS_M } from "./coach-sorefame.ts";
 import { cpRibbon } from "./cp-logo.ts";
 import { brakeHoses, buffers, coil, hose, screwCoupling, sideplate, wheelset } from "./drawgear.ts";
@@ -425,28 +425,22 @@ export default (P: TrainProfile): UnitModel => {
     return car;
   }
 
-  // The outside view darkens the track for 11.7 m either way of every car's middle, which is
-  // 5 m too far ahead of a locomotive this short. Unseen itself, this keeps it off that stretch.
-  const keepLight = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 4.6).rotateX(-Math.PI / 2).translate(LOCO_M / 2 + 2.75, -0.147, 0), new THREE.MeshBasicMaterial({ colorWrite: false, transparent: true }));
-  keepLight.renderOrder = 0.5;
-
   const sorefame = makeSorefame(gaugeM), schindler = makeSchindler(gaugeM);
   return {
     lengthM: TRAIN_M, contactWireM: CONTACT_WIRE_M,
     build(index, count) {
       let ahead = 0;
       // Each vehicle hangs from the middle of its bogies, which is what the track steers.
-      const next = (body: THREE.Group, length: number, pivots: number) => {
+      const next = (body: THREE.Group, length: number, pivots: number, lengthM: number) => {
         body.position.x = -length / 2;
-        const car = { object: new THREE.Group().add(body), behind: ahead + length / 2, pivot: pivots / 2 };
+        const car = { object: new THREE.Group().add(body), behind: ahead + length / 2, pivot: pivots / 2, lengthM };
         ahead += length;
         return car;
       };
-      const loco = next(locomotive(index === 0), LOCO_M, PIVOTS_M);
-      if (index === 0) loco.object.add(keepLight);
+      const loco = next(locomotive(index === 0), LOCO_M, PIVOTS_M, BODY_M);
       return [
-        loco, next(sorefame({ last: false }), SOREFAME_M, SOREFAME_PIVOTS_M),
-        ...(["white", "brown", "brown"] as const).map((roof, i) => next(schindler({ roof, last: i === 2 && index === count - 1 }), SCHINDLER_M, SCHINDLER_PIVOTS_M)),
+        loco, next(sorefame({ last: false }), SOREFAME_M, SOREFAME_PIVOTS_M, SOREFAME_M - 1.1),
+        ...(["white", "brown", "brown"] as const).map((roof, i) => next(schindler({ roof, last: i === 2 && index === count - 1 }), SCHINDLER_M, SCHINDLER_PIVOTS_M, SCHINDLER_BODY_M)),
       ];
     },
   };
