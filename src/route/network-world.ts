@@ -114,10 +114,10 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
   };
   const nameBoards = (item: Item, boards: Board[]) => { for (const b of boards) uploads.push({ item, run: () => { item.group.add(mesher.board(b, item)); } }); };
   /** A picture of the land, on the card and off the page's hands. */
-  const picture = (item: Item, bitmap: ImageBitmap | null): THREE.Texture | null => {
+  const picture = (item: Item, bitmap: ImageBitmap | null, colours = true): THREE.Texture | null => {
     if (!bitmap) return null;
     const t = new THREE.Texture(bitmap);
-    t.colorSpace = THREE.SRGBColorSpace;
+    if (colours) t.colorSpace = THREE.SRGBColorSpace;
     t.flipY = false;
     t.anisotropy = 8;
     t.needsUpdate = true;
@@ -138,7 +138,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
 
   function received(made: Packed<Made>): void {
     const item = items.get(name(made as Wanted));
-    if (!item) { if ("picture" in made) made.picture?.close(); return; }                     // left behind meanwhile
+    if (!item) { if ("picture" in made) made.picture?.close(); if ("marks" in made) made.marks?.close(); return; }                     // left behind meanwhile
     Object.assign(item, made.centre);
     const finish = () => uploads.push({ item, run: () => { item.done = true; if (made.what === "tile") leaveOut(made.id, true); } });
     if (made.what === "length" || made.what === "tunnel") {
@@ -154,8 +154,8 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
         nameBoards(item, made.boards);
       }
     } else if (made.what === "tile") {
-      const map = picture(item, made.picture);
-      plain(item, made.ground, () => S.ground(map, TILE_M, null), true);
+      const map = picture(item, made.picture), marks = picture(item, made.marks, false);
+      plain(item, made.ground, () => S.ground(map, TILE_M, null, marks, made.centre.z), true);
       plain(item, made.houses, () => houses, false);
       plain(item, made.spans, () => S.deck, false);
       nameBoards(item, made.boards);
@@ -244,7 +244,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
       const all = new THREE.Group(), shape = new THREE.BoxGeometry(0.01, 0.01, 0.01), mask = maskOf("none"), one = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
       const colour = new THREE.BufferAttribute(new Uint8Array(4 * shape.getAttribute("position").count).fill(255), 4, true);
       shape.setAttribute("color", colour);
-      const mats: THREE.Material[] = [...Object.values(mesher.surfaces), S.ground(null, 1, null), S.ground(null, 1, mask), houses, S.houses(mask), S.deck, S.water];
+      const mats: THREE.Material[] = [...Object.values(mesher.surfaces), S.ground(null, 1, null), S.ground(null, 1, null, mask), S.ground(null, 1, mask), houses, S.houses(mask), S.deck, S.water];
       for (const m of mats) all.add(new THREE.Mesh(shape, m));
       for (const m of [mesher.surfaces.sleeper, mesher.surfaces.grass, S.plants]) all.add(mesher.placed(shape, m, one));
       for (const it of all.children) { (it as THREE.Mesh).receiveShadow = true; it.frustumCulled = false; }

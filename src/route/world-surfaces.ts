@@ -100,11 +100,12 @@ export function groundTexture() {
   });
 }
 
+/** Light, for each tuft has a colour of its own. */
 function tuftTexture() {
   return painted(256, 256, (ctx) => {
     for (let i = 0; i < 150; i++) {
-      const x = rnd(70, 186), lean = (x - 128) * rnd(0.3, 1.3), h = rnd(80, 235), v = rnd(-22, 30);
-      ctx.strokeStyle = `rgb(${90 + v},${99 + v},${66 + v * 0.6})`;
+      const x = rnd(70, 186), lean = (x - 128) * rnd(0.3, 1.3), h = rnd(80, 235), v = rnd(-40, 40);
+      ctx.strokeStyle = `rgb(${212 + v},${216 + v},${204 + v})`;
       ctx.lineWidth = rnd(1.5, 4);
       ctx.beginPath();
       ctx.moveTo(x, 256);
@@ -223,7 +224,7 @@ export class Mesher {
   }
 
   /** Null for a part with nothing in it. */
-  mesh({ surface, geometry, places, placed, dark, lamp, gaugeM }: Part): THREE.Mesh | null {
+  mesh({ surface, geometry, places, placed, dark, lamp, tint, gaugeM }: Part): THREE.Mesh | null {
     const material = this.surfaces[surface];
     if (geometry) {
       if (!geometry.getAttribute("position").count) return null;
@@ -238,7 +239,8 @@ export class Mesher {
       if (dark) shape.setAttribute("dark", new THREE.InstancedBufferAttribute(dark, 1));
       if (lamp) shape.setAttribute("lamp", new THREE.InstancedBufferAttribute(lamp, 1));
     }
-    if (placed) return this.placed(shape, material, places);
+    const tinted = (mesh: THREE.InstancedMesh) => { if (tint) mesh.instanceColor = new THREE.InstancedBufferAttribute(tint, 3, true); return mesh; };
+    if (placed) return tinted(this.placed(shape, material, places));
     const mesh = new THREE.InstancedMesh(shape, material, places.length / 5), wide = surface === "grass" ? 1.7 : 1;
     for (let i = 0; i < mesh.count; i++) {
       const [x, y, z, heading, size] = places.subarray(5 * i, 5 * i + 5);
@@ -250,7 +252,7 @@ export class Mesher {
     }
     mesh.receiveShadow = true;
     mesh.computeBoundingSphere();
-    return mesh;
+    return tinted(mesh);
   }
 
   /**

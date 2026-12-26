@@ -8,6 +8,7 @@
 // For a worker: geometry and pixels, no meshes.
 
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 import { unstep } from "../content/packed.ts";
 import { Houses, onPosts } from "./houses.ts";
@@ -37,19 +38,32 @@ const PLANTS: Record<string, { species: Species; each: number; high: number; mor
   wood: { species: "leafy", each: 60, high: 6, more: 6, reach: 500 },
   scrub: { species: "bush", each: 70, high: 0.9, more: 1.8, reach: 260 },
   orchard: { species: "leafy", each: 36, high: 2.6, more: 1.6, reach: 260 },
-  vineyard: { species: "vine", each: 9, high: 0.9, more: 0.4, reach: 130 },
+  vineyard: { species: "vine", each: 5, high: 1, more: 0.35, reach: 150 },
 };
 const LEAF: Record<string, Species> = { needles: "needles", palm: "palm" };
 const ROW_APART_M = 8;
 
 /** The land's colour under each kind of cover, before grass or stones are drawn into it. */
-const COLOUR: Record<string, string> = {
-  farmland: "#8d8459", grass: "#727d4c", vineyard: "#7d7152", orchard: "#747650", scrub: "#666a47", wood: "#4a5334", sand: "#cbbb95", rock: "#8f897c",
+export const COLOUR: Record<string, string> = {
+  farmland: "#8d8459", grass: "#727d4c", vineyard: "#79744d", orchard: "#747650", scrub: "#666a47", wood: "#4a5334", sand: "#cbbb95", rock: "#8f897c",
 };
 /** Of land the map says nothing about. */
 export const OPEN_LAND = "#757650";
-const PAVED = "#a09a8e", TAR = "#6d6b69", EARTH = "#9b8f78";
-const PATHS = new Set(["footway", "steps", "path", "pedestrian", "cycleway"]);
+const PAVED = "#a09a8e", EARTH = "#8f8268", SHORE = "#7f7860", ROAD_FAR = "rgba(120, 118, 112, 0.6)";
+const PATHS = new Set(["footway", "steps", "path"]), MAIN = new Set(["motorway", "trunk", "primary", "secondary"]);
+/** Houses with so many others within 50 m stand in a street, on paving. */
+const STREET = 5;
+const TOWN_M = 50, townCell = (x: number, y: number) => Math.floor(x / TOWN_M) * 1e6 + Math.floor(y / TOWN_M);
+/** How wide a quay is, behind its wall. */
+const QUAY_M = 6;
+/**
+ * Rows of vines keep level: from one to the next the ground climbs by one of these heights (m), so that
+ * they are 2 to 3 m apart on any slope. The first is for level ground, where they run straight.
+ * GUESSED, as is that they do: the map has the vineyards but not their rows.
+ */
+export const RISES = [0, 0.18, 0.3, 0.5, 0.8, 1.3, 2.1], VINES_APART_M = 2.5;
+/** What `marks` says of a place: how far inside the edge of a road it is, up to this (m) either way. */
+export const EDGE_M = 2.4;
 /** What the raster of a tile says of a place, besides the kinds of cover from 1 on. */
 export const BARE = 200, RASTER = 256;
 
@@ -95,11 +109,16 @@ export class SquareThings {
   private readonly byTile = new Map<string, number[]>();
   /** Stations by their building: of several of one name, the largest. */
   private readonly named = new Map<number, string>();
+  /** Whether each building stands in a street, and the rise from row to row of each vineyard asked for. */
+  private readonly inStreet: Uint8Array;
+  /** Where there are streets, by cells of TOWN_M. */
+  private readonly streets = new Set<number>();
+  private readonly rises = new Map<number, number>();
   private readonly trees: { x: Float64Array; y: Float64Array; h: number[]; leaf: number[] } | null;
   private readonly rows: (Shapes & { h: number[]; leaf: number[] }) | null;
   private readonly cover: (Shapes & { kind: number[]; leaf?: number[] }) | null;
   private readonly roads: (Shapes & { w: number[]; kind: number[] }) | null;
-  private readonly bridges: (Shapes & { w: number[]; z: Float64Array }) | null;
+  private readonly bridges: (Shapes & { w: number[]; kind: number[]; z: Float64Array }) | null;
   private readonly walls: (Shapes & { h: number[] }) | null;
   private readonly water: (Shapes & { level: number[]; sea: Set<number> }) | null;
 
@@ -112,7 +131,7 @@ export class SquareThings {
     this.rows = t.rows ? { ...shapes(t.rows, x0, y0), h: t.rows.h, leaf: t.rows.leaf } : null;
     this.cover = t.cover ? { ...shapes(t.cover, x0, y0), kind: t.cover.kind, leaf: t.cover.leaf } : null;
     this.roads = t.roads ? { ...shapes(t.roads, x0, y0), w: t.roads.w, kind: t.roads.kind } : null;
-    this.bridges = t.bridges ? { ...shapes(t.bridges, x0, y0), w: t.bridges.w, z: unstep(t.bridges.z) } : null;
+    this.bridges = t.bridges ? { ...shapes(t.bridges, x0, y0), w: t.bridges.w, kind: t.bridges.kind, z: unstep(t.bridges.z) } : null;
     this.walls = t.walls ? { ...shapes(t.walls, x0, y0), h: t.walls.h } : null;
     this.water = ground?.water ? { ...shapes(ground.water, x0, y0), level: ground.water.level, sea: new Set(ground.water.sea) } : null;
     const b = this.buildings;
@@ -123,12 +142,23 @@ export class SquareThings {
     const largest = new Map<number, number>(), size = (i: number) => (b!.box[4 * i + 2] - b!.box[4 * i]) * (b!.box[4 * i + 3] - b!.box[4 * i + 1]);
     for (const [i, name] of t.buildings?.name ?? []) { const now = largest.get(name); if (now === undefined || size(i) > size(now)) largest.set(name, i); }
     for (const [name, i] of largest) this.named.set(i, t.names![name]);
+    if (this.roads) for (let i = 0; i < count(this.roads); i++) if (MAIN.has(kinds.roadKinds[this.roads.kind[i]])) this.alongRoad(this.roads, i);
+    this.inStreet = new Uint8Array(b ? count(b) : 0);
+    if (b) {
+      const cells = new Map<number, number>(), key = (i: number, a: number, c: number) => townCell(b.box[4 * i] + a * TOWN_M, b.box[4 * i + 1] + c * TOWN_M);
+      for (let i = 0; i < count(b); i++) cells.set(key(i, 0, 0), (cells.get(key(i, 0, 0)) ?? 0) + 1);
+      for (let i = 0; i < count(b); i++) { let n = 0; for (const a of [-1, 0, 1]) for (const c of [-1, 0, 1]) n += cells.get(key(i, a, c)) ?? 0; this.inStreet[i] = Number(n > 2 * STREET); }
+      for (let i = 0; i < count(b); i++) if (this.inStreet[i] || (b.box[4 * i + 2] - b.box[4 * i]) * (b.box[4 * i + 3] - b.box[4 * i + 1]) > 400) for (const a of [-1, 0, 1]) for (const c of [-1, 0, 1]) this.streets.add(townCell(b.box[4 * i] + a * TOWN_M, b.box[4 * i + 1] + c * TOWN_M));
+    }
   }
+
+  /** Notes the cells around a line as streets. */
+  private alongRoad(r: Shapes, i: number): void { walk(r, i, TOWN_M / 2, (x, y) => { for (const a of [-0.6, 0.6]) for (const c of [-0.6, 0.6]) this.streets.add(townCell(x + a * TOWN_M, y + c * TOWN_M)); }); }
 
   private tileOf(x: number, y: number): string { return `${Math.floor(x / this.tileM)}_${Math.floor(y / this.tileM)}`; }
 
   // ── On the map ───────────────────────────────────────────────────────────
-  /** Draws the land's colours on a canvas that covers `sizeM` from a south-west corner. Seen from afar roads are left out. */
+  /** Draws the land's colours on a canvas that covers `sizeM` from a south-west corner. Roads and rows of vines are `marks`'s. */
   paint(ctx: OffscreenCanvasRenderingContext2D, x: number, y: number, sizeM: number, far: boolean): void {
     const { px, trace } = this.canvas(ctx, x, y, sizeM), c = this.cover;
     if (c) for (let i = 0; i < count(c); i++) {
@@ -138,33 +168,67 @@ export class SquareThings {
       trace(c, i, true);
       ctx.fill("evenodd");
     }
+    ctx.lineJoin = "round";
+    // The foot of a bank, wet and trodden.
+    const w = this.water;
+    if (w && !far) { ctx.strokeStyle = SHORE; ctx.lineWidth = 5 * px; for (let i = 0; i < count(w); i++) if (meets(w, i, x - 10, y - 10, x + sizeM + 10, y + sizeM + 10)) { trace(w, i, true); ctx.stroke(); } }
     // Towns pave the ground around their houses. The map says little about it.
     const b = this.buildings;
-    ctx.lineJoin = "round";
-    if (b) {
-      ctx.strokeStyle = ctx.fillStyle = PAVED;
-      ctx.lineWidth = Math.max(far ? 1 : 0, 9 * px);
+    if (b) for (const street of [false, true]) {
+      ctx.strokeStyle = ctx.fillStyle = street ? PAVED : EARTH;
+      ctx.lineWidth = Math.max(far && street ? 1 : 0, (street ? 9 : 2.5) * px);
       ctx.beginPath();
-      for (let i = 0; i < count(b); i++) if (!b.base.has(i) && meets(b, i, x - 10, y - 10, x + sizeM + 10, y + sizeM + 10)) trace(b, i, true, false);
+      for (let i = 0; i < count(b); i++) if (!b.base.has(i) && this.inStreet[i] === Number(street) && meets(b, i, x - 10, y - 10, x + sizeM + 10, y + sizeM + 10)) trace(b, i, true, false);
       ctx.stroke(); ctx.fill();
     }
+    // From afar the marks are not there to show a road.
     const r = this.roads;
-    if (r && !far) for (const pass of [0, 1]) for (let i = 0; i < count(r); i++) {
-      if (!meets(r, i, x - 20, y - 20, x + sizeM + 20, y + sizeM + 20)) continue;
-      const path = PATHS.has(this.kinds.roadKinds[r.kind[i]]);
-      ctx.strokeStyle = pass ? (path ? EARTH : TAR) : path ? EARTH : PAVED;
-      ctx.lineWidth = (r.w[i] / 10 + (pass || path ? 0 : 2.4)) * px;
-      ctx.lineCap = "round";
-      trace(r, i, false);
-      ctx.stroke();
-    }
+    if (r && far) { ctx.strokeStyle = ROAD_FAR; for (let i = 0; i < count(r); i++) if (MAIN.has(this.kinds.roadKinds[r.kind[i]])) { ctx.lineWidth = Math.max(0.6, (r.w[i] / 10) * px); trace(r, i, false); ctx.stroke(); } }
   }
 
-  /** Marks on a small raster what each place is covered with, so that plants can be put there or kept away. Read it as its red channel. */
-  mark(ctx: OffscreenCanvasRenderingContext2D, x: number, y: number, sizeM: number): void {
-    const { px, trace } = this.canvas(ctx, x, y, sizeM), red = (v: number) => `rgb(${v},0,0)`;
+  /**
+   * Marks where the ground needs sharper lines than its picture has. Red: how far inside a road's edge, half of
+   * it at the edge itself. Green: none for a path, half for a street, full for a main road. Blue: rows of vines, by `RISES`.
+   */
+  marks(ctx: OffscreenCanvasRenderingContext2D, x: number, y: number, sizeM: number, ground: GroundAt): void {
+    const { px, trace } = this.canvas(ctx, x, y, sizeM), r = this.roads, c = this.cover, STEP = 0.4;
+    ctx.globalCompositeOperation = "lighten";
+    ctx.lineCap = ctx.lineJoin = "round";
+    if (c) for (let i = 0; i < count(c); i++) if (this.kinds.coverKinds[c.kind[i]] === "vineyard" && meets(c, i, x, y, x + sizeM, y + sizeM)) {
+      ctx.fillStyle = `rgb(0,0,${40 + 30 * this.rise(i, ground)})`;
+      trace(c, i, true);
+      ctx.fill("evenodd");
+    }
+    if (r) {
+      const here = Array.from({ length: count(r) }, (_, i) => i).filter((i) => meets(r, i, x - 25, y - 25, x + sizeM + 25, y + sizeM + 25)), kind = (i: number) => this.kinds.roadKinds[r.kind[i]];
+      for (const i of here) if (!PATHS.has(kind(i))) { ctx.strokeStyle = `rgb(0,${MAIN.has(kind(i)) ? 255 : 128},0)`; ctx.lineWidth = (r.w[i] / 10 + 2 * EDGE_M) * px; trace(r, i, false); ctx.stroke(); }
+      for (let d = -EDGE_M + STEP / 2; d < EDGE_M; d += STEP) for (const i of here) {
+        const wide = r.w[i] / 10 - 2 * d;
+        if (wide <= 0) continue;
+        ctx.strokeStyle = `rgb(${Math.round(127.5 * (1 + (d + STEP / 2) / EDGE_M))},0,0)`; ctx.lineWidth = wide * px; trace(r, i, false); ctx.stroke();
+      }
+    }
+    ctx.globalCompositeOperation = "source-over";
+  }
+
+  /** Which of `RISES` suits a vineyard, by how steep it is. */
+  private rise(i: number, ground: GroundAt): number {
+    let known = this.rises.get(i);
+    if (known !== undefined) return known;
+    const c = this.cover!, [from, to] = [c.start[c.ring[i]], c.start[c.ring[i] + 1]], every = Math.max(1, Math.floor((to - from) / 10)), [mx, my] = [(c.box[4 * i] + c.box[4 * i + 2]) / 2, (c.box[4 * i + 1] + c.box[4 * i + 3]) / 2];
+    const steep: number[] = [];
+    for (let k = from; k < to; k += every) for (const f of [0.15, 0.6]) { const px = c.x[k] + f * (mx - c.x[k]), py = c.y[k] + f * (my - c.y[k]); steep.push(Math.hypot(ground(px + 10, py) - ground(px - 10, py), ground(px, py + 10) - ground(px, py - 10)) / 20); }
+    const slope = steep.sort((a, b) => a - b)[steep.length >> 1];
+    known = slope < 0.05 ? 0 : RISES.reduce((best, h, k) => (k && Math.abs(Math.log(h / (slope * VINES_APART_M))) < Math.abs(Math.log(RISES[best] / (slope * VINES_APART_M))) ? k : best), 1);
+    this.rises.set(i, known);
+    return known;
+  }
+
+  /** Marks on a small raster what each place is covered with, so that plants can be put there or kept away. Read it as its red channel; green is a vineyard's place in `RISES`. */
+  mark(ctx: OffscreenCanvasRenderingContext2D, x: number, y: number, sizeM: number, ground: GroundAt): void {
+    const { px, trace } = this.canvas(ctx, x, y, sizeM), red = (v: number, green = 0) => `rgb(${v},${green},0)`;
     const each = (s: Shapes | null, draw: (i: number) => void) => { if (s) for (let i = 0; i < count(s); i++) if (meets(s, i, x - 20, y - 20, x + sizeM + 20, y + sizeM + 20)) draw(i); };
-    each(this.cover, (i) => { ctx.fillStyle = red(1 + this.cover!.kind[i]); trace(this.cover!, i, true); ctx.fill("evenodd"); });
+    each(this.cover, (i) => { ctx.fillStyle = red(1 + this.cover!.kind[i], this.kinds.coverKinds[this.cover!.kind[i]] === "vineyard" ? this.rise(i, ground) : 0); trace(this.cover!, i, true); ctx.fill("evenodd"); });
     ctx.fillStyle = ctx.strokeStyle = red(BARE);
     each(this.water, (i) => { ctx.lineWidth = 4 * px; trace(this.water!, i, true); ctx.fill("evenodd"); ctx.stroke(); });
     each(this.roads, (i) => { ctx.lineWidth = (this.roads!.w[i] / 10 + 1.5) * px; trace(this.roads!, i, false); ctx.stroke(); });
@@ -276,12 +340,12 @@ export class SquareThings {
   /** Every plant in a tile, by species, as x, y, z, heading and height for each. `raster` is what `mark` drew; `far` how far a place is from the track. */
   plants(x: number, y: number, sizeM: number, at: Place, ground: GroundAt, raster: Uint8ClampedArray, far: (x: number, y: number) => number): Map<Species, number[]> {
     const out = new Map<Species, number[]>(), rnd = mulberry(Math.round(x) * 31 + Math.round(y));
-    const put = (species: Species, px: number, py: number, h: number) => {
+    const put = (species: Species, px: number, py: number, h: number, turn = rnd() * Math.PI) => {
       let list = out.get(species);
       if (!list) out.set(species, list = []);
-      list.push(px - at.x, ground(px, py) - at.z - 0.1, -(py - at.y), rnd() * Math.PI, h);
+      list.push(px - at.x, ground(px, py) - at.z - 0.1, -(py - at.y), turn, h);
     };
-    const kindAt = (px: number, py: number) => raster[4 * (Math.min(RASTER - 1, Math.floor((1 - (py - y) / sizeM) * RASTER)) * RASTER + Math.min(RASTER - 1, Math.floor(((px - x) / sizeM) * RASTER)))];
+    const cellAt = (px: number, py: number) => 4 * (Math.max(0, Math.min(RASTER - 1, Math.floor((1 - (py - y) / sizeM) * RASTER))) * RASTER + Math.max(0, Math.min(RASTER - 1, Math.floor(((px - x) / sizeM) * RASTER)))), kindAt = (px: number, py: number) => raster[cellAt(px, py)];
     const kinds = new Set<number>();
     for (let i = 0; i < raster.length; i += 4) kinds.add(raster[i]);
     for (const k of kinds) {
@@ -295,6 +359,11 @@ export class SquareThings {
         // Further off fewer stand for many: a wood is seen by its edge and its top.
         if (d < 9 || d > plant.reach || (d > 160 && rnd() > (name === "wood" ? 0.42 : 0.5))) continue;
         const grown = d > 160 && name === "wood" ? 1.25 : 1, clear = d < 16 ? 0.6 : 1;
+        if (name === "vineyard") {
+          const row = inRow(px, py, RISES[raster[cellAt(px, py) + 1]] ?? 0, ground);
+          if (row && kindAt(row.x, row.y) === k) put("vine", row.x, row.y, plant.high + rnd() * plant.more, row.turn);
+          continue;
+        }
         put(plant.species === "leafy" ? leaf : plant.species, px, py, (plant.high + rnd() * plant.more) * grown * clear);
       }
     }
@@ -317,9 +386,9 @@ export class SquareThings {
   }
 
   // ── Built across the land ────────────────────────────────────────────────
-  /** Road bridges whose first corner is in a tile, and the walls in it. */
+  /** Road bridges whose first corner is in a tile, and the walls and quays in it. */
   spans(x: number, y: number, sizeM: number, at: Place, ground: GroundAt, rails: Rails): THREE.BufferGeometry | null {
-    const deck = new Ribbon(at), here = (px: number, py: number) => px >= x && px < x + sizeM && py >= y && py < y + sizeM, g = this.bridges, w = this.walls;
+    const deck = new Ribbon(at), road = new Ribbon(at), here = (px: number, py: number) => px >= x && px < x + sizeM && py >= y && py < y + sizeM, g = this.bridges, w = this.walls;
     let any = false;
     if (g) for (let i = 0; i < count(g); i++) {
       const [a, b] = [g.start[i], g.start[i + 1]];
@@ -327,7 +396,8 @@ export class SquareThings {
       const h = g.w[i] / 20;
       const box: Section = [[-h - 0.4, -1.1], [-h - 0.4, 1], [-h - 0.15, 1], [-h - 0.15, 0], [h + 0.15, 0], [h + 0.15, 1], [h + 0.4, 1], [h + 0.4, -1.1], [-h - 0.4, -1.1]];
       let p: number[] = [], z: number[] = [];
-      const lay = () => { if (z.length > 1) { deck.lay(p, z, box); any = true; } p = []; z = []; };
+      const foot = PATHS.has(this.kinds.roadKinds[g.kind[i]]);
+      const lay = () => { if (z.length > 1) { deck.lay(p, z, box); if (!foot) road.lay(p, z, [[-h, 0.02], [h, 0.02]]); any = true; } p = []; z = []; };
       for (let k = a; k < b; k++) {
         const n = k > a ? Math.max(1, Math.ceil(Math.hypot(g.x[k] - g.x[k - 1], g.y[k] - g.y[k - 1]) / 4)) : 1;
         for (let j = 1; j <= n; j++) {
@@ -350,7 +420,46 @@ export class SquareThings {
       });
       lay();
     }
-    return any ? deck.geometry(4) : null;
+    const quay = this.quays(x, y, sizeM, at, ground, rails);
+    if (!any && !quay) return null;
+    // The road on a bridge is as dark as it is on the ground.
+    const shaded = (ribbon: Ribbon, light: number) => { const v = ribbon.geometry(4); return v.setAttribute("color", new THREE.BufferAttribute(new Float32Array(3 * v.getAttribute("position").count).fill(light), 3)); };
+    return mergeGeometries([shaded(deck, 1), shaded(road, 0.32), ...(quay ? [shaded(quay, 0.72)] : [])]);
+  }
+
+  private onSand(x: number, y: number): boolean {
+    const c = this.cover;
+    if (c) for (let i = 0; i < count(c); i++) if (this.kinds.coverKinds[c.kind[i]] === "sand" && meets(c, i, x, y, x, y) && holds(c, i, x, y)) return true;
+    return false;
+  }
+
+  /**
+   * Walls along the water in towns. GUESSED: the map has hardly any, but where there are streets at the water, and
+   * a few metres in the ground is level and well above it, the bank is built. The ground's cells are too wide to show that.
+   */
+  private quays(x: number, y: number, sizeM: number, at: Place, ground: GroundAt, rails: Rails): Ribbon | null {
+    const w = this.water, out = new Ribbon(at);
+    let any = false, p: number[] = [], z: number[] = [];
+    const lay = () => { if (z.length > 1) { out.lay(p, z, [[-1.5, -9], [-1.5, 0], [QUAY_M, 0]]); any = true; } p = []; z = []; };
+    if (w) for (let i = 0; i < count(w); i++) {
+      if (!meets(w, i, x, y, x + sizeM, y + sizeM)) continue;
+      const level = w.level[i] / 10;
+      for (let r = w.ring[i]; r < w.ring[i + 1]; r++) {
+        for (let k = w.start[r]; k < w.start[r + 1]; k++) {
+          const next = k + 1 < w.start[r + 1] ? k + 1 : w.start[r], dx = w.x[next] - w.x[k], dy = w.y[next] - w.y[k], l = Math.hypot(dx, dy), n = Math.max(1, Math.ceil(l / 8));
+          if (l < 0.1) continue;
+          for (let j = z.length ? 1 : 0; j <= n; j++) {
+            // The water is on the left of its outline, and the land on the right.
+            const px = w.x[k] + (dx * j) / n, py = w.y[k] + (dy * j) / n, inland = (m: number): [number, number] => [px + (dy / l) * m, py - (dx / l) * m], top = ground(...inland(QUAY_M + 2));
+            const built = top > level + 0.9 && top < level + 7 && Math.abs(ground(...inland(20)) - top) < 1.2 && px >= x && px < x + sizeM && py >= y && py < y + sizeM && this.streets.has(townCell(px, py)) && [0, 3, QUAY_M].every((m) => !rails.near(...inland(m))) && !this.onSand(...inland(4));
+            if (!built || (z.length && Math.abs(top - z[z.length - 1]) > 1.5)) lay();
+            if (built) { p.push(px, py); z.push(top + 0.04); }
+          }
+        }
+        lay();
+      }
+    }
+    return any ? out : null;
   }
 
   /** The surface of every river, lake and reservoir in the square. The sea is one sheet, drawn once. */
@@ -374,6 +483,15 @@ export class SquareThings {
     g.setIndex(index);
     return g;
   }
+}
+
+/** The place in a row of vines nearest to another, and the way that row runs: level along the slope, or north to south. */
+function inRow(x: number, y: number, rise: number, ground: GroundAt): { x: number; y: number; turn: number } | null {
+  if (!rise) return { x: (Math.floor(x / VINES_APART_M) + 0.5) * VINES_APART_M, y, turn: Math.PI / 2 };
+  const E = 2, dx = (ground(x + E, y) - ground(x - E, y)) / (2 * E), dy = (ground(x, y + E) - ground(x, y - E)) / (2 * E), slope = Math.hypot(dx, dy), z = ground(x, y);
+  if (slope < 0.02 || slope > 1.2) return null;
+  const by = ((Math.floor(z / rise) + 0.5) * rise - z) / (slope * slope);
+  return Math.abs(by * slope) > 4 ? null : { x: x + by * dx, y: y + by * dy, turn: Math.atan2(dx, -dy) };
 }
 
 /** Whether a place is inside the outline of a thing. */
@@ -407,7 +525,7 @@ function field(seed: number): string {
   return `hsl(${46 + f * 22} ${20 + g * 14}% ${38 + f * 12}%)`;
 }
 
-function mulberry(seed: number): () => number {
+export function mulberry(seed: number): () => number {
   let a = seed | 0;
   return () => {
     a = (a + 0x6d2b79f5) | 0;

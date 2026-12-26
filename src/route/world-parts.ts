@@ -31,7 +31,9 @@ const PIER_M = 20;
 const HIGH_M = 18, WIDE_PIER_M = 60;
 const SLICE_M = 10;
 const PLATFORM_DEPTH_M = 3;        // deep enough to reach the ground on a slope
-const TUFTS = 9500;
+const TUFTS = 13_000;
+/** Of ground whose colour is not known. */
+const MEADOW = [0.16, 0.165, 0.085] as const;
 /** How far a platform's lamps reach, and how far apart they stand. */
 const LAMP_REACH_M = 14, LAMP_APART_M = 24, LAMP_HIGH_M = 4.2;
 const BENCH_M = 1.8, BENCH_APART_M = 36;
@@ -51,6 +53,8 @@ export interface Part {
   /** For each place, how dark a tunnel makes it, and how much a lamp lights it. */
   dark?: Float32Array;
   lamp?: Float32Array;
+  /** The colour of each, as linear red, green and blue out of 255. */
+  tint?: Uint8Array;
   /** Of the track that sleepers lie under. */
   gaugeM?: number;
 }
@@ -70,6 +74,8 @@ interface PartsOpts {
   sleeperSpacingM: number;
   /** True for ground that no grass grows on. */
   paved?: () => ((x: number, y: number) => boolean) | null;
+  /** The colour of the ground at a place, which grass there shares: linear red, green and blue. */
+  groundTint?(x: number, y: number): readonly [number, number, number];
   /** Whether the plan has rows of ground of its own to draw. */
   ownGround: boolean;
   /** Whether platforms have lamps, and seats. */
@@ -100,6 +106,15 @@ export function tuftShape(): THREE.BufferGeometry {
   const facing = blade.getAttribute("normal");
   for (let i = 0; i < facing.count; i++) facing.setXYZ(i, 0, 1, 0);
   return mergeGeometries([0, 1, 2, 3].map((i) => blade.clone().rotateY(i * Math.PI / 2)));
+}
+
+/** Where grass grows thick, from 0 to 1: in patches of some metres, always the same. */
+function clumps(): (x: number, y: number) => number {
+  const M = 7, corner = (i: number, j: number) => { const h = Math.imul(i, 374761393) + Math.imul(j, 668265263), k = Math.imul(h ^ (h >>> 13), 1274126177); return ((k ^ (k >>> 16)) >>> 0) / 4294967296; };
+  return (x, y) => {
+    const i = Math.floor(x / M), j = Math.floor(y / M), f = x / M - i, g = y / M - j;
+    return (corner(i, j) * (1 - f) + corner(i + 1, j) * f) * (1 - g) + (corner(i, j + 1) * (1 - f) + corner(i + 1, j + 1) * f) * g;
+  };
 }
 
 export function inside(x: number, y: number, p: number[]): boolean {
@@ -337,16 +352,18 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
         return made(...(frame.empty ? [] : [{ surface: "mast" as const, geometry: frame.geometry() }]), { surface: "wire", geometry: wire.geometry(1) });
       },
       () => {
-        const places: number[] = [], mouths = tunnels.mouths.filter((m) => m.s > (key - 1) * CHUNK_M && m.s < (key + 2) * CHUNK_M), paved = o.paved?.();
+        const places: number[] = [], tint: number[] = [], clump = clumps(), mouths = tunnels.mouths.filter((m) => m.s > (key - 1) * CHUNK_M && m.s < (key + 2) * CHUNK_M), paved = o.paved?.();
         for (let i = 0; i < TUFTS; i++) {
           const s = THREE.MathUtils.clamp((key + Math.random()) * CHUNK_M, line.start + 5, line.length - 5), { x, y, heading } = line.at(s);
-          const off = (Math.random() < 0.5 ? -1 : 1) * (3.7 + Math.random() ** 1.7 * 62);
+          const off = (Math.random() < 0.5 ? -1 : 1) * (3.7 + Math.random() ** 2.6 * 62);
           const gx = x + Math.sin(heading) * off, gy = y - Math.cos(heading) * off;
           if (mouths.some((m) => Math.abs(s - m.s) < 11 && off > m.left - 9 && off < m.right + 9)) continue;
-          if (paved?.(gx, gy) || clearance(gx, gy, 3.6) < 3.6 || slabs.some((p) => inside(gx, gy, p.outline)) || lit(gx, gy) > 0.05) continue;
-          places.push(gx - centre.x, line.groundAt(s, off) - centre.z - 0.02, -(gy - centre.y), Math.random() * 3, 0.14 + Math.random() ** 2.5 * 0.5);
+          if (clump(gx, gy) < 0.25 + 0.4 * Math.random() || paved?.(gx, gy) || clearance(gx, gy, 3.6) < 3.6 || slabs.some((p) => inside(gx, gy, p.outline)) || lit(gx, gy) > 0.05) continue;
+          places.push(gx - centre.x, line.groundAt(s, off) - centre.z - 0.02, -(gy - centre.y), Math.random() * 3, 0.08 + Math.random() ** 2 * 0.3);
+          const light = 1.05 + 0.4 * Math.random(), dry = 0.9 + 0.25 * Math.random();
+          (o.groundTint?.(gx, gy) ?? MEADOW).forEach((v, k) => tint.push(Math.min(255, 255 * v * light * [dry, 1.03, 0.95][k])));
         }
-        return made({ surface: "grass", geometry: null, places: new Float32Array(places) });
+        return made({ surface: "grass", geometry: null, places: new Float32Array(places), tint: new Uint8Array(tint) });
       },
     ];
     if (o.ownGround) work.unshift(() => made({ surface: "ground", geometry: land(key, centre) }));

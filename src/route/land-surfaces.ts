@@ -5,6 +5,7 @@ import * as THREE from "three";
 
 import { facingsTexture } from "./facings.ts";
 import { shutOut } from "./tunnels.ts";
+import { EDGE_M, RISES, VINES_APART_M } from "./land-things.ts";
 import { groundTexture, painted, rnd } from "./world-surfaces.ts";
 
 import type { Species } from "./land-things.ts";
@@ -16,8 +17,11 @@ const GRAIN_MEAN = 0.094;
 const ATLAS = 4;
 
 interface LandSurfaces {
-  /** Ground wearing `map`, which covers `sizeM` from its south-west corner. With `gone`, squares of it marked there are left out. */
-  ground(map: THREE.Texture | null, sizeM: number, gone: THREE.Texture | null): THREE.MeshStandardMaterial;
+  /**
+   * Ground wearing `map`, which covers `sizeM` from its south-west corner. With `gone`, squares of it marked there are left out.
+   * With `marks` (land-things.ts) it has roads and rows of vines; `baseM` is the height above the sea that it is measured from.
+   */
+  ground(map: THREE.Texture | null, sizeM: number, gone: THREE.Texture | null, marks?: THREE.Texture | null, baseM?: number): THREE.MeshStandardMaterial;
   houses(gone: THREE.Texture | null): THREE.MeshStandardMaterial;
   plants: THREE.MeshStandardMaterial;
   deck: THREE.MeshStandardMaterial;
@@ -57,22 +61,23 @@ export function createLandSurfaces(cellM: number): LandSurfaces {
   }
 
   return {
-    ground(map, sizeM, gone) {
-      const m = shutOut(new THREE.MeshStandardMaterial({ map: map ?? BLANK, roughness: 1, side: THREE.DoubleSide }), "ground"), before = m.onBeforeCompile, key = m.customProgramCacheKey();
+    ground(map, sizeM, gone, marks = null, baseM = 0) {
+      const bare = new THREE.MeshStandardMaterial({ map: map ?? BLANK, roughness: 1, side: THREE.DoubleSide }), m = gone ? bare : shutOut(bare, "ground"), before = m.onBeforeCompile, key = m.customProgramCacheKey();
       m.onBeforeCompile = (shader, renderer) => {
         before.call(m, shader, renderer);
-        Object.assign(shader.uniforms, { grain: { value: grain }, sizeM: { value: sizeM } });
-        shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nuniform float sizeM;\nvarying vec2 vGrain;\nvarying float vSteep;")
-          .replace("#include <uv_vertex>", `#include <uv_vertex>\nvMapUv = vec2(position.x / sizeM, 1.0 + position.z / sizeM);\nvSteep = 1.0 - smoothstep(0.35, 0.72, normal.y);
+        Object.assign(shader.uniforms, { grain: { value: grain }, sizeM: { value: sizeM }, ...(marks && { marks: { value: marks }, baseM: { value: baseM } }) });
+        shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nuniform float sizeM;\nvarying vec2 vGrain;\nvarying float vSteep;\nvarying vec3 vPlace;")
+          .replace("#include <uv_vertex>", `#include <uv_vertex>\nvPlace = position;\nvMapUv = vec2(position.x / sizeM, 1.0 + position.z / sizeM);\nvSteep = 1.0 - smoothstep(0.35, 0.72, normal.y);
             vGrain = (normal.y < 0.2 ? vec2(position.x + position.z, position.y) : position.xz) / ${GRAIN_M.toFixed(5)};`);
         // Its colour from the map, its light and dark from the grass; and that twice, at two sizes, so that no pattern shows.
-        shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D grain;\nvarying vec2 vGrain;\nvarying float vSteep;")
+        shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>\nuniform sampler2D grain;\nvarying vec2 vGrain;\nvarying float vSteep;\nvarying vec3 vPlace;${marks ? MARKED : ""}`)
           .replace("#include <map_fragment>", `diffuseColor.rgb *= mix(texture2D(map, vMapUv).rgb, vec3(0.19, 0.165, 0.13), vSteep);          // nothing much grows on a face that steep
             float blades = dot(texture2D(grain, vGrain).rgb, vec3(0.3333)) / ${GRAIN_MEAN};
             float patches = dot(texture2D(grain, vGrain * 0.173 + 0.31).rgb, vec3(0.3333)) / ${GRAIN_MEAN};
-            diffuseColor.rgb *= clamp(blades, 0.35, 1.9) * mix(1.0, clamp(patches, 0.5, 1.6), 0.55);`);
+            float rough = clamp(blades, 0.35, 1.9) * mix(1.0, clamp(patches, 0.5, 1.6), 0.55);
+            ${marks ? "diffuseColor.rgb = onMarks(diffuseColor.rgb, rough, blades, texture2D(marks, vMapUv).rgb);" : "diffuseColor.rgb *= rough;"}`);
       };
-      m.customProgramCacheKey = () => `${key} land`;
+      m.customProgramCacheKey = () => `${key} land${marks ? " marked" : ""}`;
       return leaveOut(matte(m), gone);
     },
     houses(gone) {
@@ -88,12 +93,42 @@ export function createLandSurfaces(cellM: number): LandSurfaces {
       return leaveOut(matte(m), gone);
     },
     plants: matte(new THREE.MeshStandardMaterial({ map: plantAtlas(), alphaTest: 0.4, alphaToCoverage: true, roughness: 1, side: THREE.DoubleSide })),
-    deck: new THREE.MeshStandardMaterial({ color: 0x9a958c, roughness: 0.9, side: THREE.DoubleSide }),
+    deck: new THREE.MeshStandardMaterial({ color: 0x9a958c, vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }),
     water: new THREE.MeshStandardMaterial({ color: 0x3d5560, roughness: 0.16, metalness: 0.15 }),
-    shapes: { leafy: crossed(0, 0.86), needles: crossed(1, 0.62), palm: crossed(2, 0.62), bush: crossed(3, 1.5), vine: crossed(4, 1.25) },
+    shapes: { leafy: crossed(0, 0.86), needles: crossed(1, 0.62), palm: crossed(2, 0.62), bush: crossed(3, 1.5), vine: hedge(4) },
     windows,
   };
 }
+
+/** What the marks of land-things.ts make of the ground: roads with a sharp edge at any distance, and terraces of vines. */
+const MARKED = `
+  uniform sampler2D marks;
+  uniform float baseM;
+  /** A band from \`lo\` to \`hi\` of something that repeats once for every 1 of \`at\`; where that is finer than the screen, how much of it the band is. */
+  float band(float at, float lo, float hi, float fine) {
+    float f = fract(at), s = max(fine, 0.02);
+    return mix(smoothstep(lo - s, lo + s, f) * (1.0 - smoothstep(hi - s, hi + s, f)), hi - lo, smoothstep(0.3, 0.7, fine));
+  }
+  vec3 onMarks(vec3 ground, float rough, float blades, vec3 mark) {
+    vec3 colour = ground * rough;
+    if (mark.b > 0.12) {
+      float rise = floor((mark.b * 255.0 - 40.0) / 30.0 + 0.5);
+      float rows = rise < 0.5 ? vPlace.x / ${VINES_APART_M.toFixed(2)} : (vPlace.y + baseM) / (${RISES.slice(1).map((h, i) => `rise < ${(i + 1.5).toFixed(1)} ? ${h.toFixed(2)} : `).join("")}1.0), fine = fwidth(rows);
+      // A row of vines, the bare path beside it, and the bank down to the next. Together they are as light as the field.
+      float vines = band(rows, 0.3, 0.72, fine), bank = band(rows, 0.76, 0.98, fine), wall = rise < 0.5 ? 0.0 : band(rows / 6.0 + 0.04, 0.0, 0.09, fine / 6.0);
+      colour = ground * mix(1.0, rough, 0.6) * mix(mix(vec3(1.28, 1.2, 1.14), vec3(0.66, 0.9, 0.5), vines), vec3(0.95, 0.8, 0.66), bank);
+      colour = mix(colour, vec3(0.2, 0.18, 0.145) * mix(1.0, blades, 0.5), wall);
+    }
+    float inside = (mark.r - 0.5) * ${(2 * EDGE_M).toFixed(1)}, soft = clamp(fwidth(inside), 0.03, 1.2);
+    if (mark.r > 0.02) {
+      float path = 1.0 - step(0.25, mark.g), main = step(0.75, mark.g);
+      vec3 verge = mix(vec3(0.27, 0.25, 0.215), vec3(0.2, 0.175, 0.13), main), tar = mix(vec3(0.115, 0.112, 0.108), vec3(0.24, 0.2, 0.145), path);
+      colour = mix(colour, verge * mix(1.0, blades, 0.35), smoothstep(-1.1 - soft, -1.1 + soft, inside) * (1.0 - path));
+      colour = mix(colour, tar * mix(1.0, blades, 0.22 + 0.3 * path), smoothstep(-soft, soft, inside));
+      colour = mix(colour, vec3(0.42), main * (1.0 - smoothstep(0.05, 0.05 + soft, abs(inside - 0.4))) * min(1.0, 0.06 / soft));
+    }
+    return colour;
+  }`;
 
 const BLANK = (() => {
   const t = new THREE.DataTexture(new Uint8Array([117, 118, 80, 255]), 1, 1);
@@ -110,6 +145,24 @@ function crossed(cell: number, wide: number): THREE.BufferGeometry {
     pos.push(-c, 0, -s, c, 0, s, c, 1, s, -c, 1, -s);
     // Lit like a round crown, not like the cards.
     nor.push(-c * 0.9, 0.35, -s * 0.9, c * 0.9, 0.35, s * 0.9, c * 0.6, 0.9, s * 0.6, -c * 0.6, 0.9, -s * 0.6);
+    uv.push(u0, v0, u0 + 1 / ATLAS, v0, u0 + 1 / ATLAS, v0 + 1 / ATLAS, u0, v0 + 1 / ATLAS);
+    index.push(k, k + 1, k + 2, k, k + 2, k + 3);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(index);
+  return g;
+}
+
+/** A length of a row of vines, one metre tall and along x: two cards nearly on each other. */
+function hedge(cell: number): THREE.BufferGeometry {
+  const pos: number[] = [], nor: number[] = [], uv: number[] = [], index: number[] = [], [u0, v0] = [(cell % ATLAS) / ATLAS, 1 - (Math.floor(cell / ATLAS) + 1) / ATLAS], HALF = 1.15;
+  for (const [i, lean] of [0.13, -0.13].entries()) {
+    const k = 4 * i;
+    pos.push(-HALF, 0, -lean, HALF, 0, lean, HALF, 1, lean, -HALF, 1, -lean);
+    for (const up of [0.5, 0.5, 0.95, 0.95]) nor.push(0, up, i ? 0.3 : -0.3);
     uv.push(u0, v0, u0 + 1 / ATLAS, v0, u0 + 1 / ATLAS, v0 + 1 / ATLAS, u0, v0 + 1 / ATLAS);
     index.push(k, k + 1, k + 2, k, k + 2, k + 3);
   }
@@ -161,7 +214,11 @@ function plantAtlas(): THREE.CanvasTexture {
       }
     });
     cell(3, () => { for (const [x, y, r] of [[0.5, 0.62, 0.34], [0.25, 0.74, 0.22], [0.76, 0.72, 0.22], [0.5, 0.86, 0.3]]) crown(x * S, y * S, r * S, r * S * 0.75, 800, 10, [78, 20, 29]); });
-    cell(4, () => { trunk(S * 0.55, 14); crown(S * 0.5, S * 0.45, S * 0.42, S * 0.3, 1100, 12, [72, 26, 31]); });
+    // Vines along a wire, from edge to edge.
+    cell(4, () => {
+      for (const x of [0.12, 0.37, 0.62, 0.87]) { ctx.fillStyle = "#4b4136"; ctx.fillRect(x * S, S * 0.5, 9, S * 0.5); crown(x * S + 4, S * 0.42, S * 0.17, S * 0.3, 420, 13, [70, 22, 31]); }
+      ctx.fillStyle = "#7d7a70"; ctx.fillRect(0, S * 0.36, S, 3);
+    });
   });
   t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
   return t;
