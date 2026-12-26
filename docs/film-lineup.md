@@ -447,3 +447,54 @@ tool saw the film.
 - **Wrong track:** mirrored, backwards, another line, and both ends given wrong. Is a misfit limit
   of 3°, suggested by the first two films, enough for the tool to judge itself?
 - What the untouched tool scores is reported first. Anything after a change is reported apart.
+
+## The truth, timed before the tool was scored
+
+Film seconds at which each edge leaves the picture, read by eye from close-ups 0.03 to 0.4 s apart. "Map" is
+where that edge lies along the path. The camera is then 3 m short of it. The signals were being
+measured meanwhile, but nothing had been aligned or looked at.
+
+| station | near end: film s | map m | far end: film s | map m | side | good to, m |
+|---|---|---|---|---|---|---|
+| Régua | (starts beside it) |  | 165.4 | 507.2 | R | ±8 |
+| Covelinhas | 844.9 | 9 353.5 | 856.1 | 9 433.6 | L | ±5 |
+| Ferrão | 1224.9 | 16 210.5 | 1258.1 | 16 320.5 | L | ±5 |
+| Pinhão | 1836.7 | 23 780.7 | 1864.9 | 24 003.9 | R | ±6 |
+| Tua | 2572.55 | 36 840.2 | 2621.0 | 37 024.5 | L | ±4 |
+| Alegria | 3049.72 | 42 223.9 | 3059.75 | 42 298.9 | R | ±4 |
+| Ferradosa | 3618.6 | 48 502.9 | 3654.0 | 48 662.9 | R | ±5 |
+| Vargelas | 3817.25 | 50 004.0 | 3823.35 | 50 079.4 | R | ±4 |
+| Vesúvio | 4200.8 | 55 278.7 | 4215.2 | 55 403.7 | R | ±4 |
+| Freixo de Numão | 4503.85 | 59 844.8 | 4523.5 | 59 995.0 | L | ±5 |
+| Pocinho | 5288.35 | 68 419.1 | 5305.1 | 68 578.5 | R | ±5 |
+
+| tunnel | entrance: film s | map m | exit: film s | map m | length in the caption, m | good to, m |
+|---|---|---|---|---|---|---|
+| Bagaúste | 475.54 | 4 142.5 | 494.9 | 4 562.4 | 425 | ±4 |
+| Pedra Caldeira | 598.55 | 6 082.7 | 617.92 | 6 257.8 | 174 | ±4 |
+| Rapa | 2820.52 | 39 307.2 | 2825.13 | 39 382.2 | 68 | ±4 |
+| Valeira | 3231.5 | 44 110.4 | 3288.83 | 44 915.6 | 712 | ±11 |
+| Vargelas | 3891.23 | 50 445.5 | 3921.46 | 50 816.5 | 364 | ±4 |
+| Arnozelo I | 4033.76 | 52 797.6 | 4035.19 | 52 832.6 | 31 | ±4 |
+| Arnozelo II | 4041.69 | 52 962.6 | 4044.5 | 53 022.6 | 57 | ±4 |
+| Arnozelo III | 4045.76 | 53 042.6 | 4048.76 | 53 107.6 | 62 | ±4 |
+| Fontainhas I | 4901.6 | 63 681.5 | 4909.72 | 63 841.6 | 162 | ±4 |
+| Meão | 5043.16 | 65 497.4 | 5050.86 | 65 562.2 | 62 | ±4 |
+| Saião | 5077.83 | 65 797.4 | 5144.37 | 66 547.4 | 752 | ±4 |
+| Vale Meão | 5160.9 | 66 767.5 | 5167.47 | 66 862.6 | 91 | ±4 |
+
+- "Good to" is an estimate: about 4 m for an edge on the map, and more where it is not clear which edge the
+  map means (ramps at Covelinhas and Pinhão, a concrete gallery before the Valeira tunnel).
+- **The map is good here.** The film names the length of all twelve tunnels in captions. But for Valeira, whose
+  gallery the caption leaves out, the map agrees to 7 m or better. The bends on the map also
+  come where the picture shows them round the first and the ninth tunnel.
+- The platform is on the side the plan has it at ten stations. At **Régua the train leaves
+  from the far side of the island platform**, one track over from the plan's, some 10 m to the side.
+- **The train stops past the platform at Pocinho.** The camera comes to rest beyond its end, where the
+  plan's last station ends too, so the tool must place the end of the film too short, by about 30 m.
+- **The distance shown on the film is not a strong truth.** Its zero and its total are good: stretched between the
+  ends by 0.06% it is 28 m out (median) at the 45 edges. But it runs in and out of step with the picture: 97 m
+  rms, 295 m at worst. It is some 12 s ahead early on and stalls after tunnels. The speed shown is no
+  better: it reads 0 at Ferrão from 1232 s while the platform still goes by, and its sum
+  is 2.4% short and up to 333 m out. Distance and speed do not agree with each other either.
+  So the platform ends and tunnel mouths decide, and what the film shows is kept as a baseline only.
