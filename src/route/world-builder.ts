@@ -111,6 +111,15 @@ export class WorldBuilder {
     }
   }
 
+  /** The driven path, from end to end. */
+  get line(): Alignment { return this.track.line; }
+
+  /** Points of the path in or right beside a tile. */
+  pathNear(tile: string): number[] {
+    const [tx, ty] = tile.split("_").map(Number);
+    return this.pathIn(tx, ty);
+  }
+
   /** Squares that ought to be there and are not. */
   get missing(): string[] { return this.land.missing; }
 
@@ -206,7 +215,6 @@ export class WorldBuilder {
     };
   }
 
-  /** Points of the path in or right beside a tile. */
   private pathIn(tx: number, ty: number): number[] {
     const { points: p } = this.track.line, x = tx * TILE_M, y = ty * TILE_M;
     return [-1, 0, 1].flatMap((a) => [-1, 0, 1].flatMap((b) => this.along.get(`${tx + a}_${ty + b}`) ?? []))
