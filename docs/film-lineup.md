@@ -1024,7 +1024,7 @@ the metres back in the wrong place.
 **The picture was good enough.** The likeness of the strips peaks plainly at 16 to 17 rows, at 0.6, and stays under 0.35 below 14. This was written down as a risk
 [before the run](#the-truth-timed-before-the-tool-was-started), from the timed crossings alone.
 
-Looked at and **not** the cause: the low sun, the dirt on the window, the name plates and the edge of the car's front. The other 28 gaps have them too and hold.
+**Not** the cause: the low sun, the dirt on the window, the name plates and the edge of the car's front. They are all still there in the run after the mend, and it passes.
 
 ## After one mend: all four films pass
 
