@@ -116,6 +116,14 @@ test.each(DATASHEETS.filter((s) => s.brake))("$id brakes at its published rates"
   }
 });
 
+test.each([{ id: "cp-uqe-3500", start: 0.9, brake: 0.9 }, { id: "cp-ute-3150", start: 0.65, brake: 1.0 }])("$id starts and brakes at its published rates", ({ id, start, brake }) => {
+  const { physics } = load(id);
+  near(rate(startDrive(physics), FULL_POWER, 40), start, 0.02, "starting rate");
+  const d = startDrive(physics);
+  secondsTo(d, FULL_POWER, (v) => v >= physics.maxSpeed - 1);
+  near(rate(d, FULL_BRAKE, 1), brake, 0.02, "service");
+});
+
 test("the 2400 drives like the 2300, whose published figures it shares", () => {
   const [d2400, d2300] = ["cp-uqe-2400", "cp-uqe-2300"].map((id) => startDrive(load(id).physics));
   for (const kmh of [40, 80, 119.9]) {
