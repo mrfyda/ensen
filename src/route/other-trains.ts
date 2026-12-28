@@ -23,8 +23,6 @@ import type { Afar, Kind, Look, TrainForms } from "./train-forms.ts";
 const SEEN_M = 2600, CLOSE_M = 105, NO_LONGER_M = 120;
 /** How near a train has to come for its model to be made ready. */
 const READY_M = 1500;
-/** How near a train is to be heard. */
-const HEARD_M = 150;
 const HEAD = 0xfff1d6, TAIL = 0xff2010, LAMP_M = 0.24;
 
 interface Car { far: THREE.Mesh | null; near: THREE.Object3D | null; leans: THREE.Object3D | null; close: boolean }
@@ -42,20 +40,19 @@ export function kindsOf(services: TrafficService[]): (s: TrafficService) => Kind
   };
 }
 
-export interface Seen { train: string; awayM: number; kmh: number; cars: ("model" | "box" | "none")[]; at: THREE.Vector3Tuple[] }
+/** `unit`: its kind, by its profile. */
+export interface Seen { train: string; unit: string; awayM: number; kmh: number; cars: ("model" | "box" | "none")[]; at: THREE.Vector3Tuple[] }
 
 export interface OtherTrains {
   readonly root: THREE.Group;
   /** Hangs every train that is near where it is now, as seen from the nose of the Player's, and says what its lamps show. */
   show(traffic: Traffic, nose: Place, eye: THREE.Vector3, lamps: Lamp[]): void;
   seen(): Seen[];
-  /** The car that is nearest to the eye: how far its side is, and how fast it goes. Null where none is near. */
-  readonly nearest: { awayM: number; velMs: number } | null;
 }
 
 export function createOtherTrains(track: SectionTrack, forms: TrainForms, kindOf: ReturnType<typeof kindsOf>, drawn: Set<TrafficService>): OtherTrains {
   const root = new THREE.Group(), bodies = new Map<TrafficService, Body>(), shade = trackShade();
-  let frame = 0, lastS = NaN, nearest: OtherTrains["nearest"] = null;
+  let frame = 0, lastS = NaN;
 
   /** The pose of what rides on bogies `half` ahead and behind of a place `backM` behind the nose. */
   function pose(o: OtherTrain, backM: number, half: number) {
@@ -79,13 +76,11 @@ export function createOtherTrains(track: SectionTrack, forms: TrainForms, kindOf
 
   return {
     root,
-    get nearest() { return nearest; },
     seen: () => [...bodies].map(([s, { cars, awayM, vel }]) => ({
-      train: `${s.category} ${s.number}`, awayM, kmh: vel * 3.6, cars: cars.map((c) => (c.near ? "model" : c.far?.visible ? "box" : "none")), at: cars.map((c) => (c.near ?? c.far!).position.toArray()),
+      train: `${s.category} ${s.number}`, unit: s.train, awayM, kmh: vel * 3.6, cars: cars.map((c) => (c.near ? "model" : c.far?.visible ? "box" : "none")), at: cars.map((c) => (c.near ?? c.far!).position.toArray()),
     } satisfies Seen)).sort((a, b) => a.awayM - b.awayM),
     show(traffic, nose, eye, lamps) {
       frame++;
-      nearest = null;
       const nowS = traffic.clockS(), passed = Math.max(0, nowS - lastS);
       lastS = nowS;
       for (const o of traffic.near(nose.x, nose.y, SEEN_M)) {
@@ -123,8 +118,6 @@ export function createOtherTrains(track: SectionTrack, forms: TrainForms, kindOf
           }
           if (!car.close && car.near) { drop(car.near); car.near = car.leans = null; }
           car.far!.visible = !car.close;
-          const along = Math.max(0, Math.abs(x * Math.cos(p.heading) - z * Math.sin(p.heading)) - one.pivot - 3), beside = x * Math.sin(p.heading) + z * Math.cos(p.heading), sideM = Math.hypot(along, y, beside);
-          if (sideM < (nearest?.awayM ?? HEARD_M)) nearest = { awayM: sideM, velMs: o.vel };
           const it = car.near ?? car.far!;
           hang(it, p, nose);
           if (car.leans && look!.tilt) {

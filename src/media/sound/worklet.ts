@@ -1,13 +1,13 @@
 // Runs the core in the browser's audio thread.
 
 import { BLOCK, Core } from "./core.ts";
+import { PROCESSOR } from "./processor.ts";
 
 import type { Kit } from "./bank.ts";
 import type { Setup } from "./core.ts";
 import type { Room, Shot, Tick } from "./scene.ts";
 
 export type ToCore = { setup: Omit<Setup, "rate"> } | { tell: Tick } | { shot: Shot } | { put: number } | { rooms: Room[] } | { know: Kit };
-export const PROCESSOR = "train-sound";
 
 declare const sampleRate: number;
 declare function registerProcessor(name: string, of: unknown): void;

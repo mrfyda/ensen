@@ -158,7 +158,9 @@ describe("a train of the timetable", () => {
       "2_0": { ...third, sections: [{ ...third.sections![0], tunnels: [[100, 300]] }, third.sections![1]] },
     })[id]! });
     // The nose starts at 140 m; section 3 runs back from 5000 m.
-    assert.deepEqual([run.switches, run.bells, run.tunnels].map((v) => JSON.stringify(v)), ["[3360]", "[2060]", '[{"fromM":4560,"toM":4760}]']);
+    const { switches, bells, tunnels, bridges, diamonds } = run.heard;
+    assert.deepEqual([switches, bells, tunnels].map((v) => JSON.stringify(v)), ['[{"atM":3360,"facing":true}]', "[2060]", '[{"fromM":4560,"toM":4760}]']);
+    assert.deepEqual([bridges, diamonds], [[], []]);
     assert.deepEqual(run.sections.map((v) => [v.id, Math.round(v.fromM), Math.round(v.toM)]), [[1, -140, 1360], [2, 1360, 3360], [-3, 3360, 4860], [4, 4860, 5860]]);
   });
 

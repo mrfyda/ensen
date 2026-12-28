@@ -43,6 +43,20 @@ export interface ServiceCall extends Call {
   fits: boolean;
 }
 
+/** What of the track is heard, in metres along it. */
+export interface Heard {
+  /** Where the points of each switch are. `facing`: they are met before the frog, not after it. */
+  switches: { atM: number; facing: boolean }[];
+  /** Where another track crosses on the level. */
+  diamonds: number[];
+  /** Level crossings with a bell or lights. */
+  bells: number[];
+  tunnels: Stretch[];
+  bridges: Stretch[];
+  /** Platforms beside it, whether it stops there or not. */
+  platforms: Stretch[];
+}
+
 export interface ServiceRun {
   runner: ServiceRunnerOpts;
   calls: ServiceCall[];
@@ -56,11 +70,7 @@ export interface ServiceRun {
   track: Pick<RouteTrack, "path" | "pathZ" | "railed" | "fit">;
   /** The track it runs over, in order, from the tail's end to past the last call. Negative: from the section's end to its start. */
   sections: (Stretch & { id: number })[];
-  /** Stretches of it in a tunnel. */
-  tunnels: Stretch[];
-  /** Where it runs over a switch, and over a level crossing with a bell or lights. */
-  switches: number[];
-  bells: number[];
+  heard: Heard;
   /** The pieces whose track it runs over, in order, and where. What stands beside it can also be in the squares next to those. */
   pieces: (Stretch & { id: string })[];
   /** Rise per metre under the whole train, with its nose at `posM`. */
@@ -134,10 +144,7 @@ async function layRun(net: Tracks, run: Run, calls: Call[], { unit, lengthM, ser
     return Math.max(lengthM, Math.min(nose, s.at(-1)! - BUFFER_M));
   });
   const start = noses[0], end = noses.at(-1)! - start;
-  /** Part of section `k`, given in the section's own metres. */
-  const along = (k: number, from: number, to: number): Stretch => (sections[k] > 0
-    ? { fromM: begins[k] + from - start, toM: begins[k] + to - start }
-    : { fromM: begins[k + 1] - to - start, toM: begins[k + 1] - from - start });
+  const along = placed(sections, begins, start);
 
   const beside = sections.flatMap((i, k) => net.platformsAt(i).map((p) => ({ stop: p.stop, ...along(k, p.from, p.to) })));
   const stands: ServiceCall[] = run.calls.map((c, i) => {
@@ -146,9 +153,9 @@ async function layRun(net: Tracks, run: Run, calls: Call[], { unit, lengthM, ser
     return { ...calls[i], posM: noses[i] - start, platform: there ? at : null, fits: !!at && lengthM <= at.toM - at.fromM };
   });
 
-  const limits: ServiceRun["limits"] = [], coarse: Stretch[] = [], tunnels: Stretch[] = [], switches: number[] = [], bells: number[] = [], pieces = new Map<string, Stretch>();
+  const limits: ServiceRun["limits"] = [], coarse: Stretch[] = [], pieces = new Map<string, Stretch>();
   sections.forEach((i, k) => {
-    const { limits: posted = [[0, null, null, null]], coarse: vague = [], tunnels: under = [] } = net.section(i), length = begins[k + 1] - begins[k];
+    const { limits: posted = [[0, null, null, null]], coarse: vague = [] } = net.section(i), length = begins[k + 1] - begins[k];
     const signs = posted.map(([from, on, back, slow], j) => {
       const kmh = (unit.spec.tilts ? null : slow) ?? (i > 0 ? on : back);
       return { ...along(k, from!, posted[j + 1]?.[0] ?? length), kmh: kmh ?? CAUTIOUS_KMH, assumed: kmh == null };
@@ -159,9 +166,6 @@ async function layRun(net: Tracks, run: Run, calls: Call[], { unit, lengthM, ser
       else limits.push(sign);
     }
     for (const [from, to] of i > 0 ? vague : vague.toReversed()) coarse.push(along(k, from, to));
-    for (const [from, to] of i > 0 ? under : under.toReversed()) tunnels.push(along(k, from, to));
-    if (net.isSwitch(net.joints(i)[0])) switches.push(begins[k] - start);
-    for (const at of net.bellsOn(i)) bells.push(along(k, at, at).fromM);
     const piece = pieces.get(net.pieceOf(i)), here = along(k, 0, length);
     pieces.set(net.pieceOf(i), { fromM: piece?.fromM ?? here.fromM, toM: here.toM });
   });
@@ -197,7 +201,7 @@ async function layRun(net: Tracks, run: Run, calls: Call[], { unit, lengthM, ser
     coarse,
     trackAssumed: run.calls.flatMap((c, i) => (c.trackAssumed && i ? [{ fromM: stands[i - 1].posM, toM: stands[i].posM }] : [])),
     track,
-    tunnels, switches, bells,
+    heard: net.heard(sections, begins, start),
     sections: sections.map((id, k) => ({ id, ...along(k, 0, begins[k + 1] - begins[k]) })),
     pieces: [...pieces].map(([id, stretch]) => ({ id, ...stretch })),
     gradient,
@@ -205,8 +209,13 @@ async function layRun(net: Tracks, run: Run, calls: Call[], { unit, lengthM, ser
   };
 }
 
+/** Gives part of section `k`, in the section's own metres, a place along the whole. */
+const placed = (sections: number[], begins: number[], start: number) => (k: number, from: number, to: number): Stretch => (sections[k] > 0
+  ? { fromM: begins[k] + from - start, toM: begins[k] + to - start }
+  : { fromM: begins[k + 1] - to - start, toM: begins[k + 1] - from - start });
+
 /** The track of a film's way, in the shape of a run's. Distances, and so its `fit`, are the Route's own; `marks` has them beside the way's. */
-export async function filmedTrack(from: Pick<ServiceSources<UnitFacts>, "index" | "piece">, { sections: way }: FilmWay, marks: number[][]): Promise<Pick<ServiceRun, "track" | "sections">> {
+export async function filmedTrack(from: Pick<ServiceSources<UnitFacts>, "index" | "piece">, { sections: way }: FilmWay, marks: number[][]): Promise<Pick<ServiceRun, "track" | "sections" | "heard">> {
   const net = new Tracks(from), ids = way.map(([id]) => id), end = marks.at(-1)![1];
   await net.load(ids.map((i) => net.pieceOf(i)));
   const before = (await net.straightOn(-ids[0], BEHIND_M)).reverse().map((i) => -i);
@@ -216,6 +225,7 @@ export async function filmedTrack(from: Pick<ServiceSources<UnitFacts>, "index" 
   return {
     track: { ...track, fit: marks.map(([own, m]) => [own, nose + m - marks[0][1]]) },
     sections: sections.map((id, k) => ({ id, fromM: begins[k] - start, toM: begins[k + 1] - start })),
+    heard: net.heard(sections, begins, start),
   };
 }
 
@@ -295,6 +305,7 @@ class Tracks {
   /** Joint -> the sections that lead away from it. */
   private readonly away = new Map<number, number[]>();
   private readonly switches = new Set<number>();
+  private readonly diamonds = new Set<number>();
   private readonly bells = new Map<number, number[]>();
   private readonly asked = new Map<string, Promise<void>>();
   private readonly from: TrackSources;
@@ -320,6 +331,7 @@ class Tracks {
       file(this.away, s.joints[1], -s.id);
     }
     for (const joint of piece.switches ?? []) this.switches.add(joint);
+    for (const joint of piece.diamonds ?? []) this.diamonds.add(joint);
     for (const c of piece.crossings ?? []) if (c.has?.some((v) => v !== "barrier")) file(this.bells, c.section, c.at);
     for (const p of piece.platforms ?? []) for (const e of p.edges) file(this.platforms, e.section, { stop: p.stop, from: e.from, to: e.to });
   }
@@ -344,8 +356,27 @@ class Tracks {
 
   platformsAt(i: number) { return this.platforms.get(Math.abs(i)) ?? []; }
 
-  isSwitch(joint: number): boolean { return this.switches.has(joint); }
-  bellsOn(i: number): number[] { return this.bells.get(Math.abs(i)) ?? []; }
+  /** What a train hears of these sections as it runs over them. */
+  heard(sections: number[], begins: number[], start: number): Heard {
+    const it: Heard = { switches: [], diamonds: [], bells: [], tunnels: [], bridges: [], platforms: [] }, along = placed(sections, begins, start), inOrder = (a: Stretch, b: Stretch) => a.fromM - b.fromM;
+    sections.forEach((i, k) => {
+      const { tunnels = [], bridges = [] } = this.section(i), joint = this.joints(i)[0], begin = begins[k] - start;
+      if (this.switches.has(joint)) it.switches.push({ atM: begin, facing: this.splits(i, joint) });
+      if (this.diamonds.has(joint)) it.diamonds.push(begin);
+      for (const at of this.bells.get(Math.abs(i)) ?? []) it.bells.push(along(k, at, at).fromM);
+      for (const [from, to] of tunnels) it.tunnels.push(along(k, from, to));
+      for (const [from, to] of bridges) it.bridges.push(along(k, from, to));
+      for (const { from, to } of this.platformsAt(i)) it.platforms.push(along(k, from, to));
+    });
+    it.tunnels.sort(inOrder); it.bridges.sort(inOrder); it.platforms.sort(inOrder);
+    return it;
+  }
+  /** Whether the switch a section begins with leads on to another track, and not in from one. */
+  private splits(i: number, joint: number): boolean {
+    const off = (s: number) => { const { x, y } = this.way(s), n = Math.min(3, x.length - 1); return Math.atan2(y[n] - y[0], x[n] - x[0]); }, on = off(i);
+    const others = (this.away.get(joint) ?? []).filter((s) => s !== i).map((s) => Math.cos(off(s) - on));
+    return others.length < 2 || others.some((c) => c > 0);
+  }
 
   stationName(stop: string): string {
     return this.from.timetable?.stations.find((s) => s.id === stop)?.name ?? this.from.index.stops.find((s) => s.id === stop)?.name ?? stop;

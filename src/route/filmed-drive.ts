@@ -1,6 +1,7 @@
 // route.html?route=<id>: a filmed Route, driven over its own Recording.
 
 import { createEngineCoordinate } from "../engine/engine-coordinate.ts";
+import { filmedWorld } from "../media/sound/world.ts";
 import { VideoSource } from "../media/webcodec-source.ts";
 import { filmMarks } from "../content/film-way.ts";
 import { loadFilms, networkTrack } from "../content/network-files.ts";
@@ -11,9 +12,26 @@ import { loadTrain } from "../content/trains.ts";
 import { dayName } from "../shell/board.ts";
 import { BARE, builtCredits, openBuiltWorld } from "./built-world.ts";
 
+import type { FilmWay } from "../content/film-way.ts";
+import type { Heard } from "../content/timetabled-service.ts";
+import type { EngineCoordinate } from "../engine/engine-coordinate.ts";
 import type { Drive } from "./drive.ts";
 import type { OutsideView } from "./outside-view.ts";
 import type { RouteWorld } from "./route-world.ts";
+
+/** The film's own track, off the network, and what is heard of it in the metres the engine drives the film in. Null in a copy of the game that has the film but not its track. */
+async function laidOnNetwork(way: FilmWay, coord: EngineCoordinate) {
+  try {
+    const from = await networkTrack(), marks = filmMarks(way, coord), run = await filmedTrack(from, way, marks), [[, first]] = marks;
+    const own = (m: number) => { const i = Math.max(1, marks.findIndex(([, at]) => at - first >= m)), [[a, x], [b, y]] = [marks[i - 1], marks[i]]; return a + ((m + first - x) / (y - x || 1)) * (b - a); };
+    const stretch = <T extends { fromM: number; toM: number }>({ fromM, toM, ...rest }: T) => ({ ...rest, fromM: own(fromM), toM: own(toM) }), { switches, diamonds, bells, tunnels, bridges, platforms } = run.heard;
+    const heard: Heard = { switches: switches.map((s) => ({ ...s, atM: own(s.atM) })), diamonds: diamonds.map(own), bells: bells.map(own), tunnels: tunnels.map(stretch), bridges: bridges.map(stretch), platforms: platforms.map(stretch) };
+    return { from, run, heard };
+  } catch (err) {
+    console.warn("the film's place on the network could not be had:", err);
+    return null;
+  }
+}
 
 export async function openFilmed(params: URLSearchParams): Promise<Drive> {
   const { id, cfg, meta } = await loadRoutePackage(params.get("route"));
@@ -22,12 +40,12 @@ export async function openFilmed(params: URLSearchParams): Promise<Drive> {
   const train = await loadTrain(params.get("train") || cfg.unit);
   const coord = createEngineCoordinate(cfg);                 // shared with the test suite, so that it drives the same arithmetic
   const way = (await loadFilms()).find((f) => f.route === id), day = meta.source.uploaded ?? lisbonDate(new Date()), midnight = lisbonTime(day, "00:00").getTime();
-  const notes: string[] = [];
+  const onNetwork = way && await laidOnNetwork(way, coord), notes: string[] = [];
   let world: RouteWorld | null = null, credits: string[] = [], built: OutsideView | null = null;
 
   return {
     title: `${meta.service.name} — ${meta.service.from} → ${meta.service.to}`,
-    train,
+    train, units: cfg.coupledUnits ?? 1,
     film: { coord, source: new VideoSource({ url: cfg.video, frameCount: cfg.frameCount }), frames: cfg.frameCount, frameAt: coord.frameAtPos },
     traffic: null,
     back: { href: "index.html#routes", label: "Back to services" },
@@ -45,10 +63,9 @@ export async function openFilmed(params: URLSearchParams): Promise<Drive> {
       },
       totalM: coord.totalM,
       gradient: () => 0,                                     // the film was shot on real ones; the train drives as if on the level
-      // The dwell ritual owns the departure chime, so the Route's authored ones stand down:
+      // The dwell ritual owns the departure chime, so the Route's authored ones are left out:
       // otherwise the platform would chime twice, once for the Driver's schedule and once for the Player's.
-      sounds: { ...cfg, environment: { ...cfg.environment, triggers: (cfg.environment?.triggers ?? []).filter((t) => t.kind !== "departure_chime") } },
-      heardAt: (posM) => coord.frameToSrcT(coord.frameAtPos(posM)),
+      sounds: filmedWorld(cfg.environment ?? {}, coord.posAtSourceT, coord.totalM, onNetwork?.heard ?? null),
       async outside(surface, startM) {
         const { gaugeMm, supply } = train.spec;
         if (!gaugeMm) throw new Error(`${train.name} declares no gauge to lay its track to`);
@@ -64,9 +81,9 @@ export async function openFilmed(params: URLSearchParams): Promise<Drive> {
           light: (stage, { horizon }) => createRouteLight(stage, horizon),
         });
       },
-      ...(way && {
+      ...(onNetwork && {
         async built(surface, startM) {
-          const from = await networkTrack(), run = await filmedTrack(from, way, filmMarks(way, coord));
+          const { from, run } = onNetwork;
           return built = await openBuiltWorld(surface, startM, {
             run, index: from.index, unit: train, coupledUnits: cfg.coupledUnits ?? 1, sleeperSpacingM: cfg.sleeperSpacingM,
             learnt(scenery) {

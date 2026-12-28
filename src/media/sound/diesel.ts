@@ -20,18 +20,21 @@ export function revsAt({ rpm, stages }: Pick<Engine, "rpm" | "stages">, notch: n
   return rpm[0] + (asked - rpm[0]) * lerp(a, b, clamp((kmh - from) / (toKmh - from), 0, 1));
 }
 
+/** What a bonnet and a bulkhead let through (Hz). */
+const BONNET_HZ = 430;
+
 class One {
   revs: number; load = 0;
   private due = 0; private cylinder = 0; private spool = 0; private clock = 0;
   private readonly player = new Player(); private readonly r: () => number; private readonly noise: () => number; private readonly bangs: Bang[]; private readonly off: number;
-  private readonly jet = new Filter(); private readonly hiss = new Filter(); private readonly tones = Array.from({ length: 4 }, () => new Tone()); private readonly cabLow = new Filter(); private readonly cabMid = new Filter(); private readonly tmp = new Float32Array(128);
+  private readonly jet = new Filter(); private readonly hiss = new Filter(); private readonly whistle = new Tone(); private readonly over = new Tone(); private readonly fan = new Tone(); private readonly throbs: Tone[]; private readonly cabLow = new Filter(); private readonly cabMid = new Filter(); private readonly tmp = new Float32Array(128);
   private readonly e: Engine; private readonly loud: Loud; private readonly rate: number; private readonly source: number; private readonly near: number;
   constructor(e: Engine, bangs: Bang[], loud: Loud, rate: number, source: number, k: number, near: number) {
-    this.e = e; this.bangs = bangs; this.loud = loud; this.rate = rate; this.source = source; this.near = near;
+    this.e = e; this.throbs = e.throbs.map(() => new Tone()); this.bangs = bangs; this.loud = loud; this.rate = rate; this.source = source; this.near = near;
     this.r = dice(77 + 10 * k); this.noise = dice(78 + 10 * k); this.off = 1 + 0.012 * k; this.revs = e.rpm[0] * this.off;
   }
   run(d: Doing, stage: Outlet, n: number): void {
-    const { e, rate, tmp, tones: [whistle, over, fan, throb] } = this, step = clamp(d.notch, 0, 4), { loud } = this, inside = stage.cabHeard && this.near > 0.1;
+    const { e, rate, tmp } = this, step = clamp(d.notch, 0, 4), { loud } = this, inside = stage.cabHeard && this.near > 0.1;
     if (!inside && !stage.outsideHeard) return;
     this.revs = slew(this.revs, revsAt(e, d.notch, d.kmh) * this.off, e.up, e.down, d.dt);
     // The regulator lets the load on after the revs, and takes it off at once.
@@ -59,16 +62,17 @@ class One {
       tmp[i] += this.jet.run(w).low * blow * (0.3 + 1.1 * beat) + this.hiss.run(w).band * blow * 0.12 * sings;
     }
     const note = sings * (0.012 + 0.10 * this.spool ** 1.6 * (0.4 + 0.6 * this.load));
-    whistle.run(turbine, note, rate, tmp, null, 0, n);
-    over.run(turbine * 1.503, note * 0.32, rate, tmp, null, 0, n);
-    fan.run(this.revs / 60 * e.fanTurns, 0.05 + 0.05 * up, rate, tmp, null, 0, n);
-    throb.run(this.revs / 60 * 2, 0.05 + 0.07 * this.load, rate, null, inside ? stage.cab.floor : null, loud.cabGain * 0.8 * this.near, n);
+    this.whistle.run(turbine, note, rate, tmp, null, 0, n);
+    this.over.run(turbine * 1.503, note * 0.32, rate, tmp, null, 0, n);
+    this.fan.run(this.revs / 60 * e.fanTurns, 0.05 + 0.05 * up, rate, tmp, null, 0, n);
+    // What of it shakes the cab.
+    for (let i = 0; i < this.throbs.length; i++) this.throbs[i].run(this.revs / 60 * e.throbs[i][0], e.throbs[i][1] * (0.05 + 0.07 * this.load), rate, null, inside ? stage.cab.floor : null, loud.cabGain * 0.8 * this.near, n);
     if (stage.outsideHeard) { const { buf } = stage.sources[this.source]; for (let i = 0; i < n; i++) buf[i] += tmp[i] * loud.gain; }
     if (inside) {
       // A bonnet or a floor, a bulkhead and a door between: the bottom comes through, and some of the middle.
-      this.cabLow.set(430, 0.75, rate); this.cabMid.set(1100, 0.5, rate);
-      const g = loud.cabGain * this.near, { rear } = stage.cab;
-      for (let i = 0; i < n; i++) rear[i] += (this.cabLow.run(tmp[i]).low * 0.95 + this.cabMid.run(tmp[i]).band * 0.10) * g;
+      const thick = e.muffledHz / BONNET_HZ, g = loud.cabGain * this.near, { rear } = stage.cab;
+      this.cabLow.set(e.muffledHz, 0.75, rate); this.cabMid.set(1100, 0.5, rate);
+      for (let i = 0; i < n; i++) rear[i] += (this.cabLow.run(tmp[i]).low * 0.95 + this.cabMid.run(tmp[i]).band * 0.10 * thick * thick) * g;
     }
   }
 }

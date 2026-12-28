@@ -26,10 +26,12 @@
 //  an <img>-or-VideoFrame union that no type could pin down.
 // ─────────────────────────────────────────────────────────────────────────
 
-import { createAudioEngine } from "../media/audio.ts";
+import { createTrainSound } from "../media/sound/train-sound.ts";
+import { loadTrain } from "../content/trains.ts";
 import { createServiceRunner, joinScorecards, PENALTY_LABELS, formatClock } from "../engine/service-runner.ts";
 import { EB_NOTCH, HOLD_NOTCH, step } from "../engine/train-physics.ts";
 import * as DriveNotes from "./drive-notes.ts";
+import { createListener } from "./listener.ts";
 import * as ServiceHud from "./service-hud.ts";
 import * as ServiceResults from "./service-results.ts";
 import * as TimetableCard from "./timetable-card.ts";
@@ -104,8 +106,9 @@ let clockRoll: { fromS: number; toS: number; t0: number; durMs: number } | null 
 let fade: { t0: number; durMs: number } | null = null;
 const REDUCED_MOTION = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
-// Synthesized cab + environment audio (ADR-0005). Unlocked on 1st keydown.
-let audio = createAudioEngine(TRAIN, LEG.sounds);
+// Worked out, and heard from where the picture is taken (ADR-0012). Unlocked on 1st keydown.
+const soundOf = ({ sounds }: Leg) => createTrainSound(TRAIN, DRIVE.units, sounds, loadTrain);
+let audio = soundOf(LEG), listener = createListener(LEG.sounds.rooms);
 
 // Put a fresh Service on the blocks. `rewind` is false at boot — the frame
 // source is still initialising there and has no decoder to seek yet; it opens
@@ -144,7 +147,8 @@ async function changeEnds(to: number, readyS?: number) {
   LEG = DRIVE.legs[to];
   const heard = audio.started, muted = audio.muted;
   audio.stop();
-  audio = createAudioEngine(TRAIN, LEG.sounds);
+  audio = soundOf(LEG);
+  listener = createListener(LEG.sounds.rooms);
   if (muted) audio.toggleMute();
   if (heard) audio.start();
   outside?.dispose();
@@ -165,7 +169,7 @@ async function changeEnds(to: number, readyS?: number) {
 let sourceReady = false;
 function placeAt(posM: number) {
   if (film && sourceReady) film.source.seek(film.frameAt(posM));
-  audio.rearmFrom(posM > 0 || !FILM ? LEG.heardAt(posM) : 0);
+  audio.putAt(posM);
 }
 
 /** The scorecard of the whole Service: what is done, what is being done, and what is still to come. */
@@ -514,7 +518,7 @@ function hud(frameIdx: number) {
       `you    ${(vel * KMH).toFixed(1)} km/h`,
       ...(film ? [`driver ${Math.round(film.coord.speedAt(film.coord.frameToSrcT(frameIdx)) * KMH)} km/h @ this frame`] : []),
       `audio  ${a.state}${a.state === "running"
-        ? `  whine ${a.whineHz}Hz/${a.whineG}  wind ${a.windG}  amb ${a.ambG}  horn ${a.horn}  trig ${a.trig}`
+        ? `  pull ${Number(a.pull).toFixed(2)}  revs ${Math.round(Number(a.revs))}  ${Number(a.bar).toFixed(1)} bar  others ${a.others}  trig ${a.trig}`
         : ""}`,
     ];
     const v = SERVICE.view();
@@ -629,14 +633,13 @@ function frame(now: number) {
   }
   const idx = film ? film.frameAt(pos) : 0;
   if (live) {
-    audio.update(vel, notch, LEG.heardAt(pos)); // drives position-linked env audio
     const astat = audio.stats();             // flash on screen whenever a trigger fires
     // stats() is a debug bag of mixed types; the trigger label is the one field
     // the engine reads back out of it.
     const trig = String(astat.trig ?? "");
     if (trig && trig !== prevTrig) { prevTrig = trig; trigFlashUntil = now + 1800; }
   }
-  audio.passing(live ? outside?.living?.nearest ?? null : null);
+  listener.tell(audio, { posM: pos, velMs: vel, notch, live }, { outside, outsideOn, eye: cab?.eye ?? PLAIN_EYE });
   if (sourceReady) film?.source.ensure(idx);  // keeps decoding, so the cab is there to cut back to
   lookAhead();
   const world = ahead.shows === "world", due = now - toldMs > 500;
@@ -743,6 +746,7 @@ if (import.meta.env.DEV) {
     get vel() { return vel; },
     get frameIdx() { return FILM?.coord.frameAtPos(pos); },
     get service() { return SERVICE; },
+    get audio() { return audio; },
     get outside() { return outside; },
     get shows() { return ahead.shows; },
     get film() { return film; },

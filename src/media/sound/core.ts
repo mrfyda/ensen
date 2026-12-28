@@ -72,7 +72,6 @@ export class Core {
     else if (isAlert(kind)) this.desk.play({ of: bank.alerts[kind], cab: stage.game, cabGain: ALERTS[kind] });
     else brakes.shot(kind, stage);
     if (kind === "doorsClose") for (let c = 0; c < bank.train.cars.length; c++) this.desk.play({ of: bank.beeps, to: stage.sources[bank.train.bogies.length + c].buf, gain: 0.3, cab: c ? null : stage.cab.roof, cabGain: 0.08 });
-    if (kind === "emergency") brakes.shot("dump", stage);
   }
 
   /** Fills up to BLOCK samples. */

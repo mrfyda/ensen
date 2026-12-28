@@ -6,7 +6,7 @@ import type { EngineCoordinate } from "../engine/engine-coordinate.ts";
 import type { Board } from "../engine/autopilot.ts";
 import type { ServiceRunnerOpts } from "../engine/service-runner.ts";
 import type { Train, Trip } from "../content/trains.ts";
-import type { AudioRoute } from "../media/audio.ts";
+import type { SoundWorld } from "../media/sound/scene.ts";
 import type { VideoSource } from "../media/webcodec-source.ts";
 import type { DriveTraffic } from "./drive-traffic.ts";
 import type { OutsideView } from "./outside-view.ts";
@@ -20,9 +20,8 @@ export interface Leg {
   totalM: number;
   /** Rise per metre under the train. */
   gradient(posM: number): number;
-  /** What it sounds like along the way. Times in it are what `heardAt` gives. */
-  sounds: AudioRoute;
-  heardAt(posM: number): number;
+  /** What it sounds like along the way. */
+  sounds: SoundWorld;
   /** The speed limits as the autopilot wants them told, in order along the line. */
   boards?: Board[];
   /** Makes the view of its world, for a train that stands at `startM`. */
@@ -48,6 +47,8 @@ export interface Film {
 export interface Drive {
   title: string;
   train: Train;
+  /** How many of them are coupled. */
+  units: number;
   legs: Leg[];
   /** Left out where the timetable does not say. */
   trip?: Trip;

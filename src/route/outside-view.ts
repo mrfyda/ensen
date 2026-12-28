@@ -43,6 +43,8 @@ export interface OutsideView extends View3D {
   at(moment: Date, lat: number, lon: number): void;
   /** The signals and other trains in it. */
   readonly living: Living | null;
+  /** The camera beside the train, the cars as they stand, and what they stand in: a sound is heard from there. */
+  readonly stands: { camera: THREE.Camera; cars: readonly UnitCar[]; world: World };
   dispose(): void;
 }
 
@@ -265,7 +267,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
   await world.prepare?.(renderer, scene, eyeCamera);
   await living?.prepare(line.at(line.fromEngine(o.startM)), eyeCamera);
   const view: OutsideView = {
-    trainM, living, onTrouble: null,
+    trainM, living, onTrouble: null, stands: { camera, cars, world },
     daylightAt: (posM, into) => into.copy(light.daylight).multiplyScalar(1 - 0.95 * darkAt(line.fromEngine(posM))),
     readyAt: (posM) => world.readyAt(line.fromEngine(posM)),
     at(moment, lat, lon) {

@@ -15,7 +15,7 @@ import type { NetworkSignals } from "../../schemas/types.js";
 import type { Lamp } from "./glow.ts";
 import type { Light, Stage } from "./light.ts";
 import type { LimitBoard } from "./limit-boards.ts";
-import type { OtherTrains, Seen } from "./other-trains.ts";
+import type { Seen } from "./other-trains.ts";
 import type { Place } from "./ribbon.ts";
 import type { SectionTrack } from "./section-track.ts";
 
@@ -25,10 +25,8 @@ export interface Living {
   prepare(nose: Place, camera: THREE.Camera): Promise<void>;
   /** Brings it all up to date for a picture taken with a camera, whose place is about the train's nose. */
   show(nose: Place, camera: THREE.PerspectiveCamera): void;
-  /** For whoever checks it: what is near, and how each car is drawn. */
+  /** What is near, and how each car is drawn: for the sound, and for whoever checks it. */
   readonly seen: Seen[];
-  /** The train that can be heard, if any. */
-  readonly nearest: OtherTrains["nearest"];
   dispose(): void;
 }
 
@@ -70,7 +68,6 @@ export function createLiving({ renderer, scene, surfaces }: Stage, light: Light,
       glow.see(camera, renderer.getDrawingBufferSize(size).y, light.night);
     },
     get seen() { return others.seen(); },
-    get nearest() { return others.nearest; },
     dispose() { posts.dispose(); boards.dispose(); forms.dispose(); glow.dispose(); },
   };
 }

@@ -13,6 +13,7 @@ import { loadTrain } from "../content/trains.ts";
 import { createEngineCoordinate } from "../engine/engine-coordinate.ts";
 import { feltBy } from "../engine/limits-ahead.ts";
 import { parseClock } from "../engine/service-runner.ts";
+import { networkWorld } from "../media/sound/world.ts";
 import { VideoSource } from "../media/webcodec-source.ts";
 import { CATEGORIES, dayName, isDate, km, lisbonClock } from "../shell/board.ts";
 import { BARE, builtCredits, openBuiltWorld } from "./built-world.ts";
@@ -34,8 +35,6 @@ import type { RailwayNetwork, Scenery } from "../../schemas/types.js";
 const SLEEPERS_M = 0.6;
 /** How near another line has to be for its trains to be drawn (m). */
 const BESIDE_M = 700;
-/** How loud the air is by speed, as in every Route package. */
-const WIND = { gainPerKmh: 0.0016, maxGain: 0.14, colorBase: 450, colorPerKmh: 9 };
 
 /** Null if there is nothing to drive: the page then says why, and stays that way. */
 export async function openTimetabled(params: URLSearchParams, status: HTMLElement): Promise<Drive | null> {
@@ -97,7 +96,7 @@ function drive(service: TimetabledService<Train>, all: AllTrains, films: FilmAtH
   const label = `${service.category} ${service.number}`;
   return {
     title: `${label} — ${from ?? calls[0].station.name} → ${to ?? calls.at(-1)!.station.name}`,
-    train: unit, legs, trip: tripOf(service), film: null, prototype: null,
+    train: unit, units: service.coupledUnits, legs, trip: tripOf(service), film: null, prototype: null,
     traffic,
     back: { href: `index.html#departures/${board ?? `${taken.station.id}/${lisbonDate(leaves)}T${lisbonClock(leaves).hm}`}`, label: "Back to departures" },
     notes: told,
@@ -156,18 +155,11 @@ function leg(service: TimetabledService<Train>, run: ServiceRun, { index, all, t
   const { unit, coupledUnits } = service;
   // Every run's clock counts from the train's first departure of all.
   const clock0 = parseClock(run.runner.anchor.wallClock), since = service.runs[0].calls[0].dep!.getTime();
-  const beds = [
-    { t: -1e6, bed: "open" as const },
-    ...run.calls.flatMap((c) => (c.platform ? [{ t: c.platform.fromM, bed: "station" as const }, { t: c.platform.toM, bed: "open" as const }] : [])),
-    ...run.tunnels.filter((t) => t.toM - t.fromM > 20).flatMap((t) => [{ t: t.fromM, bed: "tunnel" as const }, { t: t.toM, bed: "open" as const }]),
-  ].sort((a, b) => a.t - b.t);
-  const triggers = [...run.switches.map((t) => ({ t, kind: "switch" as const })), ...run.bells.map((t) => ({ t: t - 40, kind: "crossing_bell" as const }))].sort((a, b) => a.t - b.t);
   return {
     runner: { ...run.runner, ...stretch },
     totalM: run.runner.totalM!,
     gradient: run.gradient,
-    sounds: { sleeperSpacingM: SLEEPERS_M, environment: { wind: WIND, ambience: beds, triggers } },
-    heardAt: (posM) => posM,
+    sounds: networkWorld(run.heard),
     boards: feltBy(run.limits, run.runner.lengthM!),
     tellTime(view, clockS, posM) {
       const near = run.calls.reduce((a, b) => (Math.abs(b.posM - posM) < Math.abs(a.posM - posM) ? b : a)).station;
