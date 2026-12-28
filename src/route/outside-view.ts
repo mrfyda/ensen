@@ -31,6 +31,8 @@ export interface OutsideView extends View3D {
   inCab(on: boolean): void;
   /** The world from the Driver's seat. */
   renderFrom(posM: number, velMs: number, eye: Eye): void;
+  /** Goes along with the train unseen, so that the world is there when it is looked at. */
+  follow(posM: number, velMs: number): void;
   /** What comes in through the windows of the cab: the sky's light, less what a tunnel shuts out. */
   daylightAt(posM: number, into: THREE.Color): THREE.Color;
   /** Told what of the world could not be had. */
@@ -282,6 +284,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
       heading = null;
       renderer.shadowMap.needsUpdate = true;
     },
+    follow: placeWorld,
     renderFrom(posM, velMs, eye) {
       fit();
       const s = placeWorld(posM, velMs), { object: car, leans, behind } = cars[0];

@@ -47,13 +47,24 @@ position below full service brake, 10 s release lockout) · `Space` coast ·
 `Enter` confirm (the departure check, the 600 m approach, and whatever your
 Unit's own safety device asks) · `T` the paper timetable card · `H` horn · `M`
 mute · `P` pause (freezes clock and physics together) · `V` cab / outside view,
-where the Unit has a 3D model · `I` what is assumed on this drive and whose data it is
+where the Unit has a 3D model · `F` the film or the built world, where there are both · `I` what is assumed on this drive and whose data it is
 (trains of the timetable) · `R` restart the service (asks
 first) · `D` debug · `Esc` abandon, back to the station's board or the filmed Routes —
 records nothing. In the outside view, drag or
 `←`/`→` rotates, scroll or `+`/`-` zooms, and `C` steps through camera positions.
 The same controls look around the cab where it is modelled in 3D; without WebGL it falls
 back to the flat HUD.
+
+`F`, or the button under the signal and the limit, changes what the windscreen shows while the
+train is driven, and nothing else. On Campolide → Alverca it puts the national network's track
+and land in place of the film, and from then on around the outside view too. On a train of the
+timetable that runs on the very track that film was shot on (163 trains on a working day, most
+between Sete Rios and Braço de Prata or from Oriente to Alverca), it puts the film in place of
+the built world; the button shows when. The film is then a view only: its signals and trains do
+not count. Where its train took another track, the built world comes back by itself. At the
+timed platforms the two views are at most 14 m apart; between them half of the switches seen in
+the film come within 18 m of where the map has one. The first change takes a second or two, the
+next ones a frame or two.
 
 A Unit with a 3D model can also be driven without its Recording: the Route opens
 in the outside view instead.
@@ -89,6 +100,9 @@ Heavy media (`*.mp4`) is gitignored — reconstitute per
 python3 tools/network.py --osm /tmp/portugal.json --feed /tmp/gtfs.zip --tiles /tmp/tiles   # about a minute, plus 0.6 GB of tiles the first time
 python3 tools/network_line.py cais-do-sodre-cascais --unit cp-ute-3150 --coupled 2 --tiles /tmp/tiles
 ```
+
+A new build numbers the sections anew. Then run `python3 tools/film_way.py campolide-alverca`
+(and `tools/signals.py`): it finds the film's track again, without the film.
 
 The first line of the build's report is how many of CP's stopping patterns pass every
 check. `network/` is a database derived from OpenStreetMap and is available under the
@@ -156,7 +170,9 @@ they stand is in `docs/signalling.md`.
 
 `pnpm drive:browser` needs `pnpm dev` running, Chrome, and `timetable/`. It drives five
 trains of different kinds from end to end among the others, many times faster than real time; name others as
-`19221/2026-12-28`, or `19221/2026-12-28/Oeiras/Cascais` for a stretch. `--shots DIR` keeps
+`19221/2026-12-28`, or `19221/2026-12-28/Oeiras/Cascais` for a stretch, or a filmed Route by its
+id. `--change 7 --speed 1` also changes between the film and the built world every seven
+seconds, which must not change a stop or the score. `--shots DIR` keeps
 pictures on the way. `pnpm world:all` needs `scenery/` and `timetable/`, and takes some
 minutes.
 
@@ -177,7 +193,7 @@ verified by ear (ADR-0005).
 | Content loaders + validation | `src/content/` (`route-package.ts`, `trains.ts`, `lines-catalogue.ts`, `timetable.ts`, `content-invariants.ts`); `timetabled-service.ts` turns one train on one date into a Service to drive |
 | Media decode + synthesized audio | `src/media/` (`webcodec-source.ts`, `audio.ts`) |
 | The drive page (boot, rAF loop, input, canvas, HUD, card, debrief) | `src/route/` — entry `route.html`; what it drives is `drive.ts`, made by `filmed-drive.ts` or `timetabled-drive.ts` |
-| The world outside: the train and cameras; the world of one line, or of the Network as it is driven; light | `src/route/outside-view.ts`; `route-world.ts`, `network-world.ts`; `route-light.ts`, `daylight.ts` |
+| The world outside: the train and cameras; the world of one line, or of the Network as it is driven; light | `src/route/outside-view.ts`; `route-world.ts`, `network-world.ts` (opened by `built-world.ts`); `route-light.ts`, `daylight.ts` |
 | How that world is made, in a worker: track near the train, tunnels, wires, land, houses | `src/route/world-builder.ts` and what it uses: `near-track.ts`, `bores.ts`, `overhead-line.ts`, `world-parts.ts`, `land*.ts` |
 | 3D models: a Unit's exterior, named by id from its profile, and the cab its HUD skin brings | `src/unit-models/` |
 | The shell (splash → menu → line → service) | `src/shell/` — entry `index.html` |
@@ -188,6 +204,7 @@ verified by ear (ADR-0005).
 | A Route's real track plan, for the outside view: authored hints → generated plan | `routes/<id>/track.yaml` → `tools/track_osm.py` → `track.json` (tracks © OpenStreetMap contributors, ODbL; heights Direção-Geral do Território via Mapterhorn, CC BY 4.0) |
 | The national network: every CP stopping pattern as a path over real track, in 10 km squares | `tools/network.py` → `network/` (`report.txt` says what is guessed or coarse); one path as a line to drive today: `tools/network_line.py` |
 | Speed limits that the map has wrong, with sources | `network/limit-corrections.yaml` |
+| Where on that network a film was shot, moment by moment: which trains can show it, and which frame | `tools/film_lineup.py`, then `tools/film_way.py` → `network/films.json`; read by `src/content/film-way.ts`, changed to and from in `src/route/windscreen.ts` |
 | The signals of that network, and the other trains between them | `tools/signals.py` → `network/signals.json` (`signals.txt` counts what is mapped and assumed); `src/engine/interlocking.ts`, `src/engine/traffic.ts`; drawn by `src/route/living.ts`; the rules, the looks and their sources: `docs/signalling.md` |
 | The land and everything on it along the network → generated, not committed | `tools/scenery.py` → `scenery/` (`report.txt` says what is guessed, coarse or dropped), drawn as a train moves; beside one exported line: `tools/scenery_line.py` |
 | Train profiles (physics + audio voice + cab HUD skin id) | `trains/<id>/profile.yaml` (ADR-0007) |

@@ -352,6 +352,17 @@ export class VideoSource {
     return this.lastFrame;
   }
 
+  /** Lets go of the network, the decoder and every frame. */
+  close(): void {
+    this._gen++;
+    this._abort?.abort();
+    if (this.decoder && this.decoder.state !== "closed") this.decoder.close();
+    for (const f of this.decoded.values()) f.close();
+    this.decoded.clear();
+    this.lastFrame = null;
+    this.chunks.length = 0;
+  }
+
   // Discrete jump (reset / teleport-back). If a keyframe ≤ idx is still in the
   // chunk window, resume decode from it locally; otherwise ask MP4Box for the
   // byte offset of the RAP before idx's time and re-fetch from there.
