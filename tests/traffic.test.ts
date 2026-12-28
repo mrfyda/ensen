@@ -220,6 +220,17 @@ describe("on a single line", () => {
     assert.equal(clearedS, 600 - 45);
   });
 
+  test("nor is the starting signal for a Player who comes to a stand there", () => {
+    const me = east([[0, 100], [330, 700], [1100, 0]]), at = { run: 0, noseM: 5650, vel: 5 }, traffic = createTraffic({ signals: SINGLE, services: [me], startS: 320, player: me, at });
+    const starting = SINGLE.signals.findIndex((g) => g.section === 3 && g.at === 480);
+    while (traffic.aspect(starting) === "red") {
+      traffic.tick(1, at);
+      at.vel = at.noseM < 5698 ? 2 : 0;
+      at.noseM += at.vel;
+    }
+    assert.equal(traffic.clockS(), 700 - 45);
+  });
+
   test("a train that is overtaken goes on to the station where it is booked to stand for that", () => {
     const over = (stops: [string, number][], times: [number, number][]) => service([1, 2, 3, 5, 10, 11, 6, 8, 9], [["a", 200], ...stops, ["c", 16600]], times);
     const slow = over([["b", 5650], ["d", 11150]], [[0, 100], [330, 390], [750, 1150], [1400, 0]]), fast = over([], [[0, 450], [1090, 0]]);

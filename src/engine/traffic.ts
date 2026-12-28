@@ -817,7 +817,8 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
     if (back) lock.setBack(t, t.tailM);
     const at = t.noses.findLastIndex((m) => noseM > m - 5), stands = at >= 0 && vel < 0.05 && noseM < t.noses[at] + 5;
     if (stands && !(t.standing && t.call === at)) t.leavesS = Math.max(t.calls[at].depS ?? Infinity, clockS + BOARDING_S);
-    t.call = Math.max(0, at);
+    // In the last metres before a stop it has not been there yet.
+    t.call = Math.max(0, stands || t.call === at || noseM > t.noses[at] ? at : at - 1);
     t.standing = stands;
     const g = t.way.main[t.stopAt], past = g && noseM > g.atM;
     if (past) lock.trespass(t, noseM);
