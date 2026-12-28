@@ -8,6 +8,7 @@
 //                         buffer and tone mapped afterwards, all of it. Left out, each material does it itself
 //                         as WebGLRenderer's do, and the buffer is not needed.
 //   &stock                without the two mends below for what three.js 0.185.1 makes anew while driving
+//   &canvas               the film by way of a canvas, as where the browser cannot copy a VideoFrame to the graphics card
 //   &gpu                  also times the graphics card
 
 import * as THREE from "three/webgpu";
@@ -50,6 +51,7 @@ async function open(alpha: boolean, forceWebGL: boolean, inline: boolean, trackT
   if (inline) renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
   await renderer.init();
   const look = translate(renderer, inline);
+  look.takesFrames = !new URLSearchParams(location.search).has("canvas") && takesFrames(renderer);
   if (mended) {
     // Up to so many copies of a mesh have their places in a uniform buffer, whose length is part of the shader: a shader for every number of copies.
     const { backend } = renderer as unknown as { backend: { createNodeBuilder(...of: unknown[]): { getUniformBufferLimit(): number } } }, { createNodeBuilder } = backend;
@@ -78,4 +80,12 @@ async function open(alpha: boolean, forceWebGL: boolean, inline: boolean, trackT
     held.background = background;
   };
   return Object.assign(renderer, { forceContextLoss() {} }) as unknown as Classic;
+}
+
+/** Firefox throws at this: https://bugzilla.mozilla.org/show_bug.cgi?id=1827116 */
+function takesFrames(renderer: THREE.WebGPURenderer): boolean {
+  const { device } = renderer.backend as unknown as { device?: { createTexture(o: object): { destroy(): void }; queue: { copyExternalImageToTexture(from: object, to: object, size: number[]): void } } };
+  if (!device || !("VideoFrame" in window)) return true;
+  const frame = new VideoFrame(new Uint8Array(16), { format: "RGBA", codedWidth: 2, codedHeight: 2, timestamp: 0 }), texture = device.createTexture({ size: [2, 2], format: "rgba8unorm", usage: 0x02 | 0x10 });
+  try { device.queue.copyExternalImageToTexture({ source: frame }, { texture }, [2, 2]); return true; } catch { return false; } finally { frame.close(); texture.destroy(); }
 }

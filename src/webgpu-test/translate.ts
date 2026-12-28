@@ -69,10 +69,10 @@ export function ownTexture(m: THREE.Material, key: string): N {
 /** How far ahead of the eye, as the haze counts it. */
 export const depthOfFog = (): N => T.positionView.z.negate();
 
-export interface Page { exposure: number }
+export interface Page { exposure: number; /** Whether the browser copies a VideoFrame to the graphics card. */ takesFrames: boolean }
 
 export function translate(renderer: THREE.WebGPURenderer, inline: boolean): Page {
-  const page: Page = { exposure: 1 }, exposure = everywhere({ get value() { return page.exposure; } });
+  const page: Page = { exposure: 1, takesFrames: true }, exposure = everywhere({ get value() { return page.exposure; } });
   const library = renderer.library as unknown as { fromMaterial(m: THREE.Material): THREE.NodeMaterial | null }, plain = library.fromMaterial.bind(library);
   const onPage = (builder: N) => inline && builder.renderer.getRenderTarget() === null;
   const asSeen = (light: N): N => T.sRGBTransferOETF(T.acesFilmicToneMapping(light, exposure));

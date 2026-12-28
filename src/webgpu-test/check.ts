@@ -56,8 +56,8 @@ async function shoot(t: Timing): Promise<string> {
 }
 
 const drive = (renderer: string) => piece("a drive on the Cascais line", renderer, `/route.html?service=19221&date=2026-12-30&renderer=${renderer}`, async (it, t) => {
-  await until(() => it.__ensen && !it.__ensen.waiting, 25, "the drive was never ready");
-  const startMs = t().first.ready ?? NaN, key = (k: string) => it.dispatchEvent(new (it as unknown as typeof globalThis).KeyboardEvent("keydown", { key: k }));
+  await until(() => t().first.ready, 40, "the drive was never ready");
+  const startMs = t().first.ready, key = (k: string) => it.dispatchEvent(new (it as unknown as typeof globalThis).KeyboardEvent("keydown", { key: k }));
   it.__ensen.autopilot(20);
   key("r"); key("r");
   await until(() => it.__ensen.service.view().clockS >= 34_500, 20, "it did not get along the line");
@@ -138,10 +138,12 @@ need("go").onclick = async () => {
   need("go").remove();
   const began = performance.now(), here = await browser(), results: Result[] = [];
   const go = async (r: Promise<Result>) => { results.push(await r); tell(results, false); };
-  for (const r of ["webgl", "webgpu", "webgpu-gl"]) await go(drive(r));
+  for (const r of ["webgl", "webgpu"]) await go(drive(r));
   for (const r of ["webgl", "webgpu"]) await go(film(r));
   await go(plants("webgl", "chunks"));
   if (here.webgpu === "yes") await go(plants("webgpu", "compute"));
+  // Some browsers take 20 s to get a drive ready.
+  if (performance.now() - began < 85_000) await go(drive("webgpu-gl"));
   await compare(results);
   tell(results, true);
   stage.remove();

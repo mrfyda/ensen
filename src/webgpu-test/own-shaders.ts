@@ -36,9 +36,24 @@ export function dome(m: THREE.Material, onPage: (builder: N) => boolean, asSeen:
   return it;
 }
 
+/** The film by way of a canvas, where the browser does not copy a VideoFrame to the graphics card. */
+function painted(film: THREE.VideoFrameTexture): THREE.Texture {
+  const canvas = document.createElement("canvas"), ctx = canvas.getContext("2d", { alpha: false })!, picture = new THREE.CanvasTexture(canvas), { setFrame } = film;
+  Object.assign(picture, { minFilter: film.minFilter, generateMipmaps: film.generateMipmaps });
+  const paint = (frame: VideoFrame | undefined) => {
+    if (!frame?.displayWidth) return;
+    if (canvas.width !== frame.displayWidth) { [canvas.width, canvas.height] = [frame.displayWidth, frame.displayHeight]; picture.dispose(); }
+    ctx.drawImage(frame, 0, 0);
+    picture.needsUpdate = true;
+  };
+  film.setFrame = (frame) => { setFrame.call(film, frame); paint(frame as unknown as VideoFrame); };
+  paint(film.image as VideoFrame | undefined);
+  return picture;
+}
+
 /** cab-view.ts's BACKDROP. */
-export function backdrop(m: THREE.Material, inline: boolean, _page: Page): THREE.NodeMaterial {
-  const it = node(m), u = uniformsOf(m) as Held, film = T.texture(u.map.value as THREE.Texture);
+export function backdrop(m: THREE.Material, inline: boolean, page: Page): THREE.NodeMaterial {
+  const it = node(m), u = uniformsOf(m) as Held, film = T.texture(page.takesFrames ? u.map.value as THREE.Texture : painted(u.map.value as THREE.VideoFrameTexture));
   it.toneMapped = false;
   it.fragmentNode = T.Fn(() => {
     const at = (T.uv()).sub(0.5).mul(everywhere(u.spread)).add(0.5).toVar(), out = T.max(at.x.negate(), at.x.sub(1), at.y.negate(), at.y.sub(1)).toVar();
