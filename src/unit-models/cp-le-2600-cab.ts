@@ -46,7 +46,7 @@ const deg = THREE.MathUtils.degToRad;
 /** The panel's three faces: turn about the upright, lean back, and the fold each starts from. */
 const LEFT = { turn: 13, lean: 31.3, x: 0 }, MIDDLE = { turn: 0, lean: 32.4, x: 0 }, RIGHT = { turn: -15.5, lean: 32.8, x: 0.2158 };
 /** The wheel's hub, on the axis its drum shares, tilted towards the Driver. */
-const HUB: Vec = [0.08, 0.1, 0.208], TILT = deg(6.05), RIM_R = 0.2055, TUBE_R = 0.0135;
+const HUB: Vec = [0.08, 0.1, 0.208], TILT = deg(6.05), RIM_R = 0.1985, TUBE_R = 0.011;
 
 const plain = { major: 1, minor: 1, numeral: 1, text: String, size: 0.135, at: 0.68, extra: () => {} };
 const BIG_AIR: DialFace = { ...plain, from: 0, to: 10, start: 135, sweep: 270 };
