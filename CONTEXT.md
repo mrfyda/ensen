@@ -218,8 +218,8 @@ Where things are is sourced; what they look like is generic.
 _Avoid_: environment (that is what is heard), decoration
 
 **Built world**:
-What is seen from the cab where there is no Recording: Network and Scenery, in the light
-of the Service's own date and time.
+What is seen from the cab where there is no Recording, or in place of it where the Player
+asks: Network and Scenery, in the light of the Service's own date and time.
 _Avoid_: simulation, 3D mode, graphics
 
 ### The real railway

@@ -47,6 +47,7 @@ bogie: { axleGapM: 2.7, bogieGapM: 19, tail: 5 }
 #  Type-grounded, NOT matched to a recording. The whine is DERIVED: six times the
 #  motor's supply frequency, which is the line measured on the UQE 3500, taking the
 #  inverter's 110 Hz ceiling [1] as its output at 220 km/h.
+#  Every other figure of the voice is an ESTIMATE set by ear.
 audio:
   aux: { color: 480, gainIdle: 0.06, gainCruise: 0.11 }
   rumble: { hz: 64, hzPerKmh: 0.3, gainIdle: 0.010, gainCruise: 0.08 }

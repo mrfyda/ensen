@@ -3,7 +3,7 @@
 // MEASURED off one photograph, trainlogistic.com's "Mesa de Condução" of the series
 // (T. Henriques & C. Amendoeira), and checked against a second, of 4003 (MisterMistr,
 // Wikimedia Commons). The camera was solved from the desk's two identical displays with
-// the train control's keypad, the row of white switches and four equal gated switches.
+// the ground-to-train radio's keypad, the row of white switches and four equal gated switches.
 // Taking the displays' keys to stand 20 mm apart sets the scale: the screens then open to
 // the 211 mm of a 10.4-inch one, and the notebook on the desk is about A4. What was solved
 // from falls within a pixel of the first photo; the second agrees within 4 mm, median, and
@@ -15,7 +15,7 @@
 // the thumbwheels' figures, and the lines of the right-hand display's list, drawn as bars.
 //
 // ESTIMATED: where the desk stands in the nose, fitted to the windscreen's edges in the
-// photo (±0.05 m); the seat; the desk past the train control and at its far left; the walls
+// photo (±0.05 m); the seat; the desk past the radio and at its far left; the walls
 // and the bulkhead; and the levers' travel. The walls ahead line the exterior's own nose.
 // Papers, keys' tags and the seats are left out.
 //
@@ -343,7 +343,7 @@ export default (P: TrainProfile): CabModel => {
     mesh(disc(0.0052, 0.0025), M.steel, [x(0.3845), -0.047, 0.001], tray);
   }
 
-  // ── Right-hand panel: the second display and the train control ─────────
+  // ── Right-hand panel: the second display and the ground-to-train radio ─
   mesh(block(0.199, 0.189, 0.006, 0.0015), M.control, [0.3643, 0.0863, -0.0015], right);
   sheet(right, [0.2648, -0.0082, 0.4638, 0.1808], (c) => {
     c.strokeStyle = c.fillStyle = "#1b1f2b"; c.lineWidth = 0.0009;
@@ -352,7 +352,7 @@ export default (P: TrainProfile): CabModel => {
   {
     const mark = painted(256, 160, (c) => { c.scale(256, 256); cpMark(c, 0.5, 0.31, 0.9); });
     mesh(plate(0.0205, 0.0128), new THREE.MeshStandardMaterial({ map: mark, color: 0x141824, transparent: true, roughness: 0.6 }), [0.411, 0.1225, 0.002], right);
-    // Its figures belong to the train protection this simulator does not model, so its displays are dark.
+    // The simulator does not model the radio, so its displays are dark.
     mesh(block(0.0355, 0.0245, 0.011, 0.002), M.black, [0.2952, 0.156, 0.002], right); mesh(plate(0.02, 0.0135), own(0x4a100f, 0.5, 0.25), [0.2925, 0.154, 0.0078], right);
     mesh(block(0.0672, 0.022, 0.002, 0.0008), M.black, [0.3365, 0.1148, 0.0014], right); mesh(plate(0.0645, 0.0193), own(0x1f6a5e, 0.35, 0.2), [0.3365, 0.1148, 0.0026], right);
     for (let i = 0; i < 11; i++) mesh(block(0.0058, 0.004, 0.0012, 0.0004), M.stem, [0.3055 + i * 0.0116, 0.0925, 0.0018], right);
@@ -532,7 +532,7 @@ export default (P: TrainProfile): CabModel => {
       return [p.x, p.y, p.z, p.x, p.z];
     }), M.deck, [0, 0, 0], shell);
   }
-  // Past the train control: a plain cabinet as far as the wall, and everything under the desk.
+  // Past the radio: a plain cabinet as far as the wall, and everything under the desk.
   slab([[0.99, 0.35], [1.1, 0.39], [2.0, 0.39], [2.0, 0.76], [0.98, 0.76]] as Plan, 0, 0.05, 0.02, M.desk, undefined, 0.02);
   mesh(new THREE.BoxGeometry(1.0, 0.27, 0.02), M.panel, [1.5, 0.12, 0.36]);
   mesh(new THREE.BoxGeometry(1.0, 0.85, 0.02), M.under, [1.48, -0.44, 0.7]); mesh(new THREE.BoxGeometry(0.02, 0.85, 0.5), M.under, [0.99, -0.44, 0.45]);

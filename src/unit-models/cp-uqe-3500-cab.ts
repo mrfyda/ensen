@@ -11,7 +11,7 @@
 //
 // ESTIMATED: the seat; the monitor above its cut-off top edge; the desk's right arm,
 // what the telephone hides, and everything behind the photographer; the walls, which
-// follow the exterior's own windows. The dial past the Convel panel is mostly hidden,
+// follow the exterior's own windows. The dial past the ground-to-train radio is mostly hidden,
 // so it stands without a scale. Legends the photo does not show clearly are blank,
 // and so the lamp panel's lamps never light. A cap, a jacket, papers and a mobile
 // telephone in the photo are left out.
@@ -318,7 +318,7 @@ export default (P: TrainProfile): CabModel => {
   mesh(new THREE.SphereGeometry(0.0125, 32, 24).scale(1, 1.75, 1.1), M.black, [0.2745, 0.184, 0.004], main);
   for (const [x, y] of [[-0.038, 0.2375], [-0.029, 0.01], [0.274, 0.008], [-0.34, 0.012]]) screw(main, x, y);
 
-  // ── Right: line voltage, three lamps and the Convel panel ──────────────
+  // ── Right: line voltage, three lamps and the ground-to-train radio ───────
   const volts = round(convel, -0.0985, 0.181, 0.043, 0.0335, paintVolts, [{ m: M.yellow, from: 0.1, to: 0.8, w: 0.036, tail: 0.2 }]);
   round(convel, 0.205, 0.181, 0.043, 0.0335, paintBlind, [{ m: M.yellow, from: 0.1, to: 0.8, w: 0.036, tail: 0.2 }])(deg(150));
   // Unlit: what these three say is not legible beside them.
@@ -338,17 +338,16 @@ export default (P: TrainProfile): CabModel => {
   mesh(block(0.066, 0.0225, 0.002, 0.0008), M.black, [0.017, 0.14, 0.0012], convel);
   mesh(plate(0.063, 0.0195), own(0x1f5a4e, 0.35, 0.2), [0.017, 0.14, 0.0024], convel);
   mesh(block(0.05, 0.027, 0.012, 0.003), standard(0x17140f, 0.3), [-0.032, 0.179, 0.002], convel);
-  // Its figures belong to the train protection this simulator does not model, so its displays are dark.
+  // The simulator does not model the radio, so its display is dark.
   mesh(plate(0.021, 0.012), own(0x3d0d0c, 0.5, 0.25), [-0.044, 0.177, 0.0082], convel);
   mesh(block(0.056, 0.0195, 0.002, 0.0008), M.black, [-0.0015, 0.0805, 0.0012], convel);
-  for (const x of [-0.0205, -0.0015, 0.0175]) mesh(plate(0.0145, 0.0145), own(0x4a100f, 0.5, 0.25), [x, 0.0805, 0.0024], convel);
   for (let i = 0; i < 11; i++) mesh(block(0.0062, 0.0046, 0.0012, 0.0004), i ? M.bezel : own(0xe08a50, 0.4), [-0.0145 + i * 0.0113, 0.117, 0.0016], convel);
   {
     const triangle = (up: boolean): Paint => (c) => { const s = up ? 1 : -1; c.beginPath(); c.moveTo(0, -0.26 * s); c.lineTo(0.28, 0.2 * s); c.lineTo(-0.28, 0.2 * s); c.fill(); };
     const Yk = M.yellow, green = own(0x49b548, 0.35);
     keys(convel, [
       [0.0295, 0.191, green], [0.0105, 0.1715, Yk], [0.0295, 0.1715, Yk], [0.0485, 0.1715, Yk], [0.0745, 0.191, Yk, triangle(true)], [0.0745, 0.1715, Yk, triangle(false)],
-      [-0.02, 0.1, Yk], [0.0365, 0.0805, Yk],
+      [-0.02, 0.1, Yk], [-0.0205, 0.0805, M.red], [-0.0015, 0.0805, M.red], [0.0175, 0.0805, M.red], [0.0365, 0.0805, Yk],
       ...[-0.0215, -0.003, 0.0165, 0.0355].flatMap((x): [number, number, THREE.Material][] => [[x, 0.0605, Yk], [x, 0.0405, Yk]]),
       // The telephone hides the rest of the number pad.
       [0.0655, 0.1, Yk, "1"], [0.0845, 0.1, Yk, "2"], [0.1035, 0.1, Yk], [0.065, 0.08, Yk, "4"], [0.084, 0.08, Yk], [0.103, 0.08, Yk], [0.0645, 0.0605, Yk, "7"], [0.0835, 0.0605, Yk], [0.1025, 0.0605, Yk], [0.0635, 0.0405, Yk], [0.0825, 0.0405, Yk], [0.1015, 0.0405, Yk],

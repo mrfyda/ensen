@@ -1,9 +1,13 @@
 // UNIT MODEL — CP UQE 2300, exterior. One four-car Unit (M-T-T-M), in metres.
 //
-// Sourced: overall length, gauge and bogie spacing (profile.yaml), 1300 mm doors
-// (pt.wikipedia). No per-car drawing is published, so every other dimension is an
-// ESTIMATE scaled off Wikimedia Commons photos of 2302, 2354, 2403 and the
-// interior of 2391.
+// Sourced: car lengths, the gap between them, bogie, axle, door and window spacing,
+// width, height and wheels, as written on the dimensioned drawing (trainlogistic.com,
+// eg-2300) and the datasheet. Heights along the side are SCALED off its elevation. Where
+// the refitted Units differ, the grilles, pantograph and roof casings are placed off
+// Wikimedia Commons photos of 2302, 2354 and 2403, which fit its door and window spacing.
+// The nose is as deep as in the photos and stands where the length over couplers leaves
+// it, about 0.2 m off both. ESTIMATED: what hangs under the floor, and the saloon, off
+// a photo of 2391's.
 //
 // Car-local axes: x from the inner end towards the cab, y up from the rail head,
 // z to the right of travel.
@@ -20,35 +24,37 @@ import type { TrainProfile } from "../../schemas/types.js";
 import type { UnitModel } from "../content/trains.ts";
 import type { Built, Pair, Parts, Put, Side, Vec } from "./shapes.ts";
 
-export const MOTOR_M = 24.5;      // over the coupler
-export const TRAILER_M = 23.3;
-const MOTOR_MID = 12.2;           // midway between a motor car's bogies
-const END_GAP = 0.15;             // body end to coupling plane
-const SEAM_X = 22.0;              // where the steel body meets the nose, at the roof
+const END_GAP = 0.65 / 2;         // body end to coupling plane
+export const MOTOR_M = END_GAP + 23.14 + 0.74;   // over the coupler
+export const TRAILER_M = 22.94 + 2 * END_GAP;
+const MOTOR_MID = END_GAP + 3.06 + 16.82 / 2;    // midway between a motor car's bogies
+const WHEEL_R = { motor: 0.965 / 2, trailer: 0.85 / 2 };
+const SEAM_X = 21.8;              // where the steel body meets the nose, at the roof
 const SEAM_TOP = 3.7;
 const SEAM_RAKE = 1.03 / (SEAM_TOP - 1.32);
 const CONTACT_WIRE_M = 5.5;
 
 // Heights of the horizontal breaks in the body side.
-const SOLE = 0.97, WAIST = 2.0, CANT = 3.5, GUTTER = 3.66, ROOF_TOP = 3.95;
+export const HALF_WIDTH_M = 3.016 / 2, ROOF_TOP_M = 3.88;
+const SOLE = 0.94, WAIST = 2.0, CANT = 3.5, GUTTER = 3.62, ROOF_TOP = ROOF_TOP_M;
 
 // Both car types share one door module; only the ends differ.
-const DOORS = [5.2, 11.7, 18.2];
-const DOOR_HALF = 0.75, DOOR_TOP = 3.2, DOOR_SILL = 1.08;
+const DOORS = [0, 1, 2].map((i) => END_GAP + 4.95 + i * 6.52);
+const DOOR_HALF = 0.75, DOOR_TOP = 3.1, DOOR_SILL = 1.08;
 const RED_HALF = 1.18;
-const WINDOW_HALF = 0.46, WINDOW_LOW = 2.12, WINDOW_HIGH = 3.03;
+const WINDOW_HALF = 0.46, WINDOW_LOW = 2.06, WINDOW_HIGH = 3.06;
 const WINDOWS = {
-  motor: [1.35, 2.75, 6.95, 8.45, 9.95, 13.45, 14.95, 16.45, 20.1],
-  trailer: [1.35, 2.75, 6.95, 8.45, 9.95, 13.45, 14.95, 16.45, 20.55, 21.95],
+  motor: [2.015, 3.319, 7.231, 8.535, 9.839, 13.751, 15.055, 16.359, 20.271],
+  trailer: [2.015, 3.319, 7.231, 8.535, 9.839, 13.751, 15.055, 16.359, 20.271, 21.575],
 };
-const VENTS = { motor: [0.62, 9.2, 13.7, 20.1], trailer: [0.62, 7.7, 14.2, 22.68] };
+const VENTS = { motor: [1.07, 9.97, 13.83, 20.27], trailer: [1.02, 9.97, 13.83, 22.52] };
 
 type Car = "motor" | "trailer";
 
 // Nose profile in side view: [y, metres ahead of SEAM_X].
 const NOSE: Pair[] = [
   [1.32, 2.16], [1.6, 2.18], [1.95, 2.1], [2.45, 1.62], [3.62, 1.02],
-  [3.74, 0.9], [3.85, 0.58], [3.92, 0.25], [ROOF_TOP, 0],
+  [3.71, 0.9], [3.8, 0.58], [3.86, 0.25], [ROOF_TOP, 0],
 ];
 const NOSE_ROUNDNESS = 5;
 
@@ -56,15 +62,15 @@ const NOSE_ROUNDNESS = 5;
 function halfWidth(y: number): number {
   if (y >= CANT) {
     const t = Math.min(1, (y - CANT) / (ROOF_TOP - CANT));
-    return 1.375 * Math.max(0, 1 - t ** 2.6) ** (1 / 2.2);
+    return 1.43 * Math.max(0, 1 - t ** 2.6) ** (1 / 2.2);
   }
-  return lerpTable([[SOLE, 1.4], [1.15, 1.45], [WAIST, 1.45], [CANT, 1.375]], y);
+  return lerpTable([[SOLE, 1.458], [1.15, HALF_WIDTH_M], [WAIST, HALF_WIDTH_M], [CANT, 1.43]], y);
 }
 
 const seamX = (y: number) => SEAM_X + Math.max(0, SEAM_TOP - y) * SEAM_RAKE;
 const noseX = (y: number) => {
   const at = [-0.06, -0.03, 0, 0.03, 0.06].map((d) => lerpTable(NOSE, Math.min(ROOF_TOP, y + d)));
-  return SEAM_X + (y > 3.86 ? lerpTable(NOSE, y) : at.reduce((a, b) => a + b) / at.length);
+  return SEAM_X + (y > 3.8 ? lerpTable(NOSE, y) : at.reduce((a, b) => a + b) / at.length);
 };
 const RIB_LOW = 1.17, RIB_PITCH = 0.1, RIB_COUNT = 8;
 const ribAt = (y: number) => {
@@ -370,7 +376,7 @@ export default (P: TrainProfile): UnitModel => {
         panel.holes.push(glaze(parts, side, w - WINDOW_HALF, WINDOW_LOW, w + WINDOW_HALF, WINDOW_HIGH, 0.1));
       }
       if (car === "motor" && x1 === undefined) {
-        panel.holes.push(glaze(parts, side, 21.35, 2.05, 21.92, 3.15, 0.07));
+        panel.holes.push(glaze(parts, side, 21.35, 2.05, 21.9, 3.1, 0.07));
       }
       add(parts, skin, onSide(panel, side, 0));
       add(parts, skin, surface(5, 2, (r, c) => {
@@ -418,7 +424,7 @@ export default (P: TrainProfile): UnitModel => {
         leaf.holes.push(glaze(parts, side, a + 0.13, 2.06, b - 0.13, 3.02, 0.07, -0.075));
         add(parts, M.door[car], onSide(leaf, side, -0.075));
         add(parts, M.dark, box(d + s * 0.055 - 0.015, d + s * 0.055 + 0.015, 1.95, 2.05,
-          side * 1.375, side * 1.39));
+          side * (HALF_WIDTH_M - 0.075), side * (HALF_WIDTH_M - 0.06)));
       }
       add(parts, M.rubber, onSide(roundRect(d - 0.014, DOOR_SILL, d + 0.014, WAIST, 0.001), side, -0.07),
         onSide(roundRect(d - 0.014, WAIST, d + 0.014, DOOR_TOP, 0.001), side, -0.07));
@@ -465,7 +471,7 @@ export default (P: TrainProfile): UnitModel => {
   }
 
   function saloon(parts: Parts, car: Car) {
-    const x0 = END_GAP + 0.1, x1 = car === "motor" ? 21.05 : TRAILER_M - END_GAP - 0.1;
+    const x0 = END_GAP + 0.1, x1 = car === "motor" ? 21.0 : TRAILER_M - END_GAP - 0.1;
     const len = car === "motor" ? MOTOR_M : TRAILER_M;
     for (const side of [1, -1] as const) {
       // Faces inwards, so the near wall drops out of its own window.
@@ -502,15 +508,15 @@ export default (P: TrainProfile): UnitModel => {
         const y = SOLE + (ROOF_TOP - SOLE) * (r / 23);
         return [x, y, (c ? 1 : -1) * halfWidth(y), 0, 0];
       }));
-      for (let i = 0; i < 3; i++) {
+      for (let i = 0; i < 7; i++) {
         const at = x + outward * (0.02 + i * 0.045);
         add(parts, M.rubber, box(at - 0.015, at + 0.015, 1.05, 3.4, -0.78 + (i % 2) * 0.05, 0.78 - (i % 2) * 0.05));
       }
     }
 
     const mid = car === "motor" ? MOTOR_MID : TRAILER_M / 2;
-    bogie(into(parts), M, { centre: mid - bogieGapM / 2, axleGapM, gaugeM });
-    bogie(into(parts), M, { centre: mid + bogieGapM / 2, axleGapM, gaugeM });
+    bogie(into(parts), M, { centre: mid - bogieGapM / 2, axleGapM, gaugeM, wheelR: WHEEL_R[car] });
+    bogie(into(parts), M, { centre: mid + bogieGapM / 2, axleGapM, gaugeM, wheelR: WHEEL_R[car] });
     const floorEnd = car === "motor" ? seamX(SOLE) - 0.1 : len - END_GAP;
     add(parts, M.under, box(END_GAP, floorEnd, 0.9, 1.0, -1.36, 1.36));
     equipment(into(parts), M, mid - 5.2, mid - 1.7, 0.34, 1.26);
@@ -526,7 +532,7 @@ export default (P: TrainProfile): UnitModel => {
     add(parts, M.bumper,
       noseLoft({
         low: 1.05, high: 1.33, rows: 8, cols: 121, roundness: 5,
-        back: seamX, front: (y) => SEAM_X + (y > 1.31 || y < 1.07 ? 2.14 : 2.24), half: (y) => (y > 1.31 || y < 1.07 ? 1.44 : 1.485),
+        back: seamX, front: (y) => SEAM_X + (y > 1.31 || y < 1.07 ? 2.14 : 2.24), half: (y) => (y > 1.31 || y < 1.07 ? 1.5 : 1.545),
         inset: (_y, z) => 0.3 * smooth(0.5 - Math.abs(z), 0, 0.05), v: frontV,
       }),
       // The plough: raked back to a chin at the bottom.
@@ -549,9 +555,9 @@ export default (P: TrainProfile): UnitModel => {
       rod([nose, 0.75, 0.2], [nose + 0.3, 0.45, 0.24], 0.025), rod([nose, 0.75, -0.2], [nose + 0.3, 0.45, -0.24], 0.025));
 
     for (const s of [-1, 1]) {
-      const arm: Vec = [22.28, 2.72, s * 1.62];
-      add(parts, M.pan, box(22.22, 22.3, 2.2, 2.78, s * 1.55, s * 1.73),
-        rod([22.1, 2.9, s * 1.42], arm, 0.018), rod([22.1, 2.15, s * 1.44], [22.28, 2.25, s * 1.62], 0.018));
+      const x = SEAM_X + 0.28, arm: Vec = [x, 2.72, s * 1.67];
+      add(parts, M.pan, box(x - 0.06, x + 0.02, 2.2, 2.78, s * 1.6, s * 1.78),
+        rod([x - 0.18, 2.9, s * 1.47], arm, 0.018), rod([x - 0.18, 2.15, s * 1.49], [x, 2.25, s * 1.67], 0.018));
       const wiper = (y: number, z: number): Vec => [noseSurfaceX(y, z) - 0.02, y, z];
       add(parts, M.dark, rod(wiper(2.46, s * 0.32), wiper(3.05, s * 0.2), 0.012),
         rod(wiper(2.62, s * 0.34), wiper(3.14, s * 0.235), 0.009));
@@ -562,7 +568,7 @@ export default (P: TrainProfile): UnitModel => {
     }
     acUnit(into(parts), M, SEAM_X - 1.85, SEAM_X - 0.15, 4.22, 0.72, 0.14);
     acUnit(into(parts), M, 12.6, 16.8, 4.42, 0.95, 0.3);
-    add(parts, M.dark, rod([SEAM_X - 0.02, 3.9, 0.55], [SEAM_X - 0.02, 4.02, 0.55], 0.09, 12, 0.05),
+    add(parts, M.dark, rod([SEAM_X - 0.02, 3.8, 0.55], [SEAM_X - 0.02, 4.02, 0.55], 0.09, 12, 0.05),
       rod([SEAM_X - 0.02, 4.02, 0.55], [SEAM_X - 0.02, 4.42, 0.55], 0.022, 8, 0.012));
     pantograph(into(parts), M, 8.4, CONTACT_WIRE_M);
     return merge(parts, occlusion);

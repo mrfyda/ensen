@@ -31,6 +31,7 @@ const SCHEMAS: Record<string, string> = {
   "network-piece": "NetworkPiece",
   "network-paths": "NetworkPaths",
   "network-signals": "NetworkSignals",
+  "network-films": "NetworkFilms",
   scenery: "Scenery",
   "scenery-ground": "SceneryGround",
   "scenery-things": "SceneryThings",

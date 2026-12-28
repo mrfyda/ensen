@@ -47,6 +47,7 @@ bogie: { axleGapM: 3, bogieGapM: 16.33, tail: 0 }
 #  Generic diesel, as trains/jrw-kiha120: the engine note carries it and the
 #  electric whine is off. NOT matched to a recording. The note climbs to 90 Hz, a
 #  6-cylinder four-stroke at 1800 rpm; the engine links it to speed, not to the handle.
+#  Every other figure of the voice is an ESTIMATE set by ear.
 audio:
   aux: { color: 180, gainIdle: 0.11, gainCruise: 0.13 }
   rumble: { hz: 60, hzPerKmh: 0.3, gainIdle: 0.06, gainCruise: 0.18 }

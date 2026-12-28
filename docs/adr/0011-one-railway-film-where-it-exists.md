@@ -80,5 +80,11 @@ railway, not a separate game.
   Território, Copernicus and Spain's IGN, EUBUCCO, ESA WorldCover, and CP.
 - The rail's height across long bridges is carried over from either side, so the Tagus
   bridge at Lisbon stands far lower than the real one, and on plain piers.
-- Taking up a filmed Service in the built world, and the film on a timetabled drive, are
-  still two links on the train's page and not a switch at the windscreen.
+- Where a Recording is lined up with the Network (`network/films.json`), `F` changes the
+  windscreen from the film to the built world and back while driving: on the filmed Route all
+  the way, and on a train of the timetable for as long as it runs on the very track the film
+  was shot on. The one asked for comes up when it is ready to be seen. Only the view changes:
+  place, speed, clock, score and signals are the drive's own, and a film's signals and trains
+  count for nothing on a train of the timetable. Of the filmed Routes, only Campolide → Alverca
+  is lined up so far. A train that a film was made of but whose Route is not (Alcântara-Terra →
+  Castanheira) still has two links on its page.

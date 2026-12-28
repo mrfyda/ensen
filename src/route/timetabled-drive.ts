@@ -3,30 +3,37 @@
 // go back to: a station's id and, where the Player chose one, a moment.
 
 import { MissingFile } from "../content/fetch-json.ts";
-import { loadSignals, networkSources } from "../content/network-files.ts";
+import { filmedStretch } from "../content/film-way.ts";
+import { loadFilms, loadSignals, networkSources } from "../content/network-files.ts";
+import { loadRoutePackage } from "../content/route-package.ts";
 import { lisbonDate, loadTimetable } from "../content/timetable.ts";
 import { timetabledService } from "../content/timetabled-service.ts";
 import { trainsAround } from "../content/traffic-services.ts";
 import { loadTrain } from "../content/trains.ts";
+import { createEngineCoordinate } from "../engine/engine-coordinate.ts";
 import { feltBy } from "../engine/limits-ahead.ts";
 import { parseClock } from "../engine/service-runner.ts";
+import { VideoSource } from "../media/webcodec-source.ts";
 import { CATEGORIES, dayName, isDate, km, lisbonClock } from "../shell/board.ts";
+import { BARE, builtCredits, openBuiltWorld } from "./built-world.ts";
 import { createDriveTraffic } from "./drive-traffic.ts";
 import { SectionTrack } from "./section-track.ts";
+import { CAUTION } from "./windscreen.ts";
 
+import type { FilmWay } from "../content/film-way.ts";
+import type { RoutePackage } from "../content/route-package.ts";
 import type { ServiceSources, TimetabledService, ServiceRun } from "../content/timetabled-service.ts";
 import type { AllTrains } from "../content/traffic-services.ts";
 import type { TrafficService } from "../engine/traffic.ts";
 import type { Train, Trip } from "../content/trains.ts";
 import type { DriveTraffic } from "./drive-traffic.ts";
 import type { Drive, Leg } from "./drive.ts";
-import type { RailwayNetwork } from "../../schemas/types.js";
+import type { RailwayNetwork, Scenery } from "../../schemas/types.js";
 
 /** ASSUMED: the map says nothing of sleepers. The spacing of the concrete ones on the filmed CP lines. */
 const SLEEPERS_M = 0.6;
 /** How near another line has to be for its trains to be drawn (m). */
 const BESIDE_M = 700;
-const BARE = "This copy of the game came without the land beside the line. The ground is drawn bare, and level with the track.";
 /** How loud the air is by speed, as in every Route package. */
 const WIND = { gainPerKmh: 0.0016, maxGain: 0.14, colorBase: 450, colorPerKmh: 9 };
 
@@ -41,7 +48,7 @@ export async function openTimetabled(params: URLSearchParams, status: HTMLElemen
     const sources = await networkSources(await loadTimetable()), signals = loadSignals(), service = await timetabledService(sources, number, date);
     if (!service) throw new Error(`The timetable has no train ${number} on ${dayName(date, true)}.`);
     status.textContent = "Finding the other trains…";
-    return drive(service, await trainsAround(sources, await signals, service), sources, params.get("from"), params.get("to"), board);
+    return drive(service, await trainsAround(sources, await signals, service), await filmsOf(service), sources, params.get("from"), params.get("to"), board);
   } catch (err) {
     const missing = err instanceof MissingFile;
     if (!missing) console.error(err);
@@ -50,7 +57,26 @@ export async function openTimetabled(params: URLSearchParams, status: HTMLElemen
   }
 }
 
-function drive(service: TimetabledService<Train>, all: AllTrains, { index, piece }: Pick<ServiceSources<Train>, "index" | "piece">, from: string | null, to: string | null, board: string | null): Drive {
+/** A film that is there to be played, and where it was shot. */
+type FilmAtHand = RoutePackage & { way: FilmWay };
+
+/** The films shot on the track this train runs over, of those that this copy of the game has. */
+async function filmsOf({ runs }: TimetabledService<Train>): Promise<FilmAtHand[]> {
+  try {
+    const ways = (await loadFilms()).filter((way) => runs.some((run) => filmedStretch(way, run)));
+    const films = await Promise.all(ways.map(async (way) => {
+      const route = await loadRoutePackage(way.route), { ok, headers } = await fetch(route.cfg.video, { method: "HEAD" });
+      // Vite answers a missing file with index.html and a 200, not a 404.
+      return ok && !headers.get("content-type")?.includes("html") ? [{ ...route, way }] : [];
+    }));
+    return films.flat();
+  } catch (err) {
+    console.error("no film for this train:", err);
+    return [];
+  }
+}
+
+function drive(service: TimetabledService<Train>, all: AllTrains, films: FilmAtHand[], { index, piece }: Pick<ServiceSources<Train>, "index" | "piece">, from: string | null, to: string | null, board: string | null): Drive {
   const { unit, runs } = service, names = (r: ServiceRun) => r.calls.map((c) => c.station.name);
   // The station a train changes ends at is in both runs: it is taken up there in the second, and finished in the first.
   const first = from ? runs.findIndex((r) => names(r).slice(0, -1).includes(from)) : 0, last = to ? runs.findIndex((r) => names(r).slice(1).includes(to)) : runs.length - 1;
@@ -60,13 +86,14 @@ function drive(service: TimetabledService<Train>, all: AllTrains, { index, piece
   const taken = calls.find((c) => c.station.name === from) ?? calls[0], leaves = taken.dep!;
   const { source } = index, traffic = createDriveTraffic(all, runs.slice(first, last + 1).map((r, i) => ({ run: first + i, originM: r.originM })));
   const world: Surroundings = { index, all, traffic, track: new SectionTrack(index, piece) };
-  let scenery: string[] = [];
+  let scenery: Scenery["source"] | null = null;
   const legs = runs.slice(first, last + 1).map((run, i, all) =>
-    leg(service, run, world, { startAt: (i === 0 && from) || undefined, endAt: (i === all.length - 1 && to) || undefined }, (credits, bare) => {
-      scenery = credits;
-      if (bare && !told.includes(BARE)) told.push(BARE);
+    leg(service, run, world, { startAt: (i === 0 && from) || undefined, endAt: (i === all.length - 1 && to) || undefined }, films, (source) => {
+      scenery = source;
+      if (!source && !told.includes(BARE)) told.push(BARE);
     }));
-  const told = [...notes(service), ...ofTheLine(service, all)];
+  const filmed = legs.some((l) => l.filmed);
+  const told = [...notes(service), ...ofTheLine(service, all), ...(filmed ? [`On part of the way the windscreen can show a film that was shot on the same track. The game says when, and F shows it. ${CAUTION.film}`] : [])];
   const label = `${service.category} ${service.number}`;
   return {
     title: `${label} — ${from ?? calls[0].station.name} → ${to ?? calls.at(-1)!.station.name}`,
@@ -74,7 +101,7 @@ function drive(service: TimetabledService<Train>, all: AllTrains, { index, piece
     traffic,
     back: { href: `index.html#departures/${board ?? `${taken.station.id}/${lisbonDate(leaves)}T${lisbonClock(leaves).hm}`}`, label: "Back to departures" },
     notes: told,
-    credits: () => [...new Set([`Track and map: ${source.data}, ${source.licence}`, ...source.heights.map((h) => `${h.credit} (${h.licence})`), ...scenery, `Timetable: ${source.timetable}`])],
+    credits: () => [...builtCredits(index, scenery), `Timetable: ${source.timetable}`, ...(filmed ? films.map((f) => `Film: ${f.meta.source.attribution}`) : [])],
   };
 }
 
@@ -125,7 +152,7 @@ function met(run: ServiceRun, { signals: { sections }, services, player }: AllTr
   return services.filter((s) => s !== player && s.runs.some((r) => r.sections.some((i) => near.get(Math.abs(i))))).sort((a, b) => a.runs[0].calls[0].depS! - b.runs[0].calls[0].depS!);
 }
 
-function leg(service: TimetabledService<Train>, run: ServiceRun, { index, all, traffic, track }: Surroundings, stretch: Pick<Leg["runner"], "startAt" | "endAt">, learnt: (credits: string[], bare: boolean) => void): Leg {
+function leg(service: TimetabledService<Train>, run: ServiceRun, { index, all, traffic, track }: Surroundings, stretch: Pick<Leg["runner"], "startAt" | "endAt">, films: FilmAtHand[], learnt: (scenery: Scenery["source"] | null) => void): Leg {
   const { unit, coupledUnits } = service;
   // Every run's clock counts from the train's first departure of all.
   const clock0 = parseClock(run.runner.anchor.wallClock), since = service.runs[0].calls[0].dep!.getTime();
@@ -146,25 +173,27 @@ function leg(service: TimetabledService<Train>, run: ServiceRun, { index, all, t
       const near = run.calls.reduce((a, b) => (Math.abs(b.posM - posM) < Math.abs(a.posM - posM) ? b : a)).station;
       view.at(new Date(since + (clockS - clock0) * 1000), near.lat, near.lon);
     },
+    filmed: films.flatMap((film) => filmedPart(film, run, stretch))[0],
     async outside(surface, startM) {
-      const [{ createOutsideView }, { createNetworkWorld }, { createDaylight }, { createLiving }, { boardsOn }, { runTrack, signalKey }, model] = await Promise.all([
-        import("./outside-view.ts"), import("./network-world.ts"), import("./daylight.ts"), import("./living.ts"), import("./limit-boards.ts"), import("./near-track.ts"), unit.model?.() ?? null,
-      ]);
-      const names = Object.fromEntries(service.runs.flatMap((r) => r.calls.map((c) => [c.station.id, c.station.name])));
-      const working = all.signals.signals.filter((g) => !g.assumed).map(signalKey);
-      return createOutsideView({
-        surface, startM, model, coupledUnits, lengthM: unit.spec.lengthM, trip: tripOf(service),
-        async world(_trainM, wireM) {
-          const world = await createNetworkWorld({ track: { ...runTrack(run), working }, names, sleeperSpacingM: SLEEPERS_M, wireM }, index.cellM);
-          const { heights = [], buildings = [], cover = [] } = world.scenery ?? {};
-          learnt([...heights, ...buildings, ...cover].map((v) => `${v.credit} (${v.licence})`), !world.scenery);
-          return world;
-        },
-        light: (stage, world) => createDaylight(stage, world),
+      const [{ createLiving }, { boardsOn }] = await Promise.all([import("./living.ts"), import("./limit-boards.ts")]);
+      return openBuiltWorld(surface, startM, {
+        run, index, unit, coupledUnits, trip: tripOf(service), sleeperSpacingM: SLEEPERS_M, learnt,
+        names: Object.fromEntries(service.runs.flatMap((r) => r.calls.map((c) => [c.station.id, c.station.name]))),
+        working: all.signals.signals.filter((g) => !g.assumed),
         living: (stage, light) => createLiving(stage, light, { signals: all.signals, boards: boardsOn(run, all.signals), traffic: traffic.now, track, unit: loadTrain, services: all.services, expected: met(run, all) }),
       });
     },
   };
+}
+
+function filmedPart({ way, cfg }: FilmAtHand, run: ServiceRun, { startAt, endAt }: Pick<Leg["runner"], "startAt" | "endAt">): NonNullable<Leg["filmed"]>[] {
+  const part = filmedStretch(way, run), at = (name?: string) => run.calls.find((c) => c.station.name === name)?.posM;
+  if (!part || part.toM < (at(startAt) ?? 0) || part.fromM > (at(endAt) ?? Infinity)) return [];
+  const coord = createEngineCoordinate(cfg);
+  return [{
+    ...part,
+    open: () => ({ coord, source: new VideoSource({ url: cfg.video, frameCount: cfg.frameCount }), frames: cfg.frameCount, frameAt: (posM) => coord.srcTToFrame(part.momentAt(posM)) }),
+  }];
 }
 
 /** Says why there is nothing to drive, and the way back. */

@@ -27,6 +27,10 @@ export interface Leg {
   boards?: Board[];
   /** Makes the view of its world, for a train that stands at `startM`. */
   outside(surface: HTMLCanvasElement, startM: number): Promise<OutsideView>;
+  /** The built world, where `outside` is another and there is a Network to make it from. */
+  built?(surface: HTMLCanvasElement, startM: number): Promise<OutsideView>;
+  /** The part of it that a film shows, where the drive has none of its own. */
+  filmed?: { fromM: number; toM: number; open(): Film };
   /** Lets the world know what the clock reads. */
   tellTime?(view: OutsideView, clockS: number, posM: number): void;
 }
@@ -34,6 +38,8 @@ export interface Leg {
 /** A Recording, and how distance along it turns into frames. */
 export interface Film {
   coord: EngineCoordinate;
+  /** The frame that shows a place on the leg. */
+  frameAt(posM: number): number;
   source: VideoSource;
   /** For the debug readout. */
   frames: number;
@@ -45,6 +51,7 @@ export interface Drive {
   legs: Leg[];
   /** Left out where the timetable does not say. */
   trip?: Trip;
+  /** The Recording it is made of. */
   film: Film | null;
   /** The other trains, and the signals. Null on a filmed Route: they are in the film. */
   traffic: DriveTraffic | null;
