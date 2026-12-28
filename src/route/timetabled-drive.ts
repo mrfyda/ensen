@@ -147,8 +147,8 @@ function leg(service: TimetabledService<Train>, run: ServiceRun, { index, all, t
       view.at(new Date(since + (clockS - clock0) * 1000), near.lat, near.lon);
     },
     async outside(surface, startM) {
-      const [{ createOutsideView }, { createNetworkWorld }, { createDaylight }, { createLiving }, { runTrack, signalKey }, model] = await Promise.all([
-        import("./outside-view.ts"), import("./network-world.ts"), import("./daylight.ts"), import("./living.ts"), import("./near-track.ts"), unit.model?.() ?? null,
+      const [{ createOutsideView }, { createNetworkWorld }, { createDaylight }, { createLiving }, { boardsOn }, { runTrack, signalKey }, model] = await Promise.all([
+        import("./outside-view.ts"), import("./network-world.ts"), import("./daylight.ts"), import("./living.ts"), import("./limit-boards.ts"), import("./near-track.ts"), unit.model?.() ?? null,
       ]);
       const names = Object.fromEntries(service.runs.flatMap((r) => r.calls.map((c) => [c.station.id, c.station.name])));
       const working = all.signals.signals.filter((g) => !g.assumed).map(signalKey);
@@ -161,7 +161,7 @@ function leg(service: TimetabledService<Train>, run: ServiceRun, { index, all, t
           return world;
         },
         light: (stage, world) => createDaylight(stage, world),
-        living: (stage, light) => createLiving(stage, light, { signals: all.signals, traffic: traffic.now, track, unit: loadTrain, services: all.services, expected: met(run, all) }),
+        living: (stage, light) => createLiving(stage, light, { signals: all.signals, boards: boardsOn(run, all.signals), traffic: traffic.now, track, unit: loadTrain, services: all.services, expected: met(run, all) }),
       });
     },
   };
