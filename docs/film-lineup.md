@@ -870,3 +870,23 @@ compared with the one before.
 - That leaves 16 stations and 15 legs.
 - **Seen while timing, before any run:** between two crossings the train averages 114 km/h. The tool tries speeds up to 14 rows a frame,
   and at 25 frames a second with this camera that is about 90 km/h. So it may fail where the train is fast. It is left as it is.
+
+## Is the truth still true? A rule set before any result was seen
+
+The film was put up in December 2023. The map is of December 2026, and in between the line west of Tunes was electrified. A platform, switch
+or crossing that was moved in between would make a false truth. The maintainer raised this while the tool was running. **At that moment 4 of
+its 39 parts were done. No result existed, and nothing it had written had been opened** but the log's first line, which gives the size of the film
+and the starting horizon.
+
+What is checked, none of it with the tool: the map as it was when the film was made against the map now; the lengths of the platforms and the
+gaps between fixed things in the film against the map; and what has been published about the works.
+
+- **A point stays** if the old map has it within 10 m of where the new one has it, or if the old map lacks it and the film's own ground gone by puts it
+  within 10 m, or 1.5% of the gap, of where the map has it from the nearest point that stays. Bridges that carry the track count as fixed unless the works replaced them.
+- **A point is dropped** if neither shows it, if the works moved or rebuilt it, or if the film's platform and the map's are more than 10 m apart in
+  length. A station with one end dropped is timed by the other. What the tool says of a point plays no part.
+- **A leg counts** if both its stations stay and the track between them has not been moved: over the leg the old map's and the new map's lengths differ
+  by less than 0.5%.
+- **The film gives a fair verdict** if the stations at both ends of the run stay, as the tool is told them, and 8 stations or more stay in all, and the
+  legs that count cover at least two thirds of the path.
+- If so, the run is scored on what stays, and given on all points too. If not, the film is set aside with its result unopened, and the search goes on.
