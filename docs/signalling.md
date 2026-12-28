@@ -300,7 +300,8 @@ A signal is cleared for a train when:
 2. afterwards every train could still get home, one after another.
 
 On the Vouga line the home board cannot hold a train. So the order to go is only given when
-the next station has a track free as well.
+the next station has a track free as well. A train that comes towards the Player takes the
+other track there, however late the Player is.
 
 The second rule keeps opposing trains off a single line, and it makes a deadlock
 impossible: there is always a train that can go on. A train may wait on the way only

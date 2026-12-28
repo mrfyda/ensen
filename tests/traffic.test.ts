@@ -348,8 +348,8 @@ describe("on a double line", () => {
    * The Player runs up behind a train that stands at the halt at 6 km, and waits at the signal at danger behind it; with `goesOn`,
    * only for as long as it must, and with `standsS`, for so long whatever the rule. Tells what each signal showed as it was passed.
    */
-  function follow({ blind = false, on = DOUBLE, goesOn = false, standsS = Infinity, untilS = 900 } = {}) {
-    const ahead = over([[0, 0], [300, 1500], [1700, 0]], [["h", 6000], ["c", 8200]]), me = over([[0, 240], [1700, 0]], [["c", 8200]]), third = over([[0, 420], [1800, 0]], [["c", 8200]]);
+  function follow({ blind = false, on = DOUBLE, goesOn = false, standsS = Infinity, untilS = 900, ahead = over([[0, 0], [300, 1500], [1700, 0]], [["h", 6000], ["c", 8200]]) } = {}) {
+    const me = over([[0, 240], [1700, 0]], [["c", 8200]]), third = over([[0, 420], [1800, 0]], [["c", 8200]]);
     const traffic = createTraffic({ signals: on, services: goesOn ? [ahead, me, third] : [ahead, me], startS: 170, player: me }), look = watch(on);
     const player = { run: 0, noseM: 300, vel: 0 }, passed: string[] = [], faults: string[] = [];
     let last = traffic.signalAhead(), stood = 0;
@@ -488,6 +488,14 @@ describe("on a double line", () => {
     assert.ok(noseM > 5400);
   });
 
+  test("there, a train that has stopped running at sight stands again at the next signal at danger", () => {
+    // The one ahead leaves its first halt just as the Player comes up behind it, and has a free block between them when it stands at the second.
+    const ahead = over([[0, 0], [250, 375], [480, 1500], [1700, 0]], [["g", 4000], ["h", 6000], ["c", 8200]]);
+    const { faults, passed } = follow({ on: CASCAIS, goesOn: true, ahead });
+    assert.deepEqual(passed.slice(-3), ["red", "yellow", "red"], `${passed}`);
+    assert.deepEqual(faults, []);
+  });
+
   test("the home signal of a station is never passed at danger", () => {
     const ahead = over([[0, 0], [600, 3000], [3100, 0]], [["b", 8200], ["c", 8300]]), me = over([[0, 240], [1700, 0]], [["c", 8200]]);
     const traffic = createTraffic({ signals: DOUBLE, services: [ahead, me], startS: 170, player: me }), player = { run: 0, noseM: 300, vel: 25 };
@@ -556,6 +564,14 @@ describe("behind another train, with one block from station to station", () => {
     at.noseM = 3000;
     const alone = createTraffic({ signals: SIMPLIFIED, services: [me], startS: 300, player: me, at });
     assert.deepEqual(alone.speeds().map((s) => [s.kmh, s.why, at.noseM + s.fromM, at.noseM + s.toM]), [[30, "sight", 5160, 5700]]);
+  });
+
+  test("simplified: an opposing train leaves the Player's track free in the station where they cross, however late the Player is", () => {
+    // The Player is reckoned to come to Bravo only after the other is booked to have left it.
+    const me = east([[0, 700], [1200, 1300], [1800, 0]]), other = west([[0, 100], [600, 700], [1200, 0]]), at = { run: 0, noseM: 250, vel: 0 };
+    const traffic = createTraffic({ signals: SIMPLIFIED, services: [me, other], startS: 40, player: me }), [, t] = traffic.trains;
+    while (t.noseM < 3000) traffic.tick(1, at);
+    assert.ok(t.way.sections.includes(-4), `${t.way.sections}`);
   });
 
   // 23.4 and 90.5.1: 30 km/h over the points to a siding, which here is track whose speed nobody has posted.

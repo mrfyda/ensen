@@ -762,11 +762,13 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
     const standsM = onLoop < 0 ? toM : begins[round!.after + 1] + noseAt(platformOn(round!.loop, t.service, stop)!, t.lengthM);
     // It can also have the time to wait where it does not call: some passing loops have no platform.
     const spare = standsLong(t, stop ? leavesS : leftS(t, fromM)), untilS = Math.max(nowS + 60, leavesS) + (spare ? VAGUE_S + spare : 30);
+    // On a simplified line it is given its track in a station when it sets out for there: a Player who comes the other way finds its own free, however late.
+    const early = plan.systems[plan.signals[t.way.main[t.stopAt].id].system].block === "simplified";
     const track = round ? way.sections.filter((_, k) => way.begins[k + 1] > Math.min(standsM, toM) - t.lengthM && way.begins[k] < Math.max(standsM, toM)) : beyondSwitch(way, fromM, toM);
     return track.some((i) => running.some((o) => {
       if (o === t || (!o.driven && (round || (stop ? o.calls.some((c) => c.stop === stop.stop) : !spare)))) return false;
       const over = comesOver(o, i, nowS);
-      return over !== null && over.inS < untilS && over.offS > nowS && (!!stop || over.against || aheadInTheEnd(o, t));
+      return over !== null && (over.inS < untilS || (o.driven && over.against && early)) && over.offS > nowS && (!!stop || over.against || aheadInTheEnd(o, t));
     }));
   }
 
@@ -840,7 +842,7 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
   function standsAt(t: Train, g: WaySignal, dt: number): void {
     if (waited.signal !== g.id) waited = { signal: g.id, s: 0, goes: false };
     const needS = standNow(g);
-    if (waited.goes || needS === null) return;
+    if (needS === null || (waited.goes && waited.s >= needS)) return;
     const stands = t.vel < 0.05 && g.atM - t.noseM < NEAR_M && lock.aspect(g.id) === "red";
     waited.s = stands ? waited.s + dt : 0;
     waited.goes = waited.s >= needS && (stands || needS === 0) && lock.canFollow(t);
