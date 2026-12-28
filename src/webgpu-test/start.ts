@@ -9,11 +9,13 @@
 //                         as WebGLRenderer's do, and the buffer is not needed.
 //   &stock                without the two mends below for what three.js 0.185.1 makes anew while driving
 //   &canvas               the film by way of a canvas, as where the browser cannot copy a VideoFrame to the graphics card
+//   &ao                   ambient occlusion on the built world, or &ao=only for nothing else; goes with &pass=own
 //   &gpu                  also times the graphics card
 
 import * as THREE from "three/webgpu";
 
 import { make } from "../route/renderers.ts";
+import { contact } from "./contact.ts";
 import { LampQuads } from "./lamps.ts";
 import { timed } from "./timing.ts";
 import { translate } from "./translate.ts";
@@ -27,7 +29,7 @@ export async function start(params: URLSearchParams): Promise<void> {
     return;
   }
   // `init` is asynchronous and the game makes its renderers where it cannot wait: both are made ready first.
-  const inline = params.get("pass") !== "own";
+  const inline = params.get("pass") !== "own" && !params.has("ao");
   const mended = !params.has("stock"), ready = await Promise.all([true, false].map((alpha) => open(alpha, asked === "webgpu-gl", inline, gpu, mended)));
   make.renderer = ({ alpha }) => timed(ready[alpha ? 0 : 1], alpha ? "cab" : "world", gpu);
   make.reflections = (renderer) => {
@@ -64,7 +66,7 @@ async function open(alpha: boolean, forceWebGL: boolean, inline: boolean, trackT
 
   // Shadows are asked for at their lights here, not at the renderer.
   let due = false;
-  const behind = new THREE.Color();
+  const behind = new THREE.Color(), shaded = !alpha && new URLSearchParams(location.search).has("ao") ? contact(renderer) : null;
   const { render } = renderer, shadowMap = renderer.shadowMap as typeof renderer.shadowMap & { autoUpdate: boolean; needsUpdate: boolean };
   Object.defineProperty(shadowMap, "needsUpdate", { get: () => due, set: (v: boolean) => { due = v; } });
   renderer.render = (scene, camera) => {
@@ -76,7 +78,7 @@ async function open(alpha: boolean, forceWebGL: boolean, inline: boolean, trackT
     // A plain background is not tone mapped either, but it is put into the page's own colours.
     const held = scene as THREE.Scene, { background } = held;
     if (inline && background instanceof THREE.Color && !renderer.getRenderTarget()) held.background = behind.copyLinearToSRGB(background);
-    render.call(renderer, scene, camera);
+    if (shaded && held.isScene && !renderer.getRenderTarget()) shaded(held, camera); else render.call(renderer, scene, camera);
     held.background = background;
   };
   return Object.assign(renderer, { forceContextLoss() {} }) as unknown as Classic;
