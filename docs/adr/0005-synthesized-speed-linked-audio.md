@@ -1,5 +1,7 @@
 # Audio is synthesized and speed-linked, not warped source
 
+**Status: superseded by ADR-0012.** That the Recording's own sound is not played still holds.
+
 The cab soundscape (traction/motor hum, rail-joint & sleeper clatter, brake hiss)
 is **synthesized and driven by the Player's instantaneous speed + notch** via the
 Web Audio API — not the Recording's own audio, and not silence.

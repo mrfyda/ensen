@@ -48,6 +48,10 @@ is built.
 > override. No Train-selection menu was built — the shell selects a line and a
 > service, and the unit follows from the Route.
 
+> **Note:** ADR-0012 replaced the sound this was written around. A profile now says where
+> every axle is and what the drive is made of, and the strike of a wheel comes from where
+> the track has a gap, so `sleeperSpacingM` is only drawn.
+
 ## Status
 Accepted. `cp-uqe-2300` (the unit the Campolide→Alverca recording was filmed on)
 is the first and only profile; its HUD skin is a stub pending item 3. Relates to

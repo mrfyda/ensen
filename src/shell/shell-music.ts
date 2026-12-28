@@ -5,12 +5,12 @@
 //  spang-a-lang ride, Charleston comping stabs, sparse vibraphone lead after
 //  the first chorus. Voiced to match a reference track's tempo/key/feel
 //  (spectral analysis: 117.5 bpm, C major, warm bass-forward balance) but
-//  synthesized on the fly per ADR-0005: nothing sampled, nothing external.
+//  synthesized on the fly: nothing sampled, nothing external.
 //  API: .start() after a user gesture · .toggle() · .stop() · .muted
 // ─────────────────────────────────────────────────────────────────────────
 
 const EnsenMusic = (() => {
-  // Same shape as the cab engine (audio.ts): the graph is built on the first
+  // The graph is built on the first
   // gesture, and every voice below runs only after start(). `stop()` is the one
   // path that tears it down, so the context itself stays nullable.
   let ctx: AudioContext | null = null;

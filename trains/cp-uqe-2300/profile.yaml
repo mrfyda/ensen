@@ -3,7 +3,7 @@
 # A Train is the UNIT you drive, decoupled from the ROUTE (the recording).
 # Pure data the engine reads — three voicings of one unit:
 #   • physics — inertial feel (the only load-bearing sim property)
-#   • audio   — synthesized cab voice, speed+notch linked (ADR-0005)
+#   • sound   — worked out from its axles, motors and brakes (ADR-0012)
 #   • hud     — which cab dashboard skin to wear (ADR-0007)
 #
 # Profiles are DATA, fetched by id at run time (ensen#9 D3) — they used to be
@@ -53,10 +53,9 @@ physics:
     - { kmh: 63, kN: 172.5 }
     - { kmh: 120, kN: 92.5 }
 
-# ── Running gear — shapes the switch/turnout clunk cadence (src/media/audio.ts).
-#  Off the drawing [1]: each bogie = 2 axles axleGapM apart ("du-dut"; 2.62 under the
-#  trailers); a car's two bogies are bogieGapM apart; `tail` following
-#  bogies fade out behind the cab, in every profile an ESTIMATE set by ear. Recording is an
+# ── Running gear — for the exterior; what is heard has its axles in `cars`.
+#  Off the drawing [1]: each bogie = 2 axles axleGapM apart (2.62 under the
+#  trailers); a car's two bogies are bogieGapM apart. Recording is an
 #  8-car 2×UQE formation.
 bogie: { axleGapM: 2.6, bogieGapM: 16.82 }
 

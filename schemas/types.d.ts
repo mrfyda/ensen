@@ -113,7 +113,7 @@ export interface RouteConfig {
    */
   frameCount: number;
   /**
-   * Sleeper pitch (m). Sets the rail-clatter CADENCE, which therefore tracks the warp by construction. Lives on the Route, not the Train: it is track rhythm, not unit voice (ADR-0007).
+   * Sleeper pitch (m): how the track is drawn, and what some of the telemetry tools count.
    */
   sleeperSpacingM: number;
   /**
@@ -128,26 +128,11 @@ export interface RouteConfig {
     distCrop?: CropBox1;
   };
   /**
-   * The ROUTE side of the audio seam — the WORLD's sound, not the train's (ADR-0005/0007).
+   * What the author of a filmed Route knows of the sound of its track: the WORLD's, not the train's (ADR-0012).
    */
   environment?: {
     /**
-     * Air rush, SPEED-linked. True of any route, so every Route sets it.
-     */
-    wind?: {
-      gainPerKmh: number;
-      maxGain: number;
-      /**
-       * Bandpass centre (Hz) at rest.
-       */
-      colorBase: number;
-      /**
-       * Hz added per km/h — the rush brightens with speed.
-       */
-      colorPerKmh: number;
-    };
-    /**
-     * Ambience bed, morphing by POSITION (source time). Sparse: each entry holds until the next.
+     * What is around the line, by source time: each entry holds until the next. It gives the train's sound back.
      *
      * @minItems 1
      */
@@ -157,7 +142,7 @@ export interface RouteConfig {
        */
       t: number;
       /**
-       * One of the four recipes src/media/audio.ts implements. An unknown name silently falls back to `open`, which is why this is an enum.
+       * One of the rooms of src/media/sound/rooms.ts.
        */
       bed: "station" | "open" | "urban" | "tunnel";
     }[];
@@ -170,7 +155,7 @@ export interface RouteConfig {
        */
       t: number;
       /**
-       * The three one-shots src/media/audio.ts implements. With a Service running the engine suppresses authored departure_chime triggers, because the dwell ritual owns that sound.
+       * `switch`: every axle strikes there as it runs over it. `crossing_bell`: a bell beside the track. `departure_chime` is left out of a drive, because the dwell ritual owns that sound.
        */
       kind: "departure_chime" | "switch" | "crossing_bell";
       /**

@@ -26,16 +26,11 @@ fps: 60
 # last 731 (12.18 s) are the channel's outro card, not forward-view footage.
 frameCount: 209460
 
-# Cape-gauge rural track; clatter cadence only (approx).
-# Lives on the Route, not the Train: track rhythm, not unit voice (ADR-0007).
+# Cape-gauge rural track, as it is drawn (approx).
 sleeperSpacingM: 0.6
 
-# ── Environment: the ROUTE side of the audio seam — the WORLD's sound, not
-#    the train's (ADR-0005/0007).
+# ── Environment: what its author knows of the sound of the track (ADR-0012).
 environment:
-  # Air rush, SPEED-linked. True of any route.
-  wind: { gainPerKmh: 0.0016, maxGain: 0.14, colorBase: 450, colorPerKmh: 9 }
-
   # Departs Minami-Ōtari (~t35).
   # Bed morphs by POSITION (source time, s); each entry holds until the next.
   ambience:

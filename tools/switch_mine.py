@@ -28,7 +28,7 @@ times land where you think they do.
     tools/switch_mine.py src.m4a --offset 30 --telemetry routes/<id>/telemetry.js
 
 `--offset` is the ingest trim (ADR-0004 `-ss`), so emitted times are in ROUTE
-source-time — the coordinate `environment.triggers[].t` is read in (audio.js).
+source-time — the coordinate `environment.triggers[].t` is read in (src/media/sound/world.ts).
 
 Candidates are NOT ground truth. Validate by eye against the frames before
 trusting anything (`--frames` prints the frame index to inspect per candidate).

@@ -46,8 +46,8 @@ first three hand-ingested routes.
 
 ## Nice-to-have
 
-- Clean under-cab audio (music-free) — helps sample-match the unit's voice for the
-  synth (ADR-0005); a constant music bed defeats audio-based speed cues.
+- Clean under-cab audio (music-free) — the unit's sound is measured on it (ADR-0012);
+  a constant music bed defeats that, and audio-based speed cues.
 - Station stops included — station rhythm + departure chimes are authored from the
   stop table (see Alcântara's 16 stops).
 - Minimal watermarks/logos over the track bed. (A GPS speedometer is the *one* good

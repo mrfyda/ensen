@@ -152,10 +152,9 @@ warped footage read as the speed the HUD claims? No instrument replaces this.
 
 ### H3. Unit voice provenance — *from ensen#7/#4*
 
-The Train profile's voicing is either **sample-matched** (reference recording
-named in the profile's `sources`, as `cp-uqe-3500` was, corr 0.78) or
-**explicitly marked generic** — and if generic, a reference-audio sourcing
-task exists. Ear-tuning without a reference is unsteerable; the reference
+The Train profile's `sound.heldAgainst` names the recording its sound was measured
+against (listed in its `sources`), and says whether that is of this very type or a
+like one. Ear-tuning without a reference is unsteerable; the reference
 need not be the Recording itself, only the same unit class with clean audio.
 
 ## What this gate is not

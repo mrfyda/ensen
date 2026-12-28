@@ -58,8 +58,8 @@ the timetable's assignments do; there is no unit picker.
 _Avoid_: locked train, realism mode
 
 **Train profile**:
-A Unit expressed as drivable data — physics feel, synthesized audio voice, which
-cab HUD skin to wear (`trains/<id>/profile.yaml`). The engine stays generic; a new
+A Unit expressed as drivable data — physics feel, where its axles are, what it sounds
+like, which cab HUD skin to wear (`trains/<id>/profile.yaml`). The engine stays generic; a new
 Unit is a new profile. The skin itself is engine code, named by id from the
 profile (ADR-0010 D4).
 _Avoid_: train config, vehicle model
@@ -70,10 +70,15 @@ interior). Distinct from engine chrome — the help/debug/authoring overlays, wh
 belong to the tool, not the cab.
 _Avoid_: overlay (ambiguous), UI
 
-**Ambience bed**:
-The continuous environment sound for a stretch of the Route (station, open line,
-tunnel), morphing by position so it stays glued to the footage under any warp.
-_Avoid_: background loop, soundtrack
+**Listener**:
+Where a drive is heard from: always where its picture is taken from, in the Driver's
+seat or at the camera outside (ADR-0012).
+_Avoid_: microphone, audio camera
+
+**Room**:
+What is around the train and gives its sound back: a platform, a cutting, a bridge, a
+tunnel. The Network says where, and on a filmed Route its author's **ambience beds** do.
+_Avoid_: background loop, soundtrack, reverb zone
 
 **Position trigger**:
 A one-shot Route event (departure chime, switch clunk, crossing bell) that fires

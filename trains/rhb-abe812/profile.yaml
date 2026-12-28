@@ -48,7 +48,7 @@ physics:
     - { kmh: 31, kN: 280 }
     - { kmh: 100, kN: 86 }
 
-# ── Running gear — clunk cadence (src/media/audio.ts). 3-car articulated on Jakobs
+# ── Running gear — what is heard has its axles in `cars`. 3-car articulated on Jakobs
 #  bogies; axle/bogie gaps NOT sourced (standard-ish metre-gauge values).
 bogie: { axleGapM: 2.4, bogieGapM: 15 }
 

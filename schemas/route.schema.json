@@ -39,7 +39,7 @@
     "sleeperSpacingM": {
       "type": "number",
       "exclusiveMinimum": 0,
-      "description": "Sleeper pitch (m). Sets the rail-clatter CADENCE, which therefore tracks the warp by construction. Lives on the Route, not the Train: it is track rhythm, not unit voice (ADR-0007)."
+      "description": "Sleeper pitch (m): how the track is drawn, and what some of the telemetry tools count."
     },
     "video": {
       "type": "string",
@@ -63,43 +63,12 @@
     "environment": {
       "type": "object",
       "additionalProperties": false,
-      "description": "The ROUTE side of the audio seam — the WORLD's sound, not the train's (ADR-0005/0007).",
+      "description": "What the author of a filmed Route knows of the sound of its track: the WORLD's, not the train's (ADR-0012).",
       "properties": {
-        "wind": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": [
-            "gainPerKmh",
-            "maxGain",
-            "colorBase",
-            "colorPerKmh"
-          ],
-          "description": "Air rush, SPEED-linked. True of any route, so every Route sets it.",
-          "properties": {
-            "gainPerKmh": {
-              "type": "number",
-              "minimum": 0
-            },
-            "maxGain": {
-              "type": "number",
-              "minimum": 0,
-              "maximum": 1
-            },
-            "colorBase": {
-              "type": "number",
-              "exclusiveMinimum": 0,
-              "description": "Bandpass centre (Hz) at rest."
-            },
-            "colorPerKmh": {
-              "type": "number",
-              "description": "Hz added per km/h — the rush brightens with speed."
-            }
-          }
-        },
         "ambience": {
           "type": "array",
           "minItems": 1,
-          "description": "Ambience bed, morphing by POSITION (source time). Sparse: each entry holds until the next.",
+          "description": "What is around the line, by source time: each entry holds until the next. It gives the train's sound back.",
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -120,7 +89,7 @@
                   "urban",
                   "tunnel"
                 ],
-                "description": "One of the four recipes src/media/audio.ts implements. An unknown name silently falls back to `open`, which is why this is an enum."
+                "description": "One of the rooms of src/media/sound/rooms.ts."
               }
             }
           }
@@ -147,7 +116,7 @@
                   "switch",
                   "crossing_bell"
                 ],
-                "description": "The three one-shots src/media/audio.ts implements. With a Service running the engine suppresses authored departure_chime triggers, because the dwell ritual owns that sound."
+                "description": "`switch`: every axle strikes there as it runs over it. `crossing_bell`: a bell beside the track. `departure_chime` is left out of a drive, because the dwell ritual owns that sound."
               },
               "squeal": {
                 "type": "boolean",

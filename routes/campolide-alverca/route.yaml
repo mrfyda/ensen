@@ -30,15 +30,10 @@ frameCount: 43500
 video: route.mp4
 
 # Iberian gauge; also the metric scale the ADR-0006 telemetry tooling used.
-# Lives on the Route, not the Train: track rhythm, not unit voice (ADR-0007).
 sleeperSpacingM: 0.6
 
-# ── Environment: the ROUTE side of the audio seam — the WORLD's sound, not
-#    the train's (ADR-0005/0007).
+# ── Environment: what its author knows of the sound of the track (ADR-0012).
 environment:
-  # Air rush, SPEED-linked. True of any route.
-  wind: { gainPerKmh: 0.0016, maxGain: 0.14, colorBase: 450, colorPerKmh: 9 }
-
   # Departs the Campolide platform, then out onto the line.
   # Bed morphs by POSITION (source time, s); each entry holds until the next.
   ambience:

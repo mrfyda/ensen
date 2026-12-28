@@ -26,8 +26,7 @@ fps: 59.94
 # Measured from the re-encode: 7012.42 s @ 59.94 fps (ffprobe nb_frames).
 frameCount: 420325
 
-# Metre-gauge track. Feeds the rail-clatter cadence only (approx, unsourced).
-# Lives on the Route, not the Train: track rhythm, not unit voice (ADR-0007).
+# Metre-gauge track. As it is drawn (approx, unsourced).
 sleeperSpacingM: 0.65
 
 # ── OCR provenance: where the burnt-in readouts sit, in RE-ENCODE pixels
@@ -39,12 +38,8 @@ sleeperSpacingM: 0.65
 ocr:
   speedCrop: [25, 845, 130, 80]
 
-# ── Environment: the ROUTE side of the audio seam — the WORLD's sound, not
-#    the train's (ADR-0005/0007).
+# ── Environment: what its author knows of the sound of the track (ADR-0012).
 environment:
-  # Air rush, SPEED-linked. True of any route.
-  wind: { gainPerKmh: 0.0016, maxGain: 0.14, colorBase: 450, colorPerKmh: 9 }
-
   # Departs the St. Moritz platform (dep ~t14). Position-specific crossings and
   # announcements are not yet authored from this footage (ensen#8).
   # Bed morphs by POSITION (source time, s); each entry holds until the next.

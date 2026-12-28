@@ -24,15 +24,10 @@ fps: 30
 frameCount: 97860
 
 # Iberian gauge; clatter cadence only.
-# Lives on the Route, not the Train: track rhythm, not unit voice (ADR-0007).
 sleeperSpacingM: 0.6
 
-# ── Environment: the ROUTE side of the audio seam — the WORLD's sound, not
-#    the train's (ADR-0005/0007).
+# ── Environment: what its author knows of the sound of the track (ADR-0012).
 environment:
-  # Air rush, SPEED-linked. True of any route.
-  wind: { gainPerKmh: 0.0016, maxGain: 0.14, colorBase: 450, colorPerKmh: 9 }
-
   # Station ambience beds are AUTHORED FROM MEASUREMENT: the GPS zero-run stop
   # table, with station names verified against the video overlays and the tunnel
   # confirmed by frame inspection.
