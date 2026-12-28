@@ -966,8 +966,7 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
     return {
       // A part-run reports the span actually driven, not the whole published
       // Service — but only then, because the published wording is the better
-      // wording where it applies (the Ōito table spells its origin without the
-      // macron its service name carries).
+      // wording where it applies.
       service: startIdx > 0 || endIdx < published.length - 1
         ? { ...(opts.service || {}), from: stations[0].name, to: stations[stations.length - 1].name }
         : opts.service || { from: stations[0].name, to: stations[stations.length - 1].name },

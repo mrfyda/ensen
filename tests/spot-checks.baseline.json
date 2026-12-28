@@ -461,7 +461,7 @@
       },
       "stations": [
         {
-          "name": "Minami-Otari",
+          "name": "Minami-Ōtari",
           "t": 35,
           "posM": 11.59722222222222
         },
@@ -471,7 +471,7 @@
           "posM": 4163.9583333335795
         },
         {
-          "name": "Kita-Otari",
+          "name": "Kita-Ōtari",
           "t": 817,
           "posM": 8327.305555556846
         },
@@ -491,7 +491,7 @@
           "posM": 24076.777777785755
         },
         {
-          "name": "Kubiki-Ono",
+          "name": "Kubiki-Ōno",
           "t": 2965,
           "posM": 29655.19444445934
         },

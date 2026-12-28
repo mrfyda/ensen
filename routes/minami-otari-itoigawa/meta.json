@@ -41,13 +41,13 @@
   "stationsMethod": "Stops = v<2 km/h dwells (≥4 s) in the cleaned speed trace, mapped IN ORDER to the JR West station sequence and cross-checked by anchored cumulative distance. 'km' = OFFICIAL km-from-Minami-Ōtari (Wikipedia route table; = station_km_from_Matsumoto − 70.1). arr/dep = recording seconds. A 4 s hold at ~5.5 km (between Nakatsuchi and Kita-Ōtari) is a signal stop, not a station (omitted). Mid-route cumulative drifts ~1 km under official (approximate speedo).",
   "stationsGeo": "From the stations' Wikipedia infoboxes (JR West Ōito Line).",
   "stations": [
-    { "name": "Minami-Otari", "km": 0.0,  "lat": 36.77463, "lon": 137.90834, "arr": null, "dep": 35,   "stop": true, "note": "terminus (departure); origin dwell source t30→t35" },
+    { "name": "Minami-Ōtari", "km": 0.0,  "lat": 36.77463, "lon": 137.90834, "arr": null, "dep": 35,   "stop": true, "note": "terminus (departure); origin dwell source t30→t35" },
     { "name": "Nakatsuchi",   "km": 4.0,  "lat": 36.80559, "lon": 137.90784, "arr": 371,  "dep": 407,  "stop": true },
-    { "name": "Kita-Otari",   "km": 8.4,  "lat": 36.84259, "lon": 137.90638, "arr": 817,  "dep": 853,  "stop": true },
+    { "name": "Kita-Ōtari",   "km": 8.4,  "lat": 36.84259, "lon": 137.90638, "arr": 817,  "dep": 853,  "stop": true },
     { "name": "Hiraiwa",      "km": 14.9, "lat": 36.88695, "lon": 137.86548, "arr": 1352, "dep": 1382, "stop": true },
     { "name": "Kotaki",       "km": 21.7, "lat": 36.93811, "lon": 137.85959, "arr": 2207, "dep": 2233, "stop": true, "note": "cum ~20.3 km — approximate-speedo drift ~1.4 km mid-route" },
     { "name": "Nechi",        "km": 25.3, "lat": 36.96667, "lon": 137.86711, "arr": 2594, "dep": 2633, "stop": true },
-    { "name": "Kubiki-Ono",   "km": 30.2, "lat": 37.00607, "lon": 137.87247, "arr": 2965, "dep": 2991, "stop": true },
+    { "name": "Kubiki-Ōno",   "km": 30.2, "lat": 37.00607, "lon": 137.87247, "arr": 2965, "dep": 2991, "stop": true },
     { "name": "Himekawa",     "km": 32.1, "lat": 37.02036, "lon": 137.86081, "arr": 3152, "dep": 3179, "stop": true },
     { "name": "Itoigawa",     "km": 35.3, "lat": 37.04361, "lon": 137.86134, "arr": 3491, "dep": null, "stop": true, "note": "terminus; forward view ends on the arrival crawl (~4.6 km/h) at t=3491, then a channel outro card (excluded via frameCount) — no clean 0-dwell captured" }
   ],
