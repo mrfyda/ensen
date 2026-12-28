@@ -61,6 +61,8 @@ function need<T extends HTMLElement>(id: string): T {
 }
 const status = need<HTMLDivElement>("status");
 status.textContent = "loading…";
+// PROTOTYPE: &renderer=webgpu, or webgpu-gl for its WebGL 2 fallback, draws with three.js's WebGPURenderer.
+if (import.meta.env.DEV && params.has("renderer")) await (await import("../webgpu-test/start.ts")).start(params);
 
 // Content arrives at run time, so the engine cannot be configured before it does.
 // Top-level await rather than wrapping the whole module in an async function:

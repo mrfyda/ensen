@@ -13,6 +13,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 
+import { make } from "./renderers.ts";
 import { leanAt, leanOver } from "./tilting.ts";
 import { trackShade } from "./track-shade.ts";
 import { lampsHere, openAirM, shutOut, trainInDark } from "./tunnels.ts";
@@ -78,7 +79,7 @@ const CLEAR_OF_TRAIN_M = 7;        // the least between its end and a camera in 
 export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView> {
   const model = o.model ?? unseen(o.lengthM ?? 100);
   const trainM = model.lengthM * o.coupledUnits, world = await o.world(trainM, model.contactWireM), { line } = world;
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+  const renderer = make.renderer({ antialias: true, powerPreference: "high-performance" });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.92;
   renderer.shadowMap.enabled = true;

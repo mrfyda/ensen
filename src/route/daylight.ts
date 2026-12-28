@@ -7,6 +7,7 @@
 
 import * as THREE from "three";
 
+import { make } from "./renderers.ts";
 import { lampLight } from "./tunnels.ts";
 
 import type { Light, Stage } from "./light.ts";
@@ -83,7 +84,7 @@ export function createDaylight({ renderer, scene, sun, surfaces: M }: Stage, wor
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1300, 32, 24), new THREE.ShaderMaterial({ ...DOME, uniforms, side: THREE.BackSide, fog: false, dithering: true, depthWrite: false }));
   dome.renderOrder = 1000;
   dome.frustumCulled = false;
-  const alone = new THREE.Scene(), pmrem = new THREE.PMREMGenerator(renderer);
+  const alone = new THREE.Scene(), pmrem = make.reflections(renderer);
   let mirrored: THREE.WebGLRenderTarget | null = null, shown = { height: NaN, bearing: NaN }, inCab = true;
   M.polished.color.set(0xffffff);
   M.sleeper.color.set(0x7d766c); M.ballast.color.set(0xb9b2a8); M.concrete.color.set(0xc4bdb2);

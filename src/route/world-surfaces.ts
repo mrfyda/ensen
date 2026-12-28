@@ -5,6 +5,7 @@
 
 import * as THREE from "three";
 
+import { make } from "./renderers.ts";
 import { shutOut } from "./tunnels.ts";
 import { sleeperShape, tuftShape } from "./world-parts.ts";
 
@@ -239,7 +240,7 @@ export class Mesher {
       if (dark) shape.setAttribute("dark", new THREE.InstancedBufferAttribute(dark, 1));
       if (lamp) shape.setAttribute("lamp", new THREE.InstancedBufferAttribute(lamp, 1));
     }
-    const tinted = (mesh: THREE.InstancedMesh) => { if (tint) mesh.instanceColor = new THREE.InstancedBufferAttribute(tint, 3, true); return mesh; };
+    const tinted = (mesh: THREE.InstancedMesh) => { if (tint) mesh.instanceColor = make.tints(tint); return mesh; };
     if (placed) return tinted(this.placed(shape, material, places));
     const mesh = new THREE.InstancedMesh(shape, material, places.length / 5), wide = surface === "grass" ? 1.7 : 1;
     for (let i = 0; i < mesh.count; i++) {

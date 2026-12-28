@@ -7,6 +7,8 @@
 
 import * as THREE from "three";
 
+import { make } from "./renderers.ts";
+
 import type { CabModel, CabState } from "../content/trains.ts";
 import type { Eye, View3D } from "./view-3d.ts";
 
@@ -50,7 +52,7 @@ const BACKDROP = {
 };
 
 export function createCabView(surface: HTMLCanvasElement, cab: CabModel): CabView {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
+  const renderer = make.renderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.25;
   renderer.shadowMap.enabled = true;
@@ -75,7 +77,7 @@ export function createCabView(surface: HTMLCanvasElement, cab: CabModel): CabVie
   pane(1.0, 0.8, 6, [1.25, -0.05, -1.2]);
   pane(0.9, 0.8, 4, [-1.1, -0.1, 0]);
   pane(2.4, 1.4, 0.7, [0.4, 0.1, 1.2]);     // the pale bulkhead behind the Driver
-  const pmrem = new THREE.PMREMGenerator(renderer);
+  const pmrem = make.reflections(renderer);
   scene.environment = pmrem.fromScene(room, 0.015).texture;
   pmrem.dispose();
 

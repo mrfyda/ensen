@@ -7,6 +7,7 @@
 
 import * as THREE from "three";
 
+import { make } from "./renderers.ts";
 import { shutOut } from "./tunnels.ts";
 
 import type { Train, Trip, UnitCar, UnitModel } from "../content/trains.ts";
@@ -64,7 +65,7 @@ export class TrainForms {
     this.renderer = renderer; this.scene = scene; this.unit = unit;
     this.warm.position.y = -4000;
     scene.add(this.warm);
-    const white = new THREE.Scene(), pmrem = new THREE.PMREMGenerator(renderer);
+    const white = new THREE.Scene(), pmrem = make.reflections(renderer);
     white.background = new THREE.Color(1, 1, 1);
     this.daylight = pmrem.fromScene(white);
     this.studio.environment = this.daylight.texture;
