@@ -34,12 +34,12 @@ per-station results — adopted; HP/EXP/line-unlock juice rejected).
   limit holds until the train's tail is past it, and the system does not brake a train
   for a sustained overspeed while it is slowing down. Rules and sources:
   docs/signalling.md.
-- **A wait at a red signal costs no departure** (2026-12-28). A starting signal at danger
-  keeps the train at its platform after its time, through no fault of the Player. The
-  seconds that it stood there at red, from when it could have left, are taken off before the
-  departure is scored. The debrief still shows how late it left. A delay of the Player's own
-  counts as before. Arrivals are not touched: whether the next one should be let off too is
-  open, because CP's times leave some of the wait to be made up on the way.
+- **A wait at a red signal costs no punctuality** (2026-12-28). A signal at danger keeps the
+  train standing through no fault of the Player. The seconds that it stood there, at a
+  platform from when it could have left, are taken off before a departure or an arrival is
+  scored, and so on at every stop until the train has caught up. The debrief still shows how
+  late it was. A delay of the Player's own counts as before, and so does what braking for the
+  signal and starting again cost.
 - **What signals order of the speed is scored as a limit** (same date): at sight, and after a
   yellow signal where there is no Convel. Rules and sources: docs/signalling.md. Running up to
   within 30 m of a train at sight costs as much as a signal passed at danger, 100 points.

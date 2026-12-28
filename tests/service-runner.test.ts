@@ -1064,6 +1064,27 @@ test("time that a signal keeps the train at its platform costs no punctuality th
   }
 });
 
+test("a delay from a signal at danger costs no punctuality further on either, until the train has caught up", () => {
+  /** Red at A for so long, then so many seconds of running to B, and from there to C. */
+  const scores = (redS: number, toB: number, toC: number) => {
+    const r = mkRunner(), tick = (pos: number, vel: number, aspect: "red" | "green" = "green") => r.tick({ dt: 0.1, pos, vel, notch: vel ? 1 : -3, signal: { ...RED, kind: "starting", aspect, distanceM: 60, stopM: 60 } });
+    let pos = 0;
+    const wait = () => { for (let i = 0; i < 6000 && !r.view().departWindowOpen; i++) tick(pos, 0); };
+    const run = (seconds: number) => {
+      const from = pos, m = r.view().nextStop?.distanceM ?? 1000, n = seconds * 10;
+      for (let i = 1; i <= n; i++) tick(pos = from + m * i / n, i < n ? m / seconds : 0);
+      for (let i = 0; i < 20; i++) tick(pos, 0);
+    };
+    wait();
+    for (let i = 0; i < redS * 10; i++) tick(0, 0, "red");
+    run(toB); wait(); run(toC);
+    return r.scorecard().stations.flatMap(({ arr, dep }) => [arr, dep]).flatMap((t) => (t ? [Math.round(t.score!)] : []));
+  };
+  assert.deepEqual(scores(172, 200, 260), [100, 100, 100, 100], "it stays as late as the signal made it");
+  assert.deepEqual(scores(172, 330, 260).slice(0, 2), [100, 0], "it lost over two minutes more by itself");
+  assert.deepEqual(scores(100, 100, 390), [100, 100, 100, 0], "it had caught up at B, and was late again by itself");
+});
+
 test("a speed that a signal orders is told ahead, scored like a limit, and gone when the signal says so", () => {
   const r = mkRunner({ physics: { maxAccel: 0.8, maxBrake: 1, ebBrake: 1.2, rolling: 0.05, maxSpeed: 120 } });
   cab(r).standUntil((v) => v.departWindowOpen);

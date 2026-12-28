@@ -650,6 +650,7 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
   let holdEnteredAt = clockS;  // wall time the current hold began
   let holdPosM = stations[0].posM; // where the train stands during this hold
   let keptS = 0;               // …and how long a signal has kept it there since it could go
+  let signalLateS = 0;         // how much of its lateness is from standing at signals at danger
   let compressed = false;      // this hold has already had its dead time cut
   let chimed = false;
   let doorsOpen = true;
@@ -782,10 +783,11 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
   }
 
   // Record one timetable event (an arrival or a departure) against schedule.
-  // Time that a signal at danger kept it is no fault of the Player's: that is not scored.
-  function scoreTiming(station: Station, kind: "arr" | "dep", scheduledS: number, excusedS = 0): TimingEntry {
-    const deltaS = Math.round(clockS - scheduledS);
-    const score = punctualityScore(Math.round(clockS - scheduledS - excusedS), rules);
+  // Time that a signal at danger kept it is no fault of the Player's: that is not scored, until the train has caught up.
+  function scoreTiming(station: Station, kind: "arr" | "dep", scheduledS: number): TimingEntry {
+    const lateS = clockS - scheduledS, deltaS = Math.round(lateS);
+    signalLateS = Math.max(0, Math.min(signalLateS, lateS));
+    const score = punctualityScore(Math.round(lateS - signalLateS), rules);
     const entry = { station: station.name, kind, scheduledS, actualS: clockS, deltaS, score };
     ledger.timing.push(entry);
     while (timetableCursor < timetable.length
@@ -851,7 +853,7 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
     const station = stations[stationIdx];
     const early = !departWindowOpen;
     if (early) penalise("early-departure", rules.penEarlyDeparture);
-    const t = station.dep == null ? null : scoreTiming(station, "dep", sched(station.dep), keptS);
+    const t = station.dep == null ? null : scoreTiming(station, "dep", sched(station.dep));
     emit("departure", {
       station: station.name,
       early,
@@ -1248,6 +1250,7 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
       const waiting = phase === "running" || (phase === "hold" && departWindowOpen && signal.kind === "starting");
       if (atRest && waiting && signal.aspect === "red" && (phase === "hold" || signal.distanceM <= rules.signalHeldM)) {
         signalled.heldS += input.dt;
+        signalLateS += input.dt;
         if (phase === "hold") keptS += input.dt;
       }
       if (!atRest && (signal.roomM ?? Infinity) < rules.sightRoomM) {
