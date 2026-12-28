@@ -804,3 +804,69 @@ three were not used.
   the side, as on the third film.
 - All times and their uncertainties are committed before the tool is started on this film. Anything after a change to the
   tool is reported apart, and is no longer a blind test.
+
+## The truth, timed before the tool was started
+
+All of it was read by eye off a strip made from the film: row 1000 of the 1080 of every frame, one under the other, so that a line is
+0.04 s. Whatever lies on the ground shows there once, as it passes a fixed spot ahead of the camera. Doubtful places were also looked at
+in pictures 0.2 s apart. A platform's edge is then 4 m ahead of the camera, one across the next track 8.5 m, and anything at rail level
+5.5 m, from the gauge and the sleepers in the picture. The tool had not been started on this film.
+
+**Trim:** seconds 33 to 6693. The opening dissolve is over at 32.4 s, and the film has no closing titles: it ends at 6693.8 s, with the train
+at the buffers. The name plate "Faro" is on the picture until 44 s, as such plates are at every station. No cut was found: every frame was
+compared with the one before.
+
+| station | near end: film s | map m | far end: film s | map m | platform | good to, m |
+|---|---|---|---|---|---|---|
+| Faro | (starts beside it) |  | 89.8 | 593.6 | R | 8 |
+| Parque das Cidades | 426.35 | 8 327.1 | 487 | 8 476.1 | R | 5 |
+| Almancil | 746.5 | 12 625.6 | 764.7 | 12 723.6 | R | 4 |
+| Loulé | 983.9 | 15 907.5 | 1451 | 16 226.9 | R | 8 |
+| Boliqueime | 1924.95 | 24 619.3 | 1935 | 24 701.8 | across the next track | 5 |
+| Albufeira - Ferreiras | 2411.75 | 33 147.2 | 2509.65 | 33 447.4 | L | 4 |
+| Tunes | 2773.2 | 38 326.9 | 3156.6 | 38 627.2 | R | 5 |
+| Algoz | 3394.2 | 42 878.0 | 3459.5 | 42 980.4 | L | 4 |
+| Poço Barreto | 3952.9 | 50 676.4 | 4027.7 | 50 756.4 | R | 5 |
+| Silves | 4302.7 | 55 709.6 | 4384.7 | 55 915.7 | L | 5 |
+| Estômbar - Lagoa | 4712.6 | 61 766.1 | 4813.5 | 61 934.2 | L | 5 |
+| Ferragudo | 4978 | 64 922.9 | 4990.5 | 65 003.0 | L | 5 |
+| Portimão | 5272.4 | 66 879.3 | 5405.55 | 67 059.0 | L | 6 |
+| Mexilhoeira Grande | 5970.2 | 75 736.2 | (being rebuilt) |  | L | 5 |
+| Meia Praia | 6358.1 | 81 176.9 | 6369.55 | 81 259.3 | L | 5 |
+| Lagos | 6629.4 | 83 658.0 | (stops beside it) |  | L | 4 |
+
+| film s | map m | what | good to, m | | film s | map m | what | good to, m |
+|---|---|---|---|---|---|---|---|---|
+| 122.05 | 1 000.1 | crossing | 4 | | 3634.55 | 46 371.1 | crossing | 4 |
+| 177.50 | 2 075.3 | bridge | 5 | | 3664.85 | 46 919.4 | crossing | 4 |
+| 183.20 | 2 203.8 | crossing | 4 | | 3805.80 | 47 871.1 | crossing | 4 |
+| 197.05 | 2 522.8 | bridge | 5 | | 3884.27 | 49 472.4 | crossing | 4 |
+| 219.70 | 3 071.0 | crossing | 4 | | 3940.90 | 50 537.7 | crossing | 6 |
+| 288.55 | 4 869.8 | crossing | 4 | | 4213.65 | 53 648.3 | crossing | 4 |
+| 561.10 | 9 265.5 | crossing | 4 | | 4301.35 | 55 691.9 | crossing | 4 |
+| 810.00 | 12 729.3 | crossing | 4 | | 4921.00 | 63 677.9 | bridge | 5 |
+| 910.85 | 14 555.6 | crossing | 4 | | 4959.10 | 64 617.7 | crossing | 4 |
+| 1610.90 | 18 832.1 | crossing | 4 | | 5098.65 | 65 860.1 | bridge, start | 5 |
+| 1645.50 | 19 880.9 | crossing | 4 | | 5117.35 | 66 175.0 | bridge, end | 5 |
+| 1676.20 | 20 853.3 | crossing | 4 | | 5425.60 | 67 206.6 | crossing | 6 |
+| 1743.20 | 21 772.3 | crossing | 4 | | 5726.00 | 72 677.6 | bridge | 5 |
+| 1835.35 | 22 942.7 | crossing | 4 | | 5784.85 | 73 537.8 | crossing | 4 |
+| 2084.05 | 26 089.2 | bridge | 6 | | 6069.35 | 76 149.6 | crossing | 4 |
+| 2113.70 | 26 786.8 | bridge | 5 | | 6114.35 | 76 945.9 | crossing | 4 |
+| 3372.85 | 42 582.5 | crossing | 4 | | 6165.85 | 77 547.0 | bridge | 5 |
+| 3381.40 | 42 722.9 | crossing | 4 | | 6221.45 | 78 290.2 | crossing | 4 |
+| 3502.78 | 43 522.3 | crossing | 4 | | 6355.70 | 81 152.9 | crossing | 4 |
+| 3604.95 | 45 749.4 | bridge | 5 | | | | | | |
+
+- "Good to" is an estimate, as before: 4 m for an edge on the map and more where it is not clear. Crossings and bridges are timed at
+  their middle.
+- **Checked by the ground gone by.** Round every station the distance the track bed moves in the picture was measured apart from the tool, with
+  the sleepers (0.60 m) as the scale. It is good to 1 or 2%. It says which edge the map means, and the ends above agree with it to 10 m or
+  better. It is not used for anything else.
+- **Alcantarilha is left out.** The platform in the film is 236 m long, the one on the map 104 m. The line west of Tunes was being
+  rebuilt when the film was made. For the same reason only the near end is used at Mexilhoeira Grande, where the far half was a building site.
+- **Boliqueime** is timed on the platform across the next track. The one beside the train runs on for 184 m, the map's for 99 m.
+- **At Loulé the train stands on another track** than the plan's, 13 m to the side, and at Portimão on the next one.
+- That leaves 16 stations and 15 legs.
+- **Seen while timing, before any run:** between two crossings the train averages 114 km/h. The tool tries speeds up to 14 rows a frame,
+  and at 25 frames a second with this camera that is about 90 km/h. So it may fail where the train is fast. It is left as it is.
