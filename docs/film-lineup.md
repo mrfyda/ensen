@@ -951,7 +951,7 @@ Run once and scored once, with `tools/film_lineup.py` byte for byte as at `7ba23
   so the stations alone do not show it.
 - **The tool says so itself.** `align` refused the run and wrote nothing: "the run departs from the slide by 12.2% over a kilometre, over 6%". The other
   limit was not touched: the headings differ by 0.70°, under 3°. The refusal is right.
-- **Elsewhere it holds.** 29 of the 33 gaps are within 2%, and the 37 crossings and bridges are 7 m out in the median.
+- **Elsewhere it holds.** 28 of the 33 gaps are within 2%, and the 37 crossings and bridges are 7 m out in the median.
 
 | station | map m | line-up | slide only | leg from the one before | line-up | slide only |
 |---|---|---|---|---|---|---|
