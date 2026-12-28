@@ -30,6 +30,8 @@ const G = 9.81;
 
 /** One position below full service brake. */
 export const EB_NOTCH = -5;
+/** Where the handle is while a train stands and waits for its Driver: it holds every Unit on 35 in a thousand, the steepest line here. */
+export const HOLD_NOTCH = -3;
 
 /** Tractive effort at a speed, as a share of the starting effort; 1 throughout for a profile with no curve. */
 export function teFactor(phys: TrainPhysics, kmh: number): number {

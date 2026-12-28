@@ -28,7 +28,7 @@
 
 import { createAudioEngine } from "../media/audio.ts";
 import { createServiceRunner, joinScorecards, PENALTY_LABELS, formatClock } from "../engine/service-runner.ts";
-import { EB_NOTCH, step } from "../engine/train-physics.ts";
+import { EB_NOTCH, HOLD_NOTCH, step } from "../engine/train-physics.ts";
 import * as DriveNotes from "./drive-notes.ts";
 import * as ServiceHud from "./service-hud.ts";
 import * as ServiceResults from "./service-results.ts";
@@ -72,7 +72,7 @@ const { train: TRAIN, film: FILM, traffic: TRAFFIC } = DRIVE, PHYS = TRAIN.physi
 let legAt = 0, LEG = DRIVE.legs[0];     // a train that changes ends on the way is driven as two
 let pos = 0;      // m along route
 let vel = 0;      // m/s
-let notch = 0;    // master controller: +1..+4 power, 0 coast, -1..-4 brake, -5 EB
+let notch = HOLD_NOTCH;    // master controller: +1..+4 power, 0 coast, -1..-4 brake, -5 EB
 let debug = false;
 let paused = false;
 let last: number | null = null;
@@ -128,7 +128,7 @@ function putOnBlocks(readyS?: number) {
   toasts = [];
   clockRoll = null;
   TimetableCard.hide();
-  vel = 0; notch = 0;
+  vel = 0; notch = HOLD_NOTCH;
   SERVICE = createServiceRunner({ ...LEG.runner, readyS });
   pos = SERVICE.startPosM;
 }
@@ -555,7 +555,7 @@ function serviceTick(dt: number) {
   for (const c of commands) {
     if (c.cmd === "seek") {
       // Placed AT the stop position: a cut, never a reverse (ADR-0001/0003).
-      pos = c.posM; vel = 0; notch = 0;
+      pos = c.posM; vel = 0; notch = HOLD_NOTCH;
       placeAt(pos);
     } else if (c.cmd === "compress") {
       TRAFFIC?.tick(c.jumpS, standing());

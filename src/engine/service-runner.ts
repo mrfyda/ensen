@@ -1236,9 +1236,9 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
     const wasEb = prevNotch <= rules.ebNotch;
     const isEb = input.notch <= rules.ebNotch;
     if (isEb && !wasEb) engageEb("player");
-    // A single-step handle move is free; slamming across the scale is not.
+    // A single-step handle move is free, and any while the train stands; slamming across the scale on the move is not.
     const steps = Math.abs(input.notch - prevNotch);
-    if (steps > 1) drivePen.notch += rules.notchJumpWeight * (steps - 1);
+    if (steps > 1 && input.vel > rules.restSpeedMps) drivePen.notch += rules.notchJumpWeight * (steps - 1);
     prevNotch = input.notch;
   }
 
