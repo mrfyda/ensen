@@ -782,3 +782,25 @@ three were not used.
 - **What the stills show:** low sun ahead, a window with dirt that lights up in it, the edge of the car's front in the lowest
   rows, name plates laid over the picture at stations, long straights. Works along the line west of Tunes. All of these are
   new to the tool, and none was looked for.
+
+## Set before any result
+
+- **Pass:** over the legs between the stations, the length error is **2% or less on average and 5% or less at worst**, with
+  no setting entered by hand for this film. The mark is that of the first three films.
+- **Tool:** `tools/film_lineup.py` exactly as at commit `7ba2303`. It is given the film, the plan, the names of the two end
+  stations and the trim. It is run once and scored once.
+- **What it says of itself counts too.** It passes only if the run is within the mark **and** the tool accepts it. A good run
+  that it refuses is a failure of its judgement, and a bad run that it accepts is a failure of both.
+- **Plan:** the national network's path, `network_line.py faro-lagos`, as it comes.
+- **Trim:** the third film's rule. From the first whole second after the opening titles have gone and the train
+  stands at the first platform, to the last whole second before the closing ones. The rule looks at the picture only.
+- **Truth:** the film times at which the two ends of each platform leave the picture, read by eye, at their positions on the
+  map. A station's position is the mean of its two ends. A leg counts only if both its stations are timed. Where works have
+  changed a platform since the map or the film was made, that end is left out and the reason given.
+- **Second truth, inside the legs:** level crossings, bridges and switches, timed by eye in the same way. It decides
+  nothing about the pass; it shows whether a run that is right at the stations is right between them.
+- **Baseline:** the tool's own speed with no matching of turns, stretched between the two ends.
+- **Wrong track:** mirrored, backwards, another line, other lines of the right length, both ends given wrong and a track 8 m to
+  the side, as on the third film.
+- All times and their uncertainties are committed before the tool is started on this film. Anything after a change to the
+  tool is reported apart, and is no longer a blind test.
