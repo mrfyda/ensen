@@ -7,7 +7,8 @@
 // ─────────────────────────────────────────────────────────────────────────
 
 import { MissingFile } from "../content/fetch-json.ts";
-import { networkSources } from "../content/network-files.ts";
+import { filmedStretch } from "../content/film-way.ts";
+import { loadFilms, networkSources } from "../content/network-files.ts";
 import { routeHref, serviceHref } from "../content/route-package.ts";
 import { lisbonDate, trainOn } from "../content/timetable.ts";
 import { timetabledService } from "../content/timetabled-service.ts";
@@ -17,6 +18,7 @@ import { $, $$, need } from "./dom.ts";
 import { cabOf, loadRailway, noRailway } from "./railway.ts";
 import { chosenSegment, photoCredit, segmentControls, segmentLabel, unitBlock, wireSegment } from "./service-panel.ts";
 
+import type { FilmWay } from "../content/film-way.ts";
 import type { Film, TrainWithCalls } from "./board.ts";
 import type { Railway } from "./railway.ts";
 import type { ServiceSources, TimetabledService } from "../content/timetabled-service.ts";
@@ -61,7 +63,7 @@ export async function open(arg: string, films: Film[]): Promise<void> {
     return;
   }
   paint(host, rail, train, Math.max(0, train.calls.slice(0, -1).findIndex((c) => c.station.id === from?.id)), from?.name);
-  void addTrack(host, rail, train);
+  void addTrack(host, rail, train, films);
 }
 
 const onLiveBoard = (at: Date) => minutesUntil(at, new Date()) >= 0 && minutesUntil(at, new Date()) < 24 * 60;
@@ -153,12 +155,12 @@ function sayAssumed(host: HTMLElement, { assumed, units }: TrainWithCalls, more:
 }
 
 // ── What the track adds ───────────────────────────────────────────────────
-async function addTrack(host: HTMLElement, rail: Railway, train: TrainWithCalls): Promise<void> {
-  let service: TimetabledService<Train> | null;
+async function addTrack(host: HTMLElement, rail: Railway, train: TrainWithCalls, films: Film[]): Promise<void> {
+  let service: TimetabledService<Train> | null, ways: FilmWay[];
   const page = host.firstElementChild;
   try {
     sources ??= networkSources(rail.timetable);
-    service = await timetabledService(await sources, train.number, train.date);
+    [service, ways] = await Promise.all([timetabledService(await sources, train.number, train.date), loadFilms()]);
   } catch (err) {
     sources = null;
     if (!(err instanceof MissingFile)) console.error("the network adds nothing to this page:", err);
@@ -185,6 +187,10 @@ async function addTrack(host: HTMLElement, rail: Railway, train: TrainWithCalls)
   if (through) notes.push(`Runs through ${through === 1 ? "1 station" : `${through} stations`} without stopping.`);
 
   const metres = (parts: { fromM: number; toM: number }[]) => parts.reduce((sum, p) => sum + p.toM - p.fromM, 0);
+  for (const way of ways) {
+    const shown = metres(service.runs.flatMap((r) => filmedStretch(way, r) ?? [])), film = films.find((f) => f.id === way.route);
+    if (shown && film) notes.push(`For ${km(shown)} km it runs on the track of a film, <span lang="pt">${film.meta.title}</span>: from the cab, F shows that film in place of the built world.`);
+  }
   const track = metres(service.runs.flatMap((r) => r.trackAssumed));
   if (track) assumed.push(`which track it takes, for ${km(track)} km`);
   const unposted = service.runs.flatMap((r) => {
