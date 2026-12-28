@@ -3,12 +3,12 @@
 Can a cab-ride film be placed on a known track plan automatically, with no camera
 calibration entered by hand? Tested on Campolide → Alverca with `tools/film_lineup.py`.
 
-**Three films so far.** On the second and on the third, which it had never seen, the tool failed
-at first: [31% on average, 92% at worst](#second-film-alcântara-terra--castanheira-do-ribatejo), and
-[2.3% and 13.3%](#third-film-régua--pocinho). Each time one fault was behind it, and with that mended all
-films pass: 0.7 / 1.4, 0.4 / 1.7 and 0.3 / 1.2. The tool now also refuses a run that it cannot
-trust, and would have refused both failures. **No film that it was not made on
-has yet passed the first time**, so whether it holds on any film is still open.
+**Four films so far, and none has passed the first time.** On the second, the third and the fourth, which it had never seen, the tool failed
+at first: [31% on average, 92% at worst](#second-film-alcântara-terra--castanheira-do-ribatejo),
+[2.3% and 13.3%](#third-film-régua--pocinho) and [2.0% and 30.1%](#fourth-film). Each time one fault was behind it, and with
+that mended all films pass: 0.7 / 1.4, 0.4 / 1.7, 0.3 / 1.2 and 0.9 / 4.2. The third film's failure taught the tool to refuse a run that it cannot trust, and **it refused
+the failed run on the fourth film by itself**. So it can be used by us, on films it accepts. It is not proven on any film a
+Player may bring.
 
 **On the first film: yes.** Leg lengths are wrong by 0.7% on average and 1.5% at worst.
 At the timed platforms the position is at most 44 m out, mostly under 20 m. That is good enough to
@@ -727,3 +727,386 @@ As a tool run by us, yes. As a feature for any film a Player loads, not yet:
   refused, a shorter one may not be.
 - **Not tried:** rain, night, a dirty window, other gauges, a line with long straights at 25 fps, and a film from a camera
   that zooms or is stabilised.
+
+# Fourth film
+
+A blind test again. The tool has been mended on each of the three films, so none of them says what it does on
+a film it has never seen. This section was committed step by step, each step before the next one was begun.
+
+## How the film is chosen, written before looking for one
+
+A film fits if all of this holds:
+
+- **What it shows:** the view ahead from the cab of a train on lines that are in `network/`, by day, from a camera that is
+  fixed to the train.
+- **How much:** one unbroken piece of 30 minutes or more that begins and ends beside a platform and has 8 stations or more
+  with platforms, stopped at or passed. No cuts and no change of speed inside that piece: the tool is known not to
+  handle them. Titles before and after it are cut off by the rule used for the third film.
+- **Where:** none of it on the stretches of the first three films, in either direction: Alcântara-Terra or Campolide to
+  Castanheira do Ribatejo, and Régua to Pocinho. All of it on one path of the network.
+- **Gauge:** Iberian. The tool has it as a constant and says so, which leaves out the metre-gauge Vouga line.
+- **Picture:** 720 lines or more.
+- **Leave to use it:** the page and the channel do not forbid it, and the site gives it without a login.
+
+**Rain, a dirty window, reflections, an overlay, tunnels, long straights, or another frame rate are no reason to
+pass a film over.** Nor is anything else that looks hard.
+
+The search is YouTube's own, 50 results for each of these in turn, in the order the site gives them: `cab ride Portugal`,
+`cab view Portugal comboio`, `viagem na cabine comboio linha Portugal`, `Führerstandsmitfahrt Portugal`. **The first
+film that fits is taken**, from a channel that none of the first three came from. Only if all four searches have none does a
+film from a channel already used count. Films are judged by title, length, description and a few
+still pictures. If one is taken and then turns out not to fit before the tool has seen it, the next one is taken
+and that is written down.
+
+## The film taken
+
+Searched on 28 December 2026. The first search, `cab ride Portugal`, already held one that fits, at place 21, so the other
+three were not used.
+
+| place | film | why it was passed over |
+|---|---|---|
+| 1–6, 8–12, 18 | twelve by Rail Relaxation, 56 to 156 min | the channel of the third film |
+| 7 | Nó Ferroviário, Entroncamento – Castelo Branco, 106 min | the view is from the last carriage, backwards |
+| 13 | Nó Ferroviário, Valença – Porto, 100 min | the same |
+| 14–16 | three by Rail World PT, 20 to 55 min | the channel of the first two films; one of them is the second film |
+| 17 | lorirocks777, Vallorbe – Le Brassus, 35 min | in Switzerland |
+| 19 | Dieseltriebzug, Guarda – Coimbra, 121 min | 360 lines only |
+| 20 | Rail World PT, Lisboa Santa Apolónia – Azambuja, 56 min | the channel of the first two films |
+| **21** | **Window to the Globe, Faro – Lagos, 111 min** | **taken** |
+
+- **Film:** "Führerstandsmitfahrt Algarve Linie - Faro nach Lagos Cab Ride [4K UHD]", channel Window to the Globe, put up on
+  16 December 2023, <https://www.youtube.com/watch?v=pBSZzoxqB2Y>, 6694 s at 25 frames a second. From a two-car diesel
+  railcar of series 0450. The page asks for no login and neither it nor the channel forbids its use; no leave has been asked
+  either. It is kept as reference on one computer for this measurement, in 1080 lines (`yt-dlp -f 137`), and is not in the repository.
+- **Line:** the Algarve line, the network's path `faro-lagos`: 83.8 km and 17 stations, single track.
+- **What the stills show:** low sun ahead, a window with dirt that lights up in it, the edge of the car's front in the lowest
+  rows, name plates laid over the picture at stations, long straights. Works along the line west of Tunes. All of these are
+  new to the tool, and none was looked for.
+
+## Set before any result
+
+- **Pass:** over the legs between the stations, the length error is **2% or less on average and 5% or less at worst**, with
+  no setting entered by hand for this film. The mark is that of the first three films.
+- **Tool:** `tools/film_lineup.py` exactly as at commit `7ba2303`. It is given the film, the plan, the names of the two end
+  stations and the trim. It is run once and scored once.
+- **What it says of itself counts too.** It passes only if the run is within the mark **and** the tool accepts it. A good run
+  that it refuses is a failure of its judgement, and a bad run that it accepts is a failure of both.
+- **Plan:** the national network's path, `network_line.py faro-lagos`, as it comes.
+- **Trim:** the third film's rule. From the first whole second after the opening titles have gone and the train
+  stands at the first platform, to the last whole second before the closing ones. The rule looks at the picture only.
+- **Truth:** the film times at which the two ends of each platform leave the picture, read by eye, at their positions on the
+  map. A station's position is the mean of its two ends. A leg counts only if both its stations are timed. Where works have
+  changed a platform since the map or the film was made, that end is left out and the reason given.
+- **Second truth, inside the legs:** level crossings, bridges and switches, timed by eye in the same way. It decides
+  nothing about the pass; it shows whether a run that is right at the stations is right between them.
+- **Baseline:** the tool's own speed with no matching of turns, stretched between the two ends.
+- **Wrong track:** mirrored, backwards, another line, other lines of the right length, both ends given wrong and a track 8 m to
+  the side, as on the third film.
+- All times and their uncertainties are committed before the tool is started on this film. Anything after a change to the
+  tool is reported apart, and is no longer a blind test.
+
+## The truth, timed before the tool was started
+
+All of it was read by eye off a strip made from the film: row 1000 of the 1080 of every frame, one under the other, so that a line is
+0.04 s. Whatever lies on the ground shows there once, as it passes a fixed spot ahead of the camera. Doubtful places were also looked at
+in pictures 0.2 s apart. A platform's edge is then 4 m ahead of the camera, one across the next track 8.5 m, and anything at rail level
+5.5 m, from the gauge and the sleepers in the picture. The tool had not been started on this film.
+
+**Trim:** seconds 33 to 6693. The opening dissolve is over at 32.4 s, and the film has no closing titles: it ends at 6693.8 s, with the train
+at the buffers. The name plate "Faro" is on the picture until 44 s, as such plates are at every station. No cut was found: every frame was
+compared with the one before.
+
+| station | near end: film s | map m | far end: film s | map m | platform | good to, m |
+|---|---|---|---|---|---|---|
+| Faro | (starts beside it) |  | 89.8 | 593.6 | R | 8 |
+| Parque das Cidades | 426.35 | 8 327.1 | 487 | 8 476.1 | R | 5 |
+| Almancil | 746.5 | 12 625.6 | 764.7 | 12 723.6 | R | 4 |
+| Loulé | 983.9 | 15 907.5 | 1451 | 16 226.9 | R | 8 |
+| Boliqueime | 1924.95 | 24 619.3 | 1935 | 24 701.8 | across the next track | 5 |
+| Albufeira - Ferreiras | 2411.75 | 33 147.2 | 2509.65 | 33 447.4 | L | 4 |
+| Tunes | 2773.2 | 38 326.9 | 3156.6 | 38 627.2 | R | 5 |
+| Algoz | 3394.2 | 42 878.0 | 3459.5 | 42 980.4 | L | 4 |
+| Poço Barreto | 3952.9 | 50 676.4 | 4027.7 | 50 756.4 | R | 5 |
+| Silves | 4302.7 | 55 709.6 | 4384.7 | 55 915.7 | L | 5 |
+| Estômbar - Lagoa | 4712.6 | 61 766.1 | 4813.5 | 61 934.2 | L | 5 |
+| Ferragudo | 4978 | 64 922.9 | 4990.5 | 65 003.0 | L | 5 |
+| Portimão | 5272.4 | 66 879.3 | 5405.55 | 67 059.0 | L | 6 |
+| Mexilhoeira Grande | 5970.2 | 75 736.2 | (being rebuilt) |  | L | 5 |
+| Meia Praia | 6358.1 | 81 176.9 | 6369.55 | 81 259.3 | L | 5 |
+| Lagos | 6629.4 | 83 658.0 | (stops beside it) |  | L | 4 |
+
+| film s | map m | what | good to, m | | film s | map m | what | good to, m |
+|---|---|---|---|---|---|---|---|---|
+| 122.05 | 1 000.1 | crossing | 4 | | 3634.55 | 46 371.1 | crossing | 4 |
+| 177.50 | 2 075.3 | bridge | 5 | | 3664.85 | 46 919.4 | crossing | 4 |
+| 183.20 | 2 203.8 | crossing | 4 | | 3805.80 | 47 871.1 | crossing | 4 |
+| 197.05 | 2 522.8 | bridge | 5 | | 3884.27 | 49 472.4 | crossing | 4 |
+| 219.70 | 3 071.0 | crossing | 4 | | 3940.90 | 50 537.7 | crossing | 6 |
+| 288.55 | 4 869.8 | crossing | 4 | | 4213.65 | 53 648.3 | crossing | 4 |
+| 561.10 | 9 265.5 | crossing | 4 | | 4301.35 | 55 691.9 | crossing | 4 |
+| 810.00 | 12 729.3 | crossing | 4 | | 4921.00 | 63 677.9 | bridge | 5 |
+| 910.85 | 14 555.6 | crossing | 4 | | 4959.10 | 64 617.7 | crossing | 4 |
+| 1610.90 | 18 832.1 | crossing | 4 | | 5098.65 | 65 860.1 | bridge, start | 5 |
+| 1645.50 | 19 880.9 | crossing | 4 | | 5117.35 | 66 175.0 | bridge, end | 5 |
+| 1676.20 | 20 853.3 | crossing | 4 | | 5425.60 | 67 206.6 | crossing | 6 |
+| 1743.20 | 21 772.3 | crossing | 4 | | 5726.00 | 72 677.6 | bridge | 5 |
+| 1835.35 | 22 942.7 | crossing | 4 | | 5784.85 | 73 537.8 | crossing | 4 |
+| 2084.05 | 26 089.2 | bridge | 6 | | 6069.35 | 76 149.6 | crossing | 4 |
+| 2113.70 | 26 786.8 | bridge | 5 | | 6114.35 | 76 945.9 | crossing | 4 |
+| 3372.85 | 42 582.5 | crossing | 4 | | 6165.85 | 77 547.0 | bridge | 5 |
+| 3381.40 | 42 722.9 | crossing | 4 | | 6221.45 | 78 290.2 | crossing | 4 |
+| 3502.78 | 43 522.3 | crossing | 4 | | 6355.70 | 81 152.9 | crossing | 4 |
+| 3604.95 | 45 749.4 | bridge | 5 | | | | | | |
+
+- "Good to" is an estimate, as before: 4 m for an edge on the map and more where it is not clear. Crossings and bridges are timed at
+  their middle.
+- **Checked by the ground gone by.** Round every station the distance the track bed moves in the picture was measured apart from the tool, with
+  the sleepers (0.60 m) as the scale. It is good to 1 or 2%. It says which edge the map means, and the ends above agree with it to 10 m or
+  better. It is not used for anything else.
+- **Alcantarilha is left out.** The platform in the film is 236 m long, the one on the map 104 m. The line west of Tunes was being
+  rebuilt when the film was made. For the same reason only the near end is used at Mexilhoeira Grande, where the far half was a building site.
+- **Boliqueime** is timed on the platform across the next track. The one beside the train runs on for 184 m, the map's for 99 m.
+- **At Loulé the train stands on another track** than the plan's, 13 m to the side, and at Portimão on the next one.
+- That leaves 16 stations and 15 legs.
+- **Seen while timing, before any run:** between two crossings the train averages 114 km/h. The tool tries speeds up to 14 rows a frame,
+  and at 25 frames a second with this camera that is about 90 km/h. So it may fail where the train is fast. It is left as it is.
+
+## Is the truth still true? A rule set before any result was seen
+
+The film was put up in December 2023. The map is of December 2026, and in between the line west of Tunes was electrified. A platform, switch
+or crossing that was moved in between would make a false truth. The maintainer raised this while the tool was running. **At that moment 4 of
+its 39 parts were done. No result existed, and nothing it had written had been opened** but the log's first line, which gives the size of the film
+and the starting horizon.
+
+What is checked, none of it with the tool: the map as it was when the film was made against the map now; the lengths of the platforms and the
+gaps between fixed things in the film against the map; and what has been published about the works.
+
+- **A point stays** if the old map has it within 10 m of where the new one has it, or if the old map lacks it and the film's own ground gone by puts it
+  within 10 m, or 1.5% of the gap, of where the map has it from the nearest point that stays. Bridges that carry the track count as fixed unless the works replaced them.
+- **A point is dropped** if neither shows it, if the works moved or rebuilt it, or if the film's platform and the map's are more than 10 m apart in
+  length. A station with one end dropped is timed by the other. What the tool says of a point plays no part.
+- **A leg counts** if both its stations stay and the track between them has not been moved: over the leg the old map's and the new map's lengths differ
+  by less than 0.5%.
+- **The film gives a fair verdict** if the stations at both ends of the run stay, as the tool is told them, and 8 stations or more stay in all, and the
+  legs that count cover at least two thirds of the path.
+- If so, the run is scored on what stays, and given on all points too. If not, the film is set aside with its result unopened, and the search goes on.
+
+### What stays and what is dropped
+
+Still before any result: the run had 10 of its 39 parts, and nothing of it had been opened.
+
+**The track itself has not moved.** Compared with OpenStreetMap as it was on 16 December 2023, every switch, road crossing and bridge that both maps have is
+where it was, to 3 m (one bridge, at 26 787 m, is drawn 12 m shorter, which moves its middle 6 m), and no leg differs in length by more than 0.1%. IP's page on the Tunes – Lagos contract names no
+realignment: 400 m of track was lowered, two metal bridges were altered for the wires and stand where they stood, one road
+crossing was closed and two were made into foot crossings ([IP](https://www.infraestruturasdeportugal.pt/index.php/pt-pt/node/4855)).
+
+**The platforms did change.** IP finished raising and adjusting the length of platforms at 17 stations of the line by April 2025
+([IP](https://www.infraestruturasdeportugal.pt/index.php/pt-pt/node/7396)), and does not name them. A
+[notice by CP](https://cp.pt/passageiros/en/train-times/Alerts/algarve-line-platform-works) names twelve. Its page would not open here, so that list and the
+report on Estômbar are from the text of search results.
+
+| station | map of 2023 against now | length in the film, m | on the map, m | works | |
+|---|---|---|---|---|---|
+| Faro | far end the same | | | | **stays** (far end) |
+| Parque das Cidades | the same | 150 | 149 | none found | **stays** |
+| Almancil | ends 5 and 2 m apart | 96 | 98 | none found | **stays** |
+| Loulé | the same | 309 | 319 | none found | dropped: 11 m apart in length, limit 10 |
+| Boliqueime | drawn anew | 83 | 83 | on CP's list | dropped |
+| Albufeira - Ferreiras | the same | 299 | 300 | none found | **stays** |
+| Tunes | the same | 299 | 300 | none found | **stays** |
+| Algoz | the same | 102 | 102 | on CP's list | dropped |
+| Alcantarilha | 17 m and 99 m apart | 238 | 104 | on CP's list | was left out already |
+| Poço Barreto | far end 16 m apart | 84 | 80 | on CP's list | dropped |
+| Silves | the same | 204 | 206 | finished in the film | **stays** |
+| Estômbar - Lagoa | the same | 165 | 168 | being rebuilt in January 2024 | dropped |
+| Ferragudo | the same | 82 | 80 | on CP's list | dropped |
+| Portimão | the same | 176 | 180 | finished in the film | **stays** |
+| Mexilhoeira Grande | 25 and 37 m apart | | | on CP's list | dropped |
+| Meia Praia | 12 m apart | 84 | 82 | on CP's list | dropped |
+| Lagos | 1 m apart | | | none found | **stays** (near end) |
+
+Lengths in the film are by the ground gone by, good to 1 or 2%.
+
+**Crossings and bridges:** 37 of the 39 stay. All of them are at the same place in both maps. Two are not in the old map, and there the ground gone by
+decides: the bridge at 26 089 m comes out 27 m off and the crossing at 73 538 m some 30 m. Both are dropped.
+
+**So the film can give a fair verdict:** 8 stations stay, which is just enough, among them the two at the ends, and their 7 legs cover the whole run. The first half of it, Faro to
+Tunes, had its wires already and was not part of the works.
+
+**One thing makes this easier than it should be.** Where stations drop out, legs join up, and errors even out over long legs: these are 3 to 21 km. So the same mark, 2% and 5%,
+is also put on the gaps between neighbouring points of any kind that stay, taken in order and at least 800 m apart, as short as the shortest leg of the first film. **The
+harsher of the two is the verdict.** All points as first timed are given beside it.
+
+## Untouched result: it fails, and it refuses itself
+
+Run once and scored once, with `tools/film_lineup.py` byte for byte as at `7ba2303`.
+
+| the mark: 2% on average, 5% at worst | legs | line-up | slide only | |
+|---|---|---|---|---|
+| the 8 stations that stay | 7 | 0.1 / 0.2 | 1.1 / 2.1 | within |
+| **every fixed point that stays, 800 m apart or more** | 33 | **2.0 / 30.1** | 2.8 / 36.3 | **fails** |
+| all 16 stations as first timed | 15 | 0.5 / 2.0 | 1.4 / 6.8 | within |
+
+- **The verdict is the harsher one: fail.** For about 5 km between Loulé and Boliqueime the run is wrong, by up to 305 m. It is right again at the next station,
+  so the stations alone do not show it.
+- **The tool says so itself.** `align` refused the run and wrote nothing: "the run departs from the slide by 12.2% over a kilometre, over 6%". The other
+  limit was not touched: the headings differ by 0.70°, under 3°. The refusal is right.
+- **Elsewhere it holds.** 28 of the 33 gaps are within 2%, and the 37 crossings and bridges are 7 m out in the median.
+
+| station | map m | line-up | slide only | leg from the one before | line-up | slide only |
+|---|---|---|---|---|---|---|
+| Faro | 590 | +2 | +0 |  | |  |
+| Parque das Cidades | 8 398 | +2 | −40 | 7 808 m | +0.0% | −0.5% |
+| Almancil | 12 671 | −7 | +0 | 4 273 m | −0.2% | +0.9% |
+| Loulé * | 16 063 | +31 | +6 | 3 393 m | +1.1% | +0.2% |
+| Boliqueime * | 24 652 | −19 | −580 | 8 589 m | −0.6% | −6.8% |
+| Albufeira | 33 293 | +4 | −433 | 8 641 m | +0.3% | +1.7% |
+| Tunes | 38 473 | +11 | −370 | 5 180 m | +0.1% | +1.2% |
+| Algoz * | 42 925 | −9 | −338 | 4 452 m | −0.4% | +0.7% |
+| Poço Barreto * | 50 712 | −27 | −307 | 7 787 m | −0.2% | +0.4% |
+| Silves | 55 809 | −16 | −257 | 5 096 m | +0.2% | +1.0% |
+| Estômbar * | 61 846 | +1 | −131 | 6 038 m | +0.3% | +2.1% |
+| Ferragudo * | 64 959 | −48 | −108 | 3 113 m | −1.6% | +0.7% |
+| Portimão | 66 965 | −8 | −33 | 2 006 m | +2.0% | +3.7% |
+| Mexilhoeira Grande * | 75 732 | −0 | +1 | 8 767 m | +0.1% | +0.4% |
+| Meia Praia * | 81 214 | −1 | +12 | 5 482 m | −0.0% | +0.2% |
+| Lagos | 83 654 | +4 | +0 | 2 440 m | +0.2% | −0.5% |
+
+Position errors in metres. Stations marked * are the ones that were dropped; they are here because they were timed. The bare slide is set right at both ends.
+
+| gap | map m | line-up | slide only | then out, m | | gap | map m | line-up | slide only | then out, m |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Faro – bridge 2 075 | 1 480 | −0.0% | +0.4% | +1 | | crossing 43 522 – bridge 45 749 | 2 227 | +0.1% | +0.8% | +1 |
+| bridge 2 075 – crossing 3 071 | 996 | −1.0% | +1.3% | −8 | | bridge 45 749 – crossing 46 919 | 1 170 | −0.4% | +0.6% | −4 |
+| crossing 3 071 – crossing 4 870 | 1 799 | +0.5% | +1.5% | +1 | | crossing 46 919 – crossing 47 871 | 952 | +1.5% | +2.0% | +11 |
+| crossing 4 870 – Parque das Cidades | 3 533 | +0.0% | −2.5% | +2 | | crossing 47 871 – crossing 49 472 | 1 601 | −0.0% | +0.2% | +11 |
+| Parque das Cidades – crossing 9 266 | 862 | −0.2% | +3.0% | +1 | | crossing 49 472 – crossing 50 538 | 1 065 | −1.8% | −0.9% | −8 |
+| crossing 9 266 – Almancil | 3 411 | −0.2% | +0.4% | −7 | | crossing 50 538 – crossing 53 648 | 3 111 | +0.2% | +0.4% | −3 |
+| Almancil – crossing 14 556 | 1 880 | −0.5% | +0.1% | −17 | | crossing 53 648 – Silves | 2 166 | −0.6% | +0.9% | −16 |
+| crossing 14 556 – crossing 18 832 | 4 276 | +7.5% | −0.2% | +305 | | Silves – bridge 63 678 | 7 864 | +0.1% | +1.8% | −5 |
+| crossing 18 832 – crossing 19 881 | 1 049 | −1.3% | −11.8% | +292 | | bridge 63 678 – crossing 64 618 | 940 | −3.8% | −0.1% | −41 |
+| crossing 19 881 – crossing 20 853 | 972 | −30.1% | −36.3% | −1 | | crossing 64 618 – bridge 65 860 | 1 242 | +3.4% | +6.8% | +1 |
+| crossing 20 853 – crossing 21 772 | 919 | −6.7% | −9.8% | −62 | | bridge 65 860 – Portimão | 1 111 | −0.8% | −0.2% | −8 |
+| crossing 21 772 – crossing 22 943 | 1 170 | +1.4% | −0.6% | −45 | | Portimão – bridge 72 678 | 5 707 | +0.3% | +0.5% | +7 |
+| crossing 22 943 – bridge 26 787 | 3 844 | +1.1% | +1.0% | −2 | | bridge 72 678 – crossing 76 150 | 3 472 | −0.4% | +0.0% | −7 |
+| bridge 26 787 – Albufeira | 6 512 | +0.1% | +1.7% | +4 | | crossing 76 150 – bridge 77 547 | 1 397 | −0.9% | −0.6% | −19 |
+| Albufeira – Tunes | 5 180 | +0.1% | +1.2% | +11 | | bridge 77 547 – crossing 81 153 | 3 606 | +0.5% | +0.7% | −0 |
+| Tunes – crossing 42 582 | 4 104 | −0.5% | +0.7% | −9 | | crossing 81 153 – Lagos | 2 507 | +0.2% | −0.5% | +4 |
+| crossing 42 582 – crossing 43 522 | 940 | +0.8% | +1.6% | −1 | |  | | | |  |
+
+**Cost:** 3401 s on the clock with two workers and 5152 s of processor time for 6660 s of film, 0.8 times its length, on the 12-core Mac with other work running. At most 562 MB
+per worker, and 1.3 GB at the end when the parts are joined. The alignment takes 29 s and 1.3 GB.
+
+## Does the untouched tool know a wrong track?
+
+| plan | misfit | search cost | strain | |
+|---|---|---|---|---|
+| the right one | 0.7° | 1.92 | 12.2% | refused |
+| mirrored; run backwards | 337°; 154° | 4.17; 4.74 | 4.2%; 4.6% | refused |
+| Cascais line, scaled to length; backwards | 130°; 142° | 3.86; 3.66 | 7.5%; 4.1% | refused |
+| twelve other stretches of the national network, 84 km each | 90–214° | 4.04–6.02 | 3.4–13.0% | refused |
+| both ends given 100 m wrong | 0.7° | 1.92–2.02 | 12.2% | refused |
+| 300 m wrong | 0.8–3.1° | 2.24–2.62 | 10.7–12.4% | refused |
+| 500 m wrong | 3.0–4.4° | 2.57–3.84 | 19.4–22.5% | refused |
+| 1000 m wrong (the other way: no run possible) | 6.4° | 4.28 | 24.1% | refused |
+| a track 8 m to either side | 0.7° | 1.93 | 11.6–12.2% | refused |
+
+Yes. All sixteen wrong lines are 90° out or more. The right one is refused too, for the reason below, but its headings fit a hundred times better.
+
+## Why it failed
+
+**The tool never tried a speed above 14 rows of ground a frame.** What that is in km/h depends on the camera and the frame rate: with this
+camera a row is 76 mm, so at 25 frames a second it is 96 km/h. On the first two films, at 30 frames a second, it is 160 or more, and at 60 frames a second far more. This train runs
+faster than 96 km/h in several places, and at some 110 for over a minute between Loulé and Boliqueime. There the measured speed lies flat on the ceiling and then drops, and some 570 m of
+track go missing. The matching of turns has little to hold on to there: 3 km of that stretch turn by 18° in all, where 3 km of this line mostly turn by a hundred. So it puts
+the metres back in the wrong place.
+
+**The picture was good enough.** The likeness of the strips peaks plainly at 16 to 17 rows, at 0.6, and stays under 0.35 below 14. This was written down as a risk
+[before the run](#the-truth-timed-before-the-tool-was-started), from the timed crossings alone.
+
+**Not** the cause: the low sun, the dirt on the window, the name plates and the edge of the car's front. They are all still there in the run after the mend, and it passes.
+
+## After one mend: all four films pass
+
+The tool now tries every speed that the strips can show, 21 rows a frame. Nothing else was changed, and there is a test for it in `tests/test_film_lineup.py`.
+**For this film it is no longer a blind test.**
+
+| film | gaps or legs, untouched | now | misfit, strain | |
+|---|---|---|---|---|
+| 1: Campolide – Alverca | | 0.7 / 1.4 | 0.6°, 3.8% | accepted |
+| 2: Alcântara-Terra – Castanheira | | 0.4 / 1.7 | 0.4°, 2.7% | accepted |
+| 3: Régua – Pocinho | | 0.3 / 1.2 | 0.8°, 3.7% | accepted |
+| 4: Faro – Lagos, every fixed point that stays | **2.0 / 30.1** | **0.9 / 4.2** | 0.7°, 3.8% | accepted |
+| 4: the 8 stations that stay | 0.1 / 0.2 | 0.1 / 0.2 | | |
+| 4: all 16 stations as first timed | 0.5 / 2.0 | 0.4 / 2.0 | | |
+
+The first three films never come near the old ceiling. Their speeds are the same to the bit, so their results are too. For the fourth the decoding was not done again: its last step, which
+uses the speed, was run again from the kept parts. With the untouched tool that way gives the first result to the metre.
+
+| station | map m | line-up | slide only | leg from the one before | line-up | slide only |
+|---|---|---|---|---|---|---|
+| Faro | 590 | +2 | +0 |  | |  |
+| Parque das Cidades | 8 398 | −1 | +74 | 7 808 m | −0.0% | +0.9% |
+| Almancil | 12 671 | −5 | +70 | 4 273 m | −0.1% | −0.1% |
+| Loulé * | 16 063 | −12 | +83 | 3 393 m | −0.2% | +0.4% |
+| Boliqueime * | 24 652 | −20 | +0 | 8 589 m | −0.1% | −1.0% |
+| Albufeira | 33 293 | +4 | +59 | 8 641 m | +0.3% | +0.7% |
+| Tunes | 38 473 | +11 | +69 | 5 180 m | +0.1% | +0.2% |
+| Algoz * | 42 925 | −3 | +56 | 4 452 m | −0.3% | −0.3% |
+| Poço Barreto * | 50 712 | −27 | +8 | 7 787 m | −0.3% | −0.6% |
+| Silves | 55 809 | −18 | +7 | 5 096 m | +0.2% | −0.0% |
+| Estômbar * | 61 846 | +1 | +71 | 6 038 m | +0.3% | +1.1% |
+| Ferragudo * | 64 959 | −48 | +69 | 3 113 m | −1.6% | −0.1% |
+| Portimão | 66 965 | −8 | +125 | 2 006 m | +2.0% | +2.8% |
+| Mexilhoeira Grande * | 75 732 | −2 | +81 | 8 767 m | +0.1% | −0.5% |
+| Meia Praia * | 81 214 | +2 | +36 | 5 482 m | +0.1% | −0.8% |
+| Lagos | 83 654 | +4 | +0 | 2 440 m | +0.1% | −1.5% |
+
+| gap | map m | line-up | slide only | then out, m | | gap | map m | line-up | slide only | then out, m |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Faro – bridge 2 075 | 1 480 | −0.3% | −0.6% | −2 | | crossing 43 522 – bridge 45 749 | 2 227 | −0.0% | −0.2% | +2 |
+| bridge 2 075 – crossing 3 071 | 996 | −0.8% | +0.3% | −10 | | bridge 45 749 – crossing 46 919 | 1 170 | −0.7% | −0.5% | −7 |
+| crossing 3 071 – crossing 4 870 | 1 799 | +0.4% | +1.0% | −2 | | crossing 46 919 – crossing 47 871 | 952 | +2.0% | +0.9% | +13 |
+| crossing 4 870 – Parque das Cidades | 3 533 | +0.0% | +1.8% | −1 | | crossing 47 871 – crossing 49 472 | 1 601 | −0.2% | −0.8% | +10 |
+| Parque das Cidades – crossing 9 266 | 862 | +0.3% | +1.9% | +1 | | crossing 49 472 – crossing 50 538 | 1 065 | −1.7% | −1.9% | −9 |
+| crossing 9 266 – Almancil | 3 411 | −0.2% | −0.6% | −5 | | crossing 50 538 – crossing 53 648 | 3 111 | +0.1% | −0.6% | −4 |
+| Almancil – crossing 14 556 | 1 880 | +0.0% | +0.5% | −4 | | crossing 53 648 – Silves | 2 166 | −0.6% | −0.1% | −18 |
+| crossing 14 556 – crossing 18 832 | 4 276 | +0.4% | −0.3% | +12 | | Silves – bridge 63 678 | 7 864 | +0.1% | +0.8% | −6 |
+| crossing 18 832 – crossing 19 881 | 1 049 | +4.1% | +2.3% | +55 | | bridge 63 678 – crossing 64 618 | 940 | −3.8% | −0.6% | −41 |
+| crossing 19 881 – crossing 20 853 | 972 | −4.2% | −5.6% | +15 | | crossing 64 618 – bridge 65 860 | 1 242 | +3.4% | +6.1% | +1 |
+| crossing 20 853 – crossing 21 772 | 919 | −0.3% | −0.1% | +12 | | bridge 65 860 – Portimão | 1 111 | −0.9% | −1.2% | −8 |
+| crossing 21 772 – crossing 22 943 | 1 170 | −2.1% | −1.6% | −13 | | Portimão – bridge 72 678 | 5 707 | +0.2% | −0.3% | +5 |
+| crossing 22 943 – bridge 26 787 | 3 844 | +0.3% | +0.0% | −0 | | bridge 72 678 – crossing 76 150 | 3 472 | −0.4% | −1.0% | −8 |
+| bridge 26 787 – Albufeira | 6 512 | +0.1% | +0.6% | +4 | | crossing 76 150 – bridge 77 547 | 1 397 | −1.0% | −1.6% | −23 |
+| Albufeira – Tunes | 5 180 | +0.1% | +0.2% | +11 | | bridge 77 547 – crossing 81 153 | 3 606 | +0.7% | −0.4% | +3 |
+| Tunes – crossing 42 582 | 4 104 | −0.4% | −0.3% | −5 | | crossing 81 153 – Lagos | 2 507 | +0.0% | −1.5% | +4 |
+| crossing 42 582 – crossing 43 522 | 940 | +0.8% | +0.5% | +2 | |  | | | |  |
+
+- **The 37 crossings and bridges:** 6 m out in the median, 56 m at worst. Before the mend it was 7 and 305 m.
+- **Wrong tracks:** mirrored, backwards, both ways of the Cascais line and the twelve other lines are 110° out or more, and all are refused. So are ends given 300 m wrong or more.
+  Ends 100 m wrong go unseen, as on the other films, and pull that end up to 61 m away.
+- **A track 8 m to the side** moves the run by 1 m (median), 11 m at most.
+- **Half or a third of the film, with one end left open,** lands within 23 m of the whole run. With the untouched tool the first third was up to 559 m out, and was refused.
+- **Settings** halved or doubled move the run by 3 m or less (median), 41 m at most, and none of them makes the tool refuse it.
+
+## What is still weak
+
+- **There is still a ceiling, only higher:** 21 rows are 143 km/h with this camera at 25 frames a second. A film of an Alfa Pendular at 25 frames a second would hit it. The
+  run would then most likely be refused, as this one was.
+- **How fast the speed may change is also counted in rows and frames.** It was meant as 0.1 g. Here it is 0.39 m/s², and a train brakes harder than that. This is
+  behind the 48 m at Ferragudo. Put in metres and seconds it gives this film 0.5 / 3.1 with 36 m at worst, and changes the second film a little (0.5 / 1.2). It was tried and
+  **not** put in: the film passes without it, and a change chosen by its score should be judged on the next film.
+- **Stations alone can hide a failure.** The untouched run was right at all 16 stations, to 48 m, and 305 m wrong in between. A later test should always time things inside the legs.
+- **Eight stations is the least that was asked for**, and all of them lie on long legs. The crossings carry this verdict.
+- **The trim is by hand**, and so are the line and the names of its two ends. No other setting is.
+
+## What the film may be used for
+
+It cannot be the windscreen of today's trains on this line, whatever the line-up says. It was filmed from a diesel railcar of series 0450, and since 19 July 2026 CP runs electric UTE 2240s there
+([ADR-0008](adr/0008-authentic-route-unit-pairing.md) asks for the train of the film). It also shows stations that have been rebuilt, and a line without wires west of Tunes. It is a test of the tool and nothing more.
+
+## Is it ready?
+
+- **As a tool run by us, yes,** on films that it accepts. Since it learned to refuse, the only wrong runs it has accepted on the four films are ends given 100 m off and one cut of 10 s.
+- **For any film a Player loads, not yet.** Three blind tests, three failures, each from a different fault. Two of them, on the second film and on this one, were fixed limits that had suited the films before.
+  A fifth film should be scored untouched too: from today's railway, so that it can also be used.
