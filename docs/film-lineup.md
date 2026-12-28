@@ -896,7 +896,7 @@ gaps between fixed things in the film against the map; and what has been publish
 Still before any result: the run had 10 of its 39 parts, and nothing of it had been opened.
 
 **The track itself has not moved.** Compared with OpenStreetMap as it was on 16 December 2023, every switch, road crossing and bridge that both maps have is
-where it was, to 3 m, and no leg differs in length by more than 0.1%. IP's page on the Tunes – Lagos contract names no
+where it was, to 3 m (one bridge, at 26 787 m, is drawn 12 m shorter, which moves its middle 6 m), and no leg differs in length by more than 0.1%. IP's page on the Tunes – Lagos contract names no
 realignment: 400 m of track was lowered, two metal bridges were altered for the wires and stand where they stood, one road
 crossing was closed and two were made into foot crossings ([IP](https://www.infraestruturasdeportugal.pt/index.php/pt-pt/node/4855)).
 
