@@ -41,20 +41,44 @@ physics:
     - { kmh: 100, kN: 6.9 }
 
 # ── Running gear, off the drawing [3]: one car, so nothing follows its two bogies ──
-bogie: { axleGapM: 3, bogieGapM: 16.33, tail: 0 }
+bogie: { axleGapM: 3, bogieGapM: 16.33 }
 
-# ── Audio voice (ADR-0005) ────────────────────────────────────────────────
-#  Generic diesel, as trains/jrw-kiha120: the engine note carries it and the
-#  electric whine is off. NOT matched to a recording. The note climbs to 90 Hz, a
-#  6-cylinder four-stroke at 1800 rpm; the engine links it to speed, not to the handle.
-#  Every other figure of the voice is an ESTIMATE set by ear.
-audio:
-  aux: { color: 180, gainIdle: 0.11, gainCruise: 0.13 }
-  rumble: { hz: 60, hzPerKmh: 0.3, gainIdle: 0.06, gainCruise: 0.18 }
-  whine: { hzIdle: 30, hzPerKmh: 2.0, hzMax: 200, detuneHz: 1.2, gainIdle: 0.0, gainCruise: 0.0, powerBoost: 0.0, brakeBoost: 0.0 }
-  clatter: { gain: 0.24, color: 1000 }
-  brakeHiss: { gain: 0.16, color: 2700 }
-  horn: { hz1: 311, hz2: 415, gain: 0.18 }     # generic: this Unit's horn tones were not found
+# ── Where the wheels are ──────────────────────────────────────────────────────
+#  Off the drawing [3]. That it has blocks is ASSUMED: no source says what rubs.
+cars:
+  - { lengthM: 23.63, brakes: blocks, bogies: [{ atM: 3.65, axlesM: 3, driven: true }, { atM: 19.98, axlesM: 3, driven: true }] }
+
+# ── What it sounds like (ADR-0012) ────────────────────────────────────────────
+#  Two six-cylinder four-strokes without a turbocharger, 1800 rpm at the most [1]. MEASURED in the cab: 860 rpm at a stand, and up to the full
+#  1800 in four seconds as it pulls away. Under way the wind is louder than they are. Colours MEASURED too.
+#  ESTIMATE: every loudness, the revs in between, where under the floor they are, the compressor, and the horn: 376 Hz, blasts of one to three seconds
+#  in the same film that are taken for it.
+sound:
+  heldAgainst: this very type - the cab ride Entroncamento to Badajoz - and one leaving Castelo Branco
+  cab:
+    runningKmh: 90
+    running: [-13.6, -12.1, -10.4, -8.9, -7.3, -7, -8.2, -11.3, -14.9, -18.1, -21.6, -24.4, -26.4, -28.7, -31.2, -36.4, -38.5, -38.7, -38.4, -39.1, -40.6, -41.5, -42.5, -45.5]
+    standing: [-12.4, -11.8, -11.3, -10.3, -8.9, -9.2, -10.2, -12.8, -15.1, -14.9, -13.1, -13.2, -15.4, -15.1, -15.3, -17.2, -21.1, -23, -22.8, -21.7, -24.6, -22.2, -21.4, -27.5]
+    standingDb: -22
+  hum: { upM: 1.2 }
+  engine:
+    cylinders: 6
+    rpm: [860, 1200, 1500, 1700, 1800]
+    up: 230
+    down: 200
+    atM: [8.5, 14.5]
+    upM: 4.2                           # flues through the roof
+    higher: 1.5
+    turbo: false                       # [1]
+    fanTurns: 7
+    db: -4
+    cabDb: -5
+  air: wire                            # [1]
+  electricBrake: false                 # it has one of 146 kW [1], left out: the engines do not tell of it
+  compressor: { kind: piston, turnsHz: 18, humTurns: 6 }
+  horn: { hz: [376] }
+  doors: { air: true, beepHz: 1890 }     # [1]
+  level: { cab: 0, outside: 0 }      # measured: as loud as every other type over the same run
 
 # ── Safety equipment (ADR-0009 G3), on the same footing as the UQE 2300 ────
 safety:
@@ -88,3 +112,5 @@ sources:
   - https://commons.wikimedia.org/wiki/File:Automotora_CP0360_no_Entroncamento_(22471862314).jpg                 # 0358 head on: _morgado, CC BY 2.0
   - https://commons.wikimedia.org/wiki/File:Automotora_CP0360_no_Entroncamento_(22676288117).jpg                 # 0358 and 0360, the ends side on: _morgado, CC BY 2.0
   - https://commons.wikimedia.org/wiki/File:Automotora_CP0360_no_Entroncamento_(22471859354).jpg                 # [5] 0358, the middle side on, with "Tara 54,5t": _morgado, CC BY 2.0
+  - https://www.youtube.com/watch?v=f9tN7iV-kMI                      # [sound] cab ride Entroncamento to Badajoz, August 2026, heard only to measure; Rail Relaxation
+  - https://www.youtube.com/watch?v=FWdS3soFQjY                      # [sound] 0361 and 0365 from the platform; Bruno Gonçalves

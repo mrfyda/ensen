@@ -41,20 +41,44 @@ physics:
     - { kmh: 160, kN: 66.7 }
 
 # ── Running gear, off the dimensioned scheme [8] ───────────────────────────
-bogie: { axleGapM: 2.2, bogieGapM: 10.294, tail: 5 }
+bogie: { axleGapM: 2.2, bogieGapM: 10.294 }
 
-# ── Audio voice (ADR-0005) ────────────────────────────────────────────────
-#  Type-grounded, NOT matched to a recording. No inverter, so nothing sweeps: rectified
-#  50 Hz mains hums at 100 Hz as loud as the motor current, over a DC motor's roar.
-#  The slow rise with speed stands in for the gears.
-#  Every other figure of the voice is an ESTIMATE set by ear.
-audio:
-  aux: { color: 280, gainIdle: 0.09, gainCruise: 0.13 }
-  rumble: { hz: 48, hzPerKmh: 0.55, gainIdle: 0.020, gainCruise: 0.15 }
-  whine: { hzIdle: 100, hzPerKmh: 0.4, hzMax: 170, detuneHz: 1.0, gainIdle: 0.0, gainCruise: 0.04, powerBoost: 0.14, brakeBoost: 0.0 }
-  clatter: { gain: 0.20, color: 1000 }
-  brakeHiss: { gain: 0.18, color: 2600 }
-  horn: { hz1: 311, hz2: 415, gain: 0.18 }     # generic: this locomotive's horn tones were not found
+# ── Where the wheels are ──────────────────────────────────────────────────────
+#  The locomotive off [8], the coaches' bogies off photographs, as in their model. Shoes are seen on the locomotive's wheels;
+#  that the Arcos have discs is ASSUMED, as no source says.
+cars:
+  - { lengthM: 17.5, brakes: blocks, bogies: [{ atM: 3.603, axlesM: 2.2, driven: true }, { atM: 13.897, axlesM: 2.2, driven: true }] }
+  - &arco { lengthM: 26.4, brakes: discs, bogies: [{ atM: 4, axlesM: 2.56 }, { atM: 22.4, axlesM: 2.56 }] }
+  - *arco
+  - *arco
+
+# ── What it sounds like (ADR-0012) ────────────────────────────────────────────
+#  No inverter: rectified mains hums at 100 Hz as loud as the current is strong, and a tap changer of 32 steps [1] clicks as it goes round.
+#  The gears of its two motors sing at 4.4 and 8.85 Hz for each km/h, loudest as it coasts: MEASURED, as are the colours and the fans, 240 and
+#  278 Hz. The horn, 381 Hz, is a blast of a second in the same film that is taken for it. ESTIMATE: every loudness, the pace of the taps,
+#  the compressor and the doors.
+sound:
+  heldAgainst: this very type - the cab ride Porto Campanhã to Valença - and an InterRegional leaving Porto Campanhã
+  cab:
+    runningKmh: 100
+    running: [-18.1, -16.9, -15.2, -13.6, -11.9, -11.2, -11.4, -12.3, -13, -13.1, -12.9, -11.8, -10.3, -9.9, -10.3, -13.4, -18, -18.3, -17.2, -19.5, -22.9, -25.9, -27.6, -29.8]
+    standing: [-23.1, -21.4, -18.9, -16.2, -13.3, -11.6, -9.2, -8.8, -9.3, -11.4, -13.8, -12.8, -10.8, -11.9, -12.8, -15.7, -18.9, -18, -19.1, -19.5, -18.5, -23.8, -25.4, -30.3]
+    standingDb: -20
+  hum: { upM: 3.4, cab: [[100, -12], [240, -13], [278, -16]], outside: [[100, 18], [240, 14], [278, 12]], outsideDb: 5 }
+  motors:
+    kind: rectifier
+    beat: { hz: 100 }
+    taps: 32
+    gears: [{ perKmh: 4.4, loud: 1.3 }, { perKmh: 8.85, loud: 0.9 }, { perKmh: 13.2, loud: 0.3 }]
+    coasting: 0.9
+    answersHz: 330
+    muffledHz: 700
+  air: pipe
+  electricBrake: false                 # [1]
+  compressor: { kind: piston, turnsHz: 16, humTurns: 6 }
+  horn: { hz: [381] }
+  doors: { air: true, beepHz: 1890 }
+  level: { cab: 0, outside: 0 }      # measured: as loud as every other type over the same run
 
 # No safety block: the dead-man is a Davies & Metcalf [1], but nothing found gives its
 # timing, and at 1974 it is too old to assume the UIC 641 figures (ADR-0009).
@@ -86,3 +110,5 @@ sources:
   - https://www.cp.pt/info/w/institucional/arco-mista                # [16] second class with bar; red ends are [4]
   - https://commons.wikimedia.org/wiki/File:Eiffel_Bridge,_Viana_do_Castelo_-_CP_2600_crossing_(53297727588).jpg   # the first class coach next to the locomotive, October 2023; Jon Worth, CC BY 2.0
   - https://dinheirovivo.dn.pt/comboios-regionais-do-minho-com-antigas-carruagens-espanholas-2   # CP on running the 2600 with second-class Arcos
+  - https://www.youtube.com/watch?v=ni4n7tJMo6Y                      # [sound] cab ride Porto Campanhã to Valença, July 2026, heard only to measure; Rail Relaxation
+  - https://www.youtube.com/watch?v=4cYbPtTrCjM                      # [sound] an InterRegional leaving Porto Campanhã, June 2021; asannei

@@ -43,21 +43,48 @@ physics:
     - { kmh: 220, kN: 92 }
 
 # ── Running gear, off the locomotive's drawing [7] ────────────────────────
-bogie: { axleGapM: 3, bogieGapM: 10.5, tail: 5 }
+bogie: { axleGapM: 3, bogieGapM: 10.5 }
 
-# ── Audio voice (ADR-0005) ────────────────────────────────────────────────
-#  Type-grounded, NOT matched to a recording. The whine is DERIVED: six times the
-#  motor's supply frequency, which is the line measured on the UQE 3500, taking the
-#  inverter's 140 Hz ceiling [1] as its output at 220 km/h. Loud fans at rest.
-#  Every other figure of the voice is an ESTIMATE set by ear.
-audio:
-  aux: { color: 320, gainIdle: 0.08, gainCruise: 0.13 }
-  rumble: { hz: 50, hzPerKmh: 0.35, gainIdle: 0.020, gainCruise: 0.13 }
-  whine: { hzIdle: 60, hzPerKmh: 3.8, hzMax: 820, detuneHz: 1.3, gainIdle: 0.0, gainCruise: 0.09, powerBoost: 0.12, brakeBoost: 0.07 }
-  clatter: { gain: 0.18, color: 1000 }
-  brakeHiss: { gain: 0.18, color: 2600 }
-  # Pitches read off this series' own horn [8], which sounds the two in turn.
-  horn: { hz1: 422, hz2: 697, gain: 0.18 }
+# ── Where the wheels are ──────────────────────────────────────────────────────
+#  Off the locomotive's drawing [7] and the coaches' [19]. Blocks on the locomotive; blocks and discs on the coaches [brakes][3].
+cars:
+  - { lengthM: 20.44, brakes: blocks, bogies: [{ atM: 4.97, axlesM: 3, driven: true }, { atM: 15.47, axlesM: 3, driven: true }] }
+  - &corail { lengthM: 26.4, brakes: blocks, bogies: [{ atM: 4.2, axlesM: 2.56 }, { atM: 22.2, axlesM: 2.56 }] }
+  - *corail
+  - *corail
+  - *corail
+  - *corail
+  - *corail
+
+# ── What it sounds like (ADR-0012) ────────────────────────────────────────────
+#  The inverter gives 140 Hz at most [1], taken for 220 km/h: 0.64 Hz for each km/h. In the cab hardly a note stands out while it pulls; the gears
+#  are heard as it coasts, at 6.95 Hz for each km/h: MEASURED, as are the colours. A fan holds 176 Hz: MEASURED.
+#  The horn's pitches are read off this series' own [8], which sounds the two in turn.
+#  ESTIMATE: every loudness, the inverter's beat and cuts, the compressor and the doors.
+sound:
+  heldAgainst: this very type - the cab ride Lisboa Oriente to Grândola - and 5610 at Santa Apolónia from the platform
+  cab:
+    runningKmh: 110
+    running: [-12, -11.1, -10.2, -9, -7.5, -7.6, -9.2, -12.2, -15.6, -18.3, -19.9, -19.9, -20.3, -20.2, -20.6, -24.5, -26.5, -27.3, -29.2, -30.8, -33.4, -36.1, -39.7, -42.1]
+    standing: [-20, -18.4, -16.6, -14.4, -11.6, -10.3, -8.9, -8.6, -9.8, -10.2, -11.2, -11.7, -13.2, -14.4, -15.6, -18.6, -19.9, -22.8, -25.1, -25.9, -29.1, -32.7, -36.1, -40.5]
+    standingDb: -20
+  hum: { upM: 3.6, cab: [[176, -10], [349, -20]], outside: [[100, 14], [176, 16], [349, 10]], outsideDb: 4 }
+  motors:
+    kind: inverter
+    hzPerKmh: 0.64
+    beat: { hz: 250, toKmh: 28 }
+    pulses: [{ toKmh: 70, turns: 9 }, { toKmh: 120, turns: 5 }, { turns: 3 }]
+    gears: [{ perKmh: 6.95, loud: 1 }, { perKmh: 20.8, loud: 0.4 }, { perKmh: 10.3, loud: 0.5 }]
+    coasting: 0.6
+    answersHz: 350
+    muffledHz: 520
+    cabDb: -4
+  air: pipe
+  electricBrake: true
+  compressor: { kind: screw, turnsHz: 24.5, humTurns: 10 }
+  horn: { hz: [422, 697], inTurn: true }
+  doors: { air: true, beepHz: 1890 }
+  level: { cab: 0, outside: 0 }      # measured: as loud as every other type over the same run
 
 # ── Safety equipment (ADR-0009 G3), on the same footing as the UQE 2300 ────
 safety:
@@ -107,3 +134,6 @@ sources:
   - https://commons.wikimedia.org/wiki/File:CP_5604_(49506573453).jpg   # [23] bar and first class, Nelso Silva, 2020, CC BY-SA 2.0
   - https://commons.wikimedia.org/wiki/File:2016-10-24_Lissabon_6207_(30824104552).jpg   # [24] first class, swissbert, 2016, CC0; window pitch off trainlogistic.com's Car_Corail(07)
   - https://commons.wikimedia.org/wiki/File:Cabine_da_Série_5600.jpg    # [25] the desk in 2022, MisterMistr, CC BY-SA 4.0
+  - https://www.youtube.com/watch?v=tfz1VSaH36Y                      # [sound] cab ride Lisboa Oriente to Grândola, July 2026, heard only to measure; Rail Relaxation
+  - https://commons.wikimedia.org/wiki/File:CP_5610_Engate_(28254382928).webm   # [sound] 5610 at Santa Apolónia; _morgado, CC BY 2.0
+  - https://apambiente.pt/sites/default/files/_Ar_Ruido/Ruido/SituacaoNacional/PlanosReducaoRuido_PlanosAccao/PA_GITf/PA9_Sul_I_v2.pdf   # [brakes] noise plan for the Sul line, table 1

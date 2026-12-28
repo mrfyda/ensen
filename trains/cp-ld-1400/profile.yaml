@@ -46,20 +46,47 @@ physics:
     - { kmh: 105, kN: 23.5 }
 
 # ── Running gear, off the dimensioned sketch [13] ─────────────────────────
-bogie: { axleGapM: 2.36, bogieGapM: 6.55, tail: 5 }
+bogie: { axleGapM: 2.36, bogieGapM: 6.55 }
 
-# ── Audio voice (ADR-0005) ────────────────────────────────────────────────
-#  Generic diesel, as trains/jrw-kiha120, but slower and heavier: the engine note
-#  climbs to 57 Hz, a V8 four-stroke at 850 rpm. NOT matched to a recording. Its
-#  turbocharger whistle is missing: the engine has no voice for one.
-#  Every other figure of the voice is an ESTIMATE set by ear.
-audio:
-  aux: { color: 220, gainIdle: 0.11, gainCruise: 0.13 }
-  rumble: { hz: 40, hzPerKmh: 0.16, gainIdle: 0.08, gainCruise: 0.20 }
-  whine: { hzIdle: 30, hzPerKmh: 2.0, hzMax: 200, detuneHz: 1.2, gainIdle: 0.0, gainCruise: 0.0, powerBoost: 0.0, brakeBoost: 0.0 }
-  clatter: { gain: 0.24, color: 900 }
-  brakeHiss: { gain: 0.18, color: 2500 }
-  horn: { hz1: 311, hz2: 415, gain: 0.18 }     # generic: this locomotive's horn tones were not found
+# ── Where the wheels are ──────────────────────────────────────────────────────
+#  The locomotive off [13], the Sorefame off [16], the Schindlers off [14]. Shoes are seen on the locomotive's
+#  wheels; that the coaches have them too is ASSUMED from their age.
+cars:
+  - { lengthM: 12.72, brakes: blocks, bogies: [{ atM: 3.085, axlesM: 2.36, driven: true }, { atM: 9.635, axlesM: 2.36, driven: true }] }
+  - { lengthM: 26.62, brakes: blocks, bogies: [{ atM: 3.81, axlesM: 2.6 }, { atM: 22.81, axlesM: 2.6 }] }
+  - &schindler { lengthM: 23.64, brakes: blocks, bogies: [{ atM: 3.7, axlesM: 2.7 }, { atM: 19.94, axlesM: 2.7 }] }
+  - *schindler
+  - *schindler
+
+# ── What it sounds like (ADR-0012) ────────────────────────────────────────────
+#  Chosen by ear by the maintainer. A V8 four-stroke at 850 rpm [1] fires 57 times a second. How loud each pitch of a bang is,
+#  is MEASURED on like engines, and the cab's rolling colour on a 3500. ESTIMATE: all the rest. The film below was measured after
+#  the choice, and changed nothing: its cab is brighter above 1 kHz, and it hears the gears of the motors, 72 teeth on the axle [1]:
+#  6.7 Hz for each km/h. Its horn, a single 415 Hz, is the higher of the two notes here.
+sound:
+  heldAgainst: this very type - the cab ride Régua to Pocinho - and engines like it, a Dr16, NS 2400s and a 2TE116
+  cab:
+    runningKmh: 90
+    running: [-40, -39, -38, -36, -30, -26.5, -22.5, -26, -25.5, -25, -23, -27, -34, -39.5, -48, -53, -54, -54, -56, -58, -60, -62.6, -65.2, -68]
+    standing: [1.5, 7, 11.4, 11.2, 11.1, 11, 10.8, 10.7, 9.3, 7.8, 6.3, 4.9, 3.4, 1.9, -0.3, -3.5, -7.1, -10.3, -13.6, -16.9, -20.3, -23.2, -26.2, -29.3]
+    standingDb: -26
+  hum: { upM: 1 }
+  engine:
+    cylinders: 8
+    rpm: [450, 520, 640, 750, 850]     # the last is published [1]; the others are ESTIMATES
+    up: 75
+    down: 60
+    atM: [7.9]
+    upM: 4.1
+    higher: 1
+    turbo: true                        # [1]
+    fanTurns: 11
+  air: pipe                            # air and vacuum [1]
+  electricBrake: false                 # [1]
+  compressor: { kind: piston, turnsHz: 13.5, humTurns: 8 }
+  horn: { hz: [311, 415] }
+  doors: { air: true, beepHz: 1890 }
+  level: { cab: -7.7, outside: -6.5 }      # measured: as loud as every other type over the same run
 
 # No safety block: the dead-man is a Davies & Metcalf-Oerlikon [1], but nothing found gives
 # its timing, and at 1967 it is too old to assume the UIC 641 figures (ADR-0009).
@@ -97,3 +124,4 @@ sources:
   - https://commons.wikimedia.org/wiki/File:CP_81-22_(Schindler)_(14127910946).jpg                                # [22] Schindler end, lamps and running gear; Nelso Silva, CC BY-SA 2.0
   - https://commons.wikimedia.org/wiki/File:Miroduoro_(53093656075).jpg                                           # [23] Schindler side and lettering; tomislav medak, CC BY-SA 2.0
   - https://commons.wikimedia.org/wiki/File:2025-08-05,_Museu_Nacional_Ferroviário_train_car_at_Porto-Campanhã.jpg   # [24] Schindler doors and ventilators; Patrycja Rosa, CC BY 4.0
+  - https://www.youtube.com/watch?v=Uz2KmgK-ct4                      # [sound] cab ride Régua to Pocinho, July 2026, heard only to measure; Rail Relaxation

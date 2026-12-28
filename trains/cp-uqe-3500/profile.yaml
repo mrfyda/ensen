@@ -47,46 +47,43 @@ physics:
 #  Off the dimensioned drawing [1]: 2450 mm between a motor bogie's axles (2400 under
 #  the trailers), 20 000 mm between bogie centres in all four cars. The tail is a feel
 #  value: a 4-car single unit, so shorter than the 2×UQE 2300.
-bogie: { axleGapM: 2.45, bogieGapM: 20.0, tail: 3 }
+bogie: { axleGapM: 2.45, bogieGapM: 20.0 }
 
-# ── Audio voice — SAMPLE-MATCHED to the recording (2026-07-19) ─────────────
-#  Method: 1 Hz GPS speed (speed-ocr.csv) aligned to the soundtrack;
-#  whitened per-second spectra → speed-proportional peak families at
-#  ≈3.4 / 4.6 / 7.4 Hz per km/h (dominant 4.6); idle tonal cluster
-#  340–580 Hz + constant ~1200 Hz converter line; low-band (rumble) peak
-#  94 Hz @ ≤60 km/h → 129 Hz @ ≥90; broadband bed centroid ~345 Hz
-#  (darker than the 2300 — heavier double-deck). corr(RMS, speed)=0.78.
-#  Loudness, and every pitch not named above, is an ESTIMATE set by ear.
-audio:
-  aux:
-    color: 470           # idle tonal cluster (measured 340–580; ~1200 Hz line unmodelled)
-    gainIdle: 0.06
-    gainCruise: 0.10
+# ── Where the wheels are ──────────────────────────────────────────────────────
+#  Off the drawing [1]: bogies 20 m apart in every car, 3.45 m in from the end of a motor car, 3.2 of a trailer.
+#  The driven wheels have blocks beside their discs [brakes]; they are left out, as this sound was chosen without them.
+cars:
+  - &motor { lengthM: 26.9, brakes: discs, bogies: [{ atM: 3.45, axlesM: 2.45, driven: true }, { atM: 23.45, axlesM: 2.45, driven: true }] }
+  - &trailer { lengthM: 26.4, brakes: discs, bogies: [{ atM: 3.2, axlesM: 2.4 }, { atM: 23.2, axlesM: 2.4 }] }
+  - *trailer
+  - *motor
 
-  rumble:
-    hz: 88               # measured 94 Hz low-band peak at ≤60 km/h…
-    hzPerKmh: 0.32       # …rising to ~129 Hz by ~120 km/h
-    gainIdle: 0.015
-    gainCruise: 0.10
-
-  # IGBT-era ONIX drive: cleaner line than the 2300's GTO — dominant
-  # measured slope, gentler detune beat, less power grit.
-  whine:
-    hzIdle: 40
-    hzPerKmh: 4.6        # dominant measured family (3.4/4.6/7.4 present)
-    hzMax: 660           # ≈ 4.6 × 140
-    detuneHz: 0.9
-    gainIdle: 0.0
-    gainCruise: 0.11
-    powerBoost: 0.08
-    brakeBoost: 0.06     # regen sweep-down audible in the braking spectrograms
-
-  clatter:
-    gain: 0.20
-    color: 1000          # darker wheel/rail bed than the 2300 (measured centroid ~345)
-
-  brakeHiss: { gain: 0.14, color: 2800 }
-  horn: { hz1: 311, hz2: 415, gain: 0.18 }   # generic two-tone (CP horn not sourced)
+# ── What it sounds like (ADR-0012) ────────────────────────────────────────────
+#  Chosen by ear by the maintainer. The cab's colours, the inverter's beat, the notes of the gears and the door's
+#  warning are MEASURED on two recordings: the cab ride [2] in `heldAgainst`, by its GPS speed, and 3579 leaving Santa Apolónia.
+#  ESTIMATE: every loudness, the compressor, whose real SL 20 [1] is a screw, the doors and the horn, whose notes were not found.
+sound:
+  heldAgainst: this very type - the cab ride Alcântara-Terra to Castanheira, and 3579 at Santa Apolónia from the platform
+  cab:
+    runningKmh: 90
+    running: [-40, -39, -38, -36, -30, -26.5, -22.5, -26, -25.5, -25, -23, -27, -34, -39.5, -48, -53, -54, -54, -56, -58, -60, -62.6, -65.2, -68]
+    standing: [-36.5, -31, -37, -37, -30, -32, -33, -34, -33, -29, -29, -32, -35, -39, -48, -51, -51, -52, -53, -54, -55.6, -57, -60, -63]
+    standingDb: -13.6
+  hum: { upM: 3.4, cab: [[48, -31], [96, -32], [392, -34], [784, -42], [1500, -55]], outside: [[100, 16], [200, 14], [300, 10], [1200, 13], [2400, 14]] }
+  motors:
+    kind: inverter
+    hzPerKmh: 0.98
+    beat: { hz: 600, toKmh: 34 }     # heard at twice that
+    pulses: [{ toKmh: 62, turns: 9 }, { toKmh: 92, turns: 5 }, { turns: 3 }]
+    gears: [{ perKmh: 19.7, loud: 1 }, { perKmh: 9.85, loud: 0.34 }, { perKmh: 25.1, loud: 0.42, fromKmh: 28 }, { perKmh: 7.5, loud: 0.3, fromKmh: 35 }]
+    coasting: 0.22
+    muffledHz: 520
+  air: wire
+  electricBrake: true
+  compressor: { kind: piston, turnsHz: 24.2, humTurns: 12 }
+  horn: { hz: [311, 415] }
+  doors: { air: true, beepHz: 1890 }
+  level: { cab: -5.6, outside: 2.6 }      # measured: as loud as every other type over the same run
 
 # ── Safety equipment (ADR-0009 G3) ────────────────────────────────────────
 #  Device SOURCED by part number, cadence SOURCED to UIC 641 — the same standing
@@ -142,3 +139,5 @@ sources:
   - https://commons.wikimedia.org/wiki/File:CP_Double_Deck_EMU_at_Alcântara_Terra,_Lisboa_(52712609431).jpg                 # [7] tail lamps, 3519; Jon Worth, CC BY 2.0
   - https://commons.wikimedia.org/wiki/File:Lisboa_IMG_8088_(39697076695).jpg              # the sign of 3578, ALCANTARA-TERRA
   - https://commons.wikimedia.org/wiki/File:Lisboa_Campolide_CP2308.jpg                    # CAST. DO RIBATEJO, on a 2300
+  - https://commons.wikimedia.org/wiki/File:CP_3579_(27260988977).webm                      # [sound] 3579 leaving Santa Apolónia, heard only to measure; _morgado, CC BY 2.0
+  - https://apambiente.pt/sites/default/files/_Ar_Ruido/Ruido/SituacaoNacional/PlanosReducaoRuido_PlanosAccao/PA_GITf/PA9_Sul_I_v2.pdf   # [brakes] noise plan for the Sul line, table 1: discs and blocks on the driven wheels, discs on the rest

@@ -43,20 +43,40 @@ physics:
     - { kmh: 90, kN: 16 }
 
 # ── Running gear, off the diagram [6]: the leading car is a trailer ────────
-bogie: { axleGapM: 2.5, bogieGapM: 12.5, tail: 5 }
+bogie: { axleGapM: 2.5, bogieGapM: 12.5 }
 
-# ── Audio voice (ADR-0005) ────────────────────────────────────────────────
-#  Type-grounded, NOT matched to a recording. A chopper holds one pitch (375 Hz)
-#  while its loudness follows the motor current, where the 2300's inverter
-#  sweeps; the slow rise with speed stands in for the gears.
-#  Every other figure of the voice is an ESTIMATE set by ear.
-audio:
-  aux: { color: 300, gainIdle: 0.06, gainCruise: 0.09 }
-  rumble: { hz: 50, hzPerKmh: 0.8, gainIdle: 0.015, gainCruise: 0.11 }
-  whine: { hzIdle: 375, hzPerKmh: 0.9, hzMax: 460, detuneHz: 1.2, gainIdle: 0.0, gainCruise: 0.05, powerBoost: 0.13, brakeBoost: 0.08 }
-  clatter: { gain: 0.22, color: 1500 }
-  brakeHiss: { gain: 0.18, color: 2800 }
-  horn: { hz1: 311, hz2: 415, gain: 0.18 }     # generic: this Unit's horn tones were not found
+# ── Where the wheels are ──────────────────────────────────────────────────────
+#  Off the diagram [6]. All on blocks [brakes].
+cars:
+  - { lengthM: 20.17, brakes: blocks, bogies: [{ atM: 3.89, axlesM: 2.5 }, { atM: 16.39, axlesM: 2.5 }] }
+  - { lengthM: 19.53, brakes: blocks, bogies: [{ atM: 3.25, axlesM: 2.8, driven: true }, { atM: 15.75, axlesM: 2.8, driven: true }] }
+  - { lengthM: 19.64, brakes: blocks, bogies: [{ atM: 3.25, axlesM: 2.5 }, { atM: 15.75, axlesM: 2.5 }] }
+
+# ── What it sounds like (ADR-0012) ────────────────────────────────────────────
+#  The chopper keeps to one note, published as 375 Hz [3] and MEASURED at 380, as loud as the current is strong. The gears sing at 8.2
+#  and 5.05 Hz for each km/h: MEASURED. Its compressor is a screw at 1445 rpm [3], and air moves its doors [3].
+#  ESTIMATE: every loudness, the lobes of the screw, and the horn: 340 Hz, a blast in the same film that is taken for it.
+sound:
+  heldAgainst: a like train - the cab of a 3250, its four-car sister with the same equipment, Cais do Sodré to Cascais
+  cab:
+    runningKmh: 78
+    running: [-17, -15.4, -13.3, -11.2, -9.1, -8.5, -8.6, -10, -12.2, -13.3, -14.5, -13.9, -12.1, -16.2, -18.9, -22, -23.8, -20.7, -21, -22.1, -25.3, -27.5, -29.3, -33.2]
+    standing: [-17.6, -15.9, -13.9, -12, -9.9, -9.2, -8.6, -8.8, -10.3, -11.9, -15, -15.4, -14.5, -16.9, -18.3, -18.5, -18.3, -17.9, -19.4, -21.6, -23.4, -25.2, -26.5, -30.9]
+    standingDb: -20
+  hum: { upM: 1, cab: [[100, -16], [302, -18]], outside: [[50, 8], [300, 10]] }
+  motors:
+    kind: chopper
+    beat: { hz: 380 }
+    gears: [{ perKmh: 8.2, loud: 1.1 }, { perKmh: 5.05, loud: 1.1, fromKmh: 18 }, { perKmh: 16.4, loud: 0.5 }]
+    coasting: 0.45
+    answersHz: 330
+    muffledHz: 600
+  air: wire
+  electricBrake: true
+  compressor: { kind: screw, turnsHz: 24.1, humTurns: 10 }
+  horn: { hz: [340] }
+  doors: { air: true, beepHz: 1890 }
+  level: { cab: 0, outside: 0 }      # measured: as loud as every other type over the same run
 
 # No safety block: the dead-man is a Sécheron-Hasler [3], but nothing found gives
 # its timing, and the engine models only what is sourced (ADR-0009).
@@ -74,3 +94,5 @@ sources:
   - https://cp.pt/info/w/institucional/serie-cp-3150                 # [7] CP: in service, 90 km/h, Lisbon urban trains, 1998 after the rebuild
   - https://commons.wikimedia.org/wiki/File:Lisboa_CP3162.jpg        # 3162 + 3151 at Belém, the formation modelled
   - https://commons.wikimedia.org/wiki/File:CP_3157+3162,_Caxias._03-20.jpg   # the sign of 3162, CSODRE-TODAS
+  - https://www.youtube.com/watch?v=MlHnOa7IdPw                      # [sound] cab ride Cais do Sodré to Cascais in a 3250, July 2026, heard only to measure; Rail Relaxation
+  - https://apambiente.pt/sites/default/files/_Ar_Ruido/Ruido/SituacaoNacional/PlanosReducaoRuido_PlanosAccao/PA_GITf/PA8_Cascais_v2.pdf   # [brakes] noise plan for the Cascais line, table 1

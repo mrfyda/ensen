@@ -39,18 +39,42 @@ physics:
     - { kmh: 120, kN: 92.5 }
 
 # ── Running gear: the 2300's published wheelbase and bogie centres [5] ─────
-bogie: { axleGapM: 2.62, bogieGapM: 16.82, tail: 5 }
+bogie: { axleGapM: 2.62, bogieGapM: 16.82 }
 
-# ── Audio voice (ADR-0005) ────────────────────────────────────────────────
-#  Type-grounded, NOT matched to a recording: the 2300's voice, on the assumption
-#  that the drive is the same. The air conditioning adds to the idle hum.
-audio:
-  aux: { color: 360, gainIdle: 0.07, gainCruise: 0.11 }
-  rumble: { hz: 56, hzPerKmh: 0.7, gainIdle: 0.015, gainCruise: 0.09 }
-  whine: { hzIdle: 90, hzPerKmh: 6.5, hzMax: 950, detuneHz: 1.5, gainIdle: 0.0, gainCruise: 0.12, powerBoost: 0.10, brakeBoost: 0.06 }
-  clatter: { gain: 0.20, color: 1600 }
-  brakeHiss: { gain: 0.16, color: 3000 }
-  horn: { hz1: 311, hz2: 415, gain: 0.18 }     # generic: this Unit's horn tones were not found
+# ── Where the wheels are ──────────────────────────────────────────────────────
+#  The 2300's, whose drawing is the only one found. Blocks on the driven wheels and discs on the others [brakes].
+cars:
+  - &motor { lengthM: 24.205, brakes: blocks, bogies: [{ atM: 4, axlesM: 2.6, driven: true }, { atM: 20.82, axlesM: 2.6, driven: true }] }
+  - &trailer { lengthM: 23.59, brakes: discs, bogies: [{ atM: 3.385, axlesM: 2.62 }, { atM: 20.205, axlesM: 2.62 }] }
+  - *trailer
+  - { lengthM: 24.205, brakes: blocks, bogies: [{ atM: 3.385, axlesM: 2.6, driven: true }, { atM: 20.205, axlesM: 2.6, driven: true }] }
+
+# ── What it sounds like (ADR-0012) ────────────────────────────────────────────
+#  The 2300's motors and gears, on the assumption that its drive is the same: 2412 has the same comb of notes. The colours of its cab and the
+#  notes of its hum are MEASURED on 2412 itself. ESTIMATE: as in the 2300.
+sound:
+  heldAgainst: this very type - 2412 on test in July 2021, where no music is laid over it, and 2409 leaving Campolide
+  cab:
+    runningKmh: 80         # ESTIMATE: the recording does not tell
+    running: [-21.1, -19.6, -17.1, -14.7, -12.3, -10.8, -9.4, -8.4, -8.8, -9.6, -11.8, -13.3, -13.3, -14.4, -16.1, -17.9, -21.2, -20.5, -19.9, -22.3, -23.4, -22, -25.3, -28.5]
+    standing: [-21.5, -18.8, -15.6, -13.4, -11, -9.8, -9, -8.7, -8.8, -10.9, -14.9, -16.8, -13.9, -14.6, -17.3, -15.4, -17.4, -18.3, -18.6, -20.6, -21.2, -21, -24.5, -30.3]
+    standingDb: -18
+  hum: { upM: 3.4, cab: [[59, -7], [586, -10], [1172, -22]], outside: [[100, 16], [200, 12], [300, 8], [1800, 8], [2774, 10]] }
+  motors:
+    kind: inverter
+    hzPerKmh: 1.64
+    beat: { hz: 200, toKmh: 9 }
+    pulses: [{ toKmh: 32, turns: 13 }, { toKmh: 58, turns: 7 }, { turns: 5 }]
+    gears: [{ perKmh: 10.25, loud: 2 }, { perKmh: 20.5, loud: 0.6 }, { perKmh: 5.4, loud: 0.9, fromKmh: 45 }, { perKmh: 30.75, loud: 0.4 }]
+    coasting: 0.35
+    answersHz: 220
+    muffledHz: 600
+  air: wire
+  electricBrake: true
+  compressor: { kind: piston, turnsHz: 24.2, humTurns: 12 }
+  horn: { hz: [311, 415] }
+  doors: { air: true, beepHz: 1890 }
+  level: { cab: 0, outside: 0 }      # measured: as loud as every other type over the same run
 
 # No safety block: nothing found names this series' dead-man device (ADR-0009).
 
@@ -62,3 +86,6 @@ sources:
   - http://www.railfaneurope.net/list/portugal_cp-us.html            # [3] fleet list, power and effort of both
   - https://pt.wikipedia.org/wiki/Série_2400_da_CP                   # [4] builders, fleet, the lines it works
   - https://web.archive.org/web/20250311235659/https://www.trainlogistic.com/pt/Comboios/Gabinete/fich_atm2300.htm   # [5] the 2300's datasheet
+  - https://www.youtube.com/watch?v=IT6Y6eYwP0k                      # [sound] the cab of 2412 on test, heard only to measure; Rodrigo Fernandes
+  - https://commons.wikimedia.org/wiki/File:CP_2409_Parte_de_Campolide_Para_Alcantara-Terra_15_Nov_2013.webm   # [sound] 2409 leaving; António Marques, CC BY 3.0
+  - https://apambiente.pt/sites/default/files/_Ar_Ruido/Ruido/SituacaoNacional/PlanosReducaoRuido_PlanosAccao/PA_GITf/PA6_Sintra_v2.pdf   # [brakes] noise plan for the Sintra line, table 1

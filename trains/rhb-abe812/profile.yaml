@@ -50,45 +50,43 @@ physics:
 
 # ── Running gear — clunk cadence (src/media/audio.ts). 3-car articulated on Jakobs
 #  bogies; axle/bogie gaps NOT sourced (standard-ish metre-gauge values).
-bogie: { axleGapM: 2.4, bogieGapM: 15, tail: 3 }
+bogie: { axleGapM: 2.4, bogieGapM: 15 }
 
-# ── Audio voice — GENERIC IGBT-EMU; sample-match attempted, source unsuitable ─
-#  Sample-match analysis (2026-07-20, 7012 s spectrum vs speed): motion IS
-#  audible (moving bed ~+8 dB over stops; energy weakly rises with speed in
-#  the 300–1200 Hz mid-band, corr ≤0.32) but there is NO speed-locked tonal
-#  family (peak-freq-vs-speed R²≈0) and overall corr(RMS,speed)=0.15 — the
-#  "Rail Relaxation" soundtrack is a music/ambient bed, not clean train audio.
-#  So values below are a physically-plausible synthesis, NOT measured; the
-#  whine is de-emphasised since the recording shows no such tone. A real
-#  measured voicing would need a clean-audio ABe 8/12 recording (cf. 3500).
-audio:
-  aux:
-    color: 520           # idle tonal cluster (generic)
-    gainIdle: 0.05
-    gainCruise: 0.09
+# ── Where the wheels are ──────────────────────────────────────────────────────
+#  ESTIMATE: 49.5 m over three cars of two bogies each, eight of the twelve axles driven [2]; the bogies' places are those of
+#  such short cars. Blocks: "Klotzbremse" [2].
+cars:
+  - &motor { lengthM: 16.5, brakes: blocks, bogies: [{ atM: 3, axlesM: 2, driven: true }, { atM: 13.5, axlesM: 2, driven: true }] }
+  - { lengthM: 16.5, brakes: blocks, bogies: [{ atM: 3, axlesM: 1.8 }, { atM: 13.5, axlesM: 1.8 }] }
+  - *motor
 
-  rumble:
-    hz: 96               # low-band bed; lighter unit → a touch higher than the 3500's 88
-    hzPerKmh: 0.30
-    gainIdle: 0.012
-    gainCruise: 0.09
-
-  whine:
-    hzIdle: 45
-    hzPerKmh: 4.4        # clean IGBT drive
-    hzMax: 440           # ≈ 4.4 × 100 (this unit's 100 km/h ceiling)
-    detuneHz: 0.8
-    gainIdle: 0.0
-    gainCruise: 0.06     # de-emphasised: the sample-match found NO whine tone in this recording
-    powerBoost: 0.08
-    brakeBoost: 0.06     # regen sweep-down on braking
-
-  clatter:
-    gain: 0.22           # metre-gauge jointed track on the Bernina line is characterful
-    color: 1100
-
-  brakeHiss: { gain: 0.13, color: 2900 }
-  horn: { hz1: 330, hz2: 440, gain: 0.18 }   # generic two-tone (RhB horn not sourced)
+# ── What it sounds like (ADR-0012) ────────────────────────────────────────────
+#  The film this train is paired with does carry its notes, once its speeds are moved by the 90 s its opening was cut by: a comb at 7.2, 14.4, 18,
+#  21.6 and 28.85 Hz for each km/h, MEASURED, as are the colours. That the lowest of them, 3.6, is what the motors get from their inverter
+#  is ASSUMED. ESTIMATE: every loudness, the inverter's beat and cuts, the compressor, the doors and the horn, whose notes were not found.
+sound:
+  heldAgainst: this very type - the cab ride St. Moritz to Tirano - and one passing
+  cab:
+    runningKmh: 40
+    running: [-16.7, -15.3, -13.3, -11.1, -8.1, -7.1, -6.5, -8.7, -12.6, -15.3, -17.9, -20.4, -23.4, -26.5, -28.4, -32.2, -37.9, -40.8, -44.1, -46.6, -47.5, -50.8, -52.4, -53.3]
+    standing: [-15.8, -14.3, -12.6, -10.6, -8.3, -7.6, -7.5, -9.2, -11.6, -13.6, -15.9, -18.3, -19.8, -22, -24.3, -28.8, -32.3, -33.7, -35, -36.6, -38.2, -38.9, -38.9, -39]
+    standingDb: -16
+  hum: { upM: 3.4, cab: [[108, -12], [196, -18], [249, -22]], outside: [[108, 14], [250, 10]] }
+  motors:
+    kind: inverter
+    hzPerKmh: 3.6
+    beat: { hz: 500, toKmh: 8 }
+    pulses: [{ toKmh: 20, turns: 9 }, { turns: 5 }]
+    gears: [{ perKmh: 7.2, loud: 1 }, { perKmh: 14.4, loud: 0.8 }, { perKmh: 18, loud: 0.8 }, { perKmh: 21.6, loud: 0.5 }, { perKmh: 28.85, loud: 0.5 }]
+    coasting: 0.5
+    muffledHz: 600
+    cabDb: -2
+  air: pipe                            # [2]
+  electricBrake: true                  # [2]
+  compressor: { kind: screw, turnsHz: 24.5, humTurns: 10 }
+  horn: { hz: [330, 440] }
+  doors: { air: false, beepHz: 1890 }
+  level: { cab: 0, outside: 0 }      # measured: as loud as every other type over the same run
 
 # ── Safety equipment (ADR-0009 G3) ────────────────────────────────────────
 #  Swiss practice is the source here, and it is a strong one: the AB-EBV
@@ -143,3 +141,4 @@ sources:
   - https://de.wikipedia.org/wiki/RhB_ABe_8/12                # Dienstmasse 122 t / Leergewicht 106 t, Anfahrzugkraft 280 kN, 2320 kW cont.
   - https://en.wikipedia.org/wiki/Stadler_Allegra             # Allegra family (ABe 8/12 dual-voltage, RhB-only)
   - https://www.youtube.com/watch?v=OiXOj3iOURU               # the recording this unit is paired with
+  - https://www.youtube.com/watch?v=uKw5q7VMGwA                       # [sound] one passing, heard only to measure; Antoni Moreno Sans

@@ -360,11 +360,9 @@ export interface RouteMeta {
 }
 
 /**
- * AUTHORED — The UNIT you drive, decoupled from the Recording (ADR-0007): inertial feel, synthesized cab voice, and which HUD skin to wear. Pure data — a new unit is a new profile, never an engine change.
+ * AUTHORED — The UNIT you drive, decoupled from the Recording (ADR-0007): inertial feel, where its axles are, what it sounds like, and which HUD skin to wear. Pure data — a new unit is a new profile, never an engine change.
  *
  * SOURCED, NOT INVENTED. No ready-made sim profiles exist for these units, so every number traces to a spec sheet, and anything derived (accel/decel from TE ÷ mass) says so in a comment and is flagged. That is why this is YAML: 76 of 123 lines in the file it replaced were the sourcing.
- *
- * The rail-clatter RATE is NOT here — it comes from the Route's sleeperSpacingM, because it is track rhythm rather than unit voice.
  */
 export interface TrainProfile {
   $schema?: string;
@@ -387,7 +385,7 @@ export interface TrainProfile {
     builder?: string;
     introduced?: number;
     /**
-     * Load-bearing for the audio: a GTO VVVF inverter is voiced as a rising traction whine, a DC motor unit as a roar (ADR-0005).
+     * In words. What of it is heard is `sound`.
      */
     propulsion?: string;
     powerKW?: number;
@@ -441,150 +439,280 @@ export interface TrainProfile {
     }[];
   };
   /**
-   * Running gear — shapes the turnout clunk cadence. Approximate where per-bogie geometry is unsourced.
+   * The measures of the leading car's running gear, for the exterior models. Where every axle of the train is, is `cars`.
    */
   bogie?: {
     /**
-     * Axle spacing within a bogie — the "du-dut".
+     * Axle spacing within a bogie.
      */
     axleGapM: number;
-    bogieGapM: number;
     /**
-     * How many following bogies fade out behind the cab.
+     * Between the middles of a car's two bogies.
      */
-    tail: number;
+    bogieGapM: number;
   };
   /**
-   * Per-unit voicings the engine's Web Audio graph reads (ADR-0005). Levels target laptop speakers: energy in the audible mid-band, not sub-bass. Closed to exactly the six voices src/media/audio.ts implements — a name it does not know is silently inaudible, so an invented voice must fail validation rather than ship as silence. A genuinely new voice is an engine change plus a schema change, together.
+   * Every car, front to back, with where its axles are: what each wheel strikes is heard where and when it does. A bogie that two cars share is listed once, with the car whose end it is nearer to.
    *
-   * The six:
-   *   aux       idle hum, filtered noise (HVAC/converter air), always on — this is what makes a standstill read as a real train instead of silence
-   *   rumble    low body, growing with speed
-   *   whine     traction, sweeping with speed. Silent at idle on an inverter unit (gainIdle 0), which keeps it from reading as a comic tone at rest
-   *   clatter   rail joints, pulsed at the sleeper-pass frequency — RATE comes from the Route, not here
-   *   brakeHiss air on brake application
-   *   horn      two-tone, player-triggered
-   *
-   * Every voice is REQUIRED, and so is every field the engine reads from it — a unit with no traction whine says so with gainCruise: 0 (as the diesel does), not by omission. Pinning the field names is the point: src/media/audio.ts reads them by name, so a typo used to validate perfectly and simply never be heard.
+   * @minItems 1
    */
-  audio: {
+  cars: {
     /**
-     * Idle hum: filtered noise (HVAC/converter air), always on.
+     * Its share of the train's length, from coupling to coupling (m).
      */
-    aux: {
+    lengthM: number;
+    /**
+     * What rubs. Blocks on the tread roughen a wheel, which then rolls louder; a car that has both counts as `blocks`.
+     */
+    brakes: "blocks" | "discs";
+    /**
+     * @minItems 1
+     */
+    bogies: {
       /**
-       * Bandpass centre (Hz) — the airy machinery band.
+       * Its middle, from the front end of the car (m).
        */
-      color: number;
+      atM: number;
       /**
-       * At rest.
+       * From one of its axles to the other (m).
        */
-      gainIdle: number;
+      axlesM: number;
       /**
-       * At speed.
+       * Whether motors drive it. Left out, they do not.
        */
-      gainCruise: number;
+      driven?: boolean;
+    }[];
+  }[];
+  /**
+   * What it sounds like, worked out from these figures by src/media/sound/: no recording is played. Each figure is a published one, is read off a recording of the real train, or says that it is an ESTIMATE. Loudness is in dB.
+   */
+  sound: {
+    /**
+     * Which recording its sound was measured against, and whether that is of this very type.
+     */
+    heldAgainst: string;
+    /**
+     * How loud each third of an octave is in its cab, from 40 Hz to 8 kHz, without the notes that motors and engines add.
+     */
+    cab: {
+      /**
+       * The speed at which `running` was measured.
+       */
+      runningKmh: number;
+      /**
+       * Of wheels and air at that speed.
+       *
+       * @minItems 24
+       * @maxItems 24
+       */
+      running: number[];
+      /**
+       * At a stand, with nothing but what hums.
+       *
+       * @minItems 24
+       * @maxItems 24
+       */
+      standing: number[];
+      /**
+       * How loud a stand is, against running at 90 km/h.
+       */
+      standingDb: number;
     };
     /**
-     * Low body, growing with speed.
+     * What fans, converters and transformer give off, whether it runs or stands.
      */
-    rumble: {
+    hum: {
       /**
-       * Standstill fundamental.
+       * How high above the rail (m).
        */
-      hz: number;
+      upM: number;
       /**
-       * Rise per km/h.
+       * Steady notes in the cab, [Hz, dB], on the scale of `cab.standing`.
        */
-      hzPerKmh: number;
+      cab?: number[][];
       /**
-       * At rest.
+       * Steady notes beside the train, [Hz, dB].
        */
-      gainIdle: number;
+      outside?: number[][];
       /**
-       * At speed.
+       * Louder or softer beside the train than a 3500.
        */
-      gainCruise: number;
+      outsideDb?: number;
     };
     /**
-     * Traction, sweeping with speed. Silent at idle on an inverter unit (gainIdle 0), which keeps it from reading as a comic tone at rest.
+     * Electric motors and what feeds them. Left out for a train whose engine is what is heard.
      */
-    whine: {
+    motors?: {
       /**
-       * Pitch once moving.
+       * What makes their current: an inverter, whose notes climb with the train; a chopper, which keeps to one; or rectified mains, which hums at 100 Hz.
        */
-      hzIdle: number;
+      kind: "inverter" | "chopper" | "rectifier";
       /**
-       * Sweep rate.
+       * Inverter: the motors' own frequency, for each km/h.
        */
-      hzPerKmh: number;
+      hzPerKmh?: number;
       /**
-       * Sweep ceiling.
+       * The note of what feeds them. An inverter leaves it for `pulses` at `toKmh`.
        */
-      hzMax: number;
+      beat?: {
+        hz: number;
+        toKmh?: number;
+      };
       /**
-       * Second oscillator offset → slow beating.
+       * Inverter: cuts in each turn of the motors' frequency, up to a speed. The last has none.
        */
-      detuneHz: number;
+      pulses?: {
+        toKmh?: number;
+        turns: number;
+      }[];
       /**
-       * At rest — 0 on an inverter unit.
+       * Steps of a tap changer, each with its click.
        */
-      gainIdle: number;
+      taps?: number;
       /**
-       * At speed.
+       * Notes that follow the speed whether it pulls or not: the teeth of the gears.
        */
-      gainCruise: number;
+      gears: {
+        /**
+         * Hz for each km/h.
+         */
+        perKmh: number;
+        /**
+         * Against the loudest on a 3500.
+         */
+        loud: number;
+        /**
+         * Not heard below.
+         */
+        fromKmh?: number;
+      }[];
       /**
-       * Extra gain at full power, scaled by notch.
+       * How loud the gears are when nothing pulls, against full power.
        */
-      powerBoost: number;
+      coasting: number;
       /**
-       * Extra gain under regen braking, as the drive sweeps DOWN.
+       * The pitch that motor and body answer loudest. Left out: 560, as on a 3500.
        */
-      brakeBoost: number;
+      answersHz?: number;
+      /**
+       * Above this the body of the cab keeps them out.
+       */
+      muffledHz: number;
+      /**
+       * Louder or softer beside the train than a 3500's.
+       */
+      db?: number;
+      /**
+       * The same in the cab.
+       */
+      cabDb?: number;
     };
     /**
-     * Rail joints, pulsed at the sleeper-pass frequency — the RATE comes from the Route's sleeperSpacingM, not from here.
+     * Its diesel engines.
      */
-    clatter: {
+    engine?: {
+      cylinders: number;
       /**
-       * Bed gain at speed.
+       * Revolutions a minute with no power asked, and at each of the four notches.
+       *
+       * @minItems 5
+       * @maxItems 5
        */
-      gain: number;
+      rpm: number[];
       /**
-       * Bandpass centre (Hz) — bogie/wheel character.
+       * How fast they rise, in revolutions a minute each second.
        */
-      color: number;
+      up: number;
+      /**
+       * How fast they fall.
+       */
+      down: number;
+      /**
+       * The stages of a gearbox: how much of the revs above idling there are at the beginning and at the end of each.
+       *
+       * @minItems 1
+       */
+      stages?: {
+        toKmh: number;
+        /**
+         * @minItems 2
+         * @maxItems 2
+         */
+        share: number[];
+      }[];
+      /**
+       * Where each is, from the front of the Unit (m).
+       *
+       * @minItems 1
+       */
+      atM: number[];
+      /**
+       * How high its exhaust is (m).
+       */
+      upM: number;
+      /**
+       * How much higher in pitch everything about a bang is than on a locomotive's engine: 1 for one as large.
+       */
+      higher: number;
+      turbo: boolean;
+      /**
+       * Blades of the fan that pass in each turn of the engine.
+       */
+      fanTurns: number;
+      /**
+       * Louder or softer beside the train than a 1400's.
+       */
+      db?: number;
+      /**
+       * The same in the cab.
+       */
+      cabDb?: number;
     };
     /**
-     * Air on brake application.
+     * How the word to brake reaches the cars: by the pressure in a pipe along the train, or by wire.
      */
-    brakeHiss: {
-      /**
-       * Peak gain at full brake.
-       */
-      gain: number;
-      /**
-       * Bandpass centre (Hz).
-       */
-      color: number;
-    };
+    air: "pipe" | "wire";
     /**
-     * Two-tone, player-triggered (H).
+     * Whether motors do most of the braking, until it is slow.
      */
+    electricBrake: boolean;
+    compressor: {
+      kind: "piston" | "screw";
+      /**
+       * Turns a second.
+       */
+      turnsHz: number;
+      /**
+       * Of its own note, in each turn.
+       */
+      humTurns: number;
+    };
     horn: {
       /**
-       * Lower tone (Hz).
+       * @minItems 1
        */
-      hz1: number;
+      hz: number[];
       /**
-       * Upper tone (Hz).
+       * Whether its notes sound one after the other.
        */
-      hz2: number;
+      inTurn?: boolean;
+    };
+    doors: {
       /**
-       * Peak gain.
+       * Whether air moves them.
        */
-      gain: number;
+      air: boolean;
+      /**
+       * Of what warns that they close.
+       */
+      beepHz: number;
+    };
+    /**
+     * What makes it as loud as every other type over the same run, in its cab and beside it (`pnpm sound:check` measures it).
+     */
+    level: {
+      cab: number;
+      outside: number;
     };
   };
   /**

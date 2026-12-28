@@ -44,20 +44,45 @@ physics:
     - { kmh: 140, kN: 19.3 }
 
 # ── Running gear: bogies off the lettering in [8], axles measured on photos ──
-bogie: { axleGapM: 2.4, bogieGapM: 16.74, tail: 4 }
+bogie: { axleGapM: 2.4, bogieGapM: 16.74 }
 
-# ── Audio voice (ADR-0005) ────────────────────────────────────────────────
-#  Generic diesel, as trains/jrw-kiha120: the engine note carries it and the
-#  electric whine is off. NOT matched to a recording. Louder at rest than the KiHa:
-#  two engines under the leading car, and a third set for the auxiliaries [2].
-#  Every other figure of the voice is an ESTIMATE set by ear.
-audio:
-  aux: { color: 200, gainIdle: 0.11, gainCruise: 0.13 }
-  rumble: { hz: 64, hzPerKmh: 0.24, gainIdle: 0.06, gainCruise: 0.18 }
-  whine: { hzIdle: 30, hzPerKmh: 2.0, hzMax: 200, detuneHz: 1.2, gainIdle: 0.0, gainCruise: 0.0, powerBoost: 0.0, brakeBoost: 0.0 }
-  clatter: { gain: 0.22, color: 1200 }
-  brakeHiss: { gain: 0.16, color: 2700 }
-  horn: { hz1: 311, hz2: 415, gain: 0.18 }     # generic: this Unit's horn tones were not found
+# ── Where the wheels are ──────────────────────────────────────────────────────
+#  Bogies off [8], the length of the middle car what is left of [4]. A report tells of rods to its brake shoes [brakes]: blocks.
+cars:
+  - { lengthM: 23.54, brakes: blocks, bogies: [{ atM: 3.393, axlesM: 2.4, driven: true }, { atM: 20.133, axlesM: 2.4, driven: true }] }
+  - { lengthM: 23.134, brakes: blocks, bogies: [{ atM: 3.197, axlesM: 2.4 }, { atM: 19.937, axlesM: 2.4 }] }
+  - { lengthM: 23.54, brakes: blocks, bogies: [{ atM: 3.407, axlesM: 2.4, driven: true }, { atM: 20.147, axlesM: 2.4, driven: true }] }
+
+# ── What it sounds like (ADR-0012) ────────────────────────────────────────────
+#  Four six-cylinder MAN D2866 [4] under the floor of the end cars, with turbochargers, and hydraulic gearboxes. MEASURED in the cab: 570 rpm
+#  at a stand, and 1700 to 1900 as it pulls away, no two alike. Colours MEASURED too. ESTIMATE: every loudness, the revs in between, the compressor,
+#  the doors, and the horn: 390 Hz, blasts of a second or more in the same film that are taken for it.
+sound:
+  heldAgainst: this very type - the cab ride Porto Campanhã to Régua - and one leaving Porto São Bento
+  cab:
+    runningKmh: 90
+    running: [-17.3, -15.8, -14.3, -12.6, -10.5, -9.4, -8.2, -8.2, -8.9, -10.2, -12.6, -14.9, -16.8, -18.9, -21.2, -27, -30.4, -32.8, -34.3, -35.2, -37.8, -39.2, -41.7, -43.8]
+    standing: [-13, -12.5, -12.3, -10.4, -8.6, -9.2, -10, -10.8, -12.5, -14.3, -15.4, -15.5, -15.1, -14.8, -14, -18.4, -19.2, -21.8, -23.5, -24.3, -26.5, -28.6, -32.1, -35.7]
+    standingDb: -20
+  hum: { upM: 1.2, cab: [[158, -18], [252, -20]], outside: [[158, 14], [218, 14], [430, 8]], outsideDb: 6 }     # the third set, for the auxiliaries [2]
+  engine:
+    cylinders: 6
+    rpm: [570, 1100, 1500, 1750, 1900]
+    up: 140
+    down: 160
+    atM: [7.1, 16, 54.2, 63.1]
+    upM: 1
+    higher: 1.45
+    turbo: true
+    fanTurns: 7
+    db: -5
+    cabDb: -5
+  air: wire                            # since the rebuild [5]
+  electricBrake: false
+  compressor: { kind: piston, turnsHz: 18, humTurns: 6 }
+  horn: { hz: [390] }
+  doors: { air: true, beepHz: 1890 }
+  level: { cab: 0, outside: 0 }      # measured: as loud as every other type over the same run
 
 # No safety block: nothing found names this Unit's dead-man device (ADR-0009).
 
@@ -86,3 +111,5 @@ sources:
   - https://commons.wikimedia.org/wiki/File:CP_DMU_at_Viana_do_Castelo_(52712606996).jpg    # the front from the side, 249; Jon Worth, CC BY 2.0
   - https://commons.wikimedia.org/wiki/File:Comboios_em_Portugal_DSC2614_(16030106928).jpg  # cab sides of two 592.0; _morgado, CC BY 2.0
   - https://commons.wikimedia.org/wiki/File:CP_592_"Camelo"_-_panoramio_(6).jpg             # the roof from above; JCNazza, CC BY 3.0
+  - https://www.youtube.com/watch?v=KatVvbobsxQ                      # [sound] cab ride Porto Campanhã to Régua, July 2026, heard only to measure; Rail Relaxation
+  - https://www.youtube.com/watch?v=YoKdOwNgTBM                      # [sound] one leaving Porto São Bento; doisti

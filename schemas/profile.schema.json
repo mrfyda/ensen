@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://ensen.dev/schemas/profile.schema.json",
   "title": "Train profile",
-  "description": "AUTHORED — The UNIT you drive, decoupled from the Recording (ADR-0007): inertial feel, synthesized cab voice, and which HUD skin to wear. Pure data — a new unit is a new profile, never an engine change.\n\nSOURCED, NOT INVENTED. No ready-made sim profiles exist for these units, so every number traces to a spec sheet, and anything derived (accel/decel from TE ÷ mass) says so in a comment and is flagged. That is why this is YAML: 76 of 123 lines in the file it replaced were the sourcing.\n\nThe rail-clatter RATE is NOT here — it comes from the Route's sleeperSpacingM, because it is track rhythm rather than unit voice.",
+  "description": "AUTHORED — The UNIT you drive, decoupled from the Recording (ADR-0007): inertial feel, where its axles are, what it sounds like, and which HUD skin to wear. Pure data — a new unit is a new profile, never an engine change.\n\nSOURCED, NOT INVENTED. No ready-made sim profiles exist for these units, so every number traces to a spec sheet, and anything derived (accel/decel from TE ÷ mass) says so in a comment and is flagged. That is why this is YAML: 76 of 123 lines in the file it replaced were the sourcing.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -10,7 +10,8 @@
     "name",
     "spec",
     "physics",
-    "audio"
+    "cars",
+    "sound"
   ],
   "properties": {
     "$schema": {
@@ -44,7 +45,7 @@
         },
         "propulsion": {
           "type": "string",
-          "description": "Load-bearing for the audio: a GTO VVVF inverter is voiced as a rising traction whine, a DC motor unit as a roar (ADR-0005)."
+          "description": "In words. What of it is heard is `sound`."
         },
         "powerKW": {
           "type": "number",
@@ -147,207 +148,512 @@
     "bogie": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Running gear — shapes the turnout clunk cadence. Approximate where per-bogie geometry is unsourced.",
+      "description": "The measures of the leading car's running gear, for the exterior models. Where every axle of the train is, is `cars`.",
       "properties": {
         "axleGapM": {
           "type": "number",
           "exclusiveMinimum": 0,
-          "description": "Axle spacing within a bogie — the \"du-dut\"."
+          "description": "Axle spacing within a bogie."
         },
         "bogieGapM": {
           "type": "number",
-          "exclusiveMinimum": 0
-        },
-        "tail": {
-          "type": "integer",
-          "minimum": 0,
-          "description": "How many following bogies fade out behind the cab."
+          "exclusiveMinimum": 0,
+          "description": "Between the middles of a car's two bogies."
         }
       },
       "required": [
         "axleGapM",
-        "bogieGapM",
-        "tail"
+        "bogieGapM"
       ]
     },
-    "audio": {
+    "cars": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Every car, front to back, with where its axles are: what each wheel strikes is heard where and when it does. A bogie that two cars share is listed once, with the car whose end it is nearer to.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "lengthM",
+          "brakes",
+          "bogies"
+        ],
+        "properties": {
+          "lengthM": {
+            "type": "number",
+            "exclusiveMinimum": 0,
+            "description": "Its share of the train's length, from coupling to coupling (m)."
+          },
+          "brakes": {
+            "type": "string",
+            "enum": [
+              "blocks",
+              "discs"
+            ],
+            "description": "What rubs. Blocks on the tread roughen a wheel, which then rolls louder; a car that has both counts as `blocks`."
+          },
+          "bogies": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "atM",
+                "axlesM"
+              ],
+              "properties": {
+                "atM": {
+                  "type": "number",
+                  "minimum": 0,
+                  "description": "Its middle, from the front end of the car (m)."
+                },
+                "axlesM": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "description": "From one of its axles to the other (m)."
+                },
+                "driven": {
+                  "type": "boolean",
+                  "description": "Whether motors drive it. Left out, they do not."
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "sound": {
       "type": "object",
       "additionalProperties": false,
-      "description": "Per-unit voicings the engine's Web Audio graph reads (ADR-0005). Levels target laptop speakers: energy in the audible mid-band, not sub-bass. Closed to exactly the six voices src/media/audio.ts implements — a name it does not know is silently inaudible, so an invented voice must fail validation rather than ship as silence. A genuinely new voice is an engine change plus a schema change, together.\n\nThe six:\n  aux       idle hum, filtered noise (HVAC/converter air), always on — this is what makes a standstill read as a real train instead of silence\n  rumble    low body, growing with speed\n  whine     traction, sweeping with speed. Silent at idle on an inverter unit (gainIdle 0), which keeps it from reading as a comic tone at rest\n  clatter   rail joints, pulsed at the sleeper-pass frequency — RATE comes from the Route, not here\n  brakeHiss air on brake application\n  horn      two-tone, player-triggered\n\nEvery voice is REQUIRED, and so is every field the engine reads from it — a unit with no traction whine says so with gainCruise: 0 (as the diesel does), not by omission. Pinning the field names is the point: src/media/audio.ts reads them by name, so a typo used to validate perfectly and simply never be heard.",
+      "description": "What it sounds like, worked out from these figures by src/media/sound/: no recording is played. Each figure is a published one, is read off a recording of the real train, or says that it is an ESTIMATE. Loudness is in dB.",
+      "required": [
+        "heldAgainst",
+        "cab",
+        "hum",
+        "air",
+        "electricBrake",
+        "compressor",
+        "horn",
+        "doors",
+        "level"
+      ],
       "properties": {
-        "aux": {
+        "heldAgainst": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Which recording its sound was measured against, and whether that is of this very type."
+        },
+        "cab": {
           "type": "object",
           "additionalProperties": false,
-          "description": "Idle hum: filtered noise (HVAC/converter air), always on.",
+          "description": "How loud each third of an octave is in its cab, from 40 Hz to 8 kHz, without the notes that motors and engines add.",
           "required": [
-            "color",
-            "gainIdle",
-            "gainCruise"
+            "runningKmh",
+            "running",
+            "standing",
+            "standingDb"
           ],
           "properties": {
-            "color": {
+            "runningKmh": {
               "type": "number",
-              "description": "Bandpass centre (Hz) — the airy machinery band."
+              "exclusiveMinimum": 0,
+              "description": "The speed at which `running` was measured."
             },
-            "gainIdle": {
-              "type": "number",
-              "description": "At rest."
+            "running": {
+              "type": "array",
+              "minItems": 24,
+              "maxItems": 24,
+              "items": {
+                "type": "number"
+              },
+              "description": "Of wheels and air at that speed."
             },
-            "gainCruise": {
+            "standing": {
+              "type": "array",
+              "minItems": 24,
+              "maxItems": 24,
+              "items": {
+                "type": "number"
+              },
+              "description": "At a stand, with nothing but what hums."
+            },
+            "standingDb": {
               "type": "number",
-              "description": "At speed."
+              "description": "How loud a stand is, against running at 90 km/h."
             }
           }
         },
-        "rumble": {
+        "hum": {
           "type": "object",
           "additionalProperties": false,
-          "description": "Low body, growing with speed.",
+          "description": "What fans, converters and transformer give off, whether it runs or stands.",
           "required": [
-            "hz",
-            "hzPerKmh",
-            "gainIdle",
-            "gainCruise"
+            "upM"
           ],
           "properties": {
-            "hz": {
+            "upM": {
               "type": "number",
-              "description": "Standstill fundamental."
+              "minimum": 0,
+              "description": "How high above the rail (m)."
+            },
+            "cab": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": "number"
+                }
+              },
+              "description": "Steady notes in the cab, [Hz, dB], on the scale of `cab.standing`."
+            },
+            "outside": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": "number"
+                }
+              },
+              "description": "Steady notes beside the train, [Hz, dB]."
+            },
+            "outsideDb": {
+              "type": "number",
+              "description": "Louder or softer beside the train than a 3500."
+            }
+          }
+        },
+        "motors": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "Electric motors and what feeds them. Left out for a train whose engine is what is heard.",
+          "required": [
+            "kind",
+            "gears",
+            "coasting",
+            "muffledHz"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "enum": [
+                "inverter",
+                "chopper",
+                "rectifier"
+              ],
+              "description": "What makes their current: an inverter, whose notes climb with the train; a chopper, which keeps to one; or rectified mains, which hums at 100 Hz."
             },
             "hzPerKmh": {
               "type": "number",
-              "description": "Rise per km/h."
+              "exclusiveMinimum": 0,
+              "description": "Inverter: the motors' own frequency, for each km/h."
             },
-            "gainIdle": {
-              "type": "number",
-              "description": "At rest."
+            "beat": {
+              "type": "object",
+              "additionalProperties": false,
+              "description": "The note of what feeds them. An inverter leaves it for `pulses` at `toKmh`.",
+              "required": [
+                "hz"
+              ],
+              "properties": {
+                "hz": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                },
+                "toKmh": {
+                  "type": "number",
+                  "exclusiveMinimum": 0
+                }
+              }
             },
-            "gainCruise": {
+            "pulses": {
+              "type": "array",
+              "description": "Inverter: cuts in each turn of the motors' frequency, up to a speed. The last has none.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "turns"
+                ],
+                "properties": {
+                  "toKmh": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "turns": {
+                    "type": "integer",
+                    "minimum": 1
+                  }
+                }
+              }
+            },
+            "taps": {
+              "type": "integer",
+              "minimum": 1,
+              "description": "Steps of a tap changer, each with its click."
+            },
+            "gears": {
+              "type": "array",
+              "description": "Notes that follow the speed whether it pulls or not: the teeth of the gears.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "perKmh",
+                  "loud"
+                ],
+                "properties": {
+                  "perKmh": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "description": "Hz for each km/h."
+                  },
+                  "loud": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "description": "Against the loudest on a 3500."
+                  },
+                  "fromKmh": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "description": "Not heard below."
+                  }
+                }
+              }
+            },
+            "coasting": {
               "type": "number",
-              "description": "At speed."
+              "minimum": 0,
+              "maximum": 1,
+              "description": "How loud the gears are when nothing pulls, against full power."
+            },
+            "answersHz": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "The pitch that motor and body answer loudest. Left out: 560, as on a 3500."
+            },
+            "muffledHz": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Above this the body of the cab keeps them out."
+            },
+            "db": {
+              "type": "number",
+              "description": "Louder or softer beside the train than a 3500's."
+            },
+            "cabDb": {
+              "type": "number",
+              "description": "The same in the cab."
             }
           }
         },
-        "whine": {
+        "engine": {
           "type": "object",
           "additionalProperties": false,
-          "description": "Traction, sweeping with speed. Silent at idle on an inverter unit (gainIdle 0), which keeps it from reading as a comic tone at rest.",
+          "description": "Its diesel engines.",
           "required": [
-            "hzIdle",
-            "hzPerKmh",
-            "hzMax",
-            "detuneHz",
-            "gainIdle",
-            "gainCruise",
-            "powerBoost",
-            "brakeBoost"
+            "cylinders",
+            "rpm",
+            "up",
+            "down",
+            "atM",
+            "upM",
+            "higher",
+            "turbo",
+            "fanTurns"
           ],
           "properties": {
-            "hzIdle": {
-              "type": "number",
-              "description": "Pitch once moving."
+            "cylinders": {
+              "type": "integer",
+              "minimum": 1
             },
-            "hzPerKmh": {
-              "type": "number",
-              "description": "Sweep rate."
+            "rpm": {
+              "type": "array",
+              "minItems": 5,
+              "maxItems": 5,
+              "items": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "description": "Revolutions a minute with no power asked, and at each of the four notches."
             },
-            "hzMax": {
+            "up": {
               "type": "number",
-              "description": "Sweep ceiling."
+              "exclusiveMinimum": 0,
+              "description": "How fast they rise, in revolutions a minute each second."
             },
-            "detuneHz": {
+            "down": {
               "type": "number",
-              "description": "Second oscillator offset → slow beating."
+              "exclusiveMinimum": 0,
+              "description": "How fast they fall."
             },
-            "gainIdle": {
-              "type": "number",
-              "description": "At rest — 0 on an inverter unit."
+            "stages": {
+              "type": "array",
+              "minItems": 1,
+              "description": "The stages of a gearbox: how much of the revs above idling there are at the beginning and at the end of each.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "toKmh",
+                  "share"
+                ],
+                "properties": {
+                  "toKmh": {
+                    "type": "number",
+                    "exclusiveMinimum": 0
+                  },
+                  "share": {
+                    "type": "array",
+                    "minItems": 2,
+                    "maxItems": 2,
+                    "items": {
+                      "type": "number",
+                      "minimum": 0
+                    }
+                  }
+                }
+              }
             },
-            "gainCruise": {
-              "type": "number",
-              "description": "At speed."
+            "atM": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "number",
+                "minimum": 0
+              },
+              "description": "Where each is, from the front of the Unit (m)."
             },
-            "powerBoost": {
+            "upM": {
               "type": "number",
-              "description": "Extra gain at full power, scaled by notch."
+              "minimum": 0,
+              "description": "How high its exhaust is (m)."
             },
-            "brakeBoost": {
+            "higher": {
               "type": "number",
-              "description": "Extra gain under regen braking, as the drive sweeps DOWN."
+              "exclusiveMinimum": 0,
+              "description": "How much higher in pitch everything about a bang is than on a locomotive's engine: 1 for one as large."
+            },
+            "turbo": {
+              "type": "boolean"
+            },
+            "fanTurns": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Blades of the fan that pass in each turn of the engine."
+            },
+            "db": {
+              "type": "number",
+              "description": "Louder or softer beside the train than a 1400's."
+            },
+            "cabDb": {
+              "type": "number",
+              "description": "The same in the cab."
             }
           }
         },
-        "clatter": {
-          "type": "object",
-          "additionalProperties": false,
-          "description": "Rail joints, pulsed at the sleeper-pass frequency — the RATE comes from the Route's sleeperSpacingM, not from here.",
-          "required": [
-            "gain",
-            "color"
+        "air": {
+          "type": "string",
+          "enum": [
+            "pipe",
+            "wire"
           ],
-          "properties": {
-            "gain": {
-              "type": "number",
-              "description": "Bed gain at speed."
-            },
-            "color": {
-              "type": "number",
-              "description": "Bandpass centre (Hz) — bogie/wheel character."
-            }
-          }
+          "description": "How the word to brake reaches the cars: by the pressure in a pipe along the train, or by wire."
         },
-        "brakeHiss": {
+        "electricBrake": {
+          "type": "boolean",
+          "description": "Whether motors do most of the braking, until it is slow."
+        },
+        "compressor": {
           "type": "object",
           "additionalProperties": false,
-          "description": "Air on brake application.",
           "required": [
-            "gain",
-            "color"
+            "kind",
+            "turnsHz",
+            "humTurns"
           ],
           "properties": {
-            "gain": {
-              "type": "number",
-              "description": "Peak gain at full brake."
+            "kind": {
+              "type": "string",
+              "enum": [
+                "piston",
+                "screw"
+              ]
             },
-            "color": {
+            "turnsHz": {
               "type": "number",
-              "description": "Bandpass centre (Hz)."
+              "exclusiveMinimum": 0,
+              "description": "Turns a second."
+            },
+            "humTurns": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Of its own note, in each turn."
             }
           }
         },
         "horn": {
           "type": "object",
           "additionalProperties": false,
-          "description": "Two-tone, player-triggered (H).",
           "required": [
-            "hz1",
-            "hz2",
-            "gain"
+            "hz"
           ],
           "properties": {
-            "hz1": {
-              "type": "number",
-              "description": "Lower tone (Hz)."
+            "hz": {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              }
             },
-            "hz2": {
-              "type": "number",
-              "description": "Upper tone (Hz)."
+            "inTurn": {
+              "type": "boolean",
+              "description": "Whether its notes sound one after the other."
+            }
+          }
+        },
+        "doors": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "air",
+            "beepHz"
+          ],
+          "properties": {
+            "air": {
+              "type": "boolean",
+              "description": "Whether air moves them."
             },
-            "gain": {
+            "beepHz": {
               "type": "number",
-              "description": "Peak gain."
+              "exclusiveMinimum": 0,
+              "description": "Of what warns that they close."
+            }
+          }
+        },
+        "level": {
+          "type": "object",
+          "additionalProperties": false,
+          "description": "What makes it as loud as every other type over the same run, in its cab and beside it (`pnpm sound:check` measures it).",
+          "required": [
+            "cab",
+            "outside"
+          ],
+          "properties": {
+            "cab": {
+              "type": "number"
+            },
+            "outside": {
+              "type": "number"
             }
           }
         }
-      },
-      "required": [
-        "aux",
-        "rumble",
-        "whine",
-        "clatter",
-        "brakeHiss",
-        "horn"
-      ]
+      }
     },
     "safety": {
       "type": "object",

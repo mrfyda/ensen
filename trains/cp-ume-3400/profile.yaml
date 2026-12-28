@@ -45,20 +45,42 @@ physics:
     - { kmh: 140, kN: 36 }
 
 # ── Running gear, off the drawing [2]: shared bogies, so one per car end ───
-bogie: { axleGapM: 2.2, bogieGapM: 15.06, tail: 3 }
+bogie: { axleGapM: 2.2, bogieGapM: 15.06 }
 
-# ── Audio voice (ADR-0005) ────────────────────────────────────────────────
-#  Type-grounded, NOT matched to a recording. The whine is DERIVED: six times the
-#  motor's supply frequency, which is the line measured on the UQE 3500. Here a
-#  4-pole motor at 4544 rpm for 140 km/h [1].
-#  Every other figure of the voice is an ESTIMATE set by ear.
-audio:
-  aux: { color: 450, gainIdle: 0.06, gainCruise: 0.10 }
-  rumble: { hz: 60, hzPerKmh: 0.5, gainIdle: 0.012, gainCruise: 0.08 }
-  whine: { hzIdle: 50, hzPerKmh: 6.5, hzMax: 960, detuneHz: 0.9, gainIdle: 0.0, gainCruise: 0.10, powerBoost: 0.09, brakeBoost: 0.07 }
-  clatter: { gain: 0.18, color: 1700 }
-  brakeHiss: { gain: 0.14, color: 3000 }
-  horn: { hz1: 311, hz2: 415, gain: 0.18 }     # generic: this Unit's horn tones were not found
+# ── Where the wheels are ──────────────────────────────────────────────────────
+#  Off the drawing [2]: five bogies for four cars, the three shared ones driven. All on discs [brakes].
+cars:
+  - { lengthM: 18.08, brakes: discs, bogies: [{ atM: 3.02, axlesM: 2.2 }, { atM: 18.08, axlesM: 2.8, driven: true }] }
+  - { lengthM: 15.32, brakes: discs, bogies: [{ atM: 15.32, axlesM: 2.8, driven: true }] }
+  - { lengthM: 15.32, brakes: discs, bogies: [{ atM: 15.32, axlesM: 2.8, driven: true }] }
+  - { lengthM: 18.08, brakes: discs, bogies: [{ atM: 15.06, axlesM: 2.2 }] }
+
+# ── What it sounds like (ADR-0012) ────────────────────────────────────────────
+#  The motors turn at 4544 rpm at 140 km/h, four poles [1]: 1.08 Hz for each km/h. The gears are the note heard above all; how high,
+#  9.2 Hz for each km/h, is an ESTIMATE: no recording with a known speed was found. Colours MEASURED in the saloon, not in the cab.
+#  The doors warn at 1000 Hz: MEASURED. ESTIMATE: every loudness, the inverter's beat and cuts, the compressor and the horn, whose notes were not found.
+sound:
+  heldAgainst: this very type, but in the saloon and at no known speed - São Bento to Braga, and the opening day of the Leixões line
+  cab:
+    runningKmh: 80         # ESTIMATE: the recording does not tell
+    running: [-11.9, -10.6, -10.1, -9.4, -7.9, -8.6, -9, -10.7, -13, -14.7, -17.3, -20.6, -23.2, -26.6, -29.1, -31.1, -32.7, -33.8, -32.7, -32.8, -33.7, -34.5, -38.5, -45]
+    standing: [-10.9, -9.9, -9.4, -8.9, -7.8, -8.8, -9.6, -11.7, -13.9, -15.5, -18.6, -22.2, -25.1, -28.9, -31.9, -34.8, -36.3, -37.3, -36.1, -35.4, -37.4, -37.8, -41.8, -47.7]
+    standingDb: -18
+  hum: { upM: 3.6, cab: [[179, -18], [340, -20], [780, -34]], outside: [[100, 14], [200, 12], [780, 8]] }
+  motors:
+    kind: inverter
+    hzPerKmh: 1.08
+    beat: { hz: 500, toKmh: 30 }
+    pulses: [{ toKmh: 55, turns: 9 }, { toKmh: 85, turns: 5 }, { turns: 3 }]
+    gears: [{ perKmh: 9.2, loud: 1.6 }, { perKmh: 18.4, loud: 0.8 }, { perKmh: 7.5, loud: 0.5 }]
+    coasting: 0.4
+    muffledHz: 520
+  air: wire
+  electricBrake: true
+  compressor: { kind: screw, turnsHz: 24.5, humTurns: 10 }
+  horn: { hz: [311, 415] }
+  doors: { air: true, beepHz: 1000 }     # moved by air [1]
+  level: { cab: 0, outside: 0 }      # measured: as loud as every other type over the same run
 
 # ── Safety equipment (ADR-0009 G3), on the same footing as the UQE 3500 ────
 safety:
@@ -96,3 +118,6 @@ sources:
   - https://web.archive.org/web/2024id_/https://www.trainlogistic.com/Imagens/Comboios/unid_elec/CP3400bogie.jpg   # [15] shared bogie; Tiago Henriques
   - https://commons.wikimedia.org/wiki/File:CP3400Cab.png                                            # [16] the driving desk; Frizkedblizz, CC BY-SA 4.0
   - https://web.archive.org/web/2010id_/http://www.transportes-xxi.net/comboios/artigos/material/CBP2003-01.pdf   # [17] article of 2003 off Bombardier's and CP's data: 1 m/s² from 0 to 40 km/h, 0.64 on average from top speed to a stand, 1700 kW, 116 t
+  - https://www.youtube.com/watch?v=vXu67SJSQ1s                      # [sound] São Bento to Braga in the saloon, heard only to measure; World Of Transit
+  - https://www.youtube.com/watch?v=AIlbUoW8c1M                      # [sound] opening day of the Leixões line, February 2025
+  - https://apambiente.pt/sites/default/files/_Ar_Ruido/Ruido/SituacaoNacional/PlanosReducaoRuido_PlanosAccao/PA_GITf/PA2_Minho_II_v2.pdf   # [brakes] noise plan for the Minho line, table 1

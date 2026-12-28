@@ -58,56 +58,44 @@ physics:
 #  trailers); a car's two bogies are bogieGapM apart; `tail` following
 #  bogies fade out behind the cab, in every profile an ESTIMATE set by ear. Recording is an
 #  8-car 2×UQE formation.
-bogie: { axleGapM: 2.6, bogieGapM: 16.82, tail: 5 }
+bogie: { axleGapM: 2.6, bogieGapM: 16.82 }
 
-# ── Audio voice (ADR-0005) ────────────────────────────────────────────────
-#  The ENGINE (src/media/audio.ts) owns the Web Audio graph; these are the per-unit
-#  voicings it reads. The rail-clatter RATE is NOT here — it comes from the
-#  ROUTE (sleeperSpacingM) so the cadence tracks the warp by construction.
-#  Voiced as the unit's REAL propulsion: a 1992 Siemens GTO VVVF inverter —
-#  rising traction whine + sweep on power, regen down-sweep on brake (NOT a
-#  DC motor-roar unit). Timbre is type-grounded but not yet sample-matched to
-#  the reference clip (a tuning pass; see sources). Levels target laptop
-#  speakers: most energy in the audible mid-band, not sub-bass.
-#  Every other figure of the voice is an ESTIMATE set by ear.
-audio:
-  # Idle hum = filtered NOISE (HVAC/converter air), always on. This is what
-  # makes a standstill read as a real train, not a synth tone.
-  aux:
-    color: 340           # bandpass centre Hz (airy machinery band)
-    gainIdle: 0.06
-    gainCruise: 0.10
+# ── Where the wheels are ──────────────────────────────────────────────────────
+#  Off the drawing [1]. Blocks on the driven wheels and discs on the others [brakes].
+cars:
+  - &motor { lengthM: 24.205, brakes: blocks, bogies: [{ atM: 4, axlesM: 2.6, driven: true }, { atM: 20.82, axlesM: 2.6, driven: true }] }
+  - &trailer { lengthM: 23.59, brakes: discs, bogies: [{ atM: 3.385, axlesM: 2.62 }, { atM: 20.205, axlesM: 2.62 }] }
+  - *trailer
+  - { lengthM: 24.205, brakes: blocks, bogies: [{ atM: 3.385, axlesM: 2.6, driven: true }, { atM: 20.205, axlesM: 2.6, driven: true }] }
 
-  # Low body — soft, well-filtered triangle. Near-silent at idle, grows w/ speed.
-  rumble:
-    hz: 56               # standstill fundamental
-    hzPerKmh: 0.7
-    gainIdle: 0.015
-    gainCruise: 0.09
-
-  # Traction whine — detuned triangle pair (beats → mechanical), low-passed.
-  # SILENT at idle (gainIdle 0); sweeps up with motion; more under power.
-  whine:
-    hzIdle: 90           # pitch once moving (gain ramps from 0, so silent at rest)
-    hzPerKmh: 6.5        # sweep rate, capped at hzMax
-    hzMax: 950
-    detuneHz: 1.5        # 2nd osc offset → slow beating
-    gainIdle: 0.0        # no comic idle tone
-    gainCruise: 0.12
-    powerBoost: 0.10     # extra gain at full power (scaled by notch)
-    brakeBoost: 0.06     # regen braking keeps the inverter audible as it sweeps DOWN
-
-  # Rail clatter: bandpassed noise pulsed at the sleeper-pass frequency.
-  clatter:
-    gain: 0.20           # bed gain at speed
-    color: 1600          # bandpass centre Hz (bogie/wheel character)
-
-  # Air/brake hiss on brake application.
-  brakeHiss: { gain: 0.16, color: 3000 }
-
-  # Two-tone horn, player-triggered (H). Pitch is GENERIC (CP-specific horn
-  # tones not sourced) — a recognizable two-tone chord, ~a perfect-fourth apart.
-  horn: { hz1: 311, hz2: 415, gain: 0.18 }
+# ── What it sounds like (ADR-0012) ────────────────────────────────────────────
+#  Its GTO inverter gives a comb of notes: 12, 18 and 24 times the motors' frequency, MEASURED in the cab at 1.64 Hz for each
+#  km/h, where 97 Hz at 63 km/h (datasheet) makes 1.54 on new wheels. The gears sing at 10.25 Hz for each km/h, and are the
+#  loudest note of all, whether it pulls or not. The colour of a stand is a 2412's, as the film has none.
+#  ESTIMATE: every loudness, the beat below 9 km/h, the compressor, the doors and the horn, whose notes were not found.
+sound:
+  heldAgainst: this very type - the cab ride Campolide to Alverca, by the speeds of its line-up with the track - and 2320 leaving Santa Apolónia
+  cab:
+    runningKmh: 90
+    running: [-13.3, -12.1, -11.3, -10.9, -10.1, -10.7, -9.5, -8.6, -9.3, -10.1, -14.1, -16.8, -17.7, -20.9, -26, -32.9, -31.3, -29.7, -32.4, -33.5, -34.6, -38, -40.9, -42.2]
+    standing: [-11.4, -10.5, -9.7, -10.3, -9.9, -10.9, -10, -9.7, -10.9, -12.3, -15.5, -16, -15.4, -19.7, -25, -30.8, -27, -26.1, -27.6, -28.4, -28.9, -30.4, -31.2, -32.3]
+    standingDb: -18
+  hum: { upM: 3.4, cab: [[50, -3], [270, -14], [1800, -32], [2774, -28]], outside: [[100, 16], [200, 12], [300, 8], [1800, 8], [2774, 10]] }
+  motors:
+    kind: inverter
+    hzPerKmh: 1.64
+    beat: { hz: 200, toKmh: 9 }
+    pulses: [{ toKmh: 32, turns: 13 }, { toKmh: 58, turns: 7 }, { turns: 5 }]
+    gears: [{ perKmh: 10.25, loud: 2 }, { perKmh: 20.5, loud: 0.6 }, { perKmh: 5.4, loud: 0.9, fromKmh: 45 }, { perKmh: 30.75, loud: 0.4 }]
+    coasting: 0.35
+    answersHz: 220
+    muffledHz: 600
+  air: wire
+  electricBrake: true
+  compressor: { kind: piston, turnsHz: 24.2, humTurns: 12 }
+  horn: { hz: [311, 415] }
+  doors: { air: true, beepHz: 1890 }
+  level: { cab: 0, outside: 0 }      # measured: as loud as every other type over the same run
 
 # ── Safety equipment (ADR-0009 G3) ────────────────────────────────────────
 #  Device SOURCED by name, cadence SOURCED by standard. An earlier version of
@@ -175,3 +163,5 @@ sources:
   - https://commons.wikimedia.org/wiki/File:UQE_2461,_Mira_Sintra-Meleças.jpg                                    # M4 ORIENTE
   - https://commons.wikimedia.org/wiki/File:Urbano,_Praias_do_Sado,_2012.10.17_(8100532423).jpg                  # BA6 PRAIAS DO SADO A, on two lines
   - https://commons.wikimedia.org/wiki/File:Portuguese_Railways_2312_EMU_at_Campolide_Railway_Station.jpg        # ESP RESERV, empty
+  - https://commons.wikimedia.org/wiki/File:Lisboa_-_Santa_Apolónia_CP_2320_(39647422555).webm   # [sound] 2320 leaving, heard only to measure; _morgado, CC BY 2.0
+  - https://apambiente.pt/sites/default/files/_Ar_Ruido/Ruido/SituacaoNacional/PlanosReducaoRuido_PlanosAccao/PA_GITf/PA6_Sintra_v2.pdf   # [brakes] noise plan for the Sintra line, table 1

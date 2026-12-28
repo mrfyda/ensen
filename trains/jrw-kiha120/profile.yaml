@@ -47,43 +47,45 @@ physics:
 # ── Running gear — clunk cadence (src/media/audio.ts). Cape-gauge jointed track on
 #  this rural line is characterful; axle/bogie gaps NOT sourced (standard-ish
 #  for a 16.3 m single railcar on two bogies).
-bogie: { axleGapM: 2.1, bogieGapM: 11, tail: 2 }
+bogie: { axleGapM: 2.1, bogieGapM: 11 }
 
-# ── Audio voice — GENERIC DIESEL DMU (NOT sample-matched) ──────────────────
-#  A single Komatsu diesel under the floor: the character is a low engine
-#  THROB that revs with power/notch (not a smooth electric whine). The synth
-#  is speed-linked, so this is an approximation — engine rumble dominant, the
-#  electric-traction whine family suppressed. Revisit if a clean-audio
-#  recording of a KiHa 120 is ever matched (cf. cp-uqe-3500 method).
-audio:
-  aux:
-    color: 180           # idle diesel throb (low)
-    gainIdle: 0.10       # diesel idles loud (engine always running)
-    gainCruise: 0.12
+# ── Where the wheels are ──────────────────────────────────────────────────────
+#  ESTIMATE: 16.3 m over the body [1] on two bogies, their places as such a short car has them. The leading one has both axles driven [2].
+#  That it has blocks is ASSUMED.
+cars:
+  - { lengthM: 16.3, brakes: blocks, bogies: [{ atM: 2.65, axlesM: 2.1, driven: true }, { atM: 13.65, axlesM: 2.1 }] }
 
-  rumble:
-    hz: 72               # diesel engine block rumble — dominant voice
-    hzPerKmh: 0.10       # rises modestly (rpm not tightly speed-locked on a hydraulic)
-    gainIdle: 0.05
-    gainCruise: 0.16
-
-  # Electric traction whine — SUPPRESSED (this is a diesel; no such tone).
-  whine:
-    hzIdle: 30
-    hzPerKmh: 2.0
-    hzMax: 200
-    detuneHz: 1.2
-    gainIdle: 0.0
-    gainCruise: 0.0      # off — diesel has no traction whine
-    powerBoost: 0.0
-    brakeBoost: 0.0
-
-  clatter:
-    gain: 0.24           # jointed Cape-gauge rural track
-    color: 900
-
-  brakeHiss: { gain: 0.15, color: 2600 }     # air-brake release
-  horn: { hz1: 370, hz2: 494, gain: 0.18 }   # generic JR two-tone (KiHa horn not sourced)
+# ── What it sounds like (ADR-0012) ────────────────────────────────────────────
+#  One six-cylinder Komatsu SA6D125 with a turbocharger, and a gearbox of one hydraulic stage and two direct [2]. MEASURED in the film this train is
+#  paired with, by its speedometer: 860 rpm at a stand, 1100 to 1450 to about 30 km/h, then 1300 to 1600; published is 2000 at the most.
+#  Colours MEASURED too. ESTIMATE: every loudness, where the stages change, the compressor, the doors and the horn, whose notes were not found.
+sound:
+  heldAgainst: this very type - the cab ride Minami-Ōtari to Itoigawa - and one leaving Itoigawa
+  cab:
+    runningKmh: 60
+    running: [-17.5, -15.6, -13.2, -11.3, -9.4, -8.5, -8.5, -10, -11.2, -11.2, -12.4, -15.8, -17.4, -17.4, -17.2, -17.3, -19.9, -21.6, -23.5, -27.3, -31.5, -32.9, -35.8, -40.5]
+    standing: [-19.1, -16.3, -14.2, -11.6, -9.6, -9, -8.3, -9.5, -11, -10.7, -12.3, -16.1, -16.4, -16.5, -16.5, -18.4, -20.4, -22.2, -23.1, -23.1, -25.3, -27.6, -29.2, -31.7]
+    standingDb: -16
+  hum: { upM: 1.2 }
+  engine:
+    cylinders: 6
+    rpm: [860, 1100, 1350, 1500, 1600]
+    stages: [{ toKmh: 30, share: [0.35, 0.8] }, { toKmh: 58, share: [0.6, 1] }, { toKmh: 95, share: [0.65, 1] }]
+    up: 200
+    down: 180
+    atM: [8.2]
+    upM: 1
+    higher: 1.6
+    turbo: true
+    fanTurns: 7
+    db: -4
+    cabDb: 2
+  air: pipe                            # [2]
+  electricBrake: false
+  compressor: { kind: piston, turnsHz: 18, humTurns: 6 }
+  horn: { hz: [370, 494] }
+  doors: { air: true, beepHz: 1890 }
+  level: { cab: 0, outside: 0 }      # measured: as loud as every other type over the same run
 
 # ── Safety equipment (ADR-0009 G3) — SOURCED, and the real device ─────────
 #  The KiHa 120's 保安装置 row reads ATS-SW + EB装置, from the initial build.
@@ -122,3 +124,4 @@ sources:
   - https://ja.wikipedia.org/wiki/JR西日本キハ120形気動車               # -300 subseries: 330 PS, 27.7 t, Komatsu, WDT54/WTR238, one-man
   - https://en.wikipedia.org/wiki/%C5%8Cito_Line                      # Ōito Line: single-track, non-electrified, KiHa 120 worked
   - https://www.youtube.com/watch?v=FVZ-tFc4MmQ                       # the recording (TrainView) this unit is paired with
+  - https://www.youtube.com/watch?v=LD22ut0uZXA                       # [sound] one leaving Itoigawa, heard only to measure; msy485

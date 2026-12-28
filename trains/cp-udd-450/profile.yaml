@@ -39,20 +39,46 @@ physics:
     - { kmh: 120, kN: 12.7 }
 
 # ── Running gear, off the drawing [5] ─────────────────────────────────────
-bogie: { axleGapM: 2.59, bogieGapM: 18.12, tail: 2 }
+bogie: { axleGapM: 2.59, bogieGapM: 18.12 }
 
-# ── Audio voice (ADR-0005) ────────────────────────────────────────────────
-#  Generic diesel, as trains/jrw-kiha120: the engine note carries it and the
-#  electric whine is off. NOT matched to a recording. The note climbs to 95 Hz, a
-#  6-cylinder four-stroke at 1900 rpm; the engine links it to speed, not to the handle.
-#  Every other figure of the voice is an ESTIMATE set by ear.
-audio:
-  aux: { color: 190, gainIdle: 0.10, gainCruise: 0.12 }
-  rumble: { hz: 62, hzPerKmh: 0.28, gainIdle: 0.05, gainCruise: 0.17 }
-  whine: { hzIdle: 30, hzPerKmh: 2.0, hzMax: 200, detuneHz: 1.2, gainIdle: 0.0, gainCruise: 0.0, powerBoost: 0.0, brakeBoost: 0.0 }
-  clatter: { gain: 0.22, color: 1200 }
-  brakeHiss: { gain: 0.16, color: 2700 }
-  horn: { hz1: 311, hz2: 415, gain: 0.18 }     # generic: this Unit's horn tones were not found
+# ── Where the wheels are ──────────────────────────────────────────────────────
+#  Off the drawing [5]; each driven bogie has one driven axle [1]. The series had disc brakes from the first (CP's history).
+cars:
+  - { lengthM: 25.98, brakes: discs, bogies: [{ atM: 4.2, axlesM: 2.59, driven: true }, { atM: 22.32, axlesM: 2.59, driven: true }] }
+  - { lengthM: 25.98, brakes: discs, bogies: [{ atM: 3.66, axlesM: 2.59 }, { atM: 21.78, axlesM: 2.59 }] }
+
+# ── What it sounds like (ADR-0012) ────────────────────────────────────────────
+#  Two six-cylinder four-strokes with turbochargers, and a gearbox of one hydraulic stage and two mechanical [1]. MEASURED in the cab by its speed:
+#  800 rpm at a stand, and when it pulls 1400 to 1600, falling back at 45 and 75 km/h or so and climbing again. Published is 1900 at the most [1].
+#  Colours MEASURED too: a broad roar around 70 Hz. ESTIMATE: every loudness, where the stages change, the compressor, and the horn: 552 Hz, half a
+#  second before many departures in the same film, taken for it.
+sound:
+  heldAgainst: this very type - the cab ride Faro to Lagos, by the speeds of its line-up with the track - and 0468 leaving Sete Rios
+  cab:
+    runningKmh: 90
+    running: [-17.4, -15.7, -13.8, -12.1, -10.1, -9.9, -10.4, -12.2, -15.8, -18.2, -17.7, -12.1, -8.6, -11, -10.7, -17.4, -19.4, -18.3, -20.8, -21.7, -22.5, -22.1, -25.6, -28.8]
+    standing: [-23.9, -22.6, -21.1, -19.4, -17, -15.1, -12.4, -11.4, -12.6, -13.6, -10.5, -6.7, -8.4, -13.9, -14.3, -16.9, -14.3, -15.9, -15.5, -16.6, -17, -18.8, -24.3, -31.2]
+    standingDb: -15
+  hum: { upM: 1.2, cab: [[208, -14], [396, -17], [686, -16]] }     # the set that feeds the lights and the air conditioning
+  engine:
+    cylinders: 6
+    rpm: [800, 1150, 1350, 1500, 1600]
+    stages: [{ toKmh: 45, share: [0.7, 1] }, { toKmh: 75, share: [0.65, 0.85] }, { toKmh: 120, share: [0.65, 0.85] }]
+    up: 180
+    down: 160
+    atM: [9.4, 17.2]
+    upM: 1
+    higher: 1.5
+    turbo: true
+    fanTurns: 7
+    db: -4
+    cabDb: 0
+  air: wire                            # [1]
+  electricBrake: false                 # the retarder in its gearbox is left out
+  compressor: { kind: piston, turnsHz: 18, humTurns: 6 }
+  horn: { hz: [552] }
+  doors: { air: false, beepHz: 1890 }    # electric [1]
+  level: { cab: 0, outside: 0 }      # measured: as loud as every other type over the same run
 
 # ── Safety equipment (ADR-0009 G3), on the same footing as the UQE 2300 ────
 safety:
@@ -92,3 +118,5 @@ sources:
   - https://commons.wikimedia.org/wiki/File:CP_0450_(4886151016).jpg          # [13] cab door and handrails, 0460; Tiago Miranda, CC BY 2.0
   - https://commons.wikimedia.org/wiki/File:UDD_0467_Figueira_2017.jpg        # [14] motor car's right side and weight plate; Bextrel, CC BY-SA 4.0
   - https://commons.wikimedia.org/wiki/File:2017-08-19_Train_type_0450,_Tunes_railway_station_(1).JPG   # [15] the whole Unit, right side; Kolforn, CC BY-SA 4.0
+  - https://www.youtube.com/watch?v=pBSZzoxqB2Y                      # [sound] cab ride Faro to Lagos, December 2023, heard only to measure; Window to the Globe
+  - https://www.youtube.com/watch?v=4jXAft1GGRU                      # [sound] 0468 leaving Sete Rios; Trains of Lx

@@ -38,20 +38,44 @@ physics:
     - { kmh: 90, kN: 12.5 }
 
 # ── Running gear, off the drawing [4], whose figures here are printed 1.25 times too large ──
-bogie: { axleGapM: 2.3, bogieGapM: 12.5, tail: 2 }
+bogie: { axleGapM: 2.3, bogieGapM: 12.5 }
 
-# ── Audio voice (ADR-0005) ────────────────────────────────────────────────
-#  Generic diesel, as trains/jrw-kiha120: the engine note carries it and the
-#  electric whine is off. NOT matched to a recording. The note climbs to 75 Hz, a
-#  6-cylinder four-stroke at 1500 rpm; the engine links it to speed, not to the handle.
-#  Every other figure of the voice is an ESTIMATE set by ear.
-audio:
-  aux: { color: 180, gainIdle: 0.10, gainCruise: 0.12 }
-  rumble: { hz: 55, hzPerKmh: 0.22, gainIdle: 0.05, gainCruise: 0.17 }
-  whine: { hzIdle: 30, hzPerKmh: 2.0, hzMax: 200, detuneHz: 1.2, gainIdle: 0.0, gainCruise: 0.0, powerBoost: 0.0, brakeBoost: 0.0 }
-  clatter: { gain: 0.25, color: 950 }          # ESTIMATE: light metre-gauge track
-  brakeHiss: { gain: 0.16, color: 2700 }
-  horn: { hz1: 340, hz2: 420, gain: 0.18 }     # pitches read off this series' own horn [5]
+# ── Where the wheels are ──────────────────────────────────────────────────────
+#  Off the drawing [4], as in the model: the engine is in the car that leads, the motors in the other. Shoes are seen on its wheels.
+cars:
+  - { lengthM: 19.275, brakes: blocks, bogies: [{ atM: 3.475, axlesM: 2.3 }, { atM: 15.975, axlesM: 2.3 }] }
+  - { lengthM: 19.275, brakes: blocks, bogies: [{ atM: 3.3, axlesM: 2.3 }, { atM: 15.8, axlesM: 2.3, driven: true }] }
+
+# ── What it sounds like (ADR-0012) ────────────────────────────────────────────
+#  One six-cylinder four-stroke with a turbocharger [1]. MEASURED in the cab: 1450 rpm when it pulls, where 1500 is published [1], up from 1000 in
+#  five seconds, and sagging as the load comes on. Colours MEASURED too; the film cuts off what is below 60 Hz.
+#  The horn's pitches are read off this series' own [5]. ESTIMATE: every loudness, the revs at a stand and in between, the compressor and the doors.
+sound:
+  heldAgainst: this very type, at no known speed - a cab ride Sernada do Vouga to Aveiro in 2009 - and one arriving and leaving
+  cab:
+    runningKmh: 50         # ESTIMATE: the recording does not tell
+    running: [-34.9, -31.1, -25.8, -21.9, -18.4, -16.1, -13.4, -11.9, -10.8, -10.1, -9.4, -7.7, -7.5, -10.5, -13.1, -14.9, -19.8, -21.3, -23.7, -26.2, -26.6, -30.1, -33.5, -36.2]
+    standing: [-39.2, -36, -30.4, -25.8, -21.4, -18, -14.1, -11.6, -11, -10.4, -9.2, -7.8, -7.9, -10, -11.6, -15.1, -18.7, -18, -20.6, -24.2, -25.1, -28.2, -30.2, -32.1]
+    standingDb: -18
+  hum: { upM: 1.2 }
+  engine:
+    cylinders: 6
+    rpm: [800, 1050, 1250, 1400, 1450]
+    up: 95
+    down: 90
+    atM: [11.3]
+    upM: 3.8
+    higher: 1.35
+    turbo: true
+    fanTurns: 8
+    db: -3
+    cabDb: -5
+  air: wire                            # it has a Knorr brake [1]; by wire is ASSUMED
+  electricBrake: false                 # [1]
+  compressor: { kind: piston, turnsHz: 18, humTurns: 6 }
+  horn: { hz: [340, 420] }
+  doors: { air: true, beepHz: 1890 }     # [1]
+  level: { cab: 0, outside: 0 }      # measured: as loud as every other type over the same run
 
 # No safety block: the dead-man is a Sécheron/Knorr-Bremse [1], but nothing found
 # gives its timing, and UIC 641 covers international trains, not a metre-gauge branch.
@@ -78,3 +102,5 @@ sources:
   - https://commons.wikimedia.org/wiki/File:CP_9635_(8659961395).jpg                                          # 9635, coupler, roof and grilles: Nelso Silva, CC BY-SA 2.0
   - https://commons.wikimedia.org/wiki/File:CP_9630_-_Contumil_(13093223824).jpg                              # roof and exhaust: Tiago Miranda, CC BY 2.0
   - https://commons.wikimedia.org/wiki/File:Comboios_em_Portugal_DSC2459_(15601991184).jpg                    # the engine under the floor: _morgado, CC BY 2.0
+  - https://www.youtube.com/watch?v=CdJKEW-ArHI                      # [sound] cab ride Sernada do Vouga to Aveiro, September 2009, heard only to measure; Eduardo Baleizão
+  - https://www.youtube.com/watch?v=wA-wPfAg1vc                      # [sound] one arriving and leaving; Leonel Almeida
