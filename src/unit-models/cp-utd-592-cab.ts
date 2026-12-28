@@ -1,10 +1,12 @@
 // CAB MODEL — CP UTD 592, the driving position in 3D.
 //
 // MEASURED off one photograph from trainlogistic.com (T. Henriques & C. Amendoeira).
-// WHICH VERSION IT SHOWS IS NOT KNOWN: the 08, 04 and 07 written on the desk are the last
-// figures of both 592.004, a 592.0, and 592.204, a rebuilt 592.2 as driven here, and CP
-// has run both. No source found says what the rebuild changed on the desk, so all of it
-// may differ on a 592.2; the windscreen's outer pane certainly does.
+// IT SHOWS THE VERSION BEFORE THE REBUILD, not the 592.2 driven here: it was taken on 18 May
+// 2013, and CP had its first 592.2 in 2014. The 08, 04 and 07 written on the desk are the
+// last figures of 592.004, since gone back to Spain. No photograph of a 592.2's desk was found.
+// The official report F2018/02 says what the rebuild changed there: the brake is worked
+// electrically, a lamp and a sound tell that the doors are shut, and the panel has lamps of
+// its own. The windscreen's outer pane differs too.
 //
 // The camera was solved from the desk's own edges and the cards on it, and every dial
 // then comes out round and every card square.
@@ -419,7 +421,7 @@ export default (P: TrainProfile): CabModel => {
     gate.holes.push(new THREE.Path([[-0.1492, -0.201], [-0.1272, -0.201], [-0.1272, -0.142], [-0.1492, -0.142]].map(([x, y]) => new THREE.Vector2(x, y))));
     thick(desk, gate, 0.0016, M.olive, 0, 0.0004);
     mesh(plate(0.0225, 0.0595), M.rubber, [-0.1382, -0.1715, 0.0003], desk);
-    rod([-0.1383, -0.002, 0.151], [-0.1405, 0.025, 0.138], 0.0034, M.steel); mesh(new THREE.SphereGeometry(0.0135, 36, 24), M.gloss, [-0.141, 0.0315, 0.1345]);
+    rod([-0.1383, -0.002, 0.151], [-0.1405, 0.025, 0.138], 0.0034, M.black); mesh(new THREE.SphereGeometry(0.0135, 36, 24), M.gloss, [-0.141, 0.0315, 0.1345]);
   }
   // ── Power handle: a flat black knob on an arm through a slotted quadrant ─
   {
@@ -434,9 +436,9 @@ export default (P: TrainProfile): CabModel => {
   const power = new THREE.Group();
   power.position.set(-0.0565, -0.062, 0.177);
   root.add(power);
-  mesh(block(0.0115, 0.075, 0.0065, 0.002), M.steel, [0, 0.092, 0], power);
+  mesh(block(0.0115, 0.075, 0.0065, 0.002), M.black, [0, 0.092, 0], power);
   mesh(new THREE.CylinderGeometry(0.0062, 0.0075, 0.018, 24), M.black, [0, 0.129, 0], power);
-  mesh(new THREE.SphereGeometry(1, 48, 32).scale(0.0268, 0.0175, 0.0268), M.gloss, [0, 0.145, 0], power);
+  mesh(new THREE.SphereGeometry(1, 48, 32).scale(0.0225, 0.0175, 0.0225), M.gloss, [0, 0.145, 0], power);
 
   // ── Driver's brake valve: a cast body with its handle on top ───────────
   const VALVE = { x: 0.546, z: 0.187 };

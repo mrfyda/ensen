@@ -65,7 +65,8 @@ audio:
 
 # The skin brings the 3D cab, measured off [12]: the desk used with the short hood leading,
 # towards Pocinho [18]. Towards Porto the same locomotive runs with its long hood leading
-# [3] [11], driven from the other desk, which is ASSUMED to be this one turned half round.
+# [3] [11], driven from the other desk. That it has one is published, "one cab, controls left
+# and right" [1]; that it is this one turned half round is an ESTIMATE.
 hud: cp-ld-1400
 model: cp-ld-1400
 

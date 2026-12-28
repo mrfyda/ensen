@@ -60,8 +60,8 @@ audio:
 # No safety block: nothing found names this Unit's dead-man device (ADR-0009).
 
 # The skin brings the 3D cab, measured off [6]; the model is the exterior, measured off
-# photos, chiefly [7] and [8], as no dimensioned drawing was found. The photo in [6] may
-# be of an unrebuilt 592.0.
+# photos, chiefly [7] and [8], as no dimensioned drawing was found. The photo in [6] is
+# of an unrebuilt 592.0: no photo of a 592.2's desk was found.
 hud: cp-utd-592
 model: cp-utd-592
 
@@ -71,8 +71,8 @@ sources:
   - http://www.railfaneurope.net/list/portugal_cp-uvir.html          # [3] fleet list: 13 on hire, 12 of them rebuilt
   - https://www.loco-info.com/view.aspx?id=14548                     # [4] axles, mass, length, power of both versions
   - https://es.wikipedia.org/wiki/Serie_592_de_Renfe                 # [5] mass, length, the 592.2 rebuild
-  - https://www.cp.pt/info/w/institucional/automotoras-serie-592     # CP: history at CP, Oeste, Douro and Celta services
-  - https://web.archive.org/web/2024id_/https://www.trainlogistic.com/Imagens/Comboios/unid_die/CP592Cab.jpg    # [6] the desk of 592.004 or 592.204, not known which; Tiago Henriques & Cláudio Amendoeira
+  - https://www.cp.pt/info/w/institucional/automotoras-serie-592     # CP: history at CP, the first 592.2 in 2014; Oeste, Douro and Celta services
+  - https://web.archive.org/web/2024id_/https://www.trainlogistic.com/Imagens/Comboios/unid_die/CP592Cab.jpg    # [6] the desk of 592.004, taken 2013-05-18; Tiago Henriques & Cláudio Amendoeira
   - https://web.archive.org/web/2024id_/https://www.trainlogistic.com/Imagens/Comboios/unid_die/CP592Cab2.jpg   # the switch cabinet behind the Driver, not modelled; same authors
   - https://web.archive.org/web/2020id_/http://www.trensim.com/lib/msts/index.php?act=view&id=951               # another 592 cab, drawn for a simulator: it has a rev counter
   - https://commons.wikimedia.org/wiki/File:CP_592.2_(26264728996).jpg                      # [7] 592.221 (car 242), right side and front; Nelso Silva, CC BY-SA 2.0
