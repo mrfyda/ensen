@@ -274,7 +274,9 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
     };
     add(way, own);
     for (let k = 1; k < sections.length && way.begins[k] < own[0][1] + 3500 && (own[1][0] + own[1][1]) / 2 > way.begins[k]; k++) {
-      for (const loop of startLoops.get(sections[k]) ?? []) {
+      for (const loop of loopsBefore.get(sections[k]) ?? []) {
+        // The file lists where a train can start; one that only changes ends here can go on from any loop.
+        if (!run && loop.after != null) continue;
         const platform = platformOn(loop, service, calls[0]);
         if (!platform) continue;
         const other = lock.lay([...loop.over, ...sections.slice(k)]), shift = other.begins[loop.over.length] - way.begins[k];
@@ -308,7 +310,7 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
       const { calls } = service.runs[run], endM = way.begins.at(-1)!;
       const noses = platforms.map((p) => Math.min(noseAt(p, service.lengthM), endM - BUFFER_M));
       const rounds = lock.rounds(way, (loop, fromM, toM) => {
-        if (loop.before == null && !(run < service.runs.length - 1 ? goesOnFrom(service, run, loop) : platformOn(loop, service, calls.at(-1)!))) return false;
+        if (toM === endM && !(run < service.runs.length - 1 ? goesOnFrom(service, run, loop) : platformOn(loop, service, calls.at(-1)!))) return false;
         return platforms.every(([a, b], i) => (a + b) / 2 < fromM || (a + b) / 2 > toM || platformOn(loop, service, calls[i]));
       });
       known.set(key, here = { platforms, noses, rounds });
@@ -325,7 +327,7 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
   /** The signalman has sent it round: what lies beyond is nearer or further by what the loop is shorter or longer. */
   function sentRound(t: Train, was: Way, { after, before, loop }: Round): () => void {
     const { platforms, noses, rounds, later } = t;
-    const next = loop.before == null && later.length ? goesOnFrom(t.service, t.run, loop) : undefined;
+    const next = before === was.sections.length && later.length ? goesOnFrom(t.service, t.run, loop) : undefined;
     if (next) t.later = [{ way: next.way, rounds: callsAt(next.way, next.platforms, t.service, t.run + 1).rounds }, ...later.slice(1)];
     const fromM = was.begins[after + 1], toM = was.begins[before], shift = (t.way.begins[after + 1 + loop.over.length] ?? Infinity) - toM;
     callAt(t, platforms.map((p, i) => {
@@ -392,8 +394,8 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
   }
 
   // ── Coming, turning and going ───────────────────────────────────────────
-  const startLoops = new Map<number, Loop[]>();
-  for (const l of plan.loops) if (l.after == null) startLoops.set(l.before!, [...startLoops.get(l.before!) ?? [], l]);
+  const loopsBefore = new Map<number, Loop[]>();
+  for (const l of plan.loops) if (l.before != null) loopsBefore.set(l.before, [...loopsBefore.get(l.before) ?? [], l]);
 
   const put = (t: Train): boolean => {
     if (!lock.place(t, t.tailM, t.noseM)) return false;
@@ -511,8 +513,8 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
   }
 
   function askFor(t: Train, nowS: number): void {
-    const spare = (way: Way, fromM: number, toM: number, byLoop: boolean): boolean => {
-      if (!isWanted(t, way, fromM, toM, nowS, byLoop)) return false;
+    const spare = (way: Way, fromM: number, toM: number, round?: Round): boolean => {
+      if (!isWanted(t, way, fromM, toM, nowS, round)) return false;
       const signal = t.way.main[t.stopAt].id;
       if (t.spares?.signal !== signal) t.spares = { signal, sinceS: nowS };
       makesRoom(t, nowS);
@@ -566,15 +568,17 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
     return Math.max(0, nowS - on[0] - ((t.noseM - begins[k]) / (begins[k + 1] - begins[k])) * (on[1] - on[0]));
   }
 
-  /** Whether a train has still to come over a section, in either direction, and when it will be off it. */
+  /** Whether a train has still to come over a section, in either direction, and when it will be off it. One that changes ends there comes over it both ways, and stands on it in between. */
   function comesOver(t: Train, section: number, nowS: number): { bookedS: number; inS: number; offS: number; against: boolean } | null {
+    let first: ReturnType<typeof comesOver> = null;
     for (const i of [section, -section]) {
       const on = timesOf(t).get(i), k = on ? t.way.sections.indexOf(i) : -1;
       if (!on || (k >= 0 ? t.way.begins[k] < t.noseM : !t.later.some(({ way }) => way.sections.includes(i)))) continue;
       const late = lateBy(t, nowS);
-      return { bookedS: on[i === section ? 0 : 1], inS: on[0] + late, offS: on[1] + late, against: i !== section };
+      const here = { bookedS: on[i === section ? 0 : 1], inS: on[0] + late, offS: on[1] + late, against: i !== section };
+      first = first ? { ...(here.inS < first.inS ? here : first), offS: Math.max(here.offS, first.offS) } : here;
     }
-    return null;
+    return first;
   }
 
   /** The sections of a way beyond the first switch between two places on it. */
@@ -660,13 +664,15 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
   }
 
   /** Whether the Player, who keeps to the booked track, or a train that runs through without a stop, will want a block while this train is on it. A loop is only left to the Player, and only if it would stand where the Player has to run. */
-  function isWanted(t: Train, way: Way, fromM: number, toM: number, nowS: number, byLoop: boolean): boolean {
-    const call = t.noses.findIndex((m) => m > fromM && m <= toM), stop = t.calls[call], leavesS = stop ? stop.depS ?? nowS + GONE_S : nowS;
+  function isWanted(t: Train, way: Way, fromM: number, toM: number, nowS: number, round?: Round): boolean {
+    const { begins } = t.way, onLoop = round ? t.platforms.findIndex(([a, b]) => (a + b) / 2 > begins[round.after + 1] && (a + b) / 2 < begins[round.before]) : -1;
+    const call = onLoop < 0 ? t.noses.findIndex((m) => m > fromM && m <= toM) : onLoop, stop = t.calls[call], leavesS = stop ? stop.depS ?? nowS + GONE_S : nowS;
+    const standsM = onLoop < 0 ? toM : begins[round!.after + 1] + noseAt(platformOn(round!.loop, t.service, stop)!, t.lengthM);
     // It can also have the time to wait where it does not call: some passing loops have no platform.
     const spare = standsLong(t, stop ? leavesS : leftS(t, fromM)), untilS = Math.max(nowS + 60, leavesS) + (spare ? VAGUE_S + spare : 30);
-    const track = byLoop ? way.sections.filter((_, k) => way.begins[k + 1] > toM - t.lengthM && way.begins[k] < toM) : beyondSwitch(way, fromM, toM);
+    const track = round ? way.sections.filter((_, k) => way.begins[k + 1] > Math.min(standsM, toM) - t.lengthM && way.begins[k] < Math.max(standsM, toM)) : beyondSwitch(way, fromM, toM);
     return track.some((i) => running.some((o) => {
-      if (o === t || (!o.driven && (byLoop || (stop ? o.calls.some((c) => c.stop === stop.stop) : !spare)))) return false;
+      if (o === t || (!o.driven && (round || (stop ? o.calls.some((c) => c.stop === stop.stop) : !spare)))) return false;
       const over = comesOver(o, i, nowS);
       return over !== null && over.inS < untilS && over.offS > nowS && (o.driven || !!stop || over.against || aheadInTheEnd(o, t));
     }));

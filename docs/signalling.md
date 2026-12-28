@@ -139,7 +139,8 @@ where the others can pass it.
 - Trains keep to the booked track. Where it is taken, or the Player or a train that
   does not stop will need it, a train goes round by a loop. It waits up to 2 minutes
   for that loop to be free (ASSUMED). A train that has the time to wait for an opposing
-  one that does not stop leaves the booked track to it.
+  one that does not stop leaves the booked track to it. One that changes ends on the way
+  can do that on another platform track too.
 - **The booked order holds for 5 minutes** (ASSUMED). A train lets one that is booked
   before it go first, if that one is on the move and can be there within 5 minutes. A
   train that is booked to stand for longer than its passengers need, or has more time

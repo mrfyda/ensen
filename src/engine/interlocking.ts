@@ -48,7 +48,7 @@ export interface Way {
 
 /** Another way through a station, on a way that is booked over its own track. */
 export interface Round {
-  /** Leaves after this section of the way, and is back before that one; past the last if it ends there. */
+  /** Leaves after this section of the way, and is back before that one; past the last if the way ends beside it. */
   after: number;
   before: number;
   loop: Loop;
@@ -185,10 +185,10 @@ export function createInterlocking(plan: NetworkSignals, booked: Iterable<number
     const found: Round[] = [];
     way.sections.forEach((i, after) => {
       for (const l of loopsAfter.get(i) ?? []) {
-        // One that comes back nowhere is only a way round where this way itself ends, at that station.
-        if (l.before == null && way.begins.at(-1)! - way.begins[after + 1] > STATION_M) continue;
-        const before = l.before == null ? way.sections.length : way.sections.indexOf(l.before, after + 2);
-        if (before < 0 || l.over.every((v, k) => v === way.sections[after + 1 + k])) continue;
+        const back = l.before == null ? -1 : way.sections.indexOf(l.before, after + 2), before = back < 0 ? way.sections.length : back;
+        // One that does not come back to this way is only a way round where the way itself ends, at that station.
+        if (back < 0 && way.begins.at(-1)! - way.begins[after + 1] > STATION_M) continue;
+        if (way.sections.slice(after + 1, Math.min(before, after + 1 + l.over.length)).every((v, k) => v === l.over[k])) continue;
         found.push({ fits: fits(l, way.begins[after + 1], way.begins[before]), after, before, loop: l, parts: partsOf(l), from: way.firstPart[after + 1], to: way.firstPart[before] ?? way.parts.length });
       }
     });
@@ -436,9 +436,9 @@ export function createInterlocking(plan: NetworkSignals, booked: Iterable<number
 
   /**
    * Clears the signal a train may run up to, if the rules allow it, by another way round if need be.
-   * `spare` says of a block, on the way it is booked over or round by a loop, that it is to be left to somebody else.
+   * `spare` says of a block, on the way it is booked over or on a way round, that it is to be left to somebody else.
    */
-  function clear(m: Movement, spare?: (way: Way, fromM: number, toM: number, byLoop: boolean) => boolean): boolean {
+  function clear(m: Movement, spare?: (way: Way, fromM: number, toM: number, round?: Round) => boolean): boolean {
     const g = m.way.main[m.stopAt];
     if (!g) return false;
     const take = (way: Way, round?: Round): boolean => {
@@ -458,11 +458,11 @@ export function createInterlocking(plan: NetworkSignals, booked: Iterable<number
       return given;
     };
     const end = m.way.main[m.stopAt + 1]?.atM ?? m.way.begins.at(-1)!;
-    const there = roundsAhead(m), spared = (way: Way): boolean => there.length > 0 && !!spare?.(way, g.atM, way.main[m.stopAt + 1]?.atM ?? end, way !== m.way);
+    const there = roundsAhead(m), spared = (way: Way, round?: Round): boolean => there.length > 0 && !!spare?.(way, g.atM, way.main[m.stopAt + 1]?.atM ?? end, round);
     if (!spared(m.way) && take(m.way)) return true;
     const given = there.some((r) => {
       const way = byRound(m.way, r);
-      return r.parts.every((p) => !holder[p] || holder[p] === m.id) && !spared(way) && take(way, r);
+      return r.parts.every((p) => !holder[p] || holder[p] === m.id) && !spared(way, r) && take(way, r);
     });
     if (!given) refused[g.id] = m;
     return given;

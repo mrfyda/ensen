@@ -23,6 +23,7 @@ import { trainsAround } from "../src/content/traffic-services.ts";
 import { createAutopilot } from "../src/engine/autopilot.ts";
 import { parseClock } from "../src/engine/service-runner.ts";
 import { createTraffic, PATIENCE_S, READY_S } from "../src/engine/traffic.ts";
+import { reason } from "../src/route/drive-traffic.ts";
 import { validate } from "../tools/schema-validate.ts";
 import { drive } from "./drive.ts";
 import { openSignals, openSources, ROOT } from "./sources.ts";
@@ -97,6 +98,29 @@ function run(traffic: Traffic, on: NetworkSignals, untilS: number, each?: () => 
     assert.deepEqual(look(traffic), []);
     each?.();
   }
+}
+
+/** The Player drives the first run of `me`: no sooner than booked, as the signals allow, and to be on time at the next stop. Tells how long after its time it left each stop, how late it came to the next, and why it was kept at a platform. */
+function play(on: NetworkSignals, me: TrafficService, ...others: TrafficService[]) {
+  const { calls } = me.runs[0], traffic = createTraffic({ signals: on, services: [me, ...others], startS: calls[0].depS! - 60, player: me }), look = watch(on);
+  const at = { run: 0, noseM: calls[0].atM + 50, vel: 0 }, left: number[] = [], late: number[] = [], why = new Set<string>();
+  let leavesS = calls[0].depS!;
+  while (late.length < calls.length - 1 && traffic.clockS() < 5000) {
+    traffic.tick(1, at);
+    assert.deepEqual(look(traffic), []);
+    const s = traffic.clockS(), next = calls[late.length + 1], signal = traffic.signalAhead(), there = next.atM + 50 - at.noseM;
+    if (s < leavesS) continue;
+    if (!at.vel && signal?.kind === "starting" && signal.aspect === "red") { why.add(reason(traffic.waitsAt()!, signal)); continue; }
+    if (left.length === late.length) left.push(s - calls[late.length].depS!);
+    const toM = Math.min(there, (signal?.stopM ?? Infinity) - 10), pace = Math.max(5, Math.min(25, there / Math.max(1, next.arrS! - s - 20)));
+    at.vel = toM < 1 ? 0 : Math.min(pace, at.vel + 0.8, Math.sqrt(toM));
+    at.noseM += at.vel;
+    if (there - at.vel >= 1) continue;
+    Object.assign(at, { noseM: next.atM + 50, vel: 0 });
+    late.push(s - next.arrS!);
+    leavesS = Math.max(next.depS ?? 0, s + 20);
+  }
+  return { left, late, why: [...why], traffic };
 }
 const arrivals = (traffic: Traffic) => traffic.trains.map((t) => t.record.arrivals.map((a) => `${a.name} ${a.lateS > 60 ? "late" : "on time"}`));
 
@@ -202,6 +226,22 @@ describe("on a single line", () => {
     const traffic = createTraffic({ signals: TWO, services: [slow, fast], startS: 0 });
     run(traffic, TWO, 1450);
     assert.deepEqual(arrivals(traffic), [["B on time", "D on time", "C on time"], ["C on time"]]);
+  });
+
+  /** One train that changes ends after the first of two runs, and stands there in between. */
+  const changing = (a: TrafficService, b: TrafficService): TrafficService => {
+    const [first] = a.runs, [then] = b.runs, last = first.calls.at(-1)!;
+    last.depS = then.calls[0].depS;
+    then.calls[0].arrS = last.arrS;
+    return { ...a, runs: [first, then] };
+  };
+
+  test("a train that changes ends does it on the other track, if the Player is booked on its own meanwhile", () => {
+    const other = changing(service([-6, -5, -3], [["c", 200], ["b", 5650]], [[0, 120], [370, 0]]), service([3, 5, 6], [["b", 250], ["c", 5700]], [[0, 1000], [1300, 0]]));
+    const { late, traffic } = play(SINGLE, east([[0, 160], [400, 540], [860, 0]]), other), [, t] = traffic.trains;
+    assert.ok(late.every((s) => s < 30), `${late} s late`);
+    while (traffic.clockS() < 1100) traffic.tick(1);
+    assert.deepEqual([t.run, t.way.sections], [1, [4, 5, 6]]);
   });
 
   // Seen from Bravo the other is already standing at Charlie; seen from Delta it is about to leave there.
@@ -349,14 +389,25 @@ test("the autopilot stops before a signal at danger, and leaves no platform agai
   assert.ok(hands({ posM: 0, vel: 0, notch: -3, gradient: 0, view: view({ ...held, signal: null }) }).notch > -3);
 });
 
-test.skipIf(!fs.existsSync(path.join(ROOT, "timetable/timetable.json")))("IR 996 is in Pinhão at its time, before IR 995 comes in on the other track, whichever of them the Player drives", async () => {
-  const sources = openSources(), plan = openSignals();
-  for (const number of [995, 996]) {
-    const service = (await timetabledService(sources, number, "2026-12-28"))!, { services, player } = await trainsAround(sources, plan, service), [run] = service.runs;
-    const traffic = createTraffic({ signals: plan, services: services.filter((s) => s.number === 995 || s.number === 996), startS: player.runs[0].calls[0].depS! - 60, player });
-    const offsetS = player.runs[0].calls[0].depS! - parseClock(run.runner.anchor.wallClock), { events, finished } = drive(run, service.unit.physics, undefined, { traffic, run: 0, offsetS });
-    const other = traffic.trains.find((t) => !t.driven)!.record;
+const timetabled = test.skipIf(!fs.existsSync(path.join(ROOT, "timetable/timetable.json")));
+
+/** One of CP's trains driven among only some of the others. */
+async function driven(number: number, date: string, others: number[]) {
+  const sources = openSources(), plan = openSignals(), service = (await timetabledService(sources, number, date))!, { services, player } = await trainsAround(sources, plan, service), [run] = service.runs;
+  const traffic = createTraffic({ signals: plan, services: services.filter((s) => s === player || others.includes(s.number)), startS: player.runs[0].calls[0].depS! - 60, player });
+  return { traffic, ...drive(run, service.unit.physics, undefined, { traffic, run: 0, offsetS: player.runs[0].calls[0].depS! - parseClock(run.runner.anchor.wallClock) }) };
+}
+
+timetabled("IR 996 is in Pinhão at its time, before IR 995 comes in on the other track, whichever of them the Player drives", async () => {
+  for (const [number, of] of [[995, 996], [996, 995]]) {
+    const { traffic, events, finished } = await driven(number, "2026-12-28", [of]), other = traffic.trains.find((t) => !t.driven)!.record;
     assert.ok(finished);
     for (const lateS of [events.find((e) => e.type === "arrival" && e.station === "Pinhão")!.deltaS, other.arrivals.find((a) => a.name === "Pinhão")!.lateS]) assert.ok(lateS < 30, `${lateS} s late, with the Player on ${number}`);
   }
+});
+
+// IC 682 changes ends there; IR 898 finds its own track taken; U 15752 starts there, where the Player changes ends.
+timetabled.each([[590, "Casa Branca", [682]], [731, "Porto Campanhã", [898, 15246, 15651, 15757]], [15755, "Porto Campanhã", [15752]]] as const)("nobody stands on the platform track of train %i at %s", async (number, station, others) => {
+  const { events } = await driven(number, "2027-01-13", [...others]), { deltaS } = events.find((e) => e.type === "arrival" && e.station === station)!;
+  assert.ok(deltaS < 30, `${deltaS} s late`);
 });
