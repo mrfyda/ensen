@@ -169,3 +169,7 @@ export function tune(rate: number, notes: [number, number, number, number?][]): 
   }
   return out;
 }
+
+/** Of the device that watches the Driver. ASSUMED: hoarse, twice, and most of it from 1 to 2 kHz; UIC 641 only asks for a buzzer, horn or bell. */
+export const buzzer = (rate: number): Float32Array => peaked(tune(rate, [0, 0.5].flatMap((at) =>
+  Array.from({ length: 24 }, (_, k): [number, number, number, number] => [155 * (k + 1), at, 0.38, 1 / (1 + (Math.abs(k - 9) / 4) ** 2)]))), 0.6);

@@ -577,11 +577,10 @@ function serviceTick(dt: number) {
     else if (e.type === "chime") audio.chime();
     else if (e.type === "eb") audio.serviceSound("eb");
     else if (e.type === "limit-brake") audio.serviceSound("limit_brake");
-    // The device's own alert is a buzzer in the real cab, so it gets the cab's
-    // alert sound; the Service's own ritual calls are asked for quietly, on
+    // The device has a buzzer; the Service's own ritual calls are asked for quietly, on
     // screen only. A confirm answered needs no sound at all — the prompt
     // clearing IS the feedback.
-    else if (e.type === "confirm-due" && e.kind === "device") audio.serviceSound("limit_warn");
+    else if (e.type === "confirm-due" && e.kind === "device") audio.serviceSound("device");
     else if (e.type === "confirm" && !e.ok) {
       // Named, because "Missed confirmation" alone does not say WHICH — and the
       // generic penalty toast below stands down for exactly this reason.

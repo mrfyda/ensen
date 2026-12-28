@@ -174,6 +174,19 @@ describe("the game's own voice", () => {
     assert.deepEqual([again("limit_warn", 0), again("limit_warn", 1000), again("limit_brake", 1000), again("limit_warn", 1400), again("eb", 1401), again("doors_open", 1402), again("nothing", 1403)], ["warn", null, "brake", "warn", "emergency", "doorsOpen", null]);
   });
 
+  it("has a buzzer for the device that watches the Driver, heard at once and at speed, even right after a limit's tone", () => {
+    const asked = createAlerts();
+    assert.deepEqual([asked("limit_warn", 0), asked("device", 100)], ["warn", "buzzer"]);
+    const at = (shot: "buzzer" | "warn" | null) => {
+      const { l } = drive(ELECTRIC, world(), 4, () => ({ notch: 2, velMs: 30, ear: CAB }), undefined, (core, s) => { if (s === 3 && shot) core.shot(shot); });
+      let re = 0, im = 0;
+      for (let i = 3.05 * RATE; i < 3.35 * RATE; i++) { re += l[i | 0] * Math.cos(2 * Math.PI * 1550 * i / RATE); im += l[i | 0] * Math.sin(2 * Math.PI * 1550 * i / RATE); }
+      return 20 * Math.log10(Math.hypot(re, im));
+    };
+    assert.ok(at("buzzer") > at(null) + 10, `${(at("buzzer") - at(null)).toFixed(0)} dB over the train`);
+    assert.ok(at("buzzer") > at("warn") + 10, "it is not the tone of a limit");
+  });
+
   it("falls silent while the drive is halted, and goes on where it was", () => {
     const { core, both } = drive(ELECTRIC, world({ switches: [{ atM: 60, facing: true }] }), 9, (s) => ({ notch: 0, velMs: 20, live: s < 2 || s > 6 }));
     assert.ok(both(3, 5.5) < -90);

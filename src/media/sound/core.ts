@@ -21,7 +21,7 @@ const LOST_S = 0.4;
 /** Nothing drives so far between two pictures: it was put there (m). */
 const PUT_M = 12;
 /** How loud the game's own voice is, wherever it is heard from. */
-const ALERTS: Record<Alert, number> = { warn: 0.25, over: 0.3, brake: 0.35, emergency: 0.4, chime: 0.3 };
+const ALERTS: Record<Alert, number> = { warn: 0.25, over: 0.3, brake: 0.35, emergency: 0.4, chime: 0.3, buzzer: 0.4 };
 const isAlert = (kind: Shot): kind is Alert => kind in ALERTS;
 
 export class Core {

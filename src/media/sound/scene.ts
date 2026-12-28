@@ -58,4 +58,4 @@ export interface Tick { posM: number; velMs: number; notch: number; ear: Ear; li
 /** Sounds asked for by name: by the game, by the Service, or one at a time on the page to listen to them. */
 export type Shot = "air" | "release" | "dump" | "squeal" | "stop" | "switch" | "joint" | "horn" | "hornOff" | "doorsOpen" | "doorsClose" | "compressor" | Alert;
 /** The game's own voice: heard the same from everywhere. */
-export type Alert = "warn" | "over" | "brake" | "emergency" | "chime";
+export type Alert = "warn" | "over" | "brake" | "emergency" | "chime" | "buzzer";
