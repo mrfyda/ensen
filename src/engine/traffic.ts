@@ -133,6 +133,8 @@ const LOOP_S = 120;
 const LONG_S = 100, VAGUE_S = 240;
 /** Share of the time between two stops that any train has to spare, and the most time it takes against the quickest. ASSUMED. */
 const SPARE = 0.1, DAWDLE = 1.3;
+/** However much time it has, a train goes this fast where it may (km/h). ASSUMED. */
+const SLOWEST_KMH = 30;
 /** Seconds between a train's arrival at its last stop and its leaving as another, for it to be the same train. ASSUMED. */
 const TURN_S = [120, 1800];
 /** Signals ahead that Convel tells the Driver of. */
@@ -161,6 +163,9 @@ export interface TrafficOpts {
   at?: PlayerInput;
 }
 
+/** Along a way, every GRID_M (m/s): what a train may do, with the braking for what is slower ahead; and as fast as CP has any train go there. */
+interface Speeds { allowed: Float32Array; timed?: Float32Array }
+
 /** What became of a train. */
 export interface TrainRecord {
   service: TrafficService;
@@ -182,9 +187,8 @@ export class Train implements Movement {
   /** The platforms it calls at, along the way it is on, and where its nose stands at each. */
   platforms: number[][] = [];
   noses: number[] = [];
-  /** The speed it may do (m/s) every GRID_M, with the braking for what is slower ahead; and the way that is for. */
-  allowed: Float32Array = new Float32Array();
-  allowedOn: Way | null = null;
+  speeds: Speeds = { allowed: new Float32Array() };
+  speedsOn: Way | null = null;
   /** The call it is at, or left last. */
   call = 0;
   standing = true;
@@ -193,8 +197,8 @@ export class Train implements Movement {
   /** A second ago. */
   wasM = 0;
   vel = 0;
-  /** The speed that uses up the time it has (m/s). */
-  cap = Infinity;
+  /** How many times the speed that CP has trains go it runs at, to use up the time it has. */
+  pace = Infinity;
   /** A signal has kept it from running as it wanted. */
   checked = false;
   askS = -Infinity;
@@ -236,20 +240,20 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
   let adrift: Train[] = [];
 
   // ── A train's way ───────────────────────────────────────────────────────
-  const laid = new Map<number[], { way: Way; allowed: Map<string, Float32Array> }>();
+  const laid = new Map<number[], { way: Way; speeds: Map<string, Speeds> }>();
   function booked(sections: number[]) {
     let known = laid.get(sections);
-    if (!known) laid.set(sections, known = { way: lock.lay(sections), allowed: new Map() });
+    if (!known) laid.set(sections, known = { way: lock.lay(sections), speeds: new Map() });
     return known;
   }
 
   /** Puts the run it is on in front of it, over its booked track or from another start. */
   function takeRun(t: Train, start?: { way: Way; platforms: number[][] }): void {
-    const { runs, train } = t.service, { sections, calls } = runs[t.run], { way, allowed } = booked(sections);
-    if (!allowed.has(train)) allowed.set(train, allowedOver(way, t.service));
+    const { runs, train } = t.service, { sections, calls } = runs[t.run], { way, speeds } = booked(sections);
+    if (!speeds.has(train)) speeds.set(train, { allowed: allowedOver(way, t.service) });
     t.way = way;
-    t.allowed = allowed.get(train)!;
-    t.allowedOn = way;
+    t.speeds = speeds.get(train)!;
+    t.speedsOn = way;
     t.later = runs.slice(t.run + 1).map((r, i) => {
       const other = booked(r.sections).way;
       return { way: other, rounds: callsAt(other, platformsOf(r.calls), t.service, t.run + 1 + i).rounds };
@@ -335,6 +339,7 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
       if (middle < fromM) return p;
       return middle > toM ? p.map((m) => m + shift) : platformOn(loop, t.service, t.calls[i])!.map((m) => m + fromM);
     }));
+    t.checked = true;                                           // the loop can be slower
     return () => Object.assign(t, { platforms, noses, rounds, later });
   }
 
@@ -353,22 +358,65 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
     return v;
   }
 
-  function allowedAt(t: Train, m: number): number {
-    if (t.allowedOn !== t.way) { t.allowed = allowedOver(t.way, t.service); t.allowedOn = t.way; }
-    const g = Math.max(0, Math.min(t.allowed.length - 1.001, m / GRID_M)), i = Math.floor(g);
-    return t.allowed[i] + (g - i) * (t.allowed[i + 1] - t.allowed[i]);
+  // ── Speed ───────────────────────────────────────────────────────────────
+  /** How many times as long as it needs the quickest of CP's trains takes over a section. That tells of slow running that the map does not have. */
+  const slower = new Map<number, number>();
+  /** The pace that is as fast as any train may go anywhere. */
+  let flatOut = 1;
+  function compareTimes(): void {
+    for (const s of services) for (const ghost of ghosts(s)) {
+      const { way: { begins, sections }, noses, calls } = ghost, quickest = quickestOf(ghost);
+      let k = 0;
+      for (let c = 0; c < noses.length - 1; c++) {
+        const times = Math.max(1, (calls[c + 1].arrS! - calls[c].depS!) / quickest[c]);
+        while (begins[k + 1] <= noses[c]) k++;
+        for (let n = k; n < sections.length && begins[n] < noses[c + 1]; n++) slower.set(sections[n], Math.min(slower.get(sections[n]) ?? Infinity, times));
+      }
+    }
+    flatOut = Math.max(1, ...slower.values());
   }
 
-  // ── Speed ───────────────────────────────────────────────────────────────
+  /** A train at the start of each of its runs in turn, to try things out with. */
+  function* ghosts(service: TrafficService): Generator<Train> {
+    const ghost = new Train(0, service, true, () => () => {});
+    for (; ghost.run < service.runs.length; ghost.run++) { takeRun(ghost); yield ghost; }
+  }
+
+  const legs = new WeakMap<number[], number[]>();
+  /** The least seconds from each call to the next. Trains of one Unit on one path share their `noses`, and so these. */
+  function quickestOf(ghost: Train): number[] {
+    const { noses } = ghost;
+    let known = legs.get(noses);
+    if (!known) legs.set(noses, known = noses.slice(1).map((_, call) => runTo(Object.assign(ghost, { call, noseM: noses[call], vel: 0 }), Infinity).s));
+    return known;
+  }
+
+  function timedOver({ sections, begins }: Way, allowed: Float32Array): Float32Array {
+    const v = allowed.slice();
+    sections.forEach((i, k) => {
+      for (let g = Math.floor(begins[k] / GRID_M); g <= Math.ceil(begins[k + 1] / GRID_M); g++) v[g] = Math.min(v[g], allowed[g] / (slower.get(i) ?? 1));
+    });
+    return v;
+  }
+
+  const between = (list: Float32Array, g: number): number => { const i = Math.floor(g); return list[i] + (g - i) * (list[i + 1] - list[i]); };
+
+  /** The speed for a train at a place on its way, at so many times the one that CP has trains go there. */
+  function speedAt(t: Train, m: number, pace: number): number {
+    if (t.speedsOn !== t.way) { t.speeds = { allowed: allowedOver(t.way, t.service) }; t.speedsOn = t.way; }
+    const { speeds } = t, g = Math.max(0, Math.min(speeds.allowed.length - 1.001, m / GRID_M)), most = between(speeds.allowed, g);
+    return pace === Infinity ? most : Math.min(most, Math.max(SLOWEST_KMH / KMH, pace * between(speeds.timed ??= timedOver(t.way, speeds.allowed), g)));
+  }
+
   const pull = (p: TrainPhysics, v: number) => Math.max(0.03, p.maxAccel * teFactor(p, v * KMH) - p.rolling);
 
-  /** Seconds to its next call at no more than `cap`; or, stopping the clock at `untilS`, where it is then. `passes` hears of every step. */
-  function runTo(t: Train, cap: number, untilS = Infinity, passes?: (noseM: number, s: number) => void): { s: number; noseM: number; vel: number } {
+  /** Seconds to its next call at a `pace`; or, stopping the clock at `untilS`, where it is then. `passes` hears of every step. */
+  function runTo(t: Train, pace: number, untilS = Infinity, passes?: (noseM: number, s: number) => void): { s: number; noseM: number; vel: number } {
     const { physics } = t.service, brake = 2 * EASY * physics.maxBrake, toM = t.noses[t.call + 1];
     let v = t.vel, s = 0;
     for (let m = t.noseM; m < toM;) {
       const ds = Math.min(GRID_M, toM - m);
-      const next = Math.min(allowedAt(t, m + ds), cap, Math.sqrt(v * v + 2 * pull(physics, v) * ds), Math.sqrt(brake * (toM - m - ds)));
+      const next = Math.min(speedAt(t, m + ds, pace), Math.sqrt(v * v + 2 * pull(physics, v) * ds), Math.sqrt(brake * (toM - m - ds)));
       const dt = (2 * ds) / Math.max(0.5, v + next);
       if (s + dt >= untilS) return { s: untilS, noseM: m + ds * ((untilS - s) / dt), vel: v + (next - v) * ((untilS - s) / dt) };
       s += dt; m += ds; v = next;
@@ -377,16 +425,16 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
     return { s, noseM: toM, vel: 0 };
   }
 
-  const pace = (t: Train, nowS: number): void => { t.cap = paced(t, t.calls[t.call + 1].arrS! - EARLY_S - nowS); };
+  const setPace = (t: Train, nowS: number): void => { t.pace = paced(t, t.calls[t.call + 1].arrS! - EARLY_S - nowS); };
 
-  /** The speed that takes it to its next call in the seconds that are left; no limit if there are too few. With far too many it goes on, and waits there if others can pass it. */
+  /** The pace that takes it to its next call in the seconds that are left; as fast as it may if there are too few. With far too many it goes on, and waits there if others can pass it. */
   function paced(t: Train, leftS: number): number {
     const quickest = runTo(t, Infinity).s, there = t.noses[t.call + 1], { begins } = t.way;
     const passable = t.call + 2 < t.noses.length && t.rounds.some((r) => begins[r.after + 1] < there && there < begins[r.before]);
     const left = passable ? Math.min(leftS, Math.max(quickest * DAWDLE, quickest + LONG_S)) : leftS;
     if (quickest >= left) return Infinity;
-    let lo = 3, hi = t.service.physics.maxSpeed / KMH;
-    for (let i = 0; i < 9; i++) {
+    let lo = 0, hi = flatOut;
+    for (let i = 0; i < 10; i++) {
       const mid = (lo + hi) / 2;
       if (runTo(t, mid).s > left) lo = mid; else hi = mid;
     }
@@ -465,11 +513,19 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
     t.leavesS = t.calls[t.call].depS ?? nowS + GONE_S;
     t.standing = t.atEnd || nowS < t.leavesS;
     if (!t.standing) {
-      pace(t, t.leavesS);
-      const { noseM, vel } = runTo(t, t.cap, nowS - t.leavesS);
+      setPace(t, t.leavesS);
+      const { noseM, vel } = runTo(t, t.pace, nowS - t.leavesS);
       Object.assign(t, { noseM, vel });
     }
     return put(t);
+  }
+
+  /** A train that was put down in the middle of its run asks for its signals. It comes no faster than it can stop for the one at danger, or than the way it is sent allows. */
+  function setsOff(t: Train, nowS: number): void {
+    askFor(t, nowS);
+    if (t.driven) return;
+    const leftM = (t.way.main[t.stopAt]?.atM ?? Infinity) - SHORT_M - t.noseM;
+    t.vel = Math.min(t.vel, speedAt(t, t.noseM, Infinity), Math.sqrt(2 * EASY * t.service.physics.maxBrake * Math.max(0, leftM)));
   }
 
   /** Changes ends: what was its tail now leads. False while the track that way is not free. */
@@ -501,7 +557,7 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
     const g = t.way.main[t.stopAt];
     if (!g || nowS < t.askS) return false;
     // How fast the Player will be is not known. It is not to see a signal that holds it back only because the next has not been asked for.
-    const v = Math.min(allowedAt(t, t.noseM), t.cap, t.driven ? Infinity : t.vel + 10), starts = t.standing && isStarting(t, g);
+    const v = Math.min(speedAt(t, t.noseM, t.pace), t.driven ? Infinity : t.vel + 10), starts = t.standing && isStarting(t, g);
     const far = g.atM - t.noseM > Math.max(NEXT_M, (v * v) / (2 * BRAKING) + v * SIGHT_S);
     if (!starts && far && !(t.driven && lock.toldFrom(t) - t.noseM < v * SIGHT_S)) return false;
     for (let c = t.standing ? t.call : t.call + 1; c < t.noses.length && t.noses[c] <= g.atM; c++) {
@@ -540,16 +596,14 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
   /** When the timetable has a train on each section it runs over: the same running as `pace` would have. */
   function timesOf(t: Train): Map<number, [number, number]> {
     if (t.times) return t.times;
-    const times = t.times = new Map<number, [number, number]>(), ghost = new Train(0, t.service, true, () => () => {});
-    for (let run = 0; run < t.service.runs.length; run++) {
-      ghost.run = run;
-      takeRun(ghost);
-      const { way: { begins, sections }, noses, calls } = ghost, at: number[] = [calls[0].depS!];
+    const times = t.times = new Map<number, [number, number]>();
+    for (const ghost of ghosts(t.service)) {
+      const { way: { begins, sections }, noses, calls } = ghost, at: number[] = [calls[0].depS!], quickest = quickestOf(ghost);
+      t.slack[ghost.run] = quickest.map((s, c) => calls[c + 1].arrS! - calls[c].depS! - s);
       let k = 1;
       for (let c = 0; c < noses.length - 1; c++) {
         const leavesS = calls[c].depS!, left = calls[c + 1].arrS! - leavesS;
         Object.assign(ghost, { call: c, noseM: noses[c], vel: 0 });
-        (t.slack[run] ??= []).push(left - runTo(ghost, Infinity).s);
         const marks: number[] = [];
         const { s } = runTo(ghost, paced(ghost, left), Infinity, (m, s) => { while (k + marks.length < begins.length && begins[k + marks.length] <= m) marks.push(s); });
         for (const m of marks) at[k++] = leavesS + m * Math.min(1, left / s);
@@ -622,12 +676,21 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
     return !!last && last.seconds >= 10 && last.at + last.seconds >= nowS - 2;
   }
 
+  /** How long the Player's train can wait at a signal and still be at the next stop beyond it on time (s). */
+  function timeInHand(t: Train, g: WaySignal, nowS: number): number {
+    const c = Math.max(t.call, t.noses.findLastIndex((m) => m <= g.atM)), next = t.calls[c + 1];
+    if (!next) return 0;
+    const quickest = c === t.call ? runTo(t, Infinity).s : next.arrS! - t.calls[c].depS! - t.slack[t.run][c];
+    return next.arrS! - nowS - (1 + SPARE) * quickest;
+  }
+
   /** Whether another train is booked before this one over the track it asks for, and close enough to be let go first. */
   function givesWay(t: Train, nowS: number): boolean {
     const g = t.way.main[t.stopAt];
-    if (t.driven || plan.signals[g.id].kind === "block") return false;
-    const patience = PATIENCE_S + standsLong(t, leftS(t, g.atM));
-    if (t.gives && t.gives.signal === g.id && nowS - t.gives.sinceS > patience) return false;
+    if (plan.signals[g.id].kind === "block") return false;
+    const patience = t.driven ? timeInHand(t, g, nowS) : PATIENCE_S + standsLong(t, leftS(t, g.atM));
+    if (t.driven) t.gives = null;
+    else if (t.gives && t.gives.signal === g.id && nowS - t.gives.sinceS > patience) return false;
     // Each is judged where it leaves the track they share: an opposing one has then come through all of it.
     const mineS = timesOf(t), judged = new Set<Train>();
     for (const i of beyondSwitch(t.way, g.atM, t.way.main[t.stopAt + 1]?.atM ?? t.way.begins.at(-1)!)) {
@@ -674,13 +737,13 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
     return track.some((i) => running.some((o) => {
       if (o === t || (!o.driven && (round || (stop ? o.calls.some((c) => c.stop === stop.stop) : !spare)))) return false;
       const over = comesOver(o, i, nowS);
-      return over !== null && over.inS < untilS && over.offS > nowS && (o.driven || !!stop || over.against || aheadInTheEnd(o, t));
+      return over !== null && over.inS < untilS && over.offS > nowS && (!!stop || over.against || aheadInTheEnd(o, t));
     }));
   }
 
   // ── One second ──────────────────────────────────────────────────────────
   function step(nowS: number): void {
-    adrift = adrift.filter((t) => !joins(t, nowS));
+    adrift = adrift.filter((t) => { if (!joins(t, nowS)) return true; setsOff(t, nowS); return false; });
     // One new train a second: laying its way is the longest thing done here.
     const next = due.findLastIndex((t) => t.leavesS - READY_S > nowS) + 1, i = due.findLastIndex((t, k) => k >= next && nowS >= t.askS);
     if (i >= next && i >= 0) { if (comes(due[i], nowS)) due.splice(i, 1); else due[i].askS = nowS + COME_S; }
@@ -712,10 +775,10 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
       waits(t, g.id);
       return true;
     }
-    if (t.standing || (t.checked && !slows)) { t.standing = false; t.checked = false; pace(t, nowS); }
+    if (t.standing || (t.checked && !slows)) { t.standing = false; t.checked = false; setPace(t, nowS); }
     // The speed from which the braking it plans still stops it there, a second from now.
     const stopping = -brake / 2 + Math.sqrt(Math.max(0, brake ** 2 / 4 + 2 * brake * (left - t.vel / 2)));
-    const v = Math.max(0, t.vel - physics.maxBrake, Math.min(t.vel + pull(physics, t.vel), t.cap, allowedAt(t, t.noseM + t.vel), stopping));
+    const v = Math.max(0, t.vel - physics.maxBrake, Math.min(t.vel + pull(physics, t.vel), speedAt(t, t.noseM + t.vel, t.pace), stopping));
     t.noseM += (t.vel + v) / 2;
     t.vel = v;
     if (t.noseM > toM - 0.3 || (toM - t.noseM < 1 && v < 0.5)) { t.noseM = toM; t.vel = 0; }
@@ -799,7 +862,7 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
   function waitsAt(): Wait | null {
     const t = mine, g = t?.way.main[t.stopAt];
     if (!t || !g || turning || !running.includes(t)) return null;
-    const { on, lockedIn } = lock.waitsFor(t), train = (on[0] ?? lockedIn.find((o) => o !== t)) as Train | undefined;
+    const { on, lockedIn } = lock.waitsFor(t), goesFirst = t.gives?.signal === g.id ? t.gives.to : undefined, train = (on[0] ?? goesFirst ?? lockedIn.find((o) => o !== t)) as Train | undefined;
     const to = t.calls[Math.min(t.call + 1, t.calls.length - 1)].name;
     if (!train) return { train: null, first: false, how: "across", standsAt: null, to };
     const { begins, sections } = t.way, endM = t.way.main[t.stopAt + 1]?.atM ?? begins.at(-1)!;
@@ -851,6 +914,7 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
     return [ax + f * (bx - ax), ay + f * (by - ay)];
   }
 
+  compareTimes();
   if (mine) {                                                   // first, so that the others find their places around it
     due.splice(due.indexOf(mine), 1);
     mine.run = begun?.run ?? 0;
@@ -859,7 +923,7 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
     if (!put(mine)) throw new Error(`train ${mine.service.number} has no track to stand on`);
   }
   while (due.length && due.at(-1)!.leavesS <= startS) { const t = due.pop()!; if (!joins(t, startS)) adrift.push(t); }
-  for (const t of [...running]) if (running.includes(t)) askFor(t, startS);     // all at once only here, before anything is drawn
+  for (const t of [...running]) if (running.includes(t)) setsOff(t, startS);    // all at once only here, before anything is drawn
 
   return {
     /** `dt` seconds on. The Player's train goes in as it is at the end of them. */

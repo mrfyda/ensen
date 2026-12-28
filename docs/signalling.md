@@ -150,22 +150,33 @@ where the others can pass it.
   the booked crossing, and the regulator who moves it.
 - **It waits as far on as it can.** It goes on if it reaches the next loop before an
   opposing train comes there, or, before a train that overtakes it, the next station
-  where it is booked to stand for long. CP gives no times where a train passes without a
-  stop. They are ASSUMED from an even speed between its stops, so a train that is
-  overtaken can be let go some minutes later than CP has it.
+  where it is booked to stand for long.
+- **CP gives no times where a train passes without a stop.** They are ASSUMED. For every
+  stretch of track, the train that CP times closest to the quickest possible run shows how
+  slow the line is there: works and slow running are not on the map. A train that does not
+  stop there is reckoned to be that slow too, and what time it still has is spread evenly.
+  On 2027-01-13 CP lets 48 trains stand for 4 minutes or more while a faster one goes by.
+  These times have the faster one by before the stand is over in all 48.
+- **The Player waits like the others**, but only for as long as it can still be at its next
+  stop on time. So it is kept where CP has the time for it to be overtaken, and goes at
+  its time from everywhere else.
 - A signal beyond a stop is cleared 45 s before the train leaves that stop (ASSUMED), so
   that it keeps no junction from others while it stands. The Player's block and home
   signals are cleared earlier.
 - The Player's train holds track like any other, and is never sent another way. If it
   still stands at a platform 2 minutes after its time with its signal cleared, and
   another train needs the track, the signal goes back to danger (ASSUMED).
+- So where the map has the Player's platform on the through track, a train that overtakes
+  it there goes round by the loop, at 30 km/h where the map has no limit (ASSUMED). That
+  can take 2 to 3 minutes longer than CP has, and the Player waits for it.
 - An empty train that has ended its run, or has long to wait, leaves a track that
   another train needs.
 
 ## The other trains
 
 - All CP trains of the date run, in their Units and on their paths, at the speed that
-  brings them to the next stop on time. Late ones run as fast as they can.
+  brings them to the next stop on time, but no slower than 30 km/h where the line allows
+  it (ASSUMED). Late ones run as fast as they can.
 - ASSUMED: an empty train stands at its first platform for 5 minutes before it leaves,
   and at its last for 3 minutes. One that is followed from there by a train of the
   same Unit within 30 minutes stays, and becomes that train.

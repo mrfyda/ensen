@@ -228,6 +228,43 @@ describe("on a single line", () => {
     assert.deepEqual(arrivals(traffic), [["B on time", "D on time", "C on time"], ["C on time"]]);
   });
 
+  // From Bravo to Delta takes 4 minutes. The one behind can be past Bravo 5 minutes after the Player is to leave there.
+  const overtaken = (deltaS: number) => {
+    const me = service([1, 2, 3, 5, 10, 11, 6, 8, 9], [["a", 200], ["b", 5650], ["d", 11150], ["c", 16600]], [[0, 100], [330, 390], [deltaS, deltaS + 30], [deltaS + 300, 0]]);
+    return play(TWO, me, service([1, 2, 3, 5, 10, 11, 6, 8, 9], [["a", 200], ["c", 16600]], [[0, 450], [1090, 0]]));
+  };
+
+  test("a Player who is booked to be overtaken is kept where there is time for it, and is on time at the next stop", () => {
+    const { left, late, why, traffic } = overtaken(1150);
+    assert.ok(left[1] > 200, `left Bravo ${left[1]} s after its time`);
+    assert.ok(late.every((s) => s < 30), `${late} s late`);
+    assert.equal(why[0], `Red signal: R ${traffic.trains[1].service.number} goes first`);
+  });
+
+  test("a Player who has no time for it is not kept", () => {
+    const { left, late } = overtaken(700);
+    assert.ok(left[1] < 10, `left Bravo ${left[1]} s after its time`);
+    assert.ok(late[1] < 30, `${late} s late`);
+  });
+
+  test("a fast train loses its time where CP's trains that stop show the line to be slow", () => {
+    const over = (stops: [string, number][], times: [number, number][]) => service([1, 2, 3, 5, 10, 11, 6, 8, 9], [["a", 200], ...stops, ["c", 16600]], times);
+    const fast = over([], [[0, 100], [1200, 0]]), slow = over([["b", 5650], ["d", 11150]], [[0, 2000], [2460, 2490], [2720, 2750], [2980, 0]]);
+    const traffic = createTraffic({ signals: TWO, services: [fast, slow], startS: 0 }), [t] = traffic.trains;
+    let passesS = 0;
+    run(traffic, TWO, 1250, () => { if (!passesS && t.noseM > 5650) passesS = traffic.clockS(); });
+    // A third of the way: 370 s, were it as slow everywhere.
+    assert.ok(passesS - 100 > 450, `at Bravo after ${passesS - 100} s of 1100`);
+    assert.ok(Math.abs(t.record.arrivals[0].lateS) < 15, `${t.record.arrivals[0].lateS} s late`);
+  });
+
+  test("a train that is sent over a slower track makes up for it", () => {
+    // The Player stands on the booked one.
+    const { traffic } = play(SINGLE, west([[0, 0], [300, 900], [1300, 0]]), service([1, 2, 3, 5, 6], [["a", 200], ["c", 11100]], [[0, 330], [830, 0]])), [, t] = traffic.trains;
+    assert.ok(t.way.sections.includes(4), `${t.way.sections}`);
+    assert.ok(t.record.arrivals[0]?.lateS < 10, `${t.record.arrivals[0]?.lateS} s late`);
+  });
+
   /** One train that changes ends after the first of two runs, and stands there in between. */
   const changing = (a: TrafficService, b: TrafficService): TrafficService => {
     const [first] = a.runs, [then] = b.runs, last = first.calls.at(-1)!;
@@ -365,6 +402,15 @@ describe("on a double line", () => {
       if (list.at(-1) !== next.aspect) showed.set(next.id, [...list, next.aspect]);
     }
     assert.deepEqual([...showed.values()], [...Array(6).fill(["green"]), ["double-yellow"], ["yellow"]]);
+  });
+
+  test("a train that is on its way when the day begins can stop for a signal at danger, wherever it is then", () => {
+    const ahead = over([[0, 0], [200, 1500], [1700, 0]], [["h", 6000], ["c", 8200]]), behind = over([[0, 210], [600, 0]], [["c", 8200]]);
+    for (let startS = 400; startS < 450; startS += 5) {
+      const traffic = createTraffic({ signals: DOUBLE, services: [ahead, behind], startS }), [, t] = traffic.trains;
+      let was = t.vel;
+      run(traffic, DOUBLE, startS + 60, () => { assert.ok(was - t.vel < 1.1 * PHYSICS.maxBrake, `from ${was.toFixed(0)} to ${t.vel.toFixed(0)} m/s in a second, at ${t.noseM.toFixed(0)} m`); was = t.vel; });
+    }
   });
 
   test("one that ignores them is caught: the watcher can fail", () => {
