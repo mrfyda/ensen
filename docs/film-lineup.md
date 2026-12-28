@@ -890,3 +890,49 @@ gaps between fixed things in the film against the map; and what has been publish
 - **The film gives a fair verdict** if the stations at both ends of the run stay, as the tool is told them, and 8 stations or more stay in all, and the
   legs that count cover at least two thirds of the path.
 - If so, the run is scored on what stays, and given on all points too. If not, the film is set aside with its result unopened, and the search goes on.
+
+### What stays and what is dropped
+
+Still before any result: the run had 10 of its 39 parts, and nothing of it had been opened.
+
+**The track itself has not moved.** Compared with OpenStreetMap as it was on 16 December 2023, every switch, road crossing and bridge that both maps have is
+where it was, to 3 m, and no leg differs in length by more than 0.1%. IP's page on the Tunes – Lagos contract names no
+realignment: 400 m of track was lowered, two metal bridges were altered for the wires and stand where they stood, one road
+crossing was closed and two were made into foot crossings ([IP](https://www.infraestruturasdeportugal.pt/index.php/pt-pt/node/4855)).
+
+**The platforms did change.** IP finished raising and adjusting the length of platforms at 17 stations of the line by April 2025
+([IP](https://www.infraestruturasdeportugal.pt/index.php/pt-pt/node/7396)), and does not name them. A
+[notice by CP](https://cp.pt/passageiros/en/train-times/Alerts/algarve-line-platform-works) names twelve. Its page would not open here, so that list and the
+report on Estômbar are from the text of search results.
+
+| station | map of 2023 against now | length in the film, m | on the map, m | works | |
+|---|---|---|---|---|---|
+| Faro | far end the same | | | | **stays** (far end) |
+| Parque das Cidades | the same | 150 | 149 | none found | **stays** |
+| Almancil | ends 5 and 2 m apart | 96 | 98 | none found | **stays** |
+| Loulé | the same | 309 | 319 | none found | dropped: 11 m apart in length, limit 10 |
+| Boliqueime | drawn anew | 83 | 83 | on CP's list | dropped |
+| Albufeira - Ferreiras | the same | 299 | 300 | none found | **stays** |
+| Tunes | the same | 299 | 300 | none found | **stays** |
+| Algoz | the same | 102 | 102 | on CP's list | dropped |
+| Alcantarilha | 17 m and 99 m apart | 238 | 104 | on CP's list | was left out already |
+| Poço Barreto | far end 16 m apart | 84 | 80 | on CP's list | dropped |
+| Silves | the same | 204 | 206 | finished in the film | **stays** |
+| Estômbar - Lagoa | the same | 165 | 168 | being rebuilt in January 2024 | dropped |
+| Ferragudo | the same | 82 | 80 | on CP's list | dropped |
+| Portimão | the same | 176 | 180 | finished in the film | **stays** |
+| Mexilhoeira Grande | 25 and 37 m apart | | | on CP's list | dropped |
+| Meia Praia | 12 m apart | 84 | 82 | on CP's list | dropped |
+| Lagos | 1 m apart | | | none found | **stays** (near end) |
+
+Lengths in the film are by the ground gone by, good to 1 or 2%.
+
+**Crossings and bridges:** 37 of the 39 stay. All of them are at the same place in both maps. Two are not in the old map, and there the ground gone by
+decides: the bridge at 26 089 m comes out 27 m off and the crossing at 73 538 m some 30 m. Both are dropped.
+
+**So the film can give a fair verdict:** 8 stations stay, which is just enough, among them the two at the ends, and their 7 legs cover the whole run. The first half of it, Faro to
+Tunes, had its wires already and was not part of the works.
+
+**One thing makes this easier than it should be.** Where stations drop out, legs join up, and errors even out over long legs: these are 3 to 21 km. So the same mark, 2% and 5%,
+is also put on the gaps between neighbouring points of any kind that stay, taken in order and at least 800 m apart, as short as the shortest leg of the first film. **The
+harsher of the two is the verdict.** All points as first timed are given beside it.
