@@ -4,8 +4,13 @@
 // views — the Commons photo "Cabine da CP 2311" and two stills of sister unit
 // 2412 (youtube.com/watch?v=IT6Y6eYwP0k) — which agree to about 1 % of the frame
 // width. The scale rests on an assumed 0.15 m between the two large dials. Where
-// the two units differ (ABB dials, the yellow lamp, the amber telephone keys)
-// this follows 2311.
+// the two units differ (ABB dials, the yellow lamp, the radio's amber keys)
+// this follows 2311. What stands right of the writing desk, and the traction lever, are
+// off a fourth view, trainlogistic.com's "CP2300Cab" (T. Henriques & C. Amendoeira), on
+// which the instrument panel falls within 5 pixels of 1250; the radio is the one of the
+// other cabs, and its keypad gives the wing it is on.
+//
+// ESTIMATED: the wing past the radio, and the cab's right-hand side.
 //
 // Metres: x right, y up, -z ahead. The origin is the camera of the main still;
 // EYE_SHIFT brings the console to a seated Driver leaning in from there.
@@ -106,7 +111,7 @@ const LAMPS: Lamp[] = [
 // [centre x, z, length], as measured on 2311.
 const VENTS = [[-0.24, -1.2, 0.27], [0.115, -1.21, 0.33]] as const;
 
-const SWITCHES = ["", "", "", "", "", "Iluminação|Cabine", "Teste|Lâmpadas", "Iluminação|Ind. Destino", "Iluminação|Passageiros", "Faróis|Principais"];
+const SWITCHES = ["", "", "", "", "", "Iluminação|Cabine", "Teste|Lâmpadas", "Iluminação|Ind. Destino", "Iluminação|Passageiros", "Faróis|Principais", "", ""];
 
 export default (P: TrainProfile): CabModel => {
   const read = createInstruments(P);
@@ -147,17 +152,17 @@ export default (P: TrainProfile): CabModel => {
   // ── Hood, instrument faces and desk ────────────────────────────────────
   const TOP = LIP_Y - 0.018;
   slab([
-    [-0.96, -0.62], [-0.44, -0.99], [-0.335, -1.036], [0.26, -1.05], [0.405, -0.968], [0.605, -0.806], [0.775, -0.38], [0.81, 0.1],
+    [-0.96, -0.62], [-0.44, -0.99], [-0.335, -1.036], [0.26, -1.05], [0.575, -0.826], [0.834, -0.38], [0.9, 0.1],
     [0.93, 0.1], [0.93, -1.42], [-1.1, -1.42], [-1.1, -0.62],
   ], LIP_Y, 0.034, 0.013, M.console, (z) => Math.min(0, z + 1.05) * 0.27, 0.035);
 
   const main = panel([-0.385, TOP - 0.02, -1.112], [0.335, TOP - 0.02, -1.112], [-0.385, LEDGE_Y - 0.004, -0.932], [0.335, LEDGE_Y - 0.004, -0.932], M.face);
   const left = panel([-0.94, -0.425, -0.683], [-0.455, -0.425, -1.025], [-0.8, -0.562, -0.506], [-0.4, -0.578, -0.757], M.face);
-  panel([-0.455, -0.425, -1.025], [-0.385, TOP - 0.02, -1.112], [-0.4, -0.6, -0.757], [-0.385, -0.6, -0.932], M.face);
-  panel([0.335, TOP - 0.02, -1.112], [0.403, TOP, -0.972], [0.335, LEDGE_Y, -0.932], [0.323, LEDGE_Y, -0.866], M.face);
-  const destination = panel([0.403, TOP, -0.972], [0.6, TOP, -0.808], [0.323, LEDGE_Y, -0.866], [0.505, LEDGE_Y, -0.714], M.face);
-  const radio = panel([0.6, TOP, -0.808], [0.768, TOP, -0.36], [0.505, LEDGE_Y, -0.714], [0.65, LEDGE_Y, -0.31], M.face);
-  panel([0.768, TOP, -0.36], [0.81, TOP, 0.1], [0.65, LEDGE_Y, -0.31], [0.69, LEDGE_Y, 0.1], M.face);
+  panel([-0.455, -0.425, -1.025], [-0.385, TOP - 0.02, -1.112], [-0.4, -0.578, -0.757], [-0.385, -0.6, -0.932], M.face);
+  panel([0.335, TOP - 0.02, -1.112], [0.403, TOP, -0.972], [0.335, LEDGE_Y, -0.932], [0.323, LEDGE_Y, -0.853], M.face);
+  const destination = panel([0.403, TOP, -0.972], [0.66, TOP, -0.814], [0.323, LEDGE_Y, -0.853], [0.526, LEDGE_Y, -0.728], M.face);
+  const radio = panel([0.66, TOP, -0.814], [0.837, TOP, -0.473], [0.526, LEDGE_Y, -0.728], [0.696, LEDGE_Y, -0.4], M.face);
+  panel([0.837, TOP, -0.473], [0.88, TOP, 0.1], [0.696, LEDGE_Y, -0.4], [0.74, LEDGE_Y, 0.1], M.face);
 
   // The desk plate, its thick rounded nosing running out to an arm on the left.
   const DESK_LEFT = -0.386;
@@ -295,10 +300,11 @@ export default (P: TrainProfile): CabModel => {
 
   // ── Switches ───────────────────────────────────────────────────────────
   const LEDGE = LEDGE_Y + 0.0002;
-  const xs = [-0.214, -0.177, -0.14, -0.103, -0.066, -0.029, 0.008, 0.045, 0.104, 0.16];
+  const xs = [-0.214, -0.177, -0.14, -0.103, -0.066, -0.029, 0.008, 0.045, 0.104, 0.16, 0.4035, 0.4425];
+  mesh(block(0.092, 0.086, 0.002, 0.0008), M.black, [0, 0, 0], flat(0.42, -0.709, LEDGE_Y));
   xs.forEach((x, i) => {
-    const g = flat(x, -0.85, LEDGE);
-    const w = i < 8 ? 0.0355 : 0.041;
+    const g = i < 10 ? flat(x, -0.85, LEDGE) : flat(x, -0.709, LEDGE + 0.001);
+    const w = i < 8 ? 0.0355 : i < 10 ? 0.041 : 0.037;
     mesh(plate(w, 0.074), printed(painted(284, 592, (c) => {
       c.fillStyle = "#cfcdc4"; c.fillRect(0, 0, 284, 592);
       c.strokeStyle = "#77756d"; c.lineWidth = 4; c.strokeRect(2, 2, 280, 588);
@@ -348,7 +354,7 @@ export default (P: TrainProfile): CabModel => {
     c.fillText("Motora:", 20, 486);
   });
 
-  // ── Right: destination indicator, then the ground-to-train telephone ───
+  // ── Right: destination indicator, then the ground-to-train radio ───────
   const key = (parent: THREE.Object3D, x: number, y: number, w: number, h: number, colour: number, text = "", glow = 0.12) => {
     mesh(block(w, h, 0.004, 0.0013), standard(colour, 0.5, 0, { emissive: colour, emissiveIntensity: glow }), [x, y, 0.005], parent);
     if (!text) return;
@@ -357,38 +363,40 @@ export default (P: TrainProfile): CabModel => {
       c.font = `600 60px ${SANS}`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(text, 48, 52);
     }), 0.05, true), [x, y, 0.0073], parent);
   };
-  const dest = new THREE.Group(), [dx, dy] = destination.at([0.476, -0.521, -0.828]);
-  dest.position.set(dx, dy + 0.006, 0);
+  const dest = new THREE.Group(), [dx, dy] = destination.at([0.4674, -0.5143, -0.8425]);
+  dest.position.set(dx, dy, 0);
   destination.frame.add(dest);
-  mesh(block(0.212, 0.138, 0.004, 0.003), M.face, [0, 0, 0.0012], dest);
-  mesh(block(0.178, 0.1, 0.006, 0.002), M.black, [0, 0, 0.002], dest);
-  for (const s of [-1, 1]) for (const t of [-1, 1]) screw(dest, s * 0.097, t * 0.06, 0.003);
-  mesh(plate(0.07, 0.03), standard(0x2f3d2c, 0.18, 0, { emissive: 0x53663f, emissiveIntensity: 0.3 }), [-0.038, 0.02, 0.0056], dest);
-  for (let r = 0; r < 4; r++) for (let c = 0; c < 7; c++) {
-    if (r < 2 && c < 4) continue;
-    const bright = r === 3 && (c === 4 || c === 6);
-    key(dest, -0.066 + c * 0.0222, 0.03 - r * 0.0205, 0.0185, 0.0165, bright ? 0xd3bf1c : 0x3a4044, ["", "", "", "", "", "", "", "", "", "", "", "", "", "", "↑", "←", "→", "✱", "", "", "", "↓", "", "◷", "", "", "", "OK"][r * 7 + c]);
-  }
-  label(destination.frame, "Indicador Destino", dx, dy - 0.074);
+  mesh(block(0.206, 0.124, 0.004, 0.003), M.face, [0, 0, 0.0012], dest);
+  mesh(block(0.168, 0.09, 0.006, 0.002), M.black, [0, 0, 0.002], dest);
+  for (const s of [-1, 1]) for (const t of [-1, 1]) screw(dest, s * 0.0965, t * 0.0565, 0.003);
+  mesh(plate(0.0815, 0.033), standard(0x4a524c, 0.5), [-0.0207, 0.0143, 0.0055], dest);
+  mesh(plate(0.067, 0.0155), standard(0x1f3f2e, 0.18, 0, { emissive: 0x53663f, emissiveIntensity: 0.25 }), [-0.0177, 0.0165, 0.0058], dest);
+  const PAD = [["", "", "", "", "", "1", "2", "3"], ["", "", "", "", "", "4", "5", "6"], ["←", "↑", "→", "", "☼", "7", "8", "9"], ["", "↓", "", "", "◷", "", "0", "OK"]];
+  PAD.forEach((row, r) => row.forEach((t, c) => {
+    if (r < 2 && c < 5) return;
+    key(dest, -0.054 + c * 0.0167, 0.0235 - r * 0.0174, 0.0145, 0.0155, r === 3 && (c === 5 || c === 7) ? 0xd3bf1c : 0x3a4044, t);
+  }));
+  label(destination.frame, "Indicador Destino", dx - 0.012, dy - 0.074);
 
-  const phone = new THREE.Group(), [hx, hy] = radio.at([0.6, -0.5, -0.61]);
-  phone.position.set(hx - 0.02, hy + 0.006, 0);
+  // Built about its top left key, in the size it has in the other cabs. Its upper half was in the shade on 2311.
+  const phone = new THREE.Group(), [hx, hy] = radio.at([0.5963, -0.5276, -0.726]);
+  phone.position.set(hx, hy, 0);
+  phone.scale.setScalar(0.92);
   radio.frame.add(phone);
-  mesh(block(0.25, 0.152, 0.004, 0.003), M.face, [0, 0, 0.0012], phone);
-  mesh(block(0.232, 0.136, 0.005, 0.002), M.black, [0, 0, 0.002], phone);
-  for (const s of [-1, 1]) for (const t of [-1, 1]) screw(phone, s * 0.112, t * 0.062, 0.004);
-  const AMBER = 0xd08a1a, RED = 0xd8221c;
-  const PITCH_X = 0.0208, PITCH_Y = 0.0262;
-  for (let c = 0; c < 11; c++) mesh(block(0.0065, 0.0055, 0.003, 0.001), M.ivory, [-0.066 + c * 0.0128, 0.057, 0.005], phone);
-  key(phone, -0.083, 0.036, 0.0135, 0.014, AMBER);
-  mesh(disc(0.0075, 0.004), M.steel, [-0.02, 0.036, 0.005], phone);
-  for (let r = 1; r < 4; r++) for (let c = 0; c < 4; c++) {
-    const isRed = r === 1 && c < 3;
-    key(phone, -0.083 + c * PITCH_X, 0.036 - r * PITCH_Y + 0.003, 0.0135, 0.014, isRed ? RED : AMBER, "", isRed ? 0.7 : 0.18);
-  }
-  ["1", "2", "3", "4", "5", "6", "7", "8", "9", "✱", "0", "#"].forEach((t, i) =>
-    key(phone, 0.03 + (i % 3) * 0.0245, 0.036 - Math.floor(i / 3) * PITCH_Y + 0.003, 0.0135, 0.014, AMBER, t, 0.18));
-  for (let i = 0; i < 3; i++) mesh(block(0.026, 0.017, 0.007, 0.002), M.ivory, [hx + 0.155, hy + 0.045 - i * 0.03, 0.003], radio.frame);
+  mesh(block(0.199, 0.189, 0.004, 0.002), M.black, [0.063, 0.012, 0.002], phone);
+  for (const x of [-0.035, 0.159]) for (const y of [0.052, -0.029]) screw(phone, x, y, 0.004);
+  const AMBER = 0xd08a1a, RED = 0xd8221c, COLUMNS = [0, 0.0191, 0.038, 0.0573], NUMBERS = [0.0873, 0.1063, 0.126], ROWS = [0, -0.0194, -0.0391, -0.0587];
+  mesh(plate(0.02, 0.0135), standard(0x4a100f, 0.5), [-0.0087, 0.0795, 0.0045], phone);
+  mesh(plate(0.0645, 0.0193), standard(0x17352c, 0.35), [0.0353, 0.0403, 0.0045], phone);
+  for (let c = 0; c < 11; c++) mesh(block(0.0062, 0.005, 0.003, 0.001), c ? M.ivory : standard(0xe08a50, 0.4), [0.0043 + c * 0.0116, 0.018, 0.004], phone);
+  mesh(disc(0.0055, 0.004), M.steel, [0.0573, 0.0003, 0.004], phone);
+  const press = (x: number, y: number, colour: number, text = "") => key(phone, x, y, 0.0135, 0.0135, colour, text, colour === RED ? 0.7 : 0.18);
+  press(0, 0, AMBER);
+  for (const [r, y] of ROWS.slice(1).entries()) for (const [c, x] of COLUMNS.entries()) press(x, y, r === 0 && c < 3 ? RED : AMBER);
+  ["1", "2", "3", "4", "5", "6", "7", "8", "9", "", "0", ""].forEach((t, i) => press(NUMBERS[i % 3], ROWS[Math.floor(i / 3)], AMBER, t));
+  label(radio.frame, "Rádio Solo/Comboio", hx + 0.064, hy - 0.086);
+  for (let i = 0; i < 3; i++) mesh(block(0.026, 0.017, 0.007, 0.002), M.ivory, [hx + 0.2, hy + 0.012 - i * 0.03, 0.003], radio.frame);
+  label(radio.frame, "Interfonia", hx + 0.195, hy - 0.082);
 
   // ── On the desk ────────────────────────────────────────────────────────
   const brakeDesk = flat(-0.27, -0.556);
@@ -403,8 +411,8 @@ export default (P: TrainProfile): CabModel => {
   mesh(new THREE.CylinderGeometry(0.0042, 0.0048, 0.17, 20).rotateX(Math.PI / 2), M.chrome, [0, 0, 0.085], brake);
   mesh(new THREE.SphereGeometry(0.0215, 48, 32), M.gloss, [0, 0, 0.183], brake);
 
-  const tractionDesk = flat(0.205, -0.575);
-  mesh(new THREE.CylinderGeometry(0.05, 0.05, 0.036, 48, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateY(-Math.PI / 2).rotateX(Math.PI / 2).scale(1, 1, 0.5), M.black, [0, 0, 0], tractionDesk);
+  const tractionDesk = flat(0.207, -0.603);
+  mesh(new THREE.CylinderGeometry(0.056, 0.056, 0.026, 48, 1, false, 0, Math.PI).rotateZ(Math.PI / 2).rotateX(Math.PI / 2).scale(1, 1, 0.5), M.black, [0, 0, 0], tractionDesk);
   mesh(new THREE.ShapeGeometry(new THREE.Shape([[-0.052, -0.036], [-0.058, 0.036], [-0.04, 0.036]].map(([a, b]) => new THREE.Vector2(a, b)))), M.white, [0, 0, 0.0008], tractionDesk);
   label(tractionDesk, "TRACÇÃO", -0.045, 0.05, 0.0075);
   label(tractionDesk, "0", -0.052, -0.047, 0.0075);
@@ -416,7 +424,7 @@ export default (P: TrainProfile): CabModel => {
   mesh(new THREE.SphereGeometry(0.0195, 40, 28).scale(0.85, 1, 1), M.gloss, [-0.046, 0, 0.078], traction);
   mesh(new THREE.TorusGeometry(0.0175, 0.002, 12, 48).rotateY(Math.PI / 2), M.chrome, [-0.056, 0, 0.078], traction);
 
-  const inversor = flat(0.285, -0.628);
+  const inversor = flat(0.297, -0.655);
   mesh(disc(0.0135, 0.008, 0.0125), M.black, [0, 0, 0.004], inversor);
   mesh(block(0.0095, 0.034, 0.014, 0.0025), M.black, [0, 0.003, 0.012], inversor).rotation.z = 0.55;
   label(inversor, "INVERSOR", 0, -0.032, 0.0065);
@@ -439,13 +447,11 @@ export default (P: TrainProfile): CabModel => {
     mesh(new THREE.CapsuleGeometry(0.0042, 0.014, 6, 16), M.steel, [s * 0.071, -0.052, 0.007], clip);
   }
 
-  const pair2 = flat(0.44, -0.7, LEDGE_Y, -0.55);
-  mesh(block(0.1, 0.082, 0.018, 0.004), M.console, [0, 0, 0.006], pair2);
-  mesh(plate(0.086, 0.068), M.ivory, [0, 0, 0.0155], pair2);
-  for (const x of [-0.02, 0.02]) mesh(block(0.012, 0.026, 0.024, 0.003), M.black, [x, 0.006, 0.022], pair2).rotation.x = -0.3;
-  const handset = flat(0.47, -0.52, LEDGE_Y + 0.012, -0.2);
+  const handset = flat(0.41, -0.527, LEDGE_Y + 0.01);
+  mesh(block(0.062, 0.215, 0.014, 0.006), M.black, [0.006, 0, -0.006], handset);
   mesh(block(0.052, 0.2, 0.03, 0.012), M.black, [0, 0, 0], handset);
   for (const y of [-0.078, 0.078]) mesh(block(0.056, 0.05, 0.046, 0.014), M.black, [0, y, 0.004], handset);
+  for (const x of [0.5065, 0.541]) mesh(block(0.015, 0.15, 0.001, 0.0004), M.rubber, [0, 0, 0], flat(x, -0.571, LEDGE_Y));   // two grooves for pens
 
   const onCounter = (x: number, z: number) => {
     const g = flat(x, z, counterY(z) + 0.0002);
@@ -593,7 +599,7 @@ export default (P: TrainProfile): CabModel => {
       brakeAt += (brakeTo - brakeAt) * k;
       tractionAt += (tractionTo - tractionAt) * k;
       brake.rotation.x = -0.5 + brakeAt * 0.95;
-      traction.rotation.x = 0.5 - tractionAt;
+      traction.rotation.x = 0.75 - 1.4 * tractionAt;
       return moving;
     },
   };

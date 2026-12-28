@@ -1,7 +1,8 @@
 // CAB MODEL — CP UTE 3150, the driving position in 3D.
 //
-// MEASURED off one photograph, trainlogistic.com's "Mesa de Condução" of the series
-// (T. Henriques & C. Amendoeira). Its camera was solved from the two white meters
+// MEASURED off one photograph, trainlogistic.com's "Mesa de Condução" of the 3250, the
+// four-car sister rebuilt with it, whose cars both series now share (T. Henriques &
+// C. Amendoeira); no photograph found is of a 3150's own desk. Its camera was solved from the two white meters
 // taken as 144 mm panel instruments; the speedometer then comes out at 145 mm, and
 // two mounting plates that were not used come out square. Labels were read off it
 // and off a 2013 film shot in the cab (youtube.com/watch?v=FNXanZVEYpw). A legend
