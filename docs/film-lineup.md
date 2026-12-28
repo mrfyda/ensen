@@ -757,3 +757,28 @@ film that fits is taken**, from a channel that none of the first three came from
 film from a channel already used count. Films are judged by title, length, description and a few
 still pictures. If one is taken and then turns out not to fit before the tool has seen it, the next one is taken
 and that is written down.
+
+## The film taken
+
+Searched on 28 December 2026. The first search, `cab ride Portugal`, already held one that fits, at place 21, so the other
+three were not used.
+
+| place | film | why it was passed over |
+|---|---|---|
+| 1–6, 8–12, 18 | twelve by Rail Relaxation, 56 to 156 min | the channel of the third film |
+| 7 | Nó Ferroviário, Entroncamento – Castelo Branco, 106 min | the view is from the last carriage, backwards |
+| 13 | Nó Ferroviário, Valença – Porto, 100 min | the same |
+| 14–16 | three by Rail World PT, 20 to 55 min | the channel of the first two films; one of them is the second film |
+| 17 | lorirocks777, Vallorbe – Le Brassus, 35 min | in Switzerland |
+| 19 | Dieseltriebzug, Guarda – Coimbra, 121 min | 360 lines only |
+| 20 | Rail World PT, Lisboa Santa Apolónia – Azambuja, 56 min | the channel of the first two films |
+| **21** | **Window to the Globe, Faro – Lagos, 111 min** | **taken** |
+
+- **Film:** "Führerstandsmitfahrt Algarve Linie - Faro nach Lagos Cab Ride [4K UHD]", channel Window to the Globe, put up on
+  16 December 2023, <https://www.youtube.com/watch?v=pBSZzoxqB2Y>, 6694 s at 25 frames a second. From a two-car diesel
+  railcar of series 0450. The page asks for no login and neither it nor the channel forbids its use; no leave has been asked
+  either. It is kept as reference on one computer for this measurement, in 1080 lines (`yt-dlp -f 137`), and is not in the repository.
+- **Line:** the Algarve line, the network's path `faro-lagos`: 83.8 km and 17 stations, single track.
+- **What the stills show:** low sun ahead, a window with dirt that lights up in it, the edge of the car's front in the lowest
+  rows, name plates laid over the picture at stations, long straights. Works along the line west of Tunes. All of these are
+  new to the tool, and none was looked for.
