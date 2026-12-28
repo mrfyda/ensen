@@ -41,8 +41,8 @@ async function open(alpha: boolean, forceWebGL: boolean, inline: boolean, trackT
   await renderer.init();
   const look = translate(renderer, inline);
   if (inline) {
-    Object.defineProperty(renderer, "toneMapping", { get: () => THREE.NoToneMapping, set: (v: THREE.ToneMapping) => { look.toneMapping = v; } });
-    Object.defineProperty(renderer, "toneMappingExposure", { get: () => 1, set: (v: number) => { look.exposure = v; } });
+    Object.defineProperty(renderer, "toneMapping", { get: () => THREE.NoToneMapping, set() {} });
+    Object.defineProperty(renderer, "toneMappingExposure", { get: () => look.exposure, set: (v: number) => { look.exposure = v; } });
   }
 
   // Shadows are asked for at their lights here, not at the renderer.

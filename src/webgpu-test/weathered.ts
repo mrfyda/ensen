@@ -23,5 +23,6 @@ export function weathered(node: MeshStandardNodeMaterial, m: Material): void {
   node.roughnessNode = T.mix((T.materialRoughness).mul(broad.r.mul(0.4).add(fine.r.mul(0.25)).add(0.72)), 0.95, grime);
   node.metalnessNode = (T.materialMetalness).mul(grime.oneMinus());
   const bow = T.vec2(noise(flank.mul(T.vec2(0.21, 0.3))).a, noise(flank.mul(T.vec2(0.17, 0.37)).add(0.37)).a).sub(0.5).mul(wear.z);
-  node.normalNode = T.normalize((T.materialNormal).add(T.transformNormalToView(T.vec3(bow, 0))));
+  // Not `transformNormalToView`, which makes whatever it is given one long.
+  node.normalNode = T.normalize((T.materialNormal).add(T.cameraViewMatrix.mul(T.vec4(T.modelNormalMatrix.mul(T.vec3(bow, 0)), 0)).xyz));
 }
