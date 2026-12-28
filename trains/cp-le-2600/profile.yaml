@@ -47,6 +47,7 @@ bogie: { axleGapM: 2.2, bogieGapM: 10.294, tail: 5 }
 #  Type-grounded, NOT matched to a recording. No inverter, so nothing sweeps: rectified
 #  50 Hz mains hums at 100 Hz as loud as the motor current, over a DC motor's roar.
 #  The slow rise with speed stands in for the gears.
+#  Every other figure of the voice is an ESTIMATE set by ear.
 audio:
   aux: { color: 280, gainIdle: 0.09, gainCruise: 0.13 }
   rumble: { hz: 48, hzPerKmh: 0.55, gainIdle: 0.020, gainCruise: 0.15 }

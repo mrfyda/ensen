@@ -51,6 +51,7 @@ bogie: { axleGapM: 2.2, bogieGapM: 15.06, tail: 3 }
 #  Type-grounded, NOT matched to a recording. The whine is DERIVED: six times the
 #  motor's supply frequency, which is the line measured on the UQE 3500. Here a
 #  4-pole motor at 4544 rpm for 140 km/h [1].
+#  Every other figure of the voice is an ESTIMATE set by ear.
 audio:
   aux: { color: 450, gainIdle: 0.06, gainCruise: 0.10 }
   rumble: { hz: 60, hzPerKmh: 0.5, gainIdle: 0.012, gainCruise: 0.08 }

@@ -47,6 +47,7 @@ physics:
   maxSpeed: 120    # km/h  service ceiling (verified) → clamp + speedo redline
   # Real tractive-effort curve (kN @ km/h): pull falls off ~3× by line speed,
   # so the engine tapers acceleration with speed (src/route/route-page.ts teFactor).
+  # The three points are published; straight between them, it is up to 9 % over rated power.
   teCurve:
     - { kmh: 0, kN: 277 }
     - { kmh: 63, kN: 172.5 }
@@ -55,7 +56,8 @@ physics:
 # ── Running gear — shapes the switch/turnout clunk cadence (src/media/audio.ts).
 #  Off the drawing [1]: each bogie = 2 axles axleGapM apart ("du-dut"; 2.62 under the
 #  trailers); a car's two bogies are bogieGapM apart; `tail` following
-#  bogies fade out behind the cab. Recording is an 8-car 2×UQE formation.
+#  bogies fade out behind the cab, in every profile an ESTIMATE set by ear. Recording is an
+#  8-car 2×UQE formation.
 bogie: { axleGapM: 2.6, bogieGapM: 16.82, tail: 5 }
 
 # ── Audio voice (ADR-0005) ────────────────────────────────────────────────
@@ -67,6 +69,7 @@ bogie: { axleGapM: 2.6, bogieGapM: 16.82, tail: 5 }
 #  DC motor-roar unit). Timbre is type-grounded but not yet sample-matched to
 #  the reference clip (a tuning pass; see sources). Levels target laptop
 #  speakers: most energy in the audible mid-band, not sub-bass.
+#  Every other figure of the voice is an ESTIMATE set by ear.
 audio:
   # Idle hum = filtered NOISE (HVAC/converter air), always on. This is what
   # makes a standstill read as a real train, not a synth tone.

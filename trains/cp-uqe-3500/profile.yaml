@@ -56,6 +56,7 @@ bogie: { axleGapM: 2.45, bogieGapM: 20.0, tail: 3 }
 #  340–580 Hz + constant ~1200 Hz converter line; low-band (rumble) peak
 #  94 Hz @ ≤60 km/h → 129 Hz @ ≥90; broadband bed centroid ~345 Hz
 #  (darker than the 2300 — heavier double-deck). corr(RMS, speed)=0.78.
+#  Loudness, and every pitch not named above, is an ESTIMATE set by ear.
 audio:
   aux:
     color: 470           # idle tonal cluster (measured 340–580; ~1200 Hz line unmodelled)

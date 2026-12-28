@@ -49,6 +49,7 @@ bogie: { axleGapM: 2.5, bogieGapM: 12.5, tail: 5 }
 #  Type-grounded, NOT matched to a recording. A chopper holds one pitch (375 Hz)
 #  while its loudness follows the motor current, where the 2300's inverter
 #  sweeps; the slow rise with speed stands in for the gears.
+#  Every other figure of the voice is an ESTIMATE set by ear.
 audio:
   aux: { color: 300, gainIdle: 0.06, gainCruise: 0.09 }
   rumble: { hz: 50, hzPerKmh: 0.8, gainIdle: 0.015, gainCruise: 0.11 }

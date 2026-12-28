@@ -52,6 +52,7 @@ bogie: { axleGapM: 2.36, bogieGapM: 6.55, tail: 5 }
 #  Generic diesel, as trains/jrw-kiha120, but slower and heavier: the engine note
 #  climbs to 57 Hz, a V8 four-stroke at 850 rpm. NOT matched to a recording. Its
 #  turbocharger whistle is missing: the engine has no voice for one.
+#  Every other figure of the voice is an ESTIMATE set by ear.
 audio:
   aux: { color: 220, gainIdle: 0.11, gainCruise: 0.13 }
   rumble: { hz: 40, hzPerKmh: 0.16, gainIdle: 0.08, gainCruise: 0.20 }
