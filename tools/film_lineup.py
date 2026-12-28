@@ -326,7 +326,7 @@ def ride(z):
     """Rows of ground slid per frame, one sample per BLOCK: the best path through the likeness maps a train could take."""
     like = z["likeness"].astype(np.float32)
     n = len(like) // BLOCK
-    d = np.arange(0, 14 + 1e-9, FINE)
+    d = np.arange(0, SHIFTS - 3 + 1e-9, FINE)       # all a strip can show; how many km/h that is depends on the camera and the frame rate
 
     def tried(k):
         c = np.nanmean(like[:n * BLOCK, k].reshape(n, BLOCK, SHIFTS), 1)
