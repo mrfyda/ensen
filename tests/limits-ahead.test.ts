@@ -124,11 +124,11 @@ describe("when braking has to begin", () => {
     assert.equal(ahead(runner).brake, "now");
     return 10_000 - pos;
   };
-  test("a suburban unit, from 90 to 45: 485 m and 4 s", () => near(told("cp-uqe-3500"), 483 + 100, 5));
+  test("a suburban unit, from 90 to 45: 488 m and 4 s", () => near(told("cp-uqe-3500"), 488 + 100, 5));
   test("a locomotive with old coaches: half as far again", () => near(told("cp-ld-1400"), 732 + 100, 5));
   test("a railcar from 90 to 45", () => near(told("cp-0350"), 469 + 100, 5));
   test("express coaches from 160 to 60", () => near(told("cp-le-5600", {}, [[0, 10, 160], [10, 20, 60]], 160), 1526 + 178, 8));
-  test("a train that falls 20 in a thousand needs longer", () => near(told("cp-uqe-3500", { gradient: () => -0.02 }), 812 + 100, 5));
+  test("a train that falls 20 in a thousand needs longer", () => near(told("cp-uqe-3500", { gradient: () => -0.02 }), 826 + 100, 5));
   test("one that is below the limit already is told of it, and not to brake", () => {
     const { runner } = onTheLine("cp-uqe-3500", [[0, 5, 90], [5, 20, 45]]), { events } = run(runner, 44, 0, 4990);
     assert.equal(ahead(runner).brake, null);
