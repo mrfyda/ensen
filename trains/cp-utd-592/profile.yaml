@@ -61,10 +61,10 @@ sound:
   heldAgainst: this very type - the cab ride Porto Campanhã to Régua - and one leaving Porto São Bento
   cab:
     runningKmh: 90
-    running: [-17.3, -15.8, -14.3, -12.6, -10.5, -9.4, -8.2, -8.2, -8.9, -10.2, -12.6, -14.9, -16.8, -18.9, -21.2, -27, -30.4, -32.8, -34.3, -35.2, -37.8, -39.2, -41.7, -43.8]
-    standing: [-13, -12.5, -12.3, -10.4, -8.6, -9.2, -10, -10.8, -12.5, -14.3, -15.4, -15.5, -15.1, -14.8, -14, -18.4, -19.2, -21.8, -23.5, -24.3, -26.5, -28.6, -32.1, -35.7]
+    running: [-17.7, -13.7, -10.5, -9.7, -9.7, -10.4, -9.6, -9.3, -9, -10.8, -13.4, -15.6, -17.3, -19.4, -21.8, -27.4, -30.7, -32.9, -34.7, -35.7, -38.3, -39.8, -42.3, -44.5]
+    standing: [-10.3, -7.5, -9.4, -6.9, -13, -14.3, -9.2, -15.1, -13.6, -17.7, -18.5, -18.1, -17.6, -17.5, -16.2, -21.2, -21.9, -24.6, -25.9, -26.4, -28.6, -31.1, -34.2, -37.9]
     standingDb: -20
-  hum: { upM: 1.2, cab: [[158, -18], [252, -20]], outside: [[158, 14], [218, 14], [430, 8]], outsideDb: 6 }     # the third set, for the auxiliaries [2]
+  hum: { upM: 1.2, cab: [[158, -22], [252, -26]], outside: [[158, 14], [218, 14], [430, 8]], outsideDb: 6 }     # the third set, for the auxiliaries [2]
   engine:
     cylinders: 6
     rpm: [570, 1100, 1500, 1750, 1900]
@@ -75,8 +75,10 @@ sound:
     higher: 1.45
     turbo: true
     fanTurns: 7
+    throbs: [[3, 5], [4.5, 1.5], [6, 2], [9, 1]]
+    muffledHz: 160
     db: -5
-    cabDb: -5
+    cabDb: -12
   air: wire                            # since the rebuild [5]
   electricBrake: false
   compressor: { kind: piston, turnsHz: 18, humTurns: 6 }

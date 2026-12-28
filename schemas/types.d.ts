@@ -660,6 +660,14 @@ export interface TrainProfile {
        */
       fanTurns: number;
       /**
+       * What of it shakes the cab: [times in each turn, how hard].
+       */
+      throbs: number[][];
+      /**
+       * Above this the cab keeps it out: 430 under a bonnet, less under a floor.
+       */
+      muffledHz: number;
+      /**
        * Louder or softer beside the train than a 1400's.
        */
       db?: number;

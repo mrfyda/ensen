@@ -81,6 +81,8 @@ sound:
     higher: 1
     turbo: true                        # [1]
     fanTurns: 11
+    throbs: [[2, 1]]
+    muffledHz: 430
   air: pipe                            # air and vacuum [1]
   electricBrake: false                 # [1]
   compressor: { kind: piston, turnsHz: 13.5, humTurns: 8 }

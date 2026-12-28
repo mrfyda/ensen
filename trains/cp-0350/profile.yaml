@@ -57,8 +57,8 @@ sound:
   heldAgainst: this very type - the cab ride Entroncamento to Badajoz - and one leaving Castelo Branco
   cab:
     runningKmh: 90
-    running: [-13.6, -12.1, -10.4, -8.9, -7.3, -7, -8.2, -11.3, -14.9, -18.1, -21.6, -24.4, -26.4, -28.7, -31.2, -36.4, -38.5, -38.7, -38.4, -39.1, -40.6, -41.5, -42.5, -45.5]
-    standing: [-12.4, -11.8, -11.3, -10.3, -8.9, -9.2, -10.2, -12.8, -15.1, -14.9, -13.1, -13.2, -15.4, -15.1, -15.3, -17.2, -21.1, -23, -22.8, -21.7, -24.6, -22.2, -21.4, -27.5]
+    running: [-16.6, -12.3, -6.2, -5.9, -7.1, -9.5, -12.3, -15.5, -19.1, -22.5, -25.9, -28.8, -30.8, -33.1, -35.3, -40.9, -42.8, -43, -42.5, -43.3, -44.7, -45.5, -46.4, -49.4]
+    standing: [-11.1, -8, -8, -7.1, -9.5, -11.8, -14.2, -14.8, -18.4, -19.8, -15.9, -15.3, -18.5, -17.4, -17.7, -19.9, -23.5, -25, -25.2, -24.4, -27.5, -25.6, -24.9, -30.8]
     standingDb: -22
   hum: { upM: 1.2 }
   engine:
@@ -71,8 +71,10 @@ sound:
     higher: 1.5
     turbo: false                       # [1]
     fanTurns: 7
+    throbs: [[1.5, 2], [2, 3], [3, 5], [4.5, 2], [6, 1.5]]
+    muffledHz: 160
     db: -4
-    cabDb: -5
+    cabDb: -14
   air: wire                            # [1]
   electricBrake: false                 # it has one of 146 kW [1], left out: the engines do not tell of it
   compressor: { kind: piston, turnsHz: 18, humTurns: 6 }

@@ -56,10 +56,10 @@ sound:
   heldAgainst: this very type - the cab ride Faro to Lagos, by the speeds of its line-up with the track - and 0468 leaving Sete Rios
   cab:
     runningKmh: 90
-    running: [-17.4, -15.7, -13.8, -12.1, -10.1, -9.9, -10.4, -12.2, -15.8, -18.2, -17.7, -12.1, -8.6, -11, -10.7, -17.4, -19.4, -18.3, -20.8, -21.7, -22.5, -22.1, -25.6, -28.8]
-    standing: [-23.9, -22.6, -21.1, -19.4, -17, -15.1, -12.4, -11.4, -12.6, -13.6, -10.5, -6.7, -8.4, -13.9, -14.3, -16.9, -14.3, -15.9, -15.5, -16.6, -17, -18.8, -24.3, -31.2]
+    running: [-20.9, -14.1, -6.2, -9.2, -14.3, -11.8, -7.6, -15.3, -17.4, -23.3, -21.2, -14.7, -10, -14, -12.9, -21.6, -22.9, -21.3, -23.9, -24.8, -25.5, -25.1, -28.6, -31.5]
+    standing: [-20.8, -23.9, -23.4, -21.4, -21.1, -16.6, -15.3, -7.9, -13.5, -18.8, -11.9, -6.1, -6.6, -17.5, -13.6, -18.6, -16, -18.3, -17.9, -18.9, -18.9, -20.9, -26.2, -33.5]
     standingDb: -15
-  hum: { upM: 1.2, cab: [[208, -14], [396, -17], [686, -16]] }     # the set that feeds the lights and the air conditioning
+  hum: { upM: 1.2, cab: [[208, -18], [396, -22], [686, -22]] }     # the set that feeds the lights and the air conditioning
   engine:
     cylinders: 6
     rpm: [800, 1150, 1350, 1500, 1600]
@@ -71,8 +71,10 @@ sound:
     higher: 1.5
     turbo: true
     fanTurns: 7
+    throbs: [[1.5, 1], [3, 4], [4.5, 1], [6, 3], [7.5, 1.5]]
+    muffledHz: 160
     db: -4
-    cabDb: 0
+    cabDb: -10
   air: wire                            # [1]
   electricBrake: false                 # the retarder in its gearbox is left out
   compressor: { kind: piston, turnsHz: 18, humTurns: 6 }

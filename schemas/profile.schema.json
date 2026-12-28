@@ -464,7 +464,9 @@
             "upM",
             "higher",
             "turbo",
-            "fanTurns"
+            "fanTurns",
+            "throbs",
+            "muffledHz"
           ],
           "properties": {
             "cylinders": {
@@ -545,6 +547,23 @@
               "type": "number",
               "exclusiveMinimum": 0,
               "description": "Blades of the fan that pass in each turn of the engine."
+            },
+            "throbs": {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": {
+                  "type": "number"
+                }
+              },
+              "description": "What of it shakes the cab: [times in each turn, how hard]."
+            },
+            "muffledHz": {
+              "type": "number",
+              "exclusiveMinimum": 0,
+              "description": "Above this the cab keeps it out: 430 under a bonnet, less under a floor."
             },
             "db": {
               "type": "number",
