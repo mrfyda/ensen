@@ -13,7 +13,7 @@
 //  Pure, like the physics and the runner: seconds in, places on the track out.
 // ─────────────────────────────────────────────────────────────────────────
 
-import { createInterlocking } from "./interlocking.ts";
+import { createInterlocking, isCascais, standFor } from "./interlocking.ts";
 import { teFactor } from "./train-physics.ts";
 
 import type { Aspect, Loop, Movement, Round, Way, WaySignal } from "./interlocking.ts";
@@ -67,10 +67,26 @@ export interface SignalAhead {
   aspect: Aspect;
   /** Metres to it; negative where the train has run past it at danger. */
   distanceM: number;
-  /** Metres to the signal at danger that the Driver knows of, from this one or from Convel. Null while there is none. */
+  /** Metres to the signal at danger that the Driver knows of, from this one or from Convel; at sight, to where the train has to stand behind another. Null while there is none. */
   stopM: number | null;
-  /** Past one at danger: metres to the next train on the way, if any. */
+  /** Past one at danger, or at sight: metres to the next train on the way, if any. */
   roomM?: number | null;
+  /** When it is at danger a train may go past at sight, once it has stood before it so long (s). Null where it may not. */
+  standS: number | null;
+  /** How much of that is still to come; 0 once the train may go on. */
+  leftS: number;
+  /** What keeps trains apart there; and whether that is the Cascais line, which has a code of its own. */
+  block: NetworkSignals["systems"][number]["block"];
+  cascais: boolean;
+}
+
+/** A speed that signals order, from place to place in metres from the train's nose. */
+export interface OrderedSpeed {
+  fromM: number; toM: number; kmh: number;
+  /** From where on it only holds for the tail. */
+  leftM: number;
+  /** sight: able to stop within what is seen. caution: after a yellow signal. */
+  why: "sight" | "caution";
 }
 
 /** Why the signal ahead of the Player is at danger. */
@@ -143,6 +159,14 @@ const CONVEL_AHEAD = 5;
 const ENOUGH = 0.6;
 /** Track shared with an opposing train that is longer than a station's (m): a single line. */
 const SINGLE_M = 800;
+/** How near a signal at danger a train stands that waits for it (m), and what it leaves to the train ahead when it comes up to that at sight (m). ASSUMED. */
+const NEAR_M = 60, BEHIND_M = 30;
+/** km/h at sight, RGS II, 4 and 1.2 of Annex 1. After caution where there is no Convel: at the signal after a yellow distant, and beyond a yellow home signal. 23.3.2 and 23.4. */
+const SIGHT_KMH = 30, SIGHT_CASCAIS_KMH = 40, DISTANT_KMH = 45, HOME_KMH = 30;
+/** That a speed holds *at* a signal is taken as over the last metres before it. ASSUMED. */
+const GATE_M = 20;
+/** How far ahead of the train the speeds are told that signals order (m). */
+const ORDERS_M = 4000;
 /** Beyond the end of the single line, how far a train that has crossed is still worth a look (m); and how fast one is reckoned to come that has yet to gather speed (m/s). */
 const STATION_M = 400, AT_LEAST = 15;
 const GRID_M = 25, BUFFER_M = 5, UNPOSTED_KMH = 30;
@@ -250,7 +274,7 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
   /** Puts the run it is on in front of it, over its booked track or from another start. */
   function takeRun(t: Train, start?: { way: Way; platforms: number[][] }): void {
     const { runs, train } = t.service, { sections, calls } = runs[t.run], { way, speeds } = booked(sections);
-    if (!speeds.has(train)) speeds.set(train, { allowed: allowedOver(way, t.service) });
+    if (!speeds.has(train)) speeds.set(train, { allowed: allowedOver(way, t.service, callsAt(way, platformsOf(calls), t.service, t.run).noses) });
     t.way = way;
     t.speeds = speeds.get(train)!;
     t.speedsOn = way;
@@ -343,8 +367,9 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
     return () => Object.assign(t, { platforms, noses, rounds, later });
   }
 
-  function allowedOver(way: Way, { physics, tilts }: TrafficService): Float32Array {
+  function allowedOver(way: Way, { physics, tilts }: TrafficService, noses: number[]): Float32Array {
     const n = Math.ceil(way.begins.at(-1)! / GRID_M) + 2, v = new Float32Array(n).fill(physics.maxSpeed / KMH);
+    for (const { fromM, toM } of boardsOn(way, noses)) for (let g = Math.floor(fromM / GRID_M); g <= Math.ceil(toM / GRID_M); g++) v[g] = Math.min(v[g], (SIGHT_KMH - 1) / KMH);
     way.sections.forEach((i, k) => {
       const s = lock.sections.get(Math.abs(i))!, limits = s.limits ?? [[0, null, null, null]];
       limits.forEach(([from, on, back, slow], j) => {
@@ -357,6 +382,10 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
     for (let g = n - 2; g >= 0; g--) v[g] = Math.min(v[g], Math.sqrt(v[g + 1] ** 2 + gain));
     return v;
   }
+
+  /** Where trains go at sight into the stations of simplified lines: from the board to where they stand. RGS II, 22.2.6. */
+  const boardsOn = ({ main, distant, begins }: Way, noses: number[]): { fromM: number; toM: number }[] => distant.filter(({ id }) => plan.signals[id].kind === "home")
+    .map(({ atM }) => ({ fromM: atM, toM: noses.find((m) => m > atM) ?? main.find((g) => g.atM > atM)?.atM ?? begins.at(-1)! }));
 
   // ── Speed ───────────────────────────────────────────────────────────────
   /** How many times as long as it needs the quickest of CP's trains takes over a section. That tells of slow running that the map does not have. */
@@ -403,7 +432,7 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
 
   /** The speed for a train at a place on its way, at so many times the one that CP has trains go there. */
   function speedAt(t: Train, m: number, pace: number): number {
-    if (t.speedsOn !== t.way) { t.speeds = { allowed: allowedOver(t.way, t.service) }; t.speedsOn = t.way; }
+    if (t.speedsOn !== t.way) { t.speeds = { allowed: allowedOver(t.way, t.service, t.noses) }; t.speedsOn = t.way; }
     const { speeds } = t, g = Math.max(0, Math.min(speeds.allowed.length - 1.001, m / GRID_M)), most = between(speeds.allowed, g);
     return pace === Infinity ? most : Math.min(most, Math.max(SLOWEST_KMH / KMH, pace * between(speeds.timed ??= timedOver(t.way, speeds.allowed), g)));
   }
@@ -729,15 +758,17 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
   /** Whether the Player, who keeps to the booked track, or a train that runs through without a stop, will want a block while this train is on it. A loop is only left to the Player, and only if it would stand where the Player has to run. */
   function isWanted(t: Train, way: Way, fromM: number, toM: number, nowS: number, round?: Round): boolean {
     const { begins } = t.way, onLoop = round ? t.platforms.findIndex(([a, b]) => (a + b) / 2 > begins[round.after + 1] && (a + b) / 2 < begins[round.before]) : -1;
-    const call = onLoop < 0 ? t.noses.findIndex((m) => m > fromM && m <= toM) : onLoop, stop = t.calls[call], leavesS = stop ? stop.depS ?? nowS + GONE_S : nowS;
+    const call = onLoop < 0 ? t.noses.findLastIndex((m) => m > fromM && m <= toM) : onLoop, stop = t.calls[call], leavesS = stop ? stop.depS ?? nowS + GONE_S : nowS;
     const standsM = onLoop < 0 ? toM : begins[round!.after + 1] + noseAt(platformOn(round!.loop, t.service, stop)!, t.lengthM);
     // It can also have the time to wait where it does not call: some passing loops have no platform.
     const spare = standsLong(t, stop ? leavesS : leftS(t, fromM)), untilS = Math.max(nowS + 60, leavesS) + (spare ? VAGUE_S + spare : 30);
+    // On a simplified line it is given its track in a station when it sets out for there: a Player who comes the other way finds its own free, however late.
+    const early = plan.systems[plan.signals[t.way.main[t.stopAt].id].system].block === "simplified";
     const track = round ? way.sections.filter((_, k) => way.begins[k + 1] > Math.min(standsM, toM) - t.lengthM && way.begins[k] < Math.max(standsM, toM)) : beyondSwitch(way, fromM, toM);
     return track.some((i) => running.some((o) => {
       if (o === t || (!o.driven && (round || (stop ? o.calls.some((c) => c.stop === stop.stop) : !spare)))) return false;
       const over = comesOver(o, i, nowS);
-      return over !== null && over.inS < untilS && over.offS > nowS && (!!stop || over.against || aheadInTheEnd(o, t));
+      return over !== null && (over.inS < untilS || (o.driven && over.against && early)) && over.offS > nowS && (!!stop || over.against || aheadInTheEnd(o, t));
     }));
   }
 
@@ -801,17 +832,41 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
   }
 
   // ── The Player ──────────────────────────────────────────────────────────
+  /** How long the Player's train has stood at the signal at danger ahead of it, and whether it may go past at sight. */
+  let waited = { signal: -1, s: 0, goes: false };
+  /** It runs at sight since one signal and until its tail is past another (m). */
+  let sight: { fromM: number; toM: number; kmh: number } | null = null;
+  /** The distant signal it passed at caution last, and the main signal that one spoke of (m). */
+  let warnedAtM = -1;
+
+  function standsAt(t: Train, g: WaySignal, dt: number): void {
+    if (waited.signal !== g.id) waited = { signal: g.id, s: 0, goes: false };
+    const needS = standNow(g);
+    if (needS === null || (waited.goes && waited.s >= needS)) return;
+    const stands = t.vel < 0.05 && g.atM - t.noseM < NEAR_M && lock.aspect(g.id) === "red";
+    waited.s = stands ? waited.s + dt : 0;
+    waited.goes = waited.s >= needS && (stands || needS === 0) && lock.canFollow(t);
+  }
+  /** Whether it is on the block of another at sight. */
+  const isBehind = (t: Train): boolean => sight !== null && sight.fromM === t.way.main[t.stopAt]?.atM;
+  const mayGo = (t: Train): boolean => waited.goes && waited.signal === t.way.main[t.stopAt]?.id;
+  const sightFrom = (t: Train, g: WaySignal) => ({ fromM: g.atM, toM: nextMain(t, g.atM) + t.lengthM, kmh: isCascais(plan, plan.signals[g.id]) ? SIGHT_CASCAIS_KMH : SIGHT_KMH });
+  /** On the Cascais line a train that runs at sight already need not stand again: 3.4.3 of Annex 1. */
+  const standNow = ({ id }: Pick<WaySignal, "id">): number | null => (sight && standFor(plan, plan.signals[id]) !== null && isCascais(plan, plan.signals[id]) ? 0 : standFor(plan, plan.signals[id]));
+
   /** The Player has changed ends, but the track that way is still somebody else's. */
   let turning: PlayerInput | null = null;
-  function follow({ run, noseM, vel }: PlayerInput): void {
+  function follow({ run, noseM, vel }: PlayerInput, dt: number): void {
     const t = mine;
     if (!t || !running.includes(t)) return;
     turning = null;
     if (run !== t.run) {
       t.noseM = t.noses.at(-1)!;
       if (!turns(t, clockS)) { turning = { run, noseM, vel }; return; }
+      sight = null; warnedAtM = -1;
     }
     const back = noseM < t.noseM - 0.5;
+    for (const d of t.way.distant) if (d.atM >= t.noseM && d.atM < noseM && isCaution(d)) warnedAtM = nextMain(t, d.atM);
     t.noseM = noseM;
     t.vel = vel;
     if (back) lock.setBack(t, t.tailM);
@@ -821,9 +876,37 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
     t.call = Math.max(0, stands || t.call === at || noseM > t.noses[at] ? at : at - 1);
     t.standing = stands;
     const g = t.way.main[t.stopAt], past = g && noseM > g.atM;
-    if (past) lock.trespass(t, noseM);
-    // It keeps the track before a signal it has run past: that is where it is put back to.
-    lock.moved(t, past ? Math.min(t.tailM, g.atM - BACK_M - t.lengthM) : t.tailM, noseM);
+    if (g && !past) standsAt(t, g, dt);
+    if (sight && noseM > sight.toM) sight = null;
+    if (past && mayGo(t)) { sight = sightFrom(t, g); waited.goes = false; }
+    // It keeps the track that it can be put back on: before a signal it has run past, and a little of what is behind it at sight.
+    const keptM = past && !isBehind(t) ? Math.min(t.tailM, g.atM - BACK_M - t.lengthM) : sight ? t.tailM - BACK_M : t.tailM;
+    if (past && isBehind(t)) lock.followOn(t); else if (past) lock.trespass(t, noseM);
+    lock.moved(t, keptM, noseM);
+  }
+
+  const nextMain = (t: Train, m: number): number => t.way.main.find((v) => v.atM > m + 0.1)?.atM ?? t.way.begins.at(-1)!;
+  /** Whether a distant signal orders a speed: where Convel does not. */
+  const isCaution = ({ id }: WaySignal): boolean => plan.signals[id].kind === "distant" && !plan.systems[plan.signals[id].system].protection && lock.aspect(id) === "yellow";
+
+  /** The speeds that signals order of the Player's train, here and ahead, as far as its Driver knows of them. */
+  function speeds(): OrderedSpeed[] {
+    const t = mine, out: OrderedSpeed[] = [];
+    if (!t || turning || !running.includes(t)) return out;
+    const { main, distant } = t.way, add = (fromM: number, toM: number, kmh: number, why: OrderedSpeed["why"], leftM = toM) => {
+      if (toM > t.noseM && fromM < t.noseM + ORDERS_M) out.push({ fromM: fromM - t.noseM, toM: toM - t.noseM, leftM: leftM - t.noseM, kmh, why });
+    };
+    for (const v of [sight, mayGo(t) ? sightFrom(t, main[t.stopAt]) : null]) if (v) add(v.fromM, v.toM, v.kmh, "sight", v.toM - t.lengthM);
+    const ahead = distant.find((d) => d.atM >= t.noseM), warnedM = ahead && isCaution(ahead) ? nextMain(t, ahead.atM) : warnedAtM;
+    if (warnedM > t.noseM) add(warnedM - GATE_M, warnedM, DISTANT_KMH, "caution");
+    for (const { fromM, toM } of boardsOn(t.way, t.noses)) add(fromM, toM, SIGHT_KMH, "sight");
+    main.forEach((v, k) => {
+      const { kind, system } = plan.signals[v.id], side = k < t.stopAt && kind === "home" && plan.systems[system].block === "telephone" ? lock.sidingAfter(t.way, k) : null;
+      if (!side) return;
+      const stop = t.noses.find((n) => n > side.fromM && n <= side.toM);
+      add(side.fromM, stop ?? side.toM + t.lengthM, HOME_KMH, "caution", stop ?? side.toM);
+    });
+    return out;
   }
 
   function signalAhead(): SignalAhead | null {
@@ -833,13 +916,16 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
       const { noseM } = turning, first = booked(t.service.runs[turning.run].sections).way.main.find((v) => v.atM > noseM);
       return first ? told(first.id, "red", first.atM - noseM, first.atM - noseM) : null;
     }
-    const { main, distant } = t.way, given = main[t.stopAt], end = main[lock.danger(t, t.stopAt + CONVEL_AHEAD)];
-    if (given && t.noseM > given.atM) return { ...told(given.id, "red", given.atM - t.noseM, given.atM - t.noseM), roomM: roomAhead(t) };
+    const { main, distant } = t.way, given = main[t.stopAt], past = given && t.noseM > given.atM;
+    if (past && !isBehind(t)) return { ...told(given.id, "red", given.atM - t.noseM, given.atM - t.noseM), roomM: roomAhead(t) };
+    const from = t.stopAt + (past || mayGo(t) ? 1 : 0), end = main[lock.danger(t, from + CONVEL_AHEAD, from)];
     const g = [main.find((v) => v.atM > t.noseM), distant.find((v) => v.atM > t.noseM)].filter((v) => v != null).sort((a, b) => a.atM - b.atM)[0];
     if (!g) return null;
     const aspect = lock.aspect(g.id), between = main.filter((v) => v.atM > t.noseM && v.atM < (end?.atM ?? 0)).length;
-    const known = aspect !== "green" || (plan.systems[plan.signals[g.id].system].protection === "convel" && between < CONVEL_AHEAD);
-    return told(g.id, aspect, g.atM - t.noseM, end && known ? end.atM - t.noseM : null);
+    const known = !mayGo(t) && (aspect !== "green" || (plan.systems[plan.signals[g.id].system].protection === "convel" && between < CONVEL_AHEAD)), stopM = end && known ? end.atM - t.noseM : null;
+    if (!sight && !mayGo(t)) return told(g.id, aspect, g.atM - t.noseM, stopM);
+    const roomM = roomAhead(t);
+    return { ...told(g.id, aspect, g.atM - t.noseM, roomM === null ? stopM : Math.min(stopM ?? Infinity, Math.max(0, roomM - BEHIND_M))), roomM };
   }
 
   /** Metres from a train's nose to the next one that stands or runs on its way. */
@@ -856,7 +942,9 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
 
   function told(id: number, aspect: Aspect, distanceM: number, stopM: number | null): SignalAhead {
     const { name = null, kind, assumed = false, system } = plan.signals[id], { block } = plan.systems[system];
-    return { id, name, kind, assumed, order: kind === "starting" && (block === "telephone" || block === "simplified"), aspect, distanceM, stopM };
+    const standS = standNow({ id }), stood = waited.signal === id ? waited : null;
+    return { id, name, kind, assumed, order: kind === "starting" && (block === "telephone" || block === "simplified"), aspect, distanceM, stopM,
+      standS, leftS: standS === null || stood?.goes ? 0 : Math.max(1, standS - (stood?.s ?? 0)), block, cascais: isCascais(plan, plan.signals[id]) };
   }
 
   /** Why the Player has to stop at the next signal at danger. Null if it need not. */
@@ -930,10 +1018,11 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
     /** `dt` seconds on. The Player's train goes in as it is at the end of them. */
     tick(dt: number, me?: PlayerInput): void {
       clockS += dt;
-      if (me) follow(me);
+      if (me) follow(me, dt);
       while (steppedS + 1 <= clockS) step(++steppedS);
     },
     signalAhead,
+    speeds,
     waitsAt,
     crossingS,
     /** What any signal shows, by its place in the list in network/signals.json. */

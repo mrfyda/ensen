@@ -67,7 +67,7 @@ interface Result {
   rides: number[];
   shortPlatforms: string[];
   /** Among other trains: the signals it went by, and how it fared at them. */
-  signals: { by: number; notGreen: number; assumed: number; passed: number; heldS: number; stoodAt: string[] };
+  signals: { by: number; notGreen: number; assumed: number; passed: number; atSight: number; heldS: number; stoodAt: string[] };
 }
 /** A Wednesday on which nearly everything runs. The feed starts weeks before most of its trains do. */
 const WEDNESDAY = "2027-01-13", FULL_FROM = "2026-12-14";
@@ -85,7 +85,7 @@ async function drivePattern(sources: ServiceSources<TrainProfile>, id: string): 
   const result: Result = {
     path: id, trains: ways.map((t) => `${t.category} ${t.number}`), unit: tt.assignments[ways[0].assignment].train, bus, services: all.length,
     km: 0, failures: [], stopErrors: [], arrivals: [], departures: [], legs: [], overspeedS: 0, systemEbs: 0, rides: [], shortPlatforms: [],
-    signals: { by: 0, notGreen: 0, assumed: 0, passed: 0, heldS: 0, stoodAt: [] },
+    signals: { by: 0, notGreen: 0, assumed: 0, passed: 0, atSight: 0, heldS: 0, stoodAt: [] },
   };
   const fail = (where: string, cause: string) => {
     if (!result.failures.some((f) => f.where === where && f.cause === cause)) result.failures.push({ where, cause });
@@ -125,6 +125,7 @@ function driveService(
       result.signals.by++;
       if (g.aspect !== "green") result.signals.notGreen++;
       if (g.assumed) result.signals.assumed++;
+      if (g.atSight) result.signals.atSight++;
       if (g.stood) result.signals.stoodAt.push(whereabouts(run, g.posM));
     }
     result.signals.passed += driven.scorecard.signals?.passed ?? 0;
@@ -251,7 +252,7 @@ function report(results: Result[], of: number, tookS: number): void {
     + `ride quality: median ${quantile(results.flatMap((r) => r.rides), 0.5).toFixed(0)} of 100, worst ${quantile(results.flatMap((r) => r.rides), 0).toFixed(0)}`);
   if (opts.traffic) {
     const sum = (of: (s: Result["signals"]) => number) => results.reduce((n, r) => n + of(r.signals), 0), by = sum((s) => s.by), held = results.filter((r) => r.signals.heldS > 0);
-    say(`\nsignals: went by ${by}, ${((100 * sum((s) => s.assumed)) / by).toFixed(0)}% of them assumed; ${((100 * sum((s) => s.notGreen)) / by).toFixed(1)}% did not show green; passed at danger: ${sum((s) => s.passed)}`);
+    say(`\nsignals: went by ${by}, ${((100 * sum((s) => s.assumed)) / by).toFixed(0)}% of them assumed; ${((100 * sum((s) => s.notGreen)) / by).toFixed(1)}% did not show green; passed at danger: ${sum((s) => s.passed)}, at sight after standing: ${sum((s) => s.atSight)}`);
     say(`kept waiting at signals: ${sum((s) => s.heldS)} s in all, by ${held.length} of ${results.length} trains`);
     for (const r of held.sort((a, b) => b.signals.heldS - a.signals.heldS).slice(0, 25)) say(`  ${String(r.signals.heldS).padStart(5)} s  ${r.trains[0]}, ${r.path}: ${r.signals.stoodAt.slice(0, 3).join("; ") || "at a platform"}`);
   }

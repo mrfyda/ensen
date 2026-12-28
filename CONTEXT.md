@@ -169,9 +169,19 @@ itself (*sinal avançado*).
 _Avoid_: warning light, pre-signal
 
 **Aspect**:
-What a signal shows: red, yellow, double yellow or green. What each orders the
-Driver to do is in `docs/signalling.md`.
+What a signal shows: red, yellow, double yellow or green; on the Cascais line orange, which
+can flash. What each orders the Driver to do is in `docs/signalling.md`.
 _Avoid_: colour, state
+
+**At sight**:
+Running so that the train can stop within the track that is seen, and at 30 km/h at most
+(*marcha à vista*). A block signal at danger lets a train go on so, once it has stood there.
+_Avoid_: walking pace, caution (that is what a yellow signal orders)
+
+**Home board**:
+The home signal of the Vouga line: a white square with a red chevron, which never changes.
+Trains go in past it at sight.
+_Avoid_: stop board
 
 **Block**:
 The track from one main signal to the next. One train at a time.
@@ -201,7 +211,7 @@ timetable says where; a very late train moves it.
 _Avoid_: meet; level crossing is always called that in full
 
 **Signal passed at danger**:
-Running past a main signal at red. The emergency brake goes in, the safety axis
+Running past a main signal at red, but where that is allowed at sight. The emergency brake goes in, the safety axis
 pays, and the train is placed back before the signal.
 _Avoid_: running a red light, SPAD (in anything the Player reads)
 

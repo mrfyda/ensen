@@ -1,18 +1,18 @@
-3798 signals for the trains of CP's timetable: 518 where the map has them, 3280 ASSUMED by rule
+3769 signals for the trains of CP's timetable: 512 where the map has them, 3257 ASSUMED by rule
 
 line                                  km  mapped  assumed         home  starting     block   distant
-Linha do Norte                       727     147      857           61       294       649         0
+Linha do Norte                       727     147      856           62       293       648         0
 Linha do Sul                         293      93      237           43       142       120        25
 Linha da Beira Baixa                 245       4      226           46       131         4        49
-Linha do Oeste                       221      13      413           49       161       196        20
+Linha do Oeste                       221      13      413           50       160       196        20
 Linha da Beira Alta                  209       8      256           38       136        34        56
-Linha do Douro                       207       0      236           30       100        81        25
-Linha do Alentejo                    186      43      151           25        81        61        27
+Linha do Douro                       207       0      236           31        99        81        25
+Linha do Alentejo                    186      42      150           25        81        60        26
 Linha do Minho                       182      26      234           33       141        62        24
 Linha do Algarve                     142       0      145           32        81         0        32
-Linha do Leste                       131       2       42            8        25         2         9
+Linha do Leste                       131       0       41            8        25         0         8
 Linha de Sintra                       77     114       29           20        32        91         0
-Linha do Vouga                        68       6       68           17        33         4        20
+Linha do Vouga                        68       3       48           17        34         0         0
 Linha de Cascais                      51       0      100            4        26        70         0
 Linha de Guimarães                    33       0       59           12        27         4        16
 Ramal de Braga                        31       0       41            2         9        30         0
@@ -38,6 +38,7 @@ the map's signals that are not used:
    119  the map does not say which way it faces
     77  not for a running train: a shunting signal or a sign
     27  beside a platform, before the place where a train stops
+     6  between stations, on a line with one block from each to the next
      5  too close to the one that guards the switch
 
 km of track by block system (IP, Network Statement 2027):

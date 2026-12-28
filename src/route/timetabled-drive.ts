@@ -12,6 +12,7 @@ import { trainsAround } from "../content/traffic-services.ts";
 import { loadTrain } from "../content/trains.ts";
 import { createEngineCoordinate } from "../engine/engine-coordinate.ts";
 import { feltBy } from "../engine/limits-ahead.ts";
+import { standFor } from "../engine/interlocking.ts";
 import { parseClock } from "../engine/service-runner.ts";
 import { networkWorld } from "../media/sound/world.ts";
 import { VideoSource } from "../media/webcodec-source.ts";
@@ -127,12 +128,14 @@ function notes(service: TimetabledService<Train>): string[] {
 }
 
 /** What is known of the signals and of the other trains, and what is assumed. */
-function ofTheLine({ runs }: TimetabledService<Train>, { signals: { signals, systems } }: AllTrains): string[] {
-  const faced = new Set(runs.flatMap((r) => r.sections.map((s) => s.id))), met = signals.filter((g) => faced.has(g.section * g.facing));
-  const placed = met.filter((g) => g.assumed).length, byPerson = met.some((g) => ["telephone", "simplified"].includes(systems[g.system].block));
+function ofTheLine({ runs }: TimetabledService<Train>, { signals: plan }: AllTrains): string[] {
+  const faced = new Set(runs.flatMap((r) => r.sections.map((s) => s.id))), all = plan.signals.filter((g) => faced.has(g.section * g.facing)), over = (block: string) => all.some((g) => plan.systems[g.system].block === block);
+  const met = all.filter((g) => g.kind !== "starting" || plan.systems[g.system].block !== "telephone"), placed = met.filter((g) => g.assumed).length, stands = new Set(met.map((g) => standFor(plan, g)));
   return [
     ...(met.length ? [`Of the ${met.length} signals on the way, ${placed === met.length ? "every one is" : `${placed} are`} placed by rule: no source has ${placed === met.length ? "them" : "those"}.`] : []),
-    ...(byPerson ? ["On part of this line the order to go is a person's, by telephone or to the train. A board stands where the train waits for it, and the order comes on the screen."] : []),
+    ...[30, 5].filter((s) => stands.has(s)).map((s) => `A signal with a blue plate can be passed at red${s === 5 ? " on the Cascais line" : ""}: stand ${s} s before it, then go on at sight. All others are a stop until they clear.`),
+    ...(over("telephone") ? ["On part of this line the order to go is a person's, by telephone. No signal stands for it: it comes on the screen. Assumed: which of its stations have which signals."] : []),
+    ...(over("simplified") ? ["On the Vouga line the order to go comes to the train, and the box at the end of the station shows it. The white board with a red chevron before a station means: go in at sight."] : []),
     "The other trains are CP's, by its timetable. Freight and Fertagus trains are left out: the timetable does not have them.",
   ];
 }

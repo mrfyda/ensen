@@ -25,7 +25,7 @@ export interface Driven {
   posM: number;
   clockS: number;
   /** Every signal it went by, with what that showed as the train reached it; and those it stood at. */
-  signals: (Pick<SignalAhead, "id" | "kind" | "name" | "aspect" | "assumed"> & { posM: number; clockS: number; stood: boolean })[];
+  signals: (Pick<SignalAhead, "id" | "kind" | "name" | "aspect" | "assumed"> & { posM: number; clockS: number; stood: boolean; atSight: boolean })[];
 }
 
 /** The line it shares with other trains. */
@@ -49,7 +49,7 @@ export function drive(run: ServiceRun, phys: TrainPhysics, readyS?: number, line
     line!.traffic.tick(dt, { run: line!.run, noseM: run.originM + at.pos, vel: at.vel });
     const next = line!.traffic.signalAhead();
     if (ahead && next?.id !== ahead.id) {
-      signals.push({ id: ahead.id, kind: ahead.kind, name: ahead.name, aspect: ahead.aspect, assumed: ahead.assumed, posM: at.pos, clockS: runner.view().clockS, stood });
+      signals.push({ id: ahead.id, kind: ahead.kind, name: ahead.name, aspect: ahead.aspect, assumed: ahead.assumed, posM: at.pos, clockS: runner.view().clockS, stood, atSight: ahead.aspect === "red" && ahead.standS !== null && !ahead.leftS });
       stood = false;
     }
     if (next && at.vel === 0 && next.aspect === "red" && next.distanceM < 60) stood = true;
@@ -67,7 +67,7 @@ export function drive(run: ServiceRun, phys: TrainPhysics, readyS?: number, line
     }
     at = step(phys, at, { dt: DT, notch, gradient, totalM });
     if (line) others(DT);
-    const out = runner.tick({ dt: DT, pos: at.pos, vel: at.vel, notch, confirm, signal: ahead, crossingS: line?.traffic.crossingS() });
+    const out = runner.tick({ dt: DT, pos: at.pos, vel: at.vel, notch, confirm, signal: ahead, speeds: line?.traffic.speeds(), crossingS: line?.traffic.crossingS() });
     for (const e of out.events) {
       events.push(e);
       if (e.type === "finished") finished = true;

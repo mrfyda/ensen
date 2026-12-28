@@ -17,9 +17,12 @@ import assert from "node:assert/strict";
 import * as ServiceHud from "../src/route/service-hud.ts";
 import * as TimetableCard from "../src/route/timetable-card.ts";
 import * as ServiceResults from "../src/route/service-results.ts";
-import { reason } from "../src/route/drive-traffic.ts";
+import { atSight, reason } from "../src/route/drive-traffic.ts";
+import { formsOf, litOf } from "../src/route/signal-forms.ts";
 import { mkRunner, cab, must } from "./helpers.ts";
+import { openSignals } from "./sources.ts";
 
+import type { Aspect } from "../src/engine/interlocking.ts";
 import type { ServiceRunner, ServiceView } from "../src/engine/service-runner.ts";
 
 // ── A canvas that records instead of painting ────────────────────────────
@@ -216,17 +219,55 @@ test("a missed confirm reaches the debrief as a named penalty", () => {
 });
 
 // ── Signals ──────────────────────────────────────────────────────────────
-const signal = (over: object = {}) => ({ id: 7, name: "S1", kind: "home" as const, assumed: false, order: false, aspect: "red" as const, distanceM: 420, stopM: 420, ...over });
+const signal = (over: object = {}) => ({ id: 7, name: "S1", kind: "home" as const, assumed: false, order: false, block: "automatic" as const, cascais: false, standS: null, leftS: 0, aspect: "red" as const, distanceM: 420, stopM: 420, ...over });
 
 test("the next signal is told in words, with its distance, and so is why the train waits", () => {
   const r = mkRunner(), said = (chrome: object) => { const { ctx, texts } = recordingCtx(); ServiceHud.draw(ctx as never, r.view(), chrome); return texts.map((t) => t.text); };
-  const lines = said({ signal: signal(), wait: "Red signal: IR 995 has the single line to Pinhão" });
+  const lines = said({ signal: signal(), wait: ["Red signal: IR 995 has the single line to Pinhão"] });
   for (const text of ["SIGNAL S1", "Red", "420 m", "Red signal: IR 995 has the single line to Pinhão"]) assert.ok(lines.includes(text), text);
   assert.ok(said({ signal: signal({ kind: "distant", aspect: "yellow" }) }).includes("DISTANT S1"));
   assert.ok(said({ signal: signal({ distanceM: -26 }) }).includes("26 m past"));
   const order = said({ signal: signal({ kind: "starting", order: true, aspect: "green" }) });
   assert.ok(order.includes("ORDER TO GO") && order.includes("Given"));
   assert.ok(!said({}).some((text) => /SIGNAL|ORDER/.test(text)), "a filmed Route has none");
+  const board = said({ signal: signal({ block: "simplified", aspect: "sight" }) });
+  assert.ok(board.includes("HOME BOARD S1") && board.includes("Go in at sight"));
+  assert.ok(said({ signal: signal({ kind: "block", standS: 30 }) }).includes("P"), "the plate of one that can be passed at sight");
+  assert.ok(!said({ signal: signal({ kind: "block", standS: 5, cascais: true }) }).includes("P"), "which has no letter on the Cascais line");
+  assert.ok(said({ signal: signal(), wait: ["one", "two"] }).filter((text) => text === "one" || text === "two").length === 2);
+});
+
+test("what may be done at a signal at danger is told step by step", () => {
+  const speed = (fromM: number, kmh = 30) => [{ fromM, toM: 900, leftM: 800, kmh, why: "sight" as const }], red = { aspect: "red" as const, standS: 30, leftS: 30 };
+  assert.equal(atSight({ ...red, standS: null }, []), null, "a station's is not passed");
+  assert.equal(atSight(red, []), "Stand 30 s before it, then go on at sight");
+  assert.equal(atSight({ ...red, leftS: 11.2 }, []), "Stand 12 s more, then go on at sight");
+  assert.equal(atSight({ ...red, leftS: 0 }, speed(12)), "Go on at sight: 30 km/h at most");
+  assert.equal(atSight({ ...red, standS: 5, leftS: 0 }, speed(12, 40)), "Go on at sight: 40 km/h at most");
+  assert.equal(atSight({ ...red, aspect: "green" }, speed(-10)), "At sight: 30 km/h at most, able to stop within what you see");
+  assert.equal(atSight({ ...red, roomM: 240 }, speed(-10)), "At sight: the next train is 240 m ahead. Stop 30 m short of it");
+  assert.equal(atSight({ ...red, aspect: "green" }, []), null);
+});
+
+test("each kind of line has its own signals, and its own lamps lit", () => {
+  const plan = { ...openSignals() }, form = (kind: string, block: string, protection?: string, name?: string) => {
+    const system = plan.systems.findIndex((s) => s.block === block && s.protection === protection), id = plan.signals.findIndex((g) => g.kind === kind && g.system === system && (!name || g.name === name));
+    return formsOf(plan)(id);
+  };
+  // RGS II, 11.1.1, 11.1.2, 17.2, 18 and 21.1.1; 20.1.5, 22.1.4 and 44; Annex 1, 2.1.
+  assert.deepEqual(form("home", "automatic", "convel"), { head: { lenses: ["yellow", "green", "red", "yellow"], round: false }, board: null, bandM: 0.75, shunts: true, plate: null });
+  assert.equal(form("block", "automatic", "convel")!.plate, "P");
+  assert.deepEqual(form("distant", "automatic-distants", "convel"), { head: { lenses: ["green", "red", "yellow"], round: false }, board: null, bandM: 0.3, shunts: false, plate: null });
+  for (const [block, protection] of [["interposed", "convel"], ["telephone", undefined]]) assert.deepEqual(form("distant", block!, protection)!.head, { lenses: ["green", "yellow"], round: true });
+  assert.equal(form("starting", "telephone"), null, "the order is a person's");
+  assert.deepEqual([form("home", "simplified")!.board, form("starting", "simplified")!.board], ["chevron", "order"]);
+  const cascais = form("block", "automatic", "brake")!;
+  assert.deepEqual([cascais.head!.lenses.length, cascais.plate], [3, "blue"]);
+
+  const lit = (aspect: Aspect, more: { cascais?: boolean; passable?: boolean }, nowMs: number) => litOf(more.cascais ? cascais.head! : form("home", "automatic", "convel")!.head!, aspect, { cascais: false, passable: false, ...more }, nowMs);
+  assert.deepEqual([lit("double-yellow", {}, 0), lit("double-yellow", {}, 500)], [[0, 3], [0, 3]]);
+  assert.deepEqual([lit("double-yellow", { cascais: true }, 0), lit("double-yellow", { cascais: true }, 500), lit("yellow", { cascais: true }, 500)], [[2], [], [2]]);
+  assert.deepEqual([lit("red", { cascais: true, passable: true }, 500), lit("red", { cascais: true }, 500), lit("red", { passable: true }, 500)], [[], [1], [2]]);
 });
 
 test("the reason at a signal names the train and what it does there", () => {

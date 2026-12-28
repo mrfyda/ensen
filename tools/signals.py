@@ -334,8 +334,9 @@ def place(t, chain_list, system):
                 else:
                     mine.append((m, what, g))
         mine.sort(key=lambda v: v[0])
-        # The one that guards the switches ahead.
-        ends = [b for a, b, _ in c.platforms if c.length - b < 500]
+        # The one that guards the switches ahead. A platform of the station beyond them can reach back to this side.
+        there = {s for k in t.onward(c.sections[-1]) for _, _, s in t.platforms(k)} if c.length >= LINE else ()
+        ends = [b for a, b, s in c.platforms if c.length - b < 500 and s not in there]
         kind = "starting" if ends or c.length < LINE else "home"
         put = []                                                # (m, kind, mapped signal or None)
         guard = None
@@ -350,9 +351,14 @@ def place(t, chain_list, system):
                 put.append((guard, kind, None))
         reach = guard if guard is not None else c.length
         inside = [v for v in mine if v[1] == "main" and v[0] < reach - 100]
-        for m, _, g in inside:
-            put.append((m, "block", g))
         dropped["too close to the one that guards the switch"] += sum(v[1] == "main" for v in mine) - len(inside) - (guard is not None and put[0][2] is not None)
+        for m, _, g in inside:
+            if block in (AUTOMATIC, WITH_DISTANTS):
+                put.append((m, "block", g))
+            elif any(0 <= m - b < 100 for _, b, _ in c.platforms):
+                put.append((m, "starting", g))
+            else:
+                dropped["between stations, on a line with one block from each to the next"] += 1
         # The blocks in between.
         if c.length >= LINE and (block == AUTOMATIC or block == WITH_DISTANTS and not inside):
             marks = [0.0, *(v[0] for v in inside), reach]
@@ -367,7 +373,8 @@ def place(t, chain_list, system):
                         put.append((m, "block", None))
         # A distant on open line, where no main signal stands to say what the next one shows.
         put.sort(key=lambda v: v[0])
-        if block != AUTOMATIC and c.length >= LINE:
+        # On the simplified ones the board at the station never changes, so there is nothing to tell.
+        if block not in (AUTOMATIC, SIMPLIFIED) and c.length >= LINE:
             before = -START
             for m, _, _ in list(put):
                 far = m - braking(posted(max(m - 600, 0)))

@@ -23,7 +23,7 @@
 import { feltBy, lookAhead } from "./limits-ahead.ts";
 
 import type { RouteMeta, TrainProfile } from "../../schemas/types.js";
-import type { LimitAhead } from "./limits-ahead.ts";
+import type { LimitAhead, LimitStretch } from "./limits-ahead.ts";
 import type { TrainPhysics } from "./train-physics.ts";
 
 const KMH = 3.6; // m/s → km/h
@@ -58,6 +58,8 @@ export interface TickInput {
   horn?: boolean;
   /** The next signal ahead, where the line has working ones. Absent on a filmed Route: its signals are in the film. */
   signal?: SignalInput | null;
+  /** The speeds that signals order, in metres from the nose. */
+  speeds?: SpeedInput[];
   /** Seconds until a train that crosses this one here comes by, 0 while it does: the wait is not cut past that. */
   crossingS?: number | null;
 }
@@ -69,16 +71,19 @@ export interface SignalInput {
   /** What its plate says, where that is known. */
   name: string | null;
   kind: "home" | "starting" | "block" | "distant";
-  aspect: "red" | "yellow" | "double-yellow" | "green";
+  aspect: "red" | "sight" | "yellow" | "double-yellow" | "green";
   /** Metres to it; negative where the train has run past it at danger. */
   distanceM: number;
   /** Metres to the signal at danger that this one, or Convel, tells of; null while there is none. */
   stopM: number | null;
   /** It stands for a person's order to go. */
   order?: boolean;
-  /** Past one at danger: metres to the next train on the way, if any. */
+  /** Past one at danger, or at sight: metres to the next train on the way, if any. */
   roomM?: number | null;
 }
+
+/** A speed ordered by a signal: from where to where, and from where on it only holds for the tail (m). */
+export interface SpeedInput { fromM: number; toM: number; leftM: number; kmh: number; why: "sight" | "caution" }
 
 export interface ServiceRunnerOpts {
   stations: MetaStation[];
@@ -218,6 +223,8 @@ export interface LimitView {
   tailM: number | null;
   /** Seconds until the system brakes, if the train stays over it; null while it is slowing down. */
   brakesInS: number | null;
+  /** What signal it is from, where it is not from a board: one that lets the train go on at sight, or a yellow one. */
+  why: SpeedInput["why"] | null;
 }
 
 export interface NextStopView {
@@ -265,6 +272,8 @@ export interface ServiceView {
   limitAhead: LimitAhead | null;
   /** The next signal, as it came in. */
   signal: SignalInput | null;
+  /** The speeds that signals order, along the engine coordinate. */
+  ordered: LimitStretch[];
   overspeed: { active: boolean; points: number; sustainedS: number };
   score: number;
   driving: { jerk: number; notch: number; jolt: number; score: number };
@@ -343,6 +352,7 @@ const RULES = {
   signalSetBackM: 10,      // a train that ran past one at danger is put back this far short of it
   signalRoomM: 30,         // …at once, and not at rest, if it comes so near another train there
   signalHeldM: 60,         // standing this near one at danger is waiting for it
+  sightRoomM: 30,          // at sight, a train that is still moving this near another has not stopped in time
 
   // Ride quality. In this engine acceleration steps only when the Notch
   // moves, so "jerk" is measured as that step in m/s² (frame-rate
@@ -472,6 +482,7 @@ const PENALTY_LABELS: Record<string, string> = {
   "early-departure": "Departed before the ritual completed",
   "missed-confirm": "Missed confirmation",
   "signal-at-danger": "Passed a signal at danger",
+  "too-near": "Ran up too near the train ahead, at sight",
 };
 
 const clamp100 = (x: number) => Math.max(0, Math.min(100, x));
@@ -638,6 +649,7 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
   let departWindowOpen = false;
   let holdEnteredAt = clockS;  // wall time the current hold began
   let holdPosM = stations[0].posM; // where the train stands during this hold
+  let keptS = 0;               // …and how long a signal has kept it there since it could go
   let compressed = false;      // this hold has already had its dead time cut
   let chimed = false;
   let doorsOpen = true;
@@ -719,6 +731,7 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
     clampedByUnit: opts.unitMaxKmh != null && l.kmh > opts.unitMaxKmh,
     source: l.source,
     assumed: !!l.assumed,
+    why: null as SpeedInput["why"] | null,
   }));
   // A limits map authored from the start of the line must be in force from
   // pos 0, and one authored to the end must hold to the last recorded metre —
@@ -735,7 +748,10 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
   }
   const felt = feltBy(limitSegments, opts.lengthM ?? 0), scored = feltBy(limitSegments.filter((l) => !l.assumed), opts.lengthM ?? 0);
   // The posted ones are watched by themselves too: a Player need not mind one that is only assumed before them.
-  const lookouts = opts.physics ? [scored, felt].map((limits) => ({ limits, next: lookAhead(limits, opts.physics!, opts.gradient ?? (() => 0)), told: null as LimitAhead | null })) : [];
+  const lookout = (limits: typeof felt) => ({ limits, next: lookAhead(limits, opts.physics!, opts.gradient ?? (() => 0)), told: null as LimitAhead | null });
+  const lookouts = opts.physics ? [scored, felt, []].map(lookout) : [];
+  /** What signals order, which comes and goes on the way: the last of the lookouts is for that. */
+  let ordered: typeof felt = [];
   let limitAhead: LimitAhead | null = null;
   let overspeedOn = false, overspeedSustainedS = 0, slowing = false;
 
@@ -743,8 +759,10 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
   let passedId: number | null = null;          // the signal run past at danger, until the train is back before it
   const signalled = { seen: false, passed: 0, heldS: 0 };
 
-  const limitAt = (posM: number, among = scored) =>
-    among.find((s) => posM >= s.fromM - EPS && posM < s.toM) || null;
+  const limitAt = (posM: number, among = scored) => {
+    const here = (s: typeof felt[number]) => posM >= s.fromM - EPS && posM < s.toM;
+    return ordered.filter(here).reduce((least, s) => (!least || s.kmh <= least.kmh ? s : least), among.find(here) ?? null);
+  };
   const overspeedPoints = () => ledger.overspeedS * rules.penOverspeedPerS;
 
   let out: TickResult | null = null;              // per-tick collector
@@ -764,9 +782,10 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
   }
 
   // Record one timetable event (an arrival or a departure) against schedule.
-  function scoreTiming(station: Station, kind: "arr" | "dep", scheduledS: number): TimingEntry {
+  // Time that a signal at danger kept it is no fault of the Player's: that is not scored.
+  function scoreTiming(station: Station, kind: "arr" | "dep", scheduledS: number, excusedS = 0): TimingEntry {
     const deltaS = Math.round(clockS - scheduledS);
-    const score = punctualityScore(deltaS, rules);
+    const score = punctualityScore(Math.round(clockS - scheduledS - excusedS), rules);
     const entry = { station: station.name, kind, scheduledS, actualS: clockS, deltaS, score };
     ledger.timing.push(entry);
     while (timetableCursor < timetable.length
@@ -832,12 +851,13 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
     const station = stations[stationIdx];
     const early = !departWindowOpen;
     if (early) penalise("early-departure", rules.penEarlyDeparture);
-    const t = station.dep == null ? null : scoreTiming(station, "dep", sched(station.dep));
+    const t = station.dep == null ? null : scoreTiming(station, "dep", sched(station.dep), keptS);
     emit("departure", {
       station: station.name,
       early,
       deltaS: t ? t.deltaS : null,
       score: t ? t.score : null,
+      keptS: Math.round(keptS),
     });
     if (!doorsOpen) { /* already closed by the ritual */ } else {
       doorsOpen = false;
@@ -855,6 +875,7 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
     const station = stations[idx];
     stationIdx = idx;
     holdPosM = posM;
+    keptS = 0;
     holdEnteredAt = clockS;
     compressed = false;
     chimed = false;
@@ -1187,9 +1208,17 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
       assumed: seg.assumed,
       over,
       warn: !over && !seg.assumed && kmh >= seg.kmh - rules.limitWarnKmh,
+      why: seg.why,
       tailM: posM >= seg.leftM && seg.toM > posM ? seg.toM - posM : null,
       brakesInS: over && !slowing && !ebLockView().active ? Math.max(0, rules.limitEbSustainS - overspeedSustainedS) : null,
     };
+  }
+
+  function tickOrdered({ pos, speeds = [] }: TickInput) {
+    const now = speeds.map(({ fromM, toM, leftM, kmh, why }) => ({ fromM: pos + fromM, toM: pos + toM, leftM: pos + leftM, kmh, why, sourcedKmh: kmh, clampedByUnit: false, source: "signal", assumed: false }));
+    if (now.length === ordered.length && now.every((s, i) => s.kmh === ordered[i].kmh && Math.abs(s.fromM - ordered[i].fromM) < 1 && Math.abs(s.toM - ordered[i].toM) < 1)) return;
+    ordered = now;
+    if (opts.physics) lookouts[lookouts.length - 1] = lookout(ordered);
   }
 
   function tickLimitAhead(input: TickInput) {
@@ -1197,14 +1226,15 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
     for (const l of lookouts) {
       l.told = l.next({
         posM: input.pos, vel: input.vel, gaining: input.dt > 0 ? (input.vel - prevVel) / input.dt : 0,
-        kmh: limitAt(input.pos, l.limits)?.kmh ?? opts.physics!.maxSpeed, stopM: call?.posM ?? -Infinity,
+        kmh: limitAt(input.pos, l.limits === ordered ? felt : l.limits)?.kmh ?? opts.physics!.maxSpeed, stopM: call?.posM ?? -Infinity,
       }, l.told);
     }
-    limitAhead = lookouts.find((l) => l.told?.brake)?.told ?? lookouts.at(-1)?.told ?? null;
+    limitAhead = lookouts.find((l) => l.told?.brake)?.told ?? lookouts.slice(1).flatMap((l) => l.told ?? []).sort((a, b) => a.distanceM - b.distanceM)[0] ?? null;
     const told = before?.kmh === limitAhead?.kmh ? before?.brake : null;
     if (limitAhead?.brake && limitAhead.brake !== told && told !== "harder") emit("limit-brake", { ...limitAhead });
   }
 
+  // At sight a train has to stop short of the one ahead. One that does not is stopped at once: the game shows no collision.
   // A signal at danger is a stop. Running past one puts the emergency brake in, as
   // Convel does, and keeps it in until the train stands. Then, like an overrun, it is
   // placed back where it should have stopped: the track beyond is somebody else's.
@@ -1216,7 +1246,15 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
     if (signal.distanceM >= 0) {
       passedId = null;
       const waiting = phase === "running" || (phase === "hold" && departWindowOpen && signal.kind === "starting");
-      if (atRest && waiting && signal.aspect === "red" && (phase === "hold" || signal.distanceM <= rules.signalHeldM)) signalled.heldS += input.dt;
+      if (atRest && waiting && signal.aspect === "red" && (phase === "hold" || signal.distanceM <= rules.signalHeldM)) {
+        signalled.heldS += input.dt;
+        if (phase === "hold") keptS += input.dt;
+      }
+      if (!atRest && (signal.roomM ?? Infinity) < rules.sightRoomM) {
+        penalise("too-near", rules.penSignal);
+        lastPos = input.pos - (rules.sightRoomM + rules.signalSetBackM - signal.roomM!);
+        command({ cmd: "seek", posM: lastPos });
+      }
       return;
     }
     if (passedId !== signal.id) {
@@ -1325,6 +1363,7 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
       limit: limitView(lastPos, lastVel),
       limitAhead,
       signal,
+      ordered,
       overspeed: { active: overspeedOn, points: round1(overspeedPoints()), sustainedS: round1(overspeedSustainedS) },
       score: round1(weightedTotal(axisScores())),
       driving: {
@@ -1352,6 +1391,7 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
     lastVel = input.vel;
     tickConfirms(input);
     tickEb(input);
+    tickOrdered(input);
     tickLimitAhead(input);
     tickRide(input);
     tickLimits(input);

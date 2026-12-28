@@ -32,12 +32,12 @@ SECTIONS = [
 RUN = [1, 2, 4]
 
 
-def build(signals=(), system=S.INTERPOSED, folder=None):
+def build(signals=(), system=S.INTERPOSED, folder=None, platforms=()):
     """The files tools/network.py would write, and what tools/signals.py makes of them."""
     folder = Path(folder or tempfile.mkdtemp())
     (folder / "pieces").mkdir(exist_ok=True)
     piece = {"id": "0_0", "lines": ["Linha"], "sections": SECTIONS, "signals": list(signals),
-             "platforms": [platform("a", 1, 100, 300, 200000), platform("b", 2, 300, 500, 6700000), platform("c", 4, 6000, 6200, 13200000)]}
+             "platforms": [platform("a", 1, 100, 300, 200000), platform("b", 2, 300, 500, 6700000), platform("c", 4, 6000, 6200, 13200000), *platforms]}
     calls = lambda *at: [{"stop": s, "at": m} for s, m in at]
     paths = [{"id": "a-c", "train": "R", "cpM": 13000, "trips": ["1"], "runs": [{"sections": RUN, "lengthM": 13400, "calls": calls(("a", 200), ("b", 6700), ("c", 13200))}]},
              {"id": "c-a", "train": "R", "cpM": 13000, "trips": ["2"], "runs": [{"sections": [-i for i in reversed(RUN)], "lengthM": 13400, "calls": calls(("c", 200), ("b", 6700), ("a", 13200))}]}]
@@ -86,6 +86,19 @@ class Placing(unittest.TestCase):
         self.assertEqual(len(blocks), 11)
         self.assertTrue(all(500 < b - a < 700 for a, b in zip(blocks, blocks[1:])), blocks)
         self.assertEqual(len([g for g in placed if g["kind"] == "distant"]), 0)
+
+    def test_a_line_worked_by_orders_has_nothing_between_its_stations(self):
+        mapped = [{"section": 1, "at": 3000, "facing": 1, "ref": "X1"}, {"section": 1, "at": 340, "facing": 1}]
+        for system in (S.SIMPLIFIED, S.TELEPHONE):
+            *_, placed, dropped = build(mapped, system)
+            self.assertEqual(facing(placed, 1, 1, "block"), [])
+            self.assertEqual([g["at"] for g in facing(placed, 1, 1, "starting")], [340])        # just past Alfa's platform
+            self.assertEqual(len(facing(placed, 1, 1, "distant")), 0 if system == S.SIMPLIFIED else 1)
+            self.assertEqual(dropped["between stations, on a line with one block from each to the next"], 1)
+
+    def test_a_platform_that_reaches_back_over_the_switch_leaves_the_signal_before_it_a_home_signal(self):
+        *_, placed, _ = build(platforms=[platform("b", 1, 6280, 6300, 6290000)])
+        self.assertEqual([(g["kind"], g["at"]) for g in facing(placed, 1, 1) if g["kind"] != "distant"], [("home", 6300 - S.HOME)])
 
     def test_the_maps_signals_are_used_where_they_can_be_and_counted_where_not(self):
         mapped = [
