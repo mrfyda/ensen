@@ -18,17 +18,19 @@ possible later funnel, not the primary target.
 
 ## Product Purpose
 
-A driving experience built from real cab-ride footage: the player pilots a real
-rail line and the recording is time-warped to match how they drive (the
-free-driving warp). Success is speed legibility — the footage visually reading
-as the speed the cab claims — plus the feeling of being entrusted with a real
-line, real unit, real timetable. Routes are ingested from recordings; the
-long-term shape is a growing global catalogue.
+Drive the real railway: any passenger train in the published timetable, over the
+real network, in the unit that runs it, against the railway's own times. Where a
+cab ride was filmed, the recording can be the view, time-warped to match how the
+player drives (the free-driving warp); everywhere else the world is built from
+open map and survey data (ADR-0011). Success is speed legibility — the world
+visually passing at the speed the cab claims — plus the feeling of being
+entrusted with a real line, real unit, real timetable. Portugal is the first
+country; the long-term shape is global.
 
 ## Positioning
 
-The sim where the world is real footage that obeys your driving — not a 3D
-imitation of a place, the place itself.
+The sim where the railway is the real one: its track, its trains, its timetable.
+Where a cab ride was filmed, the world is that film, and it obeys your driving.
 
 ## Brand Personality
 
@@ -43,19 +45,19 @@ cab, anticipation before departure.
 - SaaS dashboard grammar: icon card grids, Inter-and-gradient startup chrome.
 - Retro kitsch: faux wood, sepia, forced nostalgia filters.
 - Nationality-branded framing: this is not "a Portuguese rail sim" — the
-  catalogue is global by design; national identity belongs to each Route's own
-  footage and metadata, never to the shell.
+  catalogue is global by design; national identity belongs to the railway being
+  driven, never to the shell.
 
 ## Design Principles
 
-- The footage is the hero: every surface is built around real frames from the
-  Recordings; chrome recedes.
+- The line ahead is the hero, filmed or built; chrome recedes.
 - Authentic over gamey: real units, measured data, authentic Route–Unit pairing
-  (ADR-0008). If it isn't sourced, it isn't shown.
+  (ADR-0008). If it isn't sourced, it isn't shown — and where the built world has
+  to assume, the game says so (ADR-0011).
 - Timetable rigor: numbers, distances, and times are presented with the
   precision culture of railway operations — that precision IS the aesthetic.
 - Global by design: the shell is nationality-neutral; place comes from the
-  Route.
+  railway.
 - Keyboard-first: the whole product is drivable from the keyboard; pointer is
   optional everywhere.
 

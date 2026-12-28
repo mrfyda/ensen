@@ -1,7 +1,6 @@
 # One railway, film where it exists
 
-**Status: proposed.** Written for the maintainer to approve with the build that carries
-it out (ensen#20). Until then ADR-0001, 0008 and 0009 stand as they are for the filmed
+**Status: accepted** (ensen#20). ADR-0001, 0008 and 0009 still hold for the filmed
 Routes, and nothing here has changed how those play.
 
 Every CP passenger train in the published timetable is a Service the Player can drive,
@@ -27,11 +26,9 @@ railway, not a separate game.
   coverage-gap rule is applied to the map: where no limit is mapped the train is told an
   assumed speed, marked as assumed, and is not scored for it.
 - **Three exclusions in ensen#1 are reversed**: time of day, signals that react, and other
-  trains. Time of day is built with this decision. The other two are ensen#25's.
+  trains (ensen#25).
 
-## Wording this needs in PRODUCT.md
-
-The positioning line says "not a 3D imitation of a place, the place itself". Proposed:
+## Positioning, as PRODUCT.md now has it
 
 > The sim where the railway is the real one: its track, its trains, its timetable. Where a
 > cab ride was filmed, the world is that film, and it obeys your driving.
@@ -41,8 +38,9 @@ The positioning line says "not a 3D imitation of a place, the place itself". Pro
 - **Said-when-assumed rule.** "If it isn't sourced, it isn't shown" is about claims. The
   built world has to show something everywhere, so the rule is split: where a thing *is*
   must be sourced; what it *looks like* is generic, and the game says so on every drive
-  (key `I`, the card, the debrief). What nobody maps is left out: no weather, no moon, no
-  invented signals.
+  (key `I`, the card, the debrief). What nobody maps is left out: no weather, no moon.
+  Signals are the exception, because trains cannot be kept apart without them: where none
+  is mapped they are placed by rule, and the game says how many.
 - **Made-as-it-goes rule.** A run can be 632 km, so no world is made in advance for one.
   The browser makes it from the pieces of `network/` and `scenery/` ahead of the train and
   drops it behind. Whatever is worked out must come out the same whichever part of the
