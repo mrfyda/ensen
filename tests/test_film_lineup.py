@@ -1,6 +1,4 @@
-"""The speed read off a film (tools/film_lineup.py), on likeness maps made up here.
-
-  python3 -m unittest discover -s tests -p 'test_film_lineup.py'
+"""The speed read off a film (tools/film_lineup.py), on likeness maps made up here. Run by: python3 -m unittest tests/test_film_lineup.py
 
 Needs what the tool needs: numpy, scipy and opencv-python-headless.
 """
@@ -12,8 +10,8 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
 try:
     import film_lineup as F
-except ModuleNotFoundError as missing:
-    raise unittest.SkipTest(f"needs {missing.name}")
+except ModuleNotFoundError:
+    F = None
 
 
 def maps(rows):
@@ -22,6 +20,7 @@ def maps(rows):
     return dict(likeness=np.exp(-((np.arange(F.SHIFTS) - slid) / 1.5) ** 2 / 2).astype(np.float32))
 
 
+@unittest.skipUnless(F, "needs opencv-python-headless")
 class Speed(unittest.TestCase):
     def test_every_speed_the_strips_can_show_is_found(self):
         for rows in (0.5, 3.0, 9.0, 13.0, 17.0, 20.0):
