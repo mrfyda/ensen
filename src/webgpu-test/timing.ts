@@ -1,6 +1,6 @@
 // PROTOTYPE — how long each frame takes, for either renderer. What it gathers is at window.__timing.
 
-import type { WebGLRenderer } from "three";
+import type { Camera, Object3D, WebGLRenderer } from "three";
 import type { Renderer } from "three/webgpu";
 
 export interface Timing {
@@ -9,8 +9,10 @@ export interface Timing {
   /** What the graphics card took of each frame that it told us about (ms). */
   gpu: number[];
   renderers: Record<string, unknown>;
+  /** What each of them drew last. */
+  seen: Record<string, { scene: Object3D; camera: Camera }>;
 }
-export const timing: Timing = { frames: [], gpu: [], renderers: {} };
+export const timing: Timing = { frames: [], gpu: [], renderers: {}, seen: {} };
 Object.assign(window, { __timing: timing });
 
 const tick = (at: number) => { timing.frames.push({ at, cpu: 0 }); if (timing.frames.length > 60_000) timing.frames.splice(0, 30_000); requestAnimationFrame(tick); };
@@ -22,6 +24,7 @@ export function timed<R extends WebGLRenderer>(renderer: R, name: string, gpu: b
   const clock = gpu && !newer.isRenderer ? timer(renderer.getContext() as WebGL2RenderingContext) : null;
   let asked = false;
   renderer.render = (scene, camera) => {
+    timing.seen[name] = { scene, camera };
     const from = performance.now();
     clock?.begin();
     render.call(renderer, scene, camera);
