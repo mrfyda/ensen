@@ -30,6 +30,8 @@ const G = 9.81;
 
 /** One position below full service brake. */
 export const EB_NOTCH = -5;
+/** Where the handle is while a train stands and waits for its Driver: it holds every Unit on 35 in a thousand, the steepest line here. */
+export const HOLD_NOTCH = -3;
 
 /** Tractive effort at a speed, as a share of the starting effort; 1 throughout for a profile with no curve. */
 export function teFactor(phys: TrainPhysics, kmh: number): number {
@@ -44,6 +46,9 @@ export function teFactor(phys: TrainPhysics, kmh: number): number {
   }
   return c[c.length - 1].kN / c[0].kN;
 }
+
+/** What a brake notch takes off the speed on a slope (m/s²). */
+export const brakeRate = (phys: TrainPhysics, notch: number, gradient: number): number => (notch / 4) * phys.maxBrake + phys.rolling + G * gradient;
 
 /** The train `dt` seconds on. */
 export function step(phys: TrainPhysics, { pos, vel }: Motion, { dt, notch, gradient, totalM }: StepInput): Motion {

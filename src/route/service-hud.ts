@@ -28,6 +28,7 @@ const RULE = "rgba(236,242,247,0.20)";
 
 import { SHOWS } from "./drive-traffic.ts";
 
+import type { LimitAhead } from "../engine/limits-ahead.ts";
 import type { ServiceView } from "../engine/service-runner.ts";
 import type { SignalAhead } from "../engine/traffic.ts";
 
@@ -48,8 +49,6 @@ export interface HudChrome {
   toasts?: Toast[];
   nowMs?: number;
   fade?: CompressFade | null;
-  /** The speed to keep to where the map has no limit: assumed, and not scored. */
-  unpostedKmh?: number | null;
   /** Whether what is behind the panels can be as bright as a midday sky: text with no panel of its own then gets a shadow. */
   bright?: boolean;
   /** The next signal, where the line has working ones, and why it keeps the Player waiting. */
@@ -248,6 +247,7 @@ function bare(ctx: CanvasRenderingContext2D, text: string, x: number, y: number)
 // by colour alone (PRODUCT.md).
 function drawLimit(ctx: CanvasRenderingContext2D, v: ServiceView, W: number, nowMs: number) {
   if (!v.limit) return;
+  if (v.limit.assumed) { drawAssumed(ctx, v.limit.kmh, W); return; }
   const r = LIMIT_R, cx = W - PAD - r, cy = CLOCK_Y + CLOCK_H + 20 + r;
   const flashOn = v.limit.over && Math.floor(nowMs / 350) % 2 === 0;
   ctx.save();
@@ -265,8 +265,11 @@ function drawLimit(ctx: CanvasRenderingContext2D, v: ServiceView, W: number, now
 
   ctx.textBaseline = "alphabetic";
   ctx.font = MONO(700, LABEL);
-  ctx.fillStyle = v.limit.over ? ALERT : v.limit.warn ? WARN : DIM;
-  bare(ctx, v.limit.over ? "OVER" : v.limit.warn ? "AT LIMIT" : "LIMIT", cx, cy + r + 24);
+  const more = v.limit.brakesInS != null ? `brakes in ${Math.ceil(v.limit.brakesInS)} s` : v.limit.tailM != null ? `${fmtDist(v.limit.tailM)} more` : null;
+  if (more) panel(ctx, W - PAD - 142, cy + r + 18, 142, 43);
+  ctx.fillStyle = v.limit.over ? ALERT : v.limit.warn ? WARN : more ? INK : DIM;
+  bare(ctx, v.limit.over ? "OVER" : v.limit.warn ? "AT LIMIT" : "LIMIT", more ? W - PAD - 71 : cx, cy + r + (more ? 35 : 24));
+  if (more) bare(ctx, more, W - PAD - 71, cy + r + 54);
   ctx.restore();
 }
 
@@ -305,8 +308,37 @@ function drawSignal(ctx: CanvasRenderingContext2D, g: SignalAhead, W: number) {
   ctx.restore();
 }
 
+// ── The next lower limit: a board like the one that warns of it beside the track, and how far it is ──
+// Higher ones are left out: there is nothing to do before the train is there. One that is
+// assumed has nothing solid about it, as below.
+const AHEAD = { x: PAD + CLOCK_W, y: CLOCK_Y + CLOCK_H + 156, w: CLOCK_W, h: 96, half: 44, tall: 70 };
+
+function drawLimitAhead(ctx: CanvasRenderingContext2D, a: LimitAhead, W: number) {
+  const { y, w, h, half, tall } = AHEAD, x = W - AHEAD.x, dark = "#14100a";
+  panel(ctx, x, y, w, h);
+  if (a.brake) { ctx.fillStyle = a.brake === "harder" ? ALERT : WARN; ctx.fillRect(x, y, w, h); }
+  ctx.save();
+  const cx = x + 16 + half, top = y + (h - tall) / 2;
+  ctx.beginPath(); ctx.moveTo(cx - half, top); ctx.lineTo(cx + half, top); ctx.lineTo(cx, top + tall); ctx.closePath();
+  ctx.fillStyle = a.assumed ? dark : "rgba(250,250,250,0.96)"; ctx.fill();
+  ctx.lineWidth = a.assumed ? 3 : 5; ctx.strokeStyle = a.assumed ? INK : "#111";
+  if (a.assumed) ctx.setLineDash([9, 7]);
+  ctx.stroke();
+  ctx.fillStyle = a.assumed ? INK : "#111"; ctx.font = MONO(700, 27); ctx.textAlign = "center";
+  ctx.fillText(String(a.kmh), cx, top + 33);
+  ctx.textAlign = "left";
+  const tx = cx + half + 18, room = x + w - 12 - tx;
+  ctx.fillStyle = a.brake ? dark : INK;
+  ctx.font = a.brake ? MONO(700, 24) : MONO(500, LABEL);
+  ctx.fillText(a.brake === "harder" ? "BRAKE HARDER" : a.brake ? "BRAKE NOW" : "LIMIT AHEAD", tx, y + 32, room);
+  ctx.font = MONO(700, 28);
+  ctx.fillText(fmtDist(a.distanceM), tx, y + 64, room);
+  if (a.assumed) { ctx.font = MONO(500, LABEL); ctx.fillText("assumed, not scored", tx, y + 86, room); }
+  ctx.restore();
+}
+
 // ── Where none is posted: the same roundel with nothing solid about it ──
-function drawUnposted(ctx: CanvasRenderingContext2D, kmh: number, W: number) {
+function drawAssumed(ctx: CanvasRenderingContext2D, kmh: number, W: number) {
   const r = LIMIT_R, cx = W - PAD - r, cy = CLOCK_Y + CLOCK_H + 20 + r;
   ctx.save();
   ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2);
@@ -436,7 +468,7 @@ function draw(ctx: CanvasRenderingContext2D, v: ServiceView, opts: HudChrome = {
     drawStopGauge(ctx, v, W, H);
     shade = !!o.bright;
     drawLimit(ctx, v, W, o.nowMs || 0);
-    if (o.unpostedKmh != null) drawUnposted(ctx, o.unpostedKmh, W);
+    if (v.limitAhead) drawLimitAhead(ctx, v.limitAhead, W);
     if (o.signal) drawSignal(ctx, o.signal, W);
     drawScore(ctx, v, down);
     drawToasts(ctx, o.toasts || [], o.nowMs || 0, down);

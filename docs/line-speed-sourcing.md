@@ -488,3 +488,40 @@ table, so every boundary is a station and no interpolated chainage is invented.
    here. **And check OSM `maxspeed` early**: it carried usable per-segment data
    on both networks looked at, and `source:maxspeed` tells you whether to trust
    it.
+
+---
+
+# Pass 3 — 2026-12-28: short limits on the network
+
+A limit shorter than 300 m between two higher ones looks like a mistake. All of them on
+the 246 paths were looked at: 155 places, each way counted by itself. Every one that is scored has a source that the
+map names (`source:maxspeed`). None was corrected.
+
+| Cause | Places | Source on the map | In the game |
+|---|---|---|---|
+| Crossover from one track to the other, no limit on the map | 48 | none | 30 km/h, assumed, not scored |
+| The same, next to a posted limit | 6 | TVM 5, sign 1 | the posted part is scored |
+| Switches of a station or junction | 39 | TVM 29, sign 6, Street View 4 | scored |
+| Level crossing or footpath over the track | 34 | TVM 28, sign 6 | scored |
+| Bridge | 8 | TVM 4, sign 4 | scored |
+| Nothing to be seen on the map | 20 | TVM 10, sign 10 | scored |
+
+The rule: a limit with a source stays, however short, and the Player is told of it in
+time. One without a source is assumed and not scored. A wrong one needs a source against
+it, in `network/limit-corrections.yaml`.
+
+- **45 km/h for 113 m after Roma-Areeiro** (way 1208773899) is real. The northern of
+  four tracks joins the main one there, over switches. The film of
+  Alcântara-Terra – Castanheira shows it: the Driver holds 43 to 46 km/h from 400 m past
+  the Roma-Areeiro stop, and gains speed from 1,200 m on. The 45 lies from 938 to 1,052 m,
+  and the train is 107 m long, so this is where its tail is past. That Route's own `limits` still
+  have IP's 90 there, as the most its line allows.
+- **60 km/h for 25 m on the Cascais line** (ways 1172187233 and 1172187234) is the level
+  crossing at São João do Estoril.
+- 44 of the 48 crossovers are on the map's own routes for CP's trains. The others are at
+  Alfarelos and Porto-Campanhã, where a train has to change sides. Some of CP's times ask
+  for more than 30 over them (`pnpm drive:all` lists the legs), so the real limits are higher there.
+- NOT SURE: five places between Belver and Vila Velha de Ródão (60, 60, 60, 60 and 30
+  km/h) were read off signs on one day, 2021-05-15, and the map shows no cause. IP's
+  network statement for 2027 has works on that line with limits of 30 km/h over 150 m, so a
+  temporary limit could have been read as a lasting one.

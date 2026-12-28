@@ -111,11 +111,29 @@ test("a device prompt says out loud that letting it lapse brakes the train", () 
 // ── Trains of the timetable ──────────────────────────────────────────────
 
 test("a speed that nobody posted is shown as assumed and not scored, and only then", () => {
-  const view: ServiceView = { ...mkRunner().view(), limit: null }, with30 = recordingCtx(), without = recordingCtx();
-  ServiceHud.draw(with30.ctx, view, { unpostedKmh: 30, bright: true });
-  ServiceHud.draw(without.ctx, view);
+  const view = mkRunner({ limits: [{ fromKm: 0, toKm: 2, kmh: 30, source: "none", assumed: true }] }).view(), with30 = recordingCtx(), without = recordingCtx();
+  ServiceHud.draw(with30.ctx, view, { bright: true });
+  ServiceHud.draw(without.ctx, mkRunner().view());
   assert.ok(with30.said("30") && with30.said("ASSUMED") && with30.said("not scored"));
   assert.ok(!without.said("ASSUMED"));
+});
+
+test("the next lower limit is told in words and metres, and so is when to brake for it", () => {
+  const view = mkRunner().view(), said = (over: Partial<ServiceView>) => { const { ctx, texts } = recordingCtx(); ServiceHud.draw(ctx, { ...view, ...over }); return texts.map((t) => t.text); };
+  const a = { kmh: 45, assumed: false, distanceM: 1234, brake: null } as const;
+  const [ahead, now, harder, assumed] = [a, { ...a, distanceM: 480, brake: "now" as const }, { ...a, brake: "harder" as const }, { ...a, assumed: true }].map((limitAhead) => said({ limitAhead }));
+  for (const text of ["LIMIT AHEAD", "45", "1.23 km"]) assert.ok(ahead.includes(text), text);
+  assert.ok(now.includes("BRAKE NOW") && now.includes("480 m") && harder.includes("BRAKE HARDER"));
+  assert.ok(assumed.includes("assumed, not scored") && !ahead.includes("assumed, not scored"));
+  assert.ok(!said({}).some((text) => /AHEAD|BRAKE/.test(text)), "and nothing where none is near");
+});
+
+test("the limit in force says how much further it holds, and when the system will brake", () => {
+  const limit = must(mkRunner({ limits: [{ fromKm: 0, toKm: 2, kmh: 45, source: "toy" }] }).view().limit), view = mkRunner().view(), rec = recordingCtx(), over = recordingCtx();
+  ServiceHud.draw(rec.ctx, { ...view, limit: { ...limit, tailM: 57 } });
+  ServiceHud.draw(over.ctx, { ...view, limit: { ...limit, over: true, brakesInS: 2.4 } });
+  assert.ok(rec.said("57 m more"));
+  assert.ok(over.said("OVER") && over.said("brakes in 3 s"));
 });
 
 test("a long station name in the clock panel stops short of the time beside it", () => {

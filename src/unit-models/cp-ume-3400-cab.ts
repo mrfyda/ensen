@@ -11,10 +11,10 @@
 // worst; raised ones within 7 mm. The eye is where a Driver's is in a photo of a passing Unit.
 //
 // ESTIMATED: the shapes of levers and switches; the desk's two ends, which the photo cuts
-// off, and with them the right edge of the train protection panel; what is above the
+// off, and with them the right edge of the ground-to-train radio; what is above the
 // windscreen, and everything behind the photographer. Legends the photo does not show
-// clearly are blank, and so the lamp panel's lamps never light. The train protection
-// panel, the speedometer's figures and the upright screen stay dark: the simulator does not
+// clearly are blank, and so the lamp panel's lamps never light. The radio,
+// the speedometer's figures and the upright screen stay dark: the simulator does not
 // model what they show. A bunch of keys in the photo is left out, and the lowered blind is
 // rolled up.
 //
@@ -375,7 +375,7 @@ export default (_: TrainProfile): CabModel => {
     mesh(new THREE.TorusGeometry(0.0113, 0.0008, 8, 36).rotateX(Math.PI / 2), M.dull, [0, 0.0335, 0], head);
   }
 
-  // ── The right facet: an upright screen and the train protection panel ──
+  // ── The right facet: an upright screen and the ground-to-train radio ──
   const right = frame("right");
   sheet(right, [[0, 0], [0.5, 0], [0.46, 0.272], [-0.0605, 0.262]], M.panel, 0.014, 0.0005, -0.001);
   sheet(right, rect(0.1105, 0.1128, 0.167, 0.2195), M.black, 0.002, 0.0115);

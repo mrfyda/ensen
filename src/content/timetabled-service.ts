@@ -16,6 +16,7 @@ import { noseAt } from "../engine/traffic.ts";
 import { unpack } from "./packed.ts";
 import { trainOn } from "./timetable.ts";
 
+import type { FilmWay } from "./film-way.ts";
 import type { Call, TimetabledTrain } from "./timetable.ts";
 import type { MetaStation, ServiceRunnerOpts } from "../engine/service-runner.ts";
 import type { NetworkPaths, NetworkPiece, RailwayNetwork, RouteTrack, Timetable, TrainProfile } from "../../schemas/types.js";
@@ -45,7 +46,7 @@ export interface ServiceCall extends Call {
 export interface ServiceRun {
   runner: ServiceRunnerOpts;
   calls: ServiceCall[];
-  /** The speed to keep to, all the way. `assumed` where none is posted: the runner does not score those. */
+  /** The speed posted at every place, all the way. `assumed` where none is: the runner does not score those. */
   limits: (Stretch & { kmh: number; assumed: boolean })[];
   /** Heights from the radar model, out by a few metres. */
   coarse: Stretch[];
@@ -89,7 +90,7 @@ const STEP_M = 5;
 const BUFFER_M = 5;
 /** Degrees: track that goes on from another leaves its end within this. */
 const STRAIGHT = 4;
-const LIMIT_SOURCE = "OpenStreetMap maxspeed on the track taken, with network/limit-corrections.yaml, not checked against IP's tables";
+const LIMIT_SOURCE = "OpenStreetMap maxspeed on the track taken, with network/limit-corrections.yaml, not checked against IP's tables", NO_SOURCE = "none on the map";
 
 /** Null if the train does not run under that date. */
 export async function timetabledService<U extends UnitFacts>(
@@ -123,18 +124,7 @@ async function layRun(net: Tracks, run: Run, calls: Call[], { unit, lengthM, ser
   const before = (await net.straightOn(-run.sections[0], BEHIND_M)).reverse().map((i) => -i);
   const sections = [...before, ...run.sections, ...await net.straightOn(run.sections.at(-1)!, BEYOND_M)];
 
-  // The rails from end to end: points, heights, and distance; and where along them each section begins.
-  const x: number[] = [], y: number[] = [], z: number[] = [], s: number[] = [], begins: number[] = [];
-  sections.forEach((i, k) => {
-    const way = net.way(i);
-    if (k && net.joints(sections[k - 1])[1] !== net.joints(i)[0]) throw new Error(`track ${sections[k - 1]} does not lead into track ${i}`);
-    begins.push(k ? s.at(-1)! : 0);
-    for (let j = k ? 1 : 0; j < way.x.length; j++) {
-      s.push(s.length ? s.at(-1)! + Math.hypot(way.x[j] - x.at(-1)!, way.y[j] - y.at(-1)!) : 0);
-      x.push(way.x[j]); y.push(way.y[j]); z.push(way.z[j]);
-    }
-  });
-  begins.push(s.at(-1)!);
+  const { x, y, z, s, begins } = lay(net, sections);
   await net.load(x.map((_, i) => net.square(x[i], y[i])));       // a platform is filed by its own place, not its track's
 
   // Centred on the platform, as tools/network_line.py does; its far end if the train is longer.
@@ -188,18 +178,19 @@ async function layRun(net: Tracks, run: Run, calls: Call[], { unit, lengthM, ser
     ...[...passed].map(([stop, p]) => ({ name: net.stationName(stop), km: (p.fromM + p.toM) / 2000, t: null, stop: false })),
   ].sort((a, b) => a.km - b.km);
 
-  const track = cut({ x, y, z, s }, start - BEHIND_M, start + end + BEYOND_M, start);
+  const track = cut({ x, y, z, s }, start - BEHIND_M, start + end + BEYOND_M, start), gradient = slope(z, s, start, lengthM);
   return {
     runner: {
       stations,
       anchor: { wallClock: startsAt.toLocaleTimeString("en-GB", { timeZone: "Europe/Lisbon" }), sourceT: 0, synthetic: false },
       posAtSourceT: placeAt(stands.flatMap((c, i) => [times[i].arr, times[i].dep].flatMap((t) => (t == null ? [] : [[t, c.posM]])))),
-      limits: limits.filter((l) => !l.assumed && l.toM > 0 && l.fromM < end)
-        .map((l) => ({ fromKm: Math.max(0, l.fromM) / 1000, toKm: Math.min(end, l.toM) / 1000, kmh: l.kmh, source: LIMIT_SOURCE })),
+      limits: limits.filter((l) => l.toM > -lengthM && l.fromM < end)
+        .map((l) => ({ fromKm: Math.max(-lengthM, l.fromM) / 1000, toKm: Math.min(end, l.toM) / 1000, kmh: l.kmh, source: l.assumed ? NO_SOURCE : LIMIT_SOURCE, ...(l.assumed ? { assumed: true } : {}) })),
       service,
       totalM: Math.min(s.at(-1)! - start, end + BEYOND_M),
       unitMaxKmh: unit.physics.maxSpeed,
       safety: unit.safety,
+      lengthM, physics: unit.physics, gradient,
     },
     calls: stands,
     limits,
@@ -209,8 +200,22 @@ async function layRun(net: Tracks, run: Run, calls: Call[], { unit, lengthM, ser
     tunnels, switches, bells,
     sections: sections.map((id, k) => ({ id, ...along(k, 0, begins[k + 1] - begins[k]) })),
     pieces: [...pieces].map(([id, stretch]) => ({ id, ...stretch })),
-    gradient: slope(z, s, start, lengthM),
+    gradient,
     originM: start - zero,
+  };
+}
+
+/** The track of a film's way, in the shape of a run's. Distances, and so its `fit`, are the Route's own; `marks` has them beside the way's. */
+export async function filmedTrack(from: Pick<ServiceSources<UnitFacts>, "index" | "piece">, { sections: way }: FilmWay, marks: number[][]): Promise<Pick<ServiceRun, "track" | "sections">> {
+  const net = new Tracks(from), ids = way.map(([id]) => id), end = marks.at(-1)![1];
+  await net.load(ids.map((i) => net.pieceOf(i)));
+  const before = (await net.straightOn(-ids[0], BEHIND_M)).reverse().map((i) => -i);
+  const sections = [...before, ...ids, ...await net.straightOn(ids.at(-1)!, BEYOND_M)], rails = lay(net, sections), { begins } = rails;
+  const zero = begins[before.length] - way[0][1], start = zero + marks[0][1];
+  const track = cut(rails, start - BEHIND_M, zero + end + BEYOND_M, start), nose = track.fit[0][1];
+  return {
+    track: { ...track, fit: marks.map(([own, m]) => [own, nose + m - marks[0][1]]) },
+    sections: sections.map((id, k) => ({ id, fromM: begins[k] - start, toM: begins[k + 1] - start })),
   };
 }
 
@@ -226,7 +231,24 @@ function placeAt(marks: number[][]): (t: number) => number {
   };
 }
 
+/** Track from end to end: points, heights, and distance. */
 interface Rails { x: number[]; y: number[]; z: number[]; s: number[] }
+
+/** Lays sections end to end. Also where each one begins, and the last one ends. */
+function lay(net: Tracks, sections: number[]): Rails & { begins: number[] } {
+  const x: number[] = [], y: number[] = [], z: number[] = [], s: number[] = [], begins: number[] = [];
+  sections.forEach((i, k) => {
+    const way = net.way(i);
+    if (k && net.joints(sections[k - 1])[1] !== net.joints(i)[0]) throw new Error(`track ${sections[k - 1]} does not lead into track ${i}`);
+    begins.push(k ? s.at(-1)! : 0);
+    for (let j = k ? 1 : 0; j < way.x.length; j++) {
+      s.push(s.length ? s.at(-1)! + Math.hypot(way.x[j] - x.at(-1)!, way.y[j] - y.at(-1)!) : 0);
+      x.push(way.x[j]); y.push(way.y[j]); z.push(way.z[j]);
+    }
+  });
+  begins.push(s.at(-1)!);
+  return { x, y, z, s, begins };
+}
 
 /** The rails from one distance to another; past where they stop, the path runs straight on without them. */
 function cut({ x, y, z, s }: Rails, from: number, to: number, start: number): ServiceRun["track"] {
@@ -263,6 +285,9 @@ function slope(z: number[], s: number[], start: number, lengthM: number): (posM:
 type Run = NetworkPaths["paths"][number]["runs"][number];
 type Section = NonNullable<NetworkPiece["sections"]>[number];
 
+/** Without a timetable, stations go by the map's names. */
+type TrackSources = Pick<ServiceSources<UnitFacts>, "index" | "piece"> & Partial<Pick<ServiceSources<UnitFacts>, "timetable">>;
+
 /** The network, as much of it as has been needed. A section's number is negative where it is run from its end to its start. */
 class Tracks {
   private readonly sections = new Map<number, Section>();
@@ -272,10 +297,10 @@ class Tracks {
   private readonly switches = new Set<number>();
   private readonly bells = new Map<number, number[]>();
   private readonly asked = new Map<string, Promise<void>>();
-  private readonly from: ServiceSources<UnitFacts>;
+  private readonly from: TrackSources;
   private readonly known: Set<string>;
 
-  constructor(from: ServiceSources<UnitFacts>) {
+  constructor(from: TrackSources) {
     this.from = from;
     this.known = new Set(from.index.pieces.map((p) => p.id));
   }
@@ -323,7 +348,7 @@ class Tracks {
   bellsOn(i: number): number[] { return this.bells.get(Math.abs(i)) ?? []; }
 
   stationName(stop: string): string {
-    return this.from.timetable.stations.find((s) => s.id === stop)?.name ?? this.from.index.stops.find((s) => s.id === stop)?.name ?? stop;
+    return this.from.timetable?.stations.find((s) => s.id === stop)?.name ?? this.from.index.stops.find((s) => s.id === stop)?.name ?? stop;
   }
 
   /** What it starts from and what it leads to. */

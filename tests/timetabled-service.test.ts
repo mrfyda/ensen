@@ -133,8 +133,8 @@ describe("a train of the timetable", () => {
   test("knows the posted limits of its own direction, and what is only assumed", async () => {
     const { runs: [run] } = await service(1), limits = (r: ServiceRun) => r.limits.map((l) => [Math.round(l.fromM + 140), l.kmh, l.assumed]);
     assert.deepEqual(limits(run), [[0, 80, false], [1500, 70, false], [3000, 60, false], [3500, 30, true], [5000, 80, false]]);
-    assert.deepEqual(run.runner.limits?.map((l) => l.kmh), [80, 70, 60, 80]);
-    assert.deepEqual([run.runner.limits?.[0].fromKm, run.runner.limits?.[3].toKm], [0, run.calls[2].posM / 1000]);
+    assert.deepEqual(run.runner.limits?.map((l) => [l.kmh, l.assumed ?? false]), [[80, false], [70, false], [60, false], [30, true], [80, false]]);
+    assert.deepEqual([run.runner.limits?.[0].fromKm, run.runner.limits?.[4].toKm], [-run.runner.lengthM! / 1000, run.calls[2].posM / 1000]);
     const tilting = await service(1, { unit: async () => ({ ...UNIT, spec: { ...UNIT.spec, tilts: true } }) });
     assert.equal(tilting.runs[0].limits[1].kmh, 100);
     const [, back] = (await service(3)).runs;

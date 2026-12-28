@@ -123,6 +123,11 @@ Service, how many are coupled, a speed limit the map lacks. Always said to the P
 and never scored.
 _Avoid_: default, fallback
 
+**Limit ahead**:
+The next speed limit lower than the one in force, told to the Player with the metres to it
+and with when braking has to begin.
+_Avoid_: speed warning, target speed
+
 **Stop band**:
 The ±3 m zone centred on a stop's marker, inside which coming to rest commits the
 stop and scores it in centimetres.
@@ -213,8 +218,8 @@ Where things are is sourced; what they look like is generic.
 _Avoid_: environment (that is what is heard), decoration
 
 **Built world**:
-What is seen from the cab where there is no Recording: Network and Scenery, in the light
-of the Service's own date and time.
+What is seen from the cab where there is no Recording, or in place of it where the Player
+asks: Network and Scenery, in the light of the Service's own date and time.
 _Avoid_: simulation, 3D mode, graphics
 
 ### The real railway

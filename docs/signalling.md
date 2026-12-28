@@ -4,11 +4,13 @@ What the signals of the national network mean here, where they stand, and how th
 other trains are kept apart. Each rule has its source, or says ASSUMED.
 
 The regulation itself, RGS II, is published by IMT. IMT's site refuses automated
-readers, so **nobody has checked these rules against its text**. They come from what
-the infrastructure manager and others publish about it.
+readers, so the rules for signals come from what the infrastructure manager and others
+publish about it, and **nobody has checked those against its text**. The rules for
+[speed limits](#speed-limits) are from the text.
 
 | | Source | Read |
 |---|---|---|
+| **RGS** | IMT, *Regulamento Geral de Segurança II – Sinais*, V1.0. Not in the repository: all rights reserved | 2026-12-28 |
 | **DR** | IP, *Diretório da Rede 2027, 1.ª Adenda*: Annexes 2.1, 2.3.3, 2.3.10, 2.3.13 ([PDF](https://servicos.infraestruturasdeportugal.pt/sites/default/files/1%C2%AA%20Adenda%20Diretorio%20da%20Rede%202027_signed.pdf)) | 2026-12-26 |
 | **T** | IP, *Terminologia*, which quotes RGS II for the kinds of signal ([page](https://www.infraestruturasdeportugal.pt/pt-pt/terminologia)) | 2026-12-26 |
 | **R** | REFER (the manager before IP), seminar on traffic safety, 2012 ([PDF](http://www.logistel.pt/noticias/Seminario/BC_REFER.pdf)) | 2026-12-26 |
@@ -71,6 +73,53 @@ were looked at; none is in the repository. Drawn by `src/route/signal-posts.ts`.
   line to Pinhão".
 - The debrief says how many were passed at danger, and how long the train was kept.
 - Where a train has to stand before a signal, the Service's clock runs on.
+
+## Speed limits
+
+| Rule | Source |
+|---|---|
+| A limit holds from where the first vehicle reaches its board. A higher one counts only once the tail is past the board. | RGS 34 |
+| A warning comes before a lower limit: a white triangle with a black edge, point down, and the speed in black. | RGS 33.2 |
+| The limit begins at a white square with a black edge, standing on its point, with the speed in black. | RGS 34.1 |
+| On lines with Convel, limits of 100 km/h and more are shown in the cab alone. They begin at the same square, with CNV on it. | RGS 34.2 |
+| A warning that stands further than 800 m before its limit has a small white plate with the metres. | RGS 35.1 |
+| Boards stand on the left of their track, or on the right with an arrow to it. They are 2 m or more above the rail, where that can be. | RGS 11 and chapter 4 |
+
+`src/route/limit-boards.ts` puts these boards up beside the track of the train that is
+driven, for every limit the map has. They were drawn after the figures of RGS 33 to 35.
+
+- ASSUMED: a warning stands where a train that brakes at 0.5 m/s² has to begin, and at
+  least 200 m before its limit. RGS does not say where.
+- ASSUMED: a warning never stands before the board of an earlier limit, because RGS has it
+  speak of the very next one. Less than 40 m before its limit there is none.
+- ASSUMED: there is no warning of a higher limit; a board is 0.84 m wide; its white throws
+  the headlights' light back.
+- A limit that is assumed has no board. Three boards of 1,599 on the network are left out,
+  because a train would hit them.
+- Left out: the boards for trains the other way and on other tracks; yellow boards for
+  temporary limits; and those that give classes of trains a speed of their own (RGS 33.3
+  to 33.6), where the board shows the speed of the train that is driven.
+
+**The Player sees the next lower limit** under the signal, as a triangle with the metres
+to it. It comes up 20 s before braking has to begin, for a train at the speed of the line.
+Then the panel turns over and says BRAKE NOW, with two falling notes. It says BRAKE
+HARDER if the braking will not do.
+
+- When that is comes from the train's own profile: half of its full service brake, its
+  rolling resistance and the slopes on the way, and 4 s to begin in.
+- Higher limits are not told ahead, because there is nothing to do before the train is
+  there. Once the nose is past the board, the old limit stays up, with the metres that it
+  still holds for the tail.
+- A limit beyond the next stop is told when the train stands there.
+- An assumed limit is told too, with a broken edge and in words. A posted one behind it is
+  told in time all the same, for a Player who does not mind the assumed one.
+
+**The system brakes** at once at 20 km/h over, and after 5 s over a limit in which the
+train does not slow down. The screen counts those seconds. Convel warns at 5 over and
+brakes at 10 over (EU, C). ADR-0009's rules are kept, as on every line and Unit alike;
+only the exception for a train that is slowing down is new.
+`pnpm drive:all --screen` drives every path with a Player who has the limits off the
+screen alone, and fails if the system ever brakes.
 
 ## What keeps trains apart
 
@@ -196,7 +245,7 @@ where the others can pass it.
   Sul line between Campolide and Setúbal is really busier than here.
 - Signals for shunting and for the wrong track, and permission to pass a block signal
   at danger at walking pace: a red here is always a stop until it clears.
-- Aspects and indicators for a diverging route. The switch's speed limit is on the
-  line's own boards.
+- Aspects and indicators for a diverging route (RGS 35.2). The switch's speed limit is on
+  the line's own boards.
 - The flashing green above 140 km/h, which only the hobby source describes.
 - An overlap beyond a signal at danger.

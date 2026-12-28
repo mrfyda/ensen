@@ -2,8 +2,9 @@
 // the signals, then the Service runner, with the autopilot's hands on the controls.
 
 import { createAutopilot } from "../src/engine/autopilot.ts";
+import { feltBy } from "../src/engine/limits-ahead.ts";
 import { createServiceRunner, parseClock } from "../src/engine/service-runner.ts";
-import { step } from "../src/engine/train-physics.ts";
+import { HOLD_NOTCH, step } from "../src/engine/train-physics.ts";
 
 import type { ServiceRun } from "../src/content/timetabled-service.ts";
 import type { Scorecard, ServiceEvent } from "../src/engine/service-runner.ts";
@@ -39,10 +40,10 @@ export interface OnTheLine {
 }
 
 /** `readyS` is the clock at the end of the run before, where the train changed ends. */
-export function drive(run: ServiceRun, phys: TrainPhysics, readyS?: number, line?: OnTheLine): Driven {
-  const runner = createServiceRunner({ ...run.runner, readyS }), hands = createAutopilot(phys, run.limits);
+export function drive(run: ServiceRun, phys: TrainPhysics, readyS?: number, line?: OnTheLine, hands = createAutopilot(phys, feltBy(run.limits, run.runner.lengthM!))): Driven {
+  const runner = createServiceRunner({ ...run.runner, readyS });
   const totalM = run.runner.totalM!, events: ServiceEvent[] = [], overruns: Driven["overruns"] = [], signals: Driven["signals"] = [];
-  let at: Motion = { pos: runner.startPosM, vel: 0 }, notch = -3, still = 0, finished = false, ahead: SignalAhead | null = null, stood = false;
+  let at: Motion = { pos: runner.startPosM, vel: 0 }, notch = HOLD_NOTCH, still = 0, finished = false, ahead: SignalAhead | null = null, stood = false;
   const goesS = line?.lingerS ? parseClock(run.runner.anchor.wallClock) + line.lingerS : -Infinity;
   const others = (dt: number) => {
     line!.traffic.tick(dt, { run: line!.run, noseM: run.originM + at.pos, vel: at.vel });
@@ -62,7 +63,7 @@ export function drive(run: ServiceRun, phys: TrainPhysics, readyS?: number, line
       const view = runner.view();
       ({ notch, confirm } = hands({ posM: at.pos, vel: at.vel, notch, gradient, view }));
       if (view.ebLock.active) notch = -5;
-      if (view.clockS < goesS) notch = -3;
+      if (view.clockS < goesS) notch = HOLD_NOTCH;
     }
     at = step(phys, at, { dt: DT, notch, gradient, totalM });
     if (line) others(DT);

@@ -21,7 +21,7 @@
 // ─────────────────────────────────────────────────────────────────────────
 
 import type {
-  LinesCatalogue, NetworkPaths, NetworkPiece, NetworkSignals, RailwayNetwork, RouteConfig, RouteMeta, RouteTelemetry, RouteTrack, Scenery, SceneryGround,
+  LinesCatalogue, NetworkFilms, NetworkPaths, NetworkPiece, NetworkSignals, RailwayNetwork, RouteConfig, RouteMeta, RouteTelemetry, RouteTrack, Scenery, SceneryGround,
   SceneryThings, Timetable, TrainAssignments, TrainProfile,
 } from "../../schemas/types.js";
 
@@ -323,6 +323,14 @@ export function networkSignalsProblems(data: NetworkSignals): string[] {
   return errs;
 }
 
+export function networkFilmsProblems(data: NetworkFilms): string[] {
+  return data.films.flatMap(({ route, sections, at }) => [
+    ...(sections.some(([id]) => !Number.isInteger(id) || !id) ? [`${route}: a section without a number`] : []),
+    ...(sections.some(([, m], i) => i > 0 && m <= sections[i - 1][1]) ? [`${route}: sections must follow one another along the way`] : []),
+    ...(at.some(([t, m], i) => i > 0 && (t <= at[i - 1][0] || m < at[i - 1][1])) ? [`${route}: the film's train must not run backwards`] : []),
+  ]);
+}
+
 // ── the land beside the network, and what stands on it ────────────────────
 export function sceneryProblems(data: Scenery): string[] {
   const ids = data.pieces.map((p) => p.id);
@@ -418,7 +426,7 @@ export function assignmentsProblems(data: TrainAssignments): string[] {
   return errs;
 }
 
-export type ContentKind = "telemetry" | "route" | "meta" | "profile" | "lines" | "track" | "network" | "network-piece" | "network-paths" | "network-signals" | "scenery" | "scenery-ground" | "scenery-things" | "timetable" | "assignments" | "limit-corrections";
+export type ContentKind = "telemetry" | "route" | "meta" | "profile" | "lines" | "track" | "network" | "network-piece" | "network-paths" | "network-signals" | "network-films" | "scenery" | "scenery-ground" | "scenery-things" | "timetable" | "assignments" | "limit-corrections";
 
 // The dispatch table is `any`-typed on its data parameter, and only here: the
 // callers hold freshly parsed JSON/YAML keyed by a kind string, so the type is
@@ -436,6 +444,7 @@ export const INVARIANTS: Record<ContentKind, (data: any, opts?: InvariantOpts) =
   "network-piece": networkPieceProblems,
   "network-paths": networkPathsProblems,
   "network-signals": networkSignalsProblems,
+  "network-films": networkFilmsProblems,
   scenery: sceneryProblems,
   "scenery-ground": sceneryGroundProblems,
   "scenery-things": sceneryThingsProblems,

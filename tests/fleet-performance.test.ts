@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { parse as parseYaml } from "yaml";
 
-import { EB_NOTCH, step, teFactor } from "../src/engine/train-physics.ts";
+import { EB_NOTCH, HOLD_NOTCH, step, teFactor } from "../src/engine/train-physics.ts";
 import type { Motion, TrainPhysics } from "../src/engine/train-physics.ts";
 import type { TrainProfile } from "../schemas/types.js";
 
@@ -113,6 +113,22 @@ test.each(DATASHEETS.filter((s) => s.brake))("$id brakes at its published rates"
     const d = startDrive(load(sheet.id).physics);
     secondsTo(d, FULL_POWER, (v) => v >= 100);
     near(rate(d, notch, 1), want, 0.02, notch === EB_NOTCH ? "emergency" : "service");
+  }
+});
+
+test.each([{ id: "cp-uqe-3500", start: 0.9, brake: 0.9 }, { id: "cp-ute-3150", start: 0.65, brake: 1.0 }])("$id starts and brakes at its published rates", ({ id, start, brake }) => {
+  const { physics } = load(id);
+  near(rate(startDrive(physics), FULL_POWER, 40), start, 0.02, "starting rate");
+  const d = startDrive(physics);
+  secondsTo(d, FULL_POWER, (v) => v >= physics.maxSpeed - 1);
+  near(rate(d, FULL_BRAKE, 1), brake, 0.02, "service");
+});
+
+test("a standing train is held on the steepest line, and rolls off it when the brakes are let go", () => {
+  for (const id of fs.readdirSync("trains").filter((d) => fs.existsSync(`trains/${d}/profile.yaml`))) {
+    const { physics } = load(id), after = (notch: number) => { let at: Motion = { pos: 0, vel: 0 }; for (let t = 0; t < 60; t += DT) at = step(physics, at, { dt: DT, notch, gradient: -0.035, totalM: Infinity }); return at.pos; };
+    assert.equal(after(HOLD_NOTCH), 0, id);
+    assert.ok(after(0) > 100, id);
   }
 });
 

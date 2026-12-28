@@ -14,9 +14,10 @@
 // ESTIMATED: the Driver's eye; how deep everything stands that faces the camera square on;
 // the brake valve's lever between its stops, taken as photographed at full service; that the
 // handwheel turns clockwise for power; which way the brake pillar's castings run at the back;
-// the walls, floor and ceiling; and that the lamp on the panel is the dead-man's. Also that
-// the second desk is the first turned half round: the drawing and photographs show that of the
-// cab and its windows, but no photograph found shows that desk.
+// the walls, floor and ceiling; and that the lamp on the panel is the dead-man's. Also how
+// the second desk looks: that there is one is published, "one cab, controls left and right"
+// (datasheet), but no photograph found shows it. It is taken for the first turned half
+// round, as the drawing and photographs show the cab and its windows to be.
 //
 // Built in the panel's own metres: x right, y up, z towards the Driver, from the middle of
 // the instrument panel at the height of its foot less 34 mm.

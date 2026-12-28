@@ -10,16 +10,16 @@ name: CP UTE 3150
 unitClass: EMU (Sorefame UTE 3150, rebuilt)
 
 # ── Spec ──────────────────────────────────────────────────────────────────
-# Dimensions: CP's own diagram [1]. Power, effort and equipment: the series'
-# datasheet [3], which agrees with pt.wikipedia [2]; acceleration, braking and the
-# three-car mass are from [2] alone, whose own banner asks for better sources.
+# Dimensions: CP's own diagram [1], redrawn in [6]. Power, effort, mass and equipment:
+# the series' datasheet [3], which agrees with pt.wikipedia [2]; acceleration and
+# braking are from [2] alone, whose own banner asks for better sources.
 spec:
   builder: Sorefame (body) / GEC, Alstom (traction after rebuild)
-  introduced: 1999         # rebuilt Units entered service 1999-2002 [1]; [2] says 1998
+  introduced: 1998         # after the rebuild [3][7]; [1] says 1999-2002
   propulsion: DC motors on a GTO chopper (375 Hz); regenerative and rheostatic brake
   powerKW: 960             # at the wheel [3]
   startingTE_kN: 105       # [3]
-  massT: 118               # tare [2]
+  massT: 118               # tare [3]
   cars: 3 (R-M-R), 59.34 m # over couplers [1]
   lengthM: 59.34
   maxSpeedKmh: 90          # [3]
@@ -27,10 +27,12 @@ spec:
   gaugeMm: 1668
 
 # ── Physics ───────────────────────────────────────────────────────────────
+# The engine takes `rolling` off every pull and adds it to every brake, so the
+# published rates are entered with it allowed for.
 physics:
-  maxAccel: 0.65   # m/s²  published for the three-car Unit [2]; its 0-40 km/h in 17 s agrees
-  maxBrake: 1.0    # m/s²  published service maximum [2]
-  ebBrake: 1.3     # m/s²  EMERGENCY brake — NOT published; ESTIMATE, full service ×1.3
+  maxAccel: 0.71   # m/s²  published 0.65 for the three-car Unit, 0-40 km/h in 17 s [2], plus rolling
+  maxBrake: 0.94   # m/s²  published service maximum 1.0 [2], less rolling
+  ebBrake: 1.24    # m/s²  EMERGENCY brake — NOT published; ESTIMATE, full service ×1.3, less rolling
   rolling: 0.06    # m/s²  feel-tuned, as for the UQE 2300 (no Davis coefficients found)
   maxSpeed: 90
   # Ends published [3]: 105 kN at rest, 16 kN at 90 km/h. The level stretch to
@@ -40,13 +42,14 @@ physics:
     - { kmh: 40, kN: 105 }
     - { kmh: 90, kN: 16 }
 
-# ── Running gear, off the diagram [1]: the leading car is a trailer ────────
+# ── Running gear, off the diagram [6]: the leading car is a trailer ────────
 bogie: { axleGapM: 2.5, bogieGapM: 12.5, tail: 5 }
 
 # ── Audio voice (ADR-0005) ────────────────────────────────────────────────
 #  Type-grounded, NOT matched to a recording. A chopper holds one pitch (375 Hz)
 #  while its loudness follows the motor current, where the 2300's inverter
 #  sweeps; the slow rise with speed stands in for the gears.
+#  Every other figure of the voice is an ESTIMATE set by ear.
 audio:
   aux: { color: 300, gainIdle: 0.06, gainCruise: 0.09 }
   rumble: { hz: 50, hzPerKmh: 0.8, gainIdle: 0.015, gainCruise: 0.11 }
@@ -64,8 +67,10 @@ model: cp-ute-3150          # outside; the skin above brings the cab, measured o
 sources:
   - https://www.portugalferroviario.net/cco/parque/motor/serie/393   # [1] fleet, and CP's dimensioned diagram
   - https://pt.wikipedia.org/wiki/Série_3150_da_CP                   # [2] masses, performance, equipment
-  - https://web.archive.org/web/20241003192437/http://trainlogistic.com/pt/Comboios/Gabinete/fich_atm3250.htm   # [3] full datasheet
-  - https://web.archive.org/web/20241111033510/https://trainlogistic.com/pt/Comboios/Fotografias/atm3250.htm      # [4] "Mesa de Condução", the desk
+  - https://web.archive.org/web/20241124222011/https://www.trainlogistic.com/pt/Comboios/Gabinete/fich_atm3150.htm   # [3] full datasheet
+  - https://web.archive.org/web/20241111033510/https://trainlogistic.com/pt/Comboios/Fotografias/atm3250.htm      # [4] "Mesa de Condução", the desk of the 3250, the four-car sister
   - https://www.youtube.com/watch?v=FNXanZVEYpw                      # [5] Canal Cascais, 2013: filmed in the cab
+  - https://web.archive.org/web/20230222182630/http://www.trainlogistic.com/Imagens/Comboios/unid_elec/eg-3150.jpg   # [6] the dimensioned diagram
+  - https://cp.pt/info/w/institucional/serie-cp-3150                 # [7] CP: in service, 90 km/h, Lisbon urban trains, 1998 after the rebuild
   - https://commons.wikimedia.org/wiki/File:Lisboa_CP3162.jpg        # 3162 + 3151 at Belém, the formation modelled
   - https://commons.wikimedia.org/wiki/File:CP_3157+3162,_Caxias._03-20.jpg   # the sign of 3162, CSODRE-TODAS

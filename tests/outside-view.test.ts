@@ -7,7 +7,7 @@ import fs from "node:fs";
 import { parse as parseYaml } from "yaml";
 
 import * as articulated from "../src/unit-models/cp-ume-3400.ts";
-import { MOTOR_M, TRAILER_M } from "../src/unit-models/cp-uqe-2300.ts";
+import { HALF_WIDTH_M as SINTRA_HALF_WIDTH_M, MOTOR_M, ROOF_TOP_M as SINTRA_ROOF_TOP_M, TRAILER_M } from "../src/unit-models/cp-uqe-2300.ts";
 import { HALF_WIDTH_M, MOTOR_M as DOUBLE_DECK_MOTOR_M, ROOF_TOP_M, TRAILER_M as DOUBLE_DECK_TRAILER_M } from "../src/unit-models/cp-uqe-3500.ts";
 import * as UTE_2240 from "../src/unit-models/cp-ute-2240.ts";
 import { UNIT_M } from "../src/unit-models/cp-ute-3150.ts";
@@ -23,6 +23,15 @@ const track: RouteTrack = JSON.parse(fs.readFileSync("routes/campolide-alverca/t
 test("the four modelled cars add up to the sourced length over couplers", () => {
   const sourcedM = Number(/([\d.]+) m$/.exec(profile.spec.cars)?.[1]);
   assert.ok(Math.abs(2 * (MOTOR_M + TRAILER_M) - sourcedM) < 0.01, `sourced ${sourcedM} m`);
+});
+
+test("the 2300 is as long, wide and high as its dimensioned drawing", () => {
+  const drawn = { overCouplersM: 95.59, trailerM: 22.94, gapM: 0.65, widthM: 3.016, heightM: 3.88, bogieGapM: 16.82, axleGapM: 2.6 };
+  assert.ok(Math.abs(2 * (MOTOR_M + TRAILER_M) - drawn.overCouplersM) < 1e-9);
+  assert.equal(profile.spec.lengthM, drawn.overCouplersM, "and the profile says so");
+  assert.ok(Math.abs(TRAILER_M - drawn.trailerM - drawn.gapM) < 1e-9);
+  assert.deepEqual([2 * SINTRA_HALF_WIDTH_M, SINTRA_ROOF_TOP_M], [drawn.widthM, drawn.heightM]);
+  assert.deepEqual([profile.bogie.bogieGapM, profile.bogie.axleGapM], [drawn.bogieGapM, drawn.axleGapM]);
 });
 
 test("the three-car Unit is as long over couplers as its profile says", () => {

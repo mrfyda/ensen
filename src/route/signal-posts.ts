@@ -107,15 +107,15 @@ export interface SignalPosts {
   dispose(): void;
 }
 
-/** Where the post of a signal stands: beside its place, on the left if it is clear of every track there, and else wherever near by it is, or nearly. Null until its track is known. */
-export function footOf(track: SectionTrack, { section, at, facing }: Pick<NetworkSignals["signals"][number], "section" | "at" | "facing">): (Place & { heading: number; left: number; clearM: number }) | null {
+/** Where the post of a signal stands: beside its place, on the left if it is clear of every track there, and else wherever near by it is, or nearly. Null until its track is known. `clearance` tells the metres from a place to what it must stand clear of. */
+export function footOf(track: SectionTrack, { section, at, facing }: Pick<NetworkSignals["signals"][number], "section" | "at" | "facing">, clearance = (x: number, y: number) => track.clearance(x, y, 4)): (Place & { heading: number; left: number; clearM: number }) | null {
   let best: ReturnType<typeof footOf> = null;
   for (const along of ALONG_M) {
     const here = track.at({ section, at: at + facing * along }), on = track.at({ section, at: at + facing * (along + 0.5) });
     if (!here || !on) return null;
     const heading = Math.atan2(on.y - here.y, on.x - here.x);
     for (const left of BESIDE_M) {
-      const x = here.x - Math.sin(heading) * left, y = here.y + Math.cos(heading) * left, clearM = track.clearance(x, y, 4);
+      const x = here.x - Math.sin(heading) * left, y = here.y + Math.cos(heading) * left, clearM = clearance(x, y);
       if (clearM > (best?.clearM ?? 0)) best = { x, y, z: here.z, heading, left, clearM };
       if (clearM >= CLEAR_M) return best;
     }

@@ -5,18 +5,18 @@
 // two main dials taken as 130 mm, which sets the scale. The small dials then come out at
 // 81 and 103 mm, where 80 and 100 are standard, and the sheet on the desk at 149 mm, an
 // A5's 148: none of that was assumed. The windscreen lies where the exterior puts it, and
-// its wiper falls where the photograph shows one.
+// its wiper falls where the photograph shows one. A second photograph, of 2022 (MisterMistr,
+// Wikimedia Commons), gives the names of the dead-man's lamp and of the two levers at the right.
 //
-// Left blank, because the photograph does not show them clearly: the names of the four
-// small dials, the lamps' legends but one, the makers' plates, the counters' figures, the
+// Left blank, because neither shows them clearly: the names of the four
+// small dials, the lamps' legends but two, the makers' plates, the counters' figures, the
 // notice, the radio's type and display, the lettering of the yellow keys and of every
 // switch on the desk. The screen is dark, as photographed.
 //
 // ESTIMATED: the seat, everything right of the radio, the walls, the ceiling and what is
-// under the desk but its outline; what each lever does and how far it moves (the lever
-// between the green wedge and the red mark pulls ahead and brakes behind, the gaitered one
-// is the train's brake, the mushroom the emergency's); and which lamp stands for the doors,
-// the brakes and the safety device.
+// under the desk but its outline; how far each lever moves; that the traction lever brakes
+// behind its red mark, that the gaitered one is the train's brake and the mushroom the
+// emergency's; and which lamp stands for the brakes.
 //
 // Built in the desk's own metres: x right from the middle of the lamp column, y up from the
 // desktop, z towards the Driver from the foot of the instrument panel.
@@ -241,6 +241,7 @@ export default (P: TrainProfile): CabModel => {
     return m;
   }));
   sheet(main, -0.0165, -0.1565, 0.017, 0.017, (c) => { c.fillStyle = "#14300a"; write(c, "e", -0.0082, -0.1483, 0.0082, 700); }, 0.0052, 0);
+  sheet(main, -0.0165, -0.1749, 0.017, 0.017, (c) => { c.fillStyle = "#2c2a10"; write(c, "H.M.", -0.0082, -0.1667, 0.0042, 700); }, 0.0052, 0);
   const light = (r: number, k: number, lit: boolean) => { lamps[r][k].emissiveIntensity = lit ? 1.5 : 0.14; };
 
   // The notice beside the speedometer, too small to read.
@@ -367,6 +368,8 @@ export default (P: TrainProfile): CabModel => {
   film(-0.359, 0.2884, 0.1765, 0.1075, 0.036); film(-0.022, 0.3141, 0.3392, 0.1716, 0.004); const switches = film(0.5064, 0.298, 0.1281, 0.0714, 0.5526);
   sheet(desk, 0.12, 0.175, 0.03, 0.05, (c) => { c.fillStyle = "#0d8f78"; c.beginPath(); c.moveTo(0.1268, 0.2165); c.lineTo(0.1302, 0.1845); c.lineTo(0.1415, 0.1822); c.fill(); }, 0.0012, 0.12);
   sheet(desk, 0.128, 0.246, 0.026, 0.016, (c) => { c.fillStyle = "#c4581c"; c.fillRect(0.1345, 0.2505, 0.0165, 0.005); }, 0.0012, 0.12);
+  sheet(desk, 0.128, 0.234, 0.034, 0.01, (c) => { c.fillStyle = "#0d8f78"; write(c, "TRACÇÃO", 0.1445, 0.2405, 0.0036); }, 0.0012, 0.12);
+  sheet(desk, 0.2, 0.284, 0.045, 0.018, (c) => { c.fillStyle = "#c9d2cf"; write(c, "VEL.", 0.2145, 0.2885, 0.0042); write(c, "IMPOSTA", 0.219, 0.2955, 0.0042); }, 0.0012, 0.12);
 
   // Combined lever: it runs ahead to pull and back to brake.
   const slot = (x: number, z: number, w: number, d: number) => mesh(block(w, 0.0024, d, 0.001), M.rubber, [x, 0.0006, z]);
@@ -544,7 +547,7 @@ export default (P: TrainProfile): CabModel => {
       cylinders[0](i.cylinderB); cylinders[1](i.cylinderA); supply[0](i.reservoir); supply[1](i.pipe); regulated(i.regulated);
 
       blink += dt;
-      light(0, 0, s.vigilance && blink % 0.5 < 0.25); light(2, 0, s.doorsOpen); light(4, 1, i.pipe < 4.7);
+      light(2, 0, s.vigilance && blink % 0.5 < 0.25); light(4, 1, i.pipe < 4.7);
 
       const notch = Math.max(-5, Math.min(4, s.notch)), k = 1 - Math.exp(-dt * 12);
       const to = notch <= -5 ? 0 : LEVER(notch), tilt = BRAKE_TILT(notch), press = notch <= -5 ? 1 : 0;

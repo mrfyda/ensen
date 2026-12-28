@@ -3,7 +3,8 @@
 # block drives.
 #
 # CP runs two versions: 592.0 (120 km/h) and the rebuilt 592.2 (140 km/h) [1][2]. This
-# is the 592.2, which makes up 12 of the 13 Units still on hire [3].
+# is the 592.2, 12 of the 13 Units that [3] lists on hire; at the end of 2025 CP had 6 left [9],
+# and does not say which.
 
 id: cp-utd-592
 name: CP UTD 592
@@ -14,7 +15,7 @@ unitClass: DMU (Macosa/Ateinsa 592.2, hired from Renfe)
 # operator or a builder.
 spec:
   builder: Macosa and Ateinsa / MAN (engines); rebuilt by Renfe from 2002    # [2]
-  introduced: 1981         # built 1981-1984; at CP since December 2010 [2]
+  introduced: 1981         # built 1981-1984; at CP since December 2010 [2], the 592.2 since 2014
   propulsion: 4 MAN D2866 LUE diesels under the floor; hydraulic transmission
   powerKW: 940             # at the engines [4]; [2] gives about 290 hp each, 850 kW, and [3] 460 kW
   massT: 130.4             # tare [4][5]; 144.4 t with every seat taken
@@ -49,6 +50,7 @@ bogie: { axleGapM: 2.4, bogieGapM: 16.74, tail: 4 }
 #  Generic diesel, as trains/jrw-kiha120: the engine note carries it and the
 #  electric whine is off. NOT matched to a recording. Louder at rest than the KiHa:
 #  two engines under the leading car, and a third set for the auxiliaries [2].
+#  Every other figure of the voice is an ESTIMATE set by ear.
 audio:
   aux: { color: 200, gainIdle: 0.11, gainCruise: 0.13 }
   rumble: { hz: 64, hzPerKmh: 0.24, gainIdle: 0.06, gainCruise: 0.18 }
@@ -60,8 +62,8 @@ audio:
 # No safety block: nothing found names this Unit's dead-man device (ADR-0009).
 
 # The skin brings the 3D cab, measured off [6]; the model is the exterior, measured off
-# photos, chiefly [7] and [8], as no dimensioned drawing was found. The photo in [6] may
-# be of an unrebuilt 592.0.
+# photos, chiefly [7] and [8], as no dimensioned drawing was found. The photo in [6] is
+# of an unrebuilt 592.0: no photo of a 592.2's desk was found.
 hud: cp-utd-592
 model: cp-utd-592
 
@@ -71,8 +73,9 @@ sources:
   - http://www.railfaneurope.net/list/portugal_cp-uvir.html          # [3] fleet list: 13 on hire, 12 of them rebuilt
   - https://www.loco-info.com/view.aspx?id=14548                     # [4] axles, mass, length, power of both versions
   - https://es.wikipedia.org/wiki/Serie_592_de_Renfe                 # [5] mass, length, the 592.2 rebuild
-  - https://www.cp.pt/info/w/institucional/automotoras-serie-592     # CP: history at CP, Oeste, Douro and Celta services
-  - https://web.archive.org/web/2024id_/https://www.trainlogistic.com/Imagens/Comboios/unid_die/CP592Cab.jpg    # [6] the desk of 592.004 or 592.204, not known which; Tiago Henriques & Cláudio Amendoeira
+  - https://www.cp.pt/info/documents/d/cp/relatorio-contas-2025      # [9] CP's annual report for 2025
+  - https://www.cp.pt/info/w/institucional/automotoras-serie-592     # CP: history at CP, the first 592.2 in 2014; Oeste, Douro and Celta services
+  - https://web.archive.org/web/2024id_/https://www.trainlogistic.com/Imagens/Comboios/unid_die/CP592Cab.jpg    # [6] the desk of 592.004, taken 2013-05-18; Tiago Henriques & Cláudio Amendoeira
   - https://web.archive.org/web/2024id_/https://www.trainlogistic.com/Imagens/Comboios/unid_die/CP592Cab2.jpg   # the switch cabinet behind the Driver, not modelled; same authors
   - https://web.archive.org/web/2020id_/http://www.trensim.com/lib/msts/index.php?act=view&id=951               # another 592 cab, drawn for a simulator: it has a rev counter
   - https://commons.wikimedia.org/wiki/File:CP_592.2_(26264728996).jpg                      # [7] 592.221 (car 242), right side and front; Nelso Silva, CC BY-SA 2.0

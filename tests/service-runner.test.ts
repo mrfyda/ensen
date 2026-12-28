@@ -273,6 +273,13 @@ test("slamming the handle costs ride quality; single steps are free", () => {
   assert.equal(r.view().driving.notch, 8);           // 2 × (5 − 1)
 });
 
+test("the brakes of a standing train are let go in one move for nothing", () => {
+  const r = mkRunner(), c = cab(r);
+  c.stand({ seconds: 1, notch: -3 });
+  c.stand({ seconds: 1, notch: 0 });
+  assert.equal(r.view().driving.notch, 0);
+});
+
 // ── The debrief ──────────────────────────────────────────────────────────
 
 // A→B→C driven to the timetable, stopping on the mark at both platforms.
