@@ -936,3 +936,63 @@ Tunes, had its wires already and was not part of the works.
 **One thing makes this easier than it should be.** Where stations drop out, legs join up, and errors even out over long legs: these are 3 to 21 km. So the same mark, 2% and 5%,
 is also put on the gaps between neighbouring points of any kind that stay, taken in order and at least 800 m apart, as short as the shortest leg of the first film. **The
 harsher of the two is the verdict.** All points as first timed are given beside it.
+
+## Untouched result: it fails, and it refuses itself
+
+Run once and scored once, with `tools/film_lineup.py` byte for byte as at `7ba2303`.
+
+| the mark: 2% on average, 5% at worst | legs | line-up | slide only | |
+|---|---|---|---|---|
+| the 8 stations that stay | 7 | 0.1 / 0.2 | 1.1 / 2.1 | within |
+| **every fixed point that stays, 800 m apart or more** | 33 | **2.0 / 30.1** | 2.8 / 36.3 | **fails** |
+| all 16 stations as first timed | 15 | 0.5 / 2.0 | 1.4 / 6.8 | within |
+
+- **The verdict is the harsher one: fail.** For about 5 km between Loulé and Boliqueime the run is wrong, by up to 305 m. It is right again at the next station,
+  so the stations alone do not show it.
+- **The tool says so itself.** `align` refused the run and wrote nothing: "the run departs from the slide by 12.2% over a kilometre, over 6%". The other
+  limit was not touched: the headings differ by 0.70°, under 3°. The refusal is right.
+- **Elsewhere it holds.** 29 of the 33 gaps are within 2%, and the 37 crossings and bridges are 7 m out in the median.
+
+| station | map m | line-up | slide only | leg from the one before | line-up | slide only |
+|---|---|---|---|---|---|---|
+| Faro | 590 | +2 | +0 |  | |  |
+| Parque das Cidades | 8 398 | +2 | −40 | 7 808 m | +0.0% | −0.5% |
+| Almancil | 12 671 | −7 | +0 | 4 273 m | −0.2% | +0.9% |
+| Loulé * | 16 063 | +31 | +6 | 3 393 m | +1.1% | +0.2% |
+| Boliqueime * | 24 652 | −19 | −580 | 8 589 m | −0.6% | −6.8% |
+| Albufeira | 33 293 | +4 | −433 | 8 641 m | +0.3% | +1.7% |
+| Tunes | 38 473 | +11 | −370 | 5 180 m | +0.1% | +1.2% |
+| Algoz * | 42 925 | −9 | −338 | 4 452 m | −0.4% | +0.7% |
+| Poço Barreto * | 50 712 | −27 | −307 | 7 787 m | −0.2% | +0.4% |
+| Silves | 55 809 | −16 | −257 | 5 096 m | +0.2% | +1.0% |
+| Estômbar * | 61 846 | +1 | −131 | 6 038 m | +0.3% | +2.1% |
+| Ferragudo * | 64 959 | −48 | −108 | 3 113 m | −1.6% | +0.7% |
+| Portimão | 66 965 | −8 | −33 | 2 006 m | +2.0% | +3.7% |
+| Mexilhoeira Grande * | 75 732 | −0 | +1 | 8 767 m | +0.1% | +0.4% |
+| Meia Praia * | 81 214 | −1 | +12 | 5 482 m | −0.0% | +0.2% |
+| Lagos | 83 654 | +4 | +0 | 2 440 m | +0.2% | −0.5% |
+
+Position errors in metres. Stations marked * are the ones that were dropped; they are here because they were timed. The bare slide is set right at both ends.
+
+| gap | map m | line-up | slide only | then out, m | | gap | map m | line-up | slide only | then out, m |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Faro – bridge 2 075 | 1 480 | −0.0% | +0.4% | +1 | | crossing 43 522 – bridge 45 749 | 2 227 | +0.1% | +0.8% | +1 |
+| bridge 2 075 – crossing 3 071 | 996 | −1.0% | +1.3% | −8 | | bridge 45 749 – crossing 46 919 | 1 170 | −0.4% | +0.6% | −4 |
+| crossing 3 071 – crossing 4 870 | 1 799 | +0.5% | +1.5% | +1 | | crossing 46 919 – crossing 47 871 | 952 | +1.5% | +2.0% | +11 |
+| crossing 4 870 – Parque das Cidades | 3 533 | +0.0% | −2.5% | +2 | | crossing 47 871 – crossing 49 472 | 1 601 | −0.0% | +0.2% | +11 |
+| Parque das Cidades – crossing 9 266 | 862 | −0.2% | +3.0% | +1 | | crossing 49 472 – crossing 50 538 | 1 065 | −1.8% | −0.9% | −8 |
+| crossing 9 266 – Almancil | 3 411 | −0.2% | +0.4% | −7 | | crossing 50 538 – crossing 53 648 | 3 111 | +0.2% | +0.4% | −3 |
+| Almancil – crossing 14 556 | 1 880 | −0.5% | +0.1% | −17 | | crossing 53 648 – Silves | 2 166 | −0.6% | +0.9% | −16 |
+| crossing 14 556 – crossing 18 832 | 4 276 | +7.5% | −0.2% | +305 | | Silves – bridge 63 678 | 7 864 | +0.1% | +1.8% | −5 |
+| crossing 18 832 – crossing 19 881 | 1 049 | −1.3% | −11.8% | +292 | | bridge 63 678 – crossing 64 618 | 940 | −3.8% | −0.1% | −41 |
+| crossing 19 881 – crossing 20 853 | 972 | −30.1% | −36.3% | −1 | | crossing 64 618 – bridge 65 860 | 1 242 | +3.4% | +6.8% | +1 |
+| crossing 20 853 – crossing 21 772 | 919 | −6.7% | −9.8% | −62 | | bridge 65 860 – Portimão | 1 111 | −0.8% | −0.2% | −8 |
+| crossing 21 772 – crossing 22 943 | 1 170 | +1.4% | −0.6% | −45 | | Portimão – bridge 72 678 | 5 707 | +0.3% | +0.5% | +7 |
+| crossing 22 943 – bridge 26 787 | 3 844 | +1.1% | +1.0% | −2 | | bridge 72 678 – crossing 76 150 | 3 472 | −0.4% | +0.0% | −7 |
+| bridge 26 787 – Albufeira | 6 512 | +0.1% | +1.7% | +4 | | crossing 76 150 – bridge 77 547 | 1 397 | −0.9% | −0.6% | −19 |
+| Albufeira – Tunes | 5 180 | +0.1% | +1.2% | +11 | | bridge 77 547 – crossing 81 153 | 3 606 | +0.5% | +0.7% | −0 |
+| Tunes – crossing 42 582 | 4 104 | −0.5% | +0.7% | −9 | | crossing 81 153 – Lagos | 2 507 | +0.2% | −0.5% | +4 |
+| crossing 42 582 – crossing 43 522 | 940 | +0.8% | +1.6% | −1 | |  | | | |  |
+
+**Cost:** 3401 s on the clock with two workers and 5152 s of processor time for 6660 s of film, 0.8 times its length, on the 12-core Mac with other work running. At most 562 MB
+per worker, and 1.3 GB at the end when the parts are joined. The alignment takes 29 s and 1.3 GB.
