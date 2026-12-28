@@ -466,7 +466,8 @@
             "turbo",
             "fanTurns",
             "throbs",
-            "muffledHz"
+            "muffledHz",
+            "clatter"
           ],
           "properties": {
             "cylinders": {
@@ -542,6 +543,11 @@
             },
             "turbo": {
               "type": "boolean"
+            },
+            "clatter": {
+              "type": "number",
+              "minimum": 0,
+              "description": "How loud its valves and injectors are beside it; 0 behind the doors of a bonnet."
             },
             "fanTurns": {
               "type": "number",

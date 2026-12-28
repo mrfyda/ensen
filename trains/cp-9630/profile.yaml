@@ -67,6 +67,7 @@ sound:
     upM: 3.8
     higher: 1.35
     turbo: true
+    clatter: 0.45
     fanTurns: 8
     throbs: [[3, 5], [4.5, 2], [6, 2], [8.5, 2]]
     muffledHz: 260
@@ -77,7 +78,7 @@ sound:
   compressor: { kind: piston, turnsHz: 18, humTurns: 6 }
   horn: { hz: [340, 420] }
   doors: { air: true, beepHz: 1890 }     # [1]
-  level: { cab: 0, outside: 0 }      # measured: as loud as every other type over the same run
+  level: { cab: -5.9, outside: -5.0 }      # measured: as loud as every other type over the same run
 
 # No safety block: the dead-man is a Sécheron/Knorr-Bremse [1], but nothing found
 # gives its timing, and UIC 641 covers international trains, not a metre-gauge branch.

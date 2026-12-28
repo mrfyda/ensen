@@ -95,7 +95,7 @@ sound:
   compressor: { kind: piston, turnsHz: 24.2, humTurns: 12 }
   horn: { hz: [311, 415] }
   doors: { air: true, beepHz: 1890 }
-  level: { cab: 0, outside: 0 }      # measured: as loud as every other type over the same run
+  level: { cab: -5.2, outside: 0.1 }      # measured: as loud as every other type over the same run
 
 # ── Safety equipment (ADR-0009 G3) ────────────────────────────────────────
 #  Device SOURCED by name, cadence SOURCED by standard. An earlier version of

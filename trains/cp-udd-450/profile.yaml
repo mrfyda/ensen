@@ -70,6 +70,7 @@ sound:
     upM: 1
     higher: 1.5
     turbo: true
+    clatter: 0.12
     fanTurns: 7
     throbs: [[1.5, 1], [3, 4], [4.5, 1], [6, 3], [7.5, 1.5]]
     muffledHz: 160
@@ -80,7 +81,7 @@ sound:
   compressor: { kind: piston, turnsHz: 18, humTurns: 6 }
   horn: { hz: [552] }
   doors: { air: false, beepHz: 1890 }    # electric [1]
-  level: { cab: 0, outside: 0 }      # measured: as loud as every other type over the same run
+  level: { cab: -4.7, outside: -3.5 }      # measured: as loud as every other type over the same run
 
 # ── Safety equipment (ADR-0009 G3), on the same footing as the UQE 2300 ────
 safety:

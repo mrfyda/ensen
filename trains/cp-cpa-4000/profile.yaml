@@ -80,7 +80,7 @@ sound:
   compressor: { kind: screw, turnsHz: 24.5, humTurns: 10 }
   horn: { hz: [400, 715], inTurn: true }
   doors: { air: false, beepHz: 1890 }
-  level: { cab: 0, outside: 0 }      # measured: as loud as every other type over the same run
+  level: { cab: -5.4, outside: 1.4 }      # measured: as loud as every other type over the same run
 
 # ── Safety equipment (ADR-0009 G3), on the same footing as the UQE 2300 ────
 safety:

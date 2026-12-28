@@ -23,11 +23,14 @@ export function revsAt({ rpm, stages }: Pick<Engine, "rpm" | "stages">, notch: n
 /** What a bonnet and a bulkhead let through (Hz). */
 const BONNET_HZ = 430;
 
+/** Around what valves and injectors clatter (Hz). */
+const VALVES_HZ = 1700;
+
 class One {
   revs: number; load = 0;
   private due = 0; private cylinder = 0; private spool = 0; private clock = 0;
   private readonly player = new Player(); private readonly r: () => number; private readonly noise: () => number; private readonly bangs: Bang[]; private readonly off: number;
-  private readonly jet = new Filter(); private readonly hiss = new Filter(); private readonly whistle = new Tone(); private readonly over = new Tone(); private readonly fan = new Tone(); private readonly throbs: Tone[]; private readonly cabLow = new Filter(); private readonly cabMid = new Filter(); private readonly tmp = new Float32Array(128);
+  private readonly jet = new Filter(); private readonly hiss = new Filter(); private readonly valves = new Filter(); private readonly whistle = new Tone(); private readonly over = new Tone(); private readonly fan = new Tone(); private readonly throbs: Tone[]; private readonly cabLow = new Filter(); private readonly cabMid = new Filter(); private readonly tmp = new Float32Array(128);
   private readonly e: Engine; private readonly loud: Loud; private readonly rate: number; private readonly source: number; private readonly near: number;
   constructor(e: Engine, bangs: Bang[], loud: Loud, rate: number, source: number, k: number, near: number) {
     this.e = e; this.throbs = e.throbs.map(() => new Tone()); this.bangs = bangs; this.loud = loud; this.rate = rate; this.source = source; this.near = near;
@@ -56,17 +59,18 @@ class One {
     this.player.run(n);
     // ── The air through it, the turbocharger, the fan and the dynamo ──
     const turbine = 700 + 3100 * this.spool, blow = 0.05 + 0.75 * this.spool * (0.3 + 0.7 * this.load), sings = e.turbo ? 1 : 0;
-    this.jet.set(620 + 900 * this.load, 0.6, rate); this.hiss.set(turbine * 1.02, 5, rate);
+    const clatter = e.clatter * (1 + 1.5 * up);
+    this.jet.set(620 + 900 * this.load, 0.6, rate); this.hiss.set(turbine * 1.02, 5, rate); this.valves.set(VALVES_HZ, 0.35, rate);
     for (let i = 0; i < n; i++) {
       const w = this.noise() * 2 - 1, beat = Math.min(1, Math.abs(tmp[i]) * 1.4);
-      tmp[i] += this.jet.run(w).low * blow * (0.3 + 1.1 * beat) + this.hiss.run(w).band * blow * 0.12 * sings;
+      tmp[i] += this.jet.run(w).low * blow * (0.3 + 1.1 * beat) + this.hiss.run(w).band * blow * 0.12 * sings + this.valves.run(w).band * clatter * (0.5 + beat);
     }
     const note = sings * (0.012 + 0.10 * this.spool ** 1.6 * (0.4 + 0.6 * this.load));
     this.whistle.run(turbine, note, rate, tmp, null, 0, n);
     this.over.run(turbine * 1.503, note * 0.32, rate, tmp, null, 0, n);
     this.fan.run(this.revs / 60 * e.fanTurns, 0.05 + 0.05 * up, rate, tmp, null, 0, n);
     // What of it shakes the cab.
-    for (let i = 0; i < this.throbs.length; i++) this.throbs[i].run(this.revs / 60 * e.throbs[i][0], e.throbs[i][1] * (0.05 + 0.07 * this.load), rate, null, inside ? stage.cab.floor : null, loud.cabGain * 0.8 * this.near, n);
+    for (let i = 0; i < this.throbs.length; i++) this.throbs[i].run(this.revs / 60 * e.throbs[i][0], e.throbs[i][1] * (0.05 + 0.07 * this.load), rate, null, inside ? stage.cab.floor : null, loud.cabGain * 0.8 * this.near ** 2, n);
     if (stage.outsideHeard) { const { buf } = stage.sources[this.source]; for (let i = 0; i < n; i++) buf[i] += tmp[i] * loud.gain; }
     if (inside) {
       // A bonnet or a floor, a bulkhead and a door between: the bottom comes through, and some of the middle.

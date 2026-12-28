@@ -78,7 +78,7 @@ sound:
   compressor: { kind: piston, turnsHz: 16, humTurns: 6 }
   horn: { hz: [381] }
   doors: { air: true, beepHz: 1890 }
-  level: { cab: 0, outside: 0 }      # measured: as loud as every other type over the same run
+  level: { cab: -5.6, outside: 0.5 }      # measured: as loud as every other type over the same run
 
 # No safety block: the dead-man is a Davies & Metcalf [1], but nothing found gives its
 # timing, and at 1974 it is too old to assume the UIC 641 figures (ADR-0009).

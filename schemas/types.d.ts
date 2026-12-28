@@ -656,6 +656,10 @@ export interface TrainProfile {
       higher: number;
       turbo: boolean;
       /**
+       * How loud its valves and injectors are beside it; 0 behind the doors of a bonnet.
+       */
+      clatter: number;
+      /**
        * Blades of the fan that pass in each turn of the engine.
        */
       fanTurns: number;

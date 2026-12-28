@@ -76,7 +76,7 @@ sound:
   compressor: { kind: screw, turnsHz: 24.1, humTurns: 10 }
   horn: { hz: [340] }
   doors: { air: true, beepHz: 1890 }
-  level: { cab: 0, outside: 0 }      # measured: as loud as every other type over the same run
+  level: { cab: -4.9, outside: 0.1 }      # measured: as loud as every other type over the same run
 
 # No safety block: the dead-man is a Sécheron-Hasler [3], but nothing found gives
 # its timing, and the engine models only what is sourced (ADR-0009).

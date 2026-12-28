@@ -74,7 +74,7 @@ sound:
   compressor: { kind: piston, turnsHz: 24.2, humTurns: 12 }
   horn: { hz: [311, 415] }
   doors: { air: true, beepHz: 1890 }
-  level: { cab: 0, outside: 0 }      # measured: as loud as every other type over the same run
+  level: { cab: -5.0, outside: 0.1 }      # measured: as loud as every other type over the same run
 
 # No safety block: nothing found names this series' dead-man device (ADR-0009).
 

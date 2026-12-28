@@ -80,6 +80,7 @@ sound:
     upM: 4.1
     higher: 1
     turbo: true                        # [1]
+    clatter: 0
     fanTurns: 11
     throbs: [[2, 1]]
     muffledHz: 430

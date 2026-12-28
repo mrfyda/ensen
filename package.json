@@ -20,6 +20,7 @@
     "drive:browser": "node tests/drive-browser.ts",
     "world:all": "node tests/world-all.ts",
     "typecheck": "tsc --noEmit",
+    "sound:check": "node tools/sound-check.ts",
     "schema:types": "node tools/schema-types.ts",
     "schema:check": "node tools/schema-check.ts",
     "timetable": "python3 tools/cp_timetable.py",

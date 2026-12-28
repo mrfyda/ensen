@@ -74,6 +74,7 @@ sound:
     upM: 1
     higher: 1.45
     turbo: true
+    clatter: 0.12
     fanTurns: 7
     throbs: [[3, 5], [4.5, 1.5], [6, 2], [9, 1]]
     muffledHz: 160
@@ -84,7 +85,7 @@ sound:
   compressor: { kind: piston, turnsHz: 18, humTurns: 6 }
   horn: { hz: [390] }
   doors: { air: true, beepHz: 1890 }
-  level: { cab: 0, outside: 0 }      # measured: as loud as every other type over the same run
+  level: { cab: -5.5, outside: -6.6 }      # measured: as loud as every other type over the same run
 
 # No safety block: nothing found names this Unit's dead-man device (ADR-0009).
 
