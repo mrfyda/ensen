@@ -13,6 +13,13 @@
 #
 # Each source carries its `date` (published, filmed or in force), or the day it was
 # `read` where it has none.
+#
+# The trains are the whole of CP's fleet in commercial service at the end of 2025, as its
+# annual report lists it on page 43 (https://www.cp.pt/info/documents/d/cp/relatorio-contas-2025):
+# 2240, 2300/2400, 3150/3250, 3400, 3500, 4000, 0350, 0450, 592, 9630, and the locomotives
+# 2600, 5600 and 1400. No source tells the 2400's trains from the 2300's, nor the 3250's
+# from the 3150's. CP expects the first Stadler trains in the summer of 2027
+# (https://www.cp.pt/info/en/w/institucional/clarification-stadler-multiple-units).
 
 rules:
   # ── Replacement buses ────────────────────────────────────────────────────
@@ -186,14 +193,16 @@ rules:
     calls: [Coimbra-B, Figueira da Foz]
     train: cp-ute-2240
     sources:
-      - { says: "Coimbra's urban trains are 2240s", date: "2021", url: "https://pt.wikipedia.org/wiki/Linha_do_Oeste" }
+      - { says: "CP's fleet table puts the 2240 alone on Coimbra's urban trains", date: "2025-12-31", url: "https://www.cp.pt/info/documents/d/cp/relatorio-contas-2025" }
       - { says: "Filmed on a Coimbra-B–Coimbra train, a 2240", date: "2024-01-29", url: "https://www.youtube.com/watch?v=Xx4cA3qkEWg" }
 
   - id: porto
     category: [U]
     calls: [Porto Campanhã, Famalicão]
     train: cp-ume-3400
-    note: Wikipedia adds that some 2240s serve the Aveiro line, but CP lists no urban service for them.
+    assumed: true
+    note: CP's fleet table puts some 2240s on Porto's urban trains too, on the Aveiro line by Wikipedia, and no source says which trains.
     sources:
+      - { says: "CP's fleet table: the 3400 only on Porto's urban trains, the 2240 there too", date: "2025-12-31", url: "https://www.cp.pt/info/documents/d/cp/relatorio-contas-2025" }
       - { says: "CP: all 34 run Porto's urban trains to Aveiro, Marco de Canaveses, Guimarães and Braga", read: "2026-12-25", url: "https://www.cp.pt/info/w/as-automotoras-serie-cp-3400" }
       - { says: "Opening day of the Leixões line, in a UME 3400", date: "2025-02-09", url: "https://www.youtube.com/watch?v=AIlbUoW8c1M" }
