@@ -8,7 +8,7 @@ import {
   mkRunner, mkNonStopRunner, cab, firstOf, allOf, cmdsOf, penalty, posAtSourceT, must,
 } from "./helpers.ts";
 
-import type { ServiceCommand, ServiceEvent, ServiceRunner, ServiceRunnerOpts, StationRow } from "../src/engine/service-runner.ts";
+import type { ServiceCommand, ServiceEvent, ServiceRunner, ServiceRunnerOpts, SpeedInput, StationRow } from "../src/engine/service-runner.ts";
 
 // ── The pre-departure hold ───────────────────────────────────────────────
 
@@ -1045,6 +1045,46 @@ test("a starting signal at danger keeps the train at its platform, and the debri
   r.tick({ dt: 0.1, pos: 0, vel: 0, notch: -3, signal: { ...signal, aspect: "green", stopM: null } });
   assert.equal(r.view().objective, "Depart");
   assert.deepEqual(r.scorecard().signals, { passed: 0, heldS: 30 });
+});
+
+test("time that a signal keeps the train at its platform costs no punctuality there, and the Player's own delay does", () => {
+  const leave = (redS: number, ownS: number) => {
+    const r = mkRunner();
+    cab(r).standUntil((v) => v.departWindowOpen);
+    const signal = { ...RED, kind: "starting" as const, distanceM: 60, stopM: 60 }, stand = (seconds: number, aspect: "red" | "green") => { for (let i = 0; i < seconds * 10; i++) r.tick({ dt: 0.1, pos: 0, vel: 0, notch: -3, signal: { ...signal, aspect } }); };
+    stand(redS, "red");
+    stand(ownS, "green");
+    r.tick({ dt: 0.1, pos: 0.1, vel: 1, notch: 1, signal: { ...signal, aspect: "green" } });
+    return r.scorecard().stations[0].dep!;
+  };
+  for (const [redS, ownS, score] of [[172, 5, 100], [172, 200, 0], [0, 172, 0]]) {
+    const dep = leave(redS, ownS);
+    assert.ok(Math.abs(dep.deltaS! - redS - ownS) <= 1, `it left ${dep.deltaS} s late, and the table says so`);
+    assert.equal(dep.score, score, `${redS} s at red and ${ownS} s after`);
+  }
+});
+
+test("a speed that a signal orders is told ahead, scored like a limit, and gone when the signal says so", () => {
+  const r = mkRunner({ physics: { maxAccel: 0.8, maxBrake: 1, ebBrake: 1.2, rolling: 0.05, maxSpeed: 120 } });
+  cab(r).standUntil((v) => v.departWindowOpen);
+  const at = (pos: number, vel: number, speeds: SpeedInput[]) => { r.tick({ dt: 0.1, pos, vel, notch: 0, signal: null, speeds }); return r.view(); };
+  const from = (pos: number): SpeedInput[] => [{ fromM: 400 - pos, toM: 900 - pos, leftM: 800 - pos, kmh: 30, why: "sight" }];
+  assert.deepEqual([at(300, 10, from(300)).limitAhead?.kmh, r.view().limit], [30, null]);
+  assert.deepEqual([r.view().ordered.map((s) => [s.fromM, s.toM])], [[[400, 900]]]);
+  const { limit } = at(500, 10, from(500));
+  assert.deepEqual([limit!.kmh, limit!.why, limit!.over, limit!.tailM], [30, "sight", true, null]);
+  assert.equal(at(850, 8, from(850)).limit!.tailM, 50, "it still holds for the tail");
+  assert.equal(at(901, 8, []).limit, null);
+  assert.equal(r.scorecard().penalties.find((p) => p.reason === "overspeed")?.points, 0.1);
+});
+
+test("a train that runs up too near another at sight is stopped 40 m from it, and that costs", () => {
+  const r = mkRunner(), tick = (roomM: number, vel = 8) => r.tick({ dt: 0.1, pos: 700, vel, notch: 0, signal: { ...RED, distanceM: 300, stopM: 0, roomM } });
+  assert.deepEqual(tick(31).commands, []);
+  assert.deepEqual(tick(20, 0).commands, [], "one that stands is no matter: the other may have come nearer");
+  const { commands, events } = tick(28);
+  assert.deepEqual(cmdsOf({ commands, events }, "seek").map((c) => c.posM), [688]);
+  assert.deepEqual(events.filter((e) => e.type === "penalty").map((e) => [e.reason, e.points]), [["too-near", 100]]);
 });
 
 test("a filmed Route has no signals to obey or to report", () => {

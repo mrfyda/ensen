@@ -5,7 +5,8 @@
 //  under it, and the Service runner's own view (stop distance, clock, prompts).
 //  It answers with the handle, one notch at a time, and the confirm key. It knows
 //  its train and its line as a Driver does: the profile, and the speed boards.
-//  It stops for signals at danger, and leaves no platform against one.
+//  It stops for signals at danger, goes on at sight where one lets it, and leaves no
+//  platform against one.
 //
 //  Runs to the timetable: with time in hand it holds back, and late it goes as
 //  hard as the limits let it.
@@ -121,11 +122,16 @@ export function createAutopilot(phys: TrainPhysics, boards: Board[]): (see: Sigh
     for (let i = board + 1; i < boards.length && boards[i].fromM - posM < vel ** 2 / planned; i++) {
       if (allowed[i] < allowed[board]) heed(Math.max(1, boards[i].fromM - posM - 2 * vel), allowed[i]);
     }
+    let most = allowed[board];
+    for (const { fromM, kmh } of view.ordered) {                 // by signals
+      const speed = (kmh - MARGIN_KMH) / KMH;
+      if (fromM <= posM) most = Math.min(most, speed); else if (speed < most) heed(Math.max(1, fromM - posM - 2 * vel), speed);
+    }
     braking = need > planned * (braking ? 0.5 : 0.95);
     closing ||= braking;
     if (stopM < THERE_M) return -Math.max(slowing(EASY, gradient), vel ** 2 / (2 * Math.max(0.1, stopM + PAST_M)));
     if (braking) return -need;
-    return (Math.min(cap, allowed[board], near) - vel) / EASE_S;
+    return (Math.min(cap, most, near) - vel) / EASE_S;
   }
 
   return (see) => {

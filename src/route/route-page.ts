@@ -546,6 +546,7 @@ function serviceTick(dt: number) {
     confirm: confirmEdge,
     horn: hornEdge,
     signal: TRAFFIC?.tick(dt, standing()),
+    speeds: TRAFFIC?.speeds,
     crossingS: TRAFFIC?.crossingS,
   });
   // Consumed by exactly one tick, whatever it did or did not answer.
@@ -586,7 +587,7 @@ function serviceTick(dt: number) {
       const err = `${e.errorM >= 0 ? "+" : "−"}${cm} cm`;
       toast(e.score == null ? `${e.station} — ${err}` : `${e.station} — ${err} · ${Math.round(e.score)} pts`);
     } else if (e.type === "departure" && e.deltaS != null) {
-      toast(`Departed ${e.station} ${e.deltaS > 0 ? "+" : ""}${e.deltaS}s`, e.early ? "bad" : "ok");
+      toast(`Departed ${e.station} ${e.deltaS > 0 ? "+" : ""}${e.deltaS}s${e.keptS ? `, ${e.keptS}s of it kept by a signal` : ""}`, e.early ? "bad" : "ok");
     } else if (e.type === "overrun") {
       toast(`Overrun at ${e.station} — placed at the stop`, "bad");
     } else if (e.type === "signal-passed") {

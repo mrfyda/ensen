@@ -1,23 +1,25 @@
 // SIGNAL POSTS — the signals of the network beside the track, and what each shows.
 //
-// Their looks are from dated photographs on Wikimedia Commons, named in docs/signalling.md:
-// a black board with round ends and a white edge; green over red over yellow; a post in
-// black and white bands, 75 cm for a main signal and 30 cm for a distant one; the name on
-// a black plate; on the left of the track, or on the right with an arrow to it.
-// ASSUMED: every height and distance, and the lamp above the green for the second yellow.
+// Which stands where is signal-forms.ts's. Their looks are RGS II's, 11 and 16 to 22, and
+// from dated photographs on Wikimedia Commons, all named in docs/signalling.md: a black
+// board with round ends and a white edge, its lowest lamp 4.20 m above the rail; the name
+// on a black plate; on the left of the track, or on the right with an arrow to it.
+// ASSUMED: every other height and distance.
 
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
+import { isCascais } from "../engine/interlocking.ts";
+import { formsOf, litOf } from "./signal-forms.ts";
 import { painted } from "./world-surfaces.ts";
 
 import type { Traffic } from "../engine/traffic.ts";
 import type { Lamp } from "./glow.ts";
 import type { Place } from "./ribbon.ts";
 import type { SectionTrack } from "./section-track.ts";
+import type { Form, Lens } from "./signal-forms.ts";
 import type { NetworkSignals } from "../../schemas/types.js";
 
-type Form = "main" | "station" | "distant" | "order" | "vouga";
 type Aspect = ReturnType<Traffic["aspect"]>;
 
 /** Posts are put up this far around the train, and worked out again each time it has gone so far (m). */
@@ -28,12 +30,11 @@ const ASK_MS = 400, LOOK_MS = 200;
 const BESIDE_M = [2.35, 2.05, -2.35, -2.05], ALONG_M = [0, -4, -8, 5, 10, 15, 25, 40, 60], CLEAR_M = 1.95;
 /** How much lower they stand in a tunnel. */
 const LOW_M = 2.1;
-const PITCH_M = 0.35, FOOT_M = 4.05, LENS_M = 0.21, HOOD_M = 0.2, FACE_X = -0.13;
-const BLACK = 0x0b0c0d, WHITE = 0xe9e9e4, GREY = 0x8d9396, LENS = 0x191c1e, RED = 0x9a1a20;
-const LIGHT = { green: 0x19f59b, yellow: 0xffb21f, red: 0xff2413, white: 0xfff4e0 };
-/** Which of a board's places is lit, from the lowest. */
-const LIT: Record<Aspect, [place: number, color: number][]> = { yellow: [[0, LIGHT.yellow]], red: [[1, LIGHT.red]], green: [[2, LIGHT.green]], "double-yellow": [[0, LIGHT.yellow], [3, LIGHT.yellow]] };
-const PLACES = { main: 4, station: 4, distant: 3 } as const;
+const PITCH_M = 0.35, FOOT_M = 3.84, LENS_M = 0.21, HOOD_M = 0.2, FACE_X = -0.13;
+const BLACK = 0x0b0c0d, WHITE = 0xe9e9e4, GREY = 0x8d9396, LENS = 0x191c1e, RED = 0x9a1a20, BLUE = 0x1d4fa0;
+const LIGHT: Record<Lens | "white" | "orange", number> = { green: 0x19f59b, yellow: 0xffb21f, red: 0xff2413, white: 0xfff4e0, orange: 0xff8a12 };
+/** Where the chevron is, and the board of squares where a train waits for its order with the box above it (m above the rail). */
+const CHEVRON_M = 2.6, ORDER_M = 2.2, BOX_M = 3.1;
 
 const tint = (g: THREE.BufferGeometry, color: number): THREE.BufferGeometry => {
   const flat = g.index ? g.toNonIndexed() : g, c = new THREE.Color(color), n = flat.getAttribute("position").count, colors = new Float32Array(3 * n);
@@ -74,25 +75,27 @@ function board(halfWide: number, tall: number, y: number, lenses: number[]): THR
   ];
 }
 
-/** Where a place on a board of lamps is, above the rail. */
-const lampY = (place: number) => FOOT_M + 0.36 + place * PITCH_M;
+/** Where a lens of a head is above the rail, by its place from the top. */
+const lampY = (lenses: Lens[], place: number) => FOOT_M + 0.36 + (lenses.length - 1 - place) * PITCH_M;
 
-function shapeOf(form: Form): THREE.BufferGeometry {
-  if (form === "order") {
-    // The fixed board at which a train waits for its order.
-    const y = 2.2, half = 0.3, square = (u: number, v: number, color: number) => box(0.012, half, half, [-0.09, y + v * half / 2, u * half / 2], color);
-    return mergeGeometries([box(0.08, 2.95, 0.08, [0, 0.72, 0], GREY), box(0.02, 0.68, 0.68, [-0.075, y, 0], WHITE),
-      square(-1, 1, WHITE), square(1, 1, RED), square(-1, -1, RED), square(1, -1, WHITE)]);
+const pole = (toM: number) => tint(new THREE.CylinderGeometry(0.07, 0.07, toM + 0.75, 10, 1, true).translate(0, (toM - 0.75) / 2, 0), GREY);
+
+function shapeOf({ head, board: figure, bandM, shunts, plate }: Form): THREE.BufferGeometry {
+  if (figure === "chevron") {
+    const arm = (side: number) => { const g = new THREE.BoxGeometry(0.012, 0.1, 0.3); g.rotateX(-side * 0.5).translate(-0.09, CHEVRON_M, side * 0.12); return tint(g, RED); };
+    return mergeGeometries([pole(CHEVRON_M + 0.3), box(0.02, 0.7, 0.7, [-0.075, CHEVRON_M, 0], WHITE), arm(-1), arm(1)]);
   }
-  if (form === "vouga") {
-    return mergeGeometries([tint(new THREE.CylinderGeometry(0.07, 0.07, 3.6, 10, 1, true).translate(0, 1.05, 0), GREY),
-      box(0.3, 0.62, 0.62, [-0.02, 3.1, 0], BLACK), box(0.22, 0.03, 0.66, [-0.27, 3.42, 0], BLACK)]);
+  if (!head) {
+    const half = 0.3, square = (u: number, v: number, color: number) => box(0.012, half, half, [-0.09, ORDER_M + v * half / 2, u * half / 2], color);
+    return mergeGeometries([pole(BOX_M), box(0.02, 0.68, 0.68, [-0.075, ORDER_M, 0], WHITE), square(-1, 1, RED), square(1, 1, WHITE), square(-1, -1, WHITE), square(1, -1, RED),
+      box(0.3, 0.62, 0.62, [-0.02, BOX_M, 0], BLACK), box(0.22, 0.03, 0.66, [-0.27, BOX_M + 0.32, 0], BLACK)]);
   }
-  const places = PLACES[form], tall = places * PITCH_M + 0.36, y = FOOT_M + tall / 2;
-  const lenses = Array.from({ length: places }, (_, i) => i).filter((i) => form !== "distant" || i !== 1).map(lampY);
+  const { lenses, round } = head, tall = lenses.length * PITCH_M + 0.36, y = FOOT_M + tall / 2, belowM = FOOT_M - (shunts ? 0.75 : 0.32);
   return mergeGeometries([
-    ...post(FOOT_M + 0.1, form === "distant" ? 0.3 : 0.75), ...board(0.31, tall, y, lenses),
-    ...(form === "station" ? board(0.2, 0.4001, FOOT_M - 0.24, [FOOT_M - 0.24]) : []),
+    ...(bandM ? post(FOOT_M + 0.1, bandM) : [pole(FOOT_M + 0.1)]), ...board(round ? tall / 2 - 0.0001 : 0.31, tall, y, lenses.map((_, i) => lampY(lenses, i))),
+    ...(shunts ? board(0.2, 0.4001, FOOT_M - 0.24, [FOOT_M - 0.24]) : []),
+    ...(plate ? [box(0.02, 0.46, 0.34, [-0.09, belowM, 0], BLUE)] : []),
+    ...(plate === "P" ? ([[0.32, 0.05, 0, -0.07], [0.05, 0.17, 0.135, 0], [0.05, 0.17, -0.02, 0], [0.2, 0.05, 0.06, 0.08]] as const).map(([h, w, up, right]) => box(0.012, h, w, [-0.103, belowM + up, right], WHITE)) : []),
   ]);
 }
 
@@ -124,7 +127,7 @@ export function footOf(track: SectionTrack, { section, at, facing }: Pick<Networ
 }
 
 export function createSignalPosts(plan: NetworkSignals, track: SectionTrack, material: THREE.Material): SignalPosts {
-  const root = new THREE.Group(), shapes = new Map<Form, THREE.BufferGeometry>(), meshes = new Map<Form, THREE.InstancedMesh>(), plates = new Map<string, THREE.Mesh>();
+  const root = new THREE.Group(), formAt = formsOf(plan), shapes = new Map<string, THREE.BufferGeometry>(), meshes = new Map<string, THREE.InstancedMesh>(), plates = new Map<string, THREE.Mesh>();
   const sections = new Map(plan.sections.map((s) => [s.id, s]));
   /** About where each stands, to look for those near. */
   const about = Float64Array.from(plan.signals.flatMap((g) => {
@@ -134,17 +137,11 @@ export function createSignalPosts(plan: NetworkSignals, track: SectionTrack, mat
   const known = new Map<number, Post>(), plateShape = new THREE.PlaneGeometry(0.62, 0.2).rotateY(-Math.PI / 2), arrow = arrowShape();
   let up: Post[] = [], anchor: Place = { x: 0, y: 0, z: 0 }, wanting = true, againMs = 0, lookMs = 0;
 
-  const formOf = ({ kind, system }: NetworkSignals["signals"][number]): Form => {
-    const { block } = plan.systems[system];
-    if (kind === "distant") return "distant";
-    if (kind === "starting" && block === "telephone") return "order";
-    if (kind === "starting" && block === "simplified") return "vouga";
-    return kind === "block" ? "main" : "station";
-  };
+  const forms = plan.signals.map((_, id) => formAt(id)), cascais = plan.signals.map((g) => isCascais(plan, g));
 
-  function find(id: number): Post | null {
+  function find(id: number, form: Form): Post | null {
     const g = plan.signals[id], foot = footOf(track, g), dark = track.dark(g);
-    return foot && { id, form: formOf(g), ...foot, z: foot.z - (dark ? LOW_M : 0), dark, right: foot.left < 0, name: g.name, aspect: null };
+    return foot && { id, form, ...foot, z: foot.z - (dark ? LOW_M : 0), dark, right: foot.left < 0, name: g.name, aspect: null };
   }
 
   function putUp(nose: Place): void {
@@ -152,16 +149,17 @@ export function createSignalPosts(plan: NetworkSignals, track: SectionTrack, mat
     wanting = false;
     up = [];
     for (let id = 0; id < plan.signals.length; id++) {
-      if (Math.hypot(about[2 * id] - nose.x, about[2 * id + 1] - nose.y) > REACH_M) { known.delete(id); continue; }
-      const post = known.get(id) ?? find(id);
+      const form = forms[id];
+      if (!form || Math.hypot(about[2 * id] - nose.x, about[2 * id + 1] - nose.y) > REACH_M) { known.delete(id); continue; }
+      const post = known.get(id) ?? find(id, form);
       if (!post) { wanting = true; continue; }
       known.set(id, post);
       up.push(post);
     }
-    const all = Map.groupBy(up, (p) => p.form), matrix = new THREE.Matrix4(), turn = new THREE.Quaternion(), axis = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
+    const all = Map.groupBy(up, (p) => JSON.stringify(p.form)), matrix = new THREE.Matrix4(), turn = new THREE.Quaternion(), axis = new THREE.Vector3(0, 1, 0), one = new THREE.Vector3(1, 1, 1);
     for (const mesh of meshes.values()) mesh.count = 0;
     for (const [form, posts] of all) {
-      const mesh = meshFor(form, posts.length), dark = mesh.geometry.getAttribute("dark") as THREE.InstancedBufferAttribute;
+      const mesh = meshFor(form, posts[0].form, posts.length), dark = mesh.geometry.getAttribute("dark") as THREE.InstancedBufferAttribute;
       posts.forEach((p, i) => {
         mesh.setMatrixAt(i, matrix.compose(new THREE.Vector3(...from(p, anchor)), turn.setFromAxisAngle(axis, p.heading), one));
         dark.setX(i, p.dark);
@@ -170,22 +168,22 @@ export function createSignalPosts(plan: NetworkSignals, track: SectionTrack, mat
       mesh.instanceMatrix.needsUpdate = dark.needsUpdate = true;
     }
     const signs = new Set<string>();
-    for (const p of up) for (const text of [p.name, p.right && p.form !== "order" ? "←" : undefined]) if (text) { signs.add(`${p.id} ${text}`); sign(p, text); }
+    for (const p of up) for (const text of [p.name, p.right ? "←" : undefined]) if (text) { signs.add(`${p.id} ${text}`); sign(p, text); }
     for (const [key, it] of plates) if (!signs.has(key)) { root.remove(it); drop(it); plates.delete(key); }
   }
 
-  function meshFor(form: Form, count: number): THREE.InstancedMesh {
-    const had = meshes.get(form);
+  function meshFor(key: string, form: Form, count: number): THREE.InstancedMesh {
+    const had = meshes.get(key);
     if (had && had.instanceMatrix.count >= count) return had;
     if (had) { root.remove(had); had.dispose(); had.geometry.dispose(); }
-    let shape = shapes.get(form);
-    if (!shape) shapes.set(form, shape = shapeOf(form));
+    let shape = shapes.get(key);
+    if (!shape) shapes.set(key, shape = shapeOf(form));
     const room = Math.max(16, count * 2), geometry = shape.clone();
     for (const name of ["dark", "lamp"]) geometry.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(room), 1));
     const mesh = new THREE.InstancedMesh(geometry, material, room);
     mesh.frustumCulled = false;
-    mesh.name = `signals ${form}`;
-    meshes.set(form, mesh);
+    mesh.name = "signals";
+    meshes.set(key, mesh);
     root.add(mesh);
     return mesh;
   }
@@ -206,7 +204,7 @@ export function createSignalPosts(plan: NetworkSignals, track: SectionTrack, mat
       plates.set(key, it);
       root.add(it);
     }
-    const [x, y, z] = from(p, anchor), high = text === "←" ? (p.form === "vouga" ? 2.55 : 3.2) : 2.2, out = 0.12;
+    const [x, y, z] = from(p, anchor), high = text === "←" ? (p.form.head ? 2.75 : 1.7) : 2.2, out = 0.12;
     it.position.set(x - Math.cos(p.heading) * out, y + high, z + Math.sin(p.heading) * out);
     it.rotation.y = p.heading;
   }
@@ -225,9 +223,9 @@ export function createSignalPosts(plan: NetworkSignals, track: SectionTrack, mat
         if (look || !p.aspect) p.aspect = traffic.aspect(p.id);
         const { aspect } = p, [x, y, z] = from(p, nose), dx = -Math.cos(p.heading), dz = Math.sin(p.heading);
         const shine = (high: number, color: number, sizeM: number, shape?: Lamp["shape"], out = 0.36) => into.push({ x: x + dx * out, y: y + high, z: z + dz * out, dx, dz, color, sizeM, shape });
-        if (p.form === "order") continue;                        // a board: the order itself comes on the screen
-        if (p.form === "vouga") shine(3.1, aspect === "red" ? LIGHT.red : LIGHT.white, 0.5, aspect === "red" ? "level" : "upright", 0.2);
-        else for (const [place, color] of LIT[aspect]) shine(lampY(place), color, LENS_M);
+        const { head, board: figure, plate } = p.form;
+        if (figure === "order") shine(BOX_M, aspect === "red" ? LIGHT.red : LIGHT.white, 0.5, aspect === "red" ? "level" : "upright", 0.2);
+        if (head) for (const place of litOf(head, aspect, { cascais: cascais[p.id], passable: plate === "blue" }, performance.now())) shine(lampY(head.lenses, place), LIGHT[cascais[p.id] && head.lenses[place] === "yellow" ? "orange" : head.lenses[place]], LENS_M);
       }
     },
     dispose() {
