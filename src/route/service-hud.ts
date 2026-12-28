@@ -288,6 +288,7 @@ function drawSignal(ctx: CanvasRenderingContext2D, g: SignalAhead, W: number, no
     // The black box: a level red bar is closed, an upright white one is open.
     const at = hy + (headH - 34) / 2, given = g.aspect !== "red";
     ctx.fillStyle = "#0b0d0f"; ctx.fillRect(hx - 4, at, 34, 34);
+    ctx.lineWidth = 2; ctx.strokeStyle = "rgba(236,242,247,0.5)"; ctx.strokeRect(hx - 4, at, 34, 34);
     ctx.fillStyle = given ? "#fff4e0" : LIT.red;
     if (given) ctx.fillRect(hx + 10, at + 5, 6, 24); else ctx.fillRect(hx + 1, at + 14, 24, 6);
   } else if (g.order) {

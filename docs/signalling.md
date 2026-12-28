@@ -3,14 +3,14 @@
 What the signals of the national network mean here, where they stand, and how the
 other trains are kept apart. Each rule has its source, or says ASSUMED.
 
-The regulation itself, RGS II, is published by IMT. IMT's site refuses automated
-readers, so the rules for signals come from what the infrastructure manager and others
-publish about it, and **nobody has checked those against its text**. The rules for
-[speed limits](#speed-limits) are from the text.
+What signals order comes from the text of the regulation itself, RGS II. The table
+[The game against the regulation](#the-game-against-the-regulation) sets every rule of the
+game beside its section, so that anyone can check it. The text says little of *where*
+signals stand and when each is cleared: that comes from the other sources, or is ASSUMED.
 
 | | Source | Read |
 |---|---|---|
-| **RGS** | IMT, *Regulamento Geral de Segurança II – Sinais*, V1.0. Not in the repository: all rights reserved | 2026-12-28 |
+| **RGS** | IMT, *Regulamento Geral de Segurança II – Sinais*, V1.0, June 2023, 154 pages. **RGS A1** is its Annex 1, for the Cascais line. Not in the repository: all rights reserved | 2026-12-28 |
 | **DR** | IP, *Diretório da Rede 2027, 1.ª Adenda*: Annexes 2.1, 2.3.3, 2.3.10, 2.3.13 ([PDF](https://servicos.infraestruturasdeportugal.pt/sites/default/files/1%C2%AA%20Adenda%20Diretorio%20da%20Rede%202027_signed.pdf)) | 2026-12-26 |
 | **T** | IP, *Terminologia*, which quotes RGS II for the kinds of signal ([page](https://www.infraestruturasdeportugal.pt/pt-pt/terminologia)) | 2026-12-26 |
 | **R** | REFER (the manager before IP), seminar on traffic safety, 2012 ([PDF](http://www.logistel.pt/noticias/Seminario/BC_REFER.pdf)) | 2026-12-26 |
@@ -22,19 +22,126 @@ publish about it, and **nobody has checked those against its text**. The rules f
 
 | Shows | Order | Source |
 |---|---|---|
-| Red | Stop before it. | T: a main signal is one that can order an absolute stop |
-| Yellow | Be ready to stop at the next main signal. | R: red follows yellow; T: *sinal de precaução* |
-| Double yellow | The next one shows yellow: the signal at danger is the second. | R: "Vermelho – Amarelo – Duplo Amarelo – Verde", on the newer lines |
-| Green | Run at the speed the line allows. | T: *sinal de via livre* |
+| Red | Stop before it, and wait until it clears. | RGS 20 |
+| Red, with a blue plate and a white P | Stop before it and stand 30 s. Then go on [at sight](#at-sight), until the tail is past the next signal. | RGS 21.1.1, 21.3.1 |
+| Yellow | The next signal may show caution or stop. | RGS 23.2 |
+| Double yellow | The same, one signal earlier: the next one shows yellow. | RGS 23.2 gives it the words of one yellow, and 23.3.2 a higher speed. R has the order: "Vermelho – Amarelo – Duplo Amarelo – Verde" |
+| Green | Run at the speed the line allows. | RGS 28 |
+| A white square with a red chevron | The home signal of the Vouga line. Go in at sight, as far as the place to stop. It never changes. | RGS 22.1.4, 22.2.6 |
 
-- A **main signal** (home, starting or block) shows any of them. A **distant signal**
-  (*sinal avançado*) shows only yellow or green, for the main signal after it (T, L).
+**The Cascais line has a code of its own** (RGS A1, 3.2 to 3.7). It covers the whole line
+from Cais do Sodré to Cascais, and nothing else: here, the track with that line's own
+automatic braking (DR 2.3.13).
+
+| Shows | Order | In the game |
+|---|---|---|
+| Green | Run normally. | As elsewhere. |
+| Orange | A stop is likely on the stretch that it protects. | The next signal is at danger, or the track ends. |
+| Orange, flashing | The next main signal sets the speed. | The next signal shows orange. |
+| Red | Stop before it. | Home and starting signals. |
+| Red, flashing, with a blue plate | Stand 5 s, then go on at sight. A train that is at sight already need not stand. | Block signals. |
+
+ASSUMED: what decides between orange and flashing orange. The annex has only the words above.
+Its *protected stretch* runs from one signal to the next, or to the end of the track (A1 1.2).
+So a stop before the next signal is a stop on that stretch.
+
+- A **main signal** can order a stop: home, starting or block. A **distant signal**
+  (*sinal avançado*) shows only yellow or green here, for the main signal after it. It goes
+  by whether that one is *closed* (RGS 11.1.2). So it shows green before a yellow one.
 - What a signal shows follows from the next one at danger on the way. An automatic signal
   on a double line is green by itself while its block is free, whether a train has asked
   for it or not. The Player's signals are asked for early enough that none holds it back
   only because the next has not been cleared yet.
 - ASSUMED: a line shows double yellow where the next block is shorter than a train
-  needs to stop at 0.5 m/s² from the posted speed.
+  needs to stop at 0.5 m/s² from the posted speed. RGS does not say where it is used.
+
+### Behind another train
+
+What a Player sees on the way up to a train that stands ahead.
+
+| Line | One after the other | Source |
+|---|---|---|
+| Automatic | green, double yellow where the last block is short, yellow, red. The red of a block signal can be passed at sight after 30 s; a home or starting signal's cannot. | RGS 28, 23.2, 21.3.1, 20.3; *RCAP* in 4: what a signal shows always depends on the next |
+| Automatic with distants | green, **distant** yellow, red. The main signals tell nothing of each other. The red of a block signal can be passed as above. | *RCASA* in 4: no signal depends on the next in open line, but a distant on its main signal; 11.1.2; 21.3.1 |
+| Interposed | red at the starting signal, until the train ahead is in the next station. Then green, distant yellow, home signal red. | *RCI* in 4; 11.1.2; 20 |
+| Telephone | no order to go, until then. Then the order, distant yellow with 45 km/h at the home signal, home signal red. | *RCT* in 4; 90.4; 23.3.2; 20 |
+| Simplified (Vouga) | no order to go, until the next station has a track free. Then in at sight past the home board. | *SISE* in 4; 44; 22.2.6 |
+| Cascais | green, flashing orange, orange, flashing red. That one can be passed at sight after 5 s. | RGS A1, 3.4 to 3.7 |
+
+`tests/traffic.test.ts` runs a Player up behind a train on each kind of line, and checks
+these sequences.
+
+### At sight
+
+*Marcha à vista*: the Driver has to be able to stop within the track that is seen, and
+never runs faster than 30 km/h (RGS 4). On the Cascais line it is 40 km/h (RGS A1 1.2). There
+it is 30 over switches, but no block that can be entered at sight has a switch in it here.
+
+- **Only the Player runs past a red at sight.** The screen counts the seconds down, and says
+  when the train may go on. Going past sooner is still passing a signal at danger.
+- The speed at sight is scored like any other limit, from the signal until the tail is past
+  the next (RGS 21.3.1, 6.1).
+- The screen tells the metres to the train ahead from 500 m on. RGS 21.3.1 has the Driver
+  stop at a suitable distance from it, as it could roll back. ASSUMED: 30 m. A train still
+  moving nearer than that is stopped at once, 40 m off, and it costs 100 points on the
+  safety axis: the game shows no collision.
+- It is allowed where the trains on the block all go the same way, and no switch lies in it.
+  If the block is free, the signal is about to clear, and does within seconds.
+- **The other trains wait** at such a signal until it clears, which is simpler than the rule.
+  In a whole day three of 1,324 trains wait there for 30 s or more. In return no other
+  train is ever let onto a block with a train in it, and `pnpm traffic:day` can check just that.
+- On the Vouga line every train goes in at sight, from the home board to where it stands.
+
+### Speed after caution
+
+Convel's panel in the cab gives the speed where there is one (RGS 23.3.1). The game does
+not have its braking curve: see [Convel](#convel). Of the lines without it, only the
+telephone lines have yellow signals:
+
+- **45 km/h at the home signal** after a yellow distant (RGS 23.3.2). It has to be reached by
+  the next signal at the latest (RGS 6.2). ASSUMED: it holds over the last 20 m before it.
+- **30 km/h to a siding**, after a yellow home signal: from the switch to the place to stop,
+  or until the tail is off the siding (RGS 23.3.2, 23.4, 90.5.1).
+- ASSUMED: a home signal there is yellow for a siding and green straight on, as no signal
+  stands behind it that it could tell of. A siding is track whose speed the map does not
+  have. CP's times speak for this. With a yellow signal and 30 km/h at every stop, half the
+  arrivals on these lines are within 15 s of time, and without it 79% are.
+- On the Cascais line orange has no figure (RGS A1, 3.5 and 3.6), so none is enforced.
+
+The Player is told of these speeds as of the speed limits, in time to brake, and they are
+scored in the same way.
+
+## The game against the regulation
+
+| Rule here | RGS | |
+|---|---|---|
+| Signals stand on the left of their track, or on the right with an arrow | 11 | as the regulation |
+| Bands of 75 cm on home signals and on main signals in open line | 11.1.1 | as the regulation. The second kind is only drawn where the map has a signal in open line whose name begins with S (16) |
+| Bands of 30 cm on distants and, on automatic lines, on the last block signal before a home signal | 11.1.2 | as the regulation: what that one shows depends on the home signal |
+| Plain posts for starting signals and the other block signals | 11.1.1, 11.1.3 | the text names no bands for them |
+| Names on a plate | 16 | as the regulation, where the map has them |
+| A rounded black board with a white edge; a round one for a distant that tells only of its main signal | 17.2 | as the regulation. ASSUMED which distants those are: on interposed and telephone lines, where nothing watches the track in between |
+| Which lamps a board has, and in which order | 18 (p. 34) | as the regulation |
+| The lowest lamp 4.20 m above the rail | 4, *sinal luminoso alto* | as the regulation; lower in tunnels, which is ASSUMED |
+| Red is a stop until it clears | 20 | simplified: nobody gives leave to pass it (20.4) |
+| The board of red and white squares, which a train passes as it leaves | 20.1.5, 20.3 | as the regulation: on the Vouga line alone |
+| Red with a P: 30 s, then at sight | 21.1.1, 21.3.1 | as the regulation for the Player; simplified for the others, which wait |
+| Red with a white lamp | 21.1.2, 21.3.2 | left out: nothing tells when one is used |
+| Flashing red | 22.1.1 | left out, but on the Cascais line. It lets a train up to a main signal at sight |
+| The Vouga's home board | 22.1.4, 22.2.6 | as the regulation |
+| Yellow, double yellow | 23.2 | as the regulation |
+| The speed after them, without Convel | 23.3.2, 23.4, 6.2 | as the regulation for the Player; the others brake for the signal itself |
+| The same, with Convel | 23.3.1 | left out: no source gives the panel's figures |
+| Flashing yellow; green with flashing yellow; flashing green | 25, 26, 27 | left out. All three may stand on main, distant and block signals, but nothing tells where. Double yellow does the work of the first |
+| Green | 28 | as the regulation |
+| Shunting signals | 29, 30 | left out; the lamp for it is drawn unlit |
+| At sight: 30 km/h | 4, 6.1 | as the regulation |
+| Speed limits and their boards | 33 to 35 | see [Speed limits](#speed-limits) |
+| The box at the end of the Vouga's stations | 44 | as the regulation: a level red bar, or an upright white one |
+| Boards that count down to a signal | 45 | left out |
+| The order to go on telephone lines | 90.4, 90.5.1 | simplified: a person gives it with a whistle, and a rolled red flag or a green lantern. It is told on the screen, and nobody is drawn |
+| The Cascais line's signals and what they order | A1 2.1, 3.2 to 3.7 | as the regulation, but for the choice of orange, which is ASSUMED |
+| Its blue lamp, for stations that are closed | A1 3.4.1 | left out: nothing tells when one is closed |
 
 ## What signals look like
 
@@ -50,16 +157,19 @@ were looked at; none is in the repository. Drawn by `src/route/signal-posts.ts`.
 | On the Vouga line, a black box at the end of a station: a level red bar is closed, an upright white one is open. | [SCAC](https://commons.wikimedia.org/wiki/File:Sinal_Ferrovi%C3%A1rio_de_%C2%ABCondi%C3%A7%C3%B5es_de_Acesso_a_Cant%C3%A3o%C2%BB_(fechado).jpg), 2020 |
 | A square board of red and white squares, where a train on a simplified line has to stop before it leaves a station. | [Absolute stop, RES and SISE](https://commons.wikimedia.org/wiki/File:Sinal_ferrovi%C3%A1rio_de_paragem_absoluta_(RES_e_SISE).jpg), 2021 |
 
-- ASSUMED: every height and distance; that the lamp above the green is the second yellow;
-  four lamps on every main signal, as any of them can have to show double yellow in the
-  game. The photographs show boards with three as well.
+- Those are how signals look. **Which stands where goes by RGS**: 11, 16 to 22, and A1 2.1.
+  `src/route/signal-forms.ts` says it, for the posts and for the screen alike. Four lamps
+  stand where double yellow can be shown, and three elsewhere.
+- ASSUMED: every height and distance but the 4.20 m; the size of the blue plates; that a
+  flashing lamp is on for half a second and off for as long.
 - The round board under a home or starting signal is drawn with its lamp out. What it
   shows is for shunting, which is left out.
-- **On telephone lines the order to go is a person's.** ASSUMED: the board of red and
-  white squares stands where the starting signal would. It never changes. The order is
-  told on the screen, as "Order to go: not yet" or "given".
-- On the Vouga line the black box shows it. Home signals on both kinds of line are drawn
-  as colour lights, which is ASSUMED.
+- **On telephone lines no signal stands for the order to go.** RGS has it given by a person
+  (90.4), and knows stations there without starting signals (23.4, 61.2) and even with
+  distants alone (22.2.4). ASSUMED: every one of them has distants and home signals, and
+  none has a starting signal. The map has none either.
+- On the Vouga line the board of squares and the black box above it stand at the end of a
+  station, and the board with the chevron before it. ASSUMED: how they are arranged.
 - No semaphore is drawn. L says that some lines had mechanical signals, but no source was
   found for where one still works.
 - Lamps are drawn no smaller than a few pixels, so that they can be read from as far as a
@@ -68,11 +178,16 @@ were looked at; none is in the repository. Drawn by `src/route/signal-posts.ts`.
 ## What the Player sees and does
 
 - The next signal, its distance and what it shows are at the top right, in words and with
-  the lit lamp in its place. A distant signal is called one.
+  the lit lamp in its place, on a head like the real one's. A blue plate under it means that
+  its red can be passed at sight. A distant signal is called one.
 - A signal at danger has its reason under the task: "Red signal: IR 995 has the single
-  line to Pinhão".
+  line to Pinhão". Under that stands what to do, if there is anything: "Stand 12 s more, then go
+  on at sight".
+- While the train runs at sight, the limit says so, and the task tells how far the next
+  train is.
 - The debrief says how many were passed at danger, and how long the train was kept.
-- Where a train has to stand before a signal, the Service's clock runs on.
+- Where a train has to stand before a signal, the Service's clock runs on. What a starting
+  signal at danger adds to a departure costs no points there (ADR-0009).
 
 ## Speed limits
 
@@ -134,7 +249,7 @@ DR gives the block system of every stretch of line, by map (2.3.10) and in kilom
 | `simplified` | SISE, on the Vouga line | One block from station to station, by orders to the train. | R, for the older RES |
 
 On telephone and simplified lines the order to go is a person's, not a signal's. The
-starting signals there stand for that order.
+starting signals in the data stand for that order there.
 
 ## Where signals stand
 
@@ -145,6 +260,9 @@ starting signals there stand for that order.
 - **Block**: every 600 m where the posted speed is 100 km/h or less, every 900 m above
   that, and once half-way on `automatic-distants` lines.
 - **Distant**: where a train that brakes at 0.5 m/s² from the posted speed has to begin.
+- Lines with one block from station to station have no signals in between. Six that the map
+  has there are left out: RGS knows block signals on automatic lines alone (11.1.3).
+- The Vouga line has no distants, because its home boards never change.
 
 The first four distances are the medians of the map's own signals (106 starting, 52
 home, and 211 pairs of block signals). Everything placed by them carries `assumed`. The counts for each
@@ -169,7 +287,7 @@ back before the signal, as after an overrun: the track beyond belongs to another
 Until then nobody is let onto the track that it will stand on again. If it comes within
 30 m of another train there, it is put back at once (ASSUMED: the game shows no collision).
 On lines without Convel nothing would brake the train but the Driver; the game brakes
-it there too.
+it there too. A block signal that the train may pass at sight is none of this.
 
 Left out: the braking curve towards a signal at danger, whose terms no source gives;
 the speed supervision at 5 and 10 km/h, because ADR-0009 already has a rule for speed.
@@ -180,6 +298,9 @@ A signal is cleared for a train when:
 
 1. the track up to the next main signal is free, switches included, and
 2. afterwards every train could still get home, one after another.
+
+On the Vouga line the home board cannot hold a train. So the order to go is only given when
+the next station has a track free as well.
 
 The second rule keeps opposing trains off a single line, and it makes a deadlock
 impossible: there is always a train that can go on. A train may wait on the way only
@@ -243,9 +364,10 @@ where the others can pass it.
 
 - **Freight, Fertagus and engineering trains**: they are not in CP's timetable. The
   Sul line between Campolide and Setúbal is really busier than here.
-- Signals for shunting and for the wrong track, and permission to pass a block signal
-  at danger at walking pace: a red here is always a stop until it clears.
+- Signals for shunting and for the wrong track, and leave given by a person to pass a
+  signal at danger (RGS 20.4).
 - Aspects and indicators for a diverging route (RGS 35.2). The switch's speed limit is on
   the line's own boards.
-- The flashing green above 140 km/h, which only the hobby source describes.
+- The aspects marked so in [the table](#the-game-against-the-regulation), among them the
+  flashing green for trains above 140 km/h (RGS 27).
 - An overlap beyond a signal at danger.

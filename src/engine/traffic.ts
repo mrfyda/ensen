@@ -758,7 +758,7 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
   /** Whether the Player, who keeps to the booked track, or a train that runs through without a stop, will want a block while this train is on it. A loop is only left to the Player, and only if it would stand where the Player has to run. */
   function isWanted(t: Train, way: Way, fromM: number, toM: number, nowS: number, round?: Round): boolean {
     const { begins } = t.way, onLoop = round ? t.platforms.findIndex(([a, b]) => (a + b) / 2 > begins[round.after + 1] && (a + b) / 2 < begins[round.before]) : -1;
-    const call = onLoop < 0 ? t.noses.findIndex((m) => m > fromM && m <= toM) : onLoop, stop = t.calls[call], leavesS = stop ? stop.depS ?? nowS + GONE_S : nowS;
+    const call = onLoop < 0 ? t.noses.findLastIndex((m) => m > fromM && m <= toM) : onLoop, stop = t.calls[call], leavesS = stop ? stop.depS ?? nowS + GONE_S : nowS;
     const standsM = onLoop < 0 ? toM : begins[round!.after + 1] + noseAt(platformOn(round!.loop, t.service, stop)!, t.lengthM);
     // It can also have the time to wait where it does not call: some passing loops have no platform.
     const spare = standsLong(t, stop ? leavesS : leftS(t, fromM)), untilS = Math.max(nowS + 60, leavesS) + (spare ? VAGUE_S + spare : 30);

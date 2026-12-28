@@ -33,8 +33,8 @@ const LOW_M = 2.1;
 const PITCH_M = 0.35, FOOT_M = 3.84, LENS_M = 0.21, HOOD_M = 0.2, FACE_X = -0.13;
 const BLACK = 0x0b0c0d, WHITE = 0xe9e9e4, GREY = 0x8d9396, LENS = 0x191c1e, RED = 0x9a1a20, BLUE = 0x1d4fa0;
 const LIGHT: Record<Lens | "white" | "orange", number> = { green: 0x19f59b, yellow: 0xffb21f, red: 0xff2413, white: 0xfff4e0, orange: 0xff8a12 };
-/** Where the chevron is, and the board of squares where a train waits for its order with the box above it (m above the rail). */
-const CHEVRON_M = 2.6, ORDER_M = 2.2, BOX_M = 3.1;
+/** Where the chevron is, above any speed board in front of it; and the board of squares where a train waits for its order with the box above it (m above the rail). */
+const CHEVRON_M = 3.5, ORDER_M = 2.2, BOX_M = 3.1;
 
 const tint = (g: THREE.BufferGeometry, color: number): THREE.BufferGeometry => {
   const flat = g.index ? g.toNonIndexed() : g, c = new THREE.Color(color), n = flat.getAttribute("position").count, colors = new Float32Array(3 * n);

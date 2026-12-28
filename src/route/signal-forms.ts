@@ -55,7 +55,7 @@ export function formsOf(plan: NetworkSignals): (id: number) => Form | null {
   const main = Map.groupBy(signals.filter((g) => g.kind !== "distant"), (g) => g.section * g.facing), leads = new Map<number, number[]>();
   for (const { id, joints: [a, b] } of sections) for (const [j, i] of [[a, id], [b, -id]]) leads.set(j, [...leads.get(j) ?? [], i]);
 
-  /** Whether the next main signal on the line is a home signal: RGS II 11.1.2 gives the one before it the bands of a distant. */
+  /** Whether the next main signal on the line is a home signal: RGS II 11.1.2 gives the one before it the bands of a distant, where what that shows depends on it. */
   function precedesHome(g: Signal): boolean {
     const along = (v: Signal) => v.at * v.facing;
     let i = g.section * g.facing, next = main.get(i)!.filter((v) => along(v) > along(g));
@@ -71,7 +71,7 @@ export function formsOf(plan: NetworkSignals): (id: number) => Form | null {
     const g = signals[id], { kind } = g, { block } = plan.systems[g.system], cascais = isCascais(plan, g), passable = standFor(plan, g) !== null;
     if (block === "simplified") return { head: null, board: kind === "home" ? "chevron" : "order", bandM: 0, shunts: false, plate: null };
     if (block === "telephone" && kind === "starting") return null;               // the order to go is a person's: 90.4
-    const bandM = cascais || kind === "starting" ? 0 : kind === "distant" ? 0.3 : !passable ? 0.75 : precedesHome(g) ? 0.3 : 0;
+    const bandM = cascais || kind === "starting" ? 0 : kind === "distant" ? 0.3 : !passable ? 0.75 : block === "automatic" && precedesHome(g) ? 0.3 : 0;
     return { head: headOf(kind, block, cascais), board: null, bandM, shunts: kind === "home" || kind === "starting", plate: !passable ? null : cascais ? "blue" : "P" };
   };
 }
