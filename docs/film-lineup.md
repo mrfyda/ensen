@@ -727,3 +727,33 @@ As a tool run by us, yes. As a feature for any film a Player loads, not yet:
   refused, a shorter one may not be.
 - **Not tried:** rain, night, a dirty window, other gauges, a line with long straights at 25 fps, and a film from a camera
   that zooms or is stabilised.
+
+# Fourth film
+
+A blind test again. The tool has been mended on each of the three films, so none of them says what it does on
+a film it has never seen. This section was committed step by step, each step before the next one was begun.
+
+## How the film is chosen, written before looking for one
+
+A film fits if all of this holds:
+
+- **What it shows:** the view ahead from the cab of a train on lines that are in `network/`, by day, from a camera that is
+  fixed to the train.
+- **How much:** one unbroken piece of 30 minutes or more that begins and ends beside a platform and has 8 stations or more
+  with platforms, stopped at or passed. No cuts and no change of speed inside that piece: the tool is known not to
+  handle them. Titles before and after it are cut off by the rule used for the third film.
+- **Where:** none of it on the stretches of the first three films, in either direction: Alcântara-Terra or Campolide to
+  Castanheira do Ribatejo, and Régua to Pocinho. All of it on one path of the network.
+- **Gauge:** Iberian. The tool has it as a constant and says so, which leaves out the metre-gauge Vouga line.
+- **Picture:** 720 lines or more.
+- **Leave to use it:** the page and the channel do not forbid it, and the site gives it without a login.
+
+**Rain, a dirty window, reflections, an overlay, tunnels, long straights, or another frame rate are no reason to
+pass a film over.** Nor is anything else that looks hard.
+
+The search is YouTube's own, 50 results for each of these in turn, in the order the site gives them: `cab ride Portugal`,
+`cab view Portugal comboio`, `viagem na cabine comboio linha Portugal`, `Führerstandsmitfahrt Portugal`. **The first
+film that fits is taken**, from a channel that none of the first three came from. Only if all four searches have none does a
+film from a channel already used count. Films are judged by title, length, description and a few
+still pictures. If one is taken and then turns out not to fit before the tool has seen it, the next one is taken
+and that is written down.
