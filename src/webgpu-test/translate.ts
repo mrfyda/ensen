@@ -104,6 +104,8 @@ export function translate(renderer: THREE.WebGPURenderer, inline: boolean): Page
       }
       return material.premultipliedAlpha ? T.premultiplyAlpha(out) : out;
     };
+    // What draws from lists of its own has more to say (plants.ts).
+    (material.userData.nodes as ((node: N) => void) | undefined)?.(node);
     return node;
   };
   return page;

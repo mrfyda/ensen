@@ -7,6 +7,7 @@
 //   &pass=own             colours and haze the new renderer's own way: light is added up in a half-float
 //                         buffer and tone mapped afterwards, all of it. Left out, each material does it itself
 //                         as WebGLRenderer's do, and the buffer is not needed.
+//   &stock                without the two mends below for what three.js 0.185.1 makes anew while driving
 //   &gpu                  also times the graphics card
 
 import * as THREE from "three/webgpu";
@@ -26,20 +27,34 @@ export async function start(params: URLSearchParams): Promise<void> {
   }
   // `init` is asynchronous and the game makes its renderers where it cannot wait: both are made ready first.
   const inline = params.get("pass") !== "own";
-  const ready = await Promise.all([true, false].map((alpha) => open(alpha, asked === "webgpu-gl", inline, gpu)));
+  const mended = !params.has("stock"), ready = await Promise.all([true, false].map((alpha) => open(alpha, asked === "webgpu-gl", inline, gpu, mended)));
   make.renderer = ({ alpha }) => timed(ready[alpha ? 0 : 1], alpha ? "cab" : "world", gpu);
-  make.reflections = (renderer) => new THREE.PMREMGenerator(renderer as unknown as THREE.Renderer) as unknown as ReturnType<typeof make.reflections>;
+  make.reflections = (renderer) => {
+    const pmrem = new THREE.PMREMGenerator(renderer as unknown as THREE.Renderer), { fromScene } = pmrem;
+    let kept: THREE.RenderTarget | null = null;
+    // A new picture to mirror is a new shader for all that mirrors it. The same one drawn again is not.
+    if (mended) pmrem.fromScene = (scene, sigma, near, far, options) => {
+      kept = fromScene.call(pmrem, scene, sigma, near, far, { ...options, ...(kept && { renderTarget: kept }) });
+      return Object.assign(kept, { dispose() {} });
+    };
+    return pmrem as unknown as ReturnType<typeof make.reflections>;
+  };
   // WebGPU has no vertex format of three bytes.
   make.tints = (rgb) => new THREE.InstancedBufferAttribute(Float32Array.from(rgb, (v) => v / 255), 3);
   make.lamps = (material) => new THREE.Mesh(new LampQuads(), material) as unknown as ReturnType<typeof make.lamps>;
 }
 
-async function open(alpha: boolean, forceWebGL: boolean, inline: boolean, trackTimestamp: boolean): Promise<Classic> {
+async function open(alpha: boolean, forceWebGL: boolean, inline: boolean, trackTimestamp: boolean, mended: boolean): Promise<Classic> {
   const renderer = new THREE.WebGPURenderer({ antialias: true, alpha, powerPreference: "high-performance", forceWebGL, trackTimestamp });
   // With nothing left to do after a frame, the renderer draws straight to the page. It asks for a smooth canvas only if it knows that by now.
   if (inline) renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
   await renderer.init();
   const look = translate(renderer, inline);
+  if (mended) {
+    // Up to so many copies of a mesh have their places in a uniform buffer, whose length is part of the shader: a shader for every number of copies.
+    const { backend } = renderer as unknown as { backend: { createNodeBuilder(...of: unknown[]): { getUniformBufferLimit(): number } } }, { createNodeBuilder } = backend;
+    backend.createNodeBuilder = (...of) => Object.assign(createNodeBuilder.apply(backend, of), { getUniformBufferLimit: () => 0 });
+  }
   if (inline) {
     Object.defineProperty(renderer, "toneMapping", { get: () => THREE.NoToneMapping, set() {} });
     Object.defineProperty(renderer, "toneMappingExposure", { get: () => look.exposure, set: (v: number) => { look.exposure = v; } });
@@ -47,6 +62,7 @@ async function open(alpha: boolean, forceWebGL: boolean, inline: boolean, trackT
 
   // Shadows are asked for at their lights here, not at the renderer.
   let due = false;
+  const behind = new THREE.Color();
   const { render } = renderer, shadowMap = renderer.shadowMap as typeof renderer.shadowMap & { autoUpdate: boolean; needsUpdate: boolean };
   Object.defineProperty(shadowMap, "needsUpdate", { get: () => due, set: (v: boolean) => { due = v; } });
   renderer.render = (scene, camera) => {
@@ -55,7 +71,11 @@ async function open(alpha: boolean, forceWebGL: boolean, inline: boolean, trackT
       if (shadow && (it as THREE.Light).isLight) Object.assign(shadow, { autoUpdate: false, needsUpdate: true });
     });
     due = false;
+    // A plain background is not tone mapped either, but it is put into the page's own colours.
+    const held = scene as THREE.Scene, { background } = held;
+    if (inline && background instanceof THREE.Color && !renderer.getRenderTarget()) held.background = behind.copyLinearToSRGB(background);
     render.call(renderer, scene, camera);
+    held.background = background;
   };
   return Object.assign(renderer, { forceContextLoss() {} }) as unknown as Classic;
 }
