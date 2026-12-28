@@ -32,6 +32,7 @@ export async function openFilmed(params: URLSearchParams): Promise<Drive> {
         startAt: params.get("from") ?? undefined, endAt: params.get("to") ?? undefined,
         stations: meta.stations, anchor: meta.anchor, limits: meta.limits, service: meta.service,
         totalM: coord.totalM, unitMaxKmh: train.physics.maxSpeed, safety: train.safety, posAtSourceT: coord.posAtSourceT,
+        lengthM: (train.spec.lengthM ?? 0) * (cfg.coupledUnits ?? 1), physics: train.physics,
       },
       totalM: coord.totalM,
       gradient: () => 0,                                     // the film was shot on real ones; the train drives as if on the level
@@ -39,7 +40,6 @@ export async function openFilmed(params: URLSearchParams): Promise<Drive> {
       // otherwise the platform would chime twice, once for the Driver's schedule and once for the Player's.
       sounds: { ...cfg, environment: { ...cfg.environment, triggers: (cfg.environment?.triggers ?? []).filter((t) => t.kind !== "departure_chime") } },
       heardAt: (posM) => coord.frameToSrcT(coord.frameAtPos(posM)),
-      unposted: () => null,
       async outside(surface, startM) {
         const { gaugeMm, supply } = train.spec;
         if (!gaugeMm) throw new Error(`${train.name} declares no gauge to lay its track to`);

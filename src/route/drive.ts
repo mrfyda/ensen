@@ -23,9 +23,7 @@ export interface Leg {
   /** What it sounds like along the way. Times in it are what `heardAt` gives. */
   sounds: AudioRoute;
   heardAt(posM: number): number;
-  /** The speed to keep to where none is posted, which is not scored; null where one is, or nothing is known. */
-  unposted(posM: number): number | null;
-  /** The same speeds as the autopilot wants them told, in order along the line. */
+  /** The speed limits as the autopilot wants them told, in order along the line. */
   boards?: Board[];
   /** Makes the view of its world, for a train that stands at `startM`. */
   outside(surface: HTMLCanvasElement, startM: number): Promise<OutsideView>;

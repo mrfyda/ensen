@@ -45,7 +45,7 @@ export interface ServiceCall extends Call {
 export interface ServiceRun {
   runner: ServiceRunnerOpts;
   calls: ServiceCall[];
-  /** The speed to keep to, all the way. `assumed` where none is posted: the runner does not score those. */
+  /** The speed posted at every place, all the way. `assumed` where none is: the runner does not score those. */
   limits: (Stretch & { kmh: number; assumed: boolean })[];
   /** Heights from the radar model, out by a few metres. */
   coarse: Stretch[];
@@ -89,7 +89,7 @@ const STEP_M = 5;
 const BUFFER_M = 5;
 /** Degrees: track that goes on from another leaves its end within this. */
 const STRAIGHT = 4;
-const LIMIT_SOURCE = "OpenStreetMap maxspeed on the track taken, with network/limit-corrections.yaml, not checked against IP's tables";
+const LIMIT_SOURCE = "OpenStreetMap maxspeed on the track taken, with network/limit-corrections.yaml, not checked against IP's tables", NO_SOURCE = "none on the map";
 
 /** Null if the train does not run under that date. */
 export async function timetabledService<U extends UnitFacts>(
@@ -188,18 +188,19 @@ async function layRun(net: Tracks, run: Run, calls: Call[], { unit, lengthM, ser
     ...[...passed].map(([stop, p]) => ({ name: net.stationName(stop), km: (p.fromM + p.toM) / 2000, t: null, stop: false })),
   ].sort((a, b) => a.km - b.km);
 
-  const track = cut({ x, y, z, s }, start - BEHIND_M, start + end + BEYOND_M, start);
+  const track = cut({ x, y, z, s }, start - BEHIND_M, start + end + BEYOND_M, start), gradient = slope(z, s, start, lengthM);
   return {
     runner: {
       stations,
       anchor: { wallClock: startsAt.toLocaleTimeString("en-GB", { timeZone: "Europe/Lisbon" }), sourceT: 0, synthetic: false },
       posAtSourceT: placeAt(stands.flatMap((c, i) => [times[i].arr, times[i].dep].flatMap((t) => (t == null ? [] : [[t, c.posM]])))),
-      limits: limits.filter((l) => !l.assumed && l.toM > 0 && l.fromM < end)
-        .map((l) => ({ fromKm: Math.max(0, l.fromM) / 1000, toKm: Math.min(end, l.toM) / 1000, kmh: l.kmh, source: LIMIT_SOURCE })),
+      limits: limits.filter((l) => l.toM > -lengthM && l.fromM < end)
+        .map((l) => ({ fromKm: Math.max(-lengthM, l.fromM) / 1000, toKm: Math.min(end, l.toM) / 1000, kmh: l.kmh, source: l.assumed ? NO_SOURCE : LIMIT_SOURCE, ...(l.assumed ? { assumed: true } : {}) })),
       service,
       totalM: Math.min(s.at(-1)! - start, end + BEYOND_M),
       unitMaxKmh: unit.physics.maxSpeed,
       safety: unit.safety,
+      lengthM, physics: unit.physics, gradient,
     },
     calls: stands,
     limits,
@@ -209,7 +210,7 @@ async function layRun(net: Tracks, run: Run, calls: Call[], { unit, lengthM, ser
     tunnels, switches, bells,
     sections: sections.map((id, k) => ({ id, ...along(k, 0, begins[k + 1] - begins[k]) })),
     pieces: [...pieces].map(([id, stretch]) => ({ id, ...stretch })),
-    gradient: slope(z, s, start, lengthM),
+    gradient,
     originM: start - zero,
   };
 }

@@ -6,6 +6,7 @@
 //    pnpm drive:all beja-evora ...       only these paths, by their id in network/paths.json
 //    --network DIR   --trains DIR        other files than the repo's, to see the check fail
 //    --traffic                           one train of each, on a Wednesday, among all the others and their signals
+//    --screen                            by a Player who has the speed limits off the screen alone: fails if the system ever brakes
 //
 //  A pattern counts when the Service runner accepted every stop inside its band
 //  and the track under it is whole: a platform at every call, no gap, no step.
@@ -20,8 +21,10 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 
 import { timetabledService } from "../src/content/timetabled-service.ts";
+import { feltBy } from "../src/engine/limits-ahead.ts";
 import { teFactor } from "../src/engine/train-physics.ts";
 import { drive } from "./drive.ts";
+import { createScreenDriver } from "./screen-driver.ts";
 import { parseClock } from "../src/engine/service-runner.ts";
 import { FILES, openSignals, openSources, readJson, trafficFor } from "./sources.ts";
 
@@ -40,7 +43,7 @@ const KINK = 0.0125;
 
 const { values: opts, positionals: only } = parseArgs({
   allowPositionals: true,
-  options: { network: { type: "string", default: FILES.network }, trains: { type: "string", default: FILES.trains }, traffic: { type: "boolean", default: false } },
+  options: { network: { type: "string", default: FILES.network }, trains: { type: "string", default: FILES.trains }, traffic: { type: "boolean", default: false }, screen: { type: "boolean", default: false } },
 });
 
 interface Leg { from: string; to: string; unit: string; km: number; cpS: number; bestS: number; why: string }
@@ -117,7 +120,7 @@ function driveService(
     const driven = drive(run, unit.physics, readyS, others && {
       traffic: others.traffic, run: service.runs.indexOf(run),
       offsetS: others.player.runs[0].calls[0].depS! - parseClock(run.runner.anchor.wallClock),
-    });
+    }, opts.screen ? createScreenDriver(unit.physics) : undefined);
     for (const g of driven.signals) {
       result.signals.by++;
       if (g.aspect !== "green") result.signals.notGreen++;
@@ -139,7 +142,10 @@ function driveService(
         if (Math.abs(e.errorM) > BAND_M) fail(e.station, `accepted ${e.errorM} m off`);
       } else if (e.type === "arrival") result.arrivals.push({ train, station: e.station, lateS: e.deltaS });
       else if (e.type === "departure") result.departures.push(e.deltaS);
-      else if (e.type === "eb" && e.reason === "system") result.systemEbs++;
+      else if (e.type === "eb" && e.reason === "system") {
+        result.systemEbs++;
+        if (opts.screen) fail(whereabouts(run, e.posM), `the system braked: ${e.cause}`);
+      }
     }
     if (driven.finished && stops !== calls.length - 1) fail(calls.at(-1)!.station.name, `the runner saw ${stops} stops of ${calls.length - 1}`);
     result.overspeedS += driven.scorecard.penalties.find((p) => p.reason === "overspeed")?.count ?? 0;
@@ -187,11 +193,12 @@ function trackFaults(run: ServiceRun, lengthM: number, steepest: number): [where
 /** Seconds from a stand to a stand: full power, three quarters of the brake, right up to every limit. */
 function quickest(run: ServiceRun, phys: TrainPhysics, fromM: number, toM: number, limitOf = (l: ServiceRun["limits"][number]) => l.kmh): number {
   const n = Math.max(2, Math.ceil((toM - fromM) / 10)), ds = (toM - fromM) / n, v2 = new Float64Array(n + 1), slopes = new Float64Array(n + 1);
+  const limits = feltBy(run.limits, run.runner.lengthM!);
   let k = 0;
   for (let i = 0; i <= n; i++) {
     const at = fromM + i * ds;
-    while (k < run.limits.length - 1 && run.limits[k + 1].fromM <= at) k++;
-    v2[i] = (Math.min(limitOf(run.limits[k]), phys.maxSpeed) / 3.6) ** 2;
+    while (k < limits.length - 1 && limits[k + 1].fromM <= at) k++;
+    v2[i] = (Math.min(limitOf(limits[k]), phys.maxSpeed) / 3.6) ** 2;
     slopes[i] = 9.81 * run.gradient(at);
   }
   v2[0] = v2[n] = 0;

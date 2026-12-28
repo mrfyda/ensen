@@ -8,6 +8,7 @@ import { lisbonDate, loadTimetable } from "../content/timetable.ts";
 import { timetabledService } from "../content/timetabled-service.ts";
 import { trainsAround } from "../content/traffic-services.ts";
 import { loadTrain } from "../content/trains.ts";
+import { feltBy } from "../engine/limits-ahead.ts";
 import { parseClock } from "../engine/service-runner.ts";
 import { CATEGORIES, dayName, isDate, km, lisbonClock } from "../shell/board.ts";
 import { createDriveTraffic } from "./drive-traffic.ts";
@@ -140,8 +141,7 @@ function leg(service: TimetabledService<Train>, run: ServiceRun, { index, all, t
     gradient: run.gradient,
     sounds: { sleeperSpacingM: SLEEPERS_M, environment: { wind: WIND, ambience: beds, triggers } },
     heardAt: (posM) => posM,
-    unposted(posM) { const l = run.limits.find((v) => posM >= v.fromM && posM < v.toM); return l?.assumed ? l.kmh : null; },
-    boards: run.limits,
+    boards: feltBy(run.limits, run.runner.lengthM!),
     tellTime(view, clockS, posM) {
       const near = run.calls.reduce((a, b) => (Math.abs(b.posM - posM) < Math.abs(a.posM - posM) ? b : a)).station;
       view.at(new Date(since + (clockS - clock0) * 1000), near.lat, near.lon);

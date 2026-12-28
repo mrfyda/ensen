@@ -393,6 +393,9 @@ export function createAudioEngine(train: AudioTrain, route: AudioRoute): AudioEn
       if (now - lastWarnAt < 0.7) return;          // faster, still not a buzzer
       lastWarnAt = now;
       tone("square", 990, now, 0.12, 0.045);
+    } else if (kind === "limit_brake") {           // brake for a lower limit ahead: two notes down
+      tone("sine", 1175, now, 0.16, 0.09);
+      tone("sine", 784, now + 0.18, 0.3, 0.09);
     } else if (kind === "eb") {
       tone("square", 660, now, 0.22, 0.08);
       tone("square", 495, now + 0.2, 0.4, 0.08);

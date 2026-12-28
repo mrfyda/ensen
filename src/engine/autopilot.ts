@@ -13,7 +13,7 @@
 //  Pure, like the physics and the runner: the caller steps all three.
 // ─────────────────────────────────────────────────────────────────────────
 
-import { teFactor } from "./train-physics.ts";
+import { brakeRate, teFactor } from "./train-physics.ts";
 
 import type { ServiceView } from "./service-runner.ts";
 import type { TrainPhysics } from "./train-physics.ts";
@@ -64,7 +64,7 @@ export function createAutopilot(phys: TrainPhysics, boards: Board[]): (see: Sigh
   let dangerAt = Infinity;        // where the signal at danger is that it knows of (m)
 
   /** What `n` notches of brake do on this slope (m/s²). */
-  const slowing = (n: number, gradient: number) => (n / 4) * phys.maxBrake + phys.rolling + G * gradient;
+  const slowing = (n: number, gradient: number) => brakeRate(phys, n, gradient);
 
   /** Seconds to a stand `stopM` ahead, never faster than `top` (m/s). */
   function runTime({ posM, vel }: Sight, stopM: number, top: number): number {

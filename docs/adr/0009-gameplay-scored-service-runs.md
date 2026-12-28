@@ -26,6 +26,14 @@ per-station results — adopted; HP/EXP/line-unlock juice rejected).
   simply unscored for speed — no invented numbers. The measured Driver profile
   is a *sanity cross-check* on sourced values only, never itself a limit.
   (First sourcing pass: docs/line-speed-sourcing.md.)
+- **Limits are told ahead** (2026-12-28, after the maintainer was braked by the system at
+  a 45 nobody had announced). The HUD shows the next lower limit and the metres to it, and
+  says when braking has to begin, from the train's own brake. This takes back "no
+  brake-now hints" for speed limits: the real Driver has warning boards and knows the
+  line. For stops it stands: the countdown and the gauge are still all the help. A
+  limit holds until the train's tail is past it, and the system does not brake a train
+  for a sustained overspeed while it is slowing down. Rules and sources:
+  docs/signalling.md.
 - **Ride-quality rate** (settled while building G1, 2026-07-30): the driving
   axis's deductions — jerk, harsh Notch jumps, stop jolt — are divided by the
   Service's station-approach count, not accumulated absolutely. Absolute
@@ -118,7 +126,8 @@ per-station results — adopted; HP/EXP/line-unlock juice rejected).
   East's real behavior above; there is no retry loop to price.
 - **Real-time-always waits** — waits with ≥30 s dead time auto-compress (live
   ~10 s, clock visibly rolls to T−15 s; ritual resumes; reduced-motion → cut).
-- **Braking assists** — none; the countdown and stop gauge are all the help.
+- **Braking assists** — none for stops; the countdown and stop gauge are all the help.
+  (For speed limits see "Limits are told ahead".)
 - **Two device behaviours, one per kind** — built, then **rejected and removed**
   the same day; see the rule above. Keeping it would have meant a `kind` field
   that no longer changed anything, which is worse than no field.

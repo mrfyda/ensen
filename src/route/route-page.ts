@@ -432,7 +432,7 @@ function hud(frameIdx: number) {
     lines.push(
         `svc    ${v.phase}  ${v.clock}  score ${v.score}`,
         `next   ${v.nextStop ? `${v.nextStop.name} ${v.nextStop.distanceM.toFixed(1)} m` : v.station}`,
-        `limit  ${v.limit ? `${v.limit.kmh} km/h${v.limit.over ? " OVER" : v.limit.warn ? " warn" : ""}` : "unsourced"}`,
+        `limit  ${v.limit ? `${v.limit.kmh} km/h${v.limit.over ? " OVER" : v.limit.warn ? " warn" : ""}` : "unsourced"}  ahead ${v.limitAhead ? `${v.limitAhead.kmh} in ${v.limitAhead.distanceM.toFixed(0)} m ${v.limitAhead.brake ?? ""}` : "—"}`,
         `ride   jerk ${v.driving.jerk}  notch ${v.driving.notch}  jolt ${v.driving.jolt}`,
         `ask    ${v.confirm ? `${v.confirm.kind} ${v.confirm.remainS.toFixed(1)}s` : "—"}`
         + `  device ${TRAIN.safety
@@ -482,7 +482,7 @@ function serviceTick(dt: number) {
     if (e.type === "doors") audio.serviceSound(e.open ? "doors_open" : "doors_close");
     else if (e.type === "chime") audio.chime();
     else if (e.type === "eb") audio.serviceSound("eb");
-    else if (e.type === "overspeed" && e.over) audio.serviceSound("limit_over");
+    else if (e.type === "limit-brake") audio.serviceSound("limit_brake");
     // The device's own alert is a buzzer in the real cab, so it gets the cab's
     // alert sound; the Service's own ritual calls are asked for quietly, on
     // screen only. A confirm answered needs no sound at all — the prompt
@@ -515,8 +515,9 @@ function serviceTick(dt: number) {
   const v = SERVICE.view();
   // The system holds the handle in EB for the release lockout.
   if (v.ebLock.active) notch = EB_NOTCH;
-  // Warning tone on the approach to a sourced limit.
-  if (v.limit && v.limit.warn) audio.serviceSound("limit_warn");
+  // One tone close under a sourced limit, and another over it, for as long as it is.
+  if (v.limit?.over) audio.serviceSound("limit_over");
+  else if (v.limit?.warn) audio.serviceSound("limit_warn");
 }
 
 function tick(dt: number) {
@@ -604,7 +605,7 @@ function serviceHud() {
     if (f >= 1) fade = null;
     else dip = { alpha: 0.75 * Math.sin(Math.PI * f) };   // in and back out
   }
-  ServiceHud.draw(ctx, shown, { toasts, nowMs, fade: dip, unpostedKmh: v.limit ? null : LEG.unposted(pos), bright: BUILT, signal: TRAFFIC?.signal, wait: TRAFFIC?.wait(nowMs, v) });
+  ServiceHud.draw(ctx, shown, { toasts, nowMs, fade: dip, bright: BUILT, signal: TRAFFIC?.signal, wait: TRAFFIC?.wait(nowMs, v) });
 }
 
 // ── The autopilot, for the checks that drive the page (tests/drive-browser.ts) ──

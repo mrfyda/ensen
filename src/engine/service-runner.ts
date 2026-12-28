@@ -16,17 +16,22 @@
 //  The warp bends footage time, not wall time: the clock runs 1:1 in real
 //  seconds against the measured timetable, whatever the Player does.
 //
-//  An ES module with no DOM and no engine imports, which is what lets the whole
+//  An ES module with no DOM, which is what lets the whole
 //  gameplay layer be driven headlessly by scripted traces.
 // ─────────────────────────────────────────────────────────────────────────
 
+import { feltBy, lookAhead } from "./limits-ahead.ts";
+
 import type { RouteMeta, TrainProfile } from "../../schemas/types.js";
+import type { LimitAhead } from "./limits-ahead.ts";
+import type { TrainPhysics } from "./train-physics.ts";
 
 const KMH = 3.6; // m/s → km/h
 
 /** A stop-table row as a Route package publishes it (meta.json). */
 export type MetaStation = RouteMeta["stations"][number];
-export type Limit = NonNullable<RouteMeta["limits"]>[number];
+/** `assumed` where no source has one: told to the Player, and never scored. */
+export type Limit = NonNullable<RouteMeta["limits"]>[number] & { assumed?: boolean };
 /** The Unit's real safety equipment, as its Train profile publishes it (G3). */
 export type SafetyDevice = NonNullable<TrainProfile["safety"]>;
 
@@ -85,6 +90,11 @@ export interface ServiceRunnerOpts {
   totalM?: number;
   /** The Unit's service ceiling, which clamps any sourced limit above it. */
   unitMaxKmh?: number;
+  /** The whole train's length: a higher limit counts once its tail is past the board. */
+  lengthM?: number;
+  /** How it brakes, and the slope under it, to tell the Player of a lower limit in time. Without them none is told ahead. */
+  physics?: TrainPhysics;
+  gradient?(posM: number): number;
   /** The Unit's real safety equipment (Train profile). Absent → none modelled. */
   safety?: SafetyDevice;
   /**
@@ -133,7 +143,7 @@ interface Station {
 
 export type ServiceEventType =
   | "penalty" | "compress" | "doors" | "chime" | "depart-window" | "departure"
-  | "stop" | "overrun" | "arrival" | "finished" | "eb" | "overspeed" | "signal-passed"
+  | "stop" | "overrun" | "arrival" | "finished" | "eb" | "overspeed" | "limit-brake" | "signal-passed"
   | "confirm" | "confirm-due";
 
 /**
@@ -200,8 +210,14 @@ export interface LimitView {
   sourcedKmh: number;
   clampedByUnit: boolean;
   source: string;
+  /** No source has it: it is neither scored nor enforced, so never `over`. */
+  assumed: boolean;
   over: boolean;
   warn: boolean;
+  /** Metres until the tail is past it too, where the nose already is; else null. */
+  tailM: number | null;
+  /** Seconds until the system brakes, if the train stays over it; null while it is slowing down. */
+  brakesInS: number | null;
 }
 
 export interface NextStopView {
@@ -245,6 +261,8 @@ export interface ServiceView {
   confirm: ConfirmView | null;
   ebLock: { active: boolean; remainS: number };
   limit: LimitView | null;
+  /** The next lower limit, once it is near enough to matter to this train. */
+  limitAhead: LimitAhead | null;
   /** The next signal, as it came in. */
   signal: SignalInput | null;
   overspeed: { active: boolean; points: number; sustainedS: number };
@@ -311,7 +329,7 @@ const RULES = {
   // Speed limits (G2).
   limitWarnKmh: 3,         // warning tone this far below the limit
   limitEbOverKmh: 20,      // gross overspeed → system EB
-  limitEbSustainS: 5,      // …or this long sustained over the limit
+  limitEbSustainS: 5,      // …or this long over the limit without slowing down
 
   // Penalties, all against the safety axis (which floors at 0).
   penOverspeedPerS: 1,
@@ -700,6 +718,7 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
     sourcedKmh: l.kmh,
     clampedByUnit: opts.unitMaxKmh != null && l.kmh > opts.unitMaxKmh,
     source: l.source,
+    assumed: !!l.assumed,
   }));
   // A limits map authored from the start of the line must be in force from
   // pos 0, and one authored to the end must hold to the last recorded metre —
@@ -714,14 +733,18 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
       tail.toM = Math.max(tail.toM, opts.totalM);
     }
   }
-  let overspeedOn = false, overspeedSustainedS = 0;
+  const felt = feltBy(limitSegments, opts.lengthM ?? 0), scored = feltBy(limitSegments.filter((l) => !l.assumed), opts.lengthM ?? 0);
+  // The posted ones are watched by themselves too: a Player need not mind one that is only assumed before them.
+  const lookouts = opts.physics ? [scored, felt].map((limits) => ({ limits, next: lookAhead(limits, opts.physics!, opts.gradient ?? (() => 0)), told: null as LimitAhead | null })) : [];
+  let limitAhead: LimitAhead | null = null;
+  let overspeedOn = false, overspeedSustainedS = 0, slowing = false;
 
   let signal: SignalInput | null = null;
   let passedId: number | null = null;          // the signal run past at danger, until the train is back before it
   const signalled = { seen: false, passed: 0, heldS: 0 };
 
-  const limitAt = (posM: number) =>
-    limitSegments.find((s) => posM >= s.fromM - EPS && posM < s.toM) || null;
+  const limitAt = (posM: number, among = scored) =>
+    among.find((s) => posM >= s.fromM - EPS && posM < s.toM) || null;
   const overspeedPoints = () => ledger.overspeedS * rules.penOverspeedPerS;
 
   let out: TickResult | null = null;              // per-tick collector
@@ -1001,7 +1024,7 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
     ebUntil = clockS + rules.ebLockoutS;
     overspeedSustainedS = 0;
     if (reason === "system" && cause !== "signal") penalise("system-eb", rules.penSystemEb);   // a signal has its own price
-    emit("eb", { reason, cause: cause || null });
+    emit("eb", { reason, cause: cause || null, posM: lastPos });
   }
 
   // ── The ritual: confirms, and the Unit's equipment (G3) ──────────────
@@ -1145,24 +1168,41 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
     ledger.overspeedS += input.dt;
     if (!overspeedOn) { overspeedOn = true; emit("overspeed", { over: true, limitKmh: seg.kmh, kmh }); }
     if (ebLockView().active) return;
-    overspeedSustainedS += input.dt;
+    if (!slowing) overspeedSustainedS += input.dt;
     if (kmh > seg.kmh + rules.limitEbOverKmh) engageEb("system", "gross");
     else if (overspeedSustainedS >= rules.limitEbSustainS - EPS) engageEb("system", "sustained");
   }
 
+  // The one that is scored is shown first while the train is over it, even where a
+  // lower one is assumed.
   function limitView(posM: number, velMs: number): LimitView | null {
-    const seg = limitAt(posM);
+    const kmh = velMs * KMH, posted = limitAt(posM), over = posted != null && kmh > posted.kmh + EPS;
+    const seg = over ? posted : limitAt(posM, felt);
     if (!seg) return null;
-    const kmh = velMs * KMH;
-    const over = kmh > seg.kmh + EPS;
     return {
       kmh: seg.kmh,
       sourcedKmh: seg.sourcedKmh,
       clampedByUnit: seg.clampedByUnit,
       source: seg.source,
+      assumed: seg.assumed,
       over,
-      warn: !over && kmh >= seg.kmh - rules.limitWarnKmh,
+      warn: !over && !seg.assumed && kmh >= seg.kmh - rules.limitWarnKmh,
+      tailM: posM >= seg.leftM && seg.toM > posM ? seg.toM - posM : null,
+      brakesInS: over && !slowing && !ebLockView().active ? Math.max(0, rules.limitEbSustainS - overspeedSustainedS) : null,
     };
+  }
+
+  function tickLimitAhead(input: TickInput) {
+    const before = limitAhead, call = phase === "finished" ? undefined : stations.slice(phase === "hold" ? stationIdx + 1 : stationIdx).find((s) => s.stops);
+    for (const l of lookouts) {
+      l.told = l.next({
+        posM: input.pos, vel: input.vel, gaining: input.dt > 0 ? (input.vel - prevVel) / input.dt : 0,
+        kmh: limitAt(input.pos, l.limits)?.kmh ?? opts.physics!.maxSpeed, stopM: call?.posM ?? -Infinity,
+      }, l.told);
+    }
+    limitAhead = lookouts.find((l) => l.told?.brake)?.told ?? lookouts.at(-1)?.told ?? null;
+    const told = before?.kmh === limitAhead?.kmh ? before?.brake : null;
+    if (limitAhead?.brake && limitAhead.brake !== told && told !== "harder") emit("limit-brake", { ...limitAhead });
   }
 
   // A signal at danger is a stop. Running past one puts the emergency brake in, as
@@ -1283,6 +1323,7 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
       confirm: confirmView(),
       ebLock: ebLockView(),
       limit: limitView(lastPos, lastVel),
+      limitAhead,
       signal,
       overspeed: { active: overspeedOn, points: round1(overspeedPoints()), sustainedS: round1(overspeedSustainedS) },
       score: round1(weightedTotal(axisScores())),
@@ -1306,10 +1347,12 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
     // seek, which is not running — hence the clamp at zero.
     const notchMoved = input.notch !== prevNotch;
     const movedM = Math.max(0, input.pos - lastPos);
+    slowing = input.vel < lastVel - EPS;
     lastPos = input.pos;
     lastVel = input.vel;
     tickConfirms(input);
     tickEb(input);
+    tickLimitAhead(input);
     tickRide(input);
     tickLimits(input);
     tickSignal(input);

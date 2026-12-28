@@ -123,6 +123,11 @@ Service, how many are coupled, a speed limit the map lacks. Always said to the P
 and never scored.
 _Avoid_: default, fallback
 
+**Limit ahead**:
+The next speed limit lower than the one in force, told to the Player with the metres to it
+and with when braking has to begin.
+_Avoid_: speed warning, target speed
+
 **Stop band**:
 The ±3 m zone centred on a stop's marker, inside which coming to rest commits the
 stop and scores it in centimetres.

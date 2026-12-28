@@ -66,7 +66,8 @@ signals and roads are not there. Without one, the train runs on plain, straight,
 track. Gradients are for the eye only: the train drives as if on the level.
 
 On a train of the timetable gradients are felt, posted limits are scored, and where the map
-has no limit an assumed one is shown and not scored. A train that changes ends on the way
+has no limit an assumed one is shown and not scored. The next lower limit is shown ahead, with
+the metres to it and when to brake, and its boards stand beside the track. A train that changes ends on the way
 is driven as two runs and debriefed once.
 
 Driving a Route **is** running its real scheduled service, always scored: a task
@@ -151,7 +152,8 @@ physics and the real Service runner; then come the failures, and the legs that n
 can keep to CP's time, which point at a wrong limit, path or train. It exits with 1 if any
 pattern fails. Name paths from `network/paths.json` to drive only those. With `--traffic` it
 drives one train of each among all the others and their signals, which takes about three
-minutes. The other two commands need `timetable/` as well. What the signals mean and where
+minutes. With `--screen` the driver has the speed limits off the screen alone, and the system
+must never brake. The other two commands need `timetable/` as well. What the signals mean and where
 they stand is in `docs/signalling.md`.
 
 `pnpm drive:browser` needs `pnpm dev` running, Chrome, and `timetable/`. It drives five
