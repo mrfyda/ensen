@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<!-- For whoever works on the sound: every train over the same run. Only the dev server has it: it is
+     not among the pages vite.config.ts builds. -->
+<title>Every train's sound · 沿線 ENSEN</title>
+<style>
+  :root { color-scheme: light dark; --line: color-mix(in srgb, currentColor 22%, transparent); --soft: color-mix(in srgb, currentColor 62%, transparent); --on: #0a5fe0; }
+  body { font: 16px/1.45 system-ui, sans-serif; max-width: 60rem; margin: 0 auto; padding: 1.5rem 1.25rem 4rem; }
+  h1 { font-size: 1.5rem; margin: 0 0 .25rem; } h2 { font-size: 1.05rem; margin: 1.6rem 0 .5rem; }
+  p { margin: .25rem 0; } .soft { color: var(--soft); }
+  button { font: inherit; padding: .5rem .85rem; border: 1px solid var(--line); border-radius: .5rem; background: none; color: inherit; cursor: pointer; }
+  button:hover { border-color: currentColor; } button:focus-visible, input:focus-visible { outline: 3px solid var(--on); outline-offset: 2px; }
+  button[aria-pressed="true"] { background: var(--on); border-color: var(--on); color: #fff; }
+  .row { display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+  #go { min-width: 7rem; font-weight: 600; } #time { width: 100%; }
+  #marks { display: flex; flex-wrap: wrap; gap: .35rem; } #marks button { font-size: .85rem; padding: .25rem .6rem; }
+  #dials { display: flex; flex-wrap: wrap; gap: .5rem 2rem; align-items: baseline; font-variant-numeric: tabular-nums; margin: .6rem 0; } #dials b { font-size: 1.6rem; font-weight: 600; }
+  label.slide { display: grid; grid-template-columns: 6rem 1fr 6rem; gap: .75rem; align-items: center; margin: .35rem 0; }
+  #trouble { color: #c22; font-weight: 600; }
+</style>
+<h1>Every train's sound</h1>
+<p>The same run for each: stand, pull away over two switches, line speed, a crossover, a tunnel, a bridge, a level crossing, brake, stop, horn. Headphones tell left from right best.</p>
+<p class="soft">Keys: space plays, V changes where you listen from, H is the horn.</p>
+<p id="trouble" role="alert"></p>
+
+<h2>Train</h2><div class="row" id="trains"></div>
+<p class="soft" id="held"></p>
+<h2>Listen from</h2><div class="row" id="places"></div>
+
+<h2>The run</h2>
+<div class="row"><button id="go">Play</button><button id="mode" aria-pressed="false">Drive it by hand</button><label class="row">Volume <input type="range" id="volume" min="0" max="1.5" step="0.01" value="1" /></label></div>
+<div id="dials"><span><b id="kmh">0</b> km/h</span><span id="handle"></span><span id="revs"></span><span id="what" class="soft"></span></div>
+<div id="run"><input type="range" id="time" min="0" max="1" step="0.1" value="0" aria-label="Moment of the run" /><div id="marks"></div></div>
+<div id="hand" hidden>
+  <label class="slide">Speed <input type="range" id="speed" min="0" max="220" step="1" value="0" /><output id="speedOut"></output></label>
+  <label class="slide">Power <input type="range" id="power" min="0" max="4" step="1" value="0" /><output id="powerOut"></output></label>
+  <label class="slide">Brake <input type="range" id="brake" min="0" max="5" step="1" value="0" /><output id="brakeOut"></output></label>
+  <p class="soft">The speed stays where you put it: power and brake change only the sound. Brake 5 is the emergency brake.</p>
+</div>
+
+<h2>One sound at a time</h2><div class="row" id="shots"></div>
+<script type="module" src="/src/media/sound/listening-page.ts"></script>
+</html>

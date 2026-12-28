@@ -1,6 +1,7 @@
 // The sound of a drive, as the page has it: it opens the browser's audio at the first key, makes
 // the train's sounds out of the way, and tells the core in the audio thread what goes on.
 
+import { createAlerts } from "./alerts.ts";
 import { DRIVER } from "./scene.ts";
 import { PROCESSOR } from "./processor.ts";
 import { soundTrain } from "./train.ts";
@@ -8,7 +9,7 @@ import workletUrl from "./worklet.ts?worker&url";
 
 import type { Bank, Kit } from "./bank.ts";
 import type { Wanted } from "./bank-worker.ts";
-import type { Ear, Room, Shot, SoundWorld, Tick } from "./scene.ts";
+import type { Ear, Room, SoundWorld, Tick } from "./scene.ts";
 import type { Sounding } from "./train.ts";
 import type { ToCore } from "./worklet.ts";
 
@@ -59,15 +60,11 @@ export interface TrainSound {
   readonly muted: boolean;
 }
 
-const SHOTS: Record<string, Shot> = { doors_open: "doorsOpen", doors_close: "doorsClose", limit_warn: "warn", limit_over: "over", limit_brake: "brake", eb: "emergency" };
-/** The least between two of the tones of a limit (ms). */
-const PACE: Record<string, number> = { limit_warn: 1400, limit_over: 700 };
-
 /** `unit` finds the profile of another train that comes by. */
 export function createTrainSound(train: Sounding, units: number, world: SoundWorld, unit: (id: string) => Promise<Sounding>): TrainSound {
-  let ctx: AudioContext | null = null, node: AudioWorkletNode | null = null, master: GainNode | null = null, muted = false, stopped = false, blowing = false, spokeMs = -Infinity;
+  let ctx: AudioContext | null = null, node: AudioWorkletNode | null = null, master: GainNode | null = null, muted = false, stopped = false, blowing = false;
   let ear = DRIVER, posM = 0, rooms: Room[] | null = null, stats: Record<string, unknown> = {};
-  const expected = new Set<string>(), kits: Kit[] = [], tell = (m: ToCore) => node?.port.postMessage(m), failed = (err: unknown) => console.error("[sound]", err);
+  const expected = new Set<string>(), kits: Kit[] = [], asked = createAlerts(), tell = (m: ToCore) => node?.port.postMessage(m), failed = (err: unknown) => console.error("[sound]", err);
   work(train, units, true).catch(failed);                  // begun before the first key: it takes a second or so
 
   async function open(ctx: AudioContext): Promise<void> {
@@ -97,10 +94,8 @@ export function createTrainSound(train: Sounding, units: number, world: SoundWor
     horn(on) { if (on !== blowing) { blowing = on; tell({ shot: on ? "horn" : "hornOff" }); } },
     chime() { tell({ shot: "chime" }); },
     serviceSound(kind) {
-      const shot = SHOTS[kind], nowMs = performance.now();
-      if (!shot || nowMs - spokeMs < (PACE[kind] ?? 0)) return;
-      if (PACE[kind]) spokeMs = nowMs;
-      tell({ shot });
+      const shot = asked(kind, performance.now());
+      if (shot) tell({ shot });
     },
     rooms(all) { rooms = all; tell({ rooms: all }); },
     expect(id) {

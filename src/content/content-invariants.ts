@@ -193,6 +193,25 @@ export function trackProblems(data: RouteTrack): string[] {
 // first-party code). Passed in rather than imported, so this module stays pure
 // and the check still catches the failure that is otherwise invisible — a
 // profile naming a skin nobody bundled just draws no cab at all.
+/** What the sound would get wrong without a word: wheels that are not under the train, or two kinds of drive at once. */
+function soundProblems({ cars = [], sound, spec }: TrainProfile): string[] {
+  const errs: string[] = [], longM = cars.reduce((sum, c) => sum + c.lengthM, 0);
+  if (spec?.lengthM && Math.abs(longM - spec.lengthM) > 0.2) errs.push(`the cars come to ${longM.toFixed(2)} m and spec.lengthM is ${spec.lengthM}`);
+  cars.forEach(({ lengthM, bogies }, i) => bogies.forEach(({ atM, axlesM }, k) => {
+    // A bogie two cars share stands at the end of the one it is listed with.
+    if (atM > lengthM || atM - axlesM / 2 < 0 || (k && atM <= bogies[k - 1].atM)) errs.push(`cars[${i}].bogies[${k}] is not under its car, or not in order`);
+  }));
+  if (!sound) return errs;
+  if (!sound.motors === !sound.engine) errs.push("sound needs exactly one of motors / engine: what is heard of the drive");
+  const { motors, engine } = sound;
+  if (motors?.kind === "inverter" && !(motors.hzPerKmh && motors.pulses?.length)) errs.push("sound.motors: an inverter needs hzPerKmh and pulses");
+  if (motors && motors.kind !== "inverter" && !motors.beat) errs.push(`sound.motors: a ${motors.kind} needs its beat`);
+  if (motors && !cars.some((c) => c.bogies.some((b) => b.driven))) errs.push("no bogie is driven, so no motor is heard");
+  for (const [i, m] of (engine?.atM ?? []).entries()) if (m > longM) errs.push(`sound.engine.atM[${i}] is behind the train`);
+  for (const list of [motors?.pulses, engine?.stages]) list?.forEach((it, i) => { if (i && (it.toKmh ?? Infinity) <= (list[i - 1].toKmh ?? Infinity)) errs.push("sound: pulses and stages must be in order of speed"); });
+  return errs;
+}
+
 export function profileProblems(data: TrainProfile, { id, skins, models }: InvariantOpts = {}): string[] {
   const errs: string[] = [];
   if (id && data.id !== id) {
@@ -234,6 +253,7 @@ export function profileProblems(data: TrainProfile, { id, skins, models }: Invar
         + " — an alert window that outlasts the cadence can never be answered back to a settled state");
     }
   }
+  errs.push(...soundProblems(data));
   if (skins && data.hud != null && !skins.has(data.hud)) {
     errs.push(`hud "${data.hud}" is not a skin this build ships (have: ${[...skins].join(", ")})`
       + " — an unknown skin id draws no cab at all, which reads as hud: null");

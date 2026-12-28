@@ -20,6 +20,8 @@ const REF_M = 7.5;
 const LINE = 1 << 16, MASK = LINE - 1;
 /** Rooms further off than this are left out until the train is nearer (m). */
 const ROOMS_M = 900, LOOK_M = 200;
+/** Of a sound from outside, what the body of the cab keeps out, and how dull it makes the rest. ASSUMED. */
+const BODY_KEEPS = 0.45, BODY_DULLS = 0.78;
 /** Parts of other trains, and bells, at once. */
 const OTHERS = 10;
 
@@ -202,8 +204,8 @@ export class Stage {
       for (let i = 0; i < n; i++) o.line[(this.head + i) & MASK] = o.buf[i];
       o.ahead = follow(o.ahead, o.spot.aheadM, 0.05, dt); o.right = follow(o.right, o.spot.rightM, 0.05, dt); o.up = follow(o.up, o.spot.upM, 0.05, dt);
       const { delay, l, r, fresh } = p;
-      this.aim(p, o.ahead - ahead, o.right - right, o.up - up, yaw, 0, false, false, dt, o.used ? 1 - 0.78 * this.inCab : 0);
-      if (this.inCab > 0) p.low = Math.min(p.low, 1 - 0.86 * this.inCab);
+      this.aim(p, o.ahead - ahead, o.right - right, o.up - up, yaw, 0, false, false, dt, o.used ? 1 - BODY_KEEPS * this.inCab : 0);
+      if (this.inCab > 0) p.low = Math.min(p.low, 1 - BODY_DULLS * this.inCab);
       this.carry(o.line, p, fresh ? p.delay : delay, fresh ? 0 : l, fresh ? 0 : r, outL, outR, this.room.wet, n, 13 + k);
       o.used = false; o.buf.fill(0);
     }
