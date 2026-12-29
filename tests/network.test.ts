@@ -9,6 +9,11 @@ import assert from "node:assert/strict";
 const ROOT = path.join(import.meta.dirname, "..");
 const ready = spawnSync("python3", ["-c", "import numpy"]).status === 0;
 
+test.skipIf(!ready)("a track that passes over another leaves room for a train", () => {
+  const r = spawnSync("python3", ["tools/network_clearance.py", "check"], { cwd: ROOT, encoding: "utf8" });
+  assert.equal(r.status, 0, r.stdout.slice(0, 500) + r.stderr);
+}, 60_000);
+
 test.skipIf(!ready)("the network builder works on made-up track", () => {
   const r = spawnSync("python3", ["-m", "unittest", "tests/test_network.py"], { cwd: ROOT, encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
