@@ -41,22 +41,28 @@ const MIRRORED = `
   }
   #include <opaque_fragment>`;
 
+/** Nothing on it: with this for whatever has no picture, and both sides drawn of all, one shader does for everything inside. */
+const plain = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
+plain.needsUpdate = true;
+
 function inside(color: THREE.ColorRepresentation, more: THREE.MeshBasicMaterialParameters, tint: THREE.Color, is: "lit" | "lamp", night: number): THREE.MeshBasicMaterial {
-  const m = new THREE.MeshBasicMaterial({ color, ...more });
+  const m = new THREE.MeshBasicMaterial({ color, map: plain, ...more, side: THREE.DoubleSide });
   m.userData.saloon = is;
   m.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { tint: { value: tint }, nightly: { value: night }, saloonNight });
+    Object.assign(shader.uniforms, { tint: { value: tint }, nightly: { value: night }, burns: { value: is === "lamp" }, twoSided: { value: more.side === THREE.DoubleSide }, saloonNight });
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nattribute float lampY;\nvarying vec3 vInside;\nvarying vec3 vFacing;\nvarying float vLampY;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvInside = position;\nvFacing = normal;\nvLampY = lampY;");
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vInside;\nvarying vec3 vFacing;\nvarying float vLampY;\nuniform vec3 tint;\nuniform float saloonNight, nightly;")
-      .replace("#include <opaque_fragment>", `${is === "lit" ? FROM_LAMPS : ""}
+      .replace("#include <common>", "#include <common>\nvarying vec3 vInside;\nvarying vec3 vFacing;\nvarying float vLampY;\nuniform vec3 tint;\nuniform float saloonNight, nightly;\nuniform bool burns, twoSided;")
+      .replace("#include <opaque_fragment>", `if (!gl_FrontFacing && !twoSided) discard;
+        if (!burns) {${FROM_LAMPS}
+        }
         float eyes = ${EYES};
         outgoingLight = mix(vec3(dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722))), outgoingLight, mix(1.0, ${COLOURS}, eyes)) * mix(1.0, nightly, eyes);
         #include <opaque_fragment>`);
   };
-  m.customProgramCacheKey = () => `saloon ${is}`;
+  m.customProgramCacheKey = () => "saloon";
   return m;
 }
 

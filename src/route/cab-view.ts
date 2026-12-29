@@ -67,9 +67,10 @@ export function createCabView(surface: HTMLCanvasElement, cab: CabModel): CabVie
 
   const scene = new THREE.Scene();
   scene.add(cab.group);
-  const dials = { value: 1 }, glowing = new Set<THREE.MeshStandardMaterial>();
-  cab.group.traverse((it) => { if (it instanceof THREE.Mesh) for (const m of [it.material].flat()) if (m instanceof THREE.MeshStandardMaterial && m.emissive.getHex()) glowing.add(m); });
-  for (const m of glowing) {
+  // All of them, or there would be twice as many shaders to make.
+  const dials = { value: 1 }, finishes = new Set<THREE.MeshStandardMaterial>();
+  cab.group.traverse((it) => { if (it instanceof THREE.Mesh) for (const m of [it.material].flat()) if (m instanceof THREE.MeshStandardMaterial) finishes.add(m); });
+  for (const m of finishes) {
     const before = m.onBeforeCompile, key = m.customProgramCacheKey();
     m.onBeforeCompile = (shader, by) => {
       before.call(m, shader, by);
