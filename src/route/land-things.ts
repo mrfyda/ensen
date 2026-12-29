@@ -21,7 +21,7 @@ import { bankAt, build, planOf, rampTo } from "./road-bridges.ts";
 import { Walls } from "./walls.ts";
 
 import type { Scenery, SceneryGround, SceneryThings } from "../../schemas/types.js";
-import type { Below } from "./bridges.ts";
+import type { Below, BridgePlan } from "./bridges.ts";
 import type { House, Stand } from "./houses.ts";
 import type { Place } from "./ribbon.ts";
 import type { Ramp, RoadLine } from "./road-bridges.ts";
@@ -131,6 +131,17 @@ const STANDS_OUT_M = 3.2;
 const COLUMN_M = 2.05;
 /** Room under a roof over a platform. */
 const HEADROOM_M = 2.9;
+/** From rail to the lowest of a road bridge: over the wires, and what holds them there. */
+const ROOM_M = 5.65;
+/** How high a road lies over the highest rail that runs under its bridge; Infinity where none does. */
+function roomUnder({ body }: BridgePlan, { all }: Rails): number {
+  let least = Infinity;
+  for (let u = 0; u <= body.lengthM; u += 3) {
+    const { x, y } = body.placeAt(u, 0), reach = (body.rightAt(u) - body.leftAt(u)) / 2 + 4, top = body.topAt(u);
+    for (const t of all) if (Math.abs(t.x - x) < reach && Math.abs(t.y - y) < reach && t.z < top - 3) least = Math.min(least, top - t.z);
+  }
+  return least;
+}
 /** Metres from a place to an outline. */
 const edgeAway = (x: number, y: number, p: number[]) => { let least = Infinity; for (let i = 0; i < p.length; i += 2) { const j = (i + 2) % p.length, dx = p[j] - p[i], dy = p[j + 1] - p[i + 1], f = Math.max(0, Math.min(1, ((x - p[i]) * dx + (y - p[i + 1]) * dy) / (dx * dx + dy * dy || 1))); least = Math.min(least, Math.hypot(p[i] + f * dx - x, p[i + 1] + f * dy - y)); } return least; };
 
@@ -487,6 +498,7 @@ export class SquareThings {
       const line = this.roadLine(i), plan = planOf(line, below, stony && !this.inTown(line.x[0], line.y[0]));
       // Some come down between the tracks as the map has it, and through a train.
       const struck = (px: number, py: number, pz: number) => rails.inTheWay(px, py, pz - 1.1, pz + 1), open = (from: number, to: number) => { for (let u = from; u <= to; u += 3) { const { x: px, y: py } = plan.body.placeAt(u, 0); if (struck(px, py, plan.body.topAt(u))) return false; } const { x: mx, y: my } = plan.body.placeAt((from + to) / 2, 0); return !this.hung(mx, my); };
+      plan.roomM = roomUnder(plan, rails) - ROOM_M;
       plan.fine = [0, 0.25, 0.5, 0.75, 1].some((f) => { const { x: px, y: py } = plan.body.placeAt(f * plan.body.lengthM, 0); return rails.apart(px, py) < FINE_M; });
       build(plan, (px, py) => here(px, py), below, into, at, open);
       if (line.road === "foot") continue;

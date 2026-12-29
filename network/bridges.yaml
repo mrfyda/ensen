@@ -13,3 +13,151 @@ bridges:
       - { m: 40, kind: beams }
       - { m: 2179, kind: suspension, towers: [583, 1596], paint: red }
       - { m: 1034, kind: box }
+  - near: [-38878, 163340]
+    name: Ponte de São João, Porto
+    source: "Wikimedia Commons, Oporto. Portugal...... (53514096322).jpg; its three great spans of 125, 250 and 125 m lie over the river"
+    parts:
+      - { m: 450, kind: box, spans: [1, 1, 1, 1, 1, 1, 1, 1, 1], depth: 3, paint: white }
+      - { m: 500, kind: box, spans: [125, 250, 125], depth: 6.5, haunch: 7.5, paint: white }
+      - { m: 200, kind: box, spans: [1, 1, 1, 1], depth: 3, paint: white }
+  - near: [-57105, 225107]
+    name: Ponte Eiffel, Viana do Castelo
+    source: "Wikimedia Commons, Ponte Metálica sobre o Rio Lima em Viana do Castelo, de Gustave Eiffel.jpg; its northern approach is assumed"
+    parts:
+      - { m: 82, kind: girder }
+      - { m: 563, kind: double, spans: [47, 58.6, 58.6, 58.6, 58.6, 58.6, 58.6, 58.6, 58.6, 47], paint: green }
+  - near: [-43972, 218621]
+    name: Viaduto de Durrães (Ponte Seca)
+    source: "Wikimedia Commons, CP 1415 (48744741236).jpg: sixteen arches"
+    kind: arches
+    spans: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+  - near: [-39468, 206849]
+    name: Barcelos, over the Cávado
+    source: "Wikimedia Commons, Ponte Ferroviária de Barcelos (1).jpg"
+    kind: truss
+    spans: [55, 60, 55]
+    paint: green
+  - near: [-17849, -22160]
+    name: Ponte da Praia do Ribatejo
+    source: "Wikimedia Commons, CP 1413 (14036846257).jpg"
+    kind: truss
+    spans: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+    paint: red
+  - near: [-4629, -23857]
+    name: Abrantes
+    source: "Wikimedia Commons, Ponte Ferroviária de Abrantes.jpg"
+    kind: truss
+    spans: [1, 1, 1, 1, 1, 1, 1, 1, 1]
+    paint: grey
+  - near: [26429, -14366]
+    name: Ocreza
+    source: "Wikimedia Commons, PonteOcreza.JPG"
+    kind: truss
+    spans: [1, 1, 1]
+    paint: grey
+  - near: [-35172, -280481]
+    name: Portimão
+    source: "Wikimedia Commons, Ponte Ferroviária de Portimão.jpg"
+    kind: through
+    arched: true
+    spans: [1, 1, 1, 1, 1, 1, 1]
+    paint: grey
+  - near: [42625, -281697]
+    name: Santa Maria, Tavira
+    source: "Wikimedia Commons, Santa Maria railway bridge.jpg"
+    kind: truss
+    spans: [1, 1, 1]
+  - near: [-21146, 80256]
+    name: Várzeas
+    source: "Wikimedia Commons, CP 5612 (14265287351).jpg; its trestles of steel are drawn as piers of stone"
+    kind: truss
+    paint: green
+  - near: [67071, 164244]
+    name: Ferradosa
+    source: "Wikimedia Commons, Ponte Ferroviária da Ferradosa - Portugal (50299927008).jpg"
+    parts:
+      - { m: 75, kind: beams }
+      - { m: 240, kind: through, spans: [1, 1, 1], paint: green }
+      - { m: 65, kind: beams }
+  - near: [30250, 165183]
+    name: Corgo, Régua
+    source: "Wikimedia Commons, POR foz do rio corgo.jpg"
+    kind: truss
+    spans: [1, 1, 1]
+  - near: [23988, 165331]
+    name: Sermenha
+    source: "Wikimedia Commons, Linha do Douro CP592.jpg"
+    kind: truss
+  - near: [83993, 162519]
+    name: Pocinho
+    source: "Wikimedia Commons, CP 1432 (52662046913).jpg"
+    kind: girder
+  - near: [-1172, 170123]
+    name: Tâmega
+    source: "Wikimedia Commons, Category:Tâmega railway bridge: three great arches over the river, small ones on either side"
+    kind: arches
+    spans: [14, 14, 14, 14, 14, 14, 14, 46, 46, 46, 17, 17, 17, 17]
+  - near: [3966, 159290]
+    name: Pala
+    source: "Wikimedia Commons, CP 592.2 (50767657936).jpg"
+    kind: arches
+  - near: [2599, 160925]
+    name: Quebradas
+    source: "Wikimedia Commons, CP 1438 (51309024672).jpg"
+    kind: arches
+  - near: [4322, 158865]
+    name: Ovil
+    source: "Wikimedia Commons, CP 1424 (8634982278).jpg"
+    kind: arches
+  - near: [-33182, 171890]
+    name: Sete Arcos
+    source: "Wikimedia Commons, Category:Sete Arcos Railway Bridge"
+    kind: arches
+  - near: [71784, 163339]
+    name: Teja
+    source: "Wikimedia Commons, Rio Douro em Portugal DSC01329 (15531850880).jpg"
+    kind: arches
+  - near: [-4745, 175979]
+    name: Vila Meã
+    source: "Wikimedia Commons, Category:Vila Meã railway bridge, a photograph of when it was new"
+    kind: truss
+  - near: [76544, 163177]
+    name: Murça
+    source: "Wikimedia Commons, CP 1438 (52527432666).jpg"
+    parts:
+      - { m: 135, kind: truss, spans: [1, 1, 1], paint: grey }
+      - { m: 60, kind: arches, spans: [1, 1, 1, 1, 1] }
+  - near: [79089, 162141]
+    name: Gonçalo Joanes
+    source: "Wikimedia Commons, Rio Douro em Portugal DSC01185 (15713689541).jpg"
+    kind: truss
+    spans: [1, 1, 1]
+    paint: grey
+  - near: [70201, 163501]
+    name: Arnozelo
+    source: "Wikimedia Commons, Category:Ponte de Arnozelo"
+    kind: truss
+    spans: [1, 1, 1, 1, 1]
+  - near: [69472, 163601]
+    name: Vargelas
+    source: "Wikimedia Commons, CP 1438 (52440667793).jpg"
+    kind: girder
+    spans: [1, 1, 1]
+  - near: [49012, 169184]
+    name: Pinhão
+    source: "Wikimedia Commons, Category:Ponte Ferroviária do Pinhão"
+    kind: truss
+    spans: [1]
+  - near: [-28654, 167180]
+    name: Ferreira
+    source: "Wikimedia Commons, Ponte do Ferreira DSC0166w (cropped).jpg, a photograph of when it was new"
+    parts:
+      - { m: 34, kind: arches, spans: [1, 1] }
+      - { m: 44, kind: truss, spans: [1] }
+      - { m: 34, kind: arches, spans: [1, 1] }
+  - near: [-97230, -106937]
+    name: Jamor, Cruz Quebrada
+    source: "Wikimedia Commons, Category:Jamor Railway Bridge"
+    kind: through
+    spans: [1]
+    paint: grey
