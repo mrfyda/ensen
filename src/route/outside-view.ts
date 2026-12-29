@@ -44,7 +44,9 @@ export interface OutsideView extends View3D {
   onTrouble: ((message: string) => void) | null;
   /** Whether the world is there where the train is. */
   readyAt(posM: number): boolean;
-  /** The date and time it is out there, and where on earth. */
+  /** So many seconds have gone by out there since the last picture: none while the game is paused. */
+  pass(seconds: number): void;
+  /** The date and time it is out there, and where on earth: told now and then, so nothing may move by it that is seen to move. */
   at(moment: Date, lat: number, lon: number): void;
   /** The signals and other trains in it. */
   readonly living: Living | null;
@@ -249,6 +251,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
   }
 
   const ahead = new THREE.Vector3(), focus = new THREE.Vector3();
+  let passedS = 0;
   /** Works out what light falls where for a picture that a camera is about to take, `metres` from what it looks at. */
   function shine(from: THREE.PerspectiveCamera, metres: number, velMs: number): void {
     from.updateMatrixWorld();
@@ -260,6 +263,8 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
     // One kind of map a picture, or some would take longer than the rest.
     const drawn = shadows.follow(nose, focus, metres, focus.distanceTo(from.position), light.sun, sun.intensity > 0, trains);
     skyShade.follow(nose, from.position, ahead, !world.readyAt(lastS) ? 8 : drawn ? 0 : 1);
+    runWater(passedS, nose);
+    passedS = 0;
     mirror.take(from, world.waterSeen?.(from) ?? null);
   }
 
@@ -277,10 +282,11 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
     trainM, living, onTrouble: null, stands: { camera, cars, world },
     daylightAt: (posM, into) => into.copy(light.daylight).multiplyScalar((1 - 0.95 * darkAt(line.fromEngine(posM))) * (1 - 0.75 * world.roofedAt(line.fromEngine(posM)))),
     readyAt: (posM) => world.readyAt(line.fromEngine(posM)),
-    at(moment, lat, lon) {
-      light.at(moment, lat, lon);
-      runWater(moment.getTime(), nose);
+    pass(seconds) {
+      passedS += seconds;
+      light.tick();
     },
+    at(moment, lat, lon) { light.at(moment, lat, lon); },
     inCab(on) {
       cab = on;
       light.show(on);

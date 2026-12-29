@@ -1,8 +1,9 @@
 // WATER — rivers and the sea: what they mirror, and how they move.
 //
 // GENERIC: how rough water is goes by what it is. A river behind its dams lies nearly
-// still, one with a tide has small waves, and the sea a slow swell as well. Each wave
-// runs as fast as one of its length does on deep water, by the drive's own clock.
+// still, one with a tide has small waves, and the sea a slow swell as well. A long
+// wave runs as fast as one of its length does on deep water, a short one slower, and all
+// stand while the game does.
 //
 // It mirrors the sky itself (skies.ts) and, near the train, a picture of the land taken
 // from under it. Waves too small to be told at a distance make it only duller there.
@@ -14,15 +15,17 @@ import { WATER_LAYER } from "./layers.ts";
 import { SKY, skyLook } from "./skies.ts";
 import { shutOut } from "./tunnels.ts";
 
+/** How much of its true speed a wave has. Small ones at theirs look restless from a train. By eye. */
+const pace = (long: number) => Math.min(1, 0.45 + 0.17 * Math.log(long));
 /** Waves: metres long, which way they run (radians off the wind), how steep where water is stirred most, and only on so stirred water. */
-const WAVES = ([[0.55, 0.9, 0.03, 0], [0.83, -0.7, 0.034, 0], [1.27, 0.35, 0.036, 0], [1.9, -0.25, 0.034, 0], [2.9, 0.62, 0.03, 0], [4.3, -0.5, 0.026, 0], [7.1, 0.12, 0.024, 0.3], [11.3, -0.33, 0.02, 0.3], [31, 0.2, 0.022, 0.6], [74, -0.08, 0.034, 0.6]] as const)
-  .map(([long, off, steep, least]) => { const way = 2.2 + off, k = (2 * Math.PI) / long; return { x: Math.cos(way) * k, z: Math.sin(way) * k, k, speed: Math.sqrt(9.81 * k), steep, least }; });
+export const WAVES = ([[0.55, 0.9, 0.03, 0], [0.83, -0.7, 0.034, 0], [1.27, 0.35, 0.036, 0], [1.9, -0.25, 0.034, 0], [2.9, 0.62, 0.03, 0], [4.3, -0.5, 0.026, 0], [7.1, 0.12, 0.024, 0.3], [11.3, -0.33, 0.02, 0.3], [31, 0.2, 0.022, 0.6], [74, -0.08, 0.034, 0.6]] as const)
+  .map(([long, off, steep, least]) => { const way = 2.2 + off, k = (2 * Math.PI) / long; return { x: Math.cos(way) * k, z: Math.sin(way) * k, k, speed: Math.sqrt(9.81 * k) * pace(long), steep, least }; });
 
 /** What the shader of all water reads: how far each wave has run, and the picture of the land. */
 export const waves = { waveAt: { value: WAVES.map(() => 0) }, patchAt: { value: new THREE.Vector2() }, mirrorMap: { value: null as THREE.Texture | null }, mirrorAt: { value: new THREE.Matrix4() }, mirrorHigh: { value: 1e6 }, mirrorClear: { value: 1 } };
 /** Metres over which patches of stiller and rougher water repeat. */
 const PATCH_M = 4096;
-let ran = 0, last = NaN, seen = 0;
+let ran = 0;
 
 /** From the page's colours back to light: ACESFilmicToneMapping and sRGB undone. After the curve by Stephen Hill that three.js uses. */
 const AS_LIGHT = (() => {
@@ -34,11 +37,9 @@ const AS_LIGHT = (() => {
   }`;
 })();
 
-/** Goes on with the waves to a time of the drive's clock (ms), for a scene whose origin is at a place. They stand while it does. */
-export function runWater(clock: number, nose: { x: number; y: number }): void {
-  const now = performance.now(), passed = Math.max(0, Math.min(clock - last, now - seen, 100)) / 1000;
-  if (passed) ran += passed;
-  last = clock; seen = now;
+/** Goes on with the waves by some seconds, for a picture of a scene whose origin is at a place: before every one, as the origin goes with the train. */
+export function runWater(seconds: number, nose: { x: number; y: number }): void {
+  ran += seconds;
   // Worked out here, where a number has places enough for a phase hundreds of kilometres from nowhere.
   WAVES.forEach((w, i) => { waves.waveAt.value[i] = (w.x * nose.x - w.z * nose.y - w.speed * ran) % (2 * Math.PI); });
   waves.patchAt.value.set(((nose.x + ran * 0.12) % PATCH_M) / PATCH_M, ((-nose.y + ran * 0.05) % PATCH_M) / PATCH_M);

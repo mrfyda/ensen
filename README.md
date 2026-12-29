@@ -180,7 +180,9 @@ minutes.
 
 To compare two versions of the game, serve both: `node tests/looks.ts <dir> --url …` takes
 pictures of the same places at the same moments, and `node tests/frame-times.ts
-19221/2026-12-30 --url A,B` times the same drive in each by turns.
+19221/2026-12-30 --url A,B` times the same drive in each by turns. `node
+tests/water-browser.ts` checks that water flows with every picture, and stands while the
+game is paused.
 
 Two things no headless test can reach: the decoded IMAGE (verified frame-exact
 against ffmpeg with `tools/spot_check.py` — ADR-0010 D5) and what the sound is LIKE,

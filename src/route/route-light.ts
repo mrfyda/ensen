@@ -93,6 +93,7 @@ export function createRouteLight({ renderer, scene, sun, surfaces: M }: Stage, h
   return {
     sun: SUN, night: 0, headlight: 1, daylight: new THREE.Color().setRGB(0.6, 0.55, 0.52, THREE.SRGBColorSpace), pixelRatio: 2,
     at() {},
+    tick() {},
     show(inCab) {
       this.pixelRatio = inCab ? 1.5 : 2;
       Object.assign(fog, inCab ? { near: 150, far: horizon ? 5200 : 1250 } : { near: 110, far: 460 });

@@ -113,6 +113,7 @@ export function createDaylight({ renderer, scene, sun, surfaces: M }: Stage, wor
   // There has to be one from the start, or every shader would be made without it first.
   mirrorSky();
 
+  let last: Parameters<Light["at"]> | null = null;
   /** The first moment and place there is chooses the sky. */
   function choose(moment: Date, lat: number, lon: number): void {
     kind = SKY_KINDS[name = skyOf(moment, lat, lon)];
@@ -125,15 +126,15 @@ export function createDaylight({ renderer, scene, sun, surfaces: M }: Stage, wor
     sun: way, night: 0, headlight: 0.25, daylight, pixelRatio: 1.5,
     at(moment, lat, lon) {
       if (!name) choose(moment, lat, lon);
-      const { height, bearing } = sunAt(moment, lat, lon), cloudy = came ? Math.min(1, (performance.now() - came) / 1000 / COME_S) : 0;
-      if (Math.abs(height - shown.height) < 0.004 && Math.abs(bearing - shown.bearing) < 0.01 && cloudy === skyLook.cloudy.value) return;
+      last = [moment, lat, lon];
+      const { height, bearing } = sunAt(moment, lat, lon), cloudy = skyLook.cloudy.value;
+      if (Math.abs(height - shown.height) < 0.004 && Math.abs(bearing - shown.bearing) < 0.01 && (cloudy === 1) === (made.cloudy === 1)) return;
       shown = { height, bearing };
       const s = skyAt(height), h = Math.max(height, -8) * RAD, power = s.power * kind.sun, up = Math.max(0, Math.sin(height * RAD));
       way.set(Math.sin(bearing * RAD) * Math.cos(h), Math.sin(h), -Math.cos(bearing * RAD) * Math.cos(h));
       sun.color.fromArray(s.sun);
       sun.intensity = power;
       renderer.toneMappingExposure = EXPOSURE * THREE.MathUtils.lerp(kind.exposure, 1, 1 - THREE.MathUtils.smoothstep(height, -11, -4)) * opened(height);
-      skyLook.cloudy.value = cloudy;
       skyLook.skyTop.value.fromArray(s.top); haze.hazeLow.value.fromArray(s.low); haze.hazeGlow.value.fromArray(s.glow).lerp(haze.hazeLow.value, 1 - kind.glow);
       // A cloud throws back what sun there is over it, whatever comes through.
       skyLook.cloudSun.value.fromArray(s.sun).multiplyScalar(s.power * (kind.bare ? 0.16 : 0.09));
@@ -157,6 +158,11 @@ export function createDaylight({ renderer, scene, sun, surfaces: M }: Stage, wor
       M.lampglass.emissiveIntensity = 5 * night;
       world.setNight?.(night);
       light.show(inCab);
+    },
+    tick() {
+      if (!came || !last || skyLook.cloudy.value === 1) return;
+      skyLook.cloudy.value = Math.min(1, (performance.now() - came) / 1000 / COME_S);
+      if (skyLook.cloudy.value === 1) this.at(...last);
     },
     show(cab) {
       inCab = cab;

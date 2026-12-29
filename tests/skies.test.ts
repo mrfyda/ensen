@@ -1,14 +1,12 @@
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { afterEach, test, vi } from "vitest";
+import { test } from "vitest";
 
 import { SKY_KINDS, skyOf } from "../src/route/skies.ts";
-import { runWater, waves } from "../src/route/water.ts";
+import { runWater, WAVES, waves } from "../src/route/water.ts";
 
 const days = (from: string, n: number) => Array.from({ length: n }, (_, i) => new Date(Date.parse(from) + i * 86_400_000));
 const share = (when: Date[], is: (kind: string) => boolean) => when.filter((d) => is(skyOf(d, 38.7, -9.1))).length / when.length;
-
-afterEach(() => { vi.restoreAllMocks(); });
 
 test("a day has one sky, whatever the hour, and so has the country around", () => {
   assert.equal(skyOf(new Date("2026-12-30T07:00Z"), 38.71, -9.14), skyOf(new Date("2026-12-30T21:00Z"), 38.95, -9.02));
@@ -27,22 +25,21 @@ test("clouds have their picture, and it its credit", () => {
   assert.ok(credits.every((c) => c.licence === "CC0 1.0" && c.link.startsWith("https://")));
 });
 
-/** Runs the water for some seconds at so many pictures a second, the drive's clock going so much faster. */
-function run(seconds: number, fps: number, faster = 1): number[] {
-  const nose = { x: 151_234.5, y: 471_002.25 };
-  let now = performance.now();
-  vi.spyOn(performance, "now").mockImplementation(() => now);
-  runWater(now, nose);
-  const before = [...waves.waveAt.value];
-  let clock = now;
-  for (let i = 0; i < seconds * fps; i++) { now += 1000 / fps; clock += (1000 / fps) * faster; runWater(clock, nose); }
-  vi.restoreAllMocks();
-  return waves.waveAt.value.map((v, i) => (((v - before[i]) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI));
+/** How far each wave gets past one place on earth while a train goes by at 25 m/s with so many pictures a second. */
+function run(seconds: number, fps: number): number[] {
+  const from = 151_234.5, y = 471_002.25;
+  runWater(0, { x: from, y });
+  const before = [...waves.waveAt.value], gone = 25 * seconds;
+  for (let i = 1; i <= seconds * fps; i++) runWater(1 / fps, { x: from + (gone * i) / (seconds * fps), y });
+  return waves.waveAt.value.map((v, i) => { const on = (before[i] + WAVES[i].x * gone - v) % (2 * Math.PI); return (on + 2 * Math.PI) % (2 * Math.PI); });
 }
 
-test("waves run as far in a second at 60 pictures as at 120, stand while the clock does, and never race it", () => {
+test("waves run past a place as fast however many pictures are drawn and wherever the train is, and stand while no time passes", () => {
   const slow = run(1, 60), quick = run(1, 120);
-  slow.forEach((v, i) => assert.ok(Math.abs(v - quick[i]) < 1e-6, `wave ${i}: ${v} and ${quick[i]}`));
-  assert.ok(run(1, 60, 0).every((v) => v === 0));
-  run(1, 60, 20).forEach((v, i) => assert.ok(Math.abs(v - slow[i]) < 1e-6));
+  WAVES.forEach(({ speed }, i) => { for (const v of [slow[i], quick[i]]) assert.ok(Math.abs(v - (speed % (2 * Math.PI))) < 1e-6, `wave ${i}: ${v}, not ${speed}`); });
+  const nose = { x: 151_234.5, y: 471_002.25 };
+  runWater(0, nose);
+  const before = [...waves.waveAt.value];
+  runWater(0, nose);
+  assert.deepEqual(waves.waveAt.value, before);
 });

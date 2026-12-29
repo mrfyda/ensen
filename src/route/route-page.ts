@@ -645,6 +645,7 @@ function frame(now: number) {
   if (sourceReady) film?.source.ensure(idx);  // keeps decoding, so the cab is there to cut back to
   lookAhead();
   const world = ahead.shows === "world", due = now - toldMs > 500;
+  outside?.pass(live ? dt : 0);
   if (outside && due) { toldMs = now; LEG.tellTime?.(outside, SERVICE.view().clockS, pos); }
   if (outsideOn && outside) {
     ctx.clearRect(0, 0, canvas.width, canvas.height);

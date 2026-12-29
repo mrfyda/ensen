@@ -24,6 +24,8 @@ export interface Light {
   pixelRatio: number;
   /** Goes on to a moment, somewhere on earth. */
   at(moment: Date, lat: number, lon: number): void;
+  /** For every picture: goes on with what comes up by itself. */
+  tick(): void;
   /** Suits the light to a view from the cab, or from outside. */
   show(inCab: boolean): void;
 }
