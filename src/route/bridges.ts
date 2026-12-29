@@ -27,7 +27,12 @@ export interface Masses { stone: Faces; concrete: Faces; steel: Frame }
 export const masses = (): Masses => ({ stone: new Faces(), concrete: new Faces(), steel: new Frame() });
 
 /** What is built over: heights of the ground, and whether a pier can stand at a place, from one height to another. */
-export interface Below { ground(x: number, y: number): number; free(x: number, y: number, low: number, high: number): boolean }
+export interface Below {
+  ground(x: number, y: number): number;
+  free(x: number, y: number, low: number, high: number): boolean;
+  /** The same for trains alone, where something may stand on a road for want of a better place. */
+  noTrain?(x: number, y: number, low: number, high: number): boolean;
+}
 
 export interface Span { from: number; to: number; first: boolean; last: boolean }
 
@@ -54,6 +59,13 @@ const SPAN_M: Record<BridgeKind, number> = { arches: 11, girder: 20, truss: 38, 
 
 export interface BridgePlan { body: BridgeBody; kind: BridgeKind; road?: "main" | "street" | "foot"; paint?: BridgePaint; arched?: boolean; /** Whether it goes on from another part of the same bridge, and into another. */ after?: boolean; before?: boolean; seed: number; supports: number[]; haunch?: number; depth?: number; /** Whether it is seen from so near that railings need their bars. */ fine?: boolean; /** How far all that carries it may reach under the road, so that trains have room (m). */ roomM?: number }
 
+/** Whether something as wide as the bridge, and so much wider, can stand under it at a place, up to a height above the sea. A track can pass it at any slant. */
+function clearAcross(body: BridgeBody, u: number, more: number, top: number, below: Below): boolean {
+  const a = body.leftAt(u) - more, wide = body.rightAt(u) + more - a, n = Math.ceil(wide / 1.5);
+  for (let k = 0; k <= n; k++) { const { x, y } = body.placeAt(u, a + (wide * k) / n); if (!below.free(x, y, Math.min(top, below.ground(x, y)) - 1, top)) return false; }
+  return true;
+}
+
 /** Where the piers of a bridge stand, its two ends among them: as given, or evenly, moved off what runs underneath. */
 export function supportsOf(body: BridgeBody, kind: BridgeKind, highest: number, below: Below, given?: number[]): number[] {
   const L = body.lengthM;
@@ -62,7 +74,7 @@ export function supportsOf(body: BridgeBody, kind: BridgeKind, highest: number, 
   const want = kind === "arches" ? Math.max(5, Math.min(15, 4 + highest * 0.55)) : kind === "slab" ? SPAN_M.slab : SPAN_M[kind] * (highest > 25 ? 1.35 : highest < 7 ? 0.75 : 1);
   const n = Math.max(1, Math.round(L / want)), out = [0];
   for (let k = 1; k < n; k++) {
-    const even = (k * L) / n, stands = (u: number) => [body.leftAt(u) - 1, (body.leftAt(u) + body.rightAt(u)) / 2, body.rightAt(u) + 1].every((off) => { const { x, y } = body.placeAt(u, off), top = body.topAt(u) - 1.4; return below.free(x, y, below.ground(x, y) - 1, top); });
+    const even = (k * L) / n, stands = (u: number) => clearAcross(body, u, 1, body.topAt(u) - 1.4, below);
     const moved = [0, 1, -1, 2, -2, 3, -3, 4, -4].map((d) => even + (d * L) / n / 10).find(stands);
     if (moved !== undefined && moved - out[out.length - 1] > (0.3 * L) / n) out.push(moved);
   }
@@ -377,7 +389,9 @@ class Raising {
   }
 
   /** Two posts under a crossbar. */
-  private post(u: number): void {
+  private post(at: number): void {
+    const u = [0, 1.5, -1.5, 3, -3, 4.5, -4.5].map((d) => at + d).find((v) => clearAcross(this.body, v, 0.4, this.body.topAt(v) - 0.5, this.below));
+    if (u === undefined) return;
     const { body, tint, into: { steel } } = this, [wx, , wz] = body.way(u), across = this.outward(u, 1), top = this.seat(u).up, foot = this.foot(u, 0.5) - 1;
     for (const side of [-1, 1]) { const head = this.edge(u, side, -0.3, top); steel.beam([head[0], foot, head[2]], head, [wx * 0.13, 0, wz * 0.13], [across[0] * 0.13, 0, across[2] * 0.13], tint); }
     steel.beam(this.edge(u, -1, 0.1, top - 0.12), this.edge(u, 1, 0.1, top - 0.12), [wx * 0.13, 0, wz * 0.13], [0, 0.12, 0], tint);
@@ -388,6 +402,10 @@ class Raising {
     // Up to a footbridge there are stairs, and a pier stands at their head.
     if (this.plan.road === "foot" && this.body.topAt(u) - this.centre.z - this.foot(u, 0.5) > 1.2) { this.post(u); return; }
     const { body, plan: { kind, road }, into } = this, faces = kind === "slab" || kind === "beams" || kind === "box" ? into.concrete : into.stone, { up } = this.seat(u), out = road ? 0.75 : ON_STEEL.has(kind) ? 2.9 : 3.62;
+    // Where the map ends a bridge on a track, its wall stands behind that.
+    const back = [0, 1.5, 3, 4.5, 6].find((d) => clearAcross(body, u + way * d, 0.5, body.topAt(u) - 0.5, this.below));
+    if (back === undefined) return;
+    u += way * back;
     const seat = body.topAt(u) - this.centre.z + up, a = body.leftAt(u) - out, b = body.rightAt(u) + out, foot = Math.min(this.foot(u - way * 1.2, out), this.foot(u, out)) - 1.2, floor = body.topAt(u) - this.centre.z + (road ? -0.1 : ON_STEEL.has(kind) ? PLATE_UP - 0.12 : -0.9);
     const box = (near: number, far: number, low: number, top: number, shade: [number, number]) => { const ring = (z: number): Vec[] => ([[near, a], [far, a], [far, b], [near, b]] as const).map(([d, off]) => { const v = this.over(u + way * d, off, 0); return [v[0], z, v[2]]; }); if (top - low > 0.05) faces.prism(ring(low), ring(top), shade, 0.8); };
     // It carries the girders on a shelf before the wall that stands as high as the track's bed.
@@ -397,6 +415,8 @@ class Raising {
       // The wing falls with the bank behind it.
       const long = Math.max(2.5, Math.min(9, (floor - foot) * 0.9)), n = 4, at = (k: number) => u + way * (0.6 + (long * k) / n), topAt = (k: number) => this.edge(at(k), side, 0, 0)[1] + (road ? 0.1 : ON_STEEL.has(kind) ? -0.55 : -0.22) - 0.62 * long * Math.max(0, k / n - 0.25);
       for (let k = 0; k < n; k++) {
+        const { x, y } = body.placeAt(at(k + 1), side < 0 ? a : b);
+        if (!this.below.free(x, y, foot + this.centre.z, topAt(k) + this.centre.z)) break;
         const corner = (j: number, o: number, z: number): Vec => { const v = this.edge(at(j), side, o, 0); return [v[0], z, v[2]]; }, [t0, t1] = [topAt(k), topAt(k + 1)], low = Math.min(foot, t1 - 1);
         for (const [o, s] of [[out, 1], [out - 0.45, -1]]) { const [ox, , oz] = this.outward(u, side); faces.quad([corner(k, o, low), corner(k, o, t0), corner(k + 1, o, low), corner(k + 1, o, t1)], [[at(k), low], [at(k), t0], [at(k + 1), low], [at(k + 1), t1]], [0.6, 0.95, 0.6, 0.95], [s * ox, 0, s * oz]); }
         faces.quad([corner(k, out - 0.5, t0), corner(k, out + 0.06, t0), corner(k + 1, out - 0.5, t1), corner(k + 1, out + 0.06, t1)], [[at(k), 0], [at(k), 0.56], [at(k + 1), 0], [at(k + 1), 0.56]], [1.1], [0, 1, 0]);

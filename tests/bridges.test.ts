@@ -3,6 +3,7 @@ import { describe, it } from "vitest";
 
 import { BridgeBook } from "../src/route/bridge-book.ts";
 import { masses, raise, spansOf, supportsOf } from "../src/route/bridges.ts";
+import { SquareThings } from "../src/route/land-things.ts";
 import { bankAt, build, planOf, rampTo } from "../src/route/road-bridges.ts";
 
 import type { NetworkBridges } from "../schemas/types.js";
@@ -63,6 +64,17 @@ describe("road bridges", () => {
     assert.ok(bankAt(ramp, 60, 40) < 53 && bankAt(ramp, 60, 40) > 51, "it follows the road round a corner");
     assert.ok(bankAt(ramp, 60, 150) < 50 && bankAt(ramp, 30, 20) < 50, "and ends");
     assert.equal(rampTo(50.2, [[30, 0], [60, 0]], 3.7, flat), null);
+  });
+
+  it("that the map has in pieces meet at one height", () => {
+    // Two pieces end to end, of 30 m each: one stays up, the other comes down to the ground where they meet.
+    const bridges = { corners: [2, 2], x: [1000, 300, 0, 300], y: [1000, 0, 0, 0], z: [570, 0, -70, 20], w: [74, 74], kind: [0, 0] };
+    const things = new SquareThings({ cellM: 10_000, roadKinds: ["residential"], buildingKinds: [], coverKinds: [], wallKinds: [], leafKinds: [] } as never, "0_0", null, { id: "0_0", bridges } as never, 625);
+    things.climb(flat);
+    assert.ok(things.bank(125, 100) === -Infinity, "with no bank where they meet");
+    const { plaster } = things.spans(0, 0, 625, AT, flat, { all: [], near: () => false, inTheWay: () => false, ceiling: () => Infinity, floor: () => -Infinity, apart: () => Infinity }), p = plaster!.getAttribute("position").array;
+    const over = (from: number, to: number) => { let top = -Infinity; for (let i = 0; i < p.length; i += 3) if (p[i] > from && p[i] < to) top = Math.max(top, p[i + 1]); return top; };
+    assert.ok(Math.abs(over(128, 132.5) - 57) < 0.8, `the second begins at ${over(128, 132.5)}`);
   });
 
   it("lead footpaths down by stairs that end on the ground", () => {

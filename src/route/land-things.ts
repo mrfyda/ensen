@@ -486,7 +486,8 @@ export class SquareThings {
       if (!meets(g, i, x, y, x + sizeM, y + sizeM)) continue;
       const line = this.roadLine(i), plan = planOf(line, below, stony && !this.inTown(line.x[0], line.y[0]));
       // Some come down between the tracks as the map has it, and through a train.
-      const struck = (px: number, py: number, pz: number) => rails.inTheWay(px, py, pz - 1.1, pz + 1), open = (from: number, to: number) => { for (let u = from; u <= to; u += 3) { const { x: px, y: py } = plan.body.placeAt(u, 0); if (struck(px, py, plan.body.topAt(u))) return false; } const { x: mx, y: my } = plan.body.placeAt((from + to) / 2, 0); return !this.hung(mx, my); };
+      const struck = (u: number) => { const pz = plan.body.topAt(u), a = plan.body.leftAt(u) - 1, wide = plan.body.rightAt(u) + 1 - a, m = Math.ceil(wide / 2); return Array.from({ length: m + 1 }, (_, k) => plan.body.placeAt(u, a + (wide * k) / m)).some(({ x: px, y: py }) => rails.inTheWay(px, py, pz - 1.1, pz + 1)); };
+      const open = (from: number, to: number) => { for (let u = from; u <= to; u += 2) if (struck(u)) return false; const { x: mx, y: my } = plan.body.placeAt((from + to) / 2, 0); return !this.hung(mx, my); };
       plan.roomM = roomUnder(plan.body, rails.all);
       plan.fine = [0, 0.25, 0.5, 0.75, 1].some((f) => { const { x: px, y: py } = plan.body.placeAt(f * plan.body.lengthM, 0); return rails.apart(px, py) < FINE_M; });
       build(plan, (px, py) => here(px, py), below, into, at, open);
@@ -495,7 +496,7 @@ export class SquareThings {
       const lay = () => { if (z.length > 1) { road.lay(p, z, [[-line.wideM / 2, 0.02], [line.wideM / 2, 0.02]]); any = true; } p = []; z = []; }, n = Math.max(1, Math.ceil(plan.body.lengthM / 4));
       for (let k = 0; k <= n; k++) {
         const u = (plan.body.lengthM * k) / n, { x: px, y: py } = plan.body.placeAt(u, 0), pz = plan.body.topAt(u), own = here(px, py);
-        if (struck(px, py, pz) || this.hung(px, py)) lay(); else if (own || was) { p.push(px, py); z.push(pz); }
+        if (struck(u) || this.hung(px, py)) lay(); else if (own || was) { p.push(px, py); z.push(pz); }
         if (!own) lay();
         was = own;
       }
@@ -547,7 +548,8 @@ export class SquareThings {
       for (let k = r!.start[i]; k + 1 < r!.start[i + 1]; k++) { const ax = r!.x[k], ay = r!.y[k], dx = r!.x[k + 1] - ax, dy = r!.y[k + 1] - ay, f = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1))); if (Math.hypot(ax + f * dx - x, ay + f * dy - y) < reach) return true; }
       return false;
     });
-    return { ground, free: (x, y, low, high) => ![[0, 0], [1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]].some(([a, b]) => rails.inTheWay(x + a, y + b, low, high)) && !onRoad(x, y) };
+    const noTrain = (x: number, y: number, low: number, high: number) => ![[0, 0], [1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]].some(([a, b]) => rails.inTheWay(x + a, y + b, low, high));
+    return { ground, noTrain, free: (x, y, low, high) => noTrain(x, y, low, high) && !onRoad(x, y) };
   }
 
   /** Whether a place is on a bridge that hung-bridge.ts builds, with its road and its towers. */
@@ -562,8 +564,13 @@ export class SquareThings {
     type P = [number, number];
     const key = (x: number, y: number) => `${Math.round(x / 4)}_${Math.round(y / 4)}`, about = (x: number, y: number) => [-1, 0, 1].flatMap((a) => [-1, 0, 1].map((b) => key(x + 4 * a, y + 4 * b)));
     const goesOn = new Map<string, P[][]>(), apart = (a: P, b: P) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-    const ends = Array.from({ length: count(g) }, (_, i) => [g.start[i], g.start[i + 1] - 1].map((k) => ({ i, at: [g.x[k], g.y[k]] as P }))).flat(), byPlace = Map.groupBy(ends, ({ at }) => key(...at));
-    const joined = (i: number, end: P) => about(...end).some((k) => byPlace.get(k)?.some((e) => e.i !== i && apart(e.at, end) < 3.5));
+    const ends = Array.from({ length: count(g) }, (_, i) => [g.start[i], g.start[i + 1] - 1].map((k) => ({ i, k, at: [g.x[k], g.y[k]] as P }))).flat(), byPlace = Map.groupBy(ends, ({ at }) => key(...at));
+    const others = (i: number, end: P) => about(...end).flatMap((k) => byPlace.get(k) ?? []).filter((e) => e.i !== i && apart(e.at, end) < 3.5);
+    // The map cuts some bridges in pieces, each of which the scenery takes down to the ground at its ends: they meet as high as the highest of them.
+    for (const { i, k, at } of ends) {
+      const more = Math.max(g.z[k], ...others(i, at).map((e) => g.z[e.k])) - g.z[k], [a, b] = [g.start[i], g.start[i + 1] - 1], long = apart([g.x[a], g.y[a]], [g.x[b], g.y[b]]) || 1;
+      if (more > 0.1) for (let n = a; n <= b; n++) g.z[n] += more * Math.max(0, 1 - apart([g.x[n], g.y[n]], at) / long);
+    }
     if (r) for (let i = 0; i < count(r); i++) {
       if (PATHS.has(this.kinds.roadKinds[r.kind[i]])) continue;
       const p = Array.from({ length: r.start[i + 1] - r.start[i] }, (_, k): P => [r.x[r.start[i] + k], r.y[r.start[i] + k]]);
@@ -586,7 +593,7 @@ export class SquareThings {
       if (road === "foot") continue;
       for (const [a, b] of [[0, 1], [n - 1, n - 2]]) {
         // Where another bridge goes on there is no bank.
-        if (joined(i, [x[a], y[a]])) continue;
+        if (others(i, [x[a], y[a]]).length) continue;
         const l = Math.hypot(x[a] - x[b], y[a] - y[b]) || 1, dx = (x[a] - x[b]) / l, dy = (y[a] - y[b]) / l, end: P = [x[a], y[a]], on = onward(end, dx, dy, LONGEST_RAMP_M);
         const ramp = rampTo(z[a], [end, ...(on.length ? on : [[x[a] + dx * LONGEST_RAMP_M, y[a] + dy * LONGEST_RAMP_M] as P])], wideM / 2, ground);
         if (!ramp) continue;

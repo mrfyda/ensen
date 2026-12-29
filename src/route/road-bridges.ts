@@ -86,8 +86,10 @@ function stairs(body: BridgeBody, end: number, below: Below, { concrete, steel }
   const landing = { x: at.x + ahead[0] * (LANDING_M / 2 + 0.2), y: at.y + ahead[1] * (LANDING_M / 2 + 0.2) }, tall = top - below.ground(landing.x, landing.y);
   if (tall < 0.8) return;
   const n = Math.ceil(tall / RISER_M), long = n * TREAD_M, ways: [number, number][] = [ahead, [ahead[1], -ahead[0]], [-ahead[1], ahead[0]]];
-  const clear = ([dx, dy]: [number, number]) => { for (let d = 0; d <= long; d += 1.5) for (const s of [-half, half]) { const px = landing.x + dx * d - dy * s, py = landing.y + dy * d + dx * s; if (!below.free(px, py, below.ground(px, py), top + 1)) return false; } return true; };
-  const [dx, dy] = ways.find(clear) ?? ahead, start = dx === ahead[0] && dy === ahead[1] ? LANDING_M / 2 : half;
+  const clear = (free: Below["free"]) => ([dx, dy]: [number, number]) => { for (let d = 0; d <= long; d += 1.5) for (const s of [-half, half]) { const px = landing.x + dx * d - dy * s, py = landing.y + dy * d + dx * s; if (!free(px, py, below.ground(px, py), top + 1)) return false; } return true; };
+  const found = ways.find(clear(below.free)) ?? ways.find(clear(below.noTrain ?? below.free));
+  if (!found) return;
+  const [dx, dy] = found, start = dx === ahead[0] && dy === ahead[1] ? LANDING_M / 2 : half;
   const v = (d: number, side: number, z: number, from = landing): Vec => [from.x + dx * d - dy * side - centre.x, z - centre.z, -(from.y + dy * d + dx * side - centre.y)];
   const slab = (d0: number, d1: number, z: number, thick: number) => { const ring = (h: number): Vec[] => [v(d0, -half, h), v(d1, -half, h), v(d1, half, h), v(d0, half, h)]; concrete.prism(ring(z - thick), ring(z), [0.8, 0.95], 1.05); };
   slab(-start, start, top, 0.22);
