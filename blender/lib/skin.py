@@ -76,15 +76,16 @@ class Surface:
             used, at = np.unique(f, return_inverse=True)
             kit.add(mesh, points[used], self._way(at.reshape(-1, 3)), paint, normals[used])
 
-    def sweep(self, kit, mesh, outline, profile, paint, closed=True, crease=50, capped=False):
+    def sweep(self, kit, mesh, outline, profile, paint, closed=True, crease=50, capped=False, fade=None):
         """A profile of (metres out from the outline, height above the surface) drawn along it, from its inner edge to its outer one.
-        `capped` closes the ends of one that is not closed."""
+        `capped` closes the ends of one that is not closed; `fade(points)` is how much of the way out it goes at each."""
         if kit.fine < 0.5 and len(profile) > 3:
             profile = _plainer(profile, 0.002)
         outline = self.bent(outline, closed)
         if closed and _area(outline) < 0:
             outline = outline[::-1]
-        rings = [grown(outline, d, closed) for d, _ in profile]
+        share = np.ones((len(outline), 1)) if fade is None else fade(outline)[:, None]
+        rings = [outline + (grown(outline, d, closed) - outline) * share for d, _ in profile]
         points = np.concatenate([self.at(r[:, 0], r[:, 1], h) for r, (_, h) in zip(rings, profile)])
         n = len(outline)
         faces = [(k * n + i, (k + 1) * n + i, (k + 1) * n + (i + 1) % n, k * n + (i + 1) % n) for k in range(len(profile) - 1) for i in range(n if closed else n - 1)]

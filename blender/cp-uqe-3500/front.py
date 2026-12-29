@@ -90,7 +90,7 @@ def fairing(kit):
     rows = []
     for i, (dx, dy) in enumerate(lip):
         y = BROW - 0.004 + dy * (1 + 0.80 * k ** 3)
-        rows.append(np.c_[front + dx + (seam_x(y) + 0.004 - front - dx) * turn * (i > 0), y, zs])
+        rows.append(np.c_[front + dx + (seam_x(y) + 0.011 - front - dx) * turn * (i > 0), y, zs])
     ear = float(ear_back(EAR))
     top, join = rows[-1], np.full_like(zs, MOTOR_M - 2.15)
     for x in np.linspace(0, 1, 26)[1:] ** 1.25:
@@ -134,7 +134,8 @@ def front(kit):
     rim = np.array([*half_, *((-u, v) for u, v in half_[::-1])])
     holes.append(np.vstack([[(0.79, 0.5)], rim, [(-0.79, 0.5)]]))
     lips = [(-0.082, -0.16), (-0.075, -0.075), (-0.055, -0.036), (-0.030, -0.014), (-0.012, -0.004), (0, 0)]
-    mid.sweep(kit, "body", rim, lips, RED, closed=False, crease=60)
+    # Round the corners of the legs the lip goes straight back, or it would hang below them.
+    mid.sweep(kit, "body", rim, lips, RED, closed=False, crease=60, fade=lambda p: np.clip((p[:, 1] - 0.612) / 0.10, 0, 1) ** 0.5)
     kit_rim = round_rect(-1.105, 2.285, 1.105, 3.205, 0.055)
     holes.append(grown(kit_rim, 0.014))
     for s in (-1, 1):
@@ -143,11 +144,11 @@ def front(kit):
     for u0, u1 in ((-1.108, -0.905), (0.905, 1.108)):
         holes.append(mid.slot(kit, "body", u0, 3.238, u1, 3.245, GAP))
     edge = 1.106
-    outline = [(-edge, 0.612), (edge, 0.612), (edge, BROW + 0.02), (-edge, BROW + 0.02)]
+    outline = [(-edge, 0.612), (edge, 0.612), (edge, BROW + 0.004), (-edge, BROW + 0.004)]
     mid.panel(kit, "body", outline, RED, holes, [(mask, MASK), (smile, WHITE)], step=(0.10, 0.07), levels=[y for y, _ in PROFILE])
     # The rubber in the seams, wide below the smile and thin above.
     for s in (-1, 1):
-        ys = np.array([0.612, 0.64, 0.68, 0.74, *np.arange(0.85, BROW + 0.05, 0.1)])
+        ys = np.array([0.612, 0.64, 0.68, 0.74, *np.arange(0.85, BROW, 0.1), BROW + 0.002])
         for a, wide in ((0.5, 0.024), (2.1, 0.015)):
             y = np.r_[ys[ys < 2.1], 2.11] if a < 1 else np.r_[2.1, ys[ys > 2.11]]
             path = np.c_[np.full_like(y, s * (edge + 0.012)), y]
