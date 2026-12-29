@@ -85,8 +85,7 @@ export function createDaylight({ renderer, scene, sun, surfaces: M }: Stage, wor
   dome.frustumCulled = false;
   const alone = new THREE.Scene(), pmrem = new THREE.PMREMGenerator(renderer);
   let mirrored: THREE.WebGLRenderTarget | null = null, shown = { height: NaN, bearing: NaN }, inCab = true;
-  M.polished.color.set(0xffffff);
-  M.sleeper.color.set(0x7d766c); M.ballast.color.set(0xb9b2a8); M.concrete.color.set(0xc4bdb2);
+  M.concrete.color.set(0xc4bdb2);
   const wire = M.wire.color.clone();
 
   const light: Light = {

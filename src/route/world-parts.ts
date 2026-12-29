@@ -13,34 +13,32 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 
 import { BED_M } from "./alignment.ts";
 import { Frame, Ribbon } from "./ribbon.ts";
+import { inside, platformParts } from "./platform-forms.ts";
+import { BALLAST_TILE_M, beds, patches, sleepers, soiledFloor } from "./track-bed.ts";
 import { Tunnels } from "./tunnels.ts";
 
 import type { Alignment, TrackPlan } from "./alignment.ts";
 import type { Crossing, NearbyTrack, Signal } from "./near-track.ts";
 import type { OverheadLine } from "./overhead-line.ts";
 import type { Place, Section, Tint, Vec } from "./ribbon.ts";
+import type { Piece } from "./track-bed.ts";
 import type { Bore, Mouth } from "./tunnels.ts";
 
 /** The world is built and dropped in lengths of this. */
 export const CHUNK_M = 200;
-const GROUND_TILE_M = 16, BALLAST_TILE_M = 2.6;
-
-const BALLAST_Y = -0.2, GROUND_Y = -BED_M;
+const GROUND_TILE_M = 16, GROUND_Y = -BED_M;
 const PIER_M = 20;
 /** Under a deck higher than this piers stand further apart. */
 const HIGH_M = 18, WIDE_PIER_M = 60;
-const SLICE_M = 10;
-const PLATFORM_DEPTH_M = 3;        // deep enough to reach the ground on a slope
 const TUFTS = 13_000;
 /** Of ground whose colour is not known. */
 const MEADOW = [0.16, 0.165, 0.085] as const;
 /** How far a platform's lamps reach, and how far apart they stand. */
 const LAMP_REACH_M = 14, LAMP_APART_M = 24, LAMP_HIGH_M = 4.2;
 const BENCH_M = 1.8, BENCH_APART_M = 36;
-const BROAD_M = 1.668;
 
 export type Surface =
-  | "ballast" | "rust" | "polished" | "sleeper" | "concrete" | "tactile" | "coping" | "steel" | "mast" | "wire" | "deck" | "ground" | "stone" | "lining" | "grass"
+  | "ballast" | "scatter" | "rust" | "polished" | "sleeper" | "concrete" | "paving" | "cement" | "edge" | "steel" | "mast" | "wire" | "deck" | "ground" | "stone" | "lining" | "grass"
   | "painted" | "lampglass";
 
 export interface Part {
@@ -55,15 +53,15 @@ export interface Part {
   lamp?: Float32Array;
   /** The colour of each, as linear red, green and blue out of 255. */
   tint?: Uint8Array;
-  /** Of the track that sleepers lie under. */
+  /** Of the track that sleepers lie under, and which of their pictures they wear. */
   gaugeM?: number;
+  top?: number;
 }
 /** A station's name: on two posts, or as a band this wide on the wall of its building. */
 export interface Board { text: string; x: number; y: number; z: number; turn: number; lamp: number; bandM?: number }
 export interface Built { parts: Part[]; boards: Board[] }
 
 type Platform = TrackPlan["platforms"][number];
-interface Piece { points: number[]; z: number[]; along: number; covered: boolean; dark?: number[]; lamp?: number[]; gaugeM: number }
 
 interface PartsOpts {
   line: Alignment;
@@ -84,21 +82,7 @@ interface PartsOpts {
   roofOver?(x: number, y: number): number | null;
 }
 
-// Cross-sections, [metres right of the centre line, height], drawn left to right.
-const RAIL: Section = [[-0.07, -0.17], [-0.07, -0.155], [-0.012, -0.13], [-0.012, -0.045], [-0.036, -0.035], [-0.036, -0.004],
-  [0.036, -0.004], [0.036, -0.035], [0.012, -0.045], [0.012, -0.13], [0.07, -0.155], [0.07, -0.17]];
-const HEAD: Section = [[-0.034, -0.004], [-0.027, 0], [0.027, 0], [0.034, -0.004]];
-const BED: Section = [[-3.5, GROUND_Y], [-2.2, BALLAST_Y], [2.2, BALLAST_Y], [3.5, GROUND_Y]];
 const DECK: Section = [[-3.7, -2.1], [-3.7, -0.5], [-3.45, -0.5], [-3.45, -0.88], [3.45, -0.88], [3.45, -0.5], [3.7, -0.5], [3.7, -2.1], [-3.7, -2.1]];
-const shifted = (section: Section, by: number): Section => section.map(([x, y]) => [x + by, y]);
-/** The bed of a narrower gauge is narrower by as much. */
-const narrowed = (section: Section, gaugeM: number): Section => section.map(([x, y]) => [x - (Math.sign(x) * Math.max(0, BROAD_M - gaugeM)) / 2, y]);
-
-export function sleeperShape(gaugeM: number): THREE.BufferGeometry {
-  const clips = [-1, 1].flatMap((s) => [-0.12, 0.12].map((dz) =>
-    new THREE.BoxGeometry(0.1, 0.05, 0.07).translate(0, 0.085, s * (gaugeM / 2 + 0.036) + dz)));
-  return mergeGeometries([new THREE.BoxGeometry(0.27, 0.12, 2.6 - Math.max(0, BROAD_M - gaugeM)), ...clips]);
-}
 
 export function tuftShape(): THREE.BufferGeometry {
   const blade = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
@@ -106,23 +90,6 @@ export function tuftShape(): THREE.BufferGeometry {
   const facing = blade.getAttribute("normal");
   for (let i = 0; i < facing.count; i++) facing.setXYZ(i, 0, 1, 0);
   return mergeGeometries([0, 1, 2, 3].map((i) => blade.clone().rotateY(i * Math.PI / 2)));
-}
-
-/** Where grass grows thick, from 0 to 1: in patches of some metres, always the same. */
-function clumps(): (x: number, y: number) => number {
-  const M = 7, corner = (i: number, j: number) => { const h = Math.imul(i, 374761393) + Math.imul(j, 668265263), k = Math.imul(h ^ (h >>> 13), 1274126177); return ((k ^ (k >>> 16)) >>> 0) / 4294967296; };
-  return (x, y) => {
-    const i = Math.floor(x / M), j = Math.floor(y / M), f = x / M - i, g = y / M - j;
-    return (corner(i, j) * (1 - f) + corner(i + 1, j) * f) * (1 - g) + (corner(i, j + 1) * (1 - f) + corner(i + 1, j + 1) * f) * g;
-  };
-}
-
-export function inside(x: number, y: number, p: number[]): boolean {
-  let within = false;
-  for (let i = 0, j = p.length - 2; i < p.length; j = i, i += 2) {
-    if ((p[i + 1] > y) !== (p[j + 1] > y) && x < ((p[j] - p[i]) * (y - p[i + 1])) / (p[j + 1] - p[i + 1]) + p[i]) within = !within;
-  }
-  return within;
 }
 
 /** How much a platform's lamps light a place: 1 on it, falling to 0 some way off. */
@@ -149,7 +116,7 @@ export interface PartsBuilder {
 }
 
 export function createPartsBuilder(o: PartsOpts): PartsBuilder {
-  const { line, plan, tunnels, overhead } = o, railAt = (gaugeM: number) => [-1, 1].map((s) => s * (gaugeM / 2 + 0.036));
+  const { line, plan, tunnels, overhead } = o;
   const none = (): Built => ({ parts: [], boards: [] });
 
   // ── Which piece of which track belongs to which length of the line ─────
@@ -276,7 +243,7 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
   function jobs(key: number, centre: Place): (() => Built)[] {
     const mine = pieces.get(key) ?? [], stops = platformsIn.get(key) ?? [];
     // Neighbours too, so nothing sprouts on a track just over the seam.
-    const around = [key - 1, key, key + 1].flatMap((k) => pieces.get(k) ?? []).filter((p) => !p.covered);
+    const beside = [key - 1, key, key + 1].flatMap((k) => pieces.get(k) ?? []), around = beside.filter((p) => !p.covered);
     const slabs = [key - 1, key, key + 1].flatMap((k) => platformsIn.get(k) ?? []);
     const clearance = (x: number, y: number, enough: number) => {
       let least = Infinity;
@@ -316,32 +283,12 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
         }
         return made({ surface: "deck", geometry: deck.geometry(2) }, ...(piers.length ? [{ surface: "concrete" as const, geometry: mergeGeometries(piers) }] : []));
       },
-      () => {
-        const bed = new Ribbon(centre), rust = new Ribbon(centre), head = new Ribbon(centre);
-        for (const { points, z, dark, lamp, gaugeM } of mine) {
-          bed.lay(points, z, narrowed(BED, gaugeM), dark, lamp);
-          for (const at of railAt(gaugeM)) { rust.lay(points, z, shifted(RAIL, at), dark, lamp); head.lay(points, z, shifted(HEAD, at), dark, lamp); }
-        }
-        return made({ surface: "ballast", geometry: bed.geometry(BALLAST_TILE_M) }, { surface: "rust", geometry: rust.geometry(1) }, { surface: "polished", geometry: head.geometry(1) });
-      },
-      () => made(...[...Map.groupBy(mine, (p) => p.gaugeM)].flatMap(([gaugeM, laid]) => sleepers(laid, gaugeM, centre))),
+      () => made(...beds(mine, beside, centre)),
+      () => made(...[...Map.groupBy(mine, (p) => p.gaugeM)].flatMap(([gaugeM, laid]) => sleepers(laid, gaugeM, o.sleeperSpacingM, key, centre))),
       () => {
         const out = none();
         for (const p of stops) {
-          const slices = slabs3d(p, centre);
-          if (slices.length) out.parts.push({ surface: "concrete", geometry: shade(mergeGeometries(slices), key, centre) });
-          const coping = new Ribbon(centre), tactile = new Ribbon(centre);
-          for (const { points: e, z } of p.edges) {
-            // The platform lies to one side of its edge; find out which.
-            const i = Math.floor(e.length / 4) * 2, j = Math.min(i + 2, e.length - 2), k = j - 2;
-            const l = Math.hypot(e[j] - e[k], e[j + 1] - e[k + 1]) || 1;
-            const right = inside(e[k] + (e[j + 1] - e[k + 1]) / l, e[k + 1] - (e[j] - e[k]) / l, p.outline) ? 1 : -1;
-            const band = (from: number, to: number, y: number): Section =>
-              (right > 0 ? [[from, y], [to, y]] : [[-to, y], [-from, y]]);
-            coping.lay(e, z, band(-0.04, 0.34, 0.03));
-            tactile.lay(e, z, band(0.62, 1.02, 0.025));
-          }
-          out.parts.push({ surface: "coping", geometry: shade(coping.geometry(1), key, centre) }, { surface: "tactile", geometry: shade(tactile.geometry(1), key, centre) });
+          for (const it of platformParts(p, line, rebuilt(p), centre)) out.parts.push({ ...it, geometry: it.geometry && shade(it.geometry, key, centre) });
           out.boards.push(...nameBoards(p));
           if (o.lamps) for (const it of [...lampPosts(p, centre), ...benches(p, centre)]) out.parts.push({ ...it, geometry: it.geometry && shade(it.geometry, key, centre) });
         }
@@ -352,7 +299,7 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
         return made(...(frame.empty ? [] : [{ surface: "mast" as const, geometry: frame.geometry() }]), { surface: "wire", geometry: wire.geometry(1) });
       },
       () => {
-        const places: number[] = [], tint: number[] = [], clump = clumps(), mouths = tunnels.mouths.filter((m) => m.s > (key - 1) * CHUNK_M && m.s < (key + 2) * CHUNK_M), paved = o.paved?.();
+        const places: number[] = [], tint: number[] = [], clump = patches(7), mouths = tunnels.mouths.filter((m) => m.s > (key - 1) * CHUNK_M && m.s < (key + 2) * CHUNK_M), paved = o.paved?.();
         for (let i = 0; i < TUFTS; i++) {
           const s = THREE.MathUtils.clamp((key + Math.random()) * CHUNK_M, line.start + 5, line.length - 5), { x, y, heading } = line.at(s);
           const off = (Math.random() < 0.5 ? -1 : 1) * (3.7 + Math.random() ** 2.6 * 62);
@@ -372,57 +319,6 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
     return work;
   }
 
-  function sleepers(laid: Piece[], gaugeM: number, centre: Place): Part[] {
-    const places: number[] = [], dark: number[] = [], lamp: number[] = [];
-    for (const { points: p, z, along, dark: shut, lamp: on } of laid) {
-      let run = along;
-      const between = (v: number[] | undefined, i: number, f: number) => (v ? v[i] + (v[i + 1] - v[i]) * f : 0);
-      for (let i = 0; i + 3 < p.length; i += 2) {
-        const dx = p[i + 2] - p[i], dy = p[i + 3] - p[i + 1], l = Math.hypot(dx, dy), turn = Math.atan2(dy, dx);
-        for (let at = Math.ceil(run / o.sleeperSpacingM) * o.sleeperSpacingM - run; at < l; at += o.sleeperSpacingM) {
-          places.push(p[i] + (dx * at) / l - centre.x, between(z, i / 2, at / l) - centre.z - 0.225, -(p[i + 1] + (dy * at) / l - centre.y), turn, 1);
-          dark.push(between(shut, i / 2, at / l));
-          lamp.push(between(on, i / 2, at / l));
-        }
-        run += l;
-      }
-    }
-    if (!places.length) return [];
-    const some = (v: number[]) => (v.some((d) => d > 0) ? new Float32Array(v) : undefined);
-    return [{ surface: "sleeper", geometry: null, places: new Float32Array(places), dark: some(dark), lamp: some(lamp), gaugeM }];
-  }
-
-  /** A platform in slices along the track, each corner at its own height, so that it keeps to the grade. */
-  function slabs3d(p: Platform, centre: Place): THREE.BufferGeometry[] {
-    interface Corner { x: number; y: number; z: number; s: number }
-    let index = line.locate(p.outline[0], p.outline[1]).index;
-    const corners = p.z.map((z, i): Corner => {
-      const at = line.locate(p.outline[2 * i], p.outline[2 * i + 1], index, 12);
-      index = at.index;
-      return { x: p.outline[2 * i] - centre.x, y: p.outline[2 * i + 1] - centre.y, z: z - centre.z, s: at.s };
-    });
-    /** The part of a polygon on one side of a distance along the line. */
-    const cut = (poly: Corner[], at: number, side: number) => poly.flatMap((b, i) => {
-      const a = poly.at(i - 1)!, inA = (a.s - at) * side >= 0, inB = (b.s - at) * side >= 0, t = (at - a.s) / (b.s - a.s);
-      const edge = { x: a.x + t * (b.x - a.x), y: a.y + t * (b.y - a.y), z: a.z + t * (b.z - a.z), s: at };
-      return inA === inB ? (inB ? [b] : []) : inB ? [edge, b] : [edge];
-    });
-    const all = corners.map((c) => c.s), end = Math.max(...all) + 0.01, slices: THREE.BufferGeometry[] = [];
-    for (let s = Math.min(...all); s < end; s += SLICE_M) {
-      const part = cut(cut(corners, s, 1), s + SLICE_M, -1);
-      if (part.length < 3) continue;
-      const g = new THREE.ExtrudeGeometry(new THREE.Shape(part.map((c) => new THREE.Vector2(c.x, c.y))), { depth: PLATFORM_DEPTH_M, bevelEnabled: false })
-        .rotateX(-Math.PI / 2);
-      const at = g.getAttribute("position");
-      for (let i = 0; i < at.count; i++) {
-        const c = part.reduce((a, b) => (Math.abs(b.x - at.getX(i)) + Math.abs(b.y + at.getZ(i)) < Math.abs(a.x - at.getX(i)) + Math.abs(a.y + at.getZ(i)) ? b : a));
-        at.setY(i, at.getY(i) + c.z - PLATFORM_DEPTH_M);
-      }
-      slices.push(g);
-    }
-    return slices;
-  }
-
   /** Places along a platform's longest edge, set back from it, `apartM` between them, the first `onM` further along than is usual. */
   function along(p: Platform, apartM: number, backM: number, onM = 0): { x: number; y: number; z: number; turn: number }[] {
     if (!p.edges.length) return [];
@@ -438,6 +334,12 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
       }
     }
     return out;
+  }
+
+  /** ASSUMED: a station was rebuilt when its line got its wires. */
+  function rebuilt(p: Platform): boolean {
+    const at = plan.pathWires && line.indexAt(line.locate(p.outline[0], p.outline[1]).s);
+    return at === undefined || plan.pathWires!.some(([from, to]) => at >= from - 5 && at <= to + 5) || plan.tracks.some((t) => t.wires?.length);
   }
 
   const nameBoards = (p: Platform): Board[] => along(p, 56, 2.6).map((at) => ({ text: p.station, ...at, lamp: o.lamps ? 1 : 0 }));
@@ -520,7 +422,7 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
 
   function hollow(bore: Bore, centre: Place): Part[] {
     const { lining, floor } = tunnels.bore(bore, centre, BALLAST_TILE_M), masonry = bore.kind === "arch" ? "stone" : "lining";
-    return [{ surface: masonry, geometry: lining }, { surface: "ballast", geometry: floor },
+    return [{ surface: masonry, geometry: lining }, { surface: "ballast", geometry: soiledFloor(floor) },
       ...tunnels.mouths.filter((m) => m.bore === bore).map((m): Part => ({ surface: masonry, geometry: tunnels.front(m, centre) }))];
   }
 

@@ -4,6 +4,10 @@ import * as THREE from "three";
 
 export interface Place { x: number; y: number; z: number }
 export type Section = [right: number, height: number][];
+/** What a swept surface wears instead of a texture that lies still on the ground: one that runs along with it, `v` across at each point of its section, repeating every `tileM` from `from` metres on. */
+export interface Along { v: number[]; tileM: number; from: number }
+/** The colour of a swept surface at a place, beside point `i` of the line and at point `k` of the section. */
+export type Paint = (x: number, y: number, i: number, k: number) => number[];
 
 /** Surfaces swept along a line on the ground: ballast, rails, wires, platform edges. */
 export class Ribbon {
@@ -12,14 +16,18 @@ export class Ribbon {
   private world: number[] = [];
   private dark: number[] = [];
   private lamp: number[] = [];
+  private uv: number[] = [];
+  private tint: number[] = [];
   private index: number[] = [];
   private centre: Place;
   constructor(centre: Place) { this.centre = centre; }
 
   /** `z` is the height at each point, which the section stands on, `dark` how far daylight is shut out there (tunnels.ts), and `lamp` how much a platform's lamps light it. */
-  lay(p: number[], z: number[], section: Section, dark?: number[], lamp?: number[]): void {
+  lay(p: number[], z: number[], section: Section, { dark, lamp, along, paint }: { dark?: number[]; lamp?: number[]; along?: Along; paint?: Paint } = {}): void {
     const n = p.length / 2;
     if (n < 2) return;
+    const run = [along?.from ?? 0];
+    if (along) for (let i = 1; i < n; i++) run.push(run[i - 1] + Math.hypot(p[2 * i] - p[2 * i - 2], p[2 * i + 1] - p[2 * i - 1]));
     for (let e = 0; e + 1 < section.length; e++) {
       const [o1, y1] = section[e], [o2, y2] = section[e + 1], l = Math.hypot(o2 - o1, y2 - y1) || 1;
       const across = -(y2 - y1) / l, upward = (o2 - o1) / l, base = this.pos.length / 3;
@@ -27,13 +35,15 @@ export class Ribbon {
         const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1);
         const dx = p[2 * b] - p[2 * a], dy = p[2 * b + 1] - p[2 * a + 1], d = Math.hypot(dx, dy) || 1;
         const rx = dy / d, ry = -dx / d, h = z[i] - this.centre.z;       // to the right of travel
-        for (const [o, y] of [[o1, y1], [o2, y2]]) {
+        for (const [o, y, k] of [[o1, y1, e], [o2, y2, e + 1]]) {
           const wx = p[2 * i] + rx * o, wy = p[2 * i + 1] + ry * o;
           this.pos.push(wx - this.centre.x, y + h, -(wy - this.centre.y));
           this.nor.push(rx * across, upward, -ry * across);
           this.world.push(wx, wy);
           this.dark.push(dark?.[i] ?? 0);
           this.lamp.push(lamp?.[i] ?? 0);
+          if (along) this.uv.push(run[i] / along.tileM, along.v[k]);
+          if (paint) this.tint.push(...paint(wx, wy, i, k).map((v) => Math.max(0, Math.min(255, Math.round(255 * v)))));
         }
         if (i) {
           const k = base + 2 * i;
@@ -43,14 +53,16 @@ export class Ribbon {
     }
   }
 
-  geometry(tileM: number): THREE.BufferGeometry {
+  /** `tileM` is what the texture repeats in, where it lies still on the ground. */
+  geometry(tileM = 1): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute("normal", new THREE.Float32BufferAttribute(this.nor, 3));
     // Texture by place, not by track, so overlapping beds agree where they meet.
     // Taken from a whole number of tiles away, to stay precise 20 km from the origin.
     const [ox, oy] = [Math.round(this.centre.x / tileM) * tileM, Math.round(this.centre.y / tileM) * tileM];
-    g.setAttribute("uv", new THREE.Float32BufferAttribute(this.world.map((v, i) => (v - (i % 2 ? oy : ox)) / tileM), 2));
+    g.setAttribute("uv", new THREE.Float32BufferAttribute(this.uv.length ? this.uv : this.world.map((v, i) => (v - (i % 2 ? oy : ox)) / tileM), 2));
+    if (this.tint.length) g.setAttribute("color", new THREE.Uint8BufferAttribute(this.tint, (3 * this.tint.length) / this.pos.length, true));
     if (this.dark.some((d) => d > 0)) g.setAttribute("dark", new THREE.Float32BufferAttribute(this.dark, 1));
     if (this.lamp.some((d) => d > 0)) g.setAttribute("lamp", new THREE.Float32BufferAttribute(this.lamp, 1));
     g.setIndex(this.index);

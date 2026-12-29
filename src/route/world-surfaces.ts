@@ -1,12 +1,14 @@
 // WORLD SURFACES — what the railway and the ground beside it are made of, and the
 // meshes made of them from the parts world-parts.ts lays out.
 //
-// All of it generic and painted here: grass, ballast, concrete, steel.
+// All of it generic: photographed and painted beforehand (surface-pictures.ts), or painted here.
 
 import * as THREE from "three";
 
+import { FLAT, surfacePicture } from "./surface-pictures.ts";
+import { sleeperShape } from "./track-bed.ts";
 import { shutOut } from "./tunnels.ts";
-import { sleeperShape, tuftShape } from "./world-parts.ts";
+import { tuftShape } from "./world-parts.ts";
 
 import type { Board, Part, Surface } from "./world-parts.ts";
 
@@ -42,34 +44,6 @@ function tiled(size: number, x: number, y: number, r: number, draw: (x: number, 
       if (x + dx > -r && x + dx < size + r && y + dy > -r && y + dy < size + r) draw(x + dx, y + dy);
     }
   }
-}
-
-function ballastTextures() {
-  const S = 1024;
-  const stones = Array.from({ length: 5200 }, () => ({
-    x: rnd(0, S), y: rnd(0, S), r: rnd(6, 15), v: rnd(0.35, 1), warm: rnd(-7, 9),
-    pts: Array.from({ length: 5 }, (_, i) => [(i / 5) * Math.PI * 2 + rnd(-0.45, 0.45), rnd(0.75, 1.25)]),
-  }));
-  const paint = (relief: boolean) => (ctx: CanvasRenderingContext2D) => {
-    ctx.fillStyle = relief ? "#000" : "#393836";
-    ctx.fillRect(0, 0, S, S);
-    for (const s of stones) {
-      tiled(S, s.x, s.y, s.r * 1.2, (x, y) => {
-        const v = relief ? 90 + s.v * 160 : 88 + s.v * 82;
-        const g = ctx.createRadialGradient(x - s.r * 0.3, y - s.r * 0.3, 0, x, y, s.r * 1.1);
-        const tone = (k: number) => (relief
-          ? `rgb(${v * k},${v * k},${v * k})`
-          : `rgb(${v * k + s.warm},${v * k + s.warm * 0.4},${v * k - s.warm * 0.4})`);
-        g.addColorStop(0, tone(1));
-        g.addColorStop(1, tone(relief ? 0.45 : 0.72));
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        for (const [a, k] of s.pts) ctx.lineTo(x + Math.cos(a) * s.r * k, y + Math.sin(a) * s.r * k);
-        ctx.fill();
-      });
-    }
-  };
-  return { map: painted(S, S, paint(false)), relief: painted(S, S, paint(true), false) };
 }
 
 export function groundTexture() {
@@ -159,15 +133,19 @@ function stoneTexture() {
 export type Surfaces = Record<Exclude<Surface, "wire">, THREE.MeshStandardMaterial> & { wire: THREE.MeshBasicMaterial };
 
 function createSurfaces(): Surfaces {
-  const ballast = ballastTextures(), concrete = concreteTexture();
+  const concrete = concreteTexture(), rail = surfacePicture("rail", 0x6b5142), ofRail = surfacePicture("rail-metal", 0xff8080, true);
+  /** What has a picture of its colour and one of its relief. */
+  const pictured = (name: string, plain: number, more: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ map: surfacePicture(name, plain), normalMap: surfacePicture(`${name}-normal`, FLAT, true), roughness: 0.95, ...more });
+  const ballast = pictured("ballast", 0x9b9085, { vertexColors: true });
+  const scatter = ballast.clone();
+  Object.assign(scatter, { alphaMap: surfacePicture("ballast-height", 0xc0c0c0, true), alphaTest: 0.49, alphaToCoverage: true });
   return {
-    ballast: shutOut(new THREE.MeshStandardMaterial({ map: ballast.map, bumpMap: ballast.relief, bumpScale: 5, roughness: 0.95 })),
-    rust: shutOut(new THREE.MeshStandardMaterial({ color: 0x49352a, roughness: 0.85, metalness: 0.2 })),
-    polished: shutOut(new THREE.MeshStandardMaterial({ color: 0xc9c6c0, roughness: 0.22, metalness: 0.95 })),
-    sleeper: shutOut(new THREE.MeshStandardMaterial({ color: 0x9a948a, roughness: 0.92, transparent: true })),
+    ballast: shutOut(ballast), scatter: shutOut(scatter),
+    rust: shutOut(new THREE.MeshStandardMaterial({ map: rail, roughness: 0.85 })),
+    polished: shutOut(new THREE.MeshStandardMaterial({ map: rail, roughnessMap: ofRail, metalnessMap: ofRail, roughness: 1, metalness: 1 })),
+    sleeper: shutOut(pictured("sleepers", 0x7d7064, { vertexColors: true, transparent: true })),
     concrete: shutOut(new THREE.MeshStandardMaterial({ map: concrete, roughness: 0.9 })),
-    tactile: shutOut(new THREE.MeshStandardMaterial({ color: 0xb98f2c, roughness: 0.85 })),
-    coping: shutOut(new THREE.MeshStandardMaterial({ color: 0xb9b4a8, roughness: 0.8 })),
+    paving: shutOut(pictured("paving", 0x8f8a82, { roughness: 0.88 })), cement: shutOut(pictured("cement", 0xa1978a, { roughness: 0.92 })), edge: shutOut(pictured("edge", 0xa49b8d, { roughness: 0.88 })),
     steel: new THREE.MeshStandardMaterial({ color: 0x8d9396, roughness: 0.5, metalness: 0.6 }),
     mast: shutOut(new THREE.MeshStandardMaterial({ color: 0x8d9396, roughness: 0.5, metalness: 0.6, vertexColors: true })),
     wire: new THREE.MeshBasicMaterial({ color: 0x1d1a18, side: THREE.DoubleSide }),
@@ -190,7 +168,7 @@ const BAND_FONT = "600 76px Helvetica, Arial, sans-serif";
 export class Mesher {
   readonly surfaces = createSurfaces();
   private readonly tuft = tuftShape();
-  private readonly sleepers = new Map<number, THREE.BufferGeometry>();
+  private readonly sleepers = new Map<string, THREE.BufferGeometry>();
   private readonly shared = new Set<THREE.BufferGeometry>([this.tuft]);
   /** Station names in use, on boards and on walls: how many show each. */
   private readonly names = new Map<string, { face: THREE.MeshStandardMaterial; used: number }>();
@@ -204,9 +182,10 @@ export class Mesher {
   /** Keeps a shape when what was made of it is dropped. */
   share(shape: THREE.BufferGeometry): void { this.shared.add(shape); }
 
-  private sleeper(gaugeM: number): THREE.BufferGeometry {
-    let shape = this.sleepers.get(gaugeM);
-    if (!shape) { this.sleepers.set(gaugeM, shape = sleeperShape(gaugeM)); this.shared.add(shape); }
+  private sleeper(gaugeM: number, top: number): THREE.BufferGeometry {
+    const key = `${gaugeM} ${top}`;
+    let shape = this.sleepers.get(key);
+    if (!shape) { this.sleepers.set(key, shape = sleeperShape(gaugeM, top)); this.shared.add(shape); }
     return shape;
   }
 
@@ -224,7 +203,7 @@ export class Mesher {
   }
 
   /** Null for a part with nothing in it. */
-  mesh({ surface, geometry, places, placed, dark, lamp, tint, gaugeM }: Part): THREE.Mesh | null {
+  mesh({ surface, geometry, places, placed, dark, lamp, tint, gaugeM, top = 0 }: Part): THREE.Mesh | null {
     const material = this.surfaces[surface];
     if (geometry) {
       if (!geometry.getAttribute("position").count) return null;
@@ -233,7 +212,7 @@ export class Mesher {
       return it;
     }
     if (!places?.length) return null;
-    let shape = surface === "sleeper" ? this.sleeper(gaugeM!) : this.tuft;
+    let shape = surface === "sleeper" ? this.sleeper(gaugeM!, top) : this.tuft;
     if (dark || lamp) {
       shape = shape.clone();
       if (dark) shape.setAttribute("dark", new THREE.InstancedBufferAttribute(dark, 1));
