@@ -12,14 +12,19 @@ from mathutils.geometry import delaunay_2d_cdt
 
 @dataclass(frozen=True)
 class Paint:
-    """A colour as sRGB hex, and how rough, metallic and dirty (0 to 1) what has it is."""
+    """A colour as sRGB hex, how rough, metallic and dirty (0 to 1) what has it is, and how much light of its own colour it gives."""
     colour: str
     rough: float = 0.5
     metal: float = 0.0
     grime: float = 0.5
+    glow: float = 0.0
 
     def but(self, **more):
         return replace(self, **more)
+
+    @property
+    def all(self):
+        return np.r_[self.linear, self.rough, self.metal, self.grime, self.glow]
 
     @property
     def linear(self):

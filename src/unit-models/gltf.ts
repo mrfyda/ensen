@@ -4,10 +4,11 @@
 import * as THREE from "three";
 import { GLTFLoader } from "three/examples/jsm/loaders/GLTFLoader.js";
 
-/** Red, green and blue as light, then how rough, metallic and dirty: 0 to 1. */
-type Paint = [number, number, number, number, number, number];
+/** Red, green and blue as light, then how rough, metallic and dirty: 0 to 1; and how much light of its own colour it gives, up to `GLOW`. */
+type Paint = [number, number, number, number, number, number, number?];
+export const GLOW = 2;
 /** The geometries that make up one mesh; more than one where it has too many corners for short indices. */
-export type Shapes = Map<string, THREE.BufferGeometry[]>;
+export type Shapes = Map<string, THREE.BufferGeometry[]> & { /** What else its maker wrote into the file. */ more?: Record<string, unknown> };
 
 const loaded = new Map<string, Promise<Shapes>>();
 
@@ -30,6 +31,7 @@ async function open(url: string): Promise<Shapes> {
 
 export async function readShapes(file: ArrayBuffer): Promise<Shapes> {
   const { scene } = await new GLTFLoader().parseAsync(file, ""), paints: Paint[] = scene.userData.paints, shapes: Shapes = new Map();
+  shapes.more = scene.userData;
   scene.updateMatrixWorld(true);
   scene.traverse((it) => {
     if (!(it instanceof THREE.Mesh)) return;
@@ -49,12 +51,13 @@ function unpacked(mesh: THREE.Mesh, paints: Paint[]): THREE.BufferGeometry {
   }
   out.setAttribute("position", new THREE.BufferAttribute(place, 3));
   out.setAttribute("normal", new THREE.BufferAttribute(normal, 3));
+  if (geometry.hasAttribute("uv")) out.setAttribute("uv", geometry.getAttribute("uv"));
   if (paint) {
     const colour = new Uint16Array(count * 4), finish = new Uint8Array(count * 4), whole = (x: number, most: number) => Math.round(Math.min(1, x) * most);
     for (let i = 0; i < count; i++) {
-      const [r, g, b, rough, metal, grime] = paints[paint.getX(i)];
+      const [r, g, b, rough, metal, grime, glow = 0] = paints[paint.getX(i)];
       colour.set([whole(r, 65535), whole(g, 65535), whole(b, 65535), paint.getY(i) * 257], i * 4);
-      finish.set([whole(rough, 255), whole(metal, 255), whole(grime, 255), 0], i * 4);
+      finish.set([whole(rough, 255), whole(metal, 255), whole(grime, 255), whole(glow / GLOW, 255)], i * 4);
     }
     out.setAttribute("color", new THREE.BufferAttribute(colour, 4, true));
     out.setAttribute("finish", new THREE.BufferAttribute(finish, 4, true));

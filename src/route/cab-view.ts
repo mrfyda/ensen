@@ -20,6 +20,8 @@ export interface CabView extends View3D {
   clearGlass(on: boolean): void;
   /** Where the Driver is looking, and from where. */
   eye: Eye;
+  /** Turns the Driver's head: radians beside straight ahead, and degrees from the foot of the view to its top. */
+  face(yaw: number, pitch: number, fov: number): void;
   /** With the glass clear: the light outside. */
   outside: THREE.Color;
 }
@@ -56,7 +58,7 @@ export function createCabView(surface: HTMLCanvasElement, cab: CabModel): CabVie
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.25;
-  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.enabled = !cab.light;     // one that knows how light falls in it needs none
   renderer.shadowMap.type = THREE.PCFShadowMap;
   renderer.shadowMap.autoUpdate = false;     // redrawn when a lever moves
   renderer.shadowMap.needsUpdate = true;
@@ -98,8 +100,8 @@ export function createCabView(surface: HTMLCanvasElement, cab: CabModel): CabVie
   // stand in for that: what sees less window, under the hood or behind a lever,
   // is darker, with no hard edge to say where it starts.
   const fill = new THREE.HemisphereLight(0xffffff, 0x5a5c5e, 1);
-  scene.add(fill);
-  const windows = ([
+  if (!cab.light) scene.add(fill);
+  const windows = cab.light ? [] : ([
     // x, y, z and share of the daylight; the last comes in off the bulkhead behind.
     [-0.5, 0.5, -1, 1.1], [-0.1, 0.9, -1, 1.5], [0.3, 0.45, -1, 1.1], [1.1, 0.6, -0.9, 0.9], [-1, 0.45, -0.15, 0.8], [0.5, 0.25, 1, 0.45],
   ] as const).map(([x, y, z, share]) => {
@@ -132,7 +134,7 @@ export function createCabView(surface: HTMLCanvasElement, cab: CabModel): CabVie
   const swatch = document.createElement("canvas");
   swatch.width = 16; swatch.height = 9;
   const swatchCtx = swatch.getContext("2d", { willReadFrequently: true });
-  const daylight = new THREE.Color(0.4, 0.4, 0.4), seen = new THREE.Color(), white = new THREE.Color(1, 1, 1);
+  const daylight = new THREE.Color(0.4, 0.4, 0.4), seen = new THREE.Color(), entering = new THREE.Color(), white = new THREE.Color(1, 1, 1);
   scene.background = daylight;               // past the end of the backdrop
   let sampleDue = 0;
   function readLight(frame: VideoFrame | null, dt: number) {
@@ -158,6 +160,7 @@ export function createCabView(surface: HTMLCanvasElement, cab: CabModel): CabVie
       light.color.copy(fill.color);
       light.intensity = level * (open ? 1.9 : 2.3) * share;
     }
+    cab.light?.(entering.copy(fill.color).multiplyScalar(level * (open ? 6 : 11)), 0.07 + level * 0.2);
     scene.environmentIntensity = open ? THREE.MathUtils.lerp(0.03, 0.2, lit) + level * 1.3 : 0.12 + level * 1.6;
   }
 
@@ -223,6 +226,7 @@ export function createCabView(surface: HTMLCanvasElement, cab: CabModel): CabVie
     },
     turn(direction) { turning = direction; },
     zoom(factor) { fov *= factor; clampLook(); },
+    face(...to) { [yaw, pitch, fov] = to; clampLook(); },
     render(frame, state, passed, rests = false) {
       fit();
       owed += passed;

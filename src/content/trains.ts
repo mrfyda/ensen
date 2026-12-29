@@ -47,7 +47,7 @@ import makeCpUte2240Hud from "../hud-skins/cp-ute-2240.ts";
 import makeCpUte3150Hud from "../hud-skins/cp-ute-3150.ts";
 import makeRhbAbe812Hud from "../hud-skins/rhb-abe812.ts";
 
-import type { Group, Object3D } from "three";
+import type { Color, Group, Object3D } from "three";
 import type { TrainProfile } from "../../schemas/types.js";
 
 /** What the engine hands a skin on every frame (route-page.ts). */
@@ -77,6 +77,8 @@ export interface CabModel {
   seat: { behind: number; up: number; right: number };
   /** Move needles, lamps and levers. True while a lever is travelling. */
   update(s: CabState, dt: number): boolean;
+  /** For a cab that brings how light falls in it, and so casts no shadows: what comes in at its windows, and what there is besides. */
+  light?(sky: Color, rest: number): void;
 }
 
 /** What the outside view asks of a Unit's exterior model. */
@@ -171,6 +173,9 @@ export const UNIT_MODEL_IDS = new Set(Object.keys(UNIT_MODELS));
 const BLENDER_MODELS: Record<string, () => Promise<{ default: (profile: TrainProfile) => Promise<UnitModel> }>> = {
   "cp-uqe-3500": () => import("../unit-models/cp-uqe-3500-blender.ts"),
 };
+const BLENDER_CABS: Record<string, () => Promise<{ default: (profile: TrainProfile) => Promise<CabModel> }>> = {
+  "cp-uqe-3500": () => import("../unit-models/cp-uqe-3500-cab-blender.ts"),
+};
 const onTrial = () => import.meta.env?.DEV && typeof location !== "undefined" && new URLSearchParams(location.search).get("model") === "blender";
 
 async function makeModel(id: string, profile: TrainProfile): Promise<UnitModel> {
@@ -178,6 +183,19 @@ async function makeModel(id: string, profile: TrainProfile): Promise<UnitModel> 
     try { return await (await BLENDER_MODELS[id]()).default(profile); } catch (err) { console.warn(`${id}: the model made in Blender did not come`, err); }
   }
   return (await UNIT_MODELS[id]()).default(profile);
+}
+
+/** The skin with the cab made in Blender in place of its own, on trial like the models. */
+function makeSkin(id: string, profile: TrainProfile): HudSkin {
+  const skin = HUD_SKINS[id](profile), own = skin.cab, made = BLENDER_CABS[id];
+  if (!own || !made || !onTrial()) return skin;
+  return {
+    ...skin,
+    async cab(trip) {
+      try { return await (await made()).default(profile); } catch (err) { console.warn(`${id}: the cab made in Blender did not come`, err); }
+      return own(trip);
+    },
+  };
 }
 
 export function trainDir(id: string): string {
@@ -213,7 +231,7 @@ async function fetchTrain(id: string): Promise<Train> {
   const model = profile.model;
   return {
     ...profile,
-    hud: makeHud ? makeHud(profile) : null,
+    hud: makeHud ? makeSkin(profile.hud!, profile) : null,
     model: model == null ? null : () => makeModel(model, profile),
   };
 }
