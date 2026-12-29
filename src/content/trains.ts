@@ -167,6 +167,19 @@ const UNIT_MODELS: Record<string, () => Promise<{ default: (profile: TrainProfil
 };
 export const UNIT_MODEL_IDS = new Set(Object.keys(UNIT_MODELS));
 
+/** Made in Blender, on trial beside those above, which stand in where the file does not come: `&model=blender`, dev only. */
+const BLENDER_MODELS: Record<string, () => Promise<{ default: (profile: TrainProfile) => Promise<UnitModel> }>> = {
+  "cp-uqe-3500": () => import("../unit-models/cp-uqe-3500-blender.ts"),
+};
+const onTrial = () => import.meta.env?.DEV && typeof location !== "undefined" && new URLSearchParams(location.search).get("model") === "blender";
+
+async function makeModel(id: string, profile: TrainProfile): Promise<UnitModel> {
+  if (onTrial() && BLENDER_MODELS[id]) {
+    try { return await (await BLENDER_MODELS[id]()).default(profile); } catch (err) { console.warn(`${id}: the model made in Blender did not come`, err); }
+  }
+  return (await UNIT_MODELS[id]()).default(profile);
+}
+
 export function trainDir(id: string): string {
   return `trains/${encodeURIComponent(id)}`;
 }
@@ -197,11 +210,11 @@ async function fetchTrain(id: string): Promise<Train> {
 
   // `hud` is a skin ID in the data; the skin itself is bundled code.
   const makeHud = profile.hud == null ? null : HUD_SKINS[profile.hud];
-  const importModel = profile.model == null ? null : UNIT_MODELS[profile.model];
+  const model = profile.model;
   return {
     ...profile,
     hud: makeHud ? makeHud(profile) : null,
-    model: importModel ? async () => (await importModel()).default(profile) : null,
+    model: model == null ? null : () => makeModel(model, profile),
   };
 }
 
