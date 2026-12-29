@@ -12,7 +12,7 @@ import * as THREE from "three";
 import { MissingFile } from "../content/fetch-json.ts";
 import { BED_M } from "./alignment.ts";
 import { LandSquare } from "./land.ts";
-import { squareMesh, tileMesh, TILES } from "./land-mesh.ts";
+import { settledBy, squareMesh, tileMesh, TILES } from "./land-mesh.ts";
 import { BARE, BY_TRACK_M, COLOUR, mulberry, OPEN_LAND, RASTER, SquareThings } from "./land-things.ts";
 import { NearTrack } from "./near-track.ts";
 import { createOverheadLine } from "./overhead-line.ts";
@@ -118,6 +118,7 @@ export class WorldBuilder {
     const names = new Map(sources.index.stops.map((s) => [s.id, s.name]));
     this.track = new NearTrack(run.track, sources.index, (id) => sources.piece(id), (stop) => run.names[stop] ?? names.get(stop) ?? stop, {
       at: (x, y) => this.land.at(x, y), near: (line, from, to) => this.land.along(line, from, to),
+      roofs: (outline) => [...new Set(outline.flatMap((x, i) => (i % 2 ? [] : [this.land.things(x, outline[i + 1])])))].flatMap((things) => things?.roofsBy(outline) ?? []),
     } satisfies Ground);
     this.land = new Land(sources, this.track.line);
     const { points: p } = this.track.line;
@@ -168,6 +169,7 @@ export class WorldBuilder {
   private async plan(n: number) {
     const from = n * STRETCH_M, to = from + STRETCH_M, stretch = await this.track.stretch(from, to), { line } = stretch;
     const tunnels = new Tunnels(line, stretch.tunnels), overhead = createOverheadLine(line, stretch, tunnels, this.run.wireM, 0, [from, to]);
+    for (const p of stretch.platforms) for (let i = 0; i < p.outline.length; i += 2) this.land.things(p.outline[i], p.outline[i + 1])?.overPlatforms([p]);
     const parts = createPartsBuilder({
       line, plan: stretch, tunnels, overhead, gaugeM: stretch.gaugeM, bed: stretch.bed, sleeperSpacingM: this.run.sleeperSpacingM, ownGround: false, lamps: true,
       paved: () => (x, y) => this.bare(x, y),
@@ -221,19 +223,21 @@ export class WorldBuilder {
       platforms = [...new Map(near.flatMap((n) => n.stretch.platforms).map((p) => [p.outline.slice(0, 2).join(), p])).values()];
       const bores = [...new Map(near.flatMap((n) => n.stretch.tunnels).map((b) => [boreId(b), b])).values()];
       rails = railsIn(near.flatMap((n) => n.stretch.laid).filter((t) => t.x > x - LONG_M && t.x < x + TILE_M + LONG_M && t.y > y - LONG_M && t.y < y + TILE_M + LONG_M));
-      dig = { line, tunnels: new Tunnels(line, bores), ceiling: rails.ceiling, apart: rails.apart, points: [ours[0], ours[ours.length - 1]] };
+      dig = { line, tunnels: new Tunnels(line, bores), ceiling: rails.ceiling, floor: rails.floor, apart: rails.apart, points: [ours[0], ours[ours.length - 1]] };
     }
     const things = square?.things ?? null, surveyed = (u: number, v: number) => this.land.at(u, v), shore = things?.shore(x, y, TILE_M, surveyed, rails) ?? null, at = shore ? (u: number, v: number) => shore.settle(u, v, surveyed(u, v)) : surveyed;
+    /** As the railway leaves it, for all that stands on it. */
+    const lies = (u: number, v: number) => settledBy(rails, u, v, at(u, v));
     const heights: Heights = { at, square: () => square?.land ?? null }, ground = tileMesh(heights, centre, TILE_M, dig, shore);
     lampsOn(ground, centre, platforms.filter((p) => p.outline.some((_, i) => i % 2 === 0 && p.outline[i] > x - 20 && p.outline[i] < x + TILE_M + 20 && p.outline[i + 1] > y - 20 && p.outline[i + 1] < y + TILE_M + 20)));
     const plants: { species: Species; places: Float32Array }[] = [], raster = await this.raster(tx, ty), far = this.farFromPath(x, y);
     if (things && raster && far) {
-      for (const [species, places] of things.plants(x, y, TILE_M, centre, at, raster, far, shore)) plants.push({ species, places: matrices(places, species === "leafy" || species === "bush" ? 1.12 : 1) });
+      for (const [species, places] of things.plants(x, y, TILE_M, centre, lies, raster, far, shore)) plants.push({ species, places: matrices(places, species === "leafy" || species === "bush" ? 1.12 : 1) });
     }
-    const spans = things?.spans(x, y, TILE_M, centre, at, rails, surveyed);
+    const spans = things?.spans(x, y, TILE_M, centre, lies, rails, surveyed);
     return {
       what: "tile", id, centre, wet: things?.levels(x, y, TILE_M) ?? [], shore: shore?.picture() ?? null, ground: bounded(ground), picture: this.picture(TILE_PX, x, y, TILE_M, square, false), marks: await this.marks(ours.length ? NEAR_PX : TILE_PX, x, y, square, rails), rock: this.rockAt(x + TILE_M / 2, y + TILE_M / 2),
-      houses: nullable(things?.houses(id, centre, at, rails, (u, v) => far !== null && far(u, v) < CLOSE_M) ?? null), boards: things?.names(id, centre, at, rails, (name) => this.nameOf(name)) ?? [], spans: nullable(spans?.decks ?? null), walls: { stone: nullable(spans?.stone ?? null), plaster: nullable(spans?.plaster ?? null) }, plants,
+      houses: nullable(things?.houses(id, centre, lies, rails, (u, v) => far !== null && far(u, v) < CLOSE_M, platforms) ?? null), boards: things?.names(id, centre, lies, rails, (name) => this.nameOf(name)) ?? [], spans: nullable(spans?.decks ?? null), walls: { stone: nullable(spans?.stone ?? null), plaster: nullable(spans?.plaster ?? null) }, plants,
     };
   }
 
@@ -370,12 +374,17 @@ function patchwork(canvas: OffscreenCanvas, seed: number): OffscreenCanvas {
 }
 
 type Laid = Stretch["laid"][number];
-const NO_RAILS: Rails = { apart: () => Infinity, all: [], near: () => false, ceiling: () => Infinity, inTheWay: () => false };
+const NO_RAILS: Rails = { apart: () => Infinity, floor: () => -Infinity, all: [], near: () => false, ceiling: () => Infinity, inTheWay: () => false };
 /** Either side of a track the ground is level with its bed; from there a cutting rises, this much per metre. */
 const LEVEL_M = 5.5, CUTTING = 1.5;
 
+/** Half of what lies level under a track, how much a bank falls for every metre out from there, and how much of it stays where the ground beside was dug for a lower track. */
+const SHELF_M = 3, BANK = 1 / 1.5, HELD_M = 1.4;
+/** Two tracks no further apart in height than this are on the same ground (m). */
+const LEVEL_WITH_M = 0.7;
+
 /** Finds the track near a place, by cells of a few metres. */
-function railsIn(all: Laid[]): Rails {
+export function railsIn(all: Laid[]): Rails {
   const CELL = 12, cells = new Map<number, Laid[]>(), key = (i: number, j: number) => i * 1e6 + j;
   for (const t of all) {
     const k = key(Math.floor(t.x / CELL), Math.floor(t.y / CELL)), list = cells.get(k);
@@ -388,6 +397,18 @@ function railsIn(all: Laid[]): Rails {
   };
   return {
     all,
+    floor(x, y) {
+      let bank = -Infinity, dug = Infinity, held = -Infinity, low = Infinity;
+      each(x, y, (t, d) => {
+        if (!t.open) return;
+        dug = Math.min(dug, t.z - BED_M + Math.max(0, d - LEVEL_M) * CUTTING);
+        if (t.deck) return;
+        bank = Math.max(bank, t.z - BED_M - Math.max(0, d - SHELF_M) * BANK);
+        if (d < HELD_M && t.z > held) { held = t.z; low = d; }
+      });
+      if (held > -Infinity) each(x, y, (t, d) => { if (t.open && t.z < held - LEVEL_WITH_M && d < low + 1) held = -Infinity; });
+      return Math.max(Math.min(bank, dug), held - BED_M);
+    },
     apart(x, y) { let least = Infinity; each(x, y, (t, d) => { if (t.open) least = Math.min(least, d); }); return least; },
     near(x, y) { let is = false; each(x, y, (_, d) => { is ||= d < 3; }); return is; },
     inTheWay(x, y, low, high) { let is = false; each(x, y, (t, d) => { is ||= d < 2 && low < t.z + 4.8 && high > t.z - 0.4; }); return is; },

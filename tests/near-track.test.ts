@@ -13,7 +13,9 @@ import { Tunnels } from "../src/route/tunnels.ts";
 import { createOverheadLine } from "../src/route/overhead-line.ts";
 import { NearTrack } from "../src/route/near-track.ts";
 import { roomFor, sideOf } from "../src/route/platform-forms.ts";
-import { WorldBuilder } from "../src/route/world-builder.ts";
+import { settledBy } from "../src/route/land-mesh.ts";
+import { SquareThings } from "../src/route/land-things.ts";
+import { railsIn, WorldBuilder } from "../src/route/world-builder.ts";
 
 import type { NetworkPiece, RailwayNetwork } from "../schemas/types.js";
 
@@ -155,4 +157,45 @@ test("no ground is in a train's way, through the hill and out again", async () =
     }
     if (id === "4_1") assert.ok(covered > 100, "and the hill is over it");
   }
+});
+
+const only = (platforms: NonNullable<NetworkPiece["platforms"]>, sections: Section[], roofs?: number[][]) =>
+  new NearTrack(RUN, INDEX, async (id) => (id === "0_0" ? { ...PIECES["0_0"], platforms, sections } : PIECES[id]), (v) => v, { at: hill, near: async () => {}, ...(roofs && { roofs: () => roofs }) }).stretch(0, 1000);
+
+test("a platform mapped too far from the track that trains stop on comes up to it", async () => {
+  const { platforms: [p] } = await only([box("a", 400, 520, NORTH + 3.4, NORTH + 7, 1)], [track(1, 0, 3000, NORTH)]);
+  assert.equal(p.edges.length, 1);
+  assert.ok(p.edges[0].points.every((v, i) => i % 2 === 0 || Math.abs(v - NORTH - 1.78) < 1e-6));
+});
+
+test("a platform mapped across our track keeps to the side that most of it is on, and one across a siding covers that", async () => {
+  // It begins 2 m to the left of the track and ends up to 8 m to its right.
+  const askew = { ...box("a", 400, 600, 0, 0, 1), x: pack([400, 600, 600, 400, 400]), y: pack([2, -1, -8, -4, 2].map((v) => NORTH + v)) }, ours = await only([askew], [track(1, 0, 3000, NORTH)]);
+  assert.ok(ours.platforms[0].outline.every((v, i) => i % 2 === 0 || v < NORTH - 1.7), `${Math.max(...ours.platforms[0].outline.filter((_, i) => i % 2)) - NORTH}`);
+  const built = await only([box("a", 400, 600, NORTH + 1.4, NORTH + 9, 1)], [track(1, 0, 3000, NORTH), track(2, 0, 3000, NORTH + 5.5, { kind: "siding" })]);
+  assert.ok(built.laid.every(({ x, y }) => y < NORTH + 1 || x <= 400 || x >= 600));
+  assert.equal(built.tracks.length, 2, "it goes on at both ends");
+});
+
+test("a platform is as wide as the roof over it", async () => {
+  const roof = [440, NORTH + 1.5, 480, NORTH + 1.5, 480, NORTH + 6.5, 440, NORTH + 6.5], { platforms } = await only([box("a", 400, 520, NORTH + 1.4, NORTH + 3, 1)], [track(1, 0, 3000, NORTH)], [roof]);
+  assert.equal(platforms.length, 2);
+  assert.ok(Math.abs(Math.max(...platforms[1].outline.filter((_, i) => i % 2)) - NORTH - 6.5) < 1e-6);
+  assert.ok(platforms[1].z.every((z) => Math.abs(z - RAIL - 0.9) < 1e-6));
+});
+
+test("track above ours has ground under it, held by a wall where that was dug away for ours", () => {
+  // Ours at 50 m, and one 9 m to its left and 4 m higher, on land that is level with that one.
+  const laid = [NORTH, NORTH + 9].flatMap((y, k) => Array.from({ length: 41 }, (_, i) => ({ x: 400 + 5 * i, y, z: RAIL + 4 * k, open: true, deck: false }))), rails = railsIn(laid), lies = (x: number, y: number) => settledBy(rails, x, y, RAIL + 3.15);
+  assert.ok(Math.abs(lies(500, NORTH + 9) - (RAIL + 3.15)) < 1e-6, "under the one above");
+  assert.ok(lies(500, NORTH + 1.5) < RAIL - 0.8, "and none in the way of ours");
+  const things = new SquareThings({ cellM: 10_000, coverKinds: [], roadKinds: [], leafKinds: [], buildingKinds: ["house"], wallKinds: [] } as never, "0_0", null, null, 625);
+  const g = things.spans(0, 625, 625, { x: 0, y: 625, z: 0 }, lies, rails).stone!, p = g.getAttribute("position").array, north = Array.from({ length: p.length / 3 }, (_, i) => 625 - p[3 * i + 2] - NORTH), high = Array.from({ length: p.length / 3 }, (_, i) => p[3 * i + 1]);
+  assert.ok(Math.min(...north) > 2 && Math.max(...north) < 7, `${Math.min(...north)} to ${Math.max(...north)}`);
+  assert.ok(Math.max(...high) > RAIL + 3.15 && Math.min(...high) < RAIL);
+});
+
+test("under track on a bridge there is no bank", () => {
+  const rails = railsIn(Array.from({ length: 41 }, (_, i) => ({ x: 400 + 5 * i, y: NORTH, z: RAIL, open: true, deck: true })));
+  assert.equal(settledBy(rails, 500, NORTH, RAIL - 5), RAIL - 5);
 });

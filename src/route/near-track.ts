@@ -29,9 +29,11 @@ const NEAR_M = 75;
 /** Platform edge from the track centre: clear of the UQE 2300's steps, 1.68 m; and by a metre-gauge track, of the 9630's sides, 1.31 m. */
 const EDGE_M = 1.78, METRE_EDGE_M = 1.5;
 /** A mapped platform edge this close to a track belongs beside it. */
-const BESIDE_M = 2.9;
+const BESIDE_M = 4.3;
 /** One this close is on the track itself, on whichever side of its middle: the platform is where most of it lies within so far. */
 const ASTRAY_M = 0.6, HEREABOUTS_M = 30;
+/** No platform reaches further than this beyond a track that runs through it (m). */
+const ACROSS_M = 14;
 /** Two platforms this close lie against each other. */
 const GAP_M = 0.5;
 /** Path kept on both sides of a stretch, so that what crosses its ends is known whole. */
@@ -45,6 +47,8 @@ const NO_ROWS: TrackPlan["ground"] = { rowM: 10, across: [], z: [] };
 export interface Ground {
   at(x: number, y: number): number;
   near(line: Alignment, from: number, to: number): Promise<void>;
+  /** The ground plans of roofs on posts that reach over a platform. */
+  roofs?(platform: Points): Points[];
 }
 
 /** What a run says of its track, in the form that can be sent to a worker. */
@@ -87,8 +91,8 @@ export interface Stretch extends TrackPlan {
   tunnels: Bore[];
   signals: Signal[];
   crossings: Crossing[];
-  /** Every few metres of track: x, y and height, and whether a tunnel is over it. */
-  laid: { x: number; y: number; z: number; open: boolean }[];
+  /** Every few metres of track: x, y and height, whether no tunnel is over it, and whether it lies on a bridge. */
+  laid: { x: number; y: number; z: number; open: boolean; deck: boolean }[];
 }
 
 interface Section {
@@ -178,14 +182,22 @@ export class NearTrack {
       if (Math.abs(where.off) > NEAR_M || where.s < a + 5 || where.s > b - 5) return null;
       return { x, y, z: z[i - 1] + f * (z[i] - z[i - 1]), s: where.s, off: where.off, gaugeM, heading: Math.atan2(p[2 * i + 1] - p[2 * i - 1], p[2 * i] - p[2 * i - 2]) };
     };
+    // A platform is as wide as its roof, but where a track runs under that.
+    const roofed = new Set<string>(), mapped = platforms.flatMap((raw) => {
+      const outline = mappedAs(raw), roofs = (this.ground.roofs?.(outline) ?? []).filter((r) => !roofed.has(r.slice(0, 2).join()) && !!roofed.add(r.slice(0, 2).join()));
+      return [{ raw, outline }, ...roofs.filter((r) => !tracks.some((t) => pairs(t.p).some(([x, y]) => inside(x, y, r)))).map((r) => ({ raw, outline: [...r, r[0], r[1]] }))];
+    });
+    const slabs = mapped.flatMap((p) => this.platform(p.raw, p.outline, line, tracks, mapped.flatMap((q) => (q !== p && q.raw.stop === p.raw.stop ? [q.outline] : []))) ?? []);
+    // Where the map has a siding under a platform, the platform was built over it.
+    const free = others.flatMap((t) => (t.section!.kind === "running" ? [t] : outside(t, slabs.filter((p) => p.edges.length).map((p) => p.outline))));
     return {
       from, to, line, gaugeM, bed, tunnels,
       path: line.points, pathZ: line.heights, fit: [[0, 0], [1, 1]], ground: NO_ROWS,
       railed: [ours.first, ours.first + ours.z.length - 1],
       pathWires: wires,
-      tracks: others.map(({ p, z, section, wiredAs }) => ({ main: section!.kind === "running", points: p, z, gaugeM: section!.gaugeM, bed: section!.bed ?? bed, ...(wiredAs?.length ? { wires: wiredAs } : {}) })),
-      bridges: tracks.flatMap((t) => spans(t.bridge).map(([i, j]) => ({ points: t.p.slice(2 * i, 2 * j + 2), z: t.z.slice(i, j + 1) }))),
-      platforms: platforms.flatMap((p) => this.platform(p, line, tracks, platforms.flatMap((q) => (q !== p && q.stop === p.stop ? [mappedAs(q)] : []))) ?? []),
+      tracks: free.map(({ p, z, section, wiredAs }) => ({ main: section!.kind === "running", points: p, z, gaugeM: section!.gaugeM, bed: section!.bed ?? bed, ...(wiredAs?.length ? { wires: wiredAs } : {}) })),
+      bridges: [ours, ...free].flatMap((t) => spans(t.bridge).map(([i, j]) => ({ points: t.p.slice(2 * i, 2 * j + 2), z: t.z.slice(i, j + 1) }))),
+      platforms: slabs,
       signals: pieces.flatMap((piece) => piece.signals).flatMap(({ facing, shows, ...it }): Signal[] => {
         const on = this.working.has(signalKey({ ...it, facing })) ? null : placed(it);
         if (!on || inTunnel(on.s, on.off, on.z)) return [];
@@ -195,7 +207,7 @@ export class NearTrack {
         const on = placed(it);
         return on ? [{ ...on, road: whose === "road", barrier: has.includes("barrier"), light: has.includes("light") }] : [];
       }),
-      laid: tracks.flatMap((t) => t.z.map((z, i) => ({ x: t.p[2 * i], y: t.p[2 * i + 1], z, open: !t.dark[i] }))),
+      laid: [ours, ...free].flatMap((t) => t.z.map((z, i) => ({ x: t.p[2 * i], y: t.p[2 * i + 1], z, open: !t.dark[i], deck: t.bridge[i] }))),
     };
   }
 
@@ -280,8 +292,7 @@ export class NearTrack {
   }
 
   // ── Platforms, brought to the track they serve ──────────────────────────
-  private platform(raw: Piece["platforms"][number], line: Alignment, tracks: Kept[], others: Points[]): TrackPlan["platforms"] | null {
-    let outline = mappedAs(raw);
+  private platform(raw: Piece["platforms"][number], outline: Points, line: Alignment, tracks: Kept[], others: Points[]): TrackPlan["platforms"] | null {
     const [x, y] = [0, 1].map((k) => outline.filter((_, i) => i % 2 === k)), n = x.length;
     const [mx, my] = [x.reduce((p, q) => p + q, 0) / n, y.reduce((p, q) => p + q, 0) / n], middle = line.locate(mx, my);
     if (Math.abs(middle.off) > NEAR_M || middle.s < line.start + 5 || middle.s > line.length - 5) return null;
@@ -319,6 +330,16 @@ function open(piece: NetworkPiece): Piece {
     }),
     platforms: piece.platforms ?? [], signals: piece.signals ?? [], crossings: piece.crossings ?? [],
   };
+}
+
+/** The parts of a track that lie under no platform for more than a few metres. */
+function outside(t: Kept, platforms: Points[]): Kept[] {
+  const n = t.z.length, under = Array.from({ length: n }, (_, i) => platforms.some((o) => inside(t.p[2 * i], t.p[2 * i + 1], o)));
+  if (under.filter(Boolean).length < 3) return [t];
+  return spans(under.map((v) => !v)).filter(([i, j]) => j - i > 2).map(([i, j]) => {
+    const wiredAs = (t.wiredAs ?? []).flatMap(([a, b, volts]): [number, number, number][] => (Math.min(b, j) > Math.max(a, i) ? [[Math.max(a, i) - i, Math.min(b, j) - i, volts]] : []));
+    return { ...t, p: t.p.slice(2 * i, 2 * j + 2), z: t.z.slice(i, j + 1), dark: t.dark.slice(i, j + 1), bridge: t.bridge.slice(i, j + 1), wired: t.wired.slice(i, j + 1), wiredAs };
+  });
 }
 
 // ── Lines on the ground, as [x0, y0, x1, y1, …] ─────────────────────────────
@@ -470,6 +491,14 @@ function setBack(outline: Points, by: Kept[], others: Points[]): { corners: Poin
     const [u, v] = mapped.at(i - 1)!;
     turns.push(!!f && Math.abs(f.ux * (x - u) + f.uy * (y - v)) < Math.hypot(x - u, y - v) / 2);
   });
+  // Where the map draws it across a track that trains run on, it keeps to the side that most of it is on.
+  for (const t of by) {
+    if (t.section && t.section.kind !== "running") continue;
+    const outer = p.flat();
+    if (pairs(t.p).filter(([x, y]) => inside(x, y, outer)).length < 4) continue;
+    const feet = p.map(([x, y]) => foot(x, y, t.p)), passed = feet.map((f) => (f.i > 0 || f.f > 0) && (f.i < t.p.length / 2 - 2 || f.f < 1) && f.d < ACROSS_M), home = Math.sign(feet.reduce((sum, f, i) => sum + (passed[i] ? f.left * Math.min(f.d, 4) : 0), 0));
+    feet.forEach((f, i) => { if (passed[i] && f.left !== home) { p[i] = [f.x - f.uy * home * t.edgeM, f.y + f.ux * home * t.edgeM]; on[i] = false; } });
+  }
   const n = p.length, first = Math.max(0, on.findIndex((edge, i) => !edge || turns[i])), edges: number[][][] = [[]];
   for (let k = 0; k < n; k++) {
     const i = (first + k) % n;

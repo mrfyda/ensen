@@ -147,6 +147,7 @@ pnpm traffic:day     # every train of a day at once, watched for two in one bloc
 pnpm drive:late      # what a late or early Player does to the other trains; two minutes
 pnpm drive:browser   # the same autopilot on the real page: its stops must be the same ones
 pnpm world:all       # builds the world along every path, and looks for anything in a train's way
+pnpm stations:all    # looks at every station's platforms, roofs and track for what cannot be so
 ```
 
 The test of the scenery's builder needs `shapely`. Where `python3` lacks it, that test is

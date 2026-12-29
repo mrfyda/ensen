@@ -13,7 +13,7 @@ import type { Scenery } from "../schemas/types.js";
 import type { Alignment } from "../src/route/alignment.ts";
 
 const AT = { x: 0, y: 0, z: 0 }, KINDS = { cellM: 10_000, coverKinds: [], roadKinds: [], leafKinds: [], buildingKinds: ["house"], wallKinds: ["wall", "retaining_wall"] } as unknown as Scenery;
-const NO_RAILS = { all: [], near: () => false, inTheWay: () => false, ceiling: () => Infinity, apart: () => Infinity };
+const NO_RAILS = { all: [], near: () => false, inTheWay: () => false, ceiling: () => Infinity, apart: () => Infinity, floor: () => -Infinity };
 const heights = (g: BufferGeometry) => { const a = g.getAttribute("position").array; return Array.from({ length: a.length / 3 }, (_, i) => a[3 * i + 1]); };
 
 test("a wall's faces look outwards", () => {
@@ -40,7 +40,7 @@ test("a wall that holds land back is as high as that land, and any other stands 
 test("a bank by the track is rough, and joins the smoother ground round it", () => {
   // Track along the middle of a tile, and a slope of 1 in 1.2 beside it.
   const at = (_: number, y: number) => Math.max(0, Math.min(20, (y - 318) / 1.2)), rails = 312.5, line = { along: [0, 625], points: [0, rails, 625, rails], locate: () => ({ off: 99 }) } as unknown as Alignment;
-  const dig = { line, tunnels: new Tunnels(line, []), ceiling: () => Infinity, apart: (_: number, y: number) => Math.abs(y - rails), points: [0, 1] as [number, number] };
+  const dig = { line, tunnels: new Tunnels(line, []), ceiling: () => Infinity, floor: () => -Infinity, apart: (_: number, y: number) => Math.abs(y - rails), points: [0, 1] as [number, number] };
   const g = tileMesh({ at, square: () => null }, AT, 625, dig), p = g.getAttribute("position").array, index = g.index!.array, edges = new Map<string, number>();
   const name = (i: number) => [0, 1, 2].map((k) => p[3 * i + k].toFixed(3)).join();
   let rough = 0;

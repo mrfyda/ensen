@@ -42,6 +42,8 @@ export interface Digging {
   tunnels: Tunnels;
   /** The highest the ground can be at a place for the track out in the open near it; Infinity where there is none. */
   ceiling(x: number, y: number): number;
+  /** The lowest it can be, for track that lies on it. */
+  floor(x: number, y: number): number;
   /** Metres to the nearest track out in the open; Infinity far from any. */
   apart(x: number, y: number): number;
   /** Part of the path that is near the tile, as first and last point. */
@@ -179,8 +181,16 @@ export function tileMesh(land: Heights, at: Place, sizeM: number, dig: Digging |
   return soup.geometry();
 }
 
+/** Banks higher than this have a bridge that the map forgot (m). */
+const MOST_FILL_M = 7;
+/** The height of the ground that was surveyed at `z`: dug away for track below it, and filled up under track above it. */
+export function settledBy({ ceiling, floor }: Pick<Digging, "ceiling" | "floor">, x: number, y: number, z: number): number {
+  const dug = Math.min(z, ceiling(x, y)), least = floor(x, y);
+  return least - dug < MOST_FILL_M ? Math.max(dug, least) : dug;
+}
+
 /** What tunnels do to the ground: their roofs are covered, their covered ways dug out, and at a mouth it is parted. */
-function digging({ line, tunnels, ceiling, points: [i0, i1] }: Digging) {
+function digging({ line, tunnels, ceiling, floor, points: [i0, i1] }: Digging) {
   const { points: p } = line, from = line.along[i0] - 30, to = line.along[i1] + 30;
   const bores = tunnels.bores.filter((b) => b.to > from && b.from < to), mouths = tunnels.mouths.filter((m) => m.bore.kind !== "slab" && m.s > from && m.s < to);
   let box = [Infinity, Infinity, -Infinity, -Infinity];
@@ -203,7 +213,7 @@ function digging({ line, tunnels, ceiling, points: [i0, i1] }: Digging) {
   function settle(x: number, y: number, z: number): number {
     // Whatever the survey made of it.
     const most = ceiling(x, y);
-    z = Math.min(z, most);
+    z = settledBy({ ceiling: () => most, floor }, x, y, z);
     const at = bores.length ? locate(x, y) : null;
     if (!at) return z;
     for (const b of bores) {

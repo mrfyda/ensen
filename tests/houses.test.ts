@@ -70,3 +70,13 @@ test("no roof reaches beyond its eaves, not even over an outline that crosses it
     for (let i = 0; i < at.count; i++) assert.ok(at.getX(i) > Math.min(...xs) - 1.1 && at.getX(i) < Math.max(...xs) + 1.1 && -at.getZ(i) > Math.min(...ys) - 1.1 && -at.getZ(i) < Math.max(...ys) + 1.1);
   }
 });
+
+test("the columns of a roof stand on the platforms under it, also on one too narrow to keep clear of the track", () => {
+  const roof = outline([0, 0], [40, 0], [40, 12], [0, 12]), feet: { y: number; foot: number }[] = [], houses = new Houses();
+  Object.assign(houses, { post: (v: THREE.Vector2, foot: number) => { feet.push({ y: v.y, foot }); } });
+  houses.posts({ outline: roof, kind: "canopy", middle: 0, top: 4.4, base: 4, ground: () => 0, lifted: true, close: true, seed: 0 }, () => 0, [
+    { outline: outline([-20, 1], [60, 1], [60, 3.4], [-20, 3.4]), z: [0.9, 0.9, 0.9, 0.9] }, { outline: outline([-20, 8], [60, 8], [60, 11], [-20, 11]), z: [1, 1, 1, 1] },
+  ], () => true);
+  assert.equal(feet.length, 12);
+  assert.ok(feet.every(({ y, foot }) => (Math.abs(y - 2.2) < 0.01 && Math.abs(foot - 0.85) < 0.01) || (Math.abs(y - 9.5) < 0.01 && Math.abs(foot - 0.95) < 0.01)));
+});

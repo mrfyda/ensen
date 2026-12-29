@@ -12,7 +12,7 @@ const KINDS = {
   cellM: 10_000, coverKinds: ["vineyard"], roadKinds: ["residential"], leafKinds: ["any"],
   buildingKinds: ["house", "flats", "tower", "canopy", "station"],
 } as unknown as Scenery;
-const NO_RAILS = { all: [], near: () => false, inTheWay: () => false, ceiling: () => Infinity, apart: () => Infinity };
+const NO_RAILS = { all: [], near: () => false, inTheWay: () => false, ceiling: () => Infinity, apart: () => Infinity, floor: () => -Infinity };
 const AT = { x: 0, y: 0, z: 0 };
 /** 10 m by 10 m, 100 m in from the corner of the square. */
 const square = (kind: string, h: number, more: object = {}): SceneryThings => ({
@@ -36,7 +36,7 @@ test("what does not stand on the ground is as thick as it says, from its undersi
   assert.deepEqual([Math.min(...z), Math.max(...z)], [50, 54]);
 });
 
-const RAILS = { ...NO_RAILS, all: Array.from({ length: 41 }, (_, i) => ({ x: 5 * i, y: 130, z: 20, open: true })) };
+const RAILS = { ...NO_RAILS, all: Array.from({ length: 41 }, (_, i) => ({ x: 5 * i, y: 130, z: 20, open: true, deck: false })) };
 
 test("a station has its name on the side towards the track and on both ends, as the timetable spells it", () => {
   const boards = new SquareThings(KINDS, "0_0", null, { ...square("station", 70, { name: [[0, 0]] }), names: ["Tua"] }, 625).names("0_0", AT, () => 20, RAILS, (name) => name.toUpperCase());
@@ -47,6 +47,12 @@ test("a station has its name on the side towards the track and on both ends, as 
 test("a place under a platform's roof knows how high that is", () => {
   const things = new SquareThings(KINDS, "0_0", null, square("canopy", 5, { base: [[0, 245]] }), 625);
   assert.deepEqual([things.roofOver(105, 105), things.roofOver(120, 105)], [24.5, null]);
+});
+
+test("a roof over a platform is high enough to stand under, whatever the map says", () => {
+  const things = new SquareThings(KINDS, "0_0", null, square("canopy", 5, { base: [[0, 245]] }), 625);
+  things.overPlatforms([{ outline: [90, 101, 130, 101, 130, 104, 90, 104], z: [23, 23, 23, 23] }]);
+  assert.ok(Math.abs(things.roofOver(105, 105)! - 25.9) < 1e-6);
 });
 
 test("vines stand in rows that keep level along a slope", () => {

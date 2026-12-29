@@ -25,6 +25,8 @@ interface Style {
   /** Of the floor at the ground. */
   ground?: Facing;
   bayM: number;
+  /** From one floor to the next, if not FLOOR_M. */
+  floorM?: number;
   /** Its front is drawn once from the ground to the eaves, not once a floor. */
   whole?: boolean;
   roof: Facing;
@@ -48,13 +50,13 @@ const STYLES: Record<string, Style> = {
   house: HOUSE, residential: HOUSE, other: HOUSE, flats: BLOCK,
   works: { front: "sheeting", bayM: 5, whole: true, roof: "metal", slope: 0.12, most: 2.2, paints: SHEETS },
   shop: { front: "offices", ground: "shopfront", bayM: 3, roof: "gravel", slope: 0, most: 0, paints: BLOCKS },
-  public: { front: "tall", ground: "tall", bayM: 3, roof: "tiles", slope: 0.36, most: 3, paints: PLASTER },
+  public: { front: "tall", ground: "tall", bayM: 3.2, floorM: 4, roof: "tiles", slope: 0.36, most: 3, paints: PLASTER },
   church: { front: "church", bayM: 5, whole: true, roof: "tiles", slope: 0.6, most: 6, paints: WHITE },
   shed: { front: "plain", bayM: 4, roof: "tiles", slope: 0.3, most: 1.6, paints: PLASTER },
   greenhouse: { front: "glass", bayM: 4, whole: true, roof: "glass", slope: 0.4, most: 1.4, paints: PANES },
   tower: { front: "concrete", bayM: 4, roof: "concrete", slope: 0, most: 0, paints: STONE },
   belfry: { front: "church", bayM: 3, whole: true, roof: "tiles", slope: 0.9, most: 4, paints: WHITE },
-  station: { front: "windows", ground: "arches", bayM: 3, roof: "tiles", slope: 0.42, most: 3.4, paints: WHITE },
+  station: { front: "windows", ground: "arches", bayM: 3.6, floorM: 4.6, roof: "tiles", slope: 0.42, most: 3.4, paints: WHITE },
   // Sheets on posts: over a platform, a petrol station, a bus stop.
   canopy: { front: "metal", bayM: 4, roof: "metal", slope: 0.09, most: 0.4, paints: SHEETS },
 };
@@ -92,6 +94,9 @@ export interface House {
   seed: number;
 }
 
+/** A platform that things stand on: its corners, and how high each is. */
+export interface Stand { outline: THREE.Vector2[]; z: number[] }
+
 /** A sheet on posts, not a building with walls: platform roofs, shelters, and halls over the tracks. */
 export const onPosts = ({ kind, lifted }: Pick<House, "kind" | "lifted">) => kind === "canopy" || kind === "roof" || (lifted && kind === "station");
 
@@ -119,7 +124,7 @@ export class Houses {
   add(it: House): void {
     const { outline: p, kind, middle, top, base, ground, lifted, close, seed } = it, area = Math.abs(THREE.ShapeUtils.area(p)), h = top - middle, thin = onPosts(it);
     const style = thin ? STYLES.canopy : styleOf(kind, lifted ? top - base : h, area), paint = style.paints[seed % style.paints.length];
-    const floors = Math.max(1, Math.round((lifted ? top - base : h) / FLOOR_M)), floor = (lifted ? top - base : h) / floors, from = lifted ? base : middle, shift = seed % BAYS;
+    const floors = Math.max(1, Math.round((lifted ? top - base : h) / (style.floorM ?? FLOOR_M))), floor = (lifted ? top - base : h) / floors, from = lifted ? base : middle, shift = seed % BAYS;
     const blank = thin || (lifted && top - base < 2.4);
     const side = (a: THREE.Vector2, b: THREE.Vector2, first: number) => {
       const l = a.distanceTo(b);
@@ -239,25 +244,36 @@ export class Houses {
     this.face("plain", STEEL, [0, 0, -1], [corner(a, 1, 0, 0, 0), corner(a, -1, 0, 0, 0.03), corner(b, -1, 0, long, 0.03), corner(b, 1, 0, long, 0)]);
   }
 
-  /** Posts under a roof, from the ground up to it, in one row along its middle or two if it is wide, and what they carry. */
-  posts({ outline: p, base, close }: House, ground: (x: number, y: number) => number, blocked: (x: number, y: number) => boolean): void {
+  /**
+   * Posts under a roof, and what they carry. Where it is over platforms they stand in the middle of each, or in two rows on a wide one;
+   * elsewhere on the ground, in one row along its middle or two if it is wide.
+   */
+  posts({ outline: p, base, close }: House, ground: (x: number, y: number) => number, platforms: Stand[], blocked: (x: number, y: number) => boolean): void {
     const { u, lo, hi } = along(p), n = new THREE.Vector2(-u.y, u.x), long = hi - lo, each = Math.max(1, Math.round((long - 3) / POST_APART_M)), end = Math.min(1.5, long / 4);
-    const beams: { t: number; from: number; to: number }[] = [];
+    const beams: { t: number; from: number; to: number }[] = [], under = platforms.filter(({ outline: q }) => q.some((v) => holds(p, v)) || p.some((v) => holds(q, v)) || Array.from({ length: each + 1 }, (_, i) => lo + end + ((long - 2 * end) * i) / each).some((t) => shared(p, q, u, t).length));
     for (let i = 0; i <= each; i++) {
       const t = lo + end + ((long - 2 * end) * i) / each, spans = across(p, u, t);
       if (spans.length === 1 && spans[0][1] - spans[0][0] > 1) beams.push({ t, from: spans[0][0], to: spans[0][1] });
-      for (const [a, b] of spans) {
+      const on = under.flatMap(({ outline: q, z }) => shared(p, q, u, t).filter(([a, b]) => b - a > 0.6).map((part) => ({ q, z, part })));
+      if (on.length) for (const { q, z, part: [a, b] } of on) {
+        for (const r of b - a < 7 ? [(a + b) / 2] : [a + 2, b - 2]) { const at = u.clone().multiplyScalar(t).addScaledVector(n, r); this.column(at, z[nearest(q, at)] - 0.05, base, n, close, spans); }
+      } else for (const [a, b] of spans) {
         const wide = b - a, rows = wide < 1 ? [] : wide < 8 ? [(a + b) / 2] : wide < 20 ? [a + 1.8, b - 1.8] : Array.from({ length: Math.ceil(wide / 14) + 1 }, (_, k, m = Math.ceil(wide / 14)) => a + 1.8 + ((wide - 3.6) * k) / m);
         for (const r of rows) {
           // Beside a track rather than on it.
           const at = [0, 1.4, -1.4, 2.6, -2.6].map((s) => u.clone().multiplyScalar(t).addScaledVector(n, r + s)).find((q) => !blocked(q.x, q.y));
-          if (!at) continue;
-          this.post(at, ground(at.x, at.y) - 0.3, base);
-          if (close && base - ground(at.x, at.y) > 2.6) for (const s of [-1, 1]) if (r + s * 0.95 > a && r + s * 0.95 < b) { const out = at.clone().addScaledVector(n, s * 0.95); this.brace([at.x, at.y, base - 1.05], [out.x, out.y, base - 0.32], 0.04, 0.1); }
+          if (at) this.column(at, ground(at.x, at.y) - 0.3, base, n, close, spans);
         }
       }
     }
     if (close) this.frame(beams, u, n, base, p);
+  }
+
+  /** A post with its two braces. */
+  private column(at: THREE.Vector2, low: number, base: number, n: THREE.Vector2, close: boolean, spans: [number, number][]): void {
+    this.post(at, low, base);
+    const r = at.dot(n);
+    if (close && base - low > 2.6) for (const s of [-0.95, 0.95]) if (spans.some(([a, b]) => r + s > a && r + s < b)) { const out = at.clone().addScaledVector(n, s); this.brace([at.x, at.y, base - 1.05], [out.x, out.y, base - 0.32], 0.04, 0.1); }
   }
 
   /** A round column on a foot of concrete. */
@@ -310,6 +326,13 @@ function holds(p: THREE.Vector2[], v: THREE.Vector2): boolean {
   p.forEach((a, i) => { const b = p[(i + 1) % p.length]; if (a.y > v.y !== b.y > v.y && v.x < ((b.x - a.x) * (v.y - a.y)) / (b.y - a.y) + a.x) within = !within; });
   return within;
 }
+
+/** The parts of a line square to `u` that lie in both of two outlines. */
+function shared(p: THREE.Vector2[], q: THREE.Vector2[], u: THREE.Vector2, t: number): [number, number][] {
+  const other = across(q, u, t);
+  return across(p, u, t).flatMap(([a, b]) => other.map(([c, d]): [number, number] => [Math.max(a, c), Math.min(b, d)]).filter(([c, d]) => d > c));
+}
+const nearest = (p: THREE.Vector2[], v: THREE.Vector2) => p.reduce((best, w, i) => (w.distanceToSquared(v) < p[best].distanceToSquared(v) ? i : best), 0);
 
 /** How far all sides can move in before one is gone, or a corner runs into the side across from it. */
 function untilChange(p: THREE.Vector2[], way: THREE.Vector2[]): number {

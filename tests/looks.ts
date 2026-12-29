@@ -4,7 +4,8 @@
 //  Pictures of the built world from the same places, moments and cameras every time, so
 //  that two versions of the game can be laid side by side.
 //
-//  A place can also be any other one, looking ahead from the seat: 19221/2026-12-30@9000, in metres from the start.
+//  A place can also be any other one, looking ahead from the seat: 19221/2026-12-30@9000, in metres from the start,
+//  or from another place there: 19221/2026-12-30@9000,left (VIEWS).
 //
 //    --url URL     where the game is served                          (http://localhost:5173/)
 //    --times a,b   of day, late, dusk, night                          (day)
@@ -31,6 +32,14 @@ const EYES: Pick<Look, "from" | "to" | "fov"> = { from: [1, -0.4, 2.5], to: [26,
 
 /** The train from beside its cab, as the outside view shows it first, and from the other side. */
 const BESIDE: Pick<Look, "from" | "to" | "fov"> = { from: [9.5, 7.8, 2.3], to: [-4.5, 0, 2], fov: 36 }, ACROSS: typeof BESIDE = { ...BESIDE, from: [9.5, -7.8, 2.3] };
+
+/** From any place on any drive. */
+const VIEWS: Record<string, Pick<Look, "from" | "to" | "fov">> = {
+  ahead: EYES, seat: {}, right: BESIDE, left: ACROSS, above: { from: [-25, 0, 16], to: [25, 0, 0], fov: 60 },
+  onright: { from: [-2, 4.4, 2.7], to: [30, 3.2, 1.6], fov: 60 }, onleft: { from: [-2, -4.4, 2.7], to: [30, -3.2, 1.6], fov: 60 },
+  back: { from: [6, 3.6, 3.2], to: [-60, 2, 2], fov: 60 }, backleft: { from: [6, -5, 4], to: [-60, -3, 2], fov: 60 }, high: { from: [-70, 26, 14], to: [-20, 0, 1], fov: 50 },
+  toright: { from: [2, 0, 2.6], to: [16, 12, 1], fov: 60 }, toleft: { from: [2, 0, 2.6], to: [16, -12, 1], fov: 60 },
+};
 
 /** One train of every type out in the open, by the number of its Service. */
 const TYPES: Record<string, string> = {
@@ -147,7 +156,7 @@ async function stand(page: Page, { at, from, to, fov, tail }: Look, moment: stri
 }
 
 fs.mkdirSync(out, { recursive: true });
-const browser = await browse({ firefox: o.firefox }), anywhere = names.flatMap((v): [string, Look][] => { const [, drive, at] = /^([^@]+)@(\d+)$/.exec(v) ?? []; return drive ? [[v.replaceAll("/", "-"), { drive, at: Number(at), ...EYES }]] : []; });
+const browser = await browse({ firefox: o.firefox }), anywhere = names.flatMap((v): [string, Look][] => { const [, drive, at, view = "ahead"] = /^([^@]+)@(\d+)(?:,(\w+))?$/.exec(v) ?? []; return drive ? [[v.replaceAll("/", "-"), { drive, at: Number(at), ...VIEWS[view] }]] : []; });
 const wanted = [...Object.entries(LOOKS).filter(([n]) => !names.length || names.some((v) => n.startsWith(v))), ...anywhere];
 await Promise.all([0, 1, 2].map(async () => {
   for (let next = wanted.shift(); next; next = wanted.shift()) {

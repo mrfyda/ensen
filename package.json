@@ -19,6 +19,7 @@
     "traffic:day": "node tests/traffic-day.ts",
     "drive:browser": "node tests/drive-browser.ts",
     "world:all": "node tests/world-all.ts",
+    "stations:all": "node tests/stations-all.ts",
     "typecheck": "tsc --noEmit",
     "sound:check": "node tools/sound-check.ts",
     "schema:types": "node tools/schema-types.ts",
