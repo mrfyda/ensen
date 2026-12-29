@@ -113,7 +113,7 @@ async function look({ run, builder }: { run: ServiceRun; builder: WorldBuilder }
     const bare = holes(made.ground).map(([c, r]) => ({ x: made.centre.x + c, y: made.centre.y + r })).filter(({ x, y }) => Math.abs(line.locate(x, y).off) > 6), mouths: { x: number; y: number }[] = [];
     if (bare.length > 4) for (let n = Math.floor(s / CHUNK_M) - 3; n <= Math.floor(s / CHUNK_M) + 4; n++) {
       const length = n >= 0 && n * CHUNK_M < line.length ? await builder.make({ what: "length", id: n }) : null;
-      if (length?.what === "length") for (const t of length.tunnels) mouths.push(line.at(t.from), line.at(t.to));
+      if (length?.what === "length") for (const t of length.tunnels) for (const [at, left, right] of [[t.from, t.left[0], t.right[0]], [t.to, t.left.at(-1)!, t.right.at(-1)!]]) { const p = line.at(at), off = (left + right) / 2; mouths.push({ x: p.x + Math.sin(p.heading) * off, y: p.y - Math.cos(p.heading) * off }); }
     }
     const open = bare.filter(({ x, y }) => !mouths.some((m) => Math.hypot(m.x - x, m.y - y) < 60));
     if (open.length > 4) found.push({ path, posM: line.locate(open[0].x, open[0].y).s - nose, what: `there is no ground on ${open.length} m2, ${line.locate(open[0].x, open[0].y).off.toFixed(0)} m to the right` });
