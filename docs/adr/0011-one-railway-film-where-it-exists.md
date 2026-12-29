@@ -40,6 +40,8 @@ railway, not a separate game.
   built world has to show something everywhere, so the rule is split: where a thing *is*
   must be sourced; what it *looks like* is generic, and the game says so on every drive
   (key `I`, the card, the debrief). What nobody maps is left out: no weather, no moon.
+  The sky has clouds all the same, as one without looks like no real one: each date and place
+  has one of six generic kinds of sky for the whole drive, which is no claim about that day.
   Signals are the exception, because trains cannot be kept apart without them: where none
   is mapped they are placed by rule, and the game says how many.
 - **Made-as-it-goes rule.** A run can be 632 km, so no world is made in advance for one.
@@ -79,7 +81,8 @@ railway, not a separate game.
   to choose, and the page says what is missing.
 - Credits are owed for all of it wherever it is seen: OpenStreetMap, Direção-Geral do
   Território, Copernicus and Spain's IGN, EUBUCCO, ESA WorldCover, and CP. The photographs its
-  surfaces are made from are free of rights, and are credited too (`assets/surfaces/credits.json`).
+  surfaces and clouds are made from are free of rights, and are credited too
+  (`assets/surfaces/credits.json`, `assets/skies/credits.json`).
 - The rail's height across long bridges is carried over from either side, so the Tagus
   bridge at Lisbon stands far lower than the real one, and on plain piers.
 - Where a Recording is lined up with the Network (`network/films.json`), `F` changes the

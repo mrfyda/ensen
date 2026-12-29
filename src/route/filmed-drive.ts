@@ -91,7 +91,7 @@ export async function openFilmed(params: URLSearchParams): Promise<Drive> {
               credits = builtCredits(from.index, scenery);
               notes.push(
                 "The built world is the same railway without the film: real track, land and buildings, from map and survey data.",
-                `Assumed: a clear sky, the look of everything beside the line, and the light of ${dayName(day, true)}, when the film was published.`,
+                `Assumed: the clouds, chosen by the date and not the day's weather, the look of everything beside the line, and the light of ${dayName(day, true)}, when the film was published.`,
                 "On this Route the signals and the other trains are only in the film. In the built world the signals stand dark, and no other train runs.",
                 ...(scenery ? [] : [BARE]),
               );

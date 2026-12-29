@@ -18,7 +18,8 @@ import { shutOut } from "./tunnels.ts";
 const WAVES = ([[0.55, 0.9, 0.03, 0], [0.83, -0.7, 0.034, 0], [1.27, 0.35, 0.036, 0], [1.9, -0.25, 0.034, 0], [2.9, 0.62, 0.03, 0], [4.3, -0.5, 0.026, 0], [7.1, 0.12, 0.024, 0.3], [11.3, -0.33, 0.02, 0.3], [31, 0.2, 0.022, 0.6], [74, -0.08, 0.034, 0.6]] as const)
   .map(([long, off, steep, least]) => { const way = 2.2 + off, k = (2 * Math.PI) / long; return { x: Math.cos(way) * k, z: Math.sin(way) * k, k, speed: Math.sqrt(9.81 * k), steep, least }; });
 
-const waves = { waveAt: { value: WAVES.map(() => 0) }, patchAt: { value: new THREE.Vector2() }, mirrorMap: { value: null as THREE.Texture | null }, mirrorAt: { value: new THREE.Matrix4() }, mirrorHigh: { value: 1e6 } };
+/** What the shader of all water reads: how far each wave has run, and the picture of the land. */
+export const waves = { waveAt: { value: WAVES.map(() => 0) }, patchAt: { value: new THREE.Vector2() }, mirrorMap: { value: null as THREE.Texture | null }, mirrorAt: { value: new THREE.Matrix4() }, mirrorHigh: { value: 1e6 } };
 /** Metres over which patches of stiller and rougher water repeat. */
 const PATCH_M = 4096;
 let ran = 0, last = NaN, seen = 0;

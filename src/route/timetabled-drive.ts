@@ -116,7 +116,7 @@ function notes(service: TimetabledService<Train>): string[] {
   const assumed = [
     ...(service.assumed ? ["the type of train"] : []), ...(service.couplingAssumed ? ["that a single Unit runs it"] : []),
     ...(guessed ? [`which track it takes, for ${km(guessed)} km`] : []), ...(unposted > 50 ? [`a limit, not scored, for the ${km(unposted)} km where the map has none`] : []),
-    "a clear sky", "the look of everything beside the line",
+    "the clouds, chosen by the date and not the day's weather", "the look of everything beside the line",
   ];
   const { coupledUnits: n } = service, day = lisbonDate(first.dep!), when = day === lisbonDate(new Date()) ? "today" : "that day";
   return [
