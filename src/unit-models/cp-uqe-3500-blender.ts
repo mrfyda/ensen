@@ -1,7 +1,7 @@
 // UNIT MODEL — CP UQE 3500, exterior, as modelled in Blender: blender/cp-uqe-3500/ makes the
 // shapes, with their sources; here they get their materials, their lettering and their lamps.
 //
-// The CP mark, the numbers' place and the livery are drawn after photographs [3] to [7] of the profile.
+// The CP mark, the numbers' place and the livery are drawn after photographs [3] to [7], [9] and [10] of the profile.
 
 import * as THREE from "three";
 
