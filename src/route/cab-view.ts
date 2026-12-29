@@ -26,6 +26,11 @@ export interface CabView extends View3D {
 const FOV = 58, PITCH = THREE.MathUtils.degToRad(-13);
 /** What a cab has of its own to read its instruments by, where no Recording says how dark it was. */
 const NIGHT_LAMP = 0.6;
+/**
+ * With the built world outside, the cab is not drawn again so soon (ms) while the Driver looks one way: on a screen of
+ * 120 pictures a second that is every other one. Nothing in a cab moves so fast that it could be told, and the head sways with it.
+ */
+const APART_MS = 10;
 const SCREEN_M = 60;              // far enough that head movement does not shift it
 const SPREAD = 5;                 // the backdrop is this many frames across
 // Straight ahead, then down at the desk.
@@ -180,9 +185,10 @@ export function createCabView(surface: HTMLCanvasElement, cab: CabModel): CabVie
     renderer.setPixelRatio(r);
     renderer.setSize(w, ht);
     camera.aspect = w / ht;
+    drawnAt = -Infinity;
   }
 
-  let shown: VideoFrame | null = null, open = false;
+  let shown: VideoFrame | null = null, open = false, drawnAt = -Infinity, owed = 0;
   const outliner = new CabOutliner();
   const eye: Eye = { position: camera.position, yaw: 0, pitch: 0, fov: FOV, seat: cab.seat, outline: () => outliner.outline };
   const outside = new THREE.Color();
@@ -190,12 +196,14 @@ export function createCabView(surface: HTMLCanvasElement, cab: CabModel): CabVie
     eye, outside,
     clearGlass(on) {
       open = on;
+      drawnAt = -Infinity;
       backdrop.visible = !on;
       scene.background = on ? null : daylight;
     },
     canvas: renderer.domElement,
     setActive(on) {
       active = on;
+      drawnAt = -Infinity;
       turning = 0;
       renderer.domElement.style.display = on ? "block" : "none";
     },
@@ -205,8 +213,13 @@ export function createCabView(surface: HTMLCanvasElement, cab: CabModel): CabVie
     },
     turn(direction) { turning = direction; },
     zoom(factor) { fov *= factor; clampLook(); },
-    render(frame, state, dt) {
+    render(frame, state, passed) {
       fit();
+      owed += passed;
+      const now = performance.now(), looksOneWay = !turning && Math.abs(yaw - atYaw) + Math.abs(pitch - atPitch) + Math.abs(fov - atFov) < 1e-3;
+      if (open && looksOneWay && now - drawnAt < APART_MS) return;
+      const dt = owed;
+      drawnAt = now; owed = 0;
       if (frame && frame !== shown && !open) {
         shown = frame;
         film.setFrame(frame);
