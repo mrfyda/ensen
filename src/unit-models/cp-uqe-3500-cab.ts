@@ -23,16 +23,17 @@ import * as THREE from "three";
 
 import { createInstruments } from "../hud-skins/cp-uqe-3500.ts";
 import { angleOf, cabKit, grainMap, painted, printed, SANS, say, tile, wearMap } from "./cab-kit.ts";
+import { AIR, arrow, effortAngle, paintAir, paintBlind, paintEffort, paintMaker, paintMenu, paintNotice, paintRadio, paintSpeed, paintVolts, SPEED, triangle, VOLTS } from "./cp-uqe-3500-faces.ts";
 import { cpMark } from "./shapes.ts";
 
 import type { TrainProfile } from "../../schemas/types.js";
 import type { CabModel } from "../content/trains.ts";
-import type { DialFace, Paint, Plan, Vec } from "./cab-kit.ts";
+import type { Paint, Plan, Vec } from "./cab-kit.ts";
 
 type Pair = [number, number];
 const EYE: Vec = [-0.165, 0.56, 0.45];
 /** The desk's origin on the Unit: metres behind the coupler, above the rail, right of centre. */
-const DESK = { behind: 1.2, up: 2.17, right: -0.245 };
+export const DESK = { behind: 1.2, up: 2.17, right: -0.245 };
 const deg = THREE.MathUtils.degToRad;
 
 /** The desk's facets as solved: turn about the upright, lean back from it, and where they stand. */
@@ -44,61 +45,21 @@ const FACETS = {
 };
 const TOP = 0.265;                                       // up a facet's slope, into the hood
 
-// ── Dial faces ───────────────────────────────────────────────────────────
-const plain = { major: 10, minor: 5, numeral: 20, text: String, size: 0.16, at: 0.68, extra: () => {} };
-const SPEED: DialFace = { ...plain, from: 0, to: 180, start: 148, sweep: 244 };
-const VOLTS: DialFace = { ...plain, from: 0, to: 30, start: 150, sweep: 240, minor: 1, numeral: 10, size: 0.2, at: 0.66 };
-const AIR: DialFace = { ...plain, from: 0, to: 12, start: 130, sweep: 280, major: 1, minor: 1, numeral: 1, size: 0.17, at: 0.62 };
-/** Two scales about one zero: braking is spread wider than pulling. */
-const effortAngle = (kn: number) => deg(-90 + (kn >= 0 ? 1.55 * Math.min(kn, 80) : 2.72 * Math.max(kn, -48)));
-const INK = "#e6e6de", BLACK = "#151816";
-
-const line = (c: CanvasRenderingContext2D, a: number, r0: number, r1: number, w: number, colour = INK) => {
-  c.strokeStyle = colour; c.lineWidth = w;
-  c.beginPath(); c.moveTo(Math.cos(a) * r0, Math.sin(a) * r0); c.lineTo(Math.cos(a) * r1, Math.sin(a) * r1); c.stroke();
-};
-/** Prepares a square canvas as a unit circle about the pivot, y down. */
-const onDial = (draw: Paint): Paint => (c) => {
-  const S = c.canvas.width;
-  c.fillStyle = BLACK;
-  c.fillRect(0, 0, S, S);
-  c.setTransform(S / 2, 0, 0, S / 2, S / 2, S / 2);
-  c.textAlign = "center"; c.textBaseline = "middle";
-  c.fillStyle = INK;
-  draw(c);
-};
-const scale = (c: CanvasRenderingContext2D, f: DialFace, r: number, long: number, short: number) => {
-  for (let i = 0; i <= Math.round((f.to - f.from) / f.minor); i++) {
-    const v = f.from + i * f.minor, a = angleOf(f, v), big = v % f.major === 0;
-    line(c, a, r - (big ? long : short), r, big ? 0.036 : 0.024);
-    if (v % f.numeral === 0 && (v || f !== SPEED)) say(c, f.text(v), Math.cos(a) * f.at, Math.sin(a) * f.at, f.size, 700);
-  }
-};
-const paintSpeed = onDial((c) => {
-  scale(c, SPEED, 0.94, 0.19, 0.11);
-  say(c, "km/h", 0, 0.5, 0.14, 700, SANS);
-  c.fillStyle = "#2a1413";                               // a window, unlit in the photo
-  c.fillRect(-0.21, 0.6, 0.42, 0.36);
-});
-const paintEffort = onDial((c) => {
-  c.lineWidth = 0.2;
-  for (const [a, b] of [[-20, -26.8], [-33.5, -46.8]]) { c.strokeStyle = "#3f8f5c"; c.beginPath(); c.arc(0, 0, 0.85, effortAngle(b), effortAngle(a)); c.stroke(); }
-  for (let v = 1; v <= 46; v++) line(c, effortAngle(-v), v % 5 ? 0.83 : v % 10 ? 0.78 : 0.7, 0.95, v % 10 ? 0.015 : 0.034);
-  for (let v = 1; v <= 75; v++) if (v < 25 || v % 5 === 0) line(c, effortAngle(v), v % 5 ? 0.85 : v % 10 ? 0.8 : 0.72, 0.95, v % 10 ? 0.015 : 0.034);
-  line(c, effortAngle(0), 0.72, 0.95, 0.034);
-  for (const v of [-46.8, 76.4]) line(c, effortAngle(v), 0.7, 0.95, 0.045, "#c5312a");
-  for (const v of [-40, -30, -20, -10, 0, 10, 20, 30, 40, 50, 60, 70]) say(c, String(Math.abs(v)), Math.cos(effortAngle(v)) * 0.6, Math.sin(effortAngle(v)) * 0.6, 0.165, 700);
-  say(c, "−", -0.36, -0.12, 0.2, 700); say(c, "+", 0.42, -0.12, 0.2, 700);
-  say(c, "kN", 0.02, 0.58, 0.2, 700, SANS);
-});
-const paintVolts = onDial((c) => { scale(c, VOLTS, 0.95, 0.2, 0.12); say(c, "kV", 0, 0.42, 0.24, 700, SANS); });
-const paintBlind = onDial((c) => { for (let i = 0; i <= 30; i++) line(c, deg(150 + i * 8), i % 10 ? 0.83 : 0.75, 0.95, i % 10 ? 0.024 : 0.036); });
-const paintAir = onDial((c) => {
-  c.strokeStyle = "#7f8d92"; c.lineWidth = 0.17;
-  c.beginPath(); c.arc(0, 0, 0.9, angleOf(AIR, 0) - 0.02, angleOf(AIR, 12) + 0.02); c.stroke();
-  scale(c, AIR, 0.98, 0.24, 0.24);
-  say(c, "bar", 0, 0.56, 0.17, 600, SANS);
-});
+/** How far each lever leans, as it follows the notch: the brake back from released to full service and on to emergency, the other one away to full power. */
+export function leversAt(): (notch: number, dt: number) => { moving: boolean; brake: number; traction: number } {
+  // Where each stem stands along its slot; where its slot's middle is, and how far under the desk its pivot.
+  const RELEASED = -0.185, FULL_SERVICE = -0.107, EMERGENCY = -0.088, IDLE = -0.059, FULL_POWER = -0.178, BRAKE = [-0.13, 0.066], TRACTION = [-0.117, 0.061];
+  const lean = (z: number, [mid, pivot]: number[]) => Math.atan2(z - mid, pivot);
+  let brakeAt = RELEASED, powerAt = IDLE;
+  return (notch, dt) => {
+    const k = 1 - Math.exp(-dt * 12);
+    const brakeTo = notch <= -5 ? EMERGENCY : RELEASED + (Math.max(0, -notch) / 4) * (FULL_SERVICE - RELEASED), powerTo = IDLE + (Math.max(0, notch) / 4) * (FULL_POWER - IDLE);
+    const moving = Math.abs(brakeTo - brakeAt) + Math.abs(powerTo - powerAt) > 0.0004;
+    brakeAt += (brakeTo - brakeAt) * k;
+    powerAt += (powerTo - powerAt) * k;
+    return { moving, brake: lean(brakeAt, BRAKE), traction: lean(powerAt, TRACTION) };
+  };
+}
 
 /** The lamp panel's sixteen filters, by row, in the colours the photo's flash brought out. */
 const FILTERS = [
@@ -239,41 +200,16 @@ export default (P: TrainProfile): CabModel => {
   }
   const menu = new THREE.MeshBasicMaterial({
     color: new THREE.Color().setScalar(0.82),
-    map: painted(1056, 792, (c) => {
-      // The menu as photographed; its first two keys cannot be read.
-      const g = c.createLinearGradient(0, 0, 1056, 792);
-      g.addColorStop(0, "#a9b487"); g.addColorStop(0.5, "#cbd6a0"); g.addColorStop(1, "#c2cd8d");
-      c.fillStyle = g; c.fillRect(0, 0, 1056, 792);
-      c.fillStyle = "#3c4636"; c.textBaseline = "middle";
-      c.font = `500 29px ${SANS}`; c.textAlign = "center"; c.fillText("MENU DE CONTROLO", 535, 42);
-      c.textAlign = "left"; c.font = `400 26px ${SANS}`;
-      ["Sistema centralizado de avarias", "Dados sobre o comboio", "Menu de informação do comboio"].forEach((t, i) => {
-        const y = 282 + i * 131;
-        c.fillStyle = "#3c4636"; c.fillText(t, 98, y);
-        c.fillStyle = "#7d7424"; c.fillRect(790, y - 24, 106, 52);
-        c.fillStyle = "#c9b52c"; c.fillRect(796, y - 18, 94, 40);
-      });
-      c.fillStyle = "#4d4712"; c.font = `600 25px ${SANS}`; c.textAlign = "center"; c.fillText("MENU", 843, 546);
-    }),
+    map: painted(1056, 792, paintMenu),
   });
   mesh(plate(0.2112, 0.1584), menu, [-0.0585, 0.134, 0.0012], shown);
-  mesh(plate(0.052, 0.013), printed(painted(832, 208, (c) => {
-    c.fillStyle = "#c9ccd0"; c.textAlign = "center"; c.textBaseline = "middle";
-    c.font = `700 74px ${SANS}`; c.letterSpacing = "9px"; c.fillText("GEC ALSTHOM", 416, 104, 800);
-    c.fillRect(8, 160, 816, 26);
-    c.fillStyle = "#d4552a"; c.beginPath(); c.moveTo(392, 14); c.lineTo(440, 14); c.lineTo(416, 54); c.fill();
-  }), 0.2, true), [-0.0415, 0.0255, 0.0034], shown);
+  mesh(plate(0.052, 0.013), printed(painted(832, 208, paintMaker), 0.2, true), [-0.0415, 0.0255, 0.0034], shown);
   for (const [x, y] of [[-0.208, 0.243], [-0.0435, 0.243], [0.125, 0.0105], [-0.0415, 0.0105]]) screw(shown, x, y, 0.0032);
   mesh(block(0.0445, 0.215, 0.003, 0.001), M.bezel, [0.0895, 0.128, 0.0027], shown);
   mesh(disc(0.0022, 0.001), own(0xff4a4a, 1.4), [0.0785, 0.2215, 0.0045], shown);
   mesh(disc(0.0022, 0.001), standard(0x4f5230, 0.4), [0.101, 0.2215, 0.0045], shown);
   {
     const white = own(0xe8e8e4, 0.2), green = own(0x3fae48, 0.25), blue = own(0x2b56c4, 0.3);
-    const arrow = (turn: number): Paint => (c) => {
-      c.rotate((turn * Math.PI) / 2);
-      c.beginPath(); for (const [x, y] of [[0, -0.32], [0.3, 0], [0.13, 0], [0.13, 0.28], [-0.13, 0.28], [-0.13, 0], [-0.3, 0]]) c.lineTo(x, y);
-      c.closePath(); c.stroke();
-    };
     const row = (n: number) => 0.2035 - n * 0.019, [l, r] = [0.0805, 0.0995];
     keys(shown, [
       ...["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"].map((t, i): [number, number, THREE.Material, string] => [i % 2 ? r : l, row(Math.floor(i / 2)), white, t]),
@@ -326,13 +262,7 @@ export default (P: TrainProfile): CabModel => {
   blanks(convel, M.black, [[-0.0725, 0.0725, 0.0165, 0.135]], 0, 0.0016);
   mesh(block(0.201, 0.196, 0.006, 0.0015), standard(0x5d6873, 0.5, 0, { roughnessMap: tile(wear, 4) }), [0.0385, 0.1105, -0.002], convel);
   blanks(convel, M.black, [[0.0385, 0.0095, 0.206, 0.005], [-0.064, 0.112, 0.0035, 0.2]], 0.001, 0.003);
-  mesh(plate(0.198, 0.193), printed(painted(1584, 1544, (c) => {
-    const X = (u: number) => (u + 0.0605) * 8000, Y = (h: number) => (0.207 - h) * 8000;
-    c.clearRect(0, 0, 1584, 1544);
-    c.strokeStyle = "#14171b"; c.lineWidth = 8;
-    c.beginPath(); c.roundRect(X(-0.036), Y(0.203), 1260, 348, 26); c.stroke();
-    c.beginPath(); c.roundRect(X(-0.0405), Y(0.1245), 1400, 836, 26); c.stroke();
-  }), 0.02, true), [0.0385, 0.1105, 0.0013], convel);
+  mesh(plate(0.198, 0.193), printed(painted(1584, 1544, paintRadio), 0.02, true), [0.0385, 0.1105, 0.0013], convel);
   const mark = painted(256, 160, (c) => { c.scale(256, 256); cpMark(c, 0.5, 0.31, 0.9); });
   mesh(plate(0.0225, 0.0141), new THREE.MeshStandardMaterial({ map: mark, color: 0x101418, transparent: true, roughness: 0.6 }), [0.0875, 0.1475, 0.0015], convel);
   mesh(block(0.066, 0.0225, 0.002, 0.0008), M.black, [0.017, 0.14, 0.0012], convel);
@@ -343,7 +273,6 @@ export default (P: TrainProfile): CabModel => {
   mesh(block(0.056, 0.0195, 0.002, 0.0008), M.black, [-0.0015, 0.0805, 0.0012], convel);
   for (let i = 0; i < 11; i++) mesh(block(0.0062, 0.0046, 0.0012, 0.0004), i ? M.bezel : own(0xe08a50, 0.4), [-0.0145 + i * 0.0113, 0.117, 0.0016], convel);
   {
-    const triangle = (up: boolean): Paint => (c) => { const s = up ? 1 : -1; c.beginPath(); c.moveTo(0, -0.26 * s); c.lineTo(0.28, 0.2 * s); c.lineTo(-0.28, 0.2 * s); c.fill(); };
     const Yk = M.yellow, green = own(0x49b548, 0.35);
     keys(convel, [
       [0.0295, 0.191, green], [0.0105, 0.1715, Yk], [0.0295, 0.1715, Yk], [0.0485, 0.1715, Yk], [0.0745, 0.191, Yk, triangle(true)], [0.0745, 0.1715, Yk, triangle(false)],
@@ -411,8 +340,7 @@ export default (P: TrainProfile): CabModel => {
     const arm = new THREE.Group();
     arm.position.set(o.x, -o.pivot, mid);
     root.add(arm);
-    /** Leans the stem so that it passes the desktop at `z`. */
-    return { arm, to: (z: number) => { arm.rotation.x = Math.atan2(z - mid, o.pivot); } };
+    return { arm };
   }
   const traction = lever({ x: 0.0655, plate: [0, 0, 0.1456, -0.209], slot: [-0.042, -0.192], pivot: 0.061 });
   mesh(new THREE.CylinderGeometry(0.0062, 0.0062, 0.075, 20), M.bone, [0, 0.075, 0], traction.arm);
@@ -532,10 +460,7 @@ export default (P: TrainProfile): CabModel => {
   }
   // Left end, facing the seat, with a notice too small to read; right end, down to the arm.
   panel([-1.12, 0.228, -0.027], [-0.928, 0.228, -0.037], [-1.12, 0, -0.012], [-0.811, 0, -0.03], M.under);
-  mesh(plate(0.118, 0.092), printed(painted(472, 368, (c) => {
-    c.fillStyle = "#a9b3b1"; c.fillRect(0, 0, 472, 368);
-    c.fillStyle = "#7d8786"; for (let i = 0; i < 13; i++) for (const x of [28, 170, 312]) c.fillRect(x, 46 + i * 24, 118 - ((i * 37 + x) % 50), 7);
-  }), 0.04), [-0.966, 0.047, -0.0185]).rotation.set(-0.065, 0.058, 0);
+  mesh(plate(0.118, 0.092), printed(painted(472, 368, paintNotice), 0.04), [-0.966, 0.047, -0.0185]).rotation.set(-0.065, 0.058, 0);
   panel([0.53, 0.25, -0.236], [0.59, 0.25, 0.235], [0.44, 0, -0.136], [0.575, 0, 0.235], M.panel);
   mesh(new THREE.BoxGeometry(1.09, 1.05, 0.03), M.under, [1.085, -0.285, 0.222]);
   // Under the desk: a footwell between two pedestals.
@@ -600,10 +525,9 @@ export default (P: TrainProfile): CabModel => {
   mesh(new THREE.PlaneGeometry(2.8, 1.8).rotateX(Math.PI / 2), M.ceiling, [0.245, 1.26, 0.78]);
   mesh(new THREE.PlaneGeometry(2.8, 2.6).rotateX(-Math.PI / 2), M.under, [0.245, -0.84, 0.4]);
 
-  // Where each lever's stem stands along its slot.
-  const RELEASED = -0.185, FULL_SERVICE = -0.107, EMERGENCY = -0.088, IDLE = -0.059, FULL_POWER = -0.178;
-  let brakeAt = RELEASED, powerAt = IDLE;
-  brake.to(brakeAt); traction.to(powerAt);
+  const levers = leversAt();
+  const show = ({ brake: b, traction: t }: { brake: number; traction: number }) => { brake.arm.rotation.x = b; traction.arm.rotation.x = t; };
+  show(levers(0, 0));
   return {
     group: cab,
     seat: { behind: DESK.behind + EYE[2], up: DESK.up + EYE[1], right: DESK.right + EYE[0] },
@@ -615,13 +539,9 @@ export default (P: TrainProfile): CabModel => {
       cylinders(angleOf(AIR, i.cylinderA)); cylinders(angleOf(AIR, i.cylinderB), 1);
       supply(angleOf(AIR, i.reservoir)); supply(angleOf(AIR, i.pipe), 1);
 
-      const k = 1 - Math.exp(-dt * 12);
-      const brakeTo = s.notch <= -5 ? EMERGENCY : RELEASED + (Math.max(0, -s.notch) / 4) * (FULL_SERVICE - RELEASED), powerTo = IDLE + (Math.max(0, s.notch) / 4) * (FULL_POWER - IDLE);
-      const moving = Math.abs(brakeTo - brakeAt) + Math.abs(powerTo - powerAt) > 0.0004;
-      brakeAt += (brakeTo - brakeAt) * k;
-      powerAt += (powerTo - powerAt) * k;
-      brake.to(brakeAt); traction.to(powerAt);
-      return moving;
+      const at = levers(s.notch, dt);
+      show(at);
+      return at.moving;
     },
   };
 };

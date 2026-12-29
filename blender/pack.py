@@ -1,6 +1,7 @@
-"""Makes the small file the game loads out of the one Blender exports: python pack.py <in.glb> <out.glbz>
+"""Makes the small file the game loads out of the one Blender exports: python pack.py <in.glb> <out.glbz> [<more.json>]
 
 Places become whole steps of a fifth of a millimetre or more, normals bytes (KHR_mesh_quantization, which three.js reads by itself),
+(a hundredth of a millimetre or more with <more.json>, whose content the game finds beside the paints),
 and each corner's colour and finish the number of its paint, with the paints listed once beside it. It is gzipped, which every
 browser undoes by itself, so that no decoder has to come along.
 """
@@ -55,7 +56,8 @@ def pieces(faces):
         start = lo
 
 
-def main(source, target):
+def main(source, target, more=None):
+    finest = 2e-5 if more else 2e-4
     doc, blob = read(source)
     paints, known, out, body = [], {}, dict(asset={"version": "2.0", "generator": "ENSEN blender/pack.py"}, extensionsUsed=["KHR_mesh_quantization"], extensionsRequired=["KHR_mesh_quantization"], accessors=[], bufferViews=[], meshes=[], nodes=[]), bytearray()
 
@@ -84,12 +86,12 @@ def main(source, target):
             p, n = accessor(doc, blob, at["POSITION"]), accessor(doc, blob, at["NORMAL"])
             f = accessor(doc, blob, prim["indices"]).reshape(-1, 3).astype(int)
             lo, hi = p.min(0), p.max(0)
-            step = max((hi - lo).max() / 65_000, 2e-4)
+            step = max((hi - lo).max() / 65_000, finest)
             mid = (lo + hi) / 2
             paint = None
             if "_FINISH" in at:
                 c, q = accessor(doc, blob, at["COLOR_0"]), accessor(doc, blob, at["_FINISH"])
-                rows = np.round(np.c_[c[:, :3], q], 4)
+                rows = np.round(np.c_[c[:, :3], q, accessor(doc, blob, at["_GLOW"])] if "_GLOW" in at else np.c_[c[:, :3], q], 4)
                 kinds, which = np.unique(rows, axis=0, return_inverse=True)
                 for row in kinds:
                     if tuple(row) not in known:
@@ -102,11 +104,13 @@ def main(source, target):
                 attributes = dict(POSITION=put(q, "VEC3", pad=1, min=q.min(0).tolist(), max=q.max(0).tolist()), NORMAL=put(np.round(np.clip(n[old], -1, 1) * 127).astype(np.int8), "VEC3", True, pad=1))
                 if paint is not None:
                     attributes["_PAINT"] = put(paint[old], "VEC2", pad=2)
+                if "TEXCOORD_0" in at:
+                    attributes["TEXCOORD_0"] = put(np.round(np.clip(accessor(doc, blob, at["TEXCOORD_0"])[old], 0, 1) * MOST).astype(np.uint16), "VEC2", True)
                 prims.append(dict(attributes=attributes, indices=put(faces.astype(np.uint16).reshape(-1, 1), "SCALAR", target=34963)))
         out["meshes"].append(dict(name=node["name"], primitives=prims))
         out["nodes"].append(dict(name=node["name"], mesh=len(out["meshes"]) - 1, translation=[float(v) for v in mid], scale=[float(step)] * 3))
     assert len(paints) <= 256, f"{len(paints)} paints do not fit a byte"
-    out["scenes"], out["scene"] = [dict(nodes=list(range(len(out["nodes"]))), extras=dict(paints=paints))], 0
+    out["scenes"], out["scene"] = [dict(nodes=list(range(len(out["nodes"]))), extras=dict(paints=paints, **(json.loads(Path(more).read_text()) if more else {})))], 0
     out["buffers"] = [dict(byteLength=len(body))]
     text = json.dumps(out, separators=(",", ":")).encode()
     text += b" " * (-len(text) % 4)
@@ -117,4 +121,4 @@ def main(source, target):
     print(f"{target}: {Path(target).stat().st_size / 1e6:.2f} MB, {(28 + len(text) + len(body)) / 1e6:.2f} unpacked, {len(paints)} paints, {sum(a['count'] for a in out['accessors'] if a['type'] == 'SCALAR') // 3} triangles")
 
 
-main(*sys.argv[1:3])
+main(*sys.argv[1:4])

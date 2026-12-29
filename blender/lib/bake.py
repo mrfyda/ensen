@@ -39,20 +39,20 @@ def flat(parts):
         normals = np.empty(len(me.loops) * 3); me.corner_normals.foreach_get("vector", normals)
         allp = np.concatenate(points)
         P.append(allp[verts[loops]].reshape(-1, 3, 3)); N.append(normals.reshape(-1, 3)[loops].reshape(-1, 3, 3))
-        known = {p: np.r_[p.linear, p.rough, p.metal, p.grime] if p else np.zeros(6) for p in set(paints)}
+        known = {p: p.all if p else np.zeros(7) for p in set(paints)}
         C.append(np.array([known[paints[i]] for i in polys]))
         bpy.data.meshes.remove(me)
     return np.concatenate(P), np.concatenate(N), np.concatenate(C)
 
 
 def _paint(paint, n):
-    return np.tile(np.r_[paint.linear, paint.rough, paint.metal, paint.grime] if paint else np.zeros(6), (n, 1))
+    return np.tile(paint.all if paint else np.zeros(7), (n, 1))
 
 
-def weld(P, N, C):
-    """Corners that agree in everything become one."""
+def weld(P, N, C, fine=5000):
+    """Corners that agree in everything become one; places to one part in `fine` of a metre."""
     p, n, c = P.reshape(-1, 3), N.reshape(-1, 3), np.repeat(C, 3, 0)
-    key = np.c_[np.round(p * 5000), np.round(n * 100), np.round(c * 250)].astype(np.int64)
+    key = np.c_[np.round(p * fine), np.round(n * 100), np.round(c * 250)].astype(np.int64)
     _, first, at = np.unique(key, axis=0, return_index=True, return_inverse=True)
     f = at.reshape(-1, 3)
     good = (f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])
@@ -119,6 +119,8 @@ def to_object(name, p, n, c, f, seen, collection):
         colour.data.foreach_set("color", np.c_[c[:, :3], seen].astype(np.float32).ravel())
         finish = me.attributes.new("_FINISH", "FLOAT_VECTOR", "POINT")
         finish.data.foreach_set("vector", c[:, 3:6].astype(np.float32).ravel())
+        if c[:, 6].any():
+            me.attributes.new("_GLOW", "FLOAT", "POINT").data.foreach_set("value", c[:, 6].astype(np.float32))
     ob = bpy.data.objects.new(name, me)
     collection.objects.link(ob)
     return ob

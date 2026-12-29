@@ -761,6 +761,7 @@ if (import.meta.env.DEV) {
     get service() { return SERVICE; },
     get audio() { return audio; },
     get outside() { return outside; },
+    get cab() { return cab; },
     get shows() { return ahead.shows; },
     get film() { return film; },
     get traffic() { return TRAFFIC; },
