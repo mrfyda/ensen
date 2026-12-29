@@ -9,7 +9,7 @@ import * as THREE from "three";
 
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
-import { HAZE, haze } from "./haze.ts";
+import { HAZE, haze, landLight } from "./haze.ts";
 import { SKYLIGHT, skyMaps } from "./sky-shade.ts";
 import { SUNLIGHT, sunMaps } from "./sun-shadows.ts";
 
@@ -252,7 +252,7 @@ export function shutOut<M extends THREE.Material>(material: M, kind: "inside" | 
   const train = kind === "train", other = kind === "other", { ShaderChunk } = THREE, before = material.onBeforeCompile, key = material.customProgramCacheKey();
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
-    Object.assign(shader.uniforms, { ...haze, ...skyMaps, ...sunMaps, openAirM, trainInDark: trainInDark.along, trainByLamp: trainInDark.lamp, trainM: trainInDark.lengthM, lampOutside: lampLight.outside, lampInside: lampLight.inside, lampsHere });
+    Object.assign(shader.uniforms, { ...haze, ...landLight, ...skyMaps, ...sunMaps, openAirM, trainInDark: trainInDark.along, trainByLamp: trainInDark.lamp, trainM: trainInDark.lengthM, lampOutside: lampLight.outside, lampInside: lampLight.inside, lampsHere });
     shader.vertexShader = shader.vertexShader.replace("#include <common>", train
       ? `#include <common>\nuniform float trainInDark[${TRAIN_STEPS + 1}];\nuniform float trainByLamp[${TRAIN_STEPS + 1}];\nuniform float trainM;\nvarying float vDark;\nvarying float vLamp;\nvarying vec3 vHere;`
       : `#include <common>${other ? "\nuniform float lampsHere;" : "\nattribute float dark;\nattribute float lamp;"}\nvarying float vDark;\nvarying float vLamp;\nvarying vec3 vHere;`)
@@ -269,19 +269,31 @@ export function shutOut<M extends THREE.Material>(material: M, kind: "inside" | 
         vLamp = mix(trainByLamp[int(behind)], trainByLamp[int(behind) + 1], fract(behind));`
       : other ? `#include <begin_vertex>\nvDark = clamp((length(modelMatrix[0].xyz) - 1.0) / ${CARRIED.toFixed(4)}, 0.0, 1.0);\nvLamp = lampsHere * (1.0 - smoothstep(60.0, 220.0, length((modelMatrix * vec4(position, 1.0)).xz)));`
         : "#include <begin_vertex>\nvDark = dark;\nvLamp = lamp;");
-    shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>\nvarying float vDark;\nvarying float vLamp;\nvarying vec3 vHere;\nuniform float openAirM;\nuniform vec3 lampOutside;\nuniform vec3 lampInside;\n${SKYLIGHT}\n${HAZE}`)
+    shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>\nvarying float vDark;\nvarying float vLamp;\nvarying vec3 vHere;\nuniform vec3 landLight;\nuniform float openAirM;\nuniform vec3 lampOutside;\nuniform vec3 lampInside;\n${SKYLIGHT}\n${HAZE}`)
       .replace("#include <shadowmap_pars_fragment>", `#include <shadowmap_pars_fragment>\n${SUNLIGHT}`)
       .replace("void main() {", `void main() {\nfloat gone = ${kind === "ground" ? "gl_FrontFacing ? vDark : 1.0 - smoothstep(200.0, 300.0, vFogDepth)" : "vDark"};`)
       .replace("#include <lights_fragment_begin>", ShaderChunk.lights_fragment_begin.replace(/#if \( NUM_DIR_LIGHTS > 0 \)[^]*?#if \( NUM_RECT_AREA_LIGHTS/, kind === "leaves" ? SUN.replace(/sunlight\(.*\);/, "mix( 0.2, 1.0, sunlight( vHere, vec3( 0.0 ) ) );") : SUN))
       .replace("#include <normal_fragment_maps>", kind === "leaves" ? "#include <normal_fragment_maps>\nnormal *= faceDirection;" : "#include <normal_fragment_maps>")
       .replace("#include <lights_fragment_maps>", `#include <lights_fragment_maps>
-        float open = (1.0 - gone) * ${kind === "leaves" ? "mix(0.55, 1.0, skylight(vHere, vec3(0.0)))" : "skylight(vHere, inverseTransformDirection(normal, viewMatrix))"};
+        vec3 faces = ${kind === "leaves" ? "vec3(0.0)" : "inverseTransformDirection(normal, viewMatrix)"};
+        float open = (1.0 - gone) * ${kind === "leaves" ? "mix(0.55, 1.0, skylight(vHere, faces))" : "skylight(vHere, faces)"};
+        ${train || other ? "open *= mix(mix(0.25, 0.65, length(faces.xz)), 1.0, smoothstep(0.2, 1.3, skyOver(vHere)));          // under its floor" : ""}
         vec3 dim = open + (1.0 - gone - open) * ${THROWN_BACK};
-        irradiance *= dim; iblIrradiance *= dim; radiance *= dim;
+        irradiance *= dim; iblIrradiance *= dim;
+        // What mirrors well mirrors what stands there; anything else, as much less as it sees of the sky.
+        float polish = 1.0 - smoothstep(0.2, 0.65, material.roughness);
+        vec3 land = vec3(0.0), kept = dim;
+        if (polish > 0.0 && gone < 1.0) {
+          float barred = skyBarred(vHere, normalize(reflect(normalize(vHere - cameraPosition), faces) + vec3(0.0, 0.02, 0.0)));
+          kept = mix(dim, vec3((1.0 - barred) * (1.0 - gone)), polish);
+          land = landLight * (mix(0.35, 1.0, open) * barred * (1.0 - gone) * polish);
+        }
+        radiance = radiance * kept + land;
         #ifdef USE_CLEARCOAT
-          clearcoatRadiance *= dim;
+          clearcoatRadiance = clearcoatRadiance * kept + land;
         #endif
-        irradiance += vLamp * mix(lampOutside, lampInside, vDark);`)
+        // Lamps hang over what they light: walls get less of it, and what faces down only what the platform throws back.
+        irradiance += vLamp * mix(lampOutside, lampInside, vDark) * mix(${kind === "leaves" ? "0.6" : "0.5 + 0.5 * faces.y + 0.28 * length(faces.xz) + 0.16 * max(-faces.y, 0.0)"}, 1.0, 0.6 * vDark);`)
       .replace("#include <tonemapping_fragment>", `#ifdef USE_FOG
         gl_FragColor.rgb = throughAir(gl_FragColor.rgb, normalize(vHere - cameraPosition), mix( vFogDepth, min( vFogDepth, openAirM ), gone ));
       #endif

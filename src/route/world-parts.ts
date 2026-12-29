@@ -35,7 +35,7 @@ const TUFTS = 13_000;
 /** Of ground whose colour is not known. */
 const MEADOW = [0.16, 0.165, 0.085] as const;
 /** How far a platform's lamps reach, and how far apart they stand. */
-const LAMP_REACH_M = 14, LAMP_APART_M = 24, LAMP_HIGH_M = 4.2;
+const LAMP_REACH_M = 14, LAMP_APART_M = 24, LAMP_HIGH_M = 4.2, LAMP_BACK_M = 2.2;
 const BENCH_M = 1.8, BENCH_APART_M = 36;
 
 export type Surface =
@@ -133,7 +133,15 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
     const list = map.get(key);
     if (list) list.push(value); else map.set(key, [value]);
   };
-  const lit = (x: number, y: number) => (o.lamps ? lampLight(x, y, plan.platforms) : 0);
+  const lit = (x: number, y: number) => (o.lamps ? lampLight(x, y, plan.platforms) * pool(x, y) : 0);
+  /** Lamps stand apart, and it is lighter under each: about 1 over the length between them. */
+  let lampsAt: { x: number; y: number }[] | null = null;
+  function pool(x: number, y: number): number {
+    lampsAt ??= plan.platforms.flatMap((p) => along(p, LAMP_APART_M, LAMP_BACK_M));
+    let near = 0;
+    for (const l of lampsAt) { const d = (l.x - x) ** 2 + (l.y - y) ** 2; if (d < 900) near += (1 + d / LAMP_HIGH_M ** 2) ** -1.5; }
+    return Math.min(1.5, 0.45 + 1.25 * near);
+  }
   function share(into: Map<number, Piece[]>, points: number[], z: number[], gaugeM: number, bed = PLAIN_BED) {
     if (z.length < 2) return;
     const { s, off } = line.trace(points);
@@ -238,7 +246,7 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
   /** Tells a geometry in one length of the line how dark it is, where a tunnel is near, and that lamps light all of it. */
   function shade(g: THREE.BufferGeometry, key: number, centre: Place): THREE.BufferGeometry {
     const from = (key - 1) * CHUNK_M, to = (key + 2) * CHUNK_M, at = g.getAttribute("position");
-    if (o.lamps) g.setAttribute("lamp", new THREE.BufferAttribute(new Float32Array(at.count).fill(1), 1));
+    if (o.lamps) g.setAttribute("lamp", new THREE.BufferAttribute(Float32Array.from({ length: at.count }, (_, k) => pool(at.getX(k) + centre.x, centre.y - at.getZ(k))), 1));
     if (!tunnels.bores.some((b) => b.from < to && b.to > from)) return g;
     const dark = new Float32Array(at.count), i = line.indexAt(Math.max(line.start, (key + 0.5) * CHUNK_M));
     for (let k = 0; k < at.count; k++) {
@@ -355,7 +363,7 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
 
   function lampPosts(p: Platform, centre: Place): Part[] {
     const posts = new Frame(), glass: THREE.BufferGeometry[] = [], STEEL: Tint = [0.55, 0.57, 0.58];
-    for (const { x, y, z, turn } of along(p, LAMP_APART_M, 2.2)) {
+    for (const { x, y, z, turn } of along(p, LAMP_APART_M, LAMP_BACK_M)) {
       const { s, off } = line.locate(x, y);
       if (tunnels.at(s, off, z - 1)) continue;                  // there its lamps are in the roof
       const [px, py, pz] = [x - centre.x, z - centre.z, -(y - centre.y)], roof = o.roofOver?.(x, y) ?? null;

@@ -130,7 +130,13 @@ const PAINT: Record<Facing, Painter> = {
     for (let i = 0; i < 160; i++) { c.fillStyle = `rgba(${Math.random() < 0.6 ? "70,66,58" : "214,190,160"},${rnd(0.03, 0.14)})`; c.beginPath(); c.ellipse(rnd(0, S), rnd(0, S), rnd(6, 40), rnd(4, 18), 0, 0, 7); c.fill(); }
   },
   metal(c) { speckled(c, "#e9eae8", 1200, 0.05, 16); for (let i = 0; i < S; i += 32) { c.fillStyle = "rgba(50,54,56,0.28)"; c.fillRect(i, 0, 3, S); c.fillStyle = "rgba(255,255,255,0.4)"; c.fillRect(i + 3, 0, 3, S); } },
-  soffit(c, lit) { PAINT.metal(c, lit); lit.fillStyle = "rgb(56,0,0)"; lit.fillRect(0, 0, S, S); },
+  soffit(c, lit) {
+    PAINT.metal(c, lit);
+    // By lamps under it, which it is lightest beside.
+    const g = lit.createRadialGradient(S / 2, S / 2, S * 0.05, S / 2, S / 2, S * 0.62);
+    g.addColorStop(0, "rgb(78,0,0)"); g.addColorStop(0.35, "rgb(46,0,0)"); g.addColorStop(1, "rgb(22,0,0)");
+    lit.fillStyle = g; lit.fillRect(0, 0, S, S);
+  },
   gravel(c) { speckled(c, "#a39d92", 9000, 0.22, 6); for (let i = 0; i < 26; i++) { c.fillStyle = `rgba(60,58,52,${rnd(0.03, 0.1)})`; c.beginPath(); c.ellipse(rnd(0, S), rnd(0, S), rnd(20, 90), rnd(12, 50), rnd(0, 3), 0, 7); c.fill(); } },
 };
 

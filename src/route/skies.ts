@@ -14,6 +14,8 @@ export interface SkyKind {
   clouds: string | null;
   /** How much of the sun comes through, whether the sun itself is seen, and how much brighter a picture of it is taken. */
   sun: number; bare: boolean; exposure: number;
+  /** How much of the glow round the sun is seen. */
+  glow: number;
   /** How far off the air leaves a third of a thing's own light (m). */
   hazeM: number;
   /** How often it is chosen, in winter and in summer. */
@@ -21,12 +23,12 @@ export interface SkyKind {
 }
 
 export const SKY_KINDS: Record<string, SkyKind> = {
-  clear: { clouds: null, sun: 1, bare: true, exposure: 1, hazeM: 13_000, often: [22, 46] },
-  few: { clouds: "few", sun: 1, bare: true, exposure: 1, hazeM: 15_000, often: [22, 24] },
-  fleece: { clouds: "fleece", sun: 0.96, bare: true, exposure: 1, hazeM: 13_000, often: [16, 14] },
-  heaps: { clouds: "heaps", sun: 0.92, bare: true, exposure: 1, hazeM: 15_000, often: [16, 9] },
-  veil: { clouds: "veil", sun: 0.62, bare: false, exposure: 1.12, hazeM: 10_000, often: [12, 5] },
-  grey: { clouds: "grey", sun: 0.07, bare: false, exposure: 1.55, hazeM: 7000, often: [12, 2] },
+  clear: { clouds: null, sun: 1, bare: true, exposure: 1, glow: 1, hazeM: 13_000, often: [22, 46] },
+  few: { clouds: "few", sun: 1, bare: true, exposure: 1, glow: 1, hazeM: 15_000, often: [22, 24] },
+  fleece: { clouds: "fleece", sun: 0.96, bare: true, exposure: 1, glow: 1, hazeM: 13_000, often: [16, 14] },
+  heaps: { clouds: "heaps", sun: 0.92, bare: true, exposure: 1, glow: 1, hazeM: 15_000, often: [16, 9] },
+  veil: { clouds: "veil", sun: 0.62, bare: false, exposure: 1.12, glow: 0.6, hazeM: 10_000, often: [12, 5] },
+  grey: { clouds: "grey", sun: 0.07, bare: false, exposure: 1.55, glow: 0.12, hazeM: 7000, often: [12, 2] },
 };
 
 /** The kind of sky of a day somewhere: the same over about a hundred kilometres. */
@@ -68,7 +70,7 @@ export const SKY = `
     float hides = textureLod(cloudMap, at + vec2(0.0, 0.5), 0.0).r, bright = textureLod(cloudMap, at, 0.0).r;
     // None before the sun where it shines, or it would not.
     hides *= 1.0 - sunBare * 0.9 * exp(-pow(acos(clamp(dot(way, hazeSun), -1.0, 1.0)) / 0.11, 2.0));
-    return vec2(hides * cloudy, bright * bright * ${MOST.toFixed(1)});
+    return vec2(hides * cloudy, pow(bright, 1.5) * ${(MOST ** 0.75).toFixed(3)});
   }
   vec3 skyLight(vec3 way) {
     float up = max(way.y, 0.0), toSun = max(dot(way, hazeSun), 0.0);

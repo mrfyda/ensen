@@ -7,7 +7,7 @@
 
 import * as THREE from "three";
 
-import { HAZE, haze } from "./haze.ts";
+import { HAZE, haze, landLight } from "./haze.ts";
 import { cloudPicture, SKY, SKY_KINDS, skyLook, skyOf } from "./skies.ts";
 import { lampLight } from "./tunnels.ts";
 
@@ -54,7 +54,7 @@ const DOME = {
   vertexShader: "varying vec3 vWay; void main() { vWay = position; gl_Position = (projectionMatrix * modelViewMatrix * vec4(position, 1.0)).xyww; }",
   fragmentShader: `
     varying vec3 vWay;
-    uniform vec3 disc, ground;
+    uniform vec3 disc, landLight;
     uniform float calm;
     #include <common>
     #include <dithering_pars_fragment>
@@ -65,7 +65,7 @@ const DOME = {
       float near = max(dot(way, hazeSun), 0.0);
       sky += disc * (1.0 - 0.9 * cloudsAt(way).x) * (smoothstep(0.99994, 0.99998, near) * 30.0 * sunBare + pow(near, 700.0) * 0.8 + pow(near, 60.0) * 0.10);
       // As a light of its own it loses some of its colour, and has the land under it.
-      if (calm > 0.0) sky = mix(mix(sky, vec3(dot(sky, vec3(0.2126, 0.7152, 0.0722))), calm), ground, smoothstep(0.0, 0.1, -way.y));
+      if (calm > 0.0) sky = mix(mix(sky, vec3(dot(sky, vec3(0.2126, 0.7152, 0.0722))), calm), landLight, smoothstep(0.0, 0.1, -way.y));
       gl_FragColor = vec4(sky, 1.0);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -79,7 +79,7 @@ const STEP = 0.4;
 const CALM = 0.45;
 /** By eye: sunlit walls stay short of white, and what is under a roof can still be told. Wider open as the sun goes, and at night as its lamps need. */
 const EXPOSURE = 1.25;
-const opened = (height: number) => 1 + 0.4 * (1 - THREE.MathUtils.smoothstep(height, 0, 14)) - 0.66 * (1 - THREE.MathUtils.smoothstep(height, -9, -1));
+const opened = (height: number) => 1 + 0.4 * (1 - THREE.MathUtils.smoothstep(height, 0, 14)) - 0.66 * (1 - THREE.MathUtils.smoothstep(height, -11, -4));
 /** What land throws back of the light that falls on it, on average. */
 const LAND = [0.17, 0.155, 0.12];
 /** Seconds that clouds take to come up, where the drive was there before their picture. */
@@ -87,7 +87,7 @@ const COME_S = 0.6;
 
 export function createDaylight({ renderer, scene, sun, surfaces: M }: Stage, world: World): Light {
   const fog = scene.fog = new THREE.Fog(0xffffff, 150, 1250), way = haze.hazeSun.value, daylight = new THREE.Color();
-  const uniforms = { ...haze, ...skyLook, ground: { value: new THREE.Color() }, disc: { value: new THREE.Color() }, calm: { value: 0 } };
+  const uniforms = { ...haze, ...skyLook, ...landLight, disc: { value: new THREE.Color() }, calm: { value: 0 } };
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1300, 32, 24), new THREE.ShaderMaterial({ ...DOME, uniforms, side: THREE.BackSide, fog: false, dithering: true, depthWrite: false }));
   dome.renderOrder = 1000;
   dome.frustumCulled = false;
@@ -117,13 +117,13 @@ export function createDaylight({ renderer, scene, sun, surfaces: M }: Stage, wor
       way.set(Math.sin(bearing * RAD) * Math.cos(h), Math.sin(h), -Math.cos(bearing * RAD) * Math.cos(h));
       sun.color.fromArray(s.sun);
       sun.intensity = power;
-      renderer.toneMappingExposure = EXPOSURE * THREE.MathUtils.lerp(kind.exposure, 1, 1 - THREE.MathUtils.smoothstep(height, -9, -1)) * opened(height);
+      renderer.toneMappingExposure = EXPOSURE * THREE.MathUtils.lerp(kind.exposure, 1, 1 - THREE.MathUtils.smoothstep(height, -11, -4)) * opened(height);
       skyLook.cloudy.value = cloudy;
-      skyLook.skyTop.value.fromArray(s.top); haze.hazeLow.value.fromArray(s.low); haze.hazeGlow.value.fromArray(s.glow);
+      skyLook.skyTop.value.fromArray(s.top); haze.hazeLow.value.fromArray(s.low); haze.hazeGlow.value.fromArray(s.glow).lerp(haze.hazeLow.value, 1 - kind.glow);
       // A cloud throws back what sun there is over it, whatever comes through.
       skyLook.cloudSun.value.fromArray(s.sun).multiplyScalar(s.power * (kind.bare ? 0.16 : 0.09));
       uniforms.disc.value.fromArray(s.sun).multiplyScalar(height > -1 ? 1 : 0);
-      uniforms.ground.value.setRGB(...LAND.map((v, k) => v * ((power * s.sun[k] * up) / Math.PI + 0.45 * s.top[k] + 0.55 * s.low[k])) as [number, number, number]);
+      landLight.landLight.value.setRGB(...LAND.map((v, k) => v * ((power * s.sun[k] * up) / Math.PI + 0.45 * s.top[k] + 0.55 * s.low[k])) as [number, number, number]);
 
       // The sky lights everything, and steel mirrors it. Between two pictures of it only its strength goes on.
       const bright = Math.max(...s.low);

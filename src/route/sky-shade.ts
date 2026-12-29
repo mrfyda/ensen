@@ -181,4 +181,17 @@ export const SKYLIGHT = `
     if (far > 0.0 && near < 1.0) open = mix(1.0, skyOpen(texture2D(skyMap[1], at / skySizeM[1] + skyAt[1]), here.y), far);
     if (near > 0.0) open = mix(open, skyOpen(texture2D(skyMap[0], at / skySizeM[0] + skyAt[0]), here.y), near);
     return open;
+  }
+  /** Height over what is under a place (m), which for a train is its track. */
+  float skyOver(vec3 here) { return here.y - skyLevel - texture2D(skyMap[0], here.xz / skySizeM[0] + skyAt[0]).r; }
+  /** How much of what a glossy surface mirrors that way is houses, trees and hills instead of the sky. */
+  float skyBarred(vec3 here, vec3 way) {
+    float barred = 0.0, far = 3.0;
+    for (int i = 0; i < 6; i++) {
+      vec3 at = here + way * far;
+      if (skyWithin(at.xz, skyMid[1], skySizeM[1]) <= 0.0) break;
+      barred = max(barred, smoothstep(-0.05, 0.05, (skyLevel + texture2D(skyMap[1], at.xz / skySizeM[1] + skyAt[1]).r - at.y) / far));
+      far *= 2.1;
+    }
+    return barred;
   }`;
