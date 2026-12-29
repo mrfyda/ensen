@@ -48,6 +48,8 @@ const BUDGET_MS = 2.5, HURRY_MS = 25;
 const SEA_M = 0;
 /** Water takes the longest to draw: after all else, only what is seen of it is. */
 const WATER_LAST = 900;
+/** Before it whatever stands on the ground, then the ground near and far: what is hidden behind something drawn already costs nothing. */
+const GROUND_AFTER = { tile: 10, square: 20 };
 /** How near a tile with water must be for the land round it to be mirrored in it, wholly and at all. The sea is too rough for more. */
 const WATER_M = [700, 950], SEA_NEAR_M = [250, 450];
 
@@ -118,11 +120,12 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
     if (it.frustumCulled) { it.frustumCulled = false; it.onAfterRender = () => { it.frustumCulled = true; it.onAfterRender = () => {}; }; }
     item.group.add(it);
   }
-  const plain = (item: Item, g: PackedGeometry | null, material: () => THREE.Material, own: boolean) => {
+  const plain = (item: Item, g: PackedGeometry | null, material: () => THREE.Material, own: boolean, order = 0) => {
     if (!g?.index) return;
     uploads.push({ item, run: () => {
       const m = material(), it = new THREE.Mesh(fresh(g), m);
       it.receiveShadow = true;
+      it.renderOrder = order;
       if (item.wanted.what === "tile") coversSky(it);
       if (m === S.water) it.renderOrder = WATER_LAST; else throwsShadow(mirrored(it));
       if (own) item.own.push(() => m.dispose());
@@ -178,7 +181,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
       item.wet = made.wet;
       item.shore = made.shore;
       const map = picture(item, made.picture), marks = picture(item, made.marks, false);
-      plain(item, made.ground, () => S.ground(map, TILE_M, null, marks, made.centre.z, made.rock), true);
+      plain(item, made.ground, () => S.ground(map, TILE_M, null, marks, made.centre.z, made.rock), true, GROUND_AFTER.tile);
       plain(item, made.houses, () => houses, false);
       plain(item, made.spans, () => S.deck, false);
       plain(item, made.walls.stone, () => S.walls[made.rock === "schist" ? "rubble" : "ashlar"], false);
@@ -193,8 +196,8 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
       } });
     } else {
       const map = picture(item, made.picture), mask = maskOf(made.id);
-      plain(item, made.ground, () => S.ground(map, cellM, mask), true);
-      plain(item, made.houses, () => S.houses(mask), true);
+      plain(item, made.ground, () => S.ground(map, cellM, mask), true, GROUND_AFTER.square);
+      plain(item, made.houses, () => S.houses(mask), true, GROUND_AFTER.tile);
       plain(item, made.water, () => S.water, false);
     }
     finish();

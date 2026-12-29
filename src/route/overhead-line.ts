@@ -307,9 +307,9 @@ export function createOverheadLine(line: Alignment, plan: TrackPlan, tunnels: Tu
       const sole = foot + (platform ? 0 : 0.22);
       frame.beam(p(m, sole), p(m, sole + 0.03), along(0.21), across(0.21), STEEL); lid(m, sole + 0.03, 0.21, STEEL);
       for (const [a, b] of [[-0.16, -0.16], [-0.16, 0.16], [0.16, -0.16], [0.16, 0.16]]) frame.bar(p(m + a, sole, b), p(m + a, sole + 0.09, b), 0.018, STEEL, 4);
-      const side = Math.sign(beside(m).off - m) || 1, face = m + side * (dc ? 0.2 : 0.112), high_ = rail + 2.1;
-      frame.beam(p(face, high_), p(face, high_ + 0.16), along(0.13), across(0.004), PLATE);
-      for (const k of [-0.07, 0, 0.07]) frame.beam(p(face + side * 0.005, high_ + 0.04, k), p(face + side * 0.005, high_ + 0.12, k), along(0.018), across(0.002), INK);
+      const side = Math.sign(beside(m).off - m) || 1, face = m + side * (dc ? 0.2 : 0.112), plateZ = rail + 2.1;
+      frame.beam(p(face, plateZ), p(face, plateZ + 0.16), along(0.13), across(0.004), PLATE);
+      for (const k of [-0.07, 0, 0.07]) frame.beam(p(face + side * 0.005, plateZ + 0.04, k), p(face + side * 0.005, plateZ + 0.12, k), along(0.018), across(0.002), INK);
     }
     frame.dark = 0;
     for (const { off, z, wired, bore } of met) {

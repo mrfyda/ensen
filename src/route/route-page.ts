@@ -83,7 +83,8 @@ let last: number | null = null;
  * every other picture, and what else can wait is done in those between: all of it in one would take longer than such a screen waits.
  */
 const QUICK_MS = 10;
-let quickMs = -Infinity, cabDrawn = false;
+const CAB_EVERY = 3;
+let quickMs = -Infinity, cabAgo = CAB_EVERY;
 let prevTrig = "—", trigFlashUntil = 0, nowMs = 0; // on-screen trigger flash (debug)
 const bootMs = performance.now();                  // help-line fade timing
 
@@ -662,18 +663,19 @@ function frame(now: number) {
     if (cab) {
       if (world && outside) outside.daylightAt(pos, cab.outside);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      cabDrawn = cab.render(fr, {
+      const drawn = cab.render(fr, {
         kmh: vel * KMH, notch, atEnd: pos >= LEG.totalM,
         vigilance: SERVICE.view().confirm?.kind === "device",
         doorsOpen: SERVICE.view().doorsOpen,
-      }, dt, quick && cabDrawn);
+      }, dt, quick && cabAgo < CAB_EVERY);
+      cabAgo = drawn ? 1 : cabAgo + 1;
     } else if (world || proto?.world()) {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
     } else if (fr) {
       drawCover(fr);
     }
     // Behind the film the built world goes along, and is drawn now and then, so that what is new in it is on the graphics card.
-    if (world || (built && due)) outside?.renderFrom(pos, paused ? 0 : vel, cab?.eye ?? PLAIN_EYE, quick && cabDrawn);
+    if (world || (built && due)) outside?.renderFrom(pos, paused ? 0 : vel, cab?.eye ?? PLAIN_EYE, quick && cabAgo === 1);
     else if (built) outside?.follow(pos, vel);
     proto?.render(pos, paused ? 0 : vel);
   }
