@@ -76,6 +76,16 @@ export function front(face: Face, cast: Face, look: Look, { a, b, from, to, floo
       flat(wall, paint, s0, s1, head, z1, 0, 0.94, eaves);
       if (ground && doors) { flat("plain", plinth, done, s0, z0, z0 + PLINTH_M, 0.03, 0.62, 0.95); if (o.sill > PLINTH_M) flat("plain", plinth, s0, s1, z0, z0 + PLINTH_M, 0.03, 0.62, 0.95); }
       done = s1;
+      const shop = look.kind === "flats" && ground && doors, chance = shop ? mixed(seed, k + first, 61) : 0;
+      if (shop && chance < 0.62) {
+        const sign = SIGNS[Math.floor(chance * 50) % SIGNS.length], up = Math.min(head + 0.5, z1 - 0.05);
+        flat("plain", sign, s0 - 0.08, s1 + 0.08, head - 0.02, up, 0.1, 0.9, 1); level(sign, s0 - 0.08, s1 + 0.08, head - 0.02, 0, 0.1, false, 0.45);
+      }
+      // A shop that is shut has its blind of steel down, its slats level.
+      if (shop && chance > 0.68) {
+        face("metal", SHUTTER, [nx, ny, 0], [at(s0, sill, -0.08, sill / 1.2, s0 / TILE_M, 0.8), at(s1, sill, -0.08, sill / 1.2, s1 / TILE_M, 0.8), at(s1, head, -0.08, head / 1.2, s1 / TILE_M), at(s0, head, -0.08, head / 1.2, s0 / TILE_M)]);
+        continue;
+      }
       const cu = (o.cell % 2) / 2, cv = o.cell < 2 ? 0.5 : 0, e = 0.004;
       face(o.facing, LAMPS[Math.floor(mixed(seed, k + first, r + 90) * LAMPS.length)], [nx, ny, 0], [at(s0, sill, -SET_BACK_M, cu + e, cv + e), at(s1, sill, -SET_BACK_M, cu + 0.5 - e, cv + e), at(s1, head, -SET_BACK_M, cu + 0.5 - e, cv + 0.5 - e, 0.8), at(s0, head, -SET_BACK_M, cu + e, cv + 0.5 - e, 0.8)]);
       const inner = o.stone && stone ? stone : paint;
@@ -116,4 +126,6 @@ export function front(face: Face, cast: Face, look: Look, { a, b, from, to, floo
 
 /** Rooms are lit by lamps of different kinds. */
 const LAMPS: Rgb[] = [[1, 1, 1], [1, 0.94, 0.8], [0.84, 0.95, 1], [1, 1, 1]];
+/** Boards over shops, with nothing on them, and blinds of steel. */
+const SIGNS: Rgb[] = [[0.08, 0.14, 0.24], [0.4, 0.06, 0.05], [0.07, 0.19, 0.12], [0.55, 0.5, 0.42], [0.16, 0.13, 0.11], [0.5, 0.33, 0.08]], SHUTTER: Rgb = [0.55, 0.56, 0.54];
 const LEDGE: Rgb = [0.62, 0.6, 0.56], GLASS: Rgb = [0.5, 0.58, 0.6], METAL: Rgb = [0.35, 0.36, 0.36];
