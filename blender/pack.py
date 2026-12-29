@@ -1,9 +1,9 @@
 """Makes the small file the game loads out of the one Blender exports: python pack.py <in.glb> <out.glbz> [<more.json>]
 
 Places become whole steps of a fifth of a millimetre or more, normals bytes (KHR_mesh_quantization, which three.js reads by itself),
-(a hundredth of a millimetre or more with <more.json>, whose content the game finds beside the paints),
 and each corner's colour and finish the number of its paint, with the paints listed once beside it. It is gzipped, which every
 browser undoes by itself, so that no decoder has to come along.
+With <more.json>, as for a cab, the steps are ten times as fine, and the game finds its content beside the paints.
 """
 import gzip
 import json

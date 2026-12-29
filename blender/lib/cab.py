@@ -14,9 +14,9 @@ BLACK = Paint("#101113", 0.42, 0, 0)
 SATIN = Paint("#0c0c0e", 0.34, 0.1, 0)
 GLOSS = Paint("#070709", 0.16, 0.1, 0)
 RUBBER = Paint("#0a0b0c", 0.92, 0, 0)
-STEEL = Paint("#b4b5b2", 0.36, 0.75, 0)
-DULL = Paint("#6f6a66", 0.46, 0.6, 0)
-BRASS = Paint("#b9ac74", 0.4, 0.65, 0)
+STEEL = Paint("#b9bab6", 0.32, 0.45, 0)
+DULL = Paint("#75716c", 0.42, 0.4, 0)
+BRASS = Paint("#c4b987", 0.36, 0.35, 0)
 WHITE = Paint("#eeece2", 0.6, 0, 0)
 FIXED, SMALL = "room", "parts"
 
@@ -227,13 +227,13 @@ def slot_with_brushes(k, x, mid, long, paint, wide=0.021, z=0.0):
     """The slot a lever moves in, closed by two rows of bristles, between two strips."""
     rng = np.random.default_rng(5)
     k.add(FIXED, [(x - wide / 2, mid - long / 2, z + 0.0002), (x + wide / 2, mid - long / 2, z + 0.0002), (x + wide / 2, mid + long / 2, z + 0.0002), (x - wide / 2, mid + long / 2, z + 0.0002)], [(0, 1, 2, 3)], RUBBER)
-    hair = Paint("#241f1b", 0.95, 0, 0)
+    hair = Paint("#4d443c", 0.95, 0, 0)
     for side in (-1, 1):
         for y in np.arange(mid - long / 2 + 0.001, mid + long / 2, 0.0011):
             a, reach, up = rng.normal(0, 0.28), wide * rng.uniform(0.42, 0.6), rng.uniform(0.0006, 0.0026)
             root, tip = np.array((x + side * wide / 2, y, z + 0.0012)), np.array((x + side * (wide / 2 - reach), y + reach * a, z + up))
             w = np.array((0, 0.0005, 0))
-            k.add(SMALL, [root - w, root + w, tip + w * 0.6, tip - w * 0.6], [(0, 1, 2, 3)[::-side]], hair)
+            k.add(SMALL, [root - w, root + w, tip + w * 0.6, tip - w * 0.6], [(0, 1, 2, 3)[::side]], hair)
         block(k, FIXED, (x + side * (wide / 2 + 0.0035), mid, z + 0.0009), (0.007, long + 0.012, 0.0022), paint, 0.0005)
 
 

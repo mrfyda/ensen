@@ -17,14 +17,14 @@ from lib.kit import Kit, Paint, box, cut, grid, grown, lathe, plate, rod, round_
 
 FAR = "far"                                                # walls and what else is seen without needing to be fine
 CLOTH = "cloth"
-DESK, WORN = Paint("#677175", 0.40, 0, 0), Paint("#677175", 0.40, 0, 0.62)
-PANEL = Paint("#555c69", 0.46, 0, 0)
+DESK, WORN = Paint("#69716f", 0.38, 0, 0), Paint("#69716f", 0.38, 0, 0.62)
+PANEL = Paint("#585e67", 0.46, 0, 0)
 HOOD = Paint("#6b7376", 0.44, 0, 0)
-UNDER = Paint("#3a4046", 0.7, 0, 0.1)
-WALL, TRIM = Paint("#8b9aa3", 0.5, 0, 0), Paint("#747d80", 0.5, 0, 0.05)
+UNDER = Paint("#3c4043", 0.7, 0, 0)
+WALL, TRIM = Paint("#939c9e", 0.5, 0, 0), Paint("#747d80", 0.5, 0, 0.05)
 CEILING, FLOOR = Paint("#b4b6b0", 0.8, 0, 0), Paint("#6d7570", 0.62, 0, 0.12)
 FACE = Paint("#0b0c0e", 0.5, 0, 0)
-ALLOY, RIM = Paint("#a9adad", 0.36, 0.3, 0), Paint("#a2a6a6", 0.40, 0.3, 0.7)
+ALLOY, RIM = Paint("#b4b7b6", 0.27, 0.75, 0), Paint("#a2a6a6", 0.36, 0.5, 0.66)
 TRAY = Paint("#b9bbb3", 0.4, 0.15, 0.1)
 BEZEL = Paint("#8b9195", 0.45, 0, 0)
 YELLOW, RED, GREEN, BLUE = Paint("#d8b32a", 0.42, 0, 0, 0.32), Paint("#c22a22", 0.42, 0, 0, 0.3), Paint("#3fae48", 0.42, 0, 0, 0.25), Paint("#2b56c4", 0.42, 0, 0, 0.3)
@@ -150,7 +150,7 @@ def instruments(kit, fit):
         gauge(k, fit, f, "speed", -0.205, 0.0922, 0.067, 0.0512, [(YELLOW, 0.3, 0.82, 0.042, 0)])
         gauge(k, fit, f, "effort", 0.148, 0.0915, 0.067, 0.0505, [(YELLOW, 0.1, 0.94, 0.032, 0)], GLOSS)
         with Frame((0.82 * 0.007, -0.18 * 0.007, 0.0002)).on(k) as t:
-            plate(t, FIXED, round_rect(-0.1325, 0.0285, 0.0735, 0.1495, 0.006), 0.0085, lambda u, v, h: np.c_[u, v, h], GLOSS.but(colour="#121315", rough=0.32, grime=0.45), [round_rect(-0.117, 0.047, 0.053, 0.132, 0.002)], edge=0.0018)
+            plate(t, FIXED, round_rect(-0.1325, 0.0285, 0.0735, 0.1495, 0.006), 0.0085, lambda u, v, h: np.c_[u, v, h], GLOSS.but(colour="#121315", rough=0.32, grime=0.2), [round_rect(-0.117, 0.047, 0.053, 0.132, 0.002)], edge=0.0018)
             for x, y in ((-0.1245, 0.089), (0.0647, 0.089), (-0.030, 0.0375)):
                 screw(t, x, y, 0.0084)
         sheet(k, [(-0.114, 0.046), (0.056, 0.046), (0.056, 0.132), (-0.114, 0.132)], Paint("#5b6558", 0.6), SMALL, 0.0003)
@@ -220,7 +220,7 @@ def flat_slab(kit, mesh, outline, top, thick, round_, paint, corner=0.05, rim=No
 
 
 def desktop(kit, fit):
-    flat_slab(kit, FIXED, [(-1.12, 0.36), (-0.7, 0.36), (-0.655, 0.2), (-0.53, 0.105), (-0.38, 0.088), (0.12, 0.1), (0.235, 0.105), (0.29, 0.155), (0.32, 0.26), (0.6, 0.26), (0.6, -0.55), (-1.12, -0.55)], 0, 0.052, 0.021, DESK, 0.05, WORN.but(grime=0.3))
+    flat_slab(kit, FIXED, [(-1.12, 0.36), (-0.7, 0.36), (-0.655, 0.2), (-0.53, 0.105), (-0.38, 0.088), (0.12, 0.1), (0.235, 0.105), (0.29, 0.155), (0.32, 0.26), (0.6, 0.26), (0.6, -0.55), (-1.12, -0.55)], 0, 0.052, 0.021, DESK, 0.05, WORN.but(grime=0.17))
     # The main facet stands on a low chamfer, sealed with black.
     sheet4(kit, (-0.512, 0.009, -0.377), (0.162, 0.009, -0.396), (-0.488, 0.0004, -0.345), (0.142, 0.0004, -0.363), DESK)
     bar(kit, SMALL, (-0.508, 0.0095, -0.3775), (0.157, 0.0095, -0.396), 0.004, 0.004, RUBBER, 0.001)
@@ -401,7 +401,7 @@ def hood(kit, fit):
     angles = np.linspace(0, math.pi, 15)
     rows = [along + out * (abs(math.sin(a)) ** 0.8 * 0.02 - 0.02) + (0, high - half + math.cos(a) * half, 0) for a in angles]
     rows.append(along + out * -0.055 + (0, high - 2 * half, 0))
-    grid(kit, FIXED, np.array(rows), HOOD.but(grime=0.12), out=None, crease=60, flip=True)
+    grid(kit, FIXED, np.array(rows), HOOD, out=None, crease=60, flip=True)
     inner = [(p[0] - 0.02 * o[0], p[2] - 0.02 * o[2]) for p, o in zip(along, out)]
     top = np.array([(-1.12, -0.01), *inner, (1.62, 0.24), (1.62, level_to), (-1.12, level_to)])
     with Frame((0, high, 0), (1, 0, 0), (0, 0, -1)).on(kit) as k:
@@ -413,7 +413,7 @@ def hood(kit, fit):
         bar(kit, FIXED, (a[0], high - half, a[1]), (b[0], high - half, b[1]), 0.036, 0.036, HOOD, 0.015)
     # Left end, facing the seat, with a notice too small to read; right end, down to the arm.
     sheet4(kit, (-1.12, 0.228, -0.027), (-0.928, 0.228, -0.037), (-1.12, 0, -0.012), (-0.811, 0, -0.030), UNDER)
-    notice = Frame((-0.966, 0.047, -0.0165), (1, 0, -0.058), (0, 1, -0.065))
+    notice = Frame((-0.966, 0.047, -0.0228), (1, 0, -0.058), (0, 1, -0.065))
     fit.print(notice, "notice", (0, 0, 0.0006), 0.118, 0.092)
     sheet4(kit, (0.53, 0.25, -0.236), (0.59, 0.25, 0.235), (0.44, 0, -0.136), (0.575, 0, 0.235), PANEL)
     box(kit, "mid", 0.54, 1.63, -0.81, 0.245, 0.200, 0.237, UNDER, 0.004)
@@ -454,9 +454,7 @@ def wall(kit, a, b, holes, y0=-0.84, y1=1.28, door=None, covers=True):
             leaf = round_rect(s0, y0 + 0.02, s1, top, 0.05, 6)
             plate(k, FAR, [(0, y0), (long, y0), (long, y1), (0, y1)], 0.045, put(-0.045), WALL, [grown(leaf, 0.007)], edge=0.004)
             plate(k, FAR, leaf, 0.045, put(-0.050), WALL.but(colour="#7f8d96"), openings, edge=0.004)
-            sheet(k, grown(leaf, 0.02), RUBBER, FAR, -0.030) if not holes else None
-            rim = grown(leaf, 0.034)
-            v, tri = cut(rim, [grown(leaf, 0.007)])
+            plate(k, FAR, grown(leaf, 0.03), 0.003, put(-0.053), RUBBER, [grown(leaf, -0.012)], edge=0.0005)      # the seal in the gap round it
             for s in (0.18, 0.55, 0.92):
                 y = y0 + 0.02 + s * (top - y0)
                 x = s1 + 0.010 if handle < (s0 + s1) / 2 else s0 - 0.010
@@ -476,7 +474,6 @@ def wall(kit, a, b, holes, y0=-0.84, y1=1.28, door=None, covers=True):
             level = -0.002 if door else 0.0
             plate(k, FAR, window(*h, 0.010), 0.0090, put(level), RUBBER, [window(*h, -0.004)], edge=0.0035)
             plate(k, FAR, window(*h, 0.0), 0.006, put(level - 0.044), RUBBER, [window(*h, -0.010)], edge=0.001)
-            k.add("glass", np.c_[window(*h, 0.0), np.full(28, level - 0.030)], [(0, i, i + 1) for i in range(1, 27)], GLOSS)
     return f
 
 
@@ -492,6 +489,9 @@ def room(kit, fit):
     wall(kit, (1.41 - 0.2 * ahead, -0.95), (RIGHT, SEAM), [(0.29 + grow, 0.648 + grow, 0.318, 0.67, 0.045)])
     wall(kit, (RIGHT, SEAM), (RIGHT, REAR), [(0.45, 0.89, -0.04, 0.96, 0.1)], door=(0.33, 1.01, 1.10, 0.97))
     wall(kit, (RIGHT, REAR), (LEFT, REAR), [], door=(1.02, 1.70, 1.12, 1.08))
+    # Strips over the corners where walls meet.
+    for x, z in ((LEFT, SEAM), (RIGHT, SEAM), (LEFT, REAR), (RIGHT, REAR)):
+        bar(kit, FAR, (x, GROUND, z), (x, ROOF, z), 0.026, 0.026, TRIM, 0.006)
     windscreen(kit)
     # Ceiling: level over the Driver, then down to the head of the glass, a joint between; a lamp and a grille are let into it.
     down = Frame((0, ROOF, -0.1), (1, 0, 0), (0, 0.25, 0.52))
@@ -517,7 +517,7 @@ def room(kit, fit):
     box(kit, "mid", -1.12, -0.78, GROUND, -0.045, -0.21, 0.31, UNDER, 0.012)
     box(kit, "mid", 0.34, 0.60, GROUND, -0.045, -0.21, 0.225, UNDER, 0.012)
     for x in (-0.95, 0.47):
-        plate(kit, "mid", round_rect(x - 0.11, -0.72, x + 0.11, -0.12, 0.01), 0.003, lambda u, v, h, z=(0.31 if x < 0 else 0.225): np.c_[u, v, h + z], UNDER.but(colour="#434a51"), edge=0.001)
+        plate(kit, "mid", round_rect(x - 0.11, -0.72, x + 0.11, -0.12, 0.01), 0.003, lambda u, v, h, z=(0.31 if x < 0 else 0.225): np.c_[u, v, h + z], UNDER.but(colour="#474c4f"), edge=0.001)
         with Frame((x, 0, 0.314 if x < 0 else 0.229)).on(kit) as k:
             for u, v in ((-0.1, -0.71), (0.1, -0.71), (-0.1, -0.13), (0.1, -0.13)):
                 screw(k, u, v, 0, 0.004)

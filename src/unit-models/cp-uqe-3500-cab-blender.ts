@@ -40,7 +40,7 @@ const dial = (paint: Paint, size: number): Print => ({ wide: size, high: size, p
 const PRINTS: Record<string, Print> = {
   "dial-speed": dial(paintSpeed, 896), "dial-effort": dial(paintEffort, 896), "dial-volts": dial(paintVolts, 512), "dial-blind": dial(paintBlind, 512),
   "dial-cylinders": dial(paintAir, 512), "dial-supply": dial(paintAir, 512),
-  menu: { wide: 1056, high: 792, paint: paintMenu, glow: 0.8, matt: 0.12, rough: 0.2 },
+  menu: { wide: 1056, high: 792, paint: paintMenu, glow: 0.52, matt: 0.4, rough: 0.2 },
   maker: { wide: 416, high: 104, paint: (c) => { c.scale(0.5, 0.5); paintMaker(c); }, glow: 0.2 },
   notice: { wide: 472, high: 368, paint: paintNotice, glow: 0.04, rough: 0.7 },
   "keys-display": { wide: Math.round(0.0335 * FINE), high: Math.round(0.188 * FINE), paint: DISPLAY_KEYS, glow: 0.05 },

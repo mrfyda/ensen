@@ -67,7 +67,7 @@ def main():
         c[3::4] = np.sqrt(np.clip(seen[ob.name], 0, 1))
         colour.data.foreach_set("color", c)
     for one, light in zip(fit.prints.values(), seen["prints"].reshape(-1, 4)):
-        one["light"] = [round(float(v), 4) for v in light]
+        one["light"] = [round(float(max(v, 0.6 * np.median(light))), 4) for v in light]      # a key may stand on the place looked at
     bpy.data.objects.remove(prints)
     daylight.add("glass", welded(kit.meshes["glass"]), collection)
     save(fit, out / "cp-uqe-3500-cab.json", eye=cab.EYE)

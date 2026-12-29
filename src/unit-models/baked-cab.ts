@@ -127,7 +127,7 @@ function cabMaterial(kind: "room" | "corners" | "moving" | "cloth" | "prints", u
         vec4 worn = texture2D(wearMap, spot * 3.1);
         float chip = smoothstep(1.06 - 0.62 * vFinish.z, 1.09 - 0.62 * vFinish.z, texture2D(chipMap, spot * 5.3).r) * step(0.05, vFinish.z);
         diffuseColor.rgb *= 0.93 + 0.12 * worn.b;
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.50, 0.51, 0.50), chip * 0.8);` : ""}`)
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.5 + vec3(0.20), chip * 0.85);` : ""}`)
       .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>\nroughnessFactor = vFinish.x${wears ? " * (0.80 + 0.42 * worn.b)" : ""};`)
       .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nmetalnessFactor = vFinish.y;")
       .replace("#include <emissivemap_fragment>", `totalEmissiveRadiance += diffuseColor.rgb * vFinish.w * ${kind === "prints" ? "1.0" : GLOW.toFixed(1)};\n#include <emissivemap_fragment>`)
@@ -141,7 +141,7 @@ function cabMaterial(kind: "room" | "corners" | "moving" | "cloth" | "prints", u
         // An eye that has got used to a cab sees more in its dark corners than there is.
         irradiance = PI * (cabSky * pow(fell, vec3(0.72)) + cabRest * sqrt(fell));
         // What stands in the dark mirrors the dark.
-        radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness) * smoothstep(0.0, 0.22, dot(fell, vec3(0.333)));`)
+        radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness) * (0.12 + 0.88 * smoothstep(0.0, 0.16, dot(fell, vec3(0.333))));`)
       .replace("void main() {", "uniform mat3 normalMatrix_;\nvoid main() {");
   };
   m.customProgramCacheKey = () => `cab ${kind} ${parts}`;
