@@ -3,16 +3,17 @@
 //  looks for anything in a train's way: ground over the rails, a house, a wall, the end
 //  of a bridge. Also finds whatever cannot be built at all.
 //
-//    pnpm world:all                      every path, on 3 processes
+//    pnpm world:all                      every path, on all but three cores
 //    pnpm world:all beja-evora ...       only these paths, by their id in network/paths.json
 //
-//  Track that two paths share is looked at once by each process. Needs scenery/ and
+//  Track that two paths share is looked at once. Says every quarter of a minute how far it is. Needs scenery/ and
 //  timetable/, neither of which is committed. No browser: colours, plants and light are
 //  not looked at.
 // ─────────────────────────────────────────────────────────────────────────
 
 import { fork } from "node:child_process";
 import fs from "node:fs";
+import { availableParallelism } from "node:os";
 import path from "node:path";
 
 import YAML from "yaml";
@@ -28,7 +29,10 @@ import type { Made, Wanted } from "../src/route/world-builder.ts";
 import type { TrainProfile } from "../schemas/types.js";
 
 const ROOT = path.join(import.meta.dirname, "..");
-const PROCESSES = 3;
+/** Three cores are left for whoever uses this computer meanwhile. */
+const PROCESSES = Math.max(1, availableParallelism() - 3);
+/** Things a process is given to build at a time. */
+const AT_ONCE = 24;
 /** What a train takes up: metres either side of the middle of its track, and from just over the rail to under the wires. */
 const HALF_WIDE = 1.65, FROM = -0.15, TO = 4.3;
 /** How closely a surface is looked at (m), and how many places have to be in the way before it counts: fewer is a corner. */
@@ -37,7 +41,11 @@ const FINE = 1.2, SOME = 10;
 const readJson = (file: string) => JSON.parse(fs.readFileSync(path.join(ROOT, file), "utf8"));
 
 interface Found { path: string; posM: number; what: string }
-interface Result { path: string; found: Found[]; lengths: number; tiles: number }
+/** One thing to build and look at, on the way along one run of a path. `keys` say which track it is seen from: a tile is looked at again for other track through it. */
+interface Look { what: "length" | "tile"; id: string; s: number; keys: string[] }
+interface Way { path: string; run: number }
+type Job = Way & { looks?: Look[] };
+type Done = Way & { looks?: Look[]; runs?: number; found?: Found[] };
 
 const files = new Map<string, unknown>();
 /** A few of the scenery's squares at a time: they are large. */
@@ -50,39 +58,54 @@ function square(file: string): never {
   return data as never;
 }
 
-const seen = new Set<string>();
-
-async function look(sources: ServiceSources<TrainProfile>, id: string): Promise<Result> {
-  const tt = sources.timetable, stops = sources.paths.paths.find((p) => p.id === id)!.runs.flatMap((r, i) => r.calls.slice(i && 1)).map((c) => c.stop).join();
-  const pattern = tt.patterns.findIndex((p) => p.stations.map((s) => tt.stations[s].id).join() === stops), trip = tt.trips.find((t) => tt.timings[t.timing].pattern === pattern)!;
-  const date = new Date(Date.parse(tt.feed.from) + tt.calendars[trip.calendar].indexOf("1") * 86_400_000).toISOString().slice(0, 10), result: Result = { path: id, found: [], lengths: 0, tiles: 0 };
-  for (const run of (await timetabledService(sources, trip.number, date))!.runs) await lookAlong(sources, run, result);
-  return result;
+/** The runs of a path as the first train of that pattern drives them, with a builder for each: for the last few asked for. */
+const paths = new Map<string, Promise<{ run: ServiceRun; builder: WorldBuilder }[]>>();
+function along(sources: ServiceSources<TrainProfile>, id: string) {
+  let known = paths.get(id);
+  if (!known) {
+    paths.set(id, known = assemble(sources, id));
+    for (const old of paths.keys()) if (paths.size > 2) paths.delete(old);
+  }
+  return known;
 }
 
-async function lookAlong(sources: ServiceSources<TrainProfile>, run: ServiceRun, result: Result): Promise<void> {
-  const track = runTrack(run), nose = track.fit[0][1], end = run.calls.at(-1)!.posM + nose;
-  const builder = new WorldBuilder({
+async function assemble(sources: ServiceSources<TrainProfile>, id: string): Promise<{ run: ServiceRun; builder: WorldBuilder }[]> {
+  const tt = sources.timetable, stops = sources.paths.paths.find((p) => p.id === id)!.runs.flatMap((r, i) => r.calls.slice(i && 1)).map((c) => c.stop).join();
+  const pattern = tt.patterns.findIndex((p) => p.stations.map((s) => tt.stations[s].id).join() === stops), trip = tt.trips.find((t) => tt.timings[t.timing].pattern === pattern)!;
+  const date = new Date(Date.parse(tt.feed.from) + tt.calendars[trip.calendar].indexOf("1") * 86_400_000).toISOString().slice(0, 10);
+  return (await timetabledService(sources, trip.number, date))!.runs.map((run) => ({ run, builder: new WorldBuilder({
     index: sources.index, piece: sources.piece, scenery: readJson("scenery/index.json"), ground: async (q) => square(`scenery/ground/${q}.json`), things: async (q) => square(`scenery/things/${q}.json`),
-  }, { track, names: {}, sleeperSpacingM: 0.6, wireM: 5.5 }, null), { line } = builder, { points: p, heights: z } = line;
-  const once = (key: string) => !seen.has(key) && !!seen.add(key);
+  }, { track: runTrack(run), names: {}, sleeperSpacingM: 0.6, wireM: 5.5 }, null) }));
+}
+
+/** Everything that is to be built along a run. */
+function wanted({ run, builder }: { run: ServiceRun; builder: WorldBuilder }): Look[] {
+  const nose = run.track.fit[0][1], end = run.calls.at(-1)!.posM + nose, { line } = builder, looks = new Map<string, Look>();
+  for (let s = Math.max(0, nose - 100), k = 0; s < end + 200; s += 50) {
+    const { x, y } = line.at(s), n = Math.floor(s / CHUNK_M), middle = line.at((n + 0.5) * CHUNK_M), tile = `${Math.floor(x / TILE_M)}_${Math.floor(y / TILE_M)}`;
+    while (k + 1 < run.sections.length && run.sections[k].toM + nose < s) k++;
+    if (!looks.has(`length ${n}`)) looks.set(`length ${n}`, { what: "length", id: String(n), s, keys: [`length ${Math.round(middle.x / 100)} ${Math.round(middle.y / 100)}`] });
+    const key = `tile ${tile} ${Math.abs(run.sections[k].id)}`, known = looks.get(tile);
+    if (!known) looks.set(tile, { what: "tile", id: tile, s, keys: [key] }); else if (!known.keys.includes(key)) known.keys.push(key);
+  }
+  return [...looks.values()];
+}
+
+async function look({ run, builder }: { run: ServiceRun; builder: WorldBuilder }, looks: Look[], path: string): Promise<Found[]> {
+  const nose = run.track.fit[0][1], end = run.calls.at(-1)!.posM + nose, { line } = builder, { points: p, heights: z } = line, found: Found[] = [];
   const make = async (wanted: Wanted, s: number): Promise<Made | null> => {
     try { return await builder.make(wanted); } catch (err) {
-      result.found.push({ path: result.path, posM: s - nose, what: `${wanted.what} ${wanted.id} cannot be built: ${err instanceof Error ? err.message : err}` });
+      found.push({ path, posM: s - nose, what: `${wanted.what} ${wanted.id} cannot be built: ${err instanceof Error ? err.message : err}` });
       return null;
     }
   };
-  for (let s = Math.max(0, nose - 100); s < end + 200; s += 50) {
-    const { x, y } = line.at(s), n = Math.floor(s / CHUNK_M), middle = line.at((n + 0.5) * CHUNK_M);
-    if (once(`length ${Math.round(middle.x / 100)} ${Math.round(middle.y / 100)}`)) {
-      const made = await make({ what: "length", id: n }, s);
-      result.lengths++;
+  for (const { what, id, s } of looks) {
+    if (what === "length") {
+      const n = Number(id), made = await make({ what, id: n }, s);
       if (made?.what === "length") for (const bore of made.tunnels) if (bore.from >= n * CHUNK_M && bore.from < (n + 1) * CHUNK_M) await make({ what: "tunnel", id: boreId(bore) }, s);
+      continue;
     }
-    const id = `${Math.floor(x / TILE_M)}_${Math.floor(y / TILE_M)}`;
-    if (!once(`tile ${id}`)) continue;
-    const made = await make({ what: "tile", id }, s);
-    result.tiles++;
+    const made = await make({ what, id }, s);
     if (made?.what !== "tile") continue;
 
     // Our track in this tile, every metre, by cells of two.
@@ -103,9 +126,10 @@ async function lookAlong(sources: ServiceSources<TrainProfile>, run: ServiceRun,
         if (above < FROM || above > TO) return;
         places++; at = line.along[i]; high = Math.max(high, above);
       });
-      if (places > SOME) result.found.push({ path: result.path, posM: at - nose, what: `${what} is in the way, up to ${high.toFixed(1)} m above the rail` });
+      if (places > SOME) found.push({ path, posM: at - nose, what: `${what} is in the way, up to ${high.toFixed(1)} m above the rail` });
     }
   }
+  return found;
 }
 
 /** Places all over every triangle, FINE or closer. */
@@ -124,25 +148,50 @@ if (process.send) {
     timetable: readJson("timetable/timetable.json"), index: readJson("network/index.json"), paths: readJson("network/paths.json"),
     piece: async (id) => readJson(`network/pieces/${id}.json`), unit: async (id) => YAML.parse(fs.readFileSync(path.join(ROOT, "trains", id, "profile.yaml"), "utf8")),
   };
-  process.on("message", async (id: string) => process.send!(await look(sources, id)));
-  process.send(null);
+  process.on("message", async ({ path, run, looks }: Job) => {
+    const runs = await along(sources, path);
+    process.send!((looks ? { path, run, found: await look(runs[run], looks, path) } : { path, run, runs: runs.length, looks: wanted(runs[run]) }) satisfies Done);
+  });
 } else {
-  for (const needed of ["scenery/index.json", "timetable/timetable.json"]) if (!fs.existsSync(path.join(ROOT, needed))) throw new Error(`no ${needed}: see README.md for how it is made`);
-  const { paths } = readJson("network/paths.json") as ServiceSources<TrainProfile>["paths"], only = process.argv.slice(2), length = (id: string) => paths.find((p) => p.id === id)!.runs.reduce((n, r) => n + r.lengthM, 0);
-  const queue = (only.length ? only : paths.map((p) => p.id)).sort((a, b) => length(b) - length(a)), of = queue.length, results: Result[] = [];
-  await Promise.all(Array.from({ length: Math.min(PROCESSES, of) }, () => new Promise<void>((done, broken) => {
-    const child = fork(import.meta.filename);
-    child.on("message", (r: Result | null) => {
-      if (r) {
-        results.push(r);
-        for (const f of r.found) console.log(`${f.path}, ${(f.posM / 1000).toFixed(2)} km: ${f.what}`);
-      }
-      const next = queue.shift();
-      if (next) child.send(next); else child.disconnect();
-    });
-    child.on("exit", (code) => (code ? broken(new Error(`a process ended with code ${code}`)) : done()));
+  for (const needed of ["scenery/index.json", "timetable/timetable.json"]) if (!fs.existsSync(path.join(ROOT, needed))) throw new Error(`no ${needed}: see README.md`);
+  const all = (readJson("network/paths.json") as ServiceSources<TrainProfile>["paths"]).paths, only = process.argv.slice(2), length = (id: string) => all.find((p) => p.id === id)!.runs.reduce((n, r) => n + r.lengthM, 0);
+  const ids = (only.length ? only : all.map((p) => p.id)).sort((a, b) => length(b) - length(a)), began = performance.now();
+  const children = Array.from({ length: PROCESSES }, () => fork(import.meta.filename));
+  /** Hands the jobs out, the first ones first, to whichever process is free. */
+  const share = (jobs: Job[], done: (it: Done, job: Job) => Job[] | void) => Promise.all(children.map((child) => new Promise<void>((ended, broken) => {
+    const next = () => {
+      const job = jobs.shift();
+      if (!job) { child.removeAllListeners(); ended(); return; }
+      child.once("message", (it: Done) => { jobs.unshift(...(done(it, job) ?? [])); next(); });
+      child.send(job);
+    };
+    child.once("exit", (code) => broken(new Error(`a process ended with code ${code}`)));
+    next();
   })));
-  const bad = results.flatMap((r) => r.found);
-  console.log(`${of} paths, ${results.reduce((n, r) => n + r.lengths, 0)} lengths of ${CHUNK_M} m and ${results.reduce((n, r) => n + r.tiles, 0)} tiles built: ${bad.length ? `${bad.length} places to look at` : "nothing in the way of a train"}`);
-  process.exitCode = bad.length ? 1 : 0;
+
+  const ways = new Map<string, Look[]>(), name = ({ path, run }: Way) => `${path} ${run}`;
+  console.log(`finding what there is to build along ${ids.length} paths, on ${PROCESSES} processes`);
+  await share(ids.map((path) => ({ path, run: 0 })), ({ path, run, runs, looks }) => {
+    ways.set(name({ path, run }), looks!);
+    return run + 1 < runs! ? [{ path, run: run + 1 }] : [];
+  });
+  // What two paths share is looked at once, on the longer of them.
+  const seen = new Set<string>(), jobs: Job[] = [], count = { length: 0, tile: 0 };
+  for (const path of ids) for (let run = 0; ways.has(name({ path, run })); run++) {
+    const looks = ways.get(name({ path, run }))!.filter(({ what, keys }) => { const fresh = keys.some((k) => !seen.has(k)); for (const k of keys) seen.add(k); if (fresh) count[what]++; return fresh; });
+    for (let i = 0; i < looks.length; i += AT_ONCE) jobs.push({ path, run, looks: looks.slice(i, i + AT_ONCE) });
+  }
+  const total = count.length + count.tile, found: Found[] = [], minutes = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
+  let made = 0;
+  const tell = () => { const took = performance.now() - began; console.log(`${minutes(took)}  ${Math.floor((100 * made) / total)} %, ${made} of ${total} built${made ? `, about ${minutes((took / made) * (total - made))} to go` : ""}`); };
+  tell();
+  const telling = setInterval(tell, 15_000);
+  await share(jobs, (it, job) => {
+    made += job.looks!.length;
+    for (const f of it.found!) { found.push(f); console.log(`${f.path}, ${(f.posM / 1000).toFixed(2)} km: ${f.what}`); }
+  });
+  clearInterval(telling);
+  for (const child of children) child.disconnect();
+  console.log(`${ids.length} paths, ${count.length} lengths of ${CHUNK_M} m and ${count.tile} tiles built in ${minutes(performance.now() - began)}: ${found.length ? `${found.length} things found` : "nothing in the way"}`);
+  process.exitCode = found.length ? 1 : 0;
 }

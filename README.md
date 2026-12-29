@@ -175,8 +175,8 @@ trains of different kinds from end to end among the others, many times faster th
 `19221/2026-12-28`, or `19221/2026-12-28/Oeiras/Cascais` for a stretch, or a filmed Route by its
 id. `--change 7 --speed 1` also changes between the film and the built world every seven
 seconds, which must not change a stop or the score. `--shots DIR` keeps
-pictures on the way. `pnpm world:all` needs `scenery/` and `timetable/`, and takes some
-minutes.
+pictures on the way. `pnpm world:all` needs `scenery/` and `timetable/`, takes some
+minutes on all but three of the computer's cores, and says how far it is.
 
 To compare two versions of the game, serve both: `node tests/looks.ts <dir> --url …` takes
 pictures of the same places at the same moments, and `node tests/frame-times.ts
