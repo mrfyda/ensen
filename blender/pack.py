@@ -1,11 +1,14 @@
-"""Makes the small .glb the game loads out of the one Blender exports: python pack.py <in.glb> <out.glb>
+"""Makes the small file the game loads out of the one Blender exports: python pack.py <in.glb> <out.glbz>
 
 Places become whole steps of a fifth of a millimetre or more, normals bytes (KHR_mesh_quantization, which three.js reads by itself),
-and each corner's colour and finish the number of its paint, with the paints listed once beside it.
+and each corner's colour and finish the number of its paint, with the paints listed once beside it. It is gzipped, which every
+browser undoes by itself, so that no decoder has to come along.
 """
+import gzip
 import json
 import struct
 import sys
+from pathlib import Path
 
 import numpy as np
 
@@ -109,9 +112,9 @@ def main(source, target):
     text += b" " * (-len(text) % 4)
     while len(body) % 4:
         body.append(0)
-    with open(target, "wb") as f:
+    with open(target, "wb") as raw, gzip.GzipFile("", "wb", 9, raw, 0) as f:
         f.write(struct.pack("<III", 0x46546C67, 2, 28 + len(text) + len(body)) + struct.pack("<II", len(text), 0x4E4F534A) + text + struct.pack("<II", len(body), 0x004E4942) + body)
-    print(f"{target}: {(28 + len(text) + len(body)) / 1e6:.2f} MB, {len(paints)} paints, {sum(a['count'] for a in out['accessors'] if a['type'] == 'SCALAR') // 3} triangles")
+    print(f"{target}: {Path(target).stat().st_size / 1e6:.2f} MB, {(28 + len(text) + len(body)) / 1e6:.2f} unpacked, {len(paints)} paints, {sum(a['count'] for a in out['accessors'] if a['type'] == 'SCALAR') // 3} triangles")
 
 
 main(*sys.argv[1:3])

@@ -23,10 +23,12 @@ from plan import CARS, SEAM_BACK  # noqa: F401
 SHAPE_ONLY = ("glass", "screen")
 MARKS = "mark-"
 UNSHADED = ("lit", "lamp")
+# How a car is made for near by, and for further off.
+FORMS = {"": dict(fine=1.0), "-afar": dict(fine=0.4, least=0.18)}
 
 
-def make(car):
-    kit = Kit()
+def make(car, **detail):
+    kit = Kit(**detail)
     for s in (1, -1):
         side.car_side(kit, car, s)
     join = None
@@ -50,18 +52,20 @@ def main():
         t = time.time()
         collection = bpy.data.collections.new(car)
         bpy.context.scene.collection.children.link(collection)
-        meshes = {name: bake.weld(*bake.flat(parts)) for name, parts in make(car).meshes.items()}
-        clear = lambda n: n.endswith(SHAPE_ONLY) or n in UNSHADED or n.startswith(("lens", MARKS))
-        trees = [bake.tree([p[f] for n, (p, _, _, f) in meshes.items() if not clear(n)], ground=0.0)]
         total = 0
-        for name, (p, n, c, f) in sorted(meshes.items()):
-            total += len(f)
-            shaded = not name.endswith(SHAPE_ONLY) and not name.startswith(MARKS)
-            seen = None
-            if shaded:
-                seen = np.ones(len(p)) if name in UNSHADED or quick else bake.sky_seen(p, n, trees, 12 if quick else 40)
-            bake.to_object(f"{car}.{name}", p, n, c, f, seen, collection)
-            print(f"  {car}.{name}: {len(f)} triangles, {len(p)} corners")
+        for form, detail in FORMS.items():
+            meshes = {name: bake.weld(*bake.flat(parts)) for name, parts in make(car, **detail).meshes.items()}
+            clear = lambda n: n.endswith(SHAPE_ONLY) or n in UNSHADED or n.startswith(("lens", MARKS))
+            solid = bake.tree([p[f] for n, (p, _, _, f) in meshes.items() if not clear(n)], ground=0.0)
+            for name, (p, n, c, f) in sorted(meshes.items()):
+                # From further off only the painted shapes are lighter; the rest is the same.
+                if form and (clear(name) or name.startswith("door")):
+                    continue
+                shaded = not name.endswith(SHAPE_ONLY) and not name.startswith(MARKS)
+                seen = (np.ones(len(p)) if name in UNSHADED or quick else bake.sky_seen(p, n, f, [solid], 40)) if shaded else None
+                bake.to_object(f"{car}.{name}{form}", p, n, c, f, seen, collection)
+                total += len(f)
+                print(f"  {car}.{name}{form}: {len(f)} triangles, {len(p)} corners")
         print(f"{car}: {total} triangles, {time.time() - t:.0f} s")
     bpy.ops.wm.save_as_mainfile(filepath=str(out / "cp-uqe-3500.blend"), compress=True)
     bpy.ops.export_scene.gltf(

@@ -10,7 +10,7 @@ def insulator(kit, mesh, x, z, y0, y1, paint, cap, sheds=6, r=0.075):
     for i in range(sheds):
         a = i * h
         profile += [(r * 0.55, a + h * 0.15), (r, a + h * 0.40), (r, a + h * 0.52), (r * 0.55, a + h * 0.80)]
-    lathe(kit, mesh, (x, y0, z), (0, 1, 0), profile + [(0, y1 - y0)], paint, 16)
+    lathe(kit, mesh, (x, y0, z), (0, 1, 0), profile + [(0, y1 - y0)], paint, 10)
     rod(kit, mesh, (x, y1 - 0.004, z), (x, y1 + 0.03, z), r * 0.7, cap, 12)
 
 
@@ -20,7 +20,7 @@ def pantograph(kit, mesh, x, base, contact, way, p):
     X = lambda dx: x + way * dx
     for dx in (-0.78, 0.78):
         for z in (-0.55, 0.55):
-            insulator(kit, mesh, x + dx, z, base, y0 - 0.03, p["insulator"], p["steel"], 7)
+            insulator(kit, mesh, x + dx, z, base, y0 - 0.03, p["insulator"], p["steel"], 5)
     for z in (-0.58, 0.58):
         box(kit, mesh, x - 0.95, x + 0.95, y0, y0 + 0.07, z - 0.035, z + 0.035, M, 0.008)
     for dx in (-0.95, -0.35, 0.62, 0.95):

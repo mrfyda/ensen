@@ -5,19 +5,21 @@
 
 import * as THREE from "three";
 
-import { MOTOR_M, paintSoiling, TRAILER_M } from "./cp-uqe-3500.ts";
+import { MOTOR_M, TRAILER_M } from "./cp-uqe-3500.ts";
 import { cpRibbon } from "./cp-logo.ts";
 import { loadShapes, painted } from "./gltf.ts";
 import { burning } from "./lamps.ts";
-import { litSaloon, ofSaloon } from "./saloon.ts";
+import { litSaloon } from "./saloon.ts";
 import { canvasTexture } from "./shapes.ts";
-import { dotsWide, perText, SMALL, stationSign, writeDots } from "./signs.ts";
+import { perText, SMALL, stationSign, writeDots } from "./signs.ts";
 import { weather } from "./weathering.ts";
 
 import type { TrainProfile } from "../../schemas/types.js";
 import type { UnitModel } from "../content/trains.ts";
 
-const FILE = "assets/models/cp-uqe-3500.glb";
+const FILE = "assets/models/cp-uqe-3500.glbz";
+/** From how far off the middle of a car its lighter form will do (m). */
+const AFAR_M = 34;
 const LOW_M = 0.26, ROOF_M = 4.3, CONTACT_WIRE_M = 5.5;
 const BOGIE_IN = { motor: 3.45, trailer: 3.2 };
 /** What stands inside has, for its dirt, how high the lamps over it are: metres in this many. */
@@ -67,6 +69,41 @@ function paintMarks(ctx: CanvasRenderingContext2D, number: string): void {
   });
 }
 
+/** Where a car's sides have doors, vents that drip, and what blows dust over them: metres from its inner end. */
+const WEAR: Record<Car, { length: number; doors: number[]; half: number; glass: [number, number]; bogies: number[]; drips: [number, number, number][] }> = {
+  motor: { length: MOTOR_M, doors: [6.58, 19.95], half: 0.8, glass: [8.76, 17.65], bogies: [3.45, 23.45], drips: [[1.3, 3.4, 2.15], [21.9, 24, 2.15], [22.7, 24, 1.28], [3.76, 5.2, 2.1]] },
+  trailer: { length: TRAILER_M, doors: [3.2, 23.2], half: 1.05, glass: [5.6, 20.8], bogies: [3.2, 23.2], drips: [[24.75, 25.55, 2.1]] },
+};
+
+/** How dirty a car's sides are, from its floor to its roof: brake dust over the bogies, runs under gutters, sills and vents, hands and feet at the doors. */
+function paintWear(ctx: CanvasRenderingContext2D, car: Car): void {
+  const { width, height } = ctx.canvas, { length, doors, half, glass, bogies, drips } = WEAR[car], tall = ROOF_M - LOW_M;
+  ctx.fillStyle = "rgb(12,0,0)";
+  ctx.fillRect(0, 0, width, height);
+  ctx.setTransform(width / length, 0, 0, height / tall, 0, 0);
+  ctx.globalCompositeOperation = "lighter";
+  const Y = (y: number) => ROOF_M - y, rnd = (a: number, b: number) => a + Math.random() * (b - a);
+  const run = (x: number, w: number, from: number, to: number, strength: number) => {
+    const g = ctx.createLinearGradient(0, Y(from), 0, Y(to));
+    g.addColorStop(0, `rgba(255,0,0,${strength})`); g.addColorStop(1, "rgba(255,0,0,0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(x - w / 2, Math.min(Y(from), Y(to)), w, Math.abs(from - to));
+  };
+  run(length / 2, length, LOW_M, 1.02, 0.5);
+  run(length / 2, length, ROOF_M, 3.7, 0.16);
+  // Brake dust, thickest behind the middle of each bogie and gone by the height of the windows.
+  for (const b of bogies) for (let i = 0; i < 90; i++) { const x = (Math.random() + Math.random() + Math.random() - 1.5) * 2.3; run(b + x, rnd(0.15, 0.9), 0.5, rnd(1.1, 1.95) - Math.abs(x) * 0.12, rnd(0.03, 0.11)); }
+  for (let i = 0; i < 260; i++) run(rnd(0, length), rnd(0.008, 0.035), 3.37, rnd(1.4, 3.1), rnd(0.05, 0.22));
+  for (let i = 0; i < 170; i++) run(rnd(...glass), rnd(0.008, 0.04), 1.16, rnd(0.35, 0.95), rnd(0.08, 0.34));
+  for (let i = 0; i < 60; i++) run(rnd(...glass), rnd(0.008, 0.03), 2.92, rnd(2.1, 2.7), rnd(0.05, 0.18));
+  for (const [a, b, y] of drips) for (let i = 0; i < 9 * (b - a); i++) run(rnd(a, b), rnd(0.01, 0.04), y, y - rnd(0.2, 0.9), rnd(0.10, 0.34));
+  for (const d of doors) {
+    run(d, half * 2, 0.95, 1.35, 0.22);
+    for (const s of [-1, 1]) run(d + s * (half + 0.05), 0.07, 3.2, 1.1, 0.16);
+    for (let i = 0; i < 16; i++) run(d + rnd(-half, half), rnd(0.01, 0.05), 0.92, rnd(0.6, 0.8), rnd(0.1, 0.3));
+  }
+}
+
 /** Spreads a piece of lettering's place on the sheet over its patch, from the left and the foot as it is read. */
 function onSheet(g: THREE.BufferGeometry, name: string, along: "x" | "-x" | "-z", at?: number[]): THREE.BufferGeometry {
   const p = g.getAttribute("position"), uv = new Float32Array(p.count * 2), way = along === "x" ? 1 : -1;
@@ -84,7 +121,7 @@ export default async (P: TrainProfile): Promise<UnitModel> => {
   const { lit, lamps, glass } = litSaloon(0xfff3da, 2.2);
   const LENGTH = { motor: MOTOR_M, trailer: TRAILER_M };
   const paint = (car: Car) => painted(weather(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 }), {
-    soiling: canvasTexture(4096, 512, (c) => paintSoiling(c, car), false), lengthM: LENGTH[car], low: LOW_M, high: ROOF_M, grime: 1, dust: 0.55, wave: 0.03,
+    soiling: canvasTexture(4096, 512, (c) => paintWear(c, car), false), lengthM: LENGTH[car], low: LOW_M, high: ROOF_M, grime: 1, dust: 0.5, wave: 0.03, dirt: 0x65584b,
   }));
   const M = {
     body: { motor: paint("motor"), trailer: paint("trailer") },
@@ -127,8 +164,12 @@ export default async (P: TrainProfile): Promise<UnitModel> => {
   }
 
   function build(car: Car, number: string, state: "head" | "tail" | null, says: string): THREE.Group {
-    const group = new THREE.Group();
+    const group = new THREE.Group(), body = new THREE.LOD();
+    for (const [form, from] of [["body", 0], ["body-afar", AFAR_M]] as const) body.addLevel(new THREE.Group().add(...shapes.get(`${car}.${form}`)!.map((g) => mesh(form, g, M.body[car]))), from, 0.06);
+    group.add(body);
+    Object.assign(group.userData, { leafM: WEAR[car].half - 0.12, middleM: LENGTH[car] / 2 });
     for (const { name, geometry } of parts(car)) {
+      if (name.startsWith("body")) continue;
       const add = (material: THREE.Material, from = geometry) => { for (const g of from) group.add(mesh(name, g, material)); };
       if (name === "mark-sign") { if (state === "head") add(sign(says), [marks.get(`${car}.${name}`)!]); }
       else if (name.startsWith("mark-")) add(letters(number), [marks.get(`${car}.${name}`)!]);
@@ -143,7 +184,6 @@ export default async (P: TrainProfile): Promise<UnitModel> => {
     return group;
   }
   const trailer = build("trailer", "", null, "");
-  void ofSaloon; void dotsWide;
 
   // Numbers off photographed Units; the car at the other end is numbered fifty higher.
   const NUMBERS = [3525, 3529];

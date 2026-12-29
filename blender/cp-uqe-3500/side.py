@@ -58,7 +58,8 @@ def car_side(kit, car, side):
             holes.append(skin.slot(kit, "body", a + 0.006 if a != x0 else a, SOLE - 0.004, b - 0.006, SOLE + 0.003, GAP))
     for x in joints:
         holes.append(skin.slot(kit, "body", x - 0.003, SOLE - 0.004, x + 0.003, CANT - 0.03, GAP))
-    outline = [*p["floor"], (x1, DECK), (x0, DECK)]
+    top = [(x1, DECK)] if car == "trailer" else [*((float(ear_back(y)), y) for y in np.linspace(CANT, EAR, 9)), (float(ear_back(EAR)), DECK)]
+    outline = [*p["floor"], *top, (x0, DECK)]
     roof = np.array([(x0 - 1, CANT), (x1 + 1, CANT), (x1 + 1, 5), (x0 - 1, 5)])
     skin.panel(kit, "body", outline, GREY, holes, [*livery(car), (roof, ROOF)], step=(0.45, 0.24), levels=LEVELS)
     # The skirt has a thickness, seen from below.
@@ -85,14 +86,14 @@ def air_intakes(kit, skin, places):
         skin.plate(kit, "body", grown(round_rect(a, 3.57, b, 4.13, 0.02), 0.03), 0.012, ROOF, edge=0.006, holes=[round_rect(a, 3.57, b, 3.77, 0.01)])
         skin.panel(kit, "body", round_rect(a, 3.57, b, 3.77, 0), DARK, h=0.002, step=(3, 0.05), levels=LEVELS)
         for x in np.arange(a + 0.06, b - 0.03, 0.115):
-            skin.plate(kit, "body", round_rect(x, 3.585, x + 0.028, 3.755, 0), 0.026, POD, edge=0.006)
+            skin.rib(kit, "body", [(x, 3.585), (x, 3.755)], 0.034, 0.026, POD)
         mid = (a + b) / 2
         for q, r, slats in ((a + 0.12, mid - 0.05, False), (mid + 0.05, b - 0.12, True)):
             skin.plate(kit, "body", round_rect(q, 3.81, r, 4.1, 0.03), 0.016, POD, 0.012, edge=0.005, holes=[round_rect(q + 0.07, 3.85, r - 0.07, 4.06, 0.02)])
             skin.panel(kit, "body", round_rect(q + 0.06, 3.84, r - 0.06, 4.07, 0), DARK, h=0.014, step=(3, 0.05))
             if slats:
                 for i in range(6):
-                    skin.plate(kit, "body", round_rect(q + 0.07, 3.857 + i * 0.034, r - 0.07, 3.875 + i * 0.034, 0), 0.014, POD, 0.014, edge=0.005)
+                    skin.rib(kit, "body", [(q + 0.07, 3.866 + i * 0.034), (r - 0.07, 3.866 + i * 0.034)], 0.020, 0.014, POD, 0.014)
 
 
 def motor_side(kit, skin, side):

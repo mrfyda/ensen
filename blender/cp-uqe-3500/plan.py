@@ -15,6 +15,7 @@ AXLE_GAP = {"motor": 2.45, "trailer": 2.4}
 WHEEL_R = {"motor": 0.46, "trailer": 0.425}
 GAUGE_M = 1.668
 CONTACT_WIRE_M = 5.5
+EAR = 3.915                                                # the top of the red on either side of the brow
 SEAM_BACK = MOTOR_M - 1.30                                  # where the moulded front ends
 LOW, SOLE, FLAT, CANT, DECK = 0.26, 0.97, 3.25, 3.39, 3.93
 UPPER, WALL_TOP = (2.96, 3.68), 2.9
@@ -43,13 +44,19 @@ def half(y):
     return np.where(y <= FLAT, foot, arch)
 
 
+def ear_back(y):
+    """Where the red of the front ends on top: from its seam at the gutter, forward over the ear."""
+    k = np.clip((np.asarray(y, float) - CANT) / (EAR - CANT), 0, 1)
+    return SEAM_BACK + 0.25 * k ** 1.3
+
+
 LEVELS = [0.55, FLAT, 3.3, 3.35, CANT, 3.45, 3.52, 3.59, 3.66, 3.73, 3.8, 3.87, DECK]
 
 # ── Paint ─────────────────────────────────────────────────────────────────
-RED = Paint("#bd1219", 0.30, 0, 0.55)
+RED = Paint("#c81b1c", 0.22, 0, 0.85)
 GREY = Paint("#5b5f60", 0.40, 0, 0.75)
-ROOF = Paint("#676b6b", 0.52, 0, 0.8)
-MASK = Paint("#50565a", 0.36, 0, 0.3)
+ROOF = Paint("#6d7171", 0.46, 0, 0.45)
+MASK = Paint("#555c60", 0.36, 0, 0.3)
 WHITE = Paint("#dcdcd8", 0.32, 0, 0.35)
 LEAF = Paint("#c3c6c4", 0.36, 0.15, 0.5)
 FRAME = Paint("#3b3f41", 0.42, 0.5, 0.5)
@@ -58,8 +65,8 @@ GAP = Paint("#0b0b0c", 0.9, 0, 0.2)
 POD = Paint("#494c4c", 0.6, 0.1, 0.8)
 DARK = Paint("#0e0f10", 0.92, 0, 0.3)
 STEEL = Paint("#a9acac", 0.28, 0.9, 0.35)
-BOGIE = Paint("#4a4038", 0.8, 0.05, 1.0)
-WHEEL = Paint("#54483e", 0.62, 0.4, 0.8)
+BOGIE = Paint("#857263", 0.78, 0.05, 0.8)
+WHEEL = Paint("#75665a", 0.6, 0.2, 0.7)
 TREAD = Paint("#a5a29c", 0.24, 0.95, 0.1)
 PLOUGH = Paint("#6b7275", 0.5, 0.1, 0.8)
 IRON = Paint("#2b2a29", 0.55, 0.5, 0.9)

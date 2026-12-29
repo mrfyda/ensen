@@ -10,7 +10,7 @@ from lib.skin import Surface
 from plan import *  # noqa: F403
 
 SEAM = 1.13                                                # from the middle to either seam
-BROW, EAR = 3.72, 3.925
+BROW = 3.72
 # Metres behind the coupler face at the seams, measured on [3]; and how far the middle stands ahead of that.
 PROFILE = [(0.60, 0.40), (0.625, 0.352), (0.66, 0.318), (0.71, 0.294), (0.78, 0.280), (0.9, 0.272), (1.2, 0.270), (1.6, 0.281), (1.9, 0.304), (2.1, 0.330), (2.3, 0.362), (2.6, 0.424), (2.9, 0.506), (3.2, 0.612), (3.4, 0.698), (3.6, 0.800), (3.75, 0.888), (3.95, 1.02), (4.1, 1.13)]
 BOW = [(0.6, 0.03), (1.9, 0.04), (2.4, 0.05), (3.2, 0.085), (3.8, 0.10)]
@@ -41,12 +41,6 @@ class Middle(Surface):
 
     def base(self, u, v):
         return np.stack([seam_x(v) + bow_at(v) * (1 - np.clip(np.abs(u) / SEAM, 0, 1.2) ** 2), v, -u], -1)
-
-
-def ear_back(y):
-    """Where the red ends on top: from the seam at the gutter, forward over the ear."""
-    k = np.clip((np.asarray(y, float) - CANT) / (EAR - CANT), 0, 1)
-    return SEAM_BACK + 0.25 * k ** 1.3
 
 
 class Cheek(Surface):
@@ -87,14 +81,14 @@ def fairing(kit):
     """The brow over the number panel, and the roof rising from it to its full arch."""
     mid = Middle()
     arch = lambda z: FLAT + (ROOF_M - FLAT) * np.maximum(1 - (np.abs(z) / HALF_M) ** 2, 0) ** (1 / 2.2)
-    zs = np.sin(np.linspace(-np.pi / 2, np.pi / 2, 61)) * (SEAM + 0.004)
+    zs = np.sin(np.linspace(-np.pi / 2, np.pi / 2, 45)) * (SEAM + 0.004)
     k = np.abs(zs) / SEAM
     front = mid.base(-zs, np.full_like(zs, BROW))[:, 0] + 0.085 * (1 - k ** 2.4)
     # From under the brow round its lip: metres ahead of `front`, and above the brow's foot.
     lip = [(-0.10, 0.012), (0.0, 0.0), (0.010, 0.004), (0.016, 0.014), (0.017, 0.035), (0.012, 0.065), (0.0, 0.092), (-0.018, 0.112)]
-    rows = [np.c_[front + dx, np.full_like(zs, BROW - 0.004 + dy), zs] for dx, dy in lip]
+    rows = [np.c_[front + dx * (1 - 0.5 * k ** 4), BROW - 0.004 + dy * (1 + 0.62 * k ** 3), zs] for dx, dy in lip]
     top, join = rows[-1], np.full_like(zs, MOTOR_M - 2.15)
-    for x in np.linspace(0, 1, 34)[1:] ** 1.25:
+    for x in np.linspace(0, 1, 26)[1:] ** 1.25:
         x = top[:, 0] + (join - top[:, 0]) * x
         # In the middle it swells at once and is up within 0.8 m; its shoulders stay low at first, which leaves a hollow on either side.
         ahead = (top[:, 0] - x)
@@ -119,7 +113,7 @@ def front(kit):
     smile = np.vstack([curve(2.095, 2.095, 0.205), curve(2.095, 2.095, 0.065)[::-1]])
     pocket = np.array([(-0.69, 0.5), (-0.69, 1.40), (-0.66, 1.475), (-0.585, 1.505), (0.585, 1.505), (0.66, 1.475), (0.69, 1.40), (0.69, 0.5)])[::-1]
     holes.append(pocket)
-    lips = [(-0.10, -0.32), (-0.075, -0.075), (-0.055, -0.036), (-0.030, -0.014), (-0.012, -0.004), (0, 0)]
+    lips = [(-0.082, -0.16), (-0.075, -0.075), (-0.055, -0.036), (-0.030, -0.014), (-0.012, -0.004), (0, 0)]
     mid.sweep(kit, "body", grown_open(pocket[1:-1], 0.605), lips, RED, closed=False, crease=60)
     kit_rim = round_rect(-1.105, 2.285, 1.105, 3.205, 0.055)
     holes.append(grown(kit_rim, 0.018))
@@ -169,11 +163,9 @@ def lamps(kit, mid, s):
     outer, inner = round_rect(c - 0.365, LAMP_Y - 0.168, c + 0.365, LAMP_Y + 0.168, 0.085, 6), round_rect(c - 0.312, LAMP_Y - 0.118, c + 0.312, LAMP_Y + 0.118, 0.06, 6)
     mid.sweep(kit, "body", inner, [(0, -0.055), (0, 0.006), (0.003, 0.009), (0.048, 0.009), (0.0525, 0.005), (0.0525, -0.004)], MASK.but(rough=0.45))
     mid.panel(kit, "body", inner, Paint("#1b1d1f", 0.5, 0.2, 0.2), h=-0.05, step=(0.2, 0.2))
-    for x, y in grown(round_rect(c - 0.338, LAMP_Y - 0.143, c + 0.338, LAMP_Y + 0.143, 0.07, 2), 0)[::1]:
-        lathe(kit, "body", mid.at(x, y, 0.009), mid.normal(x, y), [(0.007, 0), (0.007, 0.002), (0, 0.003)], STEEL, 8)
-    for x in (c - 0.1, c, c + 0.1, c - 0.22, c + 0.22):
+    for x in (c - 0.24, c - 0.08, c + 0.08, c + 0.24):
         for y in (LAMP_Y - 0.143, LAMP_Y + 0.143):
-            lathe(kit, "body", mid.at(x, y, 0.009), mid.normal(x, y), [(0.007, 0), (0.007, 0.002), (0, 0.003)], STEEL, 8)
+            lathe(kit, "body", mid.at(x, y, 0.009), mid.normal(x, y), [(0.0055, 0), (0.0055, 0.0015), (0, 0.002)], MASK.but(colour="#3c4144", rough=0.5), 6)
     # From the outside in: headlamp, tail lamp, marker.
     for off, r, name in ((0.202, 0.092, "head"), (0.0, 0.08, "tail"), (-0.188, 0.08, "marker")):
         u = c + s * off
@@ -235,15 +227,16 @@ def cheek(kit, side):
     edge = [(long[i], y) for i, y in enumerate(ys)]
     foot = [(0.0, 0.70), (0.235, 0.70), (0.245, 0.612)]
     skin.panel(kit, "body", [*foot, *edge, (float(skin.length(CANT - 0.006)[0]), CANT - 0.006), (0, CANT - 0.006)], RED, holes, [(arrow, WHITE)], step=(0.075, 0.12), levels=[y for y, _ in PROFILE])
-    up = np.r_[CANT + 0.006, np.linspace(CANT + 0.05, EAR - 0.03, 9), EAR - 0.015, EAR - 0.004]
-    long = skin.length(up)
+    up = np.r_[CANT + 0.006, np.linspace(CANT + 0.05, EAR - 0.09, 8), EAR - 0.07, EAR - 0.045, EAR - 0.022, EAR - 0.008, EAR - 0.001]
+    # Its front corner is rounded off.
+    long = skin.length(up) - 0.10 * (1 - np.sqrt(1 - np.clip((up - EAR + 0.09) / 0.09, 0, 1) ** 2))
     skin.panel(kit, "body", [(0, up[0]), *zip(long, up), (0, up[-1])], RED, step=(0.06, 0.05), levels=up)
     # The gap under the ear, and a rolled edge all along the front seam, which stands a little proud of the middle.
     n = 24
     at = np.linspace(0, float(skin.length(CANT)[0]), n)
     skin.sweep(kit, "body", np.c_[at, np.full(n, CANT)], [(-0.006, 0), (-0.006, -0.012), (0.006, -0.012), (0.006, 0)], GAP, closed=False)
-    ys = np.r_[ys, CANT, up[1:]]
-    p = np.stack([skin.base(skin.length(ys), ys) + np.array([dx, 0, dz * s]) for dx, dz in ((0, 0), (0.0, -0.005), (-0.004, -0.009), (-0.05, -0.010))], 1)
+    ys, long = np.r_[ys, CANT, up[1:]], np.r_[skin.length(ys), skin.length(CANT), long[1:]]
+    p = np.stack([skin.base(long, ys) + np.array([dx, 0, dz * s]) for dx, dz in ((0, 0), (0.0, -0.005), (-0.004, -0.009), (-0.05, -0.010))], 1)
     grid(kit, "body", p, RED, flip=s < 0, crease=60)
     # The rear seam, and the edge of its foot.
     y = np.arange(0.70, CANT, 0.1)
@@ -258,6 +251,13 @@ def liner(kit):
         ys = np.linspace(1.9, CANT, 8)
         long = skin.length(ys)
         grid(kit, "cab", [skin.at(np.linspace(0, n - 0.02, 8), np.full(8, y), -0.045) for y, n in zip(ys, long)], wall, out=(-0.3, 0, -side))
+        # And what is behind the gaps between the mouldings, or daylight would come through them.
+        ys = np.r_[np.linspace(0.75, CANT, 14), 3.6, 3.8, EAR]
+        grid(kit, "body", [skin.at(np.linspace(0, n - 0.01, 8), np.full(8, y), -0.022) for y, n in zip(ys, skin.length(ys))], GAP, out=(0.3, 0, side))
+        z = side * (SEAM + np.array([-0.05, 0.03]))
+        for y0, y1 in ((0.75, 2.2), (2.2, 3.2), (3.2, EAR)):
+            grid(kit, "body", [[(float(seam_x(y)) - 0.03, y, v) for v in z] for y in (y0, y1)], GAP, out=(1, 0, 0))
+        grid(kit, "body", [[(x, EAR - 0.02, side * v) for v in (SEAM - 0.08, SEAM + 0.05)] for x in (SEAM_BACK - 0.1, float(seam_x(EAR)))], GAP, out=(0, 1, 0))
 
 
 def inside_cab(kit):

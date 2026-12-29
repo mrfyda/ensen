@@ -184,7 +184,7 @@ function paintSide(ctx: CanvasRenderingContext2D, car: Car) {
 }
 
 /** Where a car gets dirty, painted in metres from the floor to the roof; green marks panel joints. */
-export function paintSoiling(ctx: CanvasRenderingContext2D, car: Car) {
+function paintSoiling(ctx: CanvasRenderingContext2D, car: Car) {
   const { length, doors, doorHalf, glass, lower } = PLAN[car], { width, height } = ctx.canvas;
   ctx.fillStyle = "rgb(20,0,0)";
   ctx.fillRect(0, 0, width, height);

@@ -28,13 +28,18 @@ class Paint:
 
 
 class Kit:
-    def __init__(self):
-        self.meshes = {}
+    """`fine` scales how many sides round things get; parts smaller than `least` metres are left out."""
+
+    def __init__(self, fine=1.0, least=0.0):
+        self.meshes, self.fine, self.least = {}, fine, least
+
+    def sides(self, n, fewest=6):
+        return max(fewest, round(n * self.fine))
 
     def add(self, mesh, points, faces, paint, normals=None, crease=34):
         """Faces of three or four corners. Without `normals` they are worked out, sharp where faces meet at more than `crease` degrees."""
         points = np.asarray(points, float)
-        if len(points) and len(faces):
+        if len(points) and len(faces) and np.ptp(points, axis=0).max() >= self.least:
             self.meshes.setdefault(mesh, []).append((points, [tuple(f) for f in faces], paint, None if normals is None else np.asarray(normals, float), crease))
 
     def merge(self, other, move=lambda p: p, turn=lambda n: n, flip=False, rename=lambda m: m):
@@ -130,8 +135,12 @@ def cut(outline, holes=(), lines=(), chains=()):
 # ── Solids ─────────────────────────────────────────────────────────────────
 
 def box(kit, mesh, x0, x1, y0, y1, z0, z1, paint, r=0.008):
-    """A box whose edges are cut by `r`, shaded as if they were round."""
+    """A box whose edges are cut by `r`, shaded as if they were round; with none it is a plain one."""
     lo, hi = np.minimum([x0, y0, z0], [x1, y1, z1]), np.maximum([x0, y0, z0], [x1, y1, z1])
+    if not r or kit.fine < 0.5:
+        p = [[(lo, hi)[k][i] for i, k in enumerate(c)] for c in np.ndindex(2, 2, 2)]
+        kit.add(mesh, p, [(0, 1, 3, 2), (4, 6, 7, 5), (0, 4, 5, 1), (2, 3, 7, 6), (0, 2, 6, 4), (1, 5, 7, 3)], paint)
+        return
     r = min(r, (hi - lo).min() * 0.45)
     points, normals, at = [], [], {}
     for sx in (0, 1):
@@ -177,6 +186,7 @@ def frame_of(axis):
 def lathe(kit, mesh, start, axis, profile, paint, n=20, crease=34, arc=(0, 360)):
     """A profile of (radius, metres along) turned round an axis through `start`. It goes from its foot to its top as seen from outside."""
     a, u, v = frame_of(axis)
+    n = kit.sides(n)
     whole = arc[1] - arc[0] >= 360
     turns = np.radians(np.linspace(*arc, n + (0 if whole else 1), endpoint=not whole))
     ring = np.cos(turns)[:, None] * u + np.sin(turns)[:, None] * v
@@ -205,7 +215,8 @@ def rod(kit, mesh, a, b, r, paint, n=12, r1=None, edge=None):
     r1 = r if r1 is None else r1
     long = np.linalg.norm(b - a)
     e = min(edge if edge is not None else 0.12 * min(r, r1), long / 3)
-    lathe(kit, mesh, a, b - a, [(0, 0), (r - e, 0), (r, e), (r1, long - e), (r1 - e, long), (0, long)], paint, n, crease=50)
+    profile = [(0, 0), (r - e, 0), (r, e), (r1, long - e), (r1 - e, long), (0, long)] if min(r, r1) > 0.04 and kit.fine > 0.5 else [(0, 0), (r, 0), (r1, long), (0, long)]
+    lathe(kit, mesh, a, b - a, profile, paint, n, crease=50)
 
 
 def smooth_path(points, per=6):
@@ -222,6 +233,7 @@ def smooth_path(points, per=6):
 
 def tube(kit, mesh, path, r, paint, n=8, smooth=6):
     """A pipe, hose or cable along a curve through the points; `smooth` 0 keeps its corners."""
+    n, smooth = kit.sides(n, 4), max(1, round(smooth * kit.fine)) if smooth else 0
     p = smooth_path(path, smooth) if smooth else np.asarray(path, float)
     along = np.gradient(p, axis=0)
     along /= np.linalg.norm(along, axis=1, keepdims=True)
@@ -248,6 +260,8 @@ def plate(kit, mesh, outline, thick, place, paint, holes=(), edge=0.006, back=Fa
     if _area(outline) < 0:
         outline = outline[::-1]
     holes = [h if _area(h) > 0 else h[::-1] for h in map(np.asarray, holes)]
+    if kit.fine < 0.5:
+        edge, chains = 0.0, chains[::3]
     inner, wider = grown(outline, -edge), [grown(h, edge) for h in holes]
     v, f = cut(inner, wider, chains=chains)
     put = lambda p, h: np.asarray(place(np.asarray(p)[:, 0], np.asarray(p)[:, 1], np.full(len(p), float(h))))
@@ -260,8 +274,8 @@ def plate(kit, mesh, outline, thick, place, paint, holes=(), edge=0.006, back=Fa
         kit.add(mesh, put(v, 0), way([tuple(t)[::-1] for t in f]), paint)
     for path, more, hole in [(outline, inner, False)] + [(h, w, True) for h, w in zip(holes, wider)]:
         n = len(path)
-        rings = np.concatenate([put(path, 0), put(path, thick - edge), put(more, thick)])
-        faces = [(k * n + i, k * n + (i + 1) % n, (k + 1) * n + (i + 1) % n, (k + 1) * n + i) for k in range(2) for i in range(n)]
+        rings = np.concatenate([put(path, 0), put(path, thick - edge)] + [put(more, thick)] * (edge > 0))
+        faces = [(k * n + i, k * n + (i + 1) % n, (k + 1) * n + (i + 1) % n, (k + 1) * n + i) for k in range(1 + (edge > 0)) for i in range(n)]
         kit.add(mesh, rings, way([t[::-1] for t in faces] if hole else faces), paint, crease=50)
 
 
@@ -274,6 +288,9 @@ def _area(p):
 def grid(kit, mesh, points, paint, flip=False, crease=34, normals=None, out=None):
     """A surface through rows of points; seen from the side where rows go up and columns to the right, or from the way `out`."""
     points = np.asarray(points, float)
+    if kit.fine < 0.5:
+        some = lambda n: [*range(0, n - 1, 2 if n > 8 else 1), n - 1]
+        points = points[some(points.shape[0])][:, some(points.shape[1])]
     if out is not None:
         faces = np.cross(points[:-1, 1:] - points[:-1, :-1], points[1:, :-1] - points[:-1, :-1])
         flip = (faces @ np.asarray(out, float)).sum() < 0

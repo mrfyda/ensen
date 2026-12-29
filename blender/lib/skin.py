@@ -44,12 +44,15 @@ class Surface:
 
     def panel(self, kit, mesh, outline, paint, holes=(), zones=(), h=0.0, step=(0.6, 0.25), levels=()):
         """Fills an outline round its holes. `zones` are (outline, paint) of other colours on it; `levels` heights at which it bends."""
-        outline = np.asarray(outline, float)
+        outline, holes = np.asarray(outline, float), [h for h in holes if h is not None]
         (x0, y0), (x1, y1) = outline.min(0), outline.max(0)
+        step = np.array(step) / min(1, max(kit.fine, 0.25) * 1.2)
         lines = [[(x, y0), (x, y1)] for x in np.arange(x0 + step[0], x1 - 0.05, step[0])]
         heights = sorted({*np.round(np.arange(y0 + step[1], y1 - 0.02, step[1]), 4), *(y for y in levels if y0 + 1e-3 < y < y1 - 1e-3)})
         lines += [[(x0, y), (x1, y)] for y in heights]
-        v, f = cut(outline, holes, [z for z, _ in zones], lines)
+        # What stands in a hole shades only a strip round it.
+        near = [q for q in (grown(h[0] if isinstance(h, tuple) else h, 0.03) for h in holes) if kit.fine > 0.5 and inside(q, outline).all()]
+        v, f = cut(outline, holes, [z for z, _ in zones] + near, lines)
         mid, left = v[f].mean(1), np.ones(len(f), bool)
         points, normals = self.at(v[:, 0], v[:, 1], h), self.normal(v[:, 0], v[:, 1])
         for zone, colour in [*zones][::-1]:
@@ -65,6 +68,9 @@ class Surface:
 
     def sweep(self, kit, mesh, outline, profile, paint, closed=True, crease=50):
         """A profile of (metres out from the outline, height above the surface) drawn along it, from its inner edge to its outer one."""
+        if kit.fine < 0.5 and len(profile) > 3:
+            top = max(range(len(profile)), key=lambda i: profile[i][1])
+            profile = [profile[i] for i in sorted({0, top, len(profile) - 1})]
         outline = self.bent(outline, closed)
         if closed and _area(outline) < 0:
             outline = outline[::-1]
@@ -76,6 +82,8 @@ class Surface:
 
     def groove(self, kit, mesh, path, paint, wide=0.009, deep=0.012):
         """The gap round a panel. Returns the hole the surface needs for it."""
+        if kit.fine < 0.5:
+            return self.line(kit, mesh, path, paint, wide, closed=True)
         w = wide / 2
         self.sweep(kit, mesh, path, [(-w, 0), (-w, -deep), (w, -deep), (w, 0)], paint)
         path = np.asarray(path, float)
@@ -85,6 +93,8 @@ class Surface:
     def slot(self, kit, mesh, x0, y0, x1, y1, paint, deep=0.012):
         """A straight gap. Returns its hole."""
         hole = np.array([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], float)
+        if kit.fine < 0.5:
+            return None
         self.sweep(kit, mesh, hole, [(-min(x1 - x0, y1 - y0) / 2, -deep), (0, -deep), (0, 0)], paint)
         return hole
 
@@ -104,11 +114,14 @@ class Surface:
     def ribs(self, kit, mesh, x0, x1, y0, y1, pitch, high, paint, h=0.0, upright=True, fill=0.55):
         """Pressed ribs side by side."""
         a0, a1 = (x0, x1) if upright else (y0, y1)
-        for a in np.arange(a0 + pitch * 0.25, a1 - pitch * 0.5, pitch):
-            b = a + pitch * fill
-            at = [(a, y0), (b, y0), (b, y1), (a, y1)] if upright else [(x0, a), (x1, a), (x1, b), (x0, b)]
-            e = min(high * 0.6, pitch * fill * 0.3)
-            self.plate(kit, mesh, at, high, paint, h, edge=e)
+        pitch *= 1 if kit.fine > 0.5 else 2.5
+        for a in np.arange(a0 + pitch * 0.5, a1 - pitch * 0.3, pitch):
+            self.rib(kit, mesh, [(a, y0), (a, y1)] if upright else [(x0, a), (x1, a)], pitch * fill, high, paint, h)
+
+    def rib(self, kit, mesh, path, wide, high, paint, h=0.0):
+        """One of them along a path: a flat top with sloping sides."""
+        w = wide / 2
+        self.sweep(kit, mesh, path, [(-w, h), (-w * 0.6, h + high), (w * 0.6, h + high), (w, h)], paint, closed=False, crease=20)
 
 
 class Skin(Surface):

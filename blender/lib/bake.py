@@ -56,6 +56,7 @@ def weld(P, N, C):
     _, first, at = np.unique(key, axis=0, return_index=True, return_inverse=True)
     f = at.reshape(-1, 3)
     good = (f[:, 0] != f[:, 1]) & (f[:, 1] != f[:, 2]) & (f[:, 0] != f[:, 2])
+    n = np.where(np.isfinite(n).all(1, keepdims=True), n, 0)
     return p[first], n[first], c[first], f[good]
 
 
@@ -70,23 +71,33 @@ def tree(meshes, ground=None):
     return BVHTree.FromPolygons(P.tolist(), F.tolist())
 
 
-def sky_seen(points, normals, trees, rays=48, reach=2.2, seed=1):
-    """The share of the light from all round that reaches each corner, near things counting most."""
+def sky_seen(points, normals, faces, trees, rays=48, reach=0.8, seed=1):
+    """The share of the light from all round that reaches each corner past what is near it. What a whole train shades the game works out itself."""
     rng = np.random.default_rng(seed)
     k = np.arange(rays) + 0.5
     r, a = np.sqrt(k / rays), k * 2.399963
     local = np.c_[r * np.cos(a), r * np.sin(a), np.sqrt(1 - k / rays)]
+    # In the middle of a large face a corner looks out from a little above it, or whatever small stands next to it would darken all of the face.
+    edge, count = np.zeros(len(points)), np.zeros(len(points))
+    for i, j in ((0, 1), (1, 2), (2, 0)):
+        long = np.linalg.norm(points[faces[:, i]] - points[faces[:, j]], axis=1)
+        for k in (i, j):
+            np.add.at(edge, faces[:, k], long); np.add.at(count, faces[:, k], 1)
+    lift = np.clip(0.3 * (edge / np.maximum(count, 1) - 0.06), 0.004, 0.07)
     out = np.empty(len(points))
     keys = np.round(np.c_[points * 500, normals * 8]).astype(np.int64)
     _, first, at = np.unique(keys, axis=0, return_index=True, return_inverse=True)
     values = np.empty(len(first))
     for j, i in enumerate(first):
         n = normals[i]
+        if not np.dot(n, n) > 0.5:                         # a sliver without one; a ray that goes nowhere never ends
+            values[j] = 1
+            continue
         u = np.cross(n, [0, 1, 0] if abs(n[1]) < 0.9 else [1, 0, 0]); u /= np.linalg.norm(u)
         t = rng.random() * 6.28
         u = u * np.cos(t) + np.cross(n, u) * np.sin(t)
         dirs = local @ np.array([u, np.cross(n, u), n])
-        o = Vector(points[i] + n * 0.004)
+        o = Vector(points[i] + n * lift[i])
         lost = 0.0
         for d in dirs:
             v = Vector(d)

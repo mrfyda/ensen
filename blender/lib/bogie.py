@@ -8,28 +8,29 @@ import numpy as np
 from .kit import box, lathe, plate, rod, rounded, tube
 
 
-def wheelset(kit, mesh, x, r, gauge, paint, tread, disc=None, sides=48):
+def wheelset(kit, mesh, x, r, gauge, paint, tread, disc=None, sides=34):
     """Two wheels on their axle. `disc` is the paint of brake discs on it, for axles that have them there."""
     face = gauge / 2 + 0.001                               # the backs of the flanges stand 1590 mm apart on a gauge of 1668
     for s in (-1, 1):
-        profile = [(0.10, -0.05), (0.13, -0.03), (0.16, 0.0), (r * 0.55, 0.028), (r - 0.075, 0.012), (r - 0.065, 0.0), (r - 0.012, 0.0)]
         o, a = np.array([x, r, s * (face + 0.10)]), np.array([0, 0, float(s)])
-        lathe(kit, mesh, o, -a, [(0, -0.075), (0.085, -0.075), (0.095, -0.06), (0.10, 0.0), (0.16, 0.012), (r * 0.55, 0.045), (r - 0.09, 0.022), (r - 0.075, 0.0), (r - 0.016, 0.0)], paint, sides)
-        lathe(kit, mesh, o, -a, [(r - 0.016, 0.0), (r - 0.004, 0.012), (r + 0.001, 0.10), (r + 0.012, 0.108), (r + 0.027, 0.118), (r + 0.029, 0.128), (r + 0.018, 0.138), (r - 0.05, 0.14)], tread, sides)
-        lathe(kit, mesh, o, -a, [(r - 0.05, 0.14), (r - 0.09, 0.12), (0.16, 0.10), (0.10, 0.14), (0.09, 0.14)], paint, sides)
+        lathe(kit, mesh, o, -a, [(0.095, -0.06), (0.10, 0.0), (0.16, 0.012), (r * 0.55, 0.045), (r - 0.09, 0.022), (r - 0.075, 0.0), (r - 0.016, 0.0)], paint, sides)
+        lathe(kit, mesh, o, -a, [(r - 0.016, 0.0), (r - 0.004, 0.012), (r + 0.001, 0.10), (r + 0.027, 0.116), (r + 0.022, 0.136), (r - 0.05, 0.14)], tread, sides)
+        lathe(kit, mesh, o, -a, [(r - 0.05, 0.14), (r - 0.09, 0.12), (0.09, 0.12)], paint, sides)
     rod(kit, mesh, (x, r, -face), (x, r, face), 0.085, paint, 16)
     if disc:
         for z in (-0.32, 0.32):
-            rod(kit, mesh, (x, r, z - 0.06), (x, r, z + 0.06), r - 0.12, disc, 28, edge=0.006)
+            rod(kit, mesh, (x, r, z - 0.06), (x, r, z + 0.06), r - 0.12, disc, 22, edge=0.006)
             rod(kit, mesh, (x, r, z - 0.10), (x, r, z + 0.10), 0.13, paint, 16)
 
 
 def bogie(kit, mesh, at, gap, r, gauge, p, inward, driven, lift=0.0):
     """`at` is its middle, `inward` the way to the middle of the car, `p` the paints: frame, wheel, tread, rubber, steel, iron."""
-    F, z0 = p["frame"], 1.06
+    F, z0, whole = p["frame"], 1.06, kit.fine
+    kit.fine *= 0.72                                       # there are eight of them in a train, low down and brown
     half = gap / 2
     lo = r - 0.46 + lift                                   # smaller wheels carry the frame a little lower
     Y = lambda y: y + lo
+    near = whole > 0.5
     for s in (-1, 1):
         put = lambda x, y, h: np.stack([at + x, Y(y), s * (z0 + h)], -1)
         P = lambda x, y, h: (at + x, Y(y), s * (z0 + h))
@@ -40,7 +41,7 @@ def bogie(kit, mesh, at, gap, r, gauge, p, inward, driven, lift=0.0):
         plate(kit, mesh, shape, 0.16, put, F, edge=0.014, back=True)
         flange = 0.018                                      # its top and bottom plates stand out past the web
         rim = [(x, y) for x, y in rounded(top, 0.10, 3)]
-        for path, w in ((rim, flange), ([(x, y) for x, y in rounded(foot, 0.08, 3)], flange)):
+        for path, w in ((rim, flange), ([(x, y) for x, y in rounded(foot, 0.08, 3)], flange)) if near else ():
             path = np.array(path)
             outer = np.concatenate([[(at + x, Y(y) + e, s * (z0 + h)) for x, y in path] for e, h in ((0.0, 0.155), (0.0, 0.185), (-0.016, 0.185), (-0.016, 0.155))])
             n = len(path)
@@ -49,9 +50,9 @@ def bogie(kit, mesh, at, gap, r, gauge, p, inward, driven, lift=0.0):
             kit.add(mesh, outer, [f if not up else f[::-1] for f in faces], F, crease=30)
 
         # The air spring: a bellows between two dishes.
-        lathe(kit, mesh, P(0, 0.565, 0.0), (0, 1, 0), [(0, 0), (0.33, 0), (0.34, 0.012), (0.34, 0.03), (0.30, 0.05), (0.27, 0.085)], F, 28)
-        lathe(kit, mesh, P(0, 0.65, 0.0), (0, 1, 0), [(0.29, 0.0), (0.355, 0.018), (0.385, 0.06), (0.392, 0.10), (0.385, 0.14), (0.355, 0.182), (0.30, 0.20)], p["rubber"], 32)
-        lathe(kit, mesh, P(0, 0.85, 0.0), (0, 1, 0), [(0.30, 0), (0.36, 0.006), (0.36, 0.028), (0.30, 0.04), (0.30, 0.09), (0, 0.09)], F, 28)
+        lathe(kit, mesh, P(0, 0.565, 0.0), (0, 1, 0), [(0, 0), (0.34, 0), (0.34, 0.03), (0.27, 0.085)], F, 20)
+        lathe(kit, mesh, P(0, 0.65, 0.0), (0, 1, 0), [(0.29, 0.0), (0.355, 0.018), (0.385, 0.06), (0.392, 0.10), (0.385, 0.14), (0.355, 0.182), (0.30, 0.20)], p["rubber"], 24)
+        lathe(kit, mesh, P(0, 0.85, 0.0), (0, 1, 0), [(0.30, 0), (0.36, 0.006), (0.36, 0.028), (0.30, 0.04), (0.30, 0.09), (0, 0.09)], F, 20)
 
         for e in (-1, 1):
             x = e * half
@@ -59,17 +60,17 @@ def bogie(kit, mesh, at, gap, r, gauge, p, inward, driven, lift=0.0):
             # The axle box: a casting with its cover, between two rubber springs under the neck.
             body = rounded([(x - 0.30, 0.50), (x - 0.155, 0.36), (x - 0.09, 0.30), (x + 0.09, 0.30), (x + 0.155, 0.36), (x + 0.30, 0.50), (x + 0.30, 0.565), (x + 0.15, 0.59), (x - 0.15, 0.59), (x - 0.30, 0.565)], 0.05, 3)
             plate(kit, mesh, body, 0.15, lambda u, v, h: put(u, v, h + 0.005), F, edge=0.016, back=True)
-            lathe(kit, mesh, P(x, 0.46, 0.13), (0, 0, s), [(0.17, 0), (0.17, 0.045), (0.155, 0.06), (0.10, 0.065), (0.095, 0.085), (0.085, 0.095), (0, 0.098)], F, 28)
-            for k in range(6):
+            lathe(kit, mesh, P(x, 0.46, 0.13), (0, 0, s), [(0.17, 0), (0.17, 0.045), (0.155, 0.06), (0.10, 0.065), (0.095, 0.085), (0.085, 0.095), (0, 0.098)], F, 20)
+            for k in range(6 if near else 0):
                 t = np.pi / 3 * k + 0.3
                 lathe(kit, mesh, P(x + 0.128 * np.cos(t), 0.46 + 0.128 * np.sin(t), 0.19), (0, 0, s), [(0.017, 0), (0.017, 0.014), (0, 0.016)], F, 6)
             for dx in (-0.215, 0.215):
-                lathe(kit, mesh, P(x + dx, 0.555, 0.075), (0, 1, 0), [(0.095, 0), (0.095, 0.03), (0.082, 0.045), (0.09, 0.075), (0.078, 0.09), (0.086, 0.12), (0.074, 0.135), (0.08, 0.17), (0.05, 0.19)], p["rubber"], 18)
-                lathe(kit, mesh, P(x + dx, 0.72, 0.075), (0, 1, 0), [(0, 0), (0.115, 0), (0.12, 0.01), (0.12, 0.03)], F, 18)
+                lathe(kit, mesh, P(x + dx, 0.555, 0.075), (0, 1, 0), [(0.095, 0), (0.095, 0.03), (0.082, 0.045), (0.09, 0.075), (0.078, 0.09), (0.086, 0.12), (0.074, 0.135), (0.08, 0.17)], p["rubber"], 12)
+                lathe(kit, mesh, P(x + dx, 0.72, 0.075), (0, 1, 0), [(0, 0), (0.115, 0), (0.12, 0.03)], F, 12)
             # Its damper at the outer end, on two lugs.
             d = x + e * 0.31
-            rod(kit, mesh, P(d, 0.34, 0.19), P(d, 0.60, 0.19), 0.045, F, 14)
-            rod(kit, mesh, P(d, 0.58, 0.19), P(d, 0.82, 0.19), 0.052, F, 14)
+            rod(kit, mesh, P(d, 0.34, 0.19), P(d, 0.60, 0.19), 0.045, F, 10)
+            rod(kit, mesh, P(d, 0.58, 0.19), P(d, 0.82, 0.19), 0.052, F, 10)
             for y in (0.33, 0.825):
                 box_(at + d - 0.055, at + d + 0.055, Y(y - 0.022), Y(y + 0.022), s * (z0 + 0.03), s * (z0 + 0.25), paint=F, r=0.01)
             box_(at + min(x + e * 0.12, d), at + max(x + e * 0.12, d), Y(0.33), Y(0.40), s * (z0 + 0.04), s * (z0 + 0.10), paint=F, r=0.012)
@@ -82,7 +83,7 @@ def bogie(kit, mesh, at, gap, r, gauge, p, inward, driven, lift=0.0):
             box_(at + cx - 0.07, at + cx + 0.07, Y(0.36), Y(0.62), s * (gauge / 2 - 0.06), s * (gauge / 2 + 0.16), paint=F, r=0.02)
             rod(kit, mesh, (at + cx - e * 0.05, Y(0.66), s * 0.55), (at + cx - e * 0.05, Y(0.66), s * 0.98), 0.075, F, 14)
             # The hose down to it.
-            tube(kit, mesh, [P(x - e * 0.10, 0.93, 0.20), P(x - e * 0.04, 0.78, 0.25), P(x - e * 0.13, 0.62, 0.24), P(x - e * 0.32, 0.55, 0.20)], 0.013, p["rubber"], 6, 4)
+            tube(kit, mesh, [P(x - e * 0.10, 0.93, 0.20), P(x - e * 0.04, 0.78, 0.25), P(x - e * 0.13, 0.62, 0.24), P(x - e * 0.32, 0.55, 0.20)], 0.013, p["rubber"], 5, 3)
 
         # The rod that pulls the car, thick where its damper is; its brackets on the frame.
         rod(kit, mesh, P(inward * 0.86, 0.515, 0.26), P(inward * 0.34, 0.505, 0.26), 0.066, F, 18)
@@ -101,8 +102,8 @@ def bogie(kit, mesh, at, gap, r, gauge, p, inward, driven, lift=0.0):
         rod(kit, mesh, P(-0.13, 0.33, 0.20), P(0.24, 0.33, 0.20), 0.062, F, 16)
         box(kit, mesh, at - 0.26, at - 0.12, Y(0.27), Y(0.44), s * (z0 + 0.15), s * (z0 + 0.25), F, 0.02)
         # Pipes along the frame and the cable to the axle's end.
-        tube(kit, mesh, [P(-half - 0.2, 0.945, 0.10), P(-0.8, 0.94, 0.10), P(-0.5, 0.66, 0.12), P(0, 0.60, 0.17), P(0.5, 0.66, 0.12), P(0.8, 0.94, 0.10), P(half + 0.2, 0.945, 0.10)], 0.011, p["iron"], 6, 5)
-        tube(kit, mesh, [P(half * inward + 0.02, 0.47, 0.24), P(half * inward + 0.10, 0.60, 0.30), P(half * inward - 0.02, 0.84, 0.24), P(half * inward - 0.16, 0.95, 0.16)], 0.010, p["rubber"], 6, 5)
+        tube(kit, mesh, [P(-half - 0.2, 0.945, 0.10), P(-0.8, 0.94, 0.10), P(-0.5, 0.66, 0.12), P(0, 0.60, 0.17), P(0.5, 0.66, 0.12), P(0.8, 0.94, 0.10), P(half + 0.2, 0.945, 0.10)], 0.011, p["iron"], 4, 3)
+        tube(kit, mesh, [P(half * inward + 0.02, 0.47, 0.24), P(half * inward + 0.10, 0.60, 0.30), P(half * inward - 0.02, 0.84, 0.24), P(half * inward - 0.16, 0.95, 0.16)], 0.010, p["rubber"], 5, 3)
 
     for e in (-1, 1):
         x = at + e * half
@@ -114,3 +115,4 @@ def bogie(kit, mesh, at, gap, r, gauge, p, inward, driven, lift=0.0):
     for x in (-0.33, 0.33):
         box(kit, mesh, at + x - 0.10, at + x + 0.10, Y(0.33), Y(0.60), -z0, z0, F, 0.02)
     box(kit, mesh, at - 0.42, at + 0.42, Y(0.60), Y(0.72), -0.62, 0.62, F, 0.02)
+    kit.fine = whole

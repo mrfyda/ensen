@@ -117,7 +117,7 @@ def under(kit, car):
     for x, d in ((w0, -1), (w1, 1)):
         plate(kit, "body", [(-1.41, LOW), (1.41, LOW), (1.41, 1.0), (-1.41, 1.0)], 0.03, lambda u, v, h, x=x, d=d: np.stack([x + d * h, v, u], -1), dark)
     for a, b in ((x0, w0), (w1, x1 if car == "trailer" else 25.9)):
-        box(kit, "body", a, b, 0.985, 1.03, -1.42, 1.42, dark, 0.01)
+        box(kit, "body", a, b, 0.95, 0.992, -1.42, 1.42, dark, 0.01)
     # Bolsters over the bogies, and ribs under the low floor.
     for b in (BOGIE_IN[car], length - BOGIE_IN[car]):
         box(kit, "body", b - 0.34, b + 0.34, 0.90, 1.0, -1.32, 1.32, dark, 0.02)
@@ -143,19 +143,18 @@ def bracket(kit, b, inward, car):
     for s in (-1, 1):
         x0, x1 = sorted((b + inward * 0.68, b + inward * 1.02))
         path = [(1.12, HALF_M - 0.02), (1.12, 1.50), (1.09, 1.585), (0.93, 1.60), (0.88, 1.56), (0.66, 1.42), (0.40, 1.41)]
-        way = 1 if s > 0 else -1
-        for hi, lo, paint in ((0, 4, RED.but(grime=0.8) if car == "motor" else GREY), (3, 7, BOGIE)):
+        for hi, lo, paint in ((0, 4, RED.but(grime=0.8)), (3, 7, BOGIE)) if car == "motor" else ((5, 7, BOGIE),):
             run = path[hi:lo]
             shift = 0.0 if hi == 0 else inward * 0.05
             rows = [[(x0 + shift, y, s * z), (x1 + shift, y, s * z)] for y, z in run]
             grid(kit, "body", rows, paint, out=(0, 0.3, s), crease=25)
             back = [[(x0 + shift, y, s * (z - 0.02)), (x1 + shift, y, s * (z - 0.02))] for y, z in run]
             grid(kit, "body", back, paint, out=(0, -0.3, -s), crease=25)
-        for x in (x0, x1):
+        for x in (x0, x1) if car == "motor" else ():
             side = [(y, z) for y, z in path[:4]] + [(0.93, HALF_M - 0.02)]
             pts = [(x, y, s * z) for y, z in side]
-            kit.add("body", pts, [(0, 1, 2), (0, 2, 3), (0, 3, 4)], RED.but(grime=0.8) if car == "motor" else GREY)
-            kit.add("body", pts, [(2, 1, 0), (3, 2, 0), (4, 3, 0)], RED.but(grime=0.8) if car == "motor" else GREY)
+            kit.add("body", pts, [(0, 1, 2), (0, 2, 3), (0, 3, 4)], RED.but(grime=0.8))
+            kit.add("body", pts, [(2, 1, 0), (3, 2, 0), (4, 3, 0)], RED.but(grime=0.8))
 
 
 def nose_gear(kit):
@@ -176,12 +175,12 @@ def nose_gear(kit):
         box(kit, "body", X - 1.02, X - 0.62, 0.36, 0.78, s * 0.70, s * 0.80, IRON, 0.012)
         plate(kit, "body", [(X - 1.5, 0.66), (X - 0.95, 0.66), (X - 0.95, 0.42), (X - 1.1, 0.30)], 0.02, lambda u, v, h, s=s: np.stack([u, v, s * (1.16 + h)], -1), IRON, back=True)
         # The doors that close over the coupler, folded back against the sides of the pocket.
-        box(kit, "body", X - 1.0, X - 0.42, 0.74, 1.47, s * 0.635, s * 0.665, MASK.but(grime=0.7), 0.01)
-        plate(kit, "body", rounded([(0.445, 0.72), (0.64, 0.72), (0.64, 1.47), (0.445, 1.47)], 0.015), 0.022, lambda u, v, h, s=s: np.stack([X - 0.47 + h, v, s * u], -1), MASK.but(grime=0.7), back=True, edge=0.006)
-        box(kit, "body", X - 0.52, X - 0.46, 0.60, 0.73, s * 0.50, s * 0.60, MASK.but(grime=0.8), 0.01)
+        box(kit, "body", X - 1.0, X - 0.38, 0.74, 1.47, s * 0.635, s * 0.665, MASK.but(grime=0.7), 0.01)
+        plate(kit, "body", rounded([(0.445, 0.72), (0.64, 0.72), (0.64, 1.47), (0.445, 1.47)], 0.015), 0.022, lambda u, v, h, s=s: np.stack([X - 0.385 + h, v, s * u], -1), MASK.but(grime=0.7), back=True, edge=0.006)
+        box(kit, "body", X - 0.44, X - 0.38, 0.60, 0.73, s * 0.50, s * 0.60, MASK.but(grime=0.8), 0.01)
     # The dark behind it.
     box(kit, "body", X - 1.42, X - 1.40, 0.62, 1.62, -1.2, 1.2, dark, 0.004)
-    box(kit, "body", X - 1.4, X - 0.42, 1.50, 1.53, -0.70, 0.70, dark, 0.004)
+    box(kit, "body", X - 1.4, X - 0.40, 1.50, 1.53, -0.70, 0.70, dark, 0.004)
     box(kit, "body", X - 1.4, X - 0.62, 0.61, 0.64, -1.25, -0.70, dark, 0.004)
     box(kit, "body", X - 1.4, X - 0.62, 0.61, 0.64, 0.70, 1.25, dark, 0.004)
     coupler(kit, X, 1.05)
@@ -232,17 +231,27 @@ def saloon(kit, car):
     """Two decks between the stairs, and the entrances at the height of the bogies, as their windows show them."""
     p = CARS[car]
     (x0, x1), (g0, g1) = p["ends"], p["glass"]
+    STEP = Paint("#b9a21f", grime=3.27 / LAMP_SCALE)            # its yellow edge
     WALL, CEILING, FLOOR, SEAT, POLE = (Paint(c) for c in ("#8f8f88", "#96948a", "#4b5156", "#3f4a5a", "#a8a69c"))
     inner = 1.36
 
-    def room(a, b, y0, y1, gap):
+    def room(a, b, y0, y1, gap, doors=()):
         wall, ceiling, floor = (c.but(grime=(y1 - 0.07) / LAMP_SCALE) for c in (WALL, CEILING, FLOOR))
         across = lambda y: np.minimum(inner, half(y) - 0.05)
         for s in (-1, 1):
             for lo, hi in ((y0, gap[0]), (gap[1], y1)):
                 ys = np.linspace(lo, hi, 6)
-                grid(kit, "lit", [[(a, y, s * float(across(y))), (b, y, s * float(across(y)))] for y in ys], wall, flip=s > 0)
-            box(kit, "lamp", a + 0.1, b - 0.1, y1 - 0.07, y1 - 0.03, s * 0.42, s * 0.50, wall, 0.004)
+                spans = np.reshape([a, *(d + e * p["door_half"] for d in doors for e in (-1, 1)), b], (-1, 2))
+                for c, d in spans:
+                    grid(kit, "lit", [[(c, y, s * float(across(y))), (d, y, s * float(across(y)))] for y in ys], wall, out=(0, 0, -s))
+            for d in doors:                                # the sides, sill and head of a doorway, as deep as the wall
+                x_, z_, (y_, top) = p["door_half"], s * inner, DOOR_Y
+                for e in (-1, 1):
+                    grid(kit, "lit", [[(d + e * x_, y, z_), (d + e * x_, y, s * (HALF_M - 0.06))] for y in (y0, top)], wall, out=(-e, 0, 0))
+                grid(kit, "lit", [[(d - x_, y0, z), (d + x_, y0, z)] for z in (z_, s * (HALF_M - 0.05))], STEP, out=(0, 1, 0))
+                grid(kit, "lit", [[(d - x_, top, z), (d + x_, top, z)] for z in (z_, s * (HALF_M - 0.05))], wall, out=(0, -1, 0))
+                box(kit, "lit", d - x_, d + x_, top, y1, z_ - s * 0.05, z_ + s * 0.02, wall, 0)
+            box(kit, "lamp", a + 0.1, b - 0.1, y1 - 0.07, y1 - 0.03, s * 0.42, s * 0.50, wall, 0)
         w = float(across(y1))
         grid(kit, "lit", [[(a, y1, -w), (b, y1, -w)], [(a, y1, w), (b, y1, w)]], ceiling)
         grid(kit, "lit", [[(a, y0, -inner), (b, y0, -inner)], [(a, y0, inner), (b, y0, inner)]], floor, flip=True)
@@ -251,8 +260,8 @@ def saloon(kit, car):
             grid(kit, "lit", [[(x, y, -float(across(y))), (x, y, float(across(y)))] for y in ys], ceiling, flip=f)
     room(g0 - 0.1, g1 + 0.1, 0.39, 2.24, LOWER)
     room(g0 - 0.1, g1 + 0.1, 2.32, 4.08, UPPER)
-    room(x0 + 0.1, g0 - 0.2, 1.06, 3.34, (1.9, 2.9))
-    room(g1 + 0.2, 21.6 if car == "motor" else x1 - 0.1, 1.06, 3.34, (1.9, 2.9))
+    room(x0 + 0.1, g0 - 0.2, 1.0, 3.34, (1.9, 2.9), p["doors"][:1])
+    room(g1 + 0.2, 21.6 if car == "motor" else x1 - 0.1, 1.0, 3.34, (1.9, 2.9), p["doors"][1:])
     pairs = [(-1.08, -0.6), (0.6, 1.08)]
     for deck, lamps in ((0.39, 2.17), (2.32, 4.01)):
         seat, pole = SEAT.but(grime=lamps / LAMP_SCALE), POLE.but(grime=lamps / LAMP_SCALE)
@@ -261,8 +270,8 @@ def saloon(kit, car):
             for zs in pairs:
                 for z in zs:
                     back = x + (0.0 if way > 0 else 0.45)
-                    box(kit, "lit", back - 0.045, back + 0.045, deck + 0.44, deck + 1.16, z - 0.215, z + 0.215, seat, 0.03)
-                    box(kit, "lit", min(back, back + way * 0.45), max(back, back + way * 0.45), deck + 0.36, deck + 0.47, z - 0.215, z + 0.215, seat, 0.03)
+                    box(kit, "lit", back - 0.045, back + 0.045, deck + 0.44, deck + 1.16, z - 0.215, z + 0.215, seat, 0)
+                    box(kit, "lit", min(back, back + way * 0.45), max(back, back + way * 0.45), deck + 0.36, deck + 0.47, z - 0.215, z + 0.215, seat, 0)
         for x in np.arange(g0 + 1.2, g1 - 1, 2.9):
             for z in (-0.36, 0.36):
                 rod(kit, "lit", (x, deck, z), (x, deck + 1.7, z), 0.017, pole, 8)
