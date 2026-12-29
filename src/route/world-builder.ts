@@ -225,7 +225,8 @@ export class WorldBuilder {
       platforms = [...new Map(near.flatMap((n) => n.stretch.platforms).map((p) => [p.outline.slice(0, 2).join(), p])).values()];
       const bores = [...new Map(near.flatMap((n) => n.stretch.tunnels).map((b) => [boreId(b), b])).values()];
       rails = railsIn(near.flatMap((n) => n.stretch.laid).filter((t) => t.x > x - LONG_M && t.x < x + TILE_M + LONG_M && t.y > y - LONG_M && t.y < y + TILE_M + LONG_M));
-      dig = { line, tunnels: new Tunnels(line, bores), ceiling: rails.ceiling, floor: rails.floor, apart: rails.apart, points: [ours[0], ours[ours.length - 1]] };
+      const [r0, r1] = this.run.track.railed;
+      dig = { line, railed: [line.along[r0], line.along[r1]], tunnels: new Tunnels(line, bores), ceiling: rails.ceiling, floor: rails.floor, apart: rails.apart, points: [ours[0], ours[ours.length - 1]] };
     }
     const things = square?.things ?? null, surveyed = (u: number, v: number) => this.land.at(u, v), shore = things?.shore(x, y, TILE_M, surveyed, rails) ?? null, at = shore ? (u: number, v: number) => shore.settle(u, v, surveyed(u, v)) : surveyed;
     /** As the railway leaves it, for all that stands on it. */

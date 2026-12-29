@@ -71,6 +71,8 @@ const TALL_M = 11, WIDE_M2 = 1100;
 const EAVES_M = 0.35, POST_APART_M = 8;
 /** From a floor to its windows: the ground can come so high before they are left out. */
 const SILL_M = 0.9;
+/** What the tiles over a ridge are like, which are plain. */
+const CLAY = new THREE.Color(0xa8705a), OLD_CLAY = new THREE.Color(0x86695c);
 /** Tiles are redder or greyer with age. */
 const TINTS = [0xffffff, 0xe9ded6, 0xd2c4bb, 0xf4e6da, 0xffeade, 0xdcd6cc].map((v) => new THREE.Color(v));
 /** Fronts whose openings are given depth near the line, and as what (fronts.ts). */
@@ -102,6 +104,8 @@ export interface House {
   close: boolean;
   /** Where the line is from here, if it is so near that openings must have depth. */
   line?: THREE.Vector2 | null;
+  /** Whether a place is too near a track for anything to stand out there. */
+  tight?(x: number, y: number): boolean;
   /** Stands in a town. */
   town?: boolean;
   /** Of what stone old houses here are built, if they show it. */
@@ -171,7 +175,7 @@ export class Houses {
       // A house over a tunnel begins higher than its lowest floor.
       const door = close && style.ground && foot - start < 0.45, sink = start - base < 0.7 ? base : start, upper = door ? Math.max(sink, start + floor) : sink;
       if (look && n[0] * line!.x + n[1] * line!.y > -0.15 * line!.length()) {
-        front((...of) => this.face(...of), look, { a, b, from: start, to: top, floorM: floor, bays, doors: !!door, base, first, ends });
+        front((...of) => this.face(...of), look, { a, b, from: Math.max(start, base), to: top, floorM: floor, bays, doors: !!door, base, first, ends, tight: it.tight });
         return;
       }
       if (sink > base) plain(base, start);
@@ -236,9 +240,10 @@ export class Houses {
     const l = a.distanceTo(b);
     if (l < 0.4) return;
     const nx = (b.y - a.y) / l, ny = -(b.x - a.x) / l, W = 0.15, H = 0.12, long = l / SPREAD_M;
+    const clay = (roof === "oldtiles" ? OLD_CLAY : CLAY).clone().multiply(c);
     for (const s of [1, -1]) {
       const p: Corner[] = [[a.x + nx * W * s, a.y + ny * W * s, low - 0.03, 0, 0, 0.62], [b.x + nx * W * s, b.y + ny * W * s, high - 0.03, 0, long, 0.62], [b.x, b.y, high + H, 0.05, long, 1.05], [a.x, a.y, low + H, 0.05, 0, 1.05]];
-      this.face(roof, c, [nx * s * 0.6, ny * s * 0.6, 0.8], s > 0 ? p : p.reverse());
+      this.face("plain", clay, [nx * s * 0.6, ny * s * 0.6, 0.8], s > 0 ? p : p.reverse());
     }
   }
 

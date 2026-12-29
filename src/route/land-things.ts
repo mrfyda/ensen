@@ -119,6 +119,8 @@ const meets = ({ box }: Shapes, i: number, x0: number, y0: number, x1: number, y
 export interface PlatformTop { outline: number[]; z: number[] }
 /** Walls end this far from where a track goes into a tunnel. */
 const BY_MOUTH_M = 12;
+/** From the middle of a track to a balcony, at least. */
+const STANDS_OUT_M = 3.2;
 /** From the middle of a track to a column on a platform, at least. */
 const COLUMN_M = 2.05;
 /** Room under a roof over a platform. */
@@ -324,7 +326,7 @@ export class SquareThings {
     for (const i of which) {
       const it = this.stand(i, at, here, seen, least?.get(i));
       if (!it) continue;
-      if (seen) Object.assign(it, { line: seen.line(it.outline), stone: seen.stone, town: this.inTown(this.buildings!.x[this.buildings!.start[i]], this.buildings!.y[this.buildings!.start[i]]) });
+      if (seen) Object.assign(it, { line: seen.line(it.outline), tight: (x: number, y: number) => seen.apart(x + at.x, y + at.y) < STANDS_OUT_M, stone: seen.stone, town: this.inTown(this.buildings!.x[this.buildings!.start[i]], this.buildings!.y[this.buildings!.start[i]]) });
       out.add(it);
       if (seen && onPosts(it)) out.posts(it, here, seen.tops, (x, y) => seen.near(x + at.x, y + at.y), (x, y) => seen.apart(x + at.x, y + at.y) < COLUMN_M);
     }

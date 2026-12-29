@@ -15,8 +15,8 @@ export type Face = (facing: Facing, c: Rgb, n: [number, number, number], corners
 
 /** What a front is like. `stone`: cut stone round its openings. */
 export interface Look { kind: "house" | "tall" | "station" | "flats" | "offices"; wall: Facing; paint: Rgb; plinth: Rgb; stone: Rgb | null; seed: number }
-/** A wall, seen from outside, from its left end to its right; its lowest floor begins at `from` and is on the ground if it has doors. It can be a part of a longer one: `first` counts the bays before it, and `ends` says whether it reaches either corner. */
-export interface Wall { a: Vector2; b: Vector2; from: number; to: number; floorM: number; bays: number; doors: boolean; base: number; first: number; ends: [boolean, boolean] }
+/** A wall, seen from outside, from its left end to its right; its lowest floor begins at `from` and is on the ground if it has doors. It can be a part of a longer one: `first` counts the bays before it, and `ends` says whether it reaches either corner. Nothing stands out from it where that is `tight`. */
+export interface Wall { a: Vector2; b: Vector2; from: number; to: number; floorM: number; bays: number; doors: boolean; base: number; first: number; ends: [boolean, boolean]; tight?: (x: number, y: number) => boolean }
 
 interface Opening { wide: number; high: number; sill: number; facing: Facing; cell: number; balcony: boolean; stone: boolean }
 
@@ -46,7 +46,7 @@ function openingAt({ kind, seed }: Look, bay: number, floor: number, doors: bool
 }
 
 /** Lays a wall in faces. Returns how many. */
-export function front(face: Face, look: Look, { a, b, from, to, floorM, bays, doors, base, first, ends }: Wall): number {
+export function front(face: Face, look: Look, { a, b, from, to, floorM, bays, doors, base, first, ends, tight }: Wall): number {
   const l = a.distanceTo(b), tx = (b.x - a.x) / l, ty = (b.y - a.y) / l, nx = ty, ny = -tx, bayM = l / bays, floors = Math.max(1, Math.round((to - from) / floorM)), high = (to - from) / floors, { paint, plinth, stone, wall, seed } = look;
   let count = 0;
   /** A place on the wall: along it, up, and out from it. */
@@ -89,7 +89,8 @@ export function front(face: Face, look: Look, { a, b, from, to, floorM, bays, do
         const c = stone ?? LEDGE, w = 0.17;
         level(c, s0 - w, s1 + w, sill + 0.01, -0.02, 0.09, true); flat("plain", c, s0 - w, s1 + w, sill - 0.07, sill + 0.01, 0.09, 0.8, 1); level(c, s0 - w, s1 + w, sill - 0.07, 0, 0.09, false, 0.5);
       }
-      if (o.balcony && !(ground && doors)) balcony(s0 - 0.3, s1 + 0.3, z0);
+      const [bx, by] = at((s0 + s1) / 2, 0, BALCONY.deep), [cx, cy] = at(s0, 0, BALCONY.deep), [dx, dy] = at(s1, 0, BALCONY.deep);
+      if (o.balcony && !(ground && doors) && !tight?.(bx, by) && !tight?.(cx, cy) && !tight?.(dx, dy)) balcony(s0 - 0.3, s1 + 0.3, z0);
     }
     flat(wall, paint, done, l, z0, z1, 0, foot, eaves);
     if (ground && doors) flat("plain", plinth, done, l, z0, z0 + PLINTH_M, 0.03, 0.62, 0.95);

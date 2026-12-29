@@ -56,10 +56,12 @@ test("windows begin above the ground, and doors only stand on it", () => {
 });
 
 test("a house over a tunnel stays above it", () => {
-  const houses = new Houses();
-  houses.add({ outline: HOUSE, kind: "house", middle: 0, top: 12, base: 7.5, ground: () => 0, lifted: false, close: true, seed: 0 });
-  const y = houses.geometry()!.getAttribute("position");
-  assert.ok(Array.from({ length: y.count }, (_, i) => y.getY(i)).every((v) => v >= 7.5));
+  for (const line of [null, new THREE.Vector2(0, -5)]) {
+    const houses = new Houses();
+    houses.add({ outline: HOUSE, kind: "house", middle: 0, top: 12, base: 7.5, ground: () => 0, lifted: false, close: true, seed: 0, line });
+    const y = houses.geometry()!.getAttribute("position");
+    assert.ok(Array.from({ length: y.count }, (_, i) => y.getY(i)).every((v) => v >= 7.5));
+  }
 });
 
 test("no roof reaches beyond its eaves, not even over an outline that crosses itself", () => {

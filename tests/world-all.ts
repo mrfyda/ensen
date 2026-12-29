@@ -1,7 +1,7 @@
 // ─────────────────────────────────────────────────────────────────────────
 //  pnpm world:all — builds the world along every train path in CP's timetable, and
 //  looks for anything in a train's way: ground over the rails, a house, a wall, the end
-//  of a bridge. Also finds whatever cannot be built at all.
+//  of a bridge; and for holes in the ground. Also finds whatever cannot be built at all.
 //
 //    pnpm world:all                      every path, on all but three cores
 //    pnpm world:all beja-evora ...       only these paths, by their id in network/paths.json
@@ -109,6 +109,15 @@ async function look({ run, builder }: { run: ServiceRun; builder: WorldBuilder }
     const made = await make({ what, id }, s);
     if (made?.what !== "tile") continue;
 
+    // Ground is left out under our own track and where the way into a tunnel is, and nowhere else.
+    const bare = holes(made.ground).map(([c, r]) => ({ x: made.centre.x + c, y: made.centre.y + r })).filter(({ x, y }) => Math.abs(line.locate(x, y).off) > 6), mouths: { x: number; y: number }[] = [];
+    if (bare.length > 4) for (let n = Math.floor(s / CHUNK_M) - 3; n <= Math.floor(s / CHUNK_M) + 4; n++) {
+      const length = n >= 0 && n * CHUNK_M < line.length ? await builder.make({ what: "length", id: n }) : null;
+      if (length?.what === "length") for (const t of length.tunnels) mouths.push(line.at(t.from), line.at(t.to));
+    }
+    const open = bare.filter(({ x, y }) => !mouths.some((m) => Math.hypot(m.x - x, m.y - y) < 60));
+    if (open.length > 4) found.push({ path, posM: line.locate(open[0].x, open[0].y).s - nose, what: `there is no ground on ${open.length} m2, ${line.locate(open[0].x, open[0].y).off.toFixed(0)} m to the right` });
+
     // Our track in this tile, every metre, by cells of two.
     const rails = new Map<number, number>(), cell = (u: number, v: number) => Math.floor(u / 2) * 1e6 + Math.floor(v / 2);
     for (const i of builder.pathNear(id)) {
@@ -131,6 +140,22 @@ async function look({ run, builder }: { run: ServiceRun; builder: WorldBuilder }
     }
   }
   return found;
+}
+
+/** Places in a tile, a metre apart, with no ground over or under them. */
+function holes(g: BufferGeometry): [x: number, y: number][] {
+  const a = g.getAttribute("position").array, index = g.index!.array, covered = new Uint8Array(TILE_M * TILE_M), out: [number, number][] = [];
+  for (let k = 0; k < index.length; k += 3) {
+    const [x0, y0, x1, y1, x2, y2] = [0, 1, 2].flatMap((j) => [a[3 * index[k + j]], -a[3 * index[k + j] + 2]]), twice = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
+    if (Math.abs(twice) < 1e-3) continue;
+    const [c0, r0] = [Math.min(x0, x1, x2), Math.min(y0, y1, y2)].map((v) => Math.max(0, Math.floor(v - 0.5))), [c1, r1] = [Math.max(x0, x1, x2), Math.max(y0, y1, y2)].map((v) => Math.min(TILE_M, v + 0.5));
+    for (let r = r0; r < r1; r++) for (let c = c0; c < c1; c++) {
+      const x = c + 0.5 - x0, y = r + 0.5 - y0, u = (x * (y2 - y0) - (x2 - x0) * y) / twice, v = ((x1 - x0) * y - x * (y1 - y0)) / twice;
+      if (u >= -1e-4 && v >= -1e-4 && u + v <= 1.0001) covered[r * TILE_M + c] = 1;
+    }
+  }
+  for (let r = 1; r < TILE_M - 1; r++) for (let c = 1; c < TILE_M - 1; c++) if (!covered[r * TILE_M + c]) out.push([c + 0.5, r + 0.5]);
+  return out;
 }
 
 /** Places all over every triangle, FINE or closer. */
