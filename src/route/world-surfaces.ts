@@ -12,14 +12,16 @@ import { tuftShape } from "./world-parts.ts";
 
 import type { Board, Part, Surface } from "./world-parts.ts";
 
+/** What passes is as sharp as in a picture taken in so long (s), and never blurred by more than the second (m), or sleepers would run into one. */
+const SHUTTER_S = 1 / 120, MOST_M = 0.42;
+
 /**
- * How visible individual sleepers are at a speed. Once they pass at a good
- * fraction of their pitch per displayed frame they alias, and the track appears
- * to stand still or run backwards — so they blur into the ballast before that.
+ * How far things run while they are seen once, at a speed and with so long between two pictures. Where sleepers come near moving on by
+ * half their spacing in that time they begin to look like running backwards, and then like standing still: there they are softer.
  */
-export function sleeperVisibility(velMs: number, spacingM: number, fps = 60): number {
-  const pitchPerFrame = velMs / fps / spacingM;
-  return 1 - THREE.MathUtils.smoothstep(pitchPerFrame, 0.12, 0.4);
+export function blurAt(velMs: number, frameS: number, spacingM: number): number {
+  const v = Math.abs(velMs);
+  return Math.min(MOST_M, v * SHUTTER_S + 0.2 * THREE.MathUtils.smoothstep((v * frameS) / spacingM, 0.4, 0.8));
 }
 
 export function painted(w: number, h: number, paint: (ctx: CanvasRenderingContext2D) => void, srgb = true): THREE.CanvasTexture {
@@ -138,12 +140,15 @@ function createSurfaces(): Surfaces {
   const pictured = (name: string, plain: number, more: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ map: surfacePicture(name, plain), normalMap: surfacePicture(`${name}-normal`, FLAT, true), roughness: 0.95, ...more });
   /** The same, with stains over it that repeat after so many times its own length. */
   const stained = (it: THREE.MeshStandardMaterial, times: number) => { it.aoMap = surfacePicture("stains", 0xe0e0e0, true); it.aoMap.repeat.set(1 / times, 1 / times / 1.3); return it; };
+  const streaks = surfacePicture("smear", 0xcccccc);
+  streaks.channel = 1;
   const ballast = pictured("ballast", 0x9b9085, { vertexColors: true });
   const scatter = ballast.clone();
   Object.assign(scatter, { alphaMap: surfacePicture("ballast-height", 0xc0c0c0, true), alphaTest: 0.49, alphaToCoverage: true });
   return {
     ballast: shutOut(ballast), scatter: shutOut(scatter),
-    smear: shutOut(new THREE.MeshStandardMaterial({ map: surfacePicture("smear", 0xcccccc), vertexColors: true, transparent: true, depthWrite: false, opacity: 0, roughness: 0.95 })),
+    // Drawn at 0 too, or its shader would be made as the train moves off.
+    smear: shutOut(new THREE.MeshStandardMaterial({ map: streaks, color: 0xbaae9f, vertexColors: true, transparent: true, depthWrite: false, opacity: 0, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })),
     rust: shutOut(new THREE.MeshStandardMaterial({ map: rail, roughness: 0.85 })),
     polished: shutOut(new THREE.MeshStandardMaterial({ map: rail, roughnessMap: ofRail, metalnessMap: ofRail, roughness: 1, metalness: 1 })),
     sleeper: shutOut(pictured("sleepers", 0x7d7064, { vertexColors: true, transparent: true })),
@@ -160,13 +165,6 @@ function createSurfaces(): Surfaces {
     painted: shutOut(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.1 })),
     lampglass: new THREE.MeshStandardMaterial({ color: 0xd8dad8, roughness: 0.4, emissive: 0xffe2b0, emissiveIntensity: 0 }),
   };
-}
-
-/** At speed sleepers go, and stones run into streaks. */
-export function blurTrack({ sleeper, smear }: Surfaces, velMs: number, spacingM: number): void {
-  sleeper.opacity = sleeperVisibility(velMs, spacingM);
-  sleeper.visible = sleeper.opacity > 0.01;
-  smear.opacity = 0.9 * (1 - sleeper.opacity);            // drawn at 0 too, or its shader would be made as the train moves off
 }
 
 /** A station's name board, and the height of the band with its name on a wall (m). */
@@ -195,8 +193,30 @@ export class Mesher {
   private sleeper(gaugeM: number, top: number): THREE.BufferGeometry {
     const key = `${gaugeM} ${top}`;
     let shape = this.sleepers.get(key);
-    if (!shape) { this.sleepers.set(key, shape = sleeperShape(gaugeM, top)); this.shared.add(shape); }
+    if (!shape) { this.sleepers.set(key, shape = sleeperShape(gaugeM, top, this.blurM)); this.shared.add(shape); this.softened.set(shape, [gaugeM, top]); }
     return shape;
+  }
+
+  /** Shapes of sleepers in use, whose edges are softened together, and by how much they are. */
+  private readonly softened = new Map<THREE.BufferGeometry, [gaugeM: number, top: number]>();
+  private blurM = 0;
+  private seenAt = 0;
+  private frameS = SHUTTER_S;
+  /** What passes under the train blurs as it would to an eye: sleepers grow softer the faster it goes, and stones run into streaks. */
+  blur(velMs: number, spacingM: number): void {
+    const now = performance.now();
+    this.frameS += 0.03 * (THREE.MathUtils.clamp((now - this.seenAt) / 1000, 0.004, 0.034) - this.frameS);
+    this.seenAt = now;
+    const { smear } = this.surfaces, blurM = Math.round(blurAt(velMs, this.frameS, spacingM) * 200) / 200;
+    if (blurM === this.blurM) return;
+    this.blurM = blurM;
+    smear.opacity = 0.6 * THREE.MathUtils.smoothstep(blurM, 0.06, 0.4);
+    const made = new Map<string, THREE.BufferGeometry>();
+    for (const [shape, [gaugeM, top]] of this.softened) {
+      const key = `${gaugeM} ${top}`, now = made.get(key) ?? sleeperShape(gaugeM, top, blurM);
+      made.set(key, now);
+      for (const name of ["position", "normal", "color", "uv"]) { shape.getAttribute(name).array.set(now.getAttribute(name).array); shape.getAttribute(name).needsUpdate = true; }
+    }
   }
 
   /** Many of one shape, by their matrices. */
@@ -219,7 +239,11 @@ export class Mesher {
       if (!geometry.getAttribute("position").count) return null;
       const it = new THREE.Mesh(geometry, material);
       it.receiveShadow = true;
-      if (surface === "smear") it.renderOrder = 1;                  // over the sleepers
+      if (geometry.hasAttribute("uv1")) {
+        const streaks = new THREE.Mesh(geometry, this.surfaces.smear);
+        streaks.renderOrder = -1;                                   // under the sleepers
+        it.add(streaks);
+      }
       return it;
     }
     if (!places?.length) return null;
@@ -228,6 +252,7 @@ export class Mesher {
       shape = shape.clone();
       if (dark) shape.setAttribute("dark", new THREE.InstancedBufferAttribute(dark, 1));
       if (lamp) shape.setAttribute("lamp", new THREE.InstancedBufferAttribute(lamp, 1));
+      if (surface === "sleeper") this.softened.set(shape, [gaugeM!, top]);
     }
     const tinted = (mesh: THREE.InstancedMesh) => { if (tint) mesh.instanceColor = new THREE.InstancedBufferAttribute(tint, 3, true); return mesh; };
     if (placed) return tinted(this.placed(shape, material, places));
@@ -308,7 +333,7 @@ export class Mesher {
         this.names.delete(it.name);
       }
       if (it instanceof THREE.InstancedMesh) it.dispose();
-      if (it instanceof THREE.Mesh && !this.shared.has(it.geometry)) it.geometry.dispose();
+      if (it instanceof THREE.Mesh && !this.shared.has(it.geometry)) { it.geometry.dispose(); this.softened.delete(it.geometry); }
     });
   }
 }

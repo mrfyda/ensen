@@ -8,6 +8,8 @@ import { Alignment } from "../src/route/alignment.ts";
 import { platformParts } from "../src/route/platform-forms.ts";
 import { beds, PLAIN_BED, sleeperShape, sleepers } from "../src/route/track-bed.ts";
 
+import { blurAt } from "../src/route/world-surfaces.ts";
+
 import type { Piece } from "../src/route/track-bed.ts";
 import type { Part } from "../src/route/world-parts.ts";
 
@@ -23,7 +25,7 @@ test("where the beds of two tracks lie over each other they are as dirty as each
   for (const laid of all) for (const bed of of(beds([laid], all, () => false, CENTRE), "ballast")) {
     const at = bed.getAttribute("position"), tint = bed.getAttribute("color");
     for (let i = 0; i < at.count; i++) {
-      if (Math.abs(at.getY(i) + 0.2) > 1e-6) continue;
+      if (at.getY(i) < -0.3) continue;
       const key = `${at.getX(i).toFixed(0)} ${(at.getZ(i) * 10).toFixed(0)}`, colour = [tint.getX(i), tint.getY(i), tint.getZ(i)], other = colours.get(key);
       if (!other) { colours.set(key, colour); continue; }
       met++;
@@ -59,6 +61,17 @@ test("a sleeper fits its gauge, and faces up", () => {
       assert.ok(up.getY(i) > -1e-6, "nothing of it faces down");
       assert.ok(v.getY(i) > 1 - (top + 1) / 8 && v.getY(i) < 1 - top / 8, "and it wears one top only");
     }
+  }
+});
+
+test("the faster it goes the softer a sleeper is, and it is never gone", () => {
+  for (const fps of [60, 120]) for (let kmh = 0, before = 1; kmh <= 220; kmh += 10) {
+    const shape = sleeperShape(1.668, 0, blurAt(kmh / 3.6, 1 / fps, 0.6)), at = shape.getAttribute("position"), tint = shape.getAttribute("color"), profile = new Map<number, number>();
+    for (let i = 0; i < at.count; i++) if (Math.abs(at.getZ(i) - 0.7) < 1e-6 && at.getY(i) < 0.07) profile.set(at.getX(i), tint.getW(i));
+    const x = [...profile].sort((a, b) => a[0] - b[0]), most = Math.max(...profile.values()), sum = x.slice(1).reduce((all, [u, a], i) => all + (u - x[i][0]) * (a + x[i][1]) / 2, 0);
+    assert.ok(most <= before && most > 0.5 && before - most < 0.25, `${kmh} km/h: ${most} of it at its middle`);
+    if (kmh >= 30) assert.ok(Math.abs(sum - 0.23) < 0.012, `${kmh} km/h: as much of it as there is of a sleeper, ${sum}`);
+    before = most;
   }
 });
 

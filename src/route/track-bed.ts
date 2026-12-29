@@ -24,6 +24,10 @@ export interface Piece { points: number[]; z: number[]; along: number; covered: 
 /** The picture of the ballast repeats in this. */
 export const BALLAST_TILE_M = 4;
 const RAIL_TILE_M = 4, BROAD_M = 1.668;
+/** The picture of the streaks that stones run into at speed: along the track, and across. */
+const STREAKS_M = [8, 4] as const;
+/** Another track further off than this changes nothing of a bed. */
+const REACH_M = 6.5;
 const BALLAST_Y = -0.2, GROUND_Y = -BED_M;
 
 // Cross-sections, [metres right of the centre line, height], drawn left to right.
@@ -35,14 +39,8 @@ const HALF_BED: Section = [[0, BALLAST_Y], [0.5, BALLAST_Y], [0.72, BALLAST_Y], 
 /** Its foot, where stones lie singly on the ground, and how much of the ground they hide there. */
 const FOOT: Section = [[3.2, -0.68], [3.5, GROUND_Y + 0.02], [4, GROUND_Y + 0.02]], COVER = [1, 0.72, 0.49];
 
-/** Over all of it lies what is seen of it at speed: just above the sleepers, and down to the shoulder. */
-const HALF_SMEAR: Section = [[0, -0.158], [0.5, -0.158], [0.72, -0.158], [1.02, -0.158], [1.29, -0.158], [1.31, -0.158], [1.6, -0.19], [2.2, -0.19], [2.62, -0.32], [3.25, -0.7]];
-/** Mean colours of the pictures, over the 0.6 that the streaks are of white. */
-const SMEARED = { stone: [0.49, 0.42, 0.345], concrete: [0.385, 0.31, 0.235], timber: [0.15, 0.105, 0.075] };
-
 const mirrored = (half: Section): Section => half.map(([x, y]): [number, number] => [-x, y]).reverse();
 const BED: Section = [...mirrored(HALF_BED), ...HALF_BED.slice(1)];
-const SMEAR: Section = [...mirrored(HALF_SMEAR), ...HALF_SMEAR.slice(1)];
 const shifted = (section: Section, by: number): Section => section.map(([x, y]) => [x + by, y]);
 /** The bed of a narrower gauge is narrower by as much. */
 const narrowed = (section: Section, gaugeM: number): Section => section.map(([x, y]) => [x - (Math.sign(x) * Math.max(0, BROAD_M - gaugeM)) / 2, y]);
@@ -73,44 +71,130 @@ function dirt(x: number, y: number, off: number, gaugeM: number, brown: boolean,
   return [0, 1, 2].map((k) => black * (1 - much * (1 - lerp(GREASE[k], DUST[k], rail))) * (1 - (0.25 + 0.75 * age * patch) * (1 - AGE[k])) * (brown ? TAN[k] : 1));
 }
 
+const lumps = patches(2.3), pebbles = patches(0.9), heaps = patches(7.3);
+/** The bed is made in steps of this, and is uneven from one to the next. */
+const STEP_M = 1;
+
+/**
+ * How far ballast is from lying flat at a place, `off` metres from the middle of the nearest track: outward, and up. Low between
+ * the rails and clear of them, heaped over the ends of the sleepers, and with a shoulder that was tipped and not drawn.
+ */
+export function relief(x: number, y: number, off: number, gaugeM: number): [out: number, up: number] {
+  const o = off + Math.max(0, BROAD_M - gaugeM) / 2, a = lumps(x, y) - 0.5, b = pebbles(x, y) - 0.5, c = heaps(x, y) - 0.5, { smoothstep } = THREE.MathUtils;
+  const atRail = 1 - smoothstep(Math.abs(o - railAt(BROAD_M)), 0.12, 0.3), beyond = smoothstep(o, 1.1, 1.5), edge = smoothstep(o, 1.9, 2.5);
+  return [edge * (0.36 * c + 0.22 * a), (1 - atRail) * ((1 - beyond) * (0.03 * b - 0.01) + beyond * (0.022 * (1 - edge) + 0.09 * a + 0.04 * b)) - 0.012 * atRail];
+}
+
+/** Height of a bed that lies flat, at a distance from the middle of its track. */
+export function bedHeight(off: number, gaugeM: number): number {
+  const o = off + Math.max(0, BROAD_M - gaugeM) / 2, all = [...HALF_BED, ...FOOT.slice(1)], k = Math.max(1, all.findIndex(([x]) => x >= o));
+  if (o >= all.at(-1)![0]) return all.at(-1)![1];
+  const [[x0, y0], [x1, y1]] = [all[k - 1], all[k]];
+  return y0 + ((o - x0) / (x1 - x0)) * (y1 - y0);
+}
+
+/** What lies near a place on the tracks: the stretches between their points, as x, y, dx, dy, and how far off the nearest is. */
+export function stretchesNear(all: Piece[], x: number, y: number, reachM: number): number[] {
+  const found: number[] = [];
+  for (const { points: q } of all) for (let k = 0; k + 3 < q.length; k += 2) {
+    const dx = q[k + 2] - q[k], dy = q[k + 3] - q[k + 1];
+    if (offFrom([q[k], q[k + 1], dx, dy], x, y) < reachM) found.push(q[k], q[k + 1], dx, dy);
+  }
+  return found;
+}
+export function offFrom(s: number[], x: number, y: number): number {
+  let least = Infinity;
+  for (let k = 0; k < s.length; k += 4) {
+    const t = Math.max(0, Math.min(1, ((x - s[k]) * s[k + 2] + (y - s[k + 1]) * s[k + 3]) / (s[k + 2] ** 2 + s[k + 3] ** 2 || 1)));
+    least = Math.min(least, (s[k] + t * s[k + 2] - x) ** 2 + (s[k + 1] + t * s[k + 3] - y) ** 2);
+  }
+  return Math.sqrt(least);
+}
+
+/** A surface laid over a line in rows of points, which share them. */
+class Sheet {
+  private at: Record<"position" | "uv" | "uv1" | "dark" | "lamp", number[]> = { position: [], uv: [], uv1: [], dark: [], lamp: [] };
+  private tint: number[] = [];
+  private index: number[] = [];
+  private columns = 0;
+  private centre: Place;
+  constructor(centre: Place) { this.centre = centre; }
+  /** Begins a new one with so many points to a row. */
+  begin(columns: number): void { this.columns = -columns; }
+  row(points: [x: number, y: number, z: number, along: number, right: number][], tints: number[][], dark: number, lamp: number): void {
+    const n = Math.abs(this.columns), first = this.at.position.length / 3, { x: cx, y: cy, z: cz } = this.centre;
+    const [ox, oy] = [Math.round(cx / BALLAST_TILE_M) * BALLAST_TILE_M, Math.round(cy / BALLAST_TILE_M) * BALLAST_TILE_M];
+    points.forEach(([x, y, z, along, right], k) => {
+      this.at.position.push(x - cx, z - cz, cy - y); this.at.uv.push((x - ox) / BALLAST_TILE_M, (y - oy) / BALLAST_TILE_M); this.at.uv1.push(along / STREAKS_M[0], right / STREAKS_M[1]);
+      this.at.dark.push(dark); this.at.lamp.push(lamp);
+      this.tint.push(...tints[k].map((v) => Math.max(0, Math.min(255, Math.round(255 * v)))));
+    });
+    if (this.columns > 0) for (let k = first; k < first + n - 1; k++) this.index.push(k - n, k - n + 1, k, k - n + 1, k + 1, k);
+    this.columns = n;
+  }
+  geometry(): THREE.BufferGeometry {
+    const g = new THREE.BufferGeometry(), { dark, lamp, ...always } = this.at;
+    for (const [name, v] of Object.entries(always)) g.setAttribute(name, new THREE.Float32BufferAttribute(v, name === "position" ? 3 : 2));
+    if (dark.some((v) => v > 0)) g.setAttribute("dark", new THREE.Float32BufferAttribute(dark, 1));
+    if (lamp.some((v) => v > 0)) g.setAttribute("lamp", new THREE.Float32BufferAttribute(lamp, 1));
+    g.setAttribute("color", new THREE.Uint8BufferAttribute(this.tint, (3 * this.tint.length) / this.at.position.length, true));
+    g.setIndex(this.index);
+    g.computeVertexNormals();
+    return g;
+  }
+}
+
 /** Ballast, rails and their heads, for some lengths of track among `all` that are near. No stones lie beside the ballast where a bridge has its walls. */
 export function beds(laid: Piece[], all: Piece[], onBridge: (x: number, y: number) => boolean, centre: Place): Part[] {
-  const bed = new Ribbon(centre), foot = new Ribbon(centre), smear = new Ribbon(centre), rust = new Ribbon(centre), head = new Ribbon(centre);
-  for (const { points: p, z, dark, lamp, along, gaugeM, bed: { timber, brown } } of laid) {
-    // Where tracks come together their beds overlap, and have to be as dirty as each other there.
-    const beside: number[][] = [], near = (i: number) => (beside[i] ??= all.flatMap(({ points: q }) => {
-      const found: number[] = [];
-      for (let k = 0; k + 3 < q.length; k += 2) if (Math.min(Math.hypot(q[k] - p[2 * i], q[k + 1] - p[2 * i + 1]), Math.hypot(q[k + 2] - p[2 * i], q[k + 3] - p[2 * i + 1])) < 14) found.push(q[k], q[k + 1], q[k + 2], q[k + 3]);
-      return found;
-    }));
-    const paint = (x: number, y: number, i: number): number[] => {
-      const s = near(i);
-      let least = 9e9;
-      for (let k = 0; k < s.length; k += 4) {
-        const dx = s[k + 2] - s[k], dy = s[k + 3] - s[k + 1], t = Math.max(0, Math.min(1, ((x - s[k]) * dx + (y - s[k + 1]) * dy) / (dx * dx + dy * dy || 1)));
-        least = Math.min(least, (s[k] + t * dx - x) ** 2 + (s[k + 1] + t * dy - y) ** 2);
-      }
-      return dirt(x, y, Math.sqrt(least), gaugeM, brown, lamp?.[i] ?? 0);
-    };
-    bed.lay(p, z, narrowed(BED, gaugeM), { dark, lamp, paint: (x, y, i, k) => { const at = Math.max(0, Math.abs(BED[k][0]) - 2.4) / 0.8; return paint(x, y, i).map((v, c) => v * (1 - at * (1 - EARTH[c]))); } });
-    for (const [side, cover] of [[mirrored(FOOT), [...COVER].reverse()], [FOOT, COVER]] as const) foot.lay(p, z, narrowed(side, gaugeM), { dark, lamp, paint: (x, y, i, k) => [...paint(x, y, i).map((v, c) => v * EARTH[c]), cover[k] === COVER[2] && onBridge(p[2 * i], p[2 * i + 1]) ? 0 : cover[k]] });
-    const [stone, sleeper] = timber ? [SMEARED.stone, SMEARED.timber] : [SMEARED.stone, SMEARED.concrete];
-    smear.lay(p, z, narrowed(SMEAR, gaugeM), {
-      dark, lamp, along: { v: SMEAR.map(([x]) => x / 4), tileM: 8, from: along }, paint: (x, y, i, k) => {
-        const [right] = SMEAR[k], share = Math.abs(right) < SLEEPER_M / 2 ? 0.45 : 0;
-        return [...paint(x, y, i).map((v, c) => (1 - share) * v * stone[c] + share * sleeper[c]), Math.abs(right) < 3 ? 1 : 0];
-      },
+  const bed = new Sheet(centre), feet = new Sheet(centre), rust = new Ribbon(centre), head = new Ribbon(centre);
+  for (const it of laid) {
+    const { points: p, z, dark, lamp, along, gaugeM, bed: { brown } } = it, others = all.filter((q) => q !== it);
+    const section = narrowed(BED, gaugeM), sides = [mirrored(FOOT), FOOT].map((half) => narrowed(half, gaugeM));
+    const rows = rowsOf(it), made = rows.map(({ x, y, z: h, rx, ry, run, i, f }) => {
+      const near = stretchesNear(others, x, y, REACH_M), mix = (v?: number[]) => (v ? v[i] + f * ((v[i + 1] ?? v[i]) - v[i]) : 0), shine = mix(lamp), bridge = onBridge(p[2 * i], p[2 * i + 1]);
+      /** A point of the section moved to where the stones really lie there, and what they look like. */
+      const place = (right: number, up: number): [[number, number, number, number, number], number[]] => {
+        const off = Math.min(Math.abs(right), offFrom(near, x + rx * right, y + ry * right)), [out, lift] = relief(x + rx * right, y + ry * right, off, gaugeM), r = right + (bridge ? 0 : Math.sign(right) * out);
+        return [[x + rx * r, y + ry * r, h + up + lift, run, right], dirt(x + rx * right, y + ry * right, off, gaugeM, brown, shine)];
+      };
+      const across = section.map(([right, up]) => place(right, up));
+      across.forEach(([, tint], k) => { const earth = Math.max(0, Math.abs(BED[k][0]) - 2.4) / 0.8; tint.forEach((v, c) => { tint[c] = v * (1 - earth * (1 - EARTH[c])); }); });
+      const foot = sides.map((side) => side.map(([right, up], k) => {
+        const [at, tint] = place(right, up), cover = COVER[Math.sign(right) > 0 ? k : FOOT.length - 1 - k];
+        return [at, [...tint.map((v, c) => v * EARTH[c]), bridge && cover === COVER[2] ? 0 : cover]] as const;
+      }));
+      return { across, foot, dark: mix(dark), shine };
     });
+    bed.begin(section.length);
+    for (const row of made) bed.row(row.across.map(([at]) => at), row.across.map(([, tint]) => tint), row.dark, row.shine);
+    for (const side of [0, 1]) {
+      feet.begin(FOOT.length);
+      for (const row of made) feet.row(row.foot[side].map(([at]) => at), row.foot[side].map(([, tint]) => [...tint]), row.dark, row.shine);
+    }
     for (const side of [-1, 1]) {
       const at = side * railAt(gaugeM), on = (v: number[]): Along => ({ v, tileM: RAIL_TILE_M, from: along + (side > 0 ? 1.7 : 0) });
       rust.lay(p, z, shifted(RAIL, at), { dark, lamp, along: on(SIDE_V) });
       head.lay(p, z, shifted(HEAD, at), { dark, lamp, along: on(headV(-side)) });
     }
   }
-  return [
-    { surface: "ballast", geometry: bed.geometry(BALLAST_TILE_M) }, { surface: "scatter", geometry: foot.geometry(BALLAST_TILE_M) }, { surface: "smear", geometry: smear.geometry() },
-    { surface: "rust", geometry: rust.geometry() }, { surface: "polished", geometry: head.geometry() },
-  ];
+  return [{ surface: "ballast", geometry: bed.geometry() }, { surface: "scatter", geometry: feet.geometry() }, { surface: "rust", geometry: rust.geometry() }, { surface: "polished", geometry: head.geometry() }];
+}
+
+/** Places along a length of track closer than its own points, the way to the right there, and between which points they are. */
+function rowsOf({ points: p, z, along }: Piece) {
+  const rows: { x: number; y: number; z: number; rx: number; ry: number; run: number; i: number; f: number }[] = [], n = z.length;
+  let run = along;
+  /** To the right at a point: square to the way past it. */
+  const right = (i: number) => { const a = Math.max(0, i - 1), b = Math.min(n - 1, i + 1), dx = p[2 * b] - p[2 * a], dy = p[2 * b + 1] - p[2 * a + 1], l = Math.hypot(dx, dy) || 1; return [dy / l, -dx / l]; };
+  for (let i = 0; i + 1 < n; i++) {
+    const dx = p[2 * i + 2] - p[2 * i], dy = p[2 * i + 3] - p[2 * i + 1], l = Math.hypot(dx, dy), steps = Math.max(1, Math.round(l / STEP_M)), [a, b] = [right(i), right(i + 1)];
+    for (let k = 0; k < steps + (i + 2 === n ? 1 : 0); k++) {
+      const f = k / steps;
+      rows.push({ x: p[2 * i] + f * dx, y: p[2 * i + 1] + f * dy, z: z[i] + f * (z[i + 1] - z[i]), rx: a[0] + f * (b[0] - a[0]), ry: a[1] + f * (b[1] - a[1]), run: run + f * l, i, f });
+    }
+    run += l;
+  }
+  return rows;
 }
 
 // ── Sleepers ─────────────────────────────────────────────────────────────────
@@ -119,40 +203,47 @@ const SLEEPER_M = 2.6, TOPS = 8;
 const SEAT_Y = 0.06, FOOT_Y = 0.01, FORMS = { concrete: { END_Y: 0.052, DIP_Y: 0.038, HALF_M: 0.1, FOOT_M: 0.142 }, timber: { END_Y: 0.06, DIP_Y: 0.06, HALF_M: 0.11, FOOT_M: 0.132 } };
 const CLIP: readonly number[] = [0.42, 0.31, 0.25];
 
-/** A sleeper lying across x, wearing one of the tops in their picture, with the clips that hold both rails. */
-export function sleeperShape(gaugeM: number, top: number): THREE.BufferGeometry {
-  const { END_Y, DIP_Y, HALF_M, FOOT_M } = FORMS[top < TOPS / 2 ? "concrete" : "timber"];
+/**
+ * A sleeper lying across x, wearing one of the tops in their picture, with the clips that hold both rails. `blurM` is how far it
+ * is carried along while one picture is taken: it is as much wider then, and softer at its edges, as a camera would show it.
+ */
+export function sleeperShape(gaugeM: number, top: number, blurM = 0): THREE.BufferGeometry {
+  const { END_Y, DIP_Y, HALF_M, FOOT_M } = FORMS[top < TOPS / 2 ? "concrete" : "timber"], { smoothstep, lerp } = THREE.MathUtils;
   const pos: number[] = [], uv: number[] = [], tint: number[] = [], rail = railAt(gaugeM), end = SLEEPER_M / 2 - Math.max(0, BROAD_M - gaugeM) / 2;
-  const quad = (corners: [number, number, number][], at: (c: [number, number, number]) => [number, number], colour: readonly number[]) => {
-    for (const k of [0, 1, 2, 0, 2, 3]) { pos.push(...corners[k]); uv.push(...at(corners[k])); tint.push(...colour); }
+  // Something `wide` moved on by `blurM` is there all the time only in its middle, and nowhere if it is moved on further than that.
+  const wide = 2 * HALF_M + 0.03, soft = smoothstep(blurM, 0, 0.06), there = Math.min(1, wide / (blurM || 1e-9));
+  const half = blurM < wide ? Math.min(HALF_M, (wide - blurM) / 2) : (blurM - wide) / 2, foot = Math.max(FOOT_M, (wide + blurM) / 2), footY = lerp(FOOT_Y, END_Y - 0.006, soft);
+  type Corner = [x: number, y: number, z: number, alpha: number];
+  const quad = (corners: Corner[], at: (c: Corner) => [number, number], colour: readonly number[]) => {
+    for (const k of [0, 1, 2, 0, 2, 3]) { const [x, y, z, alpha] = corners[k]; pos.push(x, y, z); uv.push(...at(corners[k])); tint.push(...colour, alpha); }
   };
   // Stains in the picture are where rails of the broad gauge lie.
   const broad = railAt(BROAD_M), across = (z: number) => Math.sign(z) * (Math.abs(z) < rail ? (Math.abs(z) / rail) * broad : broad + ((Math.abs(z) - rail) / (end - rail)) * (SLEEPER_M / 2 - broad));
-  const on = ([x, , z]: [number, number, number]): [number, number] => [across(z) / SLEEPER_M + 0.5, 1 - (top + 0.5 - (x / 0.142) * 0.47) / TOPS];
-  const stops: [number, number][] = [[-end, END_Y], [-rail - 0.17, SEAT_Y], [-rail + 0.17, SEAT_Y], [0, DIP_Y], [rail - 0.17, SEAT_Y], [rail + 0.17, SEAT_Y], [end, END_Y]], white = [1, 1, 1];
+  const on = ([x, , z]: Corner): [number, number] => [across(z) / SLEEPER_M + 0.5, 1 - (top + 0.5 - (Math.abs(x) > half + 1e-6 ? Math.sign(x) * FOOT_M : (x / (half || 1)) * HALF_M) / 0.142 * 0.47) / TOPS];
+  const stops: [number, number][] = [[-end, END_Y], [-rail - 0.17, SEAT_Y], [-rail + 0.17, SEAT_Y], [0, DIP_Y], [rail - 0.17, SEAT_Y], [rail + 0.17, SEAT_Y], [end, END_Y]], white = [1, 1, 1], gone = there * (1 - soft);
   for (let i = 0; i + 1 < stops.length; i++) {
-    const [[a, h], [b, j]] = [stops[i], stops[i + 1]];
-    quad([[-HALF_M, h, a], [-HALF_M, j, b], [HALF_M, j, b], [HALF_M, h, a]], on, white);
+    const [[a, h], [b, j]] = [stops[i], stops[i + 1]], low = (y: number) => footY + soft * (y - END_Y);
+    quad([[-half, h, a, there], [-half, j, b, there], [half, j, b, there], [half, h, a, there]], on, white);
     for (const s of [-1, 1]) {
-      const face: [number, number, number][] = [[s * HALF_M, h, a], [s * HALF_M, j, b], [s * FOOT_M, FOOT_Y, b], [s * FOOT_M, FOOT_Y, a]];
+      const face: Corner[] = [[s * half, h, a, there], [s * half, j, b, there], [s * foot, low(j), b, gone], [s * foot, low(h), a, gone]];
       quad(s > 0 ? face : face.reverse(), on, white);
     }
   }
   for (const s of [-1, 1]) {
-    const face: [number, number, number][] = [[-HALF_M, END_Y, s * end], [HALF_M, END_Y, s * end], [FOOT_M, FOOT_Y, s * end], [-FOOT_M, FOOT_Y, s * end]];
+    const face: Corner[] = [[-half, END_Y, s * end, there], [half, END_Y, s * end, there], [foot, footY, s * end, gone], [-foot, footY, s * end, gone]];
     quad(s > 0 ? face.reverse() : face, on, white);
   }
-  const bare = (): [number, number] => [0.5, 1 - (top + 0.5) / TOPS];
+  const bare = (): [number, number] => [0.5, 1 - (top + 0.5) / TOPS], w = 0.045 + blurM / 2, held = 0.045 / w;
   for (const s of [-1, 1]) for (const out of [-1, 1]) {
     // A wedge beside the foot of the rail, high at the rail.
-    const z0 = s * rail + out * 0.055, z1 = s * rail + out * 0.135, [hi, lo, w] = [SEAT_Y + 0.04, SEAT_Y + 0.012, 0.045];
-    const face: [number, number, number][] = [[-w, hi, z0], [w, hi, z0], [w, lo, z1], [-w, lo, z1]], [a, b, c, d] = face, down = (v: [number, number, number]): [number, number, number] => [v[0], SEAT_Y - 0.01, v[2]];
+    const z0 = s * rail + out * 0.055, z1 = s * rail + out * 0.135, [hi, lo] = [SEAT_Y + 0.04, SEAT_Y + 0.012];
+    const face: Corner[] = [[-w, hi, z0, held], [w, hi, z0, held], [w, lo, z1, held], [-w, lo, z1, held]], [a, b, c, d] = face, down = (v: Corner): Corner => [v[0], SEAT_Y - 0.01, v[2], held];
     for (const f of [[d, c, b, a], [a, d, down(d), down(a)], [c, b, down(b), down(c)], [d, c, down(c), down(d)]]) quad(out > 0 ? f : [...f].reverse(), bare, CLIP);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-  g.setAttribute("color", new THREE.Float32BufferAttribute(tint, 3));
+  g.setAttribute("color", new THREE.Float32BufferAttribute(tint, 4));
   g.computeVertexNormals();
   return g;
 }
