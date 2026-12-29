@@ -122,6 +122,14 @@ export class WaterMirror {
     waves.mirrorMap.value = this.target.texture;
   }
 
+  /** Makes the shaders that its picture needs of all there is in the scene. */
+  compile(camera: THREE.Camera): Promise<unknown> {
+    this.renderer.setRenderTarget(this.target);
+    const made = this.renderer.compileAsync(this.scene, camera);
+    this.renderer.setRenderTarget(null);
+    return made;
+  }
+
   /** For a picture a camera is about to take of water at a height in the scene, or of none. */
   take(camera: THREE.PerspectiveCamera, high: number | null): void {
     if (high === null || camera.position.y < high + 0.5) { waves.mirrorHigh.value = 1e6; return; }
@@ -146,14 +154,12 @@ export class WaterMirror {
     p[2] = cut.x; p[6] = cut.y; p[10] = cut.z + 1; p[14] = cut.w;
     from.projectionMatrixInverse.copy(from.projectionMatrix).invert();
 
-    const before = renderer.getRenderTarget(), { autoUpdate } = renderer.shadowMap, alpha = renderer.getClearAlpha();
-    renderer.shadowMap.autoUpdate = false;
+    const before = renderer.getRenderTarget(), alpha = renderer.getClearAlpha();
     renderer.setClearAlpha(0);
     renderer.setRenderTarget(target);
     renderer.render(scene, from);
     renderer.setRenderTarget(before);
     renderer.setClearAlpha(alpha);
-    renderer.shadowMap.autoUpdate = autoUpdate;
   }
 
   dispose(): void { this.target.dispose(); }

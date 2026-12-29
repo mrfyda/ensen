@@ -91,8 +91,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
   const scene = new THREE.Scene();
   const sun = new THREE.DirectionalLight();
   const stage: Stage = { renderer, scene, sun, surfaces: world.mesher.surfaces }, light = o.light(stage, world), living = o.living?.(stage, light) ?? null;
-  const shadows = new SunShadows(renderer, scene, sun, (map) => world.casts?.(map)), skyShade = new SkyShade(renderer, scene), mirror = new WaterMirror(renderer, scene), nothing = new THREE.OrthographicCamera(), speck = new THREE.WebGLRenderTarget(1, 1);
-  nothing.position.y = -1e5;
+  const shadows = new SunShadows(renderer, scene, sun, (map) => world.casts?.(map)), skyShade = new SkyShade(renderer, scene), mirror = new WaterMirror(renderer, scene);
   world.onBuilt = (x, y, radiusM) => { shadows.touch(); skyShade.touch(x, y, radiusM); };
   scene.add(world.root);
   if (living) scene.add(living.root);
@@ -259,22 +258,18 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
     const trains = !cab && velMs ? 2 : living?.seen.some((t) => t.kmh > 0 && t.awayM < 260) ? 2 : 0;
     shadows.follow(nose, focus, metres, light.sun, sun.intensity > 0, trains);
     skyShade.follow(nose, from.position, ahead, world.readyAt(lastS) ? 2 : 8);
-    const water = world.waterSeen?.(from) ?? null;
-    if (water !== null && renderer.shadowMap.autoUpdate) {
-      // Shadows are drawn with the first picture, for the camera that it is of: here for one that sees nothing.
-      renderer.setRenderTarget(speck);
-      renderer.render(scene, nothing);
-      renderer.setRenderTarget(null);
-      renderer.shadowMap.autoUpdate = false;
-    }
-    mirror.take(from, water);
+    mirror.take(from, world.waterSeen?.(from) ?? null);
   }
 
   const eyeCamera = new THREE.PerspectiveCamera(58, 16 / 9, world.horizon ? 1 : 0.4, world.horizon ? 16_000 : 9000);
   eyeCamera.rotation.order = "YXZ";
   const roll = new THREE.Quaternion();
   world.keep(line.fromEngine(o.startM), 1300, true);        // it can be made while the rest is made ready
-  await world.prepare?.(renderer, scene, eyeCamera);
+  await world.prepare?.(scene, async () => {
+    // For the page and for what water mirrors, which are drawn with shaders of their own.
+    await Promise.all([renderer.compileAsync(scene, eyeCamera), mirror.compile(eyeCamera)]);
+    renderer.render(scene, eyeCamera);                       // and their pictures go to the card
+  });
   await living?.prepare(line.at(line.fromEngine(o.startM)), eyeCamera);
   const view: OutsideView = {
     trainM, living, onTrouble: null, stands: { camera, cars, world },
@@ -341,7 +336,6 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
       shadows.dispose();
       skyShade.dispose();
       mirror.dispose();
-      speck.dispose();
       world.dispose();
       renderer.domElement.remove();
       renderer.dispose();

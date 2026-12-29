@@ -132,8 +132,7 @@ export class SkyShade {
   }
 
   private draw(due: { level: Level; i: number; j: number; block: Block }[], nose: Place): void {
-    const { renderer, scene, from } = this, { autoUpdate } = renderer.shadowMap, target = renderer.getRenderTarget(), { environment, fog } = scene, clear = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha();
-    renderer.shadowMap.autoUpdate = false;
+    const { renderer, scene, from } = this, target = renderer.getRenderTarget(), { environment, fog } = scene, clear = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha();
     renderer.setClearColor(0x000000, 1);
     scene.environment = null; scene.fog = null;
     this.tall.uniforms.level.value = skyMaps.skyLevel.value;
@@ -160,7 +159,6 @@ export class SkyShade {
     Object.assign(scene, { environment, fog });
     renderer.setClearColor(clear, alpha);
     renderer.setRenderTarget(target);
-    renderer.shadowMap.autoUpdate = autoUpdate;
   }
 
   dispose(): void { for (const { target } of this.levels) target.dispose(); this.heights.dispose(); this.tall.dispose(); this.open.dispose(); skyMaps.skyMap.value = MAPS.map(blank); }

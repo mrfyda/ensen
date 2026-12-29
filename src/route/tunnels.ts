@@ -11,7 +11,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 
 import { HAZE, haze } from "./haze.ts";
 import { SKYLIGHT, skyMaps } from "./sky-shade.ts";
-import { SUNLIGHT } from "./sun-shadows.ts";
+import { SUNLIGHT, sunMaps } from "./sun-shadows.ts";
 
 import type { RouteTrack } from "../../schemas/types.js";
 import type { Alignment } from "./alignment.ts";
@@ -230,7 +230,7 @@ const SUN = `
   #if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )
     getDirectionalLightInfo( directionalLights[ 0 ], directLight );
     directLight.color *= 1.0 - gone;
-    if ( receiveShadow && directLight.color.r > 0.0 && dot( geometryNormal, directLight.direction ) > 0.0 ) directLight.color *= sunlight();
+    if ( receiveShadow && directLight.color.r > 0.0 && dot( geometryNormal, directLight.direction ) > 0.0 ) directLight.color *= sunlight( vHere, inverseTransformDirection( nonPerturbedNormal, viewMatrix ) );
     RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
   #endif
 
@@ -252,7 +252,7 @@ export function shutOut<M extends THREE.Material>(material: M, kind: "inside" | 
   const train = kind === "train", other = kind === "other", { ShaderChunk } = THREE, before = material.onBeforeCompile, key = material.customProgramCacheKey();
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
-    Object.assign(shader.uniforms, { ...haze, ...skyMaps, openAirM, trainInDark: trainInDark.along, trainByLamp: trainInDark.lamp, trainM: trainInDark.lengthM, lampOutside: lampLight.outside, lampInside: lampLight.inside, lampsHere });
+    Object.assign(shader.uniforms, { ...haze, ...skyMaps, ...sunMaps, openAirM, trainInDark: trainInDark.along, trainByLamp: trainInDark.lamp, trainM: trainInDark.lengthM, lampOutside: lampLight.outside, lampInside: lampLight.inside, lampsHere });
     shader.vertexShader = shader.vertexShader.replace("#include <common>", train
       ? `#include <common>\nuniform float trainInDark[${TRAIN_STEPS + 1}];\nuniform float trainByLamp[${TRAIN_STEPS + 1}];\nuniform float trainM;\nvarying float vDark;\nvarying float vLamp;\nvarying vec3 vHere;`
       : `#include <common>${other ? "\nuniform float lampsHere;" : "\nattribute float dark;\nattribute float lamp;"}\nvarying float vDark;\nvarying float vLamp;\nvarying vec3 vHere;`)
@@ -272,7 +272,7 @@ export function shutOut<M extends THREE.Material>(material: M, kind: "inside" | 
     shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>\nvarying float vDark;\nvarying float vLamp;\nvarying vec3 vHere;\nuniform float openAirM;\nuniform vec3 lampOutside;\nuniform vec3 lampInside;\n${SKYLIGHT}\n${HAZE}`)
       .replace("#include <shadowmap_pars_fragment>", `#include <shadowmap_pars_fragment>\n${SUNLIGHT}`)
       .replace("void main() {", `void main() {\nfloat gone = ${kind === "ground" ? "gl_FrontFacing ? vDark : 1.0 - smoothstep(200.0, 300.0, vFogDepth)" : "vDark"};`)
-      .replace("#include <lights_fragment_begin>", ShaderChunk.lights_fragment_begin.replace(/#if \( NUM_DIR_LIGHTS > 0 \)[^]*?#if \( NUM_RECT_AREA_LIGHTS/, kind === "leaves" ? SUN.replace("sunlight()", "mix(0.2, 1.0, sunlight())") : SUN))
+      .replace("#include <lights_fragment_begin>", ShaderChunk.lights_fragment_begin.replace(/#if \( NUM_DIR_LIGHTS > 0 \)[^]*?#if \( NUM_RECT_AREA_LIGHTS/, kind === "leaves" ? SUN.replace(/sunlight\(.*\);/, "mix( 0.2, 1.0, sunlight( vHere, vec3( 0.0 ) ) );") : SUN))
       .replace("#include <normal_fragment_maps>", kind === "leaves" ? "#include <normal_fragment_maps>\nnormal *= faceDirection;" : "#include <normal_fragment_maps>")
       .replace("#include <lights_fragment_maps>", `#include <lights_fragment_maps>
         float open = (1.0 - gone) * ${kind === "leaves" ? "mix(0.55, 1.0, skylight(vHere, vec3(0.0)))" : "skylight(vHere, inverseTransformDirection(normal, viewMatrix))"};

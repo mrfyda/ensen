@@ -45,6 +45,8 @@ const AT_ONCE = 2;
 /** Milliseconds a frame for putting what was made in the scene. */
 const BUDGET_MS = 2.5, HURRY_MS = 25;
 const SEA_M = 0;
+/** Water takes the longest to draw: after all else, only what is seen of it is. */
+const WATER_LAST = 900;
 /** How near a tile with water must be for the land round it to be mirrored in it. */
 const WATER_M = 1500;
 
@@ -64,6 +66,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
   const gone = new Map<string, THREE.DataTexture>();             // of each square: which of its tiles are there in full
 
   const sheet = new THREE.Mesh(seaSheet(), S.water);
+  sheet.renderOrder = WATER_LAST;
 
   // ── What is wanted ───────────────────────────────────────────────────────
   const name = (w: Wanted) => `${w.what} ${w.id}`;
@@ -119,7 +122,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
       const m = material(), it = new THREE.Mesh(fresh(g), m);
       it.receiveShadow = true;
       if (item.wanted.what === "tile") coversSky(it);
-      if (m !== S.water) throwsShadow(mirrored(it));
+      if (m === S.water) it.renderOrder = WATER_LAST; else throwsShadow(mirrored(it));
       if (own) item.own.push(() => m.dispose());
       hang(item, it);
     } });
@@ -275,7 +278,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
       }
     },
     readyAt: (s) => !settling && inPlace(s, 100),
-    async prepare(renderer, scene, camera) {
+    async prepare(scene, compile) {
       const all = new THREE.Group(), shape = new THREE.BoxGeometry(0.01, 0.01, 0.01), mask = maskOf("none"), one = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
       // A surface whose colours have no alpha is another program than one whose colours do.
       const plain = shape.clone(), { ballast, smear, sleeper, stones, mast, painted } = mesher.surfaces, noAlpha = new Set<THREE.Material>([ballast, smear, stones, mast, painted]);
@@ -290,8 +293,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
       }
       for (const it of all.children) { (it as THREE.Mesh).receiveShadow = true; it.frustumCulled = false; }
       scene.add(all);
-      await renderer.compileAsync(scene, camera);
-      renderer.render(scene, camera);                        // and their pictures go to the card
+      await compile();
       scene.remove(all);
       shape.dispose(); plain.dispose();
     },
