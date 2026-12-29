@@ -9,7 +9,7 @@ import * as THREE from "three";
 
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
-import { HAZE, haze, landLight } from "./haze.ts";
+import { HAZE, haze } from "./haze.ts";
 import { SKYLIGHT, skyMaps } from "./sky-shade.ts";
 import { SUNLIGHT, sunMaps } from "./sun-shadows.ts";
 
@@ -224,7 +224,7 @@ export const lampsHere = { value: 0 };
 export const carryDark = (car: THREE.Object3D, dark: number) => { car.scale.setScalar(1 + CARRIED * dark); };
 
 /** Of the light that the sky does not send into a corner, how much its walls throw back. */
-const THROWN_BACK = "vec3(0.25, 0.21, 0.165)";
+const THROWN_BACK = "vec3(0.36, 0.31, 0.25)";
 /** Light from the one sun that all shadows are of, whichever of the lights carries them. */
 const SUN = `
   #if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )
@@ -266,7 +266,7 @@ export function shutOut<M extends THREE.Material>(material: M, kind: "inside" | 
   const train = kind === "train", other = kind === "other", std = material as unknown as THREE.MeshPhysicalMaterial, mirrors = train || other || std.roughness < 0.65 || !!std.roughnessMap || std.clearcoat > 0, { ShaderChunk } = THREE, before = material.onBeforeCompile, key = material.customProgramCacheKey();
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
-    Object.assign(shader.uniforms, { ...haze, ...landLight, ...skyMaps, ...sunMaps, openAirM, trainInDark: trainInDark.along, trainByLamp: trainInDark.lamp, trainM: trainInDark.lengthM, lampOutside: lampLight.outside, lampInside: lampLight.inside, lampsHere });
+    Object.assign(shader.uniforms, { ...haze, ...skyMaps, ...sunMaps, openAirM, trainInDark: trainInDark.along, trainByLamp: trainInDark.lamp, trainM: trainInDark.lengthM, lampOutside: lampLight.outside, lampInside: lampLight.inside, lampsHere });
     shader.vertexShader = shader.vertexShader.replace("#include <common>", train
       ? `#include <common>\nuniform float trainInDark[${TRAIN_STEPS + 1}];\nuniform float trainByLamp[${TRAIN_STEPS + 1}];\nuniform float trainM;\nvarying float vDark;\nvarying float vLamp;\nvarying vec3 vHere;`
       : `#include <common>${other ? "\nuniform float lampsHere;" : "\nattribute float dark;\nattribute float lamp;"}\nvarying float vDark;\nvarying float vLamp;\nvarying vec3 vHere;`)

@@ -4,10 +4,8 @@
 
 import * as THREE from "three";
 
-/** What the land throws back of the light that falls on it, all of it together. */
-export const landLight = { landLight: { value: new THREE.Color() } };
-/** The sky just above the horizon, away from the sun and towards it, which way that is, and how far off a third of a thing's own light is left (m). */
-export const haze = { hazeLow: { value: new THREE.Color() }, hazeGlow: { value: new THREE.Color() }, hazeSun: { value: new THREE.Vector3(0, 1, 0) }, hazeM: { value: 12_000 } };
+/** The sky just above the horizon, away from the sun and towards it, which way that is, how far off a third of a thing's own light is left (m), and what the land throws back of the light that falls on it. */
+export const haze = { hazeLow: { value: new THREE.Color() }, hazeGlow: { value: new THREE.Color() }, hazeSun: { value: new THREE.Vector3(0, 1, 0) }, hazeM: { value: 12_000 }, landLight: { value: new THREE.Color() } };
 
 /** `skyRim` is how the sky's own shader has it too, `up` being the sine of the height over the horizon. */
 export const HAZE = `

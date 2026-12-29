@@ -7,7 +7,7 @@
 
 import * as THREE from "three";
 
-import { HAZE, haze, landLight } from "./haze.ts";
+import { HAZE, haze } from "./haze.ts";
 import { cloudPicture, SKY, SKY_KINDS, skyLook, skyOf } from "./skies.ts";
 import { lampLight } from "./tunnels.ts";
 
@@ -87,7 +87,7 @@ const COME_S = 0.6;
 
 export function createDaylight({ renderer, scene, sun, surfaces: M }: Stage, world: World): Light {
   const fog = scene.fog = new THREE.Fog(0xffffff, 150, 1250), way = haze.hazeSun.value, daylight = new THREE.Color();
-  const uniforms = { ...haze, ...skyLook, ...landLight, disc: { value: new THREE.Color() }, calm: { value: 0 } };
+  const uniforms = { ...haze, ...skyLook, disc: { value: new THREE.Color() }, calm: { value: 0 } };
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1300, 32, 24), new THREE.ShaderMaterial({ ...DOME, uniforms, side: THREE.BackSide, fog: false, dithering: true, depthWrite: false }));
   dome.renderOrder = 1000;
   dome.frustumCulled = false;
@@ -136,7 +136,7 @@ export function createDaylight({ renderer, scene, sun, surfaces: M }: Stage, wor
       // A cloud throws back what sun there is over it, whatever comes through.
       skyLook.cloudSun.value.fromArray(s.sun).multiplyScalar(s.power * (kind.bare ? 0.16 : 0.09));
       uniforms.disc.value.fromArray(s.sun).multiplyScalar(height > -1 ? 1 : 0);
-      landLight.landLight.value.setRGB(...LAND.map((v, k) => v * ((power * s.sun[k] * up) / Math.PI + 0.45 * s.top[k] + 0.55 * s.low[k])) as [number, number, number]);
+      haze.landLight.value.setRGB(...LAND.map((v, k) => v * ((power * s.sun[k] * up) / Math.PI + 0.45 * s.top[k] + 0.55 * s.low[k])) as [number, number, number]);
 
       // The sky lights everything, and steel mirrors it. Between two pictures of it only its strength goes on.
       const bright = Math.max(...s.low);

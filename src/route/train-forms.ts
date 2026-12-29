@@ -143,7 +143,7 @@ export class TrainForms {
       object.traverse((it) => {
         if (it instanceof THREE.Sprite) uses.add(it.material);
         if (!(it instanceof THREE.Mesh)) return;
-        it.castShadow = it.receiveShadow = false;              // the shadows are the Player's train's
+        it.receiveShadow = true;
         if (!parts.has(it.geometry)) parts.set(it.geometry, it);
         uses.add(it.geometry);
         for (const m of [it.material].flat() as THREE.Material[]) {

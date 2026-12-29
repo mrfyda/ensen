@@ -3,7 +3,7 @@
 
 import * as THREE from "three";
 
-import { haze, landLight } from "./haze.ts";
+import { haze } from "./haze.ts";
 import { painted, rnd } from "./world-surfaces.ts";
 
 import type { Light, Stage } from "./light.ts";
@@ -86,7 +86,7 @@ export function createRouteLight({ renderer, scene, sun, surfaces: M }: Stage, h
   sun.intensity = 3.7;
 
   haze.hazeSun.value.copy(SUN);
-  landLight.landLight.value.setRGB(0.09, 0.08, 0.06);
+  haze.landLight.value.setRGB(0.09, 0.08, 0.06);
 
   let dawn: THREE.Texture | null = null;
   const plain = skyMaterial.map;

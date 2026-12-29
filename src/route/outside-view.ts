@@ -14,10 +14,10 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 
 import { CabMask } from "./cab-mask.ts";
-import { mirrored } from "./layers.ts";
+import { mirrored, seesTrains } from "./layers.ts";
 import { leanAt, leanOver } from "./tilting.ts";
 import { SkyShade } from "./sky-shade.ts";
-import { SunShadows } from "./sun-shadows.ts";
+import { OFTEN, SunShadows } from "./sun-shadows.ts";
 import { trackShade } from "./track-shade.ts";
 import { runWater, WaterMirror } from "./water.ts";
 import { lampsHere, openAirM, shutOut, trainInDark } from "./tunnels.ts";
@@ -256,7 +256,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
     focus.copy(from.position).addScaledVector(ahead.setY(0).normalize(), metres * 0.8);
     focus.y = Math.min(focus.y, 0.5);
     // The world goes by, but what is seen of trains goes with the picture.
-    const trains = !cab && velMs ? 2 : living?.seen.some((t) => t.kmh > 0 && t.awayM < 260) ? 2 : 0;
+    const trains = !cab && velMs ? OFTEN + 1 : living?.seen.some((t) => t.kmh > 0 && t.awayM < 260) ? OFTEN : 0;
     // One kind of map a picture, or some would take longer than the rest.
     const drawn = shadows.follow(nose, focus, metres, light.sun, sun.intensity > 0, trains);
     skyShade.follow(nose, from.position, ahead, !world.readyAt(lastS) ? 8 : drawn ? 0 : 1);
@@ -265,6 +265,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
 
   const eyeCamera = new THREE.PerspectiveCamera(58, 16 / 9, world.horizon ? 1 : 0.4, world.horizon ? 16_000 : 9000);
   eyeCamera.rotation.order = "YXZ";
+  for (const c of [camera, eyeCamera]) seesTrains(c);
   const roll = new THREE.Quaternion();
   world.keep(line.fromEngine(o.startM), 1300, true);        // it can be made while the rest is made ready
   await world.prepare?.(scene, async () => {

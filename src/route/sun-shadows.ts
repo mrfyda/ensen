@@ -10,7 +10,7 @@
 
 import * as THREE from "three";
 
-import { mirrored } from "./layers.ts";
+import { mirrored, seesTrains } from "./layers.ts";
 
 import type { Place } from "./ribbon.ts";
 
@@ -24,6 +24,8 @@ const MAPS = [
 /** The map that only hills throw shadows in, and houses and trees do not. */
 export const HILLS = 3;
 const MAP_PX = 2048;
+/** So many maps are drawn every time while other trains move near. */
+export const OFTEN = 2;
 /** How far a map's middle may be from where it is wanted before it is drawn again, as a share of its reach. */
 const STRAY = 0.24;
 /** Radians the sun moves before a map is drawn again. */
@@ -109,6 +111,7 @@ export class SunShadows {
     if (map) { map.scissorTest = true; map.scissor.set(...quarter).multiplyScalar(2 * MAP_PX); }
     sun.shadow.needsUpdate = true;
     this.cast(i);
+    seesTrains(this.blind, i < OFTEN);
     renderer.shadowMap.autoUpdate = true;
     renderer.render(this.scene, this.blind);
     m.drawn.copy(sun.shadow.matrix);
