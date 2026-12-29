@@ -1,0 +1,7 @@
+# What the great bridges of the railway look like, by photographs. tools/bridges.ts puts them with what the map
+# says and what is assumed of all others into bridges.json.
+#
+# near: a place on it, in metres of the national grid (EPSG:3763)
+# kind: arches, girder, truss, through, double, slab, beams, box or suspension (src/route/bridges.ts says what each is)
+# spans: how long its spans are to one another; the whole is as long as the map has it
+bridges: []

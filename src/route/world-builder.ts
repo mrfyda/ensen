@@ -27,7 +27,7 @@ import type { Ground, RunTrack, Stretch } from "./near-track.ts";
 import type { Place } from "./ribbon.ts";
 import type { Bore } from "./tunnels.ts";
 import type { Board, Part, PartsBuilder } from "./world-parts.ts";
-import type { NetworkPiece, NetworkRock, RailwayNetwork, Scenery, SceneryGround, SceneryThings } from "../../schemas/types.js";
+import type { NetworkBridges, NetworkPiece, NetworkRock, RailwayNetwork, Scenery, SceneryGround, SceneryThings } from "../../schemas/types.js";
 
 export interface WorldSources {
   index: RailwayNetwork;
@@ -36,6 +36,8 @@ export interface WorldSources {
   scenery: Scenery | null;
   /** Left out, no rock is shown. */
   rock?: NetworkRock;
+  /** Left out, all bridges are of concrete. */
+  bridges?: NetworkBridges;
   ground(id: string): Promise<SceneryGround>;
   things(id: string): Promise<SceneryThings>;
 }

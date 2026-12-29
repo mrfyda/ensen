@@ -1,0 +1,22 @@
+// MASONRY LOOK — materials of what is built beside the line and over it: cut stone, rubble and concrete
+// from photographs that repeat in metres, shaded by each corner's colour (170 of 255 is as photographed).
+
+import * as THREE from "three";
+
+import { FLAT, surfacePicture } from "./surface-pictures.ts";
+import { shutOut } from "./tunnels.ts";
+
+/** How many metres each picture covers. */
+const COVERS_M = { ashlar: 2.1, rubble: 1.9, formwork: 5 };
+export type Masonry = keyof typeof COVERS_M;
+const made = new Map<Masonry, THREE.MeshStandardMaterial>();
+
+/** One material for all that is built of the same. */
+export function masonry(name: Masonry): THREE.MeshStandardMaterial {
+  let it = made.get(name);
+  if (it) return it;
+  const map = surfacePicture(name, 0x8f877b), normalMap = surfacePicture(`${name}-normal`, FLAT, true);
+  for (const t of [map, normalMap]) t.repeat.set(1 / COVERS_M[name], 1 / COVERS_M[name]);
+  made.set(name, it = shutOut(new THREE.MeshStandardMaterial({ map, normalMap, vertexColors: true, color: new THREE.Color(1.5, 1.5, 1.5), roughness: 0.95 })));
+  return it;
+}
