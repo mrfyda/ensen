@@ -69,7 +69,7 @@ function clearAcross(body: BridgeBody, u: number, more: number, top: number, { g
 /** How far beside its deck a frame may stand, and the most between two of its columns (m). */
 const FRAME_OUT_M = 9, FRAME_WIDE_M = 34;
 /** Places across for the columns of a frame over tracks: one on each side of the middle, as near under the deck's edges as is free. Null where there are none. */
-function columnsAt(body: BridgeBody, u: number, { ground, free }: Below): number[] | null {
+export function columnsAt(body: BridgeBody, u: number, { ground, free }: Below): number[] | null {
   const a = body.leftAt(u), b = body.rightAt(u), m = (a + b) / 2, top = body.topAt(u) - 1.4;
   const clear = (off: number) => { const { x, y } = body.placeAt(u, off), low = ground(x, y) - 1; return low < top - 2 && free(x, y, low, top); };
   const from = (edge: number, side: number) => { for (let d = 0; d <= FRAME_OUT_M + (b - a) / 2; d += 0.5) for (const off of [edge + side * d, edge - side * d]) if ((off - m) * side > 0.5 && (off - edge) * side <= FRAME_OUT_M && clear(off)) return off; return null; };
@@ -135,8 +135,9 @@ class Raising {
     else if (kind === "slab" || kind === "beams" || kind === "box") this.concrete();
     else this.steelwork();
     const { first, last, from, to } = this.span;
-    if (first && !this.plan.after) this.abutment(from, -1); else this.pier(from);
-    if (last && !this.plan.before) this.abutment(to, 1);
+    // At the end of another part stands its pier, but none in the way of a track.
+    if (first && !this.plan.after) this.abutment(from, -1); else if (!first || !this.plan.road || this.plan.frames?.has(from)) this.pier(from);
+    if (last && !this.plan.before) this.abutment(to, 1); else if (last && this.plan.frames?.has(to)) this.pier(to);
   }
 
   // ── Places ───────────────────────────────────────────────────────────────
@@ -453,7 +454,9 @@ class Raising {
       for (let k = 0; k < n; k++) {
         const clear = (u: number) => { const { x, y } = body.placeAt(u, side < 0 ? a : b); return noTrain(x, y, foot + this.centre.z, topAt(k) + this.centre.z); };
         if (![at(k), (at(k) + at(k + 1)) / 2, at(k + 1)].every(clear)) break;
-        const corner = (j: number, o: number, z: number): Vec => { const v = this.edge(at(j), side, o, 0); return [v[0], z, v[2]]; }, [t0, t1] = [topAt(k), topAt(k + 1)], low = Math.min(foot, t1 - 1);
+        const corner = (j: number, o: number, z: number): Vec => { const v = this.edge(at(j), side, o, 0); return [v[0], z, v[2]]; }, [t0, t1] = [topAt(k), topAt(k + 1)];
+        // Down to the ground wherever that falls away beside it, as over a cutting.
+        const low = Math.min(foot, t1 - 1, ...[at(k), at(k + 1)].flatMap((u) => [0, 1.5].map((d) => { const { x, y } = body.placeAt(u, side < 0 ? a - d : b + d); return this.below.ground(x, y) - this.centre.z - 1; })));
         for (const [o, s] of [[out, 1], [out - 0.45, -1]]) { const [ox, , oz] = this.outward(u, side); faces.quad([corner(k, o, low), corner(k, o, t0), corner(k + 1, o, low), corner(k + 1, o, t1)], [[at(k), low], [at(k), t0], [at(k + 1), low], [at(k + 1), t1]], [0.6, 0.95, 0.6, 0.95], [s * ox, 0, s * oz]); }
         faces.quad([corner(k, out - 0.5, t0), corner(k, out + 0.06, t0), corner(k + 1, out - 0.5, t1), corner(k + 1, out + 0.06, t1)], [[at(k), 0], [at(k), 0.56], [at(k + 1), 0], [at(k + 1), 0.56]], [1.1], [0, 1, 0]);
       }

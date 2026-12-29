@@ -8,13 +8,13 @@
 // For a worker: geometry only.
 
 import { BridgeBody } from "./bridge-body.ts";
-import { raise, spansOf, supportsOf } from "./bridges.ts";
+import { columnsAt, raise, spansOf, supportsOf } from "./bridges.ts";
 
 import type { Below, BridgeKind, BridgePlan, Masses } from "./bridges.ts";
 import type { Place, Vec } from "./ribbon.ts";
 
 /** A line on the map with the height of its road at each point (m above the sea), and how wide that is. */
-export interface RoadLine { x: number[]; y: number[]; z: number[]; wideM: number; road: "main" | "street" | "foot" }
+export interface RoadLine { x: number[]; y: number[]; z: number[]; wideM: number; road: "main" | "street" | "foot"; /** Whether it goes on from another bridge, and into another. */ after?: boolean; before?: boolean }
 
 /** A bank that a road climbs to a bridge on, by its middle line. */
 export interface Ramp { x: number[]; y: number[]; z: number[]; halfM: number; box: [number, number, number, number] }
@@ -67,11 +67,14 @@ function kindOf(road: RoadLine["road"], lengthM: number, stony: boolean): Bridge
 }
 
 /** `stony`: whether old bridges there are of cut stone. */
-export function planOf({ x, y, z, wideM, road }: RoadLine, below: Below, stony: boolean): BridgePlan {
+export function planOf({ x, y, z, wideM, road, after, before }: RoadLine, below: Below, stony: boolean): BridgePlan {
   const points = x.flatMap((v, i) => [v, y[i]]), body = new BridgeBody(points, [{ points, z }], 1, wideM / 2), kind = kindOf(road, body.lengthM, stony);
   const highest = Math.max(...z.map((v, i) => v - below.ground(x[i], y[i])));
   const frames = new Map<number, number[]>();
-  return { body, kind, road, frames, seed: Math.abs(Math.round(x[0] + y[0])) % 97, supports: supportsOf(body, kind, highest, below, undefined, frames) };
+  const supports = supportsOf(body, kind, highest, below, undefined, frames);
+  // Where another bridge goes on, what holds this end stands over the track as well.
+  for (const u of [...(after ? [0] : []), ...(before ? [body.lengthM] : [])]) { const columns = columnsAt(body, u, below); if (columns) frames.set(u, columns); }
+  return { body, kind, road, after, before, frames, seed: Math.abs(Math.round(x[0] + y[0])) % 97, supports };
 }
 
 /** Builds the spans whose middle is `own`, but for any that is not `open`. */

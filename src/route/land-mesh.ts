@@ -324,7 +324,7 @@ function digging({ line, tunnels, ceiling, floor, railed: [first, last] = [-Infi
       return [...((d[i] > 0) === ahead ? [t[i]] : []), ...(c ? [{ x: c.x, y: c.y, z: ahead ? c.front : c.back }] : [])];
     }));
     // The face between, but for the places of the front walls: those are tunnels.ts's.
-    const [a, b] = cut[0].off < cut[1].off ? cut : [cut[1], cut[0]], looks = a.back + b.back < a.front + b.front ? -n.m.out : n.m.out, face = [n.ux * looks, 0, -n.uy * looks];
+    const [a, b] = cut[0].off < cut[1].off ? cut : [cut[1], cut[0]], looks = a.back + b.back < a.front + b.front ? -1 : 1, face = [n.ux * looks, 0, -n.uy * looks];
     const holes = close.filter((o) => o.m.out === n.m.out && Math.abs(o.m.s - n.m.s) < 12).map((o) => ({ from: o.lo + 0.1, to: o.hi - 0.1, over: o.m.z + o.top - 0.1 }));
     const stops = [a.off, ...holes.flatMap((h) => [h.from, h.to]).filter((v) => v > a.off && v < b.off).sort((p, q) => p - q), b.off];
     for (let i = 0; i + 1 < stops.length; i++) {
@@ -334,7 +334,7 @@ function digging({ line, tunnels, ceiling, floor, railed: [first, last] = [-Infi
         return { x: n.pose.x + n.uy * v, y: n.pose.y - n.ux * v, foot, head: Math.max(one, two, foot) };
       });
       const k = ends.flatMap((e) => [soup.add(e.x - at.x, e.foot - at.z, -(e.y - at.y), face), soup.add(e.x - at.x, e.head - at.z, -(e.y - at.y), face)]);
-      // It looks from the higher ground over the lower: mostly out of the hill, whichever way that is along the line.
+      // It looks from the higher ground over the lower, along the line or against it.
       soup.index.push(...(looks < 0 ? [k[0], k[2], k[1], k[1], k[2], k[3]] : [k[0], k[1], k[2], k[1], k[3], k[2]]));
     }
     return sides;

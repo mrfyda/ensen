@@ -485,23 +485,25 @@ export class SquareThings {
     const into = masses(), below = this.below(ground, rails, [x - 60, y - 60, x + sizeM + 60, y + sizeM + 60]);
     if (g) for (let i = 0; i < count(g); i++) {
       if (!meets(g, i, x, y, x + sizeM, y + sizeM)) continue;
-      const line = this.roadLine(i), plan = planOf(line, below, stony && !this.inTown(line.x[0], line.y[0]));
-      // Some come down between the tracks as the map has it, and through a train.
-      const struck = (u: number) => { const pz = plan.body.topAt(u), a = plan.body.leftAt(u) - 1, wide = plan.body.rightAt(u) + 1 - a, m = Math.ceil(wide / 2); return Array.from({ length: m + 1 }, (_, k) => plan.body.placeAt(u, a + (wide * k) / m)).some(({ x: px, y: py }) => rails.inTheWay(px, py, pz - 1.1, pz + 1)); };
-      const open = (from: number, to: number) => { for (let u = from; u <= to; u += 2) if (struck(u)) return false; const { x: mx, y: my } = plan.body.placeAt((from + to) / 2, 0); return !this.hung(mx, my); };
-      plan.roomM = roomUnder(plan.body, rails.all);
-      plan.fine = [0, 0.25, 0.5, 0.75, 1].some((f) => { const { x: px, y: py } = plan.body.placeAt(f * plan.body.lengthM, 0); return rails.apart(px, py) < FINE_M; });
-      build(plan, (px, py) => here(px, py), below, into, at, open);
-      if (line.road === "foot") continue;
-      let p: number[] = [], z: number[] = [], was = false;
-      const lay = () => { if (z.length > 1) { road.lay(p, z, [[-line.wideM / 2, 0.02], [line.wideM / 2, 0.02]]); any = true; } p = []; z = []; }, n = Math.max(1, Math.ceil(plan.body.lengthM / 4));
-      for (let k = 0; k <= n; k++) {
-        const u = (plan.body.lengthM * k) / n, { x: px, y: py } = plan.body.placeAt(u, 0), pz = plan.body.topAt(u), own = here(px, py);
-        if (struck(u) || this.hung(px, py)) lay(); else if (own || was) { p.push(px, py); z.push(pz); }
-        if (!own) lay();
-        was = own;
+      for (const line of this.besideHung(this.roadLine(i))) {
+        const plan = planOf(line, below, stony && !this.inTown(line.x[0], line.y[0]));
+        // Some come down between the tracks as the map has it, and through a train.
+        const struck = (u: number) => { const pz = plan.body.topAt(u), a = plan.body.leftAt(u) - 1, wide = plan.body.rightAt(u) + 1 - a, m = Math.ceil(wide / 2); return Array.from({ length: m + 1 }, (_, k) => plan.body.placeAt(u, a + (wide * k) / m)).some(({ x: px, y: py }) => rails.inTheWay(px, py, pz - 1.1, pz + 1)); };
+        const open = (from: number, to: number) => { for (let u = from; u <= to; u += 2) if (struck(u)) return false; return true; };
+        plan.roomM = roomUnder(plan.body, rails.all);
+        plan.fine = [0, 0.25, 0.5, 0.75, 1].some((f) => { const { x: px, y: py } = plan.body.placeAt(f * plan.body.lengthM, 0); return rails.apart(px, py) < FINE_M; });
+        build(plan, (px, py) => here(px, py), below, into, at, open);
+        if (line.road === "foot") continue;
+        let p: number[] = [], z: number[] = [], was = false;
+        const lay = () => { if (z.length > 1) { road.lay(p, z, [[-line.wideM / 2, 0.02], [line.wideM / 2, 0.02]]); any = true; } p = []; z = []; }, n = Math.max(1, Math.ceil(plan.body.lengthM / 4));
+        for (let k = 0; k <= n; k++) {
+          const u = (plan.body.lengthM * k) / n, { x: px, y: py } = plan.body.placeAt(u, 0), pz = plan.body.topAt(u), own = here(px, py);
+          if (struck(u)) lay(); else if (own || was) { p.push(px, py); z.push(pz); }
+          if (!own) lay();
+          was = own;
+        }
+        lay();
       }
-      lay();
     }
     if (w) for (let i = 0; i < count(w); i++) {
       if (!meets(w, i, x - 1, y - 1, x + sizeM + 1, y + sizeM + 1)) continue;
@@ -538,6 +540,25 @@ export class SquareThings {
   private roadLine(i: number): RoadLine {
     const g = this.bridges!, [a, b] = [g.start[i], g.start[i + 1]], kind = this.kinds.roadKinds[g.kind[i]];
     return { x: [...g.x.subarray(a, b)], y: [...g.y.subarray(a, b)], z: [...g.z.subarray(a, b)], wideM: g.w[i] / 10, road: PATHS.has(kind) || kind === "cycleway" || kind === "pedestrian" ? "foot" : MAIN.has(kind) ? "main" : "street" };
+  }
+
+  /** The parts of a road that are not on a bridge hung from cables, cut where that begins. */
+  private besideHung(line: RoadLine): RoadLine[] {
+    const on = line.x.map((x, k) => this.hung(x, line.y[k]));
+    if (!on.includes(true)) return [line];
+    const out: RoadLine[] = [];
+    let now: RoadLine | null = null;
+    const point = (k: number, f: number): [number, number, number] => [line.x[k] + f * ((line.x[k + 1] ?? line.x[k]) - line.x[k]), line.y[k] + f * ((line.y[k + 1] ?? line.y[k]) - line.y[k]), line.z[k] + f * ((line.z[k + 1] ?? line.z[k]) - line.z[k])];
+    const add = (to: RoadLine, [x, y, z]: [number, number, number]) => { to.x.push(x); to.y.push(y); to.z.push(z); };
+    /** Where the hung bridge begins or ends between two points. */
+    const edge = (k: number) => { let [a, b] = [0, 1]; for (let n = 0; n < 12; n++) { const f = (a + b) / 2, [x, y] = point(k, f); if (this.hung(x, y) === on[k]) a = f; else b = f; } return (a + b) / 2; };
+    for (let k = 0; k < on.length; k++) {
+      if (!on[k]) { now ??= { ...line, x: [], y: [], z: [] }; add(now, point(k, 0)); }
+      if (k + 1 === on.length || on[k] === on[k + 1]) continue;
+      if (on[k]) { now = { ...line, x: [], y: [], z: [], after: true }; add(now, point(k, edge(k))); } else if (now) { add(now, point(k, edge(k))); now.before = true; out.push(now); now = null; }
+    }
+    if (now) out.push(now);
+    return out.filter((l) => l.x.length > 1);
   }
 
   /** What a bridge in part of the square is built over: its piers stand clear of tracks and roads. */

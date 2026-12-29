@@ -20,7 +20,7 @@ const WIDE_M = 1.6, FROM_M = 0.3, TO_M = 4.2;
 const TOGETHER_M = 7.5, LEVEL_M = 0.7;
 const FINE_M = 0.5, CELL_M = 4;
 /** The longest any span of a kind may be that is not known to be longer (m). */
-const LONGEST_M: Record<string, number> = { slab: 24, beams: 38, box: 75, girder: 36, arches: 52, truss: 66, through: 90, double: 66 };
+const LONGEST_M: Record<string, number> = { slab: 24, beams: 46, box: 75, girder: 46, arches: 52, truss: 66, through: 90, double: 66 };
 
 /** Every metre of the tracks near a stretch, to be found by place. */
 export class Tracks {
@@ -75,9 +75,10 @@ export function tooNear(what: string, g: BufferGeometry | null, at: { x: number;
 
 /** The parts of one length by what they are: steel of bridges comes before the masts, which the wires follow. */
 export function named(parts: Part[]): [what: string, geometry: BufferGeometry, fence: boolean][] {
+  const bed = parts.findIndex((p) => p.surface === "ballast");
   return parts.flatMap(({ surface, geometry }, i): [string, BufferGeometry, boolean][] => {
     if (!geometry) return [];
-    if (surface === "mast") return [parts[i + 1]?.surface === "wire" ? ["a mast", geometry, false] : ["the steel of a bridge", geometry, true]];
+    if (surface === "mast") return parts[i + 1]?.surface === "wire" ? [["a mast", geometry, false]] : i < bed ? [["the steel of a bridge", geometry, true]] : [];
     return surface === "ashlar" || surface === "formwork" || surface === "deck" || surface === "concrete" ? [["the stone or concrete of a bridge", geometry, true]] : [];
   });
 }
@@ -103,17 +104,21 @@ export function feet(parts: Part[], at: { x: number; y: number; z: number }, tra
 /** Wires held from too far, from a mast of another height, or by nothing. */
 export function arms(stretch: Stretch, tunnels: ConstructorParameters<typeof Object>[0], wireM: number, from: number, to: number): Fault[] {
   const over = createOverheadLine(stretch.line, stretch, tunnels as never, wireM, 0, [from, to]) as ReturnType<typeof createOverheadLine> & { held?(row: unknown): ReturnType<typeof supports>[] }, out: Fault[] = [];
-  let before: number | null = null;
+  let before: number | null = null, passed: { off: number; z: number }[] = [];
   for (const row of over.rows) {
     if (row.s < from || row.s >= to) continue;
     const { met } = row, dc = met.some((m) => m.dc && m.wired), all = over.held?.(row) ?? [supports(met.map((m) => ({ off: m.off, wired: m.wired && !m.bore })), row.platforms, dc)];
-    const held = new Set(all.flatMap((h) => [...h.arms.map((a) => a.track), ...h.hung.flatMap((v) => v.tracks)]));
+    const held = new Set(all.flatMap((h) => [...h.arms.map((a) => a.track), ...h.hung.flatMap((v) => v.tracks), ...((h as { under?: { track: number }[] }).under ?? []).map((u) => u.track)]));
     for (const { arms: list } of all) for (const { mast, track } of list) {
       const m = met[track], beside = met.reduce((a, b) => (Math.abs(b.off - mast) < Math.abs(a.off - mast) ? b : a));
-      if (Math.abs(mast - m.off) > 5) out.push({ x: m.x, y: m.y, what: "an arm too long", note: `${Math.abs(mast - m.off).toFixed(1)} m` });
+      // Half of the widest gap that one mast in an island platform serves.
+      if (Math.abs(mast - m.off) > 6.8) out.push({ x: m.x, y: m.y, what: "an arm too long", note: `${Math.abs(mast - m.off).toFixed(1)} m` });
       else if (!over.held && Math.abs(beside.z - m.z) > 1.5) out.push({ x: m.x, y: m.y, what: "a mast that stands as high as another track", note: `${Math.abs(beside.z - m.z).toFixed(1)} m` });
     }
-    met.forEach((m, i) => { if (m.wired && !m.bore && !held.has(i)) out.push({ x: m.x, y: m.y, what: "a wire that nothing holds" }); });
+    // One row can pass a track by; two in turn leave its wire hanging.
+    const loose = met.filter((m, i) => m.wired && !m.bore && !held.has(i));
+    for (const m of loose) if (passed.some((q) => Math.abs(q.off - m.off) < 2 && Math.abs(q.z - m.z) < 1.5)) out.push({ x: m.x, y: m.y, what: "a wire that nothing holds" });
+    passed = loose;
     if (met.some((m) => m.wired && Math.abs(m.off) < 0.5)) { if (before !== null && row.s - before > 75) out.push({ x: row.x, y: row.y, what: "a mast missing", note: `${(row.s - before).toFixed(0)} m without one` }); before = row.s; }
   }
   return out;

@@ -152,8 +152,10 @@ async function look({ run, builder }: { run: ServiceRun; builder: WorldBuilder }
       for (const [what, g, fence] of [["a building", made.houses, false], ["a wall of stone", made.walls.stone, true], ["a wall or bridge of concrete", made.walls.plaster, true], ["steel of a road bridge", made.walls.steel, true]] as const) told(tooNear(what, g, made.centre, tracks, fence));
       const things = inside(builder).land.things((tx + 0.5) * TILE_M, (ty + 0.5) * TILE_M), rails = railsIn(laid), ground = (x: number, y: number) => inside(builder).land.at(x, y);
       if (things?.bridges) for (let i = 0; i < things.bridges.w.length; i++) {
-        const road = things.roadLine(i), plan = planOf(road, things.below(ground, rails, [tx * TILE_M - 60, ty * TILE_M - 60, (tx + 1) * TILE_M + 60, (ty + 1) * TILE_M + 60]), false);
-        told(unheld(plan, "a road bridge").filter((f) => Math.floor(f.x / TILE_M) === tx && Math.floor(f.y / TILE_M) === ty && tracks.passing(f.x, f.y, 0, 40).length > 0));
+        for (const road of things.besideHung?.(things.roadLine(i)) ?? [things.roadLine(i)]) {
+          const plan = planOf(road, things.below(ground, rails, [tx * TILE_M - 60, ty * TILE_M - 60, (tx + 1) * TILE_M + 60, (ty + 1) * TILE_M + 60]), false);
+          told(unheld(plan, "a road bridge").filter((f) => Math.floor(f.x / TILE_M) === tx && Math.floor(f.y / TILE_M) === ty && tracks.passing(f.x, f.y, 0, 40).length > 0));
+        }
       }
     }
 
@@ -181,15 +183,27 @@ async function look({ run, builder }: { run: ServiceRun; builder: WorldBuilder }
   return found;
 }
 
-/** Triangles of ground that look down, or upright ones that look the other way than their corners say: where each is, and how large. A tile's skirts are left out, which only close it to its neighbours. */
+/**
+ * Triangles of ground that show the black they have behind: those that look down, and upright ones that look into the higher
+ * ground beside them. Where each is, and how large. A tile's skirts are left out, which only close it to its neighbours.
+ */
 function backwards(g: BufferGeometry): { x: number; y: number; m2: number }[] {
-  const a = g.getAttribute("position").array, nor = g.getAttribute("normal"), index = g.index!.array, out: { x: number; y: number; m2: number }[] = [];
+  const a = g.getAttribute("position").array, index = g.index!.array, out: { x: number; y: number; m2: number }[] = [], top = new Float32Array(TILE_M * TILE_M).fill(NaN), upright: [n: number[], m: number[], m2: number][] = [];
   for (let k = 0; k < index.length; k += 3) {
-    const [o, p, q] = [0, 1, 2].map((j) => 3 * index[k + j]), [ux, uy, uz, vx, vy, vz] = [a[p] - a[o], a[p + 1] - a[o + 1], a[p + 2] - a[o + 2], a[q] - a[o], a[q + 1] - a[o + 1], a[q + 2] - a[o + 2]];
-    const n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx], l = Math.hypot(...n), facing = [0, 1, 2].reduce((sum, j) => sum + nor.getX(index[k + j]) * n[0] + nor.getY(index[k + j]) * n[1] + nor.getZ(index[k + j]) * n[2], 0);
-    const onRim = [0, 2].some((c) => [o, p, q].every((i) => Math.abs(a[i + c]) < 0.05 || Math.abs(Math.abs(a[i + c]) - TILE_M) < 0.05));
-    if (l > 1e-3 && (n[1] < -0.05 * l || (n[1] < 0.05 * l && facing < -0.6 * l)) && !onRim) out.push({ x: a[o], y: -a[o + 2], m2: l / 2 });
+    const at = [0, 1, 2].map((j) => 3 * index[k + j]), [o, p, q] = at, [ux, uy, uz, vx, vy, vz] = [a[p] - a[o], a[p + 1] - a[o + 1], a[p + 2] - a[o + 2], a[q] - a[o], a[q + 1] - a[o + 1], a[q + 2] - a[o + 2]];
+    const n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx], l = Math.hypot(...n), middle = [0, 1, 2].map((c) => at.reduce((sum, i) => sum + a[i + c], 0) / 3);
+    if (l < 1e-3 || [0, 2].some((c) => at.every((i) => Math.abs(a[i + c]) < 0.05 || Math.abs(Math.abs(a[i + c]) - TILE_M) < 0.05))) continue;
+    if (Math.abs(n[1]) < 0.05 * l) { upright.push([n.map((v) => v / l), middle, l / 2]); continue; }
+    if (n[1] < 0) out.push({ x: middle[0], y: -middle[2], m2: l / 2 });
+    // How high the ground is, metre by metre.
+    const [c0, c1] = [Math.min(a[o], a[p], a[q]), Math.max(a[o], a[p], a[q])], [r0, r1] = [Math.min(-a[o + 2], -a[p + 2], -a[q + 2]), Math.max(-a[o + 2], -a[p + 2], -a[q + 2])];
+    for (let r = Math.max(0, Math.ceil(r0 - 0.5)); r < Math.min(TILE_M, r1 + 0.5); r++) for (let c = Math.max(0, Math.ceil(c0 - 0.5)); c < Math.min(TILE_M, c1 + 0.5); c++) {
+      const dx = c + 0.5 - a[o], dz = -(r + 0.5) - a[o + 2], d = ux * vz - uz * vx, f = (dx * vz - dz * vx) / d, h = (ux * dz - uz * dx) / d;
+      if (f >= -1e-3 && h >= -1e-3 && f + h <= 1.001) top[r * TILE_M + c] = Math.max(Number.isNaN(top[r * TILE_M + c]) ? -Infinity : top[r * TILE_M + c], a[o + 1] + f * uy + h * vy);
+    }
   }
+  const high = (x: number, y: number) => top[Math.floor(y) * TILE_M + Math.floor(x)];
+  for (const [n, m, m2] of upright) { const before = high(m[0] + 1.3 * n[0], -(m[2] + 1.3 * n[2])), behind = high(m[0] - 1.3 * n[0], -(m[2] - 1.3 * n[2])); if (before > behind + 0.6) out.push({ x: m[0], y: -m[2], m2 }); }
   return out;
 }
 
