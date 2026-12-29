@@ -415,8 +415,8 @@ class Raising {
       // The wing falls with the bank behind it.
       const long = Math.max(2.5, Math.min(9, (floor - foot) * 0.9)), n = 4, at = (k: number) => u + way * (0.6 + (long * k) / n), topAt = (k: number) => this.edge(at(k), side, 0, 0)[1] + (road ? 0.1 : ON_STEEL.has(kind) ? -0.55 : -0.22) - 0.62 * long * Math.max(0, k / n - 0.25);
       for (let k = 0; k < n; k++) {
-        const { x, y } = body.placeAt(at(k + 1), side < 0 ? a : b);
-        if (!noTrain(x, y, foot + this.centre.z, topAt(k) + this.centre.z)) break;
+        const clear = (u: number) => { const { x, y } = body.placeAt(u, side < 0 ? a : b); return noTrain(x, y, foot + this.centre.z, topAt(k) + this.centre.z); };
+        if (![at(k), (at(k) + at(k + 1)) / 2, at(k + 1)].every(clear)) break;
         const corner = (j: number, o: number, z: number): Vec => { const v = this.edge(at(j), side, o, 0); return [v[0], z, v[2]]; }, [t0, t1] = [topAt(k), topAt(k + 1)], low = Math.min(foot, t1 - 1);
         for (const [o, s] of [[out, 1], [out - 0.45, -1]]) { const [ox, , oz] = this.outward(u, side); faces.quad([corner(k, o, low), corner(k, o, t0), corner(k + 1, o, low), corner(k + 1, o, t1)], [[at(k), low], [at(k), t0], [at(k + 1), low], [at(k + 1), t1]], [0.6, 0.95, 0.6, 0.95], [s * ox, 0, s * oz]); }
         faces.quad([corner(k, out - 0.5, t0), corner(k, out + 0.06, t0), corner(k + 1, out - 0.5, t1), corner(k + 1, out + 0.06, t1)], [[at(k), 0], [at(k), 0.56], [at(k + 1), 0], [at(k + 1), 0.56]], [1.1], [0, 1, 0]);
