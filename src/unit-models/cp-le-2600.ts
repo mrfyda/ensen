@@ -23,6 +23,7 @@
 import * as THREE from "three";
 
 import { arcoCoaches, COACH_M, COACH_PIVOT_M } from "./coach-arco.ts";
+import { burning } from "./lamps.ts";
 import { box, canvasTexture, flank, lerpTable, merge, pantograph, rod, roundRect, surface, toGroup } from "./shapes.ts";
 import { weather } from "./weathering.ts";
 
@@ -457,16 +458,7 @@ export default (P: TrainProfile): UnitModel => {
   const number = lettered(0.56, 0.15, ORANGE), small = lettered(0.72, 0.105, null);
 
   const built = locomotive();
-  const glowing = (color: number, power: number) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(power) });
-  const LENS = { white: glowing(0xfff0d2, 4), offWhite: standard(0xb9bfc2, 0.1, 0.55), offRed: standard(0x8c1622, 0.12) };
-  const halo = new THREE.SpriteMaterial({
-    map: canvasTexture(128, 128, (c) => {
-      const g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
-      g.addColorStop(0, "rgba(255,240,210,0.9)"); g.addColorStop(0.18, "rgba(255,228,186,0.3)"); g.addColorStop(1, "rgba(255,214,160,0)");
-      c.fillStyle = g; c.fillRect(0, 0, 128, 128);
-    }, true),
-    blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
-  });
+  const LENS = { white: burning(0xfff0d2, 4), offWhite: standard(0xb9bfc2, 0.1, 0.55), offRed: standard(0x8c1622, 0.12) };
 
   function dressed(head: boolean): THREE.Group {
     const loco = toGroup(built);
@@ -482,10 +474,6 @@ export default (P: TrainProfile): UnitModel => {
       const lens = (y: number, z: number, r: number, m: THREE.Material, x = noseX(y, z) + 0.112) => { const it = new THREE.Mesh(new THREE.SphereGeometry(r, 32, 12, 0, 7, 0, 0.6).translate(0, -r * 0.82, 0).rotateZ(-Math.PI / 2), m); place(it, x, y, z); };
       const lamp = (y: number, z: number, r: number, x?: number) => {
         lens(y, z, r, on ? LENS.white : LENS.offWhite, x);
-        if (!on) return;
-        const glow = new THREE.Sprite(halo);
-        glow.scale.setScalar(1.0);
-        place(glow, (x ?? noseX(y, z)) + 0.2, y, z);
       };
       lamp(3.576, 0, 0.235, ahead(0.885));
       for (const s of [-1, 1]) { lamp(1.723, s * 0.83, 0.21); lens(1.693, s * 0.57, 0.155, LENS.offRed); }

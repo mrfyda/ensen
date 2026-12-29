@@ -20,6 +20,7 @@
 
 import * as THREE from "three";
 
+import { burning } from "./lamps.ts";
 import { litSaloon } from "./saloon.ts";
 import { box, canvasTexture, cpMark, flank, lerpTable, merge, noseLoft, rod, roundRect, surface, toGroup } from "./shapes.ts";
 import { weather } from "./weathering.ts";
@@ -211,7 +212,7 @@ export default (P: TrainProfile): UnitModel => {
   const shaded = { vertexColors: true }, two = { side: THREE.DoubleSide };
   const dirt = { soiling: canvasTexture(4096, 512, paintSoiling, false), lengthM: L, low: HEM, high: ROOF_TOP_M };
   const worn = <T extends THREE.MeshStandardMaterial>(m: T, grime: number, dust: number, wave = 0, tint = 0x4d443a) => weather(m, { ...dirt, grime, dust, wave, dirt: tint });
-  const { lit, lamps, glass } = litSaloon(0xf4f6ea, 2);
+  const { lit, lamps, glass } = litSaloon(0xf4f6ea, 2, 1.9);
   const M = {
     cream: worn(standard(CREAM, 0.4, 0, shaded), 0.65, 0.35, 0.018, 0x5c4d3a),
     green: worn(standard(0x23a53a, 0.38, 0, { ...shaded, ...two }), 0.32, 0.26, 0.006, 0x4a5534),
@@ -515,17 +516,7 @@ export default (P: TrainProfile): UnitModel => {
   });
   const shared = { body: carBody(), front: frontParts() };
 
-  const glowing = (color: number, power: number) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(power) });
-  const LIGHT = { white: glowing(0xfff2dc, 4), red: glowing(0xff120a, 1.7) };
-  const halo = new THREE.SpriteMaterial({
-    map: canvasTexture(128, 128, (c) => {
-      const g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
-      g.addColorStop(0, "rgba(255,244,222,0.9)"); g.addColorStop(0.18, "rgba(255,232,196,0.3)"); g.addColorStop(1, "rgba(255,220,170,0)");
-      c.fillStyle = g;
-      c.fillRect(0, 0, 128, 128);
-    }, true),
-    blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
-  });
+  const LIGHT = { white: burning(0xfff2dc, 4), red: burning(0xff120a, 1.7) };
   const front = (l: Layer, size: number, number = "") => canvasTexture(size, size, (c) => paintFront(c, l, number), l === "colour");
   const finish = front("finish", 1024);
   // Every photograph shows the destination sign blank.
@@ -546,11 +537,6 @@ export default (P: TrainProfile): UnitModel => {
       lens.position.set(noseSurfaceX(y, s * z) + 0.014, y, s * z);
       lens.rotation.z = 0.2;
       g.add(lens);
-      if (state !== "head") continue;
-      const glow = new THREE.Sprite(halo);
-      glow.scale.setScalar(0.72);
-      glow.position.set(noseSurfaceX(y, s * z) + 0.12, y, s * z);
-      g.add(glow);
     }
     return g;
   }

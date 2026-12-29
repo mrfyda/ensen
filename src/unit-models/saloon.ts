@@ -41,19 +41,19 @@ const MIRRORED = `
   }
   #include <opaque_fragment>`;
 
-function inside(color: THREE.ColorRepresentation, more: THREE.MeshBasicMaterialParameters, tint: THREE.Color, is: "lit" | "lamp"): THREE.MeshBasicMaterial {
+function inside(color: THREE.ColorRepresentation, more: THREE.MeshBasicMaterialParameters, tint: THREE.Color, is: "lit" | "lamp", night: number): THREE.MeshBasicMaterial {
   const m = new THREE.MeshBasicMaterial({ color, ...more });
   m.userData.saloon = is;
   m.onBeforeCompile = (shader) => {
-    Object.assign(shader.uniforms, { tint: { value: tint }, saloonNight });
+    Object.assign(shader.uniforms, { tint: { value: tint }, nightly: { value: night }, saloonNight });
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", "#include <common>\nattribute float lampY;\nvarying vec3 vInside;\nvarying vec3 vFacing;\nvarying float vLampY;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvInside = position;\nvFacing = normal;\nvLampY = lampY;");
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", "#include <common>\nvarying vec3 vInside;\nvarying vec3 vFacing;\nvarying float vLampY;\nuniform vec3 tint;\nuniform float saloonNight;")
+      .replace("#include <common>", "#include <common>\nvarying vec3 vInside;\nvarying vec3 vFacing;\nvarying float vLampY;\nuniform vec3 tint;\nuniform float saloonNight, nightly;")
       .replace("#include <opaque_fragment>", `${is === "lit" ? FROM_LAMPS : ""}
         float eyes = ${EYES};
-        outgoingLight = mix(vec3(dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722))), outgoingLight, mix(1.0, ${COLOURS}, eyes)) * mix(1.0, ${(is === "lit" ? NIGHT : LAMPS_NIGHT).toFixed(1)}, eyes);
+        outgoingLight = mix(vec3(dot(outgoingLight, vec3(0.2126, 0.7152, 0.0722))), outgoingLight, mix(1.0, ${COLOURS}, eyes)) * mix(1.0, nightly, eyes);
         #include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => `saloon ${is}`;
@@ -69,12 +69,12 @@ export interface Interior {
   glass(color: THREE.ColorRepresentation, opacity: number, more?: THREE.MeshPhysicalMaterialParameters): THREE.MeshPhysicalMaterial;
 }
 
-/** What one type of car has inside, whose lamps are of a colour. */
-export function litSaloon(lampColor: THREE.ColorRepresentation, power = 2): Interior {
+/** What one type of car has inside, whose lamps are of a colour and so bright by day. `night` is for one with dark walls. */
+export function litSaloon(lampColor: THREE.ColorRepresentation, power = 2, night = NIGHT): Interior {
   const color = new THREE.Color(lampColor), tint = color.clone().multiplyScalar(1 / Math.max(color.r, color.g, color.b));
   return {
-    lit: (c, more = {}) => inside(c, more, tint, "lit"),
-    lamps: inside(color.clone().multiplyScalar(power), {}, tint, "lamp"),
+    lit: (c, more = {}) => inside(c, more, tint, "lit", night),
+    lamps: inside(color.clone().multiplyScalar(power), {}, tint, "lamp", LAMPS_NIGHT),
     glass(c, opacity, more = {}) {
       const m = new THREE.MeshPhysicalMaterial({
         color: c, roughness: 0.05, ior: 1.9, transparent: true, opacity, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,

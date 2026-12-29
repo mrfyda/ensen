@@ -1,0 +1,160 @@
+// WINDOW LIGHT — what falls from the windows of trains on the ballast, the platforms and
+// the walls beside them, and goes along with them.
+//
+// Each kind of car has a print: how much its windows light the ground round it, worked out
+// once from its glass. The prints of all cars that are near are laid on one map from
+// above, and whatever stands in the world looks itself up in that (tunnels.ts).
+
+import * as THREE from "three";
+
+import { ofSaloon } from "../unit-models/saloon.ts";
+
+/** What a car's windows throw on the ground: a picture round its origin, so large (m). */
+export interface Print { picture: THREE.DataTexture; longM: number; wideM: number; middleM: number }
+/** A car as it stands, and how far the eye is open for the dark there. */
+export interface LitCar { car: THREE.Object3D; print: Print; eyes: number }
+
+const MAP_PX = 512, MAP_M = 192;
+/** How far light is followed from a car's side, and metres to a pixel of a print. */
+const REACH_M = 8, TEXEL_M = 0.25;
+/** Heights above the rail for which the light is known: ballast, and a platform. */
+const LOW_M = -0.25, HIGH_M = 0.9;
+const SIDE_M = 1.45;
+
+const blank = () => { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); t.needsUpdate = true; return t; };
+export const windowMaps = { windowMap: { value: blank() as THREE.Texture }, windowMid: { value: new THREE.Vector2() }, windowOn: { value: 0 } };
+
+const prints = new Map<string, Print | null>();
+
+/** The print of a car as its model has it: from the glass that has lamps behind it. Cars of the same glass share it. */
+export function printOf(car: THREE.Object3D): Print | null {
+  car.updateWorldMatrix(true, true);
+  const back = car.matrixWorld.clone().invert(), found = { lamp: [] as THREE.Mesh[], glass: [] as THREE.Mesh[] };
+  car.traverse((it) => { const is = it instanceof THREE.Mesh && ofSaloon(it.material as THREE.Material); if (is === "lamp" || is === "glass") found[is].push(it as THREE.Mesh); });
+  if (!found.lamp.length) return null;
+  const key = found.glass.map((it) => `${it.geometry.uuid} ${Math.sign(back.clone().multiply(it.matrixWorld).elements[0])}`).join();
+  if (!prints.has(key)) prints.set(key, work(found, back));
+  return prints.get(key)!;
+}
+
+function work(found: Record<"lamp" | "glass", THREE.Mesh[]>, back: THREE.Matrix4): Print | null {
+  const own = new THREE.Matrix4(), [a, b, c] = [0, 1, 2].map(() => new THREE.Vector3());
+  const each = (meshes: THREE.Mesh[], take: (x0: number, x1: number) => void) => meshes.forEach((it) => {
+    const p = it.geometry.getAttribute("position");
+    own.multiplyMatrices(back, it.matrixWorld);
+    for (let i = 0; i < p.count; i += 3) { [a, b, c].forEach((v, k) => v.fromBufferAttribute(p, i + k).applyMatrix4(own)); take(Math.min(a.x, b.x, c.x), Math.max(a.x, b.x, c.x)); }
+  });
+  const rows: [number, number][] = [], lit = new THREE.Box3();
+  each(found.lamp, (x0, x1) => { rows.push([x0, x1]); lit.expandByPoint(a).expandByPoint(b).expandByPoint(c); });
+  const from = lit.min.x - REACH_M, w = Math.ceil((lit.max.x - lit.min.x + 2 * REACH_M) / TEXEL_M), h = 2 * Math.ceil((SIDE_M + REACH_M) / TEXEL_M);
+  // Square metres of glass to each piece of either side, and how high its middle is.
+  const area = [new Float32Array(w), new Float32Array(w)], high = [0, 0], all = [0, 0];
+  each(found.glass, (x0, x1) => {
+    const size = Math.abs((b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y)) / 2, side = a.z + b.z + c.z > 0 ? 1 : 0, n = Math.ceil((x1 - x0) / TEXEL_M);
+    for (let i = 0; i < n && size > 1e-4; i++) {
+      const x = x0 + ((i + 0.5) * (x1 - x0)) / n;
+      if (!rows.some(([p, q]) => x > p && x < q)) continue;
+      area[side][Math.floor((x - from) / TEXEL_M)] += size / n;
+      high[side] += ((a.y + b.y + c.y) / 3) * (size / n); all[side] += size / n;
+    }
+  });
+  if (!(all[0] + all[1])) return null;
+  const data = new Uint8Array(w * h * 4), near = Math.ceil(REACH_M / TEXEL_M), { r, b: blue } = (found.lamp[0].material as THREE.MeshBasicMaterial).color;
+  for (let j = 0; j < h; j++) {
+    const z = (j + 0.5) * TEXEL_M - (h * TEXEL_M) / 2, side = z > 0 ? 1 : 0, out = Math.abs(z) - SIDE_M, edge = THREE.MathUtils.smoothstep(REACH_M - out, 0, 3);
+    if (out < 0 || !all[side]) continue;
+    [LOW_M, HIGH_M].forEach((up, k) => {
+      const over = high[side] / all[side] - up, share = Array.from({ length: near + 1 }, (_, i) => (out * over) / ((i * TEXEL_M) ** 2 + out * out + over * over) ** 2);
+      for (let i = 0; i < w; i++) {
+        let sum = 0;
+        for (let p = Math.max(0, i - near); p <= Math.min(w - 1, i + near); p++) sum += area[side][p] * share[Math.abs(p - i)];
+        const at = (j * w + i) * 4;
+        data[at + k] = Math.min(255, 255 * sum * edge); data[at + 2] = 255 * Math.min(1, blue / r); data[at + 3] = 255;
+      }
+    });
+  }
+  const picture = new THREE.DataTexture(data, w, h);
+  picture.minFilter = picture.magFilter = THREE.LinearFilter;
+  picture.needsUpdate = true;
+  return { picture, longM: w * TEXEL_M, wideM: h * TEXEL_M, middleM: from + (w * TEXEL_M) / 2 };
+}
+
+export class WindowLight {
+  private readonly renderer: THREE.WebGLRenderer;
+  private readonly target = new THREE.WebGLRenderTarget(MAP_PX, MAP_PX, { type: THREE.HalfFloatType, depthBuffer: false });
+  private readonly scene = new THREE.Scene();
+  private readonly above = new THREE.OrthographicCamera(-MAP_M / 2, MAP_M / 2, -MAP_M / 2, MAP_M / 2, 0, 1000);
+  private readonly laid: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>[] = [];
+  private readonly flat = new THREE.PlaneGeometry(1, 1, 1, 1).rotateX(-Math.PI / 2);
+
+  constructor(renderer: THREE.WebGLRenderer) {
+    this.renderer = renderer;
+    this.above.up.set(0, 0, -1);
+    windowMaps.windowMap.value = this.target.texture;
+  }
+
+  /** Lays the light of these cars round what an eye sees that looks a way. */
+  show(cars: LitCar[], eye: THREE.Vector3, ahead: THREE.Vector3): void {
+    const texel = MAP_M / MAP_PX, [x, z] = [eye.x + ahead.x * MAP_M * 0.3, eye.z + ahead.z * MAP_M * 0.3].map((v) => Math.round(v / texel) * texel);
+    let n = 0;
+    for (const { car, print, eyes } of cars) {
+      if (eyes < 0.01 || Math.max(Math.abs(car.position.x - x), Math.abs(car.position.z - z)) > MAP_M / 2 + 20) continue;
+      const mesh = this.laid[n] ?? this.lay();
+      n++;
+      mesh.visible = true;
+      Object.assign(mesh.material.uniforms, { print: { value: print.picture }, eyes: { value: eyes }, size: { value: [print.longM, print.wideM, print.middleM] } });
+      mesh.matrix.copy(car.matrix);
+      mesh.material.uniformsNeedUpdate = true;
+    }
+    for (const mesh of this.laid.slice(n)) mesh.visible = false;
+    windowMaps.windowOn.value = n ? 1 : 0;
+    if (!n) return;
+    windowMaps.windowMid.value.set(x, z);
+    this.above.position.set(x, 500, z);
+    this.above.lookAt(x, 0, z);
+    const { renderer } = this, clear = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha();
+    renderer.setClearColor(0x000000, 0);
+    renderer.setRenderTarget(this.target);
+    renderer.render(this.scene, this.above);
+    renderer.setRenderTarget(null);
+    renderer.setClearColor(clear, alpha);
+  }
+
+  private lay() {
+    const mesh = new THREE.Mesh(this.flat, new THREE.ShaderMaterial({
+      uniforms: { print: { value: null }, eyes: { value: 1 }, size: { value: [1, 1, 0] } }, depthTest: false, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
+      vertexShader: `uniform vec3 size; varying vec2 vAt; varying float vRail;
+        void main() { vAt = position.xz + 0.5; vec4 at = modelMatrix * vec4(position.x * size.x + size.z, 0.0, position.z * size.y, 1.0); vRail = at.y; gl_Position = projectionMatrix * viewMatrix * at; }`,
+      fragmentShader: `uniform sampler2D print; uniform float eyes; varying vec2 vAt; varying float vRail;
+        void main() { vec4 p = texture2D(print, vAt); vec2 lit = p.rg * eyes; gl_FragColor = vec4(lit, lit.r * p.b, (lit.r + lit.g) * vRail); }`,
+    }));
+    mesh.matrixAutoUpdate = false;
+    mesh.frustumCulled = false;
+    this.scene.add(mesh);
+    this.laid.push(mesh);
+    return mesh;
+  }
+
+  dispose(): void { this.target.dispose(); this.flat.dispose(); for (const { material } of this.laid) material.dispose(); windowMaps.windowMap.value = blank(); windowMaps.windowOn.value = 0; }
+}
+
+/** How strongly it lights what stands closest, beside the lamps of a platform. By eye. */
+const POWER = 6;
+/** The light on what is somewhere and faces a way. */
+export const WINDOWLIGHT = `
+  uniform sampler2D windowMap; uniform vec2 windowMid; uniform float windowOn;
+  vec3 fromWindows(vec3 here, vec3 faces) {
+    vec2 at = (here.xz - windowMid) / ${MAP_M.toFixed(1)} + 0.5, off = abs(at - 0.5);
+    if (max(off.x, off.y) > 0.49) return vec3(0.0);
+    vec4 lit = textureLod(windowMap, at, 0.0);
+    float all = lit.r + lit.g;
+    if (all < 0.001) return vec3(0.0);
+    float up = here.y - lit.a / all, fall = min(up - (${LOW_M}), 0.0);
+    const float next = ${(1.5 / MAP_PX).toFixed(6)};
+    vec2 towards = vec2(dot(textureLod(windowMap, at + vec2(next, 0.0), 0.0).rg, vec2(1.0)), dot(textureLod(windowMap, at + vec2(0.0, next), 0.0).rg, vec2(1.0))) - all;
+    vec3 from = normalize(vec3(towards / (length(towards) + 0.02 * all) * 0.75, 0.66).xzy);
+    float level = mix(lit.r, lit.g, clamp((up - (${LOW_M})) / ${(HIGH_M - LOW_M).toFixed(2)}, 0.0, 1.0)) / ((1.0 - 0.3 * fall) * (1.0 - 0.3 * fall));
+    float side = length(faces.xz), blue = lit.b / max(lit.r, 0.001);
+    level *= mix(1.0 - smoothstep(1.1, 2.4, up), 1.0 - smoothstep(2.6, 5.0, up), side);
+    return vec3(1.0, 0.45 + 0.55 * blue, blue) * (${POWER.toFixed(1)} * level * (faces == vec3(0.0) ? 0.6 : max(0.0, dot(faces, from)) / 0.66));
+  }`;

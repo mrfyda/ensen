@@ -20,6 +20,7 @@
 
 import * as THREE from "three";
 
+import { burning } from "./lamps.ts";
 import { litSaloon } from "./saloon.ts";
 import { box, brushedTexture, canvasTexture, cpMark, flank, lerpTable, merge, rod, roundRect, surface, toGroup } from "./shapes.ts";
 import { weather } from "./weathering.ts";
@@ -147,7 +148,7 @@ export default (P: TrainProfile): UnitModel => {
   const metal = (color: number, roughness: number, grime: number, wave: number) => worn(new THREE.MeshPhysicalMaterial({
     color, roughness, metalness: 0.8, anisotropy: 0.4, vertexColors: true, map: brushed, roughnessMap: brushed, side: THREE.DoubleSide,
   }), grime, 0.4, wave, 0x574a3c);
-  const { lit, lamps, glass } = litSaloon(0xfff2d6, 2);
+  const { lit, lamps, glass } = litSaloon(0xfff2d6, 2, 1.9);
   const M = {
     ribbed: metal(0xb7b5af, 0.4, 0.8, 0.02),
     plain: metal(0xb0aea8, 0.44, 0.75, 0.05),
@@ -586,20 +587,10 @@ export default (P: TrainProfile): UnitModel => {
   }
   const shared: Record<Car, Built> = { engine: carBody("engine"), motor: carBody("motor") };
 
-  const glowing = (color: number, power: number) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(power) });
   const LENS = {
-    reflector: standard(0xc9ced0, 0.18, 0.7), white: glowing(0xfff0d2, 4), red: glowing(0xf00810, 1.1),
+    reflector: standard(0xc9ced0, 0.18, 0.7), white: burning(0xfff0d2, 4), red: burning(0xf00810, 1.1),
     offWhite: standard(0xd6dadb, 0.12, 0.3), offRed: standard(0xa81218, 0.25), amber: standard(0xd9a514, 0.25),
   };
-  const halo = new THREE.SpriteMaterial({
-    map: canvasTexture(128, 128, (c) => {
-      const g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
-      g.addColorStop(0, "rgba(255,240,210,0.9)"); g.addColorStop(0.18, "rgba(255,228,186,0.3)"); g.addColorStop(1, "rgba(255,214,160,0)");
-      c.fillStyle = g;
-      c.fillRect(0, 0, 128, 128);
-    }, true),
-    blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
-  });
   const numberplate = (text: string, colour: string, w: number, h: number) => new THREE.MeshStandardMaterial({
     transparent: true, roughness: 0.7, map: canvasTexture(512, Math.round((512 * h) / w), (c) => {
       c.fillStyle = colour; c.textAlign = "center"; c.textBaseline = "middle";
@@ -627,11 +618,6 @@ export default (P: TrainProfile): UnitModel => {
       place(new THREE.CircleGeometry(0.075, 32), state === "head" ? LENS.white : LENS.reflector, y, s * (LAMP.z - 0.05), -0.021);
       place(new THREE.PlaneGeometry(w, amber ? h / 2 : h), state === "tail" ? LENS.red : LENS.offRed, amber ? y + h / 4 : y, tail, -0.02);
       if (amber) place(new THREE.PlaneGeometry(w, h / 2), LENS.amber, y - h / 4, tail, -0.02);
-      if (state !== "head") continue;
-      const glow = new THREE.Sprite(halo);
-      glow.scale.setScalar(0.7);
-      glow.position.set(BACK(faceBack(y)) + 0.12, y, s * (LAMP.z - 0.05));
-      face.add(glow);
     }
     return group;
   }

@@ -21,7 +21,8 @@ import type { Page } from "playwright-core";
 
 /** Metres [ahead, right, up] of the nose and of the rail there. */
 type Spot = [number, number, number];
-interface Look { drive: string; at: number; from?: Spot; to?: Spot; fov?: number; day?: string }
+/** `tail`: from there, not from the nose. */
+interface Look { drive: string; at: number; from?: Spot; to?: Spot; fov?: number; tail?: boolean }
 
 /** Where the Driver's eyes are, with no cab round them. */
 const EYES: Pick<Look, "from" | "to" | "fov"> = { from: [1, -0.4, 2.5], to: [26, -0.4, -2.4], fov: 58 };
@@ -32,12 +33,14 @@ const BESIDE: Pick<Look, "from" | "to" | "fov"> = { from: [9.5, 7.8, 2.3], to: [
 /** One train of every type out in the open, by the number of its Service. */
 const TYPES: Record<string, string> = {
   "0350": "481/2026-12-28", 450: "583/2026-12-28", 592: "877/2027-03-25", 1400: "993/2026-12-28", 2240: "893/2026-12-28", 2300: "17213/2026-12-28", 2600: "853/2026-12-28", 3150: "19031/2026-12-28",
-  3400: "15161/2026-12-28", 3500: "16013/2026-12-28", 4000: "124/2026-12-28", 5600: "515/2026-12-28", 9630: "5107/2026-12-28",
+  3400: "15161/2026-12-28", 3500: "16013/2026-12-28", 4000: "124/2026-12-28", 5600: "513/2026-12-28", 9630: "5107/2026-12-28",
 };
 
 const LOOKS: Record<string, Look> = {
   ...Object.fromEntries(Object.entries(TYPES).flatMap(([type, drive]): [string, Look][] => [
     [`type-${type}`, { drive, at: 6000, ...BESIDE }],
+    [`seat-${type}`, { drive, at: 6000 }],
+    [`tail-${type}`, { drive, at: 6000, from: [-11, -6.5, 2.3], to: [2, 0, 2], fov: 36, tail: true }],
     [`flank-${type}`, { drive, at: 6000, from: [type === "0350" ? -2 : -22, 8.5, 2.4], to: [type === "0350" ? -11 : -31, 0, 2.1], fov: 40 }],
   ])),
   "campanha-outside": { drive: "15703/2026-12-14", at: 2653, ...BESIDE },
@@ -80,6 +83,13 @@ const LOOKS: Record<string, Look> = {
   "halt-platform": { drive: "995/2026-12-28", at: 15_870, from: [6, 4.2, 2.6], to: [22, 0.4, 0], fov: 50 },
   "bridge-ahead": { drive: "995/2026-12-28", at: 46_570, ...EYES },
   "bridge-side": { drive: "995/2026-12-28", at: 46_640, from: [8, 8, 3.2], to: [24, 1, -0.6], fov: 50 },
+  "meet-ahead": { drive: "16420/2026-12-28", at: 11_880, ...EYES },
+  "meet-coaches": { drive: "16420/2026-12-28", at: 11_960, from: [-66, 13, 2.8], to: [-92, 5, 1.6], fov: 50 },
+  "meet-beside": { drive: "16420/2026-12-28", at: 15_300, from: [4, 5, 2.8], to: [-10, 14, 1.4], fov: 50 },
+  "meet-far": { drive: "16420/2026-12-28", at: 15_120, from: [1, -3, 4], to: [180, 13, 1], fov: 16 },
+  "own-platform": { drive: "6400/2026-12-28", at: 26_895, from: [-12, 6.5, 2.7], to: [-26, 1.4, 1.2], fov: 50 },
+  "own-tunnel": { drive: "18839/2026-12-30", at: 2660, from: [12, 6, 2.4], to: [-40, 0, 2], fov: 40 },
+  "tunnel-beside": { drive: "18839/2026-12-30", at: 2000, from: [-20, 3.6, 2.4], to: [-34, 0, 1.6], fov: 50 },
   "vouga-ahead": { drive: "5200/2026-12-26", at: 13_300, ...EYES },
 };
 /** Of a clear day at the end of December. */
@@ -90,22 +100,22 @@ const { values: o, positionals: [out, ...names] } = parseArgs({ allowPositionals
   run: { type: "string" }, step: { type: "string", default: "0.4" }, speed: { type: "string", default: "25" },
 } });
 
-async function stand(page: Page, { at, from, to, fov }: Look, moment: string): Promise<void> {
-  await page.evaluate(async ({ at, from, to, fov, moment }) => {
+async function stand(page: Page, { at, from, to, fov, tail }: Look, moment: string): Promise<void> {
+  await page.evaluate(async ({ at, from, to, fov, tail, moment }) => {
     const e = (window as any).__ensen, view = e.outside, tell = view.at;
     view.at = (_: Date, lat: number, lon: number) => tell.call(view, new Date(moment), lat, lon);
     e.seekTo(at);
     if (!from || !to) return;
     dispatchEvent(new KeyboardEvent("keydown", { key: "v" }));
     const { camera, world } = view.stands, { line } = world, s = line.fromEngine(at), nose = line.at(s), own = camera.updateMatrixWorld;
-    const place = ([ahead, right, up]: number[]) => { const p = line.at(s + ahead); return [p.x + Math.sin(p.heading) * right - nose.x, p.z - nose.z + up, -(p.y - Math.cos(p.heading) * right - nose.y)]; };
+    const place = ([ahead, right, up]: number[]) => { const p = line.at(s + ahead - (tail ? view.trainM : 0)); return [p.x + Math.sin(p.heading) * right - nose.x, p.z - nose.z + up, -(p.y - Math.cos(p.heading) * right - nose.y)]; };
     // The view moves its camera before each picture: this has the last word.
     camera.updateMatrixWorld = function (force: boolean) {
       this.position.set(...place(from)); this.near = 0.1; this.fov = fov; this.updateProjectionMatrix();
       this.up.set(0, 1, 0); this.lookAt(...place(to));
       own.call(this, force);
     };
-  }, { at, from, to, fov: fov ?? 58, moment });
+  }, { at, from, to, fov: fov ?? 58, tail, moment });
   await page.waitForFunction("__ensen.outside.readyAt(__ensen.pos)", null, { timeout: 30_000 });
   await page.waitForTimeout(2500);
 }

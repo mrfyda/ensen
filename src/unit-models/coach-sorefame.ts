@@ -12,6 +12,7 @@
 
 import * as THREE from "three";
 
+import { burning } from "./lamps.ts";
 import { litSaloon } from "./saloon.ts";
 import { box, canvasTexture, flank, lerpTable, merge, rod, roundRect, surface, toGroup } from "./shapes.ts";
 import { cpRibbon } from "./cp-logo.ts";
@@ -66,7 +67,6 @@ function paintSoiling(ctx: CanvasRenderingContext2D) {
   for (const x of [5.4, 7.6, 10.2, 13.3, 16.4, 19.2, 21.2]) ctx.fillRect(x, Y(SOLE), 0.02, SOLE - SKIRT);
 }
 
-const { lit, lamps, glass } = litSaloon(0xffe9c4, 2);
 const occlusion = (y: number, z: number, ny: number) => (Math.abs(z) > 1.27 || y > FLOOR ? 0.72 + 0.28 * THREE.MathUtils.smoothstep(y, 0.3, 1.5) : (0.26 + 0.74 * Math.min(1, Math.abs(z) / 1.25) ** 2) * (ny < -0.5 ? 0.5 : 1));
 
 export function makeSorefame(gaugeM: number) {
@@ -74,6 +74,7 @@ export function makeSorefame(gaugeM: number) {
   const dirt = { soiling: canvasTexture(4096, 512, paintSoiling, false), lengthM: LENGTH_M, low: 0.6, high: ROOF_M };
   const worn = <T extends THREE.MeshStandardMaterial>(m: T, grime: number, dust: number, wave = 0, colour = 0x4d443a) => weather(m, { ...dirt, grime, dust, wave, dirt: colour });
   const two = { side: THREE.DoubleSide }, shaded = { vertexColors: true }, flutes = fluteMap();
+  const { lit, lamps, glass } = litSaloon(0xffe9c4, 2);
   const M = {
     fluted: worn(standard(0xa3a7a8, 0.36, 0.72, { normalMap: flutes, vertexColors: true, ...two }), 0.55, 0.3),
     roof: worn(standard(0x8d9090, 0.42, 0.6, { normalMap: flutes, ...two }), 0.6, 0.45, 0, 0x57504a),
@@ -186,7 +187,7 @@ export function makeSorefame(gaugeM: number) {
     return merge(parts, occlusion);
   };
   const joined = { [1]: hook(1, true), [-1]: hook(-1, true) }, hanging = { [1]: hook(1, false), [-1]: hook(-1, false) };
-  const off = standard(0x5a1416, 0.15), on = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff1408).multiplyScalar(1.6) }), lens = new THREE.CircleGeometry(0.095, 24);
+  const off = standard(0x5a1416, 0.15), on = burning(0xff1408, 1.6), lens = new THREE.CircleGeometry(0.095, 24);
 
   /** `tail` is the end that closes the train, if either does: it has the lit tail lamps, and nothing on its hook. */
   return (o: { tail: Side | null }): THREE.Group => {

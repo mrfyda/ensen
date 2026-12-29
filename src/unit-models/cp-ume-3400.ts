@@ -16,6 +16,7 @@
 
 import * as THREE from "three";
 
+import { burning } from "./lamps.ts";
 import { litSaloon } from "./saloon.ts";
 import {
   acUnit, box, canvasTexture, equipment, flank, lerpTable, merge, noseLoft, rod, roundRect, surface, toGroup,
@@ -669,17 +670,7 @@ export default (P: TrainProfile): UnitModel => {
   }
   const shared = { end: endCar(), pantograph: pantographCar(), plain: plainMiddle() };
 
-  const glowing = (color: number, power: number) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(power) });
-  const LENS = { white: glowing(0xfff0d2, 4), red: glowing(0xff1408, 1.5), offWhite: standard(0xa4abb0, 0.12, 0.5), offRed: standard(0x5a2a2c, 0.15), amber: standard(0xb45a24, 0.2) };
-  const halo = new THREE.SpriteMaterial({
-    map: canvasTexture(128, 128, (c) => {
-      const g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
-      g.addColorStop(0, "rgba(255,240,210,0.9)"); g.addColorStop(0.18, "rgba(255,228,186,0.3)"); g.addColorStop(1, "rgba(255,214,160,0)");
-      c.fillStyle = g;
-      c.fillRect(0, 0, 128, 128);
-    }, true),
-    blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
-  });
+  const LENS = { white: burning(0xfff0d2, 4), red: burning(0xff1408, 1.5), offWhite: standard(0xa4abb0, 0.12, 0.5), offRed: standard(0x5a2a2c, 0.15), amber: standard(0xb45a24, 0.2) };
   const front = (l: Layer, w: number, number = "", sign = "") => canvasTexture(w, Math.round((w * FRONT_H) / FRONT_W), (c) => paintFront(c, l, number, sign), l !== "finish");
   const finish = front("finish", 1536), glow = perText((sign) => front("glow", 2048, "", sign));
 
@@ -709,12 +700,6 @@ export default (P: TrainProfile): UnitModel => {
       disc(LAMP.head, s, 0.09, state === "head" ? LENS.white : LENS.offWhite, 0.004);
       disc(LAMP.amber, s, 0.052, LENS.amber, 0.008, 0.006);
       disc(LAMP.tail, s, 0.082, state === "tail" ? LENS.red : LENS.offRed, -0.004, 0.022);
-      if (state === "head") {
-        const g = new THREE.Sprite(halo);
-        g.scale.setScalar(1.0);
-        g.position.set(END_M - 0.18, LAMP.head[0], s * LAMP.head[1]);
-        car.add(g);
-      }
     }
     return car;
   }

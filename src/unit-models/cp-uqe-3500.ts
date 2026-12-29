@@ -14,6 +14,7 @@
 
 import * as THREE from "three";
 
+import { burning } from "./lamps.ts";
 import { litSaloon } from "./saloon.ts";
 import {
   box, canvasTexture, cpMark, flank, lerpTable, merge, noseLoft, pantograph, rod, roundRect, surface, toGroup,
@@ -536,17 +537,7 @@ export default (P: TrainProfile): UnitModel => {
   }
   const shared = { motor: motorCar(), trailer: merge(carBody("trailer"), occlusion) };
 
-  const glowing = (color: number, power: number) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(power) });
-  const LENS = { white: glowing(0xfff0d2, 4), red: glowing(0xff1408, 1.5), offWhite: standard(0x9aa1a6, 0.12, 0.5), offRed: standard(0x5a1416, 0.15) };
-  const halo = new THREE.SpriteMaterial({
-    map: canvasTexture(128, 128, (c) => {
-      const g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
-      g.addColorStop(0, "rgba(255,240,210,0.9)"); g.addColorStop(0.18, "rgba(255,228,186,0.3)"); g.addColorStop(1, "rgba(255,214,160,0)");
-      c.fillStyle = g;
-      c.fillRect(0, 0, 128, 128);
-    }, true),
-    blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
-  });
+  const LENS = { white: burning(0xfff0d2, 4), red: burning(0xff1408, 1.5), offWhite: standard(0x9aa1a6, 0.12, 0.5), offRed: standard(0x5a1416, 0.15) };
   const front = (l: Layer, w: number, number = "", sign = "") => canvasTexture(w, Math.round((w * FRONT_H) / FRONT_W), (c) => paintFront(c, l, number, sign), l !== "finish");
   const finish = front("finish", 1024), glow = perText((sign) => front("glow", 2048, "", sign));
 
@@ -572,12 +563,6 @@ export default (P: TrainProfile): UnitModel => {
       disc(s * (LAMP_Z + 0.2), 0.088, state === "head" ? LENS.white : LENS.offWhite);
       disc(s * LAMP_Z, 0.08, state === "tail" ? LENS.red : LENS.offRed);
       disc(s * (LAMP_Z - 0.2), 0.088, LENS.offWhite);
-      if (state === "head") {
-        const g = new THREE.Sprite(halo);
-        g.scale.setScalar(1.0);
-        g.position.set(MOTOR_M + 0.05, LAMP_Y, s * (LAMP_Z + 0.2));
-        car.add(g);
-      }
     }
     return car;
   }

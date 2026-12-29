@@ -7,10 +7,13 @@
 
 import * as THREE from "three";
 
+import { addGlare } from "../unit-models/lamps.ts";
 import { EYES, ofSaloon, saloonNight } from "../unit-models/saloon.ts";
 import { shutOut } from "./tunnels.ts";
+import { printOf } from "./window-light.ts";
 
 import type { Train, Trip, UnitCar, UnitModel } from "../content/trains.ts";
+import type { Print } from "./window-light.ts";
 
 /** A train as its looks go: what differs only in number is the same. */
 export interface Kind { train: string; coupledUnits: number; trip: Trip }
@@ -20,10 +23,12 @@ export interface Look { cars: Pick<UnitCar, "object" | "behind" | "pivot" | "len
 /** The cars of one Unit, from afar. */
 export interface Afar {
   lengthM: number;
-  cars: { geometry: THREE.BufferGeometry; behind: number; pivot: number }[];
+  cars: { geometry: THREE.BufferGeometry; behind: number; pivot: number; print: Print | null }[];
   material: THREE.Material;
   /** Its headlamps: metres ahead of the first car's middle, above the rail, and right. */
   heads: THREE.Vector3Tuple[];
+  /** Its tail lamps, from the last car's middle. */
+  tails: THREE.Vector3Tuple[];
 }
 /** What a car that leans is called in a look. */
 export const LEANS = "leans";
@@ -140,9 +145,9 @@ export class TrainForms {
     const parts = new Map<THREE.BufferGeometry, THREE.Mesh>(), uses = new Set<Made["uses"][number]>();
     for (const { object, leans } of cars) {
       if (leans) leans.name = LEANS;
+      addGlare(object);
       bench.add(object);
       object.traverse((it) => {
-        if (it instanceof THREE.Sprite) uses.add(it.material);
         if (!(it instanceof THREE.Mesh)) return;
         it.receiveShadow = true;
         if (!parts.has(it.geometry)) parts.set(it.geometry, it);
@@ -183,13 +188,14 @@ export class TrainForms {
     const { renderer, studio, eye } = this, boxes = cars.map(({ object }) => new THREE.Box3().setFromObject(object));
     const long = Math.max(...boxes.map((b) => b.max.x - b.min.x)), side = Math.ceil(long * PX), tall = Math.ceil(TALL_M * PX), wide = Math.ceil(WIDE_M * PX);
     const width = side + wide + 2 * GAP_PX, row = 2 * tall + wide + 3 * GAP_PX, height = row * cars.length;
-    const target = () => new THREE.WebGLRenderTarget(width, height, { colorSpace: THREE.SRGBColorSpace, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4 });
+    const target = () => new THREE.WebGLRenderTarget(width, height, { colorSpace: THREE.SRGBColorSpace, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 16 });
     const seen = type.target = target(), glow = type.glow = target(), hidden: THREE.Object3D[] = [];
-    const heads: THREE.Vector3Tuple[] = [], at = new THREE.Vector3();
+    const heads: THREE.Vector3Tuple[] = [], tails: THREE.Vector3Tuple[] = [], at = new THREE.Vector3();
     cars.forEach(({ object }, k) => object.traverse((it) => {
       if (!(it instanceof THREE.Sprite)) return;
       it.getWorldPosition(at);
-      if (!k && at.x > 0) heads.push([at.x, at.y, at.z]);
+      if (!k && at.x > 0 && it.name === "white") heads.push([at.x, at.y, at.z]);
+      if (k === cars.length - 1 && it.name === "red") tails.push([at.x, at.y, at.z]);
       it.visible = false;
       hidden.push(it);
     }));
@@ -240,7 +246,7 @@ export class TrainForms {
     const material = shutOut(plain, "other");
     const trial = new THREE.Mesh(shapes[0], material);
     await renderer.compileAsync(trial, this.camera, this.scene);
-    type.afar = { lengthM: type.model.lengthM, material, heads, cars: shapes.map((geometry, k) => ({ geometry, behind: cars[k].behind, pivot: cars[k].pivot })) };
+    type.afar = { lengthM: type.model.lengthM, material, heads, tails, cars: shapes.map((geometry, k) => ({ geometry, behind: cars[k].behind, pivot: cars[k].pivot, print: printOf(cars[k].object) })) };
   }
 
   /** Takes one picture of what is in the studio. */

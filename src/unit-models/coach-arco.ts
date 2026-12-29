@@ -17,6 +17,7 @@
 
 import * as THREE from "three";
 
+import { burning } from "./lamps.ts";
 import { litSaloon } from "./saloon.ts";
 import { bogie, box, canvasTexture, cpMark, equipment, flank, merge, rod, roundRect, surface, toGroup } from "./shapes.ts";
 import { weather } from "./weathering.ts";
@@ -288,7 +289,7 @@ export function arcoCoaches(gaugeM: number): (kind: Arco, tail: Side | null) => 
   }, true));
 
   const shared = body(), coats = new Map<Arco, { built: Built; label: THREE.Material }>();
-  const glow = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff1408).multiplyScalar(1.4) }), unlit = standard(0x7d1216, 0.15);
+  const glow = burning(0xff1408, 1.4), unlit = standard(0x7d1216, 0.15);
   const grille = standard(0x33332f, 0.6);
 
   return (kind, tail) => {

@@ -24,6 +24,7 @@
 
 import * as THREE from "three";
 
+import { burning } from "./lamps.ts";
 import { litSaloon } from "./saloon.ts";
 import {
   box, canvasTexture, cpMark, flank, lerpTable, merge, pantograph, rod, roundRect, surface, toGroup,
@@ -329,7 +330,7 @@ export default (P: TrainProfile): UnitModel => {
   const soiled = perKind((k) => ({ soiling: canvasTexture(2048, 512, (c) => paintSoiling(c, k), false), lengthM: PLAN[k].length, low: 0.2, high: HUMP_TOP }));
   const worn = <T extends THREE.MeshStandardMaterial>(m: T, grime: number, dust: number, wave = 0, dirt = 0x5b4b3b, kind: Kind = "end") => weather(m, { ...soiled[kind], grime, dust, wave, dirt });
   const both = { side: THREE.DoubleSide }, shaded = { vertexColors: true };
-  const { lit, lamps, glass } = litSaloon(0xf2fbff, 1.6);
+  const { lit, lamps, glass } = litSaloon(0xf2fbff, 1.6, 3);
   const sheet = canvasTexture(2048, 1024, paintSheet, true);
   const M = {
     silver: perKind((k) => worn(standard(SILVER, 0.5, 0.38), 0.3, 0.22, 0.012, 0x6a6058, k)),
@@ -693,17 +694,7 @@ export default (P: TrainProfile): UnitModel => {
     return { body: merge(parts, occlusion), upright: merge(upright, occlusion) };
   });
 
-  const glowing = (color: number, power: number) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(power) });
-  const LENS = { white: glowing(0xfff0d2, 4), red: glowing(0xff1408, 2.6), clear: standard(0xaab2b6, 0.12, 0.5), offRed: standard(0x8a1a1c, 0.15), offAmber: standard(0x9a3f1c, 0.15) };
-  const halo = new THREE.SpriteMaterial({
-    map: canvasTexture(128, 128, (c) => {
-      const g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
-      g.addColorStop(0, "rgba(255,240,210,0.9)"); g.addColorStop(0.18, "rgba(255,228,186,0.3)"); g.addColorStop(1, "rgba(255,214,160,0)");
-      c.fillStyle = g;
-      c.fillRect(0, 0, 128, 128);
-    }, true),
-    blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
-  });
+  const LENS = { white: burning(0xfff0d2, 4), red: burning(0xff1408, 2.6), clear: standard(0xaab2b6, 0.12, 0.5), offRed: standard(0x8a1a1c, 0.15), offAmber: standard(0x9a3f1c, 0.15) };
 
   /** An end car with its lamps lit for the way it is going. */
   function cab(n: 1 | 6, unit: Cell, state: "head" | "tail" | null): THREE.Group {
@@ -713,11 +704,6 @@ export default (P: TrainProfile): UnitModel => {
     const lens = (y: number, z: number, r: number, m: THREE.Material) => {
       const at = new THREE.Vector3(...nosePoint(y, z, 0.004)), out = new THREE.Vector3(...nosePoint(y, z, 1)), disc = new THREE.Mesh(new THREE.CircleGeometry(r, 32), m), edge = new THREE.Mesh(new THREE.TorusGeometry(r, 0.007, 8, 36), M.steel);
       for (const it of [disc, edge]) { it.position.copy(at); it.lookAt(out); car.add(it); }
-      if (m !== LENS.white) return;
-      const glow = new THREE.Sprite(halo);
-      glow.scale.setScalar(r * 7);
-      glow.position.set(...nosePoint(y, z, 0.12));
-      car.add(glow);
     };
     for (const s of [1, -1]) {
       // From the inside out: headlamp, tail lamp, marker; and one more headlamp each above the screen.

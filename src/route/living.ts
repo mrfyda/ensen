@@ -18,6 +18,7 @@ import type { LimitBoard } from "./limit-boards.ts";
 import type { Seen } from "./other-trains.ts";
 import type { Place } from "./ribbon.ts";
 import type { SectionTrack } from "./section-track.ts";
+import type { LitCar } from "./window-light.ts";
 
 export interface Living {
   readonly root: THREE.Group;
@@ -27,6 +28,8 @@ export interface Living {
   show(nose: Place, camera: THREE.PerspectiveCamera): void;
   /** What is near, and how each car is drawn: for the sound, and for whoever checks it. */
   readonly seen: Seen[];
+  /** The cars that are near, whose windows light what is beside them. */
+  readonly lit: LitCar[];
   dispose(): void;
 }
 
@@ -67,6 +70,7 @@ export function createLiving({ renderer, scene, surfaces }: Stage, light: Light,
       glow.see(camera, renderer.getDrawingBufferSize(size).y, light.night);
     },
     get seen() { return others.seen(); },
+    lit: others.lit,
     dispose() { posts.dispose(); boards.dispose(); forms.dispose(); glow.dispose(); },
   };
 }

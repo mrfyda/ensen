@@ -14,6 +14,7 @@
 
 import * as THREE from "three";
 
+import { burning } from "./lamps.ts";
 import { litSaloon } from "./saloon.ts";
 import {
   acUnit, bogie, box, brushedTexture, canvasTexture, cpMark, equipment, flank, lerpTable, merge, noseLoft, pantograph, rod, roundRect, surface, toGroup,
@@ -577,23 +578,10 @@ export default (P: TrainProfile): UnitModel => {
   });
   const shared = { motor: motorBody(), trailer: merge(carBody("trailer"), occlusion) };
 
-  const lens = (color: number, power: number) =>
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(power) });
   const LENS = {
-    white: lens(0xfff2d6, 4), red: lens(0xff1e10, 2.2),
+    white: burning(0xfff2d6, 4), red: burning(0xff1e10, 2.2),
     offWhite: standard(0x9aa1a6, 0.12, 0.5), offRed: standard(0x3f1012, 0.15), offAmber: standard(0x6b3d12, 0.15),
   };
-  const glow = new THREE.SpriteMaterial({
-    map: canvasTexture(128, 128, (c) => {
-      const g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
-      g.addColorStop(0, "rgba(255,240,210,0.9)");
-      g.addColorStop(0.18, "rgba(255,226,180,0.32)");
-      g.addColorStop(1, "rgba(255,210,150,0)");
-      c.fillStyle = g;
-      c.fillRect(0, 0, 128, 128);
-    }, true),
-    blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
-  });
 
   const front = (l: Layer, size: number, number = "", sign = "") =>
     canvasTexture(size, size, (c) => paintFront(c, l, number, sign), l !== "finish");
@@ -619,12 +607,6 @@ export default (P: TrainProfile): UnitModel => {
         const disc = new THREE.Mesh(new THREE.CircleGeometry(r, 32).rotateY(Math.PI / 2), material);
         disc.position.set(noseSurfaceX(LAMP_Y, z) - 0.04, LAMP_Y, z);
         car.add(disc);
-      }
-      if (state === "head") {
-        const halo = new THREE.Sprite(glow);
-        halo.scale.setScalar(1.1);
-        halo.position.set(SEAM_X + 2.35, LAMP_Y, s * (LAMP_Z + 0.18));
-        car.add(halo);
       }
     }
     return car;

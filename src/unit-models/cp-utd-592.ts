@@ -18,6 +18,7 @@
 
 import * as THREE from "three";
 
+import { burning } from "./lamps.ts";
 import { litSaloon } from "./saloon.ts";
 import { box, canvasTexture, cpMark, equipment, flank, lerpTable, merge, rod, roundRect, surface, toGroup } from "./shapes.ts";
 import { weather } from "./weathering.ts";
@@ -585,17 +586,7 @@ export default (P: TrainProfile): UnitModel => {
     return [noseBack(y) + CORNER * columns[c].deep - noseInset(y, z), y, z, THREE.MathUtils.clamp(0.5 - z / FRONT_W, 0.004, 0.996), r / (ROWS - 1)];
   }, true);
 
-  const glowing = (color: number, power: number) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(power) });
-  const LENS = { white: glowing(0xfff0d2, 4), red: glowing(0xff1408, 1.6), offWhite: standard(0x9aa1a6, 0.12, 0.5), offRed: standard(0x4a1214, 0.15) };
-  const halo = new THREE.SpriteMaterial({
-    map: canvasTexture(128, 128, (c) => {
-      const g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
-      g.addColorStop(0, "rgba(255,240,210,0.9)"); g.addColorStop(0.18, "rgba(255,228,186,0.3)"); g.addColorStop(1, "rgba(255,214,160,0)");
-      c.fillStyle = g;
-      c.fillRect(0, 0, 128, 128);
-    }, true),
-    blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
-  });
+  const LENS = { white: burning(0xfff0d2, 4), red: burning(0xff1408, 1.6), offWhite: standard(0x9aa1a6, 0.12, 0.5), offRed: standard(0x4a1214, 0.15) };
   const front = (l: Layer, w: number, number = "") => canvasTexture(w, Math.round((w * FRONT_H) / FRONT_W), (c) => paintFront(c, l, number), l === "colour");
   const finish = front("finish", 1024);
 
@@ -606,19 +597,14 @@ export default (P: TrainProfile): UnitModel => {
     }), 0.28, 0.28, 0.012));
     face.castShadow = face.receiveShadow = true;
     car.add(face);
-    const disc = (y: number, z: number, r: number, m: THREE.Material, deep: number, glow = 0.85) => {
+    const disc = (y: number, z: number, r: number, m: THREE.Material, deep: number) => {
       const lens = new THREE.Mesh(new THREE.CircleGeometry(r, 28).rotateY(Math.PI / 2), m), ring = new THREE.Mesh(new THREE.TorusGeometry(r, 0.007, 8, 30).rotateY(Math.PI / 2), M.steel);
       for (const it of [lens, ring]) it.position.set(noseSurfaceX(y, z) - deep, y, z);
       car.add(lens, ring);
-      if (m !== LENS.white) return;
-      const g = new THREE.Sprite(halo);
-      g.scale.setScalar(glow);
-      g.position.set(NOSE_X + 0.04, y, z);
-      car.add(g);
     };
     const white = state === "head" ? LENS.white : LENS.offWhite, red = state === "tail" ? LENS.red : LENS.offRed;
     for (const s of [-1, 1]) {
-      disc(HEAD_Y, s * 0.115, 0.088, white, 0.035, 0.5);
+      disc(HEAD_Y, s * 0.115, 0.088, white, 0.035);
       disc(LAMP_Y, s * (LAMP_Z + 0.052), 0.054, white, 0.035);
       disc(LAMP_Y, s * (LAMP_Z - 0.058), 0.044, red, 0.035);
       for (const d of [-0.045, 0.045]) disc(MARK_Y, s * MARK_Z + d, 0.031, state === "tail" ? LENS.red : LENS.offRed, 0.018);

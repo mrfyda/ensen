@@ -12,6 +12,7 @@
 
 import * as THREE from "three";
 
+import { burning } from "./lamps.ts";
 import { litSaloon } from "./saloon.ts";
 import { box, canvasTexture, flank, lerpTable, merge, rod, roundRect, surface, toGroup } from "./shapes.ts";
 import { cpRibbon } from "./cp-logo.ts";
@@ -60,7 +61,6 @@ function paintSoiling(ctx: CanvasRenderingContext2D) {
   ctx.fillStyle = "rgba(0,255,0,0.4)"; ctx.fillRect(0, Y(LOW + 0.33), LENGTH_M, 0.008);
 }
 
-const { lit, lamps, glass } = litSaloon(0xffe9c4, 2);
 const occlusion = (y: number, z: number, ny: number) => (Math.abs(z) > 1.34 || y > FLOOR ? 0.75 + 0.25 * THREE.MathUtils.smoothstep(y, 0.3, 1.5) : (0.26 + 0.74 * Math.min(1, Math.abs(z) / 1.25) ** 2) * (ny < -0.5 ? 0.5 : 1));
 
 export function makeSchindler(gaugeM: number) {
@@ -70,6 +70,7 @@ export function makeSchindler(gaugeM: number) {
   const livery = canvasTexture(4096, 512, paintSide, true), span = CANT + 0.02 - LOW;
   livery.repeat.set(1 / LENGTH_M, 1 / span); livery.offset.set(0, -LOW / span);
   const two = { side: THREE.DoubleSide }, shaded = { vertexColors: true };
+  const { lit, lamps, glass } = litSaloon(0xffe9c4, 2);
   const M = {
     skin: worn(standard(0xffffff, 0.34, 0, { map: livery, vertexColors: true }), 0.6, 0.3, 0.05),
     white: worn(standard(0xd9dad5, 0.4, 0, two), 0.5, 0.35),
@@ -192,7 +193,7 @@ export function makeSchindler(gaugeM: number) {
     return merge(parts, occlusion);
   };
   const joined = { [1]: hook(1, true), [-1]: hook(-1, true) }, hanging = { [1]: hook(1, false), [-1]: hook(-1, false) };
-  const off = standard(0x5a1416, 0.15), on = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff1408).multiplyScalar(1.6) }), lens = new THREE.CircleGeometry(0.095, 24);
+  const off = standard(0x5a1416, 0.15), on = burning(0xff1408, 1.6), lens = new THREE.CircleGeometry(0.095, 24);
 
   /** `tail` is the end that closes the train, if either does: it has the lit tail lamps, and nothing on its hook. */
   return (o: { roof: "brown" | "white"; tail: Side | null }): THREE.Group => {

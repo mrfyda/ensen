@@ -18,6 +18,7 @@
 
 import * as THREE from "three";
 
+import { burning } from "./lamps.ts";
 import { litSaloon } from "./saloon.ts";
 import { box, canvasTexture, cpMark, flank, lerpTable, merge, rod, roundRect, surface, toGroup } from "./shapes.ts";
 import { perText, SMALL, stationSign, writeDots } from "./signs.ts";
@@ -652,20 +653,11 @@ export default (P: TrainProfile): UnitModel => {
   })();
   const shared = { motor: carBody("motor"), trailer: carBody("trailer") }, skins = { motor: M("motor"), trailer: M("trailer") };
 
-  const glowing = (color: number, power: number) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(power) });
-  const LENS = { white: glowing(0xffe9c4, 3.6), red: glowing(0xff1408, 1.6), clear: standard(0xa9adad, 0.1, 0.75), offRed: standard(0x6a1a1c, 0.3) };
+  const LENS = { white: burning(0xffe9c4, 3.6), red: burning(0xff1408, 1.6), clear: standard(0xa9adad, 0.1, 0.75), offRed: standard(0x6a1a1c, 0.3) };
   const diodes = canvasTexture(128, 128, (c) => {
     c.fillStyle = "#3a0c0d"; c.fillRect(0, 0, 128, 128);
     for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) { c.fillStyle = "#ff5a48"; c.beginPath(); c.arc(64 + i * 14 + (j % 2) * 7, 64 + j * 12.5, 4.2, 0, 7); c.fill(); }
   }, true);
-  const halo = new THREE.SpriteMaterial({
-    map: canvasTexture(128, 128, (c) => {
-      const g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
-      g.addColorStop(0, "rgba(255,236,200,0.9)"); g.addColorStop(0.18, "rgba(255,222,176,0.3)"); g.addColorStop(1, "rgba(255,206,150,0)");
-      c.fillStyle = g; c.fillRect(0, 0, 128, 128);
-    }, true),
-    blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
-  });
   const paper = (l: Layer, w: number, number = "", sign = "") => canvasTexture(w, Math.round((w * FRONT_H) / FRONT_W), (c) => paintFront(c, l, number, sign), l !== "finish");
   const diodesLit = new THREE.MeshBasicMaterial({ map: diodes, color: new THREE.Color(2.4, 1.6, 1.6) }), diodesDark = standard(0x9a8d8d, 0.4, 0, { map: diodes });
   const finish = paper("finish", 1024), glow = perText((sign) => paper("glow", 1536, "", sign));
@@ -692,12 +684,6 @@ export default (P: TrainProfile): UnitModel => {
       lampAt(1.72, s * 0.993, 0.098, on, 0.038);
       lampAt(1.705, s * 0.736, 0.07, state === "tail" ? LENS.red : LENS.offRed, 0.026);
       lampAt(3.564, s * 0.141, 0.088, LENS.clear, 0.036);
-      if (state === "head") {
-        const shine = new THREE.Sprite(halo);
-        shine.scale.setScalar(1.0);
-        shine.position.set(noseX(1.72, 0.993) + 0.1, 1.72, s * 0.993);
-        group.add(shine);
-      }
     }
     return group;
   }

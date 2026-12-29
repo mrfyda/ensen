@@ -17,6 +17,7 @@
 
 import * as THREE from "three";
 
+import { burning } from "./lamps.ts";
 import { litSaloon } from "./saloon.ts";
 import { box, canvasTexture, cpMark, flank, merge, rod, roundRect, surface, toGroup } from "./shapes.ts";
 import { weather } from "./weathering.ts";
@@ -277,8 +278,7 @@ export function corailCoaches(gaugeM: number): (coach: Corail, leads: Side, last
     return t;
   };
   const wavy = (v: number) => Math.sin(v * Math.PI * 2);
-  const { lit, lamps, glass } = litSaloon(0xfff3da, 2.2);
-  const glowing = (color: number, power: number) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(power) });
+  const { lit, lamps, glass } = litSaloon(0xfff3da, 2.2, 3);
   const signs = canvasTexture(2048, 1024, paintSigns, true);
   const M = {
     skin: { second: skinOf("second"), first: skinOf("first"), bar: skinOf("bar") },
@@ -519,15 +519,7 @@ export function corailCoaches(gaugeM: number): (coach: Corail, leads: Side, last
     return merge(parts, occlusion);
   };
   const made = new Map<string, ReturnType<typeof shell>>();
-  const LENS = { on: glowing(0xff1408, 1.6), off: standard(0x5a1012, 0.15) };
-  const halo = new THREE.SpriteMaterial({
-    map: canvasTexture(128, 128, (c) => {
-      const g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
-      g.addColorStop(0, "rgba(255,70,50,0.85)"); g.addColorStop(0.2, "rgba(255,40,26,0.26)"); g.addColorStop(1, "rgba(255,30,20,0)");
-      c.fillStyle = g; c.fillRect(0, 0, 128, 128);
-    }, true),
-    blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
-  });
+  const LENS = { on: burning(0xff1408, 1.6), off: standard(0x5a1012, 0.15) };
 
   return ({ kind, number, uic }, leads, last) => {
     const key = `${kind} ${leads} ${last}`;
@@ -554,7 +546,6 @@ export function corailCoaches(gaugeM: number): (coach: Corail, leads: Side, last
       const lens = new THREE.Mesh(new THREE.SphereGeometry(0.07, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.4, 1).rotateZ(-e * Math.PI / 2), on ? LENS.on : LENS.off);
       lens.position.set(x, 2.02, s * 1.03);
       body.add(lens);
-      if (on) { const glow = new THREE.Sprite(halo); glow.scale.setScalar(0.5); glow.position.set(x + e * 0.12, 2.02, s * 1.03); body.add(glow); }
     }
     body.position.x = -leads * MID;
     body.rotation.y = leads > 0 ? 0 : Math.PI;
