@@ -25,11 +25,15 @@ export function surfacePicture(name: string, plain: number, data = false): THREE
   return t;
 }
 
-async function load(name: string, t: THREE.Texture): Promise<void> {
+/** One of the files as it is, or turned over: a bitmap cannot be on its way to the card. */
+export async function pictureOf(name: string, turned = false): Promise<ImageBitmap> {
   const answer = await fetch(FILES[`../../assets/surfaces/${name}.webp`]);
   if (!answer.ok) throw new Error(`status of ${answer.status}`);
-  // Turned over here, as a bitmap cannot be on its way to the card.
-  const bitmap = await createImageBitmap(await answer.blob(), { imageOrientation: "flipY", premultiplyAlpha: "none", colorSpaceConversion: "none" });
+  return createImageBitmap(await answer.blob(), { imageOrientation: turned ? "flipY" : "from-image", premultiplyAlpha: "none", colorSpaceConversion: "none" });
+}
+
+async function load(name: string, t: THREE.Texture): Promise<void> {
+  const bitmap = await pictureOf(name, true);
   t.dispose();                                     // the card's storage has the old size
   t.flipY = false;
   t.image = bitmap;

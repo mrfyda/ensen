@@ -119,6 +119,8 @@ const meets = ({ box }: Shapes, i: number, x0: number, y0: number, x1: number, y
 export interface PlatformTop { outline: number[]; z: number[] }
 /** Walls end this far from where a track goes into a tunnel. */
 const BY_MOUTH_M = 12;
+/** From the middle of a track to a balcony, at least. */
+const STANDS_OUT_M = 3.2;
 /** From the middle of a track to a column on a platform, at least. */
 const COLUMN_M = 2.05;
 /** Room under a roof over a platform. */
@@ -284,7 +286,7 @@ export class SquareThings {
 
   // ── Houses ───────────────────────────────────────────────────────────────
   /** The buildings in one tile, but for any that the survey or the map has standing on open track. `close` is whether a place is near the path. */
-  houses(tile: string, at: Place, ground: GroundAt, rails: Rails, close: (x: number, y: number) => boolean, platforms: PlatformTop[] = []): THREE.BufferGeometry | null {
+  houses(tile: string, at: Place, ground: GroundAt, rails: Rails, close: (x: number, y: number) => boolean, platforms: PlatformTop[] = [], stone: House["stone"] = null): THREE.BufferGeometry | null {
     this.overPlatforms(platforms);
     const tops = platforms.map(({ outline: p, z }): Stand => ({ outline: Array.from({ length: p.length / 2 }, (_, i) => new THREE.Vector2(p[2 * i] - at.x, p[2 * i + 1] - at.y)), z: z.map((v) => v - at.z) }));
     const least = new Map<number, number>();
@@ -292,7 +294,7 @@ export class SquareThings {
       const floor = this.floorOver(i, rails);
       if (floor > -Infinity) least.set(i, floor);
       return floor < Infinity;
-    }), at, ground, { near: rails.near, apart: rails.apart, close, tops }, least);
+    }), at, ground, { near: rails.near, apart: rails.apart, close, tops, stone, within: (x, y, m) => rails.all.some((t) => Math.abs(t.x - x) < m && Math.abs(t.y - y) < m && Math.hypot(t.x - x, t.y - y) < m), line: (outline) => nearestTrack(outline, at, rails) }, least);
   }
 
   /** How high a building must begin to stand clear of what runs under it: Infinity on open track, -Infinity if there is nothing. */
@@ -319,11 +321,12 @@ export class SquareThings {
     return b ? this.build(Array.from({ length: count(b) }, (_, i) => i).filter((i) => !b.base.has(i) && (b.box[4 * i + 2] - b.box[4 * i]) * (b.box[4 * i + 3] - b.box[4 * i + 1]) > 90), at, ground, null) : null;
   }
 
-  private build(which: number[], at: Place, ground: GroundAt, seen: { near(x: number, y: number): boolean; apart(x: number, y: number): number; close(x: number, y: number): boolean; tops: Stand[] } | null, least?: Map<number, number>): THREE.BufferGeometry | null {
+  private build(which: number[], at: Place, ground: GroundAt, seen: { near(x: number, y: number): boolean; apart(x: number, y: number): number; close(x: number, y: number): boolean; tops: Stand[]; within(x: number, y: number, m: number): boolean; stone: House["stone"]; line(outline: THREE.Vector2[]): THREE.Vector2 | null } | null, least?: Map<number, number>): THREE.BufferGeometry | null {
     const out = new Houses(), here = (x: number, y: number) => ground(x + at.x, y + at.y) - at.z;
     for (const i of which) {
       const it = this.stand(i, at, here, seen, least?.get(i));
       if (!it) continue;
+      if (seen) Object.assign(it, { line: seen.line(it.outline), tight: (x: number, y: number) => seen.apart(x + at.x, y + at.y) < STANDS_OUT_M, deep: (x: number, y: number) => seen.within(x + at.x, y + at.y, DEEP_M), stone: seen.stone, town: this.inTown(this.buildings!.x[this.buildings!.start[i]], this.buildings!.y[this.buildings!.start[i]]) });
       out.add(it);
       if (seen && onPosts(it)) out.posts(it, here, seen.tops, (x, y) => seen.near(x + at.x, y + at.y), (x, y) => seen.apart(x + at.x, y + at.y) < COLUMN_M);
     }
@@ -467,16 +470,16 @@ export class SquareThings {
   }
 
   // ── Built across the land ────────────────────────────────────────────────
-  /** Road bridges whose first corner is in a tile, and the walls and quays in it. */
+  /** Road bridges, walls and quays, as far as they are in a tile: each step belongs to the one it begins in. */
   spans(x: number, y: number, sizeM: number, at: Place, ground: GroundAt, rails: Rails, surveyed = ground): { decks: THREE.BufferGeometry | null; stone: THREE.BufferGeometry | null; plaster: THREE.BufferGeometry | null } {
     const deck = new Ribbon(at), road = new Ribbon(at), here = (px: number, py: number) => px >= x && px < x + sizeM && py >= y && py < y + sizeM, g = this.bridges, w = this.walls, stone = new Walls(at), plaster = new Walls(at), mouths = rails.all.filter((t, i) => !t.open && (rails.all[i - 1]?.open || rails.all[i + 1]?.open));
     let any = false;
     if (g) for (let i = 0; i < count(g); i++) {
       const [a, b] = [g.start[i], g.start[i + 1]];
-      if (!here(g.x[a], g.y[a])) continue;
+      if (!meets(g, i, x, y, x + sizeM, y + sizeM)) continue;
       const h = g.w[i] / 20;
       const box: Section = [[-h - 0.4, -1.1], [-h - 0.4, 1], [-h - 0.15, 1], [-h - 0.15, 0], [h + 0.15, 0], [h + 0.15, 1], [h + 0.4, 1], [h + 0.4, -1.1], [-h - 0.4, -1.1]];
-      let p: number[] = [], z: number[] = [];
+      let p: number[] = [], z: number[] = [], was = false;
       const foot = PATHS.has(this.kinds.roadKinds[g.kind[i]]);
       const lay = () => { if (z.length > 1) { deck.lay(p, z, box); if (!foot) road.lay(p, z, [[-h, 0.02], [h, 0.02]]); any = true; } p = []; z = []; };
       for (let k = a; k < b; k++) {
@@ -484,19 +487,24 @@ export class SquareThings {
         for (let j = 1; j <= n; j++) {
           const f = k > a ? j / n : 0, from = Math.max(a, k - 1), px = g.x[from] + f * (g.x[k] - g.x[from]), py = g.y[from] + f * (g.y[k] - g.y[from]), pz = g.z[from] + f * (g.z[k] - g.z[from]);
           // Some come down between the tracks as the map has it, and through a train.
-          if (rails.inTheWay(px, py, pz - 1.1, pz + 1)) lay(); else { p.push(px, py); z.push(pz); }
+          const own = here(px, py);
+          if (rails.inTheWay(px, py, pz - 1.1, pz + 1)) lay(); else if (own || was) { p.push(px, py); z.push(pz); }
+          if (!own) lay();
+          was = own;
         }
       }
       lay();
     }
     if (w) for (let i = 0; i < count(w); i++) {
-      if (!here(w.x[w.start[i]], w.y[w.start[i]])) continue;
+      if (!meets(w, i, x - 1, y - 1, x + sizeM + 1, y + sizeM + 1)) continue;
       const h = w.h[i] / 10, kind = this.kinds.wallKinds[w.kind[i]] as WallKind, town = this.inTown(w.x[w.start[i]], w.y[w.start[i]]), light = mulberry(Math.round(w.x[w.start[i]] * 3 + w.y[w.start[i]]))();
       let points: number[] = [], foot: number[] = [], top: number[] = [];
       const lay = () => { (kind === "noise_barrier" || (town && kind !== "city_wall") ? plaster : stone).add({ points, foot, top, kind, paint: town && kind === "wall" ? 1.05 + 0.4 * light : 0.9 + 0.2 * light }); points = []; foot = []; top = []; };
       const way: [number, number][] = [];
       walk(w, i, 3, (px, py) => { way.push([px, py]); });
       way.forEach(([px, py], k) => {
+        const own = here(px, py);
+        if (!own && !(k && here(...way[k - 1]))) return;
         const [ax, ay] = way[Math.max(0, k - 1)], [bx, by] = way[Math.min(way.length - 1, k + 1)], dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy) || 1, beside = [-1.1, 0, 1.1].map((m) => ground(px + (dy / l) * m, py - (dx / l) * m));
         // One that holds land back is as high as that; the others stand on it.
         const low = Math.min(...beside), held = Math.max(...beside, surveyed(px, py)), high = Math.min(low + 9, kind === "retaining_wall" ? Math.max(held + 0.3, low + 1.1) : held + h);
@@ -504,6 +512,7 @@ export class SquareThings {
         const barred = rails.near(px, py) || mouths.some((t) => Math.abs(t.x - px) < BY_MOUTH_M && Math.abs(t.y - py) < BY_MOUTH_M && low < t.z + BY_MOUTH_M);
         if (barred || (top.length && Math.abs(high - top[top.length - 1]) > (kind === "retaining_wall" ? 6 : 2.5))) lay();
         if (!barred) { points.push(px, py); foot.push(low - 0.6); top.push(high); }
+        if (!own) lay();
       });
       lay();
     }
@@ -663,6 +672,19 @@ function walk(s: Shapes, i: number, stepM: number, at: (x: number, y: number) =>
     const n = Math.max(1, Math.ceil(Math.hypot(s.x[k + 1] - s.x[k], s.y[k + 1] - s.y[k]) / stepM));
     for (let j = k === s.start[i] ? 0 : 1; j <= n; j++) at(s.x[k] + ((s.x[k + 1] - s.x[k]) * j) / n, s.y[k] + ((s.y[k + 1] - s.y[k]) * j) / n);
   }
+}
+
+/** So near a track (m) openings in walls must have depth. */
+const DEEP_M = 55;
+/** Where the nearest track is from the middle of a house that is near one; null if it is not. */
+function nearestTrack(outline: THREE.Vector2[], at: Place, { all }: Rails): THREE.Vector2 | null {
+  const c = middleOf(outline), wide = Math.max(...outline.map((v) => v.distanceTo(c)));
+  let least = Infinity, way: THREE.Vector2 | null = null;
+  for (const t of all) {
+    const x = t.x - at.x - c.x, y = t.y - at.y - c.y, d = Math.hypot(x, y);
+    if (d - wide < DEEP_M && d < least) { least = d; way = new THREE.Vector2(x, y); }
+  }
+  return way;
 }
 
 /** How far from the middle of a track the wall stands that holds it up above another (m), and how far that one keeps clear of walls. */

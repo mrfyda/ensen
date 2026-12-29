@@ -10,7 +10,7 @@ import * as THREE from "three";
 
 import { Alignment } from "./alignment.ts";
 import { createLandSurfaces, matte, thinAtSpeed, thinOut } from "./land-surfaces.ts";
-import { coversSky, mirrored, onlyCoversSky, throwsShadow } from "./layers.ts";
+import { coarser, coversSky, mirrored, onlyCoversSky, throwsShadow } from "./layers.ts";
 import { HILLS } from "./sun-shadows.ts";
 import { Tunnels } from "./tunnels.ts";
 import { boreId, ROW_M, STONES_M, TILE_M, TILES, tilesNear } from "./world-builder.ts";
@@ -48,8 +48,8 @@ const BUDGET_MS = 2.5, HURRY_MS = 25;
 const SEA_M = 0;
 /** Water takes the longest to draw: after all else, only what is seen of it is. */
 const WATER_LAST = 900;
-/** Before it whatever stands on the ground, then the ground near and far: what is hidden behind something drawn already costs nothing. */
-const GROUND_AFTER = { tile: 10, square: 20 };
+/** Before it what is by the track, then houses, then the ground near and far: what is hidden behind something drawn already costs nothing. */
+const HOUSES_AFTER = 5, GROUND_AFTER = { tile: 10, square: 20 };
 /** How near a tile with water must be for the land round it to be mirrored in it, wholly and at all. The sea is too rough for more. */
 const WATER_M = [700, 950], SEA_NEAR_M = [250, 450];
 
@@ -128,6 +128,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
       it.renderOrder = order;
       if (item.wanted.what === "tile") coversSky(it);
       if (m === S.water) it.renderOrder = WATER_LAST; else throwsShadow(mirrored(it));
+      if (g.coarse) coarser(it, g.coarse);
       if (own) item.own.push(() => m.dispose());
       hang(item, it);
     } });
@@ -182,7 +183,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
       item.shore = made.shore;
       const map = picture(item, made.picture), marks = picture(item, made.marks, false);
       plain(item, made.ground, () => S.ground(map, TILE_M, null, marks, made.centre.z, made.rock), true, GROUND_AFTER.tile);
-      plain(item, made.houses, () => houses, false);
+      plain(item, made.houses, () => houses, false, HOUSES_AFTER);
       plain(item, made.spans, () => S.deck, false);
       plain(item, made.walls.stone, () => S.walls[made.rock === "schist" ? "rubble" : "ashlar"], false);
       plain(item, made.walls.plaster, () => S.walls.plaster, false);

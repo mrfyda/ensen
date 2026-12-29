@@ -46,6 +46,8 @@ export interface Digging {
   floor(x: number, y: number): number;
   /** Metres to the nearest track out in the open; Infinity far from any. */
   apart(x: number, y: number): number;
+  /** Where our track begins and ends along the line, if it does. */
+  railed?: [number, number];
   /** Part of the path that is near the tile, as first and last point. */
   points: [number, number];
 }
@@ -190,7 +192,7 @@ export function settledBy({ ceiling, floor }: Pick<Digging, "ceiling" | "floor">
 }
 
 /** What tunnels do to the ground: their roofs are covered, their covered ways dug out, and at a mouth it is parted. */
-function digging({ line, tunnels, ceiling, floor, points: [i0, i1] }: Digging) {
+function digging({ line, tunnels, ceiling, floor, railed: [first, last] = [-Infinity, Infinity], points: [i0, i1] }: Digging) {
   const { points: p } = line, from = line.along[i0] - 30, to = line.along[i1] + 30;
   const bores = tunnels.bores.filter((b) => b.to > from && b.from < to), mouths = tunnels.mouths.filter((m) => m.bore.kind !== "slab" && m.s > from && m.s < to);
   let box = [Infinity, Infinity, -Infinity, -Infinity];
@@ -296,7 +298,7 @@ function digging({ line, tunnels, ceiling, floor, points: [i0, i1] }: Digging) {
   /** Our own open track by a steep piece of ground: the room a train needs along it. */
   function open(middle: Pick<Point, "x" | "y">, low: number, high: number) {
     const on = locate(middle.x, middle.y);
-    if (!on || Math.abs(on.off) > 12) return null;
+    if (!on || Math.abs(on.off) > 12 || on.s < first - 3 || on.s > last + 3) return null;
     const pose = line.at(on.s), foot = pose.z - BED_M + 0.07;
     if (high < foot || low > pose.z + 5.2 || tunnels.at(on.s, 0, pose.z)) return null;
     const sin = Math.sin(pose.heading), cos = Math.cos(pose.heading), right = (v: Point) => (v.x - pose.x) * sin - (v.y - pose.y) * cos;

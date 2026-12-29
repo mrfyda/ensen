@@ -75,6 +75,8 @@ export type Made = { centre: Place } & (
   | { what: "square"; id: string; ground: THREE.BufferGeometry; picture: Picture; houses: THREE.BufferGeometry | null; water: THREE.BufferGeometry | null }
 );
 
+/** What old houses are built of on some rocks. */
+const STONE_OF: Partial<Record<Rock, "rubble" | "ashlar">> = { schist: "rubble", granite: "ashlar" };
 /** Track is planned this much at a time. */
 const STRETCH_M = 10 * CHUNK_M;
 const STRETCHES_KEPT = 4;
@@ -223,7 +225,8 @@ export class WorldBuilder {
       platforms = [...new Map(near.flatMap((n) => n.stretch.platforms).map((p) => [p.outline.slice(0, 2).join(), p])).values()];
       const bores = [...new Map(near.flatMap((n) => n.stretch.tunnels).map((b) => [boreId(b), b])).values()];
       rails = railsIn(near.flatMap((n) => n.stretch.laid).filter((t) => t.x > x - LONG_M && t.x < x + TILE_M + LONG_M && t.y > y - LONG_M && t.y < y + TILE_M + LONG_M));
-      dig = { line, tunnels: new Tunnels(line, bores), ceiling: rails.ceiling, floor: rails.floor, apart: rails.apart, points: [ours[0], ours[ours.length - 1]] };
+      const [r0, r1] = this.run.track.railed;
+      dig = { line, railed: [line.along[r0], line.along[r1]], tunnels: new Tunnels(line, bores), ceiling: rails.ceiling, floor: rails.floor, apart: rails.apart, points: [ours[0], ours[ours.length - 1]] };
     }
     const things = square?.things ?? null, surveyed = (u: number, v: number) => this.land.at(u, v), shore = things?.shore(x, y, TILE_M, surveyed, rails) ?? null, at = shore ? (u: number, v: number) => shore.settle(u, v, surveyed(u, v)) : surveyed;
     /** As the railway leaves it, for all that stands on it. */
@@ -237,7 +240,7 @@ export class WorldBuilder {
     const spans = things?.spans(x, y, TILE_M, centre, lies, rails, surveyed);
     return {
       what: "tile", id, centre, wet: things?.levels(x, y, TILE_M) ?? [], shore: shore?.picture() ?? null, ground: bounded(ground), picture: this.picture(TILE_PX, x, y, TILE_M, square, false), marks: await this.marks(ours.length ? NEAR_PX : TILE_PX, x, y, square, rails), rock: this.rockAt(x + TILE_M / 2, y + TILE_M / 2),
-      houses: nullable(things?.houses(id, centre, lies, rails, (u, v) => far !== null && far(u, v) < CLOSE_M, platforms) ?? null), boards: things?.names(id, centre, lies, rails, (name) => this.nameOf(name)) ?? [], spans: nullable(spans?.decks ?? null), walls: { stone: nullable(spans?.stone ?? null), plaster: nullable(spans?.plaster ?? null) }, plants,
+      houses: nullable(things?.houses(id, centre, lies, rails, (u, v) => far !== null && far(u, v) < CLOSE_M, platforms, STONE_OF[this.rockAt(x + TILE_M / 2, y + TILE_M / 2) ?? "earth"] ?? null) ?? null), boards: things?.names(id, centre, lies, rails, (name) => this.nameOf(name)) ?? [], spans: nullable(spans?.decks ?? null), walls: { stone: nullable(spans?.stone ?? null), plaster: nullable(spans?.plaster ?? null) }, plants,
     };
   }
 

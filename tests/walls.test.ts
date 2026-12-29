@@ -63,3 +63,10 @@ test("a wall ends before a tunnel's mouth", () => {
   const things = new SquareThings(KINDS, "0_0", null, { id: "0_0", walls: { corners: [2], x: [1100, 0], y: [1000, 500], h: [20], kind: [0] } } as never, 625), p = things.spans(0, 0, 625, AT, () => 0, rails).stone!.getAttribute("position").array;
   assert.ok(Array.from({ length: p.length / 3 }, (_, i) => -p[3 * i + 2]).every((y) => y < 139));
 });
+
+test("a wall through two tiles is built in both, each to where the other goes on", () => {
+  const things = new SquareThings(KINDS, "0_0", null, { id: "0_0", walls: { corners: [2], x: [5000, 2500], y: [1000, 0], h: [20], kind: [0] } } as never, 625), east = (x: number) => { const p = things.spans(x, 0, 625, AT, () => 0, NO_RAILS).stone!.getAttribute("position").array; return Array.from({ length: p.length / 3 }, (_, i) => p[3 * i]); };
+  const [a, b] = [east(0), east(625)];
+  assert.ok(Math.abs(Math.min(...a) - 500) < 0.1 && Math.abs(Math.max(...b) - 750) < 0.1);
+  assert.ok(Math.max(...a) >= Math.min(...b) - 0.1 && Math.max(...a) < 629, `${Math.max(...a)} and ${Math.min(...b)}`);
+});

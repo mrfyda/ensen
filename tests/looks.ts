@@ -38,6 +38,7 @@ const VIEWS: Record<string, Pick<Look, "from" | "to" | "fov">> = {
   ahead: EYES, seat: {}, right: BESIDE, left: ACROSS, above: { from: [-25, 0, 16], to: [25, 0, 0], fov: 60 },
   onright: { from: [-2, 4.4, 2.7], to: [30, 3.2, 1.6], fov: 60 }, onleft: { from: [-2, -4.4, 2.7], to: [30, -3.2, 1.6], fov: 60 },
   back: { from: [6, 3.6, 3.2], to: [-60, 2, 2], fov: 60 }, backleft: { from: [6, -5, 4], to: [-60, -3, 2], fov: 60 }, high: { from: [-70, 26, 14], to: [-20, 0, 1], fov: 50 },
+  closeright: { from: [2, 0, 2.8], to: [16, 12, 4], fov: 26 }, closeleft: { from: [2, 0, 2.8], to: [16, -12, 4], fov: 26 },
   toright: { from: [2, 0, 2.6], to: [16, 12, 1], fov: 60 }, toleft: { from: [2, 0, 2.6], to: [16, -12, 1], fov: 60 },
 };
 

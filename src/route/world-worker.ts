@@ -9,6 +9,7 @@ import { assertContent, networkPieceProblems, networkProblems, sceneryGroundProb
 import { MissingFile, fetchJson } from "../content/fetch-json.ts";
 import { WorldBuilder } from "./world-builder.ts";
 
+import type { Coarse } from "./houses.ts";
 import type { Made, Wanted, WorldRun } from "./world-builder.ts";
 import type { NetworkPiece, NetworkRock, RailwayNetwork, Scenery, SceneryGround, SceneryThings } from "../../schemas/types.js";
 
@@ -20,7 +21,7 @@ export type Answer =
   | { failed: string; wanted: Wanted | null };
 
 /** A geometry as what can be sent: its arrays. */
-export interface PackedGeometry { attributes: Record<string, [THREE.TypedArray, number, boolean]>; index: THREE.TypedArray | null; sphere: [number, number, number, number] }
+export interface PackedGeometry { attributes: Record<string, [THREE.TypedArray, number, boolean]>; index: THREE.TypedArray | null; sphere: [number, number, number, number]; coarse: Coarse | null }
 /** A thing with every geometry in it packed. */
 export type Packed<T> = T extends THREE.BufferGeometry ? PackedGeometry : T extends THREE.TypedArray | ImageBitmap ? T : T extends (infer U)[] ? Packed<U>[] : T extends object ? { [K in keyof T]: Packed<T[K]> } : T;
 
@@ -30,7 +31,7 @@ function pack(value: unknown, give: Transferable[]): unknown {
     for (const [name, a] of Object.entries(value.attributes) as [string, THREE.BufferAttribute][]) { attributes[name] = [a.array, a.itemSize, a.normalized]; give.push(a.array.buffer); }
     const n = value.attributes.position?.count ?? 0, index = value.index && (n < 65536 ? new Uint16Array(value.index.array) : new Uint32Array(value.index.array));
     if (index) give.push(index.buffer);
-    return { attributes, index, sphere: [c.x, c.y, c.z, radius] };
+    return { attributes, index, sphere: [c.x, c.y, c.z, radius], coarse: (value.userData.coarse as Coarse | undefined) ?? null };
   }
   if (value instanceof ImageBitmap) { give.push(value); return value; }
   if (ArrayBuffer.isView(value)) { give.push(value.buffer as ArrayBuffer); return value; }

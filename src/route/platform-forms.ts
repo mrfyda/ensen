@@ -127,8 +127,8 @@ function slab(p: Platform, line: Alignment, rebuilt: boolean, centre: Place): [P
       const a = part.at(i - 1)!, l = Math.hypot(b.x - a.x, b.y - a.y);
       if (l < 0.01 || [s, s + SLICE_M].some((v) => Math.abs(a.s - v) < 1e-6 && Math.abs(b.s - v) < 1e-6)) return;
       const out = new THREE.Vector3(((b.y - a.y) / l) * round, 0, ((b.x - a.x) / l) * round), ends = round > 0 ? [a, b] : [b, a], by = Math.abs(b.s - a.s) > Math.abs(b.off - a.off) ? "s" as const : "off" as const;
-      // What is deeper than the picture is as black as its foot.
-      for (const [from, to, v0, v1] of [[0, WALL_M, high, low], [WALL_M, DEPTH_M, low + 0.004, low]]) {
+      // Deeper than the picture goes, on a slope, its lower half goes on.
+      for (const [from, to, v0, v1] of [[0, WALL_M, high, low], [WALL_M, 2 * WALL_M, (high + low) / 2, low], [2 * WALL_M, DEPTH_M, (high + low) / 2, low]]) {
         const quad = [at(ends[0], to), at(ends[1], to), at(ends[1], from), at(ends[0], from)], uv = ([[0, v1], [1, v1], [1, v0], [0, v0]] as const).map(([k, v]): [number, number] => [ends[k][by] / EDGE_M, v]);
         for (const t of [[0, 1, 2], [0, 2, 3]]) wall.add(t.map((k) => quad[k]), t.map((k) => uv[k]), out);
       }

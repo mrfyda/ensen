@@ -11,8 +11,13 @@
 
 import * as THREE from "three";
 
+import { front } from "./fronts.ts";
+
+import type { Corner, Look, Rgb } from "./fronts.ts";
+
 /** What a surface can be faced with, in the order of the texture's layers. */
-export const FACINGS = ["plain", "windows", "door", "balconies", "shopfront", "sheeting", "offices", "tall", "arches", "church", "glass", "concrete", "tiles", "metal", "soffit", "gravel"] as const;
+export const FACINGS = ["plain", "windows", "door", "balconies", "shopfront", "sheeting", "offices", "tall", "arches", "church", "glass", "concrete", "tiles", "metal", "soffit", "gravel",
+  "oldtiles", "azulejo", "rubble", "ashlar", "panes", "doors", "glazing"] as const;
 export type Facing = (typeof FACINGS)[number];
 /** A texture shows so many bays across, and floors up. */
 export const BAYS = 4;
@@ -56,7 +61,7 @@ const STYLES: Record<string, Style> = {
   greenhouse: { front: "glass", bayM: 4, whole: true, roof: "glass", slope: 0.4, most: 1.4, paints: PANES },
   tower: { front: "concrete", bayM: 4, roof: "concrete", slope: 0, most: 0, paints: STONE },
   belfry: { front: "church", bayM: 3, whole: true, roof: "tiles", slope: 0.9, most: 4, paints: WHITE },
-  station: { front: "windows", ground: "arches", bayM: 3.6, floorM: 4.6, roof: "tiles", slope: 0.42, most: 3.4, paints: WHITE },
+  station: { front: "windows", ground: "arches", bayM: 3.4, floorM: 4, roof: "tiles", slope: 0.42, most: 3.4, paints: WHITE },
   // Sheets on posts: over a platform, a petrol station, a bus stop.
   canopy: { front: "metal", bayM: 4, roof: "metal", slope: 0.09, most: 0.4, paints: SHEETS },
 };
@@ -66,8 +71,15 @@ const TALL_M = 11, WIDE_M2 = 1100;
 const EAVES_M = 0.35, POST_APART_M = 8;
 /** From a floor to its windows: the ground can come so high before they are left out. */
 const SILL_M = 0.9;
+/** What the tiles over a ridge are like, which are plain. */
+const CLAY = new THREE.Color(0xa8705a), OLD_CLAY = new THREE.Color(0x86695c);
 /** Tiles are redder or greyer with age. */
-const TINTS = [0xffffff, 0xe9ded6, 0xd8c8be, 0xf4e6da].map((v) => new THREE.Color(v));
+const TINTS = [0xffffff, 0xe9ded6, 0xd2c4bb, 0xf4e6da, 0xffeade, 0xdcd6cc].map((v) => new THREE.Color(v));
+/** Fronts whose openings are given depth near the line, and as what (fronts.ts). */
+const DEEP: Partial<Record<Facing, Look["kind"]>> = { windows: "house", balconies: "flats", tall: "tall", offices: "offices" };
+/** Bands at the foot of a wall, cut stone, and the glaze of tiled fronts. */
+const PLINTHS = colours(0x9c978c, 0xa59d8f, 0x8c8f92, 0x6f86a4, 0xc7a55a, 0x8a5a4a, 0x9c978c), FRAMES = colours(0xcfc7b8, 0xc4bdb0, 0xdbd4c6, 0xb9b2a5), GLAZES = colours(0xcfe0f0, 0xffffff, 0xd6e6cc, 0xf0dcae, 0xe8e2d6);
+const rgb = (c: THREE.Color): Rgb => [c.r, c.g, c.b];
 
 function styleOf(kind: string, h: number, area: number): Style {
   const tall = h > TALL_M, style = (kind === "residential" || kind === "other") && tall ? BLOCK : STYLES[kind] ?? HOUSE;
@@ -90,9 +102,22 @@ export interface House {
   lifted: boolean;
   /** Near enough to be worth doors and eaves. */
   close: boolean;
+  /** Where the line is from here, if it is near. */
+  line?: THREE.Vector2 | null;
+  /** Whether openings must have depth at a place. */
+  deep?(x: number, y: number): boolean;
+  /** Whether a place is too near a track for anything to stand out there. */
+  tight?(x: number, y: number): boolean;
+  /** Stands in a town. */
+  town?: boolean;
+  /** Of what stone old houses here are built, if they show it. */
+  stone?: "rubble" | "ashlar" | null;
   /** Which of the paints and bays it has. */
   seed: number;
 }
+
+/** Which part of an index is drawn for the eye, all of it from `from` on, and which where little is to be seen of it: all of it up to `upTo`. */
+export interface Coarse { from: number; upTo: number }
 
 /** A platform that things stand on: its corners, and how high each is. */
 export interface Stand { outline: THREE.Vector2[]; z: number[] }
@@ -106,12 +131,17 @@ export class Houses {
   private readonly col: number[] = [];
   private readonly uv: number[] = [];
   private readonly index: number[] = [];
+  /** Walls whose openings have depth, and the same with openings painted on, for shadows and what water mirrors. */
+  private readonly deep: number[] = [];
+  private readonly painted: number[] = [];
+  private into = this.index;
 
   /** A flat, convex face, its corners anticlockwise as seen from outside: x, y (north) and z, and their places on the texture. */
-  private face(facing: Facing, c: THREE.Color, n: [number, number, number], corners: [x: number, y: number, z: number, u: number, v: number][]): void {
+  private face(facing: Facing, c: THREE.Color | Rgb, n: [number, number, number], corners: Corner[]): void {
     const first = this.pos.length / 3, layer = FACINGS.indexOf(facing) / 255;
-    for (const [x, y, z, u, v] of corners) { this.pos.push(x, z, -y); this.nor.push(n[0], n[2], -n[1]); this.uv.push(u, v); this.col.push(c.r, c.g, c.b, layer); }
-    for (let i = 1; i + 1 < corners.length; i++) this.index.push(first, first + i, first + i + 1);
+    const [r, g, b] = c instanceof THREE.Color ? [c.r, c.g, c.b] : c;
+    for (const [x, y, z, u, v, shade = 1] of corners) { this.pos.push(x, z, -y); this.nor.push(n[0], n[2], -n[1]); this.uv.push(u, v); this.col.push(r * shade, g * shade, b * shade, layer); }
+    for (let i = 1; i + 1 < corners.length; i++) this.into.push(first, first + i, first + i + 1);
   }
 
   /** A level face over a whole outline, looking up or down. */
@@ -122,18 +152,24 @@ export class Houses {
   }
 
   add(it: House): void {
-    const { outline: p, kind, middle, top, base, ground, lifted, close, seed } = it, area = Math.abs(THREE.ShapeUtils.area(p)), h = top - middle, thin = onPosts(it);
+    const { outline: p, kind, middle, top, base, ground, lifted, close, seed, line, town, stone } = it, area = Math.abs(THREE.ShapeUtils.area(p)), h = top - middle, thin = onPosts(it);
     const style = thin ? STYLES.canopy : styleOf(kind, lifted ? top - base : h, area), paint = style.paints[seed % style.paints.length];
     const floors = Math.max(1, Math.round((lifted ? top - base : h) / (style.floorM ?? FLOOR_M))), floor = (lifted ? top - base : h) / floors, from = lifted ? base : middle, shift = seed % BAYS;
+    // Old houses of bare stone, and in towns fronts of glazed tiles.
+    const plainStyle = style === HOUSE || kind === "shed", bare = stone && plainStyle && !town && seed % 5 === 0 ? stone : null, glazed = !!town && style === HOUSE && seed % 7 === 3;
+    const look: Look | null = line && DEEP[style.front] ? {
+      kind: kind === "station" ? "station" : DEEP[style.front]!, wall: bare ?? (glazed ? "azulejo" : "plain"), paint: rgb(bare ? PLAIN : glazed ? GLAZES[seed % GLAZES.length] : paint), plinth: rgb(PLINTHS[(seed >> 1) % PLINTHS.length]),
+      stone: style.roof === "gravel" ? null : rgb(FRAMES[seed % FRAMES.length]), seed,
+    } : null;
     const blank = thin || (lifted && top - base < 2.4);
-    const side = (a: THREE.Vector2, b: THREE.Vector2, first: number) => {
+    const side = (a: THREE.Vector2, b: THREE.Vector2, first: number, ends: [boolean, boolean]) => {
       const l = a.distanceTo(b);
       if (l < 0.05) return;
       const n: [number, number, number] = [(b.y - a.y) / l, -(b.x - a.x) / l, 0], bays = Math.max(1, Math.round(l / style.bayM));
       const wall = (facing: Facing, lo: number, hi: number, v0: number, v1: number, u0 = (shift + first) / BAYS, u1 = (shift + first + bays) / BAYS) => {
         if (hi - lo > 0.01) this.face(facing, paint, n, [[a.x, a.y, lo, u0, v0], [b.x, b.y, lo, u1, v0], [b.x, b.y, hi, u1, v1], [a.x, a.y, hi, u0, v1]]);
       };
-      const plain = (lo: number, hi: number, facing: Facing = thin ? "metal" : style.front === "concrete" ? "concrete" : "plain") => wall(facing, lo, hi, lo / SPREAD_M, hi / SPREAD_M, 0, l / SPREAD_M);
+      const plain = (lo: number, hi: number, facing: Facing = thin ? "metal" : style.front === "concrete" ? "concrete" : bare ?? "plain") => wall(facing, lo, hi, lo / SPREAD_M, hi / SPREAD_M, 0, l / SPREAD_M);
       if (blank || l < 0.7 * style.bayM || style.front === "plain" || style.front === "concrete") { plain(base, top); return; }
       // The lowest floor that is clear of the ground all along the wall; under it there is only plaster.
       const foot = lifted || !ground ? from : Math.max(ground(a.x, a.y), ground((a.x + b.x) / 2, (a.y + b.y) / 2), ground(b.x, b.y));
@@ -147,6 +183,11 @@ export class Houses {
       if (start > top - 0.5 * floor) { plain(base, top); return; }
       // A house over a tunnel begins higher than its lowest floor.
       const door = close && style.ground && foot - start < 0.45, sink = start - base < 0.7 ? base : start, upper = door ? Math.max(sink, start + floor) : sink;
+      if (look && it.deep?.((a.x + b.x) / 2, (a.y + b.y) / 2) !== false && n[0] * line!.x + n[1] * line!.y > -0.15 * line!.length()) {
+        this.into = this.deep;
+        front((...of) => this.face(...of), (...of) => { this.into = this.painted; this.face(...of); this.into = this.deep; }, look, { a, b, from: Math.max(start, base), to: top, floorM: floor, bays, doors: !!door, base, first, ends, tight: it.tight });
+        this.into = this.painted;
+      }
       if (sink > base) plain(base, start);
       const v = (z: number) => ((z - from) / floor + (seed % 3)) / BAYS;
       if (door) wall(style.ground!, sink, Math.min(top, upper), v(sink), v(Math.min(top, upper)));
@@ -155,21 +196,22 @@ export class Houses {
     p.forEach((a, k) => {
       const b = p[(k + 1) % p.length], bays = Math.round(a.distanceTo(b) / style.bayM);
       // Where the ground climbs along a long wall, its windows begin higher bit by bit.
-      const parts = ground && !blank && bays > 5 && Math.abs(ground(a.x, a.y) - ground(b.x, b.y)) + Math.abs(ground(a.x, a.y) - ground((a.x + b.x) / 2, (a.y + b.y) / 2)) > SILL_M ? Math.ceil(bays / 3) : 1;
-      for (let i = 0; i < parts; i++) { const [f, g] = [i, i + 1].map((v) => Math.min(1, (v * 3) / bays)); side(parts > 1 ? a.clone().lerp(b, f) : a, parts > 1 ? a.clone().lerp(b, g) : b, 3 * i); }
+      const parts = ground && !blank && bays > 5 && Math.abs(ground(a.x, a.y) - ground(b.x, b.y)) + Math.abs(ground(a.x, a.y) - ground((a.x + b.x) / 2, (a.y + b.y) / 2)) > SILL_M ? Math.ceil(bays / 3) : look && bays > 8 ? Math.ceil(bays / 6) : 1, each = parts > 1 ? bays / parts : 0;
+      for (let i = 0; i < parts; i++) { const [f, g] = [i, i + 1].map((v) => Math.min(bays, Math.round(v * each)) / bays); side(parts > 1 ? a.clone().lerp(b, f) : a, parts > 1 ? a.clone().lerp(b, g) : b, Math.round(f * bays), [i === 0, i === parts - 1]); this.into = this.index; }
     });
 
     // A platform's lamps hang under its roof.
     if (lifted || thin) this.level(thin ? (lifted ? "soffit" : "metal") : "plain", paint, p, base, false);
-    const tint = style.roof === "tiles" ? TINTS[seed % TINTS.length] : style.roof === "gravel" ? PLAIN : paint;
+    const old = style.roof === "tiles" && seed % 5 < 2, tint = style.roof === "tiles" ? TINTS[seed % TINTS.length] : style.roof === "gravel" ? PLAIN : paint;
     // Far off, only a plain house is worth the slopes of its roof.
     if (!style.slope || (!close && p.length > 4 && !thin)) { this.level(style.roof, tint, p, top, true); return; }
-    this.roof(p, top, style, tint, close && style.roof === "tiles" ? EAVES_M : 0);
+    this.roof(p, top, old ? { ...style, roof: "oldtiles" } : style, tint, close && style.roof === "tiles" ? EAVES_M : 0, !!line);
+    if (line && !lifted && style.roof === "tiles" && kind !== "church" && kind !== "shed" && area > 45 && seed % 4) this.chimney(p, top, style, seed);
     if (kind === "church" && area > 110 && !lifted) this.belfry(p, base, top + 0.6 * h);
   }
 
   /** Slopes up from every side of an outline until they meet, or as far as they rise. An outline that would fall apart on the way ends level there. */
-  private roof(outline: THREE.Vector2[], z: number, { slope, most, roof }: Style, c: THREE.Color, eaves: number): void {
+  private roof(outline: THREE.Vector2[], z: number, { slope, most, roof }: Style, c: THREE.Color, eaves: number, near: boolean): void {
     let ring = tidy(outline);
     if (ring.length < 3) return;
     const flat = 1 / Math.hypot(1, slope), long = Math.hypot(1, slope) / SPREAD_M;
@@ -178,6 +220,8 @@ export class Houses {
       if (out && out.every((v, i) => v.distanceTo(ring[i]) < 3 * eaves)) {
         out.forEach((v, i) => { const j = (i + 1) % out.length, w = out[j]; this.face("plain", WHITE[0], [0, 0, -1], [[ring[i].x, ring[i].y, z, 0, 0], [v.x, v.y, z, 0, 0.1], [w.x, w.y, z, 0.1, 0.1], [ring[j].x, ring[j].y, z, 0.1, 0]].reverse() as [number, number, number, number, number][]); });
         ring = out;
+        // The ends of the lowest course.
+        if (near) out.forEach((v, i) => { const w = out[(i + 1) % out.length], l = v.distanceTo(w) || 1; this.face(roof, c, [(w.y - v.y) / l, -(w.x - v.x) / l, 0], [[v.x, v.y, z - 0.05, 0, 0, 0.45], [w.x, w.y, z - 0.05, l / SPREAD_M, 0, 0.45], [w.x, w.y, z + 0.05, l / SPREAD_M, 0.02, 0.8], [v.x, v.y, z + 0.05, 0, 0.02, 0.8]]); });
       }
     }
     const all = ring;
@@ -193,11 +237,35 @@ export class Houses {
         const corners = [at(a, inset), at(b, inset), at(next[j], inset + on), at(next[i], inset + on)];
         this.face(roof, c, [d.y * slope * flat, -d.x * slope * flat, flat], next[i].distanceTo(next[j]) < 0.02 ? corners.slice(0, 3) : corners);
       });
+      if (near && on > 0.001) ring.forEach((a, i) => this.cap(a, next[i], z + inset * slope, z + (inset + on) * slope, roof, c));
       inset += on;
       ring = tidy(next);
       if (on <= 0.001 && ring.length === next.length) break;
     }
     if (ring.length > 2 && Math.abs(THREE.ShapeUtils.area(ring)) > 0.2) this.level(roof, c, ring, z + inset * slope, true);
+  }
+
+  /** Half-round tiles over the line where two slopes meet. */
+  private cap(a: THREE.Vector2, b: THREE.Vector2, low: number, high: number, roof: Facing, c: THREE.Color): void {
+    const l = a.distanceTo(b);
+    if (l < 0.4) return;
+    const nx = (b.y - a.y) / l, ny = -(b.x - a.x) / l, W = 0.15, H = 0.12, long = l / SPREAD_M;
+    const clay = (roof === "oldtiles" ? OLD_CLAY : CLAY).clone().multiply(c);
+    for (const s of [1, -1]) {
+      const p: Corner[] = [[a.x + nx * W * s, a.y + ny * W * s, low - 0.03, 0, 0, 0.62], [b.x + nx * W * s, b.y + ny * W * s, high - 0.03, 0, long, 0.62], [b.x, b.y, high + H, 0.05, long, 1.05], [a.x, a.y, low + H, 0.05, 0, 1.05]];
+      this.face("plain", clay, [nx * s * 0.6, ny * s * 0.6, 0.8], s > 0 ? p : p.reverse());
+    }
+  }
+
+  private chimney(p: THREE.Vector2[], top: number, { slope, most }: Style, seed: number): void {
+    const { u, lo, hi } = along(p), t = lo + (hi - lo) * (0.25 + 0.5 * ((seed * 13) % 17) / 17), cut = across(p, u, t)[0];
+    if (!cut || cut[1] - cut[0] < 4) return;
+    const n = new THREE.Vector2(-u.y, u.x), wide = cut[1] - cut[0], inset = wide * 0.32, c = u.clone().multiplyScalar(t).addScaledVector(n, cut[0] + inset), high = top + Math.min(most, inset * slope) + 1.1;
+    for (const [half, deep, z0, z1, shade] of [[0.45, 0.28, top, high, 1], [0.52, 0.35, high, high + 0.1, 0.9]]) {
+      const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => c.clone().addScaledVector(u, a * half).addScaledVector(n, b * deep));
+      q.forEach((a, i) => { const b = q[(i + 1) % 4], l = a.distanceTo(b); this.face("plain", WHITE[0], [(b.y - a.y) / l, -(b.x - a.x) / l, 0], [[a.x, a.y, z0, 0, 0, shade], [b.x, b.y, z0, l / SPREAD_M, 0, shade], [b.x, b.y, z1, l / SPREAD_M, (z1 - z0) / SPREAD_M, 0.6 * shade], [a.x, a.y, z1, 0, (z1 - z0) / SPREAD_M, 0.6 * shade]]); });
+      this.face("plain", WHITE[0], [0, 0, 1], q.map((v): Corner => [v.x, v.y, z1, v.x / SPREAD_M, v.y / SPREAD_M, 0.45]));
+    }
   }
 
   /** A square tower at the western end, where most of them have it. */
@@ -289,7 +357,8 @@ export class Houses {
   }
 
   geometry(): THREE.BufferGeometry | null {
-    if (!this.index.length) return null;
+    const { painted, index, deep } = this;
+    if (!painted.length && !index.length) return null;
     const g = new THREE.BufferGeometry(), n = this.pos.length / 3, nor = new Int8Array(4 * n), col = new Uint8Array(4 * n);
     for (let i = 0; i < n; i++) {
       for (let k = 0; k < 3; k++) nor[4 * i + k] = Math.round(this.nor[3 * i + k] * 127);
@@ -299,7 +368,8 @@ export class Houses {
     g.setAttribute("normal", new THREE.BufferAttribute(nor, 4, true));
     g.setAttribute("color", new THREE.BufferAttribute(col, 4, true));
     g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(this.uv), 2));
-    g.setIndex(this.index);
+    g.setIndex(painted.concat(index, deep));
+    if (deep.length) g.userData.coarse = { from: painted.length, upTo: painted.length + index.length } satisfies Coarse;
     return g;
   }
 }

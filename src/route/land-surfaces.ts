@@ -122,7 +122,7 @@ export function createLandSurfaces(cellM: number): LandSurfaces {
         shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vFacing;").replace("#include <uv_vertex>", "#include <uv_vertex>\nvFacing = uv;");
         shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nuniform mediump sampler2DArray facings;\nuniform float windows;\nvarying vec2 vFacing;")
           .replace("#include <color_fragment>", "vec4 facing = texture(facings, vec3(vFacing, floor(vColor.a * 255.0 + 0.5)));\ndiffuseColor.rgb *= vColor.rgb * facing.rgb;")
-          .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance = vec3(0.72, 0.44, 0.19) * facing.a * windows;");
+          .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance = vec3(0.82, 0.5, 0.22) * vColor.rgb * facing.a * windows;");
       };
       m.customProgramCacheKey = () => `${key} house`;
       return leaveOut(matte(m), gone);
