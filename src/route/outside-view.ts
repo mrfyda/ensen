@@ -16,6 +16,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { TrainDoors } from "../unit-models/doors.ts";
 import { addGlare, eyeInDark } from "../unit-models/lamps.ts";
 import { ofSaloon, saloonNight } from "../unit-models/saloon.ts";
+import { canvasTexture } from "../unit-models/shapes.ts";
 import { CabMask } from "./cab-mask.ts";
 import { mirrored, seesTrains } from "./layers.ts";
 import { leanAt, leanOver } from "./tilting.ts";
@@ -291,6 +292,13 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
     renderer.render(scene, eyeCamera);                       // and their pictures go to the card
   });
   await living?.prepare(line.at(line.fromEngine(o.startM)), eyeCamera);
+  // Name boards and plates are put up on the way; the shaders they take are made now.
+  const boards = new THREE.Group(), picture = canvasTexture(1, 1, () => {}, true), sheet = new THREE.PlaneGeometry();
+  for (const more of [{ map: picture }, {}, { side: THREE.DoubleSide }]) for (const receiveShadow of [true, false])
+    boards.add(Object.assign(new THREE.Mesh(sheet, new THREE.MeshStandardMaterial(more)), { receiveShadow }));
+  await renderer.compileAsync(boards, eyeCamera, scene);
+  // Asked at its first use, a shader makes the frame wait for all that the graphics card still has to do.
+  for (const program of renderer.info.programs ?? []) program.getUniforms();
   const view: OutsideView = {
     trainM, living, onTrouble: null, stands: { camera, cars, world },
     daylightAt: (posM, into) => into.copy(light.daylight).multiplyScalar((1 - 0.95 * darkAt(line.fromEngine(posM))) * (1 - 0.75 * world.roofedAt(line.fromEngine(posM)))),
