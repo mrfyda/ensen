@@ -1,7 +1,7 @@
 // SALOON — the inside of a car as it is seen through its windows, in the light of its own
 // lamps: bright under them and dull at the floor, and no two windows quite the same.
 //
-// The lamps burn day and night. What changes is the eye, which opens in the dark: `night`
+// The lamps burn day and night. What changes is the eye, which opens in the dark: `saloonNight`
 // says how far, and in a tunnel each car goes by where it is itself (`shutOut`).
 //
 // ASSUMED: how bright each type is, and the colour of its lamps where its model has no photo for it.

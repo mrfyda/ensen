@@ -9,8 +9,9 @@ import * as THREE from "three";
 
 import { addGlare } from "../unit-models/lamps.ts";
 import { EYES, ofSaloon, saloonNight } from "../unit-models/saloon.ts";
-import { shutOut } from "./tunnels.ts";
-import { printOf } from "./window-light.ts";
+import { haze } from "./haze.ts";
+import { lampsHere, shutOut } from "./tunnels.ts";
+import { printOf, windowMaps } from "./window-light.ts";
 
 import type { Train, Trip, UnitCar, UnitModel } from "../content/trains.ts";
 import type { Print } from "./window-light.ts";
@@ -251,9 +252,10 @@ export class TrainForms {
 
   /** Takes one picture of what is in the studio. */
   private shoot(to: THREE.WebGLRenderTarget, light: number, [x, y, w, h]: number[], first: boolean): void {
-    const { renderer, studio } = this, night = saloonNight.value, { autoClear, shadowMap: { needsUpdate } } = renderer, color = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha();
+    const { renderer, studio } = this, dark = [saloonNight, lampsHere, windowMaps.windowOn], were = dark.map(({ value }) => value), land = haze.landLight.value, { autoClear, shadowMap: { needsUpdate } } = renderer, color = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha();
     studio.environmentIntensity = light;
-    saloonNight.value = 1 - light;
+    [1 - light, 0, 0].forEach((v, i) => { dark[i].value = v; });
+    if (!light) haze.landLight.value = new THREE.Color(0);        // by its own lamps alone
     to.viewport.set(x, y, w, h);
     renderer.setRenderTarget(to);
     renderer.autoClear = false;
@@ -262,7 +264,8 @@ export class TrainForms {
     renderer.shadowMap.needsUpdate = false;
     renderer.render(studio, this.eye);
     renderer.setRenderTarget(null);
-    saloonNight.value = night;
+    were.forEach((v, i) => { dark[i].value = v; });
+    haze.landLight.value = land;
     renderer.setClearColor(color, alpha);
     Object.assign(renderer, { autoClear });
     renderer.shadowMap.needsUpdate = needsUpdate;

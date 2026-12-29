@@ -36,7 +36,7 @@ const GLARE = {
 const glare = (color: THREE.ColorRepresentation) => new THREE.ShaderMaterial({ ...GLARE, uniforms: { color: { value: new THREE.Color(color) }, saloonNight }, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
 const GLARES = { white: glare(0xffe6c0), red: glare(0xff2a14) };
 
-/** Puts the glare on whatever lamps of a car are lit, each turned the way its lens faces. */
+/** Puts the glare on whatever lamps of a car are lit, each turned the way its lens faces, but for how far that leans back. */
 export function addGlare(car: THREE.Object3D): void {
   const found: [THREE.Mesh, "white" | "red"][] = [];
   car.traverse((it) => { const lamp = it instanceof THREE.Mesh && !Array.isArray(it.material) && it.material.userData.burning; if (lamp) found.push([it as THREE.Mesh, lamp]); });
@@ -47,7 +47,7 @@ export function addGlare(car: THREE.Object3D): void {
     const { center, radius } = geometry.boundingSphere!;
     it.name = lamp;
     it.position.copy(center).applyMatrix4(lens.matrix.compose(lens.position, lens.quaternion, lens.scale));
-    it.quaternion.setFromUnitVectors(one.set(1, 0, 0), faces.normalize().applyQuaternion(lens.quaternion));
+    it.quaternion.setFromUnitVectors(one.set(1, 0, 0), faces.applyQuaternion(lens.quaternion).setY(0).normalize());
     it.scale.setScalar(lamp === "white" ? 0.5 + 6 * radius : 0.35 + 4 * radius);
     lens.parent!.add(it);
   }

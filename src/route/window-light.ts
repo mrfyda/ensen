@@ -20,6 +20,8 @@ const REACH_M = 8, TEXEL_M = 0.25;
 /** Heights above the rail for which the light is known: ballast, and a platform. */
 const LOW_M = -0.25, HIGH_M = 0.9;
 const SIDE_M = 1.45;
+/** Prints are kept so many times brighter than they are, for finer steps. */
+const FINE = 3;
 
 const blank = () => { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); t.needsUpdate = true; return t; };
 export const windowMaps = { windowMap: { value: blank() as THREE.Texture }, windowMid: { value: new THREE.Vector2() }, windowOn: { value: 0 } };
@@ -69,7 +71,7 @@ function work(found: Record<"lamp" | "glass", THREE.Mesh[]>, back: THREE.Matrix4
         let sum = 0;
         for (let p = Math.max(0, i - near); p <= Math.min(w - 1, i + near); p++) sum += area[side][p] * share[Math.abs(p - i)];
         const at = (j * w + i) * 4;
-        data[at + k] = Math.min(255, 255 * sum * edge); data[at + 2] = 255 * Math.min(1, blue / r); data[at + 3] = 255;
+        data[at + k] = Math.min(255, FINE * 255 * sum * edge); data[at + 2] = 255 * Math.min(1, blue / r); data[at + 3] = 255;
       }
     });
   }
@@ -139,7 +141,7 @@ export class WindowLight {
 }
 
 /** How strongly it lights what stands closest, beside the lamps of a platform. By eye. */
-const POWER = 6;
+const POWER = 6 / FINE;
 /** The light on what is somewhere and faces a way. */
 export const WINDOWLIGHT = `
   uniform sampler2D windowMap; uniform vec2 windowMid; uniform float windowOn;
@@ -156,5 +158,5 @@ export const WINDOWLIGHT = `
     float level = mix(lit.r, lit.g, clamp((up - (${LOW_M})) / ${(HIGH_M - LOW_M).toFixed(2)}, 0.0, 1.0)) / ((1.0 - 0.3 * fall) * (1.0 - 0.3 * fall));
     float side = length(faces.xz), blue = lit.b / max(lit.r, 0.001);
     level *= mix(1.0 - smoothstep(1.1, 2.4, up), 1.0 - smoothstep(2.6, 5.0, up), side);
-    return vec3(1.0, 0.45 + 0.55 * blue, blue) * (${POWER.toFixed(1)} * level * (faces == vec3(0.0) ? 0.6 : max(0.0, dot(faces, from)) / 0.66));
+    return vec3(1.0, 0.45 + 0.55 * blue, blue) * (${POWER.toFixed(2)} * level * (faces == vec3(0.0) ? 0.6 : max(0.0, dot(faces, from)) / 0.66));
   }`;

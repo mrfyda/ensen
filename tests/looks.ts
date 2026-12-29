@@ -87,6 +87,7 @@ const LOOKS: Record<string, Look> = {
   "meet-coaches": { drive: "16420/2026-12-28", at: 11_960, from: [-66, 13, 2.8], to: [-92, 5, 1.6], fov: 50 },
   "meet-beside": { drive: "16420/2026-12-28", at: 15_300, from: [4, 5, 2.8], to: [-10, 14, 1.4], fov: 50 },
   "meet-far": { drive: "16420/2026-12-28", at: 15_120, from: [1, -3, 4], to: [180, 13, 1], fov: 16 },
+  "meet-change": { drive: "16420/2026-12-28", at: 12_000, from: [-20, 17, 3], to: [-125, 4, 1.8], fov: 12 },
   "own-platform": { drive: "6400/2026-12-28", at: 26_895, from: [-12, 6.5, 2.7], to: [-26, 1.4, 1.2], fov: 50 },
   "own-tunnel": { drive: "18839/2026-12-30", at: 2660, from: [12, 6, 2.4], to: [-40, 0, 2], fov: 40 },
   "tunnel-beside": { drive: "18839/2026-12-30", at: 2000, from: [-20, 3.6, 2.4], to: [-34, 0, 1.6], fov: 50 },

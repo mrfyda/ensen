@@ -197,8 +197,9 @@ To keep a later move small, ensen#26 should use textures and three.js's own mate
 and keep patches to shaders in the files that have them now.
 
 Its light needed more than that. To port as well: what every surface reads through `shutOut` in `tunnels.ts` (the
-sun's shadows from `sun-shadows.ts`, the open sky from `sky-shade.ts`, the haze from `haze.ts`), the sky in
-`daylight.ts` and `skies.ts`, all of `water.ts`, and `cab-mask.ts`.
+sun's shadows from `sun-shadows.ts`, the open sky from `sky-shade.ts`, the haze from `haze.ts`, the light of trains
+from `window-light.ts`), the sky in `daylight.ts` and `skies.ts`, all of `water.ts`, `cab-mask.ts`, and of the trains
+their saloons (`saloon.ts`) and the glare of their lamps (`lamps.ts`).
 
 ## What would change the answer
 
