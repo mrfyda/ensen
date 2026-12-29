@@ -14,14 +14,14 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { BED_M } from "./alignment.ts";
 import { Frame, Ribbon } from "./ribbon.ts";
 import { inside, platformParts } from "./platform-forms.ts";
-import { BALLAST_TILE_M, beds, patches, sleepers, soiledFloor } from "./track-bed.ts";
+import { BALLAST_TILE_M, beds, patches, PLAIN_BED, sleepers, soiledFloor } from "./track-bed.ts";
 import { Tunnels } from "./tunnels.ts";
 
 import type { Alignment, TrackPlan } from "./alignment.ts";
 import type { Crossing, NearbyTrack, Signal } from "./near-track.ts";
 import type { OverheadLine } from "./overhead-line.ts";
 import type { Place, Section, Tint, Vec } from "./ribbon.ts";
-import type { Piece } from "./track-bed.ts";
+import type { Bed, Piece } from "./track-bed.ts";
 import type { Bore, Mouth } from "./tunnels.ts";
 
 /** The world is built and dropped in lengths of this. */
@@ -65,12 +65,12 @@ type Platform = TrackPlan["platforms"][number];
 
 interface PartsOpts {
   line: Alignment;
-  plan: TrackPlan & { signals?: Signal[]; crossings?: Crossing[]; tracks: (TrackPlan["tracks"][number] & Partial<Pick<NearbyTrack, "gaugeM" | "timber">>)[] };
+  plan: TrackPlan & { signals?: Signal[]; crossings?: Crossing[]; tracks: (TrackPlan["tracks"][number] & Partial<Pick<NearbyTrack, "gaugeM" | "bed">>)[] };
   tunnels: Tunnels;
   overhead: OverheadLine;
   gaugeM: number;
-  /** Whether our track lies on timber. */
-  timber?: boolean;
+  /** What our track lies on. */
+  bed?: Bed;
   sleeperSpacingM: number;
   /** True for ground that no grass grows on. */
   paved?: () => ((x: number, y: number) => boolean) | null;
@@ -128,7 +128,7 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
     if (list) list.push(value); else map.set(key, [value]);
   };
   const lit = (x: number, y: number) => (o.lamps ? lampLight(x, y, plan.platforms) : 0);
-  function share(into: Map<number, Piece[]>, points: number[], z: number[], gaugeM: number, timber = false) {
+  function share(into: Map<number, Piece[]>, points: number[], z: number[], gaugeM: number, bed = PLAIN_BED) {
     if (z.length < 2) return;
     const { s, off } = line.trace(points);
     let key = NaN, piece: Piece | null = null, along = 0, covered = false;
@@ -143,14 +143,14 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
       if (here !== key || hidden !== covered) {
         key = here;
         covered = hidden;
-        piece = { points: [x, y], z: [z[k]], along, covered, gaugeM, timber, lamp: [lamp], ...(hidden ? { dark: [dark] } : {}) };
+        piece = { points: [x, y], z: [z[k]], along, covered, gaugeM, bed, lamp: [lamp], ...(hidden ? { dark: [dark] } : {}) };
         push(into, key, piece);
       }
     }
   }
   const [railFrom, railTo] = plan.railed;
-  share(pieces, line.points.slice(2 * railFrom, 2 * railTo + 2), plan.pathZ.slice(railFrom, railTo + 1), o.gaugeM, o.timber);
-  for (const t of plan.tracks) share(pieces, t.points, t.z, t.gaugeM ?? o.gaugeM, t.timber);
+  share(pieces, line.points.slice(2 * railFrom, 2 * railTo + 2), plan.pathZ.slice(railFrom, railTo + 1), o.gaugeM, o.bed);
+  for (const t of plan.tracks) share(pieces, t.points, t.z, t.gaugeM ?? o.gaugeM, t.bed);
   for (const b of plan.bridges) share(decksIn, b.points, b.z, o.gaugeM);
   for (const p of plan.platforms) push(platformsIn, Math.floor(line.locate(p.outline[0], p.outline[1]).s / CHUNK_M), p);
 
@@ -286,7 +286,7 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
         return made({ surface: "deck", geometry: deck.geometry(2) }, ...(piers.length ? [{ surface: "concrete" as const, geometry: mergeGeometries(piers) }] : []));
       },
       () => made(...beds(mine, beside, centre)),
-      () => made(...[...Map.groupBy(mine, (p) => `${p.gaugeM} ${p.timber}`).values()].flatMap((laid) => sleepers(laid, o.sleeperSpacingM, key, centre))),
+      () => made(...[...Map.groupBy(mine, (p) => `${p.gaugeM} ${p.bed.timber} ${p.bed.brown}`).values()].flatMap((laid) => sleepers(laid, o.sleeperSpacingM, key, centre))),
       () => {
         const out = none();
         for (const p of stops) {

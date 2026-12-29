@@ -4,7 +4,7 @@
 // was quarried only between the tracks and on its shoulders.
 //
 // ASSUMED: the size of everything here, that concrete sleepers are cast in one piece, and how dirty
-// each place is. That the Vouga is the brownest is from a photo of its kilometre 2 (Wikimedia Commons, 2008).
+// each place is.
 
 import * as THREE from "three";
 
@@ -14,8 +14,12 @@ import { Ribbon } from "./ribbon.ts";
 import type { Along, Place, Section } from "./ribbon.ts";
 import type { Part } from "./world-parts.ts";
 
+/** What a track lies on: sleepers of timber or of concrete, and ballast that is brown all over or as it comes. */
+export interface Bed { timber: boolean; brown: boolean }
+export const PLAIN_BED: Bed = { timber: false, brown: false };
+
 /** A length of one track. `lamp` is how much a platform's lamps light it, and `dark` how far a tunnel shuts the daylight out. */
-export interface Piece { points: number[]; z: number[]; along: number; covered: boolean; dark?: number[]; lamp?: number[]; gaugeM: number; timber: boolean }
+export interface Piece { points: number[]; z: number[]; along: number; covered: boolean; dark?: number[]; lamp?: number[]; gaugeM: number; bed: Bed }
 
 /** The picture of the ballast repeats in this. */
 export const BALLAST_TILE_M = 4;
@@ -32,7 +36,7 @@ const HALF_BED: Section = [[0, BALLAST_Y], [0.5, BALLAST_Y], [0.72, BALLAST_Y], 
 const FOOT: Section = [[3.2, -0.68], [3.5, GROUND_Y + 0.02], [4, GROUND_Y + 0.02]], COVER = [1, 0.72, 0.49];
 
 /** Over all of it lies what is seen of it at speed: just above the sleepers, and down to the shoulder. */
-const HALF_SMEAR: Section = [[0, -0.158], [0.5, -0.158], [0.72, -0.158], [1.02, -0.158], [1.29, -0.158], [1.31, -0.158], [1.6, -0.19], [2.2, -0.19], [2.62, -0.31]];
+const HALF_SMEAR: Section = [[0, -0.158], [0.5, -0.158], [0.72, -0.158], [1.02, -0.158], [1.29, -0.158], [1.31, -0.158], [1.6, -0.19], [2.2, -0.19], [2.62, -0.32], [3.25, -0.7]];
 /** Mean colours of the pictures, over the 0.6 that the streaks are of white. */
 const SMEARED = { stone: [0.49, 0.42, 0.345], concrete: [0.385, 0.31, 0.235], timber: [0.15, 0.105, 0.075] };
 
@@ -56,22 +60,23 @@ export function patches(size: number): (x: number, y: number) => number {
   };
 }
 
-/** What dirt leaves of the light, as red, green and blue: grease between the rails, rust and brake dust at them, the damp of ages everywhere, and earth on the last stones. */
-const GREASE = [0.36, 0.30, 0.25], DUST = [0.50, 0.33, 0.21], AGE = [0.74, 0.66, 0.56], EARTH = [0.8, 0.72, 0.6];
+/** What dirt leaves of the light, as red, green and blue: grease between the rails, most where trains stand, rust and brake dust at them, the damp of ages everywhere, and earth on the last stones. */
+const GREASE = [0.36, 0.30, 0.25], DUST = [0.50, 0.33, 0.21], AGE = [0.74, 0.66, 0.56], EARTH = [0.8, 0.72, 0.6], TAN = [1, 0.88, 0.72];
 const old = patches(130), worn = patches(11);
 
 /** How dirty ballast is at a place, `off` metres from the middle of the nearest track. */
-function dirt(x: number, y: number, off: number, gaugeM: number, atPlatform: number): number[] {
-  const { smoothstep, lerp } = THREE.MathUtils, metre = gaugeM < 1.2, age = metre ? 1.25 : 0.35 + 0.65 * old(x, y), patch = metre ? 0.7 + 0.3 * worn(x, y) : worn(x, y);
+function dirt(x: number, y: number, off: number, gaugeM: number, brown: boolean, atPlatform: number): number[] {
+  const { smoothstep, lerp } = THREE.MathUtils, age = brown ? 1 : 0.35 + 0.65 * old(x, y), patch = brown ? 0.65 + 0.35 * worn(x, y) : worn(x, y);
   const near = 1 - smoothstep(off, railAt(gaugeM) + 0.1, railAt(gaugeM) + 0.72), rail = Math.exp(-(((off - railAt(gaugeM)) / 0.26) ** 2));
   const much = near * Math.min(1, 0.45 + 0.4 * age + 0.25 * patch + 0.25 * atPlatform);
-  return [0, 1, 2].map((k) => (1 - much * (1 - lerp(GREASE[k], DUST[k], rail))) * (1 - (0.25 + 0.75 * age * patch) * (1 - AGE[k])) * (metre ? EARTH[k] : 1));
+  const black = 1 - 0.3 * atPlatform * near * (1 - rail);
+  return [0, 1, 2].map((k) => black * (1 - much * (1 - lerp(GREASE[k], DUST[k], rail))) * (1 - (0.25 + 0.75 * age * patch) * (1 - AGE[k])) * (brown ? TAN[k] : 1));
 }
 
 /** Ballast, rails and their heads, for some lengths of track among `all` that are near. */
 export function beds(laid: Piece[], all: Piece[], centre: Place): Part[] {
   const bed = new Ribbon(centre), foot = new Ribbon(centre), smear = new Ribbon(centre), rust = new Ribbon(centre), head = new Ribbon(centre);
-  for (const { points: p, z, dark, lamp, along, gaugeM, timber } of laid) {
+  for (const { points: p, z, dark, lamp, along, gaugeM, bed: { timber, brown } } of laid) {
     // Where tracks come together their beds overlap, and have to be as dirty as each other there.
     const beside: number[][] = [], near = (i: number) => (beside[i] ??= all.flatMap(({ points: q }) => {
       const found: number[] = [];
@@ -85,7 +90,7 @@ export function beds(laid: Piece[], all: Piece[], centre: Place): Part[] {
         const dx = s[k + 2] - s[k], dy = s[k + 3] - s[k + 1], t = Math.max(0, Math.min(1, ((x - s[k]) * dx + (y - s[k + 1]) * dy) / (dx * dx + dy * dy || 1)));
         least = Math.min(least, (s[k] + t * dx - x) ** 2 + (s[k + 1] + t * dy - y) ** 2);
       }
-      return dirt(x, y, Math.sqrt(least), gaugeM, lamp?.[i] ?? 0);
+      return dirt(x, y, Math.sqrt(least), gaugeM, brown, lamp?.[i] ?? 0);
     };
     bed.lay(p, z, narrowed(BED, gaugeM), { dark, lamp, paint: (x, y, i, k) => { const at = Math.max(0, Math.abs(BED[k][0]) - 2.4) / 0.8; return paint(x, y, i).map((v, c) => v * (1 - at * (1 - EARTH[c]))); } });
     for (const [side, cover] of [[mirrored(FOOT), [...COVER].reverse()], [FOOT, COVER]] as const) foot.lay(p, z, narrowed(side, gaugeM), { dark, lamp, paint: (x, y, i, k) => [...paint(x, y, i).map((v, c) => v * EARTH[c]), cover[k]] });
@@ -93,7 +98,7 @@ export function beds(laid: Piece[], all: Piece[], centre: Place): Part[] {
     smear.lay(p, z, narrowed(SMEAR, gaugeM), {
       dark, lamp, along: { v: SMEAR.map(([x]) => x / 4), tileM: 8, from: along }, paint: (x, y, i, k) => {
         const [right] = SMEAR[k], share = Math.abs(right) < SLEEPER_M / 2 ? 0.45 : 0;
-        return [...paint(x, y, i).map((v, c) => (1 - share) * v * stone[c] + share * sleeper[c]), Math.abs(right) < 2.5 ? 1 : 0];
+        return [...paint(x, y, i).map((v, c) => (1 - share) * v * stone[c] + share * sleeper[c]), Math.abs(right) < 3 ? 1 : 0];
       },
     });
     for (const side of [-1, 1]) {
@@ -154,7 +159,7 @@ export function sleeperShape(gaugeM: number, top: number): THREE.BufferGeometry 
 
 /** For tracks of one gauge and kind; two tops for each length of the line. */
 export function sleepers(laid: Piece[], spacingM: number, key: number, centre: Place): Part[] {
-  const [{ gaugeM, timber }] = laid;
+  const [{ gaugeM, bed: { timber, brown } }] = laid, tan = brown ? [0.86, 0.75, 0.62] : [1, 1, 1];
   const made = [0, 1].map((k) => ({ top: ((2 * Math.abs(key) + k) % 4) + (timber ? TOPS / 2 : 0), places: [] as number[], tint: [] as number[], dark: [] as number[], lamp: [] as number[] }));
   for (const { points: p, z, along, dark: shut, lamp: on } of laid) {
     let run = along;
@@ -167,7 +172,7 @@ export function sleepers(laid: Piece[], spacingM: number, key: number, centre: P
         const off = timber ? (by(3) - 0.5) * 0.09 : 0, skew = (by(11) - 0.5) * (timber ? 0.05 : 0.006), x = p[i] + (dx * at - dy * off) / l, y = p[i + 1] + (dy * at + dx * off) / l;
         into.places.push(x - centre.x, between(z, i / 2, at / l) - centre.z - 0.225, -(y - centre.y), turn + skew + (chance & 2 ? Math.PI : 0), 1);
         const pale = 1 - (timber ? 0.4 : 0.2) * by(19), soiled = 1 - 0.35 * old(x, y);
-        into.tint.push(...[1, 0.965, 0.925].map((v) => 255 * pale * soiled * (soiled > 0.85 ? 1 : v)));
+        into.tint.push(...[1, 0.965, 0.925].map((v, c) => 255 * pale * soiled * tan[c] * (soiled > 0.85 ? 1 : v)));
         into.dark.push(between(shut, i / 2, at / l));
         into.lamp.push(between(on, i / 2, at / l));
       }
@@ -183,5 +188,5 @@ export function sleepers(laid: Piece[], spacingM: number, key: number, centre: P
 /** Ballast laid by itself, as under a tunnel, takes the colour of old dirt. */
 export function soiledFloor(g: THREE.BufferGeometry): THREE.BufferGeometry {
   const n = g.getAttribute("position").count;
-  return g.setAttribute("color", new THREE.Uint8BufferAttribute(Array.from({ length: 3 * n }, (_, i) => 255 * AGE[i % 3] * 0.8), 3, true));
+  return g.setAttribute("color", new THREE.Uint8BufferAttribute(Array.from({ length: 3 * n }, (_, i) => 255 * AGE[i % 3]), 3, true));
 }

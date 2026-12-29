@@ -144,7 +144,7 @@ def stones(folder):
     # The photo's slate is blue: granite is not, and is lighter. What differs from stone to stone stays.
     light = grey(colour); hue = colour / light[:, :, None]; hue /= hue.reshape(-1, 3).mean(0)
     lo, hi = np.quantile(height, [0.01, 0.99]); height = np.clip((height - lo) / (hi - lo), 0, 1)
-    light = (light / light.mean()) ** 0.85; light *= 0.5 + 0.5 * smooth(0.05, 0.45, height)
+    light = (light / light.mean()) ** 1.05; light *= 0.34 + 0.66 * smooth(0.05, 0.5, height)
     out = STONE * (0.35 + 0.65 * hue) * light[:, :, None]; out *= grey(STONE) / grey(out).mean()
     return out, normal, height
 
@@ -196,13 +196,13 @@ def rail(folder):
     w, h, rng = 1024, 256, np.random.default_rng(9); x, v = grid(w, h, 4.0, 1.0); rust = Source(folder, "Rust004", 0.8, even=0.3)
     up = np.clip(v / 0.72, 0, 1); across = (v - 0.77) / 0.22 * 0.072 - 0.036                    # as a share of 0.166 m; m from the middle of the head
     n, fine = noise(rng, x, v, 0.5, 4.0, 1.0), noise(rng, x, v * 0.25, 0.04, 4.0, 0.25)
-    side = rgb("#43352c") * (0.25 + 0.75 * rust.grain(x, up * 0.17) ** np.array([0.7, 0.8, 0.9])) * (0.65 + 0.7 * n)[..., None] * (0.75 + 0.5 * fine)[..., None]
+    side = rgb("#3d3028") * (0.25 + 0.75 * rust.grain(x, up * 0.17) ** np.array([0.7, 0.8, 0.9])) * (0.65 + 0.7 * n)[..., None] * (0.75 + 0.5 * fine)[..., None]
     side = mix(side, rgb("#6b5b4c") * (0.6 + 0.8 * fine)[..., None], 0.6 * smooth(0.35, 0.02, up) * (0.4 + 0.8 * n))      # dust settles on the foot
     side = mix(side, rgb("#241c16"), 0.75 * smooth(0.60, 0.72, up) * smooth(0.90, 0.80, up))                              # and none gets under the head
     # Wheels run on a band that is not in the middle, and leave its edges brown.
     wander = 0.0015 * np.sin(x * math.pi / 2) + 0.003 * (n - 0.5)
     bright = smooth(0.021, 0.0165, np.abs(across - 0.005 - wander) + 0.002 * (fine - 0.5))
-    lines = noise(rng, x * 0.05, v, 0.012, 0.2, 1.0, 2); steel = np.array([0.62, 0.60, 0.575]) * (0.86 + 0.28 * lines)[..., None]
+    lines = noise(rng, x * 0.05, v, 0.012, 0.2, 1.0, 2); steel = np.array([0.84, 0.82, 0.79]) * (0.86 + 0.28 * lines)[..., None]
     top = mix(rgb("#5f4836") * (0.75 + 0.5 * fine)[..., None], steel, bright); head = v > RAIL_SIDE
     colour = np.where(head[..., None], top, side); metal, rough = np.where(head, bright, 0), np.where(head, mix(0.75, 0.24 + 0.14 * lines, bright), 0.85)
     save("rail", colour, 82); save("rail-metal", np.stack([np.ones_like(metal), rough, metal], -1), 80, (512, 256), raw=True)
