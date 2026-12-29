@@ -28,10 +28,10 @@ const AS_PHOTOGRAPHED = { "Alcântara - Terra": "ALCANTARA-TERRA", "Castanheira 
 
 type Car = "motor" | "trailer";
 
-/** Where each piece of lettering is on its sheet: left, top, width and height in pixels; and its height on the train (m). */
+/** Where each piece of lettering is on its sheet: left, top, width and height in pixels. */
 const SHEET = { wide: 1536, high: 704 };
 const MARKS: Record<string, { at: [number, number, number, number] }> = {
-  name: { at: [0, 0, 1536, 256] }, number: { at: [0, 264, 668, 256] }, logo: { at: [700, 264, 512, 256] }, uic: { at: [0, 560, 1300, 120] },
+  name: { at: [0, 0, 1536, 256] }, number: { at: [0, 264, 672, 252] }, logo: { at: [700, 264, 512, 250] }, uic: { at: [0, 560, 1100, 130] },
 };
 
 /** The last digit of a number on the UIC's list, by Luhn's rule: 90 94 9 473521-2 on the unit photographed as 3521. */
@@ -55,17 +55,17 @@ function paintMarks(ctx: CanvasRenderingContext2D, number: string): void {
     ctx.font = "600 0.185px Helvetica, Arial, sans-serif";
     ctx.fillText("COMBOIOS DE PORTUGAL", 0.8, 0.225, 1.8);
   });
-  within(MARKS.logo.at, 0.46, () => cpRibbon(ctx, 0.03, 0.013, 0.40));
+  within(MARKS.logo.at, 0.46, () => cpRibbon(ctx, 0.045, 0.026, 0.37));
   if (!number) return;
   within(MARKS.number.at, 0.60, () => {
-    ctx.font = "italic 700 0.2px Helvetica, Arial, sans-serif";
+    ctx.font = "italic 700 0.185px Helvetica, Arial, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(number, 0.30, 0.125);
+    ctx.fillText(number, 0.30, 0.114);
   });
   ctx.textAlign = "left";
-  within(MARKS.uic.at, 1.3, () => {
-    ctx.font = "500 0.085px Helvetica, Arial, sans-serif";
-    ctx.fillText(uicNumber(number), 0.05, 0.062, 1.2);
+  within(MARKS.uic.at, 1.1, () => {
+    ctx.font = "500 0.104px Helvetica, Arial, sans-serif";
+    ctx.fillText(uicNumber(number), 0.05, 0.068, 1.0);
   });
 }
 
@@ -146,7 +146,7 @@ export default async (P: TrainProfile): Promise<UnitModel> => {
   const flat = new Map([...shapes].filter(([name]) => /\.(lit|lamp)$|glass$|screen$/.test(name)).map(([name, all]) => [name, all.map(loose)]));
 
   const letters = perText((number) => {
-    const m = new THREE.MeshStandardMaterial({ map: canvasTexture(SHEET.wide, SHEET.high, (c) => paintMarks(c, number), true), transparent: true, roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+    const m = new THREE.MeshStandardMaterial({ map: canvasTexture(SHEET.wide, SHEET.high, (c) => paintMarks(c, number), true), transparent: true, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
     return m;
   });
   const sign = perText((says) => new THREE.MeshBasicMaterial({

@@ -29,7 +29,7 @@ def panes(kit, skin, x0, x1, y0, y1, at, rubber, seed, h=-0.014, gap=0.022, leve
             n = normals + np.c_[lean[0] + 0.008 * mid, lean[1] + 0.006 * np.sin(mid * 3 + lean[0] * 300), np.zeros(len(points))]
             kit.meshes["glass"][i] = (points, faces, paint, n / np.linalg.norm(n, axis=1, keepdims=True), crease)
     for x in at:
-        skin.sweep(kit, "body", round_rect(x - gap / 2, y0, x + gap / 2, y1, 0), [(-gap / 2 + 1e-3, h + 0.006), (-0.004, h + 0.006), (0, h + 0.001)], rubber)
+        skin.sweep(kit, "body", round_rect(x - gap / 2, y0, x + gap / 2, y1, 0), [(-gap / 2, h + 0.006), (-0.003, h + 0.006), (0.003, h - 0.005)], rubber)
 
 
 def hopper(kit, skin, x0, x1, y0, y1, frame, wide=0.042, h=-0.014, r=0.02, levels=()):
@@ -43,7 +43,7 @@ def door(kit, skin, x, half, y0, y1, p, back=-0.05):
     `p` is the paints: leaf, rubber, dark, steel, red.
     """
     opening = round_rect(x - half, y0, x + half, y1, 0.03)
-    skin.sweep(kit, "body", opening, [(0, -0.11), (0, 0.002), (0.004, 0.006), (0.028, 0.006), (0.034, 0)], p["rubber"])
+    skin.sweep(kit, "body", opening, [(-0.03, -0.11), (-0.03, back - 0.007), (0, back - 0.007), (0, 0.002), (0.004, 0.006), (0.028, 0.006), (0.034, 0)], p["rubber"])
     side = "right" if skin.side > 0 else "left"
     for s in (-1, 1):
         mesh = f"door-{side}-{'ahead' if s > 0 else 'behind'}"
@@ -52,10 +52,12 @@ def door(kit, skin, x, half, y0, y1, p, back=-0.05):
         light = round_rect(mid - 0.165, 1.95, mid + 0.165, 2.89, 0.15, 7)
         rim = grown(light, 0.022)
         skin.plate(kit, mesh, leaf, 0.036, p["leaf"], back, holes=[rim], edge=0.007, back=True)
-        skin.sweep(kit, mesh, light, [(0, back + 0.004), (0, back + 0.036), (0.005, back + 0.041), (0.017, back + 0.041), (0.024, back + 0.034)], p["rubber"])
+        skin.sweep(kit, mesh, light, [(0.028, back - 0.002), (0, back - 0.002), (0, back + 0.036), (0.005, back + 0.041), (0.026, back + 0.041), (0.033, back + 0.034)], p["rubber"])
         skin.panel(kit, f"{mesh}-glass", light, None, h=back + 0.022, step=(3, 0.4))
         # The soft edges that meet in the middle, a folded seam down the leaf's back edge, and the button.
         skin.plate(kit, mesh, round_rect(*sorted((x + s * 0.0015, x + s * 0.014))[:1], y0 + 0.01, sorted((x + s * 0.0015, x + s * 0.014))[1], y1 - 0.01, 0), 0.032, p["rubber"], back, edge=0.004)
+        if s > 0:                                          # and a tongue behind the other's, so that no light comes between them
+            skin.plate(kit, mesh, round_rect(x - 0.014, y0 + 0.01, x + 0.014, y1 - 0.01, 0), 0.004, p["rubber"], back - 0.005, edge=0.001, back=True)
         spot, out = skin.at(x + s * 0.075, 1.98, back + 0.036), skin.normal(0, 1.98)
         lathe(kit, mesh, spot, out, [(0.042, 0), (0.042, 0.006), (0.037, 0.010), (0.028, 0.010)], p["red"], 20)
         lathe(kit, mesh, spot, out, [(0.028, 0.005), (0.024, 0.011), (0.0, 0.013)], p["steel"], 16)

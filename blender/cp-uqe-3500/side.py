@@ -68,7 +68,7 @@ def car_side(kit, car, side):
 
     # ── The bead where the side meets the roof, open over the upper windows ──
     for a, b in ((x0, f0), (f1, x1)):
-        skin.sweep(kit, "body", [(a, CANT), (b, CANT)], [(-0.013, 0), (-0.012, 0.016), (-0.006, 0.022), (0.006, 0.022), (0.012, 0.016), (0.013, 0)], ROOF.but(rough=0.4), closed=False)
+        skin.sweep(kit, "body", [(a, CANT), (b, CANT)], [(-0.013, 0), (-0.012, 0.016), (-0.006, 0.022), (0.006, 0.022), (0.012, 0.016), (0.013, 0)], ROOF.but(rough=0.4), closed=False, capped=True)
     air_intakes(kit, skin, p["air"])
     # Where the game writes the operator's name, and on motor cars the number by the gutter.
     name, mid = "right" if side > 0 else "left", (g0 + g1) / 2 - 0.1
@@ -77,7 +77,7 @@ def car_side(kit, car, side):
         # The moulded cap over the cab ends in a seam: along above the gutter, then up over the roof.
         c = MOTOR_M - 2.15
         skin.line(kit, "body", [(SEAM_BACK + 0.03, 3.52), (c + 0.06, 3.52), (c + 0.02, 3.54), (c, 3.58), *((c, y) for y in np.arange(3.66, DECK + 0.02, 0.055))], GAP, wide=0.010, h=0.002)
-        skin.panel(kit, f"mark-uic-{name}", round_rect(22.0, 3.50, 23.3, 3.62, 0), None, h=0.0025, step=(3, 0.03))
+        skin.panel(kit, f"mark-uic-{name}", round_rect(22.3, 3.435, 23.4, 3.565, 0), None, h=0.0025, step=(3, 0.02))
 
 
 def air_intakes(kit, skin, places):

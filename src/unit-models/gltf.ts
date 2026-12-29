@@ -25,7 +25,10 @@ async function open(url: string): Promise<Shapes> {
   const answer = await fetch(url);
   if (!answer.ok) throw new Error(`${url}: HTTP ${answer.status}`);
   // Not called .gz: some servers would say of such a file that it is only packed for the journey.
-  const file = await new Response(answer.body!.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+  return readShapes(await new Response(answer.body!.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
+}
+
+export async function readShapes(file: ArrayBuffer): Promise<Shapes> {
   const { scene } = await new GLTFLoader().parseAsync(file, ""), paints: Paint[] = scene.userData.paints, shapes: Shapes = new Map();
   scene.updateMatrixWorld(true);
   scene.traverse((it) => {
