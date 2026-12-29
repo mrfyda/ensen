@@ -106,10 +106,10 @@ test("the windows of every car that carries people light the ground on both side
     const print = printOf(object), what = `${id}, car ${k}`;
     if (!k && /1400|2600|5600/.test(id)) { assert.equal(print, null, what); return; }
     assert.ok(print, what);
-    const { data, width, height } = print.picture.image as { data: Uint8Array; width: number; height: number }, most = [0, 0];
+    const { data, width, height } = print, longM = width * 0.3, most = [0, 0];
     for (let j = 0; j < height; j++) for (let i = 0; i < width; i++) most[j < height / 2 ? 0 : 1] = Math.max(most[j < height / 2 ? 0 : 1], data[4 * (j * width + i)]);
     assert.ok(Math.min(...most) > 40 && Math.max(...most) < 255, `${what}: ${most}`);
-    assert.ok(print.longM > lengthM * 0.6 && print.longM < lengthM + 20, what);
+    assert.ok(longM > lengthM * 0.6 && longM < lengthM + 20, what);
     assert.equal(data[4 * ((height / 2) * width + Math.round(width / 2))], 0, `${what}: under it`);
   }));
 });

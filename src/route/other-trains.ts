@@ -126,7 +126,7 @@ export function createOtherTrains(track: SectionTrack, forms: TrainForms, kindOf
           car.far!.visible = !car.close;
           const it = car.near ?? car.far!;
           hang(it, p, nose);
-          if (one.print) { it.updateMatrix(); lit.push({ car: it, print: one.print, eyes: Math.max(saloonNight.value, track.dark(p.spot)) }); }
+          if (one.print) lit.push({ car: it, print: one.print, eyes: Math.max(saloonNight.value, track.dark(p.spot)) });
           if (car.leans && look!.tilt) {
             const line = { at: (s: number, half = 2.5) => ({ ...p, ...pose(o, -s, half) }) };
             car.leans.rotation.x = leanOver(car.leans.rotation.x, leanAt(line, -behind, o.vel, look!.tilt), fresh ? Infinity : passed);

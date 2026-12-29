@@ -9,24 +9,30 @@ import * as THREE from "three";
 
 import { ofSaloon } from "../unit-models/saloon.ts";
 
-/** What a car's windows throw on the ground: a picture round its origin, so large (m). */
-export interface Print { picture: THREE.DataTexture; longM: number; wideM: number; middleM: number }
+/** What a car's windows throw on the ground: a picture round its origin, so large (m), and its place on the sheet. */
+export interface Print { data: Uint8Array; width: number; height: number; middleM: number; slot: number }
 /** A car as it stands, and how far the eye is open for the dark there. */
 export interface LitCar { car: THREE.Object3D; print: Print; eyes: number }
 
 const MAP_PX = 512, MAP_M = 192;
 /** How far light is followed from a car's side, and metres to a pixel of a print. */
-const REACH_M = 8, TEXEL_M = 0.25;
+const REACH_M = 8, TEXEL_M = 0.3;
 /** Heights above the rail for which the light is known: ballast, and a platform. */
 const LOW_M = -0.25, HIGH_M = 0.9;
 const SIDE_M = 1.45;
 /** Prints are kept so many times brighter than they are, for finer steps. */
 const FINE = 3;
 
+/** All prints lie on one sheet, in so many columns and rows of places so large (pixels): enough for every car there is, twice. */
+const PLACE = { wide: 170, high: 64 }, SHEET = { wide: 512, high: 1024 }, COLUMNS = 3, ROWS = 16, MOST = 160;
+const sheet = new THREE.DataTexture(new Uint8Array(SHEET.wide * SHEET.high * 4), SHEET.wide, SHEET.high);
+sheet.minFilter = sheet.magFilter = THREE.LinearFilter;
+
 const blank = () => { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); t.needsUpdate = true; return t; };
 export const windowMaps = { windowMap: { value: blank() as THREE.Texture }, windowMid: { value: new THREE.Vector2() }, windowOn: { value: 0 } };
 
 const prints = new Map<string, Print | null>();
+let printed = 0;
 
 /** The print of a car as its model has it: from the glass that has lamps behind it. Cars of the same glass share it. */
 export function printOf(car: THREE.Object3D): Print | null {
@@ -75,22 +81,39 @@ function work(found: Record<"lamp" | "glass", THREE.Mesh[]>, back: THREE.Matrix4
       }
     });
   }
-  const picture = new THREE.DataTexture(data, w, h);
-  picture.minFilter = picture.magFilter = THREE.LinearFilter;
-  picture.needsUpdate = true;
-  return { picture, longM: w * TEXEL_M, wideM: h * TEXEL_M, middleM: from + (w * TEXEL_M) / 2 };
+  const slot = printed++;
+  if (slot >= COLUMNS * ROWS || w > PLACE.wide || h > PLACE.high) { console.warn("no room for the light of another car's windows"); return null; }
+  for (let j = 0; j < h; j++) sheet.image.data!.set(data.subarray(4 * j * w, 4 * (j + 1) * w), 4 * ((Math.floor(slot / COLUMNS) * PLACE.high + j) * SHEET.wide + (slot % COLUMNS) * PLACE.wide));
+  sheet.needsUpdate = true;
+  return { data, width: w, height: h, middleM: from + (w * TEXEL_M) / 2, slot };
 }
+
+const LAY = {
+  vertexShader: `attribute vec4 place, size; varying vec2 vAt; varying float vRail, vEyes;
+    void main() {
+      vec4 at = instanceMatrix * vec4(position.x * size.x + size.z, 0.0, position.z * size.y, 1.0);
+      vAt = place.xy + (position.xz + 0.5) * place.zw; vRail = at.y; vEyes = size.w;
+      gl_Position = projectionMatrix * viewMatrix * at;
+    }`,
+  fragmentShader: `uniform sampler2D sheet; varying vec2 vAt; varying float vRail, vEyes;
+    void main() { vec4 p = texture2D(sheet, vAt); vec2 lit = p.rg * vEyes; gl_FragColor = vec4(lit, lit.r * p.b, (lit.r + lit.g) * vRail); }`,
+};
 
 export class WindowLight {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly target = new THREE.WebGLRenderTarget(MAP_PX, MAP_PX, { type: THREE.HalfFloatType, depthBuffer: false });
   private readonly scene = new THREE.Scene();
   private readonly above = new THREE.OrthographicCamera(-MAP_M / 2, MAP_M / 2, -MAP_M / 2, MAP_M / 2, 0, 1000);
-  private readonly laid: THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>[] = [];
-  private readonly flat = new THREE.PlaneGeometry(1, 1, 1, 1).rotateX(-Math.PI / 2);
+  private readonly laid: THREE.InstancedMesh<THREE.PlaneGeometry, THREE.ShaderMaterial>;
 
   constructor(renderer: THREE.WebGLRenderer) {
     this.renderer = renderer;
+    const flat = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    // Where a print is on the sheet and how large, and how far the eye is open there.
+    for (const name of ["place", "size"]) flat.setAttribute(name, new THREE.InstancedBufferAttribute(new Float32Array(MOST * 4), 4));
+    this.laid = new THREE.InstancedMesh(flat, new THREE.ShaderMaterial({ ...LAY, uniforms: { sheet: { value: sheet } }, depthTest: false, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor }), MOST);
+    this.laid.frustumCulled = false;
+    this.scene.add(this.laid);
     this.above.up.set(0, 0, -1);
     windowMaps.windowMap.value = this.target.texture;
   }
@@ -98,17 +121,17 @@ export class WindowLight {
   /** Lays the light of these cars round what an eye sees that looks a way. */
   show(cars: LitCar[], eye: THREE.Vector3, ahead: THREE.Vector3): void {
     const texel = MAP_M / MAP_PX, [x, z] = [eye.x + ahead.x * MAP_M * 0.3, eye.z + ahead.z * MAP_M * 0.3].map((v) => Math.round(v / texel) * texel);
+    const { laid } = this, place = laid.geometry.getAttribute("place") as THREE.InstancedBufferAttribute, size = laid.geometry.getAttribute("size") as THREE.InstancedBufferAttribute;
     let n = 0;
-    for (const { car, print, eyes } of cars) {
-      if (eyes < 0.01 || Math.max(Math.abs(car.position.x - x), Math.abs(car.position.z - z)) > MAP_M / 2 + 20) continue;
-      const mesh = this.laid[n] ?? this.lay();
-      n++;
-      mesh.visible = true;
-      Object.assign(mesh.material.uniforms, { print: { value: print.picture }, eyes: { value: eyes }, size: { value: [print.longM, print.wideM, print.middleM] } });
-      mesh.matrix.copy(car.matrix);
-      mesh.material.uniformsNeedUpdate = true;
+    for (const { car, print: { slot, width, height, middleM }, eyes } of cars) {
+      if (n === MOST || eyes < 0.01 || Math.max(Math.abs(car.position.x - x), Math.abs(car.position.z - z)) > MAP_M / 2 + 20) continue;
+      car.updateMatrix();
+      laid.setMatrixAt(n, car.matrix);
+      place.setXYZW(n, ((slot % COLUMNS) * PLACE.wide) / SHEET.wide, (Math.floor(slot / COLUMNS) * PLACE.high) / SHEET.high, width / SHEET.wide, height / SHEET.high);
+      size.setXYZW(n++, width * TEXEL_M, height * TEXEL_M, middleM, eyes);
     }
-    for (const mesh of this.laid.slice(n)) mesh.visible = false;
+    laid.count = n;
+    laid.instanceMatrix.needsUpdate = place.needsUpdate = size.needsUpdate = true;
     windowMaps.windowOn.value = n ? 1 : 0;
     if (!n) return;
     windowMaps.windowMid.value.set(x, z);
@@ -122,22 +145,7 @@ export class WindowLight {
     renderer.setClearColor(clear, alpha);
   }
 
-  private lay() {
-    const mesh = new THREE.Mesh(this.flat, new THREE.ShaderMaterial({
-      uniforms: { print: { value: null }, eyes: { value: 1 }, size: { value: [1, 1, 0] } }, depthTest: false, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor,
-      vertexShader: `uniform vec3 size; varying vec2 vAt; varying float vRail;
-        void main() { vAt = position.xz + 0.5; vec4 at = modelMatrix * vec4(position.x * size.x + size.z, 0.0, position.z * size.y, 1.0); vRail = at.y; gl_Position = projectionMatrix * viewMatrix * at; }`,
-      fragmentShader: `uniform sampler2D print; uniform float eyes; varying vec2 vAt; varying float vRail;
-        void main() { vec4 p = texture2D(print, vAt); vec2 lit = p.rg * eyes; gl_FragColor = vec4(lit, lit.r * p.b, (lit.r + lit.g) * vRail); }`,
-    }));
-    mesh.matrixAutoUpdate = false;
-    mesh.frustumCulled = false;
-    this.scene.add(mesh);
-    this.laid.push(mesh);
-    return mesh;
-  }
-
-  dispose(): void { this.target.dispose(); this.flat.dispose(); for (const { material } of this.laid) material.dispose(); windowMaps.windowMap.value = blank(); windowMaps.windowOn.value = 0; }
+  dispose(): void { this.target.dispose(); this.laid.geometry.dispose(); this.laid.material.dispose(); this.laid.dispose(); windowMaps.windowMap.value = blank(); windowMaps.windowOn.value = 0; }
 }
 
 /** How strongly it lights what stands closest, beside the lamps of a platform. By eye. */
