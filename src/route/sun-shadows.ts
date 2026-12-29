@@ -16,7 +16,7 @@ import type { Place } from "./ribbon.ts";
 
 /** Metres from the middle of each map to its edge, from how far off something can throw a shadow into it, how soft its shadows' edges are (its own pixels), and how far off its face a surface looks for the sun (pixels). */
 const MAPS = [
-  { reachM: 13, backM: 220, soft: 1.3, off: 1.6 },
+  { reachM: 16, backM: 220, soft: 1.1, off: 1.6 },
   { reachM: 62, backM: 320, soft: 1.1, off: 1.6 },
   { reachM: 300, backM: 900, soft: 1, off: 1.6 },
   { reachM: 3200, backM: 6000, soft: 1, off: 4.5 },
@@ -25,7 +25,7 @@ const MAPS = [
 export const HILLS = 3;
 const MAP_PX = 2048;
 /** How far a map's middle may be from where it is wanted before it is drawn again, as a share of its reach. */
-const STRAY = 0.16;
+const STRAY = 0.24;
 /** Radians the sun moves before a map is drawn again. */
 const TURN = 0.0006;
 /** Puts every place outside a map that has not been drawn yet. */
@@ -67,9 +67,9 @@ export class SunShadows {
   /**
    * Suits the maps to a picture: `nose` is where the scene's origin is in the world, `focus` the place in the scene that shadows
    * should be finest at, `closeM` how far round it, and `way` is towards the sun, if it shines. The first so many maps have something in
-   * them that `moves`, and are drawn every time.
+   * them that `moves`, and are drawn every time. Returns whether one of the others was.
    */
-  follow(nose: Place, focus: THREE.Vector3, closeM: number, way: THREE.Vector3, shines: boolean, moves: number): void {
+  follow(nose: Place, focus: THREE.Vector3, closeM: number, way: THREE.Vector3, shines: boolean, moves: number): boolean {
     let next = -1, most = 1;
     const reach = (i: number) => (i ? MAPS[i].reachM : Math.max(MAPS[0].reachM, Math.min(MAPS[1].reachM, closeM)));
     for (const [i, m] of this.maps.entries()) {
@@ -89,6 +89,7 @@ export class SunShadows {
       if (m.due) sunMaps.sunAt.value[i].copy(NOWHERE);
       else sunMaps.sunAt.value[i].copy(m.drawn).multiply(this.shift.makeTranslation(nose.x - m.nose.x, nose.z - m.nose.z, m.nose.y - nose.y));
     }
+    return shines && next >= 0;
   }
 
   /** Draws a map about a place, its grid where it always is in the world. */

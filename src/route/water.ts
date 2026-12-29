@@ -135,7 +135,7 @@ export class WaterMirror {
   take(camera: THREE.PerspectiveCamera, high: number | null): void {
     if (high === null || camera.position.y < high + 0.5) { waves.mirrorHigh.value = 1e6; return; }
     const { renderer, scene, from, target, look, plane, cut, corner } = this, size = renderer.getDrawingBufferSize(new THREE.Vector2());
-    const wide = Math.min(1024, Math.round(size.x / 2)), tall = Math.round((wide * size.y) / size.x);
+    const wide = Math.min(800, Math.round(size.x / 2.5)), tall = Math.round((wide * size.y) / size.x);
     if (target.width !== wide || target.height !== tall) target.setSize(wide, tall);
     // The eye and what it looks at, turned over in the water.
     camera.getWorldDirection(look).add(camera.position);

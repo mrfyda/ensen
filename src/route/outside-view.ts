@@ -257,8 +257,9 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
     focus.y = Math.min(focus.y, 0.5);
     // The world goes by, but what is seen of trains goes with the picture.
     const trains = !cab && velMs ? 2 : living?.seen.some((t) => t.kmh > 0 && t.awayM < 260) ? 2 : 0;
-    shadows.follow(nose, focus, metres, light.sun, sun.intensity > 0, trains);
-    skyShade.follow(nose, from.position, ahead, world.readyAt(lastS) ? 2 : 8);
+    // One kind of map a picture, or some would take longer than the rest.
+    const drawn = shadows.follow(nose, focus, metres, light.sun, sun.intensity > 0, trains);
+    skyShade.follow(nose, from.position, ahead, !world.readyAt(lastS) ? 8 : drawn ? 0 : 1);
     mirror.take(from, world.waterSeen?.(from) ?? null);
   }
 

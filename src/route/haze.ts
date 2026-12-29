@@ -14,6 +14,6 @@ export const HAZE = `
   uniform vec3 hazeLow, hazeGlow, hazeSun; uniform float hazeM;
   vec3 skyRim(vec3 way, float up) {
     float toSun = max(dot(normalize(way.xz + 1e-5), normalize(hazeSun.xz + 1e-5)) * 0.5 + 0.5, 0.0);
-    return mix(hazeLow, hazeGlow, pow(toSun, 5.0) * exp(-up * 3.2));
+    return mix(hazeLow, hazeGlow, toSun * toSun * toSun * toSun * toSun * exp(-up * 3.2));
   }
   vec3 throughAir(vec3 light, vec3 way, float metres) { return mix(skyRim(way, 0.02), light, exp(-metres / hazeM)); }`;
