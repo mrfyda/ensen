@@ -180,7 +180,7 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
   };
   let places: { x: number; y: number; z: number }[] | null = null;
   const trackPlaces = () => (places ??= [ours, ...plan.tracks].flatMap(({ points: p, z }) => z.map((h, i) => ({ x: p[2 * i], y: p[2 * i + 1], z: h }))));
-  for (const bridge of (o.bridges ?? new BridgeBook()).under(plan.bridges, below)) {
+  for (const bridge of (o.bridges ?? new BridgeBook()).under(plan.bridges, below, [ours, ...plan.tracks])) {
     if (ON_STEEL.has(bridge.kind)) for (const { points: p } of bridge.tracks) for (let i = 0; i < p.length; i += 2) onSteel.add(`${p[i]} ${p[i + 1]}`);
     bridge.roomM = roomUnder(bridge.body, trackPlaces());
     if (bridge.kind === "suspension") continue;                    // hung-bridge.ts builds it whole

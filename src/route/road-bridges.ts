@@ -70,7 +70,8 @@ function kindOf(road: RoadLine["road"], lengthM: number, stony: boolean): Bridge
 export function planOf({ x, y, z, wideM, road }: RoadLine, below: Below, stony: boolean): BridgePlan {
   const points = x.flatMap((v, i) => [v, y[i]]), body = new BridgeBody(points, [{ points, z }], 1, wideM / 2), kind = kindOf(road, body.lengthM, stony);
   const highest = Math.max(...z.map((v, i) => v - below.ground(x[i], y[i])));
-  return { body, kind, road, seed: Math.abs(Math.round(x[0] + y[0])) % 97, supports: supportsOf(body, kind, highest, below) };
+  const frames = new Map<number, number[]>();
+  return { body, kind, road, frames, seed: Math.abs(Math.round(x[0] + y[0])) % 97, supports: supportsOf(body, kind, highest, below, undefined, frames) };
 }
 
 /** Builds the spans whose middle is `own`, but for any that is not `open`. */

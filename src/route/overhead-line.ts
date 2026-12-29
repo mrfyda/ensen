@@ -25,6 +25,10 @@ const STAGGER_M = 0.2;                           // the wire runs from side to s
 const CARRIER_M = 1.2, LOW_CARRIER_M = 0.35;     // of the carrying wire above the contact wire, at a mast and in a tunnel
 const SPANS_M = [50, 40, 30, 20];
 const LONG_BRIDGE_M = 40;
+/** From a track on a bridge to the edge a mast can stand on; and what lies on the deck there, under the rail (m). */
+const ON_DECK_M = 3.3, DECK_M = 0.95;
+/** Tracks further apart in height than this have masts of their own; so near the middle of another one no mast passes it, and nearer still to one on a bridge (m). */
+const LEVEL_M = 2, PASSES_M = 2.6, PASSES_DECK_M = 4.7, DECK_THICK_M = 2.2;
 const TUNNEL_SPAN_M = 30;
 const APART_M = 12;                              // the closest two rows may stand
 const JOIN_M = 1.2;
@@ -33,7 +37,7 @@ const DC_VOLTS = 3000;                           // below this it is the Cascais
 // ── Placing ──────────────────────────────────────────────────────────────
 
 /** Distances are metres right of our path. */
-export interface Crossing { off: number; wired: boolean }
+export interface Crossing { off: number; wired: boolean; /** Whether it lies on a bridge there. */ deck?: boolean }
 export interface Across { from: number; to: number }
 export interface Supports {
   masts: number[];
@@ -43,15 +47,22 @@ export interface Supports {
   hung: { from: number; to: number; tracks: number[] }[];
 }
 
-/** What holds up the wires of one row of tracks, given from left to right. `beams`: two tracks hang from one beam, not from an arm each. */
-export function supports(tracks: Crossing[], platforms: Across[] = [], beams = false): Supports {
+/**
+ * What holds up the wires of one row of tracks, given from left to right. `beams`: two tracks hang from one beam, not from an arm each.
+ * No mast stands in what is `taken`, and none further out from a track on a bridge than its deck reaches.
+ */
+export function supports(tracks: Crossing[], platforms: Across[] = [], beams = false, taken: Across[] = []): Supports {
   const n = tracks.length, out: Supports = { masts: [], arms: [], hung: [] };
   if (!tracks.some((t) => t.wired)) return out;
 
   /** Where a mast may stand between track g - 1 and track g. */
   const room = (g: number): Across[] => {
-    const lo = g ? tracks[g - 1].off + CLOSEST_M : tracks[0].off - 12, hi = g < n ? tracks[g].off - CLOSEST_M : tracks[n - 1].off + 12;
+    const lo = g ? tracks[g - 1].off + CLOSEST_M : tracks[0].off - (tracks[0].deck ? ON_DECK_M : 12), hi = g < n ? tracks[g].off - CLOSEST_M : tracks[n - 1].off + (tracks[n - 1].deck ? ON_DECK_M : 12);
     let free = lo <= hi ? [{ from: lo, to: hi }] : [];
+    for (const { from, to } of taken) {
+      const left = free.flatMap((f) => [{ from: f.from, to: Math.min(f.to, from) }, { from: Math.max(f.from, to), to: f.to }].filter((k) => k.to >= k.from));
+      if (left.length) free = left;
+    }
     for (const { from, to } of platforms) {
       const edge = (at: number) => (tracks.some((t) => Math.abs(t.off - at) < 2.6) ? EDGE_M : 0.2);
       for (const [a, b] of [[from - 0.3, from + edge(from)], [to - edge(to), to + 0.3]]) {
@@ -130,14 +141,17 @@ interface Run { points: number[]; z: number[]; s: number[]; off: number[]; dc: b
 interface Joint { run: Run; end?: 0 | 1 }
 interface Node { x: number; y: number; z: number; s: number; row: number; up: number; dark: number }
 interface Met extends Crossing { x: number; y: number; z: number; dc: boolean; bore?: Bore }
-interface Row { s: number; x: number; y: number; heading: number; stagger: number; met: Met[]; platforms: Across[] }
+export interface Row { s: number; x: number; y: number; heading: number; stagger: number; met: Met[]; platforms: Across[] }
 
 const STEEL: Tint = [0.36, 0.36, 0.345], PAINTED: Tint = [0.47, 0.47, 0.45, 0.4], CONCRETE: Tint = [0.4, 0.38, 0.34, 0], GLAZE: Tint = [0.085, 0.035, 0.022, 0], ROPE: Tint = [0.05, 0.045, 0.04, 0.5];
+export interface Held extends Supports { /** Its tracks' places in the row. */ tracks: number[]; under: { track: number; roof: number }[] }
 /** A number on every mast, black on white. */
 const PLATE: Tint = [0.7, 0.7, 0.66, 0], INK: Tint = [0.03, 0.03, 0.03, 0];
 
 export interface OverheadLine {
   readonly rows: readonly Row[];
+  /** What holds the wires of a row, for its tracks on each height. `under` are those with a bridge so low over them that they hang from it. */
+  held(row: Row): Held[];
   /** The masts and wires of one length of our path. */
   build(from: number, to: number, centre: Place): { frame: Frame; wire: Ribbon };
 }
@@ -202,11 +216,12 @@ export function createOverheadLine(line: Alignment, plan: TrackPlan, tunnels: Tu
   };
   const mix = (v: number[], i: number, f: number, step = 1, at = 0) => v[step * i + at] + f * (v[step * i + step + at] - v[step * i + at]);
 
+  const decked = new Set(plan.bridges.flatMap(({ points: q }) => q.flatMap((x, i) => (i % 2 ? [] : [`${x} ${q[i + 1]}`]))));
   for (const t of tracks) {
     crossings(t.s, (k, i, f) => {
       const on = t.wires.find(([a, b]) => i >= a && i < b), off = mix(t.off, i, f), same = rows[k].met.find((m) => Math.abs(m.off - off) < 0.3);
       if (same) same.wired ||= !!on;
-      else rows[k].met.push({ off, wired: !!on, bore: tunnels.at(rows[k].s, off, mix(t.z, i, f)), x: mix(t.points, i, f, 2), y: mix(t.points, i, f, 2, 1), z: mix(t.z, i, f), dc: !!on && on[2] > 0 && on[2] < DC_VOLTS });
+      else rows[k].met.push({ off, wired: !!on, deck: decked.has(`${t.points[2 * i]} ${t.points[2 * i + 1]}`) && decked.has(`${t.points[2 * i + 2]} ${t.points[2 * i + 3]}`), bore: tunnels.at(rows[k].s, off, mix(t.z, i, f)), x: mix(t.points, i, f, 2), y: mix(t.points, i, f, 2, 1), z: mix(t.z, i, f), dc: !!on && on[2] > 0 && on[2] < DC_VOLTS });
     });
   }
   for (const row of rows) row.met.sort((a, b) => a.off - b.off);
@@ -260,8 +275,25 @@ export function createOverheadLine(line: Alignment, plan: TrackPlan, tunnels: Tu
     return path.slice(1).map((b, i) => ({ a: path[i], b, dc: r.dc }));
   }).filter(({ a, b }) => Math.abs(a.s - b.s) < 90 && Math.hypot(a.x - b.x, a.y - b.y) > 0.5);
 
+  function held({ met, platforms }: Row): Held[] {
+    const levels: number[][] = [];
+    for (const i of met.map((_, i) => i).sort((a, b) => met[a].z - met[b].z)) {
+      const last = levels[levels.length - 1];
+      if (last && met[i].z - met[last[last.length - 1]].z < LEVEL_M) last.push(i); else levels.push([i]);
+    }
+    return levels.map((level) => {
+      const tracks = level.sort((a, b) => met[a].off - met[b].off), low = Math.min(...tracks.map((i) => met[i].z)), high = low + wireY + CARRIER_M + 0.9;
+      const others = met.filter((m, i) => !tracks.includes(i) && !m.bore), above = (i: number) => others.filter((m) => m.deck && m.z > met[i].z && Math.abs(m.off - met[i].off) < PASSES_DECK_M && m.z - DECK_THICK_M < met[i].z + wireY + CARRIER_M + 1).sort((a, b) => a.z - b.z)[0];
+      const under = tracks.flatMap((i) => { const m = met[i].wired && !met[i].bore ? above(i) : undefined; return m ? [{ track: i, roof: Math.max(m.z - DECK_THICK_M, met[i].z + wireY + 0.5) }] : []; }), hangs = new Set(under.map((u) => u.track));
+      // A mast of this height goes past the tracks of the others that lie between its foot and its head.
+      const taken = others.filter((m) => m.z > low - 12 && m.z < high + DECK_THICK_M).map((m) => { const r = m.deck ? PASSES_DECK_M : PASSES_M; return { from: m.off - r, to: m.off + r }; });
+      const all = supports(tracks.map((i) => ({ off: met[i].off, deck: met[i].deck, wired: met[i].wired && !met[i].bore && !hangs.has(i) })), platforms, tracks.some((i) => met[i].dc && met[i].wired), taken);
+      return { tracks, under, masts: all.masts, arms: all.arms.map((a) => ({ ...a, track: tracks[a.track] })), hung: all.hung.map((h) => ({ ...h, tracks: h.tracks.map((i) => tracks[i]) })) };
+    });
+  }
+
   return {
-    rows,
+    rows, held,
     build(from, to, centre) {
       const frame = new Frame(), wire = new Ribbon(centre);
       for (let k = rowAfter(from); k < rows.length && rows[k].s < to; k++) stand(rows[k], frame, centre);
@@ -284,20 +316,22 @@ export function createOverheadLine(line: Alignment, plan: TrackPlan, tunnels: Tu
   };
 
   function stand(row: Row, frame: Frame, centre: Place) {
-    const { met } = row, dc = met.some((m) => m.dc && m.wired);
-    const { masts, arms, hung } = supports(met.map((m) => ({ off: m.off, wired: m.wired && !m.bore })), row.platforms, dc);
+    for (const level of held(row)) standing(row, level, frame, centre);
+  }
+
+  function standing(row: Row, { masts, arms, hung, tracks: level, under }: Held, frame: Frame, centre: Place) {
+    const { met } = row, dc = level.some((i) => met[i].dc && met[i].wired);
     const [ax, ay] = [Math.cos(row.heading), Math.sin(row.heading)];
     /** A place in the row: metres right of our path and metres up, and along it. */
     const p = (off: number, z: number, along = 0): Vec => at(centre, row.x + ay * off + ax * along, row.y - ax * off + ay * along, z);
     const along = (d: number): Vec => [ax * d, 0, -ay * d], across = (d: number): Vec => [ay * d, 0, ax * d];
-    const beside = (off: number) => met.reduce((a, b) => (Math.abs(b.off - off) < Math.abs(a.off - off) ? b : a));
+    const beside = (off: number) => level.map((i) => met[i]).reduce((a, b) => (Math.abs(b.off - off) < Math.abs(a.off - off) ? b : a));
     const top = new Map(masts.map((m) => [m, beside(m).z + wireY + CARRIER_M + 0.9]));
     for (const h of hung) if (!(dc && h.tracks.length < 3)) for (const m of [h.from, h.to]) top.set(m, Math.max(top.get(m)!, hangs(h).top + 0.3));
 
     for (const m of masts) {
-      const rail = beside(m).z, fall = line.groundAt(row.s, m) - rail, platform = row.platforms.some((q) => q.from <= m && q.to >= m);
-      // Further down than that, it stands on a bridge.
-      const foot = rail + (platform ? 0.5 : fall < -6 ? -1.2 : Math.min(fall, -0.85)), high = top.get(m)!;
+      const track = beside(m), rail = track.z, fall = line.groundAt(row.s, m) - rail, platform = row.platforms.some((q) => q.from <= m && q.to >= m), deck = track.deck && Math.abs(track.off - m) < ON_DECK_M + 0.3;
+      const foot = rail + (platform ? 0.5 : deck ? -DECK_M : Math.min(fall, -0.85)), high = top.get(m)!;
       if (dc) lattice(m, foot, high); else {
         frame.beam(p(m, foot), p(m, high), along(0.008), across(0.1), STEEL);
         for (const s of [-0.1, 0.1]) frame.beam(p(m + s, foot), p(m + s, high), along(0.1), across(0.01), STEEL);
@@ -312,10 +346,12 @@ export function createOverheadLine(line: Alignment, plan: TrackPlan, tunnels: Tu
       for (const k of [-0.07, 0, 0.07]) frame.beam(p(face + side * 0.005, plateZ + 0.04, k), p(face + side * 0.005, plateZ + 0.12, k), along(0.018), across(0.002), INK);
     }
     frame.dark = 0;
-    for (const { off, z, wired, bore } of met) {
-      if (!wired || !bore) continue;
+    // In a tunnel wires hang from its roof, and close under a bridge from that.
+    for (const i of level) {
+      const { off, z, wired, bore } = met[i], over = under.find((u) => u.track === i);
+      if (!wired || (!bore && !over)) continue;
       frame.dark = tunnels.dark(row.s, off, z);
-      const wire = off + row.stagger, y = z + wireY, roof = z + Tunnels.ceiling(bore.kind, tunnels.across(bore, row.s), wire);
+      const wire = off + row.stagger, y = z + wireY, roof = over ? over.roof : z + Tunnels.ceiling(bore!.kind, tunnels.across(bore!, row.s), wire);
       frame.bar(p(wire, roof), p(wire, y + LOW_CARRIER_M + 0.25), 0.03, STEEL);
       insulator(p(wire, y + LOW_CARRIER_M + 0.25), p(wire, y + LOW_CARRIER_M));
       frame.bar(p(wire, y + LOW_CARRIER_M + 0.3), p(wire + 0.7, y + 0.25), 0.02, STEEL, 4);

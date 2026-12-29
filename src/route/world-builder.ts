@@ -130,7 +130,7 @@ export class WorldBuilder {
       at: (x, y) => this.land.at(x, y), near: (line, from, to) => this.land.along(line, from, to),
       roofs: (outline) => [...new Set(outline.flatMap((x, i) => (i % 2 ? [] : [this.land.things(x, outline[i + 1])])))].flatMap((things) => things?.roofsBy(outline) ?? []),
     } satisfies Ground);
-    this.land = new Land(sources, this.track.line, (x, y) => this.bridges.hung(x, y));
+    this.land = new Land(sources, this.track.line, (x, y) => this.bridges.hungRoad(x, y));
     const { points: p } = this.track.line;
     for (let i = 0; i < p.length / 2; i++) {
       const key = tileId(p[2 * i], p[2 * i + 1]), list = this.along.get(key);
@@ -462,7 +462,7 @@ const tileId = (x: number, y: number) => `${Math.floor(x / TILE_M)}_${Math.floor
 /** A builder that can hollow out a tunnel longer than the stretch it was found in. */
 function builderFor(line: Alignment, stretch: Stretch, tunnels: Tunnels): PartsBuilder {
   const none: TrackPlan = { ...stretch, path: line.points, pathZ: line.heights, railed: [0, 1], tracks: [], bridges: [], platforms: [], tunnels: [], pathWires: [] };
-  return createPartsBuilder({ line, plan: none, tunnels, overhead: { rows: [], build: () => { throw new Error("no wires here"); } }, gaugeM: stretch.gaugeM, sleeperSpacingM: 1, ownGround: false, lamps: false });
+  return createPartsBuilder({ line, plan: none, tunnels, overhead: { rows: [], held: () => [], build: () => { throw new Error("no wires here"); } }, gaugeM: stretch.gaugeM, sleeperSpacingM: 1, ownGround: false, lamps: false });
 }
 
 // ── The land's heights ──────────────────────────────────────────────────────
@@ -476,9 +476,9 @@ class Land {
   private last: Square | null = null;
   private readonly standIn: (x: number, y: number) => number;
 
-  private readonly hung: (x: number, y: number) => boolean;
+  private readonly hung: (x: number, y: number) => number | null;
 
-  constructor(sources: WorldSources, line: Alignment, hung: (x: number, y: number) => boolean) {
+  constructor(sources: WorldSources, line: Alignment, hung: (x: number, y: number) => number | null) {
     this.sources = sources; this.hung = hung;
     this.cellM = sources.index.cellM;
     this.known = new Map(sources.scenery?.pieces.map((p) => [p.id, p.things]));

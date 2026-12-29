@@ -73,7 +73,7 @@ const QUAY_M = 4, QUAY_IN_M = QUAY_M + 2;
  */
 export const RISES = [0, 0.18, 0.3, 0.5, 0.8, 1.3, 2.1], VINES_APART_M = 2.5, WIDEST_M = 5;
 /** Bars stand in the railings of bridges this near the track; roads climb to one from no further off than this; and banks are looked up by cells of so many metres. */
-const FINE_M = 90, LONGEST_RAMP_M = 160, RAMPS_IN_M = 100;
+const DECK_REACH_M = 5.8, HUNG_RAMP_M = 500, FINE_M = 90, LONGEST_RAMP_M = 160, RAMPS_IN_M = 100;
 /** What `marks` says of a place: how far inside the edge of a road it is, up to this (m) either way. */
 export const EDGE_M = 2.4;
 /** Metres from the middle of a track that marks tell. */
@@ -171,7 +171,8 @@ export class SquareThings {
     this.water = ground?.water ? { ...shapes(ground.water, x0, y0), level: ground.water.level, sea: new Set(ground.water.sea) } : null;
     const b = this.buildings;
     if (b) for (let i = 0; i < count(b); i++) {
-      const key = this.tileOf(b.x[b.start[i]], b.y[b.start[i]]), list = this.byTile.get(key);
+      // One that reaches over the square's edge belongs to a tile of the square that has it.
+      const [u, v] = [b.x[b.start[i]] - x0, b.y[b.start[i]] - y0].map((m) => Math.max(0, Math.min(kinds.cellM - 0.01, m))), key = this.tileOf(x0 + u, y0 + v), list = this.byTile.get(key);
       if (list) list.push(i); else this.byTile.set(key, [i]);
     }
     const largest = new Map<number, number>(), size = (i: number) => (b!.box[4 * i + 2] - b!.box[4 * i]) * (b!.box[4 * i + 3] - b!.box[4 * i + 1]);
@@ -549,16 +550,17 @@ export class SquareThings {
       return false;
     });
     const noTrain = (x: number, y: number, low: number, high: number) => ![[0, 0], [1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]].some(([a, b]) => rails.inTheWay(x + a, y + b, low, high));
-    return { ground, noTrain, free: (x, y, low, high) => noTrain(x, y, low, high) && !onRoad(x, y) };
+    return { ground, noTrain, free: (x, y, low, high) => noTrain(x, y, low, high) && !onRoad(x, y) && !rails.all.some((t) => t.deck && low < t.z && high > t.z && Math.abs(t.x - x) < DECK_REACH_M && Math.abs(t.y - y) < DECK_REACH_M && Math.hypot(t.x - x, t.y - y) < DECK_REACH_M) };
   }
 
   /** Whether a place is on a bridge that hung-bridge.ts builds, with its road and its towers. */
-  private hung: (x: number, y: number) => boolean = () => false;
+  private hungRoad: (x: number, y: number) => number | null = () => null;
+  private hung(x: number, y: number): boolean { return this.hungRoad(x, y) !== null; }
   private isHung(i: number): boolean { const b = this.buildings!; return this.kinds.buildingKinds[b.kind[i]] === "tower" && this.hung((b.box[4 * i] + b.box[4 * i + 2]) / 2, (b.box[4 * i + 1] + b.box[4 * i + 3]) / 2); }
 
   /** Finds the banks by which roads climb to the bridges of the square, given its ground without them. */
-  climb(ground: GroundAt, hung = this.hung): void {
-    this.hung = hung;
+  climb(ground: GroundAt, hungRoad = this.hungRoad): void {
+    this.hungRoad = hungRoad;
     const g = this.bridges, r = this.roads;
     if (!g) return;
     type P = [number, number];
@@ -570,6 +572,17 @@ export class SquareThings {
     for (const { i, k, at } of ends) {
       const more = Math.max(g.z[k], ...others(i, at).map((e) => g.z[e.k])) - g.z[k], [a, b] = [g.start[i], g.start[i + 1] - 1], long = apart([g.x[a], g.y[a]], [g.x[b], g.y[b]]) || 1;
       if (more > 0.1) for (let n = a; n <= b; n++) g.z[n] += more * Math.max(0, 1 - apart([g.x[n], g.y[n]], at) / long);
+    }
+    // A road that goes on over a hung bridge comes to it at that one's height.
+    for (let i = 0; i < count(g); i++) {
+      const [a, b] = [g.start[i], g.start[i + 1]], on = Array.from({ length: b - a }, (_, k) => this.hungRoad(g.x[a + k], g.y[a + k]));
+      if (on.every((z) => z === null)) continue;
+      for (let k = a; k < b; k++) {
+        if (on[k - a] !== null) { g.z[k] = on[k - a]!; continue; }
+        let run = 0, best = Infinity, z = g.z[k];
+        for (const way of [1, -1]) { run = 0; for (let n = k + way; n >= a && n < b; n += way) { run += Math.hypot(g.x[n] - g.x[n - way], g.y[n] - g.y[n - way]); if (on[n - a] !== null) { if (run < best) { best = run; z = on[n - a]!; } break; } } }
+        if (best < HUNG_RAMP_M) { const f = best / HUNG_RAMP_M; g.z[k] = z + (g.z[k] - z) * f * f * (3 - 2 * f); }
+      }
     }
     if (r) for (let i = 0; i < count(r); i++) {
       if (PATHS.has(this.kinds.roadKinds[r.kind[i]])) continue;

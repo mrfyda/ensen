@@ -31,9 +31,16 @@ test("a house in a steep hillside is not buried on its uphill side", () => {
   assert.ok(Math.max(...heights(built(square("tower", 30), 1))) >= 26);
 });
 
-test("what does not stand on the ground is as thick as it says, from its underside up", () => {
-  const z = heights(built(square("tower", 40, { base: [[0, 500]] }), 0.4));
-  assert.deepEqual([Math.min(...z), Math.max(...z)], [50, 54]);
+test("what does not stand on the ground is as thick as it says, from its underside up, and stands on columns", () => {
+  const z = heights(built(square("tower", 40, { base: [[0, 500]] }), 0.4)), thing = z.filter((v) => v > 49.9);
+  assert.deepEqual([Math.min(...thing), Math.max(...thing)], [50, 54]);
+  assert.ok(Math.min(...z) < 21, `its columns end at ${Math.min(...z)}`);
+});
+
+test("a building that reaches over the edge of its square is drawn all the same", () => {
+  // Its first corner is 5 m west of the square.
+  const things = new SquareThings(KINDS, "0_0", null, square("station", 70, { x: [-50, 100, 0, -100] }), 625);
+  assert.ok(things.houses("0_0", AT, () => 20, NO_RAILS, () => true));
 });
 
 const RAILS = { ...NO_RAILS, all: Array.from({ length: 41 }, (_, i) => ({ x: 5 * i, y: 130, z: 20, open: true, deck: false })) };

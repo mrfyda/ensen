@@ -1,7 +1,9 @@
 // ─────────────────────────────────────────────────────────────────────────
 //  pnpm world:all — builds the world along every train path in CP's timetable, and
 //  looks for anything in a train's way: ground over the rails, a house, a wall, the end
-//  of a bridge; and for holes in the ground. Also finds whatever cannot be built at all.
+//  of a bridge; for holes in the ground; and round every other track that is there as well
+//  for what stands in it or like a fence between two, masts that stand or reach wrongly,
+//  and decks with nothing under them (around-track.ts). Also finds whatever cannot be built at all.
 //
 //    pnpm world:all                      every path, on all but three cores
 //    pnpm world:all beja-evora ...       only these paths, by their id in network/paths.json
@@ -20,11 +22,16 @@ import YAML from "yaml";
 
 import { timetabledService } from "../src/content/timetabled-service.ts";
 import { runTrack } from "../src/route/near-track.ts";
-import { boreId, TILE_M, WorldBuilder } from "../src/route/world-builder.ts";
+import { boreId, railsIn, TILE_M, WorldBuilder } from "../src/route/world-builder.ts";
 import { CHUNK_M } from "../src/route/world-parts.ts";
+
+import { arms, feet, named, railBridges, tooNear, Tracks, unheld } from "./around-track.ts";
+import { planOf } from "../src/route/road-bridges.ts";
 
 import type { BufferGeometry } from "three";
 import type { ServiceRun, ServiceSources } from "../src/content/timetabled-service.ts";
+import type { Stretch } from "../src/route/near-track.ts";
+import type { Tunnels } from "../src/route/tunnels.ts";
 import type { Made, Wanted } from "../src/route/world-builder.ts";
 import type { TrainProfile } from "../schemas/types.js";
 
@@ -33,6 +40,11 @@ const ROOT = path.join(import.meta.dirname, "..");
 const PROCESSES = Math.max(1, availableParallelism() - 3);
 /** The way is told apart by cells this wide (m), and so many new ones in a tile are other track. */
 const CELL_M = 25, OTHER_CELLS = 5;
+/** Track is planned this much at a time (world-builder.ts). */
+const STRETCH_M = 10 * CHUNK_M;
+/** What the builder keeps to itself. */
+interface Inside { stretch(n: number): Promise<{ stretch: Stretch; tunnels: Tunnels }>; land: { at(x: number, y: number): number; things(x: number, y: number): any } }
+const inside = (builder: WorldBuilder) => builder as unknown as Inside;
 /** Things a process is given to build at a time. */
 const AT_ONCE = 24;
 /** What a train takes up: metres either side of the middle of its track, and from just over the rail to under the wires. */
@@ -42,7 +54,9 @@ const FINE = 1.2, SOME = 10;
 
 const readJson = (file: string) => JSON.parse(fs.readFileSync(path.join(ROOT, file), "utf8"));
 
-interface Found { path: string; posM: number; what: string }
+const BRIDGES = readJson("network/bridges.json");
+
+interface Found { path: string; posM: number; what: string; at?: [number, number]; note?: string }
 /** One thing to build and look at, on the way along one run of a path, and the places on the way there, in cells of CELL_M. */
 interface Look { what: "length" | "tile"; id: string; s: number; cells: [number, number][] }
 interface Way { path: string; run: number }
@@ -77,6 +91,7 @@ async function assemble(sources: ServiceSources<TrainProfile>, id: string): Prom
   const date = new Date(Date.parse(tt.feed.from) + tt.calendars[trip.calendar].indexOf("1") * 86_400_000).toISOString().slice(0, 10);
   return (await timetabledService(sources, trip.number, date))!.runs.map((run) => ({ run, builder: new WorldBuilder({
     index: sources.index, piece: sources.piece, scenery: readJson("scenery/index.json"), ground: async (q) => square(`scenery/ground/${q}.json`), things: async (q) => square(`scenery/things/${q}.json`),
+    rock: readJson("network/rock.json"), bridges: readJson("network/bridges.json"),
   }, { track: runTrack(run), names: {}, sleeperSpacingM: 0.6, wireM: 5.5 }, null) }));
 }
 
@@ -100,9 +115,18 @@ async function look({ run, builder }: { run: ServiceRun; builder: WorldBuilder }
       return null;
     }
   };
+  const told = (faults: { x: number; y: number; what: string; note?: string }[]) => { for (const f of faults) found.push({ path, posM: line.locate(f.x, f.y, line.indexAt(faultsBy), 200).s - nose, what: f.what, at: [f.x, f.y], note: f.note }); };
+  let faultsBy = 0;
   for (const { what, id, s } of looks) {
+    faultsBy = s;
     if (what === "length") {
       const n = Number(id), made = await make({ what, id: n }, s);
+      if (made?.what === "length") {
+        const { stretch, tunnels } = await inside(builder).stretch(Math.floor((n * CHUNK_M) / STRETCH_M)), tracks = new Tracks(stretch.laid), from = n * CHUNK_M, ground = (x: number, y: number) => inside(builder).land.at(x, y);
+        for (const [what, g, fence] of named(made.parts)) told(tooNear(what, g, made.centre, tracks, fence));
+        told([...feet(made.parts, made.centre, tracks, ground), ...arms(stretch, tunnels, 5.5, from, from + CHUNK_M)]);
+        for (const plan of railBridges(BRIDGES, stretch, ground, tracks)) told(unheld(plan, "a railway bridge").filter((f) => { const at = line.locate(f.x, f.y, line.indexAt(from), 120).s; return at >= from && at < from + CHUNK_M; }));
+      }
       if (made?.what === "length") for (const bore of made.tunnels) if (bore.from >= n * CHUNK_M && bore.from < (n + 1) * CHUNK_M) await make({ what: "tunnel", id: boreId(bore) }, s);
       continue;
     }
@@ -121,6 +145,17 @@ async function look({ run, builder }: { run: ServiceRun; builder: WorldBuilder }
     // Ground seen from behind is black: that is meant for whoever looks up through a gap, not for a face beside a tunnel's mouth.
     const turned = backwards(made.ground).map(({ x, y, m2 }) => ({ m2, ...line.locate(made.centre.x + x, made.centre.y + y) })).filter(({ off }) => Math.abs(off) < 60), m2 = turned.reduce((sum, t) => sum + t.m2, 0);
     if (m2 > 5) found.push({ path, posM: turned.reduce((a, b) => (b.m2 > a.m2 ? b : a)).s - nose, what: `${m2.toFixed(0)} m2 of ground show their black back` });
+
+    // Round every track there is.
+    const [tx, ty] = id.split("_").map(Number), here = [...new Set(builder.pathNear(id).map((i) => Math.floor(line.along[i] / STRETCH_M)))].slice(0, 4), laid = (await Promise.all(here.map((n) => inside(builder).stretch(n)))).flatMap((v) => v.stretch.laid), tracks = new Tracks(laid);
+    if (laid.length) {
+      for (const [what, g, fence] of [["a building", made.houses, false], ["a wall of stone", made.walls.stone, true], ["a wall or bridge of concrete", made.walls.plaster, true], ["steel of a road bridge", made.walls.steel, true]] as const) told(tooNear(what, g, made.centre, tracks, fence));
+      const things = inside(builder).land.things((tx + 0.5) * TILE_M, (ty + 0.5) * TILE_M), rails = railsIn(laid), ground = (x: number, y: number) => inside(builder).land.at(x, y);
+      if (things?.bridges) for (let i = 0; i < things.bridges.w.length; i++) {
+        const road = things.roadLine(i), plan = planOf(road, things.below(ground, rails, [tx * TILE_M - 60, ty * TILE_M - 60, (tx + 1) * TILE_M + 60, (ty + 1) * TILE_M + 60]), false);
+        told(unheld(plan, "a road bridge").filter((f) => Math.floor(f.x / TILE_M) === tx && Math.floor(f.y / TILE_M) === ty && tracks.passing(f.x, f.y, 0, 40).length > 0));
+      }
+    }
 
     // Our track in this tile, every metre, by cells of two.
     const rails = new Map<number, number>(), cell = (u: number, v: number) => Math.floor(u / 2) * 1e6 + Math.floor(v / 2);
@@ -229,17 +264,25 @@ if (process.send) {
     });
     for (let i = 0; i < looks.length; i += AT_ONCE) jobs.push({ path, run, looks: looks.slice(i, i + AT_ONCE) });
   }
-  const total = count.length + count.tile, found: Found[] = [], minutes = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
+  const total = count.length + count.tile, found: Found[] = [], places = new Set<string>(), kinds = new Map<string, number>(), kindOf = (what: string) => what.replace(/[\d.-]+/g, "n"), minutes = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
   let made = 0;
   const tell = () => { const took = performance.now() - began; console.log(`${minutes(took)}  ${Math.floor((100 * made) / total)} %, ${made} of ${total} built${made ? `, about ${minutes((took / made) * (total - made))} to go` : ""}`); };
   tell();
   const telling = setInterval(tell, 15_000);
   await share(jobs, (it, job) => {
     made += job.looks!.length;
-    for (const f of it.found!) { found.push(f); console.log(`${f.path}, ${(f.posM / 1000).toFixed(2)} km: ${f.what}`); }
+    for (const f of it.found!) {
+      // Two paths can pass one place on tracks of their own.
+      const place = f.at && `${f.what} ${Math.round(f.at[0] / 12)} ${Math.round(f.at[1] / 12)}`;
+      if (place && places.has(place)) continue;
+      if (place) places.add(place);
+      found.push(f); kinds.set(kindOf(f.what), (kinds.get(kindOf(f.what)) ?? 0) + 1);
+      console.log(`${f.path}, ${(f.posM / 1000).toFixed(2)} km: ${f.what}${f.note ? `, ${f.note}` : ""}${f.at ? `, at ${f.at.map(Math.round).join()}` : ""}`);
+    }
   });
   clearInterval(telling);
   for (const child of children) child.disconnect();
   console.log(`${ids.length} paths, ${count.length} lengths of ${CHUNK_M} m and ${count.tile} tiles built in ${minutes(performance.now() - began)}: ${found.length ? `${found.length} things found` : "nothing in the way"}`);
+  for (const [what, n] of [...kinds].sort((a, b) => b[1] - a[1])) console.log(`${String(n).padStart(6)}  ${what}`);
   process.exitCode = found.length ? 1 : 0;
 }

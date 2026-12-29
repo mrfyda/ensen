@@ -57,7 +57,7 @@ const FLOOR: Tint = [0.1, 0.1, 0.095, 0.6], GALVANISED: Tint = [0.36, 0.37, 0.37
 /** How long the spans of each kind are, about (m), and between which bounds a stone arch is. */
 const SPAN_M: Record<BridgeKind, number> = { arches: 11, girder: 20, truss: 38, through: 42, double: 58, slab: 13, beams: 21, box: 38, suspension: 1013 };
 
-export interface BridgePlan { body: BridgeBody; kind: BridgeKind; road?: "main" | "street" | "foot"; paint?: BridgePaint; arched?: boolean; /** Whether it goes on from another part of the same bridge, and into another. */ after?: boolean; before?: boolean; seed: number; supports: number[]; haunch?: number; depth?: number; /** Whether it is seen from so near that railings need their bars. */ fine?: boolean; /** How far all that carries it may reach under the road, so that trains have room (m). */ roomM?: number }
+export interface BridgePlan { body: BridgeBody; kind: BridgeKind; road?: "main" | "street" | "foot"; paint?: BridgePaint; arched?: boolean; /** Whether it goes on from another part of the same bridge, and into another. */ after?: boolean; before?: boolean; seed: number; supports: number[]; /** Where no pier can stand for the tracks below: the places across of the columns of a frame that carries the deck there. */ frames?: Map<number, number[]>; haunch?: number; depth?: number; /** Whether it is seen from so near that railings need their bars. */ fine?: boolean; /** How far all that carries it may reach under the road, so that trains have room (m). */ roomM?: number }
 
 /** Whether something as wide as the bridge, and so much wider, can stand under it at a place, up to a height above the sea. A track can pass it at any slant. */
 function clearAcross(body: BridgeBody, u: number, more: number, top: number, { ground, free }: Pick<Below, "ground" | "free">): boolean {
@@ -66,17 +66,30 @@ function clearAcross(body: BridgeBody, u: number, more: number, top: number, { g
   return true;
 }
 
+/** How far beside its deck a frame may stand, and the most between two of its columns (m). */
+const FRAME_OUT_M = 9, FRAME_WIDE_M = 34;
+/** Places across for the columns of a frame over tracks: one on each side of the middle, as near under the deck's edges as is free. Null where there are none. */
+function columnsAt(body: BridgeBody, u: number, { ground, free }: Below): number[] | null {
+  const a = body.leftAt(u), b = body.rightAt(u), m = (a + b) / 2, top = body.topAt(u) - 1.4;
+  const clear = (off: number) => { const { x, y } = body.placeAt(u, off), low = ground(x, y) - 1; return low < top - 2 && free(x, y, low, top); };
+  const from = (edge: number, side: number) => { for (let d = 0; d <= FRAME_OUT_M + (b - a) / 2; d += 0.5) for (const off of [edge + side * d, edge - side * d]) if ((off - m) * side > 0.5 && (off - edge) * side <= FRAME_OUT_M && clear(off)) return off; return null; };
+  const [left, right] = [from(a, -1), from(b, 1)];
+  return left !== null && right !== null && right - left < FRAME_WIDE_M ? [left, right] : null;
+}
+
 /** Where the piers of a bridge stand, its two ends among them: as given, or evenly, moved off what runs underneath. */
-export function supportsOf(body: BridgeBody, kind: BridgeKind, highest: number, below: Below, given?: number[]): number[] {
+export function supportsOf(body: BridgeBody, kind: BridgeKind, highest: number, below: Below, given?: number[], frames = new Map<number, number[]>()): number[] {
   const L = body.lengthM;
   if (given?.length) { const all = given.reduce((a, b) => a + b, 0); let at = 0; return [0, ...given.map((v) => (at += (v * L) / all))]; }
   // Tall piers cost more than long spans.
   const want = kind === "arches" ? Math.max(5, Math.min(15, 4 + highest * 0.55)) : kind === "slab" ? SPAN_M.slab : SPAN_M[kind] * (highest > 25 ? 1.35 : highest < 7 ? 0.75 : 1);
   const n = Math.max(1, Math.round(L / want)), out = [0];
   for (let k = 1; k < n; k++) {
-    const even = (k * L) / n, stands = (u: number) => clearAcross(body, u, 1, body.topAt(u) - 1.4, below);
-    const moved = [0, 1, -1, 2, -2, 3, -3, 4, -4].map((d) => even + (d * L) / n / 10).find(stands);
-    if (moved !== undefined && moved - out[out.length - 1] > (0.3 * L) / n) out.push(moved);
+    const even = (k * L) / n, places = [0, 1, -1, 2, -2, 3, -3, 4, -4].map((d) => even + (d * L) / n / 10).filter((u) => u - out[out.length - 1] > (0.3 * L) / n);
+    const solid = places.find((u) => clearAcross(body, u, 1, body.topAt(u) - 1.4, below));
+    if (solid !== undefined) { out.push(solid); continue; }
+    if (kind === "arches") continue;
+    for (const u of places) { const columns = columnsAt(body, u, below); if (columns) { frames.set(u, columns); out.push(u); break; } }
   }
   return [...out, L];
 }
@@ -129,8 +142,8 @@ class Raising {
   // ── Places ───────────────────────────────────────────────────────────────
   /** Beside the bridge: `side` -1 for its left, 1 for its right, so far out from the outermost track there and so far up from its rail. */
   private edge(u: number, side: number, out: number, up: number): Vec {
-    const { body } = this;
-    return body.at(u, side < 0 ? body.leftAt(u) - out : body.rightAt(u) + out, body.topAt(u, side) + up, this.centre);
+    const { body } = this, to = Math.min(out, body.halfway(u, side));
+    return body.at(u, side < 0 ? body.leftAt(u) - to : body.rightAt(u) + to, body.topAt(u, side) + up, this.centre);
   }
   private over(u: number, off: number, z: number): Vec { return this.body.at(u, off, z, this.centre); }
   /** The lowest of the ground across the bridge at a place, up to so far out from its outermost tracks, as a height in the scene. */
@@ -141,6 +154,9 @@ class Raising {
   /** Out of the bridge on one side, and along it. */
   private outward(u: number, side: number): Vec { const [x, , z] = this.body.way(u); return [side * -z, 0, side * x]; }
 
+  /** Whether another track runs beside the bridge there, so that its edge is no edge. */
+  private shut(u: number, side: number): boolean { return this.body.halfway(u, side) < 5; }
+
   /** Sweeps one side of the deck along the span, or all of it, between two distances. */
   private rim(faces: Faces, { rim }: Deck, steps: number[]): void {
     for (const side of [-1, 1]) {
@@ -149,6 +165,11 @@ class Raising {
         const [[o0, h0], [o1, h1]] = [rim[k], rim[k + 1]], l = Math.hypot(o1 - o0, h1 - h0), up = o1 - o0, out = h0 - h1, down = h1 < rim[0][1] - 0.3 && o1 < o0 ? 0.62 : 1;
         for (let i = 0; i + 1 < steps.length; i++) {
           const [a, b] = [steps[i], steps[i + 1]], [ox, , oz] = this.outward(a, side);
+          if (this.shut(a, side) || this.shut(b, side)) {
+            // Level to where the next deck or the next track's bed begins, above and below.
+            if (!k) for (const [h, looks] of [[rim[0][1], 1], [rim[rim.length - 1][1], -1]]) faces.quad([this.edge(a, side, Math.min(o0, 2), h), this.edge(a, side, 9, h), this.edge(b, side, Math.min(o0, 2), h), this.edge(b, side, 9, h)], [[a, 0], [a, 3], [b, 0], [b, 3]], [looks > 0 ? 0.8 : 0.5], [0, looks, 0]);
+            continue;
+          }
           faces.quad([this.edge(a, side, o0, h0), this.edge(a, side, o1, h1), this.edge(b, side, o0, h0), this.edge(b, side, o1, h1)], [[a, round], [a, round + l], [b, round], [b, round + l]], [down], [ox * out, up, oz * out]);
         }
         round += l;
@@ -170,10 +191,13 @@ class Raising {
     const { steel } = this.into, n = Math.max(1, Math.round((to - from) / 2)), { out, up, high } = rail, bars = rail.bars && this.plan.fine;
     for (const side of [-1, 1]) {
       for (let i = 0; i <= n; i++) {
-        const u = from + ((to - from) * i) / n, [wx, , wz] = this.body.way(u), across = this.outward(u, side), foot = this.edge(u, side, out, up), head = this.edge(u, side, out, up + high);
+        const u = from + ((to - from) * i) / n;
+        if (this.shut(u, side)) continue;
+        const [wx, , wz] = this.body.way(u), across = this.outward(u, side), foot = this.edge(u, side, out, up), head = this.edge(u, side, out, up + high);
         steel.beam(foot, head, [wx * 0.025, 0, wz * 0.025], [across[0] * 0.025, 0, across[2] * 0.025], tint);
         if (i === n) break;
         const v = u + (to - from) / n;
+        if (this.shut(u, side) || this.shut(v, side)) continue;
         for (const h of bars ? [0.1, high] : [high / 3, (2 * high) / 3, high]) steel.bar(this.edge(u, side, out, up + h), this.edge(v, side, out, up + h), h === high ? 0.028 : 0.02, tint, 4);
         if (bars) for (let k = 1; k < 13; k++) { const w = u + ((v - u) * k) / 13; steel.bar(this.edge(w, side, out, up + 0.1), this.edge(w, side, out, up + high), 0.011, tint, 3); }
       }
@@ -359,7 +383,17 @@ class Raising {
     return over ? { up: -1.75, out: 3.7 } : { up: PLATE_UP - 0.6 - deep, out: 2.6 };
   }
 
+  /** Columns on either side of what runs below, and a beam over them. */
+  private frame(u: number, columns: number[]): void {
+    const { body, into: { concrete } } = this, under = body.topAt(u) + this.seat(u).up, deep = Math.max(0.35, Math.min(1.5, (this.plan.roomM ?? Infinity) + this.seat(u).up)), [a, b] = [Math.min(columns[0] - 0.9, body.leftAt(u)), Math.max(columns[1] + 0.9, body.rightAt(u))];
+    const ring = (half: number, l: number, r: number, z: number): Vec[] => ([[-half, l], [half, l], [half, r], [-half, r]] as const).map(([d, off]) => { const v = this.over(u + d, off, 0); return [v[0], z - this.centre.z, v[2]]; });
+    concrete.prism(ring(0.8, a, b, under - deep), ring(0.8, a, b, under), [0.75, 0.85], 0.6);
+    for (const off of columns) { const { x, y } = body.placeAt(u, off), foot = this.below.ground(x, y) - 2; concrete.prism(ring(0.75, off - 0.75, off + 0.75, foot), ring(0.65, off - 0.65, off + 0.65, under - deep), [0.7, 0.92]); }
+  }
+
   private pier(u: number): void {
+    const columns = this.plan.frames?.get(u);
+    if (columns) { this.frame(u, columns); return; }
     if (this.plan.road === "foot") { this.post(u); return; }
     const { body, plan: { kind }, into: { stone, concrete } } = this, { up, out } = this.seat(u), head = body.topAt(u) + up - this.centre.z, foot = this.foot(u, out) - 3, tall = head - foot;
     if (tall < 0.4) return;
@@ -413,6 +447,7 @@ class Raising {
     box(-0.9, 0.5, foot, Math.min(seat, floor), [0.6, 0.95]);
     box(0.12, 1.1, foot, floor, [0.6, 0.9]);
     for (const side of [-1, 1]) {
+      if ([0, 2, 5].some((d) => this.shut(u + way * d, side)) || [2, 5].some((d) => this.shut(u - way * d, side))) continue;
       // The wing falls with the bank behind it.
       const long = Math.max(2.5, Math.min(9, (floor - foot) * 0.9)), n = 4, at = (k: number) => u + way * (0.6 + (long * k) / n), topAt = (k: number) => this.edge(at(k), side, 0, 0)[1] + (road ? 0.1 : ON_STEEL.has(kind) ? -0.55 : -0.22) - 0.62 * long * Math.max(0, k / n - 0.25);
       for (let k = 0; k < n; k++) {

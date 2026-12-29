@@ -12,7 +12,8 @@ import type { BridgeBody } from "./bridge-body.ts";
 import type { Place, Tint, Vec } from "./ribbon.ts";
 
 /** From the rail up to the road, and to the foot and the head of the truss; and from the middle to its sides, to the cables and to the road's edge (m). */
-const ROAD_UP = 9.6, FOOT_UP = -1.5, HEAD_UP = 8.7, SIDE_M = 10.4, CABLE_M = 11.2, ROAD_M = 11.6;
+export const ROAD_UP = 9.6;
+const FOOT_UP = -1.5, HEAD_UP = 8.7, SIDE_M = 10.4, CABLE_M = 11.2, ROAD_M = 11.6;
 const TOWER_TOP_M = 190.5, PANEL_M = 11.6, HANGER_EVERY = 2, CABLE_R = 0.42;
 /** The cable between the towers hangs so far over the road at its lowest (m). */
 const LEAST_UP = 3;

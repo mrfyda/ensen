@@ -5,6 +5,8 @@ import type { Place, Vec } from "./ribbon.ts";
 
 /** Metres between the places a body is known at. */
 const STEP_M = 2.5;
+/** A track no further from the next than the first lies on one deck with it; up to the second their decks meet; and no more apart in height than the third (m). */
+const JOINED_M = 3.4, BESIDE_M = 9.5, LEVEL_M = 1.2;
 
 /** Something the bridge carries: a track, or a whole road. */
 export interface Carried { points: number[]; z: number[] }
@@ -44,8 +46,47 @@ export class BridgeBody {
     for (let k = 0; k <= this.n; k++) { this.left[k] -= halfM; this.right[k] += halfM; }
   }
 
+  /** From the outermost track on either side to the next one beside the bridge, at each step; Infinity where there is none near. */
+  private readonly nextLeft: number[] = [];
+  private readonly nextRight: number[] = [];
+  /**
+   * Tells the bridge of every other track there is. One that leaves it by a switch still lies on its deck; one further off, but
+   * beside it at the same height, has the deck go on to it.
+   */
+  among(tracks: Carried[]): void {
+    const met: number[][] = Array.from({ length: this.n + 1 }, () => []), box = [0, 1].flatMap((c) => { const v = this.xy.filter((_, i) => i % 2 === c); return [Math.min(...v) - BESIDE_M - 12, Math.max(...v) + BESIDE_M + 12]; });
+    for (const { points: p, z } of tracks) {
+      let from = -1;
+      for (let i = 0; i <= z.length; i++) {
+        const near = i < z.length && p[2 * i] > box[0] && p[2 * i] < box[1] && p[2 * i + 1] > box[2] && p[2 * i + 1] < box[3];
+        if (near && from < 0) from = i; else if (!near && from >= 0) { this.cross(p.slice(2 * from, 2 * i), z.slice(from, i), (k, off, h) => { if (this.known[k] && Math.min(Math.abs(h - this.low[k]), Math.abs(h - this.high[k])) < LEVEL_M) met[k].push(off); }); from = -1; }
+      }
+    }
+    for (let k = 0; k <= this.n; k++) {
+      const next = (edge: number, side: 1 | -1): [number, number] => {
+        for (const off of met[k].filter((v) => (v - edge) * side > 0.05).sort((a, b) => (a - b) * side)) { const gap = (off - edge) * side; if (gap < JOINED_M) edge = off; else return [edge, gap < BESIDE_M ? gap : Infinity]; }
+        return [edge, Infinity];
+      };
+      [this.left[k], this.nextLeft[k]] = next(this.left[k], -1); [this.right[k], this.nextRight[k]] = next(this.right[k], 1);
+    }
+  }
+  /** How far out from the outermost track the deck may reach on a side before it is halfway to the next one; Infinity where it ends there. */
+  halfway(u: number, side: number): number {
+    const t = Math.max(0, Math.min(this.n, (u / this.lengthM) * this.n)), list = side < 0 ? this.nextLeft : this.nextRight;
+    return Math.min(list[Math.floor(t)] ?? Infinity, list[Math.ceil(t)] ?? Infinity) / 2;
+  }
+
   /** Takes in where one track or road crosses each step. */
   private carry(p: number[], z: number[], reachM: number): void {
+    this.cross(p, z, (k, off, h) => {
+      if (Math.abs(off) > reachM) return;
+      if (off < this.left[k]) { this.left[k] = off; this.low[k] = h; }
+      if (off > this.right[k]) { this.right[k] = off; this.high[k] = h; }
+      this.known[k] = true;
+    });
+  }
+  /** Where a line crosses each step: how far right of the axis, and how high. */
+  private cross(p: number[], z: number[], see: (k: number, off: number, h: number) => void): void {
     for (let i = 0; i + 1 < z.length; i++) {
       const [ax, ay, bx, by] = p.slice(2 * i, 2 * i + 4), k0 = this.nearest((ax + bx) / 2, (ay + by) / 2), wide = Math.ceil(Math.hypot(bx - ax, by - ay) / STEP_M) + 1;
       if (k0 < 0) continue;
@@ -54,10 +95,7 @@ export class BridgeBody {
         const u0 = (ax - cx) * cos + (ay - cy) * sin, u1 = (bx - cx) * cos + (by - cy) * sin, f = u0 / (u0 - u1);
         if (!(f >= -0.05 && f <= 1.05)) continue;
         const off = (ax + f * (bx - ax) - cx) * sin - (ay + f * (by - ay) - cy) * cos, h = z[i] + f * (z[i + 1] - z[i]);
-        if (Math.abs(off) > reachM) continue;
-        if (off < this.left[k]) { this.left[k] = off; this.low[k] = h; }
-        if (off > this.right[k]) { this.right[k] = off; this.high[k] = h; }
-        this.known[k] = true;
+        see(k, off, h);
       }
     }
   }
