@@ -2,6 +2,8 @@
 // train of the timetable is driven through, and what a filmed Route can show instead of
 // its film.
 
+import { SURFACE_CREDIT } from "./surface-credits.ts";
+
 import type { ServiceRun } from "../content/timetabled-service.ts";
 import type { Train, Trip } from "../content/trains.ts";
 import type { NetworkSignals, RailwayNetwork, Scenery } from "../../schemas/types.js";
@@ -45,5 +47,5 @@ export async function openBuiltWorld(surface: HTMLCanvasElement, startM: number,
 /** Whose data is seen in it. */
 export function builtCredits({ source }: RailwayNetwork, scenery: Scenery["source"] | null): string[] {
   const { heights = [], buildings = [], cover = [] } = scenery ?? {}, all = [...source.heights, ...heights, ...buildings, ...cover];
-  return [...new Set([`Track and map: ${source.data}, ${source.licence}`, ...all.map((v) => `${v.credit} (${v.licence})`)])];
+  return [...new Set([`Track and map: ${source.data}, ${source.licence}`, ...all.map((v) => `${v.credit} (${v.licence})`), SURFACE_CREDIT])];
 }

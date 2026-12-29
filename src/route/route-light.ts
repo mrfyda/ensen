@@ -101,8 +101,6 @@ export function createRouteLight({ renderer, scene, sun, surfaces: M }: Stage, h
       scene.environmentIntensity = inCab ? 0.95 : 0.85;
       sun.intensity = inCab ? 2.6 : 3.7;
       sun.color.set(inCab ? 0xffdcb4 : 0xffeada);
-      M.sleeper.color.set(inCab ? 0x5d544a : 0x9a948a);
-      M.ballast.color.set(inCab ? 0x8b8783 : 0xffffff);
       M.ground.color.set(inCab ? 0xb4b09c : 0xffffff);
       M.concrete.color.set(inCab ? 0xa39c92 : 0xffffff);
     },

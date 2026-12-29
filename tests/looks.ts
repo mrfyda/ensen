@@ -7,6 +7,7 @@
 //    --url URL     where the game is served                          (http://localhost:5173/)
 //    --times a,b   of day, dusk and night                            (day)
 //    --ratio N     pixels of the screen to one of the page           (1)
+//    --firefox F   in this browser instead of Chrome
 //    --run N       instead: N pictures from the seat, each --step metres on (0.4), at --speed m/s (25), to look for flicker
 // ─────────────────────────────────────────────────────────────────────────
 
@@ -42,13 +43,15 @@ const LOOKS: Record<string, Look> = {
   "cascais-track": { drive: "19221/2026-12-30", at: 13_000, from: [4, 2.2, 1.5], to: [6.6, 0, -0.2], fov: 46 },
   "country-seat": { drive: "6400/2026-12-28", at: 26_760 },
   "country-platform": { drive: "6400/2026-12-28", at: 26_895, from: [10, 4, 2.4], to: [24, 0, 0], fov: 50 },
+  "throat-ahead": { drive: "15703/2026-12-14", at: 2290, ...EYES },
+  "tunnel-ahead": { drive: "18839/2026-12-30", at: 2560, ...EYES },
   "vouga-ahead": { drive: "5200/2026-12-26", at: 13_300, ...EYES },
 };
 /** Of a clear day at the end of December. */
 const TIMES: Record<string, string> = { day: "2026-12-28T13:10:00Z", dusk: "2026-12-28T17:22:00Z", night: "2026-12-28T21:00:00Z" };
 
 const { values: o, positionals: [out, ...names] } = parseArgs({ allowPositionals: true, options: {
-  url: { type: "string", default: "http://localhost:5173/" }, times: { type: "string", default: "day" }, ratio: { type: "string", default: "1" },
+  url: { type: "string", default: "http://localhost:5173/" }, times: { type: "string", default: "day" }, ratio: { type: "string", default: "1" }, firefox: { type: "string" },
   run: { type: "string" }, step: { type: "string", default: "0.4" }, speed: { type: "string", default: "25" },
 } });
 
@@ -73,7 +76,7 @@ async function stand(page: Page, { at, from, to, fov }: Look, moment: string): P
 }
 
 fs.mkdirSync(out, { recursive: true });
-const browser = await browse(), wanted = Object.entries(LOOKS).filter(([n]) => !names.length || names.some((v) => n.startsWith(v)));
+const browser = await browse({ firefox: o.firefox }), wanted = Object.entries(LOOKS).filter(([n]) => !names.length || names.some((v) => n.startsWith(v)));
 await Promise.all([0, 1, 2].map(async () => {
   for (let next = wanted.shift(); next; next = wanted.shift()) {
     const [name, look] = next;

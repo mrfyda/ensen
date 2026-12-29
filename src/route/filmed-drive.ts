@@ -11,6 +11,7 @@ import { lisbonDate, lisbonTime } from "../content/timetable.ts";
 import { loadTrain } from "../content/trains.ts";
 import { dayName } from "../shell/board.ts";
 import { BARE, builtCredits, openBuiltWorld } from "./built-world.ts";
+import { SURFACE_CREDIT } from "./surface-credits.ts";
 
 import type { FilmWay } from "../content/film-way.ts";
 import type { Heard } from "../content/timetabled-service.ts";
@@ -72,7 +73,7 @@ export async function openFilmed(params: URLSearchParams): Promise<Drive> {
         const [{ createOutsideView }, { createRouteWorld }, { createRouteLight }, { straightTrack }, model, track] = await Promise.all([
           import("./outside-view.ts"), import("./route-world.ts"), import("./route-light.ts"), import("./alignment.ts"), train.model?.() ?? null, loadRouteTrack(id),
         ]);
-        credits = track ? [`track plan ${track.source.data} · ${track.source.heights}`] : [];
+        credits = [...(track ? [`track plan ${track.source.data} · ${track.source.heights}`] : []), SURFACE_CREDIT];
         return createOutsideView({
           surface, startM, model, coupledUnits: cfg.coupledUnits ?? 1,
           world: (trainM, contactWireM) => (world = createRouteWorld({

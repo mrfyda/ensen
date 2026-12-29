@@ -5,15 +5,10 @@
 
 import * as THREE from "three";
 
-import CREDITS from "../../assets/surfaces/credits.json";
-
 const FILES = import.meta.glob<string>("../../assets/surfaces/*.webp", { query: "?url", import: "default", eager: true });
 
 /** What stands in for a picture, as sRGB: a normal that leans nowhere, or about the picture's own colour. */
 export const FLAT = 0x8080ff;
-
-/** Whose photographs the pictures were made from. */
-export const SURFACE_CREDITS = [...Map.groupBy(CREDITS, (c) => `${c.author.replace(/^.*\((Poly Haven)\)$|^(ambientCG).*$/, "$1$2")} (${c.licence})`).keys()].map((by) => `Surfaces: ${by}`);
 
 /** A picture of a surface, repeating every way. `data` is one whose numbers are not colours. */
 export function surfacePicture(name: string, plain: number, data = false): THREE.Texture {

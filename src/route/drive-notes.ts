@@ -12,6 +12,7 @@ const CREDITS_MS = 9_000;
 /** Where the terms of what is credited are to be read. */
 const TERMS: Record<string, string> = {
   "OpenStreetMap contributors": "https://www.openstreetmap.org/copyright", "ODbL 1.0": "https://opendatacommons.org/licenses/odbl/1-0/", "CC BY 4.0": "https://creativecommons.org/licenses/by/4.0/",
+  "CC0 1.0": "https://creativecommons.org/publicdomain/zero/1.0/", "ambientCG": "https://ambientcg.com/", "Poly Haven": "https://polyhaven.com/",
 };
 
 let host: HTMLElement | null = null, line: HTMLElement | null = null, until = 0, seenUntil = 0;

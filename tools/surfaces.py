@@ -17,17 +17,16 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 OUT = os.path.join(HERE, "..", "assets", "surfaces")
 AGENT = {"User-Agent": "railway-geometry-script/1.0"}
-CC0 = "CC0 1.0"
 SOURCES = {
-    "Rocks006": dict(title="Rocks 006", author="ambientCG (Lennart Demes)", used="stones of the ballast"),
-    "Concrete044D": dict(title="Concrete 044 D", author="ambientCG (Lennart Demes)", used="concrete of sleepers and platforms"),
-    "Rust004": dict(title="Rust 004", author="ambientCG (Lennart Demes)", used="rust of the rails"),
-    "concrete_wall_007": dict(title="Concrete Wall 007", author="Charlotte Baglioni, Dario Barresi and Rico Cilliers (Poly Haven)", used="walls of platforms"),
-    "weathered_brown_planks": dict(title="Weathered Brown Planks", author="Dimitrios Savva and Rico Cilliers (Poly Haven)", used="timber sleepers"),
-    "scuffed_cement": dict(title="Scuffed Cement", author="Dimitrios Savva and Dario Barresi (Poly Haven)", used="paving of country platforms"),
-    "granular_concrete": dict(title="Granular Concrete", author="Michael Jenkins and Dario Barresi (Poly Haven)", used="paving of platforms"),
+    "Rocks006": dict(title="Rocks 006", by=["Lennart Demes"], used="stones of the ballast"),
+    "Concrete044D": dict(title="Concrete 044 D", by=["Lennart Demes"], used="concrete of sleepers and platforms"),
+    "Rust004": dict(title="Rust 004", by=["Lennart Demes"], used="rust of the rails"),
+    "concrete_wall_007": dict(title="Concrete Wall 007", by=["Charlotte Baglioni", "Dario Barresi", "Rico Cilliers"], used="walls of platforms"),
+    "weathered_brown_planks": dict(title="Weathered Brown Planks", by=["Dimitrios Savva", "Rico Cilliers"], used="timber sleepers"),
+    "scuffed_cement": dict(title="Scuffed Cement", by=["Dimitrios Savva", "Dario Barresi"], used="paving of country platforms"),
+    "granular_concrete": dict(title="Granular Concrete", by=["Michael Jenkins", "Dario Barresi"], used="paving of platforms"),
 }
-link = lambda name: f"https://ambientcg.com/view?id={name}" if name[0].isupper() else f"https://polyhaven.com/a/{name}"
+from_acg = lambda name: name[0].isupper()        # the two sites name their materials differently
 
 
 # ── Pictures as numbers ─────────────────────────────────────────────────────
@@ -299,7 +298,7 @@ def fetch(folder):
         d = os.path.join(folder, name)
         if os.path.exists(f"{d}/colour.jpg"): continue
         os.makedirs(d, exist_ok=True)
-        if name[0].isupper():
+        if from_acg(name):
             pack = zipfile.ZipFile(io.BytesIO(raw(f"https://ambientcg.com/get?file={name}_2K-JPG.zip")))
             for ours, theirs in (("colour", "Color"), ("normal", "NormalGL"), ("height", "Displacement")):
                 with open(f"{d}/{ours}.jpg", "wb") as f: f.write(pack.read(f"{name}_2K-JPG_{theirs}.jpg"))
@@ -315,4 +314,5 @@ if __name__ == "__main__":
     else:
         for name in sys.argv[3:] or MADE: MADE[name](sys.argv[2])
         with open(os.path.join(OUT, "credits.json"), "w") as f:
-            json.dump([dict(title=s["title"], author=s["author"], licence=CC0, link=link(name), used=s["used"]) for name, s in SOURCES.items()], f, indent=2, ensure_ascii=False); f.write("\n")
+            json.dump([dict(title=s["title"], by=s["by"], site="ambientCG" if from_acg(name) else "Poly Haven", licence="CC0 1.0",
+                link=f"https://ambientcg.com/view?id={name}" if from_acg(name) else f"https://polyhaven.com/a/{name}", used=s["used"]) for name, s in SOURCES.items()], f, indent=2, ensure_ascii=False); f.write("\n")
