@@ -196,6 +196,10 @@ About 400 lines in a dozen files, without the last. No test looks at a shader.
 To keep a later move small, ensen#26 should use textures and three.js's own material settings where it can,
 and keep patches to shaders in the files that have them now.
 
+Its light needed more than that. To port as well: what every surface reads through `shutOut` in `tunnels.ts` (the
+sun's shadows from `sun-shadows.ts`, the open sky from `sky-shade.ts`, the haze from `haze.ts`), the sky in
+`daylight.ts` and `skies.ts`, all of `water.ts`, and `cab-mask.ts`.
+
 ## What would change the answer
 
 Look again when one of these is true:
