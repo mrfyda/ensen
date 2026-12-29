@@ -5,6 +5,7 @@ import * as THREE from "three";
 
 import { facingsTexture } from "./facings.ts";
 import { shutOut } from "./tunnels.ts";
+import { BANK, SHORE, shoreLook } from "./shore-look.ts";
 import { EDGE_M, RISES, VINES_APART_M, WIDEST_M } from "./land-things.ts";
 import { waterSurface } from "./water.ts";
 import { groundTexture, painted, rnd } from "./world-surfaces.ts";
@@ -85,17 +86,17 @@ export function createLandSurfaces(cellM: number): LandSurfaces {
       const bare = new THREE.MeshStandardMaterial({ map: map ?? BLANK, roughness: 1, side: THREE.DoubleSide }), m = shutOut(bare, gone ? "inside" : "ground"), before = m.onBeforeCompile, key = m.customProgramCacheKey();
       m.onBeforeCompile = (shader, renderer) => {
         before.call(m, shader, renderer);
-        Object.assign(shader.uniforms, { grain: { value: grain }, sizeM: { value: sizeM }, ...(marks && { marks: { value: marks }, baseM: { value: baseM } }) });
+        Object.assign(shader.uniforms, { grain: { value: grain }, sizeM: { value: sizeM }, ...(marks && { marks: { value: marks }, baseM: { value: baseM }, ...shoreLook }) });
         shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nuniform float sizeM;\nvarying vec2 vGrain;\nvarying float vSteep;\nvarying vec3 vPlace;\nvarying float vClimb;")
           .replace("#include <uv_vertex>", `#include <uv_vertex>\nvPlace = position; vClimb = length(normal.xz) / max(normal.y, 0.05);\nvMapUv = vec2(position.x / sizeM, 1.0 + position.z / sizeM);\nvSteep = 1.0 - smoothstep(0.35, 0.72, normal.y);
             vGrain = (normal.y < 0.2 ? vec2(position.x + position.z, position.y) : position.xz) / ${GRAIN_M.toFixed(5)};`);
         // Its colour from the map, its light and dark from the grass; and that twice, at two sizes, so that no pattern shows.
-        shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>\nuniform sampler2D grain;\nvarying vec2 vGrain;\nvarying float vSteep;\nvarying vec3 vPlace;\nvarying float vClimb;${marks ? MARKED : ""}`)
+        shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>\nuniform sampler2D grain;\nvarying vec2 vGrain;\nvarying float vSteep;\nvarying vec3 vPlace;\nvarying float vClimb;${marks ? MARKED + SHORE + BANK : ""}`)
           .replace("#include <map_fragment>", `diffuseColor.rgb *= mix(texture2D(map, vMapUv).rgb, vec3(0.19, 0.165, 0.13), vSteep);          // nothing much grows on a face that steep
             float blades = dot(texture2D(grain, vGrain).rgb, vec3(0.3333)) / ${GRAIN_MEAN};
             float patches = dot(texture2D(grain, vGrain * 0.173 + 0.31).rgb, vec3(0.3333)) / ${GRAIN_MEAN};
             float rough = clamp(blades, 0.35, 1.9) * mix(1.0, clamp(patches, 0.5, 1.6), 0.55);
-            ${marks ? "diffuseColor.rgb = onMarks(diffuseColor.rgb, rough, blades, texture2D(marks, vMapUv).rgb);" : "diffuseColor.rgb *= rough;"}`);
+            ${marks ? "diffuseColor.rgb = bank(onMarks(diffuseColor.rgb, rough, blades, texture2D(marks, vMapUv).rgb), vHere, blades, max(length(dFdx(vHere.xz)), length(dFdy(vHere.xz))));" : "diffuseColor.rgb *= rough;"}`);
       };
       m.customProgramCacheKey = () => `${key} land${marks ? " marked" : ""}`;
       return leaveOut(matte(m), gone);
@@ -116,8 +117,8 @@ export function createLandSurfaces(cellM: number): LandSurfaces {
     plants: matte(shutOut(new THREE.MeshStandardMaterial({ map: plantAtlas(), alphaTest: 0.4, alphaToCoverage: true, roughness: 1, side: THREE.DoubleSide }), "leaves")),
     deck: shutOut(new THREE.MeshStandardMaterial({ color: 0x9a958c, vertexColors: true, roughness: 0.9, side: THREE.DoubleSide })),
     water: waterSurface(),
-    shapes: { leafy: crossed(0, 0.86), needles: crossed(1, 0.62), palm: crossed(2, 0.62), bush: crossed(3, 1.5), vine: hedge(4) },
-    crowns: { leafy: crown(0.37, 0.55), needles: crown(0.26, 0.75), palm: crown(0.24, 0.8), bush: crown(0.6, 0.6), vine: new THREE.PlaneGeometry(2.3, 0.5).rotateX(-Math.PI / 2).translate(0, 0.7, 0) },
+    shapes: { leafy: crossed(0, 0.86), needles: crossed(1, 0.62), palm: crossed(2, 0.62), bush: crossed(3, 1.5), vine: hedge(4), reed: crossed(5, 1.1) },
+    crowns: { leafy: crown(0.37, 0.55), needles: crown(0.26, 0.75), palm: crown(0.24, 0.8), bush: crown(0.6, 0.6), reed: crown(0.45, 0.5), vine: new THREE.PlaneGeometry(2.3, 0.5).rotateX(-Math.PI / 2).translate(0, 0.7, 0) },
     windows,
   };
 }
@@ -240,6 +241,17 @@ function plantAtlas(): THREE.CanvasTexture {
       }
     });
     cell(3, () => { for (const [x, y, r] of [[0.5, 0.62, 0.34], [0.25, 0.74, 0.22], [0.76, 0.72, 0.22], [0.5, 0.86, 0.3]]) crown(x * S, y * S, r * S, r * S * 0.75, 800, 10, [78, 20, 29]); });
+    // Reeds, dry at the tips in winter.
+    cell(5, () => {
+      ctx.lineCap = "round";
+      for (let i = 0; i < 90; i++) {
+        const x = S * (0.5 + rnd(-0.34, 0.34)), lean = rnd(-60, 60), high = S * rnd(0.45, 0.94), dry = rnd(0, 1), g = ctx.createLinearGradient(0, S, 0, S - high);
+        g.addColorStop(0, "hsl(66 20% 17%)"); g.addColorStop(1, `hsl(${62 - 16 * dry + rnd(-6, 6)} ${24 - 2 * dry}% ${28 + 16 * dry}%)`);
+        ctx.strokeStyle = g; ctx.lineWidth = rnd(5, 9);
+        ctx.beginPath(); ctx.moveTo(x, S); ctx.quadraticCurveTo(x + lean * 0.2, S - high * 0.6, x + lean, S - high); ctx.stroke();
+        if (i % 3 === 0) { ctx.fillStyle = `hsl(38 18% ${38 + 10 * dry}%)`; ctx.beginPath(); ctx.ellipse(x + lean, S - high, 7, 24, lean / 300, 0, 7); ctx.fill(); }
+      }
+    });
     // Vines along a wire, from edge to edge.
     cell(4, () => {
       for (const x of [0.12, 0.37, 0.62, 0.87]) { ctx.fillStyle = "#4b4136"; ctx.fillRect(x * S, S * 0.5, 9, S * 0.5); crown(x * S + 4, S * 0.42, S * 0.17, S * 0.3, 420, 13, [70, 22, 31]); }

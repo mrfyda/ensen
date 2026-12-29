@@ -15,6 +15,7 @@ import { HILLS } from "./sun-shadows.ts";
 import { Tunnels } from "./tunnels.ts";
 import { boreId, ROW_M, STONES_M, TILE_M, TILES, tilesNear } from "./world-builder.ts";
 import { CHUNK_M } from "./world-parts.ts";
+import { ShoreLook } from "./shore-look.ts";
 import { seaSheet } from "./water.ts";
 import { GRASS_M, isGrass } from "./world.ts";
 import { Mesher } from "./world-surfaces.ts";
@@ -50,7 +51,7 @@ const WATER_LAST = 900;
 /** How near a tile with water must be for the land round it to be mirrored in it, wholly and at all. The sea is too rough for more. */
 const WATER_M = [700, 950], SEA_NEAR_M = [250, 450];
 
-interface Item extends Chunk { wanted: Wanted; done: boolean; length?: Made & { what: "length" }; own: (() => void)[]; wet: number[] }
+interface Item extends Chunk { wanted: Wanted; done: boolean; length?: Made & { what: "length" }; own: (() => void)[]; wet: number[]; shore: Uint8Array | null }
 type Length = Extract<Made, { what: "length" }>;
 
 export function createNetworkWorld(run: WorldRun, cellM: number): Promise<NetworkWorld> {
@@ -67,6 +68,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
 
   const sheet = new THREE.Mesh(seaSheet(), S.water);
   sheet.renderOrder = WATER_LAST;
+  const shores = new ShoreLook();
 
   // ── What is wanted ───────────────────────────────────────────────────────
   const name = (w: Wanted) => `${w.what} ${w.id}`;
@@ -174,6 +176,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
       }
     } else if (made.what === "tile") {
       item.wet = made.wet;
+      item.shore = made.shore;
       const map = picture(item, made.picture), marks = picture(item, made.marks, false);
       plain(item, made.ground, () => S.ground(map, TILE_M, null, marks, made.centre.z), true);
       plain(item, made.houses, () => houses, false);
@@ -209,7 +212,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
     while (flying < AT_ONCE && queue.length) {
       const wanted = queue.shift()!, key = name(wanted);
       if (items.has(key)) continue;
-      const item: Item = { wanted, group: new THREE.Group(), x: 0, y: 0, z: 0, done: false, own: [], wet: [] };
+      const item: Item = { wanted, group: new THREE.Group(), x: 0, y: 0, z: 0, done: false, own: [], wet: [], shore: null };
       items.set(key, item);
       root.add(item.group);
       flying++;
@@ -267,6 +270,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
         if (wanted.what === "length") for (const it of group.children) if (it instanceof THREE.Mesh && isGrass(it, mesher)) it.visible = !it.frustumCulled || Math.hypot(x - nose.x, y - nose.y) < GRASS_M;
       }
       sheet.position.y = SEA_M - nose.z;
+      shores.follow(nose, (tile) => { const it = items.get(`tile ${tile}`); return it?.done ? it.shore : null; });
       seen = thinAtSpeed(mesher.blur(velMs, run.sleeperSpacingM));
     },
     stand(s, eye) {

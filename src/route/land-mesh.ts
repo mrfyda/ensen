@@ -7,10 +7,12 @@ import * as THREE from "three";
 
 import { BED_M } from "./alignment.ts";
 import { LandSquare, SIDE } from "./land.ts";
+import { SHORE_CELL_M } from "./shores.ts";
 import { Tunnels } from "./tunnels.ts";
 
 import type { Alignment } from "./alignment.ts";
 import type { Place } from "./ribbon.ts";
+import type { Shore } from "./shores.ts";
 
 /** A square is this many tiles wide. */
 export const TILES = 16;
@@ -71,23 +73,31 @@ function slopeAt(land: Heights, x: number, y: number, e: number): number[] {
 }
 
 /** The ground of one tile, `sizeM` wide, about its south-west corner `at`. */
-export function tileMesh(land: Heights, at: Place, sizeM: number, dig: Digging | null): THREE.BufferGeometry {
+export function tileMesh(land: Heights, at: Place, sizeM: number, dig: Digging | null, shore: Shore | null = null): THREE.BufferGeometry {
   const soup = new Soup(), square = land.square(at.x + 1, at.y + 1), near = dig && digging(dig);
   const patch = (x0: number, y0: number, step: number, n: number) => {
     // By a tunnel the ground is worked on, and has to be fine enough for it.
     const worked = near?.touches(x0, y0, step * n) ?? false;
     if (worked) { const finer = Math.ceil(step / 5); step /= finer; n *= finer; }
-    const ids: number[] = [], places: number[][] = [];
-    for (let r = 0; r <= n; r++) for (let c = 0; c <= n; c++) {
-      const x = x0 + c * step, y = y0 + r * step, own = land.at(x, y), z = near ? near.settle(x, y, own) : own;
-      ids.push(soup.add(x - at.x, z - at.z, -(y - at.y), slopeAt(land, x, y, step)));
-      places.push([x, y, z]);
-    }
-    const corner = (i: number) => ({ id: ids[i], x: places[i][0], y: places[i][1], z: places[i][2] });
-    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
-      const k = r * (n + 1) + c, quad = [[k, k + 1, k + n + 1], [k + 1, k + n + 2, k + n + 1]];
-      for (const t of quad) if (!near?.parts(t.map(corner), soup, at)) soup.index.push(ids[t[0]], ids[t[1]], ids[t[2]]);
-    }
+    const sheet = (x0: number, y0: number, step: number, n: number, leftOut?: (x: number, y: number) => boolean) => {
+      const ids: number[] = [], places: number[][] = [];
+      for (let r = 0; r <= n; r++) for (let c = 0; c <= n; c++) {
+        const x = x0 + c * step, y = y0 + r * step, own = land.at(x, y), z = near ? near.settle(x, y, own) : own;
+        ids.push(soup.add(x - at.x, z - at.z, -(y - at.y), slopeAt(land, x, y, step)));
+        places.push([x, y, z]);
+      }
+      const corner = (i: number) => ({ id: ids[i], x: places[i][0], y: places[i][1], z: places[i][2] });
+      for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+        if (leftOut?.(x0 + c * step, y0 + r * step)) continue;
+        const k = r * (n + 1) + c, quad = [[k, k + 1, k + n + 1], [k + 1, k + n + 2, k + n + 1]];
+        for (const t of quad) if (!near?.parts(t.map(corner), soup, at)) soup.index.push(ids[t[0]], ids[t[1]], ids[t[2]]);
+      }
+      return { ids, places };
+    };
+    // Where land goes into water a cell is split. It is as surveyed again before its edge, so that it meets the next.
+    const finer = Math.ceil(step / SHORE_CELL_M), byWater = finer > 1 && shore?.touches(x0, y0, step * n) ? (x: number, y: number) => shore.touches(x, y, step) : undefined;
+    const { ids, places } = sheet(x0, y0, step, n, byWater);
+    if (byWater) for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (byWater(x0 + c * step, y0 + r * step)) sheet(x0 + c * step, y0 + r * step, step / finer, finer);
     if (worked) return;
     // Down from the tile's own edge, but not into a tunnel.
     const rim = (on: boolean, from: number, stride: number, flip: boolean) => {

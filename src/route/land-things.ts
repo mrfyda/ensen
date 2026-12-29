@@ -13,6 +13,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { unstep } from "../content/packed.ts";
 import { Houses, onPosts } from "./houses.ts";
 import { Ribbon } from "./ribbon.ts";
+import { REACH_M, Shore } from "./shores.ts";
 
 import type { Scenery, SceneryGround, SceneryThings } from "../../schemas/types.js";
 import type { House } from "./houses.ts";
@@ -31,7 +32,7 @@ interface Shapes {
   box: Float64Array;
 }
 
-export type Species = "leafy" | "needles" | "palm" | "bush" | "vine";
+export type Species = "leafy" | "needles" | "palm" | "bush" | "vine" | "reed";
 
 /** m² of ground for each plant, its height and how much that varies, and how far from the track there are any (m). */
 const PLANTS: Record<string, { species: Species; each: number; high: number; more: number; reach: number }> = {
@@ -42,6 +43,8 @@ const PLANTS: Record<string, { species: Species; each: number; high: number; mor
 };
 const LEAF: Record<string, Species> = { needles: "needles", palm: "palm" };
 const ROW_APART_M = 8;
+/** Reeds stand in patches this long, along so much of the edge of a river or a lake without a tide, and are seen from so far (m). GUESSED. */
+const REEDS_M = 17, REEDY = 0.34, REEDS_SEEN_M = 140;
 
 /** The land's colour under each kind of cover, before grass or stones are drawn into it. */
 export const COLOUR: Record<string, string> = {
@@ -54,7 +57,7 @@ const PATHS = new Set(["footway", "steps", "path"]), MAIN = new Set(["motorway",
 /** Houses with so many others near stand in a street, on paving; and a place with so many within some hundred metres is in a town. */
 const STREET = 10, TOWN = 60, TOWN_M = 250;
 /** How wide a quay is, behind its wall. */
-const QUAY_M = 4;
+const QUAY_M = 4, QUAY_IN_M = QUAY_M + 2;
 /**
  * Rows of vines keep level: from one to the next the ground climbs by one of these heights (m), so that
  * they are 2 to 3 m apart on any slope. The first is for level ground, where they run straight.
@@ -344,7 +347,7 @@ export class SquareThings {
 
   // ── What grows ───────────────────────────────────────────────────────────
   /** Every plant in a tile, by species, as x, y, z, heading and height for each. `raster` is what `mark` drew; `far` how far a place is from the track. */
-  plants(x: number, y: number, sizeM: number, at: Place, ground: GroundAt, raster: Uint8ClampedArray, far: (x: number, y: number) => number): Map<Species, number[]> {
+  plants(x: number, y: number, sizeM: number, at: Place, ground: GroundAt, raster: Uint8ClampedArray, far: (x: number, y: number) => number, shore: Shore | null = null): Map<Species, number[]> {
     const out = new Map<Species, number[]>(), rnd = mulberry(Math.round(x) * 31 + Math.round(y));
     const put = (species: Species, px: number, py: number, h: number, turn = rnd() * Math.PI) => {
       let list = out.get(species);
@@ -382,6 +385,16 @@ export class SquareThings {
       if (!meets(r, i, x, y, x + sizeM, y + sizeM)) continue;
       walk(r, i, ROW_APART_M, (px, py) => { if (px >= x && px < x + sizeM && py >= y && py < y + sizeM) single(LEAF[tall[r.leaf[i]]] ?? "leafy", px, py, (r.h[i] / 10) * (0.8 + 0.4 * rnd())); });
     }
+    for (const [ax, ay, bx, by, level] of shore?.edges ?? []) {
+      const l = Math.hypot(bx - ax, by - ay);
+      if (level * 10 <= TIDAL_DM) continue;
+      for (let d = rnd(); d < l; d += 0.3 + 0.8 * rnd()) {
+        const out = -2.2 + 2.6 * rnd(), px = ax + ((bx - ax) * d + (by - ay) * out) / l, py = ay + ((by - ay) * d - (bx - ax) * out) / l;
+        if (px < x || px >= x + sizeM || py < y || py >= y + sizeM || mulberry(Math.floor(px / REEDS_M) * 7919 + Math.floor(py / REEDS_M))() > REEDY) continue;
+        const away = far(px, py);
+        if (away > 9 && away < REEDS_SEEN_M) put("reed", px, py, 0.8 + 1.7 * rnd() * rnd() + 0.5 * rnd());
+      }
+    }
     return out;
   }
 
@@ -393,7 +406,7 @@ export class SquareThings {
 
   // ── Built across the land ────────────────────────────────────────────────
   /** Road bridges whose first corner is in a tile, and the walls and quays in it. */
-  spans(x: number, y: number, sizeM: number, at: Place, ground: GroundAt, rails: Rails): THREE.BufferGeometry | null {
+  spans(x: number, y: number, sizeM: number, at: Place, ground: GroundAt, rails: Rails, surveyed = ground): THREE.BufferGeometry | null {
     const deck = new Ribbon(at), road = new Ribbon(at), here = (px: number, py: number) => px >= x && px < x + sizeM && py >= y && py < y + sizeM, g = this.bridges, w = this.walls;
     let any = false;
     if (g) for (let i = 0; i < count(g); i++) {
@@ -426,7 +439,7 @@ export class SquareThings {
       });
       lay();
     }
-    const quay = this.quays(x, y, sizeM, at, ground, rails);
+    const quay = this.quays(x, y, sizeM, at, surveyed, rails);
     if (!any && !quay) return null;
     // The road on a bridge is as dark as it is on the ground.
     const shaded = (ribbon: Ribbon, light: number) => { const v = ribbon.geometry(4); return v.setAttribute("color", new THREE.BufferAttribute(new Float32Array(3 * v.getAttribute("position").count).fill(light), 3)); };
@@ -456,8 +469,8 @@ export class SquareThings {
           if (l < 0.1) continue;
           for (let j = z.length ? 1 : 0; j <= n; j++) {
             // The water is on the left of its outline, and the land on the right.
-            const px = w.x[k] + (dx * j) / n, py = w.y[k] + (dy * j) / n, inland = (m: number): [number, number] => [px + (dy / l) * m, py - (dx / l) * m], top = ground(...inland(QUAY_M + 2));
-            const built = top > level + 0.9 && top < level + 7 && Math.abs(ground(...inland(20)) - top) < 1.2 && px >= x && px < x + sizeM && py >= y && py < y + sizeM && this.inTown(px, py) && [0, 2, QUAY_M].every((m) => !rails.near(...inland(m))) && !this.onSand(...inland(4));
+            const px = w.x[k] + (dx * j) / n, py = w.y[k] + (dy * j) / n, top = ground(px + (dy / l) * QUAY_IN_M, py - (dx / l) * QUAY_IN_M);
+            const built = px >= x && px < x + sizeM && py >= y && py < y + sizeM && this.isQuay(px, py, dy / l, -dx / l, level, ground, rails);
             if (!built || (z.length && Math.abs(top - z[z.length - 1]) > 1.5)) lay();
             if (built) { p.push(px, py); z.push(top + 0.04); }
           }
@@ -466,6 +479,38 @@ export class SquareThings {
       }
     }
     return any ? out : null;
+  }
+
+  /** Whether the edge of water is built at a place, from where land is that way. */
+  private isQuay(x: number, y: number, dx: number, dy: number, level: number, ground: GroundAt, rails: Rails): boolean {
+    const inland = (m: number): [number, number] => [x + dx * m, y + dy * m], top = ground(...inland(QUAY_IN_M));
+    return top > level + 0.9 && top < level + 7 && Math.abs(ground(...inland(20)) - top) < 1.2 && this.inTown(x, y) && [0, 2, QUAY_M].every((m) => !rails.near(...inland(m))) && !this.onSand(...inland(4));
+  }
+
+  /** Where land slopes into water in a part of the square, and round it; null where there is no water. */
+  shore(x: number, y: number, sizeM: number, ground: GroundAt, rails: Rails): Shore | null {
+    const w = this.water, [x0, y0, x1, y1] = [x - REACH_M - 2, y - REACH_M - 2, x + sizeM + REACH_M + 2, y + sizeM + REACH_M + 2];
+    const near = w ? Array.from({ length: count(w) }, (_, i) => i).filter((i) => meets(w, i, x0, y0, x1, y1)) : [];
+    if (!w || !near.length) return null;
+    const { x0: west, y0: south } = this, { cellM } = this.kinds, out = new Shore(x, y, sizeM, west, south, cellM), cut = (a: number, b: number, end: number) => Math.min(Math.abs(a - end), Math.abs(a - end - cellM)) < 0.3 && Math.abs(a - b) < 0.3;
+    const sides = (i: number, each: (ax: number, ay: number, bx: number, by: number) => void) => {
+      for (let r = w.ring[i]; r < w.ring[i + 1]; r++) for (let k = w.start[r], j = w.start[r + 1] - 1; k < w.start[r + 1]; j = k++) each(w.x[j], w.y[j], w.x[k], w.y[k]);
+    };
+    for (const i of near) out.fill((each) => sides(i, each));
+    for (const i of near) {
+      const level = w.sea.has(i) ? 0 : w.level[i] / 10;
+      sides(i, (ax, ay, bx, by) => {
+        const l = Math.hypot(bx - ax, by - ay), n = Math.max(1, Math.ceil(l / 8));
+        // Where the square ends the water does not.
+        if (l < 0.01 || cut(ax, bx, west) || cut(ay, by, south) || Math.max(ax, bx) < x0 || Math.min(ax, bx) > x1 || Math.max(ay, by) < y0 || Math.min(ay, by) > y1) return;
+        for (let j = 0; j < n; j++) {
+          const at = (f: number): [number, number] => [ax + (bx - ax) * f, ay + (by - ay) * f], [mx, my] = at((j + 0.5) / n), dx = (by - ay) / l, dy = (ax - bx) / l;
+          // Two pieces of one river meet where there is no land.
+          if (!out.isWet(mx + 1.6 * dx, my + 1.6 * dy) && !this.isQuay(mx, my, dx, dy, level, ground, rails)) out.edge(...at(j / n), ...at((j + 1) / n), level);
+        }
+      });
+    }
+    return out;
   }
 
   /** How high water stands in a part of the square, m above the sea, wherever there is any. */
