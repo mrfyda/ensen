@@ -2,6 +2,5 @@
 
 import * as TSL from "three/tsl";
 
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type N = any;
 export const T: Record<string, N> = TSL;

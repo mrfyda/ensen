@@ -6,7 +6,7 @@ interface Result {
   what: string; renderer: string; ok: boolean; why?: string; backend?: string; startMs?: number; frames?: number; medianMs?: number; p99Ms?: number; over17?: number; worstMs?: number; cpuMs?: number; cpu99Ms?: number;
   said?: string[]; hidden?: boolean; differs?: number; picture?: string;
 }
-type Game = Window & { __ensen?: any; __timing?: Timing; __plants?: { count: number } };          // eslint-disable-line @typescript-eslint/no-explicit-any
+type Game = Window & { __ensen?: any; __timing?: Timing; __plants?: { count: number } };
 
 const need = (id: string) => document.getElementById(id)!, doing = need("doing"), stage = need("stage");
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
