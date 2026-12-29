@@ -150,7 +150,9 @@ function steelwork(m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
         float metal = vColor.a, rusty = metal * smoothstep(0.52, 0.72, worn.g + 0.34 * (1.0 - smoothstep(0.0, 0.55, vAlong.y)) - 0.1);
         diffuseColor.rgb *= vColor.rgb * mix(0.45 + 1.1 * worn.b, 0.62 + 0.76 * worn.r, metal);
         diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.15, 0.068, 0.032) * (0.5 + worn.r), 0.85 * rusty);`)
-      .replace("#include <metalnessmap_fragment>", "float metalnessFactor = metalness * metal * (1.0 - rusty);");
+      .replace("#include <metalnessmap_fragment>", "float metalnessFactor = metalness * metal * (1.0 - rusty);")
+      // Concrete, asphalt and gratings do not shine.
+      .replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\nreflectedLight.directSpecular *= smoothstep(0.0, 0.3, metal);\nreflectedLight.indirectSpecular *= smoothstep(0.0, 0.3, metal);");
   };
   m.customProgramCacheKey = () => `${key} steelwork`;
   return m;

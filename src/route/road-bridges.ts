@@ -60,16 +60,16 @@ export function bankAt({ x, y, z, halfM, box }: Ramp, px: number, py: number): n
 }
 
 /** What a road bridge is likely to be. */
-function kindOf(road: RoadLine["road"], lengthM: number, stony: boolean): BridgeKind {
-  if (road === "foot") return "girder";
+function kindOf(road: RoadLine["road"], lengthM: number, stony: boolean, highM: number): BridgeKind {
+  // A footway that long and that high goes along an aqueduct, like that of Lisbon over the Alcântara valley.
+  if (road === "foot") return lengthM > 250 && highM > 25 ? "arches" : "girder";
   if (road === "street" && stony && lengthM > 7 && lengthM < 17) return "arches";
   return lengthM < 15 ? "slab" : road === "main" && lengthM > 240 ? "box" : "beams";
 }
 
 /** `stony`: whether old bridges there are of cut stone. */
 export function planOf({ x, y, z, wideM, road, after, before }: RoadLine, below: Below, stony: boolean): BridgePlan {
-  const points = x.flatMap((v, i) => [v, y[i]]), body = new BridgeBody(points, [{ points, z }], 1, wideM / 2), kind = kindOf(road, body.lengthM, stony);
-  const highest = Math.max(...z.map((v, i) => v - below.ground(x[i], y[i])));
+  const points = x.flatMap((v, i) => [v, y[i]]), body = new BridgeBody(points, [{ points, z }], 1, wideM / 2), highest = Math.max(...z.map((v, i) => v - below.ground(x[i], y[i]))), kind = kindOf(road, body.lengthM, stony, highest);
   const frames = new Map<number, number[]>();
   const supports = supportsOf(body, kind, highest, below, undefined, frames);
   // Where another bridge goes on, what holds this end stands over the track as well.
@@ -80,7 +80,7 @@ export function planOf({ x, y, z, wideM, road, after, before }: RoadLine, below:
 /** Builds the spans whose middle is `own`, but for any that is not `open`. */
 export function build(plan: BridgePlan, own: (x: number, y: number) => boolean, below: Below, into: Masses, centre: Place, open: (from: number, to: number) => boolean = () => true): void {
   for (const span of spansOf(plan)) { const { x, y } = plan.body.placeAt((span.from + span.to) / 2, 0); if (own(x, y) && open(span.from, span.to)) raise(plan, span, below, into, centre); }
-  if (plan.road !== "foot") return;
+  if (plan.road !== "foot" || plan.kind === "arches") return;
   for (const end of [0, 1]) { const { x, y } = plan.body.placeAt(end * plan.body.lengthM, 0); if (own(x, y)) stairs(plan.body, end, below, into, centre); }
 }
 

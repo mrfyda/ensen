@@ -112,3 +112,23 @@ test("a siding's wire joins the main one at its switch, with no mast of its own 
   const lone = drawn({ ...p, tracks: [] }, 550, 650).wires.length;
   assert.ok(drawn(p, 550, 650).wires.length > lone);
 });
+
+test("masts stand on a deck's edge, off the tracks of other heights, and somewhere at all beside a platform on a deck", () => {
+  const on = (off: number, deck = true) => ({ off, wired: true, deck });
+  const [mast] = supports([on(0)]).masts;
+  assert.ok(Math.abs(mast) >= 2.9 && Math.abs(mast) <= 3.3, `a mast ${mast} m from the only track of a bridge`);
+  assert.ok(supports([on(0)], [{ from: -6, to: -1.6 }, { from: 1.6, to: 6 }]).arms.length === 1, "between two platforms on a bridge");
+  // A lower track passes where the mast would stand.
+  const clear = supports([on(0, false)], [], false, [{ from: -6, to: -2 }]).masts;
+  assert.ok(clear.every((m) => m <= -6 || m >= -2), `masts at ${clear}`);
+});
+
+test("two tracks at different heights have masts of their own, and wires under a low bridge hang from it", () => {
+  const own = straightTrack(1000), wires: [number, number, number][] = [[0, own.pathZ.length - 1, 25000]], beside = { points: own.path.map((v: number, i: number) => (i % 2 ? v - 4 : v)), z: own.pathZ.map((v: number) => v + 7.4), wires, main: true };
+  const line = new Alignment(own), over = createOverheadLine(line, { ...own, pathWires: wires, tracks: [beside], bridges: [{ points: beside.points, z: beside.z }] } as never, new Tunnels(line), 5.4, 0);
+  const row = over.rows.find((r) => r.s > 300 && r.met.length === 2)!, levels = over.held(row);
+  assert.equal(levels.length, 2);
+  const [low, up] = levels;
+  assert.ok(low.under.length === 1 && !low.arms.length, "the lower wire hangs from the bridge");
+  assert.ok(up.arms.length === 1 && up.masts.every((m) => Math.abs(m - row.met[up.tracks[0]].off) < 3.4), "the upper one is held from its own deck");
+});

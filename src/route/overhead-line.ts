@@ -59,8 +59,8 @@ export function supports(tracks: Crossing[], platforms: Across[] = [], beams = f
   if (!tracks.some((t) => t.wired)) return out;
 
   /** Where a mast may stand between track g - 1 and track g. */
-  const room = (g: number): Across[] => {
-    const lo = g ? tracks[g - 1].off + CLOSEST_M : tracks[0].off - (tracks[0].deck ? ON_DECK_M : 12), hi = g < n ? tracks[g].off - CLOSEST_M : tracks[n - 1].off + (tracks[n - 1].deck ? ON_DECK_M : 12);
+  const room = (g: number, onDeck = true): Across[] => {
+    const lo = g ? tracks[g - 1].off + CLOSEST_M : tracks[0].off - (onDeck && tracks[0].deck ? ON_DECK_M : 12), hi = g < n ? tracks[g].off - CLOSEST_M : tracks[n - 1].off + (onDeck && tracks[n - 1].deck ? ON_DECK_M : 12);
     let free = lo <= hi ? [{ from: lo, to: hi }] : [];
     for (const { from, to } of taken) {
       const left = free.flatMap((f) => [{ from: f.from, to: Math.min(f.to, from) }, { from: Math.max(f.from, to), to: f.to }].filter((k) => k.to >= k.from));
@@ -72,7 +72,8 @@ export function supports(tracks: Crossing[], platforms: Across[] = [], beams = f
         free = free.flatMap((f) => [{ from: f.from, to: Math.min(f.to, a) }, { from: Math.max(f.from, b), to: f.to }].filter((k) => k.to >= k.from));
       }
     }
-    return free;
+    // A platform can take all of a deck's edge.
+    return free.length || !onDeck || (g && g < n) ? free : room(g, false);
   };
   const rooms = Array.from({ length: n + 1 }, (_, g) => room(g));
   const spot = (g: number, want: number) => rooms[g]

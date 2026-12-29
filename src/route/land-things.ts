@@ -73,7 +73,7 @@ const QUAY_M = 4, QUAY_IN_M = QUAY_M + 2;
  */
 export const RISES = [0, 0.18, 0.3, 0.5, 0.8, 1.3, 2.1], VINES_APART_M = 2.5, WIDEST_M = 5;
 /** Bars stand in the railings of bridges this near the track; roads climb to one from no further off than this; and banks are looked up by cells of so many metres. */
-const DECK_REACH_M = 5.8, HUNG_RAMP_M = 500, FINE_M = 90, LONGEST_RAMP_M = 160, RAMPS_IN_M = 100;
+const UNDER_M = 6.5, DECK_REACH_M = 5.8, HUNG_RAMP_M = 500, FINE_M = 90, LONGEST_RAMP_M = 160, RAMPS_IN_M = 100;
 /** What `marks` says of a place: how far inside the edge of a road it is, up to this (m) either way. */
 export const EDGE_M = 2.4;
 /** Metres from the middle of a track that marks tell. */
@@ -571,7 +571,7 @@ export class SquareThings {
       return false;
     });
     const noTrain = (x: number, y: number, low: number, high: number) => ![[0, 0], [1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]].some(([a, b]) => rails.inTheWay(x + a, y + b, low, high));
-    return { ground, noTrain, free: (x, y, low, high) => noTrain(x, y, low, high) && !onRoad(x, y) && !rails.all.some((t) => t.deck && low < t.z && high > t.z && Math.abs(t.x - x) < DECK_REACH_M && Math.abs(t.y - y) < DECK_REACH_M && Math.hypot(t.x - x, t.y - y) < DECK_REACH_M) };
+    return { ground, noTrain, roof: (x, y) => { let top = -Infinity; for (const t of rails.all) if (!t.open && Math.abs(t.x - x) < UNDER_M && Math.abs(t.y - y) < UNDER_M && Math.hypot(t.x - x, t.y - y) < UNDER_M && t.z + OVER_M < ground(x, y) + 1) top = Math.max(top, t.z + OVER_M); return top; }, free: (x, y, low, high) => noTrain(x, y, low, high) && !onRoad(x, y) && !rails.all.some((t) => t.deck && low < t.z && high > t.z && Math.abs(t.x - x) < DECK_REACH_M && Math.abs(t.y - y) < DECK_REACH_M && Math.hypot(t.x - x, t.y - y) < DECK_REACH_M) };
   }
 
   /** Whether a place is on a bridge that hung-bridge.ts builds, with its road and its towers. */

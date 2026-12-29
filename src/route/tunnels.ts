@@ -31,6 +31,9 @@ const DAYLIGHT_M = 8;                            // daylight falls to a third in
 const ARC = 14;
 const FRONT = { arch: { beside: 1.2, above: 1.3, thick: 0.6 }, box: { beside: 0.8, above: 0.9, thick: 0.4 }, slab: { beside: 0.35, above: 0.6, thick: 0.02 } };
 
+/** What is built round a lining: less than the earth that lies on it (land-mesh.ts). */
+const CASING = { beside: 0.5, above: 0.55 };
+
 export class Tunnels {
   readonly bores: Bore[];
   readonly mouths: Mouth[];
@@ -120,8 +123,10 @@ export class Tunnels {
         }
         floor.quad([before(last.right, FLOOR_M), before(last.left, FLOOR_M), place(here.right, FLOOR_M), place(here.left, FLOOR_M)],
           [[sBefore, last.right], [sBefore, last.left], [s, here.right], [s, here.left]].map(([a, b]): [number, number] => [a / tileM, b / tileM]), [dark[0], dark[0], dark[1], dark[1]]);
-        if (bore.kind === "slab") {
-          const skin = [last, here].map(({ left, right, roof }): [number, number][] => [[right + outer.beside, FLOOR_M], [right + outer.beside, roof + outer.above], [left - outer.beside, roof + outer.above], [left - outer.beside, FLOOR_M]]);
+        // Its outside, which shows where no ground lies over it; not where another bore runs beside it or into it.
+        const { beside: thick, above } = bore.kind === "slab" ? outer : CASING, mid = (s + sBefore) / 2;
+        if (bore.kind === "slab" || !others.some((o) => { const a = this.across(o, mid); return mid > o.from && mid < o.to && a.left < here.right + 2 && a.right > here.left - 2 && Math.abs(a.z - here.z) < 6; })) {
+          const skin = [last, here].map(({ left, right, roof }): [number, number][] => [[right + thick, FLOOR_M], [right + thick, roof + above], [left - thick, roof + above], [left - thick, FLOOR_M]]);
           for (let i = 0; i < 3; i++) wall.quad([before(...skin[0][i]), before(...skin[0][i + 1]), place(...skin[1][i]), place(...skin[1][i + 1])], [[sBefore, i * 6], [sBefore, i * 6 + 6], [s, i * 6], [s, i * 6 + 6]], [0, 0, 0, 0]);
         }
       }

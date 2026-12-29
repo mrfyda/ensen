@@ -14,10 +14,12 @@ import type { Place, Tint, Vec } from "./ribbon.ts";
 /** From the rail up to the road, and to the foot and the head of the truss; and from the middle to its sides, to the cables and to the road's edge (m). */
 export const ROAD_UP = 9.6;
 const FOOT_UP = -1.5, HEAD_UP = 8.7, SIDE_M = 10.4, CABLE_M = 11.2, ROAD_M = 11.6;
+/** From the middle to the inner and the outer edge of the walkways (m). */
+const WALK_M = [5, 6.1] as const;
 const TOWER_TOP_M = 190.5, PANEL_M = 11.6, HANGER_EVERY = 2, CABLE_R = 0.42;
 /** The cable between the towers hangs so far over the road at its lowest (m). */
 const LEAST_UP = 3;
-const RED: Tint = [0.4, 0.065, 0.035, 0.12], ROAD: Tint = [0.075, 0.075, 0.08, 0], PLATE: Tint = [0.085, 0.08, 0.075, 0.1], KERB: Tint = [0.42, 0.41, 0.38, 0];
+const RED: Tint = [0.4, 0.065, 0.035, 0.12], ROAD: Tint = [0.075, 0.075, 0.08, 0], GRATING: Tint = [0.021, 0.022, 0.024, 0], WALK: Tint = [0.06, 0.06, 0.062, 0], RAILING: Tint = [0.24, 0.06, 0.04, 0.2], KERB: Tint = [0.42, 0.41, 0.38, 0];
 
 /** `towers`: how far along the body each stands; the truss runs from one end of it to the other, as the cables do. */
 export function hungBridge(body: BridgeBody, towers: [number, number], centre: Place): Frame {
@@ -36,7 +38,15 @@ export function hungBridge(body: BridgeBody, towers: [number, number], centre: P
     f.beam(p(a, -SIDE_M, HEAD_UP), p(a, SIDE_M, HEAD_UP), along(a, 0.18), high(0.6), RED);
     f.beam(p(a, -SIDE_M, FOOT_UP), p(b, SIDE_M, FOOT_UP), along(m, 0.14), high(0.14), RED);
     f.beam(p(a, SIDE_M, FOOT_UP), p(b, -SIDE_M, FOOT_UP), along(m, 0.14), high(0.14), RED);
-    f.beam(p(a, 0, -0.48), p(b, 0, -0.48), out(m, 5), high(0.06), PLATE);
+    // Under the tracks a dark grating, and beside them a walkway with its rails.
+    f.beam(p(a, 0, -0.48), p(b, 0, -0.48), out(m, WALK_M[0]), high(0.05), GRATING);
+    for (const s of [-1, 1]) {
+      const middle = (s * (WALK_M[0] + WALK_M[1])) / 2;
+      f.beam(p(a, middle, -0.4), p(b, middle, -0.4), out(m, (WALK_M[1] - WALK_M[0]) / 2), high(0.05), WALK);
+      f.beam(p(a, s * WALK_M[0], -0.42), p(b, s * WALK_M[0], -0.42), high(0.09), out(m, 0.05), RAILING);
+      for (const h of [0.2, 0.75]) f.bar(p(a, s * WALK_M[1], h), p(b, s * WALK_M[1], h), 0.025, RAILING, 4);
+      for (const k of [0, 0.25, 0.5, 0.75]) { const u = a + (b - a) * k; f.beam(p(u, s * WALK_M[1], -0.4), p(u, s * WALK_M[1], 0.75), along(u, 0.03), out(u, 0.03), RAILING); }
+    }
     f.beam(p(a, 0, ROAD_UP - 0.2), p(b, 0, ROAD_UP - 0.2), out(m, ROAD_M), high(0.2), ROAD);
   }
   // The cables: from tower to tower, down to the truss at the far ends of the side spans, and on to the ground in their line.

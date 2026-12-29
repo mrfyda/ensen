@@ -192,7 +192,7 @@ export function settledBy({ ceiling, floor }: Pick<Digging, "ceiling" | "floor">
 }
 
 /** What tunnels do to the ground: their roofs are covered, their covered ways dug out, and at a mouth it is parted. */
-function digging({ line, tunnels, ceiling, floor, railed: [first, last] = [-Infinity, Infinity], points: [i0, i1] }: Digging) {
+function digging({ line, tunnels, ceiling, floor, apart, railed: [first, last] = [-Infinity, Infinity], points: [i0, i1] }: Digging) {
   const { points: p } = line, from = line.along[i0] - 30, to = line.along[i1] + 30;
   const bores = tunnels.bores.filter((b) => b.to > from && b.from < to), mouths = tunnels.mouths.filter((m) => m.bore.kind !== "slab" && m.s > from && m.s < to);
   let box = [Infinity, Infinity, -Infinity, -Infinity];
@@ -231,7 +231,9 @@ function digging({ line, tunnels, ceiling, floor, railed: [first, last] = [-Infi
       if (at.s < b.from || at.s > b.to || at.off < a.left - deep || at.off > a.right + deep) continue;
       const cover = a.z + a.roof + COVER_M, within = at.off > a.left && at.off < a.right;
       // Open track beside or over the tunnel stays open; but a piece of it inside, as low as the tunnel's own, is only track the map forgot to say is covered.
-      z = Math.max(z, within && most < a.z + 0.6 + 1.5 * Math.max(0, (a.right - a.left) / 2 - 5.5) ? cover : Math.min(cover, most));
+      // Beside a track over it that is as good as level the hill stands all the same.
+      const own = most < a.z + 0.6 + 1.5 * Math.max(0, (a.right - a.left) / 2 - 5.5), beside = most < a.z + 3 && apart(x, y) > ROOM_M + 0.6;
+      z = Math.max(z, within && (own || beside) ? cover : Math.min(cover, most));
     }
     return z;
   }

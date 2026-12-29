@@ -30,6 +30,8 @@ export const masses = (): Masses => ({ stone: new Faces(), concrete: new Faces()
 export interface Below {
   ground(x: number, y: number): number;
   free(x: number, y: number, low: number, high: number): boolean;
+  /** The top of whatever runs underground there, which no foot reaches into (m above the sea). */
+  roof?(x: number, y: number): number;
   /** The same for trains alone, where something may stand on a road for want of a better place. */
   noTrain?(x: number, y: number, low: number, high: number): boolean;
 }
@@ -82,7 +84,7 @@ export function supportsOf(body: BridgeBody, kind: BridgeKind, highest: number, 
   const L = body.lengthM;
   if (given?.length) { const all = given.reduce((a, b) => a + b, 0); let at = 0; return [0, ...given.map((v) => (at += (v * L) / all))]; }
   // Tall piers cost more than long spans.
-  const want = kind === "arches" ? Math.max(5, Math.min(15, 4 + highest * 0.55)) : kind === "slab" ? SPAN_M.slab : SPAN_M[kind] * (highest > 25 ? 1.35 : highest < 7 ? 0.75 : 1);
+  const want = kind === "arches" ? (highest > 48 ? 25 : Math.max(5, Math.min(15, 4 + highest * 0.55))) : kind === "slab" ? SPAN_M.slab : SPAN_M[kind] * (highest > 25 ? 1.35 : highest < 7 ? 0.75 : 1);
   const n = Math.max(1, Math.round(L / want)), out = [0];
   for (let k = 1; k < n; k++) {
     const even = (k * L) / n, places = [0, 1, -1, 2, -2, 3, -3, 4, -4].map((d) => even + (d * L) / n / 10).filter((u) => u - out[out.length - 1] > (0.3 * L) / n);
@@ -206,6 +208,11 @@ class Raising {
   }
 
   // ── Cut stone ────────────────────────────────────────────────────────────
+  /** A foot so deep, but in no tunnel under it. */
+  private deep(u: number, out: number, foot: number): number {
+    const { body, below: { roof } } = this, a = body.leftAt(u) - out, b = body.rightAt(u) + out, n = Math.ceil((b - a) / 2);
+    return roof ? Math.max(foot, ...Array.from({ length: n + 1 }, (_, k) => { const { x, y } = body.placeAt(u, a + ((b - a) * k) / n); return roof(x, y) - this.centre.z; })) : foot;
+  }
   private pierThick(u: number): number { return Math.max(1.3, Math.min(4.2, 1 + 0.075 * (this.body.topAt(u) - this.centre.z - this.foot(u, 0)))); }
 
   private arch(): void {
@@ -389,14 +396,14 @@ class Raising {
     const { body, into: { concrete } } = this, under = body.topAt(u) + this.seat(u).up, deep = Math.max(0.35, Math.min(1.5, (this.plan.roomM ?? Infinity) + this.seat(u).up)), [a, b] = [Math.min(columns[0] - 0.9, body.leftAt(u)), Math.max(columns[1] + 0.9, body.rightAt(u))];
     const ring = (half: number, l: number, r: number, z: number): Vec[] => ([[-half, l], [half, l], [half, r], [-half, r]] as const).map(([d, off]) => { const v = this.over(u + d, off, 0); return [v[0], z - this.centre.z, v[2]]; });
     concrete.prism(ring(0.8, a, b, under - deep), ring(0.8, a, b, under), [0.75, 0.85], 0.6);
-    for (const off of columns) { const { x, y } = body.placeAt(u, off), foot = this.below.ground(x, y) - 2; concrete.prism(ring(0.75, off - 0.75, off + 0.75, foot), ring(0.65, off - 0.65, off + 0.65, under - deep), [0.7, 0.92]); }
+    for (const off of columns) { const { x, y } = body.placeAt(u, off), foot = Math.max(this.below.ground(x, y) - 2, this.below.roof?.(x, y) ?? -Infinity); concrete.prism(ring(0.75, off - 0.75, off + 0.75, foot), ring(0.65, off - 0.65, off + 0.65, under - deep), [0.7, 0.92]); }
   }
 
   private pier(u: number): void {
     const columns = this.plan.frames?.get(u);
     if (columns) { this.frame(u, columns); return; }
-    if (this.plan.road === "foot") { this.post(u); return; }
-    const { body, plan: { kind }, into: { stone, concrete } } = this, { up, out } = this.seat(u), head = body.topAt(u) + up - this.centre.z, foot = this.foot(u, out) - 3, tall = head - foot;
+    if (this.plan.road === "foot" && this.plan.kind !== "arches") { this.post(u); return; }
+    const { body, plan: { kind }, into: { stone, concrete } } = this, { up, out } = this.seat(u), head = body.topAt(u) + up - this.centre.z, foot = this.deep(u, out, this.foot(u, out) - 3), tall = head - foot;
     if (tall < 0.4) return;
     const a = body.leftAt(u) - out, b = body.rightAt(u) + out;
     const ring = (half: number, more: number, z: number, blunt = 0): Vec[] => (blunt ? [[0, a - more - blunt], [half, a - more], [half, b + more], [0, b + more + blunt], [-half, b + more], [-half, a - more]] : [[-half, a - more], [half, a - more], [half, b + more], [-half, b + more]]).map(([d, off]) => { const v = this.over(u + d, off, 0); return [v[0], z, v[2]]; });
@@ -435,14 +442,14 @@ class Raising {
   /** The end of the bridge: a wall across it that holds the bank, and one along either side of that. */
   private abutment(u: number, way: 1 | -1): void {
     // Up to a footbridge there are stairs, and a pier stands at their head.
-    if (this.plan.road === "foot" && this.body.topAt(u) - this.centre.z - this.foot(u, 0.5) > 1.2) { this.post(u); return; }
+    if (this.plan.road === "foot" && this.plan.kind !== "arches" && this.body.topAt(u) - this.centre.z - this.foot(u, 0.5) > 1.2) { this.post(u); return; }
     const { body, plan: { kind, road }, into } = this, faces = kind === "slab" || kind === "beams" || kind === "box" ? into.concrete : into.stone, { up } = this.seat(u), out = road ? 0.75 : ON_STEEL.has(kind) ? 2.9 : 3.62;
     // Where the map ends a bridge on a track, its wall stands behind that. On the road that goes on from there it stands always.
     const { free, noTrain = free } = this.below, footAt = (v: number) => Math.min(this.foot(v - way * 1.2, out), this.foot(v, out)) - 1.2;
     const back = [0, 1.5, 3, 4.5, 6].find((d) => { const v = u + way * d, low = footAt(v) + this.centre.z; return clearAcross(body, v, 0.5, body.topAt(u) - 0.5, { ground: () => low, free: noTrain }); });
     if (back === undefined) return;
     u += way * back;
-    const seat = body.topAt(u) - this.centre.z + up, a = body.leftAt(u) - out, b = body.rightAt(u) + out, foot = footAt(u), floor = body.topAt(u) - this.centre.z + (road ? -0.1 : ON_STEEL.has(kind) ? PLATE_UP - 0.12 : -0.9);
+    const seat = body.topAt(u) - this.centre.z + up, a = body.leftAt(u) - out, b = body.rightAt(u) + out, foot = this.deep(u, out, footAt(u)), floor = body.topAt(u) - this.centre.z + (road ? -0.1 : ON_STEEL.has(kind) ? PLATE_UP - 0.12 : -0.9);
     const box = (near: number, far: number, low: number, top: number, shade: [number, number]) => { const ring = (z: number): Vec[] => ([[near, a], [far, a], [far, b], [near, b]] as const).map(([d, off]) => { const v = this.over(u + way * d, off, 0); return [v[0], z, v[2]]; }); if (top - low > 0.05) faces.prism(ring(low), ring(top), shade, 0.8); };
     // It carries the girders on a shelf before the wall that stands as high as the track's bed.
     box(-0.9, 0.5, foot, Math.min(seat, floor), [0.6, 0.95]);
