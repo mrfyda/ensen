@@ -403,10 +403,11 @@ class Raising {
     if (this.plan.road === "foot" && this.body.topAt(u) - this.centre.z - this.foot(u, 0.5) > 1.2) { this.post(u); return; }
     const { body, plan: { kind, road }, into } = this, faces = kind === "slab" || kind === "beams" || kind === "box" ? into.concrete : into.stone, { up } = this.seat(u), out = road ? 0.75 : ON_STEEL.has(kind) ? 2.9 : 3.62;
     // Where the map ends a bridge on a track, its wall stands behind that. On the road that goes on from there it stands always.
-    const { ground, free, noTrain = free } = this.below, back = [0, 1.5, 3, 4.5, 6].find((d) => clearAcross(body, u + way * d, 0.5, body.topAt(u) - 0.5, { ground, free: noTrain }));
+    const { free, noTrain = free } = this.below, footAt = (v: number) => Math.min(this.foot(v - way * 1.2, out), this.foot(v, out)) - 1.2;
+    const back = [0, 1.5, 3, 4.5, 6].find((d) => { const v = u + way * d, low = footAt(v) + this.centre.z; return clearAcross(body, v, 0.5, body.topAt(u) - 0.5, { ground: () => low, free: noTrain }); });
     if (back === undefined) return;
     u += way * back;
-    const seat = body.topAt(u) - this.centre.z + up, a = body.leftAt(u) - out, b = body.rightAt(u) + out, foot = Math.min(this.foot(u - way * 1.2, out), this.foot(u, out)) - 1.2, floor = body.topAt(u) - this.centre.z + (road ? -0.1 : ON_STEEL.has(kind) ? PLATE_UP - 0.12 : -0.9);
+    const seat = body.topAt(u) - this.centre.z + up, a = body.leftAt(u) - out, b = body.rightAt(u) + out, foot = footAt(u), floor = body.topAt(u) - this.centre.z + (road ? -0.1 : ON_STEEL.has(kind) ? PLATE_UP - 0.12 : -0.9);
     const box = (near: number, far: number, low: number, top: number, shade: [number, number]) => { const ring = (z: number): Vec[] => ([[near, a], [far, a], [far, b], [near, b]] as const).map(([d, off]) => { const v = this.over(u + way * d, off, 0); return [v[0], z, v[2]]; }); if (top - low > 0.05) faces.prism(ring(low), ring(top), shade, 0.8); };
     // It carries the girders on a shelf before the wall that stands as high as the track's bed.
     box(-0.9, 0.5, foot, Math.min(seat, floor), [0.6, 0.95]);
