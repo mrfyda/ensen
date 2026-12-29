@@ -17,6 +17,7 @@
 
 import * as THREE from "three";
 
+import { litSaloon } from "./saloon.ts";
 import { bogie, box, canvasTexture, cpMark, equipment, flank, merge, rod, roundRect, surface, toGroup } from "./shapes.ts";
 import { weather } from "./weathering.ts";
 
@@ -109,22 +110,19 @@ export function arcoCoaches(gaugeM: number): (kind: Arco, tail: Side | null) => 
     new THREE.MeshStandardMaterial({ color, roughness, metalness, ...more });
   const soiling = { soiling: canvasTexture(2048, 256, paintSoiling, false), lengthM: COACH_M, low: 0.4, high: COACH_ROOF_M };
   const worn = <T extends THREE.MeshStandardMaterial>(m: T, grime: number, dust: number, wave = 0, dirt = 0x4d443a) => weather(m, { ...soiling, grime, dust, wave, dirt });
-  const lit = (color: number) => new THREE.MeshBasicMaterial({ color });
+  const { lit, lamps, glass } = litSaloon(0xfff3da, 2);
   const M = {
     film: standard(0x06070a, 0.07, 0.2),
-    glass: new THREE.MeshPhysicalMaterial({
-      color: 0x030405, roughness: 0.05, ior: 1.9, transparent: true, opacity: 0.86, depthWrite: false,
-      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-    }),
+    glass: glass(0x030405, 0.86),
     roof: worn(standard(0x1f1f25, 0.7, 0, { vertexColors: true }), 0.3, 0.35, 0.02, 0x3a3632),
     black: standard(0x111113, 0.55, 0, { side: THREE.DoubleSide }),
     rubber: standard(0x0c0c0d, 0.85, 0, { side: THREE.DoubleSide }),
     under: worn(standard(0x2c2825, 0.85, 0.2, { vertexColors: true }), 0.85, 0.6, 0, 0x4a3c2e),
     wheel: worn(standard(0x5a4b3f, 0.6, 0.5, { vertexColors: true }), 0.6, 0.4, 0, 0x4a3a2c),
     steel: worn(standard(0x9a9b98, 0.38, 0.8), 0.4, 0.3),
-    wall: lit(0x9a958a), floor: lit(0x3b3634), ceiling: new THREE.MeshBasicMaterial({ color: 0x9d998e, side: THREE.DoubleSide }),
-    seat: standard(0x5b3a42, 0.95, 0, { emissive: 0x5b3a42, emissiveIntensity: 0.45 }),
-    tubes: new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff3da).multiplyScalar(2.0) }),
+    wall: lit(0x9a958a), floor: lit(0x3b3634), ceiling: lit(0x9d998e, { side: THREE.DoubleSide }),
+    seat: lit(0x5b3a42),
+    tubes: lamps,
   };
   const add = (parts: Parts, m: THREE.Material, ...g: THREE.BufferGeometry[]) => { parts.set(m, [...(parts.get(m) ?? []), ...g]); };
 

@@ -15,6 +15,7 @@
 
 import * as THREE from "three";
 
+import { litSaloon } from "./saloon.ts";
 import {
   acUnit, bogie, box, brushedTexture, canvasTexture, cpMark, equipment, flank, lerpTable, merge, noseLoft, pantograph, rod, roundRect, surface, toGroup,
 } from "./shapes.ts";
@@ -204,17 +205,14 @@ export default (P: TrainProfile): UnitModel => {
   const stainless = (car: Car, color: number, roughness: number, grime: number, wave: number) => weather(
     new THREE.MeshPhysicalMaterial({ color, roughness, metalness: 0.95, anisotropy: 0.5, vertexColors: true, map: brushed, roughnessMap: brushed }),
     { ...dirtOn[car], grime, dust: 0.45, wave, dirt: 0x5a4c3c });
-  const lit = (color: number) => new THREE.MeshBasicMaterial({ color });
+  const { lit, lamps, glass } = litSaloon(0xfff2d6, 2);
   const M = {
     steel: { cab: stainless("cab", 0xb0b1b0, 0.34, 1, 0.03), motor: stainless("motor", 0xb0b1b0, 0.34, 1, 0.03) },
     plain: { cab: stainless("cab", 0xa9aaa9, 0.38, 0.85, 0.06), motor: stainless("motor", 0xa9aaa9, 0.38, 0.85, 0.06) },
     frame: worn(standard(0x8f8d87, 0.45, 0.8, { side: THREE.DoubleSide }), 0.7, 0.4),
     rubber: standard(0x121315, 0.85, 0, { side: THREE.DoubleSide }),
     black: worn(standard(0x101113, 0.32), 0.35, 0.2),
-    glass: new THREE.MeshPhysicalMaterial({
-      color: 0x030605, roughness: 0.05, ior: 1.9, transparent: true, opacity: 0.92, depthWrite: false,
-      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-    }),
+    glass: glass(0x030605, 0.92),
     yellow: { cab: weather(standard(0xe8960c, 0.5), { ...dirtOn.cab, grime: 0.42, dust: 0.3, dirt: 0x5a4a34 }), motor: weather(standard(0xe8960c, 0.5), { ...dirtOn.motor, grime: 0.42, dust: 0.3, dirt: 0x5a4a34 }) },
     step: standard(0xd9a50f, 0.6),
     cowl: worn(standard(0x2c2e32, 0.55), 0.15, 0.12, 0, 0x2f2b27),
@@ -229,8 +227,8 @@ export default (P: TrainProfile): UnitModel => {
     pan: standard(0x3a3c3e, 0.5, 0.6),
     mark: new THREE.MeshStandardMaterial({ map: canvasTexture(512, 300, (c) => { c.scale(512, 512); darkMark(c, 0.5, 0.29, 0.96); }, true), transparent: true, roughness: 0.5 }),
     // The saloon is lit by its own tubes, not by the sun.
-    wall: lit(0x8f8779), ceiling: lit(0x8a6238), floor: lit(0x2c2f30), seat: standard(0xb23a2c, 0.95, 0, { emissive: 0x8a2c20, emissiveIntensity: 0.45 }),
-    tubes: new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff2d6).multiplyScalar(2) }),
+    wall: lit(0x8f8779), ceiling: lit(0x8a6238), floor: lit(0x2c2f30), seat: lit(0xb23a2c),
+    tubes: lamps,
   };
   const add = (parts: Parts, m: THREE.Material, ...g: THREE.BufferGeometry[]) => { parts.set(m, [...(parts.get(m) ?? []), ...g]); };
   const into = (parts: Parts): Put => (m, ...g) => add(parts, m, ...g);

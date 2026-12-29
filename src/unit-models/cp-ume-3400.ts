@@ -16,6 +16,7 @@
 
 import * as THREE from "three";
 
+import { litSaloon } from "./saloon.ts";
 import {
   acUnit, box, canvasTexture, equipment, flank, lerpTable, merge, noseLoft, rod, roundRect, surface, toGroup,
 } from "./shapes.ts";
@@ -352,7 +353,7 @@ export default (P: TrainProfile): UnitModel => {
     const finish = wrap("finish", 1024);
     return weather(new THREE.MeshStandardMaterial({ map: wrap("colour", 4096), roughnessMap: finish, metalnessMap: finish, roughness: 1, metalness: 1, vertexColors: true }), { ...dirt, grime: 0.6, dust: 0.3, wave: 0.03 });
   };
-  const lit = (color: number) => new THREE.MeshBasicMaterial({ color });
+  const { lit, lamps, glass } = litSaloon(0xfff6e6, 2.2);
   const M = {
     skin: { end: { 1: skin("end", 1), [-1]: skin("end", -1) }, middle: { 1: skin("middle", 1), [-1]: skin("middle", -1) } } as Record<Car, Record<Side, THREE.Material>>,
     yellow: worn(standard(YELLOW, 0.4, 0, { side: THREE.DoubleSide }), 0.4, 0.3),
@@ -362,10 +363,7 @@ export default (P: TrainProfile): UnitModel => {
     deck: worn(standard(0x3b4046, 0.75, 0.2), 0.7, 0.7, 0, 0x2b2825),
     bellows: worn(standard(0x46535f, 0.8, 0, { side: THREE.DoubleSide }), 0.6, 0.3),
     rubber: standard(0x111214, 0.85, 0, { side: THREE.DoubleSide }),
-    glass: new THREE.MeshPhysicalMaterial({
-      color: 0x030405, roughness: 0.05, ior: 1.9, transparent: true, opacity: 0.8, depthWrite: false,
-      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-    }),
+    glass: glass(0x030405, 0.8),
     under: worn(standard(0x3a342e, 0.85, 0.2, shaded), 0.8, 0.6, 0, 0x4a3c2e),
     wheel: worn(standard(0x55493f, 0.6, 0.5, shaded), 0.6, 0.4, 0, 0x4a3a2c),
     steel: worn(standard(0x8d8f8e, 0.35, 0.85), 0.4, 0.3),
@@ -376,9 +374,9 @@ export default (P: TrainProfile): UnitModel => {
     arrester: standard(0x3a5c86, 0.35),
     pan: standard(0x3a3c3e, 0.5, 0.6),
     // The saloon is lit by its own tubes, not by the sun.
-    wall: lit(0x9b9c96), ceiling: new THREE.MeshBasicMaterial({ color: 0xa3a39c, side: THREE.DoubleSide }), floor: lit(0x53585c),
-    seat: standard(0x7c1a20, 0.95, 0, { emissive: 0x6a1218, emissiveIntensity: 0.5 }), pole: lit(0xc98a14),
-    tubes: new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff6e6).multiplyScalar(2.2) }),
+    wall: lit(0x9b9c96), ceiling: lit(0xa3a39c, { side: THREE.DoubleSide }), floor: lit(0x53585c),
+    seat: lit(0x7c1a20), pole: lit(0xc98a14),
+    tubes: lamps,
   };
   const add = (parts: Parts, m: THREE.Material, ...g: THREE.BufferGeometry[]) => { parts.set(m, [...(parts.get(m) ?? []), ...g]); };
   const into = (parts: Parts): Put => (m, ...g) => add(parts, m, ...g);

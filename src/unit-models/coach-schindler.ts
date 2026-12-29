@@ -12,6 +12,7 @@
 
 import * as THREE from "three";
 
+import { litSaloon } from "./saloon.ts";
 import { box, canvasTexture, flank, lerpTable, merge, rod, roundRect, surface, toGroup } from "./shapes.ts";
 import { cpRibbon } from "./cp-logo.ts";
 import { brakeHoses, buffers, coachBogie, endWall, gangway, screwCoupling } from "./drawgear.ts";
@@ -59,7 +60,7 @@ function paintSoiling(ctx: CanvasRenderingContext2D) {
   ctx.fillStyle = "rgba(0,255,0,0.4)"; ctx.fillRect(0, Y(LOW + 0.33), LENGTH_M, 0.008);
 }
 
-const lit = (color: number, side: THREE.Side = THREE.FrontSide) => new THREE.MeshBasicMaterial({ color, side });
+const { lit, lamps, glass } = litSaloon(0xffe9c4, 2);
 const occlusion = (y: number, z: number, ny: number) => (Math.abs(z) > 1.34 || y > FLOOR ? 0.75 + 0.25 * THREE.MathUtils.smoothstep(y, 0.3, 1.5) : (0.26 + 0.74 * Math.min(1, Math.abs(z) / 1.25) ** 2) * (ny < -0.5 ? 0.5 : 1));
 
 export function makeSchindler(gaugeM: number) {
@@ -78,8 +79,8 @@ export function makeSchindler(gaugeM: number) {
     under: worn(standard(0x332d28, 0.85, 0.2, shaded), 0.85, 0.6, 0, 0x4a3c2e), wheel: worn(standard(0x5a4b3f, 0.6, 0.5, shaded), 0.6, 0.4, 0, 0x4a3a2c),
     cover: worn(standard(0xa7a59f, 0.7, 0.2), 0.6, 0.5), iron: worn(standard(0x3b322d, 0.6, 0.5), 0.6, 0.4), rubber: standard(0x101113, 0.8, 0, two),
     tapRed: standard(0xb01a18, 0.5), tapYellow: standard(0xc9a81c, 0.5), plate: worn(standard(0x55585a, 0.6, 0.5, two), 0.6, 0.5), dark: standard(0x101112, 0.95, 0, two),
-    glass: new THREE.MeshPhysicalMaterial({ color: 0x030405, roughness: 0.05, ior: 1.8, transparent: true, opacity: 0.62, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }),
-    wall: lit(0x8a7c5c), ceiling: lit(0x8d8468, THREE.DoubleSide), floor: lit(0x2c2622), seat: standard(0x5a2c1c, 0.8, 0, { emissive: 0x5a2c1c, emissiveIntensity: 0.35 }), curtain: lit(0x7a3418),
+    glass: glass(0x030405, 0.62, { roughness: 0.05, ior: 1.8 }),
+    wall: lit(0x8a7c5c), ceiling: lit(0x8d8468, { side: THREE.DoubleSide }), floor: lit(0x2c2622), tubes: lamps, seat: lit(0x5a2c1c), curtain: lit(0x7a3418),
     mark: standard(0xffffff, 0.5, 0, { transparent: true, map: canvasTexture(1536, 320, (c) => {
       c.scale(1536 / 2.95, 1536 / 2.95);
       c.fillStyle = "#f0f0ec"; cpRibbon(c, 0.02, 0.13, 0.68);
@@ -157,6 +158,7 @@ export function makeSchindler(gaugeM: number) {
       for (let x = x0; x < x1; x += 1.605) put(M.curtain, box(x - 0.09, x + 0.09, 2.0, 2.97, side * 1.33, side * 1.37));
       for (let x = x0 + 0.35; x < x1 - 0.3; x += 0.8) put(M.seat, box(x, x + 0.1, FLOOR + 0.4, FLOOR + 1.12, side * 0.34, side * 1.36), box(x + 0.04, x + 0.42, FLOOR + 0.35, FLOOR + 0.46, side * 0.34, side * 1.36));
     }
+    for (const s of [-1, 1]) put(M.tubes, box(x0, x1, 3.27, 3.3, s * 0.42, s * 0.5));
     put(M.ceiling, box(x0, x1, 3.32, 3.34, -1.36, 1.36)); put(M.floor, box(x0, x1, FLOOR - 0.03, FLOOR, -1.4, 1.4));
     for (const x of [x0, x1]) for (const s of [-1, 1]) put(M.ceiling, box(x - 0.01, x + 0.01, FLOOR, 3.33, s * 0.4, s * 1.38));
   }

@@ -7,6 +7,7 @@
 
 import * as THREE from "three";
 
+import { EYES, ofSaloon, saloonNight } from "../unit-models/saloon.ts";
 import { shutOut } from "./tunnels.ts";
 
 import type { Train, Trip, UnitCar, UnitModel } from "../content/trains.ts";
@@ -149,7 +150,7 @@ export class TrainForms {
         for (const m of [it.material].flat() as THREE.Material[]) {
           uses.add(m);
           for (const v of Object.values(m)) if (v instanceof THREE.Texture) uses.add(v);
-          if (m instanceof THREE.MeshStandardMaterial && !this.dark.has(m)) { this.dark.add(m); shutOut(m, "other"); }
+          if ((m instanceof THREE.MeshStandardMaterial || ofSaloon(m)) && !this.dark.has(m)) { this.dark.add(m); shutOut(m, "other"); }
         }
       });
     }
@@ -230,7 +231,13 @@ export class TrainForms {
       if (parent) parent.add(object); else studio.remove(object);
     }
     for (const it of hidden) it.visible = true;
-    const material = shutOut(new THREE.MeshStandardMaterial({ map: seen.texture, emissiveMap: glow.texture, emissive: 0xffffff, emissiveIntensity: 1, roughness: 0.55, alphaTest: 0.5 }), "other");
+    const plain = new THREE.MeshStandardMaterial({ map: seen.texture, emissiveMap: glow.texture, emissive: 0xffffff, roughness: 0.55, alphaTest: 0.5 });
+    plain.onBeforeCompile = (shader) => {
+      shader.uniforms.saloonNight = saloonNight;
+      shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nuniform float saloonNight;")
+        .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\ntotalEmissiveRadiance *= ${EYES};`);
+    };
+    const material = shutOut(plain, "other");
     const trial = new THREE.Mesh(shapes[0], material);
     await renderer.compileAsync(trial, this.camera, this.scene);
     type.afar = { lengthM: type.model.lengthM, material, heads, cars: shapes.map((geometry, k) => ({ geometry, behind: cars[k].behind, pivot: cars[k].pivot })) };
@@ -238,8 +245,9 @@ export class TrainForms {
 
   /** Takes one picture of what is in the studio. */
   private shoot(to: THREE.WebGLRenderTarget, light: number, [x, y, w, h]: number[], first: boolean): void {
-    const { renderer, studio } = this, { autoClear, shadowMap: { needsUpdate } } = renderer, color = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha();
+    const { renderer, studio } = this, night = saloonNight.value, { autoClear, shadowMap: { needsUpdate } } = renderer, color = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha();
     studio.environmentIntensity = light;
+    saloonNight.value = 1 - light;
     to.viewport.set(x, y, w, h);
     renderer.setRenderTarget(to);
     renderer.autoClear = false;
@@ -248,13 +256,11 @@ export class TrainForms {
     renderer.shadowMap.needsUpdate = false;
     renderer.render(studio, this.eye);
     renderer.setRenderTarget(null);
+    saloonNight.value = night;
     renderer.setClearColor(color, alpha);
     Object.assign(renderer, { autoClear });
     renderer.shadowMap.needsUpdate = needsUpdate;
   }
-
-  /** How brightly the windows of far trains shine by themselves. */
-  set night(v: number) { for (const { afar } of this.known.values()) if (afar) (afar.material as THREE.MeshStandardMaterial).emissiveIntensity = v; }
 
   /** Lets go of looks that no train has had for a while. */
   private tidy(): void {

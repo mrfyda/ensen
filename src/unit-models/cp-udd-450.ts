@@ -18,6 +18,7 @@
 
 import * as THREE from "three";
 
+import { litSaloon } from "./saloon.ts";
 import { box, canvasTexture, cpMark, flank, lerpTable, merge, rod, roundRect, surface, toGroup } from "./shapes.ts";
 import { perText, SMALL, stationSign, writeDots } from "./signs.ts";
 import { weather } from "./weathering.ts";
@@ -229,7 +230,7 @@ export default (P: TrainProfile): UnitModel => {
     normalMap: rib((t) => { const y = tilt(t), k = 1 / Math.hypot(1, y); return [128, 128 + 127 * y * k, 128 + 127 * k]; }, false), normalScale: new THREE.Vector2(1, 1),
     map: rib((t) => { const v = 255 * (1 - 0.62 * groove(t)); return [v, v, v]; }, true),
   };
-  const lit = (color: number) => new THREE.MeshBasicMaterial({ color });
+  const { lit, lamps, glass } = litSaloon(0xfff3da, 1.8);
   const M = (() => {
     const soiling = { motor: canvasTexture(4096, 512, (c) => paintSoiling(c, "motor"), false), trailer: canvasTexture(4096, 512, (c) => paintSoiling(c, "trailer"), false) };
     return (car: Car) => {
@@ -261,13 +262,10 @@ export default (P: TrainProfile): UnitModel => {
     iron: standard(0x35312d, 0.7, 0.45),
     lampBody: standard(0x8d9091, 0.35, 0.7),
     cockRed: standard(0xa33a2c, 0.6), cockYellow: standard(0xc79a1e, 0.6),
-    glass: new THREE.MeshPhysicalMaterial({
-      color: 0x040506, roughness: 0.06, ior: 1.8, transparent: true, opacity: 0.86, depthWrite: false,
-      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-    }),
-    wall: lit(0x7d7770), ceiling: new THREE.MeshBasicMaterial({ color: 0x9a948c, side: THREE.DoubleSide }), floor: lit(0x3a2d26),
-    seat: standard(0x23409a, 0.9, 0, { emissive: 0x1c337c, emissiveIntensity: 0.5 }),
-    tubes: new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff3da).multiplyScalar(1.8) }),
+    glass: glass(0x040506, 0.86, { roughness: 0.06, ior: 1.8 }),
+    wall: lit(0x7d7770), ceiling: lit(0x9a948c, { side: THREE.DoubleSide }), floor: lit(0x3a2d26),
+    seat: lit(0x23409a),
+    tubes: lamps,
     side: new THREE.MeshStandardMaterial({ map: canvasTexture(768, 432, (c) => mark(c, 384, 207, 740, "#a3262a"), true), transparent: true, roughness: 0.5 }),
     // The motor car's plate, read off a photo of 0467; the trailer's was not legible.
     plate: new THREE.MeshStandardMaterial({ map: canvasTexture(1024, 48, (c) => {

@@ -29,7 +29,17 @@ const EYES: Pick<Look, "from" | "to" | "fov"> = { from: [1, -0.4, 2.5], to: [26,
 /** The train from beside its cab, as the outside view shows it first, and from the other side. */
 const BESIDE: Pick<Look, "from" | "to" | "fov"> = { from: [9.5, 7.8, 2.3], to: [-4.5, 0, 2], fov: 36 }, ACROSS: typeof BESIDE = { ...BESIDE, from: [9.5, -7.8, 2.3] };
 
+/** One train of every type out in the open, by the number of its Service. */
+const TYPES: Record<string, string> = {
+  "0350": "481/2026-12-28", 450: "583/2026-12-28", 592: "877/2027-03-25", 1400: "993/2026-12-28", 2240: "893/2026-12-28", 2300: "17213/2026-12-28", 2600: "853/2026-12-28", 3150: "19031/2026-12-28",
+  3400: "15161/2026-12-28", 3500: "16013/2026-12-28", 4000: "124/2026-12-28", 5600: "515/2026-12-28", 9630: "5107/2026-12-28",
+};
+
 const LOOKS: Record<string, Look> = {
+  ...Object.fromEntries(Object.entries(TYPES).flatMap(([type, drive]): [string, Look][] => [
+    [`type-${type}`, { drive, at: 6000, ...BESIDE }],
+    [`flank-${type}`, { drive, at: 6000, from: [type === "0350" ? -2 : -22, 8.5, 2.4], to: [type === "0350" ? -11 : -31, 0, 2.1], fov: 40 }],
+  ])),
   "campanha-outside": { drive: "15703/2026-12-14", at: 2653, ...BESIDE },
   "campanha-canopy": { drive: "15703/2026-12-14", at: 2690, from: [-30, 4.4, 2.6], to: [0, 3.4, 2.2], fov: 58 },
   "douro-outside": { drive: "995/2026-12-28", at: 30_000, ...BESIDE },

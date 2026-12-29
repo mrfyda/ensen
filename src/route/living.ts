@@ -55,7 +55,6 @@ export function createLiving({ renderer, scene, surfaces }: Stage, light: Light,
     },
     show(nose, camera) {
       forms.work();
-      forms.night = light.night;
       posts.place(nose);
       boards.place(nose, light.night);
       const traffic = o.traffic();

@@ -20,6 +20,7 @@
 
 import * as THREE from "three";
 
+import { litSaloon } from "./saloon.ts";
 import { box, brushedTexture, canvasTexture, cpMark, flank, lerpTable, merge, rod, roundRect, surface, toGroup } from "./shapes.ts";
 import { weather } from "./weathering.ts";
 
@@ -146,7 +147,7 @@ export default (P: TrainProfile): UnitModel => {
   const metal = (color: number, roughness: number, grime: number, wave: number) => worn(new THREE.MeshPhysicalMaterial({
     color, roughness, metalness: 0.8, anisotropy: 0.4, vertexColors: true, map: brushed, roughnessMap: brushed, side: THREE.DoubleSide,
   }), grime, 0.4, wave, 0x574a3c);
-  const lit = (color: number) => new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide });
+  const { lit, lamps, glass } = litSaloon(0xfff2d6, 2);
   const M = {
     ribbed: metal(0xb7b5af, 0.4, 0.8, 0.02),
     plain: metal(0xb0aea8, 0.44, 0.75, 0.05),
@@ -164,10 +165,7 @@ export default (P: TrainProfile): UnitModel => {
     pod: worn(standard(0xa9a69e, 0.42, 0.6), 0.45, 0.4, 0.05),
     rubber: standard(0x101113, 0.8),
     dark: standard(0x0c0d0e, 0.95),
-    glass: new THREE.MeshPhysicalMaterial({
-      color: 0x04090a, roughness: 0.05, ior: 1.9, transparent: true, opacity: 0.86, depthWrite: false, side: THREE.DoubleSide,
-      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-    }),
+    glass: glass(0x04090a, 0.86),
     screen: new THREE.MeshPhysicalMaterial({
       color: 0x030506, roughness: 0.04, ior: 1.9, transparent: true, opacity: 0.5, depthWrite: false, side: THREE.DoubleSide,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
@@ -185,9 +183,9 @@ export default (P: TrainProfile): UnitModel => {
     blind: standard(0x7d919b, 0.9),
     desk: standard(0x35465a, 0.5),
     // The saloon is lit by its own tubes, not by the sun.
-    wall: lit(0x77775a), ceiling: lit(0x6b6c54), floor: lit(0x202224), cabWall: lit(0x3d4244),
-    seat: standard(0x1c8f96, 0.95, 0, { emissive: 0x156a70, emissiveIntensity: 0.4 }), seatBack: standard(0x33363a, 0.8),
-    tubes: new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff2d6).multiplyScalar(2) }),
+    wall: lit(0x77775a, { side: THREE.DoubleSide }), ceiling: lit(0x6b6c54), floor: lit(0x202224), cabWall: standard(0x3d4244, 0.8),
+    seat: lit(0x1c8f96), seatBack: standard(0x33363a, 0.8),
+    tubes: lamps,
     mark: standard(0xffffff, 0.55, 0, {
       transparent: true, side: THREE.FrontSide,
       map: canvasTexture(512, 300, (c) => {

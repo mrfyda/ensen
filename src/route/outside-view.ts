@@ -20,6 +20,7 @@ import { SkyShade } from "./sky-shade.ts";
 import { OFTEN, SunShadows } from "./sun-shadows.ts";
 import { trackShade } from "./track-shade.ts";
 import { runWater, WaterMirror } from "./water.ts";
+import { ofSaloon, saloonNight } from "../unit-models/saloon.ts";
 import { lampsHere, openAirM, shutOut, trainInDark } from "./tunnels.ts";
 
 import type { Trip, UnitCar, UnitModel } from "../content/trains.ts";
@@ -111,7 +112,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
     object.add(shade(lengthM, centreM));
   }
   const skins = new Set<THREE.Material>();
-  for (const { object } of cars) object.traverse((it) => { if (it instanceof THREE.Mesh) for (const m of [it.material].flat()) if (m instanceof THREE.MeshStandardMaterial) skins.add(m); });
+  for (const { object } of cars) object.traverse((it) => { if (it instanceof THREE.Mesh) for (const m of [it.material].flat()) if (m instanceof THREE.MeshStandardMaterial || ofSaloon(m)) skins.add(m); });
   for (const m of skins) shutOut(m, "train");
   trainInDark.lengthM.value = trainM;
   // By day, in a tunnel, where its faint edges are seen too, and at night, when it is all there is to see by.
@@ -246,6 +247,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
     }
     world.place(nose, velMs);
     lampsHere.value = world.lampsAt(s);
+    saloonNight.value = light.night;
     if (world.shades && !cab) trainInDark.along.value.forEach((_, i, along) => { const at = s - (i / (along.length - 1)) * trainM; along[i] = darkAt(at); trainInDark.lamp.value[i] = world.lampsAt(at); });
     return s;
   }
