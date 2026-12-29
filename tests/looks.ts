@@ -45,6 +45,8 @@ const LOOKS: Record<string, Look> = {
   "country-platform": { drive: "6400/2026-12-28", at: 26_895, from: [10, 4, 2.4], to: [24, 0, 0], fov: 50 },
   "throat-ahead": { drive: "15703/2026-12-14", at: 2290, ...EYES },
   "tunnel-ahead": { drive: "18839/2026-12-30", at: 2560, ...EYES },
+  "bridge-ahead": { drive: "995/2026-12-28", at: 46_570, ...EYES },
+  "bridge-side": { drive: "995/2026-12-28", at: 46_640, from: [8, 8, 3.2], to: [24, 1, -0.6], fov: 50 },
   "vouga-ahead": { drive: "5200/2026-12-26", at: 13_300, ...EYES },
 };
 /** Of a clear day at the end of December. */

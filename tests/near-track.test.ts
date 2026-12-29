@@ -55,6 +55,14 @@ test("every track near ours is there, to its own gauge", async () => {
   assert.deepEqual(s.tracks.map((t) => [t.gaugeM, t.points[1] - NORTH, !!t.wires]).sort((a, b) => Number(a[0]) - Number(b[0])), [[1, -9, false], [1.668, 4, true]]);
 });
 
+test("a track lies on what photos of its line show, and one with no name on what ours does", async () => {
+  const named = (line: number, more: Partial<Section>): NetworkPiece => ({ ...PIECES["0_0"], lines: ["Linha do Douro", "Linha de Cascais", "Linha do Norte"], sections: [track(1, 0, 3000, NORTH, { line, ...more }), track(2, 0, 3000, NORTH + 4), track(3, 0, 3000, NORTH - 9, { line: 2 })] });
+  const beds = async (piece: NetworkPiece) => { const s = await new NearTrack(RUN, INDEX, async (id) => (id === "0_0" ? piece : PIECES[id]), (v) => v, { at: hill, near: async () => {} }).stretch(0, 1000); return [s.bed, ...s.tracks.map((t) => t.bed)].map((b) => `${b.timber ? "timber" : "concrete"}${b.brown ? ", brown" : ""}`); };
+  assert.deepEqual(await beds(named(0, { wires: undefined })), ["timber", "timber", "concrete"], "the Douro without wires");
+  assert.deepEqual(await beds(named(0, {})), ["concrete", "concrete", "concrete"], "and with them");
+  assert.deepEqual(await beds(named(1, {})), ["concrete, brown", "concrete, brown", "concrete"]);
+});
+
 test("a platform is brought to where the trains of each track want its edge", async () => {
   const { platforms: [p] } = await railway().stretch(0, 2000), north = p.outline.filter((_, i) => i % 2).map((y) => y - NORTH);
   assert.equal(p.edges.length, 2);

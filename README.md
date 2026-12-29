@@ -178,6 +178,10 @@ seconds, which must not change a stop or the score. `--shots DIR` keeps
 pictures on the way. `pnpm world:all` needs `scenery/` and `timetable/`, and takes some
 minutes.
 
+To compare two versions of the game, serve both: `node tests/looks.ts <dir> --url …` takes
+pictures of the same places at the same moments, and `node tests/frame-times.ts
+19221/2026-12-30 --url A,B` times the same drive in each by turns.
+
 Two things no headless test can reach: the decoded IMAGE (verified frame-exact
 against ffmpeg with `tools/spot_check.py` — ADR-0010 D5) and what the sound is LIKE,
 which takes an ear. What can be measured of it is: `pnpm test` has what it must and must
@@ -213,6 +217,7 @@ cab or beside the track, and is on the dev server only.
 | Speed limits that the map has wrong, with sources | `network/limit-corrections.yaml` |
 | Where on that network a film was shot, moment by moment: which trains can show it, and which frame | `tools/film_lineup.py`, then `tools/film_way.py` → `network/films.json`; read by `src/content/film-way.ts`, changed to and from in `src/route/windscreen.ts` |
 | The signals of that network, and the other trains between them | `tools/signals.py` → `network/signals.json` (`signals.txt` counts what is mapped and assumed); `src/engine/interlocking.ts`, `src/engine/traffic.ts`; drawn by `src/route/living.ts`; the rules, the looks and their sources: `docs/signalling.md` |
+| What track and platforms are made of | `tools/surfaces.py` (needs numpy and Pillow) → `assets/surfaces/`: made from photographs free of rights, named in its `credits.json`; laid out in metres after photos of Portuguese stations |
 | The land and everything on it along the network → generated, not committed | `tools/scenery.py` → `scenery/` (`report.txt` says what is guessed, coarse or dropped), drawn as a train moves; beside one exported line: `tools/scenery_line.py` |
 | Train profiles (physics + where the axles are + what it sounds like + cab HUD skin id) | `trains/<id>/profile.yaml` (ADR-0007) |
 | CP's timetable: every train, its calls and times → generated, not committed | `tools/cp_timetable.py` → `timetable/timetable.json` (accents in station names © OpenStreetMap contributors, ODbL) |

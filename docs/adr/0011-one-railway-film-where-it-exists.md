@@ -15,7 +15,8 @@ railway, not a separate game.
   real houses, woods and roads, drawn in 3D as the train moves. The reason given for film
   alone was near-zero asset cost for photoreal authenticity. That still holds where a film
   exists, but it made the catalogue grow one Recording at a time. The built world costs no
-  assets either: it is made from open map and survey data.
+  assets of a place either: it is made from open map and survey data, and wears a few surfaces
+  that serve everywhere (`assets/surfaces/`, made by `tools/surfaces.py`).
 - **ADR-0008 (a new Unit needs a Recording).** A Unit becomes playable by having a sourced
   profile and Services that it runs. **Authentic pairing stays, and is wider: the Service
   decides the train, and there is no train picker.** Where no source says which of two
@@ -77,7 +78,8 @@ railway, not a separate game.
   drives, over bare ground level with the track. Without the timetable there are no trains
   to choose, and the page says what is missing.
 - Credits are owed for all of it wherever it is seen: OpenStreetMap, Direção-Geral do
-  Território, Copernicus and Spain's IGN, EUBUCCO, ESA WorldCover, and CP.
+  Território, Copernicus and Spain's IGN, EUBUCCO, ESA WorldCover, and CP. The photographs its
+  surfaces are made from are free of rights, and are credited too (`assets/surfaces/credits.json`).
 - The rail's height across long bridges is carried over from either side, so the Tagus
   bridge at Lisbon stands far lower than the real one, and on plain piers.
 - Where a Recording is lined up with the Network (`network/films.json`), `F` changes the

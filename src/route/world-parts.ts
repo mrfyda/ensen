@@ -152,6 +152,7 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
   share(pieces, line.points.slice(2 * railFrom, 2 * railTo + 2), plan.pathZ.slice(railFrom, railTo + 1), o.gaugeM, o.bed);
   for (const t of plan.tracks) share(pieces, t.points, t.z, t.gaugeM ?? o.gaugeM, t.bed);
   for (const b of plan.bridges) share(decksIn, b.points, b.z, o.gaugeM);
+  const bridged = new Set(plan.bridges.flatMap(({ points: p }) => p.flatMap((x, i) => (i % 2 ? [] : [`${x} ${p[i + 1]}`]))));
   for (const p of plan.platforms) push(platformsIn, Math.floor(line.locate(p.outline[0], p.outline[1]).s / CHUNK_M), p);
 
   // ── The ground of a plan that has rows of its own ────────────────────────
@@ -285,7 +286,7 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
         }
         return made({ surface: "deck", geometry: deck.geometry(2) }, ...(piers.length ? [{ surface: "concrete" as const, geometry: mergeGeometries(piers) }] : []));
       },
-      () => made(...beds(mine, beside, centre)),
+      () => made(...beds(mine, beside, (x, y) => bridged.has(`${x} ${y}`), centre)),
       () => made(...[...Map.groupBy(mine, (p) => `${p.gaugeM} ${p.bed.timber} ${p.bed.brown}`).values()].flatMap((laid) => sleepers(laid, o.sleeperSpacingM, key, centre))),
       () => {
         const out = none();

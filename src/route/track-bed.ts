@@ -73,8 +73,8 @@ function dirt(x: number, y: number, off: number, gaugeM: number, brown: boolean,
   return [0, 1, 2].map((k) => black * (1 - much * (1 - lerp(GREASE[k], DUST[k], rail))) * (1 - (0.25 + 0.75 * age * patch) * (1 - AGE[k])) * (brown ? TAN[k] : 1));
 }
 
-/** Ballast, rails and their heads, for some lengths of track among `all` that are near. */
-export function beds(laid: Piece[], all: Piece[], centre: Place): Part[] {
+/** Ballast, rails and their heads, for some lengths of track among `all` that are near. No stones lie beside the ballast where a bridge has its walls. */
+export function beds(laid: Piece[], all: Piece[], onBridge: (x: number, y: number) => boolean, centre: Place): Part[] {
   const bed = new Ribbon(centre), foot = new Ribbon(centre), smear = new Ribbon(centre), rust = new Ribbon(centre), head = new Ribbon(centre);
   for (const { points: p, z, dark, lamp, along, gaugeM, bed: { timber, brown } } of laid) {
     // Where tracks come together their beds overlap, and have to be as dirty as each other there.
@@ -93,7 +93,7 @@ export function beds(laid: Piece[], all: Piece[], centre: Place): Part[] {
       return dirt(x, y, Math.sqrt(least), gaugeM, brown, lamp?.[i] ?? 0);
     };
     bed.lay(p, z, narrowed(BED, gaugeM), { dark, lamp, paint: (x, y, i, k) => { const at = Math.max(0, Math.abs(BED[k][0]) - 2.4) / 0.8; return paint(x, y, i).map((v, c) => v * (1 - at * (1 - EARTH[c]))); } });
-    for (const [side, cover] of [[mirrored(FOOT), [...COVER].reverse()], [FOOT, COVER]] as const) foot.lay(p, z, narrowed(side, gaugeM), { dark, lamp, paint: (x, y, i, k) => [...paint(x, y, i).map((v, c) => v * EARTH[c]), cover[k]] });
+    for (const [side, cover] of [[mirrored(FOOT), [...COVER].reverse()], [FOOT, COVER]] as const) foot.lay(p, z, narrowed(side, gaugeM), { dark, lamp, paint: (x, y, i, k) => [...paint(x, y, i).map((v, c) => v * EARTH[c]), cover[k] === COVER[2] && onBridge(p[2 * i], p[2 * i + 1]) ? 0 : cover[k]] });
     const [stone, sleeper] = timber ? [SMEARED.stone, SMEARED.timber] : [SMEARED.stone, SMEARED.concrete];
     smear.lay(p, z, narrowed(SMEAR, gaugeM), {
       dark, lamp, along: { v: SMEAR.map(([x]) => x / 4), tileM: 8, from: along }, paint: (x, y, i, k) => {
