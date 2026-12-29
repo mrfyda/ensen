@@ -131,11 +131,13 @@ export function tileMesh(land: Heights, at: Place, sizeM: number, dig: Digging |
     };
     // Where land goes into water a cell is split. It is as surveyed again before its edge, so that it meets the next.
     const finer = Math.ceil(step / SHORE_CELL_M), byWater = finer > 1 && shore?.touches(x0, y0, step * n) ? (x: number, y: number) => shore.touches(x, y, step) : undefined;
-    // So is a cell beside track where the ground is steep, or steep next to it.
+    // So is a cell beside track where the ground is steep, or steep next to it, and every one by a mouth, or they would part apart.
+    // Over our own track the ground is cut away by whole cells.
     const closer = Math.ceil(step / ROUGH_CELL_M), banks = new Set<number>();
-    if (dig && closer > 1) for (let r = -1; r <= n; r++) for (let c = -1; c <= n; c++) {
+    if (near && closer > 1) for (let r = -1; r <= n; r++) for (let c = -1; c <= n; c++) {
       const x = x0 + (c + 0.5) * step, y = y0 + (r + 0.5) * step;
-      if (dig.apart(x, y) < ROUGH_WITHIN_M + step && climb(x, y, step / 2) > 0.36) for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) banks.add((r + a) * 1000 + c + b);
+      if (near.byMouth(x, y, step)) banks.add(r * 1000 + c);
+      else if (dig.apart(x, y) < ROUGH_WITHIN_M + step && climb(x, y, step / 2) > 0.36) for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) if (!near.onTrack(x + b * step, y + a * step, step)) banks.add((r + a) * 1000 + c + b);
     }
     const cellOf = (x: number, y: number) => Math.round((y - y0) / step) * 1000 + Math.round((x - x0) / step), split = byWater || banks.size ? (x: number, y: number) => banks.has(cellOf(x, y)) || !!byWater?.(x, y) : undefined;
     const { ids, places } = sheet(x0, y0, step, n, split);
@@ -276,6 +278,11 @@ function digging({ line, tunnels, ceiling, points: [i0, i1] }: Digging) {
     return true;
   }
 
+  /** Whether a cell is where a mouth parts the ground, or right beside that. */
+  const byMouth = (x: number, y: number, wide: number) => near.some((n) => Math.abs(n.ahead({ x, y })) < FREE_IN_M + wide && n.past(n.right({ x, y })) < FADE_M + wide);
+  /** Whether our own track, open or not, runs through a cell. */
+  const onTrack = (x: number, y: number, wide: number) => { const on = locate(x, y); return !!on && Math.abs(on.off) < ROOM_M + 0.71 * wide; };
+
   /** Our own open track by a steep piece of ground: the room a train needs along it. */
   function open(middle: Pick<Point, "x" | "y">, low: number, high: number) {
     const on = locate(middle.x, middle.y);
@@ -317,7 +324,7 @@ function digging({ line, tunnels, ceiling, points: [i0, i1] }: Digging) {
     }
     return sides;
   }
-  return { settle, parts, touches };
+  return { settle, parts, touches, onTrack, byMouth };
 }
 
 /** What is left of a flat, convex shape when what lies inside all of these bounds is taken away. */

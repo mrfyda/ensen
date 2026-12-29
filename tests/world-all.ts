@@ -31,6 +31,8 @@ import type { TrainProfile } from "../schemas/types.js";
 const ROOT = path.join(import.meta.dirname, "..");
 /** Three cores are left for whoever uses this computer meanwhile. */
 const PROCESSES = Math.max(1, availableParallelism() - 3);
+/** The way is told apart by cells this wide (m), and so many new ones in a tile are other track. */
+const CELL_M = 25, OTHER_CELLS = 5;
 /** Things a process is given to build at a time. */
 const AT_ONCE = 24;
 /** What a train takes up: metres either side of the middle of its track, and from just over the rail to under the wires. */
@@ -41,8 +43,8 @@ const FINE = 1.2, SOME = 10;
 const readJson = (file: string) => JSON.parse(fs.readFileSync(path.join(ROOT, file), "utf8"));
 
 interface Found { path: string; posM: number; what: string }
-/** One thing to build and look at, on the way along one run of a path. `keys` say which track it is seen from: a tile is looked at again for other track through it. */
-interface Look { what: "length" | "tile"; id: string; s: number; keys: string[] }
+/** One thing to build and look at, on the way along one run of a path, and the places on the way there, in cells of CELL_M. */
+interface Look { what: "length" | "tile"; id: string; s: number; cells: [number, number][] }
 interface Way { path: string; run: number }
 type Job = Way & { looks?: Look[] };
 type Done = Way & { looks?: Look[]; runs?: number; found?: Found[] };
@@ -81,12 +83,11 @@ async function assemble(sources: ServiceSources<TrainProfile>, id: string): Prom
 /** Everything that is to be built along a run. */
 function wanted({ run, builder }: { run: ServiceRun; builder: WorldBuilder }): Look[] {
   const nose = run.track.fit[0][1], end = run.calls.at(-1)!.posM + nose, { line } = builder, looks = new Map<string, Look>();
-  for (let s = Math.max(0, nose - 100), k = 0; s < end + 200; s += 50) {
+  for (let s = Math.max(0, nose - 100); s < end + 200; s += CELL_M) {
     const { x, y } = line.at(s), n = Math.floor(s / CHUNK_M), middle = line.at((n + 0.5) * CHUNK_M), tile = `${Math.floor(x / TILE_M)}_${Math.floor(y / TILE_M)}`;
-    while (k + 1 < run.sections.length && run.sections[k].toM + nose < s) k++;
-    if (!looks.has(`length ${n}`)) looks.set(`length ${n}`, { what: "length", id: String(n), s, keys: [`length ${Math.round(middle.x / 100)} ${Math.round(middle.y / 100)}`] });
-    const key = `tile ${tile} ${Math.abs(run.sections[k].id)}`, known = looks.get(tile);
-    if (!known) looks.set(tile, { what: "tile", id: tile, s, keys: [key] }); else if (!known.keys.includes(key)) known.keys.push(key);
+    if (!looks.has(`length ${n}`)) looks.set(`length ${n}`, { what: "length", id: String(n), s, cells: [[Math.round(middle.x / 100), Math.round(middle.y / 100)]] });
+    const cell: [number, number] = [Math.floor(x / CELL_M), Math.floor(y / CELL_M)], known = looks.get(tile);
+    if (known) known.cells.push(cell); else looks.set(tile, { what: "tile", id: tile, s, cells: [cell] });
   }
   return [...looks.values()];
 }
@@ -175,10 +176,16 @@ if (process.send) {
     ways.set(name({ path, run }), looks!);
     return run + 1 < runs! ? [{ path, run: run + 1 }] : [];
   });
-  // What two paths share is looked at once, on the longer of them.
+  // What two paths share is looked at once, on the longer of them: a tile again only for other track through it, some way from what was looked at.
   const seen = new Set<string>(), jobs: Job[] = [], count = { length: 0, tile: 0 };
   for (const path of ids) for (let run = 0; ways.has(name({ path, run })); run++) {
-    const looks = ways.get(name({ path, run }))!.filter(({ what, keys }) => { const fresh = keys.some((k) => !seen.has(k)); for (const k of keys) seen.add(k); if (fresh) count[what]++; return fresh; });
+    const looks = ways.get(name({ path, run }))!.filter(({ what, id, cells }) => {
+      const name = ([i, j]: [number, number]) => (what === "length" ? `${i} ${j}` : `${id} ${i} ${j}`), beside = what === "length" ? [0] : [-1, 0, 1], fresh = cells.filter((c) => !seen.has(name(c))).length >= Math.min(what === "length" ? 1 : OTHER_CELLS, cells.length);
+      if (!fresh) return false;
+      for (const [i, j] of cells) for (const a of beside) for (const b of beside) seen.add(name([i + a, j + b]));
+      count[what]++;
+      return true;
+    });
     for (let i = 0; i < looks.length; i += AT_ONCE) jobs.push({ path, run, looks: looks.slice(i, i + AT_ONCE) });
   }
   const total = count.length + count.tile, found: Found[] = [], minutes = (ms: number) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;

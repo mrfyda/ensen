@@ -4,6 +4,8 @@
 //  Pictures of the built world from the same places, moments and cameras every time, so
 //  that two versions of the game can be laid side by side.
 //
+//  A place can also be any other one, looking ahead from the seat: 19221/2026-12-30@9000, in metres from the start.
+//
 //    --url URL     where the game is served                          (http://localhost:5173/)
 //    --times a,b   of day, late, dusk, night                          (day)
 //    --ratio N     pixels of the screen to one of the page           (1)
@@ -145,7 +147,8 @@ async function stand(page: Page, { at, from, to, fov, tail }: Look, moment: stri
 }
 
 fs.mkdirSync(out, { recursive: true });
-const browser = await browse({ firefox: o.firefox }), wanted = Object.entries(LOOKS).filter(([n]) => !names.length || names.some((v) => n.startsWith(v)));
+const browser = await browse({ firefox: o.firefox }), anywhere = names.flatMap((v): [string, Look][] => { const [, drive, at] = /^([^@]+)@(\d+)$/.exec(v) ?? []; return drive ? [[v.replaceAll("/", "-"), { drive, at: Number(at), ...EYES }]] : []; });
+const wanted = [...Object.entries(LOOKS).filter(([n]) => !names.length || names.some((v) => n.startsWith(v))), ...anywhere];
 await Promise.all([0, 1, 2].map(async () => {
   for (let next = wanted.shift(); next; next = wanted.shift()) {
     const [name, look] = next;
