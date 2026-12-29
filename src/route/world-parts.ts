@@ -430,7 +430,8 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
   }
 
   function loose(from: number, to: number, centre: Place): Part[] {
-    const keys = [Math.floor(from / CHUNK_M) - 1, Math.floor(from / CHUNK_M), Math.floor(from / CHUNK_M) + 1], slabs = keys.flatMap((k) => platformsIn.get(k) ?? []).map((p) => p.outline);
+    const keys = [Math.floor(from / CHUNK_M) - 1, Math.floor(from / CHUNK_M), Math.floor(from / CHUNK_M) + 1], here = line.at((from + to) / 2);
+    const slabs = plan.platforms.map((p) => p.outline).filter((p) => [here.x, here.y].every((v, k) => { const all = p.filter((_, i) => i % 2 === k); return Math.min(...all) < v + 30 && Math.max(...all) > v - 30; }));
     const crossings = (plan.crossings ?? []).filter((c) => c.s > from - 20 && c.s < to + 20), near = line.indexAt(from), around = (x: number, y: number, m: number, o: number[]) => inside(x + m, y, o) || inside(x - m, y, o) || inside(x, y + m, o) || inside(x, y - m, o);
     return stones({
       pieces: keys.flatMap((k) => pieces.get(k) ?? []).filter((p) => !p.covered), sleeperSpacingM: o.sleeperSpacingM, ends: [line.at(from), line.at(to)],

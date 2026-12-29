@@ -82,7 +82,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
     }
     const ordered = [...tiles].map((id): Wanted => ({ what: "tile", id }));
     // What is under the wheels first, then the ground there, the horizon, and the rest.
-    return [...lengths.slice(0, 4), ...near, ...ordered.slice(0, 5), ...stonesAround(Number.isNaN(stood) ? Math.floor(s / STONES_M) : stood), ...lengths.slice(4), ...[...squares].sort((a, b) => a[1] - b[1]).map(([id]): Wanted => ({ what: "square", id })), ...ordered.slice(5)];
+    return [...lengths.slice(0, 4), ...near, ...ordered.slice(0, 5), ...lengths.slice(4, 7), ...stonesAround(Number.isNaN(stood) ? Math.floor(s / STONES_M) : stood), ...lengths.slice(7), ...[...squares].sort((a, b) => a[1] - b[1]).map(([id]): Wanted => ({ what: "square", id })), ...ordered.slice(5)];
   }
 
   function away(w: Wanted, s: number, x: number, y: number): boolean {
@@ -248,7 +248,8 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
       if (here !== stood) {
         stood = here;
         for (const [key, item] of [...items]) if (item.wanted.what === "stones" && away(item.wanted, s, 0, 0)) drop(key, item);
-        queue = [...stonesAround(here).filter((w) => !items.has(name(w))), ...queue.filter((w) => w.what !== "stones")];
+        const wanted = stonesAround(here).filter((w) => !items.has(name(w))), rest = queue.filter((w) => w.what !== "stones"), after = settling ? 12 : 0;
+        queue = [...rest.slice(0, after), ...wanted, ...rest.slice(after)];
         send();
       }
       for (const { group, wanted } of items.values()) {
