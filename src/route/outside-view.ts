@@ -300,7 +300,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
       doors.pass(seconds);
       light.tick();
     },
-    doors(open) { doors.set(open); },
+    doors(open) { doors.set(open && world.readyAt(lastS)); },
     at(moment, lat, lon) { light.at(moment, lat, lon); },
     inCab(on) {
       cab = on;
