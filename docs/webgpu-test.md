@@ -41,7 +41,8 @@ No fault of the port is known that shows in a picture.
 
 1280x720, Chrome 147 without a window, on the real graphics card (`apple, metal-3`). The page ran at 120
 pictures a second. Every run had a browser of its own, with nothing else heavy running. Medians of 2 or 3
-runs. Between runs, medians differed by up to 5% and the slowest frames by up to 15%, more on the fallback.
+runs. Between runs, medians differed by up to 5%. The 99th percentiles differed by up to 6% in real time, and
+by up to a third at six times the speed.
 
 | Drive | | Present | WebGPU | Fallback |
 | --- | --- | --- | --- | --- |
@@ -72,8 +73,9 @@ Without waiting for the screen, a whole frame takes:
 
 So the new renderer asks **less of the graphics card, by a third to a half, and more of the processor, by
 half to twice as much**. In the cab the processor is what limits the game here, so it gets slower;
-outside, it gets faster. Most of the extra is the cab itself: many small parts, drawn again for up to five
-soft shadows whenever a lever moves.
+outside, it gets faster. Most of the extra is the cab itself: at Rossio 2.1 ms becomes 4.9 on average for the
+cab, and 0.8 becomes 1.3 for the world. A cab is many small parts, and they are drawn again for five soft
+shadows whenever a lever moves.
 
 | | Present | WebGPU | Fallback |
 | --- | --- | --- | --- |
@@ -101,10 +103,11 @@ Longest frame when something new has to be made, one run each (ms):
 
 ## The film
 
-It plays, on filmed Routes and with key F. Each frame costs 3.1 ms of render calls against 1.9, nearly all
-of that for the cab. **In Firefox it is black, with no error:** Firefox does not copy a `VideoFrame` to a
-WebGPU texture. Painting the frame on a canvas first works there, and costs nothing that could be measured
-in Chrome.
+It plays, on filmed Routes and with key F. The film itself costs next to nothing: a frame that brings a new
+picture of it takes at most 0.3 ms longer to draw than one that does not, with either renderer. **In Firefox
+it is black, with no error:** Firefox does not copy a `VideoFrame` to a WebGPU texture. Painting the picture
+on a canvas first works. That takes 2.1 ms for each new picture in Firefox and 0.1 ms in Chrome.
+(`importExternalTexture` does take a `VideoFrame` in Firefox 162 on a Mac, but three.js does not use it here.)
 
 ## What only the new one can do
 
