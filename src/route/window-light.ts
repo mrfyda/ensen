@@ -67,7 +67,7 @@ function work(found: Record<"lamp" | "glass", THREE.Mesh[]>, back: THREE.Matrix4
     }
   });
   if (!(all[0] + all[1])) return null;
-  const data = new Uint8Array(w * h * 4), near = Math.ceil(REACH_M / TEXEL_M), { r, b: blue } = (found.lamp[0].material as THREE.MeshBasicMaterial).color;
+  const data = new Uint8Array(w * h * 4), near = Math.ceil(REACH_M / TEXEL_M);
   for (let j = 0; j < h; j++) {
     const z = (j + 0.5) * TEXEL_M - (h * TEXEL_M) / 2, side = z > 0 ? 1 : 0, out = Math.abs(z) - SIDE_M, edge = THREE.MathUtils.smoothstep(REACH_M - out, 0, 3);
     if (out < 0 || !all[side]) continue;
@@ -77,7 +77,7 @@ function work(found: Record<"lamp" | "glass", THREE.Mesh[]>, back: THREE.Matrix4
         let sum = 0;
         for (let p = Math.max(0, i - near); p <= Math.min(w - 1, i + near); p++) sum += area[side][p] * share[Math.abs(p - i)];
         const at = (j * w + i) * 4;
-        data[at + k] = Math.min(255, FINE * 255 * sum * edge); data[at + 2] = 255 * Math.min(1, blue / r); data[at + 3] = 255;
+        data[at + k] = Math.min(255, FINE * 255 * sum * edge);
       }
     });
   }
@@ -96,7 +96,11 @@ const LAY = {
       gl_Position = projectionMatrix * viewMatrix * at;
     }`,
   fragmentShader: `uniform sampler2D sheet; varying vec2 vAt; varying float vRail, vEyes;
-    void main() { vec4 p = texture2D(sheet, vAt); vec2 lit = p.rg * vEyes; gl_FragColor = vec4(lit, lit.r * p.b, (lit.r + lit.g) * vRail); }`,
+    void main() {
+      // It fades out before the edge of the map.
+      vec2 off = abs(gl_FragCoord.xy / ${MAP_PX.toFixed(1)} - 0.5), lit = texture2D(sheet, vAt).rg * vEyes * (1.0 - smoothstep(0.42, 0.49, max(off.x, off.y)));
+      gl_FragColor = vec4(lit, 0.0, (lit.r + lit.g) * vRail);
+    }`,
 };
 
 export class WindowLight {
@@ -150,21 +154,25 @@ export class WindowLight {
 
 /** How strongly it lights what stands closest, beside the lamps of a platform. By eye. */
 const POWER = 6 / FINE;
-/** The light on what is somewhere and faces a way. */
+const MAP = `uniform sampler2D windowMap; uniform vec2 windowMid; uniform float windowOn;
+  const vec3 WINDOW_TINT = vec3(1.0, 0.85, 0.71);`;
+// Every shader of the world has one of these two in it, and takes the longer to be made for it: they are kept short.
+/** The light on what is somewhere and faces a way: `from` points to where more of it is. */
 export const WINDOWLIGHT = `
-  uniform sampler2D windowMap; uniform vec2 windowMid; uniform float windowOn;
+  ${MAP}
   vec3 fromWindows(vec3 here, vec3 faces) {
-    vec2 at = (here.xz - windowMid) / ${MAP_M.toFixed(1)} + 0.5, off = abs(at - 0.5);
-    if (max(off.x, off.y) > 0.49) return vec3(0.0);
-    vec4 lit = textureLod(windowMap, at, 0.0);
-    float all = lit.r + lit.g;
-    if (all < 0.001) return vec3(0.0);
-    float up = here.y - lit.a / all, fall = min(up - (${LOW_M}), 0.0);
-    const float next = ${(1.5 / MAP_PX).toFixed(6)};
-    vec2 towards = vec2(dot(textureLod(windowMap, at + vec2(next, 0.0), 0.0).rg, vec2(1.0)), dot(textureLod(windowMap, at + vec2(0.0, next), 0.0).rg, vec2(1.0))) - all;
-    vec3 from = normalize(vec3(towards / (length(towards) + 0.02 * all) * 0.75, 0.66).xzy);
-    float level = mix(lit.r, lit.g, clamp((up - (${LOW_M})) / ${(HIGH_M - LOW_M).toFixed(2)}, 0.0, 1.0)) / ((1.0 - 0.3 * fall) * (1.0 - 0.3 * fall));
-    float side = length(faces.xz), blue = lit.b / max(lit.r, 0.001);
-    level *= mix(1.0 - smoothstep(1.1, 2.4, up), 1.0 - smoothstep(2.6, 5.0, up), side);
-    return vec3(1.0, 0.45 + 0.55 * blue, blue) * (${POWER.toFixed(2)} * level * (faces == vec3(0.0) ? 0.6 : max(0.0, dot(faces, from)) / 0.66));
+    vec2 at = (here.xz - windowMid) / ${MAP_M.toFixed(1)} + 0.5;
+    vec3 lit = textureLod(windowMap, at, 0.0).rga;
+    float all = lit.r + lit.g + 1e-4, up = here.y - lit.b / all, side = length(faces.xz);
+    vec2 more = vec2(textureLod(windowMap, at + vec2(${(1.5 / MAP_PX).toFixed(6)}, 0.0), 0.0).g, textureLod(windowMap, at + vec2(0.0, ${(1.5 / MAP_PX).toFixed(6)}), 0.0).g) - lit.g;
+    vec3 from = vec3(more / (length(more) + 0.02 * all), 0.88).xzy;
+    float level = mix(lit.r, lit.g, clamp((up - (${LOW_M})) / ${(HIGH_M - LOW_M).toFixed(2)}, 0.0, 1.0)) * exp(0.45 * min(up, 0.0)) * (1.0 - smoothstep(1.1 + 1.5 * side, 2.4 + 2.6 * side, up));
+    return WINDOW_TINT * (${(POWER / 0.88).toFixed(2)} * level * max(0.0, dot(faces, from)));
+  }`;
+/** The same for the sides of trains, roughly. */
+export const WINDOWLIGHT_ON_TRAINS = `
+  ${MAP}
+  vec3 fromWindows(vec3 here, vec3 faces) {
+    vec4 lit = textureLod(windowMap, (here.xz - windowMid) / ${MAP_M.toFixed(1)} + 0.5, 0.0);
+    return WINDOW_TINT * (${(POWER / 2).toFixed(2)} * lit.g * length(faces.xz) * (1.0 - smoothstep(2.6, 5.0, here.y - lit.a / (lit.r + lit.g + 1e-4))));
   }`;
