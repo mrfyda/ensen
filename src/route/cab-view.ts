@@ -10,6 +10,7 @@ import * as THREE from "three";
 import type { CabModel, CabState } from "../content/trains.ts";
 import { CabOutliner } from "./cab-mask.ts";
 
+import type { CabLight } from "./cab-light.ts";
 import type { Eye, View3D } from "./view-3d.ts";
 
 export interface CabView extends View3D {
@@ -22,8 +23,9 @@ export interface CabView extends View3D {
   eye: Eye;
   /** Turns the Driver's head: radians beside straight ahead, and degrees from the foot of the view to its top. */
   face(yaw: number, pitch: number, fov: number): void;
-  /** With the glass clear: the light outside. */
+  /** With the glass clear: the light outside, and what of it gets to the windows. */
   outside: THREE.Color;
+  into: CabLight | null;
 }
 
 const FOV = 58, PITCH = THREE.MathUtils.degToRad(-13);
@@ -92,9 +94,11 @@ export function createCabView(surface: HTMLCanvasElement, cab: CabModel): CabVie
   pane(1.0, 0.8, 6, [1.25, -0.05, -1.2]);
   pane(0.9, 0.8, 4, [-1.1, -0.1, 0]);
   pane(2.4, 1.4, 0.7, [0.4, 0.1, 1.2]);     // the pale bulkhead behind the Driver
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(room, 0.015).texture;
-  pmrem.dispose();
+  if (!cab.light) {
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    scene.environment = pmrem.fromScene(room, 0.015).texture;
+    pmrem.dispose();
+  }
 
   // The windows are large soft lights. Several shadowed directions across them
   // stand in for that: what sees less window, under the hood or behind a lever,
@@ -160,7 +164,7 @@ export function createCabView(surface: HTMLCanvasElement, cab: CabModel): CabVie
       light.color.copy(fill.color);
       light.intensity = level * (open ? 1.9 : 2.3) * share;
     }
-    cab.light?.(entering.copy(fill.color).multiplyScalar(level * (open ? 6 : 11)), 0.07 + level * 0.2);
+    cab.light?.(entering.copy(fill.color).multiplyScalar(level * (open ? 6.6 : 11)), 0.11 + level * 0.16, view.into);
     scene.environmentIntensity = open ? THREE.MathUtils.lerp(0.03, 0.2, lit) + level * 1.3 : 0.12 + level * 1.6;
   }
 
@@ -203,10 +207,10 @@ export function createCabView(surface: HTMLCanvasElement, cab: CabModel): CabVie
 
   let shown: VideoFrame | null = null, open = false, stale = true, owed = 0;
   const outliner = new CabOutliner();
-  const eye: Eye = { position: camera.position, yaw: 0, pitch: 0, fov: FOV, seat: cab.seat, outline: () => outliner.outline };
+  const eye: Eye = { position: camera.position, yaw: 0, pitch: 0, fov: FOV, seat: cab.seat, outline: () => outliner.outline, openings: cab.openings };
   const outside = new THREE.Color();
-  return {
-    eye, outside,
+  const view: CabView = {
+    eye, outside, into: null,
     clearGlass(on) {
       open = on;
       stale = true;
@@ -271,4 +275,5 @@ export function createCabView(surface: HTMLCanvasElement, cab: CabModel): CabVie
       return true;
     },
   };
+  return view;
 }

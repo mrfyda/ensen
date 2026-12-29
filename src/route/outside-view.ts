@@ -17,6 +17,7 @@ import { TrainDoors } from "../unit-models/doors.ts";
 import { addGlare, eyeInDark } from "../unit-models/lamps.ts";
 import { ofSaloon, saloonNight } from "../unit-models/saloon.ts";
 import { canvasTexture } from "../unit-models/shapes.ts";
+import { CabLightWatch } from "./cab-light.ts";
 import { CabMask } from "./cab-mask.ts";
 import { mirrored, seesTrains } from "./layers.ts";
 import { leanAt, leanOver } from "./tilting.ts";
@@ -28,6 +29,7 @@ import { lampsHere, openAirM, shutOut, trainInDark } from "./tunnels.ts";
 import { printOf, WindowLight } from "./window-light.ts";
 
 import type { Trip, UnitCar, UnitModel } from "../content/trains.ts";
+import type { CabLight } from "./cab-light.ts";
 import type { Light, Stage } from "./light.ts";
 import type { Place } from "./ribbon.ts";
 import type { Living } from "./living.ts";
@@ -45,6 +47,8 @@ export interface OutsideView extends View3D {
   follow(posM: number, velMs: number): void;
   /** What comes in through the windows of the cab: the sky's light, less what a tunnel shuts out. */
   daylightAt(posM: number, into: THREE.Color): THREE.Color;
+  /** What of the sun, of lamps and of what is mirrored gets to the windows of a cab that has said where they are: as of the last picture from it. */
+  readonly intoCab: CabLight;
   /** Told what of the world could not be had. */
   onTrouble: ((message: string) => void) | null;
   /** Whether the world is there where the train is. */
@@ -285,7 +289,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
   const eyeCamera = new THREE.PerspectiveCamera(58, 16 / 9, world.horizon ? 1 : 0.4, world.horizon ? 16_000 : 9000);
   eyeCamera.rotation.order = "YXZ";
   for (const c of [camera, eyeCamera]) seesTrains(c);
-  const roll = new THREE.Quaternion();
+  const roll = new THREE.Quaternion(), fromEye = new THREE.Matrix4(), intoCab = new CabLightWatch(renderer, sun, world.root, world.mesher.surfaces.lampglass);
   world.keep(line.fromEngine(o.startM), 1300, true);        // it can be made while the rest is made ready
   await world.prepare?.(scene, async () => {
     await renderer.compileAsync(scene, eyeCamera);
@@ -337,7 +341,13 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
       cabMask.show(eye);
       renderer.render(scene, eyeCamera);
       cabMask.mesh.visible = false;
+      if (eye.openings) {
+        // From the Driver's eye to the car: x right, y up and z back are its right, its up and its behind.
+        fromEye.set(0, 0, -1, behind - eye.seat.behind, 0, 1, 0, eye.seat.up - (leans?.position.y ?? 0), 1, 0, 0, eye.seat.right, 0, 0, 0, 1).premultiply((leans ?? car).matrixWorld);
+        intoCab.follow(fromEye, eye.openings, light, (back) => darkAt(s - eye.seat.behind - back), living?.lit ?? []);
+      }
     },
+    intoCab: intoCab.light,
     canvas: renderer.domElement,
     setActive(on) {
       renderer.domElement.style.display = on ? "block" : "none";
@@ -372,6 +382,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
       windowLight.dispose();
       mirror.dispose();
       cabMask.dispose();
+      intoCab.dispose();
       world.dispose();
       renderer.domElement.remove();
       renderer.dispose();

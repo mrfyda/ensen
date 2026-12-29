@@ -662,6 +662,7 @@ function frame(now: number) {
   } else {
     const fr = film?.source.get(idx) ?? null;
     if (cab) {
+      cab.into = world && outside ? outside.intoCab : null;
       if (world && outside) outside.daylightAt(pos, cab.outside);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       const drawn = cab.render(fr, {

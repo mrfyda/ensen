@@ -1,5 +1,7 @@
 // BAKED CAB — a driving cab made in Blender (blender/lib/daylight.py), drawn in a handful of calls: how the
-// light from its windows falls on everything was worked out there, so nothing in it casts a shadow here.
+// light of the sky falls on everything through its windows was worked out there. For the sun and for lamps, which
+// move, every point asks for itself whether the way to them goes out at a window, past what stands in the cab, so
+// there are no shadow maps; and what is polished asks the same for the way it mirrors.
 //
 // `room` has that light in a picture, all else at its corners; `prints` are drawn on one sheet; what turns or
 // tips is one mesh, each corner knowing which of its parts it belongs to.
@@ -8,22 +10,26 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 import { painted } from "./cab-kit.ts";
+import { CAB_LIT, CAB_RAYS, CabRays } from "./cab-rays.ts";
 import { GLOW, loadShapes } from "./gltf.ts";
 
+import type { CabLight, Opening } from "../route/cab-light.ts";
 import type { Paint } from "./cab-kit.ts";
+import type { CabShape } from "./cab-rays.ts";
 
 /** A printed face: how it is drawn, how many points wide and high, how much of its light it gives itself, and how much of what falls on it. */
-export interface Print { wide: number; high: number; paint: Paint; glow: number; matt?: number; rough?: number }
+export interface Print { wide: number; high: number; paint: Paint; glow: number; matt?: number; rough?: number; /** What it gives in the dark, on average, where that lights what is round it. */ lights?: THREE.Vector3Tuple }
 interface Placed { at: THREE.Vector3Tuple; x: THREE.Vector3Tuple; y: THREE.Vector3Tuple; round?: true; light: [number, number, number, number] }
-interface More { eye: THREE.Vector3Tuple; prints: Record<string, Placed>; moving: Record<string, number[]> }
+interface More extends CabShape { prints: Record<string, Placed>; moving: Record<string, number[]> }
 
 export interface BakedCab {
   group: THREE.Group;
   eye: THREE.Vector3Tuple;
   /** Turns a moving part about an axis of its own, from how it stands in the file. */
   turn(part: string, axis: "x" | "z", angle: number): void;
-  /** What comes in at the windows, as much as the open sky gives, and what little light there is besides. */
-  light(sky: THREE.Color, rest: number): void;
+  /** What the sky sends in at the windows, what little light there is besides, and what else there is outside. */
+  light(sky: THREE.Color, rest: number, into: CabLight | null): void;
+  openings: Opening[];
 }
 
 const SHEET_W = 2048, GAP = 8;
@@ -69,7 +75,7 @@ function chipTile(): THREE.Texture {
 }
 
 const FRAGMENT = `
-varying vec4 vFinish; varying vec3 vSpot; varying vec3 vFace;
+varying vec4 vFinish; varying vec3 vSpot; varying vec3 vFace; varying vec3 vAt;
 uniform sampler2D wearMap, chipMap; uniform vec3 cabSky; uniform float cabRest;
 #ifdef LIGHT_MAP
 varying vec2 vLit; uniform sampler2D lightPicture;
@@ -83,11 +89,13 @@ vec3 falls() {
   return vec3(vFalls * vFalls);
 #endif
 }
+${CAB_RAYS}
 vec2 spotOn(vec3 n) { n = abs(n); return n.y > max(n.x, n.z) ? vSpot.xz : n.x > n.z ? vSpot.zy : vSpot.xy; }`;
 
 /** Teaches a material the light, the paint and the wear that a cab's meshes bring. */
-function cabMaterial(kind: "room" | "corners" | "moving" | "cloth" | "prints", uniforms: Record<string, THREE.IUniform>, parts = 0, more: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial {
+function cabMaterial(kind: "room" | "corners" | "moving" | "cloth" | "prints" | "glass", rays: Record<string, number>, uniforms: Record<string, THREE.IUniform>, parts = 0, more: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, ...more });
+  m.defines = { ...m.defines, ...rays };
   if (kind === "room") m.defines = { ...m.defines, LIGHT_MAP: "" };
   if (kind === "moving") m.defines = { ...m.defines, PARTS: parts };
   m.onBeforeCompile = (shader) => {
@@ -95,7 +103,7 @@ function cabMaterial(kind: "room" | "corners" | "moving" | "cloth" | "prints", u
     const moving = kind === "moving";
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>
-        attribute vec4 finish; varying vec4 vFinish; varying vec3 vSpot; varying vec3 vFace;
+        attribute vec4 finish; varying vec4 vFinish; varying vec3 vSpot; varying vec3 vFace; varying vec3 vAt;
         #ifdef LIGHT_MAP
         attribute vec2 lit; varying vec2 vLit;
         #else
@@ -109,8 +117,9 @@ function cabMaterial(kind: "room" | "corners" | "moving" | "cloth" | "prints", u
         #else
         vFalls = falls;
         #endif
-        ${moving ? "transformed = (parts[int(part)] * vec4(transformed, 1.0)).xyz;" : ""}`);
-    const wears = kind !== "prints";
+        ${moving ? "transformed = (parts[int(part)] * vec4(transformed, 1.0)).xyz;" : ""}
+        vAt = transformed;`);
+    const wears = kind !== "prints" && kind !== "glass";
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>\n${FRAGMENT}`)
       .replace("#include <color_fragment>", `#include <color_fragment>
@@ -126,10 +135,12 @@ function cabMaterial(kind: "room" | "corners" | "moving" | "cloth" | "prints", u
         vec2 spot = spotOn(vFace);
         vec4 worn = texture2D(wearMap, spot * 3.1);
         float chip = smoothstep(1.06 - 0.62 * vFinish.z, 1.09 - 0.62 * vFinish.z, texture2D(chipMap, spot * 5.3).r) * step(0.05, vFinish.z);
-        diffuseColor.rgb *= 0.93 + 0.12 * worn.b;
+        // Bare metal shows every scratch, and is duller where hands have been.
+        float bare = smoothstep(0.3, 0.8, vFinish.y);
+        diffuseColor.rgb *= mix(0.93 + 0.12 * worn.b, 0.66 + 0.48 * worn.b, bare);
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.5 + vec3(0.20), chip * 0.85);` : ""}`)
-      .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>\nroughnessFactor = vFinish.x${wears ? " * (0.80 + 0.42 * worn.b)" : ""};`)
-      .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nmetalnessFactor = vFinish.y;")
+      .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>\nroughnessFactor = ${kind === "glass" ? "0.05" : "vFinish.x"}${wears ? " * mix(0.80 + 0.42 * worn.b, 0.55 + 1.15 * worn.b, bare)" : ""};`)
+      .replace("#include <metalnessmap_fragment>", `#include <metalnessmap_fragment>\nmetalnessFactor = ${kind === "glass" ? "0.0" : "vFinish.y"};`)
       .replace("#include <emissivemap_fragment>", `totalEmissiveRadiance += diffuseColor.rgb * vFinish.w * ${kind === "prints" ? "1.0" : GLOW.toFixed(1)};\n#include <emissivemap_fragment>`)
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
         ${wears ? `{
@@ -140,8 +151,7 @@ function cabMaterial(kind: "room" | "corners" | "moving" | "cloth" | "prints", u
       .replace("#include <lights_fragment_maps>", `
         // An eye that has got used to a cab sees more in its dark corners than there is.
         irradiance = PI * (cabSky * pow(fell, vec3(0.72)) + cabRest * sqrt(fell));
-        // What stands in the dark mirrors the dark.
-        radiance += getIBLRadiance(geometryViewDir, geometryNormal, material.roughness) * (0.12 + 0.88 * smoothstep(0.0, 0.16, dot(fell, vec3(0.333))));`)
+        ${CAB_LIT}`)
       .replace("void main() {", "uniform mat3 normalMatrix_;\nvoid main() {");
   };
   m.customProgramCacheKey = () => `cab ${kind} ${parts}`;
@@ -208,7 +218,14 @@ export async function bakedCab(file: string, lightMap: string, prints: Record<st
   for (const t of [wear, chips]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 8; t.needsUpdate = true; }
   const rest = names.map((n) => new THREE.Matrix4().fromArray(moving[n].flatMap((v, i) => (i % 3 === 2 ? [v, i === 11 ? 1 : 0] : [v]))));
   const stand = rest.map((m) => m.clone()), sky = new THREE.Color(), cabRest = { value: 0 }, straight = new THREE.Matrix3();
-  const uniforms: Record<string, THREE.IUniform> = { wearMap: { value: wear }, chipMap: { value: chips }, lightPicture: { value: light }, cabSky: { value: sky }, cabRest, parts: { value: stand }, normalMatrix_: { value: straight } };
+  const emitters = Object.entries(prints).flatMap(([name, { lights }]) => {
+    const place = places[name];
+    if (!lights || !place) return [];
+    const x = new THREE.Vector3(...place.x), y = new THREE.Vector3(...place.y), area = 4 * x.length() * y.length() * (place.round ? Math.PI / 4 : 1);
+    return [{ at: new THREE.Vector3(...place.at), out: x.cross(y).normalize(), color: new THREE.Color(...lights).multiplyScalar(area) }];
+  });
+  const rays = new CabRays(shapes.more as unknown as More, emitters);
+  const uniforms: Record<string, THREE.IUniform> = { ...rays.uniforms, wearMap: { value: wear }, chipMap: { value: chips }, lightPicture: { value: light }, cabSky: { value: sky }, cabRest, parts: { value: stand }, normalMatrix_: { value: straight } };
 
   const add = (name: string, geometry: THREE.BufferGeometry, material: THREE.Material, order = 0) => {
     const it = new THREE.Mesh(geometry, material);
@@ -218,16 +235,16 @@ export async function bakedCab(file: string, lightMap: string, prints: Record<st
   };
   const once = (name: string) => shapes.get(name)!.map((g) => g.clone());
   const room = shapes.get("room")!.map((g) => { const it = g.clone(); it.setAttribute("lit", it.getAttribute("uv")); it.deleteAttribute("uv"); return it; });
-  const roomPaint = cabMaterial("room", uniforms);
+  const roomPaint = cabMaterial("room", rays.defines, uniforms);
   const all = room.map((g) => add("room", g, roomPaint));
-  add("parts", joined([...once("parts"), ...once("beyond")].map(apart)), cabMaterial("corners", uniforms));
-  add("cloth", joined(once("cloth").map(apart)), cabMaterial("cloth", uniforms));
+  add("parts", joined([...once("parts"), ...once("beyond")].map(apart)), cabMaterial("corners", rays.defines, uniforms));
+  add("cloth", joined(once("cloth").map(apart)), cabMaterial("cloth", rays.defines, uniforms));
   const pieces = names.flatMap((n, i) => once(n).map((g) => apart(g).setAttribute("part", new THREE.BufferAttribute(new Float32Array(g.getAttribute("position").count).fill(i), 1))));
-  add("moving", joined(pieces), cabMaterial("moving", uniforms, names.length)).frustumCulled = false;
+  add("moving", joined(pieces), cabMaterial("moving", rays.defines, uniforms, names.length)).frustumCulled = false;
   const { sheet, geometry } = printed(prints, places);
-  add("prints", geometry, cabMaterial("prints", uniforms, 0, { map: sheet, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), 1);
-  add("glass", joined(once("glass")), new THREE.MeshStandardMaterial({
-    color: 0x000000, roughness: 0.05, transparent: true, opacity: 0.05, depthWrite: false,
+  add("prints", geometry, cabMaterial("prints", rays.defines, uniforms, 0, { map: sheet, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), 1);
+  add("glass", joined(once("glass").map(apart)), cabMaterial("glass", rays.defines, uniforms, 0, {
+    color: 0x000000, transparent: true, opacity: 0.05, depthWrite: false,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
   }), 2);
   // The grain leans the way the view does.
@@ -240,6 +257,11 @@ export async function bakedCab(file: string, lightMap: string, prints: Record<st
       const i = names.indexOf(part);
       stand[i].copy(rest[i]).multiply(axis === "x" ? turned.makeRotationX(angle) : turned.makeRotationZ(angle));
     },
-    light(open, little) { sky.copy(open); cabRest.value = little; },
+    openings: rays.openings,
+    light(open, little, into) {
+      sky.copy(open);
+      cabRest.value = little + rays.take(open, into);
+      rays.follow((part) => stand[names.indexOf(part)]);
+    },
   };
 }

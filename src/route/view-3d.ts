@@ -1,3 +1,4 @@
+import type { Opening } from "./cab-light.ts";
 import type { CabOutline } from "./cab-mask.ts";
 
 /** What the drive page asks of either 3D view, cab or outside. */
@@ -23,6 +24,8 @@ export interface Eye {
   seat: { behind: number; up: number; right: number };
   /** Where the cab round them is solid, if that is known (cab-mask.ts). */
   outline?(): CabOutline | null;
+  /** The windows of a cab that is told what light comes in at them (cab-light.ts). */
+  openings?: Opening[];
 }
 
 /** ESTIMATE, for a Unit with no cab modelled: between the two that are, 2.54 and 2.83 m above the rail. */

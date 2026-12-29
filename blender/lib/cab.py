@@ -64,10 +64,30 @@ def desk_frame(x, z, y=0.0, turn=0.0):
 
 
 class Fittings:
-    """What the game has to draw or to move, beside the shapes: `prints` by name, and `moving` parts with their frames."""
+    """What the game has to draw or to move, beside the shapes: `prints` by name, and `moving` parts with their frames; and what light comes in
+    by, `windows`, and what stands in its way inside: `screens`, `rods`, and `ledges`, level tops that end at a line."""
 
     def __init__(self):
-        self.prints, self.moving = {}, {}
+        self.prints, self.moving, self.windows, self.screens, self.rods, self.ledges = {}, {}, [], [], [], []
+
+    def _place(self, frame, x0, y0, x1, y1, z):
+        f = frame.within(((x0 + x1) / 2, (y0 + y1) / 2, z))
+        return dict(at=f.at.round(5).tolist(), x=(f.axes[0] * (x1 - x0) / 2).round(5).tolist(), y=(f.axes[1] * (y1 - y0) / 2).round(5).tolist())
+
+    def window(self, frame, x0, y0, x1, y1, r, z=0.0):
+        """An opening whose frame looks into the cab, its corners round."""
+        self.windows.append(dict(**self._place(frame, x0, y0, x1, y1, z), round=r))
+
+    def screen(self, frame, x0, y0, x1, y1, z=0.0):
+        self.screens.append(self._place(frame, x0, y0, x1, y1, z))
+
+    def rod(self, a, b, r, part=None):
+        """Something long that throws a shadow; one of a moving part is in its frame."""
+        self.rods.append(dict(a=list(a), b=list(b), r=r, **(dict(part=part) if part else {})))
+
+    def ledge(self, y, line):
+        """A level top at `y` that reaches towards the Driver as far as a line of (x, z), its x rising."""
+        self.ledges.append(dict(y=y, line=[[round(float(x), 4), round(float(z), 4)] for x, z in line]))
 
     def print(self, frame, name, at, w, h, round_=False, turn=0.0, z=None):
         f = frame.within((at[0], at[1], at[2] if len(at) > 2 else 0.001), turn)
@@ -248,4 +268,5 @@ def screen(k, fit, frame, name, at, w, h, bezel, paint, deep=0.05, below=0.0, z=
 
 
 def save(fit, path, **more):
-    path.write_text(json.dumps(dict(prints=fit.prints, moving={n: f.matrix for n, (_, f) in fit.moving.items()}, **more)))
+    path.write_text(json.dumps(dict(
+        prints=fit.prints, moving={n: f.matrix for n, (_, f) in fit.moving.items()}, windows=fit.windows, screens=fit.screens, rods=fit.rods, ledges=fit.ledges, **more)))
