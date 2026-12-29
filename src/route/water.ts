@@ -24,6 +24,16 @@ export const waves = { waveAt: { value: WAVES.map(() => 0) }, patchAt: { value: 
 const PATCH_M = 4096;
 let ran = 0, last = NaN, seen = 0;
 
+/** From the page's colours back to light: ACESFilmicToneMapping and sRGB undone. After the curve by Stephen Hill that three.js uses. */
+const AS_LIGHT = (() => {
+  const back = (...rows: number[]) => `mat3(${new THREE.Matrix3().fromArray(rows).invert().elements.map((v) => v.toFixed(6)).join(", ")})`;
+  return `vec3 asLight(vec3 shown) {
+    vec3 y = clamp(${back(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602)} * sRGBTransferEOTF(vec4(shown, 1.0)).rgb, 0.0, 0.97);
+    vec3 a = 1.0 - 0.983729 * y, b = 0.0245786 - 0.4329510 * y, c = -0.000090537 - 0.238081 * y;
+    return max(${back(0.59719, 0.076, 0.0284, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777)} * ((sqrt(b * b - 4.0 * a * c) - b) / (2.0 * a)), 0.0) * 0.6 / toneMappingExposure;
+  }`;
+})();
+
 /** Goes on with the waves to a time of the drive's clock (ms), for a scene whose origin is at a place. They stand while it does. */
 export function runWater(clock: number, nose: { x: number; y: number }): void {
   const now = performance.now(), passed = Math.max(0, Math.min(clock - last, now - seen, 100)) / 1000;
@@ -49,7 +59,7 @@ export function waterSurface(): THREE.MeshStandardMaterial {
           vec4 n = fract(sin(vec4(dot(h.xy, vec2(12.9, 78.2)), dot(h.zy, vec2(12.9, 78.2)), dot(h.xw, vec2(12.9, 78.2)), dot(h.zw, vec2(12.9, 78.2)))) * 4375.85);
           return mix(mix(n.x, n.y, f.x), mix(n.z, n.w, f.x), f.y);
         }`)
-      .replace("void main() {", `${SKY}\nvoid main() {`)
+      .replace("void main() {", `${SKY}\n${AS_LIGHT}\nvoid main() {`)
       .replace("#include <map_fragment>", "diffuseColor.rgb = mix(vec3(0.030, 0.042, 0.030), vec3(0.012, 0.036, 0.045), smoothstep(0.3, 1.0, vStir));")
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
         // How much of a wave is left where a pixel takes in a good part of its length.
@@ -75,7 +85,7 @@ export function waterSurface(): THREE.MeshStandardMaterial {
           on += vec2(turned.x * -down.y * 0.9, turned.y * 1.0) * 0.8;
           float blur = clamp(log2(1.0 + dulled * 260.0), 0.0, 4.5), tall = dulled * 1.1;
           vec4 land = 0.4 * textureLod(mirrorMap, on, blur) + 0.3 * textureLod(mirrorMap, on + vec2(0.0, tall), blur) + 0.3 * textureLod(mirrorMap, on - vec2(0.0, tall), blur);
-          seenIn = mix(seenIn * dim, seenIn * (1.0 - land.a) + land.rgb, near);
+          seenIn = mix(seenIn * dim, seenIn * (1.0 - land.a) + asLight(land.rgb / max(land.a, 0.01)) * land.a, near);
         } else seenIn *= dim;
         radiance = seenIn * (1.0 - gone);
         #include <lights_fragment_end>`)
@@ -110,7 +120,7 @@ export function seaSheet(): THREE.BufferGeometry {
 export class WaterMirror {
   private readonly renderer: THREE.WebGLRenderer;
   private readonly scene: THREE.Scene;
-  private readonly target = new THREE.WebGLRenderTarget(16, 16, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+  private readonly target = new THREE.WebGLRenderTarget(16, 16, { colorSpace: THREE.SRGBColorSpace, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
   private readonly from = new THREE.PerspectiveCamera();
   private readonly look = new THREE.Vector3();
   private readonly plane = new THREE.Plane();
@@ -120,15 +130,9 @@ export class WaterMirror {
   constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene) {
     this.renderer = renderer; this.scene = scene;
     this.from.layers.set(WATER_LAYER);
+    // three.js draws the picture of a headset as it does the page. Any other would have each shader made a second time.
+    Object.assign(this.target, { isXRRenderTarget: true });
     waves.mirrorMap.value = this.target.texture;
-  }
-
-  /** Makes the shaders that its picture needs of all there is in the scene. */
-  compile(camera: THREE.Camera): Promise<unknown> {
-    this.renderer.setRenderTarget(this.target);
-    const made = this.renderer.compileAsync(this.scene, camera);
-    this.renderer.setRenderTarget(null);
-    return made;
   }
 
   /** For a picture a camera is about to take of some water, or of none. */

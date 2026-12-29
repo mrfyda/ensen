@@ -268,8 +268,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
   const roll = new THREE.Quaternion();
   world.keep(line.fromEngine(o.startM), 1300, true);        // it can be made while the rest is made ready
   await world.prepare?.(scene, async () => {
-    // For the page and for what water mirrors, which are drawn with shaders of their own.
-    await Promise.all([renderer.compileAsync(scene, eyeCamera), mirror.compile(eyeCamera)]);
+    await renderer.compileAsync(scene, eyeCamera);
     renderer.render(scene, eyeCamera);                       // and their pictures go to the card
   });
   await living?.prepare(line.at(line.fromEngine(o.startM)), eyeCamera);

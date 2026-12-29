@@ -236,6 +236,20 @@ const SUN = `
 
 #if ( NUM_RECT_AREA_LIGHTS`;
 
+/** What mirrors well mirrors what stands there; anything else, as much less as it sees of the sky. */
+const MIRRORS = `
+  float polish = 1.0 - smoothstep(0.2, 0.65, material.roughness);
+  vec3 land = vec3(0.0), kept = dim;
+  if (polish > 0.0 && gone < 1.0) {
+    float barred = skyBarred(vHere, normalize(reflect(normalize(vHere - cameraPosition), faces) + vec3(0.0, 0.02, 0.0)));
+    kept = mix(dim, vec3((1.0 - barred) * (1.0 - gone)), polish);
+    land = landLight * (mix(0.35, 1.0, open) * barred * (1.0 - gone) * polish);
+  }
+  radiance = radiance * kept + land;
+  #ifdef USE_CLEARCOAT
+    clearcoatRadiance = clearcoatRadiance * kept + land;
+  #endif`;
+
 /**
  * Lights a material as the place each bit of it is in: with the sun where no shadow falls (sun-shadows.ts), and as
  * much of the sky as is seen from there (sky-shade.ts), through the air before it (haze.ts). Sun and sky are both shut
@@ -249,7 +263,7 @@ const SUN = `
  * lit by the way their normals say whichever side of them is seen.
  */
 export function shutOut<M extends THREE.Material>(material: M, kind: "inside" | "train" | "ground" | "other" | "leaves" = "inside"): M {
-  const train = kind === "train", other = kind === "other", { ShaderChunk } = THREE, before = material.onBeforeCompile, key = material.customProgramCacheKey();
+  const train = kind === "train", other = kind === "other", std = material as unknown as THREE.MeshPhysicalMaterial, mirrors = train || other || std.roughness < 0.65 || !!std.roughnessMap || std.clearcoat > 0, { ShaderChunk } = THREE, before = material.onBeforeCompile, key = material.customProgramCacheKey();
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
     Object.assign(shader.uniforms, { ...haze, ...landLight, ...skyMaps, ...sunMaps, openAirM, trainInDark: trainInDark.along, trainByLamp: trainInDark.lamp, trainM: trainInDark.lengthM, lampOutside: lampLight.outside, lampInside: lampLight.inside, lampsHere });
@@ -280,18 +294,7 @@ export function shutOut<M extends THREE.Material>(material: M, kind: "inside" | 
         ${train || other ? "open *= mix(mix(0.25, 0.65, length(faces.xz)), 1.0, smoothstep(0.2, 1.3, skyOver(vHere)));          // under its floor" : ""}
         vec3 dim = open + (1.0 - gone - open) * ${THROWN_BACK};
         irradiance *= dim; iblIrradiance *= dim;
-        // What mirrors well mirrors what stands there; anything else, as much less as it sees of the sky.
-        float polish = 1.0 - smoothstep(0.2, 0.65, material.roughness);
-        vec3 land = vec3(0.0), kept = dim;
-        if (polish > 0.0 && gone < 1.0) {
-          float barred = skyBarred(vHere, normalize(reflect(normalize(vHere - cameraPosition), faces) + vec3(0.0, 0.02, 0.0)));
-          kept = mix(dim, vec3((1.0 - barred) * (1.0 - gone)), polish);
-          land = landLight * (mix(0.35, 1.0, open) * barred * (1.0 - gone) * polish);
-        }
-        radiance = radiance * kept + land;
-        #ifdef USE_CLEARCOAT
-          clearcoatRadiance = clearcoatRadiance * kept + land;
-        #endif
+        ${mirrors ? MIRRORS : "radiance *= dim;"}
         // Lamps hang over what they light: walls get less of it, and what faces down only what the platform throws back.
         irradiance += vLamp * mix(lampOutside, lampInside, vDark) * mix(${kind === "leaves" ? "0.6" : "0.5 + 0.5 * faces.y + 0.28 * length(faces.xz) + 0.16 * max(-faces.y, 0.0)"}, 1.0, 0.6 * vDark);`)
       .replace("#include <tonemapping_fragment>", `#ifdef USE_FOG
@@ -300,6 +303,6 @@ export function shutOut<M extends THREE.Material>(material: M, kind: "inside" | 
       #include <tonemapping_fragment>`)
       .replace("#include <fog_fragment>", "");
   };
-  material.customProgramCacheKey = () => `${key} shutOut ${kind}`;
+  material.customProgramCacheKey = () => `${key} shutOut ${kind} ${mirrors}`;
   return material;
 }

@@ -77,9 +77,9 @@ const DOME = {
 const STEP = 0.4;
 /** How much of its colour the sky's light loses to an eye that is out in it. By eye. */
 const CALM = 0.45;
-/** By eye: sunlit walls stay short of white, and what is under a roof can still be told. Wider open as the sun goes, and at night as its lamps need. */
+/** By eye: sunlit walls stay short of white, and what is under a roof can still be told. Wider open as the sun goes, most of all in the last light there is, and at night as its lamps need. */
 const EXPOSURE = 1.25;
-const opened = (height: number) => 1 + 0.4 * (1 - THREE.MathUtils.smoothstep(height, 0, 14)) - 0.66 * (1 - THREE.MathUtils.smoothstep(height, -11, -4));
+const opened = (height: number) => 1 + 0.4 * (1 - THREE.MathUtils.smoothstep(height, 0, 14)) + 0.55 * Math.exp(-(((height + 2.8) / 2.4) ** 2)) - 0.66 * (1 - THREE.MathUtils.smoothstep(height, -11, -4));
 /** What land throws back of the light that falls on it, on average. */
 const LAND = [0.17, 0.155, 0.12];
 /** Seconds that clouds take to come up, where the drive was there before their picture. */

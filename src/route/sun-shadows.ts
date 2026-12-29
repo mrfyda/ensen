@@ -14,12 +14,12 @@ import { mirrored } from "./layers.ts";
 
 import type { Place } from "./ribbon.ts";
 
-/** Metres from the middle of each map to its edge, from how far off something can throw a shadow into it, how soft its shadows' edges are (its own pixels), and how far off its face a surface looks for the sun (pixels). */
+/** Metres from the middle of each map to its edge, from how far off something can throw a shadow into it, and how far off its face a surface looks for the sun (pixels). */
 const MAPS = [
-  { reachM: 16, backM: 220, soft: 1.1, off: 1.6 },
-  { reachM: 62, backM: 320, soft: 1.1, off: 1.6 },
-  { reachM: 300, backM: 900, soft: 1, off: 1.6 },
-  { reachM: 3200, backM: 6000, soft: 1, off: 4.5 },
+  { reachM: 16, backM: 220, off: 1.6 },
+  { reachM: 62, backM: 320, off: 1.6 },
+  { reachM: 300, backM: 900, off: 1.6 },
+  { reachM: 3200, backM: 6000, off: 4.5 },
 ] as const;
 /** The map that only hills throw shadows in, and houses and trees do not. */
 export const HILLS = 3;
@@ -125,20 +125,20 @@ export const SUNLIGHT = `
   #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
     float sunTap(vec2 at, float z) { return texture(directionalShadowMap[0], vec3(at, z)); }
     /** Four taps, each between four of the map's pixels, a pixel and a half apart: a smooth slope three pixels wide. */
-    float sunSoft(vec3 at, vec2 quarter, float soft) {
+    float sunSoft(vec3 at, vec2 quarter) {
       at.xy = (at.xy + quarter) * 0.5;
-      float px = 0.75 * soft / ${(2 * MAP_PX).toFixed(1)};
+      const float px = ${(0.83 / (2 * MAP_PX)).toFixed(8)};
       return 0.25 * (sunTap(at.xy + px, at.z) + sunTap(at.xy - px, at.z) + sunTap(at.xy + vec2(px, -px), at.z) + sunTap(at.xy + vec2(-px, px), at.z));
     }
     float sunIn(vec3 at) { vec2 out_ = abs(at.xy - 0.5) * 2.0; return at.z < 1.0 ? 1.0 - smoothstep(0.84, 0.97, max(out_.x, out_.y)) : 0.0; }
     float sunlight(vec3 here, vec3 faces) {
       float lit = 0.0, left = 1.0, w;
       vec3 at;
-      ${MAPS.slice(0, HILLS).map(({ soft }, i) => `
-      if (left > 0.0) {
-        at = (sunAt[${i}] * vec4(here + faces * sunOff[${i}], 1.0)).xyz; w = left * sunIn(at);
-        if (w > 0.0) { lit += w * sunSoft(at - vec3(0.0, 0.0, 0.00012), vec2(${i % 2}.0, ${Math.floor(i / 2)}.0), ${soft.toFixed(2)}); left -= w; }
-      }`).join("")}
+      for (int i = 0; i < ${HILLS}; i++) {
+        at = (sunAt[i] * vec4(here + faces * sunOff[i], 1.0)).xyz; w = left * sunIn(at);
+        if (w > 0.0) { lit += w * sunSoft(at - vec3(0.0, 0.0, 0.00012), vec2(i & 1, i >> 1)); left -= w; }
+        if (left <= 0.0) break;
+      }
       lit += left;
       if (lit > 0.0) {
         at = (sunAt[${HILLS}] * vec4(here + faces * sunOff[${HILLS}], 1.0)).xyz; w = sunIn(at);
