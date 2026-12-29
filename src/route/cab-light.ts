@@ -39,6 +39,8 @@ const WINDOWS = { apartM: 2.6, sideM: 1.45, upM: 2.7 };
 /** What a lamp gives a metre off, for one that gives a platform under it 4.2 m lower what `lampLight` says; and a window of a saloon, a square metre of 100 cd or so: a fifth of what the lamp gives, at a track's distance. ESTIMATES. */
 const LAMP_POWER = 4.2 ** 2, SALOON = new THREE.Color(1.0, 0.93, 0.8).multiplyScalar(5.5);
 const LOOK_AGAIN_S = 0.5;
+/** Seconds to go over from one answer about the sun to the next, which come about twenty times a second. */
+const EASE_S = 0.05;
 
 const PROBE = {
   vertexShader: "void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }",
@@ -75,6 +77,8 @@ export class CabLightWatch {
   private readonly plain = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private readonly answer = new Uint8Array(ALONG * OPENINGS * 4);
   private readonly glass = new Map<THREE.BufferGeometry, THREE.Vector3[]>();
+  private readonly eased = new Float32Array(ALONG * OPENINGS * 4);
+  private easedMs = 0;
   private near: THREE.Mesh[] = [];
   private lookedMs = -Infinity;
   private asked = false;
@@ -98,9 +102,11 @@ export class CabLightWatch {
     sun.softness = skyLook.sunBare.value ? 0.006 : 0.09;
     mirrors.top.copy(skyLook.skyTop.value).multiplyScalar(1 - here); mirrors.low.copy(haze.hazeLow.value).multiplyScalar(1 - here); mirrors.land.copy(haze.landLight.value).multiplyScalar(1 - here);
     if (sun.color.r > 0) this.ask(openings);
+    const now = performance.now(), k = 1 - Math.exp(-(now - this.easedMs) / 1000 / EASE_S);
+    this.easedMs = now;
     for (const [row, { at }] of openings.entries()) {
       const open = 1 - darkAt(at.z);
-      for (let i = row * ALONG * 4; i < (row + 1) * ALONG * 4; i++) seen[i] = this.answer[i] * open;
+      for (let i = row * ALONG * 4; i < (row + 1) * ALONG * 4; i++) seen[i] = (this.eased[i] += (this.answer[i] - this.eased[i]) * k) * open;
     }
     this.light.lamps = this.lampsNear(back, light.night, here, cars);
   }
