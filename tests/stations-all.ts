@@ -6,6 +6,7 @@
 //
 //    pnpm stations:all [name …]      every station, or those whose name has this in it
 //    --list                          every fault, not only how many there are of each kind
+//    --plans                         the corners of every platform and roof, in metres along the line and to its right
 //    --root DIR                      of another copy of the game, to compare two versions
 //
 //  Needs scenery/ and timetable/. No browser: what it looks like is not looked at.
@@ -21,7 +22,7 @@ import YAML from "yaml";
 
 import type { Vector2 } from "three";
 
-const { values: o, positionals: only } = parseArgs({ allowPositionals: true, options: { list: { type: "boolean", default: false }, root: { type: "string", default: path.join(import.meta.dirname, "..") } } });
+const { values: o, positionals: only } = parseArgs({ allowPositionals: true, options: { list: { type: "boolean", default: false }, plans: { type: "boolean", default: false }, root: { type: "string", default: path.join(import.meta.dirname, "..") } } });
 const load = (file: string) => import(path.join(o.root, "src", file)), readJson = (file: string) => JSON.parse(fs.readFileSync(path.join(o.root, file), "utf8"));
 /** How far either side of a stop is looked at (m). */
 const ROUND_M = 260, TILE_M = 625;
@@ -79,7 +80,7 @@ async function look(stop: Stop, kit: any): Promise<Fault[]> {
   for (const r of rings) for (const [x, y] of r) if (close(x, y)) tiles.add(`${Math.floor(x / TILE_M)}_${Math.floor(y / TILE_M)}`);
   const roofs: { outline: P2[]; base: number; columns: { x: number; y: number; foot: number }[]; onPosts: boolean; kind: string }[] = [];
   for (const id of tiles) { kit.seen.length = 0; const made = await b.make({ what: "tile", id }); for (const h of kit.seen) roofs.push({ ...h, outline: h.outline.map((v: Vector2): P2 => [v.x + made.centre.x, v.y + made.centre.y]), base: h.base + made.centre.z, columns: h.columns.map((c: any) => ({ x: c.x + made.centre.x, y: c.y + made.centre.y, foot: c.foot + made.centre.z })) }); }
-  if (process.env.SEE) {
+  if (o.plans) {
     const say = (q: P2[]) => q.map(([x, y]) => { const at = line.locate(x, y); return `${(at.s - nose).toFixed(0)}/${at.off.toFixed(1)}`; }).join(" ").slice(0, 160);
     for (const r of roofs) if (r.onPosts) console.log("roof", r.base.toFixed(1), say(r.outline), "| columns", say(r.columns.map((c): P2 => [c.x, c.y])));
     for (const [k, r] of rings.entries()) console.log("platform", platforms[k].z[0].toFixed(1), say(r.filter((_, i) => i % 4 === 0)));
