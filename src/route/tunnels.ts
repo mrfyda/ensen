@@ -9,6 +9,10 @@ import * as THREE from "three";
 
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
+import { HAZE, haze } from "./haze.ts";
+import { SKYLIGHT, skyMaps } from "./sky-shade.ts";
+import { SUNLIGHT } from "./sun-shadows.ts";
+
 import type { RouteTrack } from "../../schemas/types.js";
 import type { Alignment } from "./alignment.ts";
 import type { Place } from "./ribbon.ts";
@@ -219,8 +223,23 @@ const CARRIED = 0.001;
 export const lampsHere = { value: 0 };
 export const carryDark = (car: THREE.Object3D, dark: number) => { car.scale.setScalar(1 + CARRIED * dark); };
 
+/** Of the light that the sky does not send into a corner, how much its walls throw back. */
+const THROWN_BACK = "vec3(0.25, 0.21, 0.165)";
+/** Light from the one sun that all shadows are of, whichever of the lights carries them. */
+const SUN = `
+  #if ( NUM_DIR_LIGHTS > 0 ) && defined( RE_Direct )
+    getDirectionalLightInfo( directionalLights[ 0 ], directLight );
+    directLight.color *= 1.0 - gone;
+    if ( receiveShadow && directLight.color.r > 0.0 && dot( geometryNormal, directLight.direction ) > 0.0 ) directLight.color *= sunlight();
+    RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
+  #endif
+
+#if ( NUM_RECT_AREA_LIGHTS`;
+
 /**
- * Shuts sun and sky out of whatever a geometry's `dark` attribute says is inside, so
+ * Lights a material as the place each bit of it is in: with the sun where no shadow falls (sun-shadows.ts), and as
+ * much of the sky as is seen from there (sky-shade.ts), through the air before it (haze.ts). Sun and sky are both shut
+ * out of whatever a geometry's `dark` attribute says is inside a tunnel, so
  * that only lamps light it. A geometry without one reads as 0, out in the open.
  * "train" goes by the distance behind the nose instead. "ground" is dark from below,
  * where only a gap in a lining would show it, but not far off, where that is the back of
@@ -232,10 +251,16 @@ export function shutOut<M extends THREE.Material>(material: M, kind: "inside" | 
   const train = kind === "train", other = kind === "other", { ShaderChunk } = THREE, before = material.onBeforeCompile, key = material.customProgramCacheKey();
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
-    Object.assign(shader.uniforms, { openAirM, trainInDark: trainInDark.along, trainByLamp: trainInDark.lamp, trainM: trainInDark.lengthM, lampOutside: lampLight.outside, lampInside: lampLight.inside, lampsHere });
+    Object.assign(shader.uniforms, { ...haze, ...skyMaps, openAirM, trainInDark: trainInDark.along, trainByLamp: trainInDark.lamp, trainM: trainInDark.lengthM, lampOutside: lampLight.outside, lampInside: lampLight.inside, lampsHere });
     shader.vertexShader = shader.vertexShader.replace("#include <common>", train
-      ? `#include <common>\nuniform float trainInDark[${TRAIN_STEPS + 1}];\nuniform float trainByLamp[${TRAIN_STEPS + 1}];\nuniform float trainM;\nvarying float vDark;\nvarying float vLamp;`
-      : `#include <common>${other ? "\nuniform float lampsHere;" : "\nattribute float dark;\nattribute float lamp;"}\nvarying float vDark;\nvarying float vLamp;`);
+      ? `#include <common>\nuniform float trainInDark[${TRAIN_STEPS + 1}];\nuniform float trainByLamp[${TRAIN_STEPS + 1}];\nuniform float trainM;\nvarying float vDark;\nvarying float vLamp;\nvarying vec3 vHere;`
+      : `#include <common>${other ? "\nuniform float lampsHere;" : "\nattribute float dark;\nattribute float lamp;"}\nvarying float vDark;\nvarying float vLamp;\nvarying vec3 vHere;`)
+      .replace("#include <worldpos_vertex>", `#include <worldpos_vertex>
+        vec4 here = vec4(transformed, 1.0);
+        #ifdef USE_INSTANCING
+          here = instanceMatrix * here;
+        #endif
+        vHere = (modelMatrix * here).xyz;`);
     shader.vertexShader = shader.vertexShader.replace("#include <begin_vertex>", train
       ? `#include <begin_vertex>
         float behind = min(length((modelMatrix * vec4(position, 1.0)).xz) / trainM, 0.999) * ${TRAIN_STEPS}.0;
@@ -243,16 +268,23 @@ export function shutOut<M extends THREE.Material>(material: M, kind: "inside" | 
         vLamp = mix(trainByLamp[int(behind)], trainByLamp[int(behind) + 1], fract(behind));`
       : other ? `#include <begin_vertex>\nvDark = clamp((length(modelMatrix[0].xyz) - 1.0) / ${CARRIED.toFixed(4)}, 0.0, 1.0);\nvLamp = lampsHere * (1.0 - smoothstep(60.0, 220.0, length((modelMatrix * vec4(position, 1.0)).xz)));`
         : "#include <begin_vertex>\nvDark = dark;\nvLamp = lamp;");
-    shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vDark;\nvarying float vLamp;\nuniform float openAirM;\nuniform vec3 lampOutside;\nuniform vec3 lampInside;")
+    shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>\nvarying float vDark;\nvarying float vLamp;\nvarying vec3 vHere;\nuniform float openAirM;\nuniform vec3 lampOutside;\nuniform vec3 lampInside;\n${SKYLIGHT}\n${HAZE}`)
+      .replace("#include <shadowmap_pars_fragment>", `#include <shadowmap_pars_fragment>\n${SUNLIGHT}`)
       .replace("void main() {", `void main() {\nfloat gone = ${kind === "ground" ? "gl_FrontFacing ? vDark : 1.0 - smoothstep(200.0, 300.0, vFogDepth)" : "vDark"};`)
-      .replace("#include <lights_fragment_begin>", ShaderChunk.lights_fragment_begin.replace(/getDirectionalLightInfo\([^;]*;/, "$& directLight.color *= 1.0 - gone;"))
+      .replace("#include <lights_fragment_begin>", ShaderChunk.lights_fragment_begin.replace(/#if \( NUM_DIR_LIGHTS > 0 \)[^]*?#if \( NUM_RECT_AREA_LIGHTS/, SUN))
       .replace("#include <lights_fragment_maps>", `#include <lights_fragment_maps>
-        irradiance *= 1.0 - gone; iblIrradiance *= 1.0 - gone; radiance *= 1.0 - gone;
+        float open = (1.0 - gone) * skylight(vHere, inverseTransformDirection(normal, viewMatrix));
+        vec3 dim = open + (1.0 - gone - open) * ${THROWN_BACK};
+        irradiance *= dim; iblIrradiance *= dim; radiance *= dim;
         #ifdef USE_CLEARCOAT
-          clearcoatRadiance *= 1.0 - gone;
+          clearcoatRadiance *= dim;
         #endif
         irradiance += vLamp * mix(lampOutside, lampInside, vDark);`)
-      .replace("#include <fog_fragment>", ShaderChunk.fog_fragment.replace("fogFar, vFogDepth", "fogFar, mix( vFogDepth, min( vFogDepth, openAirM ), gone )"));
+      .replace("#include <tonemapping_fragment>", `#ifdef USE_FOG
+        gl_FragColor.rgb = throughAir(gl_FragColor.rgb, normalize(vHere - cameraPosition), mix( vFogDepth, min( vFogDepth, openAirM ), gone ));
+      #endif
+      #include <tonemapping_fragment>`)
+      .replace("#include <fog_fragment>", "");
   };
   material.customProgramCacheKey = () => `${key} shutOut ${kind}`;
   return material;

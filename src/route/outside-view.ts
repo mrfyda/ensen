@@ -14,6 +14,8 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 
 import { leanAt, leanOver } from "./tilting.ts";
+import { SkyShade } from "./sky-shade.ts";
+import { SunShadows } from "./sun-shadows.ts";
 import { trackShade } from "./track-shade.ts";
 import { lampsHere, openAirM, shutOut, trainInDark } from "./tunnels.ts";
 
@@ -83,19 +85,13 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
   renderer.toneMappingExposure = 0.92;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;
-  // Only the train casts, and it never moves: redrawn per shot, not per frame.
-  renderer.shadowMap.autoUpdate = false;
 
   const scene = new THREE.Scene();
   const sun = new THREE.DirectionalLight();
-  sun.castShadow = true;
-  sun.shadow.mapSize.set(4096, 4096);
-  sun.shadow.bias = -0.0004;
-  sun.shadow.normalBias = 0.025;
-  sun.shadow.radius = 2.5;
   const stage: Stage = { renderer, scene, sun, surfaces: world.mesher.surfaces }, light = o.light(stage, world), living = o.living?.(stage, light) ?? null;
-  sun.position.copy(light.sun);
-  scene.add(sun, sun.target, world.root);
+  const shadows = new SunShadows(renderer, scene, sun, (map) => world.casts?.(map)), skyShade = new SkyShade(renderer, scene);
+  world.onBuilt = (x, y, radiusM) => { shadows.touch(); skyShade.touch(x, y, radiusM); };
+  scene.add(world.root);
   if (living) scene.add(living.root);
 
   // ── The train, each car on its own two bogies ──────────────────────────
@@ -111,7 +107,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
   }
   const skins = new Set<THREE.Material>();
   for (const { object } of cars) object.traverse((it) => { if (it instanceof THREE.Mesh) for (const m of [it.material].flat()) if (m instanceof THREE.MeshStandardMaterial) skins.add(m); });
-  if (world.shades) for (const m of skins) shutOut(m, "train");
+  for (const m of skins) shutOut(m, "train");
   trainInDark.lengthM.value = trainM;
   // By day, in a tunnel, where its faint edges are seen too, and at night, when it is all there is to see by.
   const BEAM = { power: 260, angle: 0.34, reach: 90, aim: 24 }, IN_DARK = { power: 130, angle: 0.85, reach: 90, aim: 24 }, AT_NIGHT = { power: 1000, angle: 0.4, reach: 500, aim: 70 };
@@ -132,24 +128,21 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
 
   /**
    * `at` is a point on the train, metres behind the nose; `from` is the camera from
-   * there, [ahead, up, right]; `reach` is how much the shadow map has to cover.
+   * there, [ahead, up, right].
    */
-  const SHOTS: { behind: number; up: number; from: THREE.Vector3Tuple; reach: number }[] = [
-    { behind: 4.5, up: 2.0, from: [14, 0.3, 7.8], reach: 34 },
-    { behind: 10, up: 2.3, from: [0, 0.3, 25], reach: 34 },
-    { behind: trainM - 5, up: 2.0, from: [-14.5, 1.2, 8.5], reach: 34 },
-    { behind: 36, up: 0, from: [68, 13, 36], reach: 120 },
+  const SHOTS: { behind: number; up: number; from: THREE.Vector3Tuple }[] = [
+    { behind: 4.5, up: 2.0, from: [14, 0.3, 7.8] },
+    { behind: 10, up: 2.3, from: [0, 0.3, 25] },
+    { behind: trainM - 5, up: 2.0, from: [-14.5, 1.2, 8.5] },
+    { behind: 36, up: 0, from: [68, 13, 36] },
   ];
-  let shot = 0, turning = 0, heading: number | null = null, shadowedAt = NaN, nose: Place = { x: 0, y: 0, z: 0 }, inside = 0;
+  let shot = 0, turning = 0, heading: number | null = null, nose: Place = { x: 0, y: 0, z: 0 }, inside = 0;
   const up = new THREE.Vector3(0, 1, 0), arm = new THREE.Vector3(), target = new THREE.Vector3(), moved = new THREE.Vector3(), left = new THREE.Vector3();
 
   function frameShot() {
-    const { from: [ahead, high, right], reach } = SHOTS[shot], h = heading ?? 0;
+    const { from: [ahead, high, right] } = SHOTS[shot], h = heading ?? 0;
     camera.position.copy(target).add(arm.set(
       Math.cos(h) * ahead + Math.sin(h) * right, high, -Math.sin(h) * ahead + Math.cos(h) * right));
-    Object.assign(sun.shadow.camera, { left: -reach, right: reach, top: reach, bottom: -reach, near: 1, far: 340 });
-    sun.shadow.camera.updateProjectionMatrix();
-    shadowedAt = NaN;
   }
 
   /**
@@ -186,14 +179,6 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
     }
     controls.target.copy(target);
     controls.update();
-
-    // The shadow turns with the train; between turns there is nothing to redraw.
-    if (!(Math.abs(p.heading - shadowedAt) < 0.007)) {
-      shadowedAt = p.heading;
-      sun.target.position.copy(target);
-      sun.position.copy(light.sun).multiplyScalar(170).add(target);
-      renderer.shadowMap.needsUpdate = true;
-    }
 
     left.copy(camera.position);
     inside = rideInside(s, behind, p.heading);
@@ -259,11 +244,23 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
     return s;
   }
 
+  const ahead = new THREE.Vector3(), focus = new THREE.Vector3();
+  /** Works out what light falls where for a picture that a camera is about to take, `metres` from what it looks at. */
+  function shine(from: THREE.Camera, metres: number, velMs: number): void {
+    from.updateMatrixWorld();
+    from.getWorldDirection(ahead);
+    focus.copy(from.position).addScaledVector(ahead.setY(0).normalize(), metres * 0.8);
+    focus.y = Math.min(focus.y, 0.5);
+    // The world goes by, but what is seen of trains goes with the picture.
+    const trains = !cab && velMs ? 2 : living?.seen.some((t) => t.kmh > 0 && t.awayM < 260) ? 2 : 0;
+    shadows.follow(nose, focus, metres, light.sun, sun.intensity > 0, trains);
+    skyShade.follow(nose, from.position, ahead, world.readyAt(lastS) ? 2 : 8);
+  }
+
   const eyeCamera = new THREE.PerspectiveCamera(58, 16 / 9, world.horizon ? 1 : 0.4, world.horizon ? 16_000 : 9000);
   eyeCamera.rotation.order = "YXZ";
   const roll = new THREE.Quaternion();
   world.keep(line.fromEngine(o.startM), 1300, true);        // it can be made while the rest is made ready
-  renderer.shadowMap.needsUpdate = true;         // or the materials sample a map that was never drawn
   await world.prepare?.(renderer, scene, eyeCamera);
   await living?.prepare(line.at(line.fromEngine(o.startM)), eyeCamera);
   const view: OutsideView = {
@@ -271,20 +268,15 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
     daylightAt: (posM, into) => into.copy(light.daylight).multiplyScalar(1 - 0.95 * darkAt(line.fromEngine(posM))),
     readyAt: (posM) => world.readyAt(line.fromEngine(posM)),
     at(moment, lat, lon) {
-      const before = light.sun.clone();
       light.at(moment, lat, lon);
-      if (before.equals(light.sun)) return;
-      shadowedAt = NaN;
-      sun.position.copy(light.sun).multiplyScalar(170).add(sun.target.position);
     },
     inCab(on) {
       cab = on;
       light.show(on);
-      world.shadowed?.(!on);
+      shadows.touch();
       for (const { object } of cars) object.traverse((it) => { if (it instanceof THREE.Mesh || it instanceof THREE.Sprite) it.visible = !on; });
       controls.enabled = !on;
       heading = null;
-      renderer.shadowMap.needsUpdate = true;
     },
     follow: placeWorld,
     renderFrom(posM, velMs, eye) {
@@ -300,6 +292,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
       eyeAt(s, darkAt(s));
       world.stand?.(s, eyeCamera.position);
       living?.show(nose, eyeCamera);
+      shine(eyeCamera, 13, velMs);
       renderer.render(scene, eyeCamera);
     },
     canvas: renderer.domElement,
@@ -325,11 +318,14 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
       eyeAt(s, inside * darkAt(s));
       world.stand?.(s, camera.position);
       living?.show(nose, camera);
+      shine(camera, camera.position.distanceTo(controls.target), velMs);
       renderer.render(scene, camera);
     },
     dispose() {
       controls.dispose();
       living?.dispose();
+      shadows.dispose();
+      skyShade.dispose();
       world.dispose();
       renderer.domElement.remove();
       renderer.dispose();

@@ -34,12 +34,14 @@ export interface World {
   readyAt(s: number): boolean;
   /** Compiles every kind of surface, so that none has to be when it first comes into view. */
   prepare?(renderer: WebGLRenderer, scene: Scene, camera: Camera): Promise<void>;
-  /** Whether the train's shadow falls on it. It does not have to be looked for where no train is seen. */
-  shadowed?(on: boolean): void;
+  /** Told which of the maps of the sun's shadows (sun-shadows.ts) is drawn next, to choose what throws shadows in it. */
+  casts?(map: number): void;
   /** Lights windows, name boards and the like: 0 by day, 1 at night. */
   setNight?(night: number): void;
   /** Told what of the world could not be had. */
   onTrouble?: (message: string) => void;
+  /** Told where something was built, and how far it reaches from there. */
+  onBuilt?: (x: number, y: number, radiusM: number) => void;
   /** Puts everything where it is as seen from the train's nose, which is the scene's origin. */
   place(nose: Place, velMs: number): void;
   dispose(): void;

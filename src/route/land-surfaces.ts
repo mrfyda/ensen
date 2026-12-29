@@ -27,6 +27,8 @@ interface LandSurfaces {
   deck: THREE.MeshStandardMaterial;
   water: THREE.MeshStandardMaterial;
   shapes: Record<Species, THREE.BufferGeometry>;
+  /** What each shuts out of the sky, as a disc: cards on their edge shut out nothing. */
+  crowns: Record<Species, THREE.BufferGeometry>;
   /** How many windows are lit: 0 by day. */
   windows: { value: number };
 }
@@ -79,7 +81,7 @@ export function createLandSurfaces(cellM: number): LandSurfaces {
 
   return {
     ground(map, sizeM, gone, marks = null, baseM = 0) {
-      const bare = new THREE.MeshStandardMaterial({ map: map ?? BLANK, roughness: 1, side: THREE.DoubleSide }), m = gone ? bare : shutOut(bare, "ground"), before = m.onBeforeCompile, key = m.customProgramCacheKey();
+      const bare = new THREE.MeshStandardMaterial({ map: map ?? BLANK, roughness: 1, side: THREE.DoubleSide }), m = shutOut(bare, gone ? "inside" : "ground"), before = m.onBeforeCompile, key = m.customProgramCacheKey();
       m.onBeforeCompile = (shader, renderer) => {
         before.call(m, shader, renderer);
         Object.assign(shader.uniforms, { grain: { value: grain }, sizeM: { value: sizeM }, ...(marks && { marks: { value: marks }, baseM: { value: baseM } }) });
@@ -98,8 +100,9 @@ export function createLandSurfaces(cellM: number): LandSurfaces {
       return leaveOut(matte(m), gone);
     },
     houses(gone) {
-      const m = new THREE.MeshStandardMaterial({ vertexColors: true, emissive: 0xffffff, roughness: 0.92 }), key = m.customProgramCacheKey();
-      m.onBeforeCompile = (shader) => {
+      const m = shutOut(new THREE.MeshStandardMaterial({ vertexColors: true, emissive: 0xffffff, roughness: 0.92 })), before = m.onBeforeCompile, key = m.customProgramCacheKey();
+      m.onBeforeCompile = (shader, renderer) => {
+        before.call(m, shader, renderer);
         Object.assign(shader.uniforms, { facings: { value: facings }, windows });
         shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vFacing;").replace("#include <uv_vertex>", "#include <uv_vertex>\nvFacing = uv;");
         shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nuniform mediump sampler2DArray facings;\nuniform float windows;\nvarying vec2 vFacing;")
@@ -109,10 +112,11 @@ export function createLandSurfaces(cellM: number): LandSurfaces {
       m.customProgramCacheKey = () => `${key} house`;
       return leaveOut(matte(m), gone);
     },
-    plants: matte(new THREE.MeshStandardMaterial({ map: plantAtlas(), alphaTest: 0.4, alphaToCoverage: true, roughness: 1, side: THREE.DoubleSide })),
-    deck: new THREE.MeshStandardMaterial({ color: 0x9a958c, vertexColors: true, roughness: 0.9, side: THREE.DoubleSide }),
-    water: new THREE.MeshStandardMaterial({ color: 0x3d5560, roughness: 0.16, metalness: 0.15 }),
+    plants: matte(shutOut(new THREE.MeshStandardMaterial({ map: plantAtlas(), alphaTest: 0.4, alphaToCoverage: true, roughness: 1, side: THREE.DoubleSide }))),
+    deck: shutOut(new THREE.MeshStandardMaterial({ color: 0x9a958c, vertexColors: true, roughness: 0.9, side: THREE.DoubleSide })),
+    water: shutOut(new THREE.MeshStandardMaterial({ color: 0x3d5560, roughness: 0.16, metalness: 0.15 })),
     shapes: { leafy: crossed(0, 0.86), needles: crossed(1, 0.62), palm: crossed(2, 0.62), bush: crossed(3, 1.5), vine: hedge(4) },
+    crowns: { leafy: crown(0.37, 0.55), needles: crown(0.26, 0.75), palm: crown(0.24, 0.8), bush: crown(0.6, 0.6), vine: new THREE.PlaneGeometry(2.3, 0.5).rotateX(-Math.PI / 2).translate(0, 0.7, 0) },
     windows,
   };
 }
@@ -155,6 +159,8 @@ const BLANK = (() => {
   t.needsUpdate = true;
   return t;
 })();
+
+const crown = (radius: number, high: number) => new THREE.CircleGeometry(radius, 9).rotateX(-Math.PI / 2).translate(0, high, 0);
 
 /** A plant one metre tall: three upright cards across each other, showing one picture of the atlas. */
 function crossed(cell: number, wide: number): THREE.BufferGeometry {

@@ -6,6 +6,7 @@
 import * as THREE from "three";
 
 import { FLAT, surfacePicture } from "./surface-pictures.ts";
+import { coversSky } from "./sky-shade.ts";
 import { sleeperShape } from "./track-bed.ts";
 import { STONE_SHAPES, stoneShape } from "./track-stones.ts";
 import { shutOut } from "./tunnels.ts";
@@ -156,16 +157,16 @@ function createSurfaces(): Surfaces {
     sleeper: shutOut(pictured("sleepers", 0x7d7064, { vertexColors: true, transparent: true })),
     concrete: shutOut(new THREE.MeshStandardMaterial({ map: concrete, roughness: 0.9 })),
     paving: shutOut(stained(pictured("paving", 0x8f8a82, { roughness: 0.88 }), 2.7)), cement: shutOut(stained(pictured("cement", 0xa1978a, { roughness: 0.92 }), 3.7)), edge: shutOut(pictured("edge", 0xa49b8d, { roughness: 0.88 })),
-    steel: new THREE.MeshStandardMaterial({ color: 0x8d9396, roughness: 0.5, metalness: 0.6 }),
+    steel: shutOut(new THREE.MeshStandardMaterial({ color: 0x8d9396, roughness: 0.5, metalness: 0.6 })),
     mast: shutOut(new THREE.MeshStandardMaterial({ color: 0x8d9396, roughness: 0.5, metalness: 0.6, vertexColors: true })),
     wire: new THREE.MeshBasicMaterial({ color: 0x1d1a18, side: THREE.DoubleSide }),
-    deck: new THREE.MeshStandardMaterial({ map: concrete, color: 0xb5b0a6, roughness: 0.9, side: THREE.DoubleSide }),
+    deck: shutOut(new THREE.MeshStandardMaterial({ map: concrete, color: 0xb5b0a6, roughness: 0.9, side: THREE.DoubleSide })),
     ground: shutOut(new THREE.MeshStandardMaterial({ map: groundTexture(), roughness: 1, side: THREE.DoubleSide, vertexColors: true }), "ground"),
     stone: shutOut(new THREE.MeshStandardMaterial({ map: stoneTexture(), roughness: 0.95, side: THREE.DoubleSide })),
     lining: shutOut(new THREE.MeshStandardMaterial({ map: concrete, color: 0xb5b0a6, roughness: 0.9, side: THREE.DoubleSide })),
-    grass: new THREE.MeshStandardMaterial({ map: tuftTexture(), alphaTest: 0.35, alphaToCoverage: true, roughness: 1 }),
+    grass: shutOut(new THREE.MeshStandardMaterial({ map: tuftTexture(), alphaTest: 0.35, alphaToCoverage: true, roughness: 1 })),
     painted: shutOut(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.1 })),
-    lampglass: new THREE.MeshStandardMaterial({ color: 0xd8dad8, roughness: 0.4, emissive: 0xffe2b0, emissiveIntensity: 0 }),
+    lampglass: shutOut(new THREE.MeshStandardMaterial({ color: 0xd8dad8, roughness: 0.4, emissive: 0xffe2b0, emissiveIntensity: 0 })),
   };
 }
 
@@ -180,6 +181,10 @@ function within(reach: ArrayLike<number>, least: number): number {
   while (lo < hi) { const mid = (lo + hi) >> 1; if (reach[mid] > least) lo = mid + 1; else hi = mid; }
   return lo;
 }
+
+/** What throws a shadow that can be told from its own colours, and what is large enough to shut out the sky. */
+const CASTS = new Set<Surface>(["ground", "ballast", "stones", "rust", "concrete", "paving", "cement", "edge", "steel", "mast", "deck", "stone", "lining", "painted"]);
+const COVERS = new Set<Surface>(["ground", "ballast", "concrete", "paving", "cement", "edge", "deck", "stone", "lining"]);
 
 /** Makes meshes of parts, and unmakes them. */
 export class Mesher {
@@ -255,6 +260,8 @@ export class Mesher {
       if (!geometry.getAttribute("position").count) return null;
       const it = new THREE.Mesh(geometry, material);
       it.receiveShadow = true;
+      it.castShadow = CASTS.has(surface);
+      if (COVERS.has(surface)) coversSky(it);
       if (geometry.hasAttribute("uv1")) {
         const streaks = new THREE.Mesh(geometry, this.surfaces.smear);
         streaks.renderOrder = -1;                                   // under the sleepers
@@ -271,7 +278,7 @@ export class Mesher {
       if (reach) shape.setAttribute("reach", new THREE.InstancedBufferAttribute(reach, 1));
       if (surface === "sleeper") this.softened.set(shape, [gaugeM!, top]);
     }
-    const tinted = (mesh: THREE.InstancedMesh) => { if (tint) mesh.instanceColor = new THREE.InstancedBufferAttribute(tint, 3, true); return mesh; };
+    const tinted = (mesh: THREE.InstancedMesh) => { mesh.castShadow = CASTS.has(surface); if (tint) mesh.instanceColor = new THREE.InstancedBufferAttribute(tint, 3, true); return mesh; };
     if (placed) return tinted(this.placed(shape, material, places));
     const mesh = new THREE.InstancedMesh(shape, material, places.length / 5), wide = surface === "grass" ? 1.7 : 1;
     for (let i = 0; i < mesh.count; i++) {

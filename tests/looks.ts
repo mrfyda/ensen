@@ -5,7 +5,7 @@
 //  that two versions of the game can be laid side by side.
 //
 //    --url URL     where the game is served                          (http://localhost:5173/)
-//    --times a,b   of day, dusk and night                            (day)
+//    --times a,b   of day, late, dusk, night                          (day)
 //    --ratio N     pixels of the screen to one of the page           (1)
 //    --firefox F   in this browser instead of Chrome
 //    --run N       instead: N pictures from the seat, each --step metres on (0.4), at --speed m/s (25), to look for flicker, as on a screen of 120 a second
@@ -26,7 +26,18 @@ interface Look { drive: string; at: number; from?: Spot; to?: Spot; fov?: number
 /** Where the Driver's eyes are, with no cab round them. */
 const EYES: Pick<Look, "from" | "to" | "fov"> = { from: [1, -0.4, 2.5], to: [26, -0.4, -2.4], fov: 58 };
 
+/** The train from beside its cab, as the outside view shows it first, and from the other side. */
+const BESIDE: Pick<Look, "from" | "to" | "fov"> = { from: [9.5, 7.8, 2.3], to: [-4.5, 0, 2], fov: 36 }, ACROSS: typeof BESIDE = { ...BESIDE, from: [9.5, -7.8, 2.3] };
+
 const LOOKS: Record<string, Look> = {
+  "campanha-outside": { drive: "15703/2026-12-14", at: 2653, ...BESIDE },
+  "campanha-canopy": { drive: "15703/2026-12-14", at: 2690, from: [-30, 4.4, 2.6], to: [0, 3.4, 2.2], fov: 58 },
+  "douro-outside": { drive: "995/2026-12-28", at: 30_000, ...BESIDE },
+  "douro-across": { drive: "995/2026-12-28", at: 30_000, ...ACROSS },
+  "lisbon-outside": { drive: "16420/2026-12-28", at: 5380, ...BESIDE },
+  "cascais-outside": { drive: "19221/2026-12-30", at: 13_000, ...BESIDE },
+  "cascais-across": { drive: "19221/2026-12-30", at: 13_000, ...ACROSS },
+  "country-outside": { drive: "6400/2026-12-28", at: 26_760, ...BESIDE },
   "campanha-seat": { drive: "15703/2026-12-14", at: 2560 },
   "campanha-platform": { drive: "15703/2026-12-14", at: 2653, from: [14, 4.2, 2.6], to: [34, -1, 0.2], fov: 50 },
   "douro-seat": { drive: "995/2026-12-28", at: 30_000 },
@@ -49,6 +60,8 @@ const LOOKS: Record<string, Look> = {
   "country-platform": { drive: "6400/2026-12-28", at: 26_895, from: [10, 4, 2.4], to: [24, 0, 0], fov: 50 },
   "throat-ahead": { drive: "15703/2026-12-14", at: 2290, ...EYES },
   "tunnel-ahead": { drive: "18839/2026-12-30", at: 2560, ...EYES },
+  "mouth-out": { drive: "18839/2026-12-30", at: 2630, ...EYES },
+  "mouth-back": { drive: "18839/2026-12-30", at: 2700, from: [10, 2.5, 3], to: [-33, 0, 2], fov: 50 },
   "halt-ahead": { drive: "995/2026-12-28", at: 15_800, ...EYES },
   "halt-platform": { drive: "995/2026-12-28", at: 15_870, from: [6, 4.2, 2.6], to: [22, 0.4, 0], fov: 50 },
   "bridge-ahead": { drive: "995/2026-12-28", at: 46_570, ...EYES },
@@ -56,7 +69,7 @@ const LOOKS: Record<string, Look> = {
   "vouga-ahead": { drive: "5200/2026-12-26", at: 13_300, ...EYES },
 };
 /** Of a clear day at the end of December. */
-const TIMES: Record<string, string> = { day: "2026-12-28T13:10:00Z", dusk: "2026-12-28T17:22:00Z", night: "2026-12-28T21:00:00Z" };
+const TIMES: Record<string, string> = { day: "2026-12-28T13:10:00Z", late: "2026-12-28T16:20:00Z", dusk: "2026-12-28T17:22:00Z", night: "2026-12-28T21:00:00Z" };
 
 const { values: o, positionals: [out, ...names] } = parseArgs({ allowPositionals: true, options: {
   url: { type: "string", default: "http://localhost:5173/" }, times: { type: "string", default: "day" }, ratio: { type: "string", default: "1" }, firefox: { type: "string" },

@@ -10,6 +10,8 @@ import * as THREE from "three";
 
 import { Alignment } from "./alignment.ts";
 import { createLandSurfaces, matte, thinAtSpeed, thinOut } from "./land-surfaces.ts";
+import { coversSky, onlyCoversSky } from "./sky-shade.ts";
+import { HILLS } from "./sun-shadows.ts";
 import { Tunnels } from "./tunnels.ts";
 import { boreId, ROW_M, STONES_M, TILE_M, TILES, tilesNear } from "./world-builder.ts";
 import { CHUNK_M } from "./world-parts.ts";
@@ -54,7 +56,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
   let tunnels = new Tunnels(line, []), source: Scenery["source"] | null = null, flying = 0, queue: Wanted[] = [], settling = true;
   let uploads: { item: Item; run: () => void }[] = [], at = { s: 0, x: 0, y: 0 }, planned = NaN, stood = NaN, seen = 1;
   const houses = S.houses(null);
-  for (const shape of Object.values(S.shapes)) mesher.share(shape);
+  for (const shape of [...Object.values(S.shapes), ...Object.values(S.crowns)]) mesher.share(shape);
   matte(mesher.surfaces.grass); thinOut(mesher.surfaces.stones);
   const gone = new Map<string, THREE.DataTexture>();             // of each square: which of its tiles are there in full
 
@@ -105,7 +107,6 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
   /** Puts one mesh in an item. It is drawn once wherever it is, so that its arrays go to the graphics card now and not when it is first seen. */
   function hang(item: Item, it: THREE.Mesh | null): void {
     if (!it) return;
-    it.receiveShadow &&= shaded;
     if (it.frustumCulled) { it.frustumCulled = false; it.onAfterRender = () => { it.frustumCulled = true; it.onAfterRender = () => {}; }; }
     item.group.add(it);
   }
@@ -113,7 +114,9 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
     if (!g?.index) return;
     uploads.push({ item, run: () => {
       const m = material(), it = new THREE.Mesh(fresh(g), m);
-      it.receiveShadow = item.wanted.what === "tile";
+      it.receiveShadow = true;
+      it.castShadow = m !== S.water;
+      if (item.wanted.what === "tile") coversSky(it);
       if (own) item.own.push(() => m.dispose());
       hang(item, it);
     } });
@@ -146,7 +149,11 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
     const item = items.get(name(made as Wanted));
     if (!item) { if ("picture" in made) made.picture?.close(); if ("marks" in made) made.marks?.close(); return; }                     // left behind meanwhile
     Object.assign(item, made.centre);
-    const finish = () => uploads.push({ item, run: () => { item.done = true; if (made.what === "tile") leaveOut(made.id, true); } });
+    const finish = () => uploads.push({ item, run: () => {
+      item.done = true;
+      if (made.what === "tile") leaveOut(made.id, true);
+      if (made.what !== "stones" && made.what !== "square") world.onBuilt?.(made.centre.x, made.centre.y, made.what === "tile" ? TILE_M / 2 : CHUNK_M / 2);
+    } });
     if (made.what === "length" || made.what === "tunnel" || made.what === "stones") {
       for (const p of made.parts) uploads.push({ item, run: () => hang(item, mesher.mesh({ ...p, geometry: p.geometry && fresh(p.geometry) } as Part)) });
       if (made.what === "length") {
@@ -165,7 +172,13 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
       plain(item, made.houses, () => houses, false);
       plain(item, made.spans, () => S.deck, false);
       nameBoards(item, made.boards);
-      for (const { species, places } of made.plants) uploads.push({ item, run: () => hang(item, mesher.placed(S.shapes[species], S.plants, places)) });
+      for (const { species, places } of made.plants) uploads.push({ item, run: () => {
+        const plants = mesher.placed(S.shapes[species], S.plants, places), crowns = new THREE.InstancedMesh(S.crowns[species], S.plants, 0);
+        plants.castShadow = true;
+        Object.assign(crowns, { instanceMatrix: plants.instanceMatrix, count: plants.count, boundingSphere: plants.boundingSphere });
+        item.group.add(onlyCoversSky(crowns));
+        hang(item, plants);
+      } });
     } else {
       const map = picture(item, made.picture), mask = maskOf(made.id);
       plain(item, made.ground, () => S.ground(map, cellM, mask), true);
@@ -203,7 +216,6 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
     return tilesNear(x, y, TILE_M * 0.9).every((id) => items.get(`tile ${id}`)?.done);
   };
   const said = new Set<string>();
-  let shaded = true;
 
   const world: NetworkWorld = {
     line, root, mesher, shades: true,
@@ -278,11 +290,11 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
       scene.remove(all);
       shape.dispose(); plain.dispose();
     },
-    shadowed(on) {
-      if (on === shaded) return;
-      shaded = on;
-      // Only what is near can be under the train's shadow, and squares never are.
-      for (const { group, wanted } of items.values()) if (wanted.what !== "square") group.traverse((it) => { if (it instanceof THREE.Mesh) it.receiveShadow = on; });
+    casts(map) {
+      for (const { group, wanted } of items.values()) {
+        const casts = wanted.what === "square" ? map === HILLS : wanted.what === "stones" ? map === 0 : null;
+        if (casts !== null) for (const it of group.children) it.castShadow = casts && (it as THREE.Mesh).material !== S.water;
+      }
     },
     setNight(v) { S.windows.value = 0.9 * v; mesher.glow = 0.55 * v; },
     dispose() { worker.terminate(); for (const [key, item] of [...items]) drop(key, item); },
