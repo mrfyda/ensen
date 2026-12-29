@@ -42,6 +42,23 @@ export function matte<M extends THREE.Material>(m: M): M {
   return m;
 }
 
+const stoneReach = { value: 1 };
+/** Leaves less of its reach to each stone where all of them pass too fast to be seen singly: `blurM` is how far they run while seen once. Returns how much. */
+export const thinAtSpeed = (blurM: number) => (stoneReach.value = 1 - 0.75 * THREE.MathUtils.smoothstep(blurM, 0.1, 0.36));
+
+/** Lets each of many copies shrink away as it comes out of its own `reach` from the eye (m). */
+export function thinOut<M extends THREE.Material>(m: M): M {
+  const before = m.onBeforeCompile, key = m.customProgramCacheKey();
+  m.onBeforeCompile = (shader, renderer) => {
+    before.call(m, shader, renderer);
+    shader.uniforms.stoneReach = stoneReach;
+    shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nattribute float reach;\nuniform float stoneReach;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\n#ifdef USE_INSTANCING\ntransformed *= 1.0 - smoothstep(0.7, 1.0, length((modelViewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz) / (reach * stoneReach));\n#endif");
+  };
+  m.customProgramCacheKey = () => `${key} thinOut`;
+  return m;
+}
+
 export function createLandSurfaces(cellM: number): LandSurfaces {
   const grain = groundTexture(), facings = facingsTexture(), windows = { value: 0 };
 

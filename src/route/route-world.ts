@@ -5,6 +5,7 @@
 import * as THREE from "three";
 
 import { Alignment } from "./alignment.ts";
+import { thinAtSpeed, thinOut } from "./land-surfaces.ts";
 import { createOverheadLine } from "./overhead-line.ts";
 import { Tunnels } from "./tunnels.ts";
 import { CHUNK_M, createPartsBuilder } from "./world-parts.ts";
@@ -34,6 +35,8 @@ interface RouteWorldOpts {
 }
 
 const SEA_M = 0.3;
+/** Stones are made here on the page, so in lengths short enough for one a frame, so many behind the eye and before it. */
+const STONES_M = 5, STONES_BEHIND = 9, STONES_AHEAD = 12;
 
 export function createRouteWorld(o: RouteWorldOpts): RouteWorld {
   const line = new Alignment(o.track), tunnels = new Tunnels(line, o.track.tunnels), overhead = createOverheadLine(line, o.track, tunnels, o.contactWireM, o.volts);
@@ -65,6 +68,9 @@ export function createRouteWorld(o: RouteWorldOpts): RouteWorld {
     root.add(horizon);
   }
 
+  thinOut(mesher.surfaces.stones);
+  const stony = new Map<number, Chunk>();
+  let stood = NaN, seen = 1, unmade: number[] = [];
   const chunks = new Map<number | Bore, Chunk>();
   let jobs: { key: number | Bore; run: () => void }[] = [];
   const add = (chunk: Chunk, parts: Part[]) => { for (const p of parts) { const it = mesher.mesh(p); if (it) chunk.group.add(it); } };
@@ -107,6 +113,23 @@ export function createRouteWorld(o: RouteWorldOpts): RouteWorld {
       // A cut to somewhere new is built at once; driving, one job a frame.
       for (let n = jumped ? jobs.length : 1; n > 0 && jobs.length; n--) jobs.shift()!.run();
     },
+    stand(s, eye) {
+      const here = Math.floor(s / STONES_M);
+      if (here !== stood) {
+        stood = here;
+        const last = Math.min(here + STONES_AHEAD, Math.floor((line.length - 5) / STONES_M) - 1), first = Math.max(1, here - STONES_BEHIND);
+        for (const [key, { group }] of stony) if (key < first || key > last) { root.remove(group); mesher.drop(group); stony.delete(key); }
+        unmade = Array.from({ length: Math.max(0, last - first + 1) }, (_, i) => first + i).filter((key) => !stony.has(key)).sort((a, b) => Math.abs(a - here) - Math.abs(b - here));
+      }
+      const next = jobs.length ? undefined : unmade.shift();
+      if (next !== undefined) {
+        const { x, y, z } = line.at((next + 0.5) * STONES_M), chunk: Chunk = { group: new THREE.Group(), x, y, z };
+        add(chunk, builder.stones(next * STONES_M, (next + 1) * STONES_M, chunk));
+        root.add(chunk.group);
+        stony.set(next, chunk);
+      }
+      for (const { group } of stony.values()) mesher.thin(group, Math.max(0, group.position.distanceTo(eye) - 12) / seen);
+    },
     place(nose, velMs) {
       for (const { group, x, y, z } of chunks.values()) {
         group.position.set(x - nose.x, z - nose.z, -(y - nose.y));
@@ -114,8 +137,9 @@ export function createRouteWorld(o: RouteWorldOpts): RouteWorld {
       }
       beyond.position.y = far ? SEA_M - nose.z : -nose.z - 20;
       horizon?.position.set(-nose.x, -nose.z, nose.y);
-      mesher.blur(velMs, o.sleeperSpacingM);
+      for (const { group, x, y, z } of stony.values()) group.position.set(x - nose.x, z - nose.z, -(y - nose.y));
+      seen = thinAtSpeed(mesher.blur(velMs, o.sleeperSpacingM));
     },
-    dispose() { for (const { group } of chunks.values()) mesher.drop(group); chunks.clear(); jobs = []; },
+    dispose() { for (const { group } of [...chunks.values(), ...stony.values()]) mesher.drop(group); chunks.clear(); stony.clear(); jobs = []; },
   };
 }

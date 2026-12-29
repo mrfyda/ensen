@@ -2,7 +2,7 @@
 // all of one line at once (route-world.ts), or piece by piece from the national
 // network (network-world.ts).
 
-import type { Camera, Group, Mesh, Scene, WebGLRenderer } from "three";
+import type { Camera, Group, Mesh, Scene, Vector3, WebGLRenderer } from "three";
 import type { Alignment } from "./alignment.ts";
 import type { Place } from "./ribbon.ts";
 import type { Tunnels } from "./tunnels.ts";
@@ -26,6 +26,8 @@ export interface World {
   groundAt(s: number, off: number): number;
   /** How much platform lamps light the track at a distance along the path. */
   lampsAt(s: number): number;
+  /** Told from where it is looked at, and how far along the path that is: what is worth having only close to the eye goes along with it. */
+  stand?(s: number, eye: Vector3): void;
   /** Builds what is near a distance along the path, and lets go of what is not. `ahead` is how far is seen; `jumped` that the train did not drive here. */
   keep(s: number, ahead: number, jumped: boolean): void;
   /** Whether all there is to see close to a distance along the path is there. */

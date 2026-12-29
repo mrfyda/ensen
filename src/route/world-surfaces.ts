@@ -7,6 +7,7 @@ import * as THREE from "three";
 
 import { FLAT, surfacePicture } from "./surface-pictures.ts";
 import { sleeperShape } from "./track-bed.ts";
+import { STONE_SHAPES, stoneShape } from "./track-stones.ts";
 import { shutOut } from "./tunnels.ts";
 import { tuftShape } from "./world-parts.ts";
 
@@ -147,6 +148,7 @@ function createSurfaces(): Surfaces {
   Object.assign(scatter, { alphaMap: surfacePicture("ballast-height", 0xc0c0c0, true), alphaTest: 0.49, alphaToCoverage: true });
   return {
     ballast: shutOut(ballast), scatter: shutOut(scatter),
+    stones: shutOut(new THREE.MeshStandardMaterial({ map: surfacePicture("stone", 0xf0f0f0), vertexColors: true, roughness: 0.95 })),
     // Drawn at 0 too, or its shader would be made as the train moves off.
     smear: shutOut(new THREE.MeshStandardMaterial({ map: streaks, color: 0xbaae9f, vertexColors: true, transparent: true, depthWrite: false, opacity: 0, roughness: 0.95, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })),
     rust: shutOut(new THREE.MeshStandardMaterial({ map: rail, roughness: 0.85 })),
@@ -172,10 +174,18 @@ const PLATE_M = [3.2, 0.6] as const;
 const BAND_M = 0.5;
 const BAND_FONT = "600 76px Helvetica, Arial, sans-serif";
 
+/** How many of the numbers, the largest first, are above one. */
+function within(reach: ArrayLike<number>, least: number): number {
+  let lo = 0, hi = reach.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (reach[mid] > least) lo = mid + 1; else hi = mid; }
+  return lo;
+}
+
 /** Makes meshes of parts, and unmakes them. */
 export class Mesher {
   readonly surfaces = createSurfaces();
   private readonly tuft = tuftShape();
+  private readonly stones = Array.from({ length: STONE_SHAPES }, (_, k) => stoneShape(k));
   private readonly sleepers = new Map<string, THREE.BufferGeometry>();
   private readonly shared = new Set<THREE.BufferGeometry>([this.tuft]);
   /** Station names in use, on boards and on walls: how many show each. */
@@ -184,7 +194,7 @@ export class Mesher {
   private readonly post = new THREE.BoxGeometry(0.07, 2.8, 0.05);
 
   constructor() {
-    this.shared.add(this.plate); this.shared.add(this.post);
+    for (const it of [this.plate, this.post, ...this.stones]) this.shared.add(it);
   }
 
   /** Keeps a shape when what was made of it is dropped. */
@@ -202,13 +212,13 @@ export class Mesher {
   private blurM = 0;
   private seenAt = 0;
   private frameS = SHUTTER_S;
-  /** What passes under the train blurs as it would to an eye: sleepers grow softer the faster it goes, and stones run into streaks. */
-  blur(velMs: number, spacingM: number): void {
+  /** What passes under the train blurs as it would to an eye: sleepers grow softer the faster it goes, and stones run into streaks. Returns by how much (m). */
+  blur(velMs: number, spacingM: number): number {
     const now = performance.now();
     this.frameS += 0.03 * (THREE.MathUtils.clamp((now - this.seenAt) / 1000, 0.004, 0.034) - this.frameS);
     this.seenAt = now;
     const { smear } = this.surfaces, blurM = Math.round(blurAt(velMs, this.frameS, spacingM) * 200) / 200;
-    if (blurM === this.blurM) return;
+    if (blurM === this.blurM) return blurM;
     this.blurM = blurM;
     smear.opacity = 0.6 * THREE.MathUtils.smoothstep(blurM, 0.06, 0.4);
     const made = new Map<string, THREE.BufferGeometry>();
@@ -217,6 +227,12 @@ export class Mesher {
       made.set(key, now);
       for (const name of ["position", "normal", "color", "uv"]) { shape.getAttribute(name).array.set(now.getAttribute(name).array); shape.getAttribute(name).needsUpdate = true; }
     }
+    return blurM;
+  }
+
+  /** Draws of the stones in a group only those that can be seen from so far away. */
+  thin(group: THREE.Object3D, metres: number): void {
+    for (const it of group.children) if (it instanceof THREE.InstancedMesh) it.count = within(it.geometry.getAttribute("reach").array, metres);
   }
 
   /** Many of one shape, by their matrices. */
@@ -233,7 +249,7 @@ export class Mesher {
   }
 
   /** Null for a part with nothing in it. */
-  mesh({ surface, geometry, places, placed, dark, lamp, tint, gaugeM, top = 0 }: Part): THREE.Mesh | null {
+  mesh({ surface, geometry, places, placed, dark, lamp, tint, gaugeM, top = 0, shape: which, reach }: Part): THREE.Mesh | null {
     const material = this.surfaces[surface];
     if (geometry) {
       if (!geometry.getAttribute("position").count) return null;
@@ -247,11 +263,12 @@ export class Mesher {
       return it;
     }
     if (!places?.length) return null;
-    let shape = surface === "sleeper" ? this.sleeper(gaugeM!, top) : this.tuft;
-    if (dark || lamp) {
+    let shape = surface === "sleeper" ? this.sleeper(gaugeM!, top) : surface === "stones" ? this.stones[which!] : this.tuft;
+    if (dark || lamp || reach) {
       shape = shape.clone();
       if (dark) shape.setAttribute("dark", new THREE.InstancedBufferAttribute(dark, 1));
       if (lamp) shape.setAttribute("lamp", new THREE.InstancedBufferAttribute(lamp, 1));
+      if (reach) shape.setAttribute("reach", new THREE.InstancedBufferAttribute(reach, 1));
       if (surface === "sleeper") this.softened.set(shape, [gaugeM!, top]);
     }
     const tinted = (mesh: THREE.InstancedMesh) => { if (tint) mesh.instanceColor = new THREE.InstancedBufferAttribute(tint, 3, true); return mesh; };

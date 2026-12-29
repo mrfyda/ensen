@@ -153,6 +153,12 @@ def ballast(folder):
     save("ballast", out, 72); save("ballast-normal", normal, 80, (1024, 1024), normal=True); save("ballast-height", 0.5 + 0.5 * height, 60, (512, 512))
 
 
+def stone(folder):
+    """The grain of broken granite, as a share of its colour: 30 cm square."""
+    speck, coat = Source(folder, "granular_concrete", 0.42, even=0.05), Source(folder, "Concrete044D", 0.3, even=0.06); x, y = grid(256, 256, 0.3, 0.3)
+    v = grey(speck.at("colour", x * 1.4, y * 1.4) / speck.mean) ** 1.1 * grey(coat.grain(x, y)) ** 0.8
+    save("stone", np.repeat((0.86 * v / v.mean())[:, :, None], 3, 2), 78)
+
 def smear(folder):
     """How far stones, passing too fast to be seen, are lighter or darker than the rest: 8 m along, 4 across."""
     out, _, _ = stones(folder); w, h = 512, 512; light = np.asarray(Image.fromarray(grey(out).astype(np.float32)).resize((1024, 1024), Image.BOX))
@@ -287,7 +293,7 @@ def stains(folder):
 
 
 # ── Commands ────────────────────────────────────────────────────────────────
-MADE = {"ballast": ballast, "smear": smear, "sleepers": sleepers, "rail": rail, "edge": edge, "paving": paving, "cement": cement, "stains": stains}
+MADE = {"ballast": ballast, "smear": smear, "stone": stone, "sleepers": sleepers, "rail": rail, "edge": edge, "paving": paving, "cement": cement, "stains": stains}
 
 def raw(url):
     time.sleep(0.5)

@@ -58,12 +58,15 @@ export function patches(size: number): (x: number, y: number) => number {
   };
 }
 
+/** The mean colour of the stones, clean, as in their picture. */
+export const STONE = [0.294, 0.251, 0.207];
 /** What dirt leaves of the light, as red, green and blue: grease between the rails, most where trains stand, rust and brake dust at them, the damp of ages everywhere, and earth on the last stones. */
-const GREASE = [0.36, 0.30, 0.25], DUST = [0.50, 0.33, 0.21], AGE = [0.74, 0.66, 0.56], EARTH = [0.8, 0.72, 0.6], TAN = [1, 0.88, 0.72];
+const GREASE = [0.36, 0.30, 0.25], DUST = [0.50, 0.33, 0.21], AGE = [0.74, 0.66, 0.56], TAN = [1, 0.88, 0.72];
+export const EARTH = [0.8, 0.72, 0.6];
 const old = patches(130), worn = patches(11);
 
 /** How dirty ballast is at a place, `off` metres from the middle of the nearest track. */
-function dirt(x: number, y: number, off: number, gaugeM: number, brown: boolean, atPlatform: number): number[] {
+export function dirt(x: number, y: number, off: number, gaugeM: number, brown: boolean, atPlatform: number): number[] {
   const { smoothstep, lerp } = THREE.MathUtils, age = brown ? 1 : 0.35 + 0.65 * old(x, y), patch = brown ? 0.65 + 0.35 * worn(x, y) : worn(x, y);
   const near = 1 - smoothstep(off, railAt(gaugeM) + 0.1, railAt(gaugeM) + 0.72), rail = Math.exp(-(((off - railAt(gaugeM)) / 0.26) ** 2));
   const much = near * Math.min(1, 0.45 + 0.4 * age + 0.25 * patch + 0.25 * atPlatform);

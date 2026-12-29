@@ -32,6 +32,8 @@ const LOOKS: Record<string, Look> = {
   "douro-seat": { drive: "995/2026-12-28", at: 30_000 },
   "douro-ahead": { drive: "995/2026-12-28", at: 30_000, ...EYES },
   "douro-track": { drive: "995/2026-12-28", at: 30_000, from: [5, 2.6, 1.7], to: [9.5, -0.3, -0.2], fov: 46 },
+  "douro-stones": { drive: "995/2026-12-28", at: 30_000, from: [3, 3.3, 0.25], to: [7, 1, -0.25], fov: 46 },
+  "douro-outline": { drive: "995/2026-12-28", at: 30_000, from: [5, 6.5, 0.1], to: [14, -0.5, -0.2], fov: 40 },
   "pinhao-ahead": { drive: "995/2026-12-28", at: 23_330, ...EYES },
   "lisbon-seat": { drive: "16420/2026-12-28", at: 5380 },
   "lisbon-platform": { drive: "16420/2026-12-28", at: 5502, from: [10, 4.4, 2.6], to: [26, 0.5, 0], fov: 50 },

@@ -47,12 +47,18 @@ export interface WorldRun {
 }
 
 /** Something to build. A length by its number, a tile and a square by their place, a tunnel by its name. */
-export type Wanted = { what: "length"; id: number } | { what: "tunnel" | "tile" | "square"; id: string };
+/** Stones are made in lengths of this. */
+export const STONES_M = 20;
+
+export type Wanted = { what: "length"; id: number } | { what: "stones"; id: number } | { what: "tunnel" | "tile" | "square"; id: string };
 
 /** A picture of the land, or in a browser without the means to paint one, none. */
 type Picture = ImageBitmap | null;
 
 export type Made = { centre: Place } & (
+  | {
+    what: "stones"; id: number; parts: Part[];
+  }
   | {
     what: "length"; id: number; parts: Part[]; boards: Board[];
     tunnels: Bore[];
@@ -135,6 +141,7 @@ export class WorldBuilder {
 
   async make(wanted: Wanted): Promise<Made> {
     if (wanted.what === "length") return this.length(wanted.id);
+    if (wanted.what === "stones") return this.stones(wanted.id);
     if (wanted.what === "tile") return this.tile(wanted.id);
     if (wanted.what === "square") return this.square(wanted.id);
     return this.tunnel(wanted.id);
@@ -177,6 +184,12 @@ export class WorldBuilder {
       ACROSS.forEach((off, c) => { z[r * ACROSS.length + c] = line.groundAt(s, off); });
     }
     return { what: "length", id: key, centre, parts: parts.map(settled), boards, tunnels: stretch.tunnels, ground: { across: ACROSS, z }, lamps };
+  }
+
+  private async stones(id: number): Promise<Made> {
+    const from = id * STONES_M, { stretch: { line }, parts } = await this.stretch(Math.floor(from / STRETCH_M)), to = Math.min(line.length - 3, from + STONES_M), { x, y, z } = line.at((from + to) / 2), centre = { x, y, z };
+    await this.land.along(line, from - 20, to + 20);
+    return { what: "stones", id, centre, parts: parts.stones(from, to, centre) };
   }
 
   private async tunnel(id: string): Promise<Made> {

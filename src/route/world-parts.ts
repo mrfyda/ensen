@@ -14,6 +14,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { BED_M } from "./alignment.ts";
 import { Frame, Ribbon } from "./ribbon.ts";
 import { inside, platformParts } from "./platform-forms.ts";
+import { stones } from "./track-stones.ts";
 import { BALLAST_TILE_M, beds, patches, PLAIN_BED, sleepers, soiledFloor } from "./track-bed.ts";
 import { Tunnels } from "./tunnels.ts";
 
@@ -38,7 +39,7 @@ const LAMP_REACH_M = 14, LAMP_APART_M = 24, LAMP_HIGH_M = 4.2;
 const BENCH_M = 1.8, BENCH_APART_M = 36;
 
 export type Surface =
-  | "ballast" | "scatter" | "smear" | "rust" | "polished" | "sleeper" | "concrete" | "paving" | "cement" | "edge" | "steel" | "mast" | "wire" | "deck" | "ground" | "stone" | "lining" | "grass"
+  | "ballast" | "scatter" | "smear" | "stones" | "rust" | "polished" | "sleeper" | "concrete" | "paving" | "cement" | "edge" | "steel" | "mast" | "wire" | "deck" | "ground" | "stone" | "lining" | "grass"
   | "painted" | "lampglass";
 
 export interface Part {
@@ -56,6 +57,9 @@ export interface Part {
   /** Of the track that sleepers lie under, and which of their pictures they wear. */
   gaugeM?: number;
   top?: number;
+  /** Which of the stones' shapes, and from how far each is seen (m): the furthest first. */
+  shape?: number;
+  reach?: Float32Array;
 }
 /** A station's name: on two posts, or as a band this wide on the wall of its building. */
 export interface Board { text: string; x: number; y: number; z: number; turn: number; lamp: number; bandM?: number }
@@ -113,6 +117,8 @@ export interface PartsBuilder {
   centre(key: number): Place;
   /** The jobs that make up one length of world, small enough to do one a frame. */
   jobs(key: number, centre: Place): (() => Built)[];
+  /** The stones on the ballast from one distance along the line to another. */
+  stones(from: number, to: number, centre: Place): Part[];
   /** A tunnel whole, however long, or its far end would let in the sky. */
   hollow(bore: Bore, centre: Place): Part[];
 }
@@ -423,6 +429,20 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
     return [...(panels.length ? [{ surface: "deck" as const, geometry: mergeGeometries(panels) }] : []), ...(f.empty ? [] : [{ surface: "painted" as const, geometry: f.geometry() }])];
   }
 
+  function loose(from: number, to: number, centre: Place): Part[] {
+    const keys = [Math.floor(from / CHUNK_M) - 1, Math.floor(from / CHUNK_M), Math.floor(from / CHUNK_M) + 1], slabs = keys.flatMap((k) => platformsIn.get(k) ?? []).map((p) => p.outline);
+    const crossings = (plan.crossings ?? []).filter((c) => c.s > from - 20 && c.s < to + 20), near = line.indexAt(from), around = (x: number, y: number, m: number, o: number[]) => inside(x + m, y, o) || inside(x - m, y, o) || inside(x, y + m, o) || inside(x, y - m, o);
+    return stones({
+      pieces: keys.flatMap((k) => pieces.get(k) ?? []).filter((p) => !p.covered), sleeperSpacingM: o.sleeperSpacingM, ends: [line.at(from), line.at(to)],
+      taken: (x, y) => slabs.some((s) => around(x, y, 0.08, s)) || crossings.some((c) => {
+        const along = (x - c.x) * Math.cos(c.heading) + (y - c.y) * Math.sin(c.heading), across = (x - c.x) * Math.sin(c.heading) - (y - c.y) * Math.cos(c.heading);
+        return Math.abs(along) < (c.road ? 3.1 : 1.3) && Math.abs(across) < c.gaugeM / 2 + 1.5;
+      }),
+      onBridge: (x, y) => bridged.has(`${x} ${y}`),
+      heightAt: (x, y) => { const { s, off } = line.locate(x, y, near, 60); return line.groundAt(s, off); },
+    }, centre);
+  }
+
   function hollow(bore: Bore, centre: Place): Part[] {
     const { lining, floor } = tunnels.bore(bore, centre, BALLAST_TILE_M), masonry = bore.kind === "arch" ? "stone" : "lining";
     return [{ surface: masonry, geometry: lining }, { surface: "ballast", geometry: soiledFloor(floor) },
@@ -434,6 +454,6 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
       const { x, y, z } = line.at(THREE.MathUtils.clamp((key + 0.5) * CHUNK_M, line.start + 5, line.length - 5));
       return { x, y, z };
     },
-    jobs, hollow,
+    jobs, hollow, stones: loose,
   };
 }

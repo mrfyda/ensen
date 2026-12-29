@@ -9,9 +9,9 @@
 import * as THREE from "three";
 
 import { Alignment } from "./alignment.ts";
-import { createLandSurfaces, matte } from "./land-surfaces.ts";
+import { createLandSurfaces, matte, thinAtSpeed, thinOut } from "./land-surfaces.ts";
 import { Tunnels } from "./tunnels.ts";
-import { boreId, ROW_M, TILE_M, TILES, tilesNear } from "./world-builder.ts";
+import { boreId, ROW_M, STONES_M, TILE_M, TILES, tilesNear } from "./world-builder.ts";
 import { CHUNK_M } from "./world-parts.ts";
 import { GRASS_M, isGrass } from "./world.ts";
 import { Mesher } from "./world-surfaces.ts";
@@ -35,6 +35,8 @@ const AHEAD_M = 1600, BEHIND_M = 500;
 const TILE_REACH_M = 1500, TILE_AHEAD_M = 2600, TILE_BESIDE_M = 700;
 /** Squares to the horizon; and dropped once this much further away. */
 const SQUARE_REACH_M = 11_000, SLACK = 1.25;
+/** Lengths of stones kept behind the eye and before it, and how many more until one is dropped. */
+const STONES_BEHIND = 4, STONES_AHEAD = 5, STONES_SPARE = 2;
 /** Requests under way at once: the next is ready when one comes back, and a jump does not wait for a queue. */
 const AT_ONCE = 2;
 /** Milliseconds a frame for putting what was made in the scene. */
@@ -50,16 +52,19 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
   const worker = new Worker(new URL("./world-worker.ts", import.meta.url), { type: "module", name: "world" });
   const post = (r: Request) => worker.postMessage(r);
   let tunnels = new Tunnels(line, []), source: Scenery["source"] | null = null, flying = 0, queue: Wanted[] = [], settling = true;
-  let uploads: { item: Item; run: () => void }[] = [], at = { s: 0, x: 0, y: 0 }, planned = NaN;
+  let uploads: { item: Item; run: () => void }[] = [], at = { s: 0, x: 0, y: 0 }, planned = NaN, stood = NaN, seen = 1;
   const houses = S.houses(null);
   for (const shape of Object.values(S.shapes)) mesher.share(shape);
-  matte(mesher.surfaces.grass);
+  matte(mesher.surfaces.grass); thinOut(mesher.surfaces.stones);
   const gone = new Map<string, THREE.DataTexture>();             // of each square: which of its tiles are there in full
 
   const sheet = new THREE.Mesh(new THREE.PlaneGeometry(60_000, 60_000).rotateX(-Math.PI / 2), S.water);
 
   // ── What is wanted ───────────────────────────────────────────────────────
   const name = (w: Wanted) => `${w.what} ${w.id}`;
+  /** The nearest first. */
+  const stonesAround = (cell: number): Wanted[] => Array.from({ length: STONES_BEHIND + STONES_AHEAD + 1 }, (_, i) => cell - STONES_BEHIND + i)
+    .filter((id) => id >= 0 && (id + 1) * STONES_M < line.length).sort((a, b) => Math.abs(a - cell) - Math.abs(b - cell)).map((id) => ({ what: "stones", id }));
   function plan(s: number): Wanted[] {
     const { x, y } = line.at(s), first = Math.floor((s - BEHIND_M) / CHUNK_M), last = Math.min(Math.floor((s + AHEAD_M) / CHUNK_M), Math.floor((line.length - 1) / CHUNK_M));
     const lengths: Wanted[] = [];
@@ -77,11 +82,12 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
     }
     const ordered = [...tiles].map((id): Wanted => ({ what: "tile", id }));
     // What is under the wheels first, then the ground there, the horizon, and the rest.
-    return [...lengths.slice(0, 4), ...near, ...ordered.slice(0, 5), ...lengths.slice(4), ...[...squares].sort((a, b) => a[1] - b[1]).map(([id]): Wanted => ({ what: "square", id })), ...ordered.slice(5)];
+    return [...lengths.slice(0, 4), ...near, ...ordered.slice(0, 5), ...stonesAround(Number.isNaN(stood) ? Math.floor(s / STONES_M) : stood), ...lengths.slice(4), ...[...squares].sort((a, b) => a[1] - b[1]).map(([id]): Wanted => ({ what: "square", id })), ...ordered.slice(5)];
   }
 
   function away(w: Wanted, s: number, x: number, y: number): boolean {
     if (w.what === "length") return (w.id + 1) * CHUNK_M < s - BEHIND_M * SLACK || w.id * CHUNK_M > s + AHEAD_M * SLACK;
+    if (w.what === "stones") return w.id < stood - STONES_BEHIND - STONES_SPARE || w.id > stood + STONES_AHEAD + STONES_SPARE;
     if (w.what === "tunnel") { const b = tunnels.bores.find((v) => boreId(v) === w.id); return !b || b.to < s - BEHIND_M * 2 || b.from > s + AHEAD_M * 1.5; }
     const size = w.what === "tile" ? TILE_M : cellM, [i, j] = w.id.split("_").map(Number), d = Math.hypot((i + 0.5) * size - x, (j + 0.5) * size - y);
     return d > (w.what === "tile" ? TILE_AHEAD_M + TILE_M : SQUARE_REACH_M + cellM * 0.71) * SLACK;
@@ -141,7 +147,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
     if (!item) { if ("picture" in made) made.picture?.close(); if ("marks" in made) made.marks?.close(); return; }                     // left behind meanwhile
     Object.assign(item, made.centre);
     const finish = () => uploads.push({ item, run: () => { item.done = true; if (made.what === "tile") leaveOut(made.id, true); } });
-    if (made.what === "length" || made.what === "tunnel") {
+    if (made.what === "length" || made.what === "tunnel" || made.what === "stones") {
       for (const p of made.parts) uploads.push({ item, run: () => hang(item, mesher.mesh({ ...p, geometry: p.geometry && fresh(p.geometry) } as Part)) });
       if (made.what === "length") {
         const known = new Map(tunnels.bores.map((b) => [boreId(b), b]));
@@ -235,18 +241,31 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
         if (wanted.what === "length") for (const it of group.children) if (it instanceof THREE.Mesh && isGrass(it, mesher)) it.visible = !it.frustumCulled || Math.hypot(x - nose.x, y - nose.y) < GRASS_M;
       }
       sheet.position.y = SEA_M - nose.z;
-      mesher.blur(velMs, run.sleeperSpacingM);
+      seen = thinAtSpeed(mesher.blur(velMs, run.sleeperSpacingM));
+    },
+    stand(s, eye) {
+      const here = Math.floor(s / STONES_M);
+      if (here !== stood) {
+        stood = here;
+        for (const [key, item] of [...items]) if (item.wanted.what === "stones" && away(item.wanted, s, 0, 0)) drop(key, item);
+        queue = [...stonesAround(here).filter((w) => !items.has(name(w))), ...queue.filter((w) => w.what !== "stones")];
+        send();
+      }
+      for (const { group, wanted } of items.values()) {
+        if (wanted.what !== "stones") continue;
+        mesher.thin(group, Math.max(0, group.position.distanceTo(eye) - 0.7 * STONES_M) / seen);
+      }
     },
     readyAt: (s) => !settling && inPlace(s, 100),
     async prepare(renderer, scene, camera) {
       const all = new THREE.Group(), shape = new THREE.BoxGeometry(0.01, 0.01, 0.01), mask = maskOf("none"), one = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
       // A surface whose colours have no alpha is another program than one whose colours do.
-      const plain = shape.clone(), { ballast, smear, sleeper, mast, painted } = mesher.surfaces, noAlpha = new Set<THREE.Material>([ballast, smear, mast, painted]);
+      const plain = shape.clone(), { ballast, smear, sleeper, stones, mast, painted } = mesher.surfaces, noAlpha = new Set<THREE.Material>([ballast, smear, stones, mast, painted]);
       for (const [it, size] of [[shape, 4], [plain, 3]] as const) it.setAttribute("color", new THREE.BufferAttribute(new Uint8Array(size * shape.getAttribute("position").count).fill(255), size, true));
       const mats: THREE.Material[] = [...Object.values(mesher.surfaces), S.ground(null, 1, null), S.ground(null, 1, null, mask), S.ground(null, 1, mask), houses, S.houses(mask), S.deck, S.water];
       const worn = (m: THREE.Material) => (noAlpha.has(m) ? plain : shape);
       for (const m of mats) all.add(new THREE.Mesh(worn(m), m));
-      for (const m of [sleeper, mesher.surfaces.grass, S.plants]) {
+      for (const m of [sleeper, stones, mesher.surfaces.grass, S.plants]) {
         const it = mesher.placed(worn(m), m, one);
         if (m !== S.plants) it.instanceColor = new THREE.InstancedBufferAttribute(new Uint8Array(3), 3, true);          // each sleeper and tuft of grass has its own
         all.add(it);

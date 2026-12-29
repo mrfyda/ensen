@@ -298,6 +298,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
       eyeCamera.aspect = camera.aspect;
       eyeCamera.updateProjectionMatrix();
       eyeAt(s, darkAt(s));
+      world.stand?.(s, eyeCamera.position);
       living?.show(nose, eyeCamera);
       renderer.render(scene, eyeCamera);
     },
@@ -322,6 +323,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
       placeCamera(placeWorld(posM, velMs), dt);
       const { s } = line.locate(camera.position.x + nose.x, nose.y - camera.position.z, line.indexAt(line.fromEngine(posM)), 80);
       eyeAt(s, inside * darkAt(s));
+      world.stand?.(s, camera.position);
       living?.show(nose, camera);
       renderer.render(scene, camera);
     },
