@@ -6,7 +6,7 @@ import * as THREE from "three";
 import { EARTH, earthLooks } from "./earth-look.ts";
 import { facingsTexture } from "./facings.ts";
 import { shutOut } from "./tunnels.ts";
-import { FLAT, surfacePicture } from "./surface-pictures.ts";
+import { masonry, matte } from "./masonry-look.ts";
 import { BANK, SHORE, shoreLook } from "./shore-look.ts";
 import { EDGE_M, RISES, VINES_APART_M, WIDEST_M } from "./land-things.ts";
 import { waterSurface } from "./water.ts";
@@ -38,17 +38,6 @@ interface LandSurfaces {
   crowns: Record<Species, THREE.BufferGeometry>;
   /** How many windows are lit: 0 by day. */
   windows: { value: number };
-}
-
-/** Takes the sky's glare off leaves and earth, which mirror nothing: seen along their face they would shine. */
-export function matte<M extends THREE.Material>(m: M): M {
-  const before = m.onBeforeCompile, key = m.customProgramCacheKey();
-  m.onBeforeCompile = (shader, renderer) => {
-    before.call(m, shader, renderer);
-    shader.fragmentShader = shader.fragmentShader.replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\nreflectedLight.indirectSpecular = vec3(0.0);\nreflectedLight.directSpecular *= 0.2;");
-  };
-  m.customProgramCacheKey = () => `${key} matte`;
-  return m;
 }
 
 const stoneReach = { value: 1 };
@@ -84,13 +73,6 @@ export function createLandSurfaces(cellM: number): LandSurfaces {
     };
     m.customProgramCacheKey = () => `${key} leaveOut`;
     return m;
-  }
-
-  /** A wall in a picture that covers so many metres. */
-  function built(name: string, metres: number): THREE.MeshStandardMaterial {
-    const map = surfacePicture(name, 0x8f877b), normalMap = surfacePicture(`${name}-normal`, FLAT, true);
-    for (const t of [map, normalMap]) t.repeat.set(1 / metres, 1 / metres);
-    return matte(shutOut(new THREE.MeshStandardMaterial({ map, normalMap, vertexColors: true, color: new THREE.Color(1.5, 1.5, 1.5), roughness: 0.95 })));
   }
 
   return {
@@ -129,7 +111,7 @@ export function createLandSurfaces(cellM: number): LandSurfaces {
     },
     plants: matte(shutOut(new THREE.MeshStandardMaterial({ map: plantAtlas(), alphaTest: 0.4, alphaToCoverage: true, roughness: 1, side: THREE.DoubleSide }), "leaves")),
     deck: shutOut(new THREE.MeshStandardMaterial({ color: 0x9a958c, vertexColors: true, roughness: 0.9, side: THREE.DoubleSide })),
-    walls: { rubble: built("rubble", 1.9), ashlar: built("ashlar", 2.1), plaster: built("formwork", 5) },
+    walls: { rubble: masonry("rubble"), ashlar: masonry("ashlar"), plaster: masonry("formwork") },
     water: waterSurface(),
     shapes: { leafy: crossed(0, 0.86), needles: crossed(1, 0.62), palm: crossed(2, 0.62), bush: crossed(3, 1.5), vine: hedge(4), reed: crossed(5, 1.1) },
     crowns: { leafy: crown(0.37, 0.55), needles: crown(0.26, 0.75), palm: crown(0.24, 0.8), bush: crown(0.6, 0.6), reed: crown(0.45, 0.5), vine: new THREE.PlaneGeometry(2.3, 0.5).rotateX(-Math.PI / 2).translate(0, 0.7, 0) },

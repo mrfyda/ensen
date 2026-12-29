@@ -9,7 +9,8 @@
 import * as THREE from "three";
 
 import { Alignment } from "./alignment.ts";
-import { createLandSurfaces, matte, thinAtSpeed, thinOut } from "./land-surfaces.ts";
+import { createLandSurfaces, thinAtSpeed, thinOut } from "./land-surfaces.ts";
+import { matte } from "./masonry-look.ts";
 import { coarser, coversSky, mirrored, onlyCoversSky, throwsShadow } from "./layers.ts";
 import { HILLS } from "./sun-shadows.ts";
 import { Tunnels } from "./tunnels.ts";
@@ -187,6 +188,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
       plain(item, made.spans, () => S.deck, false);
       plain(item, made.walls.stone, () => S.walls[made.rock === "schist" ? "rubble" : "ashlar"], false);
       plain(item, made.walls.plaster, () => S.walls.plaster, false);
+      plain(item, made.walls.steel, () => mesher.surfaces.mast, false);
       nameBoards(item, made.boards);
       for (const { species, places } of made.plants) uploads.push({ item, run: () => {
         const plants = mesher.placed(S.shapes[species], S.plants, places), crowns = new THREE.InstancedMesh(S.crowns[species], S.plants, 0);
@@ -200,6 +202,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
       plain(item, made.ground, () => S.ground(map, cellM, mask), true, GROUND_AFTER.square);
       plain(item, made.houses, () => S.houses(mask), true, GROUND_AFTER.tile);
       plain(item, made.water, () => S.water, false);
+      plain(item, made.hung, () => mesher.surfaces.mast, false);
     }
     finish();
   }

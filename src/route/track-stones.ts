@@ -70,12 +70,12 @@ interface Pose { x: number; y: number; heading: number }
 
 export function stones({ pieces, sleeperSpacingM, taken, onBridge, heightAt, ends: [a, b] }: Ground, centre: Place): Part[] {
   const middle = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, long = Math.hypot(b.x - a.x, b.y - a.y), reach = BESIDE_M + long;
-  const ways = pieces.flatMap(({ points: p, z, along, lamp, gaugeM, bed: { brown } }) => {
+  const ways = pieces.flatMap(({ points: p, z, along, lamp, bare, gaugeM, bed: { brown } }) => {
     const found: { x: number; y: number; dx: number; dy: number; l: number; z: number; rise: number; run: number; lamp: number; gaugeM: number; brown: boolean; bridge: boolean }[] = [];
     let run = along;
     for (let i = 0; i + 1 < z.length; i++) {
       const [x, y, u, v] = p.slice(2 * i, 2 * i + 4), l = Math.hypot(u - x, v - y) || 1e-9;
-      if (Math.hypot((x + u) / 2 - middle.x, (y + v) / 2 - middle.y) < reach + l / 2) found.push({ x, y, dx: (u - x) / l, dy: (v - y) / l, l, z: z[i], rise: (z[i + 1] - z[i]) / l, run, lamp: lamp?.[i] ?? 0, gaugeM, brown, bridge: onBridge(x, y) });
+      if (!(bare?.[i] && bare[i + 1]) && Math.hypot((x + u) / 2 - middle.x, (y + v) / 2 - middle.y) < reach + l / 2) found.push({ x, y, dx: (u - x) / l, dy: (v - y) / l, l, z: z[i], rise: (z[i + 1] - z[i]) / l, run, lamp: lamp?.[i] ?? 0, gaugeM, brown, bridge: onBridge(x, y) });
       run += l;
     }
     return found;

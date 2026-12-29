@@ -39,6 +39,8 @@ const VIEWS: Record<string, Pick<Look, "from" | "to" | "fov">> = {
   onright: { from: [-2, 4.4, 2.7], to: [30, 3.2, 1.6], fov: 60 }, onleft: { from: [-2, -4.4, 2.7], to: [30, -3.2, 1.6], fov: 60 },
   back: { from: [6, 3.6, 3.2], to: [-60, 2, 2], fov: 60 }, backleft: { from: [6, -5, 4], to: [-60, -3, 2], fov: 60 }, high: { from: [-70, 26, 14], to: [-20, 0, 1], fov: 50 },
   closeright: { from: [2, 0, 2.8], to: [16, 12, 4], fov: 26 }, closeleft: { from: [2, 0, 2.8], to: [16, -12, 4], fov: 26 },
+  // From beside and below, as one sees a bridge from its valley.
+  below: { from: [-34, 30, -9], to: [4, 0, -2.5], fov: 58 }, belowleft: { from: [-34, -30, -9], to: [4, 0, -2.5], fov: 58 }, under: { from: [-14, 6, -7], to: [12, 0, -1.5], fov: 62 },
   toright: { from: [2, 0, 2.6], to: [16, 12, 1], fov: 60 }, toleft: { from: [2, 0, 2.6], to: [16, -12, 1], fov: 60 },
 };
 
@@ -126,6 +128,12 @@ const LOOKS: Record<string, Look> = {
   "canopy-cascais": { drive: "19221/2026-12-30", at: 25_181, from: [-60, 4.6, 2.7], to: [-20, 3.6, 2.6], fov: 58 },
   "houses-near": { drive: "16420/2026-12-28", at: 1500, ...EYES },
   "bridge-over": { drive: "16420/2026-12-28", at: 1790, ...EYES },
+  "viana-ahead": { drive: "853/2026-12-28", at: 82_300, ...EYES },
+  "durraes-high": { drive: "853/2026-12-28", at: 66_340, ...VIEWS.high },
+  "murca-below": { drive: "995/2026-12-28", at: 58_650, ...VIEWS.below },
+  "abril-ahead": { drive: "570/2026-12-28", at: 14_200, ...EYES },
+  "footbridge-ahead": { drive: "19221/2026-12-30", at: 11_540, ...EYES },
+  "roadbridge-beside": { drive: "853/2026-12-28", at: 27_020, ...VIEWS.toright },
   "vouga-ahead": { drive: "5200/2026-12-26", at: 13_300, ...EYES },
 };
 /** Of a clear day at the end of December. */

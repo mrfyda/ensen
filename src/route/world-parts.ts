@@ -12,25 +12,27 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 import { BED_M } from "./alignment.ts";
-import { Frame, Ribbon } from "./ribbon.ts";
+import { BridgeBook } from "./bridge-book.ts";
+import { masses, ON_STEEL, raise, roomUnder, spansOf } from "./bridges.ts";
+import { Frame } from "./ribbon.ts";
 import { inside, platformParts } from "./platform-forms.ts";
 import { stones } from "./track-stones.ts";
 import { BALLAST_TILE_M, beds, patches, PLAIN_BED, sleepers, soiledFloor } from "./track-bed.ts";
 import { Tunnels } from "./tunnels.ts";
 
 import type { Alignment, TrackPlan } from "./alignment.ts";
+import type { Below, BridgePlan, Masses, Span } from "./bridges.ts";
 import type { Crossing, NearbyTrack, Signal } from "./near-track.ts";
 import type { OverheadLine } from "./overhead-line.ts";
-import type { Place, Section, Tint, Vec } from "./ribbon.ts";
+import type { Place, Tint, Vec } from "./ribbon.ts";
 import type { Bed, Piece } from "./track-bed.ts";
 import type { Bore, Mouth } from "./tunnels.ts";
 
 /** The world is built and dropped in lengths of this. */
 export const CHUNK_M = 200;
 const GROUND_TILE_M = 16, GROUND_Y = -BED_M;
-const PIER_M = 20;
-/** Under a deck higher than this piers stand further apart. */
-const HIGH_M = 18, WIDE_PIER_M = 60;
+/** How near the middle of a track no pier stands, and how high over its rail one must end to stand on something else (m). */
+const BY_TRACK_M = 3.4, CLEAR_M = 4.6;
 const TUFTS = 13_000;
 /** Of ground whose colour is not known. */
 const MEADOW = [0.16, 0.165, 0.085] as const;
@@ -39,7 +41,7 @@ const LAMP_REACH_M = 14, LAMP_APART_M = 24, LAMP_HIGH_M = 4.2, LAMP_BACK_M = 2.2
 const BENCH_M = 1.8, BENCH_APART_M = 36;
 
 export type Surface =
-  | "ballast" | "scatter" | "smear" | "stones" | "rust" | "polished" | "sleeper" | "concrete" | "paving" | "cement" | "edge" | "steel" | "mast" | "wire" | "deck" | "ground" | "stone" | "lining" | "grass"
+  | "ballast" | "scatter" | "smear" | "stones" | "rust" | "polished" | "sleeper" | "concrete" | "paving" | "cement" | "edge" | "steel" | "mast" | "wire" | "deck" | "ground" | "stone" | "ashlar" | "formwork" | "lining" | "grass"
   | "painted" | "lampglass";
 
 export interface Part {
@@ -84,11 +86,11 @@ interface PartsOpts {
   ownGround: boolean;
   /** Whether platforms have lamps, and seats. */
   lamps: boolean;
+  /** What the railway's bridges are built of. */
+  bridges?: BridgeBook;
   /** The underside of a roof over a place, as a height above the sea; null where there is none. */
   roofOver?(x: number, y: number): number | null;
 }
-
-const DECK: Section = [[-3.7, -2.1], [-3.7, -0.5], [-3.45, -0.5], [-3.45, -0.88], [3.45, -0.88], [3.45, -0.5], [3.7, -0.5], [3.7, -2.1], [-3.7, -2.1]];
 
 export function tuftShape(): THREE.BufferGeometry {
   const blade = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0);
@@ -123,12 +125,19 @@ export interface PartsBuilder {
   hollow(bore: Bore, centre: Place): Part[];
 }
 
+/** What was built of stone, concrete and steel, as parts of the world. */
+function builtOf({ stone, concrete, steel }: Masses): Part[] {
+  const [ashlar, formwork] = [stone.geometry(), concrete.geometry()];
+  return [...(ashlar ? [{ surface: "ashlar" as const, geometry: ashlar }] : []), ...(formwork ? [{ surface: "formwork" as const, geometry: formwork }] : []), ...(steel.empty ? [] : [{ surface: "mast" as const, geometry: steel.geometry() }])];
+}
+
 export function createPartsBuilder(o: PartsOpts): PartsBuilder {
   const { line, plan, tunnels, overhead } = o;
   const none = (): Built => ({ parts: [], boards: [] });
 
   // ── Which piece of which track belongs to which length of the line ─────
-  const pieces = new Map<number, Piece[]>(), decksIn = new Map<number, Piece[]>(), platformsIn = new Map<number, Platform[]>();
+  const pieces = new Map<number, Piece[]>(), platformsIn = new Map<number, Platform[]>();
+  const spansIn = new Map<number, { bridge: BridgePlan; span: Span }[]>(), onSteel = new Set<string>();
   const push = <T>(map: Map<number, T[]>, key: number, value: T) => {
     const list = map.get(key);
     if (list) list.push(value); else map.set(key, [value]);
@@ -142,30 +151,47 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
     for (const l of lampsAt) { const d = (l.x - x) ** 2 + (l.y - y) ** 2; if (d < 900) near += (1 + d / LAMP_HIGH_M ** 2) ** -1.5; }
     return Math.min(1.5, 0.45 + 1.25 * near);
   }
-  function share(into: Map<number, Piece[]>, points: number[], z: number[], gaugeM: number, bed = PLAIN_BED) {
+  function share(points: number[], z: number[], gaugeM: number, bed = PLAIN_BED) {
     if (z.length < 2) return;
     const { s, off } = line.trace(points);
     let key = NaN, piece: Piece | null = null, along = 0, covered = false;
     for (let k = 0; k < z.length; k++) {
-      const x = points[2 * k], y = points[2 * k + 1], lamp = lit(x, y);
+      const x = points[2 * k], y = points[2 * k + 1], lamp = lit(x, y), bare = onSteel.has(`${x} ${y}`);
       if (k) along += Math.hypot(x - points[2 * k - 2], y - points[2 * k - 1]);
       const here = Math.floor(s[k] / CHUNK_M), hidden = tunnels.at(s[k], off[k], z[k]) !== undefined, dark = hidden ? tunnels.dark(s[k], off[k], z[k]) : 0;
       piece?.points.push(x, y);                       // the seam belongs to both
       piece?.z.push(z[k]);
       piece?.dark?.push(dark);
       piece?.lamp?.push(lamp);
+      piece?.bare?.push(bare);
       if (here !== key || hidden !== covered) {
         key = here;
         covered = hidden;
-        piece = { points: [x, y], z: [z[k]], along, covered, gaugeM, bed, lamp: [lamp], ...(hidden ? { dark: [dark] } : {}) };
-        push(into, key, piece);
+        piece = { points: [x, y], z: [z[k]], along, covered, gaugeM, bed, lamp: [lamp], bare: [bare], ...(hidden ? { dark: [dark] } : {}) };
+        push(pieces, key, piece);
       }
     }
   }
   const [railFrom, railTo] = plan.railed;
-  share(pieces, line.points.slice(2 * railFrom, 2 * railTo + 2), plan.pathZ.slice(railFrom, railTo + 1), o.gaugeM, o.bed);
-  for (const t of plan.tracks) share(pieces, t.points, t.z, t.gaugeM ?? o.gaugeM, t.bed);
-  for (const b of plan.bridges) share(decksIn, b.points, b.z, o.gaugeM);
+  const ours = { points: line.points.slice(2 * railFrom, 2 * railTo + 2), z: plan.pathZ.slice(railFrom, railTo + 1) };
+  const below: Below = {
+    ground: (x, y) => { const { s, off } = line.locate(x, y); return line.groundAt(s, off); },
+    free: (x, y, low, high) => ![ours, ...plan.tracks].some(({ points: p, z }) => z.some((h, i) => low < h + CLEAR_M && high > h - 0.5 && Math.hypot(p[2 * i] - x, p[2 * i + 1] - y) < BY_TRACK_M)),
+  };
+  let places: { x: number; y: number; z: number }[] | null = null;
+  const trackPlaces = () => (places ??= [ours, ...plan.tracks].flatMap(({ points: p, z }) => z.map((h, i) => ({ x: p[2 * i], y: p[2 * i + 1], z: h }))));
+  for (const bridge of (o.bridges ?? new BridgeBook()).under(plan.bridges, below)) {
+    if (ON_STEEL.has(bridge.kind)) for (const { points: p } of bridge.tracks) for (let i = 0; i < p.length; i += 2) onSteel.add(`${p[i]} ${p[i + 1]}`);
+    bridge.roomM = roomUnder(bridge.body, trackPlaces());
+    if (bridge.kind === "suspension") continue;                    // hung-bridge.ts builds it whole
+    // Each span belongs to the length its middle is in, whichever others it reaches into.
+    for (const span of spansOf(bridge)) {
+      const middle = (span.from + span.to) / 2, { x, y } = bridge.body.placeAt(middle, 0);
+      if (bridge.body.carries(middle, middle)) push(spansIn, Math.floor(line.locate(x, y).s / CHUNK_M), { bridge, span });
+    }
+  }
+  share(ours.points, ours.z, o.gaugeM, o.bed);
+  for (const t of plan.tracks) share(t.points, t.z, t.gaugeM ?? o.gaugeM, t.bed);
   const bridged = new Set(plan.bridges.flatMap(({ points: p }) => p.flatMap((x, i) => (i % 2 ? [] : [`${x} ${p[i + 1]}`]))));
   for (const p of plan.platforms) push(platformsIn, Math.floor(line.locate(p.outline[0], p.outline[1]).s / CHUNK_M), p);
 
@@ -278,27 +304,9 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
 
     const work: (() => Built)[] = [
       () => {
-        const deck = new Ribbon(centre), piers: THREE.BufferGeometry[] = [];
-        for (const { points: p, z } of decksIn.get(key) ?? []) {
-          deck.lay(p, z, DECK);
-          let before = line.locate(p[0], p[1]);
-          for (let i = 1; i < z.length; i++) {
-            const here = line.locate(p[2 * i], p[2 * i + 1], before.index, 12), last = before;
-            before = here;
-            // Piers stand at set distances along the line, so those of parallel tracks make one row.
-            const s = Math.floor(Math.max(here.s, last.s) / PIER_M) * PIER_M, t = (s - last.s) / (here.s - last.s);
-            if (!(t > 0 && t <= 1)) continue;
-            const x = p[2 * i - 2] + t * (p[2 * i] - p[2 * i - 2]), y = p[2 * i - 1] + t * (p[2 * i + 1] - p[2 * i - 1]);
-            const top = z[i] - 2.05, tall = top - line.groundAt(s, here.off) + 1;
-            if (!o.ownGround && tall > HIGH_M && s % WIDE_PIER_M) continue;
-            const onTrack = around.some(({ points: q, z: h }) => h.some((v, k) => v < z[i] - 3 && Math.hypot(q[2 * k] - x, q[2 * k + 1] - y) < 5));
-            if (tall < 3.5 || onTrack) continue;
-            const thick = !o.ownGround && tall > HIGH_M ? 2.6 : 1.1;
-            piers.push(new THREE.BoxGeometry(thick, tall, 4.6)
-              .rotateY(Math.atan2(p[2 * i + 1] - p[2 * i - 1], p[2 * i] - p[2 * i - 2])).translate(x - centre.x, top - tall / 2 - centre.z, -(y - centre.y)));
-          }
-        }
-        return made({ surface: "deck", geometry: deck.geometry(2) }, ...(piers.length ? [{ surface: "concrete" as const, geometry: mergeGeometries(piers) }] : []));
+        const into = masses();
+        for (const { bridge, span } of spansIn.get(key) ?? []) raise(bridge, span, below, into, centre);
+        return made(...builtOf(into));
       },
       () => made(...beds(mine, beside, (x, y) => bridged.has(`${x} ${y}`), centre)),
       () => made(...[...Map.groupBy(mine, (p) => `${p.gaugeM} ${p.bed.timber} ${p.bed.brown}`).values()].flatMap((laid) => sleepers(laid, o.sleeperSpacingM, key, centre))),
