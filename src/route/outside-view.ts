@@ -13,6 +13,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 
+import { TrainDoors } from "../unit-models/doors.ts";
 import { addGlare, eyeInDark } from "../unit-models/lamps.ts";
 import { ofSaloon, saloonNight } from "../unit-models/saloon.ts";
 import { CabMask } from "./cab-mask.ts";
@@ -49,6 +50,8 @@ export interface OutsideView extends View3D {
   readyAt(posM: number): boolean;
   /** So many seconds have gone by out there since the last picture: none while the game is paused. */
   pass(seconds: number): void;
+  /** Whether the train's doors are open, on whatever side has a platform. */
+  doors(open: boolean): void;
   /** The date and time it is out there, and where on earth: told now and then, so nothing may move by it that is seen to move. */
   at(moment: Date, lat: number, lon: number): void;
   /** The signals and other trains in it. */
@@ -126,6 +129,8 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
   beam.target.position.set(cars[0].behind + 24, -0.6, 0);
   cars[0].object.add(mirrored(beam), beam.target);
   for (const { object } of cars) object.traverse(mirrored);
+
+  const doors = new TrainDoors(cars, world.root);
 
   // ── Camera ─────────────────────────────────────────────────────────────
   const camera = new THREE.PerspectiveCamera(36, 16 / 9, 0.2, world.horizon ? 14_000 : 1700);
@@ -292,8 +297,10 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
     readyAt: (posM) => world.readyAt(line.fromEngine(posM)),
     pass(seconds) {
       passedS += seconds;
+      doors.pass(seconds);
       light.tick();
     },
+    doors(open) { doors.set(open && world.readyAt(lastS)); },
     at(moment, lat, lon) { light.at(moment, lat, lon); },
     inCab(on) {
       cab = on;
