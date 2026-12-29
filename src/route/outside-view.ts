@@ -93,7 +93,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
   const sun = new THREE.DirectionalLight();
   const stage: Stage = { renderer, scene, sun, surfaces: world.mesher.surfaces }, light = o.light(stage, world), living = o.living?.(stage, light) ?? null;
   const shadows = new SunShadows(renderer, scene, sun, (map) => world.casts?.(map)), skyShade = new SkyShade(renderer, scene), mirror = new WaterMirror(renderer, scene), cabMask = new CabMask();
-  world.onBuilt = (x, y, radiusM) => { shadows.touch(); skyShade.touch(x, y, radiusM); };
+  world.onBuilt = (x, y, radiusM) => { shadows.touch(x, y, radiusM); skyShade.touch(x, y, radiusM); };
   scene.add(world.root, cabMask.mesh);
   if (living) scene.add(living.root);
 

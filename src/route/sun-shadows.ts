@@ -61,8 +61,8 @@ export class SunShadows {
     scene.add(mirrored(sun), sun.target);
   }
 
-  /** Something in the first so many maps has changed. */
-  touch(maps = MAPS.length): void { for (const m of this.maps.slice(0, maps)) m.stale = true; }
+  /** Something was built, so many metres round a place in the world; or, without one, all may have changed. */
+  touch(x = 0, y = 0, radiusM = Infinity): void { for (const m of this.maps) if (Math.hypot(x - m.middle.x, y + m.middle.z) < radiusM * 1.5 + m.reachM) m.stale = true; }
 
   /**
    * Suits the maps to a picture: `nose` is where the scene's origin is in the world, `focus` the place in the scene that shadows
