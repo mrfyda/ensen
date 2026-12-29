@@ -6,6 +6,8 @@ import assert from "node:assert/strict";
 
 import { FACINGS, Houses } from "../src/route/houses.ts";
 
+import type { Coarse } from "../src/route/houses.ts";
+
 const outline = (...p: [number, number][]) => p.map(([x, y]) => new THREE.Vector2(x, y));
 const HOUSE = outline([0, 0], [14, 0], [14, 9], [0, 9]);
 function built(p: THREE.Vector2[], kind: string, h: number, more: object = {}) {
@@ -87,7 +89,8 @@ test("near the line a wall has openings set back in it, and none of it is left o
   // The wall that faces the line, seen square on: every place of it is behind some face, and windows lie deeper than the wall.
   const houses = new Houses(), line = new THREE.Vector2(0, -30);
   houses.add({ outline: HOUSE, kind: "house", middle: 0, top: 6.2, base: -0.5, ground: () => 0, lifted: false, close: true, seed: 3, line });
-  const g = houses.geometry()!, m = new THREE.Mesh(g, new THREE.MeshBasicMaterial()), ray = new THREE.Raycaster(), deep: number[] = [];
+  const g = houses.geometry()!, { from, upTo } = g.userData.coarse as Coarse, m = new THREE.Mesh(g, new THREE.MeshBasicMaterial()), ray = new THREE.Raycaster(), deep: number[] = [];
+  g.setDrawRange(from, Infinity);
   for (let x = 0.05; x < 14; x += 0.21) for (let z = 0.05; z < 6; z += 0.17) {
     ray.set(new THREE.Vector3(x, z, 10), new THREE.Vector3(0, 0, -1));
     const hit = ray.intersectObject(m)[0];
@@ -96,6 +99,10 @@ test("near the line a wall has openings set back in it, and none of it is left o
   }
   assert.ok(deep.filter((v) => v < -0.15).length > deep.length * 0.1, "windows are set back");
   assert.ok(Math.max(...deep) < 0.2);
+  // For its shadow the same wall is whole and flat.
+  assert.ok(upTo < g.index!.count / 2);
+  g.setDrawRange(0, upTo);
+  for (let x = 0.05; x < 14; x += 0.7) { ray.set(new THREE.Vector3(x, 1.7, 10), new THREE.Vector3(0, 0, -1)); assert.ok(Math.abs(ray.intersectObject(m)[0].point.z) < 1e-6); }
 });
 
 test("a block of flats near the line has balconies that stand out", () => {

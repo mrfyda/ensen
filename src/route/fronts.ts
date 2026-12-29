@@ -45,24 +45,23 @@ function openingAt({ kind, seed }: Look, bay: number, floor: number, doors: bool
   return kind === "tall" || kind === "station" ? window(1.3, 2.05, 0.8) : window(1.05, 1.32, 0.92);
 }
 
-/** Lays a wall in faces. Returns how many. */
-export function front(face: Face, look: Look, { a, b, from, to, floorM, bays, doors, base, first, ends, tight }: Wall): number {
+/** Lays a wall in faces. Balconies are laid once more in `cast`, as what throws a shadow. */
+export function front(face: Face, cast: Face, look: Look, { a, b, from, to, floorM, bays, doors, base, first, ends, tight }: Wall): void {
   const l = a.distanceTo(b), tx = (b.x - a.x) / l, ty = (b.y - a.y) / l, nx = ty, ny = -tx, bayM = l / bays, floors = Math.max(1, Math.round((to - from) / floorM)), high = (to - from) / floors, { paint, plinth, stone, wall, seed } = look;
-  let count = 0;
   /** A place on the wall: along it, up, and out from it. */
   const at = (s: number, z: number, d: number, u = s / TILE_M, v = z / TILE_M, shade = 1): Corner => [a.x + tx * s + nx * d, a.y + ty * s + ny * d, z, u, v, shade];
   const flat = (facing: Facing, c: Rgb, s0: number, s1: number, z0: number, z1: number, d: number, low = 1, up = 1) => {
     if (s1 - s0 < 0.01 || z1 - z0 < 0.01) return;
-    face(facing, c, [nx, ny, 0], [at(s0, z0, d, undefined, undefined, low), at(s1, z0, d, undefined, undefined, low), at(s1, z1, d, undefined, undefined, up), at(s0, z1, d, undefined, undefined, up)]); count++;
+    face(facing, c, [nx, ny, 0], [at(s0, z0, d, undefined, undefined, low), at(s1, z0, d, undefined, undefined, low), at(s1, z1, d, undefined, undefined, up), at(s0, z1, d, undefined, undefined, up)]);
   };
   /** A face square to the wall: level, looking up or down, between two distances out from it; or upright, looking along it. */
   const level = (c: Rgb, s0: number, s1: number, z: number, d0: number, d1: number, up: boolean, shade = 1) => {
     const p = [at(s0, z, d1, s0 / TILE_M, d1 / TILE_M, shade), at(s1, z, d1, s1 / TILE_M, d1 / TILE_M, shade), at(s1, z, d0, s1 / TILE_M, d0 / TILE_M, shade), at(s0, z, d0, s0 / TILE_M, d0 / TILE_M, shade)];
-    face("plain", c, [0, 0, up ? 1 : -1], up ? p : p.reverse()); count++;
+    face("plain", c, [0, 0, up ? 1 : -1], up ? p : p.reverse());
   };
   const cheek = (c: Rgb, s: number, z0: number, z1: number, d0: number, d1: number, right: boolean, shade = 1) => {
     const p = [at(s, z0, d1, d1 / TILE_M, z0 / TILE_M, shade), at(s, z0, d0, d0 / TILE_M, z0 / TILE_M, shade), at(s, z1, d0, d0 / TILE_M, z1 / TILE_M, shade), at(s, z1, d1, d1 / TILE_M, z1 / TILE_M, shade)];
-    face("plain", c, right ? [tx, ty, 0] : [-tx, -ty, 0], right ? p : p.reverse()); count++;
+    face("plain", c, right ? [tx, ty, 0] : [-tx, -ty, 0], right ? p : p.reverse());
   };
 
   if (base < from) flat(wall, paint, 0, l, base, from, 0, 0.6, 0.85);
@@ -78,7 +77,7 @@ export function front(face: Face, look: Look, { a, b, from, to, floorM, bays, do
       if (ground && doors) { flat("plain", plinth, done, s0, z0, z0 + PLINTH_M, 0.03, 0.62, 0.95); if (o.sill > PLINTH_M) flat("plain", plinth, s0, s1, z0, z0 + PLINTH_M, 0.03, 0.62, 0.95); }
       done = s1;
       const cu = (o.cell % 2) / 2, cv = o.cell < 2 ? 0.5 : 0, e = 0.004;
-      face(o.facing, LAMPS[Math.floor(mixed(seed, k + first, r + 90) * LAMPS.length)], [nx, ny, 0], [at(s0, sill, -SET_BACK_M, cu + e, cv + e), at(s1, sill, -SET_BACK_M, cu + 0.5 - e, cv + e), at(s1, head, -SET_BACK_M, cu + 0.5 - e, cv + 0.5 - e, 0.8), at(s0, head, -SET_BACK_M, cu + e, cv + 0.5 - e, 0.8)]); count++;
+      face(o.facing, LAMPS[Math.floor(mixed(seed, k + first, r + 90) * LAMPS.length)], [nx, ny, 0], [at(s0, sill, -SET_BACK_M, cu + e, cv + e), at(s1, sill, -SET_BACK_M, cu + 0.5 - e, cv + e), at(s1, head, -SET_BACK_M, cu + 0.5 - e, cv + 0.5 - e, 0.8), at(s0, head, -SET_BACK_M, cu + e, cv + 0.5 - e, 0.8)]);
       const inner = o.stone && stone ? stone : paint;
       level(inner, s0, s1, sill, -SET_BACK_M, 0, true, 0.8); level(inner, s0, s1, head, -SET_BACK_M, 0, false, 0.5); cheek(inner, s0, sill, head, -SET_BACK_M, 0, true, 0.72); cheek(inner, s1, sill, head, -SET_BACK_M, 0, false, 0.72);
       if (o.stone && stone) {
@@ -100,13 +99,17 @@ export function front(face: Face, look: Look, { a, b, from, to, floorM, bays, do
     for (const [s0, s1] of [...(ends[0] ? [[0, 0.32]] : []), ...(ends[1] ? [[l - 0.32, l]] : [])]) flat("plain", stone, s0, s1, from, to - 0.16, OUT_M, 0.8, 0.94);
     flat("plain", stone, 0, l, to - 0.17, to, 0.1, 0.9, 0.8); level(stone, 0, l, to - 0.17, 0, 0.1, false, 0.55);
   }
-  return count;
 
   function balcony(s0: number, s1: number, z: number) {
-    const { deep, thick, high, wall: t } = BALCONY, solid = seed % 3 !== 1, rail: [Facing, Rgb] = solid ? ["plain", seed % 3 ? LEDGE : paint] : ["glass", GLASS], low = z - thick, top = z + high;
+    const { deep, thick, high, wall: t } = BALCONY;
+    // A little smaller than it is, or it would lie in its own shadow.
+    const [l0, l1, foot, rim, d] = [s0 + 0.05, s1 - 0.05, z, z + high - 0.05, deep - 0.06];
+    cast("plain", paint, [nx, ny, 0], [at(l0, foot, d), at(l1, foot, d), at(l1, rim, d), at(l0, rim, d)]); cast("plain", paint, [0, 0, -1], [at(l0, foot, 0), at(l1, foot, 0), at(l1, foot, d), at(l0, foot, d)]);
+    cast("plain", paint, [-tx, -ty, 0], [at(l0, foot, 0), at(l0, foot, d), at(l0, rim, d), at(l0, rim, 0)]); cast("plain", paint, [tx, ty, 0], [at(l1, foot, d), at(l1, foot, 0), at(l1, rim, 0), at(l1, rim, d)]);
+    const solid = seed % 3 !== 1, rail: [Facing, Rgb] = solid ? ["plain", seed % 3 ? LEDGE : paint] : ["glass", GLASS], low = z - thick, top = z + high;
     level(LEDGE, s0, s1, z + 0.02, 0, deep, true, 0.72); level(LEDGE, s0, s1, low, 0, deep, false, 0.55); flat("plain", LEDGE, s0, s1, low, z + 0.04, deep, 0.75, 0.95); cheek(LEDGE, s0, low, z + 0.04, 0, deep, false, 0.8); cheek(LEDGE, s1, low, z + 0.04, 0, deep, true, 0.8);
     flat(rail[0], rail[1], s0, s1, z + 0.04, top, deep, 0.86, 1); level(solid ? LEDGE : METAL, s0, s1, top, deep - t, deep, true);
-    face(rail[0], rail[1], [-nx, -ny, 0], [at(s1, z, deep - t, undefined, undefined, 0.5), at(s0, z, deep - t, undefined, undefined, 0.5), at(s0, top, deep - t, undefined, undefined, 0.8), at(s1, top, deep - t, undefined, undefined, 0.8)]); count++;
+    face(rail[0], rail[1], [-nx, -ny, 0], [at(s1, z, deep - t, undefined, undefined, 0.5), at(s0, z, deep - t, undefined, undefined, 0.5), at(s0, top, deep - t, undefined, undefined, 0.8), at(s1, top, deep - t, undefined, undefined, 0.8)]);
     for (const [s, out] of [[s0, false], [s1, true]] as const) { cheek(rail[1], s, z + 0.04, top, 0, deep, out, 0.88); cheek(rail[1], s + (out ? -t : t), z, top, 0, deep - t, !out, 0.62); level(solid ? LEDGE : METAL, out ? s - t : s, out ? s : s + t, top, 0, deep - t, true); }
   }
 }

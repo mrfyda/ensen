@@ -102,8 +102,10 @@ export interface House {
   lifted: boolean;
   /** Near enough to be worth doors and eaves. */
   close: boolean;
-  /** Where the line is from here, if it is so near that openings must have depth. */
+  /** Where the line is from here, if it is near. */
   line?: THREE.Vector2 | null;
+  /** Whether openings must have depth at a place. */
+  deep?(x: number, y: number): boolean;
   /** Whether a place is too near a track for anything to stand out there. */
   tight?(x: number, y: number): boolean;
   /** Stands in a town. */
@@ -113,6 +115,9 @@ export interface House {
   /** Which of the paints and bays it has. */
   seed: number;
 }
+
+/** Which part of an index is drawn for the eye, all of it from `from` on, and which where little is to be seen of it: all of it up to `upTo`. */
+export interface Coarse { from: number; upTo: number }
 
 /** A platform that things stand on: its corners, and how high each is. */
 export interface Stand { outline: THREE.Vector2[]; z: number[] }
@@ -126,13 +131,17 @@ export class Houses {
   private readonly col: number[] = [];
   private readonly uv: number[] = [];
   private readonly index: number[] = [];
+  /** Walls whose openings have depth, and the same with openings painted on, for shadows and what water mirrors. */
+  private readonly deep: number[] = [];
+  private readonly painted: number[] = [];
+  private into = this.index;
 
   /** A flat, convex face, its corners anticlockwise as seen from outside: x, y (north) and z, and their places on the texture. */
   private face(facing: Facing, c: THREE.Color | Rgb, n: [number, number, number], corners: Corner[]): void {
     const first = this.pos.length / 3, layer = FACINGS.indexOf(facing) / 255;
     const [r, g, b] = c instanceof THREE.Color ? [c.r, c.g, c.b] : c;
     for (const [x, y, z, u, v, shade = 1] of corners) { this.pos.push(x, z, -y); this.nor.push(n[0], n[2], -n[1]); this.uv.push(u, v); this.col.push(r * shade, g * shade, b * shade, layer); }
-    for (let i = 1; i + 1 < corners.length; i++) this.index.push(first, first + i, first + i + 1);
+    for (let i = 1; i + 1 < corners.length; i++) this.into.push(first, first + i, first + i + 1);
   }
 
   /** A level face over a whole outline, looking up or down. */
@@ -174,9 +183,10 @@ export class Houses {
       if (start > top - 0.5 * floor) { plain(base, top); return; }
       // A house over a tunnel begins higher than its lowest floor.
       const door = close && style.ground && foot - start < 0.45, sink = start - base < 0.7 ? base : start, upper = door ? Math.max(sink, start + floor) : sink;
-      if (look && n[0] * line!.x + n[1] * line!.y > -0.15 * line!.length()) {
-        front((...of) => this.face(...of), look, { a, b, from: Math.max(start, base), to: top, floorM: floor, bays, doors: !!door, base, first, ends, tight: it.tight });
-        return;
+      if (look && it.deep?.((a.x + b.x) / 2, (a.y + b.y) / 2) !== false && n[0] * line!.x + n[1] * line!.y > -0.15 * line!.length()) {
+        this.into = this.deep;
+        front((...of) => this.face(...of), (...of) => { this.into = this.painted; this.face(...of); this.into = this.deep; }, look, { a, b, from: Math.max(start, base), to: top, floorM: floor, bays, doors: !!door, base, first, ends, tight: it.tight });
+        this.into = this.painted;
       }
       if (sink > base) plain(base, start);
       const v = (z: number) => ((z - from) / floor + (seed % 3)) / BAYS;
@@ -186,8 +196,8 @@ export class Houses {
     p.forEach((a, k) => {
       const b = p[(k + 1) % p.length], bays = Math.round(a.distanceTo(b) / style.bayM);
       // Where the ground climbs along a long wall, its windows begin higher bit by bit.
-      const parts = ground && !blank && bays > 5 && Math.abs(ground(a.x, a.y) - ground(b.x, b.y)) + Math.abs(ground(a.x, a.y) - ground((a.x + b.x) / 2, (a.y + b.y) / 2)) > SILL_M ? Math.ceil(bays / 3) : 1;
-      for (let i = 0; i < parts; i++) { const [f, g] = [i, i + 1].map((v) => Math.min(1, (v * 3) / bays)); side(parts > 1 ? a.clone().lerp(b, f) : a, parts > 1 ? a.clone().lerp(b, g) : b, 3 * i, [i === 0, i === parts - 1]); }
+      const parts = ground && !blank && bays > 5 && Math.abs(ground(a.x, a.y) - ground(b.x, b.y)) + Math.abs(ground(a.x, a.y) - ground((a.x + b.x) / 2, (a.y + b.y) / 2)) > SILL_M ? Math.ceil(bays / 3) : look && bays > 8 ? Math.ceil(bays / 6) : 1, each = parts > 1 ? bays / parts : 0;
+      for (let i = 0; i < parts; i++) { const [f, g] = [i, i + 1].map((v) => Math.min(bays, Math.round(v * each)) / bays); side(parts > 1 ? a.clone().lerp(b, f) : a, parts > 1 ? a.clone().lerp(b, g) : b, Math.round(f * bays), [i === 0, i === parts - 1]); this.into = this.index; }
     });
 
     // A platform's lamps hang under its roof.
@@ -347,7 +357,8 @@ export class Houses {
   }
 
   geometry(): THREE.BufferGeometry | null {
-    if (!this.index.length) return null;
+    const { painted, index, deep } = this;
+    if (!painted.length && !index.length) return null;
     const g = new THREE.BufferGeometry(), n = this.pos.length / 3, nor = new Int8Array(4 * n), col = new Uint8Array(4 * n);
     for (let i = 0; i < n; i++) {
       for (let k = 0; k < 3; k++) nor[4 * i + k] = Math.round(this.nor[3 * i + k] * 127);
@@ -357,7 +368,8 @@ export class Houses {
     g.setAttribute("normal", new THREE.BufferAttribute(nor, 4, true));
     g.setAttribute("color", new THREE.BufferAttribute(col, 4, true));
     g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(this.uv), 2));
-    g.setIndex(this.index);
+    g.setIndex(painted.concat(index, deep));
+    if (deep.length) g.userData.coarse = { from: painted.length, upTo: painted.length + index.length } satisfies Coarse;
     return g;
   }
 }
