@@ -118,6 +118,10 @@ async function look({ run, builder }: { run: ServiceRun; builder: WorldBuilder }
     const open = bare.filter(({ x, y }) => !mouths.some((m) => Math.hypot(m.x - x, m.y - y) < 60));
     if (open.length > 4) found.push({ path, posM: line.locate(open[0].x, open[0].y).s - nose, what: `there is no ground on ${open.length} m2, ${line.locate(open[0].x, open[0].y).off.toFixed(0)} m to the right` });
 
+    // Ground seen from behind is black: that is meant for whoever looks up through a gap, not for a face beside a tunnel's mouth.
+    const turned = backwards(made.ground).map(({ x, y, m2 }) => ({ m2, ...line.locate(made.centre.x + x, made.centre.y + y) })).filter(({ off }) => Math.abs(off) < 60), m2 = turned.reduce((sum, t) => sum + t.m2, 0);
+    if (m2 > 5) found.push({ path, posM: turned.reduce((a, b) => (b.m2 > a.m2 ? b : a)).s - nose, what: `${m2.toFixed(0)} m2 of ground show their black back` });
+
     // Our track in this tile, every metre, by cells of two.
     const rails = new Map<number, number>(), cell = (u: number, v: number) => Math.floor(u / 2) * 1e6 + Math.floor(v / 2);
     for (const i of builder.pathNear(id)) {
@@ -140,6 +144,18 @@ async function look({ run, builder }: { run: ServiceRun; builder: WorldBuilder }
     }
   }
   return found;
+}
+
+/** Triangles of ground that look down, or upright ones that look the other way than their corners say: where each is, and how large. A tile's skirts are left out, which only close it to its neighbours. */
+function backwards(g: BufferGeometry): { x: number; y: number; m2: number }[] {
+  const a = g.getAttribute("position").array, nor = g.getAttribute("normal"), index = g.index!.array, out: { x: number; y: number; m2: number }[] = [];
+  for (let k = 0; k < index.length; k += 3) {
+    const [o, p, q] = [0, 1, 2].map((j) => 3 * index[k + j]), [ux, uy, uz, vx, vy, vz] = [a[p] - a[o], a[p + 1] - a[o + 1], a[p + 2] - a[o + 2], a[q] - a[o], a[q + 1] - a[o + 1], a[q + 2] - a[o + 2]];
+    const n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx], l = Math.hypot(...n), facing = [0, 1, 2].reduce((sum, j) => sum + nor.getX(index[k + j]) * n[0] + nor.getY(index[k + j]) * n[1] + nor.getZ(index[k + j]) * n[2], 0);
+    const onRim = [0, 2].some((c) => [o, p, q].every((i) => Math.abs(a[i + c]) < 0.05 || Math.abs(Math.abs(a[i + c]) - TILE_M) < 0.05));
+    if (l > 1e-3 && (n[1] < -0.05 * l || (n[1] < 0.05 * l && facing < -0.6 * l)) && !onRim) out.push({ x: a[o], y: -a[o + 2], m2: l / 2 });
+  }
+  return out;
 }
 
 /** Places in a tile, a metre apart, with no ground over or under them. */

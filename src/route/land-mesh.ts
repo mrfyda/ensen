@@ -230,8 +230,8 @@ function digging({ line, tunnels, ceiling, floor, railed: [first, last] = [-Infi
       const deep = Math.min(b.opens[0] ? at.s - b.from : Infinity, b.opens[1] ? b.to - at.s : Infinity) > MOUTH_M ? 5.5 : 1;
       if (at.s < b.from || at.s > b.to || at.off < a.left - deep || at.off > a.right + deep) continue;
       const cover = a.z + a.roof + COVER_M, within = at.off > a.left && at.off < a.right;
-      // Open track beside or over the tunnel stays open; but a piece of it inside is only track the map forgot to say is covered.
-      z = Math.max(z, within && most < a.z + 3 ? cover : Math.min(cover, most));
+      // Open track beside or over the tunnel stays open; but a piece of it inside, as low as the tunnel's own, is only track the map forgot to say is covered.
+      z = Math.max(z, within && most < a.z + 0.6 + 1.5 * Math.max(0, (a.right - a.left) / 2 - 5.5) ? cover : Math.min(cover, most));
     }
     return z;
   }
@@ -277,7 +277,9 @@ function digging({ line, tunnels, ceiling, floor, railed: [first, last] = [-Infi
       for (const p of cleared) p.forEach((v, i) => {
         const w = p[(i + 1) % p.length];
         if (!beside.onEdge(v) || !beside.onEdge(w) || Math.max(v.z, w.z) < beside.foot + 0.1) return;
-        const k = [v, w].flatMap((e) => [soup.add(e.x - at.x, e.z - at.z, -(e.y - at.y), beside.face), soup.add(e.x - at.x, beside.foot - at.z, -(e.y - at.y), beside.face)]);
+        // The shapes go round against the clock: what was taken out is on the right.
+        const l = Math.hypot(w.x - v.x, w.y - v.y) || 1, face = [(w.y - v.y) / l, 0.2, (w.x - v.x) / l];
+        const k = [v, w].flatMap((e) => [soup.add(e.x - at.x, e.z - at.z, -(e.y - at.y), face), soup.add(e.x - at.x, beside.foot - at.z, -(e.y - at.y), face)]);
         soup.index.push(k[0], k[1], k[2], k[2], k[1], k[3]);
       });
     }
@@ -303,7 +305,7 @@ function digging({ line, tunnels, ceiling, floor, railed: [first, last] = [-Infi
     if (high < foot || low > pose.z + 5.2 || tunnels.at(on.s, 0, pose.z)) return null;
     const sin = Math.sin(pose.heading), cos = Math.cos(pose.heading), right = (v: Point) => (v.x - pose.x) * sin - (v.y - pose.y) * cos;
     const free = [(v: Point) => right(v) + ROOM_M, (v: Point) => ROOM_M - right(v), (v: Point) => v.z - foot, (v: Point) => pose.z + 5.2 - v.z];
-    return { free, foot, face: [sin, 0.2, cos], onEdge: (v: Point) => Math.abs(Math.abs(right(v)) - ROOM_M) < 1e-3 };
+    return { free, foot, onEdge: (v: Point) => Math.abs(Math.abs(right(v)) - ROOM_M) < 1e-3 };
   }
 
   function part(t: Corner[], n: (typeof near)[number], close: typeof near, soup: Soup, at: Place): Point[][] {
@@ -322,7 +324,7 @@ function digging({ line, tunnels, ceiling, floor, railed: [first, last] = [-Infi
       return [...((d[i] > 0) === ahead ? [t[i]] : []), ...(c ? [{ x: c.x, y: c.y, z: ahead ? c.front : c.back }] : [])];
     }));
     // The face between, but for the places of the front walls: those are tunnels.ts's.
-    const [a, b] = cut[0].off < cut[1].off ? cut : [cut[1], cut[0]], face = [n.ux * n.m.out, 0, -n.uy * n.m.out];
+    const [a, b] = cut[0].off < cut[1].off ? cut : [cut[1], cut[0]], looks = a.back + b.back < a.front + b.front ? -n.m.out : n.m.out, face = [n.ux * looks, 0, -n.uy * looks];
     const holes = close.filter((o) => o.m.out === n.m.out && Math.abs(o.m.s - n.m.s) < 12).map((o) => ({ from: o.lo + 0.1, to: o.hi - 0.1, over: o.m.z + o.top - 0.1 }));
     const stops = [a.off, ...holes.flatMap((h) => [h.from, h.to]).filter((v) => v > a.off && v < b.off).sort((p, q) => p - q), b.off];
     for (let i = 0; i + 1 < stops.length; i++) {
@@ -332,7 +334,8 @@ function digging({ line, tunnels, ceiling, floor, railed: [first, last] = [-Infi
         return { x: n.pose.x + n.uy * v, y: n.pose.y - n.ux * v, foot, head: Math.max(one, two, foot) };
       });
       const k = ends.flatMap((e) => [soup.add(e.x - at.x, e.foot - at.z, -(e.y - at.y), face), soup.add(e.x - at.x, e.head - at.z, -(e.y - at.y), face)]);
-      soup.index.push(k[0], k[2], k[1], k[1], k[2], k[3]);
+      // It looks from the higher ground over the lower: mostly out of the hill, whichever way that is along the line.
+      soup.index.push(...(looks < 0 ? [k[0], k[2], k[1], k[1], k[2], k[3]] : [k[0], k[1], k[2], k[1], k[3], k[2]]));
     }
     return sides;
   }

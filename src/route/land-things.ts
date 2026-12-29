@@ -335,7 +335,7 @@ export class SquareThings {
       if (!it) continue;
       if (seen) Object.assign(it, { line: seen.line(it.outline), tight: (x: number, y: number) => seen.apart(x + at.x, y + at.y) < STANDS_OUT_M, deep: (x: number, y: number) => seen.within(x + at.x, y + at.y, DEEP_M), stone: seen.stone, town: this.inTown(this.buildings!.x[this.buildings!.start[i]], this.buildings!.y[this.buildings!.start[i]]) });
       out.add(it);
-      if (seen && onPosts(it)) out.posts(it, here, seen.tops, (x, y) => seen.near(x + at.x, y + at.y), (x, y) => seen.apart(x + at.x, y + at.y) < COLUMN_M);
+      if (seen && (it.lifted || onPosts(it))) out.posts(it, here, seen.tops, (x, y) => seen.near(x + at.x, y + at.y), (x, y) => seen.apart(x + at.x, y + at.y) < COLUMN_M);
     }
     return out.geometry();
   }
