@@ -128,6 +128,12 @@ const LOOKS: Record<string, Look> = {
   "canopy-cascais": { drive: "19221/2026-12-30", at: 25_181, from: [-60, 4.6, 2.7], to: [-20, 3.6, 2.6], fov: 58 },
   "houses-near": { drive: "16420/2026-12-28", at: 1500, ...EYES },
   "bridge-over": { drive: "16420/2026-12-28", at: 1790, ...EYES },
+  "viana-ahead": { drive: "853/2026-12-28", at: 82_300, ...EYES },
+  "durraes-high": { drive: "853/2026-12-28", at: 66_340, ...VIEWS.high },
+  "murca-below": { drive: "995/2026-12-28", at: 58_650, ...VIEWS.below },
+  "abril-ahead": { drive: "570/2026-12-28", at: 14_200, ...EYES },
+  "footbridge-ahead": { drive: "19221/2026-12-30", at: 11_540, ...EYES },
+  "roadbridge-beside": { drive: "853/2026-12-28", at: 27_020, ...VIEWS.toright },
   "vouga-ahead": { drive: "5200/2026-12-26", at: 13_300, ...EYES },
 };
 /** Of a clear day at the end of December. */
