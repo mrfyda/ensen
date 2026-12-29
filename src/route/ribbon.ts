@@ -26,7 +26,7 @@ export class Ribbon {
   lay(p: number[], z: number[], section: Section, { dark, lamp, along, paint }: { dark?: number[]; lamp?: number[]; along?: Along; paint?: Paint } = {}): void {
     const n = p.length / 2;
     if (n < 2) return;
-    const run = [along?.from ?? 0];
+    const run = [along?.from ?? 0], tints: number[][] = [];                // two faces share the points between them
     if (along) for (let i = 1; i < n; i++) run.push(run[i - 1] + Math.hypot(p[2 * i] - p[2 * i - 2], p[2 * i + 1] - p[2 * i - 1]));
     for (let e = 0; e + 1 < section.length; e++) {
       const [o1, y1] = section[e], [o2, y2] = section[e + 1], l = Math.hypot(o2 - o1, y2 - y1) || 1;
@@ -43,7 +43,7 @@ export class Ribbon {
           this.dark.push(dark?.[i] ?? 0);
           this.lamp.push(lamp?.[i] ?? 0);
           if (along) this.uv.push(run[i] / along.tileM, along.v[k]);
-          if (paint) this.tint.push(...paint(wx, wy, i, k).map((v) => Math.max(0, Math.min(255, Math.round(255 * v)))));
+          if (paint) this.tint.push(...(tints[k * n + i] ??= paint(wx, wy, i, k).map((v) => Math.max(0, Math.min(255, Math.round(255 * v))))));
         }
         if (i) {
           const k = base + 2 * i;
