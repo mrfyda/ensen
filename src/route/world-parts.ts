@@ -362,12 +362,16 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
   const nameBoards = (p: Platform): Board[] => along(p, 56, 2.6).map((at) => ({ text: p.station, ...at, lamp: o.lamps ? 1 : 0 }));
 
   function lampPosts(p: Platform, centre: Place): Part[] {
-    const posts = new Frame(), glass: THREE.BufferGeometry[] = [], STEEL: Tint = [0.55, 0.57, 0.58];
+    const posts = new Frame(), glass: THREE.BufferGeometry[] = [], STEEL: Tint = [0.3, 0.3, 0.29], PLINTH: Tint = [0.4, 0.38, 0.34, 0];
     for (const { x, y, z, turn } of along(p, LAMP_APART_M, LAMP_BACK_M)) {
       const { s, off } = line.locate(x, y);
       if (tunnels.at(s, off, z - 1)) continue;                  // there its lamps are in the roof
       const [px, py, pz] = [x - centre.x, z - centre.z, -(y - centre.y)], roof = o.roofOver?.(x, y) ?? null;
-      if (roof === null) posts.bar([px, py, pz], [px, py + LAMP_HIGH_M, pz], 0.05, STEEL, 6);
+      if (roof === null) {
+        posts.bar([px, py, pz], [px, py + 0.9, pz], 0.075, STEEL, 8); posts.bar([px, py + 0.9, pz], [px, py + 1, pz], 0.075, STEEL, 8, 0.045); posts.bar([px, py + 1, pz], [px, py + LAMP_HIGH_M, pz], 0.045, STEEL, 8);
+        posts.bar([px, py, pz], [px, py + 0.06, pz], 0.17, PLINTH, 8, 0.15); posts.bar([px, py + 0.06, pz], [px, py + 0.061, pz], 0.15, PLINTH, 8, 0.01);
+        posts.beam([px - Math.cos(turn) * 0.4, py + LAMP_HIGH_M + 0.07, pz + Math.sin(turn) * 0.4], [px + Math.cos(turn) * 0.4, py + LAMP_HIGH_M + 0.07, pz - Math.sin(turn) * 0.4], [Math.sin(turn) * 0.14, 0, Math.cos(turn) * 0.14], [0, 0.03, 0], STEEL);
+      }
       glass.push(new THREE.BoxGeometry(0.7, 0.08, 0.22).rotateY(turn).translate(px, roof === null ? py + LAMP_HIGH_M : roof - centre.z - 0.06, pz));
     }
     return [...(posts.empty ? [] : [{ surface: "mast" as const, geometry: posts.geometry() }]), ...(glass.length ? [{ surface: "lampglass" as const, geometry: mergeGeometries(glass) }] : [])];
@@ -375,15 +379,16 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
 
   /** Seats with a back, facing the track. */
   function benches(p: Platform, centre: Place): Part[] {
-    const f = new Frame(), SLATS: Tint = [0.46, 0.48, 0.49], LEGS: Tint = [0.2, 0.21, 0.22], half = BENCH_M / 2;
+    const f = new Frame(), SLATS: Tint = [0.2, 0.205, 0.2, 0.3], LEGS: Tint = [0.05, 0.052, 0.055, 0.3], half = BENCH_M / 2;
     for (const { x, y, z, turn } of along(p, BENCH_APART_M, 3.1, 12)) {
       const { s, off } = line.locate(x, y), side = Math.sign(off - line.locate(x + Math.sin(turn), y - Math.cos(turn)).off) || 1;
       if (tunnels.at(s, off, z - 1)) continue;
       // `a` along the platform, `b` away from the track.
       const at = (a: number, b: number, h: number): Vec => [x - centre.x + Math.cos(turn) * a + Math.sin(turn) * b * side, z - centre.z + h, -(y - centre.y) - Math.sin(turn) * a + Math.cos(turn) * b * side], back: Vec = [Math.sin(turn) * side, 0, Math.cos(turn) * side];
       const by = (v: Vec, d: number): Vec => [v[0] * d, v[1] * d, v[2] * d];
-      f.beam(at(-half, 0, 0.45), at(half, 0, 0.45), by(back, 0.22), [0, 0.025, 0], SLATS);
-      f.beam(at(-half, 0.26, 0.72), at(half, 0.26, 0.72), by(back, 0.02), [0, 0.18, 0], SLATS);
+      for (const b of [-0.18, -0.06, 0.06, 0.18]) f.beam(at(-half, b, 0.45), at(half, b, 0.45), by(back, 0.045), [0, 0.018, 0], SLATS);
+      for (const [b, h] of [[0.245, 0.62], [0.265, 0.74], [0.285, 0.86]]) f.beam(at(-half, b, h), at(half, b, h), by(back, 0.014), [0, 0.042, 0], SLATS);
+      for (const a of [-half, 0, half]) { f.beam(at(a, -0.2, 0.64), at(a, 0.24, 0.64), [Math.cos(turn) * 0.02, 0, -Math.sin(turn) * 0.02], [0, 0.012, 0], LEGS); f.beam(at(a, -0.18, 0.44), at(a, -0.18, 0.64), by(back, 0.014), [Math.cos(turn) * 0.014, 0, -Math.sin(turn) * 0.014], LEGS); f.beam(at(a, 0.23, 0.4), at(a, 0.3, 0.92), by(back, 0.014), [Math.cos(turn) * 0.02, 0, -Math.sin(turn) * 0.02], LEGS); }
       for (const a of [-half + 0.25, half - 0.25]) f.beam(at(a, 0.05, 0), at(a, 0.05, 0.45), by(back, 0.18), [Math.cos(turn) * 0.03, 0, -Math.sin(turn) * 0.03], LEGS);
     }
     return f.empty ? [] : [{ surface: "mast", geometry: f.geometry() }];

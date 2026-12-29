@@ -38,7 +38,8 @@ const colours = (...c: number[]) => c.map((v) => new THREE.Color(v).multiplyScal
 const PLASTER = colours(0xeceae4, 0xf0ede6, 0xe6e4de, 0xe9e2d2, 0xd9d6cf, 0xe8d9b8, 0xe2cdb4, 0xdcc7bd, 0xf0ede6, 0xcfd2d0);
 const BLOCKS = colours(0xe6e4de, 0xdedbd3, 0xe3dccb, 0xcfccc5, 0xd8c8b2, 0xe9e6df, 0xc9c5bd, 0xd9bfa6);
 const SHEETS = colours(0xc4c7c6, 0xd6d6d1, 0xb4bcc0, 0xcdc6b6, 0xa9adad), WHITE = colours(0xf2f0ea), STONE = colours(0xa9a59b), PANES = colours(0xdfe6e2);
-export const STEEL = new THREE.Color(0x8c9192);
+export const STEEL = new THREE.Color(0x74766f);
+const EDGE_PAINT = new THREE.Color(0xa7a89f), FOOT = new THREE.Color(0x9d978b);
 const PLAIN = new THREE.Color(1, 1, 1);
 
 const HOUSE: Style = { front: "windows", ground: "door", bayM: 3, roof: "tiles", slope: 0.42, most: 3.4, paints: PLASTER };
@@ -204,28 +205,69 @@ export class Houses {
     this.add({ outline: q, kind: "belfry", middle: base, top, base, ground: null, lifted: false, close: false, seed: 0 });
   }
 
-  /** Posts under a roof, from the ground up to it, in one row along its middle or two if it is wide. */
-  posts({ outline: p, base, lifted }: House, ground: (x: number, y: number) => number, blocked: (x: number, y: number) => boolean): void {
+  /** What holds up a roof on posts, seen from under it: a beam over each row of posts, purlins from one to the next, and a board round its edge. */
+  private frame(rows: { t: number; from: number; to: number }[], u: THREE.Vector2, n: THREE.Vector2, z: number, outline: THREE.Vector2[]): void {
+    const at = (t: number, r: number) => u.clone().multiplyScalar(t).addScaledVector(n, r);
+    rows.forEach(({ t, from, to }, i) => {
+      this.beam(at(t, from + 0.08), at(t, to - 0.08), z - 0.3, z, 0.07);
+      const next = rows[i + 1], many = next && Math.max(2, Math.round((to - from) / 1.5));
+      if (next && next.t - t < 2 * POST_APART_M) for (let k = 0; k <= many; k++) { const f = (k + 0.12) / (many + 0.24); this.beam(at(t, from + f * (to - from)), at(next.t, next.from + f * (next.to - next.from)), z - 0.13, z, 0.035); }
+    });
+    outline.forEach((a, k) => {
+      const b = outline[(k + 1) % outline.length], l = a.distanceTo(b);
+      if (l < 0.05) return;
+      const [nx, ny] = [(b.y - a.y) / l, -(b.x - a.x) / l], c = EDGE_PAINT;
+      for (const [side, off] of [[1, 0.03], [-1, -0.02]]) {
+        const [p, q] = side > 0 ? [a, b] : [b, a];
+        this.face("plain", c, [nx * side, ny * side, 0], [[p.x + nx * off, p.y + ny * off, z - 0.16, 0, 0], [q.x + nx * off, q.y + ny * off, z - 0.16, l / SPREAD_M, 0], [q.x + nx * off, q.y + ny * off, z + 0.12, l / SPREAD_M, 0.07], [p.x + nx * off, p.y + ny * off, z + 0.12, 0, 0.07]]);
+      }
+      this.face("plain", c, [0, 0, -1], [[a.x + nx * 0.03, a.y + ny * 0.03, z - 0.16, 0, 0], [a.x - nx * 0.02, a.y - ny * 0.02, z - 0.16, 0, 0.01], [b.x - nx * 0.02, b.y - ny * 0.02, z - 0.16, 1, 0.01], [b.x + nx * 0.03, b.y + ny * 0.03, z - 0.16, 1, 0]]);
+    });
+  }
+
+  /** A level beam from one place to another, so high and so wide to each side. */
+  private beam(a: THREE.Vector2, b: THREE.Vector2, low: number, high: number, half: number): void { this.brace([a.x, a.y, low], [b.x, b.y, low], half, high - low); }
+
+  /** The same between two heights: its underside runs from `a` to `b`. */
+  private brace(a: [number, number, number], b: [number, number, number], half: number, tall: number): void {
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, [nx, ny] = [((b[1] - a[1]) / l) * half, (-(b[0] - a[0]) / l) * half], long = Math.hypot(l, b[2] - a[2]) / SPREAD_M;
+    const corner = (p: number[], s: number, up: number, u: number, v: number): [number, number, number, number, number] => [p[0] + nx * s, p[1] + ny * s, p[2] + up, u, v];
+    for (const s of [1, -1]) {
+      const [p, q] = s > 0 ? [a, b] : [b, a];
+      this.face("plain", STEEL, [(nx / half) * s, (ny / half) * s, 0], [corner(p, s, 0, 0, 0), corner(q, s, 0, long, 0), corner(q, s, tall, long, tall / SPREAD_M), corner(p, s, tall, 0, tall / SPREAD_M)]);
+    }
+    this.face("plain", STEEL, [0, 0, -1], [corner(a, 1, 0, 0, 0), corner(a, -1, 0, 0, 0.03), corner(b, -1, 0, long, 0.03), corner(b, 1, 0, long, 0)]);
+  }
+
+  /** Posts under a roof, from the ground up to it, in one row along its middle or two if it is wide, and what they carry. */
+  posts({ outline: p, base, close }: House, ground: (x: number, y: number) => number, blocked: (x: number, y: number) => boolean): void {
     const { u, lo, hi } = along(p), n = new THREE.Vector2(-u.y, u.x), long = hi - lo, each = Math.max(1, Math.round((long - 3) / POST_APART_M)), end = Math.min(1.5, long / 4);
+    const beams: { t: number; from: number; to: number }[] = [];
     for (let i = 0; i <= each; i++) {
-      const t = lo + end + ((long - 2 * end) * i) / each;
-      for (const [a, b] of across(p, u, t)) {
+      const t = lo + end + ((long - 2 * end) * i) / each, spans = across(p, u, t);
+      if (spans.length === 1 && spans[0][1] - spans[0][0] > 1) beams.push({ t, from: spans[0][0], to: spans[0][1] });
+      for (const [a, b] of spans) {
         const wide = b - a, rows = wide < 1 ? [] : wide < 8 ? [(a + b) / 2] : wide < 20 ? [a + 1.8, b - 1.8] : Array.from({ length: Math.ceil(wide / 14) + 1 }, (_, k, m = Math.ceil(wide / 14)) => a + 1.8 + ((wide - 3.6) * k) / m);
         for (const r of rows) {
           // Beside a track rather than on it.
           const at = [0, 1.4, -1.4, 2.6, -2.6].map((s) => u.clone().multiplyScalar(t).addScaledVector(n, r + s)).find((q) => !blocked(q.x, q.y));
-          if (at) this.post(at, ground(at.x, at.y) - 0.3, base, lifted ? "soffit" : "metal");
+          if (!at) continue;
+          this.post(at, ground(at.x, at.y) - 0.3, base);
+          if (close && base - ground(at.x, at.y) > 2.6) for (const s of [-1, 1]) if (r + s * 0.95 > a && r + s * 0.95 < b) { const out = at.clone().addScaledVector(n, s * 0.95); this.brace([at.x, at.y, base - 1.05], [out.x, out.y, base - 0.32], 0.04, 0.1); }
         }
       }
     }
+    if (close) this.frame(beams, u, n, base, p);
   }
 
-  private post(at: THREE.Vector2, low: number, high: number, facing: Facing): void {
+  /** A round column on a foot of concrete. */
+  private post(at: THREE.Vector2, low: number, high: number): void {
     if (high - low < 1) return;
-    const R = 0.11;
-    for (const [x, y] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
-      const [ax, ay, bx, by] = [at.x + (x + y) * R, at.y + (y - x) * R, at.x + (x - y) * R, at.y + (y + x) * R];
-      this.face(facing, STEEL, [x, y, 0], [[ax, ay, low, 0, 0], [bx, by, low, 0.05, 0], [bx, by, high, 0.05, 0.5], [ax, ay, high, 0, 0.5]]);
+    const SIDES = 8, ring = (r: number, k: number): [number, number] => [at.x + Math.cos((k * 2 * Math.PI) / SIDES) * r, at.y + Math.sin((k * 2 * Math.PI) / SIDES) * r];
+    for (let k = 0; k < SIDES; k++) for (const [facing, c, r0, r1, z0, z1] of [["plain", STEEL, 0.1, 0.1, low, high], ["concrete", FOOT, 0.24, 0.2, low, low + 0.5]] as const) {
+      const [a, b, d, e] = [ring(r0, k), ring(r0, k + 1), ring(r1, k + 1), ring(r1, k)], m = ((k + 0.5) * 2 * Math.PI) / SIDES;
+      this.face(facing, c, [Math.cos(m), Math.sin(m), 0], [[...a, z0, 0, 0], [...b, z0, 0.02, 0], [...d, z1, 0.02, (z1 - z0) / SPREAD_M], [...e, z1, 0, (z1 - z0) / SPREAD_M]]);
+      if (facing === "concrete") this.face(facing, c, [0, 0, 1], [[...e, z1, 0, 0], [...d, z1, 0.02, 0], [at.x, at.y, z1 + 0.02, 0.01, 0.02]]);
     }
   }
 

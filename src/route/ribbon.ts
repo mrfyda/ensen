@@ -71,13 +71,15 @@ export class Ribbon {
 }
 
 export type Vec = [x: number, y: number, z: number];
-export type Tint = readonly [r: number, g: number, b: number];
+/** A colour, and how much of a metal it is: all of one, unless it says otherwise. */
+export type Tint = readonly [r: number, g: number, b: number, metal?: number];
 
-/** Many thin bars and beams as one mesh, each in its own colour. Their ends are left open. */
+/** Many thin bars and beams as one mesh, each in its own colour, textured in metres round and along. Their ends are left open. */
 export class Frame {
   private pos: number[] = [];
   private nor: number[] = [];
   private tint: number[] = [];
+  private uv: number[] = [];
   private shade: number[] = [];
   private index: number[] = [];
   /** How far daylight is shut out of whatever is added next (tunnels.ts). */
@@ -85,7 +87,7 @@ export class Frame {
 
   get empty(): boolean { return !this.index.length; }
 
-  private corner(p: Vec, n: Vec, c: Tint) { this.pos.push(...p); this.nor.push(...n); this.tint.push(...c); this.shade.push(this.dark); }
+  private corner(p: Vec, n: Vec, [r, g, b, metal = 1]: Tint, u: number, v: number) { this.pos.push(...p); this.nor.push(...n); this.tint.push(r, g, b, metal); this.uv.push(u, v); this.shade.push(this.dark); }
 
   /** A round bar, or a cone if `r1` differs. */
   bar(a: Vec, b: Vec, r: number, c: Tint, sides = 5, r1 = r): void {
@@ -97,8 +99,8 @@ export class Frame {
     for (let i = 0; i <= sides; i++) {
       const cos = Math.cos((i / sides) * 2 * Math.PI), sin = Math.sin((i / sides) * 2 * Math.PI);
       const n: Vec = [u[0] * cos + v[0] * sin, u[1] * cos + v[1] * sin, u[2] * cos + v[2] * sin];
-      this.corner([a[0] + n[0] * r, a[1] + n[1] * r, a[2] + n[2] * r], n, c);
-      this.corner([b[0] + n[0] * r1, b[1] + n[1] * r1, b[2] + n[2] * r1], n, c);
+      this.corner([a[0] + n[0] * r, a[1] + n[1] * r, a[2] + n[2] * r], n, c, (i / sides) * 2 * Math.PI * r, 0);
+      this.corner([b[0] + n[0] * r1, b[1] + n[1] * r1, b[2] + n[2] * r1], n, c, (i / sides) * 2 * Math.PI * r, l);
       const k = first + 2 * i;
       if (i) this.index.push(k - 2, k, k - 1, k - 1, k, k + 1);
     }
@@ -110,10 +112,11 @@ export class Frame {
     // Faces look outwards only if u, v and the beam make a right-handed set.
     const turn = (u[1] * v[2] - u[2] * v[1]) * (b[0] - a[0]) + (u[2] * v[0] - u[0] * v[2]) * (b[1] - a[1]) + (u[0] * v[1] - u[1] * v[0]) * (b[2] - a[2]);
     if (turn < 0) v = flip(v);
+    const long = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
     for (const [n, w] of [[u, v], [v, flip(u)], [flip(u), flip(v)], [flip(v), u]]) {
       const l = Math.hypot(...n) || 1, k = this.pos.length / 3, out: Vec = [n[0] / l, n[1] / l, n[2] / l];
       for (const [p, s] of [[a, -1], [a, 1], [b, -1], [b, 1]] as const) {
-        this.corner([p[0] + n[0] + s * w[0], p[1] + n[1] + s * w[1], p[2] + n[2] + s * w[2]], out, c);
+        this.corner([p[0] + n[0] + s * w[0], p[1] + n[1] + s * w[1], p[2] + n[2] + s * w[2]], out, c, s * Math.hypot(...w), p === b ? long : 0);
       }
       this.index.push(k, k + 1, k + 2, k + 2, k + 1, k + 3);
     }
@@ -123,7 +126,8 @@ export class Frame {
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(this.pos, 3));
     g.setAttribute("normal", new THREE.Float32BufferAttribute(this.nor, 3));
-    g.setAttribute("color", new THREE.Float32BufferAttribute(this.tint, 3));
+    g.setAttribute("color", new THREE.Float32BufferAttribute(this.tint, 4));
+    g.setAttribute("uv", new THREE.Float32BufferAttribute(this.uv, 2));
     if (this.shade.some((d) => d > 0)) g.setAttribute("dark", new THREE.Float32BufferAttribute(this.shade, 1));
     g.setIndex(this.index);
     return g;

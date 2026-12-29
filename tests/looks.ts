@@ -102,6 +102,18 @@ const LOOKS: Record<string, Look> = {
   "own-platform": { drive: "6400/2026-12-28", at: 26_895, from: [-12, 6.5, 2.7], to: [-26, 1.4, 1.2], fov: 50 },
   "own-tunnel": { drive: "18839/2026-12-30", at: 2660, from: [12, 6, 2.4], to: [-40, 0, 2], fov: 40 },
   "tunnel-beside": { drive: "18839/2026-12-30", at: 2000, from: [-20, 3.6, 2.4], to: [-34, 0, 1.6], fov: 50 },
+  "norte-ahead": { drive: "853/2026-12-28", at: 60_000, ...EYES },
+  "norte-mast": { drive: "853/2026-12-28", at: 60_000, from: [3, 0, 2], to: [24, -4.4, 4.2], fov: 34 },
+  "cut-norte": { drive: "853/2026-12-28", at: 22_860, ...EYES },
+  "cut-porto": { drive: "853/2026-12-28", at: 3420, ...EYES },
+  "cut-douro": { drive: "993/2026-12-30", at: 43_650, ...EYES },
+  "slope-douro": { drive: "993/2026-12-30", at: 43_690, from: [0, 1, 2.6], to: [18, -9, 1.5], fov: 50 },
+  "ferrao-ahead": { drive: "993/2026-12-30", at: 15_800, ...EYES },
+  "ferrao-canopy": { drive: "993/2026-12-30", at: 15_860, from: [4, 0, 2.6], to: [40, -5, 3], fov: 50 },
+  "mast-cascais": { drive: "19221/2026-12-30", at: 13_000, from: [2, 0, 2.4], to: [30, 3, 4.4], fov: 40 },
+  "canopy-cascais": { drive: "19221/2026-12-30", at: 25_181, from: [-60, 4.6, 2.7], to: [-20, 3.6, 2.6], fov: 58 },
+  "houses-near": { drive: "16420/2026-12-28", at: 1500, ...EYES },
+  "bridge-over": { drive: "16420/2026-12-28", at: 1790, ...EYES },
   "vouga-ahead": { drive: "5200/2026-12-26", at: 13_300, ...EYES },
 };
 /** Of a clear day at the end of December. */

@@ -132,7 +132,9 @@ interface Node { x: number; y: number; z: number; s: number; row: number; up: nu
 interface Met extends Crossing { x: number; y: number; z: number; dc: boolean; bore?: Bore }
 interface Row { s: number; x: number; y: number; heading: number; stagger: number; met: Met[]; platforms: Across[] }
 
-const STEEL: Tint = [1, 1, 1], RUSTED: Tint = [0.62, 0.6, 0.56], GLAZE: Tint = [0.2, 0.1, 0.07], ROPE: Tint = [0.12, 0.11, 0.1];
+const STEEL: Tint = [0.36, 0.36, 0.345], PAINTED: Tint = [0.47, 0.47, 0.45, 0.4], CONCRETE: Tint = [0.4, 0.38, 0.34, 0], GLAZE: Tint = [0.085, 0.035, 0.022, 0], ROPE: Tint = [0.05, 0.045, 0.04, 0.5];
+/** A number on every mast, black on white. */
+const PLATE: Tint = [0.7, 0.7, 0.66, 0], INK: Tint = [0.03, 0.03, 0.03, 0];
 
 export interface OverheadLine {
   readonly rows: readonly Row[];
@@ -300,7 +302,14 @@ export function createOverheadLine(line: Alignment, plan: TrackPlan, tunnels: Tu
         frame.beam(p(m, foot), p(m, high), along(0.008), across(0.1), STEEL);
         for (const s of [-0.1, 0.1]) frame.beam(p(m + s, foot), p(m + s, high), along(0.1), across(0.01), STEEL);
       }
-      if (!platform) frame.beam(p(m, foot - 0.3), p(m, foot + 0.3), along(0.35), across(0.35), RUSTED);
+      // Bolted through a plate to a block of concrete that comes up out of the ground.
+      if (!platform) { frame.beam(p(m, foot - 0.4), p(m, foot + 0.22), along(0.34), across(0.34), CONCRETE); lid(m, foot + 0.22, 0.34, CONCRETE); }
+      const sole = foot + (platform ? 0 : 0.22);
+      frame.beam(p(m, sole), p(m, sole + 0.03), along(0.21), across(0.21), STEEL); lid(m, sole + 0.03, 0.21, STEEL);
+      for (const [a, b] of [[-0.16, -0.16], [-0.16, 0.16], [0.16, -0.16], [0.16, 0.16]]) frame.bar(p(m + a, sole, b), p(m + a, sole + 0.09, b), 0.018, STEEL, 4);
+      const side = Math.sign(beside(m).off - m) || 1, face = m + side * (dc ? 0.2 : 0.112), high_ = rail + 2.1;
+      frame.beam(p(face, high_), p(face, high_ + 0.16), along(0.13), across(0.004), PLATE);
+      for (const k of [-0.07, 0, 0.07]) frame.beam(p(face + side * 0.005, high_ + 0.04, k), p(face + side * 0.005, high_ + 0.12, k), along(0.018), across(0.002), INK);
     }
     frame.dark = 0;
     for (const { off, z, wired, bore } of met) {
@@ -308,7 +317,7 @@ export function createOverheadLine(line: Alignment, plan: TrackPlan, tunnels: Tu
       frame.dark = tunnels.dark(row.s, off, z);
       const wire = off + row.stagger, y = z + wireY, roof = z + Tunnels.ceiling(bore.kind, tunnels.across(bore, row.s), wire);
       frame.bar(p(wire, roof), p(wire, y + LOW_CARRIER_M + 0.25), 0.03, STEEL);
-      frame.bar(p(wire, y + LOW_CARRIER_M + 0.25), p(wire, y + LOW_CARRIER_M), 0.07, GLAZE, 6);
+      insulator(p(wire, y + LOW_CARRIER_M + 0.25), p(wire, y + LOW_CARRIER_M));
       frame.bar(p(wire, y + LOW_CARRIER_M + 0.3), p(wire + 0.7, y + 0.25), 0.02, STEEL, 4);
       frame.bar(p(wire + 0.7, y + 0.25), p(wire, y), 0.012, STEEL, 4);
     }
@@ -323,7 +332,7 @@ export function createOverheadLine(line: Alignment, plan: TrackPlan, tunnels: Tu
         const reach = (h: number, f: number): [number, number] => [mast + f * (wire - mast), z + h + f * (CARRIER_M - h)];
         for (const h of [0.1, CARRIER_M + 0.1]) {
           const f = Math.min(0.4, 0.5 / Math.abs(mast - wire));
-          frame.bar(p(...reach(h, 0)), p(...reach(h, f)), 0.07, GLAZE, 6);
+          insulator(p(...reach(h, 0)), p(...reach(h, f)));
           frame.bar(p(...reach(h, f)), p(...reach(h, 1)), h < 1 ? 0.03 : 0.02, STEEL);
         }
         const [ro, rz] = reach(0.1, 0.62);
@@ -347,7 +356,7 @@ export function createOverheadLine(line: Alignment, plan: TrackPlan, tunnels: Tu
       for (const i of on) {
         const wire = met[i].off + row.stagger, z = met[i].z + wireY;
         frame.bar(p(wire, rope(wire)), p(wire, z + CARRIER_M), 0.01, ROPE, 3);
-        for (const y of [0.35, CARRIER_M + 0.05]) for (const s of [-1, 1]) frame.bar(p(wire + s * 0.7, tz + y), p(wire + s * 1.15, tz + y), 0.06, GLAZE, 6);
+        for (const y of [0.35, CARRIER_M + 0.05]) for (const s of [-1, 1]) insulator(p(wire + s * 0.7, tz + y), p(wire + s * 1.15, tz + y));
         frame.bar(p(wire + 0.6, tz + 0.35), p(wire, z), 0.012, STEEL, 4);
       }
     }
@@ -357,24 +366,32 @@ export function createOverheadLine(line: Alignment, plan: TrackPlan, tunnels: Tu
       const sag = Math.max(0.8, (to - from) / 10), low = Math.max(...on.map((i) => met[i].z)) + wireY + CARRIER_M + 0.6;
       return { top: low + sag, rope: (off: number) => { const f = (off - from) / (to - from); return low + sag * (1 - 4 * f * (1 - f)); } };
     }
+    /** A level face that closes a beam from above. */
+    function lid(m: number, z: number, half: number, c: Tint) { frame.beam(p(m - half, z - 0.003), p(m + half, z - 0.003), along(half), [0, 0.003, 0], c); }
+    /** Sheds of glazed china on a rod. */
+    function insulator(a: Vec, b: Vec) {
+      const l = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]), n = Math.max(3, Math.round(l / 0.075)), on = (f: number): Vec => [a[0] + f * (b[0] - a[0]), a[1] + f * (b[1] - a[1]), a[2] + f * (b[2] - a[2])];
+      frame.bar(a, b, 0.032, GLAZE, 5);
+      for (let i = 0; i < n; i++) { frame.bar(on((i + 0.25) / n), on((i + 0.5) / n), 0.036, GLAZE, 7, 0.082); frame.bar(on((i + 0.5) / n), on((i + 0.62) / n), 0.082, GLAZE, 7, 0.034); }
+    }
     function boom(from: number, to: number, z: number) {
       for (const y of [CARRIER_M + 0.45, CARRIER_M - 0.4]) frame.bar(p(from, z + y), p(to, z + y), 0.05, STEEL, 6);
     }
     function hanger(off: number, z: number) {
-      frame.bar(p(off, z + CARRIER_M + 0.45), p(off, z + CARRIER_M), 0.06, GLAZE, 6);
+      insulator(p(off, z + CARRIER_M + 0.45), p(off, z + CARRIER_M));
       frame.bar(p(off + 0.7, z + CARRIER_M - 0.4), p(off + 0.5, z + 0.3), 0.02, STEEL, 4);
       frame.bar(p(off + 0.5, z + 0.3), p(off, z), 0.012, STEEL, 4);
     }
     function lattice(m: number, foot: number, high: number) {
       const wide = (z: number) => 0.18 - 0.07 * ((z - foot) / (high - foot)), n = Math.ceil((high - foot) / 0.55);
       for (const [a, b] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
-        frame.beam(p(m + b * wide(foot), foot, a * wide(foot)), p(m + b * wide(high), high, a * wide(high)), along(0.02), across(0.02), STEEL);
+        frame.beam(p(m + b * wide(foot), foot, a * wide(foot)), p(m + b * wide(high), high, a * wide(high)), along(0.02), across(0.02), PAINTED);
       }
       for (let i = 0; i < n; i++) {
         const [z0, z1] = [foot + ((high - foot) * i) / n, foot + ((high - foot) * (i + 1)) / n], w0 = wide(z0), w1 = wide(z1), s = i % 2 ? 1 : -1;
         for (const side of [-1, 1]) {
-          frame.bar(p(m - s * w0, z0, side * w0), p(m + s * w1, z1, side * w1), 0.011, STEEL, 3);
-          frame.bar(p(m + side * w0, z0, -s * w0), p(m + side * w1, z1, s * w1), 0.011, STEEL, 3);
+          frame.bar(p(m - s * w0, z0, side * w0), p(m + s * w1, z1, side * w1), 0.011, PAINTED, 3);
+          frame.bar(p(m + side * w0, z0, -s * w0), p(m + side * w1, z1, s * w1), 0.011, PAINTED, 3);
         }
       }
     }

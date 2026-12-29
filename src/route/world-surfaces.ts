@@ -134,6 +134,27 @@ function stoneTexture() {
   return t;
 }
 
+/**
+ * Zinc gone dull, with rust and dirt where a piece begins, which for a mast is its foot. What a corner's colour says is no metal
+ * has the grain of concrete instead. Texture by metres round a piece and along it.
+ */
+function steelwork(m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+  const before = m.onBeforeCompile, key = m.customProgramCacheKey(), steelMap = { value: surfacePicture("steel", 0x808080, true) };
+  m.onBeforeCompile = (shader, renderer) => {
+    before.call(m, shader, renderer);
+    shader.uniforms.steelMap = steelMap;
+    shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vAlong;").replace("#include <uv_vertex>", "#include <uv_vertex>\nvAlong = uv;");
+    shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nuniform sampler2D steelMap;\nvarying vec2 vAlong;")
+      .replace("#include <color_fragment>", `vec3 worn = texture2D(steelMap, vAlong * 0.5).rgb;
+        float metal = vColor.a, rusty = metal * smoothstep(0.52, 0.72, worn.g + 0.34 * (1.0 - smoothstep(0.0, 0.55, vAlong.y)) - 0.1);
+        diffuseColor.rgb *= vColor.rgb * mix(0.45 + 1.1 * worn.b, 0.62 + 0.76 * worn.r, metal);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.15, 0.068, 0.032) * (0.5 + worn.r), 0.85 * rusty);`)
+      .replace("#include <metalnessmap_fragment>", "float metalnessFactor = metalness * metal * (1.0 - rusty);");
+  };
+  m.customProgramCacheKey = () => `${key} steelwork`;
+  return m;
+}
+
 export type Surfaces = Record<Exclude<Surface, "wire">, THREE.MeshStandardMaterial> & { wire: THREE.MeshBasicMaterial };
 
 function createSurfaces(): Surfaces {
@@ -157,8 +178,8 @@ function createSurfaces(): Surfaces {
     sleeper: shutOut(pictured("sleepers", 0x7d7064, { vertexColors: true, transparent: true })),
     concrete: shutOut(new THREE.MeshStandardMaterial({ map: concrete, roughness: 0.9 })),
     paving: shutOut(stained(pictured("paving", 0x8f8a82, { roughness: 0.88 }), 2.7)), cement: shutOut(stained(pictured("cement", 0xa1978a, { roughness: 0.92 }), 3.7)), edge: shutOut(pictured("edge", 0xa49b8d, { roughness: 0.88 })),
-    steel: shutOut(new THREE.MeshStandardMaterial({ color: 0x8d9396, roughness: 0.5, metalness: 0.6 })),
-    mast: shutOut(new THREE.MeshStandardMaterial({ color: 0x8d9396, roughness: 0.5, metalness: 0.6, vertexColors: true })),
+    steel: shutOut(new THREE.MeshStandardMaterial({ color: 0xa3a39d, roughness: 0.6, metalness: 0.3 })),
+    mast: steelwork(shutOut(new THREE.MeshStandardMaterial({ roughness: 0.62, metalness: 0.4, vertexColors: true }))),
     wire: new THREE.MeshBasicMaterial({ color: 0x1d1a18, side: THREE.DoubleSide }),
     deck: shutOut(new THREE.MeshStandardMaterial({ map: concrete, color: 0xb5b0a6, roughness: 0.9, side: THREE.DoubleSide })),
     ground: shutOut(new THREE.MeshStandardMaterial({ map: groundTexture(), roughness: 1, side: THREE.DoubleSide, vertexColors: true }), "ground"),
