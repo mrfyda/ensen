@@ -8,6 +8,8 @@
 
 import * as THREE from "three";
 
+import { SKY_LAYER } from "./layers.ts";
+
 import type { Place } from "./ribbon.ts";
 
 /** Metres to a pixel of each map, and how far ahead of the eye its middle is, as a share of its size. */
@@ -18,12 +20,6 @@ const LEVEL_M = 40;
 /** Below what covers a place, how much sky is seen from there is known at these depths (m). */
 const DEPTHS_M = [2, 5];
 const WAYS = 16, STEPS = 11;
-
-/** What the sky is shut out by is in this layer, whether or not it is drawn. */
-const LAYER = 1;
-export const coversSky = <O extends THREE.Object3D>(it: O): O => { it.layers.enable(LAYER); return it; };
-/** Of something that is only there to cover the sky. */
-export const onlyCoversSky = <O extends THREE.Object3D>(it: O): O => { it.layers.set(LAYER); return it; };
 
 const blank = () => { const t = new THREE.DataTexture(new Float32Array([-1e4, 1, 1, 1]), 1, 1, THREE.RGBAFormat, THREE.FloatType); t.needsUpdate = true; return t; };
 /** Of each map: the picture, where the scene's origin is in it, its middle in the scene, and its size (m); and the level that heights are above, as seen from the scene. */
@@ -101,7 +97,7 @@ export class SkyShade {
     skyMaps.skyMap.value = this.levels.map((l) => l.target.texture);
     this.open.uniforms.corner.value = [0, 0];
     this.flat.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.open));
-    this.from.layers.set(LAYER);
+    this.from.layers.set(SKY_LAYER);
   }
 
   /** Something was built in the world, so many metres round a place. */

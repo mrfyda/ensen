@@ -7,6 +7,8 @@
 
 import * as THREE from "three";
 
+import { mirrored } from "./layers.ts";
+
 import type { Place } from "./ribbon.ts";
 
 /** Metres from the middle of each map to its edge, its size, and how soft its shadows' edges are (its own pixels). */
@@ -53,7 +55,7 @@ export class SunShadows {
       light.shadow.radius = soft;
       light.shadow.bias = i === HILLS ? -0.0006 : -0.00012;
       light.shadow.normalBias = i === HILLS ? 14 : texel * 1.6;
-      scene.add(light, light.target);
+      scene.add(mirrored(light), light.target);
       return { light, reachM, drawn: new THREE.Matrix4(), at: { x: 0, y: 0, z: 0 }, middle: new THREE.Vector3(), way: new THREE.Vector3(), due: true, fresh: false, stale: true };
     });
   }

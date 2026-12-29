@@ -6,7 +6,7 @@
 import * as THREE from "three";
 
 import { FLAT, surfacePicture } from "./surface-pictures.ts";
-import { coversSky } from "./sky-shade.ts";
+import { coversSky, mirrored, throwsShadow } from "./layers.ts";
 import { sleeperShape } from "./track-bed.ts";
 import { STONE_SHAPES, stoneShape } from "./track-stones.ts";
 import { shutOut } from "./tunnels.ts";
@@ -186,6 +186,9 @@ function within(reach: ArrayLike<number>, least: number): number {
 const CASTS = new Set<Surface>(["ground", "ballast", "stones", "rust", "concrete", "paving", "cement", "edge", "steel", "mast", "deck", "stone", "lining", "painted"]);
 const COVERS = new Set<Surface>(["ground", "ballast", "concrete", "paving", "cement", "edge", "deck", "stone", "lining"]);
 
+/** What is large enough to be told in water. */
+const MIRRORED = new Set<Surface>(["ground", "concrete", "cement", "mast", "deck", "stone"]);
+
 /** Makes meshes of parts, and unmakes them. */
 export class Mesher {
   readonly surfaces = createSurfaces();
@@ -260,8 +263,9 @@ export class Mesher {
       if (!geometry.getAttribute("position").count) return null;
       const it = new THREE.Mesh(geometry, material);
       it.receiveShadow = true;
-      it.castShadow = CASTS.has(surface);
+      if (CASTS.has(surface)) throwsShadow(it);
       if (COVERS.has(surface)) coversSky(it);
+      if (MIRRORED.has(surface)) mirrored(it);
       if (geometry.hasAttribute("uv1")) {
         const streaks = new THREE.Mesh(geometry, this.surfaces.smear);
         streaks.renderOrder = -1;                                   // under the sleepers
@@ -278,7 +282,7 @@ export class Mesher {
       if (reach) shape.setAttribute("reach", new THREE.InstancedBufferAttribute(reach, 1));
       if (surface === "sleeper") this.softened.set(shape, [gaugeM!, top]);
     }
-    const tinted = (mesh: THREE.InstancedMesh) => { mesh.castShadow = CASTS.has(surface); if (tint) mesh.instanceColor = new THREE.InstancedBufferAttribute(tint, 3, true); return mesh; };
+    const tinted = (mesh: THREE.InstancedMesh) => { if (CASTS.has(surface)) throwsShadow(mesh); if (tint) mesh.instanceColor = new THREE.InstancedBufferAttribute(tint, 3, true); return mesh; };
     if (placed) return tinted(this.placed(shape, material, places));
     const mesh = new THREE.InstancedMesh(shape, material, places.length / 5), wide = surface === "grass" ? 1.7 : 1;
     for (let i = 0; i < mesh.count; i++) {

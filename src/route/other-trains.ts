@@ -7,6 +7,7 @@
 
 import * as THREE from "three";
 
+import { mirrored } from "./layers.ts";
 import { leanAt, leanOver } from "./tilting.ts";
 import { trackShade } from "./track-shade.ts";
 import { LEANS } from "./train-forms.ts";
@@ -97,7 +98,7 @@ export function createOtherTrains(track: SectionTrack, forms: TrainForms, kindOf
         const { afar, look, cars } = body;
         if (afar && !cars.length) {
           for (let i = 0; i < body.kind.coupledUnits; i++) for (const { geometry } of afar.cars) {
-            const far = new THREE.Mesh(geometry, afar.material);
+            const far = mirrored(new THREE.Mesh(geometry, afar.material));
             root.add(far);
             cars.push({ far, near: null, leans: null, close: false });
           }
@@ -114,6 +115,7 @@ export function createOtherTrains(track: SectionTrack, forms: TrainForms, kindOf
             car.leans = car.near.getObjectByName(LEANS) ?? null;
             fresh = true;
             if (lengthM) car.near.add(shade(lengthM, centreM));
+            car.near.traverse(mirrored);
             root.add(car.near);
           }
           if (!car.close && car.near) { drop(car.near); car.near = car.leans = null; }

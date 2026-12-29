@@ -67,7 +67,7 @@ export type Made = { centre: Place } & (
     lamps: number[];
   }
   | { what: "tunnel"; id: string; parts: Part[] }
-  | { what: "tile"; id: string; ground: THREE.BufferGeometry; picture: Picture; marks: Picture; houses: THREE.BufferGeometry | null; boards: Board[]; spans: THREE.BufferGeometry | null; plants: { species: Species; places: Float32Array }[] }
+  | { what: "tile"; id: string; ground: THREE.BufferGeometry; picture: Picture; marks: Picture; houses: THREE.BufferGeometry | null; boards: Board[]; spans: THREE.BufferGeometry | null; wet: number[]; plants: { species: Species; places: Float32Array }[] }
   | { what: "square"; id: string; ground: THREE.BufferGeometry; picture: Picture; houses: THREE.BufferGeometry | null; water: THREE.BufferGeometry | null }
 );
 
@@ -224,7 +224,7 @@ export class WorldBuilder {
       for (const [species, places] of things.plants(x, y, TILE_M, centre, at, raster, far)) plants.push({ species, places: matrices(places, species === "leafy" || species === "bush" ? 1.12 : 1) });
     }
     return {
-      what: "tile", id, centre, ground: bounded(ground), picture: this.picture(TILE_PX, x, y, TILE_M, square, false), marks: this.marks(ours.length ? NEAR_PX : TILE_PX, x, y, square),
+      what: "tile", id, centre, wet: things?.levels(x, y, TILE_M) ?? [], ground: bounded(ground), picture: this.picture(TILE_PX, x, y, TILE_M, square, false), marks: this.marks(ours.length ? NEAR_PX : TILE_PX, x, y, square),
       houses: nullable(things?.houses(id, centre, at, rails, (u, v) => far !== null && far(u, v) < CLOSE_M) ?? null), boards: things?.names(id, centre, at, rails, (name) => this.nameOf(name)) ?? [], spans: things ? nullable(things.spans(x, y, TILE_M, centre, at, rails)) : null, plants,
     };
   }

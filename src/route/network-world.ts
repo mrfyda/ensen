@@ -10,11 +10,12 @@ import * as THREE from "three";
 
 import { Alignment } from "./alignment.ts";
 import { createLandSurfaces, matte, thinAtSpeed, thinOut } from "./land-surfaces.ts";
-import { coversSky, onlyCoversSky } from "./sky-shade.ts";
+import { coversSky, mirrored, onlyCoversSky, throwsShadow } from "./layers.ts";
 import { HILLS } from "./sun-shadows.ts";
 import { Tunnels } from "./tunnels.ts";
 import { boreId, ROW_M, STONES_M, TILE_M, TILES, tilesNear } from "./world-builder.ts";
 import { CHUNK_M } from "./world-parts.ts";
+import { seaSheet } from "./water.ts";
 import { GRASS_M, isGrass } from "./world.ts";
 import { Mesher } from "./world-surfaces.ts";
 
@@ -44,8 +45,10 @@ const AT_ONCE = 2;
 /** Milliseconds a frame for putting what was made in the scene. */
 const BUDGET_MS = 2.5, HURRY_MS = 25;
 const SEA_M = 0;
+/** How near a tile with water must be for the land round it to be mirrored in it. */
+const WATER_M = 1500;
 
-interface Item extends Chunk { wanted: Wanted; done: boolean; length?: Made & { what: "length" }; own: (() => void)[] }
+interface Item extends Chunk { wanted: Wanted; done: boolean; length?: Made & { what: "length" }; own: (() => void)[]; wet: number[] }
 type Length = Extract<Made, { what: "length" }>;
 
 export function createNetworkWorld(run: WorldRun, cellM: number): Promise<NetworkWorld> {
@@ -60,7 +63,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
   matte(mesher.surfaces.grass); thinOut(mesher.surfaces.stones);
   const gone = new Map<string, THREE.DataTexture>();             // of each square: which of its tiles are there in full
 
-  const sheet = new THREE.Mesh(new THREE.PlaneGeometry(60_000, 60_000).rotateX(-Math.PI / 2), S.water);
+  const sheet = new THREE.Mesh(seaSheet(), S.water);
 
   // ── What is wanted ───────────────────────────────────────────────────────
   const name = (w: Wanted) => `${w.what} ${w.id}`;
@@ -115,8 +118,8 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
     uploads.push({ item, run: () => {
       const m = material(), it = new THREE.Mesh(fresh(g), m);
       it.receiveShadow = true;
-      it.castShadow = m !== S.water;
       if (item.wanted.what === "tile") coversSky(it);
+      if (m !== S.water) throwsShadow(mirrored(it));
       if (own) item.own.push(() => m.dispose());
       hang(item, it);
     } });
@@ -167,6 +170,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
         nameBoards(item, made.boards);
       }
     } else if (made.what === "tile") {
+      item.wet = made.wet;
       const map = picture(item, made.picture), marks = picture(item, made.marks, false);
       plain(item, made.ground, () => S.ground(map, TILE_M, null, marks, made.centre.z), true);
       plain(item, made.houses, () => houses, false);
@@ -174,7 +178,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
       nameBoards(item, made.boards);
       for (const { species, places } of made.plants) uploads.push({ item, run: () => {
         const plants = mesher.placed(S.shapes[species], S.plants, places), crowns = new THREE.InstancedMesh(S.crowns[species], S.plants, 0);
-        plants.castShadow = true;
+        throwsShadow(mirrored(plants));
         Object.assign(crowns, { instanceMatrix: plants.instanceMatrix, count: plants.count, boundingSphere: plants.boundingSphere });
         item.group.add(onlyCoversSky(crowns));
         hang(item, plants);
@@ -202,7 +206,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
     while (flying < AT_ONCE && queue.length) {
       const wanted = queue.shift()!, key = name(wanted);
       if (items.has(key)) continue;
-      const item: Item = { wanted, group: new THREE.Group(), x: 0, y: 0, z: 0, done: false, own: [] };
+      const item: Item = { wanted, group: new THREE.Group(), x: 0, y: 0, z: 0, done: false, own: [], wet: [] };
       items.set(key, item);
       root.add(item.group);
       flying++;
@@ -215,6 +219,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
     const { x, y } = line.at(s);
     return tilesNear(x, y, TILE_M * 0.9).every((id) => items.get(`tile ${id}`)?.done);
   };
+  const inView = new THREE.Frustum(), looks = new THREE.Matrix4(), round = new THREE.Sphere(new THREE.Vector3(), TILE_M * 0.75);
   const said = new Set<string>();
 
   const world: NetworkWorld = {
@@ -295,6 +300,17 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
         const casts = wanted.what === "square" ? map === HILLS : wanted.what === "stones" ? map === 0 : null;
         if (casts !== null) for (const it of group.children) it.castShadow = casts && (it as THREE.Mesh).material !== S.water;
       }
+    },
+    waterSeen(camera) {
+      let least = WATER_M, high: number | null = null;
+      inView.setFromProjectionMatrix(looks.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+      for (const { wet, group, wanted, z } of items.values()) {
+        if (!wet.length || wanted.what !== "tile") continue;
+        round.center.set(group.position.x + TILE_M / 2, group.position.y, group.position.z - TILE_M / 2);
+        const away = Math.hypot(round.center.x - camera.position.x, round.center.z - camera.position.z);
+        if (away < least && inView.intersectsSphere(round)) { least = away; high = wet[wet.length >> 1] - z + group.position.y; }
+      }
+      return high;
     },
     setNight(v) { S.windows.value = 0.9 * v; mesher.glow = 0.55 * v; },
     dispose() { worker.terminate(); for (const [key, item] of [...items]) drop(key, item); },

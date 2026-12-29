@@ -66,6 +66,9 @@ export const EDGE_M = 2.4;
 /** What the raster of a tile says of a place, besides the kinds of cover from 1 on. */
 export const BARE = 200, RASTER = 256;
 
+/** How much a kind of water is stirred: a river, one with a tide, and the sea. A river this low has a tide (dm above the sea). */
+export const STIR = { river: 0.22, tidal: 0.55, sea: 1 };
+const TIDAL_DM = 25;
 /** Of a house that must show above the ground on its uphill side, and the thickness of a roof on posts. */
 const LEAST_M = 1.5, SHEET_M = 0.4;
 /** From the rails of a tunnel to a building over it. */
@@ -465,9 +468,26 @@ export class SquareThings {
     return any ? out : null;
   }
 
+  /** How high water stands in a part of the square, m above the sea, wherever there is any. */
+  levels(x: number, y: number, sizeM: number): number[] {
+    const w = this.water, out = new Set<number>(), STEPS = 7;
+    if (w) for (let i = 0; i < count(w); i++) {
+      if (!meets(w, i, x, y, x + sizeM, y + sizeM)) continue;
+      const level = w.sea.has(i) ? 0 : w.level[i] / 10;
+      for (let k = 0; k < STEPS * STEPS && !out.has(level); k++) if (this.wet(i, x + ((k % STEPS) + 0.5) * (sizeM / STEPS), y + (Math.floor(k / STEPS) + 0.5) * (sizeM / STEPS))) out.add(level);
+    }
+    return [...out].sort((a, b) => a - b);
+  }
+  private wet(i: number, x: number, y: number): boolean {
+    const w = this.water!;
+    let odd = false;
+    for (let r = w.ring[i]; r < w.ring[i + 1]; r++) for (let k = w.start[r], j = w.start[r + 1] - 1; k < w.start[r + 1]; j = k++) if (w.y[k] > y !== w.y[j] > y && x < ((w.x[j] - w.x[k]) * (y - w.y[k])) / (w.y[j] - w.y[k]) + w.x[k]) odd = !odd;
+    return odd;
+  }
+
   /** The surface of every river, lake and reservoir in the square. The sea is one sheet, drawn once. */
   waters(at: Place): THREE.BufferGeometry | null {
-    const w = this.water, pos: number[] = [], index: number[] = [];
+    const w = this.water, pos: number[] = [], index: number[] = [], stir: number[] = [];
     if (w) for (let i = 0; i < count(w); i++) {
       if (w.sea.has(i)) continue;
       const rings = Array.from({ length: w.ring[i + 1] - w.ring[i] }, (_, r) => {
@@ -476,13 +496,14 @@ export class SquareThings {
         return pts;
       });
       const first = pos.length / 3;
-      for (const v of rings.flat()) pos.push(v.x, w.level[i] / 10 - at.z, -v.y);
+      for (const v of rings.flat()) { pos.push(v.x, w.level[i] / 10 - at.z, -v.y); stir.push(w.level[i] <= TIDAL_DM ? STIR.tidal : STIR.river); }
       for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(rings[0], rings.slice(1))) index.push(first + a, first + b, first + c);
     }
     if (!index.length) return null;
     const g = new THREE.BufferGeometry(), n = pos.length / 3;
     g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(pos), 3));
     g.setAttribute("normal", new THREE.BufferAttribute(Int8Array.from({ length: 4 * n }, (_, i) => (i % 4 === 1 ? 127 : 0)), 4, true));
+    g.setAttribute("stir", new THREE.BufferAttribute(new Float32Array(stir), 1));
     g.setIndex(index);
     return g;
   }

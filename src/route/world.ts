@@ -38,6 +38,8 @@ export interface World {
   casts?(map: number): void;
   /** Lights windows, name boards and the like: 0 by day, 1 at night. */
   setNight?(night: number): void;
+  /** Height in the scene of the water that is seen nearest to a camera, or null where there is none. */
+  waterSeen?(camera: Camera): number | null;
   /** Told what of the world could not be had. */
   onTrouble?: (message: string) => void;
   /** Told where something was built, and how far it reaches from there. */

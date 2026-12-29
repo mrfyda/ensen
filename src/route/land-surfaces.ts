@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { facingsTexture } from "./facings.ts";
 import { shutOut } from "./tunnels.ts";
 import { EDGE_M, RISES, VINES_APART_M, WIDEST_M } from "./land-things.ts";
+import { waterSurface } from "./water.ts";
 import { groundTexture, painted, rnd } from "./world-surfaces.ts";
 
 import type { Species } from "./land-things.ts";
@@ -114,7 +115,7 @@ export function createLandSurfaces(cellM: number): LandSurfaces {
     },
     plants: matte(shutOut(new THREE.MeshStandardMaterial({ map: plantAtlas(), alphaTest: 0.4, alphaToCoverage: true, roughness: 1, side: THREE.DoubleSide }), "leaves")),
     deck: shutOut(new THREE.MeshStandardMaterial({ color: 0x9a958c, vertexColors: true, roughness: 0.9, side: THREE.DoubleSide })),
-    water: shutOut(new THREE.MeshStandardMaterial({ color: 0x3d5560, roughness: 0.16, metalness: 0.15 })),
+    water: waterSurface(),
     shapes: { leafy: crossed(0, 0.86), needles: crossed(1, 0.62), palm: crossed(2, 0.62), bush: crossed(3, 1.5), vine: hedge(4) },
     crowns: { leafy: crown(0.37, 0.55), needles: crown(0.26, 0.75), palm: crown(0.24, 0.8), bush: crown(0.6, 0.6), vine: new THREE.PlaneGeometry(2.3, 0.5).rotateX(-Math.PI / 2).translate(0, 0.7, 0) },
     windows,

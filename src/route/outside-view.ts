@@ -13,10 +13,12 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 
+import { mirrored } from "./layers.ts";
 import { leanAt, leanOver } from "./tilting.ts";
 import { SkyShade } from "./sky-shade.ts";
 import { SunShadows } from "./sun-shadows.ts";
 import { trackShade } from "./track-shade.ts";
+import { runWater, WaterMirror } from "./water.ts";
 import { lampsHere, openAirM, shutOut, trainInDark } from "./tunnels.ts";
 
 import type { Trip, UnitCar, UnitModel } from "../content/trains.ts";
@@ -89,7 +91,8 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
   const scene = new THREE.Scene();
   const sun = new THREE.DirectionalLight();
   const stage: Stage = { renderer, scene, sun, surfaces: world.mesher.surfaces }, light = o.light(stage, world), living = o.living?.(stage, light) ?? null;
-  const shadows = new SunShadows(renderer, scene, sun, (map) => world.casts?.(map)), skyShade = new SkyShade(renderer, scene);
+  const shadows = new SunShadows(renderer, scene, sun, (map) => world.casts?.(map)), skyShade = new SkyShade(renderer, scene), mirror = new WaterMirror(renderer, scene), nothing = new THREE.OrthographicCamera(), speck = new THREE.WebGLRenderTarget(1, 1);
+  nothing.position.y = -1e5;
   world.onBuilt = (x, y, radiusM) => { shadows.touch(); skyShade.touch(x, y, radiusM); };
   scene.add(world.root);
   if (living) scene.add(living.root);
@@ -114,7 +117,8 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
   const beam = new THREE.SpotLight(0xffe9c4, BEAM.power, BEAM.reach, BEAM.angle, 0.9, 1.4);
   beam.position.set(cars[0].behind + 0.3, 1.7, 0);
   beam.target.position.set(cars[0].behind + 24, -0.6, 0);
-  cars[0].object.add(beam, beam.target);
+  cars[0].object.add(mirrored(beam), beam.target);
+  for (const { object } of cars) object.traverse(mirrored);
 
   // ── Camera ─────────────────────────────────────────────────────────────
   const camera = new THREE.PerspectiveCamera(36, 16 / 9, 0.2, world.horizon ? 14_000 : 1700);
@@ -246,7 +250,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
 
   const ahead = new THREE.Vector3(), focus = new THREE.Vector3();
   /** Works out what light falls where for a picture that a camera is about to take, `metres` from what it looks at. */
-  function shine(from: THREE.Camera, metres: number, velMs: number): void {
+  function shine(from: THREE.PerspectiveCamera, metres: number, velMs: number): void {
     from.updateMatrixWorld();
     from.getWorldDirection(ahead);
     focus.copy(from.position).addScaledVector(ahead.setY(0).normalize(), metres * 0.8);
@@ -255,6 +259,15 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
     const trains = !cab && velMs ? 2 : living?.seen.some((t) => t.kmh > 0 && t.awayM < 260) ? 2 : 0;
     shadows.follow(nose, focus, metres, light.sun, sun.intensity > 0, trains);
     skyShade.follow(nose, from.position, ahead, world.readyAt(lastS) ? 2 : 8);
+    const water = world.waterSeen?.(from) ?? null;
+    if (water !== null && renderer.shadowMap.autoUpdate) {
+      // Shadows are drawn with the first picture, for the camera that it is of: here for one that sees nothing.
+      renderer.setRenderTarget(speck);
+      renderer.render(scene, nothing);
+      renderer.setRenderTarget(null);
+      renderer.shadowMap.autoUpdate = false;
+    }
+    mirror.take(from, water);
   }
 
   const eyeCamera = new THREE.PerspectiveCamera(58, 16 / 9, world.horizon ? 1 : 0.4, world.horizon ? 16_000 : 9000);
@@ -269,6 +282,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
     readyAt: (posM) => world.readyAt(line.fromEngine(posM)),
     at(moment, lat, lon) {
       light.at(moment, lat, lon);
+      runWater(moment.getTime(), nose);
     },
     inCab(on) {
       cab = on;
@@ -326,6 +340,8 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
       living?.dispose();
       shadows.dispose();
       skyShade.dispose();
+      mirror.dispose();
+      speck.dispose();
       world.dispose();
       renderer.domElement.remove();
       renderer.dispose();

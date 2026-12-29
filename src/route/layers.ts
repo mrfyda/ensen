@@ -1,0 +1,21 @@
+// LAYERS — which things are drawn for whom, besides the eye: three.js draws for a camera
+// what shares a layer with it. And what throws shadows.
+
+import type { Material, Mesh, MeshDepthMaterial, Object3D } from "three";
+
+/** What shuts out the sky (sky-shade.ts), and what is mirrored in water (water.ts). */
+export const SKY_LAYER = 1, WATER_LAYER = 2;
+
+export const coversSky = <O extends Object3D>(it: O): O => { it.layers.enable(SKY_LAYER); return it; };
+/** Of something that is only there to cover the sky. */
+export const onlyCoversSky = <O extends Object3D>(it: O): O => { it.layers.set(SKY_LAYER); return it; };
+export const mirrored = <O extends Object3D>(it: O): O => { it.layers.enable(WATER_LAYER); return it; };
+
+/** three.js draws all shadows with one material, and lends it the picture of whatever comes: one of land let go of since would be sent to the card again. */
+const withoutPicture: Object3D["onBeforeShadow"] = (_renderer, _object, _camera, _shadowCamera, _geometry, material) => { (material as MeshDepthMaterial).map = null; };
+/** Has a mesh throw shadows. Only leaves and the like need their picture for it. */
+export const throwsShadow = <M extends Mesh>(it: M): M => {
+  it.castShadow = true;
+  if (!(it.material as Material).alphaTest) it.onBeforeShadow = withoutPicture;
+  return it;
+};
