@@ -93,10 +93,23 @@ export function createDaylight({ renderer, scene, sun, surfaces: M }: Stage, wor
   dome.frustumCulled = false;
   scene.add(dome);
   const alone = new THREE.Scene(), pmrem = new THREE.PMREMGenerator(renderer);
-  let mirrored: THREE.WebGLRenderTarget | null = null, made = { height: NaN, bearing: NaN, bright: 1, cloudy: 0 }, shown = NaN, inCab = true, name = "", kind = SKY_KINDS.clear, came = 0;
+  let mirrored: THREE.WebGLRenderTarget | null = null, made = { height: NaN, bearing: NaN, bright: 1, cloudy: 0 }, shown = { height: NaN, bearing: NaN }, inCab = true, name = "", kind = SKY_KINDS.clear, came = 0;
   skyLook.cloudy.value = 0;
   M.concrete.color.set(0xc4bdb2);
   const wire = M.wire.color.clone();
+
+  function mirrorSky(): void {
+    uniforms.calm.value = CALM;
+    alone.add(dome);
+    const before = mirrored;
+    mirrored = pmrem.fromScene(alone, 0, 1, 2000);
+    before?.dispose();
+    scene.environment = mirrored.texture;
+    scene.add(dome);
+    uniforms.calm.value = 0;
+  }
+  // There has to be one from the start, or every shader would be made without it first.
+  mirrorSky();
 
   /** The first moment and place there is chooses the sky. */
   function choose(moment: Date, lat: number, lon: number): void {
@@ -111,8 +124,8 @@ export function createDaylight({ renderer, scene, sun, surfaces: M }: Stage, wor
     at(moment, lat, lon) {
       if (!name) choose(moment, lat, lon);
       const { height, bearing } = sunAt(moment, lat, lon), cloudy = came ? Math.min(1, (performance.now() - came) / 1000 / COME_S) : 0;
-      if (Math.abs(height - shown) < 0.004 && cloudy === skyLook.cloudy.value) return;
-      shown = height;
+      if (Math.abs(height - shown.height) < 0.004 && Math.abs(bearing - shown.bearing) < 0.01 && cloudy === skyLook.cloudy.value) return;
+      shown = { height, bearing };
       const s = skyAt(height), h = Math.max(height, -8) * RAD, power = s.power * kind.sun, up = Math.max(0, Math.sin(height * RAD));
       way.set(Math.sin(bearing * RAD) * Math.cos(h), Math.sin(h), -Math.cos(bearing * RAD) * Math.cos(h));
       sun.color.fromArray(s.sun);
@@ -128,14 +141,7 @@ export function createDaylight({ renderer, scene, sun, surfaces: M }: Stage, wor
       // The sky lights everything, and steel mirrors it. Between two pictures of it only its strength goes on.
       const bright = Math.max(...s.low);
       if (!(Math.abs(height - made.height) < STEP && Math.abs(bearing - made.bearing) < STEP * 4) || (cloudy === 1 && made.cloudy < 1)) {
-        uniforms.calm.value = CALM;
-        scene.remove(dome); alone.add(dome);
-        const before = mirrored;
-        mirrored = pmrem.fromScene(alone, 0, 1, 2000);
-        before?.dispose();
-        scene.environment = mirrored.texture;
-        scene.add(dome);
-        uniforms.calm.value = 0;
+        mirrorSky();
         made = { height, bearing, bright, cloudy };
       }
       scene.environmentIntensity = bright / made.bright;
