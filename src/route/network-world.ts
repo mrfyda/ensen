@@ -47,8 +47,8 @@ const BUDGET_MS = 2.5, HURRY_MS = 25;
 const SEA_M = 0;
 /** Water takes the longest to draw: after all else, only what is seen of it is. */
 const WATER_LAST = 900;
-/** How near a tile with water must be for the land round it to be mirrored in it. */
-const WATER_M = 1500;
+/** How near a tile with water must be for the land round it to be mirrored in it, wholly and at all. The sea is too rough for more. */
+const WATER_M = [700, 950], SEA_NEAR_M = [250, 450];
 
 interface Item extends Chunk { wanted: Wanted; done: boolean; length?: Made & { what: "length" }; own: (() => void)[]; wet: number[] }
 type Length = Extract<Made, { what: "length" }>;
@@ -310,15 +310,17 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
       }
     },
     waterSeen(camera) {
-      let least = WATER_M, high: number | null = null;
+      let least = Infinity, seen: { high: number; clear: number } | null = null;
       inView.setFromProjectionMatrix(looks.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
       for (const { wet, group, wanted, z } of items.values()) {
         if (!wet.length || wanted.what !== "tile") continue;
         round.center.set(group.position.x + TILE_M / 2, group.position.y, group.position.z - TILE_M / 2);
         const away = Math.hypot(round.center.x - camera.position.x, round.center.z - camera.position.z);
-        if (away < least && inView.intersectsSphere(round)) { least = away; high = wet[wet.length >> 1] - z + group.position.y; }
+        if (away > least || !inView.intersectsSphere(round)) continue;
+        const level = wet[wet.length >> 1], [all, none] = level ? WATER_M : SEA_NEAR_M, clear = 1 - THREE.MathUtils.smoothstep(away, all, none);
+        if (clear) { least = away; seen = { high: level - z + group.position.y, clear }; }
       }
-      return high;
+      return seen;
     },
     setNight(v) { S.windows.value = 0.9 * v; mesher.glow = 0.55 * v; },
     dispose() { worker.terminate(); for (const [key, item] of [...items]) drop(key, item); },

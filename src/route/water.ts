@@ -19,7 +19,7 @@ const WAVES = ([[0.55, 0.9, 0.03, 0], [0.83, -0.7, 0.034, 0], [1.27, 0.35, 0.036
   .map(([long, off, steep, least]) => { const way = 2.2 + off, k = (2 * Math.PI) / long; return { x: Math.cos(way) * k, z: Math.sin(way) * k, k, speed: Math.sqrt(9.81 * k), steep, least }; });
 
 /** What the shader of all water reads: how far each wave has run, and the picture of the land. */
-export const waves = { waveAt: { value: WAVES.map(() => 0) }, patchAt: { value: new THREE.Vector2() }, mirrorMap: { value: null as THREE.Texture | null }, mirrorAt: { value: new THREE.Matrix4() }, mirrorHigh: { value: 1e6 } };
+export const waves = { waveAt: { value: WAVES.map(() => 0) }, patchAt: { value: new THREE.Vector2() }, mirrorMap: { value: null as THREE.Texture | null }, mirrorAt: { value: new THREE.Matrix4() }, mirrorHigh: { value: 1e6 }, mirrorClear: { value: 1 } };
 /** Metres over which patches of stiller and rougher water repeat. */
 const PATCH_M = 4096;
 let ran = 0, last = NaN, seen = 0;
@@ -41,7 +41,7 @@ export function waterSurface(): THREE.MeshStandardMaterial {
     Object.assign(shader.uniforms, waves, skyLook);
     shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nattribute float stir;\nvarying float vStir;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvStir = stir;");
     shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>
-        varying float vStir; uniform float waveAt[${WAVES.length}]; uniform vec2 patchAt; uniform sampler2D mirrorMap; uniform mat4 mirrorAt; uniform float mirrorHigh;
+        varying float vStir; uniform float waveAt[${WAVES.length}]; uniform vec2 patchAt; uniform sampler2D mirrorMap; uniform mat4 mirrorAt; uniform float mirrorHigh, mirrorClear;
         float dulled = 0.0;
         float still(vec2 at, float times) {           // smooth noise that repeats after so many cells
           vec2 i = floor(at), f = fract(at); f = f * f * (3.0 - 2.0 * f);
@@ -68,7 +68,7 @@ export function waterSurface(): THREE.MeshStandardMaterial {
         back = normalize(vec3(back.x, abs(back.y) + 0.9 * dulled, back.z));
         vec3 seenIn = skyLight(back);
         // A river is laid in steps, and one height serves for those near it.
-        float near = 1.0 - smoothstep(1.6, 2.6, abs(vHere.y - mirrorHigh));
+        float near = mirrorClear * (1.0 - smoothstep(1.6, 2.6, abs(vHere.y - mirrorHigh)));
         if (near > 0.0) {
           vec4 at = mirrorAt * vec4(vHere.x, mirrorHigh, vHere.z, 1.0);
           vec2 on = at.xy / at.w, along = normalize(down.xz), turned = 2.0 * vec2(-slope.x * along.y + slope.y * along.x, -dot(slope, along));
@@ -131,9 +131,11 @@ export class WaterMirror {
     return made;
   }
 
-  /** For a picture a camera is about to take of water at a height in the scene, or of none. */
-  take(camera: THREE.PerspectiveCamera, high: number | null): void {
-    if (high === null || camera.position.y < high + 0.5) { waves.mirrorHigh.value = 1e6; return; }
+  /** For a picture a camera is about to take of some water, or of none. */
+  take(camera: THREE.PerspectiveCamera, water: { high: number; clear: number } | null): void {
+    if (!water || camera.position.y < water.high + 0.5) { waves.mirrorHigh.value = 1e6; return; }
+    const { high } = water;
+    waves.mirrorClear.value = water.clear;
     const { renderer, scene, from, target, look, plane, cut, corner } = this, size = renderer.getDrawingBufferSize(new THREE.Vector2());
     const wide = Math.min(800, Math.round(size.x / 2.5)), tall = Math.round((wide * size.y) / size.x);
     if (target.width !== wide || target.height !== tall) target.setSize(wide, tall);
