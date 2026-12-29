@@ -4,7 +4,6 @@ import math
 import numpy as np
 
 from lib.kit import box, grid, grown, lathe, rod, round_rect, tube
-from lib.openings import window
 from lib.skin import Surface
 
 from plan import *  # noqa: F403
@@ -86,7 +85,8 @@ def fairing(kit):
     front = mid.base(-zs, np.full_like(zs, BROW))[:, 0] + 0.085 * (1 - k ** 2.4)
     # From under the brow round its lip: metres ahead of `front`, and above the brow's foot.
     lip = [(-0.10, 0.012), (0.0, 0.0), (0.010, 0.004), (0.016, 0.014), (0.017, 0.035), (0.012, 0.065), (0.0, 0.092), (-0.018, 0.112)]
-    rows = [np.c_[front + dx * (1 - 0.5 * k ** 4), BROW - 0.004 + dy * (1 + 0.62 * k ** 3), zs] for dx, dy in lip]
+    round_off = 0.05 * (1 - np.sqrt(1 - np.clip((k - 0.94) / 0.063, 0, 1) ** 2))    # where it meets the ears
+    rows = [np.c_[front + dx * (1 - 0.5 * k ** 4), BROW - 0.004 + dy * (1 + 0.62 * k ** 3) - round_off * dy / 0.112, zs] for dx, dy in lip]
     top, join = rows[-1], np.full_like(zs, MOTOR_M - 2.15)
     for x in np.linspace(0, 1, 26)[1:] ** 1.25:
         x = top[:, 0] + (join - top[:, 0]) * x
@@ -94,7 +94,7 @@ def fairing(kit):
         ahead = (top[:, 0] - x)
         fast, slow = 1 - (1 - np.clip(ahead / 0.80, 0, 1)) ** 2.2, np.clip(ahead / (1.25 - 0.45 * k ** 6), 0, 1)
         slow = (slow * slow * (3 - 2 * slow)) ** 0.9
-        w = np.clip((k - 0.30) / 0.62, 0, 1)
+        w = np.clip((k - 0.42) / 0.55, 0, 1)
         g = fast + (slow - fast) * w * w * (3 - 2 * w)
         rows.append(np.c_[x, top[:, 1] + (arch(zs) - top[:, 1]) * g, zs])
     grid(kit, "body", np.array(rows)[:, ::-1], ROOF, crease=40)
@@ -106,11 +106,11 @@ def front(kit):
     holes = []
 
     # ── The middle: red below a white smile, a grey mask above ──
-    def curve(y0, y1, sag, n=28):
+    def curve(sag, n=28):
         t = np.linspace(-1, 1, n)
-        return np.c_[t * 1.2, y0 + (y1 - y0) * 0 - sag * (1 - np.abs(t) ** 2.2)]
-    mask = np.vstack([curve(2.095, 2.095, 0.065), [(1.2, 4.2), (-1.2, 4.2)]])
-    smile = np.vstack([curve(2.095, 2.095, 0.205), curve(2.095, 2.095, 0.065)[::-1]])
+        return np.c_[t * 1.2, 2.095 - sag * (1 - np.abs(t) ** 2.2)]
+    mask = np.vstack([curve(0.065), [(1.2, 4.2), (-1.2, 4.2)]])
+    smile = np.vstack([curve(0.205), curve(0.065)[::-1]])
     pocket = np.array([(-0.69, 0.5), (-0.69, 1.40), (-0.66, 1.475), (-0.585, 1.505), (0.585, 1.505), (0.66, 1.475), (0.69, 1.40), (0.69, 0.5)])[::-1]
     holes.append(pocket)
     lips = [(-0.082, -0.16), (-0.075, -0.075), (-0.055, -0.036), (-0.030, -0.014), (-0.012, -0.004), (0, 0)]
@@ -122,8 +122,6 @@ def front(kit):
     holes.append(display(kit, mid))
     for u0, u1 in ((-1.108, -0.905), (0.905, 1.108)):
         holes.append(mid.slot(kit, "body", u0, 3.238, u1, 3.245, GAP))
-    for y in ():
-        holes.append(y)
     edge = 1.106
     outline = [(-edge, 0.612), (edge, 0.612), (edge, BROW + 0.02), (-edge, BROW + 0.02)]
     mid.panel(kit, "body", outline, RED, holes, [(mask, MASK), (smile, WHITE)], step=(0.10, 0.07), levels=[y for y, _ in PROFILE])
@@ -206,11 +204,10 @@ def wipers(kit, mid):
 
 def cheek(kit, side):
     skin = Cheek(side)
-    holes, s = [], side
-    where = lambda x, y: x - SEAM_BACK                       # near enough to its rear seam, where it is almost straight
+    holes, s = [], side                                    # near its rear seam it is almost straight, so that metres along it are metres ahead
     # Two round hollows low down, each with a socket in it.
     for x, r in ((25.985, 0.115), (25.755, 0.085)):
-        c = where(x, 1.0)
+        c = x - SEAM_BACK
         ring = round_rect(c - r, 1.0 - r, c + r, 1.0 + r, r, 7)
         holes.append(ring)
         skin.sweep(kit, "body", ring, [(-r * 0.32, -0.085), (-r * 0.24, -0.075), (-0.010, -0.012), (-0.003, -0.002), (0, 0)], RED, crease=60)
@@ -229,7 +226,7 @@ def cheek(kit, side):
     skin.panel(kit, "body", [*foot, *edge, (float(skin.length(CANT - 0.006)[0]), CANT - 0.006), (0, CANT - 0.006)], RED, holes, [(arrow, WHITE)], step=(0.075, 0.12), levels=[y for y, _ in PROFILE])
     up = np.r_[CANT + 0.006, np.linspace(CANT + 0.05, EAR - 0.09, 8), EAR - 0.07, EAR - 0.045, EAR - 0.022, EAR - 0.008, EAR - 0.001]
     # Its front corner is rounded off.
-    long = skin.length(up) - 0.10 * (1 - np.sqrt(1 - np.clip((up - EAR + 0.09) / 0.09, 0, 1) ** 2))
+    long = skin.length(up) - 0.06 * (1 - np.sqrt(1 - np.clip((up - EAR + 0.06) / 0.06, 0, 1) ** 2))
     skin.panel(kit, "body", [(0, up[0]), *zip(long, up), (0, up[-1])], RED, step=(0.06, 0.05), levels=up)
     # The gap under the ear, and a rolled edge all along the front seam, which stands a little proud of the middle.
     n = 24
@@ -252,8 +249,8 @@ def liner(kit):
         long = skin.length(ys)
         grid(kit, "cab", [skin.at(np.linspace(0, n - 0.02, 8), np.full(8, y), -0.045) for y, n in zip(ys, long)], wall, out=(-0.3, 0, -side))
         # And what is behind the gaps between the mouldings, or daylight would come through them.
-        ys = np.r_[np.linspace(0.75, CANT, 14), 3.6, 3.8, EAR]
-        grid(kit, "body", [skin.at(np.linspace(0, n - 0.01, 8), np.full(8, y), -0.022) for y, n in zip(ys, skin.length(ys))], GAP, out=(0.3, 0, side))
+        for deep, ys in ((-0.10, np.linspace(0.75, 1.3, 4)), (-0.022, np.r_[np.linspace(1.3, CANT, 10), 3.6, 3.8, EAR])):
+            grid(kit, "body", [skin.at(np.linspace(0, n - 0.01, 8), np.full(8, y), deep) for y, n in zip(ys, skin.length(ys))], GAP, out=(0.3, 0, side))
         z = side * (SEAM + np.array([-0.05, 0.03]))
         for y0, y1 in ((0.75, 2.2), (2.2, 3.2), (3.2, EAR)):
             grid(kit, "body", [[(float(seam_x(y)) - 0.03, y, v) for v in z] for y in (y0, y1)], GAP, out=(1, 0, 0))
