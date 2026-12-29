@@ -24,8 +24,8 @@ export interface CabView extends View3D {
 }
 
 const FOV = 58, PITCH = THREE.MathUtils.degToRad(-13);
-/** What a cab has of its own to read its instruments by, where no Recording says how dark it was. */
-const NIGHT_LAMP = 0.6;
+/** What light is left in a cab in the dark, which is driven with its lamp out, and how much brighter its dials and labels then look, which have light of their own. By eye. */
+const NIGHT_LEFT = 0.1, DIALS = 2.1;
 /**
  * With the built world outside, the cab is not drawn again so soon (ms) while the Driver looks one way: on a screen of
  * 120 pictures a second that is every other one. Nothing in a cab moves so fast that it could be told, and the head sways with it.
@@ -67,6 +67,17 @@ export function createCabView(surface: HTMLCanvasElement, cab: CabModel): CabVie
 
   const scene = new THREE.Scene();
   scene.add(cab.group);
+  const dials = { value: 1 }, glowing = new Set<THREE.MeshStandardMaterial>();
+  cab.group.traverse((it) => { if (it instanceof THREE.Mesh) for (const m of [it.material].flat()) if (m instanceof THREE.MeshStandardMaterial && m.emissive.getHex()) glowing.add(m); });
+  for (const m of glowing) {
+    const before = m.onBeforeCompile, key = m.customProgramCacheKey();
+    m.onBeforeCompile = (shader, by) => {
+      before.call(m, shader, by);
+      shader.uniforms.dials = dials;
+      shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nuniform float dials;").replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance *= dials;");
+    };
+    m.customProgramCacheKey = () => `${key} dials`;
+  }
 
   // What the plastics and dial glasses mirror: bright windows in a dark box.
   const room = new THREE.Scene();
@@ -143,12 +154,14 @@ export function createCabView(surface: HTMLCanvasElement, cab: CabModel): CabVie
     // The built world (`open`) is as much brighter than a cab as the real one is, and the film less so.
     // Half-way to white: the footage tints the cab, it does not dye it.
     fill.color.copy(daylight).multiplyScalar(1 / level).lerp(white, 0.5);
-    fill.intensity = open ? NIGHT_LAMP + level * 1.5 : 0.35 + level * 2.6;
+    const lit = THREE.MathUtils.smoothstep(level, 0, 0.3);
+    dials.value = open ? THREE.MathUtils.lerp(DIALS, 1, lit) : 1;
+    fill.intensity = open ? THREE.MathUtils.lerp(NIGHT_LEFT, 0.6, lit) + level * 1.5 : 0.35 + level * 2.6;
     for (const { light, share } of windows) {
       light.color.copy(fill.color);
       light.intensity = level * (open ? 1.9 : 2.3) * share;
     }
-    scene.environmentIntensity = open ? 0.2 + level * 1.3 : 0.12 + level * 1.6;
+    scene.environmentIntensity = open ? THREE.MathUtils.lerp(0.03, 0.2, lit) + level * 1.3 : 0.12 + level * 1.6;
   }
 
   // ── The Driver's head ──────────────────────────────────────────────────
