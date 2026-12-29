@@ -55,7 +55,7 @@ export interface RunTrack {
 export const signalKey = ({ section, at, facing }: { section: number; at: number; facing: number }) => `${section} ${at} ${facing}`;
 
 /** One track beside or under us. */
-export type NearbyTrack = TrackPlan["tracks"][number] & { gaugeM: number };
+export type NearbyTrack = TrackPlan["tracks"][number] & { gaugeM: number; timber: boolean };
 
 export interface Signal { x: number; y: number; z: number; s: number; heading: number; light: boolean }
 export interface Crossing {
@@ -75,6 +75,8 @@ export interface Stretch extends TrackPlan {
   line: Alignment;
   tracks: NearbyTrack[];
   gaugeM: number;
+  /** Whether our track lies on timber sleepers, and not on concrete. */
+  timber: boolean;
   tunnels: Bore[];
   signals: Signal[];
   crossings: Crossing[];
@@ -88,6 +90,8 @@ interface Section {
   box: number[];
   bridges: Span[]; tunnels: Span[];
   wires: RawSection["wires"];
+  /** Unknown for a track with no name, which is as those beside it. */
+  timber: boolean | undefined;
 }
 interface Piece {
   sections: Section[];
@@ -155,7 +159,7 @@ export class NearTrack {
     const a = Math.max(0, from - MARGIN_M), b = Math.min(this.line.length, to + MARGIN_M);
     const tunnels = await this.bores(a, b), pieces = await this.load(a, b);
     await this.ground.near(this.line, a, b);
-    const { line, tracks, spots, gaugeM, wires } = this.cut(pieces, a, b);
+    const { line, tracks, spots, gaugeM, timber, wires } = this.cut(pieces, a, b);
     const [ours, ...others] = tracks;
     const inTunnel = (s: number, off: number, z: number) => tunnels.some((t) => s > t.from && s < t.to && off > at(t, "left", s) - 2.6 && off < at(t, "right", s) + 2.6 && Math.abs(z - at(t, "z", s)) < 1.5);
     const placed = <T extends { section: number; at: number }>(it: T) => {
@@ -168,11 +172,11 @@ export class NearTrack {
       return { x, y, z: z[i - 1] + f * (z[i] - z[i - 1]), s: where.s, off: where.off, gaugeM, heading: Math.atan2(p[2 * i + 1] - p[2 * i - 1], p[2 * i] - p[2 * i - 2]) };
     };
     return {
-      from, to, line, gaugeM, tunnels,
+      from, to, line, gaugeM, timber, tunnels,
       path: line.points, pathZ: line.heights, fit: [[0, 0], [1, 1]], ground: NO_ROWS,
       railed: [ours.first, ours.first + ours.z.length - 1],
       pathWires: wires,
-      tracks: others.map(({ p, z, section, wiredAs }) => ({ main: section!.kind === "running", points: p, z, gaugeM: section!.gaugeM, ...(wiredAs?.length ? { wires: wiredAs } : {}) })),
+      tracks: others.map(({ p, z, section, wiredAs }) => ({ main: section!.kind === "running", points: p, z, gaugeM: section!.gaugeM, timber: section!.timber ?? timber, ...(wiredAs?.length ? { wires: wiredAs } : {}) })),
       bridges: tracks.flatMap((t) => spans(t.bridge).map(([i, j]) => ({ points: t.p.slice(2 * i, 2 * j + 2), z: t.z.slice(i, j + 1) }))),
       platforms: pieces.flatMap((piece) => piece.platforms).flatMap((p) => this.platform(p, line, tracks) ?? []),
       signals: pieces.flatMap((piece) => piece.signals).flatMap(({ facing, shows, ...it }): Signal[] => {
@@ -209,13 +213,14 @@ export class NearTrack {
     const n = Math.max(0, last - first + 1);
     const s = Array.from(line.along.subarray(first, first + n)), dark = new Array<boolean>(n).fill(false), bridge = new Array<boolean>(n).fill(false);
     const wired: [number, number, number][] = [];
-    let gaugeM = BROAD_MM / 1000;
+    let gaugeM = BROAD_MM / 1000, timber = false;
     for (const { id, from, to } of this.run.sections) {
       if (to < a || from > b) continue;
       const on = sections.get(Math.abs(id));
       if (!on) throw new Error(`track ${Math.abs(id)} is not in the pieces near it`);
       const along = ([u, v]: Span): Span => (id > 0 ? [from + u, from + v] : [to - v, to - u]);
       if (from <= a || !(from >= s[0] + 1)) gaugeM = on.gaugeM;
+      timber = on.timber ?? timber;
       mask(s, on.tunnels.map(along), dark); mask(s, on.bridges.map(along), bridge);
       for (const [u, v, volts] of wiring(on)) wired.push([...along([u, v]), volts]);
     }
@@ -240,7 +245,7 @@ export class NearTrack {
         });
       }
     }
-    return { line, tracks, spots, gaugeM, wires: ourWires.map(([u, v, w]) => [u + first, v + first, w]) };
+    return { line, tracks, spots, gaugeM, timber, wires: ourWires.map(([u, v, w]) => [u + first, v + first, w]) };
   }
 
   // ── Tunnels, each worked out whole, whichever stretch asks first ────────
@@ -288,6 +293,12 @@ export class NearTrack {
   }
 }
 
+/**
+ * Lines that lie on timber where they have no wires, by photos on Wikimedia Commons: the Douro at Tua (2008, 2021),
+ * the Valeira tunnel (2014) and Pocinho (2006), and the Vouga at kilometre 2 (2008) and Macinhata. ASSUMED: that no other does.
+ */
+const ON_TIMBER = /^Linha do (Douro|Vouga)/;
+
 function open(piece: NetworkPiece): Piece {
   return {
     sections: (piece.sections ?? []).map((raw) => {
@@ -295,6 +306,7 @@ function open(piece: NetworkPiece): Piece {
       return {
         id: raw.id, kind: raw.kind, joints: raw.joints, gaugeM: (raw.gaugeMm ?? BROAD_MM) / 1000, p, z: unpack(raw.z), s: lengths(p), box: bounds(p),
         bridges: (raw.bridges ?? []) as Span[], tunnels: (raw.tunnels ?? []) as Span[], wires: raw.wires,
+        timber: raw.line === undefined ? undefined : ON_TIMBER.test(piece.lines[raw.line]) && !raw.wires?.length,
       };
     }),
     platforms: piece.platforms ?? [], signals: piece.signals ?? [], crossings: piece.crossings ?? [],

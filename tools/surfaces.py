@@ -121,7 +121,7 @@ def save(name, image, quality, size=None, normal=False, raw=False):
 
 # ── Ballast ─────────────────────────────────────────────────────────────────
 BALLAST_M = 4.0
-STONE = rgb("#a2968a")
+STONE = rgb("#94897e")
 
 def stones(folder):
     """Broken granite of 3 to 6 cm. Pieces of the photo are laid over each other every way round, and at each place the highest stone wins, so that they join along stones and not across them."""
@@ -177,7 +177,7 @@ def sleepers(folder):
         edge = wide / 2 - np.abs(y); ragged = edge - 0.05 * noise(rng, x + 2, y + 1, 0.12, 5.2, 0.6); high = pile(stone_height, i)
         over = smooth(-0.04, 0.04, high - 0.2 - ragged / 0.045); base *= (1 - 0.55 * smooth(0.075, 0.0, ragged))[..., None]
         dirt = mix(np.ones(3), DUST, np.clip(rail, 0, 1) * 0.8) * mix(np.ones(3), GREASE, smooth(1.3, 0.8, np.abs(x)) * 0.65)
-        tops.append(mix(base, pile(stone, i) * dirt, over)); m = mix(bumps, pile(stone_normal, i), over); normals.append(m / np.linalg.norm(m, axis=-1, keepdims=True))
+        tops.append(mix(base, pile(stone, i) * dirt * (1 if i < 4 else 0.7), over)); m = mix(bumps, pile(stone_normal, i), over); normals.append(m / np.linalg.norm(m, axis=-1, keepdims=True))
     save("sleepers", np.concatenate(tops), 80); save("sleepers-normal", np.concatenate(normals), 80, (1024, 512), normal=True)
 
 
@@ -189,9 +189,9 @@ def rail(folder):
     w, h, rng = 1024, 256, np.random.default_rng(9); x, v = grid(w, h, 4.0, 1.0); rust = Source(folder, "Rust004", 0.8, even=0.3)
     up = np.clip(v / 0.72, 0, 1); across = (v - 0.77) / 0.22 * 0.072 - 0.036                    # as a share of 0.166 m; m from the middle of the head
     n, fine = noise(rng, x, v, 0.5, 4.0, 1.0), noise(rng, x, v * 0.25, 0.04, 4.0, 0.25)
-    side = rgb("#6b4a36") * rust.grain(x, up * 0.17) ** 0.7 * (0.8 + 0.4 * n)[..., None]
-    side = mix(side, rgb("#8a7460") * (0.8 + 0.4 * fine)[..., None], 0.55 * smooth(0.35, 0.05, up) * (0.4 + 0.8 * n))      # dust settles on the foot
-    side = mix(side, rgb("#3a2a20"), 0.5 * smooth(0.60, 0.72, up) * smooth(0.90, 0.80, up))                              # and none gets under the head
+    side = rgb("#4f3f34") * (0.6 + 0.4 * grey(rust.grain(x, up * 0.17))[..., None] ** 0.8) * (0.8 + 0.4 * n)[..., None]
+    side = mix(side, rgb("#7d6c5c") * (0.8 + 0.4 * fine)[..., None], 0.4 * smooth(0.35, 0.05, up) * (0.4 + 0.8 * n))      # dust settles on the foot
+    side = mix(side, rgb("#33281f"), 0.6 * smooth(0.60, 0.72, up) * smooth(0.90, 0.80, up))                              # and none gets under the head
     # Wheels run on a band that is not in the middle, and leave its edges brown.
     wander = 0.0015 * np.sin(x * math.pi / 2) + 0.003 * (n - 0.5)
     bright = smooth(0.021, 0.0165, np.abs(across - 0.005 - wander) + 0.002 * (fine - 0.5))
@@ -246,9 +246,9 @@ def paving(folder):
     w, h, rng = 2048, 1024, np.random.default_rng(5); W, H, F = 6.4, 3.2, 0.4; x, y = grid(w, h, W, H); speck = Source(folder, "granular_concrete", 1.6, even=0.1)
     i, j = np.floor(x / F).astype(int), np.floor(y / F).astype(int); k = j * 16 + i; tone, warm, tilt = rng.random(128), rng.random(128), rng.normal(0, 0.006, (128, 2))
     u, v = np.mod(x, F), np.mod(y, F); rim = np.minimum(np.minimum(u, F - u), np.minimum(v, F - v)); n, fine = noise(rng, x, y, 1.1, W, H), noise(rng, x, y, 0.05, W, H)
-    top = mix(rgb("#8f8b84"), rgb("#978c7d"), warm[k]) * speck.grain(x + tone[k] * 1.6, y + warm[k] * 1.6) * (0.84 + 0.26 * tone[k] + 0.12 * (rng.random(128) > 0.94)[k])[..., None]
-    gap = smooth(0.0045, 0.0015, rim); dirt = smooth(0.03, 0.0, rim - 0.015 * fine) * (0.35 + 0.65 * n); top = top * mix(np.ones(3), np.array([0.6, 0.54, 0.46]), dirt * 0.7) * (0.82 + 0.36 * n)[..., None]
-    top = mix(top, rgb("#4b4438") * (0.7 + 0.6 * fine)[..., None], gap * 0.9)
+    top = mix(rgb("#8f8a82"), rgb("#928a7f"), warm[k]) * speck.grain(x + tone[k] * 1.6, y + warm[k] * 1.6) * (0.93 + 0.12 * tone[k] + 0.08 * (rng.random(128) > 0.95)[k])[..., None]
+    gap = smooth(0.0035, 0.001, rim); dirt = smooth(0.03, 0.0, rim - 0.015 * fine) * (0.35 + 0.65 * n); top = top * mix(np.ones(3), np.array([0.6, 0.54, 0.46]), dirt * 0.7) * (0.82 + 0.36 * n)[..., None]
+    top = mix(top, rgb("#4b4438") * (0.7 + 0.6 * fine)[..., None], gap * 0.75)
     for _ in range(90):                                                                                                  # chewing gum and drips
         cx, cy, r = rng.random() * W, rng.random() * H, 0.008 + 0.012 * rng.random(); d = np.hypot(np.mod(x - cx + W / 2, W) - W / 2, np.mod(y - cy + H / 2, H) - H / 2); top = top * (1 - 0.4 * smooth(r, r * 0.6, d))[..., None]
     flat = slope(-0.004 * gap, W, H); flat[..., :2] += tilt[k]
@@ -261,7 +261,10 @@ def cement(folder):
     n, m, fine = noise(rng, x, y, 1.3, S, S), noise(rng, x, y, 0.4, S, S), noise(rng, x, y, 0.05, S, S)
     top = rgb("#a1978a") * coat.grain(x, y) ** 0.9 * speck.grain(x, y) ** 0.6 * (0.76 + 0.48 * n)[..., None]
     joint = np.maximum(smooth(0.007, 0.003, np.abs(np.mod(x + 1, 2) - 1)), smooth(0.007, 0.003, np.abs(np.mod(y + 1, 2) - 1)))
-    crack = smooth(0.012, 0.0, np.abs(m - 0.5)) * smooth(0.52, 0.62, n)
+    crack = np.zeros_like(x)
+    for x0, y0, long, a in ((0.2, 0.9, 1.7, 0.5), (1.3, 1.35, 0.8, 2.3), (2.5, 2.2, 1.4, 1.2), (3.2, 0.3, 1.1, 1.9), (0.7, 3.4, 1.0, -0.4)):
+        u, v = np.mod(x - x0 + S / 2, S) - S / 2, np.mod(y - y0 + S / 2, S) - S / 2; u, v = u * math.cos(a) + v * math.sin(a), -u * math.sin(a) + v * math.cos(a)
+        wide = 0.004 * smooth(0, 0.2, u) * smooth(long, long * 0.5, u); crack = np.maximum(crack, smooth(wide + 0.002, wide * 0.4, np.abs(v - 0.22 * (n - 0.5) - 0.12 * (m - 0.5) - 0.025 * (fine - 0.5))) * (wide > 0.0004))
     stain = smooth(0.55, 0.72, m); top = top * mix(np.ones(3), np.array([0.62, 0.56, 0.48]), 0.6 * stain)
     top = mix(top, rgb("#4a4636") * (0.6 + 0.8 * fine)[..., None], np.maximum(joint, crack * 0.8) * 0.85)
     save("cement", top, 76); save("cement-normal", both(slope(-0.005 * np.maximum(joint, crack), S, S), coat.at("normal", x, y), 0.8), 78, (512, 512), normal=True)

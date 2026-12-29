@@ -65,10 +65,12 @@ type Platform = TrackPlan["platforms"][number];
 
 interface PartsOpts {
   line: Alignment;
-  plan: TrackPlan & { signals?: Signal[]; crossings?: Crossing[]; tracks: (TrackPlan["tracks"][number] & Partial<Pick<NearbyTrack, "gaugeM">>)[] };
+  plan: TrackPlan & { signals?: Signal[]; crossings?: Crossing[]; tracks: (TrackPlan["tracks"][number] & Partial<Pick<NearbyTrack, "gaugeM" | "timber">>)[] };
   tunnels: Tunnels;
   overhead: OverheadLine;
   gaugeM: number;
+  /** Whether our track lies on timber. */
+  timber?: boolean;
   sleeperSpacingM: number;
   /** True for ground that no grass grows on. */
   paved?: () => ((x: number, y: number) => boolean) | null;
@@ -126,7 +128,7 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
     if (list) list.push(value); else map.set(key, [value]);
   };
   const lit = (x: number, y: number) => (o.lamps ? lampLight(x, y, plan.platforms) : 0);
-  function share(into: Map<number, Piece[]>, points: number[], z: number[], gaugeM: number) {
+  function share(into: Map<number, Piece[]>, points: number[], z: number[], gaugeM: number, timber = false) {
     if (z.length < 2) return;
     const { s, off } = line.trace(points);
     let key = NaN, piece: Piece | null = null, along = 0, covered = false;
@@ -141,14 +143,14 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
       if (here !== key || hidden !== covered) {
         key = here;
         covered = hidden;
-        piece = { points: [x, y], z: [z[k]], along, covered, gaugeM, lamp: [lamp], ...(hidden ? { dark: [dark] } : {}) };
+        piece = { points: [x, y], z: [z[k]], along, covered, gaugeM, timber, lamp: [lamp], ...(hidden ? { dark: [dark] } : {}) };
         push(into, key, piece);
       }
     }
   }
   const [railFrom, railTo] = plan.railed;
-  share(pieces, line.points.slice(2 * railFrom, 2 * railTo + 2), plan.pathZ.slice(railFrom, railTo + 1), o.gaugeM);
-  for (const t of plan.tracks) share(pieces, t.points, t.z, t.gaugeM ?? o.gaugeM);
+  share(pieces, line.points.slice(2 * railFrom, 2 * railTo + 2), plan.pathZ.slice(railFrom, railTo + 1), o.gaugeM, o.timber);
+  for (const t of plan.tracks) share(pieces, t.points, t.z, t.gaugeM ?? o.gaugeM, t.timber);
   for (const b of plan.bridges) share(decksIn, b.points, b.z, o.gaugeM);
   for (const p of plan.platforms) push(platformsIn, Math.floor(line.locate(p.outline[0], p.outline[1]).s / CHUNK_M), p);
 
@@ -284,7 +286,7 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
         return made({ surface: "deck", geometry: deck.geometry(2) }, ...(piers.length ? [{ surface: "concrete" as const, geometry: mergeGeometries(piers) }] : []));
       },
       () => made(...beds(mine, beside, centre)),
-      () => made(...[...Map.groupBy(mine, (p) => p.gaugeM)].flatMap(([gaugeM, laid]) => sleepers(laid, gaugeM, o.sleeperSpacingM, key, centre))),
+      () => made(...[...Map.groupBy(mine, (p) => `${p.gaugeM} ${p.timber}`).values()].flatMap((laid) => sleepers(laid, o.sleeperSpacingM, key, centre))),
       () => {
         const out = none();
         for (const p of stops) {

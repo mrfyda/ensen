@@ -3,7 +3,8 @@
 // Wheels, brakes and motors leave rust and grease on what lies under them: ballast is as it
 // was quarried only between the tracks and on its shoulders.
 //
-// ASSUMED: the size of everything here, and that all sleepers are of concrete, cast in one piece.
+// ASSUMED: the size of everything here, that concrete sleepers are cast in one piece, and how dirty
+// each place is. That the Vouga is the brownest is from a photo of its kilometre 2 (Wikimedia Commons, 2008).
 
 import * as THREE from "three";
 
@@ -14,7 +15,7 @@ import type { Along, Place, Section } from "./ribbon.ts";
 import type { Part } from "./world-parts.ts";
 
 /** A length of one track. `lamp` is how much a platform's lamps light it, and `dark` how far a tunnel shuts the daylight out. */
-export interface Piece { points: number[]; z: number[]; along: number; covered: boolean; dark?: number[]; lamp?: number[]; gaugeM: number }
+export interface Piece { points: number[]; z: number[]; along: number; covered: boolean; dark?: number[]; lamp?: number[]; gaugeM: number; timber: boolean }
 
 /** The picture of the ballast repeats in this. */
 export const BALLAST_TILE_M = 4;
@@ -49,16 +50,16 @@ export function patches(size: number): (x: number, y: number) => number {
   };
 }
 
-/** What dirt leaves of the light, as red, green and blue: grease between the rails, rust and brake dust at them, and the damp of ages everywhere. */
-const GREASE = [0.36, 0.30, 0.25], DUST = [0.50, 0.33, 0.21], AGE = [0.74, 0.66, 0.56];
+/** What dirt leaves of the light, as red, green and blue: grease between the rails, rust and brake dust at them, the damp of ages everywhere, and earth on the last stones. */
+const GREASE = [0.36, 0.30, 0.25], DUST = [0.50, 0.33, 0.21], AGE = [0.74, 0.66, 0.56], EARTH = [0.8, 0.72, 0.6];
 const old = patches(130), worn = patches(11);
 
 /** How dirty ballast is at a place, `off` metres from the middle of the nearest track. */
 function dirt(x: number, y: number, off: number, gaugeM: number, atPlatform: number): number[] {
-  const { smoothstep, lerp } = THREE.MathUtils, age = 0.35 + 0.65 * old(x, y), patch = worn(x, y);
+  const { smoothstep, lerp } = THREE.MathUtils, metre = gaugeM < 1.2, age = metre ? 1.25 : 0.35 + 0.65 * old(x, y), patch = metre ? 0.7 + 0.3 * worn(x, y) : worn(x, y);
   const near = 1 - smoothstep(off, railAt(gaugeM) + 0.1, railAt(gaugeM) + 0.72), rail = Math.exp(-(((off - railAt(gaugeM)) / 0.26) ** 2));
   const much = near * Math.min(1, 0.45 + 0.4 * age + 0.25 * patch + 0.25 * atPlatform);
-  return [0, 1, 2].map((k) => (1 - much * (1 - lerp(GREASE[k], DUST[k], rail))) * (1 - (0.25 + 0.75 * age * patch) * (1 - AGE[k])));
+  return [0, 1, 2].map((k) => (1 - much * (1 - lerp(GREASE[k], DUST[k], rail))) * (1 - (0.25 + 0.75 * age * patch) * (1 - AGE[k])) * (metre ? EARTH[k] : 1));
 }
 
 /** Ballast, rails and their heads, for some lengths of track among `all` that are near. */
@@ -80,8 +81,8 @@ export function beds(laid: Piece[], all: Piece[], centre: Place): Part[] {
       }
       return dirt(x, y, Math.sqrt(least), gaugeM, lamp?.[i] ?? 0);
     };
-    bed.lay(p, z, narrowed(BED, gaugeM), { dark, lamp, paint });
-    for (const [side, cover] of [[mirrored(FOOT), [...COVER].reverse()], [FOOT, COVER]] as const) foot.lay(p, z, narrowed(side, gaugeM), { dark, lamp, paint: (x, y, i, k) => [...paint(x, y, i), cover[k]] });
+    bed.lay(p, z, narrowed(BED, gaugeM), { dark, lamp, paint: (x, y, i, k) => { const at = Math.max(0, Math.abs(BED[k][0]) - 2.4) / 0.8; return paint(x, y, i).map((v, c) => v * (1 - at * (1 - EARTH[c]))); } });
+    for (const [side, cover] of [[mirrored(FOOT), [...COVER].reverse()], [FOOT, COVER]] as const) foot.lay(p, z, narrowed(side, gaugeM), { dark, lamp, paint: (x, y, i, k) => [...paint(x, y, i).map((v, c) => v * EARTH[c]), cover[k]] });
     for (const side of [-1, 1]) {
       const at = side * railAt(gaugeM), on = (v: number[]): Along => ({ v, tileM: RAIL_TILE_M, from: along + (side > 0 ? 1.7 : 0) });
       rust.lay(p, z, shifted(RAIL, at), { dark, lamp, along: on(SIDE_V) });
@@ -96,19 +97,20 @@ export function beds(laid: Piece[], all: Piece[], centre: Place): Part[] {
 
 // ── Sleepers ─────────────────────────────────────────────────────────────────
 const SLEEPER_M = 2.6, TOPS = 8;
-/** Its height under the rails, at its ends and in the middle, where it dips; and half its width there and at its foot. */
-const SEAT_Y = 0.06, END_Y = 0.052, DIP_Y = 0.038, HALF_M = 0.1, FOOT_M = 0.142, FOOT_Y = -0.02;
-const CLIP: readonly number[] = [0.16, 0.10, 0.07];
+/** Its height under the rails, at its ends and in the middle, where concrete dips; and half its width on top and at its foot. */
+const SEAT_Y = 0.06, FOOT_Y = 0.01, FORMS = { concrete: { END_Y: 0.052, DIP_Y: 0.038, HALF_M: 0.1, FOOT_M: 0.142 }, timber: { END_Y: 0.06, DIP_Y: 0.06, HALF_M: 0.11, FOOT_M: 0.132 } };
+const CLIP: readonly number[] = [0.8, 0.52, 0.38];
 
 /** A sleeper lying across x, wearing one of the tops in their picture, with the clips that hold both rails. */
 export function sleeperShape(gaugeM: number, top: number): THREE.BufferGeometry {
+  const { END_Y, DIP_Y, HALF_M, FOOT_M } = FORMS[top < TOPS / 2 ? "concrete" : "timber"];
   const pos: number[] = [], uv: number[] = [], tint: number[] = [], rail = railAt(gaugeM), end = SLEEPER_M / 2 - Math.max(0, BROAD_M - gaugeM) / 2;
   const quad = (corners: [number, number, number][], at: (c: [number, number, number]) => [number, number], colour: readonly number[]) => {
     for (const k of [0, 1, 2, 0, 2, 3]) { pos.push(...corners[k]); uv.push(...at(corners[k])); tint.push(...colour); }
   };
   // Stains in the picture are where rails of the broad gauge lie.
   const broad = railAt(BROAD_M), across = (z: number) => Math.sign(z) * (Math.abs(z) < rail ? (Math.abs(z) / rail) * broad : broad + ((Math.abs(z) - rail) / (end - rail)) * (SLEEPER_M / 2 - broad));
-  const on = ([x, , z]: [number, number, number]): [number, number] => [across(z) / SLEEPER_M + 0.5, 1 - (top + 0.5 - (x / FOOT_M) * 0.47) / TOPS];
+  const on = ([x, , z]: [number, number, number]): [number, number] => [across(z) / SLEEPER_M + 0.5, 1 - (top + 0.5 - (x / 0.142) * 0.47) / TOPS];
   const stops: [number, number][] = [[-end, END_Y], [-rail - 0.17, SEAT_Y], [-rail + 0.17, SEAT_Y], [0, DIP_Y], [rail - 0.17, SEAT_Y], [rail + 0.17, SEAT_Y], [end, END_Y]], white = [1, 1, 1];
   for (let i = 0; i + 1 < stops.length; i++) {
     const [[a, h], [b, j]] = [stops[i], stops[i + 1]];
@@ -125,7 +127,7 @@ export function sleeperShape(gaugeM: number, top: number): THREE.BufferGeometry 
   const bare = (): [number, number] => [0.5, 1 - (top + 0.5) / TOPS];
   for (const s of [-1, 1]) for (const out of [-1, 1]) {
     // A wedge beside the foot of the rail, high at the rail.
-    const z0 = s * rail + out * 0.055, z1 = s * rail + out * 0.15, [hi, lo, w] = [SEAT_Y + 0.05, SEAT_Y + 0.012, 0.055];
+    const z0 = s * rail + out * 0.055, z1 = s * rail + out * 0.135, [hi, lo, w] = [SEAT_Y + 0.04, SEAT_Y + 0.012, 0.045];
     const face: [number, number, number][] = [[-w, hi, z0], [w, hi, z0], [w, lo, z1], [-w, lo, z1]], [a, b, c, d] = face, down = (v: [number, number, number]): [number, number, number] => [v[0], SEAT_Y - 0.01, v[2]];
     for (const f of [[d, c, b, a], [a, d, down(d), down(a)], [c, b, down(b), down(c)], [d, c, down(c), down(d)]]) quad(out > 0 ? f : [...f].reverse(), bare, CLIP);
   }
@@ -137,18 +139,21 @@ export function sleeperShape(gaugeM: number, top: number): THREE.BufferGeometry 
   return g;
 }
 
-/** Two tops for each length of the line. */
-export function sleepers(laid: Piece[], gaugeM: number, spacingM: number, key: number, centre: Place): Part[] {
-  const made = [0, 1].map((k) => ({ top: (2 * Math.abs(key) + k) % 4, places: [] as number[], tint: [] as number[], dark: [] as number[], lamp: [] as number[] }));
+/** For tracks of one gauge and kind; two tops for each length of the line. */
+export function sleepers(laid: Piece[], spacingM: number, key: number, centre: Place): Part[] {
+  const [{ gaugeM, timber }] = laid;
+  const made = [0, 1].map((k) => ({ top: ((2 * Math.abs(key) + k) % 4) + (timber ? TOPS / 2 : 0), places: [] as number[], tint: [] as number[], dark: [] as number[], lamp: [] as number[] }));
   for (const { points: p, z, along, dark: shut, lamp: on } of laid) {
     let run = along;
     const between = (v: number[] | undefined, i: number, f: number) => (v ? v[i] + (v[i + 1] - v[i]) * f : 0);
     for (let i = 0; i + 3 < p.length; i += 2) {
       const dx = p[i + 2] - p[i], dy = p[i + 3] - p[i + 1], l = Math.hypot(dx, dy), turn = Math.atan2(dy, dx);
       for (let n = Math.ceil(run / spacingM), at = n * spacingM - run; at < l; at = ++n * spacingM - run) {
-        const x = p[i] + (dx * at) / l, y = p[i + 1] + (dy * at) / l, chance = Math.imul(n ^ (n >>> 7), 2654435761) >>> 0, into = made[chance & 1];
-        into.places.push(x - centre.x, between(z, i / 2, at / l) - centre.z - 0.225, -(y - centre.y), turn + (chance & 2 ? Math.PI : 0), 1);
-        const pale = 0.8 + 0.2 * (((chance >>> 8) & 255) / 255), soiled = 1 - 0.35 * old(x, y);
+        const chance = Math.imul(n ^ (n >>> 7), 2654435761) >>> 0, by = (bit: number) => ((chance >>> bit) & 255) / 255, into = made[chance & 1];
+        // Timber was laid by hand.
+        const off = timber ? (by(3) - 0.5) * 0.09 : 0, skew = (by(11) - 0.5) * (timber ? 0.05 : 0.006), x = p[i] + (dx * at - dy * off) / l, y = p[i + 1] + (dy * at + dx * off) / l;
+        into.places.push(x - centre.x, between(z, i / 2, at / l) - centre.z - 0.225, -(y - centre.y), turn + skew + (chance & 2 ? Math.PI : 0), 1);
+        const pale = 1 - (timber ? 0.4 : 0.2) * by(19), soiled = 1 - 0.35 * old(x, y);
         into.tint.push(...[1, 0.965, 0.925].map((v) => 255 * pale * soiled * (soiled > 0.85 ? 1 : v)));
         into.dark.push(between(shut, i / 2, at / l));
         into.lamp.push(between(on, i / 2, at / l));

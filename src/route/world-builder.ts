@@ -156,7 +156,7 @@ export class WorldBuilder {
     const from = n * STRETCH_M, to = from + STRETCH_M, stretch = await this.track.stretch(from, to), { line } = stretch;
     const tunnels = new Tunnels(line, stretch.tunnels), overhead = createOverheadLine(line, stretch, tunnels, this.run.wireM, 0, [from, to]);
     const parts = createPartsBuilder({
-      line, plan: stretch, tunnels, overhead, gaugeM: stretch.gaugeM, sleeperSpacingM: this.run.sleeperSpacingM, ownGround: false, lamps: true,
+      line, plan: stretch, tunnels, overhead, gaugeM: stretch.gaugeM, timber: stretch.timber, sleeperSpacingM: this.run.sleeperSpacingM, ownGround: false, lamps: true,
       paved: () => (x, y) => this.bare(x, y),
       groundTint: (x, y) => this.tint(x, y),
       roofOver: (x, y) => this.land.things(x, y)?.roofOver(x, y) ?? null,
