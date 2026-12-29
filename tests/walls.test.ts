@@ -57,3 +57,9 @@ test("a bank by the track is rough, and joins the smoother ground round it", () 
   assert.ok(open.length > 0);
   assert.equal(off.length, 0, `${off.length} corners stand off the ground beside them`);
 });
+
+test("a wall ends before a tunnel's mouth", () => {
+  const rails = { ...NO_RAILS, all: Array.from({ length: 41 }, (_, i) => ({ x: 105, y: 50 + 5 * i, z: 0, open: i < 20, deck: false })) };
+  const things = new SquareThings(KINDS, "0_0", null, { id: "0_0", walls: { corners: [2], x: [1100, 0], y: [1000, 500], h: [20], kind: [0] } } as never, 625), p = things.spans(0, 0, 625, AT, () => 0, rails).stone!.getAttribute("position").array;
+  assert.ok(Array.from({ length: p.length / 3 }, (_, i) => -p[3 * i + 2]).every((y) => y < 139));
+});

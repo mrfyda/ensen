@@ -117,6 +117,10 @@ const meets = ({ box }: Shapes, i: number, x0: number, y0: number, x1: number, y
 
 /** What is known of a platform: its corners and how high each is (m above the sea). */
 export interface PlatformTop { outline: number[]; z: number[] }
+/** Walls end this far from where a track goes into a tunnel. */
+const BY_MOUTH_M = 12;
+/** From the middle of a track to a column on a platform, at least. */
+const COLUMN_M = 2.05;
 /** Room under a roof over a platform. */
 const HEADROOM_M = 2.9;
 /** Metres from a place to an outline. */
@@ -288,7 +292,7 @@ export class SquareThings {
       const floor = this.floorOver(i, rails);
       if (floor > -Infinity) least.set(i, floor);
       return floor < Infinity;
-    }), at, ground, { near: rails.near, close, tops }, least);
+    }), at, ground, { near: rails.near, apart: rails.apart, close, tops }, least);
   }
 
   /** How high a building must begin to stand clear of what runs under it: Infinity on open track, -Infinity if there is nothing. */
@@ -315,13 +319,13 @@ export class SquareThings {
     return b ? this.build(Array.from({ length: count(b) }, (_, i) => i).filter((i) => !b.base.has(i) && (b.box[4 * i + 2] - b.box[4 * i]) * (b.box[4 * i + 3] - b.box[4 * i + 1]) > 90), at, ground, null) : null;
   }
 
-  private build(which: number[], at: Place, ground: GroundAt, seen: { near(x: number, y: number): boolean; close(x: number, y: number): boolean; tops: Stand[] } | null, least?: Map<number, number>): THREE.BufferGeometry | null {
+  private build(which: number[], at: Place, ground: GroundAt, seen: { near(x: number, y: number): boolean; apart(x: number, y: number): number; close(x: number, y: number): boolean; tops: Stand[] } | null, least?: Map<number, number>): THREE.BufferGeometry | null {
     const out = new Houses(), here = (x: number, y: number) => ground(x + at.x, y + at.y) - at.z;
     for (const i of which) {
       const it = this.stand(i, at, here, seen, least?.get(i));
       if (!it) continue;
       out.add(it);
-      if (seen && onPosts(it)) out.posts(it, here, seen.tops, (x, y) => seen.near(x + at.x, y + at.y));
+      if (seen && onPosts(it)) out.posts(it, here, seen.tops, (x, y) => seen.near(x + at.x, y + at.y), (x, y) => seen.apart(x + at.x, y + at.y) < COLUMN_M);
     }
     return out.geometry();
   }
@@ -465,7 +469,7 @@ export class SquareThings {
   // ── Built across the land ────────────────────────────────────────────────
   /** Road bridges whose first corner is in a tile, and the walls and quays in it. */
   spans(x: number, y: number, sizeM: number, at: Place, ground: GroundAt, rails: Rails, surveyed = ground): { decks: THREE.BufferGeometry | null; stone: THREE.BufferGeometry | null; plaster: THREE.BufferGeometry | null } {
-    const deck = new Ribbon(at), road = new Ribbon(at), here = (px: number, py: number) => px >= x && px < x + sizeM && py >= y && py < y + sizeM, g = this.bridges, w = this.walls, stone = new Walls(at), plaster = new Walls(at);
+    const deck = new Ribbon(at), road = new Ribbon(at), here = (px: number, py: number) => px >= x && px < x + sizeM && py >= y && py < y + sizeM, g = this.bridges, w = this.walls, stone = new Walls(at), plaster = new Walls(at), mouths = rails.all.filter((t, i) => !t.open && (rails.all[i - 1]?.open || rails.all[i + 1]?.open));
     let any = false;
     if (g) for (let i = 0; i < count(g); i++) {
       const [a, b] = [g.start[i], g.start[i + 1]];
@@ -496,9 +500,10 @@ export class SquareThings {
         const [ax, ay] = way[Math.max(0, k - 1)], [bx, by] = way[Math.min(way.length - 1, k + 1)], dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy) || 1, beside = [-1.1, 0, 1.1].map((m) => ground(px + (dy / l) * m, py - (dx / l) * m));
         // One that holds land back is as high as that; the others stand on it.
         const low = Math.min(...beside), held = Math.max(...beside, surveyed(px, py)), high = Math.min(low + 9, kind === "retaining_wall" ? Math.max(held + 0.3, low + 1.1) : held + h);
-        // Where the ground's height jumps, so does a wall.
-        if (rails.near(px, py) || (top.length && Math.abs(high - top[top.length - 1]) > (kind === "retaining_wall" ? 6 : 2.5))) lay();
-        if (!rails.near(px, py)) { points.push(px, py); foot.push(low - 0.6); top.push(high); }
+        // Where the ground's height jumps, so does a wall; and at a tunnel's mouth stands its own.
+        const barred = rails.near(px, py) || mouths.some((t) => Math.abs(t.x - px) < BY_MOUTH_M && Math.abs(t.y - py) < BY_MOUTH_M && low < t.z + BY_MOUTH_M);
+        if (barred || (top.length && Math.abs(high - top[top.length - 1]) > (kind === "retaining_wall" ? 6 : 2.5))) lay();
+        if (!barred) { points.push(px, py); foot.push(low - 0.6); top.push(high); }
       });
       lay();
     }
@@ -674,7 +679,8 @@ function holdUp(walls: Walls, rails: Rails, x: number, y: number, sizeM: number,
       seen.add(key);
       const nx = (side * (b.y - a.y)) / l, ny = (-side * (b.x - a.x)) / l, near = all.filter((t) => t.open && t.z < b.z - LOWER_M && Math.abs(t.x - b.x) < 14 && Math.abs(t.y - b.y) < 14).map((t) => (t.x - b.x) * nx + (t.y - b.y) * ny).filter((d) => d > 0);
       const off = Math.min(HOLDS_AT_M, Math.min(...near) - CLEAR_M), px = b.x + nx * off, py = b.y + ny * off, bed = b.z - BED_M, low = Math.min(ground(px + nx * 1.2, py + ny * 1.2), ground(px, py));
-      if (!near.length || off < 1.6 || bed - low < FALLS_M) { lay(); continue; }
+      const inTheWay = all.some((t, k) => k > 0 && t.open && t.z < bed + 0.35 && t.z + 4.6 > low && Math.abs(t.x - px) < 9 && Math.abs(t.y - py) < 9 && Math.hypot(t.x - all[k - 1].x, t.y - all[k - 1].y) < 8 && edgeAway(px, py, [all[k - 1].x, all[k - 1].y, t.x, t.y]) < CLEAR_M - 0.3);
+      if (!near.length || off < 1.6 || bed - low < FALLS_M || inTheWay) { lay(); continue; }
       points.push(px, py); foot.push(low - 0.6); top.push(bed + 0.35);
     }
     lay();

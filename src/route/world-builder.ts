@@ -380,8 +380,8 @@ const LEVEL_M = 5.5, CUTTING = 1.5;
 
 /** Half of what lies level under a track, how much a bank falls for every metre out from there, and how much of it stays where the ground beside was dug for a lower track. */
 const SHELF_M = 3, BANK = 1 / 1.5, HELD_M = 1.4;
-/** Two tracks no further apart in height than this are on the same ground (m). */
-const LEVEL_WITH_M = 0.7;
+/** Two tracks no further apart in height than the first are on the same ground, and side by side no further than the second (m). */
+const LEVEL_WITH_M = 0.15, STEP_M = 1.2, BESIDE_M = 4.6;
 
 /** Finds the track near a place, by cells of a few metres. */
 export function railsIn(all: Laid[]): Rails {
@@ -390,6 +390,7 @@ export function railsIn(all: Laid[]): Rails {
     const k = key(Math.floor(t.x / CELL), Math.floor(t.y / CELL)), list = cells.get(k);
     if (list) list.push(t); else cells.set(k, [t]);
   }
+  const after = new Map(all.flatMap((t, i): [Laid, Laid][] => (i && Math.hypot(t.x - all[i - 1].x, t.y - all[i - 1].y) < 8 ? [[all[i - 1], t]] : [])));
   const each = (x: number, y: number, see: (t: Laid, d: number) => void) => {
     const i = Math.floor(x / CELL), j = Math.floor(y / CELL);
     // Its points are 5 m apart, so a track can pass nearer than any of them.
@@ -406,10 +407,17 @@ export function railsIn(all: Laid[]): Rails {
         bank = Math.max(bank, t.z - BED_M - Math.max(0, d - SHELF_M) * BANK);
         if (d < HELD_M && t.z > held) { held = t.z; low = d; }
       });
-      if (held > -Infinity) each(x, y, (t, d) => { if (t.open && t.z < held - LEVEL_WITH_M && d < low + 1) held = -Infinity; });
+      if (held > -Infinity) each(x, y, (t, d) => { if (t.open && t.z < held - LEVEL_WITH_M && (d < low + 1 || (t.z > held - STEP_M && d < BESIDE_M))) held = -Infinity; });
       return Math.max(Math.min(bank, dug), held - BED_M);
     },
-    apart(x, y) { let least = Infinity; each(x, y, (t, d) => { if (t.open) least = Math.min(least, d); }); return least; },
+    apart(x, y) {
+      let least = Infinity;
+      each(x, y, (t) => {
+        const u = after.get(t) ?? t, dx = u.x - t.x, dy = u.y - t.y, f = Math.max(0, Math.min(1, ((x - t.x) * dx + (y - t.y) * dy) / (dx * dx + dy * dy || 1)));
+        if (t.open) least = Math.min(least, Math.hypot(t.x + f * dx - x, t.y + f * dy - y));
+      });
+      return least;
+    },
     near(x, y) { let is = false; each(x, y, (_, d) => { is ||= d < 3; }); return is; },
     inTheWay(x, y, low, high) { let is = false; each(x, y, (t, d) => { is ||= d < 2 && low < t.z + 4.8 && high > t.z - 0.4; }); return is; },
     ceiling(x, y) { let most = Infinity; each(x, y, (t, d) => { if (t.open) most = Math.min(most, t.z - BED_M + Math.max(0, d - LEVEL_M) * CUTTING); }); return most; },

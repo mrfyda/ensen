@@ -246,9 +246,10 @@ export class Houses {
 
   /**
    * Posts under a roof, and what they carry. Where it is over platforms they stand in the middle of each, or in two rows on a wide one;
-   * elsewhere on the ground, in one row along its middle or two if it is wide.
+   * elsewhere on the ground, where that is not `blocked`, in one row along its middle or two if it is wide.
+   * None is where it would be `tight` for a train.
    */
-  posts({ outline: p, base, close }: House, ground: (x: number, y: number) => number, platforms: Stand[], blocked: (x: number, y: number) => boolean): void {
+  posts({ outline: p, base, close }: House, ground: (x: number, y: number) => number, platforms: Stand[], blocked: (x: number, y: number) => boolean, tight = (_x: number, _y: number) => false): void {
     const { u, lo, hi } = along(p), n = new THREE.Vector2(-u.y, u.x), long = hi - lo, each = Math.max(1, Math.round((long - 3) / POST_APART_M)), end = Math.min(1.5, long / 4);
     const beams: { t: number; from: number; to: number }[] = [], under = platforms.filter(({ outline: q }) => q.some((v) => holds(p, v)) || p.some((v) => holds(q, v)) || Array.from({ length: each + 1 }, (_, i) => lo + end + ((long - 2 * end) * i) / each).some((t) => shared(p, q, u, t).length));
     for (let i = 0; i <= each; i++) {
@@ -256,7 +257,7 @@ export class Houses {
       if (spans.length === 1 && spans[0][1] - spans[0][0] > 1) beams.push({ t, from: spans[0][0], to: spans[0][1] });
       const on = under.flatMap(({ outline: q, z }) => shared(p, q, u, t).filter(([a, b]) => b - a > 0.6).map((part) => ({ q, z, part })));
       if (on.length) for (const { q, z, part: [a, b] } of on) {
-        for (const r of b - a < 7 ? [(a + b) / 2] : [a + 2, b - 2]) { const at = u.clone().multiplyScalar(t).addScaledVector(n, r); this.column(at, z[nearest(q, at)] - 0.05, base, n, close, spans); }
+        for (const r of b - a < 7 ? [(a + b) / 2] : [a + 2, b - 2]) { const at = [0, 0.25, -0.25].map((f) => u.clone().multiplyScalar(t).addScaledVector(n, r + f * (b - a))).find((v) => !tight(v.x, v.y)); if (at) this.column(at, z[nearest(q, at)] - 0.05, base, n, close, spans); }
       } else for (const [a, b] of spans) {
         const wide = b - a, rows = wide < 1 ? [] : wide < 8 ? [(a + b) / 2] : wide < 20 ? [a + 1.8, b - 1.8] : Array.from({ length: Math.ceil(wide / 14) + 1 }, (_, k, m = Math.ceil(wide / 14)) => a + 1.8 + ((wide - 3.6) * k) / m);
         for (const r of rows) {
