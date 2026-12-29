@@ -258,6 +258,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
     const trains = !cab && velMs ? 2 : living?.seen.some((t) => t.kmh > 0 && t.awayM < 260) ? 2 : 0;
     shadows.follow(nose, focus, metres, light.sun, sun.intensity > 0, trains);
     skyShade.follow(nose, from.position, ahead, world.readyAt(lastS) ? 2 : 8);
+    if (cab) skyShade.look(nose, from.position);
     mirror.take(from, world.waterSeen?.(from) ?? null);
   }
 
@@ -273,7 +274,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
   await living?.prepare(line.at(line.fromEngine(o.startM)), eyeCamera);
   const view: OutsideView = {
     trainM, living, onTrouble: null, stands: { camera, cars, world },
-    daylightAt: (posM, into) => into.copy(light.daylight).multiplyScalar(1 - 0.95 * darkAt(line.fromEngine(posM))),
+    daylightAt: (posM, into) => into.copy(light.daylight).multiplyScalar((1 - 0.95 * darkAt(line.fromEngine(posM))) * (cab ? 0.35 + 0.65 * skyShade.openAtEye : 1)),
     readyAt: (posM) => world.readyAt(line.fromEngine(posM)),
     at(moment, lat, lon) {
       light.at(moment, lat, lon);

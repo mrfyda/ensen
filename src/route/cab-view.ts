@@ -133,14 +133,15 @@ export function createCabView(surface: HTMLCanvasElement, cab: CabModel): CabVie
     }
     daylight.lerp(seen, 1 - Math.exp(-dt * 3));
     const level = Math.max(daylight.r, daylight.g, daylight.b, 0.004);
+    // The built world (`open`) is as much brighter than a cab as the real one is, and the film less so.
     // Half-way to white: the footage tints the cab, it does not dye it.
     fill.color.copy(daylight).multiplyScalar(1 / level).lerp(white, 0.5);
-    fill.intensity = (open ? NIGHT_LAMP : 0.35) + level * 2.6;
+    fill.intensity = open ? NIGHT_LAMP + level * 1.5 : 0.35 + level * 2.6;
     for (const { light, share } of windows) {
       light.color.copy(fill.color);
-      light.intensity = level * 2.3 * share;
+      light.intensity = level * (open ? 1.9 : 2.3) * share;
     }
-    scene.environmentIntensity = (open ? 0.2 : 0.12) + level * 1.6;
+    scene.environmentIntensity = open ? 0.2 + level * 1.3 : 0.12 + level * 1.6;
   }
 
   // ── The Driver's head ──────────────────────────────────────────────────

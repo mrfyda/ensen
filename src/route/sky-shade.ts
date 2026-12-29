@@ -87,6 +87,10 @@ export class SkyShade {
   private readonly flat = new THREE.Scene();
   private readonly plain = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   private level = NaN;
+  /** How much of the sky is seen from where the eye was last asked about: it is read back from the card, a few pictures late. */
+  openAtEye = 1;
+  private reading = false;
+  private readonly read = new Uint16Array(4);
 
   constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene) {
     this.renderer = renderer; this.scene = scene;
@@ -129,6 +133,19 @@ export class SkyShade {
     if (!due.length) return;
     due.sort((a, b) => a.near - b.near);
     this.draw(due.slice(0, most), nose);
+  }
+
+  /** Asks how much of the sky an eye sees. */
+  look(nose: Place, eye: THREE.Vector3): void {
+    if (this.reading) return;
+    const { target, texelM, blocks, blockM } = this.levels[0], x = eye.x + nose.x, z = eye.z - nose.y, [i, j] = [Math.floor(x / blockM), Math.floor(z / blockM)], px = BLOCK_PX * BLOCKS, high = eye.y - skyMaps.skyLevel.value;
+    const block = blocks[rest(j, BLOCKS) * BLOCKS + rest(i, BLOCKS)];
+    if (block.i !== i || block.j !== j || block.due) return;
+    this.reading = true;
+    void this.renderer.readRenderTargetPixelsAsync(target, Math.floor(rest(x / texelM, px)), Math.floor(rest(z / texelM, px)), 1, 1, this.read).then(() => {
+      const [top, open, under, deep] = [...this.read].map((v) => THREE.DataUtils.fromHalfFloat(v)), over = high - top, [d0, d1] = DEPTHS_M;
+      this.openAtEye = over > -0.5 ? 1 - (1 - open) * Math.exp(-Math.max(0, over) / 1.7) : THREE.MathUtils.lerp(under, deep, THREE.MathUtils.clamp((-over - d0) / (d1 - d0), 0, 1));
+    }, () => {}).finally(() => { this.reading = false; });
   }
 
   private draw(due: { level: Level; i: number; j: number; block: Block }[], nose: Place): void {
