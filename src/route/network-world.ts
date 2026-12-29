@@ -223,6 +223,11 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
     return tilesNear(x, y, TILE_M * 0.9).every((id) => items.get(`tile ${id}`)?.done);
   };
   const inView = new THREE.Frustum(), looks = new THREE.Matrix4(), round = new THREE.Sphere(new THREE.Vector3(), TILE_M * 0.75);
+  /** What is known of each row across the path, at a distance along it. */
+  function rowOf(s: number, what: "lamps" | "roofed"): number {
+    const l = items.get(`length ${Math.floor(s / CHUNK_M)}`)?.length;
+    return l ? l[what][Math.round((s - l.id * CHUNK_M) / ROW_M)] ?? 0 : 0;
+  }
   const said = new Set<string>();
 
   const world: NetworkWorld = {
@@ -240,7 +245,8 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
       const u = Math.max(0, Math.min(1, (off - across[c]) / (across[c + 1] - across[c]))), row = (k: number) => z[k * n + c] + u * (z[k * n + c + 1] - z[k * n + c]);
       return row(i) + (r - i) * (row(i + 1) - row(i));
     },
-    lampsAt(s) { const l = items.get(`length ${Math.floor(s / CHUNK_M)}`)?.length; return l ? l.lamps[Math.round((s - l.id * CHUNK_M) / ROW_M)] ?? 0 : 0; },
+    lampsAt: (s) => rowOf(s, "lamps"),
+    roofedAt: (s) => rowOf(s, "roofed"),
     keep(s, _ahead, jumped) {
       const { x, y } = line.at(s);
       at = { s, x, y };

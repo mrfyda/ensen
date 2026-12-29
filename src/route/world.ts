@@ -26,6 +26,8 @@ export interface World {
   groundAt(s: number, off: number): number;
   /** How much platform lamps light the track at a distance along the path. */
   lampsAt(s: number): number;
+  /** How much of what is over a place on the path and close beside it is roof. */
+  roofedAt(s: number): number;
   /** Told from where it is looked at, and how far along the path that is: what is worth having only close to the eye goes along with it. */
   stand?(s: number, eye: Vector3): void;
   /** Builds what is near a distance along the path, and lets go of what is not. `ahead` is how far is seen; `jumped` that the train did not drive here. */

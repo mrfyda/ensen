@@ -62,9 +62,10 @@ export type Made = { centre: Place } & (
   | {
     what: "length"; id: number; parts: Part[]; boards: Board[];
     tunnels: Bore[];
-    /** Heights of the ground in rows across the path, and how much platform lamps light the path at each. */
+    /** Heights of the ground in rows across the path, how much platform lamps light the path at each, and how much there is roofed over. */
     ground: { across: number[]; z: Float32Array };
     lamps: number[];
+    roofed: number[];
   }
   | { what: "tunnel"; id: string; parts: Part[] }
   | { what: "tile"; id: string; ground: THREE.BufferGeometry; picture: Picture; marks: Picture; houses: THREE.BufferGeometry | null; boards: Board[]; spans: THREE.BufferGeometry | null; wet: number[]; plants: { species: Species; places: Float32Array }[] }
@@ -79,6 +80,8 @@ const SQUARES_KEPT = 9;
 /** Rows of ground for the camera to keep above, every ROW_M. */
 export const ROW_M = 10;
 const ACROSS = [-160, -120, -90, -65, -48, -36, -27, -20, -14, -9, -5, 0, 5, 9, 14, 20, 27, 36, 48, 65, 90, 120, 160];
+/** Where it is looked beside the path for roofs that keep the sky from a cab. */
+const ROOFED_M = [-7, -4.5, -2.5, 0, 2.5, 4.5, 7];
 const NEAR_PX = 1024, TILE_PX = 512, SQUARE_PX = 512;
 /** Metres after which the land's patches of drier and greener ground repeat: small ones, and large. */
 const PATCHES_M = [1250, 10_000];
@@ -177,13 +180,14 @@ export class WorldBuilder {
     await this.rasterNear(line, from, from + CHUNK_M);
     const parts: Part[] = [], boards: Board[] = [];
     for (const job of builder.jobs(key, centre)) { const made = job(); parts.push(...made.parts); boards.push(...made.boards); }
-    const rows = CHUNK_M / ROW_M + 1, z = new Float32Array(rows * ACROSS.length), lamps: number[] = [];
+    const rows = CHUNK_M / ROW_M + 1, z = new Float32Array(rows * ACROSS.length), lamps: number[] = [], roofed: number[] = [];
     for (let r = 0; r < rows; r++) {
-      const s = Math.max(line.start + 3, Math.min(line.length - 3, from + r * ROW_M)), { x, y } = line.at(s);
+      const s = Math.max(line.start + 3, Math.min(line.length - 3, from + r * ROW_M)), { x, y, heading } = line.at(s), roof = (off: number) => { const u = x + Math.sin(heading) * off, v = y - Math.cos(heading) * off; return this.land.things(u, v)?.roofOver(u, v) ?? null; };
       lamps.push(lampLight(x, y, stretch.platforms));
+      roofed.push(ROOFED_M.filter((off) => roof(off) !== null).length / ROOFED_M.length);
       ACROSS.forEach((off, c) => { z[r * ACROSS.length + c] = line.groundAt(s, off); });
     }
-    return { what: "length", id: key, centre, parts: parts.map(settled), boards, tunnels: stretch.tunnels, ground: { across: ACROSS, z }, lamps };
+    return { what: "length", id: key, centre, parts: parts.map(settled), boards, tunnels: stretch.tunnels, ground: { across: ACROSS, z }, lamps, roofed };
   }
 
   private async stones(id: number): Promise<Made> {

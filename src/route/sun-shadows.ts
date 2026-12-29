@@ -123,13 +123,11 @@ export const SUNLIGHT = `
   uniform mat4 sunAt[${MAPS.length}]; uniform float sunOff[${MAPS.length}];
   #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
     float sunTap(vec2 at, float z) { return texture(directionalShadowMap[0], vec3(at, z)); }
-    /** Nine taps between the map's pixels, weighed so that they make one smooth slope. */
+    /** Four taps, each between four of the map's pixels, a pixel and a half apart: a smooth slope three pixels wide. */
     float sunSoft(vec3 at, vec2 quarter, float soft) {
       at.xy = (at.xy + quarter) * 0.5;
-      float px = soft / ${(2 * MAP_PX).toFixed(1)};
-      float sum = 4.0 * sunTap(at.xy, at.z);
-      sum += 2.0 * (sunTap(at.xy + vec2(px, 0.0), at.z) + sunTap(at.xy - vec2(px, 0.0), at.z) + sunTap(at.xy + vec2(0.0, px), at.z) + sunTap(at.xy - vec2(0.0, px), at.z));
-      return (sum + sunTap(at.xy + px, at.z) + sunTap(at.xy - px, at.z) + sunTap(at.xy + vec2(px, -px), at.z) + sunTap(at.xy + vec2(-px, px), at.z)) / 16.0;
+      float px = 0.75 * soft / ${(2 * MAP_PX).toFixed(1)};
+      return 0.25 * (sunTap(at.xy + px, at.z) + sunTap(at.xy - px, at.z) + sunTap(at.xy + vec2(px, -px), at.z) + sunTap(at.xy + vec2(-px, px), at.z));
     }
     float sunIn(vec3 at) { vec2 out_ = abs(at.xy - 0.5) * 2.0; return at.z < 1.0 ? 1.0 - smoothstep(0.84, 0.97, max(out_.x, out_.y)) : 0.0; }
     float sunlight(vec3 here, vec3 faces) {
@@ -143,7 +141,7 @@ export const SUNLIGHT = `
       lit += left;
       if (lit > 0.0) {
         at = (sunAt[${HILLS}] * vec4(here + faces * sunOff[${HILLS}], 1.0)).xyz; w = sunIn(at);
-        if (w > 0.0) lit *= mix(1.0, sunSoft(at - vec3(0.0, 0.0, 0.0006), vec2(1.0), 1.0), w);
+        if (w > 0.0) lit *= mix(1.0, sunTap((at.xy + 1.0) * 0.5, at.z - 0.0006), w);
       }
       return lit;
     }

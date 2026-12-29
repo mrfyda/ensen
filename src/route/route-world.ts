@@ -79,6 +79,7 @@ export function createRouteWorld(o: RouteWorldOpts): RouteWorld {
     line, root, tunnels, mesher, horizon: !!far, shades: tunnels.bores.length > 0,
     groundAt: (s, off) => line.groundAt(s, off),
     lampsAt: () => 0,
+    roofedAt: () => 0,
     readyAt: () => true,
     dress(build, isPaved) { dressing = build; paved = isPaved; },
     keep(s, ahead, jumped) {
