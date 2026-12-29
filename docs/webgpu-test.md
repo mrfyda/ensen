@@ -1,9 +1,9 @@
 # Is three.js's WebGPURenderer worth moving to? (ensen#27)
 
-**Answer: stay with `WebGLRenderer` for now, and do ensen#26 on it.** The whole game runs on the new
-renderer and looks the same, so the move is possible and small. But it would make the game slower
-where it is slowest today, in the cab, and it gives ensen#26 nothing that the present renderer cannot
-do at the same speed. Waiting costs little: all but one of the shaders have been ported once, in about
+**Answer: stay with `WebGLRenderer` for now, and do ensen#26 on it.** In Chrome and Firefox a whole
+drive runs on the new renderer and looks the same, so the move is possible and small. But it would make
+the game slower where it is slowest today, in the cab; in Safari the drive did not start; and it gives
+ensen#26 nothing that the present renderer cannot do at the same speed. Waiting costs little: all but one of the shaders have been ported once, in about
 230 lines. *What would change the answer* is at the end.
 
 Tested with three.js 0.185.1 on an Apple M3 Pro (36 GB, macOS 27) in December 2026. The code is on the
@@ -136,10 +136,14 @@ effect (`GTAOPass`); it was not timed.
 | | WebGPU by default | What was seen |
 | --- | --- | --- |
 | Chrome | Mac and Windows since 113; Linux on some cards | All of it works |
-| Firefox | Windows since 141, Macs with Apple's chips since 145 or 147; not Linux, Android or Intel Macs | Tried in Playwright's Firefox 162, the engine of Zen 1.28. WebGPU is on without a setting. Same picture, 120 a second, 5 ms of render calls against 2, 99th percentile 17 ms against 9. The film needs the canvas. The fallback works |
-| Safari | macOS, iOS and iPadOS 26 and later | **Not yet tried.** Playwright's WebKit has no WebGPU, only the fallback: it works, but is ready after 30 s against 6 |
+| Firefox | Windows since 141, Macs with Apple's chips since 145 or 147; not Linux, Android or Intel Macs | Tried in Zen 1.28, which is Firefox 162. WebGPU is on without a setting, with the same picture and 120 a second. Render calls take 5 ms against 2, and the 99th percentile between frames is 17 ms against 9. The film needs the canvas. The fallback works, with 8 ms. The first start took 22 s against 6 |
+| Safari | macOS, iOS and iPadOS 26 and later | Tried in Safari 27.0.1. **The drive was not ready after 40 s on WebGPU**, with no error, and was given up; the present renderer was ready in 7 s and kept 60 a second. The film and the plants do run on WebGPU. Why the drive does not was not looked into |
 
-Playwright's browsers are not the real ones: they are test builds with a fresh profile and no extensions.
+One run each of the page below, on the same Mac. The long first start in Zen is at least partly shaders
+that are made once and then kept: in a test build of the same Firefox, WebGPU took 21 s the first time and
+6 s the second, and the present renderer 19 s and 6 s. A test build of Safari's engine without WebGPU ran
+the fallback, but was ready only after 30 s.
+
 Sources: the [implementation status](https://github.com/gpuweb/gpuweb/wiki/Implementation-Status) kept by
 the WebGPU group, [MDN](https://developer.mozilla.org/en-US/docs/Web/API/WebGPU_API) and its data, [caniuse](https://caniuse.com/webgpu),
 [WebKit on Safari 26](https://webkit.org/blog/16993/news-from-wwdc25-web-technology-coming-this-fall-in-safari-26-beta/),
@@ -198,7 +202,7 @@ Look again when one of these is true:
 
 - three.js no longer calls the renderer experimental. Its [manual](https://threejs.org/manual/en/webgpurenderer.html)
   says so for this version, and that one may see "missing features or a better performance with `WebGLRenderer`".
-- The same drives take no more render time than now: run `tests/webgpu-measure.ts` with a newer three.js.
+- The drive starts in Safari, and the same drives take no more render time than now: run `tests/webgpu-measure.ts` with a newer three.js.
 - ensen#26 wants something only the new one has, and the maintainer prefers the look enough to pay for it.
 - The game turns out to be limited by the graphics card on the computers it is played on.
 - three.js stops looking after `WebGLRenderer`.
