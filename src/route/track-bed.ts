@@ -112,7 +112,7 @@ export function beds(laid: Piece[], all: Piece[], centre: Place): Part[] {
 const SLEEPER_M = 2.6, TOPS = 8;
 /** Its height under the rails, at its ends and in the middle, where concrete dips; and half its width on top and at its foot. */
 const SEAT_Y = 0.06, FOOT_Y = 0.01, FORMS = { concrete: { END_Y: 0.052, DIP_Y: 0.038, HALF_M: 0.1, FOOT_M: 0.142 }, timber: { END_Y: 0.06, DIP_Y: 0.06, HALF_M: 0.11, FOOT_M: 0.132 } };
-const CLIP: readonly number[] = [0.8, 0.52, 0.38];
+const CLIP: readonly number[] = [0.42, 0.31, 0.25];
 
 /** A sleeper lying across x, wearing one of the tops in their picture, with the clips that hold both rails. */
 export function sleeperShape(gaugeM: number, top: number): THREE.BufferGeometry {

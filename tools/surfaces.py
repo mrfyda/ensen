@@ -182,7 +182,7 @@ def sleepers(folder):
         rail = np.exp(-(((np.abs(x) - RAIL_M) / 0.2) ** 2)) * (0.75 + 0.5 * fine); under = smooth(1.15, 0.7, np.abs(x)) * (0.35 + 0.6 * n)
         base = base * mix(np.ones(3), DUST, np.clip(rail, 0, 1) * 0.85) * mix(np.ones(3), GREASE, np.clip(under, 0, 1) * 0.8)
         # Stones lie over the long edges, and dirt in front of them.
-        edge = wide / 2 - np.abs(y); ragged = edge - 0.05 * noise(rng, x + 2, y + 1, 0.12, 5.2, 0.6); high = pile(stone_height, i)
+        edge = wide / 2 - np.abs(y); ragged = edge - 0.05 * noise(rng, x + 2, y + 1, 0.12, 5.2, 0.6) + (0 if i < 4 else 0.03); high = pile(stone_height, i)
         over = smooth(-0.04, 0.04, high - 0.2 - ragged / 0.045); base *= (1 - 0.55 * smooth(0.075, 0.0, ragged))[..., None]
         dirt = mix(np.ones(3), DUST, np.clip(rail, 0, 1) * 0.8) * mix(np.ones(3), GREASE, smooth(1.3, 0.8, np.abs(x)) * 0.65)
         tops.append(mix(base, pile(stone, i) * dirt * (1 if i < 4 else 0.7), over)); m = mix(bumps, pile(stone_normal, i), over); normals.append(m / np.linalg.norm(m, axis=-1, keepdims=True))
@@ -197,9 +197,9 @@ def rail(folder):
     w, h, rng = 1024, 256, np.random.default_rng(9); x, v = grid(w, h, 4.0, 1.0); rust = Source(folder, "Rust004", 0.8, even=0.3)
     up = np.clip(v / 0.72, 0, 1); across = (v - 0.77) / 0.22 * 0.072 - 0.036                    # as a share of 0.166 m; m from the middle of the head
     n, fine = noise(rng, x, v, 0.5, 4.0, 1.0), noise(rng, x, v * 0.25, 0.04, 4.0, 0.25)
-    side = rgb("#4f3f34") * (0.6 + 0.4 * grey(rust.grain(x, up * 0.17))[..., None] ** 0.8) * (0.8 + 0.4 * n)[..., None]
-    side = mix(side, rgb("#7d6c5c") * (0.8 + 0.4 * fine)[..., None], 0.4 * smooth(0.35, 0.05, up) * (0.4 + 0.8 * n))      # dust settles on the foot
-    side = mix(side, rgb("#33281f"), 0.6 * smooth(0.60, 0.72, up) * smooth(0.90, 0.80, up))                              # and none gets under the head
+    side = rgb("#43352c") * (0.25 + 0.75 * rust.grain(x, up * 0.17) ** np.array([0.7, 0.8, 0.9])) * (0.65 + 0.7 * n)[..., None] * (0.75 + 0.5 * fine)[..., None]
+    side = mix(side, rgb("#6b5b4c") * (0.6 + 0.8 * fine)[..., None], 0.6 * smooth(0.35, 0.02, up) * (0.4 + 0.8 * n))      # dust settles on the foot
+    side = mix(side, rgb("#241c16"), 0.75 * smooth(0.60, 0.72, up) * smooth(0.90, 0.80, up))                              # and none gets under the head
     # Wheels run on a band that is not in the middle, and leave its edges brown.
     wander = 0.0015 * np.sin(x * math.pi / 2) + 0.003 * (n - 0.5)
     bright = smooth(0.021, 0.0165, np.abs(across - 0.005 - wander) + 0.002 * (fine - 0.5))
@@ -221,7 +221,7 @@ def edge(folder):
         # The wall: panels of concrete, or old whitewash; streaks run down it, and the foot is black with brake dust.
         x, y = grid(w, WALL_PX, EDGE_M, 1.1); n, fine = noise(rng, x, y, 0.8, EDGE_M, 1.1), noise(rng, x, y, 0.06, EDGE_M, 1.1)
         runs = noise(rng, x, y * 0.08, 0.07, EDGE_M, 1.1, 2) * 0.6 + noise(rng, x, y * 0.05, 0.35, EDGE_M, 1.1, 2) * 0.4
-        body = rgb("#b9b1a2" if country else "#a9a49a") * wall.grain(x, y) * (0.8 + 0.4 * n)[..., None]
+        body = rgb("#aaa293" if country else "#9b968c") * wall.grain(x, y) * (0.8 + 0.4 * n)[..., None]
         if country: body = mix(body, rgb("#8c8071") * plain.grain(x, y), smooth(0.52, 0.6, fine * 0.4 + n * 0.6) * 0.9)
         streak = smooth(0.5, 0.75, runs) * smooth(0.1, 1.0, y + 0.3 * n); body = body * mix(np.ones(3), np.array([0.45, 0.40, 0.34]), streak * 0.75)
         foot = smooth(0.55, 0.05, y - 0.35 * (n - 0.5)); body = body * mix(np.ones(3), np.array([0.34, 0.27, 0.21]), foot * 0.85)
@@ -252,9 +252,9 @@ def edge(folder):
 def paving(folder):
     """Concrete flags of 40 cm, 6.4 m by 3.2: no two alike, a few newer, dirt in the joints and where water stands."""
     w, h, rng = 2048, 1024, np.random.default_rng(5); W, H, F = 6.4, 3.2, 0.4; x, y = grid(w, h, W, H); speck = Source(folder, "granular_concrete", 1.6, even=0.1)
-    i, j = np.floor(x / F).astype(int), np.floor(y / F).astype(int); k = j * 16 + i; tone, warm, tilt = rng.random(128), rng.random(128), rng.normal(0, 0.006, (128, 2))
+    j = np.floor(y / F).astype(int); x = np.mod(x + (j % 2) * F / 2, W); i = np.floor(x / F).astype(int); k = j * 16 + i; tone, warm, tilt = rng.random(128), rng.random(128), rng.normal(0, 0.006, (128, 2))
     u, v = np.mod(x, F), np.mod(y, F); rim = np.minimum(np.minimum(u, F - u), np.minimum(v, F - v)); n, fine = noise(rng, x, y, 1.1, W, H), noise(rng, x, y, 0.05, W, H)
-    top = mix(rgb("#8f8a82"), rgb("#928a7f"), warm[k]) * speck.grain(x + tone[k] * 1.6, y + warm[k] * 1.6) * (0.93 + 0.12 * tone[k] + 0.08 * (rng.random(128) > 0.95)[k])[..., None]
+    top = mix(rgb("#8f8a82"), rgb("#928a7f"), warm[k]) * speck.grain(x + tone[k] * 1.6, y + warm[k] * 1.6) * (0.88 + 0.16 * tone[k] + 0.14 * (rng.random(128) > 0.95)[k])[..., None]
     gap = smooth(0.0035, 0.001, rim); dirt = smooth(0.03, 0.0, rim - 0.015 * fine) * (0.35 + 0.65 * n); top = top * mix(np.ones(3), np.array([0.6, 0.54, 0.46]), dirt * 0.7) * (0.82 + 0.36 * n)[..., None]
     top = mix(top, rgb("#4b4438") * (0.7 + 0.6 * fine)[..., None], gap * 0.75)
     for _ in range(90):                                                                                                  # chewing gum and drips
@@ -278,8 +278,17 @@ def cement(folder):
     save("cement", top, 76); save("cement-normal", both(slope(-0.005 * np.maximum(joint, crack), S, S), coat.at("normal", x, y), 0.8), 78, (512, 512), normal=True)
 
 
+def stains(folder):
+    """What water, feet and years leave on any large surface, as a share of the light. It is laid over others at a size of its own, so that they repeat together only far apart."""
+    px, rng = 512, np.random.default_rng(3); S = 1.0; x, y = grid(px, px, S, S); n, m, fine = noise(rng, x, y, 0.33, S, S, 4), noise(rng, x, y, 0.12, S, S, 3), noise(rng, x, y, 0.02, S, S)
+    v = 0.72 + 0.56 * n; v = v - 0.16 * smooth(0.5, 0.62, m) * (0.5 + 0.5 * fine); v = v + 0.10 * smooth(0.40, 0.30, m)
+    for _ in range(26):
+        cx, cy, r = rng.random(3); r = 0.01 + 0.035 * r ** 2; d = np.hypot(np.mod(x - cx + S / 2, S) - S / 2, np.mod(y - cy + S / 2, S) - S / 2) + 0.012 * (fine - 0.5); v = v - (0.05 + 0.12 * rng.random()) * smooth(r, r * 0.7, d)
+    save("stains", np.clip(v, 0.35, 1), 76)
+
+
 # ── Commands ────────────────────────────────────────────────────────────────
-MADE = {"ballast": ballast, "smear": smear, "sleepers": sleepers, "rail": rail, "edge": edge, "paving": paving, "cement": cement}
+MADE = {"ballast": ballast, "smear": smear, "sleepers": sleepers, "rail": rail, "edge": edge, "paving": paving, "cement": cement, "stains": stains}
 
 def raw(url):
     time.sleep(0.5)

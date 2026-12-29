@@ -136,6 +136,8 @@ function createSurfaces(): Surfaces {
   const concrete = concreteTexture(), rail = surfacePicture("rail", 0x6b5142), ofRail = surfacePicture("rail-metal", 0xff8080, true);
   /** What has a picture of its colour and one of its relief. */
   const pictured = (name: string, plain: number, more: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ map: surfacePicture(name, plain), normalMap: surfacePicture(`${name}-normal`, FLAT, true), roughness: 0.95, ...more });
+  /** The same, with stains over it that repeat after so many times its own length. */
+  const stained = (it: THREE.MeshStandardMaterial, times: number) => { it.aoMap = surfacePicture("stains", 0xe0e0e0, true); it.aoMap.repeat.set(1 / times, 1 / times / 1.3); return it; };
   const ballast = pictured("ballast", 0x9b9085, { vertexColors: true });
   const scatter = ballast.clone();
   Object.assign(scatter, { alphaMap: surfacePicture("ballast-height", 0xc0c0c0, true), alphaTest: 0.49, alphaToCoverage: true });
@@ -146,7 +148,7 @@ function createSurfaces(): Surfaces {
     polished: shutOut(new THREE.MeshStandardMaterial({ map: rail, roughnessMap: ofRail, metalnessMap: ofRail, roughness: 1, metalness: 1 })),
     sleeper: shutOut(pictured("sleepers", 0x7d7064, { vertexColors: true, transparent: true })),
     concrete: shutOut(new THREE.MeshStandardMaterial({ map: concrete, roughness: 0.9 })),
-    paving: shutOut(pictured("paving", 0x8f8a82, { roughness: 0.88 })), cement: shutOut(pictured("cement", 0xa1978a, { roughness: 0.92 })), edge: shutOut(pictured("edge", 0xa49b8d, { roughness: 0.88 })),
+    paving: shutOut(stained(pictured("paving", 0x8f8a82, { roughness: 0.88 }), 2.7)), cement: shutOut(stained(pictured("cement", 0xa1978a, { roughness: 0.92 }), 3.7)), edge: shutOut(pictured("edge", 0xa49b8d, { roughness: 0.88 })),
     steel: new THREE.MeshStandardMaterial({ color: 0x8d9396, roughness: 0.5, metalness: 0.6 }),
     mast: shutOut(new THREE.MeshStandardMaterial({ color: 0x8d9396, roughness: 0.5, metalness: 0.6, vertexColors: true })),
     wire: new THREE.MeshBasicMaterial({ color: 0x1d1a18, side: THREE.DoubleSide }),
