@@ -39,21 +39,21 @@ for (let run = 0; run < Number(o.runs); run++) for (const mode of o.modes.split(
     await page.waitForTimeout(2500);
     for (const [speed, seconds] of o.phases.split(",").map((v) => v.split(":").map(Number))) {
     const got = await page.evaluate(async ({ seconds, speed }) => {
-      const e = (window as any).__ensen, t = (window as any).__timing, from = t.frames.length, gpuFrom = t.gpu.length, pos = e.pos;
+      const e = (window as any).__ensen, t = (window as any).__timing, from = t.frames.length, gpuFrom = Object.fromEntries(Object.entries(t.gpu).map(([k, v]: any) => [k, v.length])), pos = e.pos;
       e.autopilot(speed);
       await new Promise((r) => setTimeout(r, seconds * 1000));
       const f = t.frames.slice(from), gaps = f.slice(1).map((v: any, i: number) => v.at - f[i].at), info = t.renderers.world?.info;
-      return { first: t.first, gaps, cpu: f.map((v: any) => v.cpu), gpu: t.gpu.slice(gpuFrom), went: e.pos - pos, calls: info?.render.drawCalls ?? info?.render.calls, triangles: info?.render.triangles, held: { ...info?.memory }, shows: e.shows };
+      return { first: t.first, gaps, cpu: f.map((v: any) => v.cpu), gpu: Object.entries(t.gpu).map(([k, v]: any) => v.slice(gpuFrom[k])), went: e.pos - pos, calls: info?.render.drawCalls ?? info?.render.calls, triangles: info?.render.triangles, held: { ...info?.memory }, shows: e.shows };
     }, { seconds, speed });
     const cdp = await browser.newBrowserCDPSession(), { processInfo } = await cdp.send("SystemInfo.getProcessInfo"), pid = processInfo.find((p) => p.type === "GPU")!.id;
     const feet = execFileSync("footprint", ["-p", String(pid)], { encoding: "utf8" }), gpuMB = /Footprint: ([\d.]+ [KMG]B)/.exec(feet)?.[1];
     const own = await page.context().newCDPSession(page);
     await own.send("HeapProfiler.collectGarbage");
     const jsMB = await page.evaluate(() => (performance as any).memory.usedJSHeapSize / 1e6);
-    const { gaps, cpu, gpu } = got as { gaps: number[]; cpu: number[]; gpu: number[] };
+    const { gaps, cpu, gpu } = got as { gaps: number[]; cpu: number[]; gpu: number[][] }, sum = (f: number) => gpu.reduce((all, v) => all + (v.length ? at(v, f) : 0), 0);
     const row = {
       query, mode, tell: o.tell, from: o.from, clock: o.clock, speed, keys: o.keys, free: o.free, frames: gaps.length, median: r1(at(gaps, 0.5)), p99: r1(at(gaps, 0.99)), over17: r1((100 * gaps.filter((g) => g > 17).length) / gaps.length),
-      over50: gaps.filter((g) => g > 50).length, worst: r1(Math.max(...gaps)), cpu: r1(at(cpu, 0.5)), cpu99: r1(at(cpu, 0.99)), cpuWorst: r1(Math.max(...cpu)), gpu: r1(at(gpu, 0.5)), gpu99: r1(at(gpu, 0.99)), gpuN: gpu.length,
+      over50: gaps.filter((g) => g > 50).length, worst: r1(Math.max(...gaps)), cpu: r1(at(cpu, 0.5)), cpu99: r1(at(cpu, 0.99)), cpuWorst: r1(Math.max(...cpu)), gpu: r1(sum(0.5)) || null, gpu99: r1(sum(0.99)) || null, gpuN: gpu.map((v) => v.length),
       cab: Math.round(got.first.cab), world: Math.round(got.first.world), ready: Math.round(got.first.ready), jsMB: Math.round(jsMB), gpuMB, went: Math.round(got.went), calls: got.calls, triangles: got.triangles, held: got.held, shows: got.shows, said: said.length, one: said[0]?.slice(0, 120),
     };
     if (o.out) fs.appendFileSync(o.out, `${JSON.stringify(row)}\n`);

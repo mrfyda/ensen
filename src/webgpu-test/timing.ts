@@ -6,8 +6,8 @@ import type { Renderer } from "three/webgpu";
 export interface Timing {
   /** For each frame of the page (ms): when it began, and what the calls that draw took of it. */
   frames: { at: number; cpu: number }[];
-  /** What the graphics card took of each frame that it told us about (ms). */
-  gpu: number[];
+  /** What the graphics card took of each frame that it told us about (ms), for the cab and for the world. */
+  gpu: Record<string, number[]>;
   /** When each of them first drew to the page, and when the drive could begin (ms since the page was asked for). */
   first: Record<string, number>;
   renderers: Record<string, unknown>;
@@ -21,7 +21,7 @@ export interface Timing {
   shoot: boolean;
   picture: string | null;
 }
-export const timing: Timing = { frames: [], gpu: [], first: {}, renderers: {}, seen: {}, backend: "WebGL", said: [], shoot: false, picture: null };
+export const timing: Timing = { frames: [], gpu: {}, first: {}, renderers: {}, seen: {}, backend: "WebGL", said: [], shoot: false, picture: null };
 Object.assign(window, { __timing: timing });
 
 const say = (...what: unknown[]) => { if (timing.said.length < 40) timing.said.push(what.map(String).join(" ").slice(0, 240)); };
@@ -55,7 +55,8 @@ requestAnimationFrame(tick);
 export function timed<R extends WebGLRenderer>(renderer: R, name: string, gpu: boolean): R {
   const { render } = renderer, newer = renderer as unknown as Renderer & { isRenderer?: boolean };
   timing.renderers[name] = renderer;
-  const clock = gpu && !newer.isRenderer ? timer(renderer.getContext() as WebGL2RenderingContext) : null;
+  const took: number[] = timing.gpu[name] = [];
+  const clock = gpu && !newer.isRenderer ? timer(renderer.getContext() as WebGL2RenderingContext, took) : null;
   let asked = false;
   if (newer.isRenderer) timing.backend = (newer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? "WebGPU" : "WebGL 2 by the new renderer";
   // The new renderer draws its shadows by calling this again from within, which is not to be counted twice.
@@ -75,14 +76,14 @@ export function timed<R extends WebGLRenderer>(renderer: R, name: string, gpu: b
     if (last) last.cpu += performance.now() - from;
     if (gpu && newer.isRenderer && !asked) {
       asked = true;
-      void newer.resolveTimestampsAsync("render").then((ms) => { asked = false; if (ms) timing.gpu.push(ms); }, () => {});
+      void newer.resolveTimestampsAsync("render").then((ms) => { asked = false; if (ms) took.push(ms); }, () => {});
     }
   };
   return renderer;
 }
 
 /** https://registry.khronos.org/webgl/extensions/EXT_disjoint_timer_query_webgl2/ */
-function timer(gl: WebGL2RenderingContext) {
+function timer(gl: WebGL2RenderingContext, took: number[]) {
   const ext = gl.getExtension("EXT_disjoint_timer_query_webgl2") as { TIME_ELAPSED_EXT: number; GPU_DISJOINT_EXT: number } | null;
   if (!ext) return null;
   const waiting: WebGLQuery[] = [];
@@ -94,7 +95,7 @@ function timer(gl: WebGL2RenderingContext) {
       gl.endQuery(ext.TIME_ELAPSED_EXT);
       while (waiting.length && gl.getQueryParameter(waiting[0], gl.QUERY_RESULT_AVAILABLE)) {
         const q = waiting.shift()!;
-        if (!gl.getParameter(ext.GPU_DISJOINT_EXT)) timing.gpu.push(gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6);
+        if (!gl.getParameter(ext.GPU_DISJOINT_EXT)) took.push(gl.getQueryParameter(q, gl.QUERY_RESULT) / 1e6);
         gl.deleteQuery(q);
       }
     },
