@@ -85,7 +85,7 @@ const STEP_M = 1;
 export function relief(x: number, y: number, off: number, gaugeM: number): [out: number, up: number] {
   const o = off + Math.max(0, BROAD_M - gaugeM) / 2, a = lumps(x, y) - 0.5, b = pebbles(x, y) - 0.5, c = heaps(x, y) - 0.5, { smoothstep } = THREE.MathUtils;
   const atRail = 1 - smoothstep(Math.abs(o - railAt(BROAD_M)), 0.12, 0.3), beyond = smoothstep(o, 1.1, 1.5), edge = smoothstep(o, 1.9, 2.5);
-  return [edge * (0.36 * c + 0.22 * a), (1 - atRail) * ((1 - beyond) * (0.03 * b - 0.01) + beyond * (0.022 * (1 - edge) + 0.09 * a + 0.04 * b)) - 0.012 * atRail];
+  return [edge * (0.5 * c + 0.3 * a), (1 - atRail) * ((1 - beyond) * (0.03 * b - 0.01) + beyond * Math.min(0.06, 0.022 * (1 - edge) + 0.12 * a + 0.05 * b)) - 0.012 * atRail];
 }
 
 /** Height of a bed that lies flat, at a distance from the middle of its track. */
