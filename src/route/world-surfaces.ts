@@ -141,6 +141,7 @@ function createSurfaces(): Surfaces {
   Object.assign(scatter, { alphaMap: surfacePicture("ballast-height", 0xc0c0c0, true), alphaTest: 0.49, alphaToCoverage: true });
   return {
     ballast: shutOut(ballast), scatter: shutOut(scatter),
+    smear: shutOut(new THREE.MeshStandardMaterial({ map: surfacePicture("smear", 0xcccccc), vertexColors: true, transparent: true, depthWrite: false, opacity: 0, visible: false, roughness: 0.95 })),
     rust: shutOut(new THREE.MeshStandardMaterial({ map: rail, roughness: 0.85 })),
     polished: shutOut(new THREE.MeshStandardMaterial({ map: rail, roughnessMap: ofRail, metalnessMap: ofRail, roughness: 1, metalness: 1 })),
     sleeper: shutOut(pictured("sleepers", 0x7d7064, { vertexColors: true, transparent: true })),
@@ -157,6 +158,14 @@ function createSurfaces(): Surfaces {
     painted: shutOut(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.1 })),
     lampglass: new THREE.MeshStandardMaterial({ color: 0xd8dad8, roughness: 0.4, emissive: 0xffe2b0, emissiveIntensity: 0 }),
   };
+}
+
+/** At speed sleepers go, and stones run into streaks. */
+export function blurTrack({ sleeper, smear }: Surfaces, velMs: number, spacingM: number): void {
+  sleeper.opacity = sleeperVisibility(velMs, spacingM);
+  sleeper.visible = sleeper.opacity > 0.01;
+  smear.opacity = 0.9 * (1 - sleeper.opacity);
+  smear.visible = smear.opacity > 0.01;
 }
 
 /** A station's name board, and the height of the band with its name on a wall (m). */
@@ -209,6 +218,7 @@ export class Mesher {
       if (!geometry.getAttribute("position").count) return null;
       const it = new THREE.Mesh(geometry, material);
       it.receiveShadow = true;
+      if (surface === "smear") it.renderOrder = 1;                  // over the sleepers
       return it;
     }
     if (!places?.length) return null;

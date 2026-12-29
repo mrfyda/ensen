@@ -154,6 +154,14 @@ def ballast(folder):
     save("ballast", out, 72); save("ballast-normal", normal, 80, (1024, 1024), normal=True); save("ballast-height", 0.5 + 0.5 * height, 60, (512, 512))
 
 
+def smear(folder):
+    """How far stones, passing too fast to be seen, are lighter or darker than the rest: 8 m along, 4 across."""
+    out, _, _ = stones(folder); w, h = 512, 512; light = np.asarray(Image.fromarray(grey(out).astype(np.float32)).resize((1024, 1024), Image.BOX))
+    reach = np.convolve(np.ones(90), np.ones(60)); reach /= reach.sum(); wide = np.concatenate([light, np.roll(light, 389, 0)], 1); n = wide.shape[1]
+    run = np.fft.irfft(np.fft.rfft(wide, axis=1) * np.fft.rfft(reach, n)[None], n, axis=1); run = 1 + 1.6 * (run / run.mean() - 1)
+    save("smear", np.repeat(run[:, :, None], 3, 2) * 0.6, 70, (w, h))
+
+
 # ── Sleepers ────────────────────────────────────────────────────────────────
 # Eight tops above each other, four of concrete and four of timber, each `SLEEPER_M` long and wide.
 SLEEPER_M, RAIL_M = (2.6, 0.30), 0.87
@@ -271,7 +279,7 @@ def cement(folder):
 
 
 # ── Commands ────────────────────────────────────────────────────────────────
-MADE = {"ballast": ballast, "sleepers": sleepers, "rail": rail, "edge": edge, "paving": paving, "cement": cement}
+MADE = {"ballast": ballast, "smear": smear, "sleepers": sleepers, "rail": rail, "edge": edge, "paving": paving, "cement": cement}
 
 def raw(url):
     time.sleep(0.5)

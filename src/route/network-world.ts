@@ -14,7 +14,7 @@ import { Tunnels } from "./tunnels.ts";
 import { boreId, ROW_M, TILE_M, TILES, tilesNear } from "./world-builder.ts";
 import { CHUNK_M } from "./world-parts.ts";
 import { GRASS_M, isGrass } from "./world.ts";
-import { Mesher, sleeperVisibility } from "./world-surfaces.ts";
+import { blurTrack, Mesher } from "./world-surfaces.ts";
 
 import type { Bore } from "./tunnels.ts";
 import type { Made, Wanted, WorldRun } from "./world-builder.ts";
@@ -235,9 +235,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
         if (wanted.what === "length") for (const it of group.children) if (it instanceof THREE.Mesh && isGrass(it, mesher)) it.visible = !it.frustumCulled || Math.hypot(x - nose.x, y - nose.y) < GRASS_M;
       }
       sheet.position.y = SEA_M - nose.z;
-      const { sleeper } = mesher.surfaces;
-      sleeper.opacity = sleeperVisibility(velMs, run.sleeperSpacingM);
-      sleeper.visible = sleeper.opacity > 0.01;
+      blurTrack(mesher.surfaces, velMs, run.sleeperSpacingM);
     },
     readyAt: (s) => !settling && inPlace(s, 100),
     async prepare(renderer, scene, camera) {

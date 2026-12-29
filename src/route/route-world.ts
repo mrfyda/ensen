@@ -9,7 +9,7 @@ import { createOverheadLine } from "./overhead-line.ts";
 import { Tunnels } from "./tunnels.ts";
 import { CHUNK_M, createPartsBuilder } from "./world-parts.ts";
 import { GRASS_M, isGrass } from "./world.ts";
-import { Mesher, sleeperVisibility } from "./world-surfaces.ts";
+import { blurTrack, Mesher } from "./world-surfaces.ts";
 
 import type { TrackPlan } from "./alignment.ts";
 import type { Place } from "./ribbon.ts";
@@ -114,9 +114,7 @@ export function createRouteWorld(o: RouteWorldOpts): RouteWorld {
       }
       beyond.position.y = far ? SEA_M - nose.z : -nose.z - 20;
       horizon?.position.set(-nose.x, -nose.z, nose.y);
-      const { sleeper } = mesher.surfaces;
-      sleeper.opacity = sleeperVisibility(velMs, o.sleeperSpacingM);
-      sleeper.visible = sleeper.opacity > 0.01;
+      blurTrack(mesher.surfaces, velMs, o.sleeperSpacingM);
     },
     dispose() { for (const { group } of chunks.values()) mesher.drop(group); chunks.clear(); jobs = []; },
   };

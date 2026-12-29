@@ -38,7 +38,7 @@ const LAMP_REACH_M = 14, LAMP_APART_M = 24, LAMP_HIGH_M = 4.2;
 const BENCH_M = 1.8, BENCH_APART_M = 36;
 
 export type Surface =
-  | "ballast" | "scatter" | "rust" | "polished" | "sleeper" | "concrete" | "paving" | "cement" | "edge" | "steel" | "mast" | "wire" | "deck" | "ground" | "stone" | "lining" | "grass"
+  | "ballast" | "scatter" | "smear" | "rust" | "polished" | "sleeper" | "concrete" | "paving" | "cement" | "edge" | "steel" | "mast" | "wire" | "deck" | "ground" | "stone" | "lining" | "grass"
   | "painted" | "lampglass";
 
 export interface Part {

@@ -31,8 +31,14 @@ const HALF_BED: Section = [[0, BALLAST_Y], [0.5, BALLAST_Y], [0.72, BALLAST_Y], 
 /** Its foot, where stones lie singly on the ground, and how much of the ground they hide there. */
 const FOOT: Section = [[3.2, -0.68], [3.5, GROUND_Y + 0.02], [4, GROUND_Y + 0.02]], COVER = [1, 0.72, 0.49];
 
+/** Over all of it lies what is seen of it at speed: just above the sleepers, and down to the shoulder. */
+const HALF_SMEAR: Section = [[0, -0.158], [0.5, -0.158], [0.72, -0.158], [1.02, -0.158], [1.29, -0.158], [1.31, -0.158], [1.6, -0.19], [2.2, -0.19], [2.62, -0.31]];
+/** Mean colours of the pictures, over the 0.6 that the streaks are of white. */
+const SMEARED = { stone: [0.49, 0.42, 0.345], concrete: [0.385, 0.31, 0.235], timber: [0.15, 0.105, 0.075] };
+
 const mirrored = (half: Section): Section => half.map(([x, y]): [number, number] => [-x, y]).reverse();
 const BED: Section = [...mirrored(HALF_BED), ...HALF_BED.slice(1)];
+const SMEAR: Section = [...mirrored(HALF_SMEAR), ...HALF_SMEAR.slice(1)];
 const shifted = (section: Section, by: number): Section => section.map(([x, y]) => [x + by, y]);
 /** The bed of a narrower gauge is narrower by as much. */
 const narrowed = (section: Section, gaugeM: number): Section => section.map(([x, y]) => [x - (Math.sign(x) * Math.max(0, BROAD_M - gaugeM)) / 2, y]);
@@ -64,8 +70,8 @@ function dirt(x: number, y: number, off: number, gaugeM: number, atPlatform: num
 
 /** Ballast, rails and their heads, for some lengths of track among `all` that are near. */
 export function beds(laid: Piece[], all: Piece[], centre: Place): Part[] {
-  const bed = new Ribbon(centre), foot = new Ribbon(centre), rust = new Ribbon(centre), head = new Ribbon(centre);
-  for (const { points: p, z, dark, lamp, along, gaugeM } of laid) {
+  const bed = new Ribbon(centre), foot = new Ribbon(centre), smear = new Ribbon(centre), rust = new Ribbon(centre), head = new Ribbon(centre);
+  for (const { points: p, z, dark, lamp, along, gaugeM, timber } of laid) {
     // Where tracks come together their beds overlap, and have to be as dirty as each other there.
     const beside: number[][] = [], near = (i: number) => (beside[i] ??= all.flatMap(({ points: q }) => {
       const found: number[] = [];
@@ -83,6 +89,13 @@ export function beds(laid: Piece[], all: Piece[], centre: Place): Part[] {
     };
     bed.lay(p, z, narrowed(BED, gaugeM), { dark, lamp, paint: (x, y, i, k) => { const at = Math.max(0, Math.abs(BED[k][0]) - 2.4) / 0.8; return paint(x, y, i).map((v, c) => v * (1 - at * (1 - EARTH[c]))); } });
     for (const [side, cover] of [[mirrored(FOOT), [...COVER].reverse()], [FOOT, COVER]] as const) foot.lay(p, z, narrowed(side, gaugeM), { dark, lamp, paint: (x, y, i, k) => [...paint(x, y, i).map((v, c) => v * EARTH[c]), cover[k]] });
+    const [stone, sleeper] = timber ? [SMEARED.stone, SMEARED.timber] : [SMEARED.stone, SMEARED.concrete];
+    smear.lay(p, z, narrowed(SMEAR, gaugeM), {
+      dark, lamp, along: { v: SMEAR.map(([x]) => x / 4), tileM: 8, from: along }, paint: (x, y, i, k) => {
+        const [right] = SMEAR[k], share = Math.abs(right) < SLEEPER_M / 2 ? 0.45 : 0;
+        return [...paint(x, y, i).map((v, c) => (1 - share) * v * stone[c] + share * sleeper[c]), Math.abs(right) < 2.5 ? 1 : 0];
+      },
+    });
     for (const side of [-1, 1]) {
       const at = side * railAt(gaugeM), on = (v: number[]): Along => ({ v, tileM: RAIL_TILE_M, from: along + (side > 0 ? 1.7 : 0) });
       rust.lay(p, z, shifted(RAIL, at), { dark, lamp, along: on(SIDE_V) });
@@ -90,7 +103,7 @@ export function beds(laid: Piece[], all: Piece[], centre: Place): Part[] {
     }
   }
   return [
-    { surface: "ballast", geometry: bed.geometry(BALLAST_TILE_M) }, { surface: "scatter", geometry: foot.geometry(BALLAST_TILE_M) },
+    { surface: "ballast", geometry: bed.geometry(BALLAST_TILE_M) }, { surface: "scatter", geometry: foot.geometry(BALLAST_TILE_M) }, { surface: "smear", geometry: smear.geometry() },
     { surface: "rust", geometry: rust.geometry() }, { surface: "polished", geometry: head.geometry() },
   ];
 }
