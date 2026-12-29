@@ -91,6 +91,7 @@ await Promise.all([0, 1, 2].map(async () => {
       if (o.run) {
         const shots = await page.evaluate(({ n, step, speed }) => {
           const e = (window as any).__ensen, view = e.outside, eye = { seat: { behind: 1.6, up: 2.6, right: 0 }, position: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: -0.2, fov: 58 };
+          view.inCab(true);
           return Array.from({ length: n }, (_, i) => { view.renderFrom(e.pos + i * step, speed, eye); return view.canvas.toDataURL("image/png").split(",")[1]; });
         }, { n: Number(o.run), step: Number(o.step), speed: Number(o.speed) });
         shots.forEach((s, i) => fs.writeFileSync(path.join(out, `${name}-${time}-run${String(i).padStart(2, "0")}.png`), Buffer.from(s, "base64")));
