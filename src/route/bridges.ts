@@ -18,6 +18,7 @@ import type { Place, Tint, Vec } from "./ribbon.ts";
  * track and over it. double: those with a road on top. slab, beams, box: concrete, the last for long spans. suspension: hung from cables.
  */
 export type BridgeKind = "arches" | "girder" | "truss" | "through" | "double" | "slab" | "beams" | "box" | "suspension";
+export type BridgePaint = "red" | "green" | "grey" | "white";
 /** Kinds whose track lies on steel, with no ballast. */
 export const ON_STEEL = new Set<BridgeKind>(["girder", "truss", "through", "double", "suspension"]);
 
@@ -39,15 +40,18 @@ const ROAD_RIM: Deck = { rim: [[0, 0.02], [0, 0.15], [0.95, 0.15], [0.95, -0.35]
 const MAIN_RIM: Deck = { rim: [[0, 0.02], [0.18, 0.3], [0.28, 0.85], [0.48, 0.85], [0.48, 0.05], [0.9, 0.05], [0.9, -0.5], [0.7, -0.6]], under: -0.6, floor: 0, rail: { out: 0.82, up: 0.05, high: 1.0, bars: true } };
 /** Of steel: a floor of plates under the sleepers, and a walkway beside them. */
 const PLATE_UP = -0.4, WALK_M = 2.75, TRUSS_OUT_M = 3.05;
+/** The road on top of a double one: how far out from the track it reaches, and how high it lies. */
+const ROAD_OUT_M = 4.1, ROAD_UP_M = 7.35, ASPHALT: Tint = [0.09, 0.09, 0.095, 0];
 
 /** Paint and rust: the greys and greens of steel bridges, as linear light; which is a bridge's own chance. The last number keeps it from shining like bare metal. */
 const PAINTS: Tint[] = [[0.27, 0.29, 0.28, 0.55], [0.2, 0.25, 0.22, 0.55], [0.33, 0.33, 0.31, 0.5], [0.24, 0.27, 0.3, 0.55]];
-const RED: Tint = [0.34, 0.085, 0.045, 0.45], GALVANISED: Tint = [0.36, 0.37, 0.37, 0.7], RAILS: Tint = [0.12, 0.08, 0.06, 0.6];
+const PAINTED: Record<BridgePaint, Tint> = { red: [0.3, 0.075, 0.045, 0.45], green: [0.055, 0.19, 0.12, 0.4], grey: [0.38, 0.4, 0.41, 0.5], white: [0.62, 0.62, 0.6, 0.2] };
+const GALVANISED: Tint = [0.36, 0.37, 0.37, 0.7], RAILS: Tint = [0.12, 0.08, 0.06, 0.6];
 
 /** How long the spans of each kind are, about (m), and between which bounds a stone arch is. */
 const SPAN_M: Record<BridgeKind, number> = { arches: 11, girder: 20, truss: 38, through: 42, double: 58, slab: 13, beams: 21, box: 38, suspension: 1013 };
 
-export interface BridgePlan { body: BridgeBody; kind: BridgeKind; road?: "main" | "street" | "foot"; paint?: "red"; seed: number; supports: number[]; haunch?: number; depth?: number }
+export interface BridgePlan { body: BridgeBody; kind: BridgeKind; road?: "main" | "street" | "foot"; paint?: BridgePaint; arched?: boolean; /** Whether it goes on from another part of the same bridge, and into another. */ after?: boolean; before?: boolean; seed: number; supports: number[]; haunch?: number; depth?: number; /** Whether it is seen from so near that railings need their bars. */ fine?: boolean }
 
 /** Where the piers of a bridge stand, its two ends among them: as given, or evenly, moved off what runs underneath. */
 export function supportsOf(body: BridgeBody, kind: BridgeKind, highest: number, below: Below, given?: number[]): number[] {
@@ -80,10 +84,10 @@ class Raising {
   private readonly steps: number[];
   constructor(plan: BridgePlan, span: Span, below: Below, into: Masses, centre: Place) {
     this.plan = plan; this.span = span; this.below = below; this.into = into; this.centre = centre; this.body = plan.body;
-    this.tint = plan.paint === "red" ? RED : PAINTS[plan.seed % PAINTS.length];
+    this.tint = plan.paint ? PAINTED[plan.paint] : PAINTS[plan.seed % PAINTS.length];
     const n = Math.max(1, Math.ceil((span.to - span.from) / 5));
     this.steps = Array.from({ length: n + 1 }, (_, i) => span.from + ((span.to - span.from) * i) / n);
-    into.stone.paint = 0.9 + 0.2 * ((plan.seed * 0.37) % 1); into.concrete.paint = 0.92 + 0.2 * ((plan.seed * 0.61) % 1);
+    into.stone.paint = 0.9 + 0.2 * ((plan.seed * 0.37) % 1); into.concrete.paint = plan.paint === "white" ? 1.4 : 0.92 + 0.2 * ((plan.seed * 0.61) % 1);
   }
 
   all(): void {
@@ -92,8 +96,8 @@ class Raising {
     else if (kind === "slab" || kind === "beams" || kind === "box") this.concrete();
     else this.steelwork();
     const { first, last, from, to } = this.span;
-    if (first) this.abutment(from, -1); else this.pier(from);
-    if (last) this.abutment(to, 1);
+    if (first && !this.plan.after) this.abutment(from, -1); else this.pier(from);
+    if (last && !this.plan.before) this.abutment(to, 1);
   }
 
   // ── Places ───────────────────────────────────────────────────────────────
@@ -137,7 +141,7 @@ class Raising {
   /** Posts and rails, and bars between them where people pass. */
   private railing({ rail }: Deck, tint: Tint, from: number, to: number): void {
     if (!rail) return;
-    const { steel } = this.into, n = Math.max(1, Math.round((to - from) / 2)), { out, up, high, bars } = rail;
+    const { steel } = this.into, n = Math.max(1, Math.round((to - from) / 2)), { out, up, high } = rail, bars = rail.bars && this.plan.fine;
     for (const side of [-1, 1]) {
       for (let i = 0; i <= n; i++) {
         const u = from + ((to - from) * i) / n, [wx, , wz] = this.body.way(u), across = this.outward(u, side), foot = this.edge(u, side, out, up), head = this.edge(u, side, out, up + high);
@@ -200,7 +204,7 @@ class Raising {
   /** How deep what carries the deck is, under it, some way along the span (m). */
   private depth(u: number): number {
     const { kind, haunch = 0, depth, road } = this.plan, { from, to, first, last } = this.span, long = to - from, f = (u - from) / long;
-    const own = depth ?? (kind === "slab" ? Math.max(0.35, long / 22 - 0.2) : kind === "beams" ? Math.max(0.8, Math.min(2.1, long / (road ? 18 : 14))) : Math.max(1.8, long / 15));
+    const own = depth ?? (kind === "slab" ? Math.max(0.35, Math.min(1.1, long / 22 - 0.2)) : kind === "beams" ? Math.max(0.8, Math.min(2.1, long / (road ? 18 : 14))) : Math.max(1.8, Math.min(4.5, long / 15)));
     // Deepest over a pier, where there is one.
     const toPier = f < 0.5 ? (first ? 0 : 1 - 2 * f) : last ? 0 : 2 * f - 1;
     return own + haunch * toPier ** 2;
@@ -237,11 +241,13 @@ class Raising {
   private steelwork(): void {
     const { body, tint, into: { steel }, plan: { kind, road } } = this, { from, to } = this.span, long = to - from, middle = (u: number) => (body.leftAt(u) + body.rightAt(u)) / 2;
     const [wx, , wz] = body.way((from + to) / 2), across: Vec = this.outward((from + to) / 2, 1), high = (h: number): Vec => [0, h, 0], along = (m: number): Vec => [wx * m, 0, wz * m], out = (m: number): Vec => [across[0] * m, 0, across[2] * m];
-    const roadUp = road ? 0 : PLATE_UP, wide = road ? 0.1 : 2.05, walk = road ? 0.1 : WALK_M;
+    const over = kind === "through" || kind === "double", tall = 6.7, low = road ? -1 : -1.35, roadUp = road ? 0 : PLATE_UP, wide = road ? 0.1 : 2.05, walk = road ? 0.1 : WALK_M;
     const edge = (u: number, side: number, o: number, up: number) => this.edge(u, side, o, up);
+    /** Where the trusses are arched they are no higher than a train at the ends of a span. */
+    const headAt = (f: number, h: number) => (this.plan.arched && over ? 5.6 + (Math.max(h, long * 0.13) - 5.6) * 4 * f * (1 - f) : h);
     /** A lattice in one upright plane: chords, posts and crossed bars. */
     const lattice = (side: number, o: number, low: number, top: number, n: number, heavy: number) => {
-      const p = (i: number, h: number) => edge(from + (long * i) / n, side, o, h);
+      const p = (i: number, h: number) => edge(from + (long * i) / n, side, o, h === top ? headAt(i / n, h) : h);
       for (const h of [low, top]) for (let i = 0; i < n; i += 2) steel.beam(p(i, h), p(Math.min(n, i + 2), h), high(0.15 * heavy), out(0.19 * heavy), tint);
       for (let i = 0; i <= n; i++) steel.beam(p(i, low), p(i, top), along((i % n ? 0.09 : 0.2) * heavy), out(0.12 * heavy), tint);
       for (let i = 0; i < n; i++) for (const [a, b] of [[low, top], [top, low]]) steel.beam(p(i, a), p(i + 1, b), along(0.085 * heavy), out(0.03 + 0.03 * Number(a < b)), tint);
@@ -251,7 +257,6 @@ class Raising {
       const p = (i: number, side: number) => edge(from + (long * i) / n, side, o, h);
       for (let i = 0; i < n; i++) for (const side of [-1, 1]) steel.beam(p(i, side), p(i + 1, -side), along(m), high(m * 0.6), tint);
     };
-    const over = kind === "through" || kind === "double" || kind === "suspension", tall = kind === "suspension" ? 8.6 : 6.7, low = road ? -1 : -1.35;
     const panels = Math.max(2, Math.round(long / (over ? 5.4 : kind === "truss" ? Math.max(3.4, long / 11) : 4)));
     // The floor: plates with a seam at every beam, the beams under it, and those along it under the rails.
     const floors = Math.max(1, Math.round(long / 3));
@@ -263,11 +268,23 @@ class Raising {
     if (over) {
       for (const side of [-1, 1]) lattice(side, TRUSS_OUT_M, low, tall, panels, 1.25);
       laid(TRUSS_OUT_M, low, panels, 0.07);
-      laid(TRUSS_OUT_M, tall, panels, 0.07);
-      for (let i = 0; i <= panels; i++) { const u = from + (long * i) / panels; steel.beam(edge(u, -1, TRUSS_OUT_M, tall), edge(u, 1, TRUSS_OUT_M, tall), along(0.09), high(0.16), tint); if (i === 0 || i === panels) steel.beam(edge(u, -1, TRUSS_OUT_M, tall - 0.75), edge(u, 1, TRUSS_OUT_M, tall - 0.75), along(0.06), high(0.1), tint); }
+      const head = (i: number, side: number, less = 0) => edge(from + (long * i) / panels, side, TRUSS_OUT_M, headAt(i / panels, tall) - less);
+      for (let i = 0; i <= panels; i++) {
+        steel.beam(head(i, -1), head(i, 1), along(0.09), high(0.16), tint);
+        if (i < panels) for (const side of [-1, 1]) steel.beam(head(i, side), head(i + 1, -side), along(0.07), high(0.042), tint);
+        if (i === 0 || i === panels) steel.beam(head(i, -1, 0.75), head(i, 1, 0.75), along(0.06), high(0.1), tint);
+      }
       this.railing({ rim: [], under: 0, floor: 0, rail: { out: 2.72, up: PLATE_UP, high: 1.1, bars: false } }, tint, from, to);
+      if (kind === "double") {
+        for (let i = 0; i < floors; i++) {
+          const [a, b] = [from + (long * i) / floors, from + (long * (i + 1)) / floors], o = (body.rightAt(a) - body.leftAt(a)) / 2 + ROAD_OUT_M;
+          steel.beam(this.over(a, middle(a), body.topAt(a) + ROAD_UP_M), this.over(b, middle(b), body.topAt(b) + ROAD_UP_M), out(o), high(0.16), ASPHALT);
+          steel.beam(edge(a, -1, ROAD_OUT_M, ROAD_UP_M - 0.3), edge(a, 1, ROAD_OUT_M, ROAD_UP_M - 0.3), along(0.08), high(0.18), tint);
+        }
+        this.railing({ rim: [], under: 0, floor: 0, rail: { out: ROAD_OUT_M - 0.06, up: ROAD_UP_M + 0.16, high: 1.05, bars: true } }, tint, from, to);
+      }
     } else {
-      const deep = kind === "truss" ? Math.max(2, Math.min(6.5, long / 8.5)) : Math.max(0.55, Math.min(2.3, long / 11)), top = roadUp - 0.56, o = road ? -0.25 : 1.15;
+      const deep = kind === "truss" ? Math.max(2, Math.min(6.5, long / 8.5)) : (road ? Math.max(0.4, Math.min(1.3, long / 24)) : Math.max(0.55, Math.min(2.3, long / 11))), top = roadUp - 0.56, o = road ? -0.25 : 1.15;
       if (kind === "truss") {
         for (const side of [-1, 1]) lattice(side, o + 0.6, top - deep, top, panels, 1);
         laid(o + 0.6, top - deep, panels, 0.055);
@@ -295,11 +312,12 @@ class Raising {
     const { kind, road } = this.plan, long = this.span.to - this.span.from;
     if (kind === "arches") return { up: this.springs + this.centre.z - this.body.topAt(u), out: road ? 0.75 : 3.62 };
     if (kind === "slab" || kind === "beams" || kind === "box") return { up: this.deck().under - this.depth(u), out: road ? 0.4 : 2.6 };
-    const over = kind === "through" || kind === "double" || kind === "suspension", deep = kind === "truss" ? Math.max(2, Math.min(6.5, long / 8.5)) : Math.max(0.55, Math.min(2.3, long / 11));
+    const over = kind === "through" || kind === "double", deep = kind === "truss" ? Math.max(2, Math.min(6.5, long / 8.5)) : road ? Math.max(0.4, Math.min(1.3, long / 24)) : Math.max(0.55, Math.min(2.3, long / 11));
     return over ? { up: -1.75, out: 3.7 } : { up: (road ? -0.6 : PLATE_UP - 0.6) - deep, out: road ? 0.2 : 2.6 };
   }
 
   private pier(u: number): void {
+    if (this.plan.road === "foot") { this.post(u); return; }
     const { body, plan: { kind }, into: { stone, concrete } } = this, { up, out } = this.seat(u), head = body.topAt(u) + up - this.centre.z, foot = this.foot(u, out) - 3, tall = head - foot;
     if (tall < 0.4) return;
     const a = body.leftAt(u) - out, b = body.rightAt(u) + out;
@@ -308,7 +326,7 @@ class Raising {
       const wide = b - a;
       if (kind === "box" || wide < 4) {
         // One slab of a pier, with its corners cut.
-        const w = Math.max(1.2, wide * (kind === "box" ? 0.27 : 0.36)), half = Math.max(0.5, Math.min(2.2, tall * 0.035 + 0.35)), m = (a + b) / 2, eight = (z: number, k: number): Vec[] => ([[-half, -w * 0.72], [-half * 0.5, -w], [half * 0.5, -w], [half, -w * 0.72], [half, w * 0.72], [half * 0.5, w], [-half * 0.5, w], [-half, w * 0.72]] as const).map(([d, off]) => { const v = this.over(u + d * k, m + off * k, 0); return [v[0], z, v[2]]; });
+        const great = this.plan.haunch ? 1.9 : 1, w = Math.max(1.2, wide * (kind === "box" ? 0.27 : 0.36) * (great > 1 ? 1.25 : 1)), half = Math.max(0.5, Math.min(2.2, tall * 0.035 + 0.35)) * great, m = (a + b) / 2, eight = (z: number, k: number): Vec[] => ([[-half, -w * 0.72], [-half * 0.5, -w], [half * 0.5, -w], [half, -w * 0.72], [half, w * 0.72], [half * 0.5, w], [-half * 0.5, w], [-half, w * 0.72]] as const).map(([d, off]) => { const v = this.over(u + d * k, m + off * k, 0); return [v[0], z, v[2]]; });
         concrete.prism(eight(foot, 1.12), eight(head - 0.35, 1), [0.7, 0.92]);
         concrete.prism(eight(head - 0.35, 1), eight(head, 1.12), [0.92, 0.7], 0.8);
         return;
@@ -327,8 +345,17 @@ class Raising {
     stone.prism(ring(half + 0.14, tight + 0.14, head - cap, blunt), ring(half + 0.14, tight + 0.14, head, blunt), [1.06, 1.06], 0.75);
   }
 
+  /** Two posts under a crossbar. */
+  private post(u: number): void {
+    const { body, tint, into: { steel } } = this, [wx, , wz] = body.way(u), across = this.outward(u, 1), top = this.seat(u).up, foot = this.foot(u, 0.5) - 1;
+    for (const side of [-1, 1]) { const head = this.edge(u, side, -0.3, top); steel.beam([head[0], foot, head[2]], head, [wx * 0.13, 0, wz * 0.13], [across[0] * 0.13, 0, across[2] * 0.13], tint); }
+    steel.beam(this.edge(u, -1, 0.1, top - 0.12), this.edge(u, 1, 0.1, top - 0.12), [wx * 0.13, 0, wz * 0.13], [0, 0.12, 0], tint);
+  }
+
   /** The end of the bridge: a wall across it that holds the bank, and one along either side of that. */
   private abutment(u: number, way: 1 | -1): void {
+    // Up to a footbridge there are stairs, and a pier stands at their head.
+    if (this.plan.road === "foot" && this.body.topAt(u) - this.centre.z - this.foot(u, 0.5) > 1.2) { this.post(u); return; }
     const { body, plan: { kind, road }, into } = this, faces = kind === "slab" || kind === "beams" || kind === "box" ? into.concrete : into.stone, { up } = this.seat(u), out = road ? 0.75 : ON_STEEL.has(kind) ? 2.9 : 3.62;
     const seat = body.topAt(u) - this.centre.z + up, a = body.leftAt(u) - out, b = body.rightAt(u) + out, foot = Math.min(this.foot(u - way * 1.2, out), this.foot(u, out)) - 1.2, floor = body.topAt(u) - this.centre.z + (road ? -0.1 : ON_STEEL.has(kind) ? PLATE_UP - 0.12 : -0.9);
     const box = (near: number, far: number, low: number, top: number, shade: [number, number]) => { const ring = (z: number): Vec[] => ([[near, a], [far, a], [far, b], [near, b]] as const).map(([d, off]) => { const v = this.over(u + way * d, off, 0); return [v[0], z, v[2]]; }); if (top - low > 0.05) faces.prism(ring(low), ring(top), shade, 0.8); };

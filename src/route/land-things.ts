@@ -16,11 +16,15 @@ import { Houses, onPosts } from "./houses.ts";
 import { Ribbon } from "./ribbon.ts";
 import { REACH_M, Shore } from "./shores.ts";
 import { inside as within } from "./platform-forms.ts";
+import { masses } from "./bridges.ts";
+import { bankAt, build, planOf, rampTo } from "./road-bridges.ts";
 import { Walls } from "./walls.ts";
 
 import type { Scenery, SceneryGround, SceneryThings } from "../../schemas/types.js";
+import type { Below } from "./bridges.ts";
 import type { House, Stand } from "./houses.ts";
-import type { Place, Section } from "./ribbon.ts";
+import type { Place } from "./ribbon.ts";
+import type { Ramp, RoadLine } from "./road-bridges.ts";
 import type { WallKind } from "./walls.ts";
 import type { Board } from "./world-parts.ts";
 
@@ -68,6 +72,8 @@ const QUAY_M = 4, QUAY_IN_M = QUAY_M + 2;
  * GUESSED, as is that they do: the map has the vineyards but not their rows.
  */
 export const RISES = [0, 0.18, 0.3, 0.5, 0.8, 1.3, 2.1], VINES_APART_M = 2.5, WIDEST_M = 5;
+/** Bars stand in the railings of bridges this near the track; roads climb to one from no further off than this; and banks are looked up by cells of so many metres. */
+const FINE_M = 90, LONGEST_RAMP_M = 160, RAMPS_IN_M = 100;
 /** What `marks` says of a place: how far inside the edge of a road it is, up to this (m) either way. */
 export const EDGE_M = 2.4;
 /** Metres from the middle of a track that marks tell. */
@@ -291,6 +297,7 @@ export class SquareThings {
     const tops = platforms.map(({ outline: p, z }): Stand => ({ outline: Array.from({ length: p.length / 2 }, (_, i) => new THREE.Vector2(p[2 * i] - at.x, p[2 * i + 1] - at.y)), z: z.map((v) => v - at.z) }));
     const least = new Map<number, number>();
     return this.build((this.byTile.get(tile) ?? []).filter((i) => {
+      if (this.isHung(i)) return false;
       const floor = this.floorOver(i, rails);
       if (floor > -Infinity) least.set(i, floor);
       return floor < Infinity;
@@ -318,7 +325,7 @@ export class SquareThings {
   /** Every building of the square but the smallest, as seen from afar. */
   town(at: Place, ground: GroundAt): THREE.BufferGeometry | null {
     const b = this.buildings;
-    return b ? this.build(Array.from({ length: count(b) }, (_, i) => i).filter((i) => !b.base.has(i) && (b.box[4 * i + 2] - b.box[4 * i]) * (b.box[4 * i + 3] - b.box[4 * i + 1]) > 90), at, ground, null) : null;
+    return b ? this.build(Array.from({ length: count(b) }, (_, i) => i).filter((i) => !b.base.has(i) && !this.isHung(i) && (b.box[4 * i + 2] - b.box[4 * i]) * (b.box[4 * i + 3] - b.box[4 * i + 1]) > 90), at, ground, null) : null;
   }
 
   private build(which: number[], at: Place, ground: GroundAt, seen: { near(x: number, y: number): boolean; apart(x: number, y: number): number; close(x: number, y: number): boolean; tops: Stand[]; within(x: number, y: number, m: number): boolean; stone: House["stone"]; line(outline: THREE.Vector2[]): THREE.Vector2 | null } | null, least?: Map<number, number>): THREE.BufferGeometry | null {
@@ -471,27 +478,25 @@ export class SquareThings {
 
   // ── Built across the land ────────────────────────────────────────────────
   /** Road bridges, walls and quays, as far as they are in a tile: each step belongs to the one it begins in. */
-  spans(x: number, y: number, sizeM: number, at: Place, ground: GroundAt, rails: Rails, surveyed = ground): { decks: THREE.BufferGeometry | null; stone: THREE.BufferGeometry | null; plaster: THREE.BufferGeometry | null } {
-    const deck = new Ribbon(at), road = new Ribbon(at), here = (px: number, py: number) => px >= x && px < x + sizeM && py >= y && py < y + sizeM, g = this.bridges, w = this.walls, stone = new Walls(at), plaster = new Walls(at), mouths = rails.all.filter((t, i) => !t.open && (rails.all[i - 1]?.open || rails.all[i + 1]?.open));
+  spans(x: number, y: number, sizeM: number, at: Place, ground: GroundAt, rails: Rails, surveyed = ground, stony = false): { decks: THREE.BufferGeometry | null; stone: THREE.BufferGeometry | null; plaster: THREE.BufferGeometry | null; steel: THREE.BufferGeometry | null } {
+    const road = new Ribbon(at), here = (px: number, py: number) => px >= x && px < x + sizeM && py >= y && py < y + sizeM, g = this.bridges, w = this.walls, stone = new Walls(at), plaster = new Walls(at), mouths = rails.all.filter((t, i) => !t.open && (rails.all[i - 1]?.open || rails.all[i + 1]?.open));
     let any = false;
+    const into = masses(), below = this.below(ground, rails, [x - 60, y - 60, x + sizeM + 60, y + sizeM + 60]);
     if (g) for (let i = 0; i < count(g); i++) {
-      const [a, b] = [g.start[i], g.start[i + 1]];
       if (!meets(g, i, x, y, x + sizeM, y + sizeM)) continue;
-      const h = g.w[i] / 20;
-      const box: Section = [[-h - 0.4, -1.1], [-h - 0.4, 1], [-h - 0.15, 1], [-h - 0.15, 0], [h + 0.15, 0], [h + 0.15, 1], [h + 0.4, 1], [h + 0.4, -1.1], [-h - 0.4, -1.1]];
+      const line = this.roadLine(i), plan = planOf(line, below, stony && !this.inTown(line.x[0], line.y[0]));
+      // Some come down between the tracks as the map has it, and through a train.
+      const struck = (px: number, py: number, pz: number) => rails.inTheWay(px, py, pz - 1.1, pz + 1), open = (from: number, to: number) => { for (let u = from; u <= to; u += 3) { const { x: px, y: py } = plan.body.placeAt(u, 0); if (struck(px, py, plan.body.topAt(u))) return false; } const { x: mx, y: my } = plan.body.placeAt((from + to) / 2, 0); return !this.hung(mx, my); };
+      plan.fine = [0, 0.25, 0.5, 0.75, 1].some((f) => { const { x: px, y: py } = plan.body.placeAt(f * plan.body.lengthM, 0); return rails.apart(px, py) < FINE_M; });
+      build(plan, (px, py) => here(px, py), below, into, at, open);
+      if (line.road === "foot") continue;
       let p: number[] = [], z: number[] = [], was = false;
-      const foot = PATHS.has(this.kinds.roadKinds[g.kind[i]]);
-      const lay = () => { if (z.length > 1) { deck.lay(p, z, box); if (!foot) road.lay(p, z, [[-h, 0.02], [h, 0.02]]); any = true; } p = []; z = []; };
-      for (let k = a; k < b; k++) {
-        const n = k > a ? Math.max(1, Math.ceil(Math.hypot(g.x[k] - g.x[k - 1], g.y[k] - g.y[k - 1]) / 4)) : 1;
-        for (let j = 1; j <= n; j++) {
-          const f = k > a ? j / n : 0, from = Math.max(a, k - 1), px = g.x[from] + f * (g.x[k] - g.x[from]), py = g.y[from] + f * (g.y[k] - g.y[from]), pz = g.z[from] + f * (g.z[k] - g.z[from]);
-          // Some come down between the tracks as the map has it, and through a train.
-          const own = here(px, py);
-          if (rails.inTheWay(px, py, pz - 1.1, pz + 1)) lay(); else if (own || was) { p.push(px, py); z.push(pz); }
-          if (!own) lay();
-          was = own;
-        }
+      const lay = () => { if (z.length > 1) { road.lay(p, z, [[-line.wideM / 2, 0.02], [line.wideM / 2, 0.02]]); any = true; } p = []; z = []; }, n = Math.max(1, Math.ceil(plan.body.lengthM / 4));
+      for (let k = 0; k <= n; k++) {
+        const u = (plan.body.lengthM * k) / n, { x: px, y: py } = plan.body.placeAt(u, 0), pz = plan.body.topAt(u), own = here(px, py);
+        if (struck(px, py, pz) || this.hung(px, py)) lay(); else if (own || was) { p.push(px, py); z.push(pz); }
+        if (!own) lay();
+        was = own;
       }
       lay();
     }
@@ -518,11 +523,80 @@ export class SquareThings {
     }
     if (rails.all.length) holdUp(stone, rails, x, y, sizeM, ground);
     const quay = this.quays(x, y, sizeM, at, surveyed, rails);
-    const built = { stone: stone.geometry(), plaster: plaster.geometry() };
+    const both = (...of: (THREE.BufferGeometry | null)[]) => { const all = of.filter((v) => v !== null); return all.length > 1 ? mergeGeometries(all) : all[0] ?? null; };
+    const built = { stone: both(stone.geometry(), into.stone.geometry()), plaster: both(plaster.geometry(), into.concrete.geometry()), steel: into.steel.empty ? null : into.steel.geometry() };
     if (!any && !quay) return { decks: null, ...built };
     // The road on a bridge is as dark as it is on the ground.
     const shaded = (ribbon: Ribbon, light: number) => { const v = ribbon.geometry(4); return v.setAttribute("color", new THREE.BufferAttribute(new Float32Array(3 * v.getAttribute("position").count).fill(light), 3)); };
-    return { decks: mergeGeometries([shaded(deck, 1), shaded(road, 0.32), ...(quay ? [shaded(quay, 0.72)] : [])]), ...built };
+    return { decks: mergeGeometries([shaded(road, 0.32), ...(quay ? [shaded(quay, 0.72)] : [])]), ...built };
+  }
+
+  /** One road bridge as a line of its own. */
+  private roadLine(i: number): RoadLine {
+    const g = this.bridges!, [a, b] = [g.start[i], g.start[i + 1]], kind = this.kinds.roadKinds[g.kind[i]];
+    return { x: [...g.x.subarray(a, b)], y: [...g.y.subarray(a, b)], z: [...g.z.subarray(a, b)], wideM: g.w[i] / 10, road: PATHS.has(kind) || kind === "cycleway" || kind === "pedestrian" ? "foot" : MAIN.has(kind) ? "main" : "street" };
+  }
+
+  /** What a bridge in part of the square is built over: its piers stand clear of tracks and roads. */
+  private below(ground: GroundAt, rails: Rails, [x0, y0, x1, y1]: number[]): Below {
+    const r = this.roads, near = r ? Array.from({ length: count(r) }, (_, i) => i).filter((i) => !PATHS.has(this.kinds.roadKinds[r.kind[i]]) && meets(r, i, x0, y0, x1, y1)) : [];
+    const onRoad = (x: number, y: number) => near.some((i) => {
+      const reach = r!.w[i] / 20 + 0.8;
+      if (!meets(r!, i, x - reach, y - reach, x + reach, y + reach)) return false;
+      for (let k = r!.start[i]; k + 1 < r!.start[i + 1]; k++) { const ax = r!.x[k], ay = r!.y[k], dx = r!.x[k + 1] - ax, dy = r!.y[k + 1] - ay, f = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1))); if (Math.hypot(ax + f * dx - x, ay + f * dy - y) < reach) return true; }
+      return false;
+    });
+    return { ground, free: (x, y, low, high) => ![[0, 0], [1.2, 0], [-1.2, 0], [0, 1.2], [0, -1.2]].some(([a, b]) => rails.inTheWay(x + a, y + b, low, high)) && !onRoad(x, y) };
+  }
+
+  /** Whether a place is on a bridge that hung-bridge.ts builds, with its road and its towers. */
+  private hung: (x: number, y: number) => boolean = () => false;
+  private isHung(i: number): boolean { const b = this.buildings!; return this.kinds.buildingKinds[b.kind[i]] === "tower" && this.hung((b.box[4 * i] + b.box[4 * i + 2]) / 2, (b.box[4 * i + 1] + b.box[4 * i + 3]) / 2); }
+
+  /** Finds the banks by which roads climb to the bridges of the square, given its ground without them. */
+  climb(ground: GroundAt, hung = this.hung): void {
+    this.hung = hung;
+    const g = this.bridges, r = this.roads;
+    if (!g) return;
+    type P = [number, number];
+    const ends = new Map<string, number>(), key = (x: number, y: number) => `${Math.round(x / 4)}_${Math.round(y / 4)}`, about = (x: number, y: number) => [-1, 0, 1].flatMap((a) => [-1, 0, 1].map((b) => key(x + 4 * a, y + 4 * b)));
+    const goesOn = new Map<string, P[][]>(), apart = (a: P, b: P) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+    for (let i = 0; i < count(g); i++) for (const k of [g.start[i], g.start[i + 1] - 1]) ends.set(key(g.x[k], g.y[k]), (ends.get(key(g.x[k], g.y[k])) ?? 0) + 1);
+    if (r) for (let i = 0; i < count(r); i++) {
+      if (PATHS.has(this.kinds.roadKinds[r.kind[i]])) continue;
+      const p = Array.from({ length: r.start[i + 1] - r.start[i] }, (_, k): P => [r.x[r.start[i] + k], r.y[r.start[i] + k]]);
+      for (const way of [p, p.toReversed()]) { const at = key(...way[0]), list = goesOn.get(at); if (list) list.push(way); else goesOn.set(at, [way]); }
+    }
+    /** The road that goes on from a place the way one has come, and what goes on from that. */
+    const onward = (from: P, dx: number, dy: number, left: number): P[] => {
+      let best: P[] | null = null, most = 0.35;
+      for (const way of about(...from).flatMap((k) => goesOn.get(k) ?? [])) {
+        if (apart(way[0], from) > 3.5) continue;
+        const l = apart(way[1], from) || 1, ahead = ((way[1][0] - from[0]) * dx + (way[1][1] - from[1]) * dy) / l;
+        if (ahead > most) { most = ahead; best = way; }
+      }
+      if (!best) return [];
+      const long = best.slice(1).reduce((sum, q, i) => sum + apart(q, best![i]), 0), last = best[best.length - 1], before = best[best.length - 2], l = apart(last, before) || 1;
+      return [...best.slice(1), ...(long < left ? onward(last, (last[0] - before[0]) / l, (last[1] - before[1]) / l, left - long) : [])];
+    };
+    for (let i = 0; i < count(g); i++) {
+      const { x, y, z, wideM, road } = this.roadLine(i), n = x.length;
+      if (road === "foot") continue;
+      for (const [a, b] of [[0, 1], [n - 1, n - 2]]) {
+        // Where another bridge goes on there is no bank.
+        if (about(x[a], y[a]).reduce((sum, k) => sum + (ends.get(k) ?? 0), 0) > 1) continue;
+        const l = Math.hypot(x[a] - x[b], y[a] - y[b]) || 1, dx = (x[a] - x[b]) / l, dy = (y[a] - y[b]) / l, end: P = [x[a], y[a]], on = onward(end, dx, dy, LONGEST_RAMP_M);
+        const ramp = rampTo(z[a], [end, ...(on.length ? on : [[x[a] + dx * LONGEST_RAMP_M, y[a] + dy * LONGEST_RAMP_M] as P])], wideM / 2, ground);
+        if (!ramp) continue;
+        for (let c = Math.floor(ramp.box[0] / RAMPS_IN_M); c <= ramp.box[2] / RAMPS_IN_M; c++) for (let d = Math.floor(ramp.box[1] / RAMPS_IN_M); d <= ramp.box[3] / RAMPS_IN_M; d++) { const k = c * 1e6 + d, list = this.ramps.get(k); if (list) list.push(ramp); else this.ramps.set(k, [ramp]); }
+      }
+    }
+  }
+  private readonly ramps = new Map<number, Ramp[]>();
+  /** How high the bank of a road stands at a place; -Infinity where there is none. */
+  bank(x: number, y: number): number {
+    const near = this.ramps.get(Math.floor(x / RAMPS_IN_M) * 1e6 + Math.floor(y / RAMPS_IN_M));
+    return near ? Math.max(...near.map((r) => bankAt(r, x, y))) : -Infinity;
   }
 
   private onSand(x: number, y: number): boolean {

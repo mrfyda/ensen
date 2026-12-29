@@ -12,7 +12,7 @@ type Known = NetworkBridges["bridges"][number];
 interface Entry { axis: number[]; known: Known | null; box: [number, number, number, number] }
 
 /** From a bridge's middle line to a track on it, at most (m). */
-const ON_IT_M = 24;
+const ON_IT_M = 24, HUNG_M = 22;
 
 export class BridgeBook {
   private readonly entries: Entry[];
@@ -24,13 +24,31 @@ export class BridgeBook {
   under(tracks: Carried[], below: Below): (BridgePlan & { tracks: Carried[] })[] {
     const on = new Map<Entry, Carried[]>();
     for (const t of tracks) {
-      if (t.z.length < 2) continue;
-      const mid = 2 * (t.z.length >> 1), found = this.at(t.points[mid], t.points[mid + 1], t.points) ?? entry(t.points, null);
-      on.set(found, [...(on.get(found) ?? []), t]);
+      const n = t.z.length;
+      if (n < 2) continue;
+      // One track can run from one part of a bridge onto the next.
+      const found = Array.from({ length: n - 1 }, (_, i) => this.at((t.points[2 * i] + t.points[2 * i + 2]) / 2, (t.points[2 * i + 1] + t.points[2 * i + 3]) / 2, t.points)), none = found.every((e) => !e) ? entry(t.points, null) : null;
+      for (let i = 0, j; i < n - 1; i = j) {
+        for (j = i + 1; j < n - 1 && found[j] === found[i];) j++;
+        const e = found[i] ?? none;
+        if (e) on.set(e, [...(on.get(e) ?? []), { points: t.points.slice(2 * i, 2 * j + 2), z: t.z.slice(i, j + 1) }]);
+      }
     }
     return [...on].map(([{ axis, known }, all]) => {
-      const body = new BridgeBody(axis, all, ON_IT_M), kind = known?.kind ?? (body.lengthM < 16 ? "slab" : "beams");
-      return { body, kind, paint: known?.paint, haunch: known?.haunch, depth: known?.depth, seed: Math.abs(Math.round(axis[0] + axis[1])) % 97, supports: supportsOf(body, kind, known?.high ?? 8, below, known?.spans), tracks: all };
+      const body = new BridgeBody(axis, all, ON_IT_M), kind = known?.kind ?? (body.lengthM < 16 ? "slab" : "beams"), { paint, arched, haunch, depth, after, before } = known ?? {};
+      return { body, kind, paint, arched, haunch, depth, after, before, seed: Math.abs(Math.round(axis[0] + axis[1])) % 97, supports: supportsOf(body, kind, known?.high ?? 8, below, known?.spans), tracks: all };
+    });
+  }
+
+  /** Whether a place is on or under a bridge hung from cables. */
+  hung(x: number, y: number): boolean { return this.entries.some((e) => !!e.known?.towers && x > e.box[0] && y > e.box[1] && x < e.box[2] && y < e.box[3] && offLine(x, y, e.axis) < HUNG_M); }
+
+  /** Those hung from cables whose middle is in a part of the map. */
+  hungIn(x: number, y: number, sizeM: number): { body: BridgeBody; towers: [number, number] }[] {
+    return this.entries.flatMap(({ axis, known, box }) => {
+      const [mx, my] = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2];
+      if (!known?.towers || !known.z || mx < x || my < y || mx >= x + sizeM || my >= y + sizeM) return [];
+      return [{ body: new BridgeBody(axis, [{ points: axis, z: [...unstep(known.z)] }], 5), towers: known.towers as [number, number] }];
     });
   }
 
@@ -49,6 +67,12 @@ export class BridgeBook {
   }
 }
 
+/** Metres from a place to a line. */
+function offLine(x: number, y: number, p: number[]): number {
+  let least = Infinity;
+  for (let i = 0; i + 3 < p.length; i += 2) { const dx = p[i + 2] - p[i], dy = p[i + 3] - p[i + 1], f = Math.max(0, Math.min(1, ((x - p[i]) * dx + (y - p[i + 1]) * dy) / (dx * dx + dy * dy || 1))); least = Math.min(least, Math.hypot(p[i] + f * dx - x, p[i + 1] + f * dy - y)); }
+  return least;
+}
 const unit = (x: number, y: number) => { const l = Math.hypot(x, y) || 1; return [x / l, y / l]; };
 function entry(axis: number[], known: Known | null): Entry {
   const box: Entry["box"] = [Infinity, Infinity, -Infinity, -Infinity];

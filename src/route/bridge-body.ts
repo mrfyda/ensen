@@ -22,8 +22,8 @@ export class BridgeBody {
   private readonly known: boolean[] = [];
   private readonly n: number;
 
-  /** `reachM`: how far from the axis something still lies on this bridge. */
-  constructor(axis: ArrayLike<number>, carried: Carried[], reachM: number) {
+  /** `reachM`: how far from the axis something still lies on this bridge; `halfM`: how far what it carries reaches from its own middle. */
+  constructor(axis: ArrayLike<number>, carried: Carried[], reachM: number, halfM = 0) {
     const run = [0], m = axis.length / 2;
     for (let i = 1; i < m; i++) run.push(run[i - 1] + Math.hypot(axis[2 * i] - axis[2 * i - 2], axis[2 * i + 1] - axis[2 * i - 1]));
     this.lengthM = run[m - 1];
@@ -41,6 +41,7 @@ export class BridgeBody {
     }
     for (const { points: p, z } of carried) this.carry(p, z, reachM);
     this.fill();
+    for (let k = 0; k <= this.n; k++) { this.left[k] -= halfM; this.right[k] += halfM; }
   }
 
   /** Takes in where one track or road crosses each step. */

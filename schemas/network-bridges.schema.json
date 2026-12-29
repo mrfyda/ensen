@@ -23,7 +23,12 @@
           "spans": { "type": "array", "items": { "type": "number" }, "description": "How long its spans are to one another." },
           "haunch": { "type": "number", "description": "How much deeper a box is over its piers (m)." },
           "depth": { "type": "number", "description": "How deep it is between them (m)." },
-          "paint": { "enum": ["red"], "description": "The colour of its steel, where that is not grey or green." }
+          "paint": { "enum": ["red", "green", "grey", "white"], "description": "The colour of its steel or concrete, where that is known." },
+          "arched": { "type": "boolean", "description": "Whether its trusses are higher in the middle of each span." },
+          "after": { "type": "boolean", "description": "Whether it goes on from another part of the same bridge." },
+          "before": { "type": "boolean", "description": "Whether another part goes on from it." },
+          "z": { "type": "array", "items": { "type": "integer" }, "description": "Of one hung from cables, which is drawn from afar: the height of its rails above the sea, as x and y." },
+          "towers": { "type": "array", "items": { "type": "number" }, "minItems": 2, "maxItems": 2, "description": "How far along it its towers stand (m)." }
         }
       }
     }

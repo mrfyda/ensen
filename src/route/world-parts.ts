@@ -180,6 +180,7 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
   };
   for (const bridge of (o.bridges ?? new BridgeBook()).under(plan.bridges, below)) {
     if (ON_STEEL.has(bridge.kind)) for (const { points: p } of bridge.tracks) for (let i = 0; i < p.length; i += 2) onSteel.add(`${p[i]} ${p[i + 1]}`);
+    if (bridge.kind === "suspension") continue;                    // hung-bridge.ts builds it whole
     // Each span belongs to the length its middle is in, whichever others it reaches into.
     for (const span of spansOf(bridge)) {
       const middle = (span.from + span.to) / 2, { x, y } = bridge.body.placeAt(middle, 0);

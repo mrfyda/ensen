@@ -15,7 +15,7 @@ import YAML from "yaml";
 import { unpack } from "../src/content/packed.ts";
 import { LandSquare } from "../src/route/land.ts";
 
-import type { BridgeKind } from "../src/route/bridges.ts";
+import type { BridgeKind, BridgePaint } from "../src/route/bridges.ts";
 
 const ROOT = path.join(import.meta.dirname, ".."), { values: { list }, positionals: [saved] } = parseArgs({ allowPositionals: true, options: { list: { type: "string" } } });
 const json = (file: string) => JSON.parse(fs.readFileSync(path.join(ROOT, file), "utf8"));
@@ -101,14 +101,15 @@ const bridges = [...Map.groupBy(runs, (_, i) => root(i)).values()].map((all) => 
   }
   const tags = Object.assign({}, ...mapped.filter((m) => all.some((r) => { const mid = r.p[r.p.length >> 1]; return Math.abs(mid[0] - m.at[0][0]) < 5000 && away(mid, m.at) < 4; })).map((m) => m.tags)) as Record<string, string>;
   const high = Math.max(0, ...all.flatMap((r) => r.p.map(([x, y], i) => r.z[i] - ground(x, y))).filter(Number.isFinite));
-  return { axis, tags, high, lengthM: long(axis), line: all[0].line, tracks: Math.max(...axis.map((q) => all.filter((r) => away(q, r.p) < SHARED_M).length)) };
+  return { all, axis, tags, high, lengthM: long(axis), line: all[0].line, tracks: Math.max(...axis.map((q) => all.filter((r) => away(q, r.p) < SHARED_M).length)) };
 }).sort((a, b) => b.lengthM - a.lengthM);
 
 if (list) for (const b of bridges) if (b.lengthM >= Number(list)) console.log([Math.round(b.lengthM), Math.round(b.high), b.tracks, ...b.axis[b.axis.length >> 1].map(Math.round), b.line.replace(/ - Via.*/, ""), b.tags["bridge:name"] ?? "", b.tags["bridge:structure"] ?? "", (b.tags.start_date ?? "").slice(0, 4), b.tags.wikidata ?? ""].join("|"));
 console.log(`${bridges.length} bridges of ${runs.length} pieces`);
 
 // ── Of which kind each is ──────────────────────────────────────────────────
-interface Told { near: P; name: string; kind: BridgeKind; spans?: number[]; haunch?: number; depth?: number; paint?: "red"; from?: number; to?: number; source: string }
+interface Built { kind: BridgeKind; spans?: number[]; haunch?: number; depth?: number; paint?: BridgePaint; arched?: boolean; towers?: number[] }
+interface Told extends Built { near: P; name: string; parts?: (Built & { m: number })[]; source: string }
 const told: Told[] = YAML.parse(fs.readFileSync(path.join(ROOT, "network/bridges.yaml"), "utf8")).bridges;
 /** Built since, a bridge is of concrete; and so is one that was made anew for a second track or for the wires, as most of the older ones on such lines were. */
 const NEW = 1940;
@@ -131,11 +132,35 @@ function simple(p: P[]): P[] {
 }
 const packed = (v: number[]) => { const dm = v.map((n) => Math.round(n * 10)); return dm.map((n, i) => (i ? n - dm[i - 1] : n)); };
 
-const used = new Set<Told>(), out = bridges.map((b) => {
-  const known = told.find((t) => away(t.near, b.axis) < 25), line = simple(b.axis), kind = known?.kind ?? assumed(b);
+/** A line from one distance along it to another. */
+function cut(p: P[], from: number, to: number): P[] {
+  const at = (m: number): P => { let run = 0; for (let i = 1; ; i++) { const l = Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); if (run + l >= m || i === p.length - 1) { const f = (m - run) / l; return [p[i - 1][0] + f * (p[i][0] - p[i - 1][0]), p[i - 1][1] + f * (p[i][1] - p[i - 1][1])]; } run += l; } };
+  let run = 0;
+  return [at(from), ...p.filter((q, i) => { run += i ? Math.hypot(q[0] - p[i - 1][0], q[1] - p[i - 1][1]) : 0; return run > from + 1 && run < to - 1; }), at(to)];
+}
+
+/** For one that hangs from cables: down the middle of its tracks, and how high these lie. */
+function hung(p: P[], all: Run[]) {
+  const on = p.map(([x, y], i) => {
+    const [dx, dy] = way(p.slice(Math.max(0, i - 1), i + 2)), met = all.flatMap((r) => r.p.map((q, k) => ({ along: Math.abs((q[0] - x) * dx + (q[1] - y) * dy), off: (q[0] - x) * dy - (q[1] - y) * dx, z: r.z[k] }))).filter((m) => m.along < 6 && Math.abs(m.off) < 12), offs = met.map((m) => m.off), mid = met.length ? (Math.min(...offs) + Math.max(...offs)) / 2 : 0;
+    return { at: [x + dy * mid, y - dx * mid] as P, z: met.length ? met.reduce((sum, m) => sum + m.z, 0) / met.length : NaN };
+  }).filter((q) => Number.isFinite(q.z));
+  return { line: on.map((q) => q.at), z: on.map((q) => q.z) };
+}
+
+const used = new Set<Told>(), out = bridges.flatMap((b) => {
+  const known = told.find((t) => away(t.near, b.axis) < 25), how = known ? "photograph" : b.tags["bridge:structure"] ? "map" : "assumed";
   if (known) used.add(known);
-  const { spans, haunch, depth, paint } = known ?? {};
-  return { x: packed(line.map((q) => q[0])), y: packed(line.map((q) => q[1])), high: Math.round(b.high), kind, how: known ? "photograph" : b.tags["bridge:structure"] ? "map" : "assumed", ...(spans && { spans }), ...(haunch && { haunch }), ...(depth && { depth }), ...(paint && { paint }) };
+  const parts = known?.parts ?? [{ ...(known ?? { kind: assumed(b) }), m: b.lengthM }], whole = parts.reduce((sum, q) => sum + q.m, 0);
+  let from = 0;
+  return parts.map(({ m, kind, spans, haunch, depth, paint, arched, towers }, i) => {
+    const to = from + (m * b.lengthM) / whole, piece = cut(b.axis, from, to), { line, z } = kind === "suspension" ? hung(piece.flatMap((q, k) => (k ? [[(q[0] + piece[k - 1][0]) / 2, (q[1] + piece[k - 1][1]) / 2] as P, q] : [q])), b.all) : { line: simple(piece), z: null };
+    from = to;
+    return {
+      x: packed(line.map((q) => q[0])), y: packed(line.map((q) => q[1])), ...(z && { z: packed(z) }), high: Math.round(b.high), kind, how, ...(i && { after: true }), ...(i + 1 < parts.length && { before: true }),
+      ...(spans && { spans }), ...(haunch && { haunch }), ...(depth && { depth }), ...(paint && { paint }), ...(arched && { arched }), ...(towers && { towers }),
+    };
+  });
 });
 for (const t of told) if (!used.has(t)) throw new Error(`no bridge at ${t.near} for ${t.name}`);
 fs.writeFileSync(path.join(ROOT, "network/bridges.json"), `{"source":"network/bridges.yaml (photographs); bridge:structure and start_date of © OpenStreetMap contributors, ODbL; the rest assumed by age, length and height","bridges":[\n${out.map((b) => JSON.stringify(b)).join(",\n")}\n]}\n`);

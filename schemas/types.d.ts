@@ -1537,9 +1537,32 @@ export interface NetworkBridges {
      */
     depth?: number;
     /**
-     * The colour of its steel, where that is not grey or green.
+     * The colour of its steel or concrete, where that is known.
      */
-    paint?: "red";
+    paint?: "red" | "green" | "grey" | "white";
+    /**
+     * Whether its trusses are higher in the middle of each span.
+     */
+    arched?: boolean;
+    /**
+     * Whether it goes on from another part of the same bridge.
+     */
+    after?: boolean;
+    /**
+     * Whether another part goes on from it.
+     */
+    before?: boolean;
+    /**
+     * Of one hung from cables, which is drawn from afar: the height of its rails above the sea, as x and y.
+     */
+    z?: number[];
+    /**
+     * How far along it its towers stand (m).
+     *
+     * @minItems 2
+     * @maxItems 2
+     */
+    towers?: number[];
   }[];
 }
 

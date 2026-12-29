@@ -4,4 +4,12 @@
 # near: a place on it, in metres of the national grid (EPSG:3763)
 # kind: arches, girder, truss, through, double, slab, beams, box or suspension (src/route/bridges.ts says what each is)
 # spans: how long its spans are to one another; the whole is as long as the map has it
-bridges: []
+# parts: for a bridge of several kinds, each with its length (m), in the order in which the network has it
+bridges:
+  - near: [-90908, -107653]
+    name: Ponte 25 de Abril, with its approaches
+    source: "Wikipedia (pt), Ponte 25 de Abril: 1013 m between towers of 190.5 m; towers where the map has them; Wikimedia Commons, 25 De Abril Bridge (226290561).jpeg"
+    parts:
+      - { m: 40, kind: beams }
+      - { m: 2179, kind: suspension, towers: [583, 1596], paint: red }
+      - { m: 1034, kind: box }
