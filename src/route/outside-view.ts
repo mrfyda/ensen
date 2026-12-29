@@ -13,7 +13,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 
-import { addGlare } from "../unit-models/lamps.ts";
+import { addGlare, eyeInDark } from "../unit-models/lamps.ts";
 import { ofSaloon, saloonNight } from "../unit-models/saloon.ts";
 import { CabMask } from "./cab-mask.ts";
 import { mirrored, seesTrains } from "./layers.ts";
@@ -230,6 +230,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
     beam.distance = mix("reach");
     beam.penumbra = light.night > 0.5 ? 1 : 0.9;
     beam.target.position.x = cars[0].behind + mix("aim");
+    eyeInDark.value = Math.max(light.night, dark);
   }
 
   // A world that rolls is not for a Player who asked for less motion.

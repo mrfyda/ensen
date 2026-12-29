@@ -3,7 +3,8 @@
 
 import * as THREE from "three";
 
-import { saloonNight } from "./saloon.ts";
+/** How dark it is round the eye, 0 to 1: at night, and in a tunnel. */
+export const eyeInDark = { value: 0 };
 
 /** Of the lens of a lamp that is lit. */
 export function burning(color: THREE.ColorRepresentation, power: number): THREE.MeshBasicMaterial {
@@ -14,26 +15,26 @@ export function burning(color: THREE.ColorRepresentation, power: number): THREE.
 
 const GLARE = {
   vertexShader: `
-    uniform float saloonNight; varying vec2 vAt; varying float vSeen;
+    uniform float eyeInDark; varying vec2 vAt; varying float vSeen;
     void main() {
       vec4 eye = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
       vSeen = smoothstep(0.02, 0.5, dot(normalize((viewMatrix * vec4(modelMatrix[0].xyz, 0.0)).xyz), normalize(-eye.xyz)));
       vAt = position.xy * 2.0;
-      eye.xy += position.xy * length(modelMatrix[1].xyz) * mix(0.8, 1.35, saloonNight);
+      eye.xy += position.xy * length(modelMatrix[1].xyz) * mix(0.8, 1.35, eyeInDark);
       gl_Position = projectionMatrix * eye;
       // The front it stands on, rounded as it is, does not cut it.
       vec4 near = projectionMatrix * vec4(eye.xy, min(eye.z + 0.7, -0.05), 1.0);
       gl_Position.z = near.z / near.w * gl_Position.w;
     }`,
   fragmentShader: `
-    uniform vec3 color; uniform float saloonNight; varying vec2 vAt; varying float vSeen;
+    uniform vec3 color; uniform float eyeInDark; varying vec2 vAt; varying float vSeen;
     void main() {
       float r = length(vAt), glare = (0.5 * exp(-11.0 * r) + 0.055 * exp(-3.2 * r)) * (1.0 - smoothstep(0.45, 1.0, r));
-      gl_FragColor = vec4(color * glare * vSeen * mix(0.5, 1.0, saloonNight), 1.0);
+      gl_FragColor = vec4(color * glare * vSeen * mix(0.5, 1.0, eyeInDark), 1.0);
       #include <colorspace_fragment>
     }`,
 };
-const glare = (color: THREE.ColorRepresentation) => new THREE.ShaderMaterial({ ...GLARE, uniforms: { color: { value: new THREE.Color(color) }, saloonNight }, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
+const glare = (color: THREE.ColorRepresentation) => new THREE.ShaderMaterial({ ...GLARE, uniforms: { color: { value: new THREE.Color(color) }, eyeInDark }, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
 const GLARES = { white: glare(0xffe6c0), red: glare(0xff2a14) };
 
 /** Puts the glare on whatever lamps of a car are lit, each turned the way its lens faces, but for how far that leans back. */
