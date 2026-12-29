@@ -69,6 +69,19 @@ export function supportsOf(body: BridgeBody, kind: BridgeKind, highest: number, 
   return [...out, L];
 }
 
+/** From the rail to the lowest of what is built over it: clear of the wires, and what holds them there. */
+const ROOM_M = 5.65;
+/** How much room there is under what a bridge carries for all that holds that up, over the highest track that runs below; Infinity where none does. */
+export function roomUnder(body: BridgeBody, tracks: Iterable<{ x: number; y: number; z: number }>): number {
+  const seen = [...tracks], n = Math.ceil(body.lengthM / 3);
+  let least = Infinity;
+  for (let k = 0; k <= n; k++) {
+    const u = (body.lengthM * k) / n, middle = (body.leftAt(u) + body.rightAt(u)) / 2, { x, y } = body.placeAt(u, middle), reach = (body.rightAt(u) - body.leftAt(u)) / 2 + 5, top = body.topAt(u);
+    for (const t of seen) if (Math.abs(t.x - x) < reach && Math.abs(t.y - y) < reach && t.z < top - 3) least = Math.min(least, top - t.z);
+  }
+  return least - ROOM_M;
+}
+
 export const spansOf = ({ supports }: BridgePlan): Span[] => supports.slice(1).map((to, i) => ({ from: supports[i], to, first: i === 0, last: i + 2 === supports.length }));
 
 /** Builds one span with its deck and what holds it up at its beginning; the last one what is at its end as well. */
@@ -299,7 +312,7 @@ class Raising {
         this.railing({ rim: [], under: 0, floor: 0, rail: { out: ROAD_OUT_M - 0.06, up: ROAD_UP_M + 0.16, high: 1.05, bars: true } }, tint, from, to);
       }
     } else {
-      const deep = kind === "truss" ? Math.max(2, Math.min(6.5, long / 8.5)) : Math.max(0.55, Math.min(2.3, long / 11)), top = roadUp - 0.56, o = 1.15;
+      const deep = kind === "truss" ? Math.max(2, Math.min(6.5, long / 8.5)) : this.girderDeep(long), top = roadUp - 0.56, o = 1.15;
       if (kind === "truss") {
         for (const side of [-1, 1]) lattice(side, o + 0.6, top - deep, top, panels, 1);
         laid(o + 0.6, top - deep, panels, 0.055);
@@ -321,6 +334,8 @@ class Raising {
     }
   }
 
+  private girderDeep(long: number): number { return Math.max(0.35, Math.min(2.3, long / 11, (this.plan.roomM ?? Infinity) + PLATE_UP - 0.6)); }
+
   // ── What holds it up ─────────────────────────────────────────────────────
   /** How far under the rail a pier's head is, and how far it reaches past the outermost tracks. */
   private seat(u: number): { up: number; out: number } {
@@ -328,7 +343,7 @@ class Raising {
     if (road === "foot") return { up: FOOT_SIDE[0], out: 0.2 };
     if (kind === "arches") return { up: this.springs + this.centre.z - this.body.topAt(u), out: road ? 0.75 : 3.62 };
     if (kind === "slab" || kind === "beams" || kind === "box") return { up: this.deck().under - this.depth(u), out: road ? 0.4 : 2.6 };
-    const over = kind === "through" || kind === "double", deep = kind === "truss" ? Math.max(2, Math.min(6.5, long / 8.5)) : Math.max(0.55, Math.min(2.3, long / 11));
+    const over = kind === "through" || kind === "double", deep = kind === "truss" ? Math.max(2, Math.min(6.5, long / 8.5)) : this.girderDeep(long);
     return over ? { up: -1.75, out: 3.7 } : { up: PLATE_UP - 0.6 - deep, out: 2.6 };
   }
 

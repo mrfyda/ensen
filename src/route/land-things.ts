@@ -16,12 +16,12 @@ import { Houses, onPosts } from "./houses.ts";
 import { Ribbon } from "./ribbon.ts";
 import { REACH_M, Shore } from "./shores.ts";
 import { inside as within } from "./platform-forms.ts";
-import { masses } from "./bridges.ts";
+import { masses, roomUnder } from "./bridges.ts";
 import { bankAt, build, planOf, rampTo } from "./road-bridges.ts";
 import { Walls } from "./walls.ts";
 
 import type { Scenery, SceneryGround, SceneryThings } from "../../schemas/types.js";
-import type { Below, BridgePlan } from "./bridges.ts";
+import type { Below } from "./bridges.ts";
 import type { House, Stand } from "./houses.ts";
 import type { Place } from "./ribbon.ts";
 import type { Ramp, RoadLine } from "./road-bridges.ts";
@@ -131,17 +131,6 @@ const STANDS_OUT_M = 3.2;
 const COLUMN_M = 2.05;
 /** Room under a roof over a platform. */
 const HEADROOM_M = 2.9;
-/** From rail to the lowest of a road bridge: over the wires, and what holds them there. */
-const ROOM_M = 5.65;
-/** How high a road lies over the highest rail that runs under its bridge; Infinity where none does. */
-function roomUnder({ body }: BridgePlan, { all }: Rails): number {
-  let least = Infinity;
-  for (let u = 0; u <= body.lengthM; u += 3) {
-    const { x, y } = body.placeAt(u, 0), reach = (body.rightAt(u) - body.leftAt(u)) / 2 + 4, top = body.topAt(u);
-    for (const t of all) if (Math.abs(t.x - x) < reach && Math.abs(t.y - y) < reach && t.z < top - 3) least = Math.min(least, top - t.z);
-  }
-  return least;
-}
 /** Metres from a place to an outline. */
 const edgeAway = (x: number, y: number, p: number[]) => { let least = Infinity; for (let i = 0; i < p.length; i += 2) { const j = (i + 2) % p.length, dx = p[j] - p[i], dy = p[j + 1] - p[i + 1], f = Math.max(0, Math.min(1, ((x - p[i]) * dx + (y - p[i + 1]) * dy) / (dx * dx + dy * dy || 1))); least = Math.min(least, Math.hypot(p[i] + f * dx - x, p[i + 1] + f * dy - y)); } return least; };
 
@@ -498,7 +487,7 @@ export class SquareThings {
       const line = this.roadLine(i), plan = planOf(line, below, stony && !this.inTown(line.x[0], line.y[0]));
       // Some come down between the tracks as the map has it, and through a train.
       const struck = (px: number, py: number, pz: number) => rails.inTheWay(px, py, pz - 1.1, pz + 1), open = (from: number, to: number) => { for (let u = from; u <= to; u += 3) { const { x: px, y: py } = plan.body.placeAt(u, 0); if (struck(px, py, plan.body.topAt(u))) return false; } const { x: mx, y: my } = plan.body.placeAt((from + to) / 2, 0); return !this.hung(mx, my); };
-      plan.roomM = roomUnder(plan, rails) - ROOM_M;
+      plan.roomM = roomUnder(plan.body, rails.all);
       plan.fine = [0, 0.25, 0.5, 0.75, 1].some((f) => { const { x: px, y: py } = plan.body.placeAt(f * plan.body.lengthM, 0); return rails.apart(px, py) < FINE_M; });
       build(plan, (px, py) => here(px, py), below, into, at, open);
       if (line.road === "foot") continue;
@@ -571,9 +560,10 @@ export class SquareThings {
     const g = this.bridges, r = this.roads;
     if (!g) return;
     type P = [number, number];
-    const ends = new Map<string, number>(), key = (x: number, y: number) => `${Math.round(x / 4)}_${Math.round(y / 4)}`, about = (x: number, y: number) => [-1, 0, 1].flatMap((a) => [-1, 0, 1].map((b) => key(x + 4 * a, y + 4 * b)));
+    const key = (x: number, y: number) => `${Math.round(x / 4)}_${Math.round(y / 4)}`, about = (x: number, y: number) => [-1, 0, 1].flatMap((a) => [-1, 0, 1].map((b) => key(x + 4 * a, y + 4 * b)));
     const goesOn = new Map<string, P[][]>(), apart = (a: P, b: P) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-    for (let i = 0; i < count(g); i++) for (const k of [g.start[i], g.start[i + 1] - 1]) ends.set(key(g.x[k], g.y[k]), (ends.get(key(g.x[k], g.y[k])) ?? 0) + 1);
+    const ends = Array.from({ length: count(g) }, (_, i) => [g.start[i], g.start[i + 1] - 1].map((k) => ({ i, at: [g.x[k], g.y[k]] as P }))).flat(), byPlace = Map.groupBy(ends, ({ at }) => key(...at));
+    const joined = (i: number, end: P) => about(...end).some((k) => byPlace.get(k)?.some((e) => e.i !== i && apart(e.at, end) < 3.5));
     if (r) for (let i = 0; i < count(r); i++) {
       if (PATHS.has(this.kinds.roadKinds[r.kind[i]])) continue;
       const p = Array.from({ length: r.start[i + 1] - r.start[i] }, (_, k): P => [r.x[r.start[i] + k], r.y[r.start[i] + k]]);
@@ -596,7 +586,7 @@ export class SquareThings {
       if (road === "foot") continue;
       for (const [a, b] of [[0, 1], [n - 1, n - 2]]) {
         // Where another bridge goes on there is no bank.
-        if (about(x[a], y[a]).reduce((sum, k) => sum + (ends.get(k) ?? 0), 0) > 1) continue;
+        if (joined(i, [x[a], y[a]])) continue;
         const l = Math.hypot(x[a] - x[b], y[a] - y[b]) || 1, dx = (x[a] - x[b]) / l, dy = (y[a] - y[b]) / l, end: P = [x[a], y[a]], on = onward(end, dx, dy, LONGEST_RAMP_M);
         const ramp = rampTo(z[a], [end, ...(on.length ? on : [[x[a] + dx * LONGEST_RAMP_M, y[a] + dy * LONGEST_RAMP_M] as P])], wideM / 2, ground);
         if (!ramp) continue;

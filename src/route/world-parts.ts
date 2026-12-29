@@ -13,7 +13,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 
 import { BED_M } from "./alignment.ts";
 import { BridgeBook } from "./bridge-book.ts";
-import { masses, ON_STEEL, raise, spansOf } from "./bridges.ts";
+import { masses, ON_STEEL, raise, roomUnder, spansOf } from "./bridges.ts";
 import { Frame } from "./ribbon.ts";
 import { inside, platformParts } from "./platform-forms.ts";
 import { stones } from "./track-stones.ts";
@@ -178,8 +178,11 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
     ground: (x, y) => { const { s, off } = line.locate(x, y); return line.groundAt(s, off); },
     free: (x, y, low, high) => ![ours, ...plan.tracks].some(({ points: p, z }) => z.some((h, i) => low < h + CLEAR_M && high > h - 0.5 && Math.hypot(p[2 * i] - x, p[2 * i + 1] - y) < BY_TRACK_M)),
   };
+  let places: { x: number; y: number; z: number }[] | null = null;
+  const trackPlaces = () => (places ??= [ours, ...plan.tracks].flatMap(({ points: p, z }) => z.map((h, i) => ({ x: p[2 * i], y: p[2 * i + 1], z: h }))));
   for (const bridge of (o.bridges ?? new BridgeBook()).under(plan.bridges, below)) {
     if (ON_STEEL.has(bridge.kind)) for (const { points: p } of bridge.tracks) for (let i = 0; i < p.length; i += 2) onSteel.add(`${p[i]} ${p[i + 1]}`);
+    bridge.roomM = roomUnder(bridge.body, trackPlaces());
     if (bridge.kind === "suspension") continue;                    // hung-bridge.ts builds it whole
     // Each span belongs to the length its middle is in, whichever others it reaches into.
     for (const span of spansOf(bridge)) {
