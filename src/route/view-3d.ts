@@ -1,3 +1,5 @@
+import type { CabOutline } from "./cab-mask.ts";
+
 /** What the drive page asks of either 3D view, cab or outside. */
 export interface View3D {
   /** Shown under the HUD canvas, at the display's own resolution. */
@@ -19,6 +21,8 @@ export interface Eye {
   /** Degrees, up and down. */
   fov: number;
   seat: { behind: number; up: number; right: number };
+  /** Where the cab round them is solid, if that is known (cab-mask.ts). */
+  outline?(): CabOutline | null;
 }
 
 /** ESTIMATE, for a Unit with no cab modelled: between the two that are, 2.54 and 2.83 m above the rail. */

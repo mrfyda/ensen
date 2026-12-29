@@ -13,6 +13,7 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 
+import { CabMask } from "./cab-mask.ts";
 import { mirrored } from "./layers.ts";
 import { leanAt, leanOver } from "./tilting.ts";
 import { SkyShade } from "./sky-shade.ts";
@@ -91,9 +92,9 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
   const scene = new THREE.Scene();
   const sun = new THREE.DirectionalLight();
   const stage: Stage = { renderer, scene, sun, surfaces: world.mesher.surfaces }, light = o.light(stage, world), living = o.living?.(stage, light) ?? null;
-  const shadows = new SunShadows(renderer, scene, sun, (map) => world.casts?.(map)), skyShade = new SkyShade(renderer, scene), mirror = new WaterMirror(renderer, scene);
+  const shadows = new SunShadows(renderer, scene, sun, (map) => world.casts?.(map)), skyShade = new SkyShade(renderer, scene), mirror = new WaterMirror(renderer, scene), cabMask = new CabMask();
   world.onBuilt = (x, y, radiusM) => { shadows.touch(); skyShade.touch(x, y, radiusM); };
-  scene.add(world.root);
+  scene.add(world.root, cabMask.mesh);
   if (living) scene.add(living.root);
 
   // ── The train, each car on its own two bogies ──────────────────────────
@@ -301,8 +302,11 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
       eyeAt(s, darkAt(s));
       world.stand?.(s, eyeCamera.position);
       living?.show(nose, eyeCamera);
+      cabMask.mesh.visible = false;
       shine(eyeCamera, 13, velMs);
+      cabMask.show(eye);
       renderer.render(scene, eyeCamera);
+      cabMask.mesh.visible = false;
     },
     canvas: renderer.domElement,
     setActive(on) {
@@ -336,6 +340,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
       shadows.dispose();
       skyShade.dispose();
       mirror.dispose();
+      cabMask.dispose();
       world.dispose();
       renderer.domElement.remove();
       renderer.dispose();

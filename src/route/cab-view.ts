@@ -8,6 +8,8 @@
 import * as THREE from "three";
 
 import type { CabModel, CabState } from "../content/trains.ts";
+import { CabOutliner } from "./cab-mask.ts";
+
 import type { Eye, View3D } from "./view-3d.ts";
 
 export interface CabView extends View3D {
@@ -181,7 +183,8 @@ export function createCabView(surface: HTMLCanvasElement, cab: CabModel): CabVie
   }
 
   let shown: VideoFrame | null = null, open = false;
-  const eye: Eye = { position: camera.position, yaw: 0, pitch: 0, fov: FOV, seat: cab.seat };
+  const outliner = new CabOutliner();
+  const eye: Eye = { position: camera.position, yaw: 0, pitch: 0, fov: FOV, seat: cab.seat, outline: () => outliner.outline };
   const outside = new THREE.Color();
   return {
     eye, outside,
@@ -236,6 +239,7 @@ export function createCabView(surface: HTMLCanvasElement, cab: CabModel): CabVie
       camera.updateProjectionMatrix();
       Object.assign(eye, { yaw: atYaw, pitch: PITCH + atPitch, fov: atFov });
       renderer.render(scene, camera);
+      if (open) outliner.look(renderer.domElement, eye);
     },
   };
 }
