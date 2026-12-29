@@ -24,3 +24,6 @@ Shapes are in car metres: x ahead, y up from the rail head, z right. Changes mad
 The game puts on materials, dirt, lettering, lamps and the light of the saloons itself (`src/unit-models/cp-uqe-3500-blender.ts`), by the names of the meshes:
 `motor.` or `trailer.`, then `body`, `body-afar` (further off), `glass`, `screen`, `lit`, `lamp`, `door-<side>-<way>`, `lens-…`, `mark-…`.
 On trial: `&model=blender` in `pnpm dev` shows it; everywhere else, and where the file does not come, the model made in code is shown.
+
+`tests/unit-cp-uqe-3500-blender.test.ts` looks at the packed file from 26 sides: no face may be seen from behind, nothing of the inside may show but through
+a window, and all lettering has to lie 1 to 8 mm before what it stands on. `tests/shell.ts` does the looking, for any car.
