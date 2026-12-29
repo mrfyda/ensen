@@ -93,7 +93,7 @@ ${CAB_RAYS}
 vec2 spotOn(vec3 n) { n = abs(n); return n.y > max(n.x, n.z) ? vSpot.xz : n.x > n.z ? vSpot.zy : vSpot.xy; }`;
 
 /** Teaches a material the light, the paint and the wear that a cab's meshes bring. */
-function cabMaterial(kind: "room" | "corners" | "moving" | "cloth" | "prints" | "glass", rays: Record<string, number>, uniforms: Record<string, THREE.IUniform>, parts = 0, more: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial {
+function cabMaterial(kind: "room" | "corners" | "moving" | "cloth" | "prints" | "glass", rays: Record<string, number | string>, uniforms: Record<string, THREE.IUniform>, parts = 0, more: THREE.MeshStandardMaterialParameters = {}): THREE.MeshStandardMaterial {
   const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1, ...more });
   m.defines = { ...m.defines, ...rays };
   if (kind === "room") m.defines = { ...m.defines, LIGHT_MAP: "" };
@@ -236,7 +236,7 @@ export async function bakedCab(file: string, lightMap: string, prints: Record<st
   const once = (name: string) => shapes.get(name)!.map((g) => g.clone());
   const room = shapes.get("room")!.map((g) => { const it = g.clone(); it.setAttribute("lit", it.getAttribute("uv")); it.deleteAttribute("uv"); return it; });
   const roomPaint = cabMaterial("room", rays.defines, uniforms);
-  const all = room.map((g) => add("room", g, roomPaint));
+  const all = room.map((g) => add("room", g, roomPaint, 0.5));      // after the small things that stand before it
   add("parts", joined([...once("parts"), ...once("beyond")].map(apart)), cabMaterial("corners", rays.defines, uniforms));
   add("cloth", joined(once("cloth").map(apart)), cabMaterial("cloth", rays.defines, uniforms));
   const pieces = names.flatMap((n, i) => once(n).map((g) => apart(g).setAttribute("part", new THREE.BufferAttribute(new Float32Array(g.getAttribute("position").count).fill(i), 1))));

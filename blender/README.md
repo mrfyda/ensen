@@ -32,7 +32,9 @@ The game puts on materials, dirt, lettering, lamps and the light of the saloons 
 `motor.` or `trailer.`, then `body`, `body-afar` (further off), `glass`, `screen`, `lit`, `lamp`, `door-<side>-<way>`, `lens-…`, `mark-…`.
 
 A cab is in the metres of its own desk. Its large faces (`room`) have their light in a picture, all else (`parts`, `cloth`, `hand-…`, `lever-…`) at its corners,
-so that the game (`src/unit-models/baked-cab.ts`) draws it in six calls and without a shadow map. Where the dials, labels and screens go, and about what the hands
+so that the game (`src/unit-models/baked-cab.ts`) draws it in six calls and without a shadow map. That is the light of the sky; the sun, lamps outside and what metal and glass
+mirror are worked out for every point by `src/unit-models/cab-rays.ts`, from the windows and what stands before them, which `lib/cab.py` writes into the file.
+`src/route/cab-light.ts` tells it what gets to the windows. Where the dials, labels and screens go, and about what the hands
 and levers turn, comes as numbers in the file; what they show is drawn by the game.
 
 On trial: `&model=blender` in `pnpm dev` shows it; everywhere else, and where the file does not come, the model made in code is shown.

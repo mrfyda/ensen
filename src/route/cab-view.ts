@@ -164,7 +164,7 @@ export function createCabView(surface: HTMLCanvasElement, cab: CabModel): CabVie
       light.color.copy(fill.color);
       light.intensity = level * (open ? 1.9 : 2.3) * share;
     }
-    cab.light?.(entering.copy(fill.color).multiplyScalar(level * (open ? 6.6 : 11)), 0.11 + level * 0.16, view.into);
+    cab.light?.(entering.copy(fill.color).multiplyScalar(level * (open ? 6.6 : 11)), 0.16 + level * 0.12, view.into);
     scene.environmentIntensity = open ? THREE.MathUtils.lerp(0.03, 0.2, lit) + level * 1.3 : 0.12 + level * 1.6;
   }
 

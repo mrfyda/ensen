@@ -48,7 +48,7 @@ function byWindow([x, y, z]: Vec, [a, b, c]: Vec): boolean {
 
 describe("the 3500's cab made in Blender", () => {
   const packed = fs.readFileSync(FILE), file = gunzipSync(packed);
-  let shapes: Shapes, more: { eye: Vec; prints: Record<string, Print>; moving: Record<string, number[]> };
+  let shapes: Shapes, more: { eye: Vec; prints: Record<string, Print>; moving: Record<string, number[]>; windows: Omit<Print, "light">[]; ledges: { y: number; line: [number, number][] }[] };
   beforeAll(async () => {
     shapes = await readShapes(file.buffer.slice(file.byteOffset, file.byteOffset + file.length) as ArrayBuffer);
     more = shapes.more as typeof more;
@@ -87,5 +87,26 @@ describe("the 3500's cab made in Blender", () => {
       }
     }
     assert.deepEqual(wrong, []);
+  });
+
+  it("has its windows where light can come in: open right through, and facing the Driver", () => {
+    const skin = skinOf(shapes, (n) => ["room", "parts"].includes(n));
+    assert.equal(more.windows.length, 5);
+    for (const { at, x, y } of more.windows) {
+      const inwards = cross(x, y).map((v) => v / Math.hypot(...cross(x, y))) as Vec, out = inwards.map((v) => -v) as Vec;
+      assert.ok(dot(inwards, more.eye) > dot(inwards, at), `${at} faces away`);
+      // Its very edges are open, less what a hand's breadth of blind and wall covers.
+      for (const [a, b] of [[0, 0], [0.96, 0], [-0.96, 0], [0, 0.96], [0, -0.96]]) assert.equal(meets(skin, along(along(along(at, x, a), y, b), inwards, 0.03), out, 1), null, `${at} is shut at ${a}, ${b}`);
+    }
+  });
+
+  it("has its ledges where the hood and the desk end", () => {
+    const skin = skinOf(shapes, (n) => n === "room" || n === "mid");
+    for (const { y, line } of more.ledges) for (const [i, [x, z]] of line.entries()) {
+      if (!i || i > line.length - 4) continue;
+      const [px, pz] = line[i - 1], mid = [(x + px) / 2, (z + pz) / 2], long = Math.hypot(x - px, z - pz), away: Vec = [-(z - pz) / long, 0, (x - px) / long];
+      const from: Vec = [mid[0] + away[0] * 0.05, y, mid[1] + away[2] * 0.05], hit = meets(skin, from, away.map((v) => -v) as Vec, 0.2);
+      assert.ok(hit && Math.abs(hit.t - 0.05) < 0.02, `at ${mid.map((v) => v.toFixed(2))}, ${y}: ${hit?.t}`);
+    }
   });
 });

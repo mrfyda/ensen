@@ -29,7 +29,7 @@ export interface CabLight {
   mirrors: { top: THREE.Color; low: THREE.Color; land: THREE.Color };
 }
 
-export const ALONG = 8, OPENINGS = 5, LAMPS = 5;
+export const ALONG = 8, OPENINGS = 5, LAMPS = 4;
 /** How far off a lamp still tells in the cab, and how far out from a window it is asked for the sun (m). */
 const REACH_M = 20, OUT_M = 0.45;
 /** Sizes of lamps: a tube under its glass, and a window of a saloon. */
