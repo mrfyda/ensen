@@ -28,7 +28,7 @@ let ran = 0, last = NaN, seen = 0;
 const AS_LIGHT = (() => {
   const back = (...rows: number[]) => `mat3(${new THREE.Matrix3().fromArray(rows).invert().elements.map((v) => v.toFixed(6)).join(", ")})`;
   return `vec3 asLight(vec3 shown) {
-    vec3 y = clamp(${back(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602)} * sRGBTransferEOTF(vec4(shown, 1.0)).rgb, 0.0, 0.97);
+    vec3 y = clamp(${back(1.60475, -0.10208, -0.00327, -0.53108, 1.10813, -0.07276, -0.07367, -0.00605, 1.07602)} * sRGBTransferEOTF(vec4(shown, 1.0)).rgb, 0.0, 0.9);
     vec3 a = 1.0 - 0.983729 * y, b = 0.0245786 - 0.4329510 * y, c = -0.000090537 - 0.238081 * y;
     return max(${back(0.59719, 0.076, 0.0284, 0.35458, 0.90834, 0.13383, 0.04823, 0.01566, 0.83777)} * ((sqrt(b * b - 4.0 * a * c) - b) / (2.0 * a)), 0.0) * 0.6 / toneMappingExposure;
   }`;
@@ -64,9 +64,13 @@ export function waterSurface(): THREE.MeshStandardMaterial {
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
         // How much of a wave is left where a pixel takes in a good part of its length.
         vec2 across = vec2(length(dFdx(vHere.xz)), length(dFdy(vHere.xz)));
-        float pixelM = max(across.x, across.y), rough = 0.35 + 1.1 * still((vHere.xz / ${PATCH_M.toFixed(1)} + patchAt) * 128.0, 128.0) * still((vHere.xz / ${PATCH_M.toFixed(1)} + patchAt) * 37.0 + 0.5, 37.0) * 1.7, own, left;
+        float pixelM = max(across.x, across.y), own, left;
+        vec2 on = vHere.xz / ${PATCH_M.toFixed(1)} + patchAt;
+        float rough = 0.35 + 1.9 * still(on * 128.0, 128.0) * still(on * 37.0 + 0.5, 37.0);
+        // No crest is straight for long: where each wave is looked up wanders, or they would cross in a lattice.
+        vec2 bent = vHere.xz + 2.6 * vec2(still(on * 640.0, 640.0), still(on * 640.0 + 0.37, 640.0)) + 9.0 * vec2(still(on * 150.0, 150.0), still(on * 150.0 + 0.61, 150.0));
         vec2 slope = vec2(0.0);
-        ${WAVES.map((w, i) => `own = ${w.steep.toFixed(3)} * ${w.least ? `max(0.0, vStir - ${w.least.toFixed(1)}) * ${(1 / (1 - w.least)).toFixed(2)}` : "vStir * rough"}; left = 1.0 - smoothstep(0.22, 0.6, pixelM * ${(w.k / (2 * Math.PI)).toFixed(4)}); slope += vec2(${(w.x / w.k).toFixed(4)}, ${(w.z / w.k).toFixed(4)}) * own * left * cos(dot(vHere.xz, vec2(${w.x.toFixed(6)}, ${w.z.toFixed(6)})) + waveAt[${i}]); dulled += own * own * 0.5 * (1.0 - left * left);`).join("\n        ")}
+        ${WAVES.map((w, i) => `own = ${w.steep.toFixed(3)} * ${w.least ? `max(0.0, vStir - ${w.least.toFixed(1)}) * ${(1 / (1 - w.least)).toFixed(2)}` : "vStir * rough"}; left = 1.0 - smoothstep(0.22, 0.6, pixelM * ${(w.k / (2 * Math.PI)).toFixed(4)}); slope += vec2(${(w.x / w.k).toFixed(4)}, ${(w.z / w.k).toFixed(4)}) * own * left * cos(dot(bent, vec2(${w.x.toFixed(6)}, ${w.z.toFixed(6)})) + waveAt[${i}]); dulled += own * own * 0.5 * (1.0 - left * left);`).join("\n        ")}
         vec3 waveUp = normalize(vec3(-slope.x, 1.0, -slope.y));
         normal = normalize((viewMatrix * vec4(waveUp, 0.0)).xyz);
         dulled = sqrt(dulled + 0.00002 + 0.0004 * vStir * vStir);
@@ -81,10 +85,10 @@ export function waterSurface(): THREE.MeshStandardMaterial {
         float near = mirrorClear * (1.0 - smoothstep(1.6, 2.6, abs(vHere.y - mirrorHigh)));
         if (near > 0.0) {
           vec4 at = mirrorAt * vec4(vHere.x, mirrorHigh, vHere.z, 1.0);
-          vec2 on = at.xy / at.w, along = normalize(down.xz), turned = 2.0 * vec2(-slope.x * along.y + slope.y * along.x, -dot(slope, along));
-          on += vec2(turned.x * -down.y * 0.9, turned.y * 1.0) * 0.8;
+          vec2 to = at.xy / at.w, along = normalize(down.xz), turned = 2.0 * vec2(-slope.x * along.y + slope.y * along.x, -dot(slope, along));
+          to += vec2(turned.x * -down.y * 0.9, turned.y * 1.0) * 0.8;
           float blur = clamp(log2(1.0 + dulled * 260.0), 0.0, 4.5), tall = dulled * 1.1;
-          vec4 land = 0.4 * textureLod(mirrorMap, on, blur) + 0.3 * textureLod(mirrorMap, on + vec2(0.0, tall), blur) + 0.3 * textureLod(mirrorMap, on - vec2(0.0, tall), blur);
+          vec4 land = 0.4 * textureLod(mirrorMap, to, blur) + 0.3 * textureLod(mirrorMap, to + vec2(0.0, tall), blur) + 0.3 * textureLod(mirrorMap, to - vec2(0.0, tall), blur);
           seenIn = mix(seenIn * dim, seenIn * (1.0 - land.a) + asLight(land.rgb / max(land.a, 0.01)) * land.a, near);
         } else seenIn *= dim;
         radiance = seenIn * (1.0 - gone);
