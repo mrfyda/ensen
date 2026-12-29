@@ -16,6 +16,8 @@ import { SHORE, shoreLook } from "./shore-look.ts";
 import { SKY, skyLook } from "./skies.ts";
 import { shutOut } from "./tunnels.ts";
 
+import type { Place } from "./ribbon.ts";
+
 /** How much of its true speed a wave has. Small ones at theirs look restless from a train. By eye. */
 const pace = (long: number) => Math.min(1, 0.45 + 0.17 * Math.log(long));
 /** Waves: metres long, which way they run (radians off the wind), how steep where water is stirred most, and only on so stirred water. */
@@ -156,6 +158,9 @@ export function seaSheet(): THREE.BufferGeometry {
   return stirred(g, STIR.sea);
 }
 
+/** A picture of the land serves for so long (ms). */
+const SERVES_MS = 30;
+
 /** Takes the picture of the land that water near the train mirrors. */
 export class WaterMirror {
   private readonly renderer: THREE.WebGLRenderer;
@@ -166,6 +171,9 @@ export class WaterMirror {
   private readonly plane = new THREE.Plane();
   private readonly cut = new THREE.Vector4();
   private readonly corner = new THREE.Vector4();
+  /** The last picture: what took it, where the scene's origin was in the world, and when. */
+  private readonly taken = { at: new THREE.Matrix4(), nose: { x: 0, y: 0, z: 0 }, high: NaN, ms: -Infinity };
+  private readonly shift = new THREE.Matrix4();
 
   constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene) {
     this.renderer = renderer; this.scene = scene;
@@ -175,11 +183,20 @@ export class WaterMirror {
     waves.mirrorMap.value = this.target.texture;
   }
 
-  /** For a picture a camera is about to take of some water, or of none. */
-  take(camera: THREE.PerspectiveCamera, water: { high: number; clear: number } | null): void {
-    if (!water || camera.position.y < water.high + 0.5) { waves.mirrorHigh.value = 1e6; return; }
+  /**
+   * For a picture a camera is about to take of some water, or of none, with the scene's origin at a place in the world.
+   * A `busy` one uses that of the picture before again.
+   */
+  take(camera: THREE.PerspectiveCamera, water: { high: number; clear: number } | null, nose: Place, busy: boolean): void {
+    const now = performance.now(), { taken } = this;
+    if (!water || camera.position.y < water.high + 0.5) { waves.mirrorHigh.value = 1e6; taken.ms = -Infinity; return; }
     const { high } = water;
     waves.mirrorClear.value = water.clear;
+    if (busy && now - taken.ms < SERVES_MS && Math.abs(high + nose.z - taken.high) < 0.01) {
+      waves.mirrorAt.value.copy(taken.at).multiply(this.shift.makeTranslation(nose.x - taken.nose.x, nose.z - taken.nose.z, taken.nose.y - nose.y));
+      waves.mirrorHigh.value = high;
+      return;
+    }
     const { renderer, scene, from, target, look, plane, cut, corner } = this, size = renderer.getDrawingBufferSize(new THREE.Vector2());
     const wide = Math.min(800, Math.round(size.x / 2.5)), tall = Math.round((wide * size.y) / size.x);
     if (target.width !== wide || target.height !== tall) target.setSize(wide, tall);
@@ -192,6 +209,8 @@ export class WaterMirror {
     from.projectionMatrix.copy(camera.projectionMatrix);
     waves.mirrorAt.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(from.projectionMatrix).multiply(from.matrixWorldInverse);
     waves.mirrorHigh.value = high;
+    Object.assign(taken, { nose: { x: nose.x, y: nose.y, z: nose.z }, high: high + nose.z, ms: now });
+    taken.at.copy(waves.mirrorAt.value);
     // Nothing under the water comes into it. After Lengyel, "Oblique View Frustum Depth Projection and Clipping" (2005).
     plane.setComponents(0, 1, 0, -high + 0.05).applyMatrix4(from.matrixWorldInverse);
     cut.set(plane.normal.x, plane.normal.y, plane.normal.z, plane.constant);

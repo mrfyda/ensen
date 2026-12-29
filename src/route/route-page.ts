@@ -78,6 +78,12 @@ let notch = HOLD_NOTCH;    // master controller: +1..+4 power, 0 coast, -1..-4 b
 let debug = false;
 let paused = false;
 let last: number | null = null;
+/**
+ * On a screen of 120 pictures a second, where two are never further apart than this (ms) if all is well, the cab is drawn in
+ * every other picture, and what else can wait is done in those between: all of it in one would take longer than such a screen waits.
+ */
+const QUICK_MS = 10;
+let quickMs = -Infinity, cabDrawn = false;
 let prevTrig = "—", trigFlashUntil = 0, nowMs = 0; // on-screen trigger flash (debug)
 const bootMs = performance.now();                  // help-line fade timing
 
@@ -623,7 +629,8 @@ function tick(dt: number) {
 let shownMs = 0, toldMs = 0;
 function frame(now: number) {
   if (last == null) last = now;
-  const dt = Math.min(0.05, (now - last) / 1000);
+  if (now - last < QUICK_MS) quickMs = now;
+  const dt = Math.min(0.05, (now - last) / 1000), quick = now - quickMs < 1000;
   last = now;
   nowMs = now;
   // The built world is made ahead of the train. Should it ever fall behind, clock and train wait for it.
@@ -655,18 +662,18 @@ function frame(now: number) {
     if (cab) {
       if (world && outside) outside.daylightAt(pos, cab.outside);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      cab.render(fr, {
+      cabDrawn = cab.render(fr, {
         kmh: vel * KMH, notch, atEnd: pos >= LEG.totalM,
         vigilance: SERVICE.view().confirm?.kind === "device",
         doorsOpen: SERVICE.view().doorsOpen,
-      }, dt);
+      }, dt, quick && cabDrawn);
     } else if (world || proto?.world()) {
       ctx.clearRect(0, 0, canvas.width, canvas.height);
     } else if (fr) {
       drawCover(fr);
     }
     // Behind the film the built world goes along, and is drawn now and then, so that what is new in it is on the graphics card.
-    if (world || (built && due)) outside?.renderFrom(pos, paused ? 0 : vel, cab?.eye ?? PLAIN_EYE);
+    if (world || (built && due)) outside?.renderFrom(pos, paused ? 0 : vel, cab?.eye ?? PLAIN_EYE, quick && cabDrawn);
     else if (built) outside?.follow(pos, vel);
     proto?.render(pos, paused ? 0 : vel);
   }

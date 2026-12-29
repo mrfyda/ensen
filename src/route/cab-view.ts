@@ -14,7 +14,8 @@ import type { Eye, View3D } from "./view-3d.ts";
 
 export interface CabView extends View3D {
   /** `frame` is null while a seek is still decoding; the last one stays up. */
-  render(frame: VideoFrame | null, state: CabState, dt: number): void;
+  /** `rests`: it need not be drawn again. Returns whether it was, which takes about as long as the world does. */
+  render(frame: VideoFrame | null, state: CabState, dt: number, rests?: boolean): boolean;
   /** Clears the glass, so that whatever is behind this canvas shows through it instead of the Recording. */
   clearGlass(on: boolean): void;
   /** Where the Driver is looking, and from where. */
@@ -26,11 +27,6 @@ export interface CabView extends View3D {
 const FOV = 58, PITCH = THREE.MathUtils.degToRad(-13);
 /** What light is left in a cab in the dark, which is driven with its lamp out, and how much brighter its dials and labels then look, which have light of their own. By eye. */
 const NIGHT_LEFT = 0.1, DIALS = 2.1;
-/**
- * With the built world outside, the cab is not drawn again so soon (ms) while the Driver looks one way: on a screen of
- * 120 pictures a second that is every other one. Nothing in a cab moves so fast that it could be told, and the head sways with it.
- */
-const APART_MS = 10;
 const SCREEN_M = 60;              // far enough that head movement does not shift it
 const SPREAD = 5;                 // the backdrop is this many frames across
 // Straight ahead, then down at the desk.
@@ -199,10 +195,10 @@ export function createCabView(surface: HTMLCanvasElement, cab: CabModel): CabVie
     renderer.setPixelRatio(r);
     renderer.setSize(w, ht);
     camera.aspect = w / ht;
-    drawnAt = -Infinity;
+    stale = true;
   }
 
-  let shown: VideoFrame | null = null, open = false, drawnAt = -Infinity, owed = 0;
+  let shown: VideoFrame | null = null, open = false, stale = true, owed = 0;
   const outliner = new CabOutliner();
   const eye: Eye = { position: camera.position, yaw: 0, pitch: 0, fov: FOV, seat: cab.seat, outline: () => outliner.outline };
   const outside = new THREE.Color();
@@ -210,14 +206,14 @@ export function createCabView(surface: HTMLCanvasElement, cab: CabModel): CabVie
     eye, outside,
     clearGlass(on) {
       open = on;
-      drawnAt = -Infinity;
+      stale = true;
       backdrop.visible = !on;
       scene.background = on ? null : daylight;
     },
     canvas: renderer.domElement,
     setActive(on) {
       active = on;
-      drawnAt = -Infinity;
+      stale = true;
       turning = 0;
       renderer.domElement.style.display = on ? "block" : "none";
     },
@@ -227,13 +223,14 @@ export function createCabView(surface: HTMLCanvasElement, cab: CabModel): CabVie
     },
     turn(direction) { turning = direction; },
     zoom(factor) { fov *= factor; clampLook(); },
-    render(frame, state, passed) {
+    render(frame, state, passed, rests = false) {
       fit();
       owed += passed;
-      const now = performance.now(), looksOneWay = !turning && Math.abs(yaw - atYaw) + Math.abs(pitch - atPitch) + Math.abs(fov - atFov) < 1e-3;
-      if (open && looksOneWay && now - drawnAt < APART_MS) return;
+      const looksOneWay = !turning && Math.abs(yaw - atYaw) + Math.abs(pitch - atPitch) + Math.abs(fov - atFov) < 1e-3;
+      // With the built world outside nothing in a cab moves so fast that a picture less of it could be told, and the head sways with it.
+      if (open && looksOneWay && rests && !stale) return false;
       const dt = owed;
-      drawnAt = now; owed = 0;
+      owed = 0; stale = false;
       if (frame && frame !== shown && !open) {
         shown = frame;
         film.setFrame(frame);
@@ -267,6 +264,7 @@ export function createCabView(surface: HTMLCanvasElement, cab: CabModel): CabVie
       Object.assign(eye, { yaw: atYaw, pitch: PITCH + atPitch, fov: atFov });
       renderer.render(scene, camera);
       if (open) outliner.look(renderer.domElement, eye);
+      return true;
     },
   };
 }

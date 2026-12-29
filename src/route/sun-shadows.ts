@@ -69,10 +69,10 @@ export class SunShadows {
   /**
    * Suits the maps to a picture: `nose` is where the scene's origin is in the world, `focus` the place in the scene that shadows
    * should be finest at, `closeM` how far round it, `eyeM` how far that is from the eye, and `way` is towards the sun, if it shines. The first so many maps have something in
-   * them that `moves`, and are drawn every time. Returns whether one of the others was.
+   * them that `moves`, and are drawn every time. Returns whether one of the others was, which in a `busy` picture waits a little.
    */
-  follow(nose: Place, focus: THREE.Vector3, closeM: number, eyeM: number, way: THREE.Vector3, shines: boolean, moves: number): boolean {
-    let next = -1, most = 1;
+  follow(nose: Place, focus: THREE.Vector3, closeM: number, eyeM: number, way: THREE.Vector3, shines: boolean, moves: number, busy = false): boolean {
+    let next = -1, most = busy ? 1.2 : 1;
     const reach = (i: number) => (i ? MAPS[i].reachM : Math.max(MAPS[0].reachM, Math.min(MAPS[1].reachM, closeM)));
     for (const [i, m] of this.maps.entries()) {
       // In the world, less where it was drawn.

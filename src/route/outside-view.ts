@@ -37,8 +37,8 @@ export interface OutsideView extends View3D {
   readonly trainM: number;
   /** Whether what is shown is the way ahead from the cab, with no train to be seen. */
   inCab(on: boolean): void;
-  /** The world from the Driver's seat. */
-  renderFrom(posM: number, velMs: number, eye: Eye): void;
+  /** The world from the Driver's seat. `busy` is a picture with other work in it: what can wait for the next one does. */
+  renderFrom(posM: number, velMs: number, eye: Eye, busy?: boolean): void;
   /** Goes along with the train unseen, so that the world is there when it is looked at. */
   follow(posM: number, velMs: number): void;
   /** What comes in through the windows of the cab: the sky's light, less what a tunnel shuts out. */
@@ -260,7 +260,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
   const ahead = new THREE.Vector3(), focus = new THREE.Vector3();
   let passedS = 0;
   /** Works out what light falls where for a picture that a camera is about to take, `metres` from what it looks at. */
-  function shine(from: THREE.PerspectiveCamera, metres: number, velMs: number): void {
+  function shine(from: THREE.PerspectiveCamera, metres: number, velMs: number, busy = false): void {
     from.updateMatrixWorld();
     from.getWorldDirection(ahead);
     focus.copy(from.position).addScaledVector(ahead.setY(0).normalize(), metres * 0.8);
@@ -268,12 +268,12 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
     // The world goes by, but what is seen of trains goes with the picture.
     const trains = !cab && velMs ? OFTEN + 1 : living?.seen.some((t) => t.kmh > 0 && t.awayM < 260) ? OFTEN : 0;
     // One kind of map a picture, or some would take longer than the rest.
-    const drawn = shadows.follow(nose, focus, metres, focus.distanceTo(from.position), light.sun, sun.intensity > 0, trains);
-    skyShade.follow(nose, from.position, ahead, !world.readyAt(lastS) ? 8 : drawn ? 0 : 1);
+    const drawn = shadows.follow(nose, focus, metres, focus.distanceTo(from.position), light.sun, sun.intensity > 0, trains, busy);
+    skyShade.follow(nose, from.position, ahead, !world.readyAt(lastS) ? 8 : drawn || busy ? 0 : 1);
     windowLight.show([...litCars.map(({ behind, ...it }) => ({ ...it, eyes: Math.max(light.night, darkAt(lastS - behind)) })), ...(living?.lit ?? [])], from.position, ahead);
     runWater(passedS, nose);
     passedS = 0;
-    mirror.take(from, world.waterSeen?.(from) ?? null);
+    mirror.take(from, world.waterSeen?.(from) ?? null, nose, busy);
   }
 
   const eyeCamera = new THREE.PerspectiveCamera(58, 16 / 9, world.horizon ? 1 : 0.4, world.horizon ? 16_000 : 9000);
@@ -304,7 +304,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
       heading = null;
     },
     follow: placeWorld,
-    renderFrom(posM, velMs, eye) {
+    renderFrom(posM, velMs, eye, busy = false) {
       fit();
       const s = placeWorld(posM, velMs), { object: car, leans, behind } = cars[0];
       car.updateMatrixWorld();
@@ -318,7 +318,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
       world.stand?.(s, eyeCamera.position);
       living?.show(nose, eyeCamera);
       cabMask.mesh.visible = false;
-      shine(eyeCamera, 13, velMs);
+      shine(eyeCamera, 13, velMs, busy);
       cabMask.show(eye);
       renderer.render(scene, eyeCamera);
       cabMask.mesh.visible = false;
