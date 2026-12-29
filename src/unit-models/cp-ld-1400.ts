@@ -19,6 +19,7 @@
 
 import * as THREE from "three";
 
+import { burning } from "./lamps.ts";
 import { box, canvasTexture, lerpTable, merge, rod, roundRect, surface, toGroup } from "./shapes.ts";
 import { BODY_M as SCHINDLER_BODY_M, LENGTH_M as SCHINDLER_M, makeSchindler, PIVOTS_M as SCHINDLER_PIVOTS_M } from "./coach-schindler.ts";
 import { LENGTH_M as SOREFAME_M, makeSorefame, PIVOTS_M as SOREFAME_PIVOTS_M } from "./coach-sorefame.ts";
@@ -417,26 +418,19 @@ export default (P: TrainProfile): UnitModel => {
   const built = merge(parts, occlusion);
 
   // ── Lamps ──
-  const glowing = (color: number, power: number) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(power) });
-  const LENS = { warm: glowing(0xffe2b0, 3.2), white: glowing(0xf2f6ff, 3.4), off: standard(0x9aa1a6, 0.12, 0.5), red: standard(0x5a1416, 0.15) };
-  const halo = new THREE.SpriteMaterial({ map: canvasTexture(128, 128, (c) => {
-    const g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
-    g.addColorStop(0, "rgba(255,240,210,0.9)"); g.addColorStop(0.18, "rgba(255,228,186,0.3)"); g.addColorStop(1, "rgba(255,214,160,0)");
-    c.fillStyle = g; c.fillRect(0, 0, 128, 128);
-  }, true), blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
+  const LENS = { warm: burning(0xffe2b0, 3.2), white: burning(0xf2f6ff, 3.4), off: standard(0x9aa1a6, 0.12, 0.5), red: standard(0x5a1416, 0.15) };
   /** `lit` is the end that leads the train, if either does. */
   function locomotive(lit: Side | null): THREE.Group {
     const car = toGroup(built);
     for (const end of [1, -1] as const) {
-      const lens = (r: number, m: THREE.Material, s: number, y: number, z: number, glow = 0) => {
+      const lens = (r: number, m: THREE.Material, s: number, y: number, z: number) => {
         const it = new THREE.Mesh(new THREE.CircleGeometry(r, 28), m), x = end > 0 ? X(s) : s;
         it.position.set(x, y, z); it.rotation.y = end * Math.PI / 2;
         car.add(it);
-        if (glow) { const g = new THREE.Sprite(halo); g.scale.setScalar(glow); g.position.set(x + end * 0.06, y, z); car.add(g); }
       };
       const on = end === lit;
-      lens(0.162, on ? LENS.warm : LENS.off, FACE - 0.05, 3.5, 0, on ? 0.9 : 0);
-      for (const z of [-0.77, 0.77]) { const s = FACE + fall(z, 1.8) - 0.096; lens(0.075, on ? LENS.white : LENS.off, s, 1.79, z, on ? 0.5 : 0); lens(0.075, LENS.red, s, 1.6, z); }
+      lens(0.162, on ? LENS.warm : LENS.off, FACE - 0.05, 3.5, 0);
+      for (const z of [-0.77, 0.77]) { const s = FACE + fall(z, 1.8) - 0.096; lens(0.075, on ? LENS.white : LENS.off, s, 1.79, z); lens(0.075, LENS.red, s, 1.6, z); }
     }
     return car;
   }

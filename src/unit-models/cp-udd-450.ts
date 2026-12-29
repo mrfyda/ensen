@@ -18,6 +18,8 @@
 
 import * as THREE from "three";
 
+import { burning } from "./lamps.ts";
+import { litSaloon } from "./saloon.ts";
 import { box, canvasTexture, cpMark, flank, lerpTable, merge, rod, roundRect, surface, toGroup } from "./shapes.ts";
 import { perText, SMALL, stationSign, writeDots } from "./signs.ts";
 import { weather } from "./weathering.ts";
@@ -229,7 +231,7 @@ export default (P: TrainProfile): UnitModel => {
     normalMap: rib((t) => { const y = tilt(t), k = 1 / Math.hypot(1, y); return [128, 128 + 127 * y * k, 128 + 127 * k]; }, false), normalScale: new THREE.Vector2(1, 1),
     map: rib((t) => { const v = 255 * (1 - 0.62 * groove(t)); return [v, v, v]; }, true),
   };
-  const lit = (color: number) => new THREE.MeshBasicMaterial({ color });
+  const { lit, lamps, glass } = litSaloon(0xfff3da, 1.8);
   const M = (() => {
     const soiling = { motor: canvasTexture(4096, 512, (c) => paintSoiling(c, "motor"), false), trailer: canvasTexture(4096, 512, (c) => paintSoiling(c, "trailer"), false) };
     return (car: Car) => {
@@ -261,13 +263,10 @@ export default (P: TrainProfile): UnitModel => {
     iron: standard(0x35312d, 0.7, 0.45),
     lampBody: standard(0x8d9091, 0.35, 0.7),
     cockRed: standard(0xa33a2c, 0.6), cockYellow: standard(0xc79a1e, 0.6),
-    glass: new THREE.MeshPhysicalMaterial({
-      color: 0x040506, roughness: 0.06, ior: 1.8, transparent: true, opacity: 0.86, depthWrite: false,
-      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-    }),
-    wall: lit(0x7d7770), ceiling: new THREE.MeshBasicMaterial({ color: 0x9a948c, side: THREE.DoubleSide }), floor: lit(0x3a2d26),
-    seat: standard(0x23409a, 0.9, 0, { emissive: 0x1c337c, emissiveIntensity: 0.5 }),
-    tubes: new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff3da).multiplyScalar(1.8) }),
+    glass: glass(0x040506, 0.86, { roughness: 0.06, ior: 1.8 }),
+    wall: lit(0x7d7770), ceiling: lit(0x9a948c, { side: THREE.DoubleSide }), floor: lit(0x3a2d26),
+    seat: lit(0x23409a),
+    tubes: lamps,
     side: new THREE.MeshStandardMaterial({ map: canvasTexture(768, 432, (c) => mark(c, 384, 207, 740, "#a3262a"), true), transparent: true, roughness: 0.5 }),
     // The motor car's plate, read off a photo of 0467; the trailer's was not legible.
     plate: new THREE.MeshStandardMaterial({ map: canvasTexture(1024, 48, (c) => {
@@ -654,20 +653,11 @@ export default (P: TrainProfile): UnitModel => {
   })();
   const shared = { motor: carBody("motor"), trailer: carBody("trailer") }, skins = { motor: M("motor"), trailer: M("trailer") };
 
-  const glowing = (color: number, power: number) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(power) });
-  const LENS = { white: glowing(0xffe9c4, 3.6), red: glowing(0xff1408, 1.6), clear: standard(0xa9adad, 0.1, 0.75), offRed: standard(0x6a1a1c, 0.3) };
+  const LENS = { white: burning(0xffe9c4, 3.6), red: burning(0xff1408, 1.6), clear: standard(0xa9adad, 0.1, 0.75), offRed: standard(0x6a1a1c, 0.3) };
   const diodes = canvasTexture(128, 128, (c) => {
     c.fillStyle = "#3a0c0d"; c.fillRect(0, 0, 128, 128);
     for (let j = -4; j <= 4; j++) for (let i = -4; i <= 4; i++) { c.fillStyle = "#ff5a48"; c.beginPath(); c.arc(64 + i * 14 + (j % 2) * 7, 64 + j * 12.5, 4.2, 0, 7); c.fill(); }
   }, true);
-  const halo = new THREE.SpriteMaterial({
-    map: canvasTexture(128, 128, (c) => {
-      const g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
-      g.addColorStop(0, "rgba(255,236,200,0.9)"); g.addColorStop(0.18, "rgba(255,222,176,0.3)"); g.addColorStop(1, "rgba(255,206,150,0)");
-      c.fillStyle = g; c.fillRect(0, 0, 128, 128);
-    }, true),
-    blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
-  });
   const paper = (l: Layer, w: number, number = "", sign = "") => canvasTexture(w, Math.round((w * FRONT_H) / FRONT_W), (c) => paintFront(c, l, number, sign), l !== "finish");
   const diodesLit = new THREE.MeshBasicMaterial({ map: diodes, color: new THREE.Color(2.4, 1.6, 1.6) }), diodesDark = standard(0x9a8d8d, 0.4, 0, { map: diodes });
   const finish = paper("finish", 1024), glow = perText((sign) => paper("glow", 1536, "", sign));
@@ -694,12 +684,6 @@ export default (P: TrainProfile): UnitModel => {
       lampAt(1.72, s * 0.993, 0.098, on, 0.038);
       lampAt(1.705, s * 0.736, 0.07, state === "tail" ? LENS.red : LENS.offRed, 0.026);
       lampAt(3.564, s * 0.141, 0.088, LENS.clear, 0.036);
-      if (state === "head") {
-        const shine = new THREE.Sprite(halo);
-        shine.scale.setScalar(1.0);
-        shine.position.set(noseX(1.72, 0.993) + 0.1, 1.72, s * 0.993);
-        group.add(shine);
-      }
     }
     return group;
   }

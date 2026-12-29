@@ -20,6 +20,7 @@
 
 import * as THREE from "three";
 
+import { burning } from "./lamps.ts";
 import { box, canvasTexture, cpMark, lerpTable, merge, noseLoft, pantograph, rod, roundRect, surface, toGroup } from "./shapes.ts";
 import { COACH_BOGIE_GAP_M, COACH_M, coil, corailCoaches, drawgear, wheel } from "./coach-corail.ts";
 import { weather } from "./weathering.ts";
@@ -196,7 +197,6 @@ export default (P: TrainProfile): UnitModel => {
     new THREE.MeshStandardMaterial({ color, roughness, metalness, ...more });
   const soiled = { soiling: canvasTexture(2048, 512, paintSoiling, false), lengthM: LOCO_M, low: LOW, high: CROWN };
   const worn = <T extends THREE.MeshStandardMaterial>(m: T, grime: number, dust: number, wave = 0, dirt = 0x4d443a) => weather(m, { ...soiled, grime, dust, wave, dirt });
-  const glowing = (color: number, power: number) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(power) });
   const both = { side: THREE.DoubleSide };
   /** One slat and the gap beside it. Painted and not modelled: at this pitch, edges would shimmer. */
   const slats = (upright: boolean) => {
@@ -435,15 +435,7 @@ export default (P: TrainProfile): UnitModel => {
   }
 
   // Lenses, lit at the front only.
-  const on = glowing(0xfff0d2, 4), offWhite = standard(0xb4b8b6, 0.12, 0.4), offRed = standard(0x8a4a12, 0.18);
-  const halo = new THREE.SpriteMaterial({
-    map: canvasTexture(128, 128, (c) => {
-      const g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
-      g.addColorStop(0, "rgba(255,240,210,0.9)"); g.addColorStop(0.18, "rgba(255,228,186,0.3)"); g.addColorStop(1, "rgba(255,214,160,0)");
-      c.fillStyle = g; c.fillRect(0, 0, 128, 128);
-    }, true),
-    blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
-  });
+  const on = burning(0xfff0d2, 4), offWhite = standard(0xb4b8b6, 0.12, 0.4), offRed = standard(0x8a4a12, 0.18);
 
   function locomotive(leads: boolean): THREE.Group {
     const parts: Parts = new Map(), put: Put = (m, ...g) => { parts.set(m, [...(parts.get(m) ?? []), ...g]); };
@@ -460,7 +452,6 @@ export default (P: TrainProfile): UnitModel => {
       lens.rotation.z = lean;
       const group = new THREE.Group().add(lens);
       lens.position.set(X(b) - 0.018, y, s * z);
-      if (leading && leads && kind === "head") { const g = new THREE.Sprite(halo); g.scale.setScalar(0.55); g.position.set(X(b) + (y > 3 ? 0.16 : 0.1), y, s * z); group.add(g); }
       if (!leading) { group.rotation.y = Math.PI; group.position.x = LOCO_M; }
       loco.add(group);
     }

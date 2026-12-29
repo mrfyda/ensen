@@ -13,6 +13,8 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 
+import { addGlare, eyeInDark } from "../unit-models/lamps.ts";
+import { ofSaloon, saloonNight } from "../unit-models/saloon.ts";
 import { CabMask } from "./cab-mask.ts";
 import { mirrored, seesTrains } from "./layers.ts";
 import { leanAt, leanOver } from "./tilting.ts";
@@ -21,6 +23,7 @@ import { OFTEN, SunShadows } from "./sun-shadows.ts";
 import { trackShade } from "./track-shade.ts";
 import { runWater, WaterMirror } from "./water.ts";
 import { lampsHere, openAirM, shutOut, trainInDark } from "./tunnels.ts";
+import { printOf, WindowLight } from "./window-light.ts";
 
 import type { Trip, UnitCar, UnitModel } from "../content/trains.ts";
 import type { Light, Stage } from "./light.ts";
@@ -94,7 +97,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
   const scene = new THREE.Scene();
   const sun = new THREE.DirectionalLight();
   const stage: Stage = { renderer, scene, sun, surfaces: world.mesher.surfaces }, light = o.light(stage, world), living = o.living?.(stage, light) ?? null;
-  const shadows = new SunShadows(renderer, scene, sun, (map) => world.casts?.(map)), skyShade = new SkyShade(renderer, scene), mirror = new WaterMirror(renderer, scene), cabMask = new CabMask();
+  const shadows = new SunShadows(renderer, scene, sun, (map) => world.casts?.(map)), skyShade = new SkyShade(renderer, scene), mirror = new WaterMirror(renderer, scene), windowLight = new WindowLight(renderer), cabMask = new CabMask();
   world.onBuilt = (x, y, radiusM) => { shadows.touch(x, y, radiusM); skyShade.touch(x, y, radiusM); };
   scene.add(world.root, cabMask.mesh);
   if (living) scene.add(living.root);
@@ -106,14 +109,16 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
   }
   const shade = trackShade();
   for (const { object, lengthM = 0, centreM = 0 } of cars) {
+    addGlare(object);
     scene.add(object);
     if (!lengthM) continue;
     object.add(shade(lengthM, centreM));
   }
   const skins = new Set<THREE.Material>();
-  for (const { object } of cars) object.traverse((it) => { if (it instanceof THREE.Mesh) for (const m of [it.material].flat()) if (m instanceof THREE.MeshStandardMaterial) skins.add(m); });
+  for (const { object } of cars) object.traverse((it) => { if (it instanceof THREE.Mesh) for (const m of [it.material].flat()) if (m instanceof THREE.MeshStandardMaterial || ofSaloon(m)) skins.add(m); });
   for (const m of skins) shutOut(m, "train");
   trainInDark.lengthM.value = trainM;
+  const litCars = cars.flatMap(({ object, behind }) => { const print = printOf(object); return print ? [{ car: object, print, behind }] : []; });
   // By day, in a tunnel, where its faint edges are seen too, and at night, when it is all there is to see by.
   const BEAM = { power: 260, angle: 0.34, reach: 90, aim: 24 }, IN_DARK = { power: 130, angle: 0.85, reach: 90, aim: 24 }, AT_NIGHT = { power: 1000, angle: 0.4, reach: 500, aim: 70 };
   const beam = new THREE.SpotLight(0xffe9c4, BEAM.power, BEAM.reach, BEAM.angle, 0.9, 1.4);
@@ -225,6 +230,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
     beam.distance = mix("reach");
     beam.penumbra = light.night > 0.5 ? 1 : 0.9;
     beam.target.position.x = cars[0].behind + mix("aim");
+    eyeInDark.value = Math.max(light.night, dark);
   }
 
   // A world that rolls is not for a Player who asked for less motion.
@@ -246,6 +252,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
     }
     world.place(nose, velMs);
     lampsHere.value = world.lampsAt(s);
+    saloonNight.value = light.night;
     if (world.shades && !cab) trainInDark.along.value.forEach((_, i, along) => { const at = s - (i / (along.length - 1)) * trainM; along[i] = darkAt(at); trainInDark.lamp.value[i] = world.lampsAt(at); });
     return s;
   }
@@ -263,6 +270,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
     // One kind of map a picture, or some would take longer than the rest.
     const drawn = shadows.follow(nose, focus, metres, focus.distanceTo(from.position), light.sun, sun.intensity > 0, trains);
     skyShade.follow(nose, from.position, ahead, !world.readyAt(lastS) ? 8 : drawn ? 0 : 1);
+    windowLight.show([...litCars.map(({ behind, ...it }) => ({ ...it, eyes: Math.max(light.night, darkAt(lastS - behind)) })), ...(living?.lit ?? [])], from.position, ahead);
     runWater(passedS, nose);
     passedS = 0;
     mirror.take(from, world.waterSeen?.(from) ?? null);
@@ -346,6 +354,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
       living?.dispose();
       shadows.dispose();
       skyShade.dispose();
+      windowLight.dispose();
       mirror.dispose();
       cabMask.dispose();
       world.dispose();

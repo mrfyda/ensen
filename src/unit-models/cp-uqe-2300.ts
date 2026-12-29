@@ -14,6 +14,8 @@
 
 import * as THREE from "three";
 
+import { burning } from "./lamps.ts";
+import { litSaloon } from "./saloon.ts";
 import {
   acUnit, bogie, box, brushedTexture, canvasTexture, cpMark, equipment, flank, lerpTable, merge, noseLoft, pantograph, rod, roundRect, surface, toGroup,
 } from "./shapes.ts";
@@ -297,8 +299,7 @@ export default (P: TrainProfile): UnitModel => {
       color, roughness, metalness: 0.96, anisotropy: 0.5, vertexColors: true, map: brushed, roughnessMap: brushed,
     }), { ...dirtOn[car], grime, dust: 0.4, wave: 0.085, dirt: 0x5a5148 });
   // The saloon is lit by its own tubes, not by the sun.
-  const lit = (color: number, map: THREE.Texture | null = null) =>
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(1.15), map });
+  const { lit, lamps, glass } = litSaloon(0xfff3d8, 2.6);
   const M = {
     steel: { motor: stainless("motor", 0xaab0b5, 0.3, 0.95), trailer: stainless("trailer", 0xaab0b5, 0.3, 0.95) },
     door: { motor: stainless("motor", 0xb4babe, 0.27, 0.8), trailer: stainless("trailer", 0xb4babe, 0.27, 0.8) },
@@ -309,10 +310,7 @@ export default (P: TrainProfile): UnitModel => {
     },
     rubber: standard(0x15171a, 0.85, 0, { side: THREE.DoubleSide }),
     // Tint darkens what is behind it; the reflection is added on top at full strength.
-    glass: new THREE.MeshPhysicalMaterial({
-      color: 0x030405, roughness: 0.04, ior: 1.95, transparent: true, opacity: 0.74, depthWrite: false,
-      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-    }),
+    glass: glass(0x030405, 0.74, { roughness: 0.04, ior: 1.95 }),
     roof: worn(standard(0x5b5a57, 0.8, 0.2, shaded), 0.5, 0.75, 0.05, 0x2f2b28),
     pod: worn(standard(0x8c8f8f, 0.5, 0.5), 0.5, 0.5, 0.05, 0x3a3531),
     bumper: worn(standard(0x30363c, 0.58, 0.1, { side: THREE.DoubleSide }), 0.75, 0.6),
@@ -322,13 +320,13 @@ export default (P: TrainProfile): UnitModel => {
     yellow: worn(standard(0xb98a17, 0.7), 0.8, 0.45),
     insulator: standard(0x54281c, 0.28),
     pan: standard(0x3a3c3e, 0.5, 0.6),
-    seat: standard(0x3a2832, 0.95, 0, { emissive: 0x4a3440, emissiveIntensity: 0.55 }),
+    seat: lit(0x3a2832),
     floor: lit(0x5d6b6c),
     ceiling: lit(0x9b968b),
-    strip: new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff3d8).multiplyScalar(2.6) }),
+    strip: lamps,
     lining: {
-      motor: lit(0xffffff, canvasTexture(4096, 512, (c) => paintLining(c, "motor"), true)),
-      trailer: lit(0xffffff, canvasTexture(4096, 512, (c) => paintLining(c, "trailer"), true)),
+      motor: lit(0xffffff, { map: canvasTexture(4096, 512, (c) => paintLining(c, "motor"), true) }),
+      trailer: lit(0xffffff, { map: canvasTexture(4096, 512, (c) => paintLining(c, "trailer"), true) }),
     },
     mark: new THREE.MeshStandardMaterial({
       map: canvasTexture(512, 288, (c) => { c.scale(512, 512); cpMark(c, 0.5, 0.28, 0.94); }, true),
@@ -580,23 +578,10 @@ export default (P: TrainProfile): UnitModel => {
   });
   const shared = { motor: motorBody(), trailer: merge(carBody("trailer"), occlusion) };
 
-  const lens = (color: number, power: number) =>
-    new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(power) });
   const LENS = {
-    white: lens(0xfff2d6, 4), red: lens(0xff1e10, 2.2),
+    white: burning(0xfff2d6, 4), red: burning(0xff1e10, 2.2),
     offWhite: standard(0x9aa1a6, 0.12, 0.5), offRed: standard(0x3f1012, 0.15), offAmber: standard(0x6b3d12, 0.15),
   };
-  const glow = new THREE.SpriteMaterial({
-    map: canvasTexture(128, 128, (c) => {
-      const g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
-      g.addColorStop(0, "rgba(255,240,210,0.9)");
-      g.addColorStop(0.18, "rgba(255,226,180,0.32)");
-      g.addColorStop(1, "rgba(255,210,150,0)");
-      c.fillStyle = g;
-      c.fillRect(0, 0, 128, 128);
-    }, true),
-    blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
-  });
 
   const front = (l: Layer, size: number, number = "", sign = "") =>
     canvasTexture(size, size, (c) => paintFront(c, l, number, sign), l !== "finish");
@@ -622,12 +607,6 @@ export default (P: TrainProfile): UnitModel => {
         const disc = new THREE.Mesh(new THREE.CircleGeometry(r, 32).rotateY(Math.PI / 2), material);
         disc.position.set(noseSurfaceX(LAMP_Y, z) - 0.04, LAMP_Y, z);
         car.add(disc);
-      }
-      if (state === "head") {
-        const halo = new THREE.Sprite(glow);
-        halo.scale.setScalar(1.1);
-        halo.position.set(SEAM_X + 2.35, LAMP_Y, s * (LAMP_Z + 0.18));
-        car.add(halo);
       }
     }
     return car;

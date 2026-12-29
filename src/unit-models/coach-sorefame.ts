@@ -12,6 +12,8 @@
 
 import * as THREE from "three";
 
+import { burning } from "./lamps.ts";
+import { litSaloon } from "./saloon.ts";
 import { box, canvasTexture, flank, lerpTable, merge, rod, roundRect, surface, toGroup } from "./shapes.ts";
 import { cpRibbon } from "./cp-logo.ts";
 import { brakeHoses, buffers, coachBogie, endWall, gangway, screwCoupling } from "./drawgear.ts";
@@ -65,7 +67,6 @@ function paintSoiling(ctx: CanvasRenderingContext2D) {
   for (const x of [5.4, 7.6, 10.2, 13.3, 16.4, 19.2, 21.2]) ctx.fillRect(x, Y(SOLE), 0.02, SOLE - SKIRT);
 }
 
-const lit = (color: number, side: THREE.Side = THREE.FrontSide) => new THREE.MeshBasicMaterial({ color, side });
 const occlusion = (y: number, z: number, ny: number) => (Math.abs(z) > 1.27 || y > FLOOR ? 0.72 + 0.28 * THREE.MathUtils.smoothstep(y, 0.3, 1.5) : (0.26 + 0.74 * Math.min(1, Math.abs(z) / 1.25) ** 2) * (ny < -0.5 ? 0.5 : 1));
 
 export function makeSorefame(gaugeM: number) {
@@ -73,6 +74,7 @@ export function makeSorefame(gaugeM: number) {
   const dirt = { soiling: canvasTexture(4096, 512, paintSoiling, false), lengthM: LENGTH_M, low: 0.6, high: ROOF_M };
   const worn = <T extends THREE.MeshStandardMaterial>(m: T, grime: number, dust: number, wave = 0, colour = 0x4d443a) => weather(m, { ...dirt, grime, dust, wave, dirt: colour });
   const two = { side: THREE.DoubleSide }, shaded = { vertexColors: true }, flutes = fluteMap();
+  const { lit, lamps, glass } = litSaloon(0xffe9c4, 2);
   const M = {
     fluted: worn(standard(0xa3a7a8, 0.36, 0.72, { normalMap: flutes, vertexColors: true, ...two }), 0.55, 0.3),
     roof: worn(standard(0x8d9090, 0.42, 0.6, { normalMap: flutes, ...two }), 0.6, 0.45, 0, 0x57504a),
@@ -82,8 +84,8 @@ export function makeSorefame(gaugeM: number) {
     under: worn(standard(0x332d28, 0.85, 0.2, shaded), 0.85, 0.6, 0, 0x4a3c2e), wheel: worn(standard(0x5a4b3f, 0.6, 0.5, shaded), 0.6, 0.4, 0, 0x4a3a2c),
     cover: worn(standard(0xb4b3ad, 0.7, 0.2), 0.5, 0.5), iron: worn(standard(0x3b322d, 0.6, 0.5), 0.6, 0.4), rubber: standard(0x101113, 0.8, 0, two),
     tapRed: standard(0xb01a18, 0.5), tapYellow: standard(0xc9a81c, 0.5), plate: worn(standard(0x55585a, 0.6, 0.5, two), 0.6, 0.5), dark: standard(0x101112, 0.95, 0, two),
-    glass: new THREE.MeshPhysicalMaterial({ color: 0x030405, roughness: 0.05, ior: 1.8, transparent: true, opacity: 0.68, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }),
-    wall: lit(0x77766c), ceiling: lit(0x8a8a80, THREE.DoubleSide), floor: lit(0x26282a), seat: standard(0x40241b, 0.8, 0, { emissive: 0x40241b, emissiveIntensity: 0.35 }), curtain: lit(0x7d1f14),
+    glass: glass(0x030405, 0.68, { roughness: 0.05, ior: 1.8 }),
+    wall: lit(0x77766c), ceiling: lit(0x8a8a80, { side: THREE.DoubleSide }), floor: lit(0x26282a), tubes: lamps, seat: lit(0x40241b), curtain: lit(0x7d1f14),
     mark: standard(0xffffff, 0.5, 0, { transparent: true, map: canvasTexture(512, 260, (c) => { c.fillStyle = "#17191b"; cpRibbon(c, 2, 1, 508); }, true) }),
     number: standard(0xffffff, 0.5, 0, { map: canvasTexture(1024, 184, (c) => {
       c.fillStyle = "#12509a"; c.fillRect(0, 0, 1024, 184); c.fillStyle = "#e9ecd8"; c.font = "700 128px 'DIN Condensed', 'Arial Narrow', Helvetica, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(NUMBER, 512, 100, 940);
@@ -154,6 +156,7 @@ export function makeSorefame(gaugeM: number) {
       for (const w of WINDOWS) for (const s of [-1, 1]) put(M.curtain, box(along(side, w) + s * 0.47 - 0.08, along(side, w) + s * 0.47 + 0.08, 2.08, 3.0, side * 1.3, side * 1.34));
       for (let x = 3.3; x < LENGTH_M - 3.3; x += PITCH_M / 2) put(M.seat, box(x, x + 0.1, FLOOR + 0.4, FLOOR + 1.16, side * 0.34, side * 1.33), box(x + 0.04, x + 0.42, FLOOR + 0.35, FLOOR + 0.46, side * 0.34, side * 1.33));
     }
+    for (const s of [-1, 1]) put(M.tubes, box(x0, x1, 3.36, 3.39, s * 0.42, s * 0.5));
     put(M.ceiling, box(x0, x1, 3.42, 3.44, -1.33, 1.33)); put(M.floor, box(x0, x1, FLOOR - 0.03, FLOOR, -1.38, 1.38));
     for (const x of [x0, x1, 13.1]) for (const s of [-1, 1]) put(M.ceiling, box(x - 0.01, x + 0.01, FLOOR, 3.42, s * 0.42, s * 1.35));
   }
@@ -184,7 +187,7 @@ export function makeSorefame(gaugeM: number) {
     return merge(parts, occlusion);
   };
   const joined = { [1]: hook(1, true), [-1]: hook(-1, true) }, hanging = { [1]: hook(1, false), [-1]: hook(-1, false) };
-  const off = standard(0x5a1416, 0.15), on = new THREE.MeshBasicMaterial({ color: new THREE.Color(0xff1408).multiplyScalar(1.6) }), lens = new THREE.CircleGeometry(0.095, 24);
+  const off = standard(0x5a1416, 0.15), on = burning(0xff1408, 1.6), lens = new THREE.CircleGeometry(0.095, 24);
 
   /** `tail` is the end that closes the train, if either does: it has the lit tail lamps, and nothing on its hook. */
   return (o: { tail: Side | null }): THREE.Group => {

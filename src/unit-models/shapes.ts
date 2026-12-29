@@ -5,6 +5,8 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
+import { ofSaloon, underLamps } from "./saloon.ts";
+
 export type Side = 1 | -1;
 export type Pair = [number, number];
 export type Vec = THREE.Vector3Tuple;
@@ -181,9 +183,11 @@ export type Built = { geometry: THREE.BufferGeometry; material: THREE.Material }
 
 /** One mesh per material; `occlusion` darkens what the sky cannot see, on materials that take vertex colours. */
 export function merge(parts: Parts, occlusion: (y: number, z: number, ny: number) => number): Built {
+  const lamps = [...parts].flatMap(([m, all]) => (ofSaloon(m) === "lamp" ? all : []));
   return [...parts].map(([material, geometries]) => {
     const flat = geometries.map((g) => (g.index ? g.toNonIndexed() : g));
     const geometry = mergeGeometries(flat);
+    if (ofSaloon(material) === "lit") underLamps(geometry, lamps);
     if (material.vertexColors) {
       const p = geometry.getAttribute("position"), n = geometry.getAttribute("normal");
       const shade = new Float32Array(p.count * 3);

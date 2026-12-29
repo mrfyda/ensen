@@ -354,7 +354,7 @@ where the others can pass it.
 - Slopes are left out of the other trains' running.
 - They are drawn (`src/route/other-trains.ts`) up to 2.6 km away: as the Unit's own model
   within 105 m of the eye, and further off as a box a car with pictures of that model.
-  ASSUMED: the red tail lamps of a train that is far away, and the sound of one that passes.
+  ASSUMED: how a saloon is lit behind its windows (`src/unit-models/saloon.ts`), and the sound of one that passes.
 - `pnpm traffic:day` runs a whole day of them and checks every second that no two are
   in one block, that no two opposing ones are on one single line, and that none passes
   a signal at danger. `pnpm drive:all --traffic` and `pnpm drive:late` put the Player

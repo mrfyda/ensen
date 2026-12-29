@@ -7,9 +7,14 @@
 
 import * as THREE from "three";
 
-import { shutOut } from "./tunnels.ts";
+import { addGlare } from "../unit-models/lamps.ts";
+import { EYES, ofSaloon, saloonNight } from "../unit-models/saloon.ts";
+import { haze } from "./haze.ts";
+import { lampsHere, shutOut } from "./tunnels.ts";
+import { printOf, windowMaps } from "./window-light.ts";
 
 import type { Train, Trip, UnitCar, UnitModel } from "../content/trains.ts";
+import type { Print } from "./window-light.ts";
 
 /** A train as its looks go: what differs only in number is the same. */
 export interface Kind { train: string; coupledUnits: number; trip: Trip }
@@ -19,10 +24,12 @@ export interface Look { cars: Pick<UnitCar, "object" | "behind" | "pivot" | "len
 /** The cars of one Unit, from afar. */
 export interface Afar {
   lengthM: number;
-  cars: { geometry: THREE.BufferGeometry; behind: number; pivot: number }[];
+  cars: { geometry: THREE.BufferGeometry; behind: number; pivot: number; print: Print | null }[];
   material: THREE.Material;
   /** Its headlamps: metres ahead of the first car's middle, above the rail, and right. */
   heads: THREE.Vector3Tuple[];
+  /** Its tail lamps, from the last car's middle. */
+  tails: THREE.Vector3Tuple[];
 }
 /** What a car that leans is called in a look. */
 export const LEANS = "leans";
@@ -139,9 +146,9 @@ export class TrainForms {
     const parts = new Map<THREE.BufferGeometry, THREE.Mesh>(), uses = new Set<Made["uses"][number]>();
     for (const { object, leans } of cars) {
       if (leans) leans.name = LEANS;
+      addGlare(object);
       bench.add(object);
       object.traverse((it) => {
-        if (it instanceof THREE.Sprite) uses.add(it.material);
         if (!(it instanceof THREE.Mesh)) return;
         it.receiveShadow = true;
         if (!parts.has(it.geometry)) parts.set(it.geometry, it);
@@ -149,7 +156,7 @@ export class TrainForms {
         for (const m of [it.material].flat() as THREE.Material[]) {
           uses.add(m);
           for (const v of Object.values(m)) if (v instanceof THREE.Texture) uses.add(v);
-          if (m instanceof THREE.MeshStandardMaterial && !this.dark.has(m)) { this.dark.add(m); shutOut(m, "other"); }
+          if ((m instanceof THREE.MeshStandardMaterial || ofSaloon(m)) && !this.dark.has(m)) { this.dark.add(m); shutOut(m, "other"); }
         }
       });
     }
@@ -182,13 +189,14 @@ export class TrainForms {
     const { renderer, studio, eye } = this, boxes = cars.map(({ object }) => new THREE.Box3().setFromObject(object));
     const long = Math.max(...boxes.map((b) => b.max.x - b.min.x)), side = Math.ceil(long * PX), tall = Math.ceil(TALL_M * PX), wide = Math.ceil(WIDE_M * PX);
     const width = side + wide + 2 * GAP_PX, row = 2 * tall + wide + 3 * GAP_PX, height = row * cars.length;
-    const target = () => new THREE.WebGLRenderTarget(width, height, { colorSpace: THREE.SRGBColorSpace, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 4 });
+    const target = () => new THREE.WebGLRenderTarget(width, height, { colorSpace: THREE.SRGBColorSpace, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 16 });
     const seen = type.target = target(), glow = type.glow = target(), hidden: THREE.Object3D[] = [];
-    const heads: THREE.Vector3Tuple[] = [], at = new THREE.Vector3();
+    const heads: THREE.Vector3Tuple[] = [], tails: THREE.Vector3Tuple[] = [], at = new THREE.Vector3();
     cars.forEach(({ object }, k) => object.traverse((it) => {
       if (!(it instanceof THREE.Sprite)) return;
       it.getWorldPosition(at);
-      if (!k && at.x > 0) heads.push([at.x, at.y, at.z]);
+      if (!k && at.x > 0 && it.name === "white") heads.push([at.x, at.y, at.z]);
+      if (k === cars.length - 1 && it.name === "red") tails.push([at.x, at.y, at.z]);
       it.visible = false;
       hidden.push(it);
     }));
@@ -230,16 +238,24 @@ export class TrainForms {
       if (parent) parent.add(object); else studio.remove(object);
     }
     for (const it of hidden) it.visible = true;
-    const material = shutOut(new THREE.MeshStandardMaterial({ map: seen.texture, emissiveMap: glow.texture, emissive: 0xffffff, emissiveIntensity: 1, roughness: 0.55, alphaTest: 0.5 }), "other");
+    const plain = new THREE.MeshStandardMaterial({ map: seen.texture, emissiveMap: glow.texture, emissive: 0xffffff, roughness: 0.55, alphaTest: 0.5 });
+    plain.onBeforeCompile = (shader) => {
+      shader.uniforms.saloonNight = saloonNight;
+      shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nuniform float saloonNight;")
+        .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\ntotalEmissiveRadiance *= ${EYES};`);
+    };
+    const material = shutOut(plain, "other");
     const trial = new THREE.Mesh(shapes[0], material);
     await renderer.compileAsync(trial, this.camera, this.scene);
-    type.afar = { lengthM: type.model.lengthM, material, heads, cars: shapes.map((geometry, k) => ({ geometry, behind: cars[k].behind, pivot: cars[k].pivot })) };
+    type.afar = { lengthM: type.model.lengthM, material, heads, tails, cars: shapes.map((geometry, k) => ({ geometry, behind: cars[k].behind, pivot: cars[k].pivot, print: printOf(cars[k].object) })) };
   }
 
   /** Takes one picture of what is in the studio. */
   private shoot(to: THREE.WebGLRenderTarget, light: number, [x, y, w, h]: number[], first: boolean): void {
-    const { renderer, studio } = this, { autoClear, shadowMap: { needsUpdate } } = renderer, color = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha();
+    const { renderer, studio } = this, dark = [saloonNight, lampsHere, windowMaps.windowOn], were = dark.map(({ value }) => value), land = haze.landLight.value, { autoClear, shadowMap: { needsUpdate } } = renderer, color = renderer.getClearColor(new THREE.Color()), alpha = renderer.getClearAlpha();
     studio.environmentIntensity = light;
+    [1 - light, 0, 0].forEach((v, i) => { dark[i].value = v; });
+    if (!light) haze.landLight.value = new THREE.Color(0);        // by its own lamps alone
     to.viewport.set(x, y, w, h);
     renderer.setRenderTarget(to);
     renderer.autoClear = false;
@@ -248,13 +264,12 @@ export class TrainForms {
     renderer.shadowMap.needsUpdate = false;
     renderer.render(studio, this.eye);
     renderer.setRenderTarget(null);
+    were.forEach((v, i) => { dark[i].value = v; });
+    haze.landLight.value = land;
     renderer.setClearColor(color, alpha);
     Object.assign(renderer, { autoClear });
     renderer.shadowMap.needsUpdate = needsUpdate;
   }
-
-  /** How brightly the windows of far trains shine by themselves. */
-  set night(v: number) { for (const { afar } of this.known.values()) if (afar) (afar.material as THREE.MeshStandardMaterial).emissiveIntensity = v; }
 
   /** Lets go of looks that no train has had for a while. */
   private tidy(): void {

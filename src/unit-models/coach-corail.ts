@@ -17,6 +17,8 @@
 
 import * as THREE from "three";
 
+import { burning } from "./lamps.ts";
+import { litSaloon } from "./saloon.ts";
 import { box, canvasTexture, cpMark, flank, merge, rod, roundRect, surface, toGroup } from "./shapes.ts";
 import { weather } from "./weathering.ts";
 
@@ -276,8 +278,7 @@ export function corailCoaches(gaugeM: number): (coach: Corail, leads: Side, last
     return t;
   };
   const wavy = (v: number) => Math.sin(v * Math.PI * 2);
-  const lit = (color: number, side: THREE.Side = THREE.FrontSide) => new THREE.MeshBasicMaterial({ color, side });
-  const glowing = (color: number, power: number) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(power) });
+  const { lit, lamps, glass } = litSaloon(0xfff3da, 2.2, 3);
   const signs = canvasTexture(2048, 1024, paintSigns, true);
   const M = {
     skin: { second: skinOf("second"), first: skinOf("first"), bar: skinOf("bar") },
@@ -289,10 +290,7 @@ export function corailCoaches(gaugeM: number): (coach: Corail, leads: Side, last
     }), 0.5, 0.5, 0, 0x453a30),
     dome: worn(standard(0x9d978d, 0.45, 0.6, { vertexColors: true }), 0.6, 0.55, 0.05, 0x4d4236),
     end: worn(standard(0x55585a, 0.6, 0.35, { vertexColors: true, side: THREE.DoubleSide }), 0.6, 0.5),
-    glass: new THREE.MeshPhysicalMaterial({
-      color: 0x040506, roughness: 0.05, ior: 1.9, transparent: true, opacity: 0.9, depthWrite: false,
-      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-    }),
+    glass: glass(0x040506, 0.9),
     rubber: worn(standard(0x17181a, 0.8, 0, { side: THREE.DoubleSide }), 0.35, 0.5),
     dark: standard(0x111213, 0.95, 0, { side: THREE.DoubleSide }),
     under: worn(standard(0x4a4034, 0.85, 0.2, { vertexColors: true }), 0.85, 0.6, 0, 0x5a4934),
@@ -301,10 +299,10 @@ export function corailCoaches(gaugeM: number): (coach: Corail, leads: Side, last
     buffer: worn(standard(0x2b2d2f, 0.55, 0.4), 0.5, 0.5), iron: worn(standard(0x6b6964, 0.5, 0.6), 0.6, 0.4),
     cock: standard(0xb8931f, 0.5), redCock: standard(0xa52a20, 0.5), yellow: worn(standard(0xd9ac18, 0.6), 0.45, 0.2),
     gangway: standard(0xa8391a, 0.85),
-    wall: lit(0x5d5b54), ceiling: lit(0x6b6960, THREE.DoubleSide), floor: lit(0x24272b),
-    seat: standard(0x3c4a86, 0.95, 0, { emissive: 0x3c4a86, emissiveIntensity: 0.35 }), cover: standard(0xb9bcbf, 0.9, 0, { emissive: 0xb9bcbf, emissiveIntensity: 0.3 }),
-    curtain: standard(0x4f9a2c, 0.9, 0, { emissive: 0x4f9a2c, emissiveIntensity: 0.3 }),
-    tubes: new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff3da).multiplyScalar(2.2) }),
+    wall: lit(0x5d5b54), ceiling: lit(0x6b6960, { side: THREE.DoubleSide }), floor: lit(0x24272b),
+    seat: lit(0x3c4a86), cover: lit(0xb9bcbf),
+    curtain: lit(0x4f9a2c),
+    tubes: lamps,
     signs: new THREE.MeshStandardMaterial({ map: signs, transparent: true, roughness: 0.5 }),
     leaf: { second: worn(standard(0x4a9828, 0.42), 0.4, 0.2), first: worn(standard(0x6650b0, 0.42), 0.4, 0.2), bar: worn(standard(0x6650b0, 0.42), 0.4, 0.2) },
   };
@@ -521,15 +519,7 @@ export function corailCoaches(gaugeM: number): (coach: Corail, leads: Side, last
     return merge(parts, occlusion);
   };
   const made = new Map<string, ReturnType<typeof shell>>();
-  const LENS = { on: glowing(0xff1408, 1.6), off: standard(0x5a1012, 0.15) };
-  const halo = new THREE.SpriteMaterial({
-    map: canvasTexture(128, 128, (c) => {
-      const g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
-      g.addColorStop(0, "rgba(255,70,50,0.85)"); g.addColorStop(0.2, "rgba(255,40,26,0.26)"); g.addColorStop(1, "rgba(255,30,20,0)");
-      c.fillStyle = g; c.fillRect(0, 0, 128, 128);
-    }, true),
-    blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
-  });
+  const LENS = { on: burning(0xff1408, 1.6), off: standard(0x5a1012, 0.15) };
 
   return ({ kind, number, uic }, leads, last) => {
     const key = `${kind} ${leads} ${last}`;
@@ -556,7 +546,6 @@ export function corailCoaches(gaugeM: number): (coach: Corail, leads: Side, last
       const lens = new THREE.Mesh(new THREE.SphereGeometry(0.07, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.4, 1).rotateZ(-e * Math.PI / 2), on ? LENS.on : LENS.off);
       lens.position.set(x, 2.02, s * 1.03);
       body.add(lens);
-      if (on) { const glow = new THREE.Sprite(halo); glow.scale.setScalar(0.5); glow.position.set(x + e * 0.12, 2.02, s * 1.03); body.add(glow); }
     }
     body.position.x = -leads * MID;
     body.rotation.y = leads > 0 ? 0 : Math.PI;

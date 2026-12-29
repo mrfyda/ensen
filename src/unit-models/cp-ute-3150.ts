@@ -12,6 +12,8 @@
 
 import * as THREE from "three";
 
+import { burning } from "./lamps.ts";
+import { litSaloon } from "./saloon.ts";
 import {
   acUnit, bogie, box, brushedTexture, canvasTexture, cpMark, equipment, flank, lerpTable, merge, noseLoft, pantograph, rod, roundRect, surface, toGroup,
 } from "./shapes.ts";
@@ -182,16 +184,13 @@ export default (P: TrainProfile): UnitModel => {
   const stainless = (car: Car, color: number, roughness: number, grime: number, wave: number) => weather(
     new THREE.MeshPhysicalMaterial({ color, roughness, metalness: 0.95, anisotropy: 0.5, vertexColors: true, map: brushed, roughnessMap: brushed }),
     { ...dirtOn[car], grime, dust: 0.5, wave, dirt: 0x574a3c });
-  const lit = (color: number) => new THREE.MeshBasicMaterial({ color });
+  const { lit, lamps, glass } = litSaloon(0xfff0c0, 2.2);
   const M = {
     steel: { cab: stainless("cab", 0xa9aaa8, 0.36, 1.05, 0.03), motor: stainless("motor", 0xa9aaa8, 0.36, 1.05, 0.03) },
     door: { cab: stainless("cab", 0xa19d95, 0.34, 0.9, 0.05), motor: stainless("motor", 0xa19d95, 0.32, 0.8, 0.05) },
     frame: worn(standard(0x99958c, 0.42, 0.85, { side: THREE.DoubleSide }), 0.75, 0.4),
     rubber: standard(0x121315, 0.85, 0, { side: THREE.DoubleSide }),
-    glass: new THREE.MeshPhysicalMaterial({
-      color: 0x030405, roughness: 0.05, ior: 1.9, transparent: true, opacity: 0.86, depthWrite: false,
-      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
-    }),
+    glass: glass(0x030405, 0.86),
     yellow: worn(standard(0xe9a20c, 0.5), 0.35, 0.3),
     line: worn(standard(0x23407c, 0.55), 0.5, 0.3),
     pinstripe: worn(standard(0xd9a11c, 0.55), 0.5, 0.3),
@@ -205,8 +204,8 @@ export default (P: TrainProfile): UnitModel => {
     insulator: standard(0x54281c, 0.28),
     pan: standard(0x3a3c3e, 0.5, 0.6),
     // The saloon is lit by its own tubes, not by the sun.
-    wall: lit(0x8d8878), ceiling: lit(0x8f8a7c), floor: lit(0x4e5556), seat: standard(0x2f4a49, 0.95, 0, { emissive: 0x2c4746, emissiveIntensity: 0.5 }),
-    tubes: new THREE.MeshBasicMaterial({ color: new THREE.Color(0xfff0c0).multiplyScalar(2.2) }),
+    wall: lit(0x8d8878), ceiling: lit(0x8f8a7c), floor: lit(0x4e5556), seat: lit(0x2f4a49),
+    tubes: lamps,
   };
   const add = (parts: Parts, m: THREE.Material, ...g: THREE.BufferGeometry[]) => { parts.set(m, [...(parts.get(m) ?? []), ...g]); };
   const into = (parts: Parts): Put => (m, ...g) => add(parts, m, ...g);
@@ -379,17 +378,7 @@ export default (P: TrainProfile): UnitModel => {
   });
   const shared = { cab: cabCar(), motor: motorCar() };
 
-  const glowing = (color: number, power: number) => new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(power) });
-  const LENS = { white: glowing(0xfff4e2, 4), top: glowing(0xffdf9e, 3), red: glowing(0xff1e10, 2.2), offWhite: standard(0x9aa1a6, 0.12, 0.5), offRed: standard(0x4a1214, 0.15) };
-  const halo = new THREE.SpriteMaterial({
-    map: canvasTexture(128, 128, (c) => {
-      const g = c.createRadialGradient(64, 64, 0, 64, 64, 64);
-      g.addColorStop(0, "rgba(255,244,222,0.9)"); g.addColorStop(0.18, "rgba(255,232,196,0.3)"); g.addColorStop(1, "rgba(255,220,170,0)");
-      c.fillStyle = g;
-      c.fillRect(0, 0, 128, 128);
-    }, true),
-    blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
-  });
+  const LENS = { white: burning(0xfff4e2, 4), top: burning(0xffdf9e, 3), red: burning(0xff1e10, 2.2), offWhite: standard(0x9aa1a6, 0.12, 0.5), offRed: standard(0x4a1214, 0.15) };
   const front = (l: Layer, size: number, number = "", sign = "") => canvasTexture(size, size, (c) => paintFront(c, l, number, sign), l !== "finish");
   const finish = front("finish", 1024), glow = perText((sign) => front("glow", 2048, "", sign));
 
@@ -413,12 +402,6 @@ export default (P: TrainProfile): UnitModel => {
       top.position.set(noseSurfaceX(TOP_LAMP_Y, 0) + 0.012, TOP_LAMP_Y, s * 0.095);
       top.rotation.z = 0.45;
       car.add(top);
-      if (state === "head") {
-        const g = new THREE.Sprite(halo);
-        g.scale.setScalar(0.9);
-        g.position.set(BODY_M + 0.72, LAMP_Y, s * (LAMP_Z - 0.11));
-        car.add(g);
-      }
     }
     return car;
   }
