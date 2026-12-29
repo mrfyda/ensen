@@ -271,6 +271,7 @@ def plate(kit, mesh, outline, thick, place, paint, holes=(), edge=0.006, back=Fa
     way = (lambda fs: [t[::-1] for t in fs]) if turned else (lambda fs: fs)
     kit.add(mesh, put(v, thick), way([tuple(t) for t in f]), paint)
     if back:
+        v, f = cut(outline, holes, chains=chains)          # out to its very edge, which is not broken there
         kit.add(mesh, put(v, 0), way([tuple(t)[::-1] for t in f]), paint)
     for path, more, hole in [(outline, inner, False)] + [(h, w, True) for h, w in zip(holes, wider)]:
         n = len(path)
@@ -285,12 +286,13 @@ def _area(p):
     return (p[:, 0] * q[:, 1] - q[:, 0] * p[:, 1]).sum() / 2
 
 
-def grid(kit, mesh, points, paint, flip=False, crease=34, normals=None, out=None):
-    """A surface through rows of points; seen from the side where rows go up and columns to the right, or from the way `out`."""
+def grid(kit, mesh, points, paint, flip=False, crease=34, normals=None, out=None, whole=False):
+    """A surface through rows of points; seen from the side where rows go up and columns to the right, or from the way `out`.
+    `whole` keeps every point also in a lighter form, where its edge has to meet another surface."""
     points = np.asarray(points, float)
     if kit.fine < 0.5:
         some = lambda n: [*range(0, n - 1, 2 if n > 8 else 1), n - 1]
-        points = points[some(points.shape[0])][:, some(points.shape[1])]
+        points = points if whole else points[some(points.shape[0])][:, some(points.shape[1])]
     if out is not None:
         faces = np.cross(points[:-1, 1:] - points[:-1, :-1], points[1:, :-1] - points[:-1, :-1])
         flip = (faces @ np.asarray(out, float)).sum() < 0

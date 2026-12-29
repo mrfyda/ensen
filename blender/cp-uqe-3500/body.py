@@ -28,9 +28,9 @@ def roof(kit, car, join=None):
     if car == "motor":
         x0 = WELL[2]
     ends = np.full(len(z), x1) if join is None else np.interp(z, join[1], join[0], left=join[0][0], right=join[0][-1])
-    xs = [x0, *np.arange(np.ceil(x0), x1 - 1.6, 1.0)]
+    xs = [x0, *np.arange(np.ceil(x0), x1 - 1.6, 1.0 if kit.fine > 0.5 else 4.0)]
     rows = [np.c_[np.full(len(z), x), y, z] for x in xs] + [np.c_[ends, y, z]]
-    grid(kit, "body", np.array(rows), ROOF)
+    grid(kit, "body", np.array(rows), ROOF, whole=True)
     # The seams between its sheets, a rib each, and the two gutters it is walked between.
     for x in np.arange(x0 + 1.45, x1 - 2.2, 2.9):
         rows = [np.c_[np.full(len(z), x + dx), y + dy, z * (1 + dy * 0.5)] for dx, dy in ((-0.022, 0), (-0.012, 0.009), (0.012, 0.009), (0.022, 0))]
@@ -38,7 +38,7 @@ def roof(kit, car, join=None):
     for s in (-1, 1):
         skin = Skin(s, half)
         for a, b in ((x0 + 0.1, x1 - 1.7),):
-            skin.sweep(kit, "body", [(a, 4.045), (b, 4.045)], [(-0.010, 0), (-0.007, 0.012), (0.007, 0.012), (0.010, 0)], ROOF, closed=False)
+            skin.sweep(kit, "body", [(a, 4.045), (b, 4.045)], [(-0.010, 0), (-0.007, 0.012), (0.007, 0.012), (0.010, 0)], ROOF, closed=False, capped=True)
     if car == "motor":
         well(kit)
         cap = MOTOR_M - 2.15
@@ -56,13 +56,13 @@ def well(kit):
     rows = []
     for t in np.linspace(0, 1, n):
         rows.append(np.c_[np.full(len(z), r0 + (r1 - r0) * t), np.minimum(y, floor + (ROOF_M - floor) * t), z])
-    grid(kit, "body", np.array(rows), ROOF)
+    grid(kit, "body", np.array(rows), ROOF, whole=True)
     wide = float(half(DECK))
     box(kit, "body", e0 - 0.16, r0 + 0.02, floor - 0.03, floor, -wide, wide, ROOF.but(grime=1), 0.004)
     for s in (-1, 1):
         skin = Skin(s, half)
         # Its low sides, in removable sheets.
-        skin.plate(kit, "body", round_rect(0.42, DECK - 0.01, r0, floor + 0.03, 0), 0.01, ROOF, edge=0.003)
+        skin.plate(kit, "body", round_rect(0.42, DECK - 0.01, r0, floor + 0.03, 0), 0.01, ROOF, edge=0.003, back=True)
         for a, b in ((0.62, 2.9), (2.96, 5.2)):
             skin.plate(kit, "body", round_rect(a, 3.70, b, 3.92, 0.02), 0.012, ROOF, edge=0.005)
     pantograph(kit, "body", 3.0, floor, CONTACT_WIRE_M, -1, ON_ROOF)
@@ -77,13 +77,13 @@ def ends(kit, car):
     """The end walls, the gangway's bellows as far as the coupling plane, dampers, cables and hoses between cars."""
     p = CARS[car]
     for x, plane, out in [(p["ends"][0], 0.0, -1)] + ([(p["ends"][1], p["length"], 1)] if car == "trailer" else []):
-        ys = np.concatenate([np.linspace(0.98, FLAT, 6), np.linspace(FLAT, ROOF_M - 0.002, 16)[1:]])
-        if car == "motor":
-            ys = np.concatenate([np.linspace(0.98, FLAT, 6), np.linspace(FLAT, 3.94, 10)[1:]])
-        grid(kit, "body", [[(x, y, s * float(half(y)) * out) for s in (1, -1)] for y in ys], GREY.but(grime=1, rough=0.6))
+        # At the heights where the side and the roof bend, so that it meets them.
+        over = np.unique(np.round(arch()[0], 6))
+        ys = np.r_[0.98, 2.0, [y for y in LEVELS if y >= FLAT], over[over > DECK + 1e-4] if car == "trailer" else 3.955]
+        grid(kit, "body", [[(x, y, s * float(half(y)) * out) for s in (1, -1)] for y in ys], GREY.but(grime=1, rough=0.6), whole=True)
         # A bead round the edge of the wall.
         w = 0.76
-        for i, d in enumerate(np.linspace(0.02, abs(plane - x), max(4, int(abs(plane - x) / 0.035) // 2 * 2 + 1))):
+        for i, d in enumerate(np.linspace(0.0, abs(plane - x), max(4, int(abs(plane - x) / 0.035) // 2 * 2 + 1))):
             k = 0.045 * (i % 2)
             at = x + out * d
             ring = round_rect(-w - k, 1.05 - k, w + k, 3.40 + k, 0.18, 5)
@@ -117,7 +117,7 @@ def under(kit, car):
     for x, d in ((w0, -1), (w1, 1)):
         plate(kit, "body", [(-1.41, LOW), (1.41, LOW), (1.41, 1.0), (-1.41, 1.0)], 0.03, lambda u, v, h, x=x, d=d: np.stack([x + d * h, v, u], -1), dark)
     for a, b in ((x0, w0), (w1, x1 if car == "trailer" else 25.9)):
-        box(kit, "body", a, b, 0.95, 0.992, -1.42, 1.42, dark, 0.01)
+        box(kit, "body", a, b, 0.95, 0.992, -HALF_M + 0.002, HALF_M - 0.002, dark, 0)
     # Bolsters over the bogies, and ribs under the low floor.
     for b in (BOGIE_IN[car], length - BOGIE_IN[car]):
         box(kit, "body", b - 0.34, b + 0.34, 0.90, 1.0, -1.32, 1.32, dark, 0.02)
@@ -198,7 +198,7 @@ def coupler(kit, X, y):
     ring = [(z, v) for z, v in zip(hole + 0.108 * np.cos(np.linspace(0, 2 * np.pi, 28, endpoint=False)), y - 0.005 + 0.108 * np.sin(np.linspace(0, 2 * np.pi, 28, endpoint=False)))]
     face = rounded([(z0 - 0.265, y - 0.185), (z0 + 0.265, y - 0.185), (z0 + 0.265, y + 0.165), (z0 - 0.265, y + 0.165)], 0.03)
     plate(kit, "body", face, 0.30, lambda u, v, h: np.stack([X - 0.315 + h, v, u], -1), iron, holes=[np.array(ring)], edge=0.010, back=True)
-    lathe(kit, "body", (X - 0.016, y - 0.005, hole), (-1, 0, 0), [(0.0, 0.19), (0.05, 0.185), (0.075, 0.12), (0.108, 0.0)], greased, 28)
+    lathe(kit, "body", (X - 0.016, y - 0.005, hole), (-1, 0, 0), [(0.0, 0.19), (0.05, 0.185), (0.075, 0.12), (0.108, 0.0), (0.119, 0.0005)], greased, 28)
     P = lambda pts: [(r, h) for r, h in pts]
     lathe(kit, "body", (X - 0.02, y - 0.005, cone), (1, 0, 0), P([(0.112, 0), (0.108, 0.012), (0.092, 0.055), (0.066, 0.095), (0.050, 0.112), (0, 0.115)]), greased.but(colour="#4a4742"), 28)
     box(kit, "body", X + 0.03, X + 0.125, y - 0.035, y + 0.045, cone - 0.075, cone - 0.005, greased.but(colour="#57524b"), 0.012)
