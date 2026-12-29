@@ -143,7 +143,7 @@ function createSurfaces(): Surfaces {
   Object.assign(scatter, { alphaMap: surfacePicture("ballast-height", 0xc0c0c0, true), alphaTest: 0.49, alphaToCoverage: true });
   return {
     ballast: shutOut(ballast), scatter: shutOut(scatter),
-    smear: shutOut(new THREE.MeshStandardMaterial({ map: surfacePicture("smear", 0xcccccc), vertexColors: true, transparent: true, depthWrite: false, opacity: 0, visible: false, roughness: 0.95 })),
+    smear: shutOut(new THREE.MeshStandardMaterial({ map: surfacePicture("smear", 0xcccccc), vertexColors: true, transparent: true, depthWrite: false, opacity: 0, roughness: 0.95 })),
     rust: shutOut(new THREE.MeshStandardMaterial({ map: rail, roughness: 0.85 })),
     polished: shutOut(new THREE.MeshStandardMaterial({ map: rail, roughnessMap: ofRail, metalnessMap: ofRail, roughness: 1, metalness: 1 })),
     sleeper: shutOut(pictured("sleepers", 0x7d7064, { vertexColors: true, transparent: true })),
@@ -166,8 +166,7 @@ function createSurfaces(): Surfaces {
 export function blurTrack({ sleeper, smear }: Surfaces, velMs: number, spacingM: number): void {
   sleeper.opacity = sleeperVisibility(velMs, spacingM);
   sleeper.visible = sleeper.opacity > 0.01;
-  smear.opacity = 0.9 * (1 - sleeper.opacity);
-  smear.visible = smear.opacity > 0.01;
+  smear.opacity = 0.9 * (1 - sleeper.opacity);            // drawn at 0 too, or its shader would be made as the train moves off
 }
 
 /** A station's name board, and the height of the band with its name on a wall (m). */

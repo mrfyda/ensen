@@ -240,18 +240,23 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
     readyAt: (s) => !settling && inPlace(s, 100),
     async prepare(renderer, scene, camera) {
       const all = new THREE.Group(), shape = new THREE.BoxGeometry(0.01, 0.01, 0.01), mask = maskOf("none"), one = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
-      const colour = new THREE.BufferAttribute(new Uint8Array(4 * shape.getAttribute("position").count).fill(255), 4, true);
-      shape.setAttribute("color", colour);
+      // A surface whose colours have no alpha is another program than one whose colours do.
+      const plain = shape.clone(), { ballast, sleeper, mast, painted } = mesher.surfaces, noAlpha = new Set<THREE.Material>([ballast, sleeper, mast, painted]);
+      for (const [it, size] of [[shape, 4], [plain, 3]] as const) it.setAttribute("color", new THREE.BufferAttribute(new Uint8Array(size * shape.getAttribute("position").count).fill(255), size, true));
       const mats: THREE.Material[] = [...Object.values(mesher.surfaces), S.ground(null, 1, null), S.ground(null, 1, null, mask), S.ground(null, 1, mask), houses, S.houses(mask), S.deck, S.water];
-      for (const m of mats) all.add(new THREE.Mesh(shape, m));
-      for (const m of [mesher.surfaces.sleeper, mesher.surfaces.grass, S.plants]) all.add(mesher.placed(shape, m, one));
-      (all.children.at(-2) as THREE.InstancedMesh).instanceColor = new THREE.InstancedBufferAttribute(new Uint8Array(3), 3, true);   // each tuft of grass has its own
+      const worn = (m: THREE.Material) => (noAlpha.has(m) ? plain : shape);
+      for (const m of mats) all.add(new THREE.Mesh(worn(m), m));
+      for (const m of [sleeper, mesher.surfaces.grass, S.plants]) {
+        const it = mesher.placed(worn(m), m, one);
+        if (m !== S.plants) it.instanceColor = new THREE.InstancedBufferAttribute(new Uint8Array(3), 3, true);          // each sleeper and tuft of grass has its own
+        all.add(it);
+      }
       for (const it of all.children) { (it as THREE.Mesh).receiveShadow = true; it.frustumCulled = false; }
       scene.add(all);
       await renderer.compileAsync(scene, camera);
       renderer.render(scene, camera);                        // and their pictures go to the card
       scene.remove(all);
-      shape.dispose();
+      shape.dispose(); plain.dispose();
     },
     shadowed(on) {
       if (on === shaded) return;
