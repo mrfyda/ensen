@@ -63,7 +63,14 @@ describe("road bridges", () => {
     assert.ok(Math.abs(bankAt(ramp, 30, 0) - 56) < 0.01 && Math.abs(bankAt(ramp, 32, 3) - 55.9) < 0.1);
     assert.ok(bankAt(ramp, 60, 40) < 53 && bankAt(ramp, 60, 40) > 51, "it follows the road round a corner");
     assert.ok(bankAt(ramp, 60, 150) < 50 && bankAt(ramp, 30, 20) < 50, "and ends");
+    assert.equal(bankAt(ramp, 28, 0), -Infinity, "the bridge's wall holds it back");
     assert.equal(rampTo(50.2, [[30, 0], [60, 0]], 3.7, flat), null);
+  });
+
+  it("end in a wall on the road that goes on from them, but on no track", () => {
+    const ends = (noTrain: Below["free"]) => { const below: Below = { ground: flat, free: () => false, noTrain }, into = masses(); build(planOf(road, below, false), () => true, below, into, AT); return corners(into).filter(([x, , up]) => x > 28 && up < 50); };
+    assert.ok(ends(() => true).length > 0, "a wall reaches the ground at the end");
+    assert.ok(ends((x) => x < 29 || x > 32.5).every(([x]) => x > 31), "it stands behind a track there");
   });
 
   it("that the map has in pieces meet at one height", () => {

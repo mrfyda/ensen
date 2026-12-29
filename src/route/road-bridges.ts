@@ -47,10 +47,11 @@ function finished(x: number[], y: number[], z: number[], halfM: number): Ramp {
   return { x, y, z, halfM, box: [Math.min(...x) - reach, Math.min(...y) - reach, Math.max(...x) + reach, Math.max(...y) + reach] };
 }
 
-/** How high a bank stands at a place: as high as its road on it, and falling away from its sides. */
+/** How high a bank stands at a place: as high as its road on it, and falling away from its sides. Under the bridge there is none: the wall at its end holds it. */
 export function bankAt({ x, y, z, halfM, box }: Ramp, px: number, py: number): number {
   if (px < box[0] || py < box[1] || px > box[2] || py > box[3]) return -Infinity;
   let most = -Infinity;
+  if ((px - x[0]) * (x[1] - x[0]) + (py - y[0]) * (y[1] - y[0]) < 0) return most;
   for (let i = 0; i + 1 < x.length; i++) {
     const dx = x[i + 1] - x[i], dy = y[i + 1] - y[i], f = Math.max(0, Math.min(1, ((px - x[i]) * dx + (py - y[i]) * dy) / (dx * dx + dy * dy || 1)));
     most = Math.max(most, z[i] + f * (z[i + 1] - z[i]) - Math.max(0, Math.hypot(x[i] + f * dx - px, y[i] + f * dy - py) - halfM - VERGE_M) * SIDE);
