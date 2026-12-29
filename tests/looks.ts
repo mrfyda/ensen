@@ -1,0 +1,96 @@
+// ─────────────────────────────────────────────────────────────────────────
+//  node tests/looks.ts <out dir> [place …] [options]
+//
+//  Pictures of the built world from the same places, moments and cameras every time, so
+//  that two versions of the game can be laid side by side.
+//
+//    --url URL     where the game is served                          (http://localhost:5173/)
+//    --times a,b   of day, dusk and night                            (day)
+//    --ratio N     pixels of the screen to one of the page           (1)
+//    --run N       instead: N pictures from the seat, each --step metres on (0.4), at --speed m/s (25), to look for flicker
+// ─────────────────────────────────────────────────────────────────────────
+
+import fs from "node:fs";
+import path from "node:path";
+import { parseArgs } from "node:util";
+
+import { browse, open } from "./game-page.ts";
+
+import type { Page } from "playwright-core";
+
+/** Metres [ahead, right, up] of the nose and of the rail there. */
+type Spot = [number, number, number];
+interface Look { drive: string; at: number; from?: Spot; to?: Spot; fov?: number; day?: string }
+
+/** Where the Driver's eyes are, with no cab round them. */
+const EYES: Pick<Look, "from" | "to" | "fov"> = { from: [1, -0.4, 2.5], to: [26, -0.4, -2.4], fov: 58 };
+
+const LOOKS: Record<string, Look> = {
+  "campanha-seat": { drive: "15703/2026-12-14", at: 2560 },
+  "campanha-platform": { drive: "15703/2026-12-14", at: 2653, from: [14, 4.2, 2.6], to: [34, -1, 0.2], fov: 50 },
+  "douro-seat": { drive: "995/2026-12-28", at: 30_000 },
+  "douro-ahead": { drive: "995/2026-12-28", at: 30_000, ...EYES },
+  "douro-track": { drive: "995/2026-12-28", at: 30_000, from: [5, 2.6, 1.7], to: [9.5, -0.3, -0.2], fov: 46 },
+  "pinhao-ahead": { drive: "995/2026-12-28", at: 23_330, ...EYES },
+  "lisbon-seat": { drive: "16420/2026-12-28", at: 5380 },
+  "lisbon-platform": { drive: "16420/2026-12-28", at: 5502, from: [10, 4.4, 2.6], to: [26, 0.5, 0], fov: 50 },
+  "rossio-ahead": { drive: "18839/2026-12-30", at: 11_013, ...EYES },
+  "cascais-seat": { drive: "19221/2026-12-30", at: 23_330 },
+  "cascais-ahead": { drive: "19221/2026-12-30", at: 13_000, ...EYES },
+  "cascais-platform": { drive: "19221/2026-12-30", at: 23_468, from: [12, 4.2, 2.6], to: [30, 0.6, 0], fov: 50 },
+  "cascais-edge": { drive: "19221/2026-12-30", at: 23_468, from: [6, 0.2, 1.7], to: [10, 3, 0.4], fov: 50 },
+  "cascais-track": { drive: "19221/2026-12-30", at: 13_000, from: [4, 2.2, 1.5], to: [6.6, 0, -0.2], fov: 46 },
+  "country-seat": { drive: "6400/2026-12-28", at: 26_760 },
+  "country-platform": { drive: "6400/2026-12-28", at: 26_895, from: [10, 4, 2.4], to: [24, 0, 0], fov: 50 },
+  "vouga-ahead": { drive: "5200/2026-12-26", at: 13_300, ...EYES },
+};
+/** Of a clear day at the end of December. */
+const TIMES: Record<string, string> = { day: "2026-12-28T13:10:00Z", dusk: "2026-12-28T17:22:00Z", night: "2026-12-28T21:00:00Z" };
+
+const { values: o, positionals: [out, ...names] } = parseArgs({ allowPositionals: true, options: {
+  url: { type: "string", default: "http://localhost:5173/" }, times: { type: "string", default: "day" }, ratio: { type: "string", default: "1" },
+  run: { type: "string" }, step: { type: "string", default: "0.4" }, speed: { type: "string", default: "25" },
+} });
+
+async function stand(page: Page, { at, from, to, fov }: Look, moment: string): Promise<void> {
+  await page.evaluate(async ({ at, from, to, fov, moment }) => {
+    const e = (window as any).__ensen, view = e.outside, tell = view.at;
+    view.at = (_: Date, lat: number, lon: number) => tell.call(view, new Date(moment), lat, lon);
+    e.seekTo(at);
+    if (!from || !to) return;
+    dispatchEvent(new KeyboardEvent("keydown", { key: "v" }));
+    const { camera, world } = view.stands, { line } = world, s = line.fromEngine(at), nose = line.at(s), own = camera.updateMatrixWorld;
+    const place = ([ahead, right, up]: number[]) => { const p = line.at(s + ahead); return [p.x + Math.sin(p.heading) * right - nose.x, p.z - nose.z + up, -(p.y - Math.cos(p.heading) * right - nose.y)]; };
+    // The view moves its camera before each picture: this has the last word.
+    camera.updateMatrixWorld = function (force: boolean) {
+      this.position.set(...place(from)); this.near = 0.1; this.fov = fov; this.updateProjectionMatrix();
+      this.up.set(0, 1, 0); this.lookAt(...place(to));
+      own.call(this, force);
+    };
+  }, { at, from, to, fov: fov ?? 58, moment });
+  await page.waitForFunction("__ensen.outside.readyAt(__ensen.pos)", null, { timeout: 30_000 });
+  await page.waitForTimeout(2500);
+}
+
+fs.mkdirSync(out, { recursive: true });
+const browser = await browse(), wanted = Object.entries(LOOKS).filter(([n]) => !names.length || names.some((v) => n.startsWith(v)));
+await Promise.all([0, 1, 2].map(async () => {
+  for (let next = wanted.shift(); next; next = wanted.shift()) {
+    const [name, look] = next;
+    for (const time of o.times.split(",")) {
+      const { page, said } = await open(browser, o.url, look.drive, { ratio: Number(o.ratio) });
+      await page.addStyleTag({ content: "body *:not(:has(canvas)):not(canvas), #view { visibility: hidden !important }" });
+      await stand(page, look, TIMES[time]).catch((e) => said.push(String(e).slice(0, 200)));
+      if (o.run) {
+        const shots = await page.evaluate(({ n, step, speed }) => {
+          const e = (window as any).__ensen, view = e.outside, eye = { seat: { behind: 1.6, up: 2.6, right: 0 }, position: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: -0.2, fov: 58 };
+          return Array.from({ length: n }, (_, i) => { view.renderFrom(e.pos + i * step, speed, eye); return view.canvas.toDataURL("image/png").split(",")[1]; });
+        }, { n: Number(o.run), step: Number(o.step), speed: Number(o.speed) });
+        shots.forEach((s, i) => fs.writeFileSync(path.join(out, `${name}-${time}-run${String(i).padStart(2, "0")}.png`), Buffer.from(s, "base64")));
+      } else await page.screenshot({ path: path.join(out, `${name}-${time}.png`) });
+      if (said.length) console.log(name, time, [...new Set(said)].slice(0, 2).join(" | ").slice(0, 400));
+      await page.close();
+    }
+  }
+}));
+await browser.close();
