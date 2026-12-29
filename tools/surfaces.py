@@ -30,6 +30,11 @@ SOURCES = {
     "rock_face_03": dict(title="Rock Face 03", by=["Dario Barresi", "Rico Cilliers"], used="granite and limestone in cuttings"),
     "rustic_stone_wall_02": dict(title="Rustic Stone Wall 02", by=["Amal Kumar"], used="walls of schist"),
     "rustic_stone_wall": dict(title="Rustic Stone Wall", by=["Dimitrios Savva"], used="walls of granite and limestone"),
+    "clay_roof_tiles_02": dict(title="Clay Roof Tiles 02", by=["Amal Kumar"], used="newer roofs"),
+    "clay_roof_tiles": dict(title="Clay Roof Tiles", by=["Amal Kumar"], used="older roofs"),
+    "white_plaster_02": dict(title="White Plaster 02", by=["Rob Tuytel"], used="plaster of houses"),
+    "painted_plaster_wall": dict(title="Painted Plaster Wall", by=["Amal Kumar"], used="plaster of houses"),
+    "worn_corrugated_iron": dict(title="Worn Corrugated Iron", by=["Jenelle van Heerden", "Dimitrios Savva"], used="sheds"),
 }
 from_acg = lambda name: name[0].isupper()        # the two sites name their materials differently
 
@@ -338,9 +343,195 @@ def steel(folder):
     save("steel", np.dstack([zinc, rust, 0.5 * wall * (0.75 + 0.5 * broad)]), 82, raw=True)
 
 
+# ── What houses are faced with ──────────────────────────────────────────────
+FACE_PX, BIG = 512, 4                   # a layer, and how much larger it is drawn at first
+LAYERS = ["plain", "windows", "door", "balconies", "shopfront", "sheeting", "offices", "tall", "arches", "church", "glass", "concrete", "tiles", "metal", "soffit", "gravel",
+          "oldtiles", "azulejo", "rubble", "ashlar", "panes", "doors", "glazing"]          # as FACINGS in src/route/houses.ts
+
+class Front:
+    """A picture of a front being drawn, a fourth part of it a bay wide and a floor high, with what is lit after dark on a sheet of its own. Lengths are parts of a bay of 128."""
+    def __init__(self, seed, base):
+        from PIL import ImageDraw
+        n = FACE_PX * BIG; self.rng = np.random.default_rng(seed); self.im = Image.new("RGB", (n, n), base); self.lit = Image.new("L", (n, n), 0); self.shade = Image.new("L", (n, n), 128)
+        self.d, self.l, self.s = (ImageDraw.Draw(i) for i in (self.im, self.lit, self.shade))
+    def box(self, x, y, w, h, c, on=None):
+        if w > 0 and h > 0: (on or self.d).rectangle([x * BIG, y * BIG, (x + w) * BIG - 1, (y + h) * BIG - 1], fill=c)
+    def dark(self, x, y, w, h, by):
+        """Darker, or lighter if less than 0, by so many of 128."""
+        self.box(x, y, w, h, int(128 - by), self.s)
+    def grade(self, x, y, w, h, top, foot):
+        for k in range(int(h * BIG)): f = k / (h * BIG); self.d.line([x * BIG, y * BIG + k, (x + w) * BIG - 1, y * BIG + k], fill=tuple(int(a + f * (b - a)) for a, b in zip(top, foot)))
+    def cells(self, draw):
+        for j in range(4):
+            for i in range(4): draw(i * 128, j * 128, i, j)
+
+    def pane(self, x, y, w, h, lit, blind=0.0, leaves=2, frame=2.4, colour="#e6e4de", curtain=True, bars=0):
+        r = self.rng; up = int(r.integers(-14, 14)); self.grade(x, y, w, h, (104 + up, 118 + up, 128 + up), (36, 43, 50))
+        if r.random() < 0.6:                                        # what stands across the street
+            for k in range(3): a, top = r.random() * 0.8, 0.5 + 0.35 * r.random(); self.box(x + a * w, y + h * top, w * (0.2 + 0.2 * r.random()) if a < 0.6 else w * (1 - a), h * (1 - top), tuple(int(v) for v in np.array([54, 58, 60]) + r.integers(-12, 12)))
+        if curtain and r.random() < 0.55:
+            for a, b in ((0, 0.12 + 0.3 * r.random()), (0.88 - 0.3 * r.random(), 1)):
+                for k in range(int((b - a) * w)): v = int(150 + 16 * math.sin(k * 1.3) + r.integers(-6, 6)); self.box(x + a * w + k, y, 1, h, (v, v - 3, v - 10))
+        for k in range(leaves + 1): self.box(min(x + w - frame, max(x, x + k * w / leaves - frame / 2)), y, frame, h, colour)
+        for k in range(bars): self.box(x, y + (k + 1) * h / (bars + 1), w, frame * 0.6, colour)
+        self.box(x, y, w, frame, colour); self.box(x, y + h - frame * 1.4, w, frame * 1.4, colour)
+        down = h * blind
+        if down > 1:
+            v = int(r.integers(196, 226)); self.box(x, y, w, down, (v, v - 2, v - 8))
+            for k in np.arange(2.2, down, 2.2): self.dark(x, y + k, w, 0.5, 34)
+            self.dark(x, y + down, w, 1.6, 40)
+        self.dark(x, y, w, 3.4, 52); self.dark(x, y, 1.6, h, 30)
+        if lit and blind < 0.8:                                     # lightest under the lamp; the frame is dark before it
+            most, side = int(r.integers(130, 235)), r.random()
+            for k in range(int(w)):
+                for q in range(4): self.box(x + k, y + down + q * (h - down) / 4, 1, (h - down) / 4, int(most * (1.08 - 0.13 * q) * (0.86 + 0.14 * math.sin(k * 1.3)) * (0.75 + 0.35 * (1 - abs(k / w - side)))), self.l)
+            for k in range(leaves + 1): self.box(min(x + w - frame, max(x, x + k * w / leaves - frame / 2)), y, frame, h, 12, self.l)
+            for k in range(bars): self.box(x, y + (k + 1) * h / (bars + 1), w, frame * 0.6, 12, self.l)
+            self.box(x, y, w, frame, 12, self.l); self.box(x, y + h - frame * 1.4, w, frame * 1.4, 12, self.l)
+
+    def opening(self, x, y, w, h, lit, stone="#cfc8ba", wide=5, sill=True, **more):
+        if wide:
+            self.box(x - wide, y - wide, w + 2 * wide, h + 2 * wide, stone); self.dark(x - wide, y - wide - 0.7, w + 2 * wide, 0.7, 20); self.dark(x + w + wide, y - wide, 0.8, h + 2 * wide, 26)
+        self.pane(x, y, w, h, lit, **more)
+        if sill:
+            self.box(x - wide - 2, y + h, w + 2 * wide + 4, 3.6, "#d6d0c4"); self.dark(x - wide - 2, y + h + 3.6, w + 2 * wide + 4, 3, 52)
+            for a in (x - wide - 1, x + w + wide - 2): self.run(a + self.rng.random() * 2, y + h + 5, 3 + 3 * self.rng.random(), 14 + 26 * self.rng.random())
+
+    def run(self, x, y, w, long):
+        """Where water leaves dirt behind it."""
+        for k in range(int(long)): self.dark(x + 0.4 * math.sin(k / 5), y + k, w, 1, 26 * (1 - k / long))
+
+    def door(self, x, foot, w, h, colour, stone="#cfc8ba", wide=5):
+        self.box(x - wide, foot - h - wide, w + 2 * wide, h + wide, stone); self.box(x, foot - h, w, h, colour); self.dark(x, foot - h, w, 3, 50); self.dark(x + w / 2 - 0.5, foot - h, 1, h, 50)
+        for a in (0.1, 0.56):
+            for b, c in ((0.08, 0.34), (0.5, 0.42)): self.dark(x + a * w, foot - h * (1 - b), w * 0.34, h * c, 16); self.dark(x + a * w, foot - h * (1 - b), w * 0.34, 1.2, 40)
+        self.box(x + w / 2 + 2, foot - h * 0.48, 1.6, 4, "#b9ad86"); self.dark(x - wide, foot - 6, w + 2 * wide, 6, 24)
+
+    def done(self, grain=None):
+        im = self.im.resize((FACE_PX, FACE_PX), Image.LANCZOS); c = linear(np.asarray(im, np.float32) / 255) * (np.asarray(self.shade.resize((FACE_PX, FACE_PX), Image.LANCZOS), np.float32) / 128)[..., None]
+        if grain is not None: c = c * grain
+        return c, np.asarray(self.lit.resize((FACE_PX, FACE_PX), Image.BOX), np.float32) / 255
+
+
+def facings(folder):
+    n = FACE_PX; x, y = grid(n, n, 4.0, 4.0); rng = np.random.default_rng(9); none = np.zeros((n, n), np.float32)
+    worn, clean = Source(folder, "white_plaster_02", 4.0, n, even=1.6), Source(folder, "painted_plaster_wall", 2.0, n, even=0.8)
+    soft = lambda g, by: 1 + by * (grey(g)[..., None] - 1) + 0.35 * by * (g - grey(g)[..., None])
+    grain = soft(worn.grain(x, y), 0.4) * soft(clean.grain(x, y), 0.6) * (0.97 + 0.06 * noise(rng, x, y, 1.3, 4, 4, 4))[..., None]
+    WALL, lit_ = "#f6f3ec", lambda i, j: (i * 7 + j * 5) % 11 < 3
+    STONES, DOORS = ["#cbc3b4", "#c2bcb0", "#d4cdbf", "#bdb6a8"], ["#5a4330", "#3c5040", "#6a312b", "#3f464c"]
+    def photo(name, metres, colour, repeat=1.0, even=None, keep=0.8, deep=0.35):
+        it = Source(folder, name, metres, n, even=even); u, v = grid(n, n, 4.0, 4.0); g = it.at("colour", u, v) / it.mean; h = it.at("height", u, v); h = np.clip((h - np.percentile(h, 3)) / (np.percentile(h, 97) - np.percentile(h, 3)), 0, 1)[..., None]
+        return (grey(g)[..., None] + (g - grey(g)[..., None]) * keep) * (1 - deep + 2 * deep * h) * colour
+    out = {"plain": (rgb(WALL) * grain, none)}
+
+    f = Front(1, WALL)
+    def w1(x, y, i, j): f.opening(x + 42, y + 30, 44, 58, lit_(i, j), stone=STONES[(i + 2 * j) % 4], blind=float(f.rng.choice([0, 0, 0, 0.35, 0.6, 1.0])), leaves=2)
+    f.cells(w1); out["windows"] = f.done(grain)
+
+    f = Front(2, WALL)
+    def w2(x, y, i, j):
+        if i == j or ((i + 2) % 4 == (j + 1) % 4 and j % 2): f.door(x + 42, y + 126, 42, 90, DOORS[j], stone=STONES[(i + j) % 4])
+        else: f.opening(x + 42, y + 32, 44, 56, lit_(i, j + 1), stone=STONES[(i + j) % 4], blind=float(f.rng.choice([0, 0, 0.5, 1.0])))
+        f.box(x, y + 108, 42 if (i == j) else 128, 20, "#c9c3b7") if not (i == j or ((i + 2) % 4 == (j + 1) % 4 and j % 2)) else (f.box(x, y + 108, 37, 20, "#c9c3b7"), f.box(x + 89, y + 108, 39, 20, "#c9c3b7"))
+        f.dark(x, y + 122, 128, 6, 24)
+    f.cells(w2); out["door"] = f.done(grain)
+
+    f = Front(3, WALL)
+    def w3(x, y, i, j):
+        if i % 2: f.opening(x + 32, y + 32, 64, 52, lit_(i, j), stone="#dcd8ce", wide=2.5, blind=float(f.rng.choice([0, 0, 0.3, 0.7, 1.0]))); return
+        if (i + j) % 5 == 2:                                        # a balcony that was glazed in
+            f.box(x + 4, y + 20, 120, 104, "#d9d6ce"); f.pane(x + 8, y + 24, 112, 54, lit_(i, j), leaves=5, colour="#eceae4"); f.box(x + 4, y + 80, 120, 44, "#dfdbd2"); f.dark(x + 4, y + 78, 120, 2, 40)
+        else:
+            f.box(x + 4, y + 8, 120, 116, "#8b877f"); f.dark(x + 4, y + 8, 120, 26, 56); f.dark(x + 4, y + 34, 120, 20, 26); f.pane(x + 22, y + 22, 84, 96, lit_(i, j), leaves=3, blind=float(f.rng.choice([0, 0, 0.3, 0.8])))
+            f.box(x + 3, y + 78, 122, 42, "#e2ded5"); f.dark(x + 3, y + 82, 122, 1, 20); f.box(x + 2, y + 75, 124, 4, "#cfcac0"); f.dark(x + 3, y + 79, 122, 1.4, 34)
+        f.box(x + 2, y + 119, 124, 7, "#d2cdc3"); f.dark(x + 2, y + 126, 124, 2, 60)
+        for k in range(3): f.run(x + 8 + 110 * f.rng.random(), y + 84, 2 + 3 * f.rng.random(), 34 * f.rng.random())
+    f.cells(w3); out["balconies"] = f.done(grain)
+
+    f = Front(4, "#c4beb2")
+    def w4(x, y, i, j):
+        if (i + j) % 3 == 2:
+            f.box(x + 8, y + 32, 112, 96, "#b1b2ad")
+            for k in np.arange(3, 96, 4.5): f.dark(x + 8, y + 32 + k, 112, 1.2, 40)
+        else: f.pane(x + 8, y + 36, 112, 90, (i + j) % 3 == 0, leaves=3, colour="#8f9190", curtain=False)
+        f.box(x + 4, y + 12, 120, 20, ["#4c5a68", "#7a6857", "#5a6a5e", "#8a4f45"][(i + 2 * j) % 4]); f.dark(x + 4, y + 32, 120, 4, 56)
+        for k in range(6): f.box(x + 20 + k * 14, y + 18, 9, 7, "#e9e6dd")
+    f.cells(w4); out["shopfront"] = f.done(grain)
+
+    iron = photo("worn_corrugated_iron", 1.8, rgb("#dcdcd6"), even=0.6, keep=0.5, deep=0.22); f = Front(5, "#ffffff"); mask = Front(5, "#000000")
+    for i in range(4): f.pane(i * 128 + 8, 60, 112, 50, i == 1, leaves=4, curtain=False, colour="#aeb2b2"); mask.box(i * 128 + 8, 60, 112, 50, "#ffffff")
+    f.box(276, 242, 92, 270, "#7c8486"); mask.box(276, 242, 92, 270, "#ffffff")
+    for k in range(242, 512, 18): f.dark(276, k, 92, 2, 44)
+    f.dark(276, 242, 92, 6, 60); f.dark(0, 486, 512, 26, 34); f.dark(0, 0, 512, 7, 30); f.dark(0, 7, 512, 5, 50)
+    (a, l), (b, _) = f.done(), mask.done(); shade = np.asarray(f.shade.resize((n, n), Image.LANCZOS), np.float32)[..., None] / 128; out["sheeting"] = (a * b + iron * shade * (1 - b), l)
+
+    f = Front(6, WALL)
+    def w6(x, y, i, j): f.pane(x, y + 32, 128, 64, lit_(i, j) or lit_(j, i), leaves=3, blind=float(f.rng.choice([0, 0, 0, 0.4])), colour="#a9adad", bars=1); f.box(x, y + 96, 128, 4, "#cbc6bb"); f.dark(x, y + 100, 128, 3, 40)
+    f.cells(w6); out["offices"] = f.done(grain)
+
+    f = Front(7, WALL)
+    def w7(x, y, i, j): f.opening(x + 32, y + 18, 64, 84, lit_(i, j), stone=STONES[(i + j) % 2], wide=6, bars=2); f.dark(x, y + 120, 128, 1.5, 20)
+    f.cells(w7); out["tall"] = f.done(grain)
+
+    f = Front(8, WALL)
+    def w8(x, y, i, j):
+        f.box(x, y + 112, 128, 16, "#b9b1a2"); f.door(x + 40, y + 127, 48, 100, ["#3f5342", "#5a4330"][j % 2], stone="#c5bdae", wide=7)
+        for a in (45, 66): f.pane(x + a, y + 32, 17, 52, i != 2, leaves=1, curtain=False, colour=["#3f5342", "#5a4330"][j % 2], bars=3)
+    f.cells(w8); out["arches"] = f.done(grain)
+
+    f = Front(10, WALL); f.box(0, 478, 512, 34, "#c0b8a8"); f.box(0, 0, 512, 12, "#c0b8a8"); f.dark(0, 12, 512, 4, 40)
+    for i in (0, 2):
+        x0 = i * 128 + 64
+        for grow, c in ((7, "#c0b8a8"), (0, "#39424a")): r = 17 + grow; f.d.ellipse([(x0 - r) * BIG, (150 - r) * BIG, (x0 + r) * BIG, (150 + r) * BIG], fill=c); f.box(x0 - r, 150, 2 * r, 130 + grow, c)
+        for k in range(3): f.box(x0 - 9 + 8.5 * k, 136, 1.2, 144, "#878c8c")
+        for k in range(8): f.box(x0 - 17, 150 + 17 * k, 34, 1.2, "#878c8c")
+        if i: f.box(x0 - 17, 150, 34, 130, 90, f.l)
+    out["church"] = f.done(grain)
+
+    f = Front(11, "#c6d1cd")
+    for k in range(0, 512, 64): f.box(k, 0, 4, 512, "#eceeea"); f.box(0, k, 512, 4, "#eceeea")
+    out["glass"] = f.done(0.9 + 0.2 * noise(rng, x, y, 0.8, 4, 4)[..., None])
+    wall = Source(folder, "concrete_wall_007", 2.0, n, even=0.5); runs = noise(rng, x, y * 0.07, 0.12, 4, 4, 3); f = Front(12, "#d8d4cb")
+    for k in range(0, 512, 128): f.dark(0, k, 512, 1.6, 46); f.dark(k, 0, 1.4, 512, 40)
+    out["concrete"] = f.done(wall.grain(x, y) * (1 - 0.35 * smooth(0.5, 0.8, runs))[..., None] * (0.86 + 0.28 * noise(rng, x, y, 1.0, 4, 4))[..., None])
+    moss = lambda c, by: mix(c, np.array([0.8, 0.78, 0.5]) * grey(c)[..., None] * 0.9, by * smooth(0.46, 0.7, 0.45 * noise(rng, x, y, 0.8, 4, 4, 3) + 0.55 * noise(rng, x, y, 0.13, 4, 4, 3)))
+    out["tiles"] = (moss(photo("clay_roof_tiles_02", 2.0, rgb("#a8705a"), even=0.8, keep=0.45, deep=0.4), 0.5), none)
+    out["oldtiles"] = (moss(photo("clay_roof_tiles", 2.0, rgb("#8a6a5b"), even=0.8, keep=0.4, deep=0.4), 0.9), none)
+    f = Front(13, "#e4e5e2")
+    for k in range(0, 512, 32): f.dark(k, 0, 3, 512, 46); f.dark(k + 4, 0, 4, 512, -14)
+    f.dark(0, 254, 512, 2, 30); dirt = (0.8 + 0.32 * noise(rng, x, y, 1.1, 4, 4, 4))[..., None] * (1 - 0.25 * smooth(0.5, 0.75, noise(rng, x, y * 0.1, 0.2, 4, 4)))[..., None]; out["metal"] = f.done(dirt)
+    far = np.hypot(x - 2, y - 2) / 4; out["soffit"] = (out["metal"][0], np.interp(far, [0.05, 0.25, 0.62], [0.306, 0.18, 0.086]).astype(np.float32))
+    gravel_ = Source(folder, "Rocks006", 1.0, n, even=0.3); out["gravel"] = (rgb("#9a948a") * gravel_.grain(x * 1.0, y) ** 0.8 * (0.75 + 0.5 * noise(rng, x, y, 1.2, 4, 4, 4))[..., None], none)
+
+    # Tiles of 14 cm on fronts, in the blue and white, the green and the ochre of many towns: a star in a ring, made up. Its colour is the wall's paint.
+    k = 28; u, v = np.mod(x / 4 * k, 1) - 0.5, np.mod(y / 4 * k, 1) - 0.5; r, a = np.hypot(u, v), np.arctan2(v, u); corner = np.hypot(np.abs(u) - 0.5, np.abs(v) - 0.5)
+    ink = np.maximum(smooth(0.05, 0.02, np.abs(r - 0.27 - 0.06 * np.cos(8 * a))), np.maximum(smooth(0.24, 0.21, corner) - smooth(0.16, 0.13, corner), smooth(0.13, 0.1, r)))
+    own = rng.random((k, k)); each = own[(np.floor(y / 4 * k) % k).astype(int), (np.floor(x / 4 * k) % k).astype(int)]; joint = smooth(0.485, 0.5, np.maximum(np.abs(u), np.abs(v)))
+    out["azulejo"] = (np.ones((n, n, 1)) * mix(rgb("#f2efe6"), rgb("#5f7fa8"), 0.85 * ink) * (0.9 + 0.16 * each)[..., None] * (1 - 0.3 * joint)[..., None], none)
+    out["rubble"] = (photo("rustic_stone_wall_02", 2.0, rgb("#a59c8f"), even=0.8, deep=0.3), none); out["ashlar"] = (photo("rustic_stone_wall", 2.0, rgb("#b8b1a4"), even=0.8, deep=0.25), none)
+
+    # What is behind an opening near by, four to a layer; those on the right are lit.
+    f = Front(14, "#444444")
+    f.pane(0, 0, 256, 256, False, frame=13, leaves=2); f.pane(256, 0, 256, 256, True, frame=13, leaves=2); f.pane(0, 256, 256, 256, False, frame=13, leaves=2, blind=0.45); f.pane(256, 256, 256, 256, True, frame=13, leaves=2, blind=0.3); out["panes"] = f.done()
+    f = Front(15, "#444444")
+    for i, (cx, cy) in enumerate(((0, 0), (256, 0), (0, 256), (256, 256))):
+        f.box(cx, cy, 256, 256, DOORS[i])
+        for a in (0.05, 0.54):
+            for b, c in ((0.06, 0.4), (0.54, 0.38)): f.dark(cx + a * 256, cy + b * 256, 105, c * 256, 14); f.dark(cx + a * 256, cy + b * 256, 105, 5, 44); f.dark(cx + a * 256, cy + b * 256, 6, c * 256, 34); f.dark(cx + a * 256, cy + (b + c) * 256 - 4, 105, 4, -30)
+        f.dark(cx + 126, cy, 4, 256, 60); f.box(cx + 136, cy + 120, 8, 12, "#b9ad86"); f.dark(cx, cy + 236, 256, 20, 26)
+    out["doors"] = f.done((0.85 + 0.3 * noise(rng, x * 4, y * 0.4, 0.3, 4, 4))[..., None])
+    f = Front(16, "#444444")
+    f.pane(0, 0, 256, 256, False, frame=8, leaves=3); f.pane(256, 0, 256, 256, True, frame=8, leaves=3); f.pane(0, 256, 256, 256, False, frame=6, leaves=5, bars=1); f.pane(256, 256, 256, 256, True, frame=7, leaves=2, curtain=False, colour="#8f9190"); out["glazing"] = f.done()
+
+    strip = np.concatenate([np.dstack([shown(out[k][0]), out[k][1]])[::-1] for k in LAYERS])          # each from its foot up, as a card wants a stack of pictures
+    path = os.path.join(OUT, "facings.webp"); Image.fromarray((np.clip(strip, 0, 1) * 255 + 0.5).astype(np.uint8), "RGBA").save(path, quality=80, method=6, exact=True, alpha_quality=60)
+    print(f"facings {strip.shape[1]}x{strip.shape[0]} {os.path.getsize(path) // 1024} kB, {len(LAYERS)} layers")
+
+
 # ── Commands ────────────────────────────────────────────────────────────────
 MADE = {"ballast": ballast, "smear": smear, "stone": stone, "sleepers": sleepers, "rail": rail, "edge": edge, "paving": paving, "cement": cement, "stains": stains,
-    "earth": earth, "schist": schist, "boulder": boulder, "rubble": rubble, "ashlar": ashlar, "formwork": formwork, "steel": steel}
+    "earth": earth, "schist": schist, "boulder": boulder, "rubble": rubble, "ashlar": ashlar, "formwork": formwork, "steel": steel, "facings": facings}
 
 def raw(url):
     time.sleep(0.5)

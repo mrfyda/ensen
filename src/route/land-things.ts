@@ -284,7 +284,7 @@ export class SquareThings {
 
   // ── Houses ───────────────────────────────────────────────────────────────
   /** The buildings in one tile, but for any that the survey or the map has standing on open track. `close` is whether a place is near the path. */
-  houses(tile: string, at: Place, ground: GroundAt, rails: Rails, close: (x: number, y: number) => boolean, platforms: PlatformTop[] = []): THREE.BufferGeometry | null {
+  houses(tile: string, at: Place, ground: GroundAt, rails: Rails, close: (x: number, y: number) => boolean, platforms: PlatformTop[] = [], stone: House["stone"] = null): THREE.BufferGeometry | null {
     this.overPlatforms(platforms);
     const tops = platforms.map(({ outline: p, z }): Stand => ({ outline: Array.from({ length: p.length / 2 }, (_, i) => new THREE.Vector2(p[2 * i] - at.x, p[2 * i + 1] - at.y)), z: z.map((v) => v - at.z) }));
     const least = new Map<number, number>();
@@ -292,7 +292,7 @@ export class SquareThings {
       const floor = this.floorOver(i, rails);
       if (floor > -Infinity) least.set(i, floor);
       return floor < Infinity;
-    }), at, ground, { near: rails.near, apart: rails.apart, close, tops }, least);
+    }), at, ground, { near: rails.near, apart: rails.apart, close, tops, stone, line: (outline) => nearestTrack(outline, at, rails) }, least);
   }
 
   /** How high a building must begin to stand clear of what runs under it: Infinity on open track, -Infinity if there is nothing. */
@@ -319,11 +319,12 @@ export class SquareThings {
     return b ? this.build(Array.from({ length: count(b) }, (_, i) => i).filter((i) => !b.base.has(i) && (b.box[4 * i + 2] - b.box[4 * i]) * (b.box[4 * i + 3] - b.box[4 * i + 1]) > 90), at, ground, null) : null;
   }
 
-  private build(which: number[], at: Place, ground: GroundAt, seen: { near(x: number, y: number): boolean; apart(x: number, y: number): number; close(x: number, y: number): boolean; tops: Stand[] } | null, least?: Map<number, number>): THREE.BufferGeometry | null {
+  private build(which: number[], at: Place, ground: GroundAt, seen: { near(x: number, y: number): boolean; apart(x: number, y: number): number; close(x: number, y: number): boolean; tops: Stand[]; stone: House["stone"]; line(outline: THREE.Vector2[]): THREE.Vector2 | null } | null, least?: Map<number, number>): THREE.BufferGeometry | null {
     const out = new Houses(), here = (x: number, y: number) => ground(x + at.x, y + at.y) - at.z;
     for (const i of which) {
       const it = this.stand(i, at, here, seen, least?.get(i));
       if (!it) continue;
+      if (seen) Object.assign(it, { line: seen.line(it.outline), stone: seen.stone, town: this.inTown(this.buildings!.x[this.buildings!.start[i]], this.buildings!.y[this.buildings!.start[i]]) });
       out.add(it);
       if (seen && onPosts(it)) out.posts(it, here, seen.tops, (x, y) => seen.near(x + at.x, y + at.y), (x, y) => seen.apart(x + at.x, y + at.y) < COLUMN_M);
     }
@@ -663,6 +664,19 @@ function walk(s: Shapes, i: number, stepM: number, at: (x: number, y: number) =>
     const n = Math.max(1, Math.ceil(Math.hypot(s.x[k + 1] - s.x[k], s.y[k + 1] - s.y[k]) / stepM));
     for (let j = k === s.start[i] ? 0 : 1; j <= n; j++) at(s.x[k] + ((s.x[k + 1] - s.x[k]) * j) / n, s.y[k] + ((s.y[k + 1] - s.y[k]) * j) / n);
   }
+}
+
+/** So near the line (m) openings in walls must have depth. */
+const DEEP_M = 75;
+/** Where the nearest track is from the middle of a house that is near one; null if it is not. */
+function nearestTrack(outline: THREE.Vector2[], at: Place, { all }: Rails): THREE.Vector2 | null {
+  const c = middleOf(outline), wide = Math.max(...outline.map((v) => v.distanceTo(c)));
+  let least = Infinity, way: THREE.Vector2 | null = null;
+  for (const t of all) {
+    const x = t.x - at.x - c.x, y = t.y - at.y - c.y, d = Math.hypot(x, y);
+    if (d - wide < DEEP_M && d < least) { least = d; way = new THREE.Vector2(x, y); }
+  }
+  return way;
 }
 
 /** How far from the middle of a track the wall stands that holds it up above another (m), and how far that one keeps clear of walls. */
