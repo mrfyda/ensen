@@ -36,8 +36,8 @@ const REACH_M = 20, OUT_M = 0.45;
 const TUBE_M = 0.22, WINDOW_M = 0.55;
 /** A saloon's windows: so far apart, off the middle of the car, and above the rail (m). By eye, between the types. */
 const WINDOWS = { apartM: 2.6, sideM: 1.45, upM: 2.7 };
-/** What a lamp gives a metre off, for one that gives a platform under it 4.2 m lower what `lampLight` says; and a window of a saloon. */
-const LAMP_POWER = 4.2 ** 2, SALOON = new THREE.Color(1.0, 0.93, 0.8).multiplyScalar(1.3);
+/** What a lamp gives a metre off, for one that gives a platform under it 4.2 m lower what `lampLight` says; and a window of a saloon, a square metre of 100 cd or so: a fifth of what the lamp gives, at a track's distance. ESTIMATES. */
+const LAMP_POWER = 4.2 ** 2, SALOON = new THREE.Color(1.0, 0.93, 0.8).multiplyScalar(5.5);
 const LOOK_AGAIN_S = 0.5;
 
 const PROBE = {
@@ -50,7 +50,9 @@ const PROBE = {
       ivec2 p = ivec2(gl_FragCoord.xy);
       vec3 at = openAt[p.y], x = openX[p.y], y = openY[p.y], out_ = -normalize(cross(x, y)) * ${OUT_M.toFixed(2)};
       float along = (float(p.x) + 0.5) / ${ALONG / 2}.0 - 1.0;
-      for (int k = 0; k < 4; k++) gl_FragColor[k] = sunlight((stand * vec4(at + x * along + y * (float(k) - 1.5) * 0.5 + out_, 1.0)).xyz, vec3(0.0));
+      vec4 gets;
+      for (int k = 0; k < 4; k++) gets[k] = sunlight((stand * vec4(at + x * along + y * (float(k) - 1.5) * 0.5 + out_, 1.0)).xyz, vec3(0.0));
+      gl_FragColor = gets;
     }`,
 };
 
@@ -79,7 +81,9 @@ export class CabLightWatch {
 
   constructor(renderer: THREE.WebGLRenderer, sun: THREE.DirectionalLight, world: THREE.Object3D, lampglass: THREE.Material) {
     this.renderer = renderer; this.sun = sun; this.world = world; this.lampglass = lampglass;
-    this.flat.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.probe));
+    const sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.probe);
+    sheet.frustumCulled = false;                             // its camera stands where the cab is
+    this.flat.add(sheet);
   }
 
   /**

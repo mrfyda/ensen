@@ -20,7 +20,7 @@ export interface Emitter { at: THREE.Vector3; out: THREE.Vector3; color: THREE.C
 
 const EMITTERS = 4, LINE_PX = 256;
 /** By eye: how much brighter than outside the eye takes what comes into a cab, which has got used to less light there. The sky has its own (cab-view.ts). */
-const SUN_IN = 2.6, LAMPS_IN = 2.4, MIRRORED = 2.6;
+const SUN_IN = 3.2, LAMPS_IN = 2.4, MIRRORED = 2.6;
 /** How much of its colour the sky loses to an eye that is used to it, as elsewhere (daylight.ts). */
 const CALM = 0.6;
 
