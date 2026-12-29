@@ -11,6 +11,8 @@ import type { Light, Stage } from "./light.ts";
 import type { Living } from "./living.ts";
 import type { OutsideView } from "./outside-view.ts";
 
+/** Of network/rock.json. */
+const ROCK_CREDIT = "Rock: EuroGeoSurveys, BGR and IGME, by Macrostrat.org (CC BY 4.0)";
 export const BARE = "This copy of the game came without the land beside the line. The ground is drawn bare, and level with the track.";
 
 interface BuiltWorldOpts {
@@ -47,5 +49,5 @@ export async function openBuiltWorld(surface: HTMLCanvasElement, startM: number,
 /** Whose data is seen in it. */
 export function builtCredits({ source }: RailwayNetwork, scenery: Scenery["source"] | null): string[] {
   const { heights = [], buildings = [], cover = [] } = scenery ?? {}, all = [...source.heights, ...heights, ...buildings, ...cover];
-  return [...new Set([`Track and map: ${source.data}, ${source.licence}`, ...all.map((v) => `${v.credit} (${v.licence})`), SURFACE_CREDIT])];
+  return [...new Set([`Track and map: ${source.data}, ${source.licence}`, ...all.map((v) => `${v.credit} (${v.licence})`), ROCK_CREDIT, SURFACE_CREDIT])];
 }

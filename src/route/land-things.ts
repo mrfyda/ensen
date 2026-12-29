@@ -14,10 +14,12 @@ import { unstep } from "../content/packed.ts";
 import { Houses, onPosts } from "./houses.ts";
 import { Ribbon } from "./ribbon.ts";
 import { REACH_M, Shore } from "./shores.ts";
+import { Walls } from "./walls.ts";
 
 import type { Scenery, SceneryGround, SceneryThings } from "../../schemas/types.js";
 import type { House } from "./houses.ts";
 import type { Place, Section } from "./ribbon.ts";
+import type { WallKind } from "./walls.ts";
 import type { Board } from "./world-parts.ts";
 
 /** Shapes stored as lists: the corners of all of them end to end. */
@@ -66,6 +68,8 @@ const QUAY_M = 4, QUAY_IN_M = QUAY_M + 2;
 export const RISES = [0, 0.18, 0.3, 0.5, 0.8, 1.3, 2.1], VINES_APART_M = 2.5, WIDEST_M = 5;
 /** What `marks` says of a place: how far inside the edge of a road it is, up to this (m) either way. */
 export const EDGE_M = 2.4;
+/** Metres from the middle of a track that marks tell. */
+export const BY_TRACK_M = 16;
 /** What the raster of a tile says of a place, besides the kinds of cover from 1 on. */
 export const BARE = 200, RASTER = 256;
 
@@ -86,6 +90,8 @@ export interface Rails {
   inTheWay(x: number, y: number, low: number, high: number): boolean;
   /** The highest the ground can be beside track with no tunnel over it: under the ballast of all there is, and rising from there as a cutting does. */
   ceiling(x: number, y: number): number;
+  /** Metres to the nearest track out in the open, or Infinity where that is far. */
+  apart(x: number, y: number): number;
 }
 
 /** Where things stand on, in the scene of one tile. */
@@ -123,7 +129,7 @@ export class SquareThings {
   private readonly cover: (Shapes & { kind: number[]; leaf?: number[] }) | null;
   private readonly roads: (Shapes & { w: number[]; kind: number[] }) | null;
   private readonly bridges: (Shapes & { w: number[]; kind: number[]; z: Float64Array }) | null;
-  private readonly walls: (Shapes & { h: number[] }) | null;
+  private readonly walls: (Shapes & { h: number[]; kind: number[] }) | null;
   private readonly water: (Shapes & { level: number[]; sea: Set<number> }) | null;
 
   constructor(kinds: Scenery, id: string, ground: SceneryGround | null, things: SceneryThings | null, tileM: number) {
@@ -136,7 +142,7 @@ export class SquareThings {
     this.cover = t.cover ? { ...shapes(t.cover, x0, y0), kind: t.cover.kind, leaf: t.cover.leaf } : null;
     this.roads = t.roads ? { ...shapes(t.roads, x0, y0), w: t.roads.w, kind: t.roads.kind } : null;
     this.bridges = t.bridges ? { ...shapes(t.bridges, x0, y0), w: t.bridges.w, kind: t.bridges.kind, z: unstep(t.bridges.z) } : null;
-    this.walls = t.walls ? { ...shapes(t.walls, x0, y0), h: t.walls.h } : null;
+    this.walls = t.walls ? { ...shapes(t.walls, x0, y0), h: t.walls.h, kind: t.walls.kind } : null;
     this.water = ground?.water ? { ...shapes(ground.water, x0, y0), level: ground.water.level, sea: new Set(ground.water.sea) } : null;
     const b = this.buildings;
     if (b) for (let i = 0; i < count(b); i++) {
@@ -406,8 +412,8 @@ export class SquareThings {
 
   // ── Built across the land ────────────────────────────────────────────────
   /** Road bridges whose first corner is in a tile, and the walls and quays in it. */
-  spans(x: number, y: number, sizeM: number, at: Place, ground: GroundAt, rails: Rails, surveyed = ground): THREE.BufferGeometry | null {
-    const deck = new Ribbon(at), road = new Ribbon(at), here = (px: number, py: number) => px >= x && px < x + sizeM && py >= y && py < y + sizeM, g = this.bridges, w = this.walls;
+  spans(x: number, y: number, sizeM: number, at: Place, ground: GroundAt, rails: Rails, surveyed = ground): { decks: THREE.BufferGeometry | null; stone: THREE.BufferGeometry | null; plaster: THREE.BufferGeometry | null } {
+    const deck = new Ribbon(at), road = new Ribbon(at), here = (px: number, py: number) => px >= x && px < x + sizeM && py >= y && py < y + sizeM, g = this.bridges, w = this.walls, stone = new Walls(at), plaster = new Walls(at);
     let any = false;
     if (g) for (let i = 0; i < count(g); i++) {
       const [a, b] = [g.start[i], g.start[i + 1]];
@@ -429,21 +435,27 @@ export class SquareThings {
     }
     if (w) for (let i = 0; i < count(w); i++) {
       if (!here(w.x[w.start[i]], w.y[w.start[i]])) continue;
-      const h = w.h[i] / 10, lay = () => { if (z.length > 1) { deck.lay(p, z, [[-0.12, -1.5], [-0.12, h], [0.12, h], [0.12, -1.5]]); any = true; } p = []; z = []; };
-      let p: number[] = [], z: number[] = [];
-      walk(w, i, 4, (px, py) => {
-        const level = ground(px, py);
-        // At the edge of a cutting the ground's height jumps, and a wall there would hang across it.
-        if (rails.near(px, py) || (z.length && Math.abs(level - z[z.length - 1]) > 2.5)) lay();
-        if (!rails.near(px, py)) { p.push(px, py); z.push(level); }
+      const h = w.h[i] / 10, kind = this.kinds.wallKinds[w.kind[i]] as WallKind, town = this.inTown(w.x[w.start[i]], w.y[w.start[i]]), light = mulberry(Math.round(w.x[w.start[i]] * 3 + w.y[w.start[i]]))();
+      let points: number[] = [], foot: number[] = [], top: number[] = [];
+      const lay = () => { (kind === "noise_barrier" || (town && kind !== "city_wall") ? plaster : stone).add({ points, foot, top, kind, paint: town && kind === "wall" ? 1.05 + 0.4 * light : 0.9 + 0.2 * light }); points = []; foot = []; top = []; };
+      const way: [number, number][] = [];
+      walk(w, i, 3, (px, py) => { way.push([px, py]); });
+      way.forEach(([px, py], k) => {
+        const [ax, ay] = way[Math.max(0, k - 1)], [bx, by] = way[Math.min(way.length - 1, k + 1)], dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy) || 1, beside = [-1.1, 0, 1.1].map((m) => ground(px + (dy / l) * m, py - (dx / l) * m));
+        // One that holds land back is as high as that; the others stand on it.
+        const low = Math.min(...beside), held = Math.max(...beside, surveyed(px, py)), high = Math.min(low + 9, kind === "retaining_wall" ? Math.max(held + 0.3, low + 1.1) : held + h);
+        // Where the ground's height jumps, so does a wall.
+        if (rails.near(px, py) || (top.length && Math.abs(high - top[top.length - 1]) > (kind === "retaining_wall" ? 6 : 2.5))) lay();
+        if (!rails.near(px, py)) { points.push(px, py); foot.push(low - 0.6); top.push(high); }
       });
       lay();
     }
     const quay = this.quays(x, y, sizeM, at, surveyed, rails);
-    if (!any && !quay) return null;
+    const built = { stone: stone.geometry(), plaster: plaster.geometry() };
+    if (!any && !quay) return { decks: null, ...built };
     // The road on a bridge is as dark as it is on the ground.
     const shaded = (ribbon: Ribbon, light: number) => { const v = ribbon.geometry(4); return v.setAttribute("color", new THREE.BufferAttribute(new Float32Array(3 * v.getAttribute("position").count).fill(light), 3)); };
-    return mergeGeometries([shaded(deck, 1), shaded(road, 0.32), ...(quay ? [shaded(quay, 0.72)] : [])]);
+    return { decks: mergeGeometries([shaded(deck, 1), shaded(road, 0.32), ...(quay ? [shaded(quay, 0.72)] : [])]), ...built };
   }
 
   private onSand(x: number, y: number): boolean {

@@ -25,6 +25,11 @@ SOURCES = {
     "weathered_brown_planks": dict(title="Weathered Brown Planks", by=["Dimitrios Savva", "Rico Cilliers"], used="timber sleepers"),
     "scuffed_cement": dict(title="Scuffed Cement", by=["Dimitrios Savva", "Dario Barresi"], used="paving of country platforms"),
     "granular_concrete": dict(title="Granular Concrete", by=["Michael Jenkins", "Dario Barresi"], used="paving of platforms"),
+    "dry_ground_rocks": dict(title="Dry Ground Rocks", by=["Rob Tuytel"], used="earth beside the track"),
+    "cliff_side": dict(title="Cliff Side", by=["James Ray Cock", "Jenelle van Heerden", "Dario Barresi"], used="schist in cuttings"),
+    "rock_face_03": dict(title="Rock Face 03", by=["Dario Barresi", "Rico Cilliers"], used="granite and limestone in cuttings"),
+    "rustic_stone_wall_02": dict(title="Rustic Stone Wall 02", by=["Amal Kumar"], used="walls of schist"),
+    "rustic_stone_wall": dict(title="Rustic Stone Wall", by=["Dimitrios Savva"], used="walls of granite and limestone"),
 }
 from_acg = lambda name: name[0].isupper()        # the two sites name their materials differently
 
@@ -292,8 +297,50 @@ def stains(folder):
     save("stains", np.clip(v, 0.35, 1), 76)
 
 
+# ── Earth, rock and walls of stone ──────────────────────────────────────────
+def natural(folder, name, out, mean, even, shade, strength, quality=74, tone=1.0):
+    """A photographed ground or wall as it is, in the colour that is about right for it here, with no light and dark patches that would show where it repeats."""
+    px = 1024; it = Source(folder, name, 1.0, px, even=even); c = it.colour / it.mean; g = grey(c)[..., None]
+    h = it.height; h = np.clip((h - np.percentile(h, 3)) / (np.percentile(h, 97) - np.percentile(h, 3)), 0, 1)[..., None]
+    c = (g + (c - g) * 0.8) ** tone * (1 - shade + 2 * shade * h)
+    save(out, c / c.reshape(-1, 3).mean(0) * mean, quality); save(f"{out}-normal", both(np.dstack([np.zeros((px, px, 2)), np.ones((px, px))]), it.normal, strength), 74, (512, 512), normal=True)
+
+# The rock pictures are made for a middle grey: what a region's rock is coloured like is the shader's.
+def earth(folder): natural(folder, "dry_ground_rocks", "earth", rgb("#8a7a66"), 0.3, 0.25, 1.0)
+def schist(folder): natural(folder, "cliff_side", "schist", rgb("#8c8780"), 0.35, 0.35, 1.2)
+def boulder(folder): natural(folder, "rock_face_03", "boulder", rgb("#8c8780"), 0.35, 0.3, 1.2)
+def rubble(folder): natural(folder, "rustic_stone_wall_02", "rubble", rgb("#857d72"), 0.4, 0.25, 1.0)
+def ashlar(folder): natural(folder, "rustic_stone_wall", "ashlar", rgb("#958d80"), 0.4, 0.2, 1.0)
+
+
+def formwork(folder):
+    """Concrete as it came out of its boards, in panels of 2.5 m, that rain has run down for years."""
+    px, S, rng = 1024, 5.0, np.random.default_rng(31); x, y = grid(px, px, S, S); wall = Source(folder, "concrete_wall_007", 2.5, even=0.5); joint = lambda v, every, half: smooth(half, half * 0.4, np.abs(np.mod(v + every / 2, every) - every / 2))
+    n, m, fine = noise(rng, x, y, 1.6, S, S, 4), noise(rng, x, y, 0.4, S, S), noise(rng, x, y, 0.04, S, S)
+    panel = (np.floor(x / 2.5) + 2 * np.floor(y / 1.25)).astype(int) % 8; tone = 0.93 + 0.14 * rng.random(8)
+    body = rgb("#a09a8f") * wall.grain(x, y) * (tone[panel] * (0.84 + 0.32 * n))[..., None]
+    runs = noise(rng, x, y * 0.06, 0.09, S, S, 3) * 0.55 + noise(rng, x, y * 0.05, 0.5, S, S, 2) * 0.45; body = body * mix(np.ones(3), np.array([0.5, 0.46, 0.40]), smooth(0.5, 0.78, runs) * (0.45 + 0.5 * m))
+    body = body * mix(np.ones(3), np.array([0.72, 0.60, 0.46]), 0.5 * smooth(0.66, 0.8, m))
+    gaps = np.maximum(joint(x, 2.5, 0.009), joint(y, 1.25, 0.007)); boards = 0.25 * joint(y, 1.25 / 8, 0.004); hole = smooth(0.022, 0.015, np.hypot(np.mod(x, 1.25) - 0.625, np.mod(y, 1.25) - 0.625))
+    body = body * (1 - 0.5 * gaps - 0.3 * boards - 0.6 * hole)[..., None]
+    save("formwork", body, 74); save("formwork-normal", both(slope(-0.006 * gaps - 0.002 * boards - 0.02 * hole + 0.0012 * fine, S, S), wall.at("normal", x, y), 1.0), 74, (512, 512), normal=True)
+
+
+def steel(folder):
+    """Three things at once, each about a middle of a half: the flowers of zinc with what has run down it, where rust begins, and the grain of concrete."""
+    px, S, rng = 512, 2.0, np.random.default_rng(12); x, y = grid(px, px, S, S)
+    n = 1600; at = rng.random((n, 2)) * S; own = rng.random(n); near = np.full((px, px), 9.0); zinc = np.zeros((px, px))
+    for (cx, cy), v in zip(at, own):
+        d = np.hypot(np.mod(x - cx + S / 2, S) - S / 2, np.mod(y - cy + S / 2, S) - S / 2); won = d < near; near[won] = d[won]; zinc[won] = v
+    broad, fine = noise(rng, x, y, 0.5, S, S, 4), noise(rng, x, y, 0.02, S, S, 2); runs = noise(rng, x, y * 0.08, 0.03, S, S, 3)
+    zinc = 0.5 + 0.16 * (zinc - 0.5) + 0.5 * (broad - 0.5) - 0.35 * smooth(0.5, 0.75, runs) + 0.12 * (fine - 0.5)
+    rust = 0.5 + 0.7 * (noise(rng, x, y, 0.16, S, S, 5) - 0.5) + 0.3 * (runs - 0.5); wall = grey(Source(folder, "Concrete044D", 1.0).grain(x, y))
+    save("steel", np.dstack([zinc, rust, 0.5 * wall * (0.75 + 0.5 * broad)]), 82, raw=True)
+
+
 # ── Commands ────────────────────────────────────────────────────────────────
-MADE = {"ballast": ballast, "smear": smear, "stone": stone, "sleepers": sleepers, "rail": rail, "edge": edge, "paving": paving, "cement": cement, "stains": stains}
+MADE = {"ballast": ballast, "smear": smear, "stone": stone, "sleepers": sleepers, "rail": rail, "edge": edge, "paving": paving, "cement": cement, "stains": stains,
+    "earth": earth, "schist": schist, "boulder": boulder, "rubble": rubble, "ashlar": ashlar, "formwork": formwork, "steel": steel}
 
 def raw(url):
     time.sleep(0.5)

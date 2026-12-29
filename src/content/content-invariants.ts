@@ -446,7 +446,7 @@ export function assignmentsProblems(data: TrainAssignments): string[] {
   return errs;
 }
 
-export type ContentKind = "telemetry" | "route" | "meta" | "profile" | "lines" | "track" | "network" | "network-piece" | "network-paths" | "network-signals" | "network-films" | "scenery" | "scenery-ground" | "scenery-things" | "timetable" | "assignments" | "limit-corrections";
+export type ContentKind = "telemetry" | "route" | "meta" | "profile" | "lines" | "track" | "network" | "network-piece" | "network-paths" | "network-signals" | "network-films" | "network-rock" | "scenery" | "scenery-ground" | "scenery-things" | "timetable" | "assignments" | "limit-corrections";
 
 // The dispatch table is `any`-typed on its data parameter, and only here: the
 // callers hold freshly parsed JSON/YAML keyed by a kind string, so the type is
@@ -465,6 +465,7 @@ export const INVARIANTS: Record<ContentKind, (data: any, opts?: InvariantOpts) =
   "network-paths": networkPathsProblems,
   "network-signals": networkSignalsProblems,
   "network-films": networkFilmsProblems,
+  "network-rock": () => [],
   scenery: sceneryProblems,
   "scenery-ground": sceneryGroundProblems,
   "scenery-things": sceneryThingsProblems,

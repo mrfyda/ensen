@@ -10,7 +10,7 @@ import { MissingFile, fetchJson } from "../content/fetch-json.ts";
 import { WorldBuilder } from "./world-builder.ts";
 
 import type { Made, Wanted, WorldRun } from "./world-builder.ts";
-import type { NetworkPiece, RailwayNetwork, Scenery, SceneryGround, SceneryThings } from "../../schemas/types.js";
+import type { NetworkPiece, NetworkRock, RailwayNetwork, Scenery, SceneryGround, SceneryThings } from "../../schemas/types.js";
 
 export type Request = { start: WorldRun; base: string } | { make: Wanted };
 export type Answer =
@@ -56,7 +56,7 @@ async function answer(request: Request): Promise<void> {
       };
       const scenery = await load<Scenery>("scenery/index.json", sceneryProblems).catch((err: unknown) => { if (err instanceof MissingFile) return null; throw err; });
       builder = new WorldBuilder({
-        index: await load<RailwayNetwork>("network/index.json", networkProblems), scenery,
+        index: await load<RailwayNetwork>("network/index.json", networkProblems), scenery, rock: await load<NetworkRock>("network/rock.json", () => []),
         piece: (id) => load<NetworkPiece>(`network/pieces/${id}.json`, (p) => networkPieceProblems(p, { id })),
         ground: (id) => load<SceneryGround>(`scenery/ground/${id}.json`, (p) => sceneryGroundProblems(p, { id })),
         things: (id) => load<SceneryThings>(`scenery/things/${id}.json`, (p) => sceneryThingsProblems(p, { id })),

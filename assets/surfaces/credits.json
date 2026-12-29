@@ -73,5 +73,58 @@
     "licence": "CC0 1.0",
     "link": "https://polyhaven.com/a/granular_concrete",
     "used": "paving of platforms"
+  },
+  {
+    "title": "Dry Ground Rocks",
+    "by": [
+      "Rob Tuytel"
+    ],
+    "site": "Poly Haven",
+    "licence": "CC0 1.0",
+    "link": "https://polyhaven.com/a/dry_ground_rocks",
+    "used": "earth beside the track"
+  },
+  {
+    "title": "Cliff Side",
+    "by": [
+      "James Ray Cock",
+      "Jenelle van Heerden",
+      "Dario Barresi"
+    ],
+    "site": "Poly Haven",
+    "licence": "CC0 1.0",
+    "link": "https://polyhaven.com/a/cliff_side",
+    "used": "schist in cuttings"
+  },
+  {
+    "title": "Rock Face 03",
+    "by": [
+      "Dario Barresi",
+      "Rico Cilliers"
+    ],
+    "site": "Poly Haven",
+    "licence": "CC0 1.0",
+    "link": "https://polyhaven.com/a/rock_face_03",
+    "used": "granite and limestone in cuttings"
+  },
+  {
+    "title": "Rustic Stone Wall 02",
+    "by": [
+      "Amal Kumar"
+    ],
+    "site": "Poly Haven",
+    "licence": "CC0 1.0",
+    "link": "https://polyhaven.com/a/rustic_stone_wall_02",
+    "used": "walls of schist"
+  },
+  {
+    "title": "Rustic Stone Wall",
+    "by": [
+      "Dimitrios Savva"
+    ],
+    "site": "Poly Haven",
+    "licence": "CC0 1.0",
+    "link": "https://polyhaven.com/a/rustic_stone_wall",
+    "used": "walls of granite and limestone"
   }
 ]

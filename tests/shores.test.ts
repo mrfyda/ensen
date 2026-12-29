@@ -10,7 +10,7 @@ import { REACH_M, SHORE_PX, Shore } from "../src/route/shores.ts";
 import type { Scenery } from "../schemas/types.js";
 
 const KINDS = { cellM: 10_000, coverKinds: [], roadKinds: [], leafKinds: [], buildingKinds: ["house"] } as unknown as Scenery, TILE_M = 625, LEVEL_M = 40;
-const NO_RAILS = { all: [], near: () => false, inTheWay: () => false, ceiling: () => Infinity };
+const NO_RAILS = { all: [], near: () => false, inTheWay: () => false, ceiling: () => Infinity, apart: () => Infinity };
 /** A river from north to south, 100 m wide, in as many pieces as there are heights. Each ends where the next begins. */
 const river = (west: number, ends: number[]) => ({
   corners: Array(ends.length - 1).fill(4), level: Array(ends.length - 1).fill(LEVEL_M * 10),

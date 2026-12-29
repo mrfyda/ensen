@@ -178,9 +178,11 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
       item.wet = made.wet;
       item.shore = made.shore;
       const map = picture(item, made.picture), marks = picture(item, made.marks, false);
-      plain(item, made.ground, () => S.ground(map, TILE_M, null, marks, made.centre.z), true);
+      plain(item, made.ground, () => S.ground(map, TILE_M, null, marks, made.centre.z, made.rock), true);
       plain(item, made.houses, () => houses, false);
       plain(item, made.spans, () => S.deck, false);
+      plain(item, made.walls.stone, () => S.walls[made.rock === "schist" ? "rubble" : "ashlar"], false);
+      plain(item, made.walls.plaster, () => S.walls.plaster, false);
       nameBoards(item, made.boards);
       for (const { species, places } of made.plants) uploads.push({ item, run: () => {
         const plants = mesher.placed(S.shapes[species], S.plants, places), crowns = new THREE.InstancedMesh(S.crowns[species], S.plants, 0);
@@ -291,9 +293,9 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
     async prepare(scene, compile) {
       const all = new THREE.Group(), shape = new THREE.BoxGeometry(0.01, 0.01, 0.01), mask = maskOf("none"), one = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
       // A surface whose colours have no alpha is another program than one whose colours do.
-      const plain = shape.clone(), { ballast, smear, sleeper, stones, mast, painted } = mesher.surfaces, noAlpha = new Set<THREE.Material>([ballast, smear, stones, mast, painted]);
+      const plain = shape.clone(), { ballast, smear, sleeper, stones } = mesher.surfaces, noAlpha = new Set<THREE.Material>([ballast, smear, stones, S.walls.rubble]);
       for (const [it, size] of [[shape, 4], [plain, 3]] as const) it.setAttribute("color", new THREE.BufferAttribute(new Uint8Array(size * shape.getAttribute("position").count).fill(255), size, true));
-      const mats: THREE.Material[] = [...Object.values(mesher.surfaces), S.ground(null, 1, null), S.ground(null, 1, null, mask), S.ground(null, 1, mask), houses, S.houses(mask), S.deck, S.water];
+      const mats: THREE.Material[] = [...Object.values(mesher.surfaces), S.ground(null, 1, null), S.ground(null, 1, null, mask), S.ground(null, 1, mask), houses, S.houses(mask), S.deck, S.walls.rubble, S.water];
       const worn = (m: THREE.Material) => (noAlpha.has(m) ? plain : shape);
       for (const m of mats) all.add(new THREE.Mesh(worn(m), m));
       for (const m of [sleeper, stones, mesher.surfaces.grass, S.plants]) {

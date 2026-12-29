@@ -13,26 +13,29 @@ import { MissingFile } from "../content/fetch-json.ts";
 import { BED_M } from "./alignment.ts";
 import { LandSquare } from "./land.ts";
 import { squareMesh, tileMesh, TILES } from "./land-mesh.ts";
-import { BARE, COLOUR, mulberry, OPEN_LAND, RASTER, SquareThings } from "./land-things.ts";
+import { BARE, BY_TRACK_M, COLOUR, mulberry, OPEN_LAND, RASTER, SquareThings } from "./land-things.ts";
 import { NearTrack } from "./near-track.ts";
 import { createOverheadLine } from "./overhead-line.ts";
 import { Tunnels } from "./tunnels.ts";
 import { CHUNK_M, createPartsBuilder, lampLight } from "./world-parts.ts";
 
 import type { Alignment, TrackPlan } from "./alignment.ts";
+import type { Rock } from "./earth-look.ts";
 import type { Digging, Heights } from "./land-mesh.ts";
 import type { Rails, Species } from "./land-things.ts";
 import type { Ground, RunTrack, Stretch } from "./near-track.ts";
 import type { Place } from "./ribbon.ts";
 import type { Bore } from "./tunnels.ts";
 import type { Board, Part, PartsBuilder } from "./world-parts.ts";
-import type { NetworkPiece, RailwayNetwork, Scenery, SceneryGround, SceneryThings } from "../../schemas/types.js";
+import type { NetworkPiece, NetworkRock, RailwayNetwork, Scenery, SceneryGround, SceneryThings } from "../../schemas/types.js";
 
 export interface WorldSources {
   index: RailwayNetwork;
   piece(id: string): Promise<NetworkPiece>;
   /** Null where this copy of the game has none. */
   scenery: Scenery | null;
+  /** Left out, no rock is shown. */
+  rock?: NetworkRock;
   ground(id: string): Promise<SceneryGround>;
   things(id: string): Promise<SceneryThings>;
 }
@@ -68,7 +71,7 @@ export type Made = { centre: Place } & (
     roofed: number[];
   }
   | { what: "tunnel"; id: string; parts: Part[] }
-  | { what: "tile"; id: string; ground: THREE.BufferGeometry; picture: Picture; marks: Picture; houses: THREE.BufferGeometry | null; boards: Board[]; spans: THREE.BufferGeometry | null; wet: number[]; shore: Uint8Array<ArrayBuffer> | null; plants: { species: Species; places: Float32Array }[] }
+  | { what: "tile"; id: string; ground: THREE.BufferGeometry; picture: Picture; marks: Picture; rock: Rock | null; houses: THREE.BufferGeometry | null; boards: Board[]; spans: THREE.BufferGeometry | null; walls: { stone: THREE.BufferGeometry | null; plaster: THREE.BufferGeometry | null }; wet: number[]; shore: Uint8Array<ArrayBuffer> | null; plants: { species: Species; places: Float32Array }[] }
   | { what: "square"; id: string; ground: THREE.BufferGeometry; picture: Picture; houses: THREE.BufferGeometry | null; water: THREE.BufferGeometry | null }
 );
 
@@ -218,7 +221,7 @@ export class WorldBuilder {
       platforms = [...new Map(near.flatMap((n) => n.stretch.platforms).map((p) => [p.outline.slice(0, 2).join(), p])).values()];
       const bores = [...new Map(near.flatMap((n) => n.stretch.tunnels).map((b) => [boreId(b), b])).values()];
       rails = railsIn(near.flatMap((n) => n.stretch.laid).filter((t) => t.x > x - LONG_M && t.x < x + TILE_M + LONG_M && t.y > y - LONG_M && t.y < y + TILE_M + LONG_M));
-      dig = { line, tunnels: new Tunnels(line, bores), ceiling: rails.ceiling, points: [ours[0], ours[ours.length - 1]] };
+      dig = { line, tunnels: new Tunnels(line, bores), ceiling: rails.ceiling, apart: rails.apart, points: [ours[0], ours[ours.length - 1]] };
     }
     const things = square?.things ?? null, surveyed = (u: number, v: number) => this.land.at(u, v), shore = things?.shore(x, y, TILE_M, surveyed, rails) ?? null, at = shore ? (u: number, v: number) => shore.settle(u, v, surveyed(u, v)) : surveyed;
     const heights: Heights = { at, square: () => square?.land ?? null }, ground = tileMesh(heights, centre, TILE_M, dig, shore);
@@ -227,9 +230,10 @@ export class WorldBuilder {
     if (things && raster && far) {
       for (const [species, places] of things.plants(x, y, TILE_M, centre, at, raster, far, shore)) plants.push({ species, places: matrices(places, species === "leafy" || species === "bush" ? 1.12 : 1) });
     }
+    const spans = things?.spans(x, y, TILE_M, centre, at, rails, surveyed);
     return {
-      what: "tile", id, centre, wet: things?.levels(x, y, TILE_M) ?? [], shore: shore?.picture() ?? null, ground: bounded(ground), picture: this.picture(TILE_PX, x, y, TILE_M, square, false), marks: this.marks(ours.length ? NEAR_PX : TILE_PX, x, y, square),
-      houses: nullable(things?.houses(id, centre, at, rails, (u, v) => far !== null && far(u, v) < CLOSE_M) ?? null), boards: things?.names(id, centre, at, rails, (name) => this.nameOf(name)) ?? [], spans: things ? nullable(things.spans(x, y, TILE_M, centre, at, rails, surveyed)) : null, plants,
+      what: "tile", id, centre, wet: things?.levels(x, y, TILE_M) ?? [], shore: shore?.picture() ?? null, ground: bounded(ground), picture: this.picture(TILE_PX, x, y, TILE_M, square, false), marks: await this.marks(ours.length ? NEAR_PX : TILE_PX, x, y, square, rails), rock: this.rockAt(x + TILE_M / 2, y + TILE_M / 2),
+      houses: nullable(things?.houses(id, centre, at, rails, (u, v) => far !== null && far(u, v) < CLOSE_M) ?? null), boards: things?.names(id, centre, at, rails, (name) => this.nameOf(name)) ?? [], spans: nullable(spans?.decks ?? null), walls: { stone: nullable(spans?.stone ?? null), plaster: nullable(spans?.plaster ?? null) }, plants,
     };
   }
 
@@ -286,15 +290,22 @@ export class WorldBuilder {
     return canvas.transferToImageBitmap();
   }
 
-  /** Where the roads and rows of vines of a tile are. */
-  private marks(px: number, x: number, y: number, square: Square | null): Picture {
+  /** Where the roads and rows of vines of a tile are, and how near the track is. */
+  private async marks(px: number, x: number, y: number, square: Square | null, rails: Rails): Promise<Picture> {
     if (!this.canvas || !square?.things) return null;
     // Painted by the processor, which is exact about how much of a pixel a line covers; a graphics card rounds it.
     const canvas = this.canvas(px), ctx = canvas.getContext("2d", { willReadFrequently: true })!;
     ctx.fillStyle = "#000";
     ctx.fillRect(0, 0, px, px);
     square.things.marks(ctx, x, y, TILE_M, (u, v) => square.land.at(u, v));
-    return canvas.transferToImageBitmap();
+    const image = ctx.getImageData(0, 0, px, px);
+    byTrack(image.data, px, x, y, rails.all);
+    return createImageBitmap(image, { premultiplyAlpha: "none", colorSpaceConversion: "none" });
+  }
+
+  private rockAt(x: number, y: number): Rock | null {
+    const { rock } = this.sources;
+    return rock?.cells[`${Math.floor(x / rock.cellM)}_${Math.floor(y / rock.cellM)}`] ?? null;
   }
 
   /** What covers each place of a tile, as a small picture of kinds. */
@@ -359,7 +370,7 @@ function patchwork(canvas: OffscreenCanvas, seed: number): OffscreenCanvas {
 }
 
 type Laid = Stretch["laid"][number];
-const NO_RAILS: Rails = { all: [], near: () => false, ceiling: () => Infinity, inTheWay: () => false };
+const NO_RAILS: Rails = { apart: () => Infinity, all: [], near: () => false, ceiling: () => Infinity, inTheWay: () => false };
 /** Either side of a track the ground is level with its bed; from there a cutting rises, this much per metre. */
 const LEVEL_M = 5.5, CUTTING = 1.5;
 
@@ -377,10 +388,27 @@ function railsIn(all: Laid[]): Rails {
   };
   return {
     all,
+    apart(x, y) { let least = Infinity; each(x, y, (t, d) => { if (t.open) least = Math.min(least, d); }); return least; },
     near(x, y) { let is = false; each(x, y, (_, d) => { is ||= d < 3; }); return is; },
     inTheWay(x, y, low, high) { let is = false; each(x, y, (t, d) => { is ||= d < 2 && low < t.z + 4.8 && high > t.z - 0.4; }); return is; },
     ceiling(x, y) { let most = Infinity; each(x, y, (t, d) => { if (t.open) most = Math.min(most, t.z - BED_M + Math.max(0, d - LEVEL_M) * CUTTING); }); return most; },
   };
+}
+
+/** Writes into the fourth part of a picture of a tile, north up, how near each place is to track in the open: 255 on it, and 0 from BY_TRACK_M on. */
+function byTrack(data: Uint8ClampedArray, px: number, x: number, y: number, all: Laid[]): void {
+  const scale = px / TILE_M, reach = BY_TRACK_M;
+  for (let i = 3; i < data.length; i += 4) data[i] = 0;
+  for (let k = 1; k < all.length; k++) {
+    const a = all[k - 1], b = all[k], dx = b.x - a.x, dy = b.y - a.y, l2 = dx * dx + dy * dy;
+    if (!a.open || !b.open || l2 > 64 || !l2) continue;
+    const [c0, c1] = [Math.min(a.x, b.x) - reach - x, Math.max(a.x, b.x) + reach - x].map((v) => Math.max(0, Math.min(px, Math.round(v * scale))));
+    const [r0, r1] = [y + TILE_M - Math.max(a.y, b.y) - reach, y + TILE_M - Math.min(a.y, b.y) + reach].map((v) => Math.max(0, Math.min(px, Math.round(v * scale))));
+    for (let r = r0; r < r1; r++) for (let c = c0; c < c1; c++) {
+      const u = x + (c + 0.5) / scale, v = y + TILE_M - (r + 0.5) / scale, t = Math.max(0, Math.min(1, ((u - a.x) * dx + (v - a.y) * dy) / l2)), d = Math.hypot(a.x + t * dx - u, a.y + t * dy - v), at = 4 * (r * px + c) + 3;
+      if (d < reach) data[at] = Math.max(data[at], 255 * (1 - d / reach));
+    }
+  }
 }
 
 const tileId = (x: number, y: number) => `${Math.floor(x / TILE_M)}_${Math.floor(y / TILE_M)}`;

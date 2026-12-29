@@ -42,8 +42,20 @@ export interface Digging {
   tunnels: Tunnels;
   /** The highest the ground can be at a place for the track out in the open near it; Infinity where there is none. */
   ceiling(x: number, y: number): number;
+  /** Metres to the nearest track out in the open; Infinity far from any. */
+  apart(x: number, y: number): number;
   /** Part of the path that is near the tile, as first and last point. */
   points: [number, number];
+}
+
+/** Steep ground this near track is made of cells this fine (m), as rough as earth and rock are that were dug or slid, but not against the ballast. */
+const ROUGH_WITHIN_M = 14, ROUGH_CELL_M = 1.7, FROM_BED_M = 4.2;
+
+/** Smooth noise about 0, by cells of a metre. */
+function lumps(x: number, y: number): number {
+  const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g);
+  const at = (a: number, b: number) => { let h = Math.imul(a, 374761393) ^ Math.imul(b, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+  return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v - 0.5;
 }
 
 class Soup {
@@ -67,7 +79,7 @@ class Soup {
 }
 
 /** The ground's upward direction at a place, in the scene's axes. */
-function slopeAt(land: Heights, x: number, y: number, e: number): number[] {
+function slopeAt(land: Pick<Heights, "at">, x: number, y: number, e: number): number[] {
   const dx = (land.at(x + e, y) - land.at(x - e, y)) / (2 * e), dy = (land.at(x, y + e) - land.at(x, y - e)) / (2 * e), l = Math.hypot(dx, dy, 1);
   return [-dx / l, 1 / l, dy / l];
 }
@@ -75,15 +87,38 @@ function slopeAt(land: Heights, x: number, y: number, e: number): number[] {
 /** The ground of one tile, `sizeM` wide, about its south-west corner `at`. */
 export function tileMesh(land: Heights, at: Place, sizeM: number, dig: Digging | null, shore: Shore | null = null): THREE.BufferGeometry {
   const soup = new Soup(), square = land.square(at.x + 1, at.y + 1), near = dig && digging(dig);
+  const settledAt = new Map<number, number>();
+  /** The ground as the railway leaves it. Asked for again and again at the same places. */
+  const settled = (x: number, y: number): number => {
+    if (!near) return land.at(x, y);
+    const key = Math.round((x - at.x + 64) * 32) * 65536 + Math.round((y - at.y + 64) * 32);
+    let z = settledAt.get(key);
+    if (z === undefined) settledAt.set(key, z = near.settle(x, y, land.at(x, y)));
+    return z;
+  };
+  const climb = (x: number, y: number, e: number) => Math.hypot(settled(x + e, y) - settled(x - e, y), settled(x, y + e) - settled(x, y - e)) / (2 * e);
+  const ease = (v: number, a: number, b: number) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+  /** How far up or down a place on a steep face by the track stands out. */
+  const rough = (x: number, y: number, e: number): number => {
+    const d = dig!.apart(x, y);
+    if (d < FROM_BED_M || d > ROUGH_WITHIN_M) return 0;
+    const steep = ease(climb(x, y, e), 0.4, 0.95) * ease(d, FROM_BED_M, FROM_BED_M + 2.5) * ease(d, ROUGH_WITHIN_M, ROUGH_WITHIN_M - 3);
+    return steep && steep * (1.3 * lumps(x / 4.3, y / 4.3) + 0.8 * lumps(x / 1.9 + 7, y / 1.9));
+  };
   const patch = (x0: number, y0: number, step: number, n: number) => {
     // By a tunnel the ground is worked on, and has to be fine enough for it.
     const worked = near?.touches(x0, y0, step * n) ?? false;
     if (worked) { const finer = Math.ceil(step / 5); step /= finer; n *= finer; }
-    const sheet = (x0: number, y0: number, step: number, n: number, leftOut?: (x: number, y: number) => boolean) => {
-      const ids: number[] = [], places: number[][] = [];
+    const sheet = (x0: number, y0: number, step: number, n: number, leftOut?: (x: number, y: number) => boolean, coarser?: (across: number, up: number) => boolean) => {
+      const ids: number[] = [], places: number[][] = [], surface: Pick<Heights, "at"> = coarser ? { at: (x, y) => settled(x, y) + rough(x, y, step) } : land;
       for (let r = 0; r <= n; r++) for (let c = 0; c <= n; c++) {
-        const x = x0 + c * step, y = y0 + r * step, own = land.at(x, y), z = near ? near.settle(x, y, own) : own;
-        ids.push(soup.add(x - at.x, z - at.z, -(y - at.y), slopeAt(land, x, y, step)));
+        const x = x0 + c * step, y = y0 + r * step, a = Math.sign(c) - Math.sign(n - c), b = Math.sign(r) - Math.sign(n - r);
+        let z = coarser ? surface.at(x, y) : settled(x, y);
+        // Where it meets ground of larger cells it is as straight as their edge.
+        if (coarser && a && b) { if (coarser(a, 0) || coarser(0, b) || coarser(a, b)) z = settled(x, y); }
+        else if (coarser && a && coarser(a, 0)) z = settled(x, y0) + (r / n) * (settled(x, y0 + n * step) - settled(x, y0));
+        else if (coarser && b && coarser(0, b)) z = settled(x0, y) + (c / n) * (settled(x0 + n * step, y) - settled(x0, y));
+        ids.push(soup.add(x - at.x, z - at.z, -(y - at.y), slopeAt(surface, x, y, step)));
         places.push([x, y, z]);
       }
       const corner = (i: number) => ({ id: ids[i], x: places[i][0], y: places[i][1], z: places[i][2] });
@@ -96,8 +131,20 @@ export function tileMesh(land: Heights, at: Place, sizeM: number, dig: Digging |
     };
     // Where land goes into water a cell is split. It is as surveyed again before its edge, so that it meets the next.
     const finer = Math.ceil(step / SHORE_CELL_M), byWater = finer > 1 && shore?.touches(x0, y0, step * n) ? (x: number, y: number) => shore.touches(x, y, step) : undefined;
-    const { ids, places } = sheet(x0, y0, step, n, byWater);
-    if (byWater) for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) if (byWater(x0 + c * step, y0 + r * step)) sheet(x0 + c * step, y0 + r * step, step / finer, finer);
+    // So is a cell beside track where the ground is steep, or steep next to it.
+    const closer = Math.ceil(step / ROUGH_CELL_M), banks = new Set<number>();
+    if (dig && closer > 1) for (let r = -1; r <= n; r++) for (let c = -1; c <= n; c++) {
+      const x = x0 + (c + 0.5) * step, y = y0 + (r + 0.5) * step;
+      if (dig.apart(x, y) < ROUGH_WITHIN_M + step && climb(x, y, step / 2) > 0.36) for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) banks.add((r + a) * 1000 + c + b);
+    }
+    const cellOf = (x: number, y: number) => Math.round((y - y0) / step) * 1000 + Math.round((x - x0) / step), split = byWater || banks.size ? (x: number, y: number) => banks.has(cellOf(x, y)) || !!byWater?.(x, y) : undefined;
+    const { ids, places } = sheet(x0, y0, step, n, split);
+    if (split) for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+      const x = x0 + c * step, y = y0 + r * step;
+      if (byWater?.(x, y)) sheet(x, y, step / finer, finer); else if (banks.has(cellOf(x, y))) {
+        sheet(x, y, step / closer, closer, undefined, (across, up) => { const a = r + up, b = c + across; return a < 0 || b < 0 || a >= n || b >= n || !banks.has(a * 1000 + b); });
+      }
+    }
     if (worked) return;
     // Down from the tile's own edge, but not into a tunnel.
     const rim = (on: boolean, from: number, stride: number, flip: boolean) => {
