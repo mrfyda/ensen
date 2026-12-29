@@ -463,6 +463,8 @@ function hud(frameIdx: number) {
   const helpAlpha = debug ? 1 : Math.max(0, Math.min(1, 1 - (nowMs - Math.max(bootMs, outsideSinceMs, shownMs) - 9000) / 1500));
   if (built) { ctx.shadowColor = "rgba(0,0,0,0.9)"; ctx.shadowBlur = 5; }
   if (helpAlpha > 0) {
+    // White on a bright sky could not be read.
+    if (outsideOn) { ctx.fillStyle = `rgba(8,10,12,${0.5 * helpAlpha})`; ctx.fillRect(0, 0, canvas.width, 40); }
     ctx.fillStyle = `rgba(255,255,255,${0.75 * helpAlpha})`;
     const help = view3d()
       ? `↑/↓ notch   space coast   ↵ confirm   H horn   T card   ${DRIVE.notes.length ? "I about this drive   " : ""}P pause   R restart   M mute   esc abandon   ·   ${outsideOn ? "V cab   " : TRAIN.model ? "V outside   " : ""}${Windscreen.keyFor(other())}C camera   ←/→ or drag look   +/− or scroll zoom`
