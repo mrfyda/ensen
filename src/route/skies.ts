@@ -72,11 +72,11 @@ export const SKY = `
     hides *= 1.0 - sunBare * 0.9 * exp(-pow(acos(clamp(dot(way, hazeSun), -1.0, 1.0)) / 0.11, 2.0));
     return vec2(hides * cloudy, pow(bright, 1.5) * ${(MOST ** 0.75).toFixed(3)});
   }
-  vec3 skyLight(vec3 way) {
+  vec3 skyWith(vec3 way, vec2 cloud) {
     float up = max(way.y, 0.0), toSun = max(dot(way, hazeSun), 0.0);
     vec3 rim = skyRim(way, up), clear = mix(rim, skyTop, 1.0 - exp(-up * 3.6));
-    vec2 cloud = cloudsAt(way);
     // Lit by the sun by day, and after it has gone by what glows where it went. Those low down are far off, behind the haze.
     vec3 lit = cloud.y * (cloudSun + 0.62 * mix(hazeLow, hazeGlow, pow(toSun, 3.0)));
     return mix(clear, mix(rim, lit, 1.0 - exp(-up * 16.0)), cloud.x);
-  }`;
+  }
+  vec3 skyLight(vec3 way) { return skyWith(way, cloudsAt(way)); }`;

@@ -35,8 +35,8 @@ const NOWHERE = new THREE.Matrix4().makeScale(0, 0, 0).setPosition(9, 9, 9);
 
 interface Map { reachM: number; drawn: THREE.Matrix4; nose: Place; middle: THREE.Vector3; way: THREE.Vector3; due: boolean; stale: boolean }
 
-/** From the scene into each map, whose sides are 0 and 1; and how far off its face a surface looks for the sun in it (m). */
-export const sunMaps = { sunAt: { value: MAPS.map(() => NOWHERE.clone()) }, sunOff: { value: MAPS.map(() => 0) } };
+/** From the scene into each map, whose sides are 0 and 1; how far off its face a surface looks for the sun in it (m), and how far from the eye the first two can reach (m). */
+export const sunMaps = { sunAt: { value: MAPS.map(() => NOWHERE.clone()) }, sunOff: { value: MAPS.map(() => 0) }, sunFar: { value: [0, 0] } };
 
 export class SunShadows {
   private readonly maps: Map[] = MAPS.map(({ reachM }) => ({ reachM, drawn: new THREE.Matrix4(), nose: { x: 0, y: 0, z: 0 }, middle: new THREE.Vector3(), way: new THREE.Vector3(), due: true, stale: true }));
@@ -68,10 +68,10 @@ export class SunShadows {
 
   /**
    * Suits the maps to a picture: `nose` is where the scene's origin is in the world, `focus` the place in the scene that shadows
-   * should be finest at, `closeM` how far round it, and `way` is towards the sun, if it shines. The first so many maps have something in
+   * should be finest at, `closeM` how far round it, `eyeM` how far that is from the eye, and `way` is towards the sun, if it shines. The first so many maps have something in
    * them that `moves`, and are drawn every time. Returns whether one of the others was.
    */
-  follow(nose: Place, focus: THREE.Vector3, closeM: number, way: THREE.Vector3, shines: boolean, moves: number): boolean {
+  follow(nose: Place, focus: THREE.Vector3, closeM: number, eyeM: number, way: THREE.Vector3, shines: boolean, moves: number): boolean {
     let next = -1, most = 1;
     const reach = (i: number) => (i ? MAPS[i].reachM : Math.max(MAPS[0].reachM, Math.min(MAPS[1].reachM, closeM)));
     for (const [i, m] of this.maps.entries()) {
@@ -87,6 +87,8 @@ export class SunShadows {
     this.sun.shadow.matrix.copy(NOWHERE);
     this.sun.target.position.set(0, 0, 0);
     this.sun.position.copy(way);
+    // To a corner of it, from an eye as far from its middle as it may be.
+    for (const i of [0, 1]) sunMaps.sunFar.value[i] = this.maps[i].reachM * (Math.SQRT2 * 0.97 + STRAY) + eyeM;
     for (const [i, m] of this.maps.entries()) {
       if (m.due) sunMaps.sunAt.value[i].copy(NOWHERE);
       else sunMaps.sunAt.value[i].copy(m.drawn).multiply(this.shift.makeTranslation(nose.x - m.nose.x, nose.z - m.nose.z, m.nose.y - nose.y));
@@ -124,7 +126,7 @@ export class SunShadows {
 
 /** How much of the sun reaches a place in the scene, on a surface that faces a way: 1 is all of it. Each map gives way to the next near its edge. */
 export const SUNLIGHT = `
-  uniform mat4 sunAt[${MAPS.length}]; uniform float sunOff[${MAPS.length}];
+  uniform mat4 sunAt[${MAPS.length}]; uniform float sunOff[${MAPS.length}]; uniform float sunFar[2];
   #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
     float sunTap(vec2 at, float z) { return texture(directionalShadowMap[0], vec3(at, z)); }
     /** Four taps, each between four of the map's pixels, a pixel and a half apart: a smooth slope three pixels wide. */
@@ -137,7 +139,9 @@ export const SUNLIGHT = `
     float sunlight(vec3 here, vec3 faces) {
       float lit = 0.0, left = 1.0, w;
       vec3 at;
-      for (int i = 0; i < ${HILLS}; i++) {
+      // The nearer maps do not reach so far from the eye, wherever they lie.
+      float far = distance(here, cameraPosition);
+      for (int i = far < sunFar[0] ? 0 : far < sunFar[1] ? 1 : 2; i < ${HILLS}; i++) {
         at = (sunAt[i] * vec4(here + faces * sunOff[i], 1.0)).xyz; w = left * sunIn(at);
         if (w > 0.0) { lit += w * sunSoft(at - vec3(0.0, 0.0, 0.00012), vec2(i & 1, i >> 1)); left -= w; }
         if (left <= 0.0) break;

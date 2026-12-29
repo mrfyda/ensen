@@ -61,9 +61,11 @@ const DOME = {
     ${HAZE}
     ${SKY}
     void main() {
-      vec3 way = normalize(vWay), sky = skyLight(way);
+      vec3 way = normalize(vWay);
+      vec2 cloud = cloudsAt(way);
+      vec3 sky = skyWith(way, cloud);
       float near = max(dot(way, hazeSun), 0.0);
-      sky += disc * (1.0 - 0.9 * cloudsAt(way).x) * (smoothstep(0.99994, 0.99998, near) * 30.0 * sunBare + pow(near, 700.0) * 0.8 + pow(near, 60.0) * 0.10);
+      sky += disc * (1.0 - 0.9 * cloud.x) * (smoothstep(0.99994, 0.99998, near) * 30.0 * sunBare + pow(near, 700.0) * 0.8 + pow(near, 60.0) * 0.10);
       // As a light of its own it loses some of its colour, and has the land under it.
       if (calm > 0.0) sky = mix(mix(sky, vec3(dot(sky, vec3(0.2126, 0.7152, 0.0722))), calm), landLight, smoothstep(0.0, 0.1, -way.y));
       gl_FragColor = vec4(sky, 1.0);
