@@ -100,7 +100,9 @@ class Surface:
         if kit.fine < 0.5:
             return self.line(kit, mesh, path, paint, wide, closed=True)
         w = wide / 2
-        self.sweep(kit, mesh, path, [(-w, 0), (-w, -deep), (w, -deep), (w, 0)], paint)
+        self.sweep(kit, mesh, path, [(-w, 0), (-w, -deep)], paint)
+        self.sweep(kit, mesh, path, [(-w - 0.008, -deep), (w + 0.008, -deep)], paint)       # its floor goes on under both panels
+        self.sweep(kit, mesh, path, [(w, -deep), (w, 0)], paint)
         path = np.asarray(path, float)
         path = path if _area(path) > 0 else path[::-1]
         return grown(path, w), grown(path, -w)
@@ -110,7 +112,8 @@ class Surface:
         hole = np.array([(x0, y0), (x1, y0), (x1, y1), (x0, y1)], float)
         if kit.fine < 0.5:
             return None
-        self.sweep(kit, mesh, hole, [(-min(x1 - x0, y1 - y0) / 2, -deep), (0, -deep), (0, 0)], paint)
+        self.sweep(kit, mesh, hole, [(0, -deep), (0, 0)], paint)
+        self.sweep(kit, mesh, hole, [(-min(x1 - x0, y1 - y0) / 2, -deep), (0.006, -deep)], paint)
         return hole
 
     def line(self, kit, mesh, path, paint, wide=0.008, h=0.0012, closed=False):

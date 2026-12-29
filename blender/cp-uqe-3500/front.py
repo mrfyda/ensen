@@ -136,7 +136,7 @@ def front(kit):
     lips = [(-0.082, -0.16), (-0.075, -0.075), (-0.055, -0.036), (-0.030, -0.014), (-0.012, -0.004), (0, 0)]
     mid.sweep(kit, "body", rim, lips, RED, closed=False, crease=60)
     kit_rim = round_rect(-1.105, 2.285, 1.105, 3.205, 0.055)
-    holes.append(grown(kit_rim, 0.018))
+    holes.append(grown(kit_rim, 0.014))
     for s in (-1, 1):
         holes.append(lamps(kit, mid, s))
     holes.append(display(kit, mid))
@@ -148,10 +148,10 @@ def front(kit):
     # The rubber in the seams, wide below the smile and thin above.
     for s in (-1, 1):
         ys = np.array([0.612, 0.64, 0.68, 0.74, *np.arange(0.85, BROW + 0.05, 0.1)])
-        for a, b, wide in ((0.5, 2.11, 0.024), (2.09, 4, 0.015)):
-            y = ys[(ys >= a) & (ys <= b)] if a < 1 else np.r_[2.1, ys[ys > 2.1]]
+        for a, wide in ((0.5, 0.024), (2.1, 0.015)):
+            y = np.r_[ys[ys < 2.1], 2.11] if a < 1 else np.r_[2.1, ys[ys > 2.11]]
             path = np.c_[np.full_like(y, s * (edge + 0.012)), y]
-            mid.sweep(kit, "body", path, [(-0.013, -0.02), (-wide / 2, 0.002), (wide / 2, 0.002), (0.013, -0.02)], RUBBER, closed=False)
+            mid.sweep(kit, "body", path, [(-0.034, -0.012), (-wide / 2 - 0.001, -0.012), (-wide / 2, 0.002), (wide / 2, 0.002), (0.013, -0.02), (0.034, -0.024)], RUBBER, closed=False)
 
     # ── The windscreen: its rubber, the black border baked into its edge, the clear pane ──
     mid.sweep(kit, "body", kit_rim, [(-0.004, -0.02), (-0.003, 0.0), (0.004, 0.006), (0.014, 0.006), (0.019, 0.0), (0.019, -0.01)], RUBBER)
@@ -188,14 +188,14 @@ def lamps(kit, mid, s):
         lathe(kit, "body" if name == "marker" else f"lens-{name}-{'left' if s > 0 else 'right'}", o, a, lens, {"head": Paint("#b9bdbf", 0.08, 0.6, 0.1), "tail": Paint("#6a0d10", 0.12, 0, 0.1), "marker": Paint("#8f979b", 0.1, 0.5, 0.1)}[name], 28)
         if name == "head":
             lathe(kit, "body", o + a * 0.030, a, [(0.020, 0), (0.020, 0.008), (0.014, 0.012), (0, 0.012)], STEEL, 12)
-    return grown(outer, -0.001)
+    return grown(inner, 0.047)                             # not `outer`, whose corners are rounder than the ring round this
 
 
 def display(kit, mid):
     """The destination sign behind its own pane."""
     outer, inner = round_rect(-0.865, 3.222, 0.865, 3.452, 0.012), round_rect(-0.822, 3.252, 0.822, 3.422, 0.01)
     mid.sweep(kit, "body", inner, [(0, -0.03), (0, 0.004), (0.004, 0.008), (0.026, 0.008), (0.0295, 0.004), (0.0295, -0.004)], Paint("#33383b", 0.4, 0.2, 0.3))
-    mid.sweep(kit, "body", outer, [(-0.014, -0.003), (0.002, -0.003), (0.004, 0.0)], GAP)
+    mid.sweep(kit, "body", outer, [(-0.028, -0.003), (0.002, -0.003), (0.014, -0.006)], GAP)
     mid.panel(kit, "body", grown(inner, 0.003), Paint("#0a0b0c", 0.07, 0, 0.12), h=-0.012, step=(0.1, 0.1))
     return grown(outer, 0.003)
 
@@ -245,13 +245,18 @@ def cheek(kit, side):
     # The gap under the ear, and a rolled edge all along the front seam, which stands a little proud of the middle.
     n = 24
     at = np.linspace(0, float(skin.length(CANT)[0]), n)
-    skin.sweep(kit, "body", np.c_[at, np.full(n, CANT)], [(-0.006, 0), (-0.006, -0.012), (0.006, -0.012), (0.006, 0)], GAP, closed=False)
+    for profile, short in (([(-0.007, -0.002), (-0.007, -0.013)], 0.03), ([(-0.02, -0.013), (0.02, -0.013)], 0), ([(0.007, -0.013), (0.007, -0.002)], 0.03)):
+        skin.sweep(kit, "body", np.c_[np.minimum(at, at[-1] - short), np.full(n, CANT)][: n - 2 * (short > 0)], profile, GAP, closed=False)
     ys, long = np.r_[ys, CANT, up[1:]], np.r_[skin.length(ys), skin.length(CANT), long[1:]]
     p = np.stack([skin.base(long, ys) + np.array([dx, 0, dz * s]) for dx, dz in ((0, 0), (0.0, -0.005), (-0.004, -0.009), (-0.05, -0.010))], 1)
     grid(kit, "body", p, RED, flip=s < 0, crease=60)
+    x = float(seam_x(CANT))
+    box(kit, "body", x - 0.06, x + 0.0125, CANT - 0.02, CANT + 0.02, s * (SEAM + 0.001), s * (SEAM + 0.009), GAP, 0)       # where the gap ends at that seam
     # The rear seam, and the edge of its foot.
-    y = np.arange(0.70, CANT, 0.1)
+    y = np.r_[np.arange(0.70, CANT, 0.1), CANT]
     skin.sweep(kit, "body", np.c_[np.zeros(len(y)), y], [(-0.007, 0.0012), (0.007, 0.0012)], GAP, closed=False)
+    y = np.linspace(0.68, CANT + 0.03, 24)                   # and what is behind it, over to the side
+    grid(kit, "body", [skin.base(np.array([0.0, 0.02]), np.full(2, v)) * [1, 1, 0] + [[-0.05, 0, s * (float(half(v)) - 0.0015)], [0, 0, s * (float(half(v)) - 0.016)]] for v in y], GAP, out=(0, 0, s), whole=True)
 
 
 def liner(kit):

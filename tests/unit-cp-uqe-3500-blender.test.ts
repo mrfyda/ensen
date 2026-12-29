@@ -52,7 +52,7 @@ describe("the 3500 made in Blender", () => {
 
   for (const car of CARS) it(`shows nothing of the inside of its ${car} but through windows`, () => {
     const skin = whole(car, "body", /\.(lit|lamp)$/), wall = (paint: string) => CAB_WALL.some((w) => paint.split(",").every((v, i) => Math.abs(Number(v) - w[i]) < 0.004));
-    for (const [way, [x, y, z]] of Object.entries(WAYS)) for (const side of [1, -1]) assert.deepEqual(pokingOut(skin, look(skin, [x, y, z * side], 0.021), (mesh, paint) => /\.(lit|lamp)$/.test(mesh) || wall(paint)), [], `from ${way}`);
+    for (const [way, [x, y, z]] of Object.entries(WAYS)) for (const side of [1, -1]) assert.deepEqual(pokingOut(skin, look(skin, [x, y, z * side], 0.0137), (mesh, paint) => /\.(lit|lamp)$/.test(mesh) || wall(paint)), [], `from ${way}`);
   });
 
   it("has all its lettering just before what it stands on, to its very edges", () => {
