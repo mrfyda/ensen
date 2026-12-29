@@ -31,6 +31,28 @@ export function inside(x: number, y: number, p: number[]): boolean {
   return within;
 }
 
+/** A place some way to the right of the middle of each step along an edge. */
+const beside = (e: number[], offM: number) => Array.from({ length: e.length / 2 - 1 }, (_, i): [number, number] => {
+  const [x, y, u, v] = e.slice(2 * i, 2 * i + 4), l = Math.hypot(u - x, v - y) || 1;
+  return [(x + u) / 2 + ((v - y) / l) * offM, (y + v) / 2 - ((u - x) / l) * offM];
+});
+
+/** Whether a platform lies to the right of its edge, 1, or to the left, -1: most of the way, for near a corner or in a narrow place one step can say either. */
+export function sideOf(e: number[], outline: number[]): 1 | -1 {
+  const on = (offM: number) => beside(e, offM).filter(([x, y]) => inside(x, y, outline)).length;
+  return on(0.3) >= on(-0.3) ? 1 : -1;
+}
+
+/** The parts of an edge, as [first, last] point, beside which there is platform for at least so far. */
+export function roomFor(e: number[], right: number, wideM: number, outlines: number[][]): [number, number][] {
+  const parts: [number, number][] = [];
+  beside(e, right * wideM).forEach(([x, y], i) => {
+    if (!outlines.some((o) => inside(x, y, o))) return;
+    if (parts.at(-1)?.[1] === i) parts.at(-1)![1] = i + 1; else parts.push([i, i + 1]);
+  });
+  return parts;
+}
+
 /** Surfaces of triangles, with a texture by how far along and across they are. */
 class Patchwork {
   private pos: number[] = [];
@@ -52,22 +74,20 @@ class Patchwork {
 /** East, north and height about the centre, and where that is along the line and beside it. */
 interface Corner { x: number; y: number; z: number; s: number; off: number }
 
-export function platformParts(p: Platform, line: Alignment, rebuilt: boolean, centre: Place): Part[] {
+/** `all` are the platforms there, itself among them: two can be halves of one. */
+export function platformParts(p: Platform, all: Platform[], line: Alignment, rebuilt: boolean, centre: Place): Part[] {
   const [top, wall] = slab(p, line, rebuilt, centre), edge = new Ribbon(centre), country = !rebuilt;
   const [topIn, topOut] = row(country, ...TOP), [faceTop, faceFoot] = row(country, ...FACE), [stripIn, stripOut] = row(country, ...STRIP);
   for (const { points: e, z } of p.edges) {
-    // The platform lies to one side of its edge; find out which.
-    const i = Math.floor(e.length / 4) * 2, j = Math.min(i + 2, e.length - 2), k = j - 2;
-    const l = Math.hypot(e[j] - e[k], e[j + 1] - e[k + 1]) || 1;
-    const right = inside(e[k] + (e[j + 1] - e[k + 1]) / l, e[k + 1] - (e[j] - e[k]) / l, p.outline) ? 1 : -1;
+    const right = sideOf(e, p.outline);
     /** Sections are drawn left to right. */
-    const lay = (section: Section, v: number[]) => {
-      const along: Along = { v: right > 0 ? v : [...v].reverse(), tileM: EDGE_M, from: line.locate(e[0], e[1]).s % EDGE_M };
-      edge.lay(e, z, right > 0 ? section : section.map(([x, y]): [number, number] => [-x, y]).reverse(), { along });
+    const lay = (section: Section, v: number[], [from, to] = [0, z.length - 1]) => {
+      const along: Along = { v: right > 0 ? v : [...v].reverse(), tileM: EDGE_M, from: line.locate(e[2 * from], e[2 * from + 1]).s % EDGE_M };
+      edge.lay(e.slice(2 * from, 2 * to + 2), z.slice(from, to + 1), right > 0 ? section : section.map(([x, y]): [number, number] => [-x, y]).reverse(), { along });
     };
     lay([[-OUT_M, 0.03 - THICK_M], [-OUT_M, 0.03]], [faceFoot, faceTop]);
     lay([[-OUT_M, 0.03], [COPING_M, 0.03]], [topOut, topIn]);
-    lay([[STRIP_M[0], 0.025], [STRIP_M[1], 0.025]], [stripOut, stripIn]);
+    for (const on of roomFor(e, right, STRIP_M[1] + 0.1, all.map((q) => q.outline))) lay([[STRIP_M[0], 0.025], [STRIP_M[1], 0.025]], [stripOut, stripIn], on);
   }
   const strips = edge.geometry();
   return [

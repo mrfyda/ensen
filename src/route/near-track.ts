@@ -10,6 +10,7 @@
 import { unpack } from "../content/packed.ts";
 import { Alignment } from "./alignment.ts";
 import { findBores } from "./bores.ts";
+import { inside } from "./platform-forms.ts";
 import { PLAIN_BED } from "./track-bed.ts";
 
 import type { ServiceRun } from "../content/timetabled-service.ts";
@@ -29,6 +30,10 @@ const NEAR_M = 75;
 const EDGE_M = 1.78, METRE_EDGE_M = 1.5;
 /** A mapped platform edge this close to a track belongs beside it. */
 const BESIDE_M = 2.9;
+/** One this close is on the track itself, on whichever side of its middle: the platform is where most of it lies within so far. */
+const ASTRAY_M = 0.6, HEREABOUTS_M = 30;
+/** Two platforms this close lie against each other. */
+const GAP_M = 0.5;
 /** Path kept on both sides of a stretch, so that what crosses its ends is known whole. */
 const MARGIN_M = 600;
 /** The longest a section can reach out of the square it is filed in (m): half the longest there is. */
@@ -161,7 +166,7 @@ export class NearTrack {
     const a = Math.max(0, from - MARGIN_M), b = Math.min(this.line.length, to + MARGIN_M);
     const tunnels = await this.bores(a, b), pieces = await this.load(a, b);
     await this.ground.near(this.line, a, b);
-    const { line, tracks, spots, gaugeM, bed, wires } = this.cut(pieces, a, b);
+    const { line, tracks, spots, gaugeM, bed, wires } = this.cut(pieces, a, b), platforms = pieces.flatMap((piece) => piece.platforms);
     const [ours, ...others] = tracks;
     const inTunnel = (s: number, off: number, z: number) => tunnels.some((t) => s > t.from && s < t.to && off > at(t, "left", s) - 2.6 && off < at(t, "right", s) + 2.6 && Math.abs(z - at(t, "z", s)) < 1.5);
     const placed = <T extends { section: number; at: number }>(it: T) => {
@@ -180,7 +185,7 @@ export class NearTrack {
       pathWires: wires,
       tracks: others.map(({ p, z, section, wiredAs }) => ({ main: section!.kind === "running", points: p, z, gaugeM: section!.gaugeM, bed: section!.bed ?? bed, ...(wiredAs?.length ? { wires: wiredAs } : {}) })),
       bridges: tracks.flatMap((t) => spans(t.bridge).map(([i, j]) => ({ points: t.p.slice(2 * i, 2 * j + 2), z: t.z.slice(i, j + 1) }))),
-      platforms: pieces.flatMap((piece) => piece.platforms).flatMap((p) => this.platform(p, line, tracks) ?? []),
+      platforms: platforms.flatMap((p) => this.platform(p, line, tracks, platforms.flatMap((q) => (q !== p && q.stop === p.stop ? [mappedAs(q)] : []))) ?? []),
       signals: pieces.flatMap((piece) => piece.signals).flatMap(({ facing, shows, ...it }): Signal[] => {
         const on = this.working.has(signalKey({ ...it, facing })) ? null : placed(it);
         if (!on || inTunnel(on.s, on.off, on.z)) return [];
@@ -275,9 +280,9 @@ export class NearTrack {
   }
 
   // ── Platforms, brought to the track they serve ──────────────────────────
-  private platform(raw: Piece["platforms"][number], line: Alignment, tracks: Kept[]): TrackPlan["platforms"] | null {
-    const x = unpack(raw.x), y = unpack(raw.y), n = x.length;
-    let outline = x.flatMap((v, i) => [v, y[i]]);
+  private platform(raw: Piece["platforms"][number], line: Alignment, tracks: Kept[], others: Points[]): TrackPlan["platforms"] | null {
+    let outline = mappedAs(raw);
+    const [x, y] = [0, 1].map((k) => outline.filter((_, i) => i % 2 === k)), n = x.length;
     const [mx, my] = [x.reduce((p, q) => p + q, 0) / n, y.reduce((p, q) => p + q, 0) / n], middle = line.locate(mx, my);
     if (Math.abs(middle.off) > NEAR_M || middle.s < line.start + 5 || middle.s > line.length - 5) return null;
     const by = tracks.flatMap((t) => {
@@ -287,7 +292,7 @@ export class NearTrack {
     if (!by.length) return null;
     const closed = n > 3 && Math.hypot(x[0] - x[n - 1], y[0] - y[n - 1]) < 0.5;
     outline = closed ? outline.slice(0, -2) : widened(outline, by);
-    const { corners, edges } = setBack(outline, by), served = by.filter((t) => edges.some((e) => ends(e).some(([u, v]) => distance(u, v, t.p) < t.edgeM + 0.1)));
+    const { corners, edges } = setBack(outline, by, others), served = by.filter((t) => edges.some((e) => ends(e).some(([u, v]) => distance(u, v, t.p) < t.edgeM + 0.1)));
     const top = (p: Points) => pairs(p).map(([u, v]) => (served.length ? served : by).map((t) => footOn(u, v, t)).reduce((k, q) => (q.d < k.d ? q : k)).z + raw.aboveRailM);
     return [{
       station: this.names(raw.stop), ref: raw.ref ?? "", outline: corners, z: top(corners), edges: edges.map((points) => ({ points, z: top(points) })),
@@ -350,6 +355,8 @@ function foot(x: number, y: number, p: Points): { d: number; left: number; x: nu
 }
 const distance = (x: number, y: number, p: Points) => foot(x, y, p).d;
 const footOn = (x: number, y: number, t: Laid) => { const { d, i, f } = foot(x, y, t.p); return { d, z: t.z[i] + f * (t.z[i + 1] - t.z[i]) }; };
+
+const mappedAs = (p: { x: number[]; y: number[] }): Points => { const y = unpack(p.y); return unpack(p.x).flatMap((v, i) => [v, y[i]]); };
 
 /** Tells quickly whether a place is within `reach` of a line whose points are a few metres apart. */
 function nearness(p: Points, reach: number): (x: number, y: number) => boolean {
@@ -433,25 +440,41 @@ function widened(middle: Points, by: Kept[]): Points {
   return [...near, ...far.reverse()].flat();
 }
 
+/** Twice what an outline goes round, positive if that is to the left. */
+const area = (p: Points) => p.reduce((sum, x, i) => (i % 2 ? sum : sum + x * p[(i + 3) % p.length] - p[(i + 2) % p.length] * p[i + 1]), 0);
 const nearest = (x: number, y: number, by: Kept[]) => by.map((t) => ({ ...foot(x, y, t.p), edgeM: t.edgeM })).reduce((a, b) => (b.d < a.d ? b : a));
 const edgeBy = (gaugeM: number) => (gaugeM < 1.2 ? METRE_EDGE_M : EDGE_M);
 
-/** Brings a platform's track-side edges to where the trains there want them: mapped outlines are a metre or so out either way. */
-function setBack(outline: Points, by: Kept[]): { corners: Points; edges: Points[] } {
+/**
+ * Brings a platform's track-side edges to where the trains there want them: mapped outlines are a metre or so out either way.
+ * An edge looks at its track, with none of the `others` between: the back of a narrow platform is as near to a track, but looks away,
+ * and an island can be mapped as two halves that lie against each other.
+ */
+function setBack(outline: Points, by: Kept[], others: Points[]): { corners: Points; edges: Points[] } {
   const p: number[][] = [], on: boolean[] = [], corner = pairs(outline);
   corner.forEach(([x, y], k) => {
     const [u, v] = corner[(k + 1) % corner.length], n = Math.max(1, Math.round(Math.hypot(u - x, v - y) / 4));
     for (let i = 0; i < n; i++) p.push([x + ((u - x) * i) / n, y + ((v - y) * i) / n]);
   });
-  p.forEach(([x, y], i) => {
-    const f = nearest(x, y, by), close = f.d < BESIDE_M;
-    if (close) p[i] = [f.x - f.uy * f.left * f.edgeM, f.y + f.ux * f.left * f.edgeM];
+  const mapped = p.map((q) => [...q]), round = Math.sign(area(outline)) || 1, turns: boolean[] = [];             // whether the way to each place is round an end
+  mapped.forEach(([x, y], i) => {
+    const [a, b] = [mapped.at(i - 1)!, mapped[(i + 1) % mapped.length]], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, out = [(round * (b[1] - a[1])) / l, (-round * (b[0] - a[0])) / l];
+    const beside = by.map((t) => ({ ...foot(x, y, t.p), edgeM: t.edgeM })).filter((f) => f.d < BESIDE_M).sort((f, g) => f.d - g.d);
+    /** The side of a track that the platform is on, if need be by where the rest of it lies. */
+    const home = (f: typeof beside[number]) => (f.d > ASTRAY_M ? f.left : Math.sign(mapped.reduce((sum, [u, v]) => (Math.hypot(u - x, v - y) > HEREABOUTS_M ? sum : sum + Math.max(-4, Math.min(4, f.ux * (v - f.y) - f.uy * (u - f.x)))), 0)) || f.left);
+    const faced = beside.find((f) => home(f) * (f.uy * out[0] - f.ux * out[1]) > 0.5), close = !!faced && !others.some((o) => inside(x + out[0] * GAP_M, y + out[1] * GAP_M, o));
+    // What is no edge may not be in the way of a train either.
+    const f = close ? faced : beside[0]?.d < beside[0]?.edgeM ? beside[0] : null;
+    if (f) p[i] = [f.x - f.uy * home(f) * f.edgeM, f.y + f.ux * home(f) * f.edgeM];
     on.push(close);
+    const [u, v] = mapped.at(i - 1)!;
+    turns.push(!!f && Math.abs(f.ux * (x - u) + f.uy * (y - v)) < Math.hypot(x - u, y - v) / 2);
   });
-  const n = p.length, first = Math.max(0, on.indexOf(false)), edges: number[][][] = [[]];
+  const n = p.length, first = Math.max(0, on.findIndex((edge, i) => !edge || turns[i])), edges: number[][][] = [[]];
   for (let k = 0; k < n; k++) {
     const i = (first + k) % n;
-    if (on[i]) edges[edges.length - 1].push(p[i]); else if (edges[edges.length - 1].length) edges.push([]);
+    if ((!on[i] || turns[i]) && edges[edges.length - 1].length) edges.push([]);
+    if (on[i]) edges[edges.length - 1].push(p[i]);
   }
   const bends = (i: number) => {
     const a = p[(i + n - 1) % n], b = p[i], c = p[(i + 1) % n];

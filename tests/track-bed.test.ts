@@ -65,7 +65,7 @@ test("a sleeper fits its gauge, and faces up", () => {
 test("a platform is closed all round, and its walls face out", () => {
   const p = { station: "Alfa", outline: [20, -1.8, 120, -1.8, 120, -6, 20, -6], z: [50.9, 50.9, 50.9, 50.9], edges: [{ points: X.slice(4, 25).flatMap((x) => [x, -1.8]), z: X.slice(4, 25).map(() => 50.9) }] };
   for (const outline of [p.outline, [20, -6, 120, -6, 120, -1.8, 20, -1.8]]) for (const rebuilt of [true, false]) {
-    const parts = platformParts({ ...p, outline } as Parameters<typeof platformParts>[0], line, rebuilt, CENTRE), [top] = of(parts, rebuilt ? "paving" : "cement"), [wall] = of(parts, "edge"), area = (g: typeof top) => {
+    const whole = { ...p, outline } as Parameters<typeof platformParts>[0], parts = platformParts(whole, [whole], line, rebuilt, CENTRE), [top] = of(parts, rebuilt ? "paving" : "cement"), [wall] = of(parts, "edge"), area = (g: typeof top) => {
       const at = g.getAttribute("position"); let sum = 0;
       for (let i = 0; i < at.count; i += 3) { const [ax, ay, az, bx, by, bz] = [1, 2].flatMap((k) => [at.getX(i + k) - at.getX(i), at.getY(i + k) - at.getY(i), at.getZ(i + k) - at.getZ(i)]); sum += Math.hypot(ay * bz - az * by, az * bx - ax * bz, ax * by - ay * bx) / 2; }
       return sum;

@@ -35,6 +35,8 @@ const LOOKS: Record<string, Look> = {
   "pinhao-ahead": { drive: "995/2026-12-28", at: 23_330, ...EYES },
   "lisbon-seat": { drive: "16420/2026-12-28", at: 5380 },
   "lisbon-platform": { drive: "16420/2026-12-28", at: 5502, from: [10, 4.4, 2.6], to: [26, 0.5, 0], fov: 50 },
+  "alcantara-seat": { drive: "16420/2026-12-29", at: 0 },
+  "alcantara-ahead": { drive: "16420/2026-12-29", at: 0, from: [1, -0.4, 3.6], to: [26, -3, -1], fov: 58 },
   "rossio-ahead": { drive: "18839/2026-12-30", at: 11_013, ...EYES },
   "cascais-seat": { drive: "19221/2026-12-30", at: 23_330 },
   "cascais-ahead": { drive: "19221/2026-12-30", at: 13_000, ...EYES },

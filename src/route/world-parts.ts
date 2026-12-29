@@ -291,7 +291,7 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
       () => {
         const out = none();
         for (const p of stops) {
-          for (const it of platformParts(p, line, rebuilt(p), centre)) out.parts.push({ ...it, geometry: it.geometry && shade(it.geometry, key, centre) });
+          for (const it of platformParts(p, slabs, line, rebuilt(p), centre)) out.parts.push({ ...it, geometry: it.geometry && shade(it.geometry, key, centre) });
           out.boards.push(...nameBoards(p));
           if (o.lamps) for (const it of [...lampPosts(p, centre), ...benches(p, centre)]) out.parts.push({ ...it, geometry: it.geometry && shade(it.geometry, key, centre) });
         }

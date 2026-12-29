@@ -12,6 +12,7 @@ import assert from "node:assert/strict";
 import { Tunnels } from "../src/route/tunnels.ts";
 import { createOverheadLine } from "../src/route/overhead-line.ts";
 import { NearTrack } from "../src/route/near-track.ts";
+import { roomFor, sideOf } from "../src/route/platform-forms.ts";
 import { WorldBuilder } from "../src/route/world-builder.ts";
 
 import type { NetworkPiece, RailwayNetwork } from "../schemas/types.js";
@@ -69,6 +70,24 @@ test("a platform is brought to where the trains of each track want its edge", as
   assert.ok(Math.abs(Math.max(...north) + 1.78) < 1e-6, "1.78 m from the middle of broad gauge");
   assert.ok(Math.abs(Math.min(...north) + 9 - 1.5) < 1e-6, "1.5 m from the middle of metre gauge");
   assert.ok(p.z.every((z) => Math.abs(z - RAIL - 0.9) < 1e-6));
+});
+
+test("an island mapped as two halves has its yellow strips on it, each beside its own track, and so has one with a stairwell", async () => {
+  // Ours and a track 7.6 m to its left, with an island 4 m wide between them; its outline is 0.4 m out, as they are.
+  const half = (south: number, north: number): NonNullable<NetworkPiece["platforms"]>[number] => ({ ...box("a", 400, 520, NORTH + south, NORTH + north, 1) });
+  const well = { ...half(0, 0), x: pack([400, 520, 520, 480, 480, 440, 440, 400, 400]), y: pack([1.4, 1.4, 6.2, 6.2, 1.9, 1.9, 6.2, 6.2, 1.4].map((v) => NORTH + v)), z: pack(new Array(9).fill(50.9)) };
+  for (const platforms of [[half(1.4, 3.8), half(3.8, 6.2)], [half(3.8, 6.2), half(1.4, 3.8)], [half(1.4, 6.2)], [well]]) {
+    const piece = { ...PIECES["0_0"], platforms, sections: [track(1, 0, 3000, NORTH), track(2, 0, 3000, NORTH + 7.6)] }, near = new NearTrack(RUN, INDEX, async (id) => (id === "0_0" ? piece : PIECES[id]), (v) => v, { at: hill, near: async () => {} });
+    const s = await near.stretch(0, 1000), strips: number[] = [];
+    for (const p of s.platforms) for (const { points: e } of p.edges) {
+      const right = sideOf(e, p.outline);
+      for (const [from, to] of roomFor(e, right, 1.1, s.platforms.map((q) => q.outline))) for (let i = from; i < to; i++) strips.push(e[2 * i + 1] - NORTH - right * Math.sign(e[2 * i + 2] - e[2 * i]) * 0.82);
+    }
+    const beside = (north: number) => strips.filter((v) => Math.abs(v - north) < 0.01).length;
+    assert.ok(beside(1.78 + 0.82) > 15, "beside ours");
+    assert.ok(platforms[0] === well || beside(7.6 - 1.78 - 0.82) > 25, "beside the other");
+    assert.ok(strips.every((v) => v > 2.5 && v < 5.1), `and nowhere else: ${[...new Set(strips.map((v) => v.toFixed(2)))]}`);
+  }
 });
 
 test("a tunnel is the same whole tunnel from whichever side it is come upon", async () => {
