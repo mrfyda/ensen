@@ -245,9 +245,10 @@ const SUN = `
  * where only a gap in a lining would show it, but not far off, where that is the back of
  * a ridge. What a geometry's `lamp` says is lit by platform lamps gets their light,
  * whatever becomes of the sun's. "other" is for another train's cars, which share their
- * materials: each carries it in its size (`carryDark`).
+ * materials: each carries it in its size (`carryDark`). "leaves" let some light through, and are
+ * lit by the way their normals say whichever side of them is seen.
  */
-export function shutOut<M extends THREE.Material>(material: M, kind: "inside" | "train" | "ground" | "other" = "inside"): M {
+export function shutOut<M extends THREE.Material>(material: M, kind: "inside" | "train" | "ground" | "other" | "leaves" = "inside"): M {
   const train = kind === "train", other = kind === "other", { ShaderChunk } = THREE, before = material.onBeforeCompile, key = material.customProgramCacheKey();
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
@@ -271,9 +272,10 @@ export function shutOut<M extends THREE.Material>(material: M, kind: "inside" | 
     shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>\nvarying float vDark;\nvarying float vLamp;\nvarying vec3 vHere;\nuniform float openAirM;\nuniform vec3 lampOutside;\nuniform vec3 lampInside;\n${SKYLIGHT}\n${HAZE}`)
       .replace("#include <shadowmap_pars_fragment>", `#include <shadowmap_pars_fragment>\n${SUNLIGHT}`)
       .replace("void main() {", `void main() {\nfloat gone = ${kind === "ground" ? "gl_FrontFacing ? vDark : 1.0 - smoothstep(200.0, 300.0, vFogDepth)" : "vDark"};`)
-      .replace("#include <lights_fragment_begin>", ShaderChunk.lights_fragment_begin.replace(/#if \( NUM_DIR_LIGHTS > 0 \)[^]*?#if \( NUM_RECT_AREA_LIGHTS/, SUN))
+      .replace("#include <lights_fragment_begin>", ShaderChunk.lights_fragment_begin.replace(/#if \( NUM_DIR_LIGHTS > 0 \)[^]*?#if \( NUM_RECT_AREA_LIGHTS/, kind === "leaves" ? SUN.replace("sunlight()", "mix(0.2, 1.0, sunlight())") : SUN))
+      .replace("#include <normal_fragment_maps>", kind === "leaves" ? "#include <normal_fragment_maps>\nnormal *= faceDirection;" : "#include <normal_fragment_maps>")
       .replace("#include <lights_fragment_maps>", `#include <lights_fragment_maps>
-        float open = (1.0 - gone) * skylight(vHere, inverseTransformDirection(normal, viewMatrix));
+        float open = (1.0 - gone) * ${kind === "leaves" ? "mix(0.55, 1.0, skylight(vHere, vec3(0.0)))" : "skylight(vHere, inverseTransformDirection(normal, viewMatrix))"};
         vec3 dim = open + (1.0 - gone - open) * ${THROWN_BACK};
         irradiance *= dim; iblIrradiance *= dim; radiance *= dim;
         #ifdef USE_CLEARCOAT

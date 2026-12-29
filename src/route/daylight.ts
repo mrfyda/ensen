@@ -2,12 +2,13 @@
 // dusk to night.
 //
 // Where the sun is, is worked out (after the Astronomical Almanac's low-precision
-// formulae: right to a hundredth of a degree or so). ASSUMED: a clear sky, as nothing
-// here knows the weather, and no moon; and the colours of twilight, which are by eye.
+// formulae: right to a hundredth of a degree or so). ASSUMED: the kind of sky (skies.ts), as
+// nothing here knows the weather, and no moon; and the colours of twilight, which are by eye.
 
 import * as THREE from "three";
 
 import { HAZE, haze } from "./haze.ts";
+import { cloudPicture, SKY, SKY_KINDS, skyLook, skyOf } from "./skies.ts";
 import { lampLight } from "./tunnels.ts";
 
 import type { Light, Stage } from "./light.ts";
@@ -53,19 +54,18 @@ const DOME = {
   vertexShader: "varying vec3 vWay; void main() { vWay = position; gl_Position = (projectionMatrix * modelViewMatrix * vec4(position, 1.0)).xyww; }",
   fragmentShader: `
     varying vec3 vWay;
-    uniform vec3 top, disc, ground;
-    uniform float dim, calm;
-    ${HAZE}
+    uniform vec3 disc, ground;
+    uniform float calm;
     #include <common>
     #include <dithering_pars_fragment>
+    ${HAZE}
+    ${SKY}
     void main() {
-      vec3 way = normalize(vWay);
-      float up = max(way.y, 0.0);
-      vec3 sky = mix(skyRim(way, up), top, 1.0 - exp(-up * 3.6));
+      vec3 way = normalize(vWay), sky = skyLight(way);
       float near = max(dot(way, hazeSun), 0.0);
-      sky += disc * (smoothstep(0.99994, 0.99998, near) * 30.0 + pow(near, 700.0) * 0.8 + pow(near, 60.0) * 0.10);
-      sky = mix(sky, vec3(dot(sky, vec3(0.2126, 0.7152, 0.0722))), calm) * dim;
-      sky = mix(sky, ground, smoothstep(0.0, 0.1, -way.y) * step(0.001, calm));
+      sky += disc * (1.0 - 0.9 * cloudsAt(way).x) * (smoothstep(0.99994, 0.99998, near) * 30.0 * sunBare + pow(near, 700.0) * 0.8 + pow(near, 60.0) * 0.10);
+      // As a light of its own it loses some of its colour, and has the land under it.
+      if (calm > 0.0) sky = mix(mix(sky, vec3(dot(sky, vec3(0.2126, 0.7152, 0.0722))), calm), ground, smoothstep(0.0, 0.1, -way.y));
       gl_FragColor = vec4(sky, 1.0);
       #include <tonemapping_fragment>
       #include <colorspace_fragment>
@@ -73,54 +73,74 @@ const DOME = {
     }`,
 };
 
-/** Degrees the sun moves before the light is worked out again. */
+/** Degrees the sun moves before what the world mirrors is drawn again. All else goes with it. */
 const STEP = 0.4;
 /** How much of its colour the sky's light loses to an eye that is out in it. By eye. */
 const CALM = 0.45;
-/** By eye: sunlit walls stay short of white, and what is under a roof can still be told. */
+/** By eye: sunlit walls stay short of white, and what is under a roof can still be told. Wider open as the sun goes, and at night as its lamps need. */
 const EXPOSURE = 1.25;
+const opened = (height: number) => 1 + 0.4 * (1 - THREE.MathUtils.smoothstep(height, 0, 14)) - 0.66 * (1 - THREE.MathUtils.smoothstep(height, -9, -1));
 /** What land throws back of the light that falls on it, on average. */
 const LAND = [0.17, 0.155, 0.12];
+/** Seconds that clouds take to come up, where the drive was there before their picture. */
+const COME_S = 0.6;
 
 export function createDaylight({ renderer, scene, sun, surfaces: M }: Stage, world: World): Light {
   const fog = scene.fog = new THREE.Fog(0xffffff, 150, 1250), way = haze.hazeSun.value, daylight = new THREE.Color();
-  const uniforms = { ...haze, top: { value: new THREE.Color() }, ground: { value: new THREE.Color() }, disc: { value: new THREE.Color() }, dim: { value: 1 }, calm: { value: 0 } };
+  const uniforms = { ...haze, ...skyLook, ground: { value: new THREE.Color() }, disc: { value: new THREE.Color() }, calm: { value: 0 } };
   const dome = new THREE.Mesh(new THREE.SphereGeometry(1300, 32, 24), new THREE.ShaderMaterial({ ...DOME, uniforms, side: THREE.BackSide, fog: false, dithering: true, depthWrite: false }));
   dome.renderOrder = 1000;
   dome.frustumCulled = false;
+  scene.add(dome);
   const alone = new THREE.Scene(), pmrem = new THREE.PMREMGenerator(renderer);
-  let mirrored: THREE.WebGLRenderTarget | null = null, shown = { height: NaN, bearing: NaN }, inCab = true;
+  let mirrored: THREE.WebGLRenderTarget | null = null, made = { height: NaN, bearing: NaN, bright: 1, cloudy: 0 }, shown = NaN, inCab = true, name = "", kind = SKY_KINDS.clear, came = 0;
+  skyLook.cloudy.value = 0;
   M.concrete.color.set(0xc4bdb2);
-  renderer.toneMappingExposure = EXPOSURE;
   const wire = M.wire.color.clone();
+
+  /** The first moment and place there is chooses the sky. */
+  function choose(moment: Date, lat: number, lon: number): void {
+    kind = SKY_KINDS[name = skyOf(moment, lat, lon)];
+    haze.hazeM.value = kind.hazeM;
+    skyLook.sunBare.value = kind.bare ? 1 : 0;
+    void cloudPicture(kind).then((picture) => { if (picture) { skyLook.cloudMap.value = picture; came = performance.now(); } }, (err: unknown) => console.warn(`no clouds: ${err instanceof Error ? err.message : String(err)}`));
+  }
 
   const light: Light = {
     sun: way, night: 0, headlight: 0.25, daylight, pixelRatio: 1.5,
     at(moment, lat, lon) {
-      const { height, bearing } = sunAt(moment, lat, lon);
-      if (Math.abs(height - shown.height) < STEP && Math.abs(bearing - shown.bearing) < STEP * 4) return;
-      shown = { height, bearing };
-      const s = skyAt(height), h = Math.max(height, -8) * RAD;
+      if (!name) choose(moment, lat, lon);
+      const { height, bearing } = sunAt(moment, lat, lon), cloudy = came ? Math.min(1, (performance.now() - came) / 1000 / COME_S) : 0;
+      if (Math.abs(height - shown) < 0.004 && cloudy === skyLook.cloudy.value) return;
+      shown = height;
+      const s = skyAt(height), h = Math.max(height, -8) * RAD, power = s.power * kind.sun, up = Math.max(0, Math.sin(height * RAD));
       way.set(Math.sin(bearing * RAD) * Math.cos(h), Math.sin(h), -Math.cos(bearing * RAD) * Math.cos(h));
-      uniforms.top.value.fromArray(s.top);
-      uniforms.disc.value.fromArray(s.sun).multiplyScalar(height > -1 ? 1 : 0);
       sun.color.fromArray(s.sun);
-      sun.intensity = s.power;
+      sun.intensity = power;
+      renderer.toneMappingExposure = EXPOSURE * THREE.MathUtils.lerp(kind.exposure, 1, 1 - THREE.MathUtils.smoothstep(height, -9, -1)) * opened(height);
+      skyLook.cloudy.value = cloudy;
+      skyLook.skyTop.value.fromArray(s.top); haze.hazeLow.value.fromArray(s.low); haze.hazeGlow.value.fromArray(s.glow);
+      // A cloud throws back what sun there is over it, whatever comes through.
+      skyLook.cloudSun.value.fromArray(s.sun).multiplyScalar(s.power * (kind.bare ? 0.16 : 0.09));
+      uniforms.disc.value.fromArray(s.sun).multiplyScalar(height > -1 ? 1 : 0);
+      uniforms.ground.value.setRGB(...LAND.map((v, k) => v * ((power * s.sun[k] * up) / Math.PI + 0.45 * s.top[k] + 0.55 * s.low[k])) as [number, number, number]);
 
-      // The sky lights everything, and steel mirrors it; from below comes what the land throws back.
-      const falls = (k: number) => (s.power * s.sun[k] * Math.max(0, Math.sin(height * RAD))) / Math.PI + 0.45 * s.top[k] + 0.55 * s.low[k];
-      uniforms.ground.value.setRGB(...LAND.map((v, k) => v * falls(k)) as [number, number, number]);
-      haze.hazeLow.value.fromArray(s.low); haze.hazeGlow.value.fromArray(s.glow);
-      uniforms.dim.value = 1; uniforms.calm.value = CALM;
-      scene.remove(dome); alone.add(dome);
-      const before = mirrored;
-      mirrored = pmrem.fromScene(alone, 0, 1, 2000);
-      before?.dispose();
-      scene.environment = mirrored.texture;
-      scene.add(dome);
-      uniforms.calm.value = 0;
+      // The sky lights everything, and steel mirrors it. Between two pictures of it only its strength goes on.
+      const bright = Math.max(...s.low);
+      if (!(Math.abs(height - made.height) < STEP && Math.abs(bearing - made.bearing) < STEP * 4) || (cloudy === 1 && made.cloudy < 1)) {
+        uniforms.calm.value = CALM;
+        scene.remove(dome); alone.add(dome);
+        const before = mirrored;
+        mirrored = pmrem.fromScene(alone, 0, 1, 2000);
+        before?.dispose();
+        scene.environment = mirrored.texture;
+        scene.add(dome);
+        uniforms.calm.value = 0;
+        made = { height, bearing, bright, cloudy };
+      }
+      scene.environmentIntensity = bright / made.bright;
 
-      const bright = Math.max(...s.low), night = 1 - THREE.MathUtils.smoothstep(height, -7, 1);
+      const night = 1 - THREE.MathUtils.smoothstep(height, -7, 1);
       (light as { night: number }).night = night;
       daylight.setRGB((s.top[0] + 2 * s.low[0]) / 3, (s.top[1] + 2 * s.low[1]) / 3, (s.top[2] + 2 * s.low[2]) / 3).lerp(new THREE.Color(bright, bright, bright), 0.4);
       M.wire.color.copy(wire).multiplyScalar(Math.min(1, bright * 2));
@@ -132,13 +152,10 @@ export function createDaylight({ renderer, scene, sun, surfaces: M }: Stage, wor
     },
     show(cab) {
       inCab = cab;
-      const s = skyAt(shown.height), dim = cab ? 1 : 0.8;       // the HUD's bare text has to read against it
-      uniforms.dim.value = dim;
-      // Haze is the colour of the sky just above the horizon, all round.
-      haze.hazeLow.value.fromArray(s.low).multiplyScalar(dim); haze.hazeGlow.value.fromArray(s.glow).multiplyScalar(dim);
-      fog.color.setRGB(...[0, 1, 2].map((k) => (0.72 * s.low[k] + 0.28 * s.glow[k]) * dim) as [number, number, number]);
-      Object.assign(fog, world.horizon ? { near: 250, far: cab ? 11000 : 9000 } : { near: 150, far: 1250 });
-      scene.environmentIntensity = 1;
+      const { hazeLow, hazeGlow } = haze;
+      // For what has no haze of its own (haze.ts): wires, and the dark under trains.
+      fog.color.copy(hazeLow.value).lerp(hazeGlow.value, 0.28);
+      Object.assign(fog, world.horizon ? { near: 250, far: 11000 } : { near: 150, far: 1250 });
     },
   };
   return light;
