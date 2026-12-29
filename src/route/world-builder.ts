@@ -11,6 +11,7 @@ import * as THREE from "three";
 
 import { MissingFile } from "../content/fetch-json.ts";
 import { BED_M } from "./alignment.ts";
+import { BridgeBook } from "./bridge-book.ts";
 import { LandSquare } from "./land.ts";
 import { settledBy, squareMesh, tileMesh, TILES } from "./land-mesh.ts";
 import { BARE, BY_TRACK_M, COLOUR, mulberry, OPEN_LAND, RASTER, SquareThings } from "./land-things.ts";
@@ -112,13 +113,14 @@ export class WorldBuilder {
   private readonly stretches = new Map<number, Promise<{ stretch: Stretch; tunnels: Tunnels; parts: PartsBuilder }>>();
   /** Points of the path in each tile. */
   private readonly along = new Map<string, number[]>();
+  private readonly bridges: BridgeBook;
   private readonly rasters = new Map<string, Uint8ClampedArray>();
   private readonly canvas: ((px: number) => OffscreenCanvas) | null;
   private readonly patches: OffscreenCanvas[] = [];
   private readonly tints = new Map<string, readonly [number, number, number]>();
 
   constructor(sources: WorldSources, run: WorldRun, canvas: ((px: number) => OffscreenCanvas) | null) {
-    this.sources = sources; this.run = run; this.canvas = canvas;
+    this.sources = sources; this.run = run; this.canvas = canvas; this.bridges = new BridgeBook(sources.bridges);
     const names = new Map(sources.index.stops.map((s) => [s.id, s.name]));
     this.track = new NearTrack(run.track, sources.index, (id) => sources.piece(id), (stop) => run.names[stop] ?? names.get(stop) ?? stop, {
       at: (x, y) => this.land.at(x, y), near: (line, from, to) => this.land.along(line, from, to),
@@ -175,7 +177,7 @@ export class WorldBuilder {
     const tunnels = new Tunnels(line, stretch.tunnels), overhead = createOverheadLine(line, stretch, tunnels, this.run.wireM, 0, [from, to]);
     for (const p of stretch.platforms) for (let i = 0; i < p.outline.length; i += 2) this.land.things(p.outline[i], p.outline[i + 1])?.overPlatforms([p]);
     const parts = createPartsBuilder({
-      line, plan: stretch, tunnels, overhead, gaugeM: stretch.gaugeM, bed: stretch.bed, sleeperSpacingM: this.run.sleeperSpacingM, ownGround: false, lamps: true,
+      line, plan: stretch, tunnels, overhead, gaugeM: stretch.gaugeM, bed: stretch.bed, sleeperSpacingM: this.run.sleeperSpacingM, ownGround: false, lamps: true, bridges: this.bridges,
       paved: () => (x, y) => this.bare(x, y),
       groundTint: (x, y) => this.tint(x, y),
       roofOver: (x, y) => this.land.things(x, y)?.roofOver(x, y) ?? null,

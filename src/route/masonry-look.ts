@@ -6,6 +6,17 @@ import * as THREE from "three";
 import { FLAT, surfacePicture } from "./surface-pictures.ts";
 import { shutOut } from "./tunnels.ts";
 
+/** Takes the sky's glare off leaves and earth, which mirror nothing: seen along their face they would shine. */
+export function matte<M extends THREE.Material>(m: M): M {
+  const before = m.onBeforeCompile, key = m.customProgramCacheKey();
+  m.onBeforeCompile = (shader, renderer) => {
+    before.call(m, shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace("#include <lights_fragment_end>", "#include <lights_fragment_end>\nreflectedLight.indirectSpecular = vec3(0.0);\nreflectedLight.directSpecular *= 0.2;");
+  };
+  m.customProgramCacheKey = () => `${key} matte`;
+  return m;
+}
+
 /** How many metres each picture covers. */
 const COVERS_M = { ashlar: 2.1, rubble: 1.9, formwork: 5 };
 export type Masonry = keyof typeof COVERS_M;
@@ -17,6 +28,6 @@ export function masonry(name: Masonry): THREE.MeshStandardMaterial {
   if (it) return it;
   const map = surfacePicture(name, 0x8f877b), normalMap = surfacePicture(`${name}-normal`, FLAT, true);
   for (const t of [map, normalMap]) t.repeat.set(1 / COVERS_M[name], 1 / COVERS_M[name]);
-  made.set(name, it = shutOut(new THREE.MeshStandardMaterial({ map, normalMap, vertexColors: true, color: new THREE.Color(1.5, 1.5, 1.5), roughness: 0.95 })));
+  made.set(name, it = matte(shutOut(new THREE.MeshStandardMaterial({ map, normalMap, vertexColors: true, color: new THREE.Color(1.5, 1.5, 1.5), roughness: 0.95 }))));
   return it;
 }

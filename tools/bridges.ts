@@ -117,7 +117,8 @@ function assumed({ lengthM: m, high, tracks, tags }: (typeof bridges)[number]): 
   const old = Number((tags.start_date ?? "1890").slice(0, 4)) < NEW && tracks === 1;
   if (tags["bridge:structure"] === "truss") return "truss";
   if (tags["bridge:structure"] === "arch") return "arches";
-  if (old) return m <= 16 ? (high >= 4.5 ? "arches" : "girder") : m < 32 ? "girder" : "truss";
+  // A great truss that is none is seen at once, a plain girder is not: only where little else would have reached.
+  if (old) return m <= 16 ? (high >= 4.5 ? "arches" : "girder") : m >= 60 && high >= 20 ? "truss" : "girder";
   return m <= 16 ? "slab" : m < 70 || high < 14 ? "beams" : "box";
 }
 
@@ -134,7 +135,7 @@ const used = new Set<Told>(), out = bridges.map((b) => {
   const known = told.find((t) => away(t.near, b.axis) < 25), line = simple(b.axis), kind = known?.kind ?? assumed(b);
   if (known) used.add(known);
   const { spans, haunch, depth, paint } = known ?? {};
-  return { x: packed(line.map((q) => q[0])), y: packed(line.map((q) => q[1])), kind, how: known ? "photograph" : b.tags["bridge:structure"] ? "map" : "assumed", ...(spans && { spans }), ...(haunch && { haunch }), ...(depth && { depth }), ...(paint && { paint }) };
+  return { x: packed(line.map((q) => q[0])), y: packed(line.map((q) => q[1])), high: Math.round(b.high), kind, how: known ? "photograph" : b.tags["bridge:structure"] ? "map" : "assumed", ...(spans && { spans }), ...(haunch && { haunch }), ...(depth && { depth }), ...(paint && { paint }) };
 });
 for (const t of told) if (!used.has(t)) throw new Error(`no bridge at ${t.near} for ${t.name}`);
 fs.writeFileSync(path.join(ROOT, "network/bridges.json"), `{"source":"network/bridges.yaml (photographs); bridge:structure and start_date of © OpenStreetMap contributors, ODbL; the rest assumed by age, length and height","bridges":[\n${out.map((b) => JSON.stringify(b)).join(",\n")}\n]}\n`);

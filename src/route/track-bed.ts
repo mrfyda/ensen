@@ -18,8 +18,8 @@ import type { Part } from "./world-parts.ts";
 export interface Bed { timber: boolean; brown: boolean }
 export const PLAIN_BED: Bed = { timber: false, brown: false };
 
-/** A length of one track. `lamp` is how much a platform's lamps light it, and `dark` how far a tunnel shuts the daylight out. */
-export interface Piece { points: number[]; z: number[]; along: number; covered: boolean; dark?: number[]; lamp?: number[]; gaugeM: number; bed: Bed }
+/** A length of one track. `lamp` is how much a platform's lamps light it, `dark` how far a tunnel shuts the daylight out, and `bare` where it lies on steel with no ballast. */
+export interface Piece { points: number[]; z: number[]; along: number; covered: boolean; dark?: number[]; lamp?: number[]; bare?: boolean[]; gaugeM: number; bed: Bed }
 
 /** The picture of the ballast repeats in this. */
 export const BALLAST_TILE_M = 4;
@@ -151,7 +151,7 @@ class Sheet {
 export function beds(laid: Piece[], all: Piece[], onBridge: (x: number, y: number) => boolean, centre: Place): Part[] {
   const bed = new Sheet(centre), feet = new Sheet(centre), rust = new Ribbon(centre), head = new Ribbon(centre);
   for (const it of laid) {
-    const { points: p, z, dark, lamp, along, gaugeM, bed: { brown } } = it, others = all.filter((q) => q !== it);
+    const { points: p, z, dark, lamp, bare, along, gaugeM, bed: { brown } } = it, others = all.filter((q) => q !== it);
     const section = narrowed(BED, gaugeM), sides = [mirrored(FOOT), FOOT].map((half) => narrowed(half, gaugeM));
     const rows = rowsOf(it), made = rows.map(({ x, y, z: h, rx, ry, run, i, f }) => {
       const near = stretchesNear(others, x, y, REACH_M), mix = (v?: number[]) => (v ? v[i] + f * ((v[i + 1] ?? v[i]) - v[i]) : 0), shine = mix(lamp), bridge = onBridge(p[2 * i], p[2 * i + 1]);
@@ -166,13 +166,13 @@ export function beds(laid: Piece[], all: Piece[], onBridge: (x: number, y: numbe
         const [at, tint] = place(right, up), cover = COVER[Math.sign(right) > 0 ? k : FOOT.length - 1 - k];
         return [at, [...tint.map((v, c) => v * EARTH[c]), bridge && cover === COVER[2] ? 0 : cover]] as const;
       }));
-      return { across, foot, dark: mix(dark), shine };
+      return { across, foot, dark: mix(dark), shine, bare: !!bare?.[i] && !!bare[i + 1] };
     });
     bed.begin(section.length);
-    for (const row of made) bed.row(row.across.map(([at]) => at), row.across.map(([, tint]) => tint), row.dark, row.shine);
+    for (const row of made) if (row.bare) bed.begin(section.length); else bed.row(row.across.map(([at]) => at), row.across.map(([, tint]) => tint), row.dark, row.shine);
     for (const side of [0, 1]) {
       feet.begin(FOOT.length);
-      for (const row of made) feet.row(row.foot[side].map(([at]) => at), row.foot[side].map(([, tint]) => [...tint]), row.dark, row.shine);
+      for (const row of made) if (row.bare) feet.begin(FOOT.length); else feet.row(row.foot[side].map(([at]) => at), row.foot[side].map(([, tint]) => [...tint]), row.dark, row.shine);
     }
     for (const side of [-1, 1]) {
       const at = side * railAt(gaugeM), on = (v: number[]): Along => ({ v, tileM: RAIL_TILE_M, from: along + (side > 0 ? 1.7 : 0) });

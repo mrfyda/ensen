@@ -7,6 +7,7 @@ import * as THREE from "three";
 
 import { FLAT, surfacePicture } from "./surface-pictures.ts";
 import { coversSky, mirrored, throwsShadow } from "./layers.ts";
+import { masonry } from "./masonry-look.ts";
 import { sleeperShape } from "./track-bed.ts";
 import { STONE_SHAPES, stoneShape } from "./track-stones.ts";
 import { shutOut } from "./tunnels.ts";
@@ -184,6 +185,7 @@ function createSurfaces(): Surfaces {
     deck: shutOut(new THREE.MeshStandardMaterial({ map: concrete, color: 0xb5b0a6, roughness: 0.9, side: THREE.DoubleSide })),
     ground: shutOut(new THREE.MeshStandardMaterial({ map: groundTexture(), roughness: 1, side: THREE.DoubleSide, vertexColors: true }), "ground"),
     stone: shutOut(new THREE.MeshStandardMaterial({ map: stoneTexture(), roughness: 0.95, side: THREE.DoubleSide })),
+    ashlar: masonry("ashlar"), formwork: masonry("formwork"),
     lining: shutOut(new THREE.MeshStandardMaterial({ map: concrete, color: 0xb5b0a6, roughness: 0.9, side: THREE.DoubleSide })),
     grass: shutOut(new THREE.MeshStandardMaterial({ map: tuftTexture(), color: 0xe6dec2, alphaTest: 0.35, alphaToCoverage: true, roughness: 1 })),
     painted: shutOut(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.1 })),
@@ -204,11 +206,11 @@ function within(reach: ArrayLike<number>, least: number): number {
 }
 
 /** What throws a shadow that can be told from its own colours, and what is large enough to shut out the sky. */
-const CASTS = new Set<Surface>(["ground", "ballast", "stones", "rust", "concrete", "paving", "cement", "edge", "steel", "mast", "deck", "stone", "lining", "painted"]);
-const COVERS = new Set<Surface>(["ground", "ballast", "concrete", "paving", "cement", "edge", "deck", "stone", "lining"]);
+const CASTS = new Set<Surface>(["ground", "ballast", "stones", "rust", "concrete", "paving", "cement", "edge", "steel", "mast", "deck", "stone", "ashlar", "formwork", "lining", "painted"]);
+const COVERS = new Set<Surface>(["ground", "ballast", "concrete", "paving", "cement", "edge", "deck", "stone", "ashlar", "formwork", "lining"]);
 
 /** What is large enough to be told in water. */
-const MIRRORED = new Set<Surface>(["ground", "concrete", "cement", "mast", "deck", "stone"]);
+const MIRRORED = new Set<Surface>(["ground", "concrete", "cement", "mast", "deck", "stone", "ashlar", "formwork"]);
 
 /** Makes meshes of parts, and unmakes them. */
 export class Mesher {

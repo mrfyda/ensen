@@ -13,10 +13,11 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["x", "y", "kind", "how"],
+        "required": ["x", "y", "high", "kind", "how"],
         "properties": {
           "x": { "type": "array", "items": { "type": "integer" }, "description": "The line down its middle, on the network's grid: the first place in decimetres, then each step." },
           "y": { "type": "array", "items": { "type": "integer" } },
+          "high": { "type": "integer", "minimum": 0, "description": "From the lowest ground under it to the rail (m)." },
           "kind": { "enum": ["arches", "girder", "truss", "through", "double", "slab", "beams", "box", "suspension"] },
           "how": { "enum": ["photograph", "map", "assumed"], "description": "How its kind is known." },
           "spans": { "type": "array", "items": { "type": "number" }, "description": "How long its spans are to one another." },

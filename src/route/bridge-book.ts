@@ -30,7 +30,7 @@ export class BridgeBook {
     }
     return [...on].map(([{ axis, known }, all]) => {
       const body = new BridgeBody(axis, all, ON_IT_M), kind = known?.kind ?? (body.lengthM < 16 ? "slab" : "beams");
-      return { body, kind, paint: known?.paint, haunch: known?.haunch, depth: known?.depth, seed: Math.abs(Math.round(axis[0] + axis[1])) % 97, supports: supportsOf(body, kind, below, known?.spans), tracks: all };
+      return { body, kind, paint: known?.paint, haunch: known?.haunch, depth: known?.depth, seed: Math.abs(Math.round(axis[0] + axis[1])) % 97, supports: supportsOf(body, kind, known?.high ?? 8, below, known?.spans), tracks: all };
     });
   }
 
