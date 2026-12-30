@@ -147,13 +147,14 @@ export class VideoSource {
     });
     this._file.onSamples = (id, _user, samples) => this._onSamples(id, samples);
 
-    await this._openStream(0);
-    this._pump(); // don't await — runs for the life of the source
-    await this._unlessQuiet(ready);
-    this.ensure(0);
-    await this._unlessQuiet(this._waitFor(0));
-    onShare(1);
-    this._onShare = null;
+    try {
+      await this._openStream(0);
+      this._pump(); // don't await — runs for the life of the source
+      await this._unlessQuiet(ready);
+      this.ensure(0);
+      await this._unlessQuiet(this._waitFor(0));
+      onShare(1);
+    } finally { this._onShare = null; }
   }
 
   /** Waits as long as more of the film comes, however slowly. */

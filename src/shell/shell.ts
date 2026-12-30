@@ -60,7 +60,7 @@ function show() {
   back.hidden = to === "home";
   about.hidden = to !== "home";
   keys.textContent = screen.keys ?? SAID[to];
-  (screen.root.querySelector<HTMLElement>("[role=listbox], button.on") ?? (to === "home" ? null : screen.root.querySelector("button")))?.focus({ preventScroll: true });
+  (screen.root.querySelector<HTMLElement>("[role=listbox], .views .on") ?? (to === "home" ? null : screen.root.querySelector("button")))?.focus({ preventScroll: true });
   document.title = to === "home" ? "沿線 ENSEN" : `${WORDS.find((w) => w.screen === to)!.word} · 沿線 ENSEN`;
   tick();
   present();
