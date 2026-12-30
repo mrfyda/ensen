@@ -76,14 +76,15 @@ export async function makeGlobe(): Promise<THREE.Object3D[]> {
         gl_FragColor = vec4(mix(col, mix(vec3(0.012, 0.022, 0.05), vec3(0.24, 0.42, 0.74), smoothstep(-0.15, 0.25, l.z)), rim * 0.7), 1.0); ${OUT}
       }`,
   }));
-  const HIGH = 1.022, air = new THREE.Mesh(new THREE.SphereGeometry(R * HIGH, 96, 48), new THREE.ShaderMaterial({
+  // It begins a little inside the globe, whose edge is made of straight pieces.
+  const HIGH = 1.022, RIM_KM = 14, air = new THREE.Mesh(new THREE.SphereGeometry(R * HIGH, 96, 48), new THREE.ShaderMaterial({
     uniforms: { sun }, side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     vertexShader: "varying vec3 vW; void main() { vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }",
     fragmentShader: `varying vec3 vW; uniform vec3 sun;
       void main() {
         vec3 d = normalize(vW - cameraPosition);
         float b = dot(cameraPosition, d), by = sqrt(max(0.0, dot(cameraPosition, cameraPosition) - b * b)), h = clamp((by - ${R}.0) / (${R}.0 * ${HIGH - 1}), 0.0, 1.0);
-        float a = by < ${R}.0 ? 0.0 : pow(1.0 - h, 3.0), s = smoothstep(-0.25, 0.3, dot(normalize(cameraPosition - b * d), sun));
+        float a = by < ${R - RIM_KM}.0 ? 0.0 : pow(1.0 - h, 3.0), s = smoothstep(-0.25, 0.3, dot(normalize(cameraPosition - b * d), sun));
         gl_FragColor = vec4(mix(vec3(0.05, 0.08, 0.2), mix(vec3(0.9, 0.45, 0.25), vec3(0.35, 0.6, 1.0), smoothstep(0.2, 0.7, s)), s) * a * (0.12 + s) * 0.8, 1.0); ${OUT}
       }`,
   }));

@@ -48,11 +48,11 @@ export class Behind {
     return it;
   }
 
-  /** Brings a train by one of the game's own views of it, for who asked to go along with it: however slow the computer is. */
-  along(train: Shown, view: ViewName): Backdrop {
+  /** Brings a train by one of the game's own views of it, for who asked to go along with it: however slow the computer is. `anew`: though it is there already, which it stays until then. */
+  along(train: Shown, view: ViewName, anew = false): Backdrop {
     const key = keyOf(train), there = [this.shown, this.coming].find((it) => it?.along && it.key === key);
-    if (there) { there.it.along(view); return there.it; }
-    this.dispose();
+    if (there && !anew) { there.it.along(view); return there.it; }
+    if (anew) this.forget(); else this.dispose();
     const it = this.bring(key, train, BESIDE, true);
     it.along(view);
     return it;

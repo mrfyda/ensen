@@ -21,6 +21,8 @@ export class Backdrop {
   onEvery: (ms: number) => void = () => {};
   /** Which view along the train is shown. */
   onView: (view: ViewName) => void = () => {};
+  /** The train has changed ends and leaves again: this one stays where it is. */
+  onTurned: () => void = () => {};
   readonly ready: Promise<void>;
   private readonly worker = new Worker(new URL("./backdrop-worker.ts", import.meta.url), { type: "module", name: "backdrop" });
   private readonly over = document.createElement("canvas");
@@ -38,6 +40,7 @@ export class Backdrop {
         else if ("inside" in data) this.change(data.inside, true);
         else if ("outside" in data) this.change(data.outside, false);
         else if ("sees" in data) this.onView(data.sees);
+        else if ("turned" in data) this.onTurned();
         else if ("ready" in data) resolve();
         else { console.error("behind the menu:", data.failed); reject(new Error(data.failed)); }
       };

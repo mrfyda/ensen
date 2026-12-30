@@ -11,6 +11,7 @@ import { keyOf, shownOf } from "./railway.ts";
 import { made } from "./screen.ts";
 
 import type { ViewName } from "../route/camera-views.ts";
+import type { Backdrop } from "./backdrop.ts";
 import type { TrainWithCalls } from "./board.ts";
 import type { Menu, Screen } from "./screen.ts";
 
@@ -24,7 +25,7 @@ export function beside(menu: Menu, train: TrainWithCalls, first: string, { ahead
     <p class="views" role="group" aria-label="Views of the train">${VIEWS.map((v) => `<button>${CALLED[v]}</button>`).join("")}</p>
     <p class="small" role="status">Going there…</p><p class="go"><button class="second">Drive it from ${attr(train.calls[takenUpAt(train, clock())].station.name)}</button></p>
   </section>`), status = need("[role=status]", root), views = $$<HTMLButtonElement>(".views button", root);
-  let view: ViewName = VIEWS.find((v) => v === first) ?? "ahead", asked = false, there = false;
+  let view: ViewName = VIEWS.find((v) => v === first) ?? "ahead", seen: ViewName | null = null, asked = false, there = false;
 
   function mark() {
     views.forEach((b, i) => { b.classList.toggle("on", VIEWS[i] === view); b.setAttribute("aria-pressed", String(VIEWS[i] === view)); });
@@ -33,14 +34,22 @@ export function beside(menu: Menu, train: TrainWithCalls, first: string, { ahead
   function see(to: ViewName) {
     view = to;
     mark();
+    if (there) status.textContent = "";
     menu.stay("watch", ...place, view);
     bring();
   }
-  function bring() {
+  function bring(anew = false) {
     // The world goes by the real clock: at another hour the train's times are moved instead.
     const shown = shownOf(train), moved = (ms: number | null) => (ms === null ? null : ms - ahead);
-    return menu.behind.along({ ...shown, times: shown.times.map(({ arr, dep }) => ({ arr: moved(arr), dep: moved(dep) })) }, view);
+    return menu.behind.along({ ...shown, times: shown.times.map(({ arr, dep }) => ({ arr: moved(arr), dep: moved(dep) })) }, view, anew);
   }
+  function tellOf(it: Backdrop) {
+    it.onShare = (share) => { if (!there) status.textContent = `Going there… ${Math.round(share * 100)} %`; };
+    it.onView = (now) => { seen = now; if (there) sayView(); };
+    it.onTurned = () => { if (root.isConnected) tellOf(bring(true)); };
+  }
+  /** Why another view is shown than the one that was asked for. */
+  function sayView() { status.textContent = !seen || seen === view || view === "driver" ? "" : seen === "ahead" ? UNDER_ROOF : NO_ROOM; }
   function tick() {
     said(need(".facts", root), attr(doing(train, clock())));
     need(".second", root).textContent = `Drive it from ${train.calls[takenUpAt(train, clock())].station.name}`;
@@ -64,12 +73,11 @@ export function beside(menu: Menu, train: TrainWithCalls, first: string, { ahead
       asked = true;
       see(view);
       const it = bring();
-      it.onShare = (share) => { if (!there) status.textContent = `Going there… ${Math.round(share * 100)} %`; };
-      it.onView = (seen) => { if (there) status.textContent = seen === view ? "" : seen === "ahead" ? UNDER_ROOF : NO_ROOM; };
+      tellOf(it);
       it.ready.then(() => {
         if (!root.isConnected) return;
         there = true;
-        status.textContent = "";
+        sayView();
         screen.mapped = false;
         menu.changed();
       }, () => { status.textContent = "It cannot be shown from close by. You can follow it on the map."; });

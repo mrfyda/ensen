@@ -46,6 +46,8 @@ export type FromBackdrop =
   | { outside: ImageBitmap }
   /** The view along the train that is shown: in a tunnel it can be another than was asked for. */
   | { sees: ViewName }
+  /** The train has changed ends, and goes on another way: it has to be made anew. */
+  | { turned: true }
   /** How far apart its pictures are while the camera moves (ms). */
   | { every: number };
 
@@ -68,8 +70,8 @@ const surface = standIn();
 let shift = 0, view: OutsideView, cabCanvas: OffscreenCanvas, size: Size, drive: Drive, leg: Leg, legAt = 0, calls: TimedCall[] = [], leaves = 0;
 let cab: CabView | null = null, cabAsked = false, goingIn = false, inside = false, resting = false, entering: { glide: Glide; since: number; from: Look } | null = null;
 let look: Look, before: Look, movedAt = 0, moveMs = 0, settle = SETTLES, lastTick = 0, lastPicture = 0, toldLight = 0;
-/** The view along the train that was asked for, if one was; and the last one that was told of. */
-let along: ViewName | null = null, sees: ViewName | null = null, under = false;
+/** The view along the train that was asked for, if one was; the one that was told of since; and whether a roof is in the way of Above. */
+let along: ViewName | null = null, sees: ViewName | null = null, under = false, turns = Infinity;
 const every: number[] = [];
 
 const now = () => Date.now() + shift;
@@ -98,6 +100,7 @@ function go(to: Look, ms: number) {
 function goAlong(to: ViewName) {
   const cut = along === null || inside;
   along = to;
+  sees = null;
   movedAt = performance.now();
   moveMs = SETTLED_S * 1000;
   if (!view) return;
@@ -144,6 +147,7 @@ async function open({ open: shown, look: first, canvas, cab: forCab, ...o }: Ext
   leaves = halves[0][0].dep!;
   legAt = Math.max(0, halves.findLastIndex((h) => now() >= h[0].dep!));
   [leg, calls] = [drive.legs[legAt], halves[legAt]];
+  turns = halves[legAt + 1]?.[0].dep ?? Infinity;
   const { m, vel } = train();
   view = await leg.outside(surface, m, clockS(), asElement(canvas));
   view.setActive(true);
@@ -171,6 +175,7 @@ function tick() {
   const { m, vel } = train(), dt = (now() - lastTick) / 1000, at = { leg: legAt, posM: m, vel };
   if (dt > JUMP_S) { drive.traffic?.begin(clockS(), at); settle = SETTLES; } else drive.traffic?.tick(dt, at);
   lastTick = now();
+  if (lastTick >= turns) { turns = Infinity; post({ turned: true }); }
   if (performance.now() - toldLight > 15_000) {
     toldLight = performance.now();
     settle = Math.max(settle, 8);
