@@ -34,10 +34,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0e11; }
 #still.night { background-image: url(../../assets/menu/night.webp); }
 #behind .backdrop { position: absolute; inset: 0; display: grid; place-items: center; background: #000; opacity: 0; transition: opacity 0.7s; }
 #behind .backdrop.there { opacity: 1; }
-#behind canvas { grid-area: 1 / 1; width: 100%; height: 100%; }
+#behind canvas { grid-area: 1 / 1; width: 100%; height: 100%; object-fit: contain; }
 /* From the cab it is what the drive shows, and as large. */
 #behind .backdrop:not(.inside) canvas:nth-child(2) { visibility: hidden; }
-#behind .inside canvas { width: min(100vw, 177.8vh); height: min(56.25vw, 100vh); }
+#behind .inside canvas:nth-child(-n + 2) { width: min(100vw, 177.8vh); height: min(56.25vw, 100vh); }
 #map { opacity: 0; pointer-events: none; background: #060a10; transition: opacity 0.45s; }
 .mapped #map { opacity: 1; pointer-events: auto; transition-duration: 0.12s; }
 #map .earth { position: absolute; inset: 0; opacity: 0; transition: opacity 0.5s; touch-action: none; cursor: grab; }

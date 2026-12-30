@@ -75,7 +75,7 @@ const every: number[] = [];
 /** The train stands to be looked at; by the light of which moment; and whether one sits in its cab, and is on the way in or out. */
 let stays = false, lightAt: number | null = null, sitting = false, seating = false, begun = false;
 /** Where one wants to be about the train, how near to that one can be for what is in the way, and where one is. */
-let wanted: Stroll | null = null, clear: Stroll | null = null, held: Stroll | null = null, clearedAt = 0;
+let wanted: Stroll | null = null, clear: Stroll | null = null, held: Stroll | null = null, clearFor: Stroll | null = null, clearedAt = 0;
 /** How often what is in the way is looked for, how soon a place or a turn of the head is reached (a second), and how far a head turns (radians). */
 const CLEAR_MS = 110, REACHES = 7, HEAD = { yaw: [-1.2, 1.2], pitch: [-0.7, 0.4] };
 const gaze = { yaw: 0, pitch: 0 }, turned = { yaw: 0, pitch: 0 };
@@ -130,10 +130,17 @@ async function swap(to: Look, asked: number) {
   [look, settle] = [to, SETTLES];
 }
 /** The page shows the last of what was seen until the first of what comes is there. */
-async function leave(inside: boolean) {
-  const last = await createImageBitmap(view.canvas);
-  post({ last, inside }, [last]);
+async function leave(into: boolean) {
+  const last = inside ? fromCab() : await createImageBitmap(view.canvas);
+  post({ last, inside: into }, [last]);
   await new Promise((r) => setTimeout(r, SWAP_MS));
+}
+/** What is seen from the cab: the world, and the cab over it. */
+function fromCab(): ImageBitmap {
+  const { width, height } = view.canvas, both = new OffscreenCanvas(width, height), on = both.getContext("2d")!;
+  on.drawImage(view.canvas, 0, 0);
+  on.drawImage(cabCanvas, 0, 0, width, height);
+  return both.transferToImageBitmap();
 }
 /** Other trains come and stand before this one. */
 function lookAgain() {
@@ -221,8 +228,11 @@ function step(by: Step) {
 }
 /** Goes on to where one wants to be, or as near to that as one sees the train from. */
 function walkOn(dt: number) {
-  if (!wanted || !held || inside) return;
-  if (performance.now() - clearedAt > CLEAR_MS) { clearedAt = performance.now(); clear = vantage.clearOf(wanted, where(), frame); }
+  if (!wanted || !held || inside || entering) return;
+  if (performance.now() - clearedAt > (clearFor === wanted ? LOOK_AGAIN_MS : CLEAR_MS)) {
+    [clearedAt, clearFor] = [performance.now(), wanted];
+    clear = vantage.clearOf(wanted, where(), frame);
+  }
   const f = 1 - Math.exp(-REACHES * dt), { round, high, away } = clear ?? wanted, was = held;
   held = { round: was.round + (round - was.round) * f, high: mix(was.high, high, f), away: mix(was.away, away, f) };
   if (Math.abs(held.round - round) + Math.abs(held.high - high) + Math.abs(held.away - away) > 0.02) settle = Math.max(settle, 8);

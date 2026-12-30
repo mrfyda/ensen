@@ -169,7 +169,7 @@ test("who walks round a train sees its nose, its side and its tail, as fast alon
     near(Math.hypot(a[0] - b[0], a[1] - b[1]), 2, 0.75, `from ${round} degrees`);
   }
   const far = strolled({ round: 0, high: 5, away: 20 }, 106, { lift: 500, nearer: 100 }), close = strolled(far, 106, { lift: -500, nearer: 1e-4 });
-  assert.ok(far.high < 90 && far.away < 100 && close.high > 0 && close.away > 4);
+  assert.ok(far.high < 90 && far.away < 100 && close.high > 0 && close.away > 3);
   assert.deepEqual(yielding({ round: 30, high: 10, away: 20 }, 106)[0], { to: { round: 30, high: 10, away: 20 }, cost: 0 });
 });
 

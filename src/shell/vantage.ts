@@ -15,7 +15,9 @@ const LENGTH = 0.6;
 /** What may be in the way of who walks round a train. */
 const IN_THE_WAY = 0.14;
 /** On the way to the cab: where it is looked at, and what it costs to go round to the other side. */
-const ON_THE_WAY = [0.25, 0.4, 0.55, 0.7, 0.85, 1], ROUND = 0.12;
+const ON_THE_WAY = [0.12, 0.25, 0.4, 0.55, 0.7, 0.85, 1], ROUND = 0.12;
+/** No way goes through the train itself, which is so wide to either side and so high over the rail (m). */
+const HALF_WIDE_M = 1.8, HIGH_M = 4.6, THROUGH_IT = 5;
 /** From one look to another: so many places on the way; nothing may be nearer than this there (m), but for a small part of what is seen; and so much of the train hidden is too much. */
 const FLIGHT = 9, NEAR_M = 1.6, NEAR_PART = 0.15, LOST = 0.4;
 
@@ -86,8 +88,12 @@ export class Vantage {
   /** The way from a look into the cab on which most is seen of the train. */
   wayIn(from: Look, at: Where, frame: Frame): WayIn {
     const own = sideOf(from), ways = [own, -own as 1 | -1].flatMap((side) => WAYS_IN.map((along): WayIn => ({ side, along }))), n = ON_THE_WAY.length;
-    const seen = this.seen(at, frame, ways.flatMap((way) => ON_THE_WAY.map((f) => onWayIn(from, way, f))));
-    const costs = ways.map(({ side }, k) => (side === own ? 0 : ROUND) + Math.max(...seen.slice(k * n, (k + 1) * n).map(({ hidden, before }) => hidden + before)) + seen.slice(k * n, (k + 1) * n).reduce((sum, { hidden, before }) => sum + hidden + before, 0) / n);
+    const looks = ways.flatMap((way) => ON_THE_WAY.map((f) => onWayIn(from, way, f))), { poses, s, line } = this.poses(at, frame, looks);
+    const each = this.seen(at, frame, looks).map(({ hidden, before }, i) => {
+      const { s: along, off } = line.locate(poses[i].x, poses[i].y, line.indexAt(s - looks[i].behind), 120), within = Math.abs(off) < HALF_WIDE_M && poses[i].z < line.at(along).z + HIGH_M && along < s && along > s - this.view.trainM;
+      return hidden + before + (within ? THROUGH_IT : 0);
+    });
+    const costs = ways.map(({ side }, k) => { const along = each.slice(k * n, (k + 1) * n); return (side === own ? 0 : ROUND) + Math.max(...along) + along.reduce((a, b) => a + b, 0) / n; });
     return ways[costs.indexOf(Math.min(...costs))];
   }
 
