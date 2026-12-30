@@ -23,7 +23,7 @@ export function beside(menu: Menu, train: TrainWithCalls, first: string, { ahead
   const root = made(`<section class="column beside" aria-label="Watch">
     <p class="from"><b>${nameOf(train)}</b> to <b>${attr(train.calls.at(-1)!.station.name)}</b></p><p class="facts"></p>
     <p class="views" role="group" aria-label="Views of the train">${VIEWS.map((v) => `<button>${CALLED[v]}</button>`).join("")}</p>
-    <p class="small" role="status">Going there…</p><p class="go"><button class="second">Drive it from ${attr(train.calls[takenUpAt(train, clock())].station.name)}</button></p>
+    <p class="small" role="status">Going there…</p><p class="go"><button class="second"></button></p>
   </section>`), status = need("[role=status]", root), views = $$<HTMLButtonElement>(".views button", root);
   let view: ViewName = VIEWS.find((v) => v === first) ?? "ahead", seen: ViewName | null = null, asked = false, there = false;
 
@@ -51,7 +51,7 @@ export function beside(menu: Menu, train: TrainWithCalls, first: string, { ahead
   /** Why another view is shown than the one that was asked for. */
   function sayView() { status.textContent = !seen || seen === view || view === "driver" ? "" : seen === "ahead" ? UNDER_ROOF : NO_ROOM; }
   function tick() {
-    said(need(".facts", root), attr(doing(train, clock())));
+    said(need(".facts", root), `${attr(doing(train, clock()))} By the timetable${ahead ? ", at another hour than now" : ""}.`);
     need(".second", root).textContent = `Drive it from ${train.calls[takenUpAt(train, clock())].station.name}`;
   }
   const drive = () => menu.drive(train, takenUpAt(train, clock()), hashOf("watch", ...place));

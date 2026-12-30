@@ -26,11 +26,10 @@ import type { Menu, Screen } from "./screen.ts";
 const EARTH = "earth", PORTUGAL = { id: "portugal", name: "Portugal", lat: 39.6, lon: -8.2 };
 /** Where watching was left, as an address has it. */
 const KEPT = "ensen-watch", HOUR = 3_600_000;
-export const BY_THE_TIMETABLE = "By the timetable: the game has no live positions.";
 
 /** How far from now the hour is that is looked at (ms), and the train that is chosen. */
 let ahead = 0, chosen = "";
-const clock = () => now() + ahead;
+const clock = () => now() + ahead, live = () => (ahead ? "By the timetable, at another hour than now." : "By the timetable: the game has no live positions.");
 
 export function watch(menu: Menu, parts: string[]): Screen {
   const { rail } = menu;
@@ -109,7 +108,7 @@ const howMany = (n: number) => (n === 1 ? "1 train is out" : `${n || "No"} train
 
 function country(menu: Menu, rail: Railway): Screen {
   const root = made(`<div class="watching"><section class="column" aria-label="Watch">
-    <h2></h2><p class="small kinds"></p><p class="facts"></p><p class="go"><button class="start">Follow it</button> <span class="small">or pick any train on the map</span></p><p class="small">${BY_THE_TIMETABLE}</p>
+    <h2></h2><p class="small kinds"></p><p class="facts"></p><p class="go"><button class="start">Follow it</button> <span class="small">or pick any train on the map</span></p><p class="small live">${live()}</p>
   </section></div>`), head = need("h2", root), kinds = need(".kinds", root), facts = need(".facts", root), go = need(".go", root), list = new List("Trains that are on their way", choose, open);
   kinds.after(list.root);
   let out: TrainWithCalls[] = [], line: DayLine | null = null, about: TrainWithCalls[] = [];
@@ -152,7 +151,7 @@ function country(menu: Menu, rail: Railway): Screen {
   }
   /** An hour on or back, within the day. */
   function byHours(by: 1 | -1) { const to = clock() + by * HOUR; if (lisbonDate(new Date(to)) === lisbonDate(new Date(now()))) goes(to); }
-  function tick() { fill(); tell(); line!.tick(); }
+  function tick() { fill(); tell(); line!.tick(); said(need(".live", root), live()); }
   need(".start", root).onclick = open;
   tick();
 
@@ -180,7 +179,7 @@ const zoom = ({ map }: Menu, deed: string) => { if (deed === "nearer") map?.zoom
 function follow(menu: Menu, rail: Railway, first: TrainWithCalls): Screen {
   const root = made(`<section class="column" aria-label="Watch">
     <p class="from"></p><h2></h2><p class="facts"></p>
-    <p class="go"><button class="start">Go along beside it</button> <button class="second"></button></p><p class="small">${BY_THE_TIMETABLE}</p>
+    <p class="go"><button class="start">Go along beside it</button> <button class="second"></button></p><p class="small live">${live()}</p>
   </section>`), facts = need(".facts", root), second = need(".second", root);
   let t = first;
 
