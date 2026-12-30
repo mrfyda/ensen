@@ -67,9 +67,21 @@ function kindOf(road: RoadLine["road"], lengthM: number, stony: boolean, highM: 
   return lengthM < 15 ? "slab" : road === "main" && lengthM > 240 ? "box" : "beams";
 }
 
+/** From a road to the crown of the arch under it (m). */
+const CROWN_M = 1.2;
+/** Whether trains pass under the opening of a single arch from one end of a bridge to the other, and not where it comes down. */
+function archClears(body: BridgeBody, { ground, free, noTrain = free }: Below): boolean {
+  const half = body.lengthM / 2 - 0.5, crown = body.topAt(half) - CROWN_M, { x, y } = body.placeAt(half, 0), rise = Math.max(0.6, Math.min(half, (crown - ground(x, y)) * 0.8));
+  for (let u = 0; u <= body.lengthM; u += 0.5) for (const side of [0, 0.5, 1]) {
+    const f = (u - body.lengthM / 2) / half, from = Math.abs(f) < 1 ? crown - rise + rise * Math.sqrt(1 - f * f) : -Infinity, off = body.leftAt(u) + side * (body.rightAt(u) - body.leftAt(u)), at = body.placeAt(u, off);
+    if (!noTrain(at.x, at.y, Math.max(from, ground(at.x, at.y) - 1), body.topAt(u))) return false;
+  }
+  return true;
+}
+
 /** `stony`: whether old bridges there are of cut stone. */
 export function planOf({ x, y, z, wideM, road, after, before }: RoadLine, below: Below, stony: boolean): BridgePlan {
-  const points = x.flatMap((v, i) => [v, y[i]]), body = new BridgeBody(points, [{ points, z }], 1, wideM / 2), highest = Math.max(...z.map((v, i) => v - below.ground(x[i], y[i]))), kind = kindOf(road, body.lengthM, stony, highest);
+  const points = x.flatMap((v, i) => [v, y[i]]), body = new BridgeBody(points, [{ points, z }], 1, wideM / 2), highest = Math.max(...z.map((v, i) => v - below.ground(x[i], y[i]))), likely = kindOf(road, body.lengthM, stony, highest), kind = likely === "arches" && road !== "foot" && !archClears(body, below) ? "slab" : likely;
   const frames = new Map<number, number[]>();
   const supports = supportsOf(body, kind, highest, below, undefined, frames);
   // Where another bridge goes on, what holds this end stands over the track as well.

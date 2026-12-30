@@ -67,6 +67,12 @@ describe("road bridges", () => {
     assert.equal(rampTo(50.2, [[30, 0], [60, 0]], 3.7, flat), null);
   });
 
+  it("are no arch where a train would run into its foot", () => {
+    const stone = { ...road, x: [0, 14], z: [58, 58] }, train = (at: number): Below => ({ ground: flat, free: (x, _y, low, high) => !(Math.abs(x - at) < 1.8 && low < 50.9 + 4.8 && high > 50.5) });
+    assert.equal(planOf(stone, train(7), true).kind, "arches");
+    assert.equal(planOf(stone, train(1.5), true).kind, "slab");
+  });
+
   it("end in a wall on the road that goes on from them, but on no track", () => {
     const ends = (noTrain: Below["free"]) => { const below: Below = { ground: flat, free: () => false, noTrain }, into = masses(); build(planOf(road, below, false), () => true, below, into, AT); return corners(into).filter(([x, , up]) => x > 28 && up < 50); };
     assert.ok(ends(() => true).length > 0, "a wall reaches the ground at the end");

@@ -451,6 +451,12 @@ class Raising {
     const { free, noTrain = free } = this.below, footAt = (v: number) => Math.min(this.foot(v - way * 1.2, out), this.foot(v, out)) - 1.2;
     const back = [0, 1.5, 3, 4.5, 6].find((d) => { const v = u + way * d, low = footAt(v) + this.centre.z; return clearAcross(body, v, 0.5, body.topAt(u) - 0.5, { ground: () => low, free: noTrain }); });
     if (back === undefined) return;
+    if (back && road) {
+      // The deck goes on to its wall.
+      const deck = this.deck(), steps = way > 0 ? [u, u + back] : [u - back, u], inner = deck.rim[deck.rim.length - 1][0];
+      this.rim(into.concrete, deck, steps); this.across(into.concrete, deck.rim[0][0], 0.02, 1, 0.45, steps); this.across(into.concrete, inner, deck.under, -1, 0.5, steps);
+      this.railing(deck, this.tint, steps[0], steps[1]);
+    }
     u += way * back;
     const seat = body.topAt(u) - this.centre.z + up, a = body.leftAt(u) - Math.min(out, body.reach(u, -1)), b = body.rightAt(u) + Math.min(out, body.reach(u, 1)), foot = this.deep(u, out, footAt(u)), floor = body.topAt(u) - this.centre.z + (road ? -0.1 : ON_STEEL.has(kind) ? PLATE_UP - 0.12 : -0.9);
     const box = (near: number, far: number, low: number, top: number, shade: [number, number]) => { const ring = (z: number): Vec[] => ([[near, a], [far, a], [far, b], [near, b]] as const).map(([d, off]) => { const v = this.over(u + way * d, off, 0); return [v[0], z, v[2]]; }); if (top - low > 0.05) faces.prism(ring(low), ring(top), shade, 0.8); };
