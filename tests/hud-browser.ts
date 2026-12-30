@@ -9,6 +9,7 @@
 //    --shots DIR   keep a picture of each
 //    --outside     over the train from outside
 //    --only TEXT   of the states with this in their name
+//    --firefox F   in this browser instead
 // ─────────────────────────────────────────────────────────────────────────
 
 import { parseArgs } from "node:util";
@@ -16,11 +17,11 @@ import { parseArgs } from "node:util";
 import { browse, open } from "./game-page.ts";
 
 const { values: o, positionals: [drive = "16420/2026-12-29"] } = parseArgs({ allowPositionals: true, options: {
-  url: { type: "string", default: "http://localhost:5173/" }, shots: { type: "string" }, outside: { type: "boolean", default: false }, only: { type: "string", default: "" },
+  url: { type: "string", default: "http://localhost:5173/" }, shots: { type: "string" }, outside: { type: "boolean", default: false }, only: { type: "string", default: "" }, firefox: { type: "string" },
 } });
 const SIZES = [[1280, 720], [1440, 900], [1920, 1080]];
 
-const browser = await browse(), { page, said } = await open(browser, o.url, drive), faults = new Map<string, string[]>();
+const browser = await browse({ firefox: o.firefox }), { page, said } = await open(browser, o.url, drive), faults = new Map<string, string[]>();
 if (o.outside) { await page.keyboard.press("v"); await page.waitForTimeout(2500); }
 
 const names = await page.evaluate(async (outside) => {
