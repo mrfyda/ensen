@@ -138,6 +138,19 @@ whether it is wood, scrub, field or grass.
 `scenery/` is a database derived from OpenStreetMap and EUBUCCO and is available under the
 ODbL 1.0. Wherever it is shown it needs the credits in `scenery/index.json`.
 
+What grows there is on Portugal's own land-use map, the
+[Carta de Uso e Ocupação do Solo 2023](https://www.dgterritorio.gov.pt/dados-abertos) of the
+Direção-Geral do Território (CC BY 4.0): vineyards, olive groves, cork oaks, pines and twenty
+more kinds. `network/plants/` is made from it, and is committed. Making it again takes 900 MB
+of download the first time:
+
+```bash
+python3 tools/plants.py /tmp/cos
+```
+
+It is changed in that it is cut into cells of 25 m near the track and 50 m as far as hills are
+seen. Wherever it is shown it needs the credit in `network/plants.json`.
+
 ## Test
 
 ```bash
@@ -212,6 +225,7 @@ cab or beside the track, and is on the dev server only.
 | The display while driving: where its parts are, what they say, and both on the page; the timetable on paper and on the screen | `src/route/hud-layout.ts`, `hud-words.ts`, `service-hud.ts`; `timetable-card.ts` (ADR-0013) |
 | The world outside: the train and cameras; the world of one line, or of the Network as it is driven; light | `src/route/outside-view.ts`; `route-world.ts`, `network-world.ts` (opened by `built-world.ts`); `route-light.ts`, `daylight.ts` |
 | How that world is made, in a worker: track near the train, tunnels, wires, land, houses | `src/route/world-builder.ts` and what it uses: `near-track.ts`, `bores.ts`, `overhead-line.ts`, `world-parts.ts`, `land*.ts` |
+| Plants: where each stands, what the time of year makes of them and of the land, their shapes, and how they are drawn | `src/route/growth.ts` (from `land-use.ts`), `season.ts`, `plant-kinds.ts` and `plant-shapes.ts`, `plant-look.ts` |
 | 3D models: a Unit's exterior, named by id from its profile, and the cab its HUD skin brings | `src/unit-models/` |
 | The shell (splash → menu → line → service) | `src/shell/` — entry `index.html` |
 | Cab HUD skins (code, named by id from data) | `src/hud-skins/<id>.ts` (ADR-0010 D4) |
@@ -227,6 +241,8 @@ cab or beside the track, and is on the dev server only.
 | What rock the line runs through, which decides how its cuttings and walls look | `tools/rock.py` → `network/rock.json`, from geological maps that [Macrostrat](https://macrostrat.org) serves (CC BY 4.0); where they know of none it is taken for earth |
 | What each bridge of the railway is built of | `tools/bridges.ts` → `network/bridges.json`: by photographs for the great ones (`network/bridges.yaml`, by hand, each with its source), by the map's tags for a few, and assumed by age, length and height for the rest; the file says which |
 | What each tunnel of the railway is lined with, and whether it has lamps | `tools/tunnels.ts` → `network/tunnels.json`: by photographs and descriptions for a few (`network/tunnels.yaml`, by hand, each with its source), and assumed by age, length and rock for the rest; the file says which |
+| What grows beside the railway, by the national land-use map | `tools/plants.py` (needs numpy and Pillow) → `network/plants.json` and `network/plants/` |
+| The leaves, twigs and vines that plants are made of, for each season | `blender/plants/sprays.py` → `assets/plants/`; their shapes and colours are assumed |
 | The clouds | `tools/skies.py` (needs numpy and Pillow) → `assets/skies/`: taken out of photographs free of rights, named in its `credits.json`. The date and place choose one of six kinds of sky (`src/route/skies.ts`) |
 | The land and everything on it along the network → generated, not committed | `tools/scenery.py` → `scenery/` (`report.txt` says what is guessed, coarse or dropped), drawn as a train moves; beside one exported line: `tools/scenery_line.py` |
 | Train profiles (physics + where the axles are + what it sounds like + cab HUD skin id) | `trains/<id>/profile.yaml` (ADR-0007) |
