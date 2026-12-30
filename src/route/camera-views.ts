@@ -1,7 +1,7 @@
 // CAMERA VIEWS — the five places a train is seen from, and what there is to see from each:
 // how a camera is held, what is in its way, and how it is carried from one to the next.
 //
-// How the views behave is after melb.now's. Pure arithmetic, in metres east (x), north (y)
+// How the views behave is after melb.now's, but for how Above is held. Pure arithmetic, in metres east (x), north (y)
 // and up (z) and radians anticlockwise from east, as alignment.ts has it.
 
 import type { Alignment } from "./alignment.ts";
@@ -68,7 +68,7 @@ export function wayAt(line: Alignment, s: number, halfM: number): { way: number;
 /** A camera that goes along: it looks at a point so far `behind` the nose, and is held from there: along the line, to the right of it and above its rails, or `round` that point. */
 export interface Arm { behind: number; along: number; right: number; up: number; round: number }
 type Following = Exclude<ViewName, "curb" | "driver">;
-/** `less`: how much less it is liked than others with as little in the way. */
+/** `up` is from where the view is held of itself in Above. `less`: how much less it is liked than others with as little in the way. */
 export type Lane = Pick<Arm, "right" | "up" | "round"> & { less: number };
 
 const lane = (right: number, up: number, less = 0, round = 0): Lane => ({ right, up, round: round * RAD, less });
@@ -76,11 +76,11 @@ const lane = (right: number, up: number, less = 0, round = 0): Lane => ({ right,
 export const LANES: Record<Following, Lane[]> = {
   behind: [lane(10, 9.5), lane(-10, 9.5), lane(6, 11), lane(-6, 11), lane(0, 13, 0.05), lane(4.6, 3.1, 0.3), lane(-4.6, 3.1, 0.3)],
   ahead: [lane(-6.5, 3.4), lane(-4.5, 3.4), lane(8, 3.4), lane(5.5, 3.4), lane(-6.5, 8.6, 0.05), lane(6.5, 8.6, 0.05), lane(0, 9.5, 0.05)],
-  above: [lane(0, 52), lane(0, 52, 0, 25), lane(0, 52, 0, -25), lane(0, 52, 0.05, 50), lane(0, 52, 0.05, -50), lane(0, 80, 0.05)],
+  above: [lane(0, 0, 0, 8), lane(0, 0, 0, -8), lane(0, 0, 0.02, 25), lane(0, 0, 0.02, -25), lane(0, 0, 0.05, 50), lane(0, 0, 0.05, -50), lane(0, 30, 0.05, 8)],
 };
 /** Angle of view, and how far the look is turned towards where the train goes, and up, so that it does not stand in the middle (degrees). */
 export const LENS: Record<ViewName, { fov: number; lead: number; tilt: number }> = {
-  behind: { fov: 36.87, lead: 0, tilt: 0 }, ahead: { fov: 36.87, lead: 5, tilt: 3 }, curb: { fov: 44, lead: 6, tilt: 4 }, above: { fov: 46, lead: 0, tilt: 8 }, driver: { fov: 58, lead: 0, tilt: 0 },
+  behind: { fov: 36.87, lead: 0, tilt: 0 }, ahead: { fov: 36.87, lead: 5, tilt: 3 }, curb: { fov: 44, lead: 6, tilt: 4 }, above: { fov: 46, lead: 0, tilt: 0 }, driver: { fov: 58, lead: 0, tilt: 0 },
 };
 /** Above the rail: what a camera looks at on the train. */
 const LOOKED_AT_M = 3;
@@ -91,9 +91,13 @@ export const SETTLED_S = 11;
 export function armOf(view: Following, trainM: number, { right, up, round }: Omit<Lane, "less">, seconds = Infinity): Arm {
   if (view === "behind") return { behind: Math.min(0.45 * trainM, 16), along: -Math.min(trainM, 36) - 15, right, up, round };
   if (view === "ahead") return { behind: Math.min(0.3 * trainM, 7), along: 27 - 9 * smooth(seconds / 9), right, up, round };
-  const nearer = smooth(seconds / SETTLED_S);
-  return { behind: Math.min(0.45 * trainM, 30), along: -125 + 16 * nearer, right, up: up + 16 * (1 - nearer), round };
+  const far = Math.max(ABOVE_M[0], Math.min(ABOVE_M[1], 1.5 * trainM)) * (1.15 - 0.15 * smooth(seconds / SETTLED_S)), high = (DOWN + lower(trainM)) * RAD;
+  return { behind: 0.3 * trainM, along: -far * Math.cos(high), right, up: up + LOOKED_AT_M + far * Math.sin(high), round };
 }
+/** From above one looks down so much that the horizon is just out of the picture, and the line ahead of the train in it; from so far, for a short train and a long one (degrees, m). */
+const DOWN = 25, ABOVE_M = [130, 480];
+/** How much lower than the middle of the picture a train is held in Above: a long one fills the lower half by itself (degrees). */
+export const lower = (trainM: number): number => 8 * (1 - smooth(trainM / 120));
 
 /** Where that puts the camera and what it looks at, with the train's nose at `s`. */
 export function heldAt(line: Alignment, s: number, { behind, along, right, up, round }: Arm): { eye: Point; at: Point; way: number } {
@@ -104,8 +108,8 @@ export function heldAt(line: Alignment, s: number, { behind, along, right, up, r
 }
 
 /** Looks at a point from a place, a little ahead of it and over it. */
-export function framed(view: ViewName, eye: Point, at: Point, way: number): Pose {
-  const { fov, lead, tilt } = LENS[view], pose = aimed(eye, at, fov);
+export function framed(view: ViewName, eye: Point, at: Point, way: number, tilt = LENS[view].tilt): Pose {
+  const { fov, lead } = LENS[view], pose = aimed(eye, at, fov);
   return { ...pose, yaw: pose.yaw + lead * RAD * Math.sin(turn(pose.yaw, way)), pitch: pose.pitch + tilt * RAD };
 }
 
@@ -125,11 +129,13 @@ export interface Spot extends Point { s: number; off: number }
 
 export class Sight {
   private readonly o: Around;
-  constructor(o: Around) { this.o = o; }
+  /** From one point of the path to the next (m). */
+  private readonly stepM: number;
+  constructor(o: Around) { this.o = o; this.stepM = (o.line.length - o.line.start) / (o.line.points.length / 2 - 1); }
 
   /** Where along the path a place is, and how far right of it. `near` is about how far along. */
   spot({ x, y, z }: Point, near: number): Spot {
-    const { line } = this.o, { s, off } = line.locate(x, y, line.indexAt(near), 60);
+    const { line } = this.o, i = line.indexAt(near), away = Math.hypot(line.points[2 * i] - x, line.points[2 * i + 1] - y), { s, off } = line.locate(x, y, i, 8 + Math.ceil((1.4 * away) / this.stepM));
     return { x, y, z, s, off };
   }
 
