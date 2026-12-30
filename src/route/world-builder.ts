@@ -39,7 +39,7 @@ import type { Place } from "./ribbon.ts";
 import type { Box, Heap } from "./standing.ts";
 import type { Bore } from "./tunnels.ts";
 import type { Board, Part, PartsBuilder } from "./world-parts.ts";
-import type { NetworkBridges, NetworkPiece, NetworkPlants, NetworkPlantsSquare, NetworkRoads, NetworkRoadsSquare, NetworkRock, NetworkTunnels, RailwayNetwork, Scenery, SceneryGround, SceneryThings } from "../../schemas/types.js";
+import type { NetworkBridges, NetworkCanopies, NetworkPiece, NetworkPlants, NetworkPlantsSquare, NetworkRoads, NetworkRoadsSquare, NetworkRock, NetworkTunnels, RailwayNetwork, Scenery, SceneryGround, SceneryThings } from "../../schemas/types.js";
 
 export interface WorldSources {
   index: RailwayNetwork;
@@ -51,6 +51,8 @@ export interface WorldSources {
   /** Left out, all bridges are of concrete. */
   bridges?: NetworkBridges;
   tunnels?: NetworkTunnels;
+  /** Left out, all canopies are of steel. */
+  canopies?: NetworkCanopies;
   /** Left out, roads are only painted on the ground. */
   roads?: { index: NetworkRoads; square(id: string): Promise<NetworkRoadsSquare> };
   /** Left out, what grows is what is usual in the region. */
@@ -655,6 +657,7 @@ class Land {
     if (!ground) return null;
     const square = { land: new LandSquare(ground, this.cellM), ground, things: things && new SquareThings(scenery!, id, ground, things, TILE_M, this.use), roads: ways && new RoadNet(roads!.index, ways, this.cellM) };
     if (square.things) square.things.near = square.roads;
+    for (const { near: [x, y] } of this.sources.canopies?.concrete ?? []) square.things?.castConcrete(x, y);
     if (ways?.bridges) square.things?.addBridges({ ...ways.bridges, kind: ways.bridges.kind.map((k) => roads!.index.kinds[k]) });
     square.things?.climb((x, y) => square.land.at(x, y), this.hung);
     if (this.asked.has(id)) this.there.set(id, square);

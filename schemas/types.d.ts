@@ -1652,6 +1652,33 @@ export interface NetworkTunnels {
 }
 
 /**
+ * Kept by hand. Canopies over platforms that are known not to be of steel, as all others are assumed to be.
+ */
+export interface NetworkCanopies {
+  /**
+   * Where that is known from.
+   */
+  source: string;
+  /**
+   * Umbrellas of concrete in a row, each on a column.
+   */
+  concrete: {
+    /**
+     * A place under it, on the network's grid (m).
+     *
+     * @minItems 2
+     * @maxItems 2
+     */
+    near: number[];
+    station: string;
+    /**
+     * The photograph, or that it is assumed.
+     */
+    source: string;
+  }[];
+}
+
+/**
  * What the numbers in network/roads/ stand for, and for which squares there are any. Written by tools/roads.ts.
  */
 export interface NetworkRoads {

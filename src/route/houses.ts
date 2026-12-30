@@ -71,6 +71,8 @@ const TALL_M = 11, WIDE_M2 = 1100;
 const EAVES_M = 0.35, POST_APART_M = 8;
 /** From a floor to its windows: the ground can come so high before they are left out. */
 const SILL_M = 0.9;
+/** One umbrella of a canopy of concrete, how much higher its edge is than other canopies, how far its middle hangs below that, and how thick it is (m). */
+const UMBRELLA_M = 12, EDGE_UP_M = 0.25, HANGS_M = 1.2, SHELL_M = 0.13, CAST = new THREE.Color(0x8d877b), PALE = new THREE.Color(0xc9c5bb);
 /** What the tiles over a ridge are like, which are plain. */
 const CLAY = new THREE.Color(0xa8705a), OLD_CLAY = new THREE.Color(0x86695c);
 /** Tiles are redder or greyer with age. */
@@ -112,6 +114,8 @@ export interface House {
   town?: boolean;
   /** Of what stone old houses here are built, if they show it. */
   stone?: "rubble" | "ashlar" | null;
+  /** A canopy that is umbrellas of concrete. */
+  concrete?: boolean;
   /** Which of the paints and bays it has. */
   seed: number;
 }
@@ -124,6 +128,33 @@ export interface Stand { outline: THREE.Vector2[]; z: number[] }
 
 /** A sheet on posts, not a building with walls: platform roofs, shelters, and halls over the tracks. */
 export const onPosts = ({ kind, lifted }: Pick<House, "kind" | "lifted">) => kind === "canopy" || kind === "roof" || (lifted && kind === "station");
+
+/** Umbrellas of concrete in a row, level all round their edges and lowest in the middle, where each stands on its column. */
+export class Umbrellas {
+  readonly u: THREE.Vector2;
+  readonly n: THREE.Vector2;
+  /** How long each is, half its width, and where the middle of the first is along the row and across it (m). */
+  readonly long: number;
+  readonly half: number;
+  readonly first: number;
+  readonly middle: number;
+  readonly many: number;
+  readonly edge: number;
+
+  constructor(outline: THREE.Vector2[], base: number) {
+    const { u, lo, hi } = along(outline), [[from, to] = [0, 0]] = across(outline, u, (lo + hi) / 2);
+    this.u = u; this.n = new THREE.Vector2(-u.y, u.x);
+    this.many = Math.max(1, Math.round((hi - lo) / UMBRELLA_M)); this.long = (hi - lo) / this.many;
+    this.half = (to - from) / 2; this.first = lo + this.long / 2; this.middle = (from + to) / 2; this.edge = base + EDGE_UP_M;
+  }
+
+  /** The underside, so far from the middle of an umbrella along the row and across it, each from 0 to 1. */
+  at(a: number, b: number): number { return this.edge - HANGS_M * (1 - a) * (1 - b); }
+  under(x: number, y: number): number {
+    const t = (x * this.u.x + y * this.u.y - this.first) / this.long, off = Math.abs(x * this.n.x + y * this.n.y - this.middle) / this.half;
+    return this.at(Math.min(1, 2 * Math.abs(t - Math.round(t))), Math.min(1, off));
+  }
+}
 
 export class Houses {
   private readonly pos: number[] = [];
@@ -152,6 +183,7 @@ export class Houses {
   }
 
   add(it: House): void {
+    if (it.concrete) return;          // built with its columns
     const { outline: p, kind, middle, top, base, ground, lifted, close, seed, line, town, stone } = it, area = Math.abs(THREE.ShapeUtils.area(p)), h = top - middle, thin = onPosts(it);
     const style = thin ? STYLES.canopy : styleOf(kind, lifted ? top - base : h, area), paint = style.paints[seed % style.paints.length];
     const floors = Math.max(1, Math.round((lifted ? top - base : h) / (style.floorM ?? FLOOR_M))), floor = (lifted ? top - base : h) / floors, from = lifted ? base : middle, shift = seed % BAYS;
@@ -317,7 +349,8 @@ export class Houses {
    * elsewhere on the ground, where that is not `blocked`, in one row along its middle or two if it is wide.
    * None is where it would be `tight` for a train.
    */
-  posts({ outline: p, base, close }: House, ground: (x: number, y: number) => number, platforms: Stand[], blocked: (x: number, y: number) => boolean, tight = (_x: number, _y: number) => false): void {
+  posts({ outline: p, base, close, concrete }: House, ground: (x: number, y: number) => number, platforms: Stand[], blocked: (x: number, y: number) => boolean, tight = (_x: number, _y: number) => false): void {
+    if (concrete) { this.umbrellas(new Umbrellas(p, base), p, (v) => { const on = platforms.find(({ outline: q }) => holds(q, v)); return on ? on.z[nearest(on.outline, v)] : ground(v.x, v.y); }); return; }
     const { u, lo, hi } = along(p), n = new THREE.Vector2(-u.y, u.x), long = hi - lo, each = Math.max(1, Math.round((long - 3) / POST_APART_M)), end = Math.min(1.5, long / 4);
     const beams: { t: number; from: number; to: number }[] = [], under = platforms.filter(({ outline: q }) => q.some((v) => holds(p, v)) || p.some((v) => holds(q, v)) || Array.from({ length: each + 1 }, (_, i) => lo + end + ((long - 2 * end) * i) / each).some((t) => shared(p, q, u, t).length));
     for (let i = 0; i <= each; i++) {
@@ -336,6 +369,29 @@ export class Houses {
       }
     }
     if (close) this.frame(beams, u, n, base, p);
+  }
+
+  private umbrellas(it: Umbrellas, p: THREE.Vector2[], floor: (v: THREE.Vector2) => number): void {
+    const { u, n, half, long } = it, N = 4, layer = FACINGS.indexOf("concrete") / 255, wide = (z: number, at: THREE.Vector2, a: number, b: number): [number, number, number][] => [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([s, r]) => [at.x + u.x * a * s + n.x * b * r, at.y + u.y * a * s + n.y * b * r, z]);
+    for (let i = 0; i < it.many; i++) {
+      const at = u.clone().multiplyScalar(it.first + i * long).addScaledVector(n, it.middle);
+      for (const s of [1, -1]) for (const r of [1, -1]) for (const up of [1, -1]) {
+        const first = this.pos.length / 3;
+        for (let k = 0; k <= N; k++) for (let m = 0; m <= N; m++) {
+          const a = k / N, b = m / N, [along, over] = [(-HANGS_M * (1 - b) * 2 * s) / long, (-HANGS_M * (1 - a) * r) / half], l = Math.hypot(along, over, 1) * up, x = at.x + (u.x * s * a * long) / 2 + n.x * r * b * half, y = at.y + (u.y * s * a * long) / 2 + n.y * r * b * half;
+          this.pos.push(x, it.at(a, b) + (up > 0 ? SHELL_M : 0), -y); this.nor.push((u.x * along + n.x * over) / l, 1 / l, -(u.y * along + n.y * over) / l);
+          this.uv.push((s * a * long) / 2 / SPREAD_M, (r * b * half) / SPREAD_M); this.col.push(CAST.r, CAST.g, CAST.b, layer);
+        }
+        for (let k = 0; k < N; k++) for (let m = 0; m < N; m++) { const [a, b, c, d] = [first + k * (N + 1) + m, first + (k + 1) * (N + 1) + m, first + (k + 1) * (N + 1) + m + 1, first + k * (N + 1) + m + 1]; this.index.push(...(s * r * up > 0 ? [a, b, c, a, c, d] : [a, c, b, a, d, c])); }
+      }
+      // The column is widest where it takes the roof.
+      const top = it.at(0, 0) + SHELL_M / 2, rings = [[floor(at) - 0.05, 0.46, 0.38], [top - 0.95, 0.36, 0.3], [top, 0.64, 0.54]].map(([z, a, b]) => wide(z, at, a, b));
+      for (let k = 1; k < rings.length; k++) for (let q = 0; q < 4; q++) {
+        const [a, b, c, d] = [rings[k - 1][(q + 3) % 4], rings[k - 1][q], rings[k][q], rings[k][(q + 3) % 4]], high = (c[2] - b[2]) / SPREAD_M, [f, g] = [b, c].map((v) => new THREE.Vector3(...v).sub(new THREE.Vector3(...a))), out = f.cross(g).normalize();
+        this.face("plain", PALE, [out.x, out.y, out.z], [[...a, 0, 0], [...b, 0.2, 0], [...c, 0.2, high], [...d, 0, high]]);
+      }
+    }
+    p.forEach((a, k) => { const b = p[(k + 1) % p.length], l = a.distanceTo(b); if (l > 0.05) this.face("concrete", PALE, [(b.y - a.y) / l, -(b.x - a.x) / l, 0], [[a.x, a.y, it.edge, 0, 0], [b.x, b.y, it.edge, l / SPREAD_M, 0], [b.x, b.y, it.edge + SHELL_M, l / SPREAD_M, 0.03], [a.x, a.y, it.edge + SHELL_M, 0, 0.03]]); });
   }
 
   /** A post with its two braces. */

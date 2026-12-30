@@ -13,7 +13,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { unstep } from "../content/packed.ts";
 import { BED_M } from "./alignment.ts";
 import { Growth } from "./growth.ts";
-import { Houses, onPosts } from "./houses.ts";
+import { Houses, onPosts, Umbrellas } from "./houses.ts";
 import { USE_LIST, USES } from "./land-use.ts";
 import { fieldAt, fieldColour, landColour, PLOT_M, plotColour, sownIn } from "./season.ts";
 import { REACH_M, Shore } from "./shores.ts";
@@ -158,6 +158,8 @@ export class SquareThings {
   private readonly rises = new Map<number, number>();
   /** Undersides of the roofs over platforms (m above the sea), high enough to stand under. */
   private readonly raised = new Map<number, number>();
+  /** Canopies of concrete. */
+  private readonly concrete = new Set<number>();
   private readonly trees: { x: Float64Array; y: Float64Array; h: number[]; leaf: number[] } | null;
   private readonly rows: (Shapes & { h: number[]; leaf: number[] }) | null;
   private readonly cover: (Shapes & { kind: number[]; seen: Set<number> }) | null;
@@ -496,7 +498,7 @@ export class SquareThings {
     // Uphill a house is lower than it is in the middle, but not buried.
     const top = lifted ? under - at.z + (raised !== undefined && !b.base.has(i) ? SHEET_M : Math.max(0.3, h)) : thin ? Math.max(middle + h, high + 2.4) : Math.max(middle + h, high + LEAST_M, floor + 1);
     const base = lifted ? under - at.z : thin ? top - SHEET_M : Math.max(low - 0.5, floor), close = seen?.close(c.x + at.x, c.y + at.y) ?? false;
-    return { outline, kind, middle, top, base, ground: seen && here, lifted, close, seed: Math.abs(i * 7 + Math.round(b.x[b.start[i]])) % 97 };
+    return { outline, kind, middle, top, base, ground: seen && here, lifted, close, concrete: this.concrete.has(i), seed: Math.abs(i * 7 + Math.round(b.x[b.start[i]])) % 97 };
   }
 
   /** The names on the station buildings of a tile: on the side towards the track and on both ends, where one who comes by train sees them. */
@@ -518,10 +520,16 @@ export class SquareThings {
     return out;
   }
 
+  /** Whatever canopy is over a place is of concrete. */
+  castConcrete(x: number, y: number): void {
+    const b = this.buildings;
+    if (b) for (const i of b.base.keys()) if (this.kinds.buildingKinds[b.kind[i]] === "canopy" && meets(b, i, x, y, x, y) && holds(b, i, x, y)) this.concrete.add(i);
+  }
+
   /** The underside of a roof on posts over a place, m above the sea; null if there is none. */
   roofOver(x: number, y: number): number | null {
     const b = this.buildings;
-    if (b) for (const [i, z] of [...this.raised, ...b.base]) if (onPosts({ kind: this.kinds.buildingKinds[b.kind[i]], lifted: true }) && meets(b, i, x, y, x, y) && holds(b, i, x, y)) return z;
+    if (b) for (const [i, z] of [...this.raised, ...b.base]) if (onPosts({ kind: this.kinds.buildingKinds[b.kind[i]], lifted: true }) && meets(b, i, x, y, x, y) && holds(b, i, x, y)) return this.concrete.has(i) ? new Umbrellas(Array.from({ length: b.start[i + 1] - b.start[i] }, (_, k) => new THREE.Vector2(b.x[b.start[i] + k], b.y[b.start[i] + k])), z).under(x, y) : z;
     return null;
   }
 

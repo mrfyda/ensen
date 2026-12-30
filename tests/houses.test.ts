@@ -4,7 +4,7 @@ import * as THREE from "three";
 import { test } from "vitest";
 import assert from "node:assert/strict";
 
-import { FACINGS, Houses } from "../src/route/houses.ts";
+import { FACINGS, Houses, Umbrellas } from "../src/route/houses.ts";
 
 import type { Coarse } from "../src/route/houses.ts";
 
@@ -83,6 +83,18 @@ test("the columns of a roof stand on the platforms under it, also on one too nar
   ], () => true);
   assert.equal(feet.length, 12);
   assert.ok(feet.every(({ y, foot }) => (Math.abs(y - 2.2) < 0.01 && Math.abs(foot - 0.85) < 0.01) || (Math.abs(y - 9.5) < 0.01 && Math.abs(foot - 0.95) < 0.01)));
+});
+
+test("a canopy of concrete is level round its edge, and hangs down to a column in the middle of each umbrella", () => {
+  const p = outline([0, 0], [36, 0], [36, 8], [0, 8]), it = new Umbrellas(p, 4), out = new Houses(), stand = { outline: p, z: p.map(() => 0.9) };
+  assert.equal(it.many, 3);
+  for (const [x, y] of [[0, 4], [12, 4], [18, 0], [30, 8]]) assert.ok(Math.abs(it.under(x, y) - it.edge) < 1e-6, `at ${x}, ${y}`);
+  assert.ok(it.under(18, 4) < it.edge - 1 && it.under(18, 4) > 0.9 + 2);
+  const house = { outline: p, kind: "canopy", middle: 0, top: 4.4, base: 4, ground: () => 0, lifted: true, close: true, concrete: true, seed: 1 };
+  out.add(house); out.posts(house, () => 0, [stand], () => false);
+  const at = out.geometry()!.getAttribute("position"), ys = Array.from({ length: at.count }, (_, i) => at.getY(i));
+  assert.ok(Math.abs(Math.min(...ys) - 0.85) < 0.01 && Math.max(...ys) < it.edge + 0.2);
+  assert.equal(new Set(Array.from({ length: at.count }, (_, i) => i).filter((i) => at.getY(i) < 1).map((i) => Math.round((at.getX(i) - 6) / 12))).size, 3, "three columns");
 });
 
 test("near the line a wall has openings set back in it, and none of it is left open", () => {
