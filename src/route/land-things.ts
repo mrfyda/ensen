@@ -350,12 +350,12 @@ export class SquareThings {
         ctx.strokeStyle = `rgb(${Math.round(127.5 * (1 + (d + STEP / 2) / EDGE_M))},0,0)`; ctx.lineWidth = wide * px; trace(r, i, false); ctx.stroke();
       }
     }
-    // Near track they are laid, not always just where the map has them: what shows of the ground under those has their colour, and no lines.
+    // Near track they are laid, not always just where the map has them: what shows of the ground beside those is bare earth.
     const laid = this.near?.within(x - 25, y - 25, x + sizeM + 25, y + sizeM + 25) ?? [], stroke = (wideM: number, colour: string) => (w: Way) => { ctx.strokeStyle = colour; ctx.lineWidth = Math.max(0, 2 * w.half + wideM) * px; ctx.beginPath(); w.x.forEach((u, k) => { ctx[k ? "lineTo" : "moveTo"]((u - x) * px, ctx.canvas.height - (w.y[k] - y) * px); }); ctx.stroke(); };
     ctx.globalCompositeOperation = "source-over";
     laid.forEach(stroke(2 * EDGE_M + MOVED_M, "#000"));
     ctx.globalCompositeOperation = "lighten";
-    laid.filter((w) => w.surface !== "earth" && w.surface !== "gravel").forEach(stroke(2 * EDGE_M, "rgb(0,128,0)"));
+    laid.filter((w) => w.surface !== "earth" && w.surface !== "gravel").forEach(stroke(2 * EDGE_M, "rgb(0,255,0)"));
     for (let d = -EDGE_M + STEP / 2; d < EDGE_M; d += STEP) laid.forEach(stroke(-2 * d, `rgb(${Math.round(127.5 * (1 + (d + STEP / 2) / EDGE_M))},0,0)`));
     ctx.globalCompositeOperation = "source-over";
   }
