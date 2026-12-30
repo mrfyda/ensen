@@ -55,21 +55,40 @@ test("a crossing leaves the rails free, has its arms beside the road, and only h
   }
 });
 
+test("where the track climbs, the road that crosses it leans as it does, and is level across again further off", () => {
+  const n = net([[100, 80, 100, 100, 5, 6, 1, 0], [100, 100, 100, 200, 5, 6, 1, 0]], { crossings: [{ x: 1000, y: 1000, z: 500, turn: 900, rail: 0, climb: 20, gaugeMm: 1668, w: 60, surface: 0 }] });
+  for (const x of [97.2, 100, 102.8]) assert.ok(Math.abs(n.settle(x, 100, 0) + 0.08 - (5 + (x - 100) * 0.02)) < 0.005, `at ${x}: ${n.settle(x, 100, 0)}`);
+  assert.ok(Math.abs(n.settle(102.8, 170, 0) - 4.92) < 0.02);
+  for (const [x, y, z] of corners(laid(n).g)) if (Math.abs(y - 100) < 1.7 && Math.abs(x - 100) < 3 && z > 4.8) assert.ok(Math.abs(z - (5 + (x - 100) * 0.02)) < 0.05, `${x} ${y} ${z}`);
+});
+
+test("no scrap of a kerb is left between a track and a street that ends beside it", () => {
+  const { g } = laid(net([[100, 0, 100, 200, 5, 6, 1, 3], [102.9, 106, 200, 106, 5, 6, 0, 0]], { crossings: [{ x: 1000, y: 1000, z: 500, turn: 900, rail: 0, gaugeMm: 1668, w: 60, surface: 0 }] }));
+  const high = corners(g).filter(([x, , z]) => x > 103 && x < 104.7 && z > 5.1 && z < 5.2);
+  assert.ok(high.some(([, y]) => y < 98) && high.some(([, y]) => y > 109), "it goes on beyond both");
+  assert.equal(high.filter(([, y]) => y > 101 && y < 103).length, 0);
+});
+
 test("a crossing that the map has nothing at has a cross, and no arms", () => {
   const { g, gates } = laid(net([[100, 0, 100, 200, 5, 3, 1, 0]], { crossings: [{ x: 1000, y: 1000, z: 500, turn: 900, rail: 0, gaugeMm: 1668, w: 30, surface: 0 }] }));
   assert.equal(gates.length, 0);
   assert.ok(corners(g).some(([, , z]) => z > 2), "its cross");
 });
 
+/** The height of the middle of the road that is nearest to a place. */
+const heightAt = (n: RoadNet, x: number, y: number) => n.within(x - 1, y - 1, x + 1, y + 1).flatMap((w) => Array.from(w.x).slice(1).map((_, k) => {
+  const dx = w.x[k + 1] - w.x[k], dy = w.y[k + 1] - w.y[k], f = Math.max(0, Math.min(1, ((x - w.x[k]) * dx + (y - w.y[k]) * dy) / (dx * dx + dy * dy)));
+  return { off: Math.hypot(w.x[k] + f * dx - x, w.y[k] + f * dy - y), z: w.z[k] + f * (w.z[k + 1] - w.z[k]) };
+})).reduce((a, b) => (b.off < a.off ? b : a)).z;
 const ROOT = path.join(import.meta.dirname, ".."), json = (file: string) => JSON.parse(fs.readFileSync(path.join(ROOT, file), "utf8"));
 test("roads are as high as the rails where they cross them, in the network's own data", () => {
   const index: NetworkRoads = json("network/roads.json"), id = "-4_14";
   const roads: NetworkRoadsSquare = json(`network/roads/${id}.json`), n = new RoadNet(index, roads, 10_000), rails = json(`network/pieces/${id}.json`).sections.flatMap((s: { x: number[]; y: number[]; z: number[] }) => { const x = unpack(s.x), y = unpack(s.y), z = unpack(s.z); return x.map((v, i) => [v, y[i], z[i]]); }) as number[][];
   let seen = 0;
   for (const c of n.crossings) if (!c.foot && n.on(c.x, c.y, -1, 1)) {
-    const near = rails.reduce((a, b) => (Math.hypot(b[0] - c.x, b[1] - c.y) < Math.hypot(a[0] - c.x, a[1] - c.y) ? b : a));
-    assert.ok(Math.abs(near[2] - c.z) < 0.15, `rails at ${near[2]}, the crossing at ${c.z}`);
-    assert.ok(Math.abs(n.settle(c.x, c.y, -99) - c.z + 0.08) < 0.2, `the road at ${n.settle(c.x, c.y, -99)}, the crossing at ${c.z}`);
+    const near = rails.reduce((a, b) => (Math.hypot(b[0] - c.x, b[1] - c.y) < Math.hypot(a[0] - c.x, a[1] - c.y) ? b : a)), along = (near[0] - c.x) * Math.cos(c.rail) + (near[1] - c.y) * Math.sin(c.rail);
+    assert.ok(Math.abs(near[2] - c.z - along * c.climb) < 0.03, `rails at ${near[2]}, the crossing at ${c.z}`);
+    for (const m of [-1.6, 0, 1.6]) { const z = heightAt(n, c.x + m * Math.cos(c.turn), c.y + m * Math.sin(c.turn)), rail = c.z + m * Math.cos(c.turn - c.rail) * c.climb; assert.ok(Math.abs(z - rail) < 0.04, `${m} m from the middle the road is at ${z}, the rails at ${rail}`); }
     seen++;
   }
   assert.ok(seen > 3);

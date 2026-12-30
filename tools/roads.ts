@@ -35,6 +35,8 @@ const REACH_M = 75, OVER_M = 14;
 const STEP_M = 5, EVEN_M = 11;
 /** ... and so far beside a level crossing. */
 const FINE_M = 1.2;
+/** From the middle of a track to where a road leaves it, as level as its rails are; and how far along it that can be at a slant (m). */
+const SEAT_M = 1.75, ALONG_M = 9;
 /** Ground beside a road that is as high as it is, before it falls to a track below (m). */
 const SHOULDER_M = 0.9;
 /** The roof of a tunnel: how far out from its track it reaches, and how high a road over it lies above the rail (m). */
@@ -69,7 +71,7 @@ const nodeOf = (g: { lat: number; lon: number }) => `${g.lat} ${g.lon}`;
 
 // ── The railway, and the ground as it leaves it ────────────────────────────
 type Laid = Stretch["laid"][number];
-interface Level { x: number; y: number; z: number; heading: number; gaugeM: number; road: boolean; used?: true }
+interface Level { x: number; y: number; z: number; heading: number; climb: number; gaugeM: number; road: boolean; used?: true }
 const { cellM } = json("network/index.json") as { cellM: number }, scenery = json("scenery/index.json"), hung = new BridgeBook(json("network/bridges.json"));
 const idOf = (x: number, y: number) => `${Math.floor(x / cellM)}_${Math.floor(y / cellM)}`;
 const laidIn = new Map<string, Laid[]>(), levels: Level[] = [];
@@ -87,8 +89,8 @@ for (const file of fs.readdirSync(path.join(ROOT, "network/pieces"))) {
     for (const id of squares) laidIn.set(id, [...(laidIn.get(id) ?? []), ...list]);
   }
   for (const c of piece.crossings ?? []) {
-    const p = laid.get(c.section)!, { at, gaugeM } = known.get(c.section)!, i = Math.max(1, at.findIndex((m) => m >= c.at)), f = (c.at - at[i - 1]) / (at[i] - at[i - 1] || 1), a = p[i - 1], b = p[i];
-    levels.push({ x: a.x + f * (b.x - a.x), y: a.y + f * (b.y - a.y), z: a.z + f * (b.z - a.z), heading: Math.atan2(b.y - a.y, b.x - a.x), gaugeM, road: c.for === "road" });
+    const p = laid.get(c.section)!, { at, gaugeM } = known.get(c.section)!, i = Math.max(1, at.findIndex((m) => m >= c.at)), f = (c.at - at[i - 1]) / (at[i] - at[i - 1] || 1), a = p[i - 1], b = p[i], [u, v] = [Math.max(0, i - 2), Math.min(at.length - 1, i + 1)];
+    levels.push({ x: a.x + f * (b.x - a.x), y: a.y + f * (b.y - a.y), z: a.z + f * (b.z - a.z), heading: Math.atan2(b.y - a.y, b.x - a.x), climb: (p[v].z - p[u].z) / (at[v] - at[u] || 1), gaugeM, road: c.for === "road" });
   }
 }
 /** Not for cars. */
@@ -257,8 +259,8 @@ for (const e of elements.values()) {
 console.log(`${ways.length} roads, ${X.length} points`);
 
 // ── Where they cross the track, and where they are too near it ─────────────
-const pinned = new Float64Array(X.length).fill(NaN), byRails = new Uint8Array(X.length);
-interface Over { x: number; y: number; z: number; heading: number; wideM: number; surface: string; tags: Tags; gaugeM: number; rail: number; foot?: true }
+const pinned: number[] = X.map(() => NaN), byRails: number[] = X.map(() => 0);
+interface Over { x: number; y: number; z: number; heading: number; wideM: number; surface: string; tags: Tags; gaugeM: number; rail: number; climb: number; foot?: true }
 const overs: Over[] = [], wayAt = new Map<number, Way[]>();
 for (const w of ways) for (const i of w.at) { const list = wayAt.get(i); if (list) list.push(w); else wayAt.set(i, [w]); }
 const levelNear = (x: number, y: number) => levels.reduce<Level | null>((best, l) => (Math.abs(l.x - x) < 5 && Math.abs(l.y - y) < 5 && Math.hypot(l.x - x, l.y - y) < (best ? Math.hypot(best.x - x, best.y - y) : 5) ? l : best), null);
@@ -267,15 +269,30 @@ function spread(from: number, on: (i: number, m: number) => boolean): void {
   const far = new Map([[from, 0]]), queue = [from];
   for (let i; (i = queue.shift()) !== undefined;) for (const j of next[i]) { const m = far.get(i)! + Math.hypot(X[i] - X[j], Y[i] - Y[j]); if (m < (far.get(j) ?? Infinity) && on(j, m)) { far.set(j, m); queue.push(j); } }
 }
-/** Has a crossing be level with the rails, and the road near it leave them. */
+/** Has the road near a crossing leave the rails there. */
 function level(i: number, l: Level): void {
-  const nx = -Math.sin(l.heading), ny = Math.cos(l.heading), out = l.gaugeM / 2 + 1.1;
-  pinned[i] = l.z; byRails[i] = 1;
+  const nx = -Math.sin(l.heading), ny = Math.cos(l.heading);
+  byRails[i] = 1;
   let least = Math.abs((X[i] - l.x) * nx + (Y[i] - l.y) * ny), at = i;
-  spread(i, (j, m) => { byRails[j] = 1; const off = Math.abs((X[j] - l.x) * nx + (Y[j] - l.y) * ny); if (off < out && Number.isNaN(pinned[j])) pinned[j] = l.z; if (off < least) { least = off; at = j; } return m < BY_CROSSING_M; });
+  spread(i, (j, m) => { byRails[j] = 1; const off = Math.abs((X[j] - l.x) * nx + (Y[j] - l.y) * ny); if (off < least) { least = off; at = j; } return m < BY_CROSSING_M; });
   // The track runs a little beside where the map has it: it is crossed where the road meets it.
   const along = (X[at] - l.x) * ny - (Y[at] - l.y) * nx;
-  l.x += along * ny; l.y -= along * nx;
+  l.x += along * ny; l.y -= along * nx; l.z += along * l.climb;
+}
+/** Has the roads over a track be as high as its rails, from where they come to it to where they leave it. */
+function seat(l: Level): void {
+  const [ux, uy] = [Math.cos(l.heading), Math.sin(l.heading)], off = (i: number) => (Y[i] - l.y) * ux - (X[i] - l.x) * uy, along = (i: number) => (X[i] - l.x) * ux + (Y[i] - l.y) * uy, near = new Set<Way>();
+  for (let i = 0; i < X.length; i++) if (Math.abs(X[i] - l.x) < 2 * ALONG_M && Math.abs(Y[i] - l.y) < 2 * ALONG_M) for (const w of wayAt.get(i) ?? []) near.add(w);
+  for (const w of near) for (let k = 1; k < w.at.length; k++) for (const at of [-SEAT_M, SEAT_M]) {
+    const [a, b] = [w.at[k - 1], w.at[k]], f = (at - off(a)) / (off(b) - off(a));
+    if (!(f > 1e-6 && f < 1 - 1e-6) || Math.abs(along(a) + f * (along(b) - along(a))) > ALONG_M) continue;
+    const i = point(X[a] + f * (X[b] - X[a]), Y[a] + f * (Y[b] - Y[a]));
+    half[i] = Math.max(half[a], half[b]); out[i] = Math.max(out[a], out[b]); shared[i] = 2; pinned.push(NaN); byRails.push(1);
+    next[a].splice(next[a].indexOf(b), 1, i); next[b].splice(next[b].indexOf(a), 1, i); next[i].push(a, b);
+    w.at.splice(k--, 0, i); wayAt.set(i, [w]);
+    break;
+  }
+  for (const w of near) for (const i of w.at) if (Math.abs(off(i)) < SEAT_M + 0.01 && Math.abs(along(i)) < ALONG_M) { pinned[i] = l.z + along(i) * l.climb; byRails[i] = 1; }
 }
 let bare = 0;
 const heading = (i: number, w: Way) => { const k = w.at.indexOf(i), a = w.at[Math.max(0, k - 1)], b = w.at[Math.min(w.at.length - 1, k + 1)]; return Math.atan2(Y[b] - Y[a], X[b] - X[a]); };
@@ -283,14 +300,13 @@ for (const [node, tags] of crossed) {
   const i = joint.get(node), l = i === undefined ? null : levelNear(X[i], Y[i]);
   if (i === undefined || !l) continue;
   // The points of a track are 5 m apart, and the places either side of it are too far off to be level with it by themselves.
-  level(i, l); l.used = true;
+  level(i, l); l.used = true; seat(l);
   const w = wayAt.get(i)!.reduce((a, b) => (b.wideM > a.wideM ? b : a));
-  overs.push({ x: l.x, y: l.y, z: l.z, heading: heading(i, w), wideM: w.wideM, surface: w.surface, tags, gaugeM: l.gaugeM, rail: l.heading });
+  overs.push({ x: l.x, y: l.y, z: l.z, heading: heading(i, w), wideM: w.wideM, surface: w.surface, tags, gaugeM: l.gaugeM, rail: l.heading, climb: l.climb });
 }
 // Roads that the map has over open track without a crossing.
 for (const w of ways) for (let k = 1; k < w.at.length; k++) {
   const [a, b] = [w.at[k - 1], w.at[k]];
-  if (byRails[a] || byRails[b]) continue;
   const s = squareAt(X[a], Y[a]);
   if (!s || s.rails.apart((X[a] + X[b]) / 2, (Y[a] + Y[b]) / 2) > 4) continue;
   const all = s.rails.all;
@@ -301,9 +317,11 @@ for (const w of ways) for (let k = 1; k < w.at.length; k++) {
     if (Math.abs(det) < 1e-6) continue;
     const f = ((p.x - X[a]) * ey - (p.y - Y[a]) * ex) / det, g = ((p.x - X[a]) * dy - (p.y - Y[a]) * dx) / det;
     if (f < 0 || f > 1 || g < 0 || g > 1) continue;
-    const l: Level = { x: X[a] + f * dx, y: Y[a] + f * dy, z: p.z + g * (q.z - p.z), heading: Math.atan2(ey, ex), gaugeM: 1.668, road: true };
-    level(f < 0.5 ? a : b, l); pinned[a] = pinned[b] = l.z; bare++;
-    if (Math.abs(Math.sin(Math.atan2(dy, dx) - l.heading)) > 0.3) overs.push({ x: l.x, y: l.y, z: l.z, heading: Math.atan2(dy, dx), wideM: w.wideM, surface: w.surface, tags: {}, gaugeM: 1.668, rail: l.heading });
+    const l: Level = { x: X[a] + f * dx, y: Y[a] + f * dy, z: p.z + g * (q.z - p.z), heading: Math.atan2(ey, ex), climb: (q.z - p.z) / Math.hypot(ex, ey), gaugeM: 1.668, road: true };
+    if (overs.some((o) => Math.abs(o.x - l.x) < ALONG_M && Math.abs(o.y - l.y) < ALONG_M && Math.abs((o.y - l.y) * ex - (o.x - l.x) * ey) < SEAT_M * Math.hypot(ex, ey))) continue;
+    const heading = Math.atan2(dy, dx);
+    level(f < 0.5 ? a : b, l); bare++;
+    if (Math.abs(Math.sin(heading - l.heading)) > 0.3) { seat(l); overs.push({ x: l.x, y: l.y, z: l.z, heading, wideM: w.wideM, surface: w.surface, tags: {}, gaugeM: 1.668, rail: l.heading, climb: l.climb }); } else pinned[a] = pinned[b] = l.z;
     break;
   }
 }
@@ -317,7 +335,7 @@ for (const [node, tags] of crossed) {
   const [x, y] = project(...(node.split(" ").map(Number) as P)), l = levelNear(x, y);
   if (!l || l.used) continue;
   l.used = true;
-  overs.push({ x: l.x, y: l.y, z: l.z, heading: slanting(paths.get(node), l.heading) ? l.heading + Math.PI / 2 : paths.get(node)!, wideM: l.road ? 4 : FOOT_M, surface: "asphalt", tags, gaugeM: l.gaugeM, rail: l.heading, ...(!l.road && { foot: true }) });
+  overs.push({ x: l.x, y: l.y, z: l.z, heading: slanting(paths.get(node), l.heading) ? l.heading + Math.PI / 2 : paths.get(node)!, wideM: l.road ? 4 : FOOT_M, surface: "asphalt", tags, gaugeM: l.gaugeM, rail: l.heading, climb: l.climb, ...(!l.road && { foot: true }) });
 }
 console.log(`${overs.filter((o) => o.foot).length} for those on foot`);
 
@@ -494,7 +512,7 @@ let bytes = 0;
 for (const [id, { roads: r, lots: l, rails: g }] of files) {
   const [x0, y0] = id.split("_").map((v) => Number(v) * cellM), here = overs.filter((o) => idOf(o.x, o.y) === id);
   const crossings = here.map((o) => ({
-    x: dm(o.x, x0), y: dm(o.y, y0), z: Math.round(o.z * 100), turn: Math.round((o.heading * 1800) / Math.PI), rail: Math.round((o.rail * 1800) / Math.PI), gaugeMm: Math.round(o.gaugeM * 1000), w: Math.round(o.wideM * 10), surface: SURFACES.indexOf(o.surface), ...(o.foot && { foot: true }),
+    x: dm(o.x, x0), y: dm(o.y, y0), z: Math.round(o.z * 100), turn: Math.round((o.heading * 1800) / Math.PI), rail: Math.round((o.rail * 1800) / Math.PI), gaugeMm: Math.round(o.gaugeM * 1000), w: Math.round(o.wideM * 10), surface: SURFACES.indexOf(o.surface), ...(Math.abs(o.climb) >= 0.0005 && { climb: Math.round(o.climb * 1000) }), ...(o.foot && { foot: true }),
     ...(HALF[o.tags["crossing:barrier"]] && { barrier: HALF[o.tags["crossing:barrier"]] }), ...(yes(o.tags["crossing:light"]) && { light: true }), ...(yes(o.tags["crossing:bell"]) && { bell: true }), ...(yes(o.tags.supervised) && { guard: true }), ...(!o.tags.railway && { plain: true }),
   }));
   const text = JSON.stringify({ id, roads: { ...r, x: steps(r.x), y: steps(r.y), z: steps(r.z) }, ...(crossings.length && { crossings }), ...(goesOnIn(id).length > 0 && { bridges: bridgesAs(id) }), ...(l.length > 0 && { lots: { ...listed(l, x0, y0), surface: l.map((v) => SURFACES.indexOf(v.surface)), aisles: l.map((v) => v.aisles.flatMap((a) => [a.length, ...steps(a.map((q) => dm(q[0], x0))), ...steps(a.map((q) => dm(q[1], y0)))])) } }), ...(g.length > 0 && { rails: { ...listed(g, x0, y0), kind: g.map((v) => v.kind) } }) });

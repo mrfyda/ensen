@@ -29,9 +29,13 @@ const UNDER_M = 0.08, BLEND_M = 6;
 const PIECE_M = 14, CLOSE_M = 1;
 /** Either side of the middle of a track, what its own panels fill at a crossing; and how far what stands higher than the road keeps from it (m). */
 const PANELS_M = 1.62, KERB_FROM_M = 1.8;
+/** A pavement or a verge no longer than this is none (m). */
+const SHORT_M = 1.6;
 const CELL_M = 12;
 /** Round a level crossing (m): its hut and its cabinet stand no further off. */
 const KEPT_M = 20;
+/** A road that lies as slanting as the track it crosses is level across again so far from it (m). */
+const LEANS_M = 12;
 /** Kinds with lines down the middle, and at the edges out of town. */
 const LINED = new Set(["motorway", "trunk", "primary", "secondary", "tertiary"]), EDGED = new Set(["motorway", "trunk", "primary", "secondary"]);
 
@@ -39,6 +43,8 @@ export interface Way {
   x: Float64Array; y: Float64Array; z: Float64Array;
   /** Metres from its start at each point, and the way to its right there, longer where it bends. */
   run: number[]; rx: number[]; ry: number[];
+  /** Where it crosses a track that climbs, how far it rises for every metre to its right. */
+  lean?: number[];
   half: number; kind: string; surface: string; lanes: number; one: boolean;
   /** Pavements: 1 on the left, 2 on the right. */
   sides: number;
@@ -46,15 +52,15 @@ export interface Way {
   rank: number;
   box: [number, number, number, number];
 }
-interface Segment { way: number; k: number; ax: number; ay: number; dx: number; dy: number; l2: number; za: number; dz: number; half: number; left: number; right: number; first: boolean; last: boolean }
+interface Segment { lean: number; turned: number; way: number; k: number; ax: number; ay: number; dx: number; dy: number; l2: number; za: number; dz: number; half: number; left: number; right: number; first: boolean; last: boolean }
 export type RoadCrossing = NonNullable<NetworkRoadsSquare["crossings"]>[number];
 
-/** Beside the carriageway on one side, the ground is as low as the road for so much (m). */
 /** A car park: its corners against the clock, the plane it lies in, and the ways through it. */
 interface Lot { x: Float64Array; y: Float64Array; z(x: number, y: number): number; surface: string; aisles: { x: number[]; y: number[] }[]; box: [number, number, number, number] }
 /** From the middle of a way through a car park to the cars on either side, how long they stand and how wide (m). */
 const AISLE_M = 2.9, BAY_M = 4.7, BAY_WIDE_M = 2.4;
 
+/** Beside the carriageway on one side, the ground is as low as the road for so much (m). */
 const beside = (w: Pick<Way, "kind" | "sides">, right: boolean) => (w.sides & (right ? 2 : 1) ? KERB_WIDE_M + PAVEMENT_M + 0.2 : w.kind === "track" ? RIM_M : VERGE_M);
 const ease = (t: number) => t * t * (3 - 2 * t);
 
@@ -62,7 +68,7 @@ const ease = (t: number) => t * t * (3 - 2 * t);
 export class RoadNet {
   readonly ways: Way[] = [];
   /** Of each track that a road crosses on the level: where, how high, which way track and road run (radians), and the map's tags. */
-  readonly crossings: (Omit<RoadCrossing, "x" | "y" | "z" | "turn" | "rail" | "w" | "surface"> & { x: number; y: number; z: number; turn: number; rail: number; wideM: number; surface: string })[];
+  readonly crossings: (Omit<RoadCrossing, "x" | "y" | "z" | "turn" | "rail" | "climb" | "w" | "surface"> & { x: number; y: number; z: number; turn: number; rail: number; climb: number; wideM: number; surface: string })[];
   readonly lots: Lot[] = [];
   readonly rails: { p: number[]; z: number[]; kind: string }[] = [];
   private readonly segments: Segment[] = [];
@@ -84,7 +90,8 @@ export class RoadNet {
       this.ways.push({ x: px, y: py, z: z.subarray(from, from + n), run, rx, ry, half, kind: kinds[r.kind[i]], surface: surfaces[r.surface[i]], lanes: r.lanes[i] >> 1, one: (r.lanes[i] & 1) === 1, sides: r.sides[i], rank: r.kind[i] * 1000 - r.w[i] + i / 1e5, box: [Math.min(...px), Math.min(...py), Math.max(...px), Math.max(...py)] });
       from += n;
     });
-    this.crossings = crossings.map(({ x: u, y: v, z: h, turn, rail, w, surface, ...it }) => ({ ...it, x: x0 + u / 10, y: y0 + v / 10, z: h / 100, turn: (turn * Math.PI) / 1800, rail: (rail * Math.PI) / 1800, wideM: w / 10, surface: surfaces[surface] }));
+    this.crossings = crossings.map(({ x: u, y: v, z: h, turn, rail, climb = 0, w, surface, ...it }) => ({ ...it, x: x0 + u / 10, y: y0 + v / 10, z: h / 100, turn: (turn * Math.PI) / 1800, rail: (rail * Math.PI) / 1800, climb: climb / 1000, wideM: w / 10, surface: surfaces[surface] }));
+    for (const w of this.ways) this.leans(w);
     if (lots) each(lots, x0, y0, (u, v, h, i) => {
       const aisles: Lot["aisles"] = [], a = lots.aisles[i], sums = (from: number, n: number, at: number) => { const out: number[] = []; let sum = 0; for (let k = from; k < from + n; k++) out.push(at + (sum += a[k]) / 10); return out; };
       for (let k = 0; k < a.length; k += 1 + 2 * a[k]) aisles.push({ x: sums(k + 1, a[k], x0), y: sums(k + 1 + a[k], a[k], y0) });
@@ -95,7 +102,7 @@ export class RoadNet {
     this.ways.forEach((w, way) => {
       const left = beside(w, false), right = beside(w, true), reach = w.half + Math.max(left, right) + BLEND_M;
       for (let k = 0; k + 1 < w.x.length; k++) {
-        const ax = w.x[k], ay = w.y[k], dx = w.x[k + 1] - ax, dy = w.y[k + 1] - ay, i = this.segments.push({ way, k, ax, ay, dx, dy, l2: dx * dx + dy * dy || 1, za: w.z[k], dz: w.z[k + 1] - w.z[k], half: w.half, left, right, first: !k, last: k + 2 === w.x.length }) - 1;
+        const ax = w.x[k], ay = w.y[k], dx = w.x[k + 1] - ax, dy = w.y[k + 1] - ay, i = this.segments.push({ lean: w.lean?.[k] ?? 0, turned: w.lean ? w.lean[k + 1] - w.lean[k] : 0, way, k, ax, ay, dx, dy, l2: dx * dx + dy * dy || 1, za: w.z[k], dz: w.z[k + 1] - w.z[k], half: w.half, left, right, first: !k, last: k + 2 === w.x.length }) - 1;
         // Long ones are looked up along their line, not all over the box round it.
         const n = Math.max(1, Math.ceil(Math.hypot(dx, dy) / CELL_M)), known = new Set<number>();
         for (let j = 0; j < n; j++) {
@@ -105,6 +112,21 @@ export class RoadNet {
         for (const key of known) { const list = this.cells.get(key); if (list) list.push(i); else this.cells.set(key, [i]); }
       }
     });
+  }
+
+  /** Beside a track that climbs, a road is not level across, but lies as its rails do, and comes back from that. */
+  private leans(w: Way): void {
+    const [x0, y0, x1, y1] = w.box;
+    for (const c of this.crossings) {
+      if (!c.climb || c.foot || c.x < x0 - LEANS_M || c.x > x1 + LEANS_M || c.y < y0 - LEANS_M || c.y > y1 + LEANS_M) continue;
+      const u = Math.cos(c.rail), v = Math.sin(c.rail);
+      w.run.forEach((_, k) => {
+        if (Math.hypot(w.x[k] - c.x, w.y[k] - c.y) > LEANS_M) return;
+        const lean = c.climb * (w.rx[k] * u + w.ry[k] * v) * (1 - ease(Math.max(0, Math.min(1, (Math.abs((w.y[k] - c.y) * u - (w.x[k] - c.x) * v) - 2) / (LEANS_M - 2)))));
+        w.lean ??= w.run.map(() => 0);
+        if (Math.abs(lean) > Math.abs(w.lean[k])) w.lean[k] = lean;
+      });
+    }
   }
 
   private near(x: number, y: number): number[] | undefined { return this.cells.get(Math.floor(x / CELL_M) * 1e6 + Math.floor(y / CELL_M)); }
@@ -124,7 +146,8 @@ export class RoadNet {
       const s = this.segments[i], u = x - s.ax, v = y - s.ay, f = Math.max(0, Math.min(1, (u * s.dx + v * s.dy) / s.l2)), off = Math.hypot(u - f * s.dx, v - f * s.dy), d = Math.max(0, off - s.half - (u * s.dy - v * s.dx > 0 ? s.right : s.left));
       if (d >= BLEND_M) continue;
       const w = 1 / (d + 0.2) ** 3;
-      sum += w * (s.za + f * s.dz); weight += w; least = Math.min(least, d);
+      const own = s.lean + f * s.turned, wide = own && s.half + Math.max(s.left, s.right);
+      sum += w * (s.za + f * s.dz + (own && own * Math.max(-wide, Math.min(wide, (u * s.dy - v * s.dx) / Math.sqrt(s.l2))))); weight += w; least = Math.min(least, d);
     }
     if (!weight) return own;
     const z = sum / weight - UNDER_M;
@@ -191,18 +214,19 @@ export class RoadNet {
     }
     this.ways.forEach((w, own) => {
       if (w.box[0] > x + sizeM + REACH || w.box[2] < x - REACH || w.box[1] > y + sizeM + REACH || w.box[3] < y - REACH) return;
-      const long = w.run[w.run.length - 1], at = (s: number) => pointOn(w, s), lines = linesOf(w);
+      const long = w.run[w.run.length - 1], at = (s: number) => pointOn(w, s), lines = linesOf(w), laid: { from: number; to: number; seen: number }[] = [];
+      const cuts = this.crossings.filter((c) => !c.foot && c.x > w.box[0] - REACH && c.x < w.box[2] + REACH && c.y > w.box[1] - REACH && c.y < w.box[3] + REACH);
+      /** Whether the track leaves no room for what is beside it on one side. */
+      const cut = ({ x: u, y: v, rx, ry }: ReturnType<typeof at>, side: number) => cuts.some((c) => Math.hypot(c.x - u, c.y - v) < REACH && [w.half, w.half + KERB_WIDE_M + PAVEMENT_M].every((off) => Math.abs((v + ry * side * off - c.y) * Math.cos(c.rail) - (u + rx * side * off - c.x) * Math.sin(c.rail)) < KERB_FROM_M));
       /** What is to be seen of it there: 1 the carriageway, 2 and 4 what is beside it, 8 the line in the middle, 16 and 32 those at the edges. */
       const seen = (s: number): number => {
         const p = at(s), side = (off: number, margin: number, rank?: number) => this.on(p.x + p.rx * off, p.y + p.ry * off, own, margin, rank);
         const hidden = side(0, 0.3, w.rank) && side(-w.half, 0.3, w.rank) && side(w.half, 0.3, w.rank);
-        return (hidden ? 0 : 1) + (side(-w.half - 0.1, 0) ? 0 : 2) + (side(w.half + 0.1, 0) ? 0 : 4) + (side(0, -1.6, w.rank) ? 0 : 8) + (side(-w.half + 0.1, 0) ? 0 : 16) + (side(w.half - 0.1, 0) ? 0 : 32);
+        return (hidden ? 0 : 1) + (side(-w.half - 0.1, 0) || cut(p, -1) ? 0 : 2) + (side(w.half + 0.1, 0) || cut(p, 1) ? 0 : 4) + (side(0, -1.6, w.rank) ? 0 : 8) + (side(-w.half + 0.1, 0) ? 0 : 16) + (side(w.half - 0.1, 0) ? 0 : 32);
       };
       let from = 0, is = seen(0.01), last = 0.01;
       const piece = (a: number, b: number, what: number) => {
-        if (b - a < 0.02) return;
-        const m = at((a + b) / 2);
-        if (here(m.x, m.y)) into.road(w, a, b, what, lines, this.crossings);
+        if (b - a > 0.02) laid.push({ from: a, to: b, seen: what });
       };
       const stops = [...w.run.slice(1, -1), long];
       for (const stop of stops) {
@@ -225,6 +249,11 @@ export class RoadNet {
           piece(from, to, is); from = to;
         }
       }
+      for (const side of [2, 4]) for (let i = 0, j; i < laid.length; i = j + 1) {
+        for (j = i; j < laid.length && laid[j].seen & side; j++);
+        if (j > i && laid[j - 1].to - laid[i].from < SHORT_M) for (let k = i; k < j; k++) laid[k].seen -= side;
+      }
+      for (const { from, to, seen } of laid) { const m = at((from + to) / 2); if (here(m.x, m.y)) into.road(w, from, to, seen, lines, cuts); }
     });
     return gates;
   }
@@ -259,11 +288,11 @@ function planeOf(x: ArrayLike<number>, y: ArrayLike<number>, z: ArrayLike<number
 }
 
 /** A place so far along a road, and the way to its right. */
-function pointOn(w: Way, s: number): { x: number; y: number; z: number; rx: number; ry: number } {
+function pointOn(w: Way, s: number): { x: number; y: number; z: number; rx: number; ry: number; lean: number } {
   let k = 0;
   while (k + 2 < w.run.length && w.run[k + 1] < s) k++;
   const f = Math.max(0, Math.min(1, (s - w.run[k]) / (w.run[k + 1] - w.run[k] || 1))), mix = (v: ArrayLike<number>) => v[k] + f * (v[k + 1] - v[k]);
-  return { x: mix(w.x), y: mix(w.y), z: mix(w.z), rx: mix(w.rx), ry: mix(w.ry) };
+  return { x: mix(w.x), y: mix(w.y), z: mix(w.z), rx: mix(w.rx), ry: mix(w.ry), lean: w.lean ? mix(w.lean) : 0 };
 }
 
 /** The lines on a kind of road, and how its edges are. */
@@ -321,7 +350,7 @@ export class RoadMesh {
 
   /** A road from one place along it to another, with what is `seen` of it there (RoadNet.lay). */
   road(w: Way, from: number, to: number, seen: number, lines: number, crossings: { x: number; y: number; rail: number; foot?: true }[] = []): void {
-    const [p, q] = [pointOn(w, from), pointOn(w, to)], corner = (e: typeof p, s: number, a: number, up: number): Corner => ({ x: e.x + e.rx * a, y: e.y + e.ry * a, z: e.z + up, a, s });
+    const [p, q] = [pointOn(w, from), pointOn(w, to)], corner = (e: typeof p, s: number, a: number, up: number): Corner => ({ x: e.x + e.rx * a, y: e.y + e.ry * a, z: e.z + e.lean * a + up, a, s });
     const cuts = crossings.filter((c) => !c.foot && Math.hypot(c.x - (p.x + q.x) / 2, c.y - (p.y + q.y) / 2) < PIECE_M + w.half), sink = -0.0012 * Math.min(12, w.rank / 1000);
     const strip = (a0: number, z0: number, a1: number, z1: number, layer: Layer, tint: readonly [number, number, number], half = 0, on = 0, lanes = 0) => {
       let shapes: Corner[][] = [[corner(p, from, a0, z0 + sink), corner(p, from, a1, z1 + sink), corner(q, to, a1, z1 + sink), corner(q, to, a0, z0 + sink)]];

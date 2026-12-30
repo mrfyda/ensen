@@ -130,7 +130,7 @@ function equipment(group: Crossing[], cx: number, cy: number, half: number, into
 function panels(c: Crossing, into: RoadMesh, equipped: boolean): void {
   const half = c.wideM / 2 + 0.25, [rx, ry] = [Math.cos(c.rail), Math.sin(c.rail)], [tx, ty] = [Math.cos(c.turn), Math.sin(c.turn)], inner = c.gaugeMm / 2000 - 0.09, outer = c.gaugeMm / 2000 + 0.05, end = 1.68;
   const tint = c.foot || !(equipped || c.surface === "asphalt") || (!equipped && c.wideM < 5) ? TIMBER : RUBBER, wide = tint === TIMBER ? 0.24 : 0.6;
-  const at = (along: number, off: number, up: number): Corner => ({ x: c.x + rx * along + ry * off, y: c.y + ry * along - rx * off, z: c.z + up, a: 0, s: 0 });
+  const at = (along: number, off: number, up: number): Corner => ({ x: c.x + rx * along + ry * off, y: c.y + ry * along - rx * off, z: c.z + c.climb * along + up, a: 0, s: 0 });
   /** Cut off along the edges of the road. */
   const laid = (shape: Corner[]) => [1, -1].reduce((v, s) => clipTo(v, (k) => half - s * ((k.x - c.x) * ty - (k.y - c.y) * tx)), shape);
   const long = half / Math.max(0.35, Math.abs(Math.sin(c.turn - c.rail))) + 3;

@@ -136,6 +136,10 @@
             "type": "integer",
             "description": "Which way the track runs."
           },
+          "climb": {
+            "type": "integer",
+            "description": "How much the rails rise that way, in millimetres for every metre. Left out: they are level."
+          },
           "gaugeMm": {
             "type": "integer"
           },

@@ -1735,6 +1735,10 @@ export interface NetworkRoadsSquare {
      * Which way the track runs.
      */
     rail: number;
+    /**
+     * How much the rails rise that way, in millimetres for every metre. Left out: they are level.
+     */
+    climb?: number;
     gaugeMm: number;
     /**
      * Width of the road in decimetres.
