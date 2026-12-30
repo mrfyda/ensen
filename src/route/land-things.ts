@@ -142,6 +142,8 @@ function outOfRoom(x: number, y: number, rails: Rails): THREE.Vector2 | null {
   const e = 0.3, way = new THREE.Vector2(rails.apart(x + e, y) - rails.apart(x - e, y), rails.apart(x, y + e) - rails.apart(x, y - e));
   return way.lengthSq() > 1e-6 ? way.setLength(HOUSE_M - d) : null;
 }
+/** Land that a wall holds back is this far from level on either side of it (m). */
+const SLOPES_M = 2.2;
 /** Metres from a place to an outline. */
 const edgeAway = (x: number, y: number, p: number[]) => { let least = Infinity; for (let i = 0; i < p.length; i += 2) { const j = (i + 2) % p.length, dx = p[j] - p[i], dy = p[j + 1] - p[i + 1], f = Math.max(0, Math.min(1, ((x - p[i]) * dx + (y - p[i + 1]) * dy) / (dx * dx + dy * dy || 1))); least = Math.min(least, Math.hypot(p[i] + f * dx - x, p[i + 1] + f * dy - y)); } return least; };
 
@@ -530,10 +532,13 @@ export class SquareThings {
       const lay = () => { (kind === "noise_barrier" || (town && kind !== "city_wall") ? plaster : stone).add({ points, foot, top, kind, paint: town && kind === "wall" ? 1.05 + 0.4 * light : 0.9 + 0.2 * light }); points = []; foot = []; top = []; };
       const way: [number, number][] = [];
       walk(w, i, 3, (px, py) => { way.push([px, py]); });
-      way.forEach(([px, py], k) => {
-        const own = here(px, py);
+      way.forEach(([mx, my], k) => {
+        const own = here(mx, my);
         if (!own && !(k && here(...way[k - 1]))) return;
-        const [ax, ay] = way[Math.max(0, k - 1)], [bx, by] = way[Math.min(way.length - 1, k + 1)], dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy) || 1, beside = [-1.1, 0, 1.1].map((m) => ground(px + (dy / l) * m, py - (dx / l) * m));
+        const [ax, ay] = way[Math.max(0, k - 1)], [bx, by] = way[Math.min(way.length - 1, k + 1)], dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy) || 1;
+        // The land slopes down where the wall should stand: it stands at the foot of that, and hides it.
+        const drop = ground(mx - (dy / l) * SLOPES_M, my + (dx / l) * SLOPES_M) - ground(mx + (dy / l) * SLOPES_M, my - (dx / l) * SLOPES_M), out = Math.abs(drop) > 1.2 ? [1, 0.6, 0.3].find((m) => rails.apart(mx + (dy / l) * m * Math.sign(drop), my - (dx / l) * m * Math.sign(drop)) > 2.9) ?? 0 : 0;
+        const [px, py] = [mx + (dy / l) * out * Math.sign(drop), my - (dx / l) * out * Math.sign(drop)], beside = [-1.1, 0, 1.1].map((m) => ground(px + (dy / l) * m, py - (dx / l) * m));
         // One that holds land back is as high as that; the others stand on it.
         const low = Math.min(...beside), held = Math.max(...beside, surveyed(px, py)), high = Math.min(low + 9, kind === "retaining_wall" ? Math.max(held + 0.3, low + 1.1) : held + h);
         // Where the ground's height jumps, so does a wall; and at a tunnel's mouth stands its own.
