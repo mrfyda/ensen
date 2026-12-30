@@ -9,16 +9,6 @@
      relative to the page. A drive opens in it as well (to-the-cab.ts). -->
 <body>
 <div id="menu">
-  <div id="still" aria-hidden="true"></div>
-  <script>
-    // The platform by the height of the sun there, before any other code has come.
-    (function () {
-      var at = Date.parse(new URLSearchParams(location.search).get("at")) || Date.now(), day = at / 864e5 - 10957.5, rad = Math.PI / 180;
-      var lean = Math.asin(0.3978 * Math.sin((280.46 + 0.98565 * day + 1.915 * Math.sin((357.5 + 0.9856 * day) * rad)) * rad));
-      var hour = ((at / 36e5) % 24 - 12.6) * 15, high = Math.asin(0.6255 * Math.sin(lean) + 0.7802 * Math.cos(lean) * Math.cos(hour * rad)) / rad;
-      document.getElementById("still").className = high < -7 ? "night" : high < 4 ? (hour < 0 ? "dawn" : "dusk") : high > 22 ? "noon" : hour < 0 ? "morning" : "afternoon";
-    })();
-  </script>
   <div id="behind" aria-hidden="true"></div>
   <div id="map" aria-hidden="true"></div>
   <div id="shade" aria-hidden="true"></div>

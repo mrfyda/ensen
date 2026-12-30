@@ -6,8 +6,9 @@ import { addDays, CATEGORIES, dayName, duration, isDate, km, lisbonClock, until 
 import { sooner, stepped } from "./choice.ts";
 import { now } from "./clock.ts";
 import { $$, attr, need } from "./dom.ts";
+import { homeStation } from "./home.ts";
 import { List } from "./list.ts";
-import { homeStation, keyOf } from "./railway.ts";
+import { keyOf } from "./railway.ts";
 import { made } from "./screen.ts";
 
 import type { Departure, Station } from "../content/timetable.ts";
@@ -26,7 +27,7 @@ let station: Station | null = null;
 export function driveFrom(menu: Menu, [stationId, number, date]: string[]): Screen {
   if (!menu.rail) return without(menu);
   const { timetable, board } = menu.rail;
-  station = board.station(stationId) ?? originOf(Number(number), date) ?? station ?? board.station(localStorage.getItem(KEPT) ?? "") ?? homeStation(menu.rail) ?? board.find("")[0];
+  station = board.station(stationId) ?? originOf(Number(number), date) ?? station ?? board.station(localStorage.getItem(KEPT) ?? "") ?? homeStation() ?? board.find("")[0];
   const here = station, at = lisbonDate;
   localStorage.setItem(KEPT, here.id);
 

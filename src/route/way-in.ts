@@ -35,7 +35,7 @@ export function begin(opts: WayInOpts = {}): void {
   box.firstElementChild!.append(waiting.root);
   document.body.append(box);
   if (o.coming) tell(o.coming);
-  addEventListener("keydown", escape);
+  addEventListener("keydown", leave);
   hear(({ share, said }) => waiting.tell(share, said));
 }
 
@@ -64,13 +64,13 @@ export function giveUp(): void {
 /** Says why there is nothing to drive, and the way back. */
 export function refuse(status: HTMLElement, title: string, why: string, back: string): void {
   giveUp();
-  const box = document.createElement("div"), again = Object.assign(document.createElement("a"), { href: location.href, textContent: "Try once more" }), home = Object.assign(document.createElement("a"), { href: back, textContent: "Back to the menu", id: "way-back" });
+  const words = document.createElement("div"), again = Object.assign(document.createElement("a"), { href: location.href, textContent: "Try once more" }), home = Object.assign(document.createElement("a"), { href: back, textContent: "Back to the menu", id: "way-back" });
   status.classList.add("not-yet");
   status.style.display = "";
   const p = document.createElement("p");
   p.append(home, " (esc)   ", again);
-  box.append(Object.assign(document.createElement("h1"), { textContent: title }), Object.assign(document.createElement("p"), { textContent: why }), p);
-  status.replaceChildren(box);
+  words.append(Object.assign(document.createElement("h1"), { textContent: title }), Object.assign(document.createElement("p"), { textContent: why }), p);
+  status.replaceChildren(words);
   addEventListener("keydown", (e) => { if (e.key === "Escape") home.click(); });
   home.focus();
 }
@@ -80,9 +80,9 @@ function end(): HTMLElement {
   box = null;
   hear(null);
   waiting.end();
-  removeEventListener("keydown", escape);
+  removeEventListener("keydown", leave);
   setTimeout(() => it.remove(), FADES_MS);
   return it;
 }
 
-function escape(e: KeyboardEvent) { if (e.key === "Escape") location.href = o.back ?? "index.html"; }
+function leave(e: KeyboardEvent) { if (e.key === "Escape") location.href = o.back ?? "index.html"; }

@@ -66,6 +66,14 @@ export class Behind {
     return it;
   }
 
+  /** What is shown gives way to the dark ground. */
+  uncover(): void {
+    const old = this.shown;
+    this.shown = null;
+    old?.it.root.classList.remove("there");
+    if (old) setTimeout(() => old.it.dispose(), FADES_MS);
+  }
+
   /** Nothing of it is seen for now, or it is again. */
   rest(rest: boolean): void {
     this.resting = rest;

@@ -13,7 +13,7 @@ import { parseArgs } from "node:util";
 import { browse } from "../tests/game-page.ts";
 import { inDepot } from "./depot-units.ts";
 
-const SCALE = 16, QUALITY = 0.8;
+const SCALE = 32, QUALITY = 0.72;
 const { values: o, positionals: [url = "http://localhost:5173/"] } = parseArgs({ allowPositionals: true, options: { only: { type: "string" } } });
 const root = new URL("../", import.meta.url), dir = new URL("assets/menu/depot/", root);
 

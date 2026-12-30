@@ -1,9 +1,9 @@
 // ─────────────────────────────────────────────────────────────────────────
 //  node tests/menu-views.ts [http://localhost:5173/] [--trains 36] [--only number/date@HH:MM,…] [--pictures DIR] [--firefox FILE]
 //
-//  How well the menu shows trains: takes all that Home shows in a day, by their platforms, and
-//  others from stations all over the country, stands each where it leaves from, a few minutes
-//  before it does, and measures how much of it is seen from the place each look takes
+//  How well the menu shows trains: takes trains of all Units from stations all over the country,
+//  any of which Home can show (--trains 200 is all there are), stands each where it leaves from, a
+//  few minutes before it does, and measures how much of it is seen from the place each look takes
 //  (src/shell/vantage.ts), in windows of several shapes and on the way into the cab.
 //  Fails where more than a part of it is hidden. Needs a server of `pnpm dev`, and the
 //  timetable, the network and the scenery.
@@ -39,14 +39,15 @@ async function chosen(browser: Browser): Promise<Asked[]> {
     await page.setContent(`<base href="${url}">`);
     return await page.evaluate(async ({ day, before, count, only }) => {
       const own = <T>(file: string) => import(file) as Promise<T>;
-      const { homeTrain, loadRailway } = await own<typeof import("../src/shell/railway.ts")>("/src/shell/railway.ts"), { departures, lisbonTime, trainOn } = await own<typeof import("../src/content/timetable.ts")>("/src/content/timetable.ts");
-      const rail = await loadRailway(), { timetable } = rail, from = lisbonTime(day, "05:00"), DAY_MS = 86_400_000, all: Asked[] = [];
+      const { loadRailway } = await own<typeof import("../src/shell/railway.ts")>("/src/shell/railway.ts"), { lisbonTime, trainOn, trainsOn } = await own<typeof import("../src/content/timetable.ts")>("/src/content/timetable.ts");
+      const { timetable } = await loadRailway(), all: Asked[] = [];
       const add = (number: number, date: string, at?: number) => { const { calls } = trainOn(timetable, number, date)!, dep = calls[0].dep!.getTime(); all.push({ number, date, at: at ?? dep - before, where: calls[0].station.name }); return dep; };
       if (only) for (const it of only.split(",")) { const [, number, date, hour] = /^(\d+)\/([\d-]+)(?:@(.+))?$/.exec(it)!; add(Number(number), date, hour ? lisbonTime(date, hour).getTime() : undefined); }
       else {
-        for (let at = from.getTime(); ;) { const t = homeTrain(rail, new Date(at)); if (!t || t.calls[0].dep!.getTime() > from.getTime() + DAY_MS) break; at = add(t.number, t.date) + 1; }
-        // Stations evenly from the list, each with a train that begins there, at hours all over the day.
-        const starts = timetable.stations.flatMap((s) => { const own = departures(timetable, s.id, from, new Date(from.getTime() + DAY_MS)).filter((d) => !d.bus && trainOn(timetable, d.number, d.date)!.calls[0].station.id === s.id); return own.length ? [own] : []; });
+        // Evenly from all the Units and the stations where they begin their runs, at hours all over the day.
+        const by = new Map<string, { number: number; date: string }[]>();
+        for (const t of trainsOn(timetable, day)) if (!t.bus) { const key = `${t.train} ${t.calls[0].station.id}`; by.set(key, [...(by.get(key) ?? []), t]); }
+        const starts = [...by.values()];
         const n = Math.min(count, starts.length);
         for (let i = 0; i < n; i++) { const own = starts[Math.floor((i * starts.length) / n)], d = own[(i * 7) % own.length]; add(d.number, d.date); }
       }

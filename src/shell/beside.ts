@@ -4,7 +4,7 @@
 import { CALLED, NO_ROOM, viewAfter, VIEWS } from "../route/camera-views.ts";
 import { hashOf } from "./addresses.ts";
 import { now } from "./clock.ts";
-import { $$, attr, need, said } from "./dom.ts";
+import { $$, attr, need, press, said } from "./dom.ts";
 import { SAID_IN } from "./keys.ts";
 import { doing, nameOf, takenUpAt } from "./out.ts";
 import { keyOf, shownOf } from "./railway.ts";
@@ -28,7 +28,7 @@ export function beside(menu: Menu, train: TrainWithCalls, first: string, { ahead
   let view: ViewName = VIEWS.find((v) => v === first) ?? "ahead", seen: ViewName | null = null, asked = false, there = false;
 
   function mark() {
-    views.forEach((b, i) => { b.classList.toggle("on", VIEWS[i] === view); b.setAttribute("aria-pressed", String(VIEWS[i] === view)); });
+    views.forEach((b, i) => press(b, VIEWS[i] === view));
     if (views.some((b) => b === document.activeElement)) views[VIEWS.indexOf(view)].focus({ preventScroll: true });
   }
   function see(to: ViewName) {

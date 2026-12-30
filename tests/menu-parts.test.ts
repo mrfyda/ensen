@@ -15,7 +15,7 @@ import { inOrder, named, rowM } from "../src/shell/depot-line.ts";
 import { flown, framing, heightAt, laid, onGround, R, sunFrom, upAt } from "../src/shell/earth.ts";
 import { deedOf, SAID } from "../src/shell/keys.ts";
 import { between, costOf, lengthIn, LOOKS, onWayIn, placesOf, poseOf, seenIn, sideOf, strolled, strollLook, yielding } from "../src/shell/looks.ts";
-import { homeTrain, shownOf, trainOf } from "../src/shell/railway.ts";
+import { trainOf } from "../src/shell/railway.ts";
 import { beat, leaving, strung } from "../src/shell/tune.ts";
 import { from, Ways } from "../src/shell/ways.ts";
 import { inDepot } from "../tools/depot-units.ts";
@@ -23,7 +23,6 @@ import { inDepot } from "../tools/depot-units.ts";
 import type { NetworkPaths, Timetable } from "../schemas/types.js";
 import type { DepotUnit } from "../src/shell/depot-line.ts";
 import type { Vec } from "../src/shell/earth.ts";
-import type { Board } from "../src/shell/board.ts";
 import type { Track } from "../src/shell/ways.ts";
 
 const near = (a: number, b: number, off: number, what = "") => assert.ok(Math.abs(a - b) <= off, `${what} ${a} is not ${b} to within ${off}`);
@@ -234,20 +233,6 @@ test.skipIf(!HAS)("the ways of the timetable: every train has one, with each cal
     }
     near(way.at.at(-1)! - way.at[0], m.at(-1)!, 0.12 * m.at(-1)! + 500);
     assert.ok(from(way, way.at[1]).lon.length < way.lon.length);
-  }
-});
-
-test.skipIf(!HAS)("the train in the first picture is the next one from there, whatever the hour", () => {
-  const timetable = read<Timetable>("timetable/timetable.json"), rail = { timetable, board: {} as Board };
-  for (const [now, leaves] of [["2026-12-30T10:15Z", "10:20"], ["2026-12-30T23:59Z", null]] as const) {
-    const train = homeTrain(rail, new Date(now))!, dep = train.calls[0].dep!;
-    assert.equal(train.calls[0].station.name, "Lisboa Santa Apolónia");
-    assert.ok(dep.getTime() >= Date.parse(now) && dep.getTime() < Date.parse(now) + 86_400_000);
-    if (leaves) assert.equal(dep.toISOString().slice(11, 16), leaves);
-    const { times } = shownOf(train);
-    assert.equal(times[0].arr, null);
-    assert.equal(times.at(-1)!.dep, null);
-    assert.ok(times[1].arr! > dep.getTime());
   }
 });
 

@@ -3,6 +3,7 @@
 // the end of all it holds.
 
 import { SHIFT } from "./clock.ts";
+import { wantsStill } from "./dom.ts";
 import { SWAP_MS } from "./looks.ts";
 
 import type { ViewName } from "../route/camera-views.ts";
@@ -50,7 +51,7 @@ export class Backdrop {
       };
     });
     this.ready.catch(() => {});
-    this.send({ open: train, look, canvas: drawnOn, cab: forCab, base: document.baseURI, still: matchMedia("(prefers-reduced-motion: reduce)").matches, shift: SHIFT, window: this.window() }, [drawnOn, forCab]);
+    this.send({ open: train, look, canvas: drawnOn, cab: forCab, base: document.baseURI, still: wantsStill(), shift: SHIFT, window: this.window() }, [drawnOn, forCab]);
     addEventListener("resize", this.fit);
   }
 

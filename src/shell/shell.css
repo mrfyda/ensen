@@ -25,15 +25,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0e11; }
 :where(#menu) b { font-weight: 700; }
 
 /* ── What is behind ───────────────────────────────────────────────────── */
-#still, #behind, #map, #shade { position: absolute; inset: 0; }
-#still { background: center / cover; }
-#menu:not([data-screen="home"]) #still { visibility: hidden; }
-#still.dawn { background-image: url(../../assets/menu/dawn.webp); }
-#still.morning { background-image: url(../../assets/menu/morning.webp); }
-#still.noon { background-image: url(../../assets/menu/noon.webp); }
-#still.afternoon { background-image: url(../../assets/menu/afternoon.webp); }
-#still.dusk { background-image: url(../../assets/menu/dusk.webp); }
-#still.night { background-image: url(../../assets/menu/night.webp); }
+#behind, #map, #shade { position: absolute; inset: 0; }
 #behind .backdrop { position: absolute; inset: 0; display: grid; place-items: center; background: #000; opacity: 0; transition: opacity 0.7s; }
 #behind .backdrop.there { opacity: 1; }
 /* Behind the map it is there at once: the map goes from before it. */
@@ -77,6 +69,18 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0e11; }
 .home .next:hover { color: var(--ink); }
 
 @media (min-aspect-ratio: 1/1) { .home :is(.says, .next) { white-space: nowrap; } }
+
+/* The train that is being made, from its side where it will stand: a long one runs out of the picture. */
+#words > .first { inset: 0; }
+.first .home { position: absolute; left: var(--edge); bottom: var(--foot); }
+.comes { --m: clamp(9px, 3vh, 34px); position: absolute; left: calc(var(--edge) + min(33em, 44vw)); right: 0; top: 30vh; animation: comes 0.35s both; transition: opacity 0.7s; }
+.comes.over { opacity: 0; }
+@keyframes comes { from { opacity: 0; } }
+.comes .side { overflow: hidden; mask: linear-gradient(90deg, #000 60%, #0000); }
+/* A drawing has a metre of air before the train. */
+.comes img { display: block; height: calc(5.6 * var(--m)); margin-left: calc(-1 * var(--m)); }
+.comes h2 { margin: 0.7em 0 0 !important; font-size: 1.9em; line-height: 1.2; font-weight: 500; }
+.comes .waiting { margin: 0.5em var(--edge) 0 0; }
 
 /* ── About ────────────────────────────────────────────────────────────── */
 .about { box-sizing: border-box; width: min(46em, 100vw - 2 * var(--edge)); max-height: 86vh; padding: 1.8em 2.2em; border: 0; background: #0b0e11f5; color: var(--ink); overflow-y: auto; }
@@ -197,11 +201,11 @@ label.from small { grid-column: 2; font-size: 0.86em; color: var(--dim); }
 /* ── A window higher than it is wide: the words below, what is behind above ─ */
 @media (max-aspect-ratio: 1/1) {
   #menu { --foot: clamp(60px, 9vh, 90px); }
-  #still { background-size: auto 56%; background-position: 78% 0; background-repeat: no-repeat; }
   :is(.home, .column, .depot .column) { width: calc(100vw - 2 * var(--edge)); }
   .mapped #shade { background: linear-gradient(0deg, #05080cf2 0%, #05080cd0 46%, #05080c00 66%), linear-gradient(#05080ca0, #05080c00 14%); }
   #keys, #where .wide { display: none; }
   #shade { background: linear-gradient(0deg, #05080cd9 0%, #05080c99 38%, #05080c00 62%), linear-gradient(#05080cb0, #05080c00 16%); }
+  .comes { --m: 11px; left: var(--edge); top: 14vh; }
   .lineup { --name: 3.6em; --told: 23em; }
   .lineup li { min-height: 1.7em; }
   .watching .column { bottom: calc(var(--foot) + 5.6em); }
