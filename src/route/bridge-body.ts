@@ -6,6 +6,8 @@ import type { Place, Vec } from "./ribbon.ts";
 /** Metres between the places a body is known at. */
 const STEP_M = 2.5;
 /** A track no further from the next than the first lies on one deck with it; up to the second their decks meet; and no more apart in height than the third (m). */
+/** Half a train and some room; the least a deck reaches out from its track; and how far under it a train is in its way (m). */
+const TRAIN_M = 1.95, LEAST_OUT_M = 1.65, PASSES_UNDER_M = 6;
 const JOINED_M = 3.4, BESIDE_M = 9.5, LEVEL_M = 1.2;
 
 /** Something the bridge carries: a track, or a whole road. */
@@ -49,17 +51,20 @@ export class BridgeBody {
   /** From the outermost track on either side to the next one beside the bridge, at each step; Infinity where there is none near. */
   private readonly nextLeft: number[] = [];
   private readonly nextRight: number[] = [];
+  /** How far out from the outermost track the deck may reach there, for a train on a lower or higher track beside it. */
+  private readonly capLeft: number[] = [];
+  private readonly capRight: number[] = [];
   /**
    * Tells the bridge of every other track there is. One that leaves it by a switch still lies on its deck; one further off, but
-   * beside it at the same height, has the deck go on to it.
+   * beside it at the same height, has the deck go on to it; and beside a lower or higher one it is so narrow that a train passes there.
    */
   among(tracks: Carried[]): void {
-    const met: number[][] = Array.from({ length: this.n + 1 }, () => []), box = [0, 1].flatMap((c) => { const v = this.xy.filter((_, i) => i % 2 === c); return [Math.min(...v) - BESIDE_M - 12, Math.max(...v) + BESIDE_M + 12]; });
+    const met: number[][] = Array.from({ length: this.n + 1 }, () => []), other: number[][] = Array.from({ length: this.n + 1 }, () => []), box = [0, 1].flatMap((c) => { const v = this.xy.filter((_, i) => i % 2 === c); return [Math.min(...v) - BESIDE_M - 12, Math.max(...v) + BESIDE_M + 12]; });
     for (const { points: p, z } of tracks) {
       let from = -1;
       for (let i = 0; i <= z.length; i++) {
         const near = i < z.length && p[2 * i] > box[0] && p[2 * i] < box[1] && p[2 * i + 1] > box[2] && p[2 * i + 1] < box[3];
-        if (near && from < 0) from = i; else if (!near && from >= 0) { this.cross(p.slice(2 * from, 2 * i), z.slice(from, i), (k, off, h) => { if (this.known[k] && Math.min(Math.abs(h - this.low[k]), Math.abs(h - this.high[k])) < LEVEL_M) met[k].push(off); }); from = -1; }
+        if (near && from < 0) from = i; else if (!near && from >= 0) { this.cross(p.slice(2 * from, 2 * i), z.slice(from, i), (k, off, h) => { const up = Math.min(Math.abs(h - this.low[k]), Math.abs(h - this.high[k])); if (up < LEVEL_M) { if (this.known[k]) met[k].push(off); } else if (h < this.high[k] + 1.5 && h > this.low[k] - PASSES_UNDER_M) other[k].push(off); }); from = -1; }
       }
     }
     for (let k = 0; k <= this.n; k++) {
@@ -68,12 +73,20 @@ export class BridgeBody {
         return [edge, Infinity];
       };
       [this.left[k], this.nextLeft[k]] = next(this.left[k], -1); [this.right[k], this.nextRight[k]] = next(this.right[k], 1);
+      const cap = (edge: number, side: number) => Math.max(LEAST_OUT_M, Math.min(Infinity, ...other[k].map((off) => (off - edge) * side).filter((d) => d > 1.5)) - TRAIN_M);
+      this.capLeft[k] = cap(this.left[k], -1); this.capRight[k] = cap(this.right[k], 1);
     }
   }
   /** How far out from the outermost track the deck may reach on a side before it is halfway to the next one; Infinity where it ends there. */
   halfway(u: number, side: number): number {
     const t = Math.max(0, Math.min(this.n, (u / this.lengthM) * this.n)), list = side < 0 ? this.nextLeft : this.nextRight;
-    return Math.min(list[Math.floor(t)] ?? Infinity, list[Math.ceil(t)] ?? Infinity) / 2;
+    // A slanting bridge has ends where not all of its tracks are known.
+    return Math.min(...[-1, 0, 1, 2].map((d) => list[Math.floor(t) + d] ?? Infinity)) / 2;
+  }
+  /** How far out from the outermost track the deck may reach on a side for whatever runs beside it. */
+  reach(u: number, side: number): number {
+    const t = Math.max(0, Math.min(this.n, (u / this.lengthM) * this.n)), list = side < 0 ? this.capLeft : this.capRight;
+    return Math.min(this.halfway(u, side), list[Math.floor(t)] ?? Infinity, list[Math.ceil(t)] ?? Infinity);
   }
 
   /** Takes in where one track or road crosses each step. */

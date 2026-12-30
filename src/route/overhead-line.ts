@@ -26,7 +26,7 @@ const CARRIER_M = 1.2, LOW_CARRIER_M = 0.35;     // of the carrying wire above t
 const SPANS_M = [50, 40, 30, 20];
 /** A track that runs further from our way than this (as a cosine) has rows of masts square to itself, so far apart (m). */
 const CROSSES = 0.82, CROSS_SPAN_M = 40;
-const SHARED_REACH_M = 14, LONGEST_ARM_M = 6.8;
+const SHARED_REACH_M = 14, LONGEST_ARM_M = 6.8, OVER_ANOTHER_M = 9.5, PAST_END_M = 9;
 const LONG_BRIDGE_M = 40;
 /** From a track on a bridge to the edge a mast can stand on; and what lies on the deck there, under the rail (m). */
 const ON_DECK_M = 3.3, DECK_M = 0.95;
@@ -229,6 +229,10 @@ export function createOverheadLine(line: Alignment, plan: TrackPlan, tunnels: Tu
       else rows[k].met.push({ off, wired: !!on && !steep(t.points, i, rows[k].heading), deck: decked.has(`${t.points[2 * i]} ${t.points[2 * i + 1]}`) && decked.has(`${t.points[2 * i + 2]} ${t.points[2 * i + 3]}`), bore: tunnels.at(rows[k].s, off, mix(t.z, i, f)), x: mix(t.points, i, f, 2), y: mix(t.points, i, f, 2, 1), z: mix(t.z, i, f), dc: !!on && on[2] > 0 && on[2] < DC_VOLTS });
     });
   }
+  // A track that begins or ends just beside a row is in the way of its masts as well.
+  for (const t of tracks) for (const i of [0, t.s.length - 1]) for (let k = rowAfter(t.s[i] - PAST_END_M); k < rows.length && rows[k].s < t.s[i] + PAST_END_M; k++) {
+    if (Math.abs(t.off[i]) < 65 && !rows[k].met.some((m) => Math.abs(m.off - t.off[i]) < 1.2)) rows[k].met.push({ off: t.off[i], wired: false, x: t.points[2 * i], y: t.points[2 * i + 1], z: t.z[i], dc: false });
+  }
   for (const row of rows) row.met.sort((a, b) => a.off - b.off);
   for (const p of plan.platforms) {
     const { s, off } = line.trace([...p.outline, p.outline[0], p.outline[1]]), cuts = new Map<number, number[]>();
@@ -338,7 +342,10 @@ export function createOverheadLine(line: Alignment, plan: TrackPlan, tunnels: Tu
       const taken = others.filter((m) => m.z > low - 12 && m.z < high + DECK_THICK_M).map((m) => { const r = m.deck ? PASSES_DECK_M : PASSES_M; return { from: m.off - r, to: m.off + r }; });
       const all = supports(tracks.map((i) => ({ off: met[i].off, deck: met[i].deck, wired: met[i].wired && !met[i].bore && !hangs.has(i) })), platforms, tracks.some((i) => met[i].dc && met[i].wired), taken);
       // Rather none here than an arm across another track: the rows before and after hold the wire.
-      const arms = all.arms.filter((a) => Math.abs(a.mast - met[tracks[a.track]].off) <= LONGEST_ARM_M), used = new Set([...arms.map((a) => a.mast), ...all.hung.flatMap((h) => [h.from, h.to])]);
+      const arms = all.arms.filter((a) => Math.abs(a.mast - met[tracks[a.track]].off) <= LONGEST_ARM_M);
+      // One with no room beside it is held from the mast of the track next to it, over that one.
+      for (const { track } of all.arms) if (!arms.some((a) => a.track === track)) { const off = met[tracks[track]].off, mast = arms.map((a) => a.mast).filter((m) => Math.abs(m - off) < OVER_ANOTHER_M).sort((a, b) => Math.abs(a - off) - Math.abs(b - off))[0]; if (mast !== undefined) arms.push({ mast, track }); }
+      const used = new Set([...arms.map((a) => a.mast), ...all.hung.flatMap((h) => [h.from, h.to])]);
       return { tracks, under, masts: all.masts.filter((m) => used.has(m)), arms: arms.map((a) => ({ ...a, track: tracks[a.track] })), hung: all.hung.map((h) => ({ ...h, tracks: h.tracks.map((i) => tracks[i]) })) };
     });
   }

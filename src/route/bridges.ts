@@ -145,7 +145,7 @@ class Raising {
   // ── Places ───────────────────────────────────────────────────────────────
   /** Beside the bridge: `side` -1 for its left, 1 for its right, so far out from the outermost track there and so far up from its rail. */
   private edge(u: number, side: number, out: number, up: number): Vec {
-    const { body } = this, to = Math.min(out, body.halfway(u, side));
+    const { body } = this, to = Math.min(out, body.reach(u, side));
     return body.at(u, side < 0 ? body.leftAt(u) - to : body.rightAt(u) + to, body.topAt(u, side) + up, this.centre);
   }
   private over(u: number, off: number, z: number): Vec { return this.body.at(u, off, z, this.centre); }
@@ -292,7 +292,7 @@ class Raising {
 
   /** A box square across the bridge: half as long, out from the outermost tracks, from one height above the rail to another lower one. */
   private block(faces: Faces, u: number, half: number, out: number, top: number, more: number, shade: [number, number] = [0.7, 0.7]): void {
-    const { body } = this, a = body.leftAt(u) - out, b = body.rightAt(u) + out, z = body.topAt(u) + top, ring = (h: number) => ([[-half, a], [half, a], [half, b], [-half, b]] as const).map(([d, off]) => this.over(u + d, off, h));
+    const { body } = this, a = body.leftAt(u) - Math.min(out, body.reach(u, -1)), b = body.rightAt(u) + Math.min(out, body.reach(u, 1)), z = body.topAt(u) + top, ring = (h: number) => ([[-half, a], [half, a], [half, b], [-half, b]] as const).map(([d, off]) => this.over(u + d, off, h));
     faces.prism(ring(z + more), ring(z), shade, shade[0]);
   }
 
@@ -405,7 +405,7 @@ class Raising {
     if (this.plan.road === "foot" && this.plan.kind !== "arches") { this.post(u); return; }
     const { body, plan: { kind }, into: { stone, concrete } } = this, { up, out } = this.seat(u), head = body.topAt(u) + up - this.centre.z, foot = this.deep(u, out, this.foot(u, out) - 3), tall = head - foot;
     if (tall < 0.4) return;
-    const a = body.leftAt(u) - out, b = body.rightAt(u) + out;
+    const a = body.leftAt(u) - Math.min(out, body.reach(u, -1)), b = body.rightAt(u) + Math.min(out, body.reach(u, 1));
     const ring = (half: number, more: number, z: number, blunt = 0): Vec[] => (blunt ? [[0, a - more - blunt], [half, a - more], [half, b + more], [0, b + more + blunt], [-half, b + more], [-half, a - more]] : [[-half, a - more], [half, a - more], [half, b + more], [-half, b + more]]).map(([d, off]) => { const v = this.over(u + d, off, 0); return [v[0], z, v[2]]; });
     if (kind === "beams" || kind === "box" || (kind === "slab" && tall > 5)) {
       const wide = b - a;
@@ -449,7 +449,7 @@ class Raising {
     const back = [0, 1.5, 3, 4.5, 6].find((d) => { const v = u + way * d, low = footAt(v) + this.centre.z; return clearAcross(body, v, 0.5, body.topAt(u) - 0.5, { ground: () => low, free: noTrain }); });
     if (back === undefined) return;
     u += way * back;
-    const seat = body.topAt(u) - this.centre.z + up, a = body.leftAt(u) - out, b = body.rightAt(u) + out, foot = this.deep(u, out, footAt(u)), floor = body.topAt(u) - this.centre.z + (road ? -0.1 : ON_STEEL.has(kind) ? PLATE_UP - 0.12 : -0.9);
+    const seat = body.topAt(u) - this.centre.z + up, a = body.leftAt(u) - Math.min(out, body.reach(u, -1)), b = body.rightAt(u) + Math.min(out, body.reach(u, 1)), foot = this.deep(u, out, footAt(u)), floor = body.topAt(u) - this.centre.z + (road ? -0.1 : ON_STEEL.has(kind) ? PLATE_UP - 0.12 : -0.9);
     const box = (near: number, far: number, low: number, top: number, shade: [number, number]) => { const ring = (z: number): Vec[] => ([[near, a], [far, a], [far, b], [near, b]] as const).map(([d, off]) => { const v = this.over(u + way * d, off, 0); return [v[0], z, v[2]]; }); if (top - low > 0.05) faces.prism(ring(low), ring(top), shade, 0.8); };
     // It carries the girders on a shelf before the wall that stands as high as the track's bed.
     box(-0.9, 0.5, foot, Math.min(seat, floor), [0.6, 0.95]);

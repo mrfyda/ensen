@@ -111,8 +111,8 @@ export function arms(stretch: Stretch, tunnels: ConstructorParameters<typeof Obj
     const held = new Set(all.flatMap((h) => [...h.arms.map((a) => a.track), ...h.hung.flatMap((v) => v.tracks), ...((h as { under?: { track: number }[] }).under ?? []).map((u) => u.track)]));
     for (const { arms: list } of all) for (const { mast, track } of list) {
       const m = met[track], beside = met.reduce((a, b) => (Math.abs(b.off - mast) < Math.abs(a.off - mast) ? b : a));
-      // Half of the widest gap that one mast in an island platform serves.
-      if (Math.abs(mast - m.off) > 6.8) out.push({ x: m.x, y: m.y, what: "an arm too long", note: `${Math.abs(mast - m.off).toFixed(1)} m` });
+      // Over one other track at most.
+      if (Math.abs(mast - m.off) > 9.5) out.push({ x: m.x, y: m.y, what: "an arm too long", note: `${Math.abs(mast - m.off).toFixed(1)} m` });
       else if (!over.held && Math.abs(beside.z - m.z) > 1.5) out.push({ x: m.x, y: m.y, what: "a mast that stands as high as another track", note: `${Math.abs(beside.z - m.z).toFixed(1)} m` });
     }
     // One row can pass a track by; two in turn leave its wire hanging.
