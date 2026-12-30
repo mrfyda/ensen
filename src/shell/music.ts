@@ -46,14 +46,14 @@ function fadeOut(seconds = 1.2): void {
 
 async function play() {
   if (!wanted || !timetable || playing) return;
-  await wakeSound();
+  const [echo] = await Promise.all([roomEcho(), wakeSound()]);
   if (!wanted || playing) return;
   const ctx = new AudioContext({ sampleRate: RATE }), out = ctx.createGain(), from = ctx.currentTime + 0.3, wall = now() - ctx.currentTime * 1000;
   out.gain.value = 0;
   out.gain.setTargetAtTime(1, from, 1.1);
   out.connect(ctx.destination);
   playing = { ctx, out, timer: window.setInterval(ahead, EVERY_S * 1000) };
-  const into = room(ctx, out);
+  const into = room(ctx, out, echo);
   let n = 0, last = 0, trains: Leaving[] = [], known = wall + from * 1000;
   function ahead() {
     const until = ctx.currentTime + AHEAD_S;
@@ -86,17 +86,25 @@ function silence(): Blob {
   return new Blob([head, new Uint8Array(long)], { type: "audio/wav" });
 }
 
-/** What the instruments play into: straight on, and by way of a room whose high notes die first. */
-function room(ctx: AudioContext, out: AudioNode): AudioNode {
-  const warm = ctx.createBiquadFilter(), dry = ctx.createGain(), send = ctx.createGain(), echo = ctx.createConvolver(), answer = ctx.createBuffer(2, Math.floor(RATE * ROOM_S), RATE);
-  for (const side of [0, 1]) {
-    const d = answer.getChannelData(side);
-    for (let i = 0, low = 0; i < d.length; i++) {
+/** What a room gives back of a sound, its high notes dying first: to the left and to the right. Made in pieces, or the page would wait for it. */
+async function roomEcho(): Promise<Float32Array<ArrayBuffer>[]> {
+  const sides = [0, 1].map(() => new Float32Array(Math.floor(RATE * ROOM_S)));
+  for (const side of sides) for (let i = 0, low = 0; i < side.length;) {
+    for (const end = Math.min(side.length, i + PIECE); i < end; i++) {
       const t = i / RATE;
       low += (Math.random() * 2 - 1 - low) * (0.05 + 0.5 * Math.exp(-1.5 * t));
-      d[i] = low * Math.exp(-1.25 * t) * Math.min(1, t * 60);
+      side[i] = low * Math.exp(-1.25 * t) * Math.min(1, t * 60);
     }
+    await new Promise((r) => setTimeout(r));
   }
+  return sides;
+}
+const PIECE = 24_000;
+
+/** What the instruments play into: straight on, and by way of that room. */
+function room(ctx: AudioContext, out: AudioNode, sides: Float32Array<ArrayBuffer>[]): AudioNode {
+  const warm = ctx.createBiquadFilter(), dry = ctx.createGain(), send = ctx.createGain(), echo = ctx.createConvolver(), answer = ctx.createBuffer(2, sides[0].length, RATE);
+  sides.forEach((side, i) => answer.copyToChannel(side, i));
   echo.buffer = answer;
   warm.type = "lowpass";
   warm.frequency.value = 3400;
