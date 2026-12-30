@@ -4,7 +4,6 @@ import { byHand } from "./by-hand.ts";
 import { SHIFT } from "./clock.ts";
 import { wantsStill } from "./dom.ts";
 
-import type { Frame } from "./looks.ts";
 import type { Chosen, FromMap, MapSize, MapStation, Shows, ToMap } from "./map-worker.ts";
 import type { Moving } from "./map-trains.ts";
 
@@ -13,7 +12,7 @@ export class EarthMap {
   readonly ready: Promise<void>;
   /** A station, a train or a place that was clicked. */
   onPick: (id: string) => void = () => {};
-  private readonly free: () => Frame["free"];
+  private readonly room: () => Pick<MapSize, "free" | "words">;
   private readonly worker = new Worker(new URL("./map-worker.ts", import.meta.url), { type: "module", name: "map" });
   private moves = false;
   private next: { does: () => void; ms: number } | null = null;
@@ -21,9 +20,9 @@ export class EarthMap {
   /** The window, or what the words leave free of it, is another. */
   readonly fit = () => this.send({ size: this.size() });
 
-  /** `free` says what the words leave free of the window. */
-  constructor(free: () => Frame["free"]) {
-    this.free = free;
+  /** `room` says where the words of the page stand, and what they leave free. */
+  constructor(room: () => Pick<MapSize, "free" | "words">) {
+    this.room = room;
     const canvas = document.createElement("canvas"), open = canvas.transferControlToOffscreen();
     this.root.append(canvas);
     this.ready = new Promise((resolve, reject) => {
@@ -71,7 +70,7 @@ export class EarthMap {
   }
 
   private send(message: ToMap, give: Transferable[] = []) { this.worker.postMessage(message, give); }
-  private size = (): MapSize => ({ width: innerWidth, height: innerHeight, ratio: devicePixelRatio, free: this.free() });
+  private size = (): MapSize => ({ width: innerWidth, height: innerHeight, ratio: devicePixelRatio, ...this.room() });
 
   private listen() {
     const { root } = this;

@@ -10,7 +10,7 @@ import { Behind } from "./behind.ts";
 import { lisbonTimeOf } from "./board.ts";
 import { cabRides } from "./cab-rides.ts";
 import { now } from "./clock.ts";
-import { $, need } from "./dom.ts";
+import { $, $$, need } from "./dom.ts";
 import { depot } from "./depot.ts";
 import { driveFrom } from "./drive-from.ts";
 import { home, WORDS } from "./home.ts";
@@ -22,6 +22,7 @@ import { watch } from "./watch.ts";
 
 import type { ScreenName } from "./addresses.ts";
 import type { Frame } from "./looks.ts";
+import type { MapSize } from "./map-worker.ts";
 import type { Menu, Screen } from "./screen.ts";
 import type { Way } from "./to-the-cab.ts";
 
@@ -156,10 +157,19 @@ function free(): Frame["free"] {
   return [wide && box ? box.right / innerWidth : 0, HEADER, 1 - MARGIN, Math.min(1 - MARGIN, foot ? foot.top / innerHeight : 1)];
 }
 const HEADER = 0.07, MARGIN = 0.03;
+/** Where those words are (px), each as wide as it is written. */
+function written(): MapSize["words"] {
+  const range = new Range();
+  return $$(".column > *, .day-line", words).map((it) => {
+    range.selectNodeContents(it);
+    const { left, top, right, bottom } = range.getBoundingClientRect();
+    return [left, top, right, bottom];
+  });
+}
 async function openMap() {
   if (mapOpened || leaving) return;
   mapOpened = true;
-  const { EarthMap } = await import("./map.ts"), map = menu.map = new EarthMap(free);
+  const { EarthMap } = await import("./map.ts"), map = menu.map = new EarthMap(() => ({ free: free(), words: written() }));
   mapHost.append(map.root);
   putStations();
   if (screen!.mapped) screen!.behindReady?.(); else map.choose(null, "");

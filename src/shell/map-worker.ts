@@ -29,8 +29,8 @@ import type { Moving } from "./map-trains.ts";
 import type { Track } from "./ways.ts";
 
 export interface MapStation extends Place { id: string; name: string; /** How much of a main station it is. */ weight: number }
-/** The window (px), and what of it is free of words. */
-export interface MapSize { width: number; height: number; ratio: number; free: Frame["free"] }
+/** The window (px), what of it is free of words, and where those stand (px). */
+export interface MapSize { width: number; height: number; ratio: number; free: Frame["free"]; words: [left: number, top: number, right: number, bottom: number][] }
 /** The calls of a train, by their stations' ids, and the one it is taken up at. */
 export interface Chosen { calls: string[]; at: number }
 /** What the map is there for. */
@@ -372,6 +372,9 @@ function going(): Dot[] {
   });
 }
 
+/** A name there would run through the words of the page. */
+const underWords = (x: number, y: number) => size.words.some(([left, top, right, bottom]) => x > left && x < right && y > top - LINE_PX / 2 && y < bottom + LINE_PX / 2), LINE_PX = 20;
+
 /** What is named or ringed in the picture, the first of it before the rest. */
 function look(dots: Dot[]): Placed[] {
   const near = THREE.MathUtils.clamp(1.25 - Math.log10(aim.range / 60) * 0.62, 0.42, 1.25), out: Placed[] = [];
@@ -379,10 +382,10 @@ function look(dots: Dot[]): Placed[] {
     const to = shown(at);
     if (!to) continue;
     const [x, y] = to, pointed = mark.id === over, fixed = mark.sure || !stations.length || "places" in shows || "film" in shows;
-    const it = { x, y, eases, mark: { ...mark, sure: mark.sure || pointed, ring: pointed ? Math.max(11, mark.ring) : mark.ring * (fixed ? 1 : near), type: pointed ? Math.max(17, mark.type) : aim.range < within ? mark.type : 0 } };
+    const it = { x, y, eases, mark: { ...mark, sure: mark.sure || pointed, ring: pointed ? Math.max(11, mark.ring) : mark.ring * (fixed ? 1 : near), type: pointed ? Math.max(17, mark.type) : aim.range < within && !underWords(x, y) ? mark.type : 0 } };
     if (pointed) out.unshift(it); else out.push(it);
   }
-  for (const { key, says, x, y, on } of dots) if (key === over || (on && !along())) out.unshift({ x, y, eases: 0, mark: { id: key, name: says, rank: Infinity, ring: 0, type: 16, bold: true, sure: true } });
+  for (const { key, says, x, y, on } of dots) if (key === over || (on && !along() && !underWords(x, y))) out.unshift({ x, y, eases: 0, mark: { id: key, name: says, rank: Infinity, ring: 0, type: 16, bold: true, sure: true } });
   return out;
 }
 
