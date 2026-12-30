@@ -102,6 +102,8 @@ export interface Rails {
   floor(x: number, y: number): number;
   /** Metres to the nearest track out in the open, or Infinity where that is far. */
   apart(x: number, y: number): number;
+  /** Where a wall holds up track above other track near a place: a point of it, the way it faces, and how high the ground is behind it (m above the sea). */
+  step?(x: number, y: number): { x: number; y: number; nx: number; ny: number; z: number } | null;
   /** The top of a tunnel under a place (m above the sea); -Infinity where there is none. */
   roof?(x: number, y: number): number;
 }
@@ -828,7 +830,8 @@ function nearestTrack(outline: THREE.Vector2[], at: Place, { all }: Rails): THRE
 }
 
 /** How far from the middle of a track the wall stands that holds it up above another (m), and how far that one keeps clear of walls. */
-const HOLDS_AT_M = 3.15, CLEAR_M = 2.3, FALLS_M = 1, LOWER_M = 0.9;
+export const HOLDS_AT_M = 3.15, CLEAR_M = 2.3, LOWER_M = 0.9;
+const FALLS_M = 1;
 /** Walls beside track whose ground was dug away for a lower one. */
 function holdUp(walls: Walls, rails: Rails, x: number, y: number, sizeM: number, ground: GroundAt): void {
   const all = rails.all.filter((t) => t.x > x - 25 && t.x < x + sizeM + 25 && t.y > y - 25 && t.y < y + sizeM + 25), seen = new Set<string>();

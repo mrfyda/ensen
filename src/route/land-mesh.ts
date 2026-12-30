@@ -51,6 +51,8 @@ export interface Digging {
   floor(x: number, y: number): number;
   /** Metres to the nearest track out in the open; Infinity far from any. */
   apart(x: number, y: number): number;
+  /** Where a wall holds up track above other track near a place: a point of it, the way it faces, and how high the ground is behind it (m above the sea). */
+  step?(x: number, y: number): { x: number; y: number; nx: number; ny: number; z: number } | null;
   /** Where our track begins and ends along the line, if it does. */
   railed?: [number, number];
   /** Part of the path that is near the tile, as first and last point. */
@@ -202,7 +204,7 @@ export function settledBy({ ceiling, floor }: Pick<Digging, "ceiling" | "floor">
 }
 
 /** What tunnels do to the ground: their roofs are covered, their covered ways dug out, and at a mouth it is parted. */
-function digging({ line, tunnels, ceiling, floor, apart, railed: [first, last] = [-Infinity, Infinity], points: [i0, i1] }: Digging) {
+function digging({ line, tunnels, ceiling, floor, apart, step, railed: [first, last] = [-Infinity, Infinity], points: [i0, i1] }: Digging) {
   const { points: p } = line, from = line.along[i0] - 30, to = line.along[i1] + 30;
   const bores = tunnels.bores.filter((b) => b.to > from && b.from < to), mouths = tunnels.mouths.filter((m) => m.bore.kind !== "slab" && m.s > from && m.s < to);
   let box = [Infinity, Infinity, -Infinity, -Infinity];
@@ -293,13 +295,13 @@ function digging({ line, tunnels, ceiling, floor, apart, railed: [first, last] =
       return Math.min(...d) < FREE_IN_M && Math.max(...d) > -FREE_IN_M && Math.min(...off) < n.hi + FADE_M && Math.max(...off) > n.lo - FADE_M;
     });
     const beside = high - low > 1.5 ? open(middle, low, high) : null;
-    if (!close.length && !beside && !(high - low > SHELF_M && bores.length)) return false;
+    if (!close.length && !beside && !(high - low > SHELF_M && (bores.length || step?.(middle.x, middle.y)))) return false;
     const across = close.filter((n) => {
       const d = t.map(n.ahead);
       return Math.min(...d) <= 0 && Math.max(...d) > 0 && t.some((v) => n.past(n.right(v)) < FADE_M);
     }).sort((a, b) => a.past(a.right(middle)) - b.past(b.right(middle)))[0];
     let polygons: Point[][] = [t];
-    const shelf = !across && high - low > SHELF_M ? shelved(t, middle, low, soup, at) : null;
+    const shelf = !across && high - low > SHELF_M ? shelved(t, middle, low, soup, at) ?? stepped(t, middle, soup, at) : null;
     if (across) polygons = part(t, across, close, soup, at); else if (shelf) polygons = shelf;
     // Whatever still hangs in a way in is taken out.
     let cleared = close.reduce((list, n) => list.flatMap((p) => without(p, n.free)), polygons);
@@ -335,25 +337,34 @@ function digging({ line, tunnels, ceiling, floor, apart, railed: [first, last] =
       if (b.kind === "slab" || on.s < b.from || on.s > b.to) continue;
       const a = tunnels.across(b, on.s), top = a.z + a.roof;
       if (low > top + 0.2) continue;
-      for (const [i, edge] of sides(b, on.s, a).entries()) shapes = shapes.flatMap((p) => split(p, edge, i ? 1 : -1, top) ?? [p]);
+      for (const [i, edge] of sides(b, on.s, a).entries()) {
+        const side = i ? 1 : -1;
+        shapes = shapes.flatMap((p) => split(p, (v) => (right(v) - edge) * side, [sin * side, -cos * side], top, top, top + 0.3, soup, at) ?? [p]);
+      }
     }
     return shapes.length > 1 ? shapes : null;
+  }
 
-    /** A shape in two, high over the tunnel and low beside it, with a face between, if it goes from the one to the other. */
-    function split(p: Point[], edge: number, side: number, top: number): Point[][] | null {
-      const off = p.map(right), over = off.map((v) => (edge - v) * side > 0), high = p.filter((_, i) => over[i]).map((v) => v.z), beside = p.filter((_, i) => !over[i]).map((v) => v.z);
-      if (!high.length || !beside.length || Math.max(...high) < top || Math.min(...beside) > top) return null;
-      const cut = p.flatMap((v, i) => {
-        const j = (i + 1) % p.length, w = p[j], f = (edge - off[i]) / (off[j] - off[i]), [inner, outer] = over[i] ? [v, w] : [w, v];
-        return over[i] === over[j] ? [] : [{ i, x: v.x + f * (w.x - v.x), y: v.y + f * (w.y - v.y), high: Math.max(inner.z, top + 0.3), low: Math.min(inner.z, outer.z) }];
-      });
-      if (cut.length !== 2) return null;
-      const face = [sin * side, 0, cos * side], wall = cut.flatMap((c) => [c.high, c.low].map((z) => soup.add(c.x - at.x, z - at.z, -(c.y - at.y), face)));
-      // Seen from beyond the wall.
-      const onward = ((cut[1].x - cut[0].x) * cos + (cut[1].y - cut[0].y) * sin) * side;
-      soup.index.push(...(onward > 0 ? [wall[0], wall[1], wall[2], wall[2], wall[1], wall[3]] : [wall[0], wall[2], wall[1], wall[2], wall[3], wall[1]]));
-      return [true, false].map((inside) => p.flatMap((v, i): Point[] => { const c = cut.find((k) => k.i === i); return [...(over[i] === inside ? [v] : []), ...(c ? [{ x: c.x, y: c.y, z: inside ? c.high : c.low }] : [])]; }));
-    }
+  /** So it does beside track that a wall holds up above another (land-things.ts). */
+  function stepped(t: Corner[], middle: Pick<Point, "x" | "y">, soup: Soup, at: Place): Point[][] | null {
+    const it = step?.(middle.x, middle.y);
+    return it ? split(t, (v) => (v.x - it.x) * it.nx + (v.y - it.y) * it.ny, [it.nx, it.ny], it.z - 0.4, it.z - 1, -Infinity, soup, at) : null;
+  }
+
+  /** A shape in two along a line, if it goes from above `high` on one side to under `low` `beyond` it, with a face between that looks the way `n` on the map. What is left above ends at `crest` at least. */
+  function split(p: Point[], beyond: (v: Point) => number, [nx, ny]: [number, number], high: number, low: number, crest: number, soup: Soup, at: Place): Point[][] | null {
+    const off = p.map(beyond), over = off.map((v) => v < 0), above = p.filter((_, i) => over[i]).map((v) => v.z), beside = p.filter((_, i) => !over[i]).map((v) => v.z);
+    if (!above.length || !beside.length || Math.max(...above) < high || Math.min(...beside) > low) return null;
+    const cut = p.flatMap((v, i) => {
+      const j = (i + 1) % p.length, w = p[j], f = off[i] / (off[i] - off[j]), [inner, outer] = over[i] ? [v, w] : [w, v];
+      return over[i] === over[j] ? [] : [{ i, x: v.x + f * (w.x - v.x), y: v.y + f * (w.y - v.y), high: Math.max(inner.z, crest), low: Math.min(inner.z, outer.z) }];
+    });
+    if (cut.length !== 2) return null;
+    const wall = cut.flatMap((c) => [c.high, c.low].map((z) => soup.add(c.x - at.x, z - at.z, -(c.y - at.y), [nx, 0, -ny])));
+    // Seen from beyond the wall.
+    const onward = (cut[1].y - cut[0].y) * nx - (cut[1].x - cut[0].x) * ny;
+    soup.index.push(...(onward > 0 ? [wall[0], wall[1], wall[2], wall[2], wall[1], wall[3]] : [wall[0], wall[2], wall[1], wall[2], wall[3], wall[1]]));
+    return [true, false].map((inside) => p.flatMap((v, i): Point[] => { const c = cut.find((k) => k.i === i); return [...(over[i] === inside ? [v] : []), ...(c ? [{ x: c.x, y: c.y, z: inside ? c.high : c.low }] : [])]; }));
   }
 
   /** Whether a cell is where a mouth parts the ground, or right beside that. */

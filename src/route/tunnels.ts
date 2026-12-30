@@ -105,16 +105,20 @@ export class Tunnels {
   /** How far a front reaches either side of its opening, how high above the rail, and how far out of the hill; the ground behind has a hole of this size. */
   static front({ bore, roof }: Mouth) { const { beside, above, thick } = FRONT[bore.kind]; return { beside, top: roof + above, thick }; }
 
-  /** Leaves out what would be seen inside a tunnel of something built outside: columns, walls and banks reach down through its roof. `near` and `reach` say where along our path to look. */
-  clear<G extends THREE.BufferGeometry | null>(g: G, centre: Place, near: number, reach: number): G {
+  /** Leaves out what would be seen inside a tunnel of something built outside: columns, walls and banks reach down through its roof. */
+  clear<G extends THREE.BufferGeometry | null>(g: G, centre: Place): G {
     if (!g?.index || !this.bores.length) return g;
-    const p = g.getAttribute("position").array, all = g.index.array, kept: number[] = [];
+    const { line } = this, p = g.getAttribute("position").array, all = g.index.array, kept: number[] = [];
+    /** Where along the line each place near a tunnel is, by cells so wide. */
+    const WIDE_M = 24, near = new Map<number, number>(), cell = (x: number, y: number) => Math.floor(x / WIDE_M) * 1e6 + Math.floor(y / WIDE_M);
+    for (const b of this.bores) for (let i = line.indexAt(b.from), to = line.indexAt(b.to); i <= to; i++) for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) near.set(cell(line.points[2 * i] + u * WIDE_M, line.points[2 * i + 1] + v * WIDE_M), i);
     for (let k = 0; k < all.length; k += 3) {
-      const [x, y, z] = [0, 1, 2].map((c) => (p[3 * all[k] + c] + p[3 * all[k + 1] + c] + p[3 * all[k + 2] + c]) / 3), { s, off } = this.line.locate(x + centre.x, centre.y - z, near, reach);
-      const inside = Math.abs(off) < 40 && this.bores.some((b) => {
-        if (s < b.from + 0.3 || s > b.to - 0.3) return false;
-        const a = this.across(b, s), up = y + centre.z - a.z;
-        return off > a.left && off < a.right && up > FLOOR_M && up < Tunnels.ceiling(b.kind, a, off);
+      const [x, y, z] = [0, 1, 2].map((c) => (p[3 * all[k] + c] + p[3 * all[k + 1] + c] + p[3 * all[k + 2] + c]) / 3), i = near.get(cell(x + centre.x, centre.y - z));
+      const at = i === undefined ? null : line.locate(x + centre.x, centre.y - z, i, 14);
+      const inside = at && this.bores.some((b) => {
+        if (at.s < b.from + 0.3 || at.s > b.to - 0.3) return false;
+        const a = this.across(b, at.s), up = y + centre.z - a.z;
+        return at.off > a.left && at.off < a.right && up > FLOOR_M && up < Tunnels.ceiling(b.kind, a, at.off);
       });
       if (!inside) kept.push(all[k], all[k + 1], all[k + 2]);
     }

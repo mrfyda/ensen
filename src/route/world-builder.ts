@@ -15,7 +15,7 @@ import { BridgeBook } from "./bridge-book.ts";
 import { hungBridge } from "./hung-bridge.ts";
 import { LandSquare } from "./land.ts";
 import { settledBy, squareMesh, tileMesh, TILES } from "./land-mesh.ts";
-import { BARE, BY_TRACK_M, COLOUR, mulberry, OPEN_LAND, RASTER, SquareThings } from "./land-things.ts";
+import { BARE, BY_TRACK_M, CLEAR_M, COLOUR, HOLDS_AT_M, LOWER_M, mulberry, OPEN_LAND, RASTER, SquareThings } from "./land-things.ts";
 import { NearTrack } from "./near-track.ts";
 import { createOverheadLine } from "./overhead-line.ts";
 import { TunnelBook } from "./tunnel-book.ts";
@@ -244,7 +244,7 @@ export class WorldBuilder {
         return Math.max(-Infinity, ...bores.map((b) => { const a = tunnels.across(b, at.s); return at.s > b.from && at.s < b.to && at.off > a.left - 0.5 && at.off < a.right + 0.5 ? a.z + a.roof + 0.7 : -Infinity; }));
       };
       const [r0, r1] = this.run.track.railed;
-      dig = { line, railed: [line.along[r0], line.along[r1]], tunnels, ceiling: rails.ceiling, floor: rails.floor, apart: rails.apart, points: [ours[0], ours[ours.length - 1]] };
+      dig = { line, railed: [line.along[r0], line.along[r1]], tunnels, ceiling: rails.ceiling, floor: rails.floor, apart: rails.apart, step: rails.step, points: [ours[0], ours[ours.length - 1]] };
     }
     const things = square?.things ?? null, surveyed = (u: number, v: number) => this.land.at(u, v), shore = things?.shore(x, y, TILE_M, surveyed, rails) ?? null, at = shore ? (u: number, v: number) => shore.settle(u, v, surveyed(u, v)) : surveyed;
     /** As the railway leaves it, for all that stands on it. */
@@ -256,7 +256,7 @@ export class WorldBuilder {
       for (const [species, places] of things.plants(x, y, TILE_M, centre, lies, raster, far, shore)) plants.push({ species, places: matrices(places, species === "leafy" || species === "bush" ? 1.12 : 1) });
     }
     const spans = things?.spans(x, y, TILE_M, centre, lies, rails, surveyed, !!STONE_OF[this.rockAt(x + TILE_M / 2, y + TILE_M / 2) ?? "earth"]);
-    const clear = (g: THREE.BufferGeometry | null) => (dig ? dig.tunnels.clear(g, centre, (ours[0] + ours[ours.length - 1]) >> 1, ((ours[ours.length - 1] - ours[0]) >> 1) + 40) : g);
+    const clear = (g: THREE.BufferGeometry | null) => (dig ? dig.tunnels.clear(g, centre) : g);
     return {
       what: "tile", id, centre, wet: things?.levels(x, y, TILE_M) ?? [], shore: shore?.picture() ?? null, ground: bounded(ground), picture: this.picture(TILE_PX, x, y, TILE_M, square, false), marks: await this.marks(ours.length ? NEAR_PX : TILE_PX, x, y, square, rails), rock: this.rockAt(x + TILE_M / 2, y + TILE_M / 2),
       houses: nullable(clear(things?.houses(id, centre, lies, rails, (u, v) => far !== null && far(u, v) < CLOSE_M, platforms, STONE_OF[this.rockAt(x + TILE_M / 2, y + TILE_M / 2) ?? "earth"] ?? null) ?? null)), boards: things?.names(id, centre, lies, rails, (name) => this.nameOf(name)) ?? [], spans: nullable(spans?.decks ?? null), walls: { stone: nullable(clear(spans?.stone ?? null)), plaster: nullable(clear(spans?.plaster ?? null)), steel: nullable(clear(spans?.steel ?? null)) }, plants,
@@ -424,6 +424,24 @@ export function railsIn(all: Laid[]): Rails {
     // Its points are 5 m apart, so a track can pass nearer than any of them.
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const t of cells.get(key(i + a, j + b)) ?? []) see(t, Math.sqrt(Math.max(0, (t.x - x) ** 2 + (t.y - y) ** 2 - 6)));
   };
+  type Held = NonNullable<ReturnType<NonNullable<Rails["step"]>>>;
+  let held: Map<number, Held[]> | null = null;
+  /** Along every track that a wall holds up above another: where the ground stops (land-things.ts builds the wall). */
+  function holding(): Map<number, Held[]> {
+    const out = new Map<number, Held[]>();
+    for (const [t, u] of after) {
+      if (!t.open || t.deck) continue;
+      const l = Math.hypot(u.x - t.x, u.y - t.y) || 1, lower = [Infinity, Infinity], nx = (u.y - t.y) / l, ny = (t.x - u.x) / l;
+      each(t.x, t.y, (o) => { const at = (o.x - t.x) * nx + (o.y - t.y) * ny; if (o.open && o.z < t.z - LOWER_M && Math.abs(o.x - t.x) < 14 && Math.abs(o.y - t.y) < 14) { const k = at > 0 ? 1 : 0; lower[k] = Math.min(lower[k], Math.abs(at)); } });
+      for (const k of [0, 1]) {
+        const off = Math.min(HOLDS_AT_M, lower[k] - CLEAR_M) - 0.12, side = k ? 1 : -1;
+        if (lower[k] === Infinity || off < 1.45) continue;
+        const it = { x: t.x + nx * side * off, y: t.y + ny * side * off, nx: nx * side, ny: ny * side, z: t.z - BED_M }, id = key(Math.floor(it.x / CELL), Math.floor(it.y / CELL)), list = out.get(id);
+        if (list) list.push(it); else out.set(id, [it]);
+      }
+    }
+    return out;
+  }
   return {
     all,
     floor(x, y) {
@@ -445,6 +463,16 @@ export function railsIn(all: Laid[]): Rails {
         if (t.open) least = Math.min(least, Math.hypot(t.x + f * dx - x, t.y + f * dy - y));
       });
       return least;
+    },
+    step(x, y) {
+      held ??= holding();
+      let best: Held | null = null, least = 4;
+      const i = Math.floor(x / CELL), j = Math.floor(y / CELL);
+      if (held.size) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const h of held.get(key(i + a, j + b)) ?? []) {
+        const along = Math.abs((x - h.x) * h.ny - (y - h.y) * h.nx), out = Math.abs((x - h.x) * h.nx + (y - h.y) * h.ny);
+        if (along < 4 && out < least) { least = out; best = h; }
+      }
+      return best;
     },
     near(x, y) { let is = false; each(x, y, (_, d) => { is ||= d < 3; }); return is; },
     inTheWay(x, y, low, high) { let is = false; each(x, y, (t, d) => { is ||= d < 2 && low < t.z + 4.8 && high > t.z - 0.4; }); return is; },

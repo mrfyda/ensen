@@ -219,8 +219,11 @@ function backwards(g: BufferGeometry): { x: number; y: number; m2: number }[] {
 function cracks(g: BufferGeometry): { x: number; y: number; m: number }[] {
   const a = g.getAttribute("position").array, index = g.index!.array, edges = new Map<string, { n: number; p: number; q: number }>(), key = (k: number) => [0, 1, 2].map((c) => Math.round(a[k + c] * 50)).join(" "), cells = new Map<string, Set<number>>(), WIDE_M = 5, cell = (v: number) => Math.floor(v / WIDE_M);
   for (let i = 0; i < index.length; i += 3) for (let k = 0; k < 3; k++) { const p = 3 * index[i + k], q = 3 * index[i + ((k + 1) % 3)], id = [key(p), key(q)].sort().join("|"), e = edges.get(id); if (e) e.n++; else edges.set(id, { n: 1, p, q }); }
+  // A face that stands upright there closes it.
+  const upright = new Set<string>(), plan = (k: number) => `${Math.round(a[k] * 20)} ${Math.round(a[k + 2] * 20)}`;
+  for (let i = 0; i < index.length; i += 3) { const [o, p, q] = [3 * index[i], 3 * index[i + 1], 3 * index[i + 2]]; if (Math.abs((a[p] - a[o]) * (a[q + 2] - a[o + 2]) - (a[q] - a[o]) * (a[p + 2] - a[o + 2])) < 0.01 && Math.max(a[o + 1], a[p + 1], a[q + 1]) - Math.min(a[o + 1], a[p + 1], a[q + 1]) > 0.25) for (const k of [o, p, q]) upright.add(plan(k)); }
   const rim = (k: number) => [a[k], a[k + 2]].some((v) => Math.abs(v) < 0.05 || Math.abs(Math.abs(v) - TILE_M) < 0.05), free = [...edges.values()].filter(({ n, p, q }) => n === 1 && Math.hypot(a[p] - a[q], a[p + 2] - a[q + 2]) > 0.05), out: { x: number; y: number; m: number }[] = [];
-  for (const { p, q } of free) for (const k of [p, q]) if (!rim(k)) { const id = `${cell(a[k])} ${cell(a[k + 2])}`; if (!cells.has(id)) cells.set(id, new Set()); cells.get(id)!.add(k); }
+  for (const { p, q } of free) for (const k of [p, q]) if (!rim(k) && !upright.has(plan(k))) { const id = `${cell(a[k])} ${cell(a[k + 2])}`; if (!cells.has(id)) cells.set(id, new Set()); cells.get(id)!.add(k); }
   for (const { p, q } of free) for (let i = cell(Math.min(a[p], a[q])); i <= cell(Math.max(a[p], a[q])); i++) for (let j = cell(Math.min(a[p + 2], a[q + 2])); j <= cell(Math.max(a[p + 2], a[q + 2])); j++) for (const k of cells.get(`${i} ${j}`) ?? []) {
     const [dx, dz] = [a[q] - a[p], a[q + 2] - a[p + 2]], f = ((a[k] - a[p]) * dx + (a[k + 2] - a[p + 2]) * dz) / (dx * dx + dz * dz), m = Math.abs(a[k + 1] - a[p + 1] - f * (a[q + 1] - a[p + 1]));
     if (f > 0.02 && f < 0.98 && m > 0.25 && m < 4 && Math.hypot(a[p] + f * dx - a[k], a[p + 2] + f * dz - a[k + 2]) < 0.02) out.push({ x: a[k], y: -a[k + 2], m });
