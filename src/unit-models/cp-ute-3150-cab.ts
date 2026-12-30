@@ -458,7 +458,7 @@ export default (P: TrainProfile): CabModel => {
   holder.rotation.set(-0.1, deg(38), 0.02, "YXZ");
   root.add(holder);
   mesh(block(0.17, 0.004, 0.04, 0.001), M.trim, [0, -0.066, 0.014], holder);
-  const paper = card([0.16, 0.118], { wide: 1920, high: 1416, columns: 2, clear: 110 }, [0, 0, 0.001], [-0.16, -0.02, -0.34], holder);
+  const paper = card([0.16, 0.118], { wide: 1920, high: 1416, clear: 110 }, [0, 0, 0.001], [-0.16, -0.02, -0.34], holder);
   mesh(block(0.05, 0.022, 0.012, 0.004), M.steel, [0, 0.062, 0.004], holder);
 
   // ── Side walls with their windows, bulkhead and floor ──────────────────

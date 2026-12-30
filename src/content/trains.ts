@@ -74,8 +74,8 @@ export interface CabState extends HudState {
   doorsOpen: boolean;
 }
 
-/** What a sheet of paper has room for: points across and down, columns of stops side by side, and points at its top that a clip hides. */
-export interface CardForm { wide: number; high: number; columns: 1 | 2; clear: number }
+/** A sheet of paper in points: across, down, and at its top what a clip hides. */
+export interface CardForm { wide: number; high: number; clear: number }
 
 /** The paper in a cab that the timetable is written on. Places are metres from the Driver's eye. */
 export interface CabCard {

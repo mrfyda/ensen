@@ -569,7 +569,7 @@ export default (P: TrainProfile): CabModel => {
   const book = new THREE.Group();
   book.rotation.x = -Math.PI / 2;
   rest.add(book);
-  const paper = card([0.205, 0.265], { wide: 1280, high: 1656, columns: 1, clear: 34 }, [0, 0, 0.0014], [0, -0.03, -0.3], book);
+  const paper = card([0.205, 0.265], { wide: 1280, high: 1656, clear: 34 }, [0, 0, 0.0014], [0, -0.03, -0.3], book);
 
   // Field weakening: a cranked lever turning about its own shaft; and the reverser's.
   const crank = new THREE.Group();

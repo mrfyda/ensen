@@ -44,38 +44,34 @@ const SANS = "-apple-system, 'Helvetica Neue', Arial, sans-serif", NUMERALS = "u
 const PAPER = "#efeadd", INK = "#12100d", FAINT = "#4d473f", RULE = "rgba(60, 50, 40, 0.4)", PEN = "#0d2a86";
 const HEAD = 208, ROW = 74, FOOT = 20;
 
-/** The page with the next stop on it, as strips that cover the whole sheet. */
-export function onPaper({ name, from, to, reconstructed, rows }: Card, { wide, high, columns, clear }: CardForm): Strip[] {
-  const k = columns === 1 ? 1 : 0.82, w = wide / columns, head = Math.round(clear + HEAD * k), row = Math.round(ROW * k), fit = Math.floor((high - head - FOOT) / row), page = fit * columns;
-  const now = Math.floor(Math.max(0, rows.findIndex((r) => r.here)) / page), pages = Math.ceil(rows.length / page), left = columns === 1 ? 74 : 48, right = w - left;
-  const dep = right - 258 * k, arr = dep - 137 * k, km = columns === 1 ? arr - 145 * k : arr, names = km - (columns === 1 ? 92 : 135) * k - left;
+/** Print this much smaller is still read well, and saves a page; where a sheet is wide it is this much larger at most. */
+const SMALLEST = 0.85, LARGEST = 1.3;
 
-  const strip = (x: number, y: number, h: number, key: string, paint: Strip["paint"]): Strip => ({
-    at: { x, y, w, h }, key,
-    paint(c) { c.fillStyle = PAPER; c.fillRect(0, 0, w, h); c.textBaseline = "alphabetic"; paint(c); },
-  });
+/** The page with the next stop on it, as strips that cover the whole sheet. */
+export function onPaper({ name, from, to, reconstructed, rows }: Card, { wide, high, clear }: CardForm): Strip[] {
+  const whole = (high - clear - FOOT) / (HEAD + ROW * rows.length), k = whole < SMALLEST ? 1 : Math.min(whole, LARGEST, wide / 1280);
+  const head = Math.floor(clear + HEAD * k), row = Math.floor(ROW * k), page = Math.floor((high - head - FOOT) / row), now = Math.floor(Math.max(0, rows.findIndex((r) => r.here)) / page), pages = Math.ceil(rows.length / page);
+  const left = 74, right = wide - left, dep = right - 258 * k, arr = dep - 137 * k, km = arr - 145 * k, names = km - 92 * k - left;
+
   const say = (c: CanvasRenderingContext2D, text: string, x: number, y: number, font: string, colour: string, align: CanvasTextAlign = "left", most?: number) => { c.font = font; c.fillStyle = colour; c.textAlign = align; c.fillText(text, x, y, most); };
   const px = (size: number) => `${Math.round(size * k)}px`;
-
-  const title = (first: boolean) => (c: CanvasRenderingContext2D) => {
+  const title = (c: CanvasRenderingContext2D) => {
     const y = (v: number) => clear + v * k, small = `600 ${px(40)} ${SANS}`;
-    if (first) {
-      say(c, reconstructed ? `${name} · ${RECONSTRUCTED}` : name, left, y(42), small, FAINT, "left", right - left - 130);
-      if (pages > 1) say(c, `${now + 1} / ${pages}`, right, y(42), small, FAINT, "right");
-      say(c, `${from} → ${to}`, left, y(106), `700 ${px(50)} ${SANS}`, INK, "left", right - left);
-    }
-    c.fillStyle = INK; c.fillRect(left, y(130), right - left, 5 * k);
-    for (const [word, x, align] of [["Station", left, "left"], ...(columns === 1 ? [["km", km, "right"]] : []), ["arr", arr, "right"], ["dep", dep, "right"], ["actual, ±s", dep + 24 * k, "left"]] as [string, number, CanvasTextAlign][]) say(c, word, x, y(190), `600 ${px(34)} ${SANS}`, FAINT, align);
+    say(c, reconstructed ? `${name} · ${RECONSTRUCTED}` : name, left, y(42), small, FAINT, "left", right - left - 130);
+    if (pages > 1) say(c, `${now + 1} / ${pages}`, right, y(42), small, FAINT, "right");
+    say(c, `${from} → ${to}`, left, y(106), `700 ${px(50)} ${SANS}`, INK, "left", right - left);
+    c.fillRect(left, y(130), right - left, 5 * k);
+    for (const [word, x, align] of [["Station", left, "left"], ["km", km, "right"], ["arr", arr, "right"], ["dep", dep, "right"], ["actual, ±s", dep + 24 * k, "left"]] as const) say(c, word, x, y(190), `600 ${px(34)} ${SANS}`, FAINT, align);
   };
   const line = (r: CardRow, i: number) => (c: CanvasRenderingContext2D) => {
     const base = 51 * k, weight = r.here ? 700 : 500;
     if (r.here) {
       c.fillStyle = "rgba(60, 50, 40, 0.13)"; c.fillRect(left - 18, 2, right - left + 36, row - 4);
-      c.fillStyle = INK; c.beginPath(); c.moveTo(left - 44, row * 0.25); c.lineTo(left - 22, row / 2); c.lineTo(left - 44, row * 0.75); c.fill();
+      c.fillStyle = INK; c.beginPath(); c.moveTo(left - 50, row * 0.25); c.lineTo(left - 26, row / 2); c.lineTo(left - 50, row * 0.75); c.fill();
     }
     c.fillStyle = RULE; c.fillRect(left, row - 2, right - left, 2);
     say(c, r.name, left, base, `${weight} ${px(44)} ${SANS}`, INK, "left", names);
-    if (columns === 1) say(c, r.km, km, base, `500 ${px(38)} ${NUMERALS}`, FAINT, "right");
+    say(c, r.km, km, base, `500 ${px(38)} ${NUMERALS}`, FAINT, "right");
     say(c, r.arr, arr, base, `${weight} ${px(42)} ${NUMERALS}`, INK, "right");
     say(c, r.dep, dep, base, `${weight} ${px(42)} ${NUMERALS}`, INK, "right");
     if (!r.actual) return;
@@ -86,13 +82,10 @@ export function onPaper({ name, from, to, reconstructed, rows }: Card, { wide, h
     c.restore();
   };
 
-  return Array.from({ length: columns }, (_, col) => {
-    const x = col * w, own = rows.slice(now * page + col * fit, now * page + (col + 1) * fit), foot = head + own.length * row;
-    if (!own.length) return [strip(x, 0, high, "", () => {})];
-    return [
-      strip(x, 0, head, JSON.stringify([name, from, to, now, pages]), title(col === 0)),
-      ...own.map((r, i) => strip(x, head + i * row, row, JSON.stringify(r), line(r, i))),
-      strip(x, foot, high - foot, "", () => {}),
-    ];
-  }).flat();
+  const strip = (y: number, h: number, key: string, paint: Strip["paint"]): Strip => ({
+    at: { x: 0, y, w: wide, h }, key,
+    paint(c) { c.fillStyle = PAPER; c.fillRect(0, 0, wide, h); c.textBaseline = "alphabetic"; paint(c); },
+  });
+  const own = rows.slice(now * page, (now + 1) * page), foot = head + own.length * row;
+  return [strip(0, head, JSON.stringify([name, from, to, now, pages]), title), ...own.map((r, i) => strip(head + i * row, row, JSON.stringify(r), line(r, i))), strip(foot, high - foot, "", () => {})];
 }

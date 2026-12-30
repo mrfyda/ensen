@@ -35,7 +35,7 @@ const EYE: Vec = [-0.165, 0.56, 0.45];
 /** The desk's origin on the Unit: metres behind the coupler, above the rail, right of centre. */
 export const DESK = { behind: 1.2, up: 2.17, right: -0.245 };
 /** Paper as large as the writing lid, a little askew under its clip. */
-export const PAPER = { at: [-0.162, 0.001, -0.066] as Vec, size: [0.196, 0.278] as Pair, turn: -0.012, form: { wide: 1280, high: 1816, columns: 1, clear: 175 } satisfies CardForm, lean: [0, -0.05, -0.27] as Vec };
+export const PAPER = { at: [-0.162, 0.001, -0.066] as Vec, size: [0.196, 0.278] as Pair, turn: -0.012, form: { wide: 1280, high: 1816, clear: 175 } satisfies CardForm, lean: [0, -0.05, -0.27] as Vec };
 const deg = THREE.MathUtils.degToRad;
 
 /** The desk's facets as solved: turn about the upright, lean back from it, and where they stand. */
