@@ -1,0 +1,53 @@
+// LIST — a list to choose one of. A click chooses, and on the chosen one opens it; keys come
+// by the screen it is on.
+
+import { stepped } from "./choice.ts";
+import { $$ } from "./dom.ts";
+import { made } from "./screen.ts";
+
+/** So many rows are seen all at once. */
+const SHORT = 6;
+
+export class List {
+  readonly root: HTMLElement;
+  on = 0;
+  private rows: HTMLElement[] = [];
+  private readonly chosen: () => void;
+  private readonly open: () => void;
+
+  constructor(label: string, chosen: () => void, open: () => void) {
+    this.root = made(`<ol class="list" role="listbox" tabindex="0" aria-label="${label}"></ol>`);
+    this.chosen = chosen;
+    this.open = open;
+  }
+
+  /** Puts up other rows, one of them chosen, and says nothing of it. */
+  fill(rows: string[], on: number): void {
+    const top = this.root.scrollTop;
+    this.root.innerHTML = rows.map((row, i) => `<li role="option" id="row-${i}">${row}</li>`).join("");
+    this.root.classList.toggle("short", rows.length <= SHORT);
+    this.rows = $$("li", this.root);
+    this.rows.forEach((li, i) => { li.onclick = () => { if (i === this.on) this.open(); else this.choose(i); }; });
+    this.root.scrollTop = top;
+    this.mark(on);
+  }
+  choose(i: number): void {
+    if (!this.rows.length) return;
+    this.mark(i);
+    this.chosen();
+  }
+  step(by: number): void { this.choose(stepped(this.rows.length, this.on, by)); }
+
+  private mark(i: number) {
+    const was = this.rows[this.on], li = this.rows[this.on = i];
+    was?.classList.remove("on");
+    was?.setAttribute("aria-selected", "false");
+    if (!li) return;
+    li.classList.add("on");
+    li.setAttribute("aria-selected", "true");
+    this.root.setAttribute("aria-activedescendant", li.id);
+    // Only the list itself moves: before it is on the page it has no place yet.
+    const { offsetTop: top, offsetHeight: high } = li, { root } = this;
+    if (top < root.scrollTop) root.scrollTop = top; else if (top + high > root.scrollTop + root.clientHeight) root.scrollTop = top + high - root.clientHeight;
+  }
+}

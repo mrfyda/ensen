@@ -16,6 +16,7 @@ export interface Way {
   coming: Coming;
   /** Where in the menu one comes back to. */
   back: string;
+  film?: boolean;
   /** Goes along with the loading. */
   glides(glide: Glide): void;
   /** The drive can be seen, and hides the menu soon. */
@@ -31,10 +32,10 @@ export function wayTo(train: TrainWithCalls, at: number, back = hashOf("drive", 
   };
 }
 
-export function toTheCab({ href, coming, back, glides, arrived }: Way): void {
+export function toTheCab({ href, coming, back, film, glides, arrived }: Way): void {
   const menu = need("#menu");
   menu.classList.add("leaving");
-  WayIn.begin({ coming, back, glides, arrived() { menu.classList.add("gone"); arrived(); } });
+  WayIn.begin({ coming, back, film, glides, arrived() { menu.classList.add("gone"); arrived(); } });
   // First the picture that answers the key.
   requestAnimationFrame(() => setTimeout(() => {
     history.pushState(null, "", href);

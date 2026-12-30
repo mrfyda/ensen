@@ -10,6 +10,7 @@ import type { World } from "./world.ts";
 export const VIEWS = ["behind", "ahead", "curb", "above", "driver"] as const;
 export type ViewName = (typeof VIEWS)[number];
 export const CALLED: Record<ViewName, string> = { behind: "Behind", ahead: "Ahead", curb: "Curb", above: "Above", driver: "Driver" };
+export const NO_ROOM = "In a tunnel there is no place above the train or beside it, and no light behind it.";
 
 /** The next of the views, or with -1 the one before, that `works`. */
 export function viewAfter(now: ViewName, way: 1 | -1, works: (view: ViewName) => boolean): ViewName {

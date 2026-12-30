@@ -5,6 +5,7 @@
 import { SHIFT } from "./clock.ts";
 import { SWAP_MS } from "./looks.ts";
 
+import type { ViewName } from "../route/camera-views.ts";
 import type { Glide } from "../route/glide.ts";
 import type { FromBackdrop, Shown, Size, ToBackdrop } from "./backdrop-worker.ts";
 import type { Look } from "./looks.ts";
@@ -18,6 +19,8 @@ export class Backdrop {
   onShare: (share: number) => void = () => {};
   /** How far apart its pictures are while the camera moves (ms). */
   onEvery: (ms: number) => void = () => {};
+  /** Which view along the train is shown. */
+  onView: (view: ViewName) => void = () => {};
   readonly ready: Promise<void>;
   private readonly worker = new Worker(new URL("./backdrop-worker.ts", import.meta.url), { type: "module", name: "backdrop" });
   private readonly over = document.createElement("canvas");
@@ -32,7 +35,9 @@ export class Backdrop {
       this.worker.onmessage = ({ data }: MessageEvent<FromBackdrop>) => {
         if ("share" in data) this.onShare(data.share);
         else if ("every" in data) this.onEvery(data.every);
-        else if ("inside" in data) this.goIn(data.inside);
+        else if ("inside" in data) this.change(data.inside, true);
+        else if ("outside" in data) this.change(data.outside, false);
+        else if ("sees" in data) this.onView(data.sees);
         else if ("ready" in data) resolve();
         else { console.error("behind the menu:", data.failed); reject(new Error(data.failed)); }
       };
@@ -43,6 +48,7 @@ export class Backdrop {
   }
 
   go(look: Look, ms: number): void { this.send({ go: look, ms }); }
+  along(along: ViewName): void { this.send({ along }); }
   rest(rest: boolean): void { this.send({ rest }); }
   /** Has the way into the cab ready. */
   makeCab(): void { this.send({ cab: true }); }
@@ -57,12 +63,13 @@ export class Backdrop {
   private send(message: ToBackdrop, give: Transferable[] = []) { this.worker.postMessage(message, give); }
   private size = (): Size => [innerWidth, innerHeight, Math.min(FINEST, devicePixelRatio)];
 
-  private goIn(last: ImageBitmap) {
+  /** Into the cab or out of it: what was seen last lies over it until the other is there. */
+  private change(last: ImageBitmap, inside: boolean) {
     [this.over.width, this.over.height] = [last.width, last.height];
     this.over.getContext("bitmaprenderer")!.transferFromImageBitmap(last);
     this.over.hidden = false;
     setTimeout(() => {
-      this.root.classList.add("inside");
+      this.root.classList.toggle("inside", inside);
       this.over.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 450, delay: 2 * SWAP_MS, fill: "both", easing: "ease" });
     }, SWAP_MS);
   }

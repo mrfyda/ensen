@@ -40,6 +40,9 @@ export interface RoutePackage extends RouteCard {
   telemetry: RouteTelemetry;
 }
 
+/** What is said of a ride on the way to it. */
+export const comingOf = ({ service }: Pick<RouteMeta, "service">, unit: string) => ({ title: `${service.from} – ${service.to}`, under: `${service.name}, on film, with a ${unit}` });
+
 const KNOWN_ROUTES = ["campolide-alverca", "alcantara-castanheira", "st-moritz-tirano", "minami-otari-itoigawa"];
 
 export function routeDir(id: string): string {

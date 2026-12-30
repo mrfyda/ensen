@@ -4,14 +4,16 @@
 
 import { asElement, page, surface as standIn } from "./page-stand-in.ts";
 import { parseClock } from "../engine/service-runner.ts";
-import { eased } from "../route/camera-views.ts";
+import { eased, SETTLED_S } from "../route/camera-views.ts";
 import { glideAt } from "../route/glide.ts";
 import { hear } from "../route/start-steps.ts";
 import { timetabledDrive } from "../route/timetabled-drive.ts";
+import { PLAIN_EYE } from "../route/view-3d.ts";
 import { runningAt } from "./by-the-clock.ts";
 import { atWindow, between, poseOf, SWAP_MS } from "./looks.ts";
 
 import type { CabView } from "../route/cab-view.ts";
+import type { ViewName } from "../route/camera-views.ts";
 import type { Drive, Leg } from "../route/drive.ts";
 import type { Glide } from "../route/glide.ts";
 import type { OutsideView } from "../route/outside-view.ts";
@@ -26,6 +28,8 @@ export type ToBackdrop =
   | { open: Shown; look: Look; canvas: OffscreenCanvas; cab: OffscreenCanvas; base: string; still: boolean; shift: number; size: Size }
   | { size: Size }
   | { go: Look; ms: number }
+  /** One of the game's own views of the train, instead of a look of the menu's. */
+  | { along: ViewName }
   /** Not to be seen for now, or again. */
   | { rest: boolean }
   /** Has the cab made, so that the way into it is there when it is wanted. */
@@ -36,6 +40,10 @@ export type FromBackdrop =
   | { share: number } | { ready: true } | { failed: string }
   /** It is seen from the cab now, in a picture of 16 to 9. `last` is what was seen before. */
   | { inside: ImageBitmap }
+  /** And from outside again. */
+  | { outside: ImageBitmap }
+  /** The view along the train that is shown: in a tunnel it can be another than was asked for. */
+  | { sees: ViewName }
   /** How far apart its pictures are while the camera moves (ms). */
   | { every: number };
 
@@ -55,6 +63,8 @@ const surface = standIn();
 let shift = 0, view: OutsideView, cabCanvas: OffscreenCanvas, size: Size, drive: Drive, leg: Leg, legAt = 0, calls: TimedCall[] = [], leaves = 0;
 let cab: CabView | null = null, cabAsked = false, goingIn = false, inside = false, resting = false, entering: { glide: Glide; since: number; from: Look } | null = null;
 let look: Look, before: Look, movedAt = 0, moveMs = 0, settle = SETTLES, lastTick = 0, lastPicture = 0, toldLight = 0;
+/** The view along the train that was asked for, if one was; and the last one that was told of. */
+let along: ViewName | null = null, sees: ViewName | null = null;
 const every: number[] = [];
 
 const now = () => Date.now() + shift;
@@ -76,6 +86,20 @@ function go(to: Look, ms: number) {
   movedAt = performance.now();
   moveMs = page.still ? 0 : ms;
   settle = SETTLES;
+}
+
+/** To a view along the train: by a flight, but from or to the cab, or from the menu's own camera, at once. */
+function goAlong(to: ViewName) {
+  const cut = along === null || inside;
+  along = to;
+  movedAt = performance.now();
+  moveMs = SETTLED_S * 1000;
+  if (!view) return;
+  if (to === "driver") void makeCab().catch(failed); else see(to, cut);
+}
+function see(to: ViewName, cut: boolean) {
+  const { m, vel } = train();
+  view.go(to, m, vel, cab?.eye ?? PLAIN_EYE, cut);
 }
 
 async function open({ open: shown, look: first, canvas, cab: forCab, ...o }: Extract<ToBackdrop, { open: Shown }>) {
@@ -102,6 +126,7 @@ async function open({ open: shown, look: first, canvas, cab: forCab, ...o }: Ext
   view.inCab(false);
   drive.traffic?.begin(clockS(), { leg: legAt, posM: m, vel });
   lastTick = now();
+  if (along) see(along === "driver" ? "ahead" : along, true);
   while (!view.readyAt(train().m)) {
     draw(0);
     await new Promise((r) => setTimeout(r, 8));
@@ -135,18 +160,42 @@ function draw(dt: number) {
   view.doors(standing);
   settle--;
   if (inside && cab) {
-    const left = (1 - Math.max(0, share - OUTSIDE) / (1 - OUTSIDE)) ** 2.4;
+    const left = along === "driver" ? 0 : (1 - Math.max(0, share - OUTSIDE) / (1 - OUTSIDE)) ** 2.4;
     cab.face(COMING_IN.yaw * left, COMING_IN.pitch * left, FOV + COMING_IN.wider * left);
     view.daylightAt(m, cab.outside);
     cab.into = view.intoCab;
     cab.render(null, { kmh: vel * 3.6, notch: -2, atEnd: false, vigilance: false, doorsOpen: standing }, dt);
     view.renderFrom(m, vel, cab.eye, entering !== null);
+    if (along && along !== "driver") goOut(along);
+    return;
+  }
+  if (along) {
+    view.render(m, vel, cab?.eye ?? PLAIN_EYE, dt);
+    if (goingIn) return;
+    tellView(view.shown.view);
+    if ((along === "driver" || share > OUTSIDE) && cab) { tellView("driver"); void goIn(cab); }
     return;
   }
   const { line } = view.stands.world;
   if (entering) look = before = wayIn(entering.from, share / OUTSIDE);
   view.renderPosed(m, vel, poseOf(line, line.fromEngine(m), looking(), size[0] / size[1]), entering !== null);
   if (share > OUTSIDE && cab && !goingIn) void goIn(cab);
+}
+
+function tellView(now: ViewName) { if (now !== sees) post({ sees: sees = now }); }
+
+/** Out of the cab again, to a view of the train. The page shows the last of the cab until that is there. */
+function goOut(to: ViewName) {
+  const last = new OffscreenCanvas(view.canvas.width, view.canvas.height), ctx = last.getContext("2d")!;
+  for (const it of [view.canvas, cabCanvas]) ctx.drawImage(it, 0, 0, last.width, last.height);
+  const picture = last.transferToImageBitmap();
+  post({ outside: picture }, [picture]);
+  inside = goingIn = false;
+  fit(size);
+  cab!.setActive(false);
+  view.setActive(true);
+  view.inCab(false);
+  see(to, true);
 }
 
 /** First up to the train and then along it, between it and the posts of the platform. */
@@ -197,6 +246,7 @@ self.onmessage = ({ data }: MessageEvent<ToBackdrop>) => {
   if ("open" in data) void open(data).catch(failed);
   else if ("size" in data) fit(data.size);
   else if ("go" in data) go(data.go, data.ms);
+  else if ("along" in data) goAlong(data.along);
   else if ("cab" in data) void makeCab().catch(failed);
   else if ("enter" in data && page.still) return;            // who wants less to move stays where they are until the drive is there
   else if ("enter" in data) entering = { glide: data.enter, since: performance.now(), from: entering?.from ?? looking() };

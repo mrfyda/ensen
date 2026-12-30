@@ -1,6 +1,6 @@
 """What the menu's map is drawn from: assets/map/.
 
-  python3 tools/menu_map.py DIR [track] [globe] [name of a land …]
+  python3 tools/menu_map.py DIR [track] [films] [globe] [name of a land …]
 
 DIR keeps what is fetched, so that it is fetched once. With no names it makes everything, and
 always assets/map/lands.json and credits.json. A land is a piece of country in degrees: its colours,
@@ -9,7 +9,7 @@ its slopes, its heights and, for the larger ones, its lights at night. The colou
 Needs numpy, Pillow and the network.
 """
 
-import json, math, os, sys, time, urllib.error, urllib.request
+import heapq, json, math, os, sys, time, urllib.error, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
@@ -33,6 +33,12 @@ CREDITS = [
 LANDS = {
     "iberia": dict(box=(-17, 32.5, 5, 47.5), size=(2200, 1950), zoom=7, quality=52, night=True),
     "portugal": dict(box=(-9.9, 36.7, -6.1, 42.3), size=(2880, 4200), zoom=9, quality=58, night=True),
+    "lisboa": dict(box=(-9.47, 38.54, -8.67, 39.17), size=(1200, 1200), zoom=11, quality=50),
+    # Round about a filmed line, and the country about that.
+    "alps": dict(box=(4.5, 42.7, 15.5, 50), size=(1300, 1230), zoom=8, quality=50, night=True),
+    "bernina": dict(box=(9.55, 46.05, 10.47, 46.69), size=(1200, 1200), zoom=11, quality=54),
+    "japan": dict(box=(131.5, 32, 144, 42), size=(900, 900), zoom=7, quality=50, night=True),
+    "oito": dict(box=(137.5, 36.6, 138.27, 37.22), size=(1200, 1200), zoom=11, quality=54),
 }
 # Heights are kept for squares of so many pixels of the colours, and slopes for so many.
 HEIGHTS_PX, SLOPES_PX = 5, 2
@@ -40,13 +46,13 @@ HEIGHTS_PX, SLOPES_PX = 5, 2
 cache = lambda name: os.path.join(DIR, name)
 
 
-def get(url, name):
-    """The file, or None where there is none."""
+def get(url, name, asked=None):
+    """The file, or None where there is none. `asked`: what is sent with it."""
     path = cache(name)
     for wait in (3, 8, 20, 40, 0):
         if os.path.exists(path): return path
         try:
-            with urllib.request.urlopen(urllib.request.Request(url, headers=AGENT), timeout=180) as r: body = r.read()
+            with urllib.request.urlopen(urllib.request.Request(url, asked, AGENT), timeout=180) as r: body = r.read()
             if b"ServiceException" in body[:400]: raise OSError(body[:300])
             with open(path + ".part", "wb") as f: f.write(body)
             os.rename(path + ".part", path)
@@ -163,11 +169,13 @@ def thin(p, off_m):
     return p[keep]
 
 
+steps = lambda v: [int(v[0]), *(int(d) for d in np.diff(v))]
+
+
 def track():
     """Every section of the network that a train of the timetable runs over: by its id, degrees east and north in 1e-5 and metres along it, each but the first as a step."""
     with open(os.path.join(ROOT, "network", "paths.json")) as f: paths = json.load(f)["paths"]
     used, out, pieces = {abs(i) for p in paths for r in p["runs"] for i in r["sections"]}, {}, os.path.join(ROOT, "network", "pieces")
-    steps = lambda v: [int(v[0]), *(int(d) for d in np.diff(v))]
     for name in sorted(os.listdir(pieces)):
         with open(os.path.join(pieces, name)) as f: sections = json.load(f).get("sections") or []
         for s in sections:
@@ -181,11 +189,55 @@ def track():
     print(f"track.json {len(out)} sections, {sum(len(s[0]) for s in out.values())} points, {os.path.getsize(path) // 1000} kB")
 
 
+def filmed(route):
+    """The line of a filmed Route: the shortest way over the rails of OpenStreetMap that goes by its stations in their order."""
+    with open(os.path.join(ROOT, "routes", route, "meta.json")) as f: stations = [(s["lat"], s["lon"]) for s in json.load(f)["stations"] if s.get("lat") is not None]
+    (south, west), (north, east) = np.min(stations, 0) - 0.03, np.max(stations, 0) + 0.03
+    query = f'[out:json][timeout:120];way["railway"~"^(rail|narrow_gauge)$"]({south},{west},{north},{east});out geom;'
+    with open(get("https://overpass-api.de/api/interpreter", f"rails-{route}.json", urllib.parse.urlencode({"data": query}).encode())) as f: ways = json.load(f)["elements"]
+    wide = 111320 * math.cos(math.radians((south + north) / 2))
+    at, near = {}, {}
+    for way in ways:
+        for node, p in zip(way["nodes"], way["geometry"]): at[node] = (p["lon"] * wide, p["lat"] * 111132)
+        for a, b in zip(way["nodes"], way["nodes"][1:]):
+            far = math.dist(at[a], at[b])
+            near.setdefault(a, []).append((b, far)); near.setdefault(b, []).append((a, far))
+    nodes, places = list(at), np.array(list(at.values()))
+    beside = []
+    for lat, lon in stations:
+        off = np.hypot(*(places - (lon * wide, lat * 111132)).T)
+        beside.append({nodes[i] for i in np.flatnonzero(off < max(90, off.min() + 40))})
+    # Where one is on the way is a node, and how many of the stations one has been by.
+    came, todo = {}, [(0, node, 1, None) for node in beside[0]]
+    while todo:
+        far, node, by, before = heapq.heappop(todo)
+        if (node, by) in came: continue
+        came[node, by] = before
+        if by < len(stations) and node in beside[by]: heapq.heappush(todo, (far, node, by + 1, (node, by))); continue
+        if by == len(stations): break
+        for to, more in near[node]: heapq.heappush(todo, (far + more, to, by, (node, by)))
+    else: raise SystemExit(f"{route}: no way by its stations")
+    line, here = [], (node, by)
+    while here:
+        if not line or line[-1] != here[0]: line.append(here[0])
+        here = came[here]
+    p = thin(np.array([at[n] for n in line[::-1]]), 8)
+    print(f"{route}: {far / 1000:.1f} km, {len(p)} points")
+    return [steps(np.round(p[:, 0] / wide * 1e5).astype(int)), steps(np.round(p[:, 1] / 111132 * 1e5).astype(int))]
+
+
+def films():
+    """The lines of the filmed Routes: degrees east and north in 1e-5, each but the first as a step."""
+    routes = sorted(d for d in os.listdir(os.path.join(ROOT, "routes")) if os.path.exists(os.path.join(ROOT, "routes", d, "meta.json")))
+    with open(os.path.join(OUT, "films.json"), "w") as f: json.dump({r: filmed(r) for r in routes}, f, separators=(",", ":"))
+
+
 if __name__ == "__main__":
     if len(sys.argv) < 2: raise SystemExit(__doc__)
-    DIR, names = sys.argv[1], set(sys.argv[2:]) or {"track", "globe", *LANDS}
+    DIR, names = sys.argv[1], set(sys.argv[2:]) or {"track", "films", "globe", *LANDS}
     os.makedirs(DIR, exist_ok=True); os.makedirs(OUT, exist_ok=True)
     if "track" in names: track()
+    if "films" in names: films()
     if "globe" in names: globe()
     for name, how in LANDS.items():
         if name in names: land(name, **how)

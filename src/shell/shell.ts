@@ -8,6 +8,7 @@
 import { addressOf, hashOf } from "./addresses.ts";
 import { Behind } from "./behind.ts";
 import { lisbonTimeOf } from "./board.ts";
+import { cabRides } from "./cab-rides.ts";
 import { now } from "./clock.ts";
 import { $, need } from "./dom.ts";
 import { driveFrom } from "./drive-from.ts";
@@ -17,28 +18,34 @@ import * as Music from "./music.ts";
 import { loadRailway, whyNone } from "./railway.ts";
 import { made } from "./screen.ts";
 import { toTheCab, wayTo } from "./to-the-cab.ts";
+import { watch } from "./watch.ts";
 
 import type { ScreenName } from "./addresses.ts";
-import type { TrainWithCalls } from "./board.ts";
 import type { Menu, Screen } from "./screen.ts";
+import type { Way } from "./to-the-cab.ts";
 
 const TICK_MS = 500;
 const root = need("#menu"), words = need("#words"), where = need("#where"), keys = need("#keys"), back = need("#back"), sound = need("#sound"), about = need("#about"), mapHost = need("#map");
-let screen: Screen | null = null, name: ScreenName = "home", leaving = false;
+let screen: Screen | null = null, name: ScreenName = "home", leaving = false, mapOpened = false;
 
 const menu: Menu = {
   rail: null, none: null, behind: new Behind(), map: null,
   go(to, ...parts) { history.pushState(null, "", `#${hashOf(to, ...parts)}`); show(); },
   stay(to, ...parts) { history.replaceState(null, "", `#${hashOf(to, ...parts)}`); },
-  drive(train, at) { if (!leaving) drive(train, at); },
+  drive(train, at, to) {
+    const { behind } = menu, along = behind.has(train) && (at === 0 || !screen!.mapped);
+    leave(wayTo(train, at, to ?? (name === "home" ? "home" : undefined)), along);
+  },
+  ride(way) { leave(way, false); },
+  changed: present, again: show,
 };
 
 const SCREENS: Record<ScreenName, (parts: string[]) => Screen> = {
   home: () => home(menu),
   drive: (parts) => driveFrom(menu, parts),
-  watch: () => later("Watch"),
+  watch: (parts) => watch(menu, parts),
   depot: () => later("Depot"),
-  "cab-rides": () => later("Cab rides"),
+  "cab-rides": (parts) => cabRides(menu, parts),
 };
 const later = (word: string): Screen => ({ root: made(`<section class="column"><h2>${word}</h2><p class="facts">Not built yet.</p></section>`), mapped: false, where: "", does() {} });
 
@@ -50,27 +57,30 @@ function show() {
   root.dataset.screen = to;
   screen = SCREENS[to](parts);
   words.replaceChildren(screen.root);
-  root.classList.toggle("mapped", screen.mapped);
   back.hidden = to === "home";
   about.hidden = to !== "home";
   keys.textContent = screen.keys ?? SAID[to];
-  (screen.root.querySelector<HTMLElement>("[role=listbox]") ?? (to === "home" ? null : screen.root.querySelector("button")))?.focus({ preventScroll: true });
+  (screen.root.querySelector<HTMLElement>("[role=listbox], button.on") ?? (to === "home" ? null : screen.root.querySelector("button")))?.focus({ preventScroll: true });
   document.title = to === "home" ? "沿線 ENSEN" : `${WORDS.find((w) => w.screen === to)!.word} · 沿線 ENSEN`;
   tick();
-  if (screen.mapped && menu.rail) void openMap();
-  // What is behind has to be looked at by the browser too: after the picture that answers the key.
+  present();
+  if (screen.mapped) void openMap();
+  afterwards(() => screen!.behindReady?.());
+}
+/** Shows what the screen has behind it, the map or a train. That has to be looked at by the browser too: after the picture that answers the key. */
+function present() {
+  root.classList.toggle("mapped", screen!.mapped);
   afterwards(() => {
     menu.behind.rest(screen!.mapped);
     menu.map?.rest(!screen!.mapped);
     if (screen!.mapped) menu.map?.fit();
-    screen!.behindReady?.();
   });
 }
 const afterwards = (f: () => void) => requestAnimationFrame(() => setTimeout(f));
 
 function tick() {
   if (document.hidden || leaving) return;
-  const moment = new Date(now());
+  const moment = new Date(screen!.moment?.() ?? now());
   where.innerHTML = `<b>${lisbonTimeOf(moment)}</b> ${screen!.where}`;
   screen!.tick?.(moment);
 }
@@ -85,32 +95,35 @@ function pressed(e: KeyboardEvent) {
   const deed = deedOf(name, e.key);
   if (!deed) return;
   e.preventDefault();
-  if (deed === "leave") menu.go("home");
+  if (deed === "leave") goUp();
   else if (deed === "music") mute();
   else if (deed === "about") void tellAbout();
   else screen!.does(deed, e.key);
 }
+function goUp() { menu.go(...screen!.up ?? ["home"] as const); }
 async function tellAbout() { (await import("./about.ts")).about(menu.rail?.timetable.credits ?? null); }
 function mute() { sound.textContent = Music.toggle() ? "Music on" : "Music off"; }
 addEventListener("keydown", pressed);
 addEventListener("pointerdown", Music.touch);
-back.onclick = () => menu.go("home");
+back.onclick = goUp;
 about.onclick = () => void tellAbout();
 sound.onclick = mute;
 sound.textContent = Music.isOn() ? "Music on" : "Music off";
 addEventListener("popstate", () => { if (leaving) location.reload(); else show(); });
 
 // ── Into the cab ─────────────────────────────────────────────────────────
-function drive(train: TrainWithCalls, at: number) {
+/** `along`: past the train that is behind the words, and not down to it on the map. */
+function leave(way: Omit<Way, "glides" | "arrived">, along: boolean) {
+  if (leaving) return;
   leaving = true;
   clearInterval(ticking);
   screen!.leave?.();
   Music.end();
-  const { behind, map } = menu, along = at === 0 && behind.has(train);
+  const { behind, map } = menu;
   behind.forget();
   if (along) { behind.rest(false); root.classList.remove("mapped"); } else if (screen!.mapped) behind.dispose();
   toTheCab({
-    ...wayTo(train, at, name === "home" ? "home" : undefined),
+    ...way,
     glides(glide) { if (along) behind.backdrop?.enter(glide); else map?.enter(glide); },
     arrived() { setTimeout(() => { behind.dispose(); map?.dispose(); root.remove(); }, FADES_MS); },
   });
@@ -130,25 +143,28 @@ async function behind() {
     menu.none = whyNone(err);
   }
   if (leaving) return;
+  putStations();
   show();
   setTimeout(() => void openMap(), MAP_LATER_MS);
 }
 /** The map is made when it is looked at, or when the world behind the first screen has had time to come. */
 const MAP_LATER_MS = 6000;
-let mapOpened = false;
-/** How much of the window the words take: beside the map, or under it where the window is high. */
+/** How much of the window the words take: beside the map, or under it where the window is high; and a line of the day under it. */
 function covered(): [left: number, foot: number] {
-  const box = $(".column", words)?.getBoundingClientRect();
-  return !box ? [0, 0] : innerWidth > innerHeight ? [box.right, 0] : [0, innerHeight - box.top];
+  const [box, line] = [".column", ".day"].map((it) => $(it, words)?.getBoundingClientRect());
+  return !box ? [0, 0] : innerWidth > innerHeight ? [box.right, line ? innerHeight - line.top : 0] : [0, innerHeight - box.top];
 }
 async function openMap() {
-  if (mapOpened || !menu.rail || leaving) return;
+  if (mapOpened || leaving) return;
   mapOpened = true;
-  const { EarthMap } = await import("./map.ts"), { timetable, board } = menu.rail;
-  const map = menu.map = new EarthMap(timetable.stations.map(({ id, name, lat, lon }) => ({ id, name, lat, lon, weight: board.weight(id) })), covered);
+  const { EarthMap } = await import("./map.ts"), map = menu.map = new EarthMap(covered);
   mapHost.append(map.root);
-  screen!.behindReady?.();
+  putStations();
+  if (screen!.mapped) screen!.behindReady?.(); else map.choose(null, "");
   await map.ready;
   map.root.classList.add("there");
   map.rest(!screen!.mapped);
+}
+function putStations() {
+  if (menu.map && menu.rail) menu.map.stations(menu.rail.timetable.stations.map(({ id, name, lat, lon }) => ({ id, name, lat, lon, weight: menu.rail!.board.weight(id) })));
 }

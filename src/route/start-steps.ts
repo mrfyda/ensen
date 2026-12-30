@@ -8,6 +8,7 @@ const STEPS = {
   cab: { said: "Getting into the cab…", weighs: 2 },
   world: { said: "Laying the track…", weighs: 5 },
   card: { said: "Putting up the lights…", weighs: 2 },
+  film: { said: "Fetching the film…", weighs: 12 },
 };
 export type StepName = keyof typeof STEPS;
 
@@ -20,14 +21,17 @@ export interface HowFar {
   steps: Readonly<Record<StepName, { done: number; of: number }>>;
 }
 
-const names = Object.keys(STEPS) as StepName[], steps = Object.fromEntries(names.map((name) => [name, { done: 0, of: 1 }])) as Record<StepName, { done: number; of: number }>;
-let share = 0, heard: ((far: HowFar) => void) | null = null;
+const steps = Object.fromEntries(Object.keys(STEPS).map((name) => [name, { done: 0, of: 1 }])) as Record<StepName, { done: number; of: number }>;
+let names: StepName[] = ["service", "trains", "cab", "world", "card"], last: StepName = "world", share = 0, heard: ((far: HowFar) => void) | null = null;
 
 export function howFar(): HowFar {
   const parts = names.reduce((sum, name) => sum + STEPS[name].weighs, 0), left = names.find((name) => steps[name].done < steps[name].of);
   share = Math.max(share, names.reduce((sum, name) => sum + (STEPS[name].weighs * steps[name].done) / steps[name].of, 0) / parts);
-  return { share, said: STEPS[left ?? "world"].said, steps };
+  return { share, said: STEPS[left ?? last].said, steps };
 }
+
+/** This start waits for these steps, and not for those that a drive in the built world does; the last of them is what ends it. */
+export function waitsFor(...these: StepName[]): void { [names, last] = [these, these[these.length - 1]]; }
 
 /** So many pieces of a step are done. */
 export function told(name: StepName, done = 1, of = 1): void {

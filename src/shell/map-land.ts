@@ -4,15 +4,21 @@
 import * as THREE from "three";
 
 import LANDS from "../../assets/map/lands.json";
-import { eastAt, laid, northAt, onGround, R, upAt } from "./earth.ts";
+import { eastAt, inBox, laid, northAt, onGround, R, upAt } from "./earth.ts";
 
-import type { Heights, Line, Vec } from "./earth.ts";
+import type { Heights, Line, Place, Vec } from "./earth.ts";
 
-const FILES = import.meta.glob<string>(["../../assets/map/*.webp", "../../assets/map/track.json"], { query: "?url", import: "default", eager: true });
+const FILES = import.meta.glob<string>(["../../assets/map/*.webp", "../../assets/map/track.json", "../../assets/map/films.json"], { query: "?url", import: "default", eager: true });
 export type LandName = keyof typeof LANDS;
 
 /** Shared by all that is lit. */
 export const sun = { value: new THREE.Vector3(1, 0, 0) };
+
+const NAMES = Object.keys(LANDS) as LandName[], wide = (name: LandName) => LANDS[name].box[2] - LANDS[name].box[0];
+/** The pieces of country that have all these places, the smallest first. */
+export const landsOf = (places: Place[]): LandName[] => NAMES.filter((name) => places.every((p) => inBox(LANDS[name].box, p))).sort((a, b) => wide(a) - wide(b));
+/** Whether it lies on a larger one. */
+const finer = (name: LandName) => { const [west, south, east, north] = LANDS[name].box; return landsOf([{ lat: south, lon: west }, { lat: north, lon: east }]).length > 1; };
 
 const vec = (v: Vec) => new THREE.Vector3(...v);
 export const fileOf = (name: string) => fetch(FILES[`../../assets/map/${name}`]);
@@ -88,23 +94,22 @@ export async function makeGlobe(): Promise<THREE.Object3D[]> {
 /** So many squares of a piece of country from west to east. */
 const SQUARES = 300;
 
-export interface Land { mesh: THREE.Mesh; heights: Heights; about: Vec; uniforms: Record<"dim" | "sky" | "far" | "close", { value: number }> }
+export interface Land { mesh: THREE.Mesh; heights: Heights; about: Vec; uniforms: Record<"dim" | "sky" | "far" | "close" | "there", { value: number }> }
 
-/** `order`: what is drawn later lies over what was drawn before. */
-export async function makeLand(name: LandName, order: number): Promise<Land> {
+export async function makeLand(name: LandName): Promise<Land> {
   const { box, night } = LANDS[name], [west, south, east, north] = box, lat = (south + north) / 2, lon = (west + east) / 2, about = onGround(null, lat, lon);
   const [high, day, slope, town] = await Promise.all([bitmap(`${name}-height`, false), picture(name, true), picture(`${name}-slope`), night ? picture(`${name}-night`) : null]);
   const read = new OffscreenCanvas(high.width, high.height).getContext("2d")!;
   read.drawImage(high, 0, 0);
   const { data } = read.getImageData(0, 0, high.width, high.height), heights: Heights = { box, w: high.width, h: high.height, z: Float32Array.from({ length: high.width * high.height }, (_, i) => (data[4 * i] * 256 + data[4 * i + 1]) / 1000) };
-  const uniforms = { dim: { value: 0 }, sky: { value: 0 }, far: { value: 1 }, close: { value: 0 } };
+  const uniforms = { dim: { value: 0 }, sky: { value: 0 }, far: { value: 1 }, close: { value: 0 }, there: { value: 1 } };
   const mesh = new THREE.Mesh(
     sheet(SQUARES, Math.round((SQUARES * heights.h) / heights.w), (x, y) => { const p = onGround(heights, north + (south - north) * y, west + (east - west) * x); return p.map((v, i) => v - about[i]) as Vec; }),
     new THREE.ShaderMaterial({
-      transparent: true, depthWrite: order > 2,
+      transparent: true, depthWrite: finer(name),
       uniforms: { ...uniforms, sun, day: { value: day }, slope: { value: slope }, town: { value: town }, towns: { value: town ? 1 : 0 }, east: { value: vec(eastAt(lon)) }, north: { value: vec(northAt(lat, lon)) }, up: { value: vec(upAt(lat, lon)) } },
       vertexShader: "varying vec2 vUv; varying float vFar; void main() { vUv = uv; vec4 v = modelViewMatrix * vec4(position, 1.0); vFar = length(v.xyz); gl_Position = projectionMatrix * v; }",
-      fragmentShader: `varying vec2 vUv; varying float vFar; uniform sampler2D day, slope, town; uniform float towns, dim, sky, far, close; uniform vec3 east, north, up; ${LIT}
+      fragmentShader: `varying vec2 vUv; varying float vFar; uniform sampler2D day, slope, town; uniform float towns, dim, sky, far, close, there; uniform vec3 east, north, up; ${LIT}
         void main() {
           // The rise to the east is in the upper half of its picture, and the rise to the north in the lower.
           vec2 rise = vec2(texture2D(slope, vec2(vUv.x, 0.5 + 0.5 * vUv.y)).r, texture2D(slope, vec2(vUv.x, 0.5 * vUv.y)).r) * 2.0 - 1.0;
@@ -116,11 +121,11 @@ export async function makeLand(name: LandName, order: number): Promise<Land> {
           float haze = 1.0 - exp(-max(0.0, vFar - far * 1.1) / (far * 3.2 + 60.0));
           vec3 air = mix(vec3(0.010, 0.016, 0.030), mix(vec3(0.34, 0.25, 0.20), vec3(0.32, 0.43, 0.58), smoothstep(0.02, 0.35, l.z)), smoothstep(-0.10, 0.10, l.z));
           vec2 edge = min(vUv, 1.0 - vUv);
-          gl_FragColor = vec4(mix(col, air, haze * sky), smoothstep(0.0, 0.09, min(edge.x, edge.y))); ${OUT}
+          gl_FragColor = vec4(mix(col, air, haze * sky), there * smoothstep(0.0, 0.09, min(edge.x, edge.y))); ${OUT}
         }`,
     }));
   mesh.position.set(...about);
-  mesh.renderOrder = order;
+  mesh.renderOrder = finer(name) ? 3 : 2;
   mesh.frustumCulled = false;
   high.close();
   return { mesh, heights, about, uniforms };

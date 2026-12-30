@@ -11,6 +11,8 @@ import type { Glide } from "./glide.ts";
 export interface Coming { title: string; under: string }
 interface WayInOpts {
   coming?: Coming;
+  /** It leads to a film, which takes another time than a world that has to be built. */
+  film?: boolean;
   /** Where Escape leads to as long as it lasts. */
   back?: string;
   /** Told of every change in how the wait goes on. */
@@ -20,13 +22,13 @@ interface WayInOpts {
 }
 
 /** What the last start took in this browser, for the first guess at this one; before that, about what it takes on a computer of today (ms). */
-const KEPT = "ensen-start-ms", USUAL_MS = 4500;
+const KEPT = "ensen-start-ms", USUAL_MS = 4500, KEPT_FILM = "ensen-film-ms", USUAL_FILM_MS = 2000;
 /** The parts of a wait that nothing is told of are taken for this much at most. */
 const COUNTDOWN_MS = 200, ENDS_MS = 160, FADES_MS = 750;
 
 let box: HTMLElement | null = null, o: WayInOpts = {}, began = 0, aimed = 0, glide: Glide = { from: 0, left: USUAL_MS }, move: Animation | null = null, count = 0;
 const part = <T extends HTMLElement>(of: string) => box!.querySelector<T>(of)!;
-const lastMs = () => Number(localStorage.getItem(KEPT)) || USUAL_MS;
+const kept = () => (o.film ? KEPT_FILM : KEPT), lastMs = () => Number(localStorage.getItem(kept())) || (o.film ? USUAL_FILM_MS : USUAL_MS);
 
 /** Puts it there, unless it is there already. */
 export function begin(opts: WayInOpts = {}): void {
@@ -66,7 +68,7 @@ function countDown() {
 /** The drive can be seen. */
 export function arrive(): void {
   if (!box) return;
-  localStorage.setItem(KEPT, String(Math.round(performance.now() - began)));
+  localStorage.setItem(kept(), String(Math.round(performance.now() - began)));
   part(".bar i").animate([{ transform: "scaleX(1)" }], { duration: ENDS_MS, fill: "forwards" });
   o.arrived?.();
   end().classList.add("gone");
@@ -77,6 +79,20 @@ export function giveUp(): void {
   if (!box) return;
   o.arrived?.();
   end().remove();
+}
+
+/** Says why there is nothing to drive, and the way back. */
+export function refuse(status: HTMLElement, title: string, why: string, back: string): void {
+  giveUp();
+  const box = document.createElement("div"), again = Object.assign(document.createElement("a"), { href: location.href, textContent: "Try once more" }), home = Object.assign(document.createElement("a"), { href: back, textContent: "Back to the menu", id: "way-back" });
+  status.classList.add("not-yet");
+  status.style.display = "";
+  const p = document.createElement("p");
+  p.append(home, " (esc)   ", again);
+  box.append(Object.assign(document.createElement("h1"), { textContent: title }), Object.assign(document.createElement("p"), { textContent: why }), p);
+  status.replaceChildren(box);
+  addEventListener("keydown", (e) => { if (e.key === "Escape") home.click(); });
+  home.focus();
 }
 
 function end(): HTMLElement {

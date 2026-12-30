@@ -3,15 +3,19 @@
 
 import { Backdrop } from "./backdrop.ts";
 import { need } from "./dom.ts";
+import { BESIDE } from "./looks.ts";
 import { keyOf, shownOf } from "./railway.ts";
 
+import type { ViewName } from "../route/camera-views.ts";
+import type { Shown } from "./backdrop-worker.ts";
 import type { TrainWithCalls } from "./board.ts";
 import type { Look } from "./looks.ts";
 
 /** A computer whose pictures are further apart than this stays with the still one, for this visit. */
 const WEAK_MS = 70, WEAK = "ensen-weak", FADES_MS = 700;
 
-interface There { key: string; it: Backdrop; ready: boolean }
+/** `along`: it was brought to go along with, and is held by the game's own views. */
+interface There { key: string; it: Backdrop; ready: boolean; along: boolean }
 
 export class Behind {
   private readonly host = need("#behind");
@@ -28,15 +32,30 @@ export class Behind {
   /** Brings a train, or if it is there moves the camera. */
   show(train: TrainWithCalls, look: Look, ms = 2400): void {
     const key = keyOf(train);
+    if (this.shown?.along || this.coming?.along) this.dispose();
     if (sessionStorage.getItem(WEAK)) return;
     if (this.shown?.key === key) { this.forget(); this.shown.it.go(look, ms); return; }
     if (this.coming?.key === key) { this.coming.it.go(look, 0); return; }
     this.forget();
-    const it = new Backdrop(shownOf(train), look), there: There = { key, it, ready: false };
+    this.bring(key, shownOf(train), look).onEvery = (every) => { if (every > WEAK_MS) { sessionStorage.setItem(WEAK, "1"); this.dispose(); } };
+  }
+
+  private bring(key: string, train: Shown, look: Look, along = false): Backdrop {
+    const it = new Backdrop(train, look), there: There = { key, it, ready: false, along };
     this.coming = there;
-    it.onEvery = (every) => { if (every > WEAK_MS) { sessionStorage.setItem(WEAK, "1"); this.dispose(); } };
     it.ready.then(() => { if (this.coming === there) this.change(there); }, () => { if (this.coming === there) this.forget(); });
     this.host.append(it.root);
+    return it;
+  }
+
+  /** Brings a train by one of the game's own views of it, for who asked to go along with it: however slow the computer is. */
+  along(train: Shown, view: ViewName): Backdrop {
+    const key = keyOf(train), there = [this.shown, this.coming].find((it) => it?.along && it.key === key);
+    if (there) { there.it.along(view); return there.it; }
+    this.dispose();
+    const it = this.bring(key, train, BESIDE, true);
+    it.along(view);
+    return it;
   }
 
   /** Nothing of it is seen for now, or it is again. */
