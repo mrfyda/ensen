@@ -34,7 +34,7 @@ import type { Grown } from "./growth.ts";
 import type { Rails } from "./land-things.ts";
 import type { Ground, RunTrack, Stretch } from "./near-track.ts";
 import type { Place } from "./ribbon.ts";
-import type { Heap } from "./standing.ts";
+import type { Box, Heap } from "./standing.ts";
 import type { Bore } from "./tunnels.ts";
 import type { Board, Part, PartsBuilder } from "./world-parts.ts";
 import type { NetworkBridges, NetworkPiece, NetworkPlants, NetworkPlantsSquare, NetworkRock, NetworkTunnels, RailwayNetwork, Scenery, SceneryGround, SceneryThings } from "../../schemas/types.js";
@@ -296,16 +296,19 @@ export class WorldBuilder {
   /** How high what is in a tile stands, near the path. */
   private heaps(id: string, centre: Place, ours: number[], houses: THREE.BufferGeometry | null, built: (THREE.BufferGeometry | null | undefined)[], plants: Grown | null, things: SquareThings | null): Heap[] {
     const [tx, ty] = id.split("_").map(Number), beside = besidePath(this.track.line.points, ours[0], ours[ours.length - 1]);
-    const heaper = new Heaper([Math.max(beside[0], tx * TILE_M), Math.max(beside[1], ty * TILE_M), Math.min(beside[2], (tx + 1) * TILE_M), Math.min(beside[3], (ty + 1) * TILE_M)]);
+    const box: Box = [Math.max(beside[0], tx * TILE_M), Math.max(beside[1], ty * TILE_M), Math.min(beside[2], (tx + 1) * TILE_M), Math.min(beside[3], (ty + 1) * TILE_M)], heaper = new Heaper(box), trunks = new Heaper(box, true);
     if (houses) heaper.faces(houses, centre, true);
     for (const { outline, z } of things?.roofs(tx * TILE_M, ty * TILE_M, TILE_M) ?? []) heaper.under(outline, z);
     for (const g of built) if (g) heaper.faces(g, centre);
     if (plants) for (let i = 0, { places: p, looks } = plants; i < p.length; i += 4) {
       const { crown: [wide, widest], low } = LOOKS[kindOf(looks[i])], high = p[i + 3], z = centre.z + p[i + 1];
       // A crown is as high above where it is widest as it hangs below that.
-      if (high > HIDES_M && looks[i] < FIRST.vine) heaper.disc(centre.x + p[i], centre.y - p[i + 2], wide * high, z + (low ? 0 : Math.max(0, 2 * widest - 1) * high), z + high);
+      if (high < HIDES_M || looks[i] >= FIRST.vine) continue;
+      const from = z + (low ? 0 : Math.max(0, 2 * widest - 1) * high), x = centre.x + p[i], y = centre.y - p[i + 2];
+      heaper.disc(x, y, wide * high, from, z + high);
+      if (!low) trunks.put(x, y, null, from);
     }
-    return heaper.done();
+    return [...heaper.done(), ...trunks.done()];
   }
 
   private async square(id: string): Promise<Made> {

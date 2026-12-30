@@ -172,8 +172,8 @@ function standsOn(use: Use | "", cover: string, x: number, y: number): Stand[] {
 /** Metres from the path to which trees and shrubs are drawn at all, and rows of vines; and from where on fewer stand for all. */
 export const GREEN_M = 900;
 const LOW_M = 230, VINES_M = 210, THINNED_M = 170;
-/** m² for each length of a row of vines. */
-const VINE_EACH = 4.4;
+/** m² for each length of a row of vines, and how long that is. */
+const VINE_EACH = 4.4, VINE_M = 2.45;
 /** Room that a crown leaves beside a track for a train and its wires, and a low plant, from the middle of it (m). */
 const CLEAR_M = 4.8, LOW_CLEAR_M = 3.3;
 /** Up to here from the driven path there can be other track (m): near-track.ts leaves out what is further off than 75. */
@@ -286,8 +286,8 @@ export class Growth {
         const row = soil.row(x, y);
         if (!row || !here(row.x, row.y) || (d < YARDS_M && soil.apart(row.x, row.y) < clear)) continue;
         // A long one must not reach over a road.
-        const [u, v] = [Math.cos(row.turn), Math.sin(row.turn)].map((k) => k * 1.1 * (many - 1));
-        if (many > 1 && !(grows(row.x + u, row.y + v) && grows(row.x - u, row.y - v))) continue;
+        const [u, v] = [Math.cos(row.turn), Math.sin(row.turn)].map((k) => (k * VINE_M * many) / 4);
+        if (many > 1 && ![-2, -1, 1, 2].every((k) => grows(row.x + k * u, row.y + k * v))) continue;
         if (this.put("vine", row.x, row.y, 1, 0, row.turn + (rnd() < 0.5 ? Math.PI : 0))) this.looks[this.looks.length - 1] = many > 1 ? ROW : 200 * rnd();
       }
     }
