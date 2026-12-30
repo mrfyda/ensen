@@ -14,8 +14,8 @@ import type { ViewName } from "../route/camera-views.ts";
 import type { TrainWithCalls } from "./board.ts";
 import type { Menu, Screen } from "./screen.ts";
 
-/** `ahead`: how far from now the hour is that is looked at (ms). */
-export function beside(menu: Menu, train: TrainWithCalls, first: string, ahead: number): Screen {
+/** `ahead`: how far from now the hour is that is looked at (ms). `tellMap`: has the map know the trains of the day. */
+export function beside(menu: Menu, train: TrainWithCalls, first: string, { ahead, tellMap }: { ahead: number; tellMap(): void }): Screen {
   const place = ["portugal", String(train.number), train.date], clock = () => now() + ahead;
   const root = made(`<section class="column beside" aria-label="Watch">
     <p class="from"><b>${nameOf(train)}</b> to <b>${attr(train.calls.at(-1)!.station.name)}</b></p><p class="facts"></p>
@@ -57,7 +57,7 @@ export function beside(menu: Menu, train: TrainWithCalls, first: string, ahead: 
       if (deed === "drive") drive();
     },
     behindReady() {
-      if (!there) menu.map?.show({ train: keyOf(train), along: true });
+      if (!there) { tellMap(); menu.map?.show({ train: keyOf(train), along: true }); }
       if (asked) return;
       asked = true;
       see(view);

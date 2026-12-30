@@ -9,9 +9,11 @@ import { glideAt } from "../route/glide.ts";
 import { hear } from "../route/start-steps.ts";
 import { timetabledDrive } from "../route/timetabled-drive.ts";
 import { PLAIN_EYE } from "../route/view-3d.ts";
+import { saloonNight } from "../unit-models/saloon.ts";
 import { runningAt } from "./by-the-clock.ts";
 import { atWindow, between, poseOf, SWAP_MS } from "./looks.ts";
 
+import type { PerspectiveCamera, Scene } from "three";
 import type { CabView } from "../route/cab-view.ts";
 import type { ViewName } from "../route/camera-views.ts";
 import type { Drive, Leg } from "../route/drive.ts";
@@ -58,6 +60,7 @@ const NEAR_M = 420, JUMP_S = 8;
 const OUTSIDE = 0.62, COMING_IN = { yaw: 0.62, pitch: -0.38, wider: 5 }, FOV = 58;
 /** So many pictures more after something has changed: shadows and mirrors take a few to follow. */
 const SETTLES = 40;
+const ASIDE = { wide: 0.07, high: 0.12 };
 
 const surface = standIn();
 let shift = 0, view: OutsideView, cabCanvas: OffscreenCanvas, size: Size, drive: Drive, leg: Leg, legAt = 0, calls: TimedCall[] = [], leaves = 0;
@@ -77,6 +80,7 @@ function fit([width, height, ratio]: Size) {
   (globalThis as { devicePixelRatio: number }).devicePixelRatio = ratio;
   // From the cab it is what a drive shows, which is always 16 to 9.
   surface.size = inside ? [Math.min(width, (height * 16) / 9), Math.min(height, (width * 9) / 16)] : [width, height];
+  if (along && view) standAside();
   settle = SETTLES;
 }
 
@@ -100,6 +104,12 @@ function goAlong(to: ViewName) {
 function see(to: ViewName, cut: boolean) {
   const { m, vel } = train();
   view.go(to, m, vel, cab?.eye ?? PLAIN_EYE, cut);
+  standAside();
+}
+/** The words take the left of a wide window and the foot of a high one: along a train the middle of the picture is that much further off. */
+function standAside() {
+  const [w, h] = size, [x, y] = w > h ? [ASIDE.wide * w, 0] : [0, ASIDE.high * h];
+  (view.stands.camera as PerspectiveCamera).setViewOffset(w, h, -x, y, w, h);
 }
 
 async function open({ open: shown, look: first, canvas, cab: forCab, ...o }: Extract<ToBackdrop, { open: Shown }>) {
@@ -170,6 +180,7 @@ function draw(dt: number) {
     return;
   }
   if (along) {
+    moonlight(true);
     view.render(m, vel, cab?.eye ?? PLAIN_EYE, dt);
     if (goingIn) return;
     tellView(view.shown.view);
@@ -181,6 +192,10 @@ function draw(dt: number) {
   view.renderPosed(m, vel, poseOf(line, line.fromEngine(m), looking(), size[0] / size[1]), entering !== null);
   if (share > OUTSIDE && cab && !goingIn) void goIn(cab);
 }
+
+/** The game's nights have no moon. Who only looks on has to see the train, and is lent one: so much more light from the sky. */
+const moonlight = (on: boolean) => { (view.stands.cars[0].object.parent as Scene).environmentIntensity = on ? 1 + (MOON - 1) * saloonNight.value ** 3 : 1; };
+const MOON = 45;
 
 function tellView(now: ViewName) { if (now !== sees) post({ sees: sees = now }); }
 
@@ -208,6 +223,7 @@ async function goIn(cab: CabView) {
   post({ inside: last }, [last]);
   await new Promise((r) => setTimeout(r, SWAP_MS));
   inside = true;
+  moonlight(false);
   fit(size);
   view.setActive(false);
   view.inCab(true);

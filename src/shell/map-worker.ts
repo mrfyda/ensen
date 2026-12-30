@@ -87,7 +87,7 @@ let stations: MapStation[] = [], byId = new Map<string, MapStation>(), ways: Way
 const pieces = new Map<Piece, Land | null>(), since = new Map<Land, number>(), lines: LineMaterial[] = [];
 let net: LineMaterial | null = null, way: LineSegments2 | null = null, spots: Spot[] = [], shows: Shows = { drive: null, here: "" }, seen: Placed[] = [], over: string | null = null, ready = false, bringing = false;
 let aim: Aim = { ...COUNTRY, range: 1500 }, level = 0, flight: { a: Aim; b: Aim; levelA: number; sunA: THREE.Vector3; began: number; ms: number } | null = null, looksAt = "";
-let entering: { glide: Glide; since: number; from: Aim; to: Aim } | null = null, gone = 0, fastest = 0;
+let entering: { glide: Glide; since: number; from: Aim; to: Aim } | null = null, gone = 0, fastest = 0, moved = false;
 
 const now = () => Date.now() + shift;
 const country = () => pieces.get("portugal") ?? null;
@@ -179,12 +179,14 @@ function canBeSeen(): boolean {
 }
 
 function fit(to: MapSize) {
+  const other = !size || to.covered.some((px, i) => px !== size.covered[i]) || to.width !== size.width || to.height !== size.height;
   size = to;
   const { width, height, ratio } = size;
   renderer.setPixelRatio(Math.min(FINEST, ratio));
   renderer.setSize(width, height, false);
   names.fit(width, height, Math.min(2, ratio));
   for (const m of lines) m.resolution.set(width, height);
+  if (other && ready && !moved) { looksAt = ""; go(); }
   poke();
 }
 
@@ -248,6 +250,7 @@ function go(atOnce = false) {
   const looks = "drive" in shows ? JSON.stringify(shows) : "places" in shows ? `earth ${shows.on}` : "film" in shows ? shows.film : along() ? shows.train! : "country";
   if ((looks === looksAt && !atOnce) || !ready) return;
   looksAt = looks;
+  moved = false;
   const b = best(), far = Math.abs(Math.log(b.range / aim.range)) > 1.5;
   if (atOnce || still) { aim = b; flight = null; } else flight = { a: { ...aim }, b, levelA: level, sunA: sun.value.clone(), began: performance.now(), ms: far ? FAR_FLIGHT_MS : FLIGHT_MS };
   poke(flight ? flight.ms + 60 : 60);
@@ -379,6 +382,7 @@ function drag([dx, dy]: [number, number], turning: boolean) {
     aim = { ...aim, lat: Math.max(-80, Math.min(80, aim.lat + ((up * c + dx * s) * km) / 111)), lon: aim.lon + ((-dx * c + up * s) * km) / (111 * Math.cos(aim.lat * RAD)) };
   }
   flight = null;
+  moved = true;
   poke();
 }
 
@@ -404,7 +408,7 @@ self.onmessage = ({ data }: MessageEvent<ToMap>) => {
   else if ("shift" in data) { shift = data.shift; poke(); }
   else if ("shows" in data) { shows = data.shows; over = null; arrived(); go(); void bring().catch(failed); }
   else if ("drag" in data) drag(data.drag, data.turning);
-  else if ("zoom" in data) { flight = null; aim = { ...aim, range: Math.max(NEAREST_KM, Math.min(FURTHEST_KM, aim.range * data.zoom)) }; poke(); }
+  else if ("zoom" in data) { flight = null; moved = true; aim = { ...aim, range: Math.max(NEAREST_KM, Math.min(FURTHEST_KM, aim.range * data.zoom)) }; poke(); }
   else if ("pick" in data) { const id = nearest(data.pick); if (id) post({ picked: id }); }
   else if ("over" in data) { const id = data.over && nearest(data.over); if (id !== over) { post({ over: over = id }); poke(); } }
   else if ("enter" in data) enter(data.enter);

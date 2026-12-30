@@ -45,7 +45,7 @@ export function watch(menu: Menu, parts: string[]): Screen {
   localStorage.setItem(KEPT, place.join("/"));
   if (back) menu.stay("watch", ...place);
   if (goes) chosen = keyOf(goes);
-  if (goes && view) return beside(menu, goes, view, ahead);
+  if (goes && view) return beside(menu, goes, view, { ahead, tellMap: () => tellMap(menu, trainsAbout(rail, clock())) });
   return goes ? follow(menu, rail, goes) : land === PORTUGAL.id ? country(menu, rail) : earth(menu, rail);
 }
 
@@ -110,7 +110,7 @@ const howMany = (n: number) => (n === 1 ? "1 train is out" : `${n || "No"} train
 
 function country(menu: Menu, rail: Railway): Screen {
   const root = made(`<div class="watching"><section class="column" aria-label="Watch">
-    <h2></h2><p class="small kinds"></p><p class="facts"></p><p class="go"><button class="start">Follow it</button> <span class="small">or point at any train on the map</span></p><p class="small">${BY_THE_TIMETABLE}</p>
+    <h2></h2><p class="small kinds"></p><p class="facts"></p><p class="go"><button class="start">Follow it</button> <span class="small">or pick any train on the map</span></p><p class="small">${BY_THE_TIMETABLE}</p>
   </section></div>`), head = need("h2", root), kinds = need(".kinds", root), facts = need(".facts", root), go = need(".go", root), list = new List("Trains that are on their way", choose, open);
   kinds.after(list.root);
   let out: TrainWithCalls[] = [], line: DayLine | null = null, about: TrainWithCalls[] = [];

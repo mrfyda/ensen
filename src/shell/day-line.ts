@@ -22,7 +22,7 @@ export function dayLine(trains: TrainWithCalls[], { real, at, goes }: { real(): 
       <svg viewBox="0 0 ${counts.length - 1} 1" preserveAspectRatio="none" aria-hidden="true"><path d="M0 1${counts.map((n, i) => `L${i} ${(1 - n / most).toFixed(3)}`).join("")}L${counts.length - 1} 1z"/></svg>
       <i></i><input id="hour" type="range" min="0" max="${MINUTES - 1}">
     </div>
-    <p class="hours" aria-hidden="true">${HOURS.map((h) => `<span style="left:${(h / 24) * 100}%">${h}:00</span>`).join("")}</p>
+    <p class="hours" aria-hidden="true">${HOURS.map((h) => `<span style="left:${(h / 24) * 100}%">${String(h).padStart(2, "0")}:00</span>`).join("")}</p>
   </div>`), input = need<HTMLInputElement>("input", root), now = need("button", root), mark = need("i", root), minute = (ms: number) => Math.max(0, Math.min(MINUTES - 1, Math.round((ms - begins) / MINUTE)));
   input.oninput = () => goes(begins + input.valueAsNumber * MINUTE);
   // The keys are the screen's again.

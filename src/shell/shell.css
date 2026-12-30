@@ -147,7 +147,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0e11; }
   .mapped #shade { background: linear-gradient(0deg, #05080cf2 0%, #05080cd0 46%, #05080c00 66%), linear-gradient(#05080ca0, #05080c00 14%); }
   #keys { display: none; }
   .watching .column { bottom: calc(var(--foot) + 5.6em); }
-  .watching .list { max-height: 5.68em; }
+  .watching .list { max-height: 4.26em; }
   .day { left: var(--edge); width: auto; }
 }
 @media (max-height: 560px) { .list { max-height: 5.68em; } }
