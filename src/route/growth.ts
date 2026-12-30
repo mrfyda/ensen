@@ -7,7 +7,7 @@
 //
 // Pure: for a worker.
 
-import { FIRST, LOOKS, TURN } from "./plant-kinds.ts";
+import { FIRST, LOOKS, ROW, ROW_OF, ROWS_FROM_M, TURN } from "./plant-kinds.ts";
 import { dryness } from "./season.ts";
 import { USE_LIST } from "./land-use.ts";
 
@@ -277,12 +277,19 @@ export class Growth {
   }
 
   private vines(here: (x: number, y: number) => boolean): void {
-    const { soil, rnd } = this, step = Math.sqrt(VINE_EACH), n = Math.floor(soil.sizeM / step);
-    for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
-      const x = soil.x + (c + 0.5 + (rnd() - 0.5) * 0.2) * step, y = soil.y + (r + 0.5 + (rnd() - 0.5) * 0.2) * step, d = soil.far(x, y);
-      if (d > VINES_M || (d > 90 && rnd() > (d > 140 ? 0.34 : 0.56)) || !here(x, y) || soil.cover(x, y) === "bare") continue;
-      const row = soil.row(x, y);
-      if (row && here(row.x, row.y) && (d > 45 || soil.apart(row.x, row.y) > 6.5)) this.put("vine", row.x, row.y, d > 140 ? 1.3 : d > 90 ? 1.15 : 1, 0, row.turn + (rnd() < 0.5 ? Math.PI : 0));
+    const { soil, rnd } = this, grows = (x: number, y: number) => here(x, y) && soil.cover(x, y) !== "bare";
+    for (const [many, upTo, clear] of [[1, ROWS_FROM_M, 6.5], [ROW_OF, VINES_M, 11]]) {
+      const step = Math.sqrt(VINE_EACH * many), n = Math.floor(soil.sizeM / step);
+      for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
+        const x = soil.x + (c + 0.5 + (rnd() - 0.5) * 0.2) * step, y = soil.y + (r + 0.5 + (rnd() - 0.5) * 0.2) * step, d = soil.far(x, y);
+        if (d > upTo || !grows(x, y)) continue;
+        const row = soil.row(x, y);
+        if (!row || !here(row.x, row.y) || (d < YARDS_M && soil.apart(row.x, row.y) < clear)) continue;
+        // A long one must not reach over a road.
+        const [u, v] = [Math.cos(row.turn), Math.sin(row.turn)].map((k) => k * 1.1 * (many - 1));
+        if (many > 1 && !(grows(row.x + u, row.y + v) && grows(row.x - u, row.y - v))) continue;
+        if (this.put("vine", row.x, row.y, 1, 0, row.turn + (rnd() < 0.5 ? Math.PI : 0))) this.looks[this.looks.length - 1] = many > 1 ? ROW : 200 * rnd();
+      }
     }
   }
 
@@ -304,8 +311,11 @@ export class Growth {
     }
   }
 
+  /** All of them, the nearest to the track first: what stands behind another is then not drawn. */
   done(): Grown | null {
-    return this.places.length ? { places: new Float32Array(this.places), looks: new Uint8Array(this.looks), crowns: new Float32Array(this.crowns) } : null;
+    const { places: p, looks, soil } = this, n = p.length / 4, away = Float32Array.from({ length: n }, (_, i) => soil.far(p[4 * i] + soil.at.x, soil.at.y - p[4 * i + 2])), order = Uint32Array.from({ length: n }, (_, i) => i).sort((a, b) => away[a] - away[b]);
+    const sorted = (of: number[]) => (_: unknown, i: number) => of[4 * order[i >> 2] + (i & 3)];
+    return n ? { places: Float32Array.from({ length: 4 * n }, sorted(p)), looks: Uint8Array.from({ length: 4 * n }, sorted(looks)), crowns: new Float32Array(this.crowns) } : null;
   }
 
   /** The kind that a single tree on the map is, by what is known of its leaves. */

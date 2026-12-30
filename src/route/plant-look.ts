@@ -9,8 +9,10 @@ import * as THREE from "three";
 
 import { mirrored, onlyCoversSky } from "./layers.ts";
 import { matte } from "./masonry-look.ts";
+import { SKYLIGHT } from "./sky-shade.ts";
+import { SUNLIGHT } from "./sun-shadows.ts";
 import { SWARD_M } from "./growth.ts";
-import { FIRST, SHAPES } from "./plant-kinds.ts";
+import { FIRST, ROW, ROW_OF, ROWS_FROM_M, SHAPES } from "./plant-kinds.ts";
 import { CARDS, FINE_CARDS, GRASS_CARDS, LOW_CARDS, PER_CORNER, shapeTable, VINE_CARDS } from "./plant-shapes.ts";
 import { shutOut } from "./tunnels.ts";
 
@@ -50,6 +52,12 @@ const TO_EYE = "0.6";
 const TURNED = `
   vec3 turned(vec3 v, float heading) { float a = heading * 0.02454369, c = cos(a), s = sin(a); return vec3(c * v.x + s * v.z, v.y, c * v.z - s * v.x); }
   float widened(float w) { return 0.84 + 0.0013 * w; }`;
+/** Where on its card a place is, how far between its two pictures, which those are, and how often they are side by side. */
+const ON_CARD = "varying vec3 vOn; flat varying vec2 vCells; flat varying float vTimes;";
+const ON_SHEET = `vec2 onSheet(float cell) {
+    vec2 on = clamp(vec2(vOn.x - floor(clamp(vOn.x, 0.0, vTimes - 0.001)), vOn.y), 0.0, 1.0);
+    return (vec2(mod(cell, ${CELLS}.0), floor(cell / ${CELLS}.0)) + on * ${(1 - 2 * RIM).toFixed(3)} + ${RIM.toFixed(3)}) / ${CELLS}.0;
+  }`;
 /** No two plants have quite the same green. */
 /**
  * The sun on leaves. It comes round a crown and through it, so that no side is black; and no crown is in a shadow of its own, which
@@ -60,6 +68,18 @@ const LEAVES_LIT = `
     float seen = receiveShadow && directLight.color.r > 0.0 ? sunlight(vHere + sunward * vOut / max(length(sunward.xz), 0.35), vec3(0.0)) : 1.0;
     float faced = dot(geometryNormal, directLight.direction), behind = max(0.0, -dot(geometryViewDir, directLight.direction));
     reflectedLight.directDiffuse += directLight.color * BRDF_Lambert(material.diffuseContribution) * mix(inShade.x, 1.0, seen) * (max(0.26 + 0.12 * faced, 0.38 + 0.62 * faced) + 0.35 * behind * behind * vec3(1.0, 1.05, 0.6));`;
+/** How much sun and sky gets to a picture, looked up at its corners alone: pictures lie over each other in many layers, and nothing finer than a plant would be seen of it. */
+const LIT_AT_CORNERS = {
+  asked: `
+  uniform vec3 hazeSun;
+  varying vec2 vLit;
+  #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+    uniform sampler2DShadow directionalShadowMap[ NUM_DIR_LIGHT_SHADOWS ];
+  #endif
+  ${SKYLIGHT}
+  ${SUNLIGHT}`,
+  found: "vLit = vPass.x > 0.0 ? vec2(sunlight(vHere + hazeSun * vOut / max(length(hazeSun.xz), 0.35), vec3(0.0)), skylight(vHere, vec3(0.0))) : vec2(1.0);",
+};
 /** As measured for every kind, in the sun and under a grey sky: a picture's colours are the mean of roots, which is less than the root of a mean. */
 const AS_CARDS = "1.06";
 /** Four samples to a pixel show four strengths of what is thin; some grain hides the steps between them. */
@@ -151,20 +171,24 @@ export class PlantLook {
         // Bare vines are thin, and would be nothing at all from here.
         vPass = own.y < 1.5 ? vec3(0.0, 0.0, 0.42) : vec3(0.0, 0.02, 0.68);
         vPass.x = smoothstep(own.w - ${PASSING_M.toFixed(1)}, own.w - ${(PASSING_M * 0.5).toFixed(1)}, away);
+        // Vines go over from single lengths to rows.
+        if (own.y < 1.5) vPass.x *= vTimes > 1.0 ? smoothstep(${(ROWS_FROM_M - PASSING_M).toFixed(1)}, ${(ROWS_FROM_M - PASSING_M * 0.5).toFixed(1)}, away) : 1.0 - smoothstep(${(ROWS_FROM_M - PASSING_M * 0.5).toFixed(1)}, ${ROWS_FROM_M.toFixed(1)}, away);
         // Drawn card by card, all of it is in one place and nothing is left to fill.
         if (vPass.x <= 0.0) stands = place.xyz;
         vTint = looks.z; vOut = own.z * place.w;`, `
-        varying vec3 vOn; flat varying vec2 vCells;
+        ${ON_CARD}
         varying vec3 vRight, vTo;
         varying vec3 vPass; varying float vTint, vOut;`, `
         vec2 fine = max(abs(dFdx(vOn.xy)), abs(dFdy(vOn.xy))) * ${(SHEET_PX / CELLS).toFixed(1)};
         float lod = clamp(log2(max(fine.x, fine.y)), 0.0, ${COARSEST});
-        vec4 one = mix(textureLod(pictures, onSheet(vCells.x), lod), textureLod(pictures, onSheet(vCells.y), lod), vOn.z);
-        vec4 two = mix(textureLod(faces_, onSheet(vCells.x), lod), textureLod(faces_, onSheet(vCells.y), lod), vOn.z) / max(one.a, 0.004);
+        vec4 one = textureLod(pictures, onSheet(vCells.x), lod);
+        if (vOn.z > 0.0) one = mix(one, textureLod(pictures, onSheet(vCells.y), lod), vOn.z);
         vec3 root = one.rgb / max(one.a, 0.004);
         diffuseColor = vec4(${AS_CARDS} * tinted(root * root, vTint), grained(smoothstep(vPass.y, vPass.z, one.a) * vPass.x));
         if (diffuseColor.a < 0.1) discard;
-        vec3 leans = two.xyz * 2.0 - 1.0;`, `
+        vec4 two = textureLod(faces_, onSheet(vCells.x), lod);
+        if (vOn.z > 0.0) two = mix(two, textureLod(faces_, onSheet(vCells.y), lod), vOn.z);
+        vec3 leans = two.xyz / max(one.a, 0.004) * 2.0 - 1.0;`, `
         normal = normalize((viewMatrix * vec4(vRight * leans.x + vec3(0.0, leans.y, 0.0) + vTo * leans.z, 0.0)).xyz) * faceDirection;`);
   }
 
@@ -173,7 +197,8 @@ export class PlantLook {
     return `
         int corner = gl_VertexID & 3, shape = int(looks.x + 0.5);
         vec4 own = cells[shape];
-        float side = corner == 1 || corner == 2 ? 1.0 : -1.0, high = corner > 1 ? 1.0 : 0.0, wide = own.z * widened(looks.w);
+        vTimes = own.y < 1.5 && looks.w > ${(ROW - 0.5).toFixed(1)} ? ${ROW_OF.toFixed(1)} : 1.0;
+        float side = corner == 1 || corner == 2 ? 1.0 : -1.0, high = corner > 1 ? 1.0 : 0.0, wide = own.z * (vTimes > 1.0 ? vTimes : widened(looks.w));
         vec3 stand = (modelMatrix * vec4(place.xyz, 1.0)).xyz, to = ${to};
         float away = max(length(to.xz), 0.001);
         vec2 way = to.xz / away;
@@ -181,7 +206,7 @@ export class PlantLook {
         float view = fract(atan(inner.z, inner.x) / 6.2831853 + 1.0) * own.y;
         // A row of vines goes its own way.
         if (own.y < 1.5) { right = turned(vec3(1.0, 0.0, 0.0), looks.y); view = 0.0; }
-        vOn = vec3(vec2(side * 0.5 + 0.5, high) * ${(1 - 2 * RIM).toFixed(3)} + ${RIM.toFixed(3)}, fract(view));
+        vOn = vec3((side * 0.5 + 0.5) * vTimes, high, fract(view));
         vCells = own.x + vec2(floor(view), own.y < 1.5 ? 0.0 : mod(floor(view) + 1.0, own.y));`;
   }
 
@@ -190,13 +215,13 @@ export class PlantLook {
     m.onBeforeCompile = (shader, renderer) => {
       before.call(m, shader, renderer);
       Object.assign(shader.uniforms, { shapes: { value: this.shapes }, sprays: { value: this.sprays }, pictures: { value: this.sheet.textures[0] }, faces_: { value: this.sheet.textures[1] }, cells: { value: this.cells } });
-      shader.vertexShader = shader.vertexShader.replace("#include <common>", `#include <common>\nuniform highp sampler2D shapes;\nuniform vec4 cells[${SHAPES}];\nattribute vec4 place, looks;${passed}${TURNED}`)
-        .replace("#include <beginnormal_vertex>", place).replace("#include <begin_vertex>", "vec3 transformed = stands;");
-      shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>\nuniform sampler2D sprays, pictures, faces_;${passed}\n${TINTED}\n${GRAINED}${card ? `\nvec2 onSheet(float cell) { return (vec2(mod(cell, ${CELLS}.0), floor(cell / ${CELLS}.0)) + vOn.xy) / ${CELLS}.0; }` : ""}`)
+      shader.vertexShader = shader.vertexShader.replace("#include <common>", `#include <common>\nuniform highp sampler2D shapes;\nuniform vec4 cells[${SHAPES}];\nattribute vec4 place, looks;${passed}${TURNED}${card ? LIT_AT_CORNERS.asked : ""}`)
+        .replace("#include <beginnormal_vertex>", place).replace("#include <begin_vertex>", "vec3 transformed = stands;").replace("#include <fog_vertex>", `#include <fog_vertex>${card ? `\n${LIT_AT_CORNERS.found}` : ""}`);
+      shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>\nuniform sampler2D sprays, pictures, faces_;${passed}${card ? "\nvarying vec2 vLit;" : ""}\n${TINTED}\n${GRAINED}${card ? `\n${ON_SHEET}` : ""}`)
         .replace("#include <map_fragment>", colour).replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>${normal}`);
       const own = /if \( receiveShadow && directLight[^]*?RE_Direct\([^;]*;/;
       if (!own.test(shader.fragmentShader)) console.warn("leaves are lit like anything else");
-      shader.fragmentShader = shader.fragmentShader.replace(own, LEAVES_LIT).replace("mix(0.55, 1.0, skylight(", "mix(inShade.y, 1.0, skylight(").replace("void main() {", "/** Of the sun, and of the sky, how much gets to leaves in the shade. */\nvec2 inShade = vec2(0.16, 0.55);\nvoid main() {");
+      shader.fragmentShader = shader.fragmentShader.replace(own, card ? LEAVES_LIT.replace(/sunlight\(.*?, vec3\(0\.0\)\)/, "vLit.x") : LEAVES_LIT).replace(/mix\(0\.55, 1\.0, (skylight\(vHere, faces\))/, (_, asked: string) => `mix(inShade.y, 1.0, ${card ? "vLit.y" : asked}`).replace("void main() {", "/** Of the sun, and of the sky, how much gets to leaves in the shade. */\nvec2 inShade = vec2(0.16, 0.55);\nvoid main() {");
     };
     m.customProgramCacheKey = () => `${key} ${name}`;
     return matte(m);
@@ -206,14 +231,16 @@ export class PlantLook {
   private cast(): THREE.ShaderMaterial {
     return new THREE.ShaderMaterial({
       uniforms: { pictures: { value: this.sheet.textures[0] }, cells: { value: this.cells } }, side: THREE.DoubleSide,
-      vertexShader: `uniform vec4 cells[${SHAPES}];\nattribute vec4 place, looks;\nvarying vec3 vOn; flat varying vec2 vCells;${TURNED}
+      vertexShader: `uniform vec4 cells[${SHAPES}];\nattribute vec4 place, looks;\n${ON_CARD}${TURNED}
         void main() {
           vec3 back = vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]);${this.facing("back")}
+          // The finer maps of shadows have the single lengths, and the wider one rows.
+          if (own.y < 1.5 && (vTimes > 1.0) != (projectionMatrix[0][0] < 0.01)) stand = vec3(0.0, -1e5, 0.0);
           vec3 up = own.y < 1.5 ? vec3(0.0, 1.0, 0.0) : normalize(vec3(0.0, 1.0, 0.0) - 0.7 * back * back.y);
           gl_Position = projectionMatrix * viewMatrix * vec4(stand + (right * side * wide + up * high) * place.w, 1.0);
         }`,
-      fragmentShader: `uniform sampler2D pictures;\nvarying vec3 vOn; flat varying vec2 vCells;
-        void main() { if (texture2D(pictures, (vec2(mod(vCells.x, ${CELLS}.0), floor(vCells.x / ${CELLS}.0)) + vOn.xy) / ${CELLS}.0).a < 0.3) discard; gl_FragColor = vec4(1.0); }`,
+      fragmentShader: `uniform sampler2D pictures;\n${ON_CARD}\n${ON_SHEET}
+        void main() { if (textureLod(pictures, onSheet(vCells.x), clamp(log2(${(SHEET_PX / CELLS).toFixed(1)} * max(fwidth(vOn.x), fwidth(vOn.y))), 0.0, ${COARSEST})).a < 0.3) discard; gl_FragColor = vec4(1.0); }`,
     });
   }
 
@@ -243,6 +270,7 @@ export class PlantLook {
       for (let i = 0; i < p.length; i += 4) {
         if (Math.abs(p[i] - u) > reach || Math.abs(p[i + 2] - v) > reach) continue;
         const away = Math.hypot(p[i] - u, p[i + 2] - v) - STEP_M, shape = looks[i];
+        if (shape >= FIRST.vine && looks[i + 3] === ROW) continue;
         for (const it of into) {
           if (away > it.upTo || shape < it.from || shape >= it.to || it.n >= it.most) continue;
           it.place.array.set([p[i] + x - anchor.x, p[i + 1] + z - anchor.z, p[i + 2] - y + anchor.y, p[i + 3]], 4 * it.n);

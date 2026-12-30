@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 
 import { USE_LIST } from "../src/route/land-use.ts";
 import { RASTER, RISES, SquareThings, useProof } from "../src/route/land-things.ts";
-import { FIRST } from "../src/route/plant-kinds.ts";
+import { FIRST, ROW } from "../src/route/plant-kinds.ts";
 
 import type { BufferGeometry } from "three";
 import type { Scenery, SceneryThings } from "../schemas/types.js";
@@ -68,8 +68,8 @@ test("vines stand in rows that keep level along a slope", () => {
   const raster = new Uint8ClampedArray(4 * RASTER * RASTER), slope = 0.4, rise = RISES.indexOf(0.8);
   for (let i = 0; i < raster.length; i += 4) raster.set([1, rise, 0, 255], i);
   const { places, looks } = new SquareThings(KINDS, "0_0", null, { id: "0_0" }, 625).plants(0, 0, 625, AT, (x) => slope * x, raster, () => 50, null, () => Infinity)!;
-  const vines = Array.from({ length: places.length / 4 }, (_, i) => i).filter((i) => looks[4 * i] === FIRST.vine);
-  assert.ok(vines.length > 10_000);
+  const vines = Array.from({ length: places.length / 4 }, (_, i) => i).filter((i) => looks[4 * i] === FIRST.vine), rows = vines.filter((i) => looks[4 * i + 3] === ROW);
+  assert.ok(vines.length > 10_000 && rows.length > 0.15 * vines.length && rows.length < 0.3 * vines.length, `${rows.length} of ${vines.length} are rows for whoever is far off`);
   for (const i of vines) {
     const level = (slope * places[4 * i]) / 0.8;
     assert.ok(Math.abs(level - Math.floor(level) - 0.5) < 1e-3, "in the middle between two terraces");

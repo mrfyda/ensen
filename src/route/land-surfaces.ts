@@ -8,7 +8,7 @@ import { facingsTexture } from "./facings.ts";
 import { shutOut } from "./tunnels.ts";
 import { masonry, matte } from "./masonry-look.ts";
 import { BANK, SHORE, shoreLook } from "./shore-look.ts";
-import { EDGE_M, RISES, STEEPEST, VINES_APART_M, WIDEST_M } from "./land-things.ts";
+import { EDGE_M, mulberry, RISES, STEEPEST, VINES_APART_M, WIDEST_M } from "./land-things.ts";
 import { waterSurface } from "./water.ts";
 import { groundTexture } from "./world-surfaces.ts";
 
@@ -74,7 +74,7 @@ export function createLandSurfaces(cellM: number): LandSurfaces {
       const bare = new THREE.MeshStandardMaterial({ map: map ?? BLANK, roughness: 1, side: THREE.DoubleSide }), m = shutOut(bare, gone ? "inside" : "ground"), before = m.onBeforeCompile, key = m.customProgramCacheKey();
       m.onBeforeCompile = (shader, renderer) => {
         before.call(m, shader, renderer);
-        Object.assign(shader.uniforms, { grain: { value: grain }, sizeM: { value: sizeM }, ...(marks && { marks: { value: marks }, baseM: { value: baseM }, ...earth(rock), ...shoreLook }) });
+        Object.assign(shader.uniforms, { grain: { value: grain }, sizeM: { value: sizeM }, ...(marks && { marks: { value: marks }, swayMap, baseM: { value: baseM }, ...earth(rock), ...shoreLook }) });
         shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nuniform float sizeM;\nvarying vec2 vGrain;\nvarying float vSteep;\nvarying vec3 vPlace;\nvarying float vClimb;\nvarying vec3 vUp;")
           .replace("#include <uv_vertex>", `#include <uv_vertex>\nvPlace = position; vUp = normal; vClimb = length(normal.xz) / max(normal.y, 0.05);\nvMapUv = vec2(position.x / sizeM, 1.0 + position.z / sizeM);\nvSteep = 1.0 - smoothstep(0.35, 0.72, normal.y);
             vGrain = (normal.y < 0.2 ? vec2(position.x + position.z, position.y) : position.xz) / ${GRAIN_M.toFixed(5)};`);
@@ -115,12 +115,14 @@ export function createLandSurfaces(cellM: number): LandSurfaces {
 /** The ground picture's edges between one kind of land and another, made ragged; and what covers each kind, by the picture's alpha (world-builder.ts): grass, litter, or soil with its furrows. */
 const COVERED = `
   uniform float sizeM;
+  uniform sampler2D swayMap;
   float grained(vec2 at) { return dot(texture2D(grain, at).rgb, vec3(0.3333)) / ${GRAIN_MEAN}; }
   vec4 laid(sampler2D picture, vec2 at) {
-    vec2 on = vPlace.xz / sizeM, sway = vec2(grained(on * 15.0), grained(on * 15.0 + vec2(0.37, 0.61))) + 0.5 * vec2(grained(on * 71.0), grained(on * 71.0 + vec2(0.13, 0.47))) - 1.5;
+    vec2 on = vPlace.xz / sizeM, sway = texture2D(swayMap, on * 15.0).rg * 2.0 - 1.0;
     // Two tiles must agree where they meet.
     vec2 rim = min(vec2(on.x, -on.y), vec2(1.0 - on.x, 1.0 + on.y));
-    return texture2D(picture, at + clamp(sway, -0.8, 0.8) * 4.5 * smoothstep(0.0, 0.012, min(rim.x, rim.y)) / sizeM);
+    // Read as wide as it would be with straight edges, or it costs as much again.
+    return textureGrad(picture, at + sway * 3.6 * smoothstep(0.0, 0.012, min(rim.x, rim.y)) / sizeM, dFdx(at), dFdy(at));
   }
   vec3 covered(vec4 land, float blades, float patches, inout float rough) {
     float broad = grained(vPlace.xz / sizeM * 7.0 + 0.23), soily = smoothstep(0.72, 0.9, land.a), litter = smoothstep(0.42, 0.56, land.a) * (1.0 - soily), meadow = 1.0 - smoothstep(0.2, 0.5, land.a);
@@ -155,8 +157,9 @@ const MARKED = `
   }
   vec3 earthed(vec3 green, float byTrack, float blades, vec3 up);
   vec3 onMarks(vec3 ground, float rough, float blades, vec4 mark, vec3 up) {
-    vec3 colour = earthed(ground * rough, mark.a, blades, up);
-    if (mark.b > 0.12) {
+    bool vineyard = mark.b > 0.12;
+    vec3 colour = vineyard && vClimb < ${(STEEPEST - 0.12).toFixed(2)} ? ground : earthed(ground * rough, mark.a, blades, up);
+    if (vineyard) {
       float rise = floor((mark.b * 255.0 - 40.0) / 30.0 + 0.5);
       float climb = ${RISES.slice(1).map((h, i) => `rise < ${(i + 1.5).toFixed(1)} ? ${h.toFixed(2)} : `).join("")}1.0;
       climb /= exp2(clamp(floor(log2(climb / max(vClimb, 0.001) / ${WIDEST_M.toFixed(1)}) + 1.0), 0.0, 4.0));
@@ -182,6 +185,20 @@ const MARKED = `
     }
     return colour;
   }`;
+
+/** Two smooth noises from -1 to 1, in red and green, that join up at the edges. */
+const swayMap = { value: (() => {
+  const n = 256, random = mulberry(5), data = new Uint8Array(4 * n * n), octaves = [6, 13, 29].map((cells) => ({ cells, v: Array.from({ length: 2 * cells * cells }, () => 2 * random() - 1) }));
+  for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) for (const k of [0, 1]) data[4 * (r * n + c) + k] = 127.5 + 127.5 * Math.max(-1, Math.min(1, octaves.reduce((sum, { cells, v }, o) => {
+    const x = (c / n) * cells, y = (r / n) * cells, i = Math.floor(x), j = Math.floor(y), [f, g] = [x - i, y - j].map((t) => t * t * (3 - 2 * t)), at = (a: number, b: number) => v[2 * (((j + b) % cells) * cells + ((i + a) % cells)) + k];
+    return sum + 0.9 * 0.6 ** o * ((at(0, 0) * (1 - f) + at(1, 0) * f) * (1 - g) + (at(0, 1) * (1 - f) + at(1, 1) * f) * g);
+  }, 0)));
+  const t = new THREE.DataTexture(data, n, n);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
+  t.generateMipmaps = true; t.needsUpdate = true;
+  return t;
+})() };
 
 const BLANK = (() => {
   const t = new THREE.DataTexture(new Uint8Array([117, 118, 80, 255]), 1, 1);

@@ -54,5 +54,8 @@ export const FIRST = {} as Record<Plant, number>;
 export let SHAPES = 0;
 for (const kind of PLANTS) { FIRST[kind] = SHAPES; SHAPES += LOOKS[kind].shapes; }
 
+/** Vines come length by length, and for whoever is further off than this (m) as so many lengths in one, which have this for their width below. */
+export const ROWS_FROM_M = 95, ROW_OF = 4, ROW = 255;
+
 /** How each plant is told to the graphics card, a byte each: its shape, its heading, how light and how wide it is. */
 export const TURN = (heading: number) => Math.round((heading / (2 * Math.PI)) * 256) & 255;
