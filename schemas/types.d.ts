@@ -89,7 +89,7 @@ export type CropBox1 = number[];
 /**
  * AUTHORED — The authored half of a Route package: what the Recording IS (frame metadata, its authentic unit) and how the world around it sounds. Hand-written and comment-annotated, which is why it is YAML — 50-60% of the file it replaced was load-bearing annotation. The MEASURED half lives in telemetry.json and is generated; keep the two apart or the emitter clobbers the prose (the live footgun ensen#9 D3 was written to kill).
  *
- * Paths are NOT data. A Route package is a directory, and its files are named by convention: routes/<id>/{route.yaml, telemetry.json, meta.json, recording.mp4, thumb.jpg}.
+ * Paths are NOT data. A Route package is a directory, and its files are named by convention: routes/<id>/{route.yaml, telemetry.json, meta.json, recording.mp4}.
  */
 export interface RouteConfig {
   /**
@@ -189,7 +189,7 @@ export interface RouteMeta {
   /**
    * The real railway. Open: operator/unit/lines/from/to/region/country/gauge/note as the Route warrants.
    *
-   * `lines`, `country` and `region` are required because a LINE derives them from its mapFrom Route (ensen#9 D8) — a Route missing one of them paints "undefined" into the shell's line list rather than failing anywhere a contributor would see it.
+   * `lines`, `country` and `region` are required because the menu says of a ride where it is: a Route without them would show nothing there, and fail nowhere a contributor would see it.
    */
   railway: {
     operator: string;
@@ -235,12 +235,12 @@ export interface RouteMeta {
   segment?: {};
   stationsMethod?: string;
   /**
-   * Where the stations' lat/lon came from, and how exact they are. Required alongside any station coordinates (checked by the validator, not the schema): the map they draw is stylized rather than survey-grade, and a coordinate that does not say how it was placed reads as surveyed. Carried over from the prose on src/shell/shell.ts's STATION_GEO table when the coordinates moved into the stop tables (ensen#9 D8).
+   * Where the stations' lat/lon came from, and how exact they are. Required alongside any station coordinates (checked by the validator, not the schema): the map they draw is stylized rather than survey-grade, and a coordinate that does not say how it was placed reads as surveyed.
    */
   stationsGeo?: string;
   stopsMeasured?: unknown;
   /**
-   * What the shell shows on the service card.
+   * How long the ride is, as the menu says of it.
    */
   play: {
     durationS: number;
@@ -289,7 +289,7 @@ export interface RouteMeta {
     kind?: "dep" | "arr" | "pass";
     note?: string;
     /**
-     * Station latitude. Moved here from src/shell/shell.ts's STATION_GEO table (ensen#9 D8) — it was keyed by DISPLAY NAME, so the map silently lost any station whose name was spelled differently in two places.
+     * Station latitude: the menu's map shows the station there.
      */
     lat?: number;
     lon?: number;
@@ -756,18 +756,6 @@ export interface TrainProfile {
    */
   model?: string | null;
   /**
-   * Unit photo credit for assets/units/<id>.jpg. Moved here from src/shell/shell.ts's UNIT_PHOTO table (ensen#9 D8). Required together: a CC BY-SA image shown without its attribution is a licence breach, so the schema will not let one be half-filled.
-   */
-  photo?: {
-    credit: string;
-    license: string;
-    licenseUrl: string;
-    /**
-     * The Wikimedia Commons file page.
-     */
-    source: string;
-  };
-  /**
    * Where the spec came from. Per-unit research is an ingestion STEP, not a download.
    *
    * @minItems 1
@@ -776,14 +764,12 @@ export interface TrainProfile {
 }
 
 /**
- * AUTHORED — The shell's information architecture: a LINE is a corridor, and it groups the recorded SERVICES that run on it — each service being one Route package (ADR-0008).
- *
- * Deliberately four fields. Everything else a line needs is DERIVED from its `mapFrom` Route's meta.json: country, region, the line names, the corridor geometry, the distance. That is the whole point (ensen#9 D8) — the table this replaces duplicated them and had already drifted, describing the Ōito corridor as "Nagano/Niigata" where the Route's own meta.json said "Nagano/Niigata border", and disagreeing with the Bernina Route about its own name. A field that can be derived cannot drift.
+ * AUTHORED — The filmed Routes, by the corridor they run on: a LINE groups the recorded SERVICES of one corridor, each of them one Route package (ADR-0008).
  */
 export interface LinesCatalogue {
   $schema?: string;
   /**
-   * In the order the shell lists them.
+   * In the order Cab rides shows them.
    *
    * @minItems 1
    */
@@ -794,15 +780,11 @@ export interface LinesCatalogue {
      */
     name: string;
     /**
-     * Route package ids, in the order the shell offers them. Each must exist under routes/ — checked by the validator, not the schema.
+     * Route package ids, in the order Cab rides shows them. Each must exist under routes/ — checked by the validator, not the schema.
      *
      * @minItems 1
      */
     services: string[];
-    /**
-     * Which of `services` carries the corridor: the SUPERSET Route, whose station table is drawn on the globe and whose meta.json supplies the derived country/region/line names. Must be one of `services` — checked by the validator.
-     */
-    mapFrom: string;
   }[];
 }
 

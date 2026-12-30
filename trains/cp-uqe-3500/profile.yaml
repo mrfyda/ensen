@@ -114,14 +114,6 @@ safety:
 hud: cp-uqe-3500
 model: cp-uqe-3500
 
-# ── Unit photo credit for assets/units/cp-uqe-3500.jpg (Wikimedia Commons).
-#  Moved here from src/shell/shell.ts's UNIT_PHOTO table (ensen#9 D8).
-photo:
-  credit: Mathieu Marquer
-  license: CC BY-SA 2.0
-  licenseUrl: https://creativecommons.org/licenses/by-sa/2.0/
-  source: https://commons.wikimedia.org/wiki/File:CP_3575_-_Gare_do_Oriente.jpg
-
 # ── Sources ────────────────────────────────────────────────────────────────
 sources:
   - https://web.archive.org/web/20241003200152/http://trainlogistic.com/pt/Comboios/Gabinete/fich_atm3500.htm   # full datasheet (ONIX 1500, TE, mass)

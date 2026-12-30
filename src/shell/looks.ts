@@ -44,15 +44,15 @@ export function strolled({ round, high, away }: Stroll, trainM: number, { along 
   return { round: round + along / RAD / Math.hypot(onAxis(trainM) * Math.sin(round * RAD), away), high: between(high + lift, STROLL.high), away: between(away * nearer, STROLL.away) };
 }
 
-/** Beside the menu's words, and by each of them: where one would stand if nothing were in the way, and where else. */
+/** Beside the menu's words, and by each of them: what is looked at, or none for who walks round the train; and from where, first as one would if nothing were in the way. */
 export type LookName = "drive" | "watch" | "depot" | "cab-rides" | "walk";
-interface Places { first: Look; round: number[]; high: number[]; away: number[] }
+interface Places { at?: Pick<Look, "behind" | "up">; round: number[]; high: number[]; away: number[] }
 const BIG = { wide: 9, tall: 7, beside: 1, whole: 1 }, PLACES: Record<LookName, Places> = {
-  drive: { first: { behind: 3, up: 2, round: 25, high: 3, away: 16, ...BIG }, round: [25, 30, 21], high: [3, 9, 15], away: [16, 12, 21] },
-  watch: { first: { behind: 16, up: 2, round: 30, high: 30, away: 56, ...BIG }, round: [30, 22, 40, 150, 160, 60, 90], high: [30, 22, 44, 60, 12, 5], away: [56, 44, 26] },
-  depot: { first: { behind: 0.5, up: 2.1, round: 18, high: 1, away: 11.5, ...BIG }, round: [18, 23, 29], high: [1, 7, 14], away: [11.5, 14.5] },
-  walk: { first: { ...strollLook({ round: 33, high: 5, away: 21 }, 0) }, round: [33, 24, 45, 60], high: [5, 10, 17], away: [21, 16, 12] },
-  "cab-rides": { first: { behind: 0, up: 2.5, round: 11, high: 11, away: 30, ...BIG }, round: [11, 7, 16, 22], high: [11, 16, 6, 2], away: [30, 24, 38] },
+  drive: { at: { behind: 3, up: 2 }, round: [25, 30, 21], high: [3, 9, 15], away: [16, 12, 21] },
+  watch: { at: { behind: 16, up: 2 }, round: [30, 22, 40, 150, 160, 60, 90], high: [30, 22, 44, 60, 12, 5], away: [56, 44, 26] },
+  depot: { at: { behind: 0.5, up: 2.1 }, round: [18, 23, 29], high: [1, 7, 14], away: [11.5, 14.5] },
+  walk: { round: [33, 24, 45, 60], high: [5, 10, 17], away: [21, 16, 12] },
+  "cab-rides": { at: { behind: 0, up: 2.5 }, round: [11, 7, 16, 22], high: [11, 16, 6, 2], away: [30, 24, 38] },
 };
 /** From nearer than this one sees no more than a piece of its side (m). */
 const PIECE_M = 9;
@@ -72,9 +72,9 @@ const OTHER_SIDE = 0.03, LAST = { round: 0.16, high: 0.22, away: 0.16 };
 export interface Place { look: Look; cost: number }
 /** All places of a look at a train so long, those first where one would rather stand. */
 export function placesOf(name: LookName, trainM: number): Place[] {
-  const { first, ...others } = PLACES[name], share = (i: number, of: number[]) => i / (of.length - 1);
+  const { at, ...others } = PLACES[name], share = (i: number, of: number[]) => i / (of.length - 1);
   return others.round.flatMap((round, i) => others.high.flatMap((high, j) => others.away.flatMap((away, k) => [1, -1].map((side) => ({
-    look: name === "walk" ? strollLook({ round: side * round, high, away }, trainM) : { ...first, round: side * round, high, away },
+    look: at ? { ...at, ...BIG, round: side * round, high, away } : strollLook({ round: side * round, high, away }, trainM),
     cost: (side < 0 ? OTHER_SIDE : 0) + share(i, others.round) * LAST.round + share(j, others.high) * LAST.high + share(k, others.away) * LAST.away,
   }))))).sort((a, b) => a.cost - b.cost);
 }

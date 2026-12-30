@@ -3,14 +3,25 @@
 
 import FONTS from "../../assets/fonts/credits.json";
 import MAP from "../../assets/map/credits.json";
+import { fetchJson } from "../content/fetch-json.ts";
+import { networkTrack } from "../content/network-files.ts";
+import { builtCredits } from "../route/built-world.ts";
 import { SURFACE_CREDIT } from "../route/surface-credits.ts";
 import { need } from "./dom.ts";
 import { made } from "./screen.ts";
+
+import type { Scenery } from "../../schemas/types.js";
 
 const KEYS: [key: string, does: string][] = [
   ["↑ ↓", "power and brake"], ["space", "coast"], ["enter", "answers what the service or the train asks"], ["H", "horn"], ["C", "the next view of the train"], ["T", "timetable"],
   ["P", "pause"], ["M", "sound off and on"], ["R", "from the start again"], ["I", "about the drive: what is assumed, and whose data it is"], ["K", "all keys"], ["esc", "back to the menu"],
 ];
+/** Whose the world is that stands behind the words: what the network and the land themselves say, or the least there is to say where they do not come. */
+async function worldCredits(): Promise<string[]> {
+  const land = fetchJson<Scenery>("scenery/index.json").then(({ source }) => source, () => null);
+  try { return builtCredits((await networkTrack()).index, await land); }
+  catch { return ["Track, houses and roads: © OpenStreetMap contributors (ODbL 1.0)", SURFACE_CREDIT]; }
+}
 const said = (credits: typeof MAP) => credits.map((c) => `${c.used}: <a href="${c.link}" rel="external noopener" target="_blank">${c.title}</a>, ${c.by.join(", ")} (${c.licence})`);
 
 export function about(timetable: string | null): void {
@@ -21,10 +32,11 @@ export function about(timetable: string | null): void {
     <h3>In the cab</h3>
     <dl>${KEYS.map(([key, does]) => `<div><dt><kbd>${key}</kbd></dt><dd>${does}</dd></div>`).join("")}</dl>
     <h3>Whose work it is</h3>
-    <ul>${[...(timetable ? [timetable] : []), "Track, houses and roads: © OpenStreetMap contributors (ODbL 1.0)", ...said(MAP), SURFACE_CREDIT, ...said(FONTS)].map((line) => `<li>${line.charAt(0).toUpperCase()}${line.slice(1)}</li>`).join("")}</ul>
+    <ul></ul>
     <p>Every drive names the sources of its own land and film.</p>
     <button class="start">Close</button>
   </dialog>`) as HTMLDialogElement;
+  void worldCredits().then((world) => { need("ul", box).innerHTML = [...(timetable ? [timetable] : []), ...world, ...said(MAP), ...said(FONTS)].map((line) => `<li>${line.charAt(0).toUpperCase()}${line.slice(1)}</li>`).join(""); });
   need("#menu").append(box);
   need<HTMLButtonElement>("button", box).onclick = () => box.close();
   box.onclick = (e) => { if (e.target === box) box.close(); };

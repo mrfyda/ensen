@@ -16,11 +16,11 @@ import type { ServiceRunner } from "../src/engine/service-runner.ts";
 
 const onScreen = (runner: ServiceRunner) => render(cardOf(runner.scorecard(), runner.view()));
 
-test("what is assumed is in the debrief, which leads back to the board", () => {
+test("what is assumed is in the debrief, which leads back to where one came from", () => {
   const card = mkRunner().scorecard(), notes = ["Assumed: the type of train."];
-  const html = ServiceResults.render(card, { back: { href: "index.html#departures/94_2006", label: "Back to departures" }, notes, credits: ["© those who drew the map"] });
-  for (const text of [notes[0], "Back to departures", "© those who drew the map"]) assert.ok(html.includes(text), text);
-  assert.ok(ServiceResults.render(card).includes("Back to services"), "and a filmed Route's as it did");
+  const html = ServiceResults.render(card, { back: { href: "index.html#drive/94_2006", label: "Back to Drive" }, notes, credits: ["© those who drew the map"] });
+  for (const text of [notes[0], "Back to Drive", "© those who drew the map"]) assert.ok(html.includes(text), text);
+  assert.ok(ServiceResults.render(card).includes("Back to the menu"), "or to the menu");
 });
 
 // ── The paper timetable card (G3, story 30) ──────────────────────────────

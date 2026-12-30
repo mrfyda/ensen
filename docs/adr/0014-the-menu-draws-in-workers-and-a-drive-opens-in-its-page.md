@@ -1,0 +1,65 @@
+# The menu draws in workers, and a drive opens in the menu's page
+
+**Status: accepted** (ensen#30). It amends ADR-0010: the shell is no longer a list of lines.
+
+The menu is four words (Drive, Watch, Depot, Cab rides) over what they are about: a train in the
+game's own world, or a map from the globe down to a train. Both cost seconds to make and a good
+part of a picture's time to draw. Two decisions keep them out of the Player's way.
+
+## 1. What stands behind the words is drawn in workers
+
+The map has one worker. Every train behind the words has one of its own, which runs the same world
+as a drive. The page has only the words, the keys and two or three canvases that it has handed over.
+
+- **No key waits longer than 50 ms for its answer.** `tests/menu.ts` walks through every screen by
+  its keys and fails where one does. With the world on the page's own thread a key waited up to 1 s;
+  with it in workers the longest took 14 to 28 ms, in Chrome and in Firefox.
+- **To let go of a train is to end its worker.** Nothing of its world has to be taken apart, and
+  nothing of it stays.
+- **`src/route` does not know that it runs in a worker.** `src/shell/page-stand-in.ts` gives it the
+  few things of a page that it asks for. It has three doors for the menu: a canvas to draw on, a
+  camera held from outside (`renderPosed`), and a drive that throws where the page of a drive would
+  say what is wrong (`timetabledDrive`).
+- **The first picture needs no code.** `index.html` shows one that was made beforehand, by the
+  height of the sun, and the living world takes over when it is there.
+
+## 2. A drive opens in the menu's page
+
+To start a drive, the menu changes the address to that of the drive, puts the elements and styles of
+`route.html` into its own page and loads `route-page.ts` there (`src/shell/to-the-cab.ts`). What was
+behind the words goes on moving over the real loading: the camera goes along the train and in at the
+cab's window, or the map goes down to where the drive begins. The menu goes when the drive can be
+seen.
+
+- `route.html` is still a page of its own, for an address that is opened, kept or sent. If a drive
+  does not open in the menu's page, the browser loads that page.
+- **Out of a drive the browser loads a page**: the menu, at the address in `back`. A page has had at
+  most one drive in it. So a drive never has to clear up after itself, and the back button of the
+  browser loads the page anew as well.
+- The menu and a drive have one document between them for a while. What the menu styles is under
+  `#menu`.
+
+## Alternatives considered
+
+- **The world on the page's own thread**, in a frame of its own. Tried, and rejected for the keys:
+  shaders and textures cannot be cut into pieces of 50 ms. A drive draws on the page all the same,
+  for nobody chooses anything while it loads.
+- **One worker for every train, with one renderer lent from world to world.** It keeps the shaders
+  on the graphics card. Rejected: each world would have to be taken apart by hand, and what was
+  forgotten would stay.
+- **A page of its own for the drive, with pictures of the way in put by for it.** Rejected: the
+  browser ends the menu's page first, so there is a black page between the two, and pictures do not
+  go on moving.
+- **To hand the world behind the words over to the drive.** Not possible as it is: it lives in a
+  worker, and a drive draws on the page. The same world is made twice, once for each.
+
+## Consequences
+
+- While a drive loads two worlds are drawn on one graphics card. The menu's is drawn with fewer
+  pictures then, and hardly at all from inside the cab. From Home a drive can be seen as soon as
+  from its own address in Chrome (3.0 to 3.3 s), and about 0.3 s later in Firefox (4.5 s).
+- What `src/route` uses of a page has to be in `page-stand-in.ts` too. No type tells of it: the
+  browser check does.
+- Firefox decodes `createImageBitmap(blob)` of a worker on the page's thread, which held the keys
+  for a third of a second. `src/shell/decoding.ts` goes round that, and can go when Firefox does not.
+- The Depot is no train picker (ADR-0011): a Unit leads to the next Service that it runs.

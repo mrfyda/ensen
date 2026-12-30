@@ -110,6 +110,15 @@ export function departures(tt: Timetable, stationId: string, from: Date, to: Dat
   return found.sort((a, b) => a.at.getTime() - b.at.getTime() || a.number - b.number);
 }
 
+/** When the next train after a moment leaves, however many days ahead; null if the timetable has none. */
+export function nextDeparture(tt: Timetable, stationId: string, from: Date): Date | null {
+  for (let t = from.getTime(), end = Date.parse(tt.feed.to) + 2 * DAY; t < end; t += DAY) {
+    const [first] = departures(tt, stationId, new Date(t), new Date(t + DAY));
+    if (first) return first.at;
+  }
+  return null;
+}
+
 /** One train and its calls, or null if it does not run under that date. */
 export function trainOn(tt: Timetable, number: number, date: string): (TimetabledTrain & { calls: Call[] }) | null {
   const trip = tt.trips.find((t) => t.number === number && runsOn(tt, t, date));

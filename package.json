@@ -18,6 +18,8 @@
     "drive:late": "node tests/drive-late.ts",
     "traffic:day": "node tests/traffic-day.ts",
     "drive:browser": "node tests/drive-browser.ts",
+    "menu:browser": "node tests/menu.ts",
+    "menu:views": "node tests/menu-views.ts",
     "world:all": "node tests/world-all.ts",
     "stations:all": "node tests/stations-all.ts",
     "typecheck": "tsc --noEmit",

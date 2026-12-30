@@ -101,7 +101,8 @@ steps over `c6a054e..HEAD`.
 - **D7 — the acceptance checklist is binding**, and rewriting
   `route-packages.test.js` against the real engine lands first.
 - **D8 — one `lines.yaml`**, four fields per line, everything else derived (the
-  derived-not-duplicated rule).
+  derived-not-duplicated rule). *Three since ADR-0014: no line is drawn from a Route of its own any
+  more.*
 - **D9 — JSON Schema is the source of truth**, and the seven Python emitters
   collapse into one schema-validated writer.
 - **D10 — `strict: true`, `noUncheckedIndexedAccess` off.** The DOM-null surface

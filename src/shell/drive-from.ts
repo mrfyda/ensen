@@ -1,8 +1,8 @@
 // DRIVE — a train of the timetable, from the station one is at: what leaves next, and on the
 // map behind it where the chosen one goes.
 
-import { departures, lisbonDate, lisbonTime, trainOn } from "../content/timetable.ts";
-import { addDays, CATEGORIES, dayName, duration, isDate, km, lisbonClock, until } from "./board.ts";
+import { departures, lisbonDate, lisbonTime, nextDeparture, trainOn } from "../content/timetable.ts";
+import { CATEGORIES, dayName, isDate, lisbonClock, until, wayFrom } from "./board.ts";
 import { sooner, stepped } from "./choice.ts";
 import { now } from "./clock.ts";
 import { $$, attr, need } from "./dom.ts";
@@ -12,6 +12,7 @@ import { keyOf } from "./railway.ts";
 import { made } from "./screen.ts";
 
 import type { Departure, Station } from "../content/timetable.ts";
+import type { TrainWithCalls } from "./board.ts";
 import type { Menu, Screen } from "./screen.ts";
 
 const DAY = 86_400_000, HOUR = 3_600_000, KEPT = "ensen-station";
@@ -28,7 +29,7 @@ export function driveFrom(menu: Menu, [stationId, number, date]: string[]): Scre
   if (!menu.rail) return without(menu);
   const { timetable, board } = menu.rail;
   station = board.station(stationId) ?? originOf(Number(number), date) ?? station ?? board.station(localStorage.getItem(KEPT) ?? "") ?? homeStation() ?? board.find("")[0];
-  const here = station, at = lisbonDate;
+  const here = station, callHere = ({ calls }: TrainWithCalls) => calls.findIndex((c) => c.station.id === here.id);
   localStorage.setItem(KEPT, here.id);
 
   const root = made(`<section class="column drive" aria-label="Drive">
@@ -52,9 +53,9 @@ export function driveFrom(menu: Menu, [stationId, number, date]: string[]): Scre
     const found = departures(timetable, here.id, new Date(from), new Date(from + DAY));
     if (!found.length) return false;
     rows = found;
-    let day = at(new Date(now()));
+    let day = lisbonDate(new Date(now()));
     list.fill(rows.map((r) => {
-      const own = at(r.at), head = own === day ? undefined : dayName(own);
+      const own = lisbonDate(r.at), head = own === day ? undefined : dayName(own);
       day = own;
       return { head, row: `<time>${lisbonClock(r.at).hm}</time> ${attr(r.to.name)}` };
     }), 0);
@@ -63,8 +64,8 @@ export function driveFrom(menu: Menu, [stationId, number, date]: string[]): Scre
 
   const chosen = () => rows[list.on], train = () => trainOn(timetable, chosen().number, chosen().date)!;
   function tell() {
-    const t = train(), k = t.calls.findIndex((c) => c.station.id === here.id), last = t.calls.at(-1)!, stops = t.calls.length - 2 - k;
-    facts.innerHTML = `<b>${CATEGORIES[t.category]} ${t.number}</b><span class="unit"></span>. ${duration((last.arr!.getTime() - chosen().at.getTime()) / 1000)}, ${km(last.m - t.calls[k].m)} km, ${stops ? `${stops} ${stops === 1 ? "stop" : "stops"} on the way` : "no stop on the way"}.`;
+    const t = train(), k = callHere(t);
+    facts.innerHTML = `<b>${CATEGORIES[t.category]} ${t.number}</b><span class="unit"></span>. ${wayFrom(t, k)}.`;
     const assumed = [...(t.assumed ? ["the type of train"] : []), ...(t.units === null ? ["that one unit runs it"] : [])];
     small.textContent = `${t.bus ? "A bus runs instead of it that day. " : ""}${assumed.length ? `Assumed: ${assumed.join(" and ")}.` : ""}`;
     void nameUnit(t.train, t.units ?? 1);
@@ -78,7 +79,7 @@ export function driveFrom(menu: Menu, [stationId, number, date]: string[]): Scre
   /** On the map, and in the address. */
   function light() {
     const t = train();
-    menu.map?.choose({ calls: t.calls.map((c) => c.station.id), at: t.calls.findIndex((c) => c.station.id === here.id) }, here.id);
+    menu.map?.choose({ calls: t.calls.map((c) => c.station.id), at: callHere(t) }, here.id);
     menu.stay("drive", here.id, t.number, t.date);
   }
   async function nameUnit(id: string, units: number) {
@@ -86,7 +87,7 @@ export function driveFrom(menu: Menu, [stationId, number, date]: string[]): Scre
     if (chosen().train === id) need(".unit", facts).textContent = ` with ${units === 1 ? "a" : units} ${name}`;
   }
 
-  function begin() { light(); menu.drive(train(), train().calls.findIndex((c) => c.station.id === here.id)); }
+  function begin() { light(); menu.drive(train(), callHere(train())); }
   const leaves = () => rows.map((r) => r.at.getTime());
   function byHours(by: 1 | -1) {
     const kept = chosen(), goal = kept.at.getTime() + by * HOUR, i = sooner(leaves(), list.on, by * HOUR);
@@ -100,27 +101,19 @@ export function driveFrom(menu: Menu, [stationId, number, date]: string[]): Scre
     list.step(by);
   }
 
-  function tick(moment = new Date(now())) { if (rows.length) need(".go span", root).textContent = at(chosen().at) === at(moment) ? until(chosen().at, moment) : dayName(at(chosen().at)); }
+  function tick(moment = new Date(now())) { if (rows.length) need(".go span", root).textContent = lisbonDate(chosen().at) === lisbonDate(moment) ? until(chosen().at, moment) : dayName(lisbonDate(chosen().at)); }
 
   // What the address says: a train, a moment, or neither.
-  const wanted = number && date && isDate(date) ? trainOn(timetable, Number(number), date) : null, called = wanted?.calls.find((c) => c.station.id === here.id)?.dep;
+  const wanted = number && date && isDate(date) ? trainOn(timetable, Number(number), date) : null, called = wanted?.calls[callHere(wanted)]?.dep;
   const [, day, hour] = /^(\d{4}-\d\d-\d\d)T(\d\d:\d\d)$/.exec(number ?? "") ?? [], moment = day && isDate(day) ? lisbonTime(day, hour).getTime() : null;
   const soon = now() + TOO_SOON;
   if (fill(called && (called.getTime() < soon || called.getTime() > soon + DAY) ? called.getTime() : moment ?? soon)) list.choose(Math.max(0, called ? rows.findIndex((r) => keyOf(r) === keyOf(wanted!)) : 0));
   else {
-    const first = nextDay();
-    if (first) { fill(first); list.choose(0); } else facts.textContent = "The timetable has no train from here.";
-  }
-  function nextDay(): number | null {
-    for (let d = at(new Date(now())); d <= timetable.feed.to; d = addDays(d, 1)) {
-      const from = Math.max(now(), lisbonTime(d, "00:00").getTime());
-      if (departures(timetable, here.id, new Date(from), new Date(from + DAY)).length) return from;
-    }
-    return null;
+    const first = nextDeparture(timetable, here.id, new Date(soon));
+    if (first) { fill(first.getTime()); list.choose(0); } else facts.textContent = "The timetable has no train from here.";
   }
 
   need(".start", root).onclick = begin;
-  if (menu.map) menu.map.onPick = (id) => menu.go("drive", id);
 
   // ── Another station, by typing it: what is found takes the place of the trains ──
   const field = need<HTMLInputElement>("input", root), found = need(".found", root), how = need("#how", root);
@@ -166,7 +159,11 @@ export function driveFrom(menu: Menu, [stationId, number, date]: string[]): Scre
       if (deed === "drive") begin();
       if (deed === "type") ask(key);
     },
-    behindReady() { if (menu.map && rows.length) { menu.map.onPick = (id) => menu.go("drive", id); tell(); } },
+    behindReady() {
+      if (!menu.map) return;
+      menu.map.onPick = (id) => menu.go("drive", id);
+      if (rows.length) tell(); else menu.map.choose(null, here.id);
+    },
     leave() { clearTimeout(mapDue); clearTimeout(trainDue); },
   };
 }

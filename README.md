@@ -6,13 +6,32 @@ the **free-driving warp** (drive slower or faster than the original Driver and
 the footage runs slow-motion or fast-forward, never `playbackRate`). Product
 framing in `PRODUCT.md`; vocabulary in `CONTEXT.md`.
 
-**Departures** opens the rest of the railway: every CP passenger train in the published
+**Drive** opens the rest of the railway: every CP passenger train in the published
 timetable, driven over the real national track in the unit that runs it, against CP's own
 times. No film is needed. The world outside is made from open map and survey data as the
 train moves, in the light of that date and hour. `docs/adr/0011` has the reasons.
 
 Four Routes are ingested: Campolide→Alverca and Alcântara→Castanheira (CP,
 Lisbon), St. Moritz→Tirano (RhB Bernina), Minami-Ōtari→Itoigawa (JR West Ōito).
+
+## The menu
+
+Four words, over a train that leaves its platform next, in the light of the hour:
+
+- **Drive**: type a station or point at one on the map, and choose from what leaves it next. The
+  way of the chosen train lights up.
+- **Watch**: the trains of the country where the timetable has them now, or at another hour of the
+  day. Follow one on the map, go along beside it, or get in. There are no live positions.
+- **Depot**: all trains side by side, to one scale. Walk round one at its platform, by day and by
+  night, and sit in its cab.
+- **Cab rides**: the filmed Routes.
+
+`↑` `↓` choose, `Enter` goes on, `Esc` goes back; the foot of each screen names its other keys, and
+a pointer does all of it as well. `Space` on the first screen drives the train in the picture. The
+music is made in code: each departure of the day is a note, the further north the higher, and `M`
+turns it off. **About** names the keys of the cab and everybody whose data and pictures are seen.
+
+On the dev server `?at=2026-12-30T18:35:00Z` sets the menu's clock.
 
 ## Run
 
@@ -22,18 +41,17 @@ Range-capable server for instant seeks; Vite's dev server serves true byte range
 
 ```bash
 pnpm install
-pnpm dev                               # http://localhost:5173 — line → service → drive
+pnpm dev                               # http://localhost:5173
 ```
 
 CP's timetable is downloaded by hand: open <https://publico.cp.pt/gtfs/gtfs.zip> in a
 browser, then run `pnpm timetable ~/Downloads/gtfs.zip`. It is kept in `timetable/`
 (not committed), and the command says which train runs each Service. It needs
-Python 3 with `pyyaml` and `jsonschema`. **Departures** in the menu reads it: every
-station's board on Lisbon's clock, and each train's calls. Without it that screen says
-what to do, and the filmed Routes work as before.
+Python 3 with `pyyaml` and `jsonschema`. Drive, Watch and the Depot's platforms go by it.
+Without it they say so, and the cab rides work.
 
-Take a train from the board and **Start driving** drives it: `route.html?service=<number>&date=<date>`,
-with `&from=` and `&to=` for a stretch of it. The track comes from `network/`. The land,
+A drive has an address of its own: `route.html?service=<number>&date=<date>`, or
+`route.html?route=<id>` for a cab ride, with `&from=` and `&to=`, names of stations, for a stretch of it. The track comes from `network/`. The land,
 houses and woods come from `scenery/`, which is not committed (see The national network for
 how to make it): without it the train still drives, over bare ground level with the track. A built copy of the game can do all this if
 `network/`, `scenery/`, `timetable/` and `trains/` are served beside it, like the other
@@ -49,7 +67,7 @@ Unit's own safety device asks) · `T` the timetable, on the desk where the cab h
 place for it, and up again · `H` horn · `M` mute · `P` pause (freezes clock and physics together) · `C` the next view of
 the train, with shift the one before, where the Unit has a 3D model · `F` the film or the built world, where there are both · `I` what is assumed on this drive and whose data it is ·
 `K` these keys · `R` restart the service (asks
-first) · `D` debug · `Esc` abandon, back to the station's board or the filmed Routes —
+first) · `D` debug · `Esc` abandon, back to where in the menu one came from —
 records nothing. The views are **Behind**, **Ahead**, **Curb** (by the line, while the train
 goes past), **Above** and **Driver**; the camera flies from one to the next, and by itself goes
 over to the side where nothing hides the train. In a long tunnel it goes along inside before the
@@ -91,7 +109,7 @@ Operational ritual is scored too, and the safety equipment is the real Unit's �
 the KiHa 120's EB装置, the UQEs' homem-morto, the Allegra's Sicherheitssteuerung,
 each at its own sourced cadence. They all watch for an absent Driver, so keeping
 the handle moving keeps them quiet; leave the cab to itself and the brake goes in.
-A long Route can be taken up part-way from the service screen.
+A long Route can be taken up part-way, by `&from=` in its address.
 Rules and rationale: `docs/adr/0009-gameplay-scored-service-runs.md`.
 
 Heavy media (`*.mp4`) is gitignored — reconstitute per
@@ -154,13 +172,15 @@ seen. Wherever it is shown it needs the credit in `network/plants.json`.
 ## Test
 
 ```bash
-pnpm test            # Vitest, 116 trace-driven tests
+pnpm test            # Vitest: everything that can be told without a browser
 pnpm typecheck       # tsc --noEmit at strict — Vite does NOT type-check
 pnpm schema:check    # every content file against schemas/ + its invariants
 pnpm drive:all       # an autopilot drives every train path in CP's timetable; half a minute
 pnpm traffic:day     # every train of a day at once, watched for two in one block; half a minute
 pnpm drive:late      # what a late or early Player does to the other trains; two minutes
 pnpm drive:browser   # the same autopilot on the real page: its stops must be the same ones
+pnpm menu:browser    # every screen of the menu by its keys, how long each key waits, and two drives
+pnpm menu:views      # how much is seen of the trains behind the menu's words, all over the country
 pnpm world:all       # builds the world along every path, and looks for anything in a train's way
 pnpm stations:all    # looks at every station's platforms, roofs and track for what cannot be so
 ```
@@ -194,6 +214,10 @@ seconds, which must not change a stop or the score. `--shots DIR` keeps
 pictures on the way. `pnpm world:all` needs `scenery/` and `timetable/`, takes some
 minutes on all but three of the computer's cores, and says how far it is.
 
+`pnpm menu:browser` and `pnpm menu:views` need `pnpm dev` running and Chrome, and like the menu
+`timetable/` and `scenery/`. The first fails where a key waits longer than 50 ms for its picture, so
+let nothing else run beside it; `--firefox FILE` does the same in Firefox. The second takes some minutes.
+
 To compare two versions of the game, serve both: `node tests/looks.ts <dir> --url …` takes
 pictures of the same places at the same moments, and `node tests/frame-times.ts
 19221/2026-12-30 --url A,B` times the same drive in each by turns. `node
@@ -223,12 +247,16 @@ cab or beside the track, and is on the dev server only.
 | The sound: worked out, no recordings, heard from where the picture is taken | `src/media/sound/` (ADR-0012); what the page sees of it is `train-sound.ts`, and where the listener is, `src/route/listener.ts` |
 | The drive page (boot, rAF loop, input, canvas, debrief) | `src/route/` — entry `route.html`; what it drives is `drive.ts`, made by `filmed-drive.ts` or `timetabled-drive.ts` |
 | The display while driving: where its parts are, what they say, and both on the page; the timetable on paper and on the screen | `src/route/hud-layout.ts`, `hud-words.ts`, `service-hud.ts`; `timetable-card.ts` (ADR-0013) |
-| How far a drive is from its start, for whoever shows it | `src/route/start-steps.ts` |
+| The way into the cab: how far a drive is from its start, and what is seen of the wait | `src/route/start-steps.ts`, `way-in.ts`, `waiting.ts`, `glide.ts` |
 | The world outside: the train and cameras; the world of one line, or of the Network as it is driven; light | `src/route/outside-view.ts`; `route-world.ts`, `network-world.ts` (opened by `built-world.ts`); `route-light.ts`, `daylight.ts` |
 | How that world is made, in workers (`world-makers.ts`): track near the train, tunnels, wires, land, houses | `src/route/world-builder.ts` and what it uses: `near-track.ts`, `bores.ts`, `overhead-line.ts`, `world-parts.ts`, `land*.ts` |
 | Plants: where each stands, what the time of year makes of them and of the land, their shapes, and how they are drawn | `src/route/growth.ts` (from `land-use.ts`), `season.ts`, `plant-kinds.ts` and `plant-shapes.ts`, `plant-look.ts` |
 | 3D models: a Unit's exterior, named by id from its profile, and the cab its HUD skin brings | `src/unit-models/` |
-| The shell (splash → menu → line → service) | `src/shell/` — entry `index.html` |
+| The menu (ADR-0014): which screen is on and what its keys do; the screens; what is behind them; the drive opened in its page | `src/shell/` — entry `index.html`: `shell.ts`, `keys.ts`, `addresses.ts`; `home.ts`, `drive-from.ts`, `watch.ts` and `beside.ts`, `depot.ts`, `cab-rides.ts`; `to-the-cab.ts` |
+| The train behind the menu's words, in a worker, and where its camera stands | `behind.ts` → `backdrop.ts` → `backdrop-worker.ts`; `looks.ts`, `vantage.ts`, all in `src/shell/` |
+| The menu's map, in a worker: the globe, the land, the tracks and the trains on them | `src/shell/map.ts` → `map-worker.ts`; `tools/menu_map.py` (needs numpy and Pillow) → `assets/map/`, its sources named in `credits.json` |
+| The menu's pictures: its first one by the hour, and the trains of the Depot with what is said of them | `tools/menu-pictures.ts` and `tools/depot-pictures.ts` (both need `pnpm dev` running) → `assets/menu/` |
+| The menu's music | `src/shell/tune.ts` (which notes), `music.ts` (their sound) |
 | Cab HUD skins (code, named by id from data) | `src/hud-skins/<id>.ts` (ADR-0010 D4) |
 | Content shape (the source of truth) | `schemas/*.schema.json` → generated `schemas/types.d.ts` |
 | Tests | `tests/` (`pnpm test`) |
@@ -251,4 +279,4 @@ cab or beside the track, and is on the dev server only.
 | Train profiles (physics + where the axles are + what it sounds like + cab HUD skin id) | `trains/<id>/profile.yaml` (ADR-0007) |
 | CP's timetable: every train, its calls and times → generated, not committed | `tools/cp_timetable.py` → `timetable/timetable.json` (accents in station names © OpenStreetMap contributors, ODbL) |
 | Which train runs each Service, with sources | `trains/assignments.yaml` |
-| Lines catalogue (the shell's IA) | `lines.yaml` (ADR-0010 D8) |
+| The filmed Routes, in the order Cab rides shows them | `lines.yaml` (ADR-0010 D8) |

@@ -22,7 +22,8 @@ Drive the real railway: any passenger train in the published timetable, over the
 real network, in the unit that runs it, against the railway's own times. Where a
 cab ride was filmed, the recording can be the view, time-warped to match how the
 player drives (the free-driving warp); everywhere else the world is built from
-open map and survey data (ADR-0011). Success is speed legibility — the world
+open map and survey data (ADR-0011). The same railway can be watched as its
+timetable has it now, and its trains can be walked round. Success is speed legibility — the world
 visually passing at the speed the cab claims — plus the feeling of being
 entrusted with a real line, real unit, real timetable. Portugal is the first
 country; the long-term shape is global.
@@ -59,7 +60,11 @@ cab, anticipation before departure.
 - Global by design: the shell is nationality-neutral; place comes from the
   railway.
 - Keyboard-first: the whole product is drivable from the keyboard; pointer is
-  optional everywhere.
+  optional everywhere. No key of the menu waits: what takes longer comes in
+  behind the words (ADR-0014).
+- The menu is a place on the railway, and few words: a real train at its
+  platform at this hour, not a list or a table. "Live" means by the timetable,
+  and the game says so.
 
 ## Accessibility & Inclusion
 
