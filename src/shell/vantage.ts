@@ -54,6 +54,8 @@ export class Vantage {
         if (!best || cost < best.cost) best = { look: looks[i], cost, seen };
       }
     }
+    // By the mouth of a tunnel a look can have no place from which the train is seen: Drive's will do.
+    if (best!.seen.hidden > LOST && name !== "drive") best = this.find("drive", at, frame);
     this.found.set(name, best!);
     return best!;
   }
