@@ -9,6 +9,7 @@ import { SAID_IN } from "./keys.ts";
 import { doing, nameOf, takenUpAt } from "./out.ts";
 import { keyOf, shownOf } from "./railway.ts";
 import { made } from "./screen.ts";
+import { worldWait } from "./world-wait.ts";
 
 import type { ViewName } from "../route/camera-views.ts";
 import type { Backdrop } from "./backdrop.ts";
@@ -23,8 +24,8 @@ export function beside(menu: Menu, train: TrainWithCalls, first: string, { ahead
   const root = made(`<section class="column beside" aria-label="Watch">
     <p class="from"><b>${nameOf(train)}</b> to <b>${attr(train.calls.at(-1)!.station.name)}</b></p><p class="facts"></p>
     <p class="views" role="group" aria-label="Views of the train">${VIEWS.map((v) => `<button>${CALLED[v]}</button>`).join("")}</p>
-    <p class="small" role="status">Going there…</p><p class="go"><button class="second"></button></p>
-  </section>`), status = need("[role=status]", root), views = $$<HTMLButtonElement>(".views button", root);
+    <div class="meanwhile"><p class="small" role="status"></p></div><p class="go"><button class="second"></button></p>
+  </section>`), status = need("[role=status]", root), wait = worldWait("It cannot be shown from close by. You can follow it on the map."), views = $$<HTMLButtonElement>(".views button", root);
   let view: ViewName = VIEWS.find((v) => v === first) ?? "ahead", seen: ViewName | null = null, asked = false, there = false;
 
   function mark() {
@@ -44,7 +45,6 @@ export function beside(menu: Menu, train: TrainWithCalls, first: string, { ahead
     return menu.behind.along({ ...shown, times: shown.times.map(({ arr, dep }) => ({ arr: moved(arr), dep: moved(dep) })) }, view, anew);
   }
   function tellOf(it: Backdrop) {
-    it.onShare = () => { if (!there) status.textContent = `Going there… ${Math.round(it.far.share * 100)} %`; };
     it.onView = (now) => { seen = now; if (there) sayView(); };
     it.onTurned = () => { if (root.isConnected) tellOf(bring(true)); };
   }
@@ -57,6 +57,7 @@ export function beside(menu: Menu, train: TrainWithCalls, first: string, { ahead
   const drive = () => menu.drive(train, takenUpAt(train, clock()), hashOf("watch", ...place));
   views.forEach((b, i) => { b.onclick = () => see(VIEWS[i]); });
   need(".second", root).onclick = drive;
+  need(".meanwhile", root).append(wait.root);
   mark();
   tick();
 
@@ -74,13 +75,14 @@ export function beside(menu: Menu, train: TrainWithCalls, first: string, { ahead
       menu.stay("watch", ...place, view);
       const it = bring();
       tellOf(it);
-      it.ready.then(() => {
-        if (!root.isConnected) return;
+      void wait.follow(it).then((came) => {
+        if (!came || !root.isConnected) return;
         there = true;
+        wait.root.classList.add("over");
         sayView();
         screen.mapped = false;
         menu.changed();
-      }, () => { status.textContent = "It cannot be shown from close by. You can follow it on the map."; });
+      });
     },
   };
   return screen;

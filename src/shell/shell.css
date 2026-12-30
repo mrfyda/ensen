@@ -183,7 +183,10 @@ label.from small { grid-column: 2; font-size: 0.86em; color: var(--dim); }
 .column a { color: inherit; pointer-events: auto; }
 [data-screen="watch"]:not(.mapped) #shade { background: radial-gradient(90% 90% at 0% 100%, #05080cd9 0%, #05080c8c 34%, #05080c00 68%), linear-gradient(0deg, #05080cc0, #05080c00 14%), linear-gradient(#05080cb0, #05080c00 20%); }
 .beside .from b { font-size: 1.15em; }
-.beside [role="status"]:empty { display: none; }
+/* The wait for it, and after that why it is seen from elsewhere: the words above stay where they are. */
+.meanwhile { display: grid; }
+.meanwhile > * { grid-area: 1 / 1; }
+.meanwhile .over { visibility: hidden; }
 #words > .watching { inset: 0; }
 .watching > * { position: absolute; bottom: var(--foot); }
 .watching .column { left: var(--edge); }
