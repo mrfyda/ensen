@@ -165,6 +165,7 @@ class Raising {
 
   /** Sweeps one side of the deck along the span, or all of it, between two distances. */
   private rim(faces: Faces, { rim }: Deck, steps: number[]): void {
+    const widest = Math.max(...rim.map(([out]) => out));
     for (const side of [-1, 1]) {
       let round = 0;
       for (let k = 0; k + 1 < rim.length; k++) {
@@ -173,7 +174,8 @@ class Raising {
           const [a, b] = [steps[i], steps[i + 1]], [ox, , oz] = this.outward(a, side);
           if (this.shut(a, side) || this.shut(b, side)) {
             // Level to where the next deck or the next track's bed begins, above and below.
-            if (!k) for (const [h, looks] of [[rim[0][1], 1], [rim[rim.length - 1][1], -1]]) faces.quad([this.edge(a, side, Math.min(o0, 2), h), this.edge(a, side, 9, h), this.edge(b, side, Math.min(o0, 2), h), this.edge(b, side, 9, h)], [[a, 0], [a, 3], [b, 0], [b, 3]], [looks > 0 ? 0.8 : 0.5], [0, looks, 0]);
+            const to = (u: number) => (this.shut(u, side) ? 9 : widest);
+            if (!k) for (const [h, looks] of [[rim[0][1], 1], [rim[rim.length - 1][1], -1]]) faces.quad([this.edge(a, side, Math.min(o0, 2), h), this.edge(a, side, to(a), h), this.edge(b, side, Math.min(o0, 2), h), this.edge(b, side, to(b), h)], [[a, 0], [a, 3], [b, 0], [b, 3]], [looks > 0 ? 0.8 : 0.5], [0, looks, 0]);
             continue;
           }
           faces.quad([this.edge(a, side, o0, h0), this.edge(a, side, o1, h1), this.edge(b, side, o0, h0), this.edge(b, side, o1, h1)], [[a, round], [a, round + l], [b, round], [b, round + l]], [down], [ox * out, up, oz * out]);

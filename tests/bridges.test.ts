@@ -39,6 +39,16 @@ describe("the railway's bridges", () => {
     assert.ok(Math.abs(plans[0].body.rightAt(60) - plans[0].body.leftAt(60) - 4.2) < 0.01);
   });
 
+  it("reach no further out where a track beside them begins or ends than anywhere else", () => {
+    // The second track is there for half of the bridge only, on a deck of the map's own making.
+    const own = track(0), beside = track(-6, 60, 120), [plan] = bookOf("beams").under([own], VALLEY, [own, beside]), into = masses();
+    for (const span of spansOf(plan)) raise(plan, span, VALLEY, into, AT);
+    const out = Math.max(...corners(into).map(([, across]) => Math.abs(across)));
+    assert.ok(out < 4.7, `something reaches ${out} m out`);
+    const fence = corners(into).filter(([x, across, up]) => x > 70 && x < 110 && across > 1 && up > RAIL + 0.2);
+    assert.equal(fence.length, 0, "and no fence stands between the two");
+  });
+
   it("go on from one part to the next, with a pier and no wall between them", () => {
     const book = new BridgeBook({ source: "", bridges: [{ x: [0, 600], y: [0, 0], high: 20, kind: "box", how: "photograph", before: true }, { x: [600, 600], y: [0, 0], high: 20, kind: "truss", how: "photograph", after: true }] } as NetworkBridges);
     const plans = book.under([track(0)], VALLEY), into = masses();
