@@ -295,13 +295,13 @@ function digging({ line, tunnels, ceiling, floor, apart, step, railed: [first, l
       return Math.min(...d) < FREE_IN_M && Math.max(...d) > -FREE_IN_M && Math.min(...off) < n.hi + FADE_M && Math.max(...off) > n.lo - FADE_M;
     });
     const beside = high - low > 1.5 ? open(middle, low, high) : null;
-    if (!close.length && !beside && !(high - low > SHELF_M && (bores.length || step?.(middle.x, middle.y)))) return false;
+    if (!close.length && !beside && !(high - low > SHELF_M && (bores.length || step))) return false;
     const across = close.filter((n) => {
       const d = t.map(n.ahead);
       return Math.min(...d) <= 0 && Math.max(...d) > 0 && t.some((v) => n.past(n.right(v)) < FADE_M);
     }).sort((a, b) => a.past(a.right(middle)) - b.past(b.right(middle)))[0];
     let polygons: Point[][] = [t];
-    const shelf = !across && high - low > SHELF_M ? shelved(t, middle, low, soup, at) ?? stepped(t, middle, soup, at) : null;
+    const shelf = !across && high - low > SHELF_M ? shelved(t, middle, low, soup, at) ?? stepped(t, soup, at) : null;
     if (across) polygons = part(t, across, close, soup, at); else if (shelf) polygons = shelf;
     // Whatever still hangs in a way in is taken out.
     let cleared = close.reduce((list, n) => list.flatMap((p) => without(p, n.free)), polygons);
@@ -345,10 +345,28 @@ function digging({ line, tunnels, ceiling, floor, apart, step, railed: [first, l
     return shapes.length > 1 ? shapes : null;
   }
 
-  /** So it does beside track that a wall holds up above another (land-things.ts). */
-  function stepped(t: Corner[], middle: Pick<Point, "x" | "y">, soup: Soup, at: Place): Point[][] | null {
-    const it = step?.(middle.x, middle.y);
-    return it ? split(t, (v) => (v.x - it.x) * it.nx + (v.y - it.y) * it.ny, [it.nx, it.ny], it.z - 0.4, it.z - 1, -Infinity, soup, at) : null;
+  /** So it does beside track that a wall holds up above another (land-things.ts). Each edge says for itself where it breaks, and is the same for the pieces on both sides of it. */
+  function stepped(t: Corner[], soup: Soup, at: Place): Point[][] | null {
+    const cuts = [0, 1, 2].map((i) => {
+      const a = t[i], b = t[(i + 1) % 3], [top, foot] = a.z > b.z ? [a, b] : [b, a];
+      const it = top.z - foot.z > SHELF_M ? step?.((a.x + b.x) / 2, (a.y + b.y) / 2) : null;
+      if (!it || top.z < it.z - 0.4 || foot.z > it.z - 1) return null;
+      const [u, v] = [top, foot].map((c) => (c.x - it.x) * it.nx + (c.y - it.y) * it.ny), f = u / (u - v);
+      return u < 0 && v > 0 ? { x: top.x + f * (foot.x - top.x), y: top.y + f * (foot.y - top.y), z: [a.z, b.z], it } : null;
+    }), broken = cuts.flatMap((c, i) => (c ? [i] : []));
+    if (!broken.length) return null;
+    /** The two ends of a break, in the order in which one comes to them. */
+    const ends = (i: number): Point[] => cuts[i]!.z.map((z) => ({ x: cuts[i]!.x, y: cuts[i]!.y, z }));
+    if (broken.length === 1) {
+      const [i] = broken, far = t[(i + 2) % 3], [u, v] = ends(i);
+      return [[far, t[i], u], [far, u, v], [far, v, t[(i + 1) % 3]]];
+    }
+    // The corner that both start from is on one side, the others beyond the break.
+    const lone = [0, 1, 2].find((i) => broken.includes(i) && broken.includes((i + 2) % 3))!, [out, back] = [ends(lone), ends((lone + 2) % 3)], own: Point[] = [t[lone], out[0], back[1]], rest: Point[] = [out[1], t[(lone + 1) % 3], t[(lone + 2) % 3], back[0]];
+    if (broken.length === 3 || (t[lone].z > t[(lone + 1) % 3].z) !== (t[lone].z > t[(lone + 2) % 3].z)) return null;
+    const { nx, ny } = cuts[lone]!.it, wall = [out[0], out[1], back[1], back[0]].map((v) => soup.add(v.x - at.x, v.z - at.z, -(v.y - at.y), [nx, 0, -ny]));
+    soup.index.push(wall[0], wall[1], wall[2], wall[2], wall[1], wall[3]);
+    return [own, rest];
   }
 
   /** A shape in two along a line, if it goes from above `high` on one side to under `low` `beyond` it, with a face between that looks the way `n` on the map. What is left above ends at `crest` at least. */
