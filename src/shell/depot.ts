@@ -16,6 +16,7 @@ import { SAID_IN } from "./keys.ts";
 import { List } from "./list.ts";
 import { trainOf } from "./railway.ts";
 import { made } from "./screen.ts";
+import { worldWait } from "./world-wait.ts";
 
 import type { DepotUnit } from "./depot-line.ts";
 import type { Menu, Screen } from "./screen.ts";
@@ -101,6 +102,7 @@ function walk(menu: Menu, unit: DepotUnit): Screen {
       <p class="views" role="group" aria-label="Where it is seen from"><button class="on" aria-pressed="true">Outside</button><button aria-pressed="false">Cab</button><button aria-pressed="false">Night</button><button>Drive it</button></p></div>
   </section>`), [outside, cab, night, drive] = $$<HTMLButtonElement>(".views button", root);
   const isDark = () => sunAt(new Date(now()), ...LISBON).height < DARK_DEG;
+  const wait = worldWait("It cannot be shown here.");
   let sitting = false, dark = isDark();
 
   const press = (button: HTMLElement, on: boolean) => { button.classList.toggle("on", on); button.setAttribute("aria-pressed", String(on)); };
@@ -130,6 +132,7 @@ function walk(menu: Menu, unit: DepotUnit): Screen {
   night.onclick = () => { dark = !dark; light(); };
   drive.onclick = () => { if (train) menu.drive(train, 0, hashOf("depot", unit.id)); };
   press(night, dark);
+  if (!menu.none && !(train && menu.behind.has(train))) need(".views", root).before(wait.root);
   byHand(root, {
     moves(x, y) { const [across, down] = [x / innerWidth, y / innerHeight]; it()?.stroll(sitting ? { turn: across * ACROSS_DEG, lift: down * ACROSS_DEG } : { along: -across * ACROSS_M, lift: down * ACROSS_DEG }); }, nearer,
   });
@@ -155,8 +158,9 @@ function walk(menu: Menu, unit: DepotUnit): Screen {
       if (!train) return;
       const { behind } = menu;
       behind.onReady = () => { if (behind.has(train)) there(); };
-      behind.show(train, "walk", behind.has(train) ? 1200 : 0, true);
+      const it = behind.show(train, "walk", behind.has(train) ? 1200 : 0, true)!;
       behind.onReady();
+      if (wait.root.isConnected) void wait.follow(it);
     },
     leave() { menu.behind.onReady = () => {}; },
   };

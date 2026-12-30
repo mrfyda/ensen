@@ -32,17 +32,19 @@ export class Behind {
   has(train: TrainWithCalls): boolean { return this.shown?.key === keyOf(train); }
   get backdrop(): Backdrop | null { return this.shown?.it ?? null; }
 
-  /** Brings a train, or if it is there moves the camera. `stays`: it is to be looked at, and does not leave whatever the hour. */
-  show(train: TrainWithCalls, look: LookName, ms = 2400, stays = false): void {
+  /** Brings a train, or if it is there moves the camera. `stays`: it was asked for to be looked at, however slow the computer is, and does not leave whatever the hour. */
+  show(train: TrainWithCalls, look: LookName, ms = 2400, stays = false): Backdrop | null {
     const key = keyOf(train);
     if (this.shown?.along || this.coming?.along) this.dispose();
-    if (sessionStorage.getItem(WEAK)) return;
-    if (this.shown?.key === key) { this.forget(); this.shown.it.stay(stays); this.shown.it.go(look, ms); return; }
-    if (this.coming?.key === key) { this.coming.it.stay(stays); this.coming.it.go(look, 0); return; }
+    if (!stays && sessionStorage.getItem(WEAK)) return null;
+    if (this.shown?.key === key) this.forget();
+    const there = [this.shown, this.coming].find((it) => it?.key === key);
+    if (there) { there.it.stay(stays); there.it.go(look, there.ready ? ms : 0); return there.it; }
     this.forget();
     const it = this.bring(key, shownOf(train), look);
     it.stay(stays);
-    it.onEvery = (every) => { if (every > WEAK_MS) { sessionStorage.setItem(WEAK, "1"); this.dispose(); } };
+    if (!stays) it.onEvery = (every) => { if (every > WEAK_MS) { sessionStorage.setItem(WEAK, "1"); this.dispose(); } };
+    return it;
   }
 
   /** `look`: null for one that is gone along with, which is held by the game's own views. */

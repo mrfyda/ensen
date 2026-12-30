@@ -15,8 +15,10 @@ const FINEST = 1.5;
 
 export class Backdrop {
   readonly root = Object.assign(document.createElement("div"), { className: "backdrop" });
-  /** How much of it is made, 0 to 1, for whoever waits for it. */
-  onShare: (share: number) => void = () => {};
+  /** For whoever waits for it: how much of it is made, 0 to 1, and what is being done; since when; and that there is news of it. */
+  far = { share: 0, said: "Looking up the train…" };
+  readonly began = performance.now();
+  onShare: () => void = () => {};
   /** How far apart its pictures are while the camera moves (ms). */
   onEvery: (ms: number) => void = () => {};
   /** Which view along the train is shown. */
@@ -38,7 +40,7 @@ export class Backdrop {
     this.ready = new Promise((resolve, reject) => {
       this.worker.onerror = (e) => reject(new Error(e.message));
       this.worker.onmessage = ({ data }: MessageEvent<FromBackdrop>) => {
-        if ("share" in data) this.onShare(data.share);
+        if ("share" in data) { this.far = data; this.onShare(); }
         else if ("every" in data) this.onEvery(data.every);
         else if ("last" in data) this.change(data.last, data.inside);
         else if ("sees" in data) this.onView(data.sees);

@@ -6,7 +6,7 @@ import { asElement, page, surface as standIn } from "./page-stand-in.ts";
 import { parseClock } from "../engine/service-runner.ts";
 import { eased, mix, RAD, SETTLED_S } from "../route/camera-views.ts";
 import { glideAt } from "../route/glide.ts";
-import { hear } from "../route/start-steps.ts";
+import { hear, waitsFor } from "../route/start-steps.ts";
 import { timetabledDrive } from "../route/timetabled-drive.ts";
 import { PLAIN_EYE } from "../route/view-3d.ts";
 import { saloonNight } from "../unit-models/saloon.ts";
@@ -50,7 +50,7 @@ export type ToBackdrop =
   /** Along the train and into its cab, as far as the drive has come with loading. */
   | { enter: Glide };
 export type FromBackdrop =
-  | { share: number } | { ready: true } | { failed: string }
+  | { share: number; said: string } | { ready: true } | { failed: string }
   /** It is seen from somewhere else now, or from the cab, in a picture of 16 to 9. `last` is what was seen before. */
   | { last: ImageBitmap; inside: boolean }
   /** The view along the train that is shown: in a tunnel it can be another than was asked for. */
@@ -203,7 +203,8 @@ async function open({ open: shown, look: first, canvas, cab: forCab, ...o }: Ext
   cabCanvas = forCab;
   named = first;
   fit(o.window);
-  hear(({ share }) => post({ share }));
+  waitsFor("service", "trains", "world", "card");
+  hear(({ share, said }) => post({ share, said }));
   drive = await timetabledDrive(new URLSearchParams({ service: String(shown.number), date: shown.date }));
   // A train that changes ends is there on the half of its way that it is on.
   let done = 0;
