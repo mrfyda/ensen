@@ -502,7 +502,7 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
     const crossings = (plan.crossings ?? []).filter((c) => c.s > from - 20 && c.s < to + 20), near = line.indexAt(from), bored = tunnels.bores.some((b) => b.from < to + 20 && b.to > from - 20), around = (x: number, y: number, m: number, o: number[]) => inside(x + m, y, o) || inside(x - m, y, o) || inside(x, y + m, o) || inside(x, y - m, o);
     return stones({
       pieces: keys.flatMap((k) => pieces.get(k) ?? []).filter((p) => !p.covered), sleeperSpacingM: o.sleeperSpacingM, ends: [line.at(from), line.at(to)],
-      taken: (x, y, rail) => slabs.some((s) => around(x, y, 0.08, s)) || !!o.onRoad?.(x, y) || (bored && tunnels.inside(x, y, rail - 0.4, near, 60)) || crossings.some((c) => {
+      taken: (x, y, rail) => slabs.some((s) => around(x, y, 0.08, s)) || !!o.onRoad?.(x, y) || (bored && tunnels.vault(x, y, rail - 0.4, near, 60) !== null) || crossings.some((c) => {
         const along = (x - c.x) * Math.cos(c.heading) + (y - c.y) * Math.sin(c.heading), across = (x - c.x) * Math.sin(c.heading) - (y - c.y) * Math.cos(c.heading);
         return Math.abs(along) < (c.road ? 3.1 : 1.3) && Math.abs(across) < c.gaugeM / 2 + 1.5;
       }),

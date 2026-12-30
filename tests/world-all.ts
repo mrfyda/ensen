@@ -125,7 +125,7 @@ async function look({ run, builder }: { run: ServiceRun; builder: WorldBuilder }
     if (what === "length") {
       const n = Number(id), made = await make({ what, id: n }, s);
       if (made?.what === "length") {
-        const { stretch, tunnels } = await inside(builder).stretch(Math.floor((n * CHUNK_M) / STRETCH_M)), tracks = new Tracks(stretch.laid), from = n * CHUNK_M, ground = (x: number, y: number) => inside(builder).land.at(x, y);
+        const { stretch, tunnels } = await inside(builder).stretch(Math.floor((n * CHUNK_M) / STRETCH_M)), tracks = new Tracks(stretch.laid), from = n * CHUNK_M, near = stretch.line.indexAt(s), ground = (x: number, y: number) => Math.max(inside(builder).land.at(x, y), tunnels.vault(x, y, stretch.line.at(s).z + 1, near, 60) ?? -Infinity);
         for (const [what, g, fence] of named(made.parts)) told(tooNear(what, g, made.centre, tracks, fence));
         told([...feet(made.parts, made.centre, tracks, ground), ...arms(stretch, tunnels, 5.5, from, from + CHUNK_M)]);
         for (const plan of railBridges(BRIDGES, stretch, ground, tracks)) told(unheld(plan, "a railway bridge").filter((f) => { const at = line.locate(f.x, f.y, line.indexAt(from), 120).s; return at >= from && at < from + CHUNK_M; }));

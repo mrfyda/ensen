@@ -107,14 +107,15 @@ export class Tunnels {
   /** How far a front reaches either side of its opening, how high above the rail, and how far out of the hill; the ground behind has a hole of this size. */
   static front({ bore, roof }: Mouth) { const { beside, above, thick } = FRONT[bore.kind]; return { beside, top: roof + above, thick }; }
 
-  /** Whether a place at a height above the sea is inside a tunnel; its way along our path is looked up near the point `i` of it. */
-  inside(x: number, y: number, z: number, i: number, reach: number): boolean {
+  /** How high the vault is over a place that is inside a tunnel, both in metres above the sea, or null where that is not. Its way along our path is looked up near the point `i` of it. */
+  vault(x: number, y: number, z: number, i: number, reach: number): number | null {
     const { s, off } = this.line.locate(x, y, i, reach);
-    return this.bores.some((b) => {
-      if (s < b.from + 0.3 || s > b.to - 0.3) return false;
-      const a = this.across(b, s), up = z - a.z;
-      return off > a.left && off < a.right && up > FLOOR_M && up < Tunnels.ceiling(b.kind, a, off);
-    });
+    for (const b of this.bores) {
+      if (s < b.from + 0.3 || s > b.to - 0.3) continue;
+      const a = this.across(b, s), high = a.z + Tunnels.ceiling(b.kind, a, off);
+      if (off > a.left && off < a.right && z > a.z + FLOOR_M && z < high) return high;
+    }
+    return null;
   }
 
   /** Leaves out what would be seen inside a tunnel of something built outside: columns, walls and banks reach down through its roof. What is partly inside is cut up for that. */
@@ -127,7 +128,7 @@ export class Tunnels {
     /** Whether the middle of some corners is inside. */
     const inside = (...of: number[]) => {
       const [x, y, z] = [0, 1, 2].map((c) => of.reduce((sum, k) => sum + p[3 * k + c], 0) / of.length), i = near.get(cell(x + centre.x, centre.y - z));
-      return i !== undefined && this.inside(x + centre.x, centre.y - z, y + centre.z, i, 14);
+      return i !== undefined && this.vault(x + centre.x, centre.y - z, y + centre.z, i, 14) !== null;
     };
     const cut = (a: number, b: number, c: number): void => {
       const long = [[a, b], [b, c], [c, a]].map(([i, j]) => Math.hypot(p[3 * i] - p[3 * j], p[3 * i + 1] - p[3 * j + 1], p[3 * i + 2] - p[3 * j + 2])), most = Math.max(...long), some = [inside(a, b, c), inside(a), inside(b), inside(c), inside(a, b), inside(b, c), inside(c, a)];
