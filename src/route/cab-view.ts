@@ -256,6 +256,7 @@ export function createCabView(surface: HTMLCanvasElement, cab: CabModel): CabVie
     stale = true;
   }
 
+  renderer.compile(scene, camera);           // they are made while the page does something else
   let shown: VideoFrame | null = null, open = false, stale = true, owed = 0;
   const outliner = new CabOutliner();
   const eye: Eye = { position: camera.position, yaw: 0, pitch: 0, fov: FOV, seat: cab.seat, outline: () => outliner.outline, openings: cab.openings };

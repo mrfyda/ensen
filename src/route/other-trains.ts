@@ -48,6 +48,8 @@ export interface Seen { train: string; unit: string; awayM: number; kmh: number;
 
 export interface OtherTrains {
   readonly root: THREE.Group;
+  /** Those that are near enough to be drawn, the nearest first. */
+  near(traffic: Traffic, nose: Place): TrafficService[];
   /** Hangs every train that is near where it is now, as seen from the nose of the Player's, and says what its lamps show. */
   show(traffic: Traffic, nose: Place, eye: THREE.Vector3, lamps: Lamp[]): void;
   seen(): Seen[];
@@ -80,6 +82,10 @@ export function createOtherTrains(track: SectionTrack, forms: TrainForms, kindOf
 
   return {
     root, lit,
+    near(traffic, nose) {
+      const away = (o: OtherTrain) => { const p = pose(o, 0, 0.5); return p ? Math.hypot(p.x - nose.x, p.y - nose.y) : Infinity; };
+      return traffic.near(nose.x, nose.y, SEEN_M).filter((o) => drawn.has(o.service)).sort((a, b) => away(a) - away(b)).map((o) => o.service);
+    },
     seen: () => [...bodies].map(([s, { cars, awayM, vel }]) => ({
       train: `${s.category} ${s.number}`, unit: s.train, awayM, kmh: vel * 3.6, cars: cars.map((c) => (c.near ? "model" : c.far?.visible ? "box" : "none")), at: cars.map((c) => (c.near ?? c.far!).position.toArray()),
     } satisfies Seen)).sort((a, b) => a.awayM - b.awayM),

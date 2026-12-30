@@ -22,8 +22,10 @@ import type { LitCar } from "./window-light.ts";
 
 export interface Living {
   readonly root: THREE.Group;
-  /** Makes ready what is seen first, and what would take too long while driving. */
-  prepare(nose: Place, camera: THREE.Camera): Promise<void>;
+  /** Builds what would take too long to build while driving. `between` is called now and then, for what the graphics card can do meanwhile. */
+  build(nose: Place, camera: THREE.Camera, between: () => void): Promise<void>;
+  /** Makes ready what is seen first. */
+  prepare(): Promise<void>;
   /** Brings it all up to date for a picture taken with a camera, whose place is about the train's nose. */
   show(nose: Place, camera: THREE.PerspectiveCamera): void;
   /** What is near, and how each car is drawn: for the sound, and for whoever checks it. */
@@ -51,11 +53,13 @@ export function createLiving({ renderer, scene, surfaces }: Stage, light: Light,
   root.add(posts.root, boards.root, others.root, glow.points);
   return {
     root,
-    async prepare(nose, camera) {
-      await forms.prepare(o.expected.map(kindOf), camera);
+    async build(nose, camera, between) {
       posts.place(nose);
       boards.place(nose, light.night);
+      const traffic = o.traffic();
+      await forms.build(traffic ? others.near(traffic, nose).map(kindOf) : [], o.expected.map(kindOf), camera, between);
     },
+    prepare: () => forms.prepare(),
     show(nose, camera) {
       forms.work();
       posts.place(nose);

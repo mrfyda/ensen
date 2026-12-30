@@ -23,6 +23,7 @@ import { CabMask } from "./cab-mask.ts";
 import { mirrored, seesTrains } from "./layers.ts";
 import { leanAt, leanOver } from "./tilting.ts";
 import { SkyShade } from "./sky-shade.ts";
+import { told } from "./start-steps.ts";
 import { OFTEN, SunShadows } from "./sun-shadows.ts";
 import { trackShade } from "./track-shade.ts";
 import { runWater, WaterMirror } from "./water.ts";
@@ -92,6 +93,8 @@ interface OutsideViewOpts {
   startM: number;
   /** The Unit's length, for one with no model (m). */
   lengthM?: number;
+  /** When and where that is, if it is known already: what the light needs for it is fetched meanwhile. */
+  moment?: Parameters<Light["at"]>;
 }
 
 // Something to carry the Driver's eye where no exterior is modelled.
@@ -99,6 +102,24 @@ const unseen = (lengthM: number): UnitModel => ({
   lengthM, contactWireM: 5.5,
   build: () => [{ object: new THREE.Group(), behind: 12, pivot: 8 }],
 });
+
+/** So many shaders at a time, where the browser would make the page wait while they are made: with other work in between it need not. */
+const A_FEW = 6;
+/** Has the shaders made for all that is in a scene, some each time it is called, and says whether there are more. */
+function shadersOf(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): () => boolean {
+  const one = new Map<string, THREE.Object3D>(), part = new THREE.Group(), most = renderer.extensions.has("KHR_parallel_shader_compile") ? Infinity : A_FEW;
+  scene.traverse((it) => {
+    if (!("material" in it)) return;
+    const { material, geometry, instanceColor } = it as THREE.InstancedMesh;
+    one.set(`${[material].flat().map((m) => m.uuid)} ${Object.keys(geometry?.attributes ?? {})} ${it instanceof THREE.InstancedMesh} ${!!instanceColor} ${it.receiveShadow}`, it);
+  });
+  const all = [...one.values()];
+  return () => {
+    part.children = all.splice(0, most);
+    if (part.children.length) renderer.compile(part, camera, scene);
+    return all.length > 0;
+  };
+}
 
 export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView> {
   const model = o.model ?? unseen(o.lengthM ?? 100);
@@ -111,7 +132,9 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
 
   const scene = new THREE.Scene();
   const sun = new THREE.DirectionalLight();
-  const stage: Stage = { renderer, scene, sun, surfaces: world.mesher.surfaces }, light = o.light(stage, world), living = o.living?.(stage, light) ?? null;
+  const stage: Stage = { renderer, scene, sun, surfaces: world.mesher.surfaces }, light = o.light(stage, world);
+  if (o.moment) light.at(...o.moment);
+  const living = o.living?.(stage, light) ?? null;
   const shadows = new SunShadows(renderer, scene, sun, (map) => world.casts?.(map)), skyShade = new SkyShade(renderer, scene), mirror = new WaterMirror(renderer, scene), windowLight = new WindowLight(renderer), cabMask = new CabMask();
   world.onBuilt = (x, y, radiusM) => { shadows.touch(x, y, radiusM); skyShade.touch(x, y, radiusM); };
   scene.add(world.root, cabMask.mesh);
@@ -211,7 +234,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
 
   // A world that rolls is not for a Player who asked for less motion.
   const tilt = matchMedia("(prefers-reduced-motion: reduce)").matches ? undefined : model.tilt;
-  let lastS = NaN, cab = false;
+  let lastS = NaN, cab = false, begun = false;
   const darkAt = (s: number) => world.tunnels.dark(s, 0, line.at(s).z);
   function placeWorld(posM: number, velMs: number): number {
     const s = line.fromEngine(posM);
@@ -243,9 +266,11 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
     focus.y = Math.min(focus.y, 0.5);
     // The world goes by, but what is seen of trains goes with the picture.
     const trains = !cab && velMs ? OFTEN + 1 : living?.seen.some((t) => t.kmh > 0 && t.awayM < 260) ? OFTEN : 0;
-    // One kind of map a picture, or some would take longer than the rest.
-    const drawn = shadows.follow(nose, focus, metres, focus.distanceTo(from.position), light.sun, sun.intensity > 0, trains, busy);
-    skyShade.follow(nose, from.position, ahead, !world.readyAt(lastS) ? 8 : drawn || busy ? 0 : 1);
+    // One kind of map a picture, or some would take longer than the rest; but all of them before the world is looked at first.
+    const there = world.readyAt(lastS), first = there && !begun;
+    const drawn = shadows.follow(nose, focus, metres, focus.distanceTo(from.position), light.sun, sun.intensity > 0, first ? Infinity : trains, busy);
+    begun ||= first;
+    skyShade.follow(nose, from.position, ahead, first ? Infinity : !there ? 8 : drawn || busy ? 0 : 1);
     windowLight.show([...litCars.map(({ behind, ...it }) => ({ ...it, eyes: Math.max(light.night, darkAt(lastS - behind)) })), ...(living?.lit ?? [])], from.position, ahead);
     runWater(passedS, nose);
     passedS = 0;
@@ -281,22 +306,29 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
 
   const roll = new THREE.Quaternion(), fromEye = new THREE.Matrix4(), intoCab = new CabLightWatch(renderer, sun, world.root, world.mesher.surfaces.lampglass);
   world.keep(line.fromEngine(o.startM), 1300, true);        // it can be made while the rest is made ready
-  await world.prepare?.(scene, async () => {
-    await renderer.compileAsync(scene, eyeCamera);
-    renderer.render(scene, eyeCamera);                       // and their pictures go to the card
-  }, renderer);
-  await living?.prepare(line.at(line.fromEngine(o.startM)), eyeCamera);
   // Name boards and plates are put up on the way; the shaders they take are made now.
   const boards = new THREE.Group(), picture = canvasTexture(1, 1, () => {}, true), sheet = new THREE.PlaneGeometry();
   for (const more of [{ map: picture }, {}, { side: THREE.DoubleSide }]) for (const receiveShadow of [true, false])
     boards.add(Object.assign(new THREE.Mesh(sheet, new THREE.MeshStandardMaterial(more)), { receiveShadow }));
-  await renderer.compileAsync(boards, eyeCamera, scene);
-  // Asked at its first use, a shader makes the frame wait for all that the graphics card still has to do.
-  for (const program of renderer.info.programs ?? []) program.getUniforms();
+  scene.add(boards);
+  /** Asked at its first use, a shader makes the frame wait for all that the graphics card still has to do. */
+  const ask = () => { for (const program of renderer.info.programs ?? []) program.getUniforms(); };
+  await world.prepare?.(scene, async () => {
+    const compile = shadersOf(renderer, scene, eyeCamera);
+    await living?.build(line.at(line.fromEngine(o.startM)), eyeCamera, compile);
+    while (compile());
+    await renderer.compileAsync(scene, eyeCamera);
+    ask();
+    renderer.render(scene, eyeCamera);                       // and their pictures go to the card
+  }, renderer);
+  scene.remove(boards);
+  await living?.prepare();
+  ask();
+  told("card");
   const view: OutsideView = {
     trainM, living, onTrouble: null, stands: { camera, cars, world },
     daylightAt: (posM, into) => into.copy(light.daylight).multiplyScalar((1 - 0.95 * darkAt(line.fromEngine(posM))) * (1 - 0.75 * world.roofedAt(line.fromEngine(posM)))),
-    readyAt: (posM) => world.readyAt(line.fromEngine(posM)),
+    readyAt: (posM) => world.readyAt(line.fromEngine(posM)) && begun,
     pass(seconds) {
       passedS += seconds;
       doors.pass(seconds);

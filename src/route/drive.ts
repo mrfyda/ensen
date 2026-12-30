@@ -24,8 +24,8 @@ export interface Leg {
   sounds: SoundWorld;
   /** The speed limits as the autopilot wants them told, in order along the line. */
   boards?: Board[];
-  /** Makes the view of its world, for a train that stands at `startM`. */
-  outside(surface: HTMLCanvasElement, startM: number): Promise<OutsideView>;
+  /** Makes the view of its world, for a train that stands at `startM` when the Service's clock reads `clockS`. */
+  outside(surface: HTMLCanvasElement, startM: number, clockS: number): Promise<OutsideView>;
   /** The built world, where `outside` is another and there is a Network to make it from. */
   built?(surface: HTMLCanvasElement, startM: number): Promise<OutsideView>;
   /** The part of it that a film shows, where the drive has none of its own. */

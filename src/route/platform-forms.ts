@@ -31,14 +31,23 @@ export function inside(x: number, y: number, p: number[]): boolean {
   return within;
 }
 
-/** An outline with fewer corners that has the same places `inside` it, for those up to so far from a place to each side. */
-export function nearPart(p: number[], at: { x: number; y: number }, reachM: number): number[] {
-  // Of corners in a row that all lie past the same side, only the ends tell how often the way between them is crossed.
-  for (const [k, v] of [at.x, at.y].entries()) {
-    const n = p.length / 2, past = Array.from({ length: n }, (_, i) => (p[2 * i + k] > v + reachM ? 1 : p[2 * i + k] < v - reachM ? -1 : 0));
-    p = p.filter((_, i) => { const c = i >> 1; return !past[c] || past[(c + 1) % n] !== past[c] || past[(c + n - 1) % n] !== past[c]; });
+/** For many places round one, up to so far to each side: whether there is an outline that something this wide there lies in, even in part. */
+export function lyingIn(outlines: number[][], at: { x: number; y: number }, reachM: number, halfM: number): (x: number, y: number) => boolean {
+  const CELL = 0.5, n = Math.ceil((2 * reachM) / CELL), OUT = 1, IN = 2, EDGE = 3, cells = new Uint8Array(n * n), x0 = at.x - reachM, y0 = at.y - reachM;
+  const looked = (x: number, y: number, m: number) => outlines.some((o) => inside(x + m, y, o) || inside(x - m, y, o) || inside(x, y + m, o) || inside(x, y - m, o));
+  // Away from every edge the answer is the same all over a cell.
+  for (const o of outlines) for (let i = 0, j = o.length - 2; i < o.length; j = i, i += 2) {
+    const steps = Math.ceil((2 * Math.hypot(o[i] - o[j], o[i + 1] - o[j + 1])) / CELL) || 1;
+    for (let k = 0; k <= steps; k++) {
+      const c = Math.floor((o[j] + ((o[i] - o[j]) * k) / steps - x0) / CELL), r = Math.floor((o[j + 1] + ((o[i + 1] - o[j + 1]) * k) / steps - y0) / CELL);
+      for (let b = Math.max(0, r - 1); b <= Math.min(n - 1, r + 1); b++) for (let a = Math.max(0, c - 1); a <= Math.min(n - 1, c + 1); a++) cells[b * n + a] = EDGE;
+    }
   }
-  return p;
+  return (x, y) => {
+    const c = Math.floor((x - x0) / CELL), r = Math.floor((y - y0) / CELL), k = r * n + c;
+    if (c < 0 || r < 0 || c >= n || r >= n || cells[k] === EDGE) return looked(x, y, halfM);
+    return (cells[k] ||= looked(x0 + (c + 0.5) * CELL, y0 + (r + 0.5) * CELL, 0) ? IN : OUT) === IN;
+  };
 }
 
 /** A place some way to the right of the middle of each step along an edge. */

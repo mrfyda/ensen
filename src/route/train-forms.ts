@@ -2,14 +2,18 @@
 // every train that looks the same; from further off a box a car, on which that model was
 // drawn once from each side.
 //
-// All of it is made a little a frame, ahead of when it is wanted: built, compiled, sent
-// to the graphics card, drawn on the boxes. Until then there is no form to be had.
+// What takes the page or the graphics card long in one go, to build them and to compile
+// their shaders, is done before the drive, for all trains that will come near. The rest, to
+// send them to the card and to draw them on the boxes, is done before it for those that are
+// in sight then, and for the others after it, a little a frame. Until then there is no form
+// to be had.
 
 import * as THREE from "three";
 
 import { addGlare } from "../unit-models/lamps.ts";
 import { EYES, ofSaloon, saloonNight } from "../unit-models/saloon.ts";
 import { haze } from "./haze.ts";
+import { told } from "./start-steps.ts";
 import { lampsHere, shutOut } from "./tunnels.ts";
 import { printOf, windowMaps } from "./window-light.ts";
 
@@ -34,6 +38,9 @@ export interface Afar {
 /** What a car that leans is called in a look. */
 export const LEANS = "leans";
 
+/** What a look is made of, on the page only. */
+interface Built { key: string; kind: Kind; type: Type; cars: UnitCar[]; parts: THREE.Mesh[]; bench: THREE.Group; uses: Made["uses"] }
+
 interface Type { model: UnitModel; afar: Afar | null; target: THREE.WebGLRenderTarget | null; glow: THREE.WebGLRenderTarget | null }
 /** `usedMs`: when a train last had it; never too long ago for what was made before the drive. */
 interface Made { look: Look; uses: (THREE.BufferGeometry | THREE.Material | THREE.Texture)[]; usedMs: number }
@@ -44,8 +51,19 @@ const PX = 24;
 const TALL_M = 5.7, WIDE_M = 3.4, GAP_PX = 4;
 /** Where the boxes' faces are: a little inside the car, whose ends are rounded and roof is lower than its pantographs. */
 const SIDE_M = 1.42, END_IN_M = 0.7, ROOF_M = 3.8;
-/** Corners sent to the graphics card in one frame, looks kept that no train has, and for how long (ms). */
-const CORNERS = 60_000, SPARE = 8, KEEP_MS = 60_000;
+/** Bytes sent to the graphics card in one frame, looks kept that no train has, and for how long (ms). */
+const BYTES = 1_000_000, SPARE = 8, KEEP_MS = 60_000;
+
+/** What the boxes are covered with: their pictures by daylight, and by their own lamps alone. */
+function boxed(map: THREE.Texture, emissiveMap: THREE.Texture): THREE.Material {
+  const plain = new THREE.MeshStandardMaterial({ map, emissiveMap, emissive: 0xffffff, roughness: 0.55, alphaTest: 0.5 });
+  plain.onBeforeCompile = (shader) => {
+    shader.uniforms.saloonNight = saloonNight;
+    shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nuniform float saloonNight;")
+      .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\ntotalEmissiveRadiance *= ${EYES};`);
+  };
+  return shutOut(plain, "other");
+}
 
 export class TrainForms {
   private readonly renderer: THREE.WebGLRenderer;
@@ -66,6 +84,7 @@ export class TrainForms {
   private hurry = false;
   private gone = false;
   private queue: Promise<void> = Promise.resolve();
+  private built: { near: Built[]; others: Built[] } = { near: [], others: [] };
 
   constructor(renderer: THREE.WebGLRenderer, scene: THREE.Scene, unit: (id: string) => Promise<Train>) {
     this.renderer = renderer; this.scene = scene; this.unit = unit;
@@ -78,19 +97,44 @@ export class TrainForms {
     pmrem.dispose();
   }
 
-  /** What takes too long to make while driving, for trains of these kinds: one of each type, and every one that is built in another order. A new sign takes little. */
-  async prepare(kinds: Kind[], camera: THREE.Camera): Promise<void> {
+  /**
+   * Builds trains of these kinds, those that are near and then the others: one of each type, and every one that is put together in another
+   * order. A new sign takes little. `between` is called before each, for what the graphics card can do meanwhile.
+   */
+  async build(near: Kind[], others: Kind[], camera: THREE.Camera, between: () => void): Promise<void> {
     this.camera = camera;
     this.hurry = true;
-    const types = new Set<string>();
-    for (const kind of kinds) {
+    const types = new Set<string>(), most = new Set([...near, ...others].map((k) => k.train)).size;
+    for (const kind of [...near, ...others]) {
       if (types.has(kind.train) && !this.known.get(kind.train)?.model.variant) continue;
+      told("trains", types.size, most + 1);
       types.add(kind.train);
+      between();
+      await this.turn();
       if (!this.types.has(kind.train)) this.types.set(kind.train, this.open(kind.train));
-      if (await this.types.get(kind.train)) this.look(kind);
+      const type = await this.types.get(kind.train), key = type && this.key(kind, type);
+      if (this.gone) return;
+      if (!type || !key || this.looks.has(key)) continue;
+      this.looks.set(key, null);
+      const built = await this.assemble(key, kind, type);
+      this.built[near.includes(kind) ? "near" : "others"].push(built);
+      this.renderer.compile(built.bench, camera, this.scene);
+      this.renderer.setRenderTarget(this.daylight);
+      this.renderer.compile(built.bench, this.eye, this.studio);
+      this.renderer.setRenderTarget(null);
     }
-    for (let last = null; last !== this.queue;) await (last = this.queue);      // what one job asks for goes to the end
+    if (types.size) this.renderer.compile(new THREE.Mesh(new THREE.PlaneGeometry(), boxed(this.daylight.texture, this.daylight.texture)), camera, this.scene);
+  }
+
+  /** Makes what was built ready to be seen: at once those that are near, and the others while the train is driven. */
+  async prepare(): Promise<void> {
+    const { near, others } = this.built;
+    for (const it of near) this.then(() => this.finish(it));
+    await this.queue;
+    told("trains");
     this.hurry = false;
+    for (const it of others) this.then(() => this.finish(it));
+    this.built = { near: [], others: [] };
   }
 
   /** Does one thing of what there is to do. */
@@ -98,7 +142,9 @@ export class TrainForms {
 
   /** The next frame, or before the drive as soon as the page has had a moment. */
   private turn(): Promise<void> {
-    return new Promise((next) => { if (this.hurry) setTimeout(next); else this.waiting.push(next); });
+    if (!this.hurry) return new Promise((next) => this.waiting.push(next));
+    // A timer would wait for 4 ms each time.
+    return new Promise((next) => { const { port1, port2 } = new MessageChannel(); port1.onmessage = () => { port1.close(); next(); }; port2.postMessage(0); });
   }
 
   private key({ train, coupledUnits, trip }: Kind, { model }: Type): string {
@@ -121,7 +167,7 @@ export class TrainForms {
     }
     const key = this.key(kind, type), made = this.looks.get(key);
     if (made) { made.usedMs = Math.max(made.usedMs, performance.now()); return made.look; }
-    if (made === undefined) { this.looks.set(key, null); this.then(() => this.make(key, kind, type)); }
+    if (made === undefined) { this.looks.set(key, null); this.then(async () => this.finish(await this.assemble(key, kind, type))); }
     return null;
   }
 
@@ -137,7 +183,7 @@ export class TrainForms {
     return type;
   }
 
-  private async make(key: string, kind: Kind, type: Type): Promise<void> {
+  private async assemble(key: string, kind: Kind, type: Type): Promise<Built> {
     const { model } = type, bench = new THREE.Group(), cars: UnitCar[] = [];
     for (let i = 0; i < kind.coupledUnits; i++) {
       await this.turn();
@@ -161,20 +207,26 @@ export class TrainForms {
       });
     }
     for (const it of uses) this.users.set(it, (this.users.get(it) ?? 0) + 1);
+    return { key, kind, type, cars, parts: [...parts.values()], bench, uses: [...uses] };
+  }
+
+  private async finish({ key, kind, type, cars, parts, bench, uses }: Built): Promise<void> {
     await this.renderer.compileAsync(bench, this.camera, this.scene);
-    await this.send([...parts.values()]);
+    await this.send(parts);
     if (!type.afar) await this.draw(type, cars.slice(0, cars.length / kind.coupledUnits));
-    this.looks.set(key, { look: { cars, tilt: model.tilt }, uses: [...uses], usedMs: this.hurry ? Infinity : performance.now() });
+    this.looks.set(key, { look: { cars, tilt: type.model.tilt }, uses, usedMs: this.hurry ? Infinity : performance.now() });
     this.tidy();
   }
 
   /** To the graphics card, some of it each frame. */
   private async send(meshes: THREE.Mesh[]): Promise<void> {
+    const sent = new Set<THREE.Texture>();
     while (meshes.length && !this.gone) {
-      for (let corners = 0; meshes.length && corners < (this.hurry ? Infinity : CORNERS);) {
+      for (let bytes = 0; meshes.length && bytes < (this.hurry ? Infinity : BYTES);) {
         const { geometry, material } = meshes.pop()!, it = new THREE.Mesh(geometry, material);
         it.frustumCulled = false;
-        corners += geometry.getAttribute("position").count;
+        for (const { array } of [...Object.values(geometry.attributes), ...(geometry.index ? [geometry.index] : [])]) bytes += array.byteLength;
+        for (const v of [material].flat().flatMap((m) => Object.values(m))) if (v instanceof THREE.Texture && !sent.has(v)) { sent.add(v); bytes += 4 * (v.image?.width ?? 0) * (v.image?.height ?? 0); }
         this.warm.add(it);
       }
       if (this.hurry) this.renderer.render(this.scene, this.camera);
@@ -189,7 +241,7 @@ export class TrainForms {
     const { renderer, studio, eye } = this, boxes = cars.map(({ object }) => new THREE.Box3().setFromObject(object));
     const long = Math.max(...boxes.map((b) => b.max.x - b.min.x)), side = Math.ceil(long * PX), tall = Math.ceil(TALL_M * PX), wide = Math.ceil(WIDE_M * PX);
     const width = side + wide + 2 * GAP_PX, row = 2 * tall + wide + 3 * GAP_PX, height = row * cars.length;
-    const target = () => new THREE.WebGLRenderTarget(width, height, { colorSpace: THREE.SRGBColorSpace, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 16 });
+    const target = () => new THREE.WebGLRenderTarget(width, height, { colorSpace: THREE.SRGBColorSpace, minFilter: THREE.LinearMipmapLinearFilter, anisotropy: 16 });
     const seen = type.target = target(), glow = type.glow = target(), hidden: THREE.Object3D[] = [];
     const heads: THREE.Vector3Tuple[] = [], tails: THREE.Vector3Tuple[] = [], at = new THREE.Vector3();
     cars.forEach(({ object }, k) => object.traverse((it) => {
@@ -221,8 +273,9 @@ export class TrainForms {
         eye.updateProjectionMatrix();
         const wide_ = Math.round(across * PX), high_ = Math.round(high * PX);
         for (const [to, light] of [[seen, 1], [glow, 0]] as const) {
-          await this.turn();
+          if (!this.hurry) await this.turn();
           if (this.gone) return;
+          to.texture.generateMipmaps = k === cars.length - 1 && f === faces.length - 1;
           this.shoot(to, light, [px, py, wide_, high_], !k && !f);
         }
         const out = new THREE.Vector3(...from).sub(new THREE.Vector3(...look)).normalize();
@@ -238,14 +291,7 @@ export class TrainForms {
       if (parent) parent.add(object); else studio.remove(object);
     }
     for (const it of hidden) it.visible = true;
-    const plain = new THREE.MeshStandardMaterial({ map: seen.texture, emissiveMap: glow.texture, emissive: 0xffffff, roughness: 0.55, alphaTest: 0.5 });
-    plain.onBeforeCompile = (shader) => {
-      shader.uniforms.saloonNight = saloonNight;
-      shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nuniform float saloonNight;")
-        .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\ntotalEmissiveRadiance *= ${EYES};`);
-    };
-    const material = shutOut(plain, "other");
-    const trial = new THREE.Mesh(shapes[0], material);
+    const material = boxed(seen.texture, glow.texture), trial = new THREE.Mesh(shapes[0], material);
     await renderer.compileAsync(trial, this.camera, this.scene);
     type.afar = { lengthM: type.model.lengthM, material, heads, tails, cars: shapes.map((geometry, k) => ({ geometry, behind: cars[k].behind, pivot: cars[k].pivot, print: printOf(cars[k].object) })) };
   }

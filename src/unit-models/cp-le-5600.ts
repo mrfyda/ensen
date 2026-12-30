@@ -28,7 +28,7 @@ import { weather } from "./weathering.ts";
 import type { TrainProfile } from "../../schemas/types.js";
 import type { UnitModel } from "../content/trains.ts";
 import type { Corail } from "./coach-corail.ts";
-import type { Pair, Parts, Put, Side, Vec } from "./shapes.ts";
+import type { Built, Pair, Parts, Put, Side, Vec } from "./shapes.ts";
 
 export const LOCO_M = 20.44, LOCO_HALF_WIDTH = 1.5, OVER_PANTOGRAPHS_M = 4.3, LOCO_WHEEL_R = 0.625, LOCO_BOGIE_IN = 4.97;
 const BUFFER_Y = 1.04, CONTACT_WIRE_M = 5.5;
@@ -437,15 +437,20 @@ export default (P: TrainProfile): UnitModel => {
   // Lenses, lit at the front only.
   const on = burning(0xfff0d2, 4), offWhite = standard(0xb4b8b6, 0.12, 0.4), offRed = standard(0x8a4a12, 0.18);
 
-  function locomotive(leads: boolean): THREE.Group {
+  const made = new Map<boolean, Built>();
+  function body(leads: boolean): Built {
     const parts: Parts = new Map(), put: Put = (m, ...g) => { parts.set(m, [...(parts.get(m) ?? []), ...g]); };
     const about: Put = (m, ...g) => put(m, ...g.map((it) => it.rotateY(Math.PI).translate(LOCO_M, 0, 0)));
     cabEnd(put, "one", leads ? "free" : "held"); cabEnd(about, "two", "held");
     middle(put);
     running(put, LOCO_BOGIE_IN, 1); running(about, LOCO_BOGIE_IN, 1);
     lowered(put, 4.15); pantograph(put, M, 4.15, CONTACT_WIRE_M, DECK);
-    const loco = toGroup(merge(parts, occlusion));
+    return merge(parts, occlusion);
+  }
 
+  function locomotive(leads: boolean): THREE.Group {
+    if (!made.has(leads)) made.set(leads, body(leads));
+    const loco = toGroup(made.get(leads)!);
     for (const leading of [true, false]) for (const s of [-1, 1]) for (const [z, y, r, kind] of [[LAMPS.head, LAMPS.y, 0.085, "head"], [LAMPS.tail, LAMPS.y, 0.075, "tail"], [TOP.lamp, TOP.y, 0.078, "head"]] as const) {
       const b = frontB(y, z), lens = new THREE.Mesh(new THREE.CircleGeometry(r, 28).rotateY(Math.PI / 2), kind === "tail" ? offRed : leading && leads ? on : offWhite);
       const lean = Math.atan2(frontB(y + 0.05, z) - frontB(y - 0.05, z), 0.1);

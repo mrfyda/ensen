@@ -35,6 +35,7 @@ import { createScoreWatch, NO_LIMIT, together } from "./hud-words.ts";
 import { createListener } from "./listener.ts";
 import { createHud } from "./service-hud.ts";
 import * as ServiceResults from "./service-results.ts";
+import { hear, told } from "./start-steps.ts";
 import { cardOf, onPaper } from "./timetable-card.ts";
 import { PLAIN_EYE } from "./view-3d.ts";
 import * as Windscreen from "./windscreen.ts";
@@ -63,6 +64,7 @@ function need<T extends HTMLElement>(id: string): T {
 }
 const status = need<HTMLDivElement>("status");
 status.textContent = "loading…";
+if (params.has("service")) hear(({ share, said }) => { status.textContent = `${said} ${Math.round(100 * share)} %`; });
 
 // Content arrives at run time, so the engine cannot be configured before it does.
 // Top-level await rather than wrapping the whole module in an async function:
@@ -202,7 +204,7 @@ let outsideLoad: Promise<OutsideView> | null = null;
 let noCab: string | null = null;                   // why there is no Recording to go back to
 
 async function loadOutside(make: Leg["outside"]): Promise<OutsideView> {
-  const made = await make(canvas, pos);
+  const made = await make(canvas, pos, SERVICE.view().clockS);
   canvas.parentElement!.prepend(made.canvas);      // behind the cab, which fades away before it
   return made;
 }
@@ -228,15 +230,17 @@ async function openWorld() {
 let cab: CabView | null = null;
 
 async function loadCab() {
-  if (!TRAIN.hud?.cab) return;
   try {
+    if (!TRAIN.hud?.cab) return;
     const [{ createCabView }, model] = await Promise.all([import("./cab-view.ts"), TRAIN.hud.cab(DRIVE.trip)]);
     cab = createCabView(canvas, model);
     canvas.before(cab.canvas);
-    cardDue = true;
+    writeCard(SERVICE.view());
     showView();
   } catch (err) {
     console.error("3D cab unavailable, keeping the flat HUD:", err);
+  } finally {
+    told("cab");
   }
 }
 
@@ -468,6 +472,14 @@ function drawCover(src: VideoFrame) {
 const hud = createHud(document.body, { title: DRIVE.about, assumed: DRIVE.assumed, credits: DRIVE.credits }, (key) => pressed(new KeyboardEvent("keydown", { key })), (i) => void pickView(VIEWS[i]));
 const VIEW_NAMES = TRAIN.model ? VIEWS.map((v) => CALLED[v]) : [];
 
+/** Writes the card, on the screen and in the cab. */
+function writeCard(v: ServiceView) {
+  cardDue = false;
+  const now = cardOf(wholeCard(), v);
+  hud.card(now);
+  cab?.card?.write(onPaper(now, cab.card.form));
+}
+
 /** The clock as it is shown: it rolls over a wait that is cut short. */
 function clockShown(v: ServiceView): ServiceView {
   if (!clockRoll) return v;
@@ -480,12 +492,7 @@ function display(frameIdx: number) {
   if (finished || waiting) { hud.hide(); return; }
   const v = SERVICE.view(), instruments = !outsideOn && !cab && TRAIN.hud?.draw ? TRAIN.hud : null, card = cab?.card, reads = hud.sheet === "timetable" && !outsideOn;
   if (instruments) { instruments.draw!(ctx, { kmh: vel * KMH, notch, atEnd: pos >= LEG.totalM }); drawnOver = true; }
-  if (cardDue) {
-    cardDue = false;
-    const now = cardOf(wholeCard(), v);
-    hud.card(now);
-    card?.write(onPaper(now, card.form));
-  }
+  if (cardDue) writeCard(v);
   card?.read(reads);
   const brings = other();
   hud.show({
@@ -600,7 +607,7 @@ function frame(now: number) {
   nowMs = now;
   // The built world is made ahead of the train. Should it ever fall behind, clock and train wait for it.
   const there = ahead.shows === "film" || (outside?.readyAt(pos) ?? false);
-  if (waiting && there && outside) { waiting = false; say(null); }
+  if (waiting && there && outside) { waiting = false; hear(null); say(null); }
   const live = !paused && !finished && !waiting && there;
   if (live) {
     if (hands) drivenByHands(dt); else tick(dt);
@@ -773,7 +780,6 @@ async function openFilm({ source, coord }: NonNullable<Drive["film"]>) {
 
 if (FILM) void openFilm(FILM);
 else {
-  say("Laying the track…");
   try {
     await Promise.all([openWorld(), cabLoad]);
     showView();

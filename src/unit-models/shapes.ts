@@ -3,7 +3,6 @@
 // only in their dimensions. Metres; car-local axes as each model describes.
 
 import * as THREE from "three";
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 import { ofSaloon, underLamps } from "./saloon.ts";
 
@@ -183,12 +182,27 @@ export function brushedTexture() {
 export type Parts = Map<THREE.Material, THREE.BufferGeometry[]>;
 export type Built = { geometry: THREE.BufferGeometry; material: THREE.Material }[];
 
+/** All of them in one with no index, as three.js's toNonIndexed and mergeGeometries make it, but written only once. */
+function joined(all: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const out = new THREE.BufferGeometry(), corners = all.reduce((n, g) => n + (g.index ?? g.getAttribute("position")).count, 0);
+  for (const [name, { array: like, itemSize, normalized }] of Object.entries(all[0].attributes)) {
+    const into = new (like.constructor as Float32ArrayConstructor)(corners * itemSize);
+    let k = 0;
+    for (const g of all) {
+      const { array } = g.getAttribute(name), index = g.index?.array;
+      if (!index) { into.set(array, k); k += array.length; continue; }
+      for (let i = 0; i < index.length; i++) for (let from = index[i] * itemSize, to = from + itemSize; from < to; from++) into[k++] = array[from];
+    }
+    out.setAttribute(name, new THREE.BufferAttribute(into, itemSize, normalized));
+  }
+  return out;
+}
+
 /** One mesh per material; `occlusion` darkens what the sky cannot see, on materials that take vertex colours. */
 export function merge(parts: Parts, occlusion: (y: number, z: number, ny: number) => number): Built {
   const lamps = [...parts].flatMap(([m, all]) => (ofSaloon(m) === "lamp" ? all : []));
   return [...parts].map(([material, geometries]) => {
-    const flat = geometries.map((g) => (g.index ? g.toNonIndexed() : g));
-    const geometry = mergeGeometries(flat);
+    const geometry = joined(geometries);
     if (ofSaloon(material) === "lit") underLamps(geometry, lamps);
     if (material.vertexColors) {
       const p = geometry.getAttribute("position"), n = geometry.getAttribute("normal");

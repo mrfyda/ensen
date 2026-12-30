@@ -1,7 +1,7 @@
 // WORLD WORKER — world-builder.ts at work beside the page, so that no frame waits for it.
 //
-// First comes one `WorldRun`, with the page's address to find the files from. Then
-// requests, each answered in turn with what was made, its arrays handed over whole.
+// First comes the page's address to find the files from, and then one `WorldRun`. After
+// that requests, each answered in turn with what was made, its arrays handed over whole.
 
 import * as THREE from "three";
 
@@ -10,10 +10,10 @@ import { MissingFile, fetchJson } from "../content/fetch-json.ts";
 import { WorldBuilder } from "./world-builder.ts";
 
 import type { Coarse } from "./houses.ts";
-import type { Made, Wanted, WorldRun } from "./world-builder.ts";
+import type { Made, Wanted, WorldRun, WorldSources } from "./world-builder.ts";
 import type { NetworkPiece, NetworkBridges, NetworkPlants, NetworkPlantsSquare, NetworkRock, NetworkTunnels, RailwayNetwork, Scenery, SceneryGround, SceneryThings } from "../../schemas/types.js";
 
-export type Request = { start: WorldRun; base: string } | { make: Wanted };
+export type Request = { open: string } | { start: WorldRun } | { make: Wanted };
 export type Answer =
   /** The credits of the scenery, or null where there is none to show. */
   | { ready: Scenery["source"] | null }
@@ -41,15 +41,15 @@ function pack(value: unknown, give: Transferable[]): unknown {
 }
 
 const scope = self as unknown as { onmessage: (e: MessageEvent<Request>) => void; postMessage(message: Answer, give?: Transferable[]): void };
-let builder: WorldBuilder | null = null, before: Promise<void> = Promise.resolve();
+let sources: WorldSources, builder: WorldBuilder | null = null, before: Promise<void> = Promise.resolve();
 
 scope.onmessage = ({ data }) => { before = before.then(() => answer(data)); };
 
 async function answer(request: Request): Promise<void> {
   const wanted = "make" in request ? request.make : null;
   try {
-    if ("start" in request) {
-      const at = (file: string) => new URL(file, request.base).href;
+    if ("open" in request) {
+      const at = (file: string) => new URL(file, request.open).href;
       const load = async <T>(file: string, problems: (data: T) => string[]): Promise<T> => { 
         const data = await fetchJson<T>(at(file)).catch((err: Error) => { err.message = err.message.replace(at(file), file); throw err; });
         assertContent(file, problems(data));
@@ -57,13 +57,15 @@ async function answer(request: Request): Promise<void> {
       };
       const scenery = await load<Scenery>("scenery/index.json", sceneryProblems).catch((err: unknown) => { if (err instanceof MissingFile) return null; throw err; });
       const [index, rock, bridges, tunnels, plants] = await Promise.all([load<RailwayNetwork>("network/index.json", networkProblems), load<NetworkRock>("network/rock.json", () => []), load<NetworkBridges>("network/bridges.json", () => []), load<NetworkTunnels>("network/tunnels.json", () => []), load<NetworkPlants>("network/plants.json", () => [])]);
-      builder = new WorldBuilder({
+      sources = {
         index, scenery, rock, bridges, tunnels, plants: { index: plants, square: (id) => load<NetworkPlantsSquare>(`network/plants/${id}.json`, () => []) },
         piece: (id) => load<NetworkPiece>(`network/pieces/${id}.json`, (p) => networkPieceProblems(p, { id })),
         ground: (id) => load<SceneryGround>(`scenery/ground/${id}.json`, (p) => sceneryGroundProblems(p, { id })),
         things: (id) => load<SceneryThings>(`scenery/things/${id}.json`, (p) => sceneryThingsProblems(p, { id })),
-      }, request.start, (px) => new OffscreenCanvas(px, px));
-      scope.postMessage({ ready: scenery?.source ?? null });
+      };
+    } else if ("start" in request) {
+      builder = new WorldBuilder(sources, request.start, (px) => new OffscreenCanvas(px, px));
+      scope.postMessage({ ready: sources.scenery?.source ?? null });
     } else {
       const give: Transferable[] = [], made = pack(await builder!.make(request.make), give) as Packed<Made>;
       scope.postMessage({ made, missing: builder!.missing.splice(0) }, [...new Set(give)]);

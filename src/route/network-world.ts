@@ -15,9 +15,11 @@ import { PlantLook } from "./plant-look.ts";
 import { seasonOf } from "./season.ts";
 import { coarser, coversSky, mirrored, throwsShadow } from "./layers.ts";
 import { Standing, TRACKS_ROW_M } from "./standing.ts";
+import { told } from "./start-steps.ts";
 import { HILLS } from "./sun-shadows.ts";
 import { Tunnels } from "./tunnels.ts";
 import { boreId, ROW_M, STONES_M, TILE_M, TILES, tilesNear } from "./world-builder.ts";
+import { openMakers } from "./world-makers.ts";
 import { CHUNK_M } from "./world-parts.ts";
 import { ShoreLook } from "./shore-look.ts";
 import { seaSheet } from "./water.ts";
@@ -46,8 +48,10 @@ const TILE_REACH_M = 1500, TILE_AHEAD_M = 2600, TILE_BESIDE_M = 700;
 const SQUARE_REACH_M = 11_000, SLACK = 1.25;
 /** Lengths of stones kept behind the eye and before it, and how many more until one is dropped. */
 const STONES_BEHIND = 4, STONES_AHEAD = 5, STONES_SPARE = 2;
-/** Requests under way at once: the next is ready when one comes back, and a jump does not wait for a queue. */
-const AT_ONCE = 2;
+/** Requests under way at once: the next is ready when one comes back, and a jump does not wait for a queue. After one the page is too busy to ask often. */
+const AT_ONCE = 2, AT_ONCE_FIRST = 5;
+/** Lengths of stones behind the train and before it that a cut to somewhere new waits for. */
+const STONES_FIRST = [1, 4] as const;
 /** Milliseconds a frame for putting what was made in the scene. */
 const BUDGET_MS = 2.5, HURRY_MS = 25;
 const SEA_M = 0;
@@ -61,12 +65,11 @@ const WATER_M = [700, 950], SEA_NEAR_M = [250, 450];
 interface Item extends Chunk { wanted: Wanted; done: boolean; length?: Made & { what: "length" }; own: (() => void)[]; wet: number[]; shore: Uint8Array | null; grown: Grown | null; sward: Grown | null }
 type Length = Extract<Made, { what: "length" }>;
 
-export function createNetworkWorld(run: WorldRun, cellM: number): Promise<NetworkWorld> {
+export function createNetworkWorld(run: WorldRun, cellM: number, makers = openMakers()): Promise<NetworkWorld> {
+  for (const { worker } of makers) worker.postMessage({ start: run } satisfies Request);
   const line = new Alignment({ ...run.track, ground: { rowM: ROW_M, across: [], z: [] } });
   const root = new THREE.Group(), mesher = new Mesher(), S = createLandSurfaces(cellM), items = new Map<string, Item>();
-  const worker = new Worker(new URL("./world-worker.ts", import.meta.url), { type: "module", name: "world" });
-  const post = (r: Request) => worker.postMessage(r);
-  let tunnels = new Tunnels(line, []), source: Scenery["source"] | null = null, flying = 0, queue: Wanted[] = [], settling = true;
+  let tunnels = new Tunnels(line, []), source: Scenery["source"] | null = null, queue: Wanted[] = [], settling = true;
   let uploads: { item: Item; run: () => void }[] = [], planned = NaN, stood = NaN, seen = 1;
   const at = { s: 0, x: 0, y: 0, nose: { x: 0, y: 0, z: 0 } };
   const houses = S.houses(null), plants = new PlantLook(seasonOf(run.day));
@@ -83,9 +86,10 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
 
   // ── What is wanted ───────────────────────────────────────────────────────
   const name = (w: Wanted) => `${w.what} ${w.id}`;
-  /** The nearest first. */
+  /** Those next ahead first. */
+  const early = (off: number) => (off < 0 ? -4 * off : off);
   const stonesAround = (cell: number): Wanted[] => Array.from({ length: STONES_BEHIND + STONES_AHEAD + 1 }, (_, i) => cell - STONES_BEHIND + i)
-    .filter((id) => id >= 0 && (id + 1) * STONES_M < line.length).sort((a, b) => Math.abs(a - cell) - Math.abs(b - cell)).map((id) => ({ what: "stones", id }));
+    .filter((id) => id >= 0 && (id + 1) * STONES_M < line.length).sort((a, b) => early(a - cell) - early(b - cell)).map((id) => ({ what: "stones", id }));
   function plan(s: number): Wanted[] {
     const { x, y } = line.at(s), first = Math.floor((s - BEHIND_M) / CHUNK_M), last = Math.min(Math.floor((s + AHEAD_M) / CHUNK_M), Math.floor((line.length - 1) / CHUNK_M));
     const lengths: Wanted[] = [];
@@ -230,14 +234,16 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
   }
 
   function send(): void {
-    while (flying < AT_ONCE && queue.length) {
-      const wanted = queue.shift()!, key = name(wanted);
+    for (const maker of makers) while (maker.flying < (settling ? AT_ONCE_FIRST : AT_ONCE)) {
+      const next = queue.findIndex((w) => (w.what === "square") === maker.squares);
+      if (next < 0) break;
+      const [wanted] = queue.splice(next, 1), key = name(wanted);
       if (items.has(key)) continue;
       const item: Item = { wanted, group: new THREE.Group(), x: 0, y: 0, z: 0, done: false, own: [], wet: [], shore: null, grown: null, sward: null };
       items.set(key, item);
       root.add(item.group);
-      flying++;
-      post({ make: wanted });
+      maker.flying++;
+      maker.worker.postMessage({ make: wanted } satisfies Request);
     }
   }
 
@@ -246,6 +252,15 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
     const { x, y } = line.at(s);
     return tilesNear(x, y, TILE_M * 0.9).every((id) => items.get(`tile ${id}`)?.done);
   };
+  /** What there has to be for all that is seen from a place, but for the furthest tiles, whose squares stand in for them. */
+  function first(s: number): string[] {
+    const here = Math.floor(s / STONES_M), { x, y } = line.at(s), [k0, k1] = [Math.max(0, Math.floor((s - 400) / CHUNK_M)), Math.min((line.length - 1) / CHUNK_M, (s + 400) / CHUNK_M)];
+    return [
+      ...Array.from({ length: Math.floor(k1) - k0 + 1 }, (_, i) => `length ${k0 + i}`), ...tilesNear(x, y, TILE_M * 0.9).map((id) => `tile ${id}`),
+      ...stonesAround(here).filter((w) => Number(w.id) >= here - STONES_FIRST[0] && Number(w.id) <= here + STONES_FIRST[1]).map(name),
+      ...[...queue, ...[...items.values()].map((it) => it.wanted)].filter((w) => w.what === "square").map(name),
+    ];
+  }
   const inView = new THREE.Frustum(), looks = new THREE.Matrix4(), round = new THREE.Sphere(new THREE.Vector3(), TILE_M * 0.75);
   /** What is known of each row across the path, at a distance along it. */
   function rowOf(s: number, what: "lamps" | "roofed"): number {
@@ -286,7 +301,11 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
         send();
       }
       // A cut to somewhere new is waited for; driving, a little is done each frame.
-      if (settling && inPlace(s, 400)) settling = false;
+      if (settling) {
+        const all = first(s), done = all.filter((key) => items.get(key)?.done).length;
+        settling = done < all.length;
+        told("world", done, all.length);
+      }
       for (const end = performance.now() + (settling ? HURRY_MS : BUDGET_MS); uploads.length && performance.now() < end;) uploads.shift()!.run();
     },
     place(nose, velMs) {
@@ -358,13 +377,14 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
       return seen;
     },
     setNight(v) { S.windows.value = 0.9 * v; mesher.glow = 0.55 * v; },
-    dispose() { worker.terminate(); plants.dispose(); for (const [key, item] of [...items]) drop(key, item); },
+    dispose() { for (const { worker } of makers) worker.terminate(); plants.dispose(); for (const [key, item] of [...items]) drop(key, item); },
   };
 
   return new Promise((ready, broken) => {
-    worker.onerror = (e) => broken(new Error(`the world could not be built: ${e.message}`));
-    worker.onmessage = ({ data }: MessageEvent<Answer>) => {
+    for (const maker of makers) maker.worker.onerror = (e) => broken(new Error(`the world could not be built: ${e.message}`));
+    for (const maker of makers) maker.worker.onmessage = ({ data }: MessageEvent<Answer>) => {
       if ("ready" in data) {
+        if (maker !== makers[0]) return;
         source = data.ready;
         if (source) root.add(sheet);
         ready(world);
@@ -372,17 +392,16 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
       }
       if ("failed" in data) {
         if (!data.wanted) { broken(new Error(data.failed)); return; }
-        flying--;
+        maker.flying--;
         const item = items.get(name(data.wanted));
         if (item) item.done = true;                          // it will not come: do not wait for it
         if (!said.has(data.failed)) { said.add(data.failed); world.onTrouble(data.failed); }
       } else {
-        flying--;
+        maker.flying--;
         for (const m of data.missing) if (!said.has(m)) { said.add(m); world.onTrouble(m); }
         received(data.made);
       }
       send();
     };
-    post({ start: run, base: document.baseURI });
   });
 }

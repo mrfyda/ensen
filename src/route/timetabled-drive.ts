@@ -13,15 +13,17 @@ import { loadTrain } from "../content/trains.ts";
 import { createEngineCoordinate } from "../engine/engine-coordinate.ts";
 import { feltBy } from "../engine/limits-ahead.ts";
 import { standFor } from "../engine/interlocking.ts";
-import { parseClock } from "../engine/service-runner.ts";
+import { createServiceRunner, parseClock } from "../engine/service-runner.ts";
 import { networkWorld } from "../media/sound/world.ts";
 import { VideoSource } from "../media/webcodec-source.ts";
 import { CATEGORIES, dayName, isDate, km, lisbonClock } from "../shell/board.ts";
-import { BARE, builtCredits, openBuiltWorld } from "./built-world.ts";
+import { BARE, builtCredits, openBuiltWorld, openNetworkWorld } from "./built-world.ts";
 import { filmCredit } from "./credit-links.ts";
 import { createDriveTraffic } from "./drive-traffic.ts";
 import { SectionTrack } from "./section-track.ts";
+import { hear, told } from "./start-steps.ts";
 import { CAUTION } from "./windscreen.ts";
+import { openMakers } from "./world-makers.ts";
 
 import type { FilmWay } from "../content/film-way.ts";
 import type { RoutePackage } from "../content/route-package.ts";
@@ -31,6 +33,8 @@ import type { TrafficService } from "../engine/traffic.ts";
 import type { Train, Trip } from "../content/trains.ts";
 import type { DriveTraffic } from "./drive-traffic.ts";
 import type { Drive, Leg } from "./drive.ts";
+import type { OutsideView } from "./outside-view.ts";
+import type { Maker } from "./world-makers.ts";
 import type { RailwayNetwork, Scenery } from "../../schemas/types.js";
 
 /** ASSUMED: the map says nothing of sleepers. The spacing of the concrete ones on the filmed CP lines. */
@@ -45,11 +49,13 @@ export async function openTimetabled(params: URLSearchParams, status: HTMLElemen
   const back = `index.html#departures${board ? `/${board}` : ""}`;
   try {
     if (!Number.isInteger(number) || !number || !isDate(date)) throw new Error("The address needs a train and a date, as in route.html?service=19229&date=2026-12-28.");
-    status.textContent = "Looking up the train…";
-    const sources = await networkSources(await loadTimetable()), signals = loadSignals(), service = await timetabledService(sources, number, date);
+    // The world is what takes longest, so it is begun as soon as the run is known, and what it needs is fetched before that.
+    const makers = openMakers(), modules = Promise.all([import("./network-world.ts"), import("./near-track.ts")]), signals = loadSignals(), sources = await networkSources(await loadTimetable()), service = await timetabledService(sources, number, date);
     if (!service) throw new Error(`The timetable has no train ${number} on ${dayName(date, true)}.`);
-    status.textContent = "Finding the other trains…";
-    return drive(service, await trainsAround(sources, await signals, service), await filmsOf(service), sources, params.get("from"), params.get("to"), board);
+    told("service");
+    const films = filmsOf(service), all = await trainsAround(sources, await signals, service);
+    await modules;
+    return drive(service, all, await films, makers, sources, params.get("from"), params.get("to"), board);
   } catch (err) {
     const missing = err instanceof MissingFile;
     if (!missing) console.error(err);
@@ -77,7 +83,7 @@ async function filmsOf({ runs }: TimetabledService<Train>): Promise<FilmAtHand[]
   }
 }
 
-function drive(service: TimetabledService<Train>, all: AllTrains, films: FilmAtHand[], { index, piece }: Pick<ServiceSources<Train>, "index" | "piece">, from: string | null, to: string | null, board: string | null): Drive {
+function drive(service: TimetabledService<Train>, all: AllTrains, films: FilmAtHand[], makers: Maker[], { index, piece }: Pick<ServiceSources<Train>, "index" | "piece">, from: string | null, to: string | null, board: string | null): Drive {
   const { unit, runs } = service, names = (r: ServiceRun) => r.calls.map((c) => c.station.name);
   // The station a train changes ends at is in both runs: it is taken up there in the second, and finished in the first.
   const first = from ? runs.findIndex((r) => names(r).slice(0, -1).includes(from)) : 0, last = to ? runs.findIndex((r) => names(r).slice(1).includes(to)) : runs.length - 1;
@@ -92,7 +98,7 @@ function drive(service: TimetabledService<Train>, all: AllTrains, films: FilmAtH
     leg(service, run, world, { startAt: (i === 0 && from) || undefined, endAt: (i === all.length - 1 && to) || undefined }, films, (source) => {
       scenery = source;
       if (!source && !told.includes(BARE)) told.push(BARE);
-    }));
+    }, i ? undefined : makers));
   const filmed = legs.some((l) => l.filmed);
   const told = [...notes(service), ...ofTheLine(service, all), ...(filmed ? [`On part of the way the windscreen can show a film that was shot on the same track. The game says when, and F shows it. ${CAUTION.film}`] : [])];
   const label = `${service.category} ${service.number}`, short = inShort(service, all);
@@ -178,27 +184,34 @@ function met(run: ServiceRun, { signals: { sections }, services, player }: AllTr
   return services.filter((s) => s !== player && s.runs.some((r) => r.sections.some((i) => near.get(Math.abs(i))))).sort((a, b) => a.runs[0].calls[0].depS! - b.runs[0].calls[0].depS!);
 }
 
-function leg(service: TimetabledService<Train>, run: ServiceRun, { index, all, traffic, track }: Surroundings, stretch: Pick<Leg["runner"], "startAt" | "endAt">, films: FilmAtHand[], learnt: (scenery: Scenery["source"] | null) => void): Leg {
+function leg(service: TimetabledService<Train>, run: ServiceRun, { index, all, traffic, track }: Surroundings, stretch: Pick<Leg["runner"], "startAt" | "endAt">, films: FilmAtHand[], learnt: (scenery: Scenery["source"] | null) => void, makers?: Maker[]): Leg {
   const { unit, coupledUnits } = service;
   // Every run's clock counts from the train's first departure of all.
-  const clock0 = parseClock(run.runner.anchor.wallClock), since = service.runs[0].calls[0].dep!.getTime();
+  const clock0 = parseClock(run.runner.anchor.wallClock), since = service.runs[0].calls[0].dep!.getTime(), runner = { ...run.runner, ...stretch };
+  const surroundings = {
+    run, index, sleeperSpacingM: SLEEPERS_M, day: lisbonDate(service.runs[0].calls[0].dep!), working: all.signals.signals.filter((g) => !g.assumed),
+    names: Object.fromEntries(service.runs.flatMap((r) => r.calls.map((c) => [c.station.id, c.station.name]))),
+  };
+  const momentAt = (clockS: number, posM: number): Parameters<OutsideView["at"]> => {
+    const near = run.calls.reduce((a, b) => (Math.abs(b.posM - posM) < Math.abs(a.posM - posM) ? b : a)).station;
+    return [new Date(since + (clockS - clock0) * 1000), near.lat, near.lon];
+  };
+  let begun = makers && openNetworkWorld(surroundings, createServiceRunner(runner).startPosM, makers);
+  begun?.catch(() => {});                                    // whoever asks for it is told
   return {
-    runner: { ...run.runner, ...stretch },
+    runner,
     totalM: run.runner.totalM!,
     gradient: run.gradient,
     sounds: networkWorld(run.heard),
     boards: feltBy(run.limits, run.runner.lengthM!),
-    tellTime(view, clockS, posM) {
-      const near = run.calls.reduce((a, b) => (Math.abs(b.posM - posM) < Math.abs(a.posM - posM) ? b : a)).station;
-      view.at(new Date(since + (clockS - clock0) * 1000), near.lat, near.lon);
-    },
+    tellTime: (view, clockS, posM) => view.at(...momentAt(clockS, posM)),
     filmed: films.flatMap((film) => filmedPart(film, run, stretch))[0],
-    async outside(surface, startM) {
+    async outside(surface, startM, clockS) {
+      const world = begun;
+      begun = undefined;
       const [{ createLiving }, { boardsOn }] = await Promise.all([import("./living.ts"), import("./limit-boards.ts")]);
       return openBuiltWorld(surface, startM, {
-        run, index, unit, coupledUnits, trip: tripOf(service), sleeperSpacingM: SLEEPERS_M, day: lisbonDate(service.runs[0].calls[0].dep!), learnt,
-        names: Object.fromEntries(service.runs.flatMap((r) => r.calls.map((c) => [c.station.id, c.station.name]))),
-        working: all.signals.signals.filter((g) => !g.assumed),
+        ...surroundings, world, moment: momentAt(clockS, startM), unit, coupledUnits, trip: tripOf(service), learnt,
         living: (stage, light) => createLiving(stage, light, { signals: all.signals, boards: boardsOn(run, all.signals), traffic: traffic.now, track, unit: loadTrain, services: all.services, expected: met(run, all) }),
       });
     },
@@ -217,6 +230,7 @@ function filmedPart({ way, cfg }: FilmAtHand, run: ServiceRun, { startAt, endAt 
 
 /** Says why there is nothing to drive, and the way back. */
 export function refuse(status: HTMLElement, title: string, why: string, back: string): void {
+  hear(null);
   const box = document.createElement("div"), home = Object.assign(document.createElement("a"), { href: back, textContent: "Back to departures", id: "way-back" });
   status.classList.add("not-yet");
   status.style.display = "";
