@@ -263,7 +263,7 @@ function digging({ line, tunnels, ceiling, floor, apart, step, railed: [first, l
       const cover = a.z + a.roof + COVER_M, within = roofs(b, at);
       // Open track beside or over the tunnel stays open; but a piece of it inside, as low as the tunnel's own, is only track the map forgot to say is covered.
       // Beside a track over it that is as good as level the hill stands all the same.
-      const own = most < a.z + 0.6 + 1.5 * Math.max(0, (a.right - a.left) / 2 - 5.5), beside = most < a.z + a.roof && apart(x, y) > 1.2;
+      const own = most < a.z + Math.min(a.roof - 0.3, 0.6 + 1.5 * Math.max(0, (a.right - a.left) / 2 - 5.5)), beside = most < a.z + a.roof && apart(x, y) > 1.2;
       z = Math.max(z, within && (own || beside) ? cover : Math.min(cover, most));
     }
     return z;

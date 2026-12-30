@@ -182,7 +182,7 @@ function ease(v: number[], pick: (...v: number[]) => number): number[] {
 }
 
 /** Height of a bore's middle above the rail: enough for the wires and the corners of a train on its outer track, `half` m from the middle. */
-function roofOver(kind: Bore["kind"], half: number, wired: boolean): number {
+export function roofOver(kind: Bore["kind"], half: number, wired: boolean): number {
   if (kind !== "arch") return wired ? WIRE_M + 0.9 : 5.2;
   const wall = half + SIDE_M;
   return SPRING_M + Math.max(...[[half + 0.9, wired ? WIRE_M + 0.6 : 4.7], [half + 1.5, 4.4]].map(([off, high]) => (high - SPRING_M) / Math.sqrt(1 - (off / wall) ** 2)));

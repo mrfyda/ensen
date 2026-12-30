@@ -6,6 +6,7 @@
 
 import * as THREE from "three";
 
+import { roofOver } from "./bores.ts";
 import { FLOOR_M, Tunnels } from "./tunnels.ts";
 
 import type { Place } from "./ribbon.ts";
@@ -44,6 +45,8 @@ export function lampsGive(look: TunnelLook, along: number, fromLeft: number, fro
   return look.lamps === "white" ? 2.1 * sum : -7 * sum;
 }
 
+/** From the outermost track to the wall, but for one that makes room for its neighbour. */
+const SIDE_M = 2.6;
 const ARC = 16, SLAB_FLOOR_M = -0.09;
 /** How closely each is measured along the tunnel, and how far it bulges. */
 const STEP_M: Record<Lining, number> = { ashlar: 5, brick: 5, concrete: 5, sprayed: 1.6, rock: 1.1 };
@@ -103,7 +106,7 @@ export interface Inside { linings: Map<Lining, THREE.BufferGeometry>; floor: THR
 export function lineTunnel(t: Tunnels, bore: Bore, look: TunnelLook, centre: Place, floorTileM: number): Inside {
   const sheets = new Map<Lining, Sheet>(), floor = new Sheet(look.lamps), glass: THREE.BufferGeometry[] = [], long = bore.to - bore.from;
   const sheet = (of: Lining) => { let s = sheets.get(of); if (!s) sheets.set(of, s = new Sheet(look.lamps)); return s; };
-  const highest = Math.max(...bore.roof), others = t.bores.filter((b) => b !== bore && b.from < bore.to && b.to > bore.from), rough = BULGE_M[look.walls] ?? BULGE_M[look.vault];
+  const others = t.bores.filter((b) => b !== bore && b.from < bore.to && b.to > bore.from), rough = BULGE_M[look.walls] ?? BULGE_M[look.vault];
   const alone = (s: number, a: Across) => !others.some((o) => { const b = t.across(o, s); return s > o.from && s < o.to && b.left < a.right + 2 && b.right > a.left - 2 && Math.abs(b.z - a.z) < 6; });
   /** Where another bore comes in, its opening is left out of the wall. */
   const opens = (s: number, a: Across, off: number, up: number) => others.some((o) => {
@@ -182,7 +185,7 @@ export function lineTunnel(t: Tunnels, bore: Bore, look: TunnelLook, centre: Pla
     if (bore.kind !== "slab" && !alone(s, a)) return;
     const { beside, above } = bore.kind === "slab" ? SLAB : CASING;
     // Under another one, or under track that has pressed its roof down (bores.ts), it is no thicker than there is room for.
-    const over = Math.min(a.roof < highest - 0.3 ? 0.1 : above, ...others.filter((o) => s > o.from && s < o.to).map((o) => t.across(o, s)).filter((b) => b.z > a.z + 6 && b.left < a.right + 1 && b.right > a.left - 1).map((b) => Math.max(0.02, b.z + FLOOR_M - 0.05 - a.z - a.roof)));
+    const over = Math.min(a.roof < roofOver(bore.kind, (a.right - a.left) / 2 - SIDE_M, bore.wired) - 0.05 ? 0.1 : above, ...others.filter((o) => s > o.from && s < o.to).map((o) => t.across(o, s)).filter((b) => b.z > a.z + 6 && b.left < a.right + 1 && b.right > a.left - 1).map((b) => Math.max(0.02, b.z + FLOOR_M - 0.05 - a.z - a.roof)));
     // Where one stands beside it, wall to wall, that one hides it.
     if (others.filter((o) => s > o.from && s < o.to).map((o) => t.across(o, s)).some((b) => b.z > a.z + 1.5 && b.left < a.right + beside && b.right > a.left - beside && b.z + FLOOR_M < a.z + a.roof + over)) return;
     const skin = (r: Row): [number, number][] => [[r.a.right + beside, FLOOR_M], [r.a.right + beside, r.a.roof + over], [r.a.left - beside, r.a.roof + over], [r.a.left - beside, FLOOR_M]];
