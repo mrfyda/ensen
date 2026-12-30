@@ -22,7 +22,7 @@ const kindOf = (shape: number): Plant => PLANTS.findLast((kind) => FIRST[kind] <
 /** A level tile, all of one use, with a straight track along x at y = 0. */
 const SOIL: Soil = {
   x: 0, y: -312, sizeM: 625, at: { x: 0, y: 0, z: 0 }, height: () => 0, cover: () => "wood", use: () => 0, row: () => null,
-  far: (_, y) => Math.abs(y), apart: (_, y) => (Math.abs(y) < 20 ? Math.abs(y) : Infinity), into: () => -1e3, inTown: () => false,
+  far: (_, y) => Math.abs(y), apart: (_, y) => (Math.abs(y) < 20 ? Math.abs(y) : Infinity), into: () => -1e3, inTown: () => false, drowned: () => false, byWater: () => false,
 };
 function grown(use: Use | "", more: Partial<Soil> = {}) {
   const growth = new Growth({ ...SOIL, use: () => USE_LIST.indexOf(use as Use) + 1, ...more }, mulberry(1));
@@ -39,7 +39,7 @@ test("the game knows every letter of the land-use map, and no others", () => {
 test("a square of the map is read cell by cell, and what it leaves out is nothing", async () => {
   const cells = index.squareM / index.cellM, rows = Array(cells).fill("");
   rows[2] = "3,2vo1,e";
-  const use = new LandUse({ ...index, squares: ["0_0"] }, async () => ({ id: "0_0", rows: rows.join("/") }));
+  const use = new LandUse({ ...index, squares: ["0_0"] }, async () => ({ id: "0_0", rows: rows.join("/"), wide: "" }));
   await use.near(0, 0, 100, 100);
   const row = (r: number) => Array.from({ length: 9 }, (_, c) => USE_LIST[use.at((c + 0.5) * index.cellM, (r + 0.5) * index.cellM) - 1] ?? "-").join("");
   assert.equal(row(2), "---vvo-e-");
@@ -49,7 +49,7 @@ test("a square of the map is read cell by cell, and what it leaves out is nothin
 
 test("the outline of a wood is as large as its cells, and has a hole where another begins", async () => {
   const cells = index.squareM / index.cellM, rows = Array.from({ length: cells }, (_, r) => (r >= 4 && r < 14 ? (r >= 8 && r < 11 ? "4,4b3e3b" : "4,10b") : ""));
-  const use = new LandUse({ ...index, squares: ["0_0"] }, async () => ({ id: "0_0", rows: rows.join("/") }));
+  const use = new LandUse({ ...index, squares: ["0_0"] }, async () => ({ id: "0_0", rows: rows.join("/"), wide: "" }));
   await use.near(0, 0, 500, 500);
   const area = (p: number[]) => p.reduce((sum, _, i) => (i % 2 ? sum : sum + p[i] * p[(i + 3) % p.length] - p[(i + 2) % p.length] * p[i + 1]), 0) / 2 / index.cellM ** 2;
   const pines = use.outlines(0, 0, 500).get("b")!.map(area).sort((a, b) => a - b);
@@ -59,6 +59,12 @@ test("the outline of a wood is as large as its cells, and has a hole where anoth
 
 test("each wood is of its own trees", () => {
   for (const [use, kind] of [["e", "eucalyptus"], ["b", "maritime"], ["u", "umbrella"], ["s", "cork"], ["H", "holm"], ["o", "olive"]] as const) assert.ok(share(grown(use), kind) > 0.75, `${use}: ${share(grown(use), kind)}`);
+});
+
+test("willows and poplars keep to the water's edge", () => {
+  const all = grown("s", { into: (x) => Math.max(-12.7, 300 - x), far: () => 60, apart: () => Infinity }), wet = all.filter((p) => p.x > 288.5 && p.x < 300 && !LOOKS[p.kind].low), dry = all.filter((p) => p.x > 320 && !LOOKS[p.kind].low);
+  assert.ok(wet.length > 20 && wet.every((p) => p.kind === "riverside" || p.kind === "poplar"), "at the river");
+  assert.ok(dry.length > 200 && dry.every((p) => p.kind === "cork" || p.kind === "umbrella"), "and none on the hill");
 });
 
 test("oranges grow in the Algarve and apples in the north", () => {

@@ -14,6 +14,7 @@ import { USE_LIST } from "./land-use.ts";
 import type { Use } from "./land-use.ts";
 import type { Plant } from "./plant-kinds.ts";
 import type { Place } from "./ribbon.ts";
+import type { Season } from "./season.ts";
 
 /** Many plants: x, y, z and height of each, and a byte each for its shape, heading, light and width. */
 export interface Grown { places: Float32Array<ArrayBuffer>; looks: Uint8Array<ArrayBuffer>; crowns: Float32Array<ArrayBuffer> }
@@ -32,7 +33,62 @@ export interface Soil {
   far(x: number, y: number): number;
   apart(x: number, y: number): number;
   into(x: number, y: number): number;
+  /** Whether water is within some 40 m. */
+  byWater(x: number, y: number): boolean;
   inTown(x: number, y: number): boolean;
+  /** Whether ground so high (m above the sea) is under water that is near. */
+  drowned(z: number): boolean;
+}
+
+/** A length of the strip beside the line, for grass to grow on. */
+export interface Strip {
+  from: number; to: number; at: Place;
+  /** The place so far along the line and to its side. */
+  place(s: number, off: number): { x: number; y: number };
+  height(x: number, y: number): number;
+  /** What the ground is, and of a field, what is in it: 1 for shoots, 2 for straw, 3 where it is ploughed. "bare" is where nothing can grow. */
+  ground(x: number, y: number): { kind: string; field: number };
+  grows(x: number, y: number, s: number, off: number): boolean;
+  into(x: number, y: number): number;
+  season: Season;
+}
+
+/** How thick grass stands on each kind of ground, how high to its usual height, and how much more of it is dry than usual. */
+const SWARD: Record<string, [thick: number, high: number, dry: number]> = {
+  open: [0.8, 1, 0], grass: [0.95, 1, 0], orchard: [0.9, 0.8, 0], olives: [0.82, 0.8, 0.05], vineyard: [0.55, 0.6, 0], scrub: [0.75, 1.2, 0.15], wood: [0.55, 0.9, 0.08], pines: [0.42, 0.85, 0.18], marsh: [0.9, 1.6, 0.1], sand: [0.12, 1, 0.3], rock: [0.15, 0.7, 0.2],
+};
+/** The same for what is in a field. */
+const IN_FIELDS: Record<number, [number, number, number]> = { 1: [0.95, 0.62, -0.3], 2: [0.75, 0.6, 0.6], 3: [0.05, 0.6, 0.2] };
+/** How much of the grass is dry where land stays green, and how much more where it dries. */
+const DRY: Record<Season, [number, number]> = { winter: [0.07, 0.09], spring: [0.03, 0.08], summer: [0.22, 0.75], autumn: [0.25, 0.5] };
+/** Grass is seen up to here (m); half of e of it only so much nearer; and it stands this far apart near the line, and out to here beside it. */
+export const SWARD_M = 78;
+const SWARD_FADES_M = 17, TUFTS_M = 0.36, STRIP_M = 34, NEAREST_M = 3.55;
+
+/** Grass beside a length of the line, those that are seen from furthest off first. In the last byte of its look is how far that is, by `SWARD_M`. */
+export function sward(o: Strip, rnd: () => number): Grown | null {
+  const found: { reach: number; at: number[]; look: number[] }[] = [], [little, more] = DRY[o.season];
+  for (const side of [-1, 1]) for (let off = NEAREST_M; off < STRIP_M;) {
+    const step = TUFTS_M * (1 + Math.max(0, off - 9) / 22);
+    for (let s = o.from + step * rnd(); s < o.to; s += step) {
+      // Only what can be seen from the line at all is worth finding a place for.
+      const reach = Math.min(SWARD_M, 5 - SWARD_FADES_M * Math.log(1 - rnd()));
+      if (reach < off) continue;
+      const u = s + (rnd() - 0.5) * step, w = side * (off + rnd() * step), { x, y } = o.place(u, w), { kind, field } = o.ground(x, y), sown = IN_FIELDS[field] ?? SWARD[kind];
+      if (!sown || kind === "bare" || !o.grows(x, y, u, w) || o.into(x, y) > -0.6) continue;
+      const verge = Math.max(0, 1 - Math.abs(Math.abs(w) - 8) / 5), [thick, high, dry] = verge > 0.35 && field ? SWARD.open : sown, patch = 0.6 * noise(x / 7.3, y / 7.3) + 0.4 * noise(x / 1.9 + 5, y / 1.9), broad = noise(x / 31 + 3, y / 31);
+      // Beside the ballast it is trodden, and comes up in tufts.
+      const worn = Math.min(1, Math.max(0, (Math.abs(w) - 3.6 - 1.5 * broad) / 2.6));
+      if (rnd() > thick * (0.25 + 0.75 * worn) * Math.min(1, Math.max(0, 3.1 * (patch - 0.3 + 0.22 * worn + 0.1 * verge)))) continue;
+      const old = rnd() < little + more * dryness(x, y) + dry + 0.5 * (broad - 0.5), of: Plant = old ? "straw" : rnd() < (field ? 0.02 : 0.1 + 0.25 * (patch - 0.5)) ? "herbs" : "grass", { shapes, high: [low, top] } = LOOKS[of];
+      const h = (low + (top - low) * Math.min(1, 0.25 + 0.6 * patch + 0.3 * rnd())) * high * (1 + 0.55 * verge * broad) * (0.85 + reach / 130) * (0.55 + 0.45 * worn);
+      found.push({ reach, at: [x - o.at.x, o.height(x, y) - o.at.z - 0.03, o.at.y - y, h], look: [FIRST[of] + Math.floor(rnd() * shapes), 256 * rnd(), 256 * rnd(), Math.round((255 * reach) / SWARD_M)] });
+    }
+    off += step;
+  }
+  if (!found.length) return null;
+  found.sort((a, b) => b.reach - a.reach);
+  return { places: new Float32Array(found.flatMap((f) => f.at)), looks: new Uint8Array(found.flatMap((f) => f.look)), crowns: new Float32Array(0) };
 }
 
 type Mix = [Plant, number][];
@@ -114,6 +170,8 @@ const LOW_M = 230, VINES_M = 210, THINNED_M = 170;
 const VINE_EACH = 4.4;
 /** Room that a crown leaves beside a track for a train and its wires, and a low plant, from the middle of it (m). */
 const CLEAR_M = 4.8, LOW_CLEAR_M = 3.3;
+/** So near fresh water trees are those that like it wet (m into it): `Shore` knows no further than 12.7. */
+const BANK_M = -11.5;
 /** Up to here from a track that runs along a river its trees are kept few and low (m): from most of those lines the water is seen. */
 const CUT_M = 34;
 /** How wide the strip beside a track is that nobody farms, and m² for each shrub on it. */
@@ -159,7 +217,8 @@ export class Growth {
         if (climb > 0.95) return false;
       }
     }
-    const z = soil.height(x, y) - soil.at.z - (low ? 0.06 : 0.15);
+    const lies = soil.height(x, y), z = lies - soil.at.z - (low ? 0.06 : 0.15);
+    if (kind !== "reed" && soil.drowned(lies)) return false;
     this.places.push(x - soil.at.x, z, soil.at.y - y, h);
     this.looks.push(FIRST[kind] + Math.floor(rnd() * shapes), TURN(turn), 256 * rnd(), 256 * rnd());
     if (!low && soil.far(x, y) < 190) { const r = h * wide * 0.86; this.crowns.push(r, 0, 0, 0, 0, 1, 0, 0, 0, 0, r, 0, x - soil.at.x, z + h * at, soil.at.y - y, 1); }
@@ -196,7 +255,7 @@ export class Growth {
       const share = (cover === "wood" ? treed : cover === "scrub" ? (open + treed) / 2 : open) * (rows ? 1 : 0.55 + 0.9 * noise(x / 33, y / 33));
       const kept = d < THINNED_M ? 1 : low ? 1 - (d - THINNED_M) / (LOW_M - THINNED_M) : Math.max(0.16, 1 - (d - THINNED_M) / 380);
       if (rnd() > share * kept) continue;
-      const bank = soil.into(x, y) > -14 && !rows, cut = bank && d < CUT_M;
+      const bank = soil.into(x, y) > BANK_M && !rows, cut = !low && d < CUT_M && soil.byWater(x, y);
       if (cut && rnd() > 0.4) continue;
       this.put(this.pick(bank ? wet(x, y) : of), x, y, (cut ? 0.7 : 1 + 0.25 * (1 - kept)) * (0.82 + 0.36 * noise(x / 60 + 40, y / 60)));
     }
@@ -206,9 +265,9 @@ export class Growth {
     const { soil, rnd } = this, step = Math.sqrt(VINE_EACH), n = Math.floor(soil.sizeM / step);
     for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
       const x = soil.x + (c + 0.5 + (rnd() - 0.5) * 0.2) * step, y = soil.y + (r + 0.5 + (rnd() - 0.5) * 0.2) * step, d = soil.far(x, y);
-      if (d > VINES_M || (d > 130 && rnd() > 0.6) || !here(x, y) || soil.cover(x, y) === "bare") continue;
+      if (d > VINES_M || (d > 90 && rnd() > (d > 140 ? 0.34 : 0.56)) || !here(x, y) || soil.cover(x, y) === "bare") continue;
       const row = soil.row(x, y);
-      if (row && here(row.x, row.y) && (d > 45 || soil.apart(row.x, row.y) > 6.5)) this.put("vine", row.x, row.y, 1, 0, row.turn + (rnd() < 0.5 ? Math.PI : 0));
+      if (row && here(row.x, row.y) && (d > 45 || soil.apart(row.x, row.y) > 6.5)) this.put("vine", row.x, row.y, d > 140 ? 1.3 : d > 90 ? 1.15 : 1, 0, row.turn + (rnd() < 0.5 ? Math.PI : 0));
     }
   }
 

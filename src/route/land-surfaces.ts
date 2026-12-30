@@ -3,7 +3,7 @@
 
 import * as THREE from "three";
 
-import { EARTH, earthLooks } from "./earth-look.ts";
+import { EARTH, EARTH_M, earthLooks } from "./earth-look.ts";
 import { facingsTexture } from "./facings.ts";
 import { shutOut } from "./tunnels.ts";
 import { masonry, matte } from "./masonry-look.ts";
@@ -79,11 +79,13 @@ export function createLandSurfaces(cellM: number): LandSurfaces {
           .replace("#include <uv_vertex>", `#include <uv_vertex>\nvPlace = position; vUp = normal; vClimb = length(normal.xz) / max(normal.y, 0.05);\nvMapUv = vec2(position.x / sizeM, 1.0 + position.z / sizeM);\nvSteep = 1.0 - smoothstep(0.35, 0.72, normal.y);
             vGrain = (normal.y < 0.2 ? vec2(position.x + position.z, position.y) : position.xz) / ${GRAIN_M.toFixed(5)};`);
         // Its colour from the map, its light and dark from the grass; and that twice, at two sizes, so that no pattern shows.
-        shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>\nuniform sampler2D grain;\nvarying vec2 vGrain;\nvarying float vSteep;\nvarying vec3 vPlace;\nvarying float vClimb;\nvarying vec3 vUp;${marks ? MARKED + SHORE + EARTH + BANK : ""}`)
-          .replace("#include <map_fragment>", `diffuseColor.rgb *= mix(texture2D(map, vMapUv).rgb, vec3(0.19, 0.165, 0.13), vSteep);          // nothing much grows on a face that steep
+        shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>\nuniform sampler2D grain;\nvarying vec2 vGrain;\nvarying float vSteep;\nvarying vec3 vPlace;\nvarying float vClimb;\nvarying vec3 vUp;${marks ? MARKED + SHORE + EARTH + COVERED + BANK : ""}`)
+          .replace("#include <map_fragment>", `${marks ? "vec4 land = laid(map, vMapUv);" : "vec4 land = vec4(texture2D(map, vMapUv).rgb, 0.0);"}
             float blades = dot(texture2D(grain, vGrain).rgb, vec3(0.3333)) / ${GRAIN_MEAN};
             float patches = dot(texture2D(grain, vGrain * 0.173 + 0.31).rgb, vec3(0.3333)) / ${GRAIN_MEAN};
             float rough = clamp(blades, 0.35, 1.9) * mix(1.0, clamp(patches, 0.5, 1.6), 0.55);
+            ${marks ? "land.rgb = covered(land, blades, patches, rough);" : ""}
+            diffuseColor.rgb *= mix(land.rgb, vec3(0.19, 0.165, 0.13), vSteep);          // nothing much grows on a face that steep
             ${marks ? "vec4 mark = texture2D(marks, vMapUv);\nvec3 lies = normalize(vUp);\ndiffuseColor.rgb = bank(onMarks(diffuseColor.rgb, rough, blades, mark, lies), vHere, blades, max(length(dFdx(vHere.xz)), length(dFdy(vHere.xz))));" : "diffuseColor.rgb *= rough;"}`)
           .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>${marks ? "\nnormal = normalize(normal + (viewMatrix * vec4(leaning, 0.0)).xyz);" : ""}`);
       };
@@ -110,6 +112,38 @@ export function createLandSurfaces(cellM: number): LandSurfaces {
   };
 }
 
+/** The ground picture's edges between one kind of land and another, made ragged; and what covers each kind, by the picture's alpha (world-builder.ts): grass, litter, or soil with its furrows. */
+const COVERED = `
+  uniform float sizeM;
+  float grained(vec2 at) { return dot(texture2D(grain, at).rgb, vec3(0.3333)) / ${GRAIN_MEAN}; }
+  vec4 laid(sampler2D picture, vec2 at) {
+    vec2 on = vPlace.xz / sizeM, sway = vec2(grained(on * 15.0), grained(on * 15.0 + vec2(0.37, 0.61))) + 0.5 * vec2(grained(on * 71.0), grained(on * 71.0 + vec2(0.13, 0.47))) - 1.5;
+    // Two tiles must agree where they meet.
+    vec2 rim = min(vec2(on.x, -on.y), vec2(1.0 - on.x, 1.0 + on.y));
+    return texture2D(picture, at + clamp(sway, -0.8, 0.8) * 4.5 * smoothstep(0.0, 0.012, min(rim.x, rim.y)) / sizeM);
+  }
+  vec3 covered(vec4 land, float blades, float patches, inout float rough) {
+    float broad = grained(vPlace.xz / sizeM * 7.0 + 0.23), soily = smoothstep(0.72, 0.9, land.a), litter = smoothstep(0.42, 0.56, land.a) * (1.0 - soily), meadow = 1.0 - smoothstep(0.2, 0.5, land.a);
+    // Lush in one place and thin and dry in the next.
+    float dry = smoothstep(0.72, 1.3, 0.55 * patches + 0.45 * broad);
+    vec3 colour = land.rgb * mix(vec3(1.0), mix(vec3(0.8, 0.9, 0.7), vec3(1.13, 1.04, 0.86), dry), meadow);
+    if (land.a > 0.42) {
+      vec2 at = vPlace.xz / ${EARTH_M.toFixed(5)};
+      float crumbs = dot(texture2D(earthMap, at).rgb, vec3(1.72)), lumps = dot(texture2D(earthMap, at * 0.3125 + 0.37).rgb, vec3(1.72));
+      vec2 n = texture2D(earthNormal, at).xy * 2.0 - 1.0;
+      // Ploughed one way, as deep as a hand.
+      float run = dot(vPlace.xz, vec2(0.83, 0.56)) / 0.8 + 0.25 * (broad - 1.0), fine = fwidth(run), furrow = sin(6.2832 * run) * (1.0 - smoothstep(0.25, 0.6, fine));
+      vec3 leaves = land.rgb * mix(vec3(0.74, 0.7, 0.64), vec3(1.22, 1.12, 0.98), clamp(0.6 * crumbs * lumps + 0.4 * (blades - 0.5), 0.0, 1.0));
+      // Between the trees grass and moss come up in patches.
+      leaves = mix(leaves * mix(0.8, 1.14, smoothstep(0.7, 1.3, patches)), land.rgb * vec3(0.92, 1.08, 0.72) * mix(0.8, 1.1, blades * 0.5), smoothstep(0.92, 1.22, 0.6 * broad + 0.4 * patches));
+      vec3 soil = land.rgb * (0.4 + 0.62 * crumbs * (0.5 + 0.5 * lumps)) * (1.0 + 0.26 * furrow);
+      colour = mix(mix(colour, leaves, litter), soil, soily);
+      rough = mix(rough, 1.0, max(litter, soily));
+      leaning += (vec3(n.x, 0.0, -n.y) * (0.7 * litter + 1.2 * soily) + vec3(0.83, 0.0, 0.56) * 0.3 * cos(6.2832 * run) * soily * (1.0 - smoothstep(0.25, 0.6, fine)));
+    }
+    return colour;
+  }`;
+
 /** What the marks of land-things.ts make of the ground: roads with a sharp edge at any distance, and terraces of vines. */
 const MARKED = `
   uniform sampler2D marks;
@@ -128,7 +162,7 @@ const MARKED = `
       climb /= exp2(clamp(floor(log2(climb / max(vClimb, 0.001) / ${WIDEST_M.toFixed(1)}) + 1.0), 0.0, 4.0));
       float rows = rise < 0.5 ? vPlace.x / ${VINES_APART_M.toFixed(2)} : (vPlace.y + baseM) / climb, fine = fwidth(rows);
       // A row of vines, the bare path beside it, and the bank down to the next. Together they are as light as the field.
-      float vines = band(rows, 0.3, 0.72, fine), bank = band(rows, 0.76, 0.98, fine), wall = rise < 0.5 ? 0.0 : band(rows / 6.0 + 0.04, 0.0, 0.09, fine / 6.0);
+      float vines = band(rows, 0.3, 0.72, fine), bank = band(rows, 0.76, 0.98, fine), walled = fine / 6.0, wall = rise < 0.5 ? 0.0 : band(rows / 6.0 + 0.04, 0.0, 0.09 + 0.14 * smoothstep(0.03, 0.2, walled), walled);
       vec3 rowed = ground * mix(1.0, rough, 0.6) * mix(mix(vec3(1.14, 1.1, 1.08), vec3(0.76, 0.88, 0.68), vines), vec3(0.9, 0.82, 0.74), bank);
       rowed = mix(rowed, vec3(0.2, 0.18, 0.145) * mix(1.0, blades, 0.5), wall);
       colour = mix(rowed, colour, smoothstep(${(STEEPEST - 0.12).toFixed(2)}, ${STEEPEST.toFixed(2)}, vClimb));

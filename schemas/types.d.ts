@@ -1504,9 +1504,13 @@ export interface NetworkPlants {
    */
   squareM: number;
   /**
-   * How wide a cell is (m).
+   * How wide a cell is near the track (m).
    */
   cellM: number;
+  /**
+   * How wide a cell is further out (m).
+   */
+  wideCellM: number;
   /**
    * What each letter stands for.
    */
@@ -1528,6 +1532,10 @@ export interface NetworkPlantsSquare {
    * Rows of cells from south to north with / between them, each from west to east: a letter for a cell with a number before it for so many, and a number before a comma for cells that are too far from the track or that nothing is said of.
    */
   rows: string;
+  /**
+   * The same for land further out, in larger cells; near the track as well, where `rows` is finer.
+   */
+  wide: string;
 }
 
 /**

@@ -9,8 +9,9 @@ import * as THREE from "three";
 
 import { mirrored, onlyCoversSky } from "./layers.ts";
 import { matte } from "./masonry-look.ts";
+import { SWARD_M } from "./growth.ts";
 import { FIRST, SHAPES } from "./plant-kinds.ts";
-import { CARDS, FINE_CARDS, LOW_CARDS, PER_CORNER, shapeTable, VINE_CARDS } from "./plant-shapes.ts";
+import { CARDS, FINE_CARDS, GRASS_CARDS, LOW_CARDS, PER_CORNER, shapeTable, VINE_CARDS } from "./plant-shapes.ts";
 import { shutOut } from "./tunnels.ts";
 
 import type { Grown } from "./growth.ts";
@@ -27,8 +28,10 @@ const DRAWN = [
   { first: 0, cards: CARDS, from: 0, to: FIRST.cane, upTo: NEAR_M, most: 1300 },
   { first: CARDS, cards: FINE_CARDS, from: 0, to: FIRST.cane, upTo: FINE_M, most: 500 },
   { first: 0, cards: LOW_CARDS, from: FIRST.cane, to: FIRST.vine, upTo: LOW_NEAR_M, most: 1800 },
-  { first: 0, cards: VINE_CARDS, from: FIRST.vine, to: SHAPES, upTo: VINE_NEAR_M, most: 1600 },
+  { first: 0, cards: VINE_CARDS, from: FIRST.vine, to: FIRST.grass, upTo: VINE_NEAR_M, most: 1600 },
 ];
+/** Grass, which is never seen but card by card, so many tufts of it at most. */
+const SWARD = { first: 0, cards: GRASS_CARDS, most: 16_000 };
 /** They are chosen again once the eye has moved so far (m). */
 const STEP_M = 4;
 /** The sheet of pictures: cells along each side, and pixels. */
@@ -56,7 +59,7 @@ const LEAVES_LIT = `
     vec3 sunward = inverseTransformDirection(directLight.direction, viewMatrix);
     float seen = receiveShadow && directLight.color.r > 0.0 ? sunlight(vHere + sunward * vOut / max(length(sunward.xz), 0.35), vec3(0.0)) : 1.0;
     float faced = dot(geometryNormal, directLight.direction), behind = max(0.0, -dot(geometryViewDir, directLight.direction));
-    reflectedLight.directDiffuse += directLight.color * BRDF_Lambert(material.diffuseContribution) * mix(0.16, 1.0, seen) * (max(0.26 + 0.12 * faced, 0.38 + 0.62 * faced) + 0.35 * behind * behind * vec3(1.0, 1.05, 0.6));`;
+    reflectedLight.directDiffuse += directLight.color * BRDF_Lambert(material.diffuseContribution) * mix(inShade.x, 1.0, seen) * (max(0.26 + 0.12 * faced, 0.38 + 0.62 * faced) + 0.35 * behind * behind * vec3(1.0, 1.05, 0.6));`;
 /** By eye: a picture shows only the leaves in front, which are the lighter ones. */
 const AS_CARDS = "0.84";
 /** Four samples to a pixel show four strengths of what is thin; some grain hides the steps between them. */
@@ -95,7 +98,7 @@ export class PlantLook {
       Object.assign(this.sprays, { image: bitmap, flipY: false, needsUpdate: true, onUpdate: () => bitmap.close() });
     });
     const near = this.cards();
-    this.drawn = DRAWN.map(({ first, cards, most }) => {
+    this.drawn = [...DRAWN, SWARD].map(({ first, cards, most }) => {
       const g = instances(Array.from({ length: cards }, (_, i) => [0, 1, 2, 0, 2, 3].map((k) => 4 * (first + i) + k)).flat(), new Float32Array(4 * most), new Uint8Array(4 * most)), it = new THREE.Mesh(g, near);
       g.instanceCount = 0;
       it.frustumCulled = false;
@@ -116,9 +119,12 @@ export class PlantLook {
         float away = distance(cameraPosition.xz, (modelMatrix * vec4(place.xyz, 1.0)).xz), upTo = cells[corner.y].w, close = 1.0 - smoothstep(${(FINE_M - GROWING_M).toFixed(1)}, ${FINE_M.toFixed(1)}, away);
         // Where finer leaves come in the others make room for them.
         if (root.w > 0.5) at.xyz = mix(root.xyz, at.xyz, root.w > 1.5 ? close : corner.y < ${FIRST.cane} ? 1.0 - 0.24 * close : 1.0);
+        // Grass is there for an eye within its own reach.
+        bool grass = corner.y >= ${FIRST.grass};
+        if (grass) { upTo = 1e4; at.xyz *= 1.0 - smoothstep(0.7, 1.0, away / (looks.w * ${(SWARD_M / 255).toFixed(5)})); }
         vec3 objectNormal = turned(vec3(more.x, sqrt(max(0.0, 1.0 - dot(more.xy, more.xy))), more.y), looks.y);
-        vec3 stands = place.xyz + turned(at.xyz * vec3(widened(looks.w), 1.0, widened(looks.w)), looks.y) * place.w;
-        vOut = cells[corner.y].z * place.w; vFlat = min(root.w, 1.0);
+        vec3 stands = place.xyz + turned(at.xyz * (grass ? vec3(1.0) : vec3(widened(looks.w), 1.0, widened(looks.w))), looks.y) * place.w;
+        vOut = cells[corner.y].z * place.w; vFlat = corner.y >= ${FIRST.grass} ? 2.0 : min(root.w, 1.0);
         vLeaf = vec4(more.zw, at.w, 1.0 - smoothstep(upTo - ${(PASSING_M * 0.5).toFixed(1)}, upTo, away));
         vTint = looks.z;`, `
         varying vec4 vLeaf;
@@ -126,7 +132,9 @@ export class PlantLook {
         vec4 leaf = texture2D(sprays, vLeaf.xy, -0.9);
         // Leaves seen along their card would be a spike.
         float edgeOn = abs(dot(normalize(cross(dFdx(vHere), dFdy(vHere))), normalize(vHere - cameraPosition)));
-        diffuseColor = vec4(tinted(leaf.rgb, vTint) * vLeaf.z, grained(smoothstep(0.08, 0.62, leaf.a) * vLeaf.w * mix(1.0, smoothstep(0.06, 0.34, edgeOn), vFlat)));
+        diffuseColor = vec4(tinted(leaf.rgb, vTint) * vLeaf.z, grained(smoothstep(0.08, 0.62, leaf.a) * vLeaf.w * mix(1.0, smoothstep(0.06, 0.34, edgeOn), min(vFlat, 1.0))));
+        // Grass is as dark in the shade as the ground it stands on.
+        if (vFlat > 1.5) { diffuseColor.rgb *= 0.8; inShade = vec2(0.03, 0.0); }
         if (diffuseColor.a < 0.1) discard;`, `
         // Of all the leaves on a card some face whoever looks at it.
         normal = normalize(normal * faceDirection + ${TO_EYE} * normalize(vViewPosition)) * faceDirection;`);
@@ -187,7 +195,7 @@ export class PlantLook {
         .replace("#include <map_fragment>", colour).replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>${normal}`);
       const own = /if \( receiveShadow && directLight[^]*?RE_Direct\([^;]*;/;
       if (!own.test(shader.fragmentShader)) console.warn("leaves are lit like anything else");
-      shader.fragmentShader = shader.fragmentShader.replace(own, LEAVES_LIT);
+      shader.fragmentShader = shader.fragmentShader.replace(own, LEAVES_LIT).replace("mix(0.55, 1.0, skylight(", "mix(inShade.y, 1.0, skylight(").replace("void main() {", "/** Of the sun, and of the sky, how much gets to leaves in the shade. */\nvec2 inShade = vec2(0.16, 0.55);\nvoid main() {");
     };
     m.customProgramCacheKey = () => `${key} ${name}`;
     return matte(m);
@@ -223,10 +231,10 @@ export class PlantLook {
   get shared(): THREE.BufferGeometry { return this.crown; }
 
   /** Chooses what is drawn card by card, about an eye in the world; `changed` counts the tiles that came and went. */
-  gather(eye: Place, tiles: Iterable<Planted>, changed: number): void {
+  gather(eye: Place, tiles: Iterable<Planted>, swards: Planted[], changed: number): void {
     if (changed === this.chosen.of && Math.hypot(eye.x - this.chosen.x, eye.y - this.chosen.y) < STEP_M) return;
     this.chosen = { x: eye.x, y: eye.y, of: changed };
-    const { anchor } = this, into = this.drawn.map(({ geometry: g }, k) => ({ ...DRAWN[k], g, n: 0, place: g.getAttribute("place") as THREE.InstancedBufferAttribute, looks: g.getAttribute("looks") as THREE.InstancedBufferAttribute }));
+    const { anchor } = this, into = this.drawn.map(({ geometry: g }, k) => ({ ...(DRAWN[k] ?? { from: 0, to: 0, upTo: 0, most: 0 }), g, n: 0, place: g.getAttribute("place") as THREE.InstancedBufferAttribute, looks: g.getAttribute("looks") as THREE.InstancedBufferAttribute }));
     Object.assign(anchor, { x: Math.round(eye.x), y: Math.round(eye.y), z: Math.round(eye.z) });
     for (const { x, y, z, grown: { places: p, looks } } of tiles) {
       const u = eye.x - x, v = y - eye.y, reach = NEAR_M + STEP_M;
@@ -240,6 +248,15 @@ export class PlantLook {
           for (let k = 0; k < 4; k++) it.looks.array[4 * it.n + k] = looks[i + k];
           it.n++;
         }
+      }
+    }
+    // The nearest first, should there be too much; and of each length only what is seen from so far.
+    const grass = into[DRAWN.length], away = ({ x, y }: Place) => Math.max(0, Math.hypot(x - eye.x, y - eye.y) - 36);
+    for (const it of swards.sort((a, b) => away(a) - away(b))) {
+      const { places: p, looks } = it.grown, least = (away(it) / SWARD_M) * 255, { place } = grass, offs = [it.x - anchor.x, it.z - anchor.z, anchor.y - it.y, 0];
+      for (let i = 0; i < p.length && looks[i + 3] > least && grass.n < SWARD.most; i += 4) {
+        for (let k = 0; k < 4; k++) { place.array[4 * grass.n + k] = p[i + k] + offs[k]; grass.looks.array[4 * grass.n + k] = looks[i + k]; }
+        grass.n++;
       }
     }
     for (const { g, n, place, looks } of into) {

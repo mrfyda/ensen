@@ -20,16 +20,21 @@ function read(row: string, into: Uint8Array): void {
   for (const [, n, what] of row.matchAll(/(\d*)([a-zA-Z,])/g)) { const many = Number(n || 1); if (what !== ",") into.fill(USE_LIST.indexOf(what as Use) + 1, at, at + many); at += many; }
 }
 
+function cellsOf(rows: string, n: number): Uint8Array {
+  const cells = new Uint8Array(n * n);
+  rows.split("/").forEach((row, r) => read(row, cells.subarray(r * n, (r + 1) * n)));
+  return cells;
+}
+
 export class LandUse {
   private readonly index: NetworkPlants;
   private readonly file: (id: string) => Promise<NetworkPlantsSquare>;
   private readonly known: Set<string>;
   private readonly asked = new Map<string, Promise<void>>();
-  private readonly there = new Map<string, Uint8Array>();
-  private readonly n: number;
+  private readonly there = new Map<string, { near: Uint8Array; wide: Uint8Array }>();
 
   constructor(index: NetworkPlants, file: (id: string) => Promise<NetworkPlantsSquare>) {
-    this.index = index; this.file = file; this.known = new Set(index.squares); this.n = index.squareM / index.cellM;
+    this.index = index; this.file = file; this.known = new Set(index.squares);
   }
 
   get cellM(): number { return this.index.cellM; }
@@ -41,7 +46,7 @@ export class LandUse {
       const id = `${i}_${j}`;
       if (!this.known.has(id)) continue;
       let asked = this.asked.get(id);
-      if (!asked) this.asked.set(id, asked = this.file(id).then(({ rows }) => { const cells = new Uint8Array(this.n * this.n); rows.split("/").forEach((row, r) => read(row, cells.subarray(r * this.n, (r + 1) * this.n))); this.there.set(id, cells); }));
+      if (!asked) this.asked.set(id, asked = this.file(id).then(({ rows, wide }) => { this.there.set(id, { near: cellsOf(rows, squareM / this.index.cellM), wide: cellsOf(wide, squareM / this.index.wideCellM) }); }));
       jobs.push(asked);
       for (const old of this.asked.keys()) if (this.asked.size > 16) { this.asked.delete(old); this.there.delete(old); }
     }
@@ -50,8 +55,8 @@ export class LandUse {
 
   /** Which of `USE_LIST` a place is, from 1; 0 where the map says nothing, or is not at hand. */
   at(x: number, y: number): number {
-    const { squareM, cellM } = this.index, i = Math.floor(x / squareM), j = Math.floor(y / squareM), cells = this.there.get(`${i}_${j}`);
-    return cells ? cells[Math.floor((y - j * squareM) / cellM) * this.n + Math.floor((x - i * squareM) / cellM)] : 0;
+    const { squareM, cellM, wideCellM } = this.index, i = Math.floor(x / squareM), j = Math.floor(y / squareM), it = this.there.get(`${i}_${j}`), u = x - i * squareM, v = y - j * squareM;
+    return it ? it.near[Math.floor(v / cellM) * (squareM / cellM) + Math.floor(u / cellM)] || it.wide[Math.floor(v / wideCellM) * (squareM / wideCellM) + Math.floor(u / wideCellM)] : 0;
   }
 
   /** The outlines of each use in a part of the land, a little beyond its edges: rings of x, y, those of holes as well. */

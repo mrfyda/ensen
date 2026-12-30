@@ -57,7 +57,7 @@ const HOUSES_AFTER = 5, GROUND_AFTER = { tile: 10, square: 20 };
 /** How near a tile with water must be for the land round it to be mirrored in it, wholly and at all. The sea is too rough for more. */
 const WATER_M = [700, 950], SEA_NEAR_M = [250, 450];
 
-interface Item extends Chunk { wanted: Wanted; done: boolean; length?: Made & { what: "length" }; own: (() => void)[]; wet: number[]; shore: Uint8Array | null; grown: Grown | null }
+interface Item extends Chunk { wanted: Wanted; done: boolean; length?: Made & { what: "length" }; own: (() => void)[]; wet: number[]; shore: Uint8Array | null; grown: Grown | null; sward: Grown | null }
 type Length = Extract<Made, { what: "length" }>;
 
 export function createNetworkWorld(run: WorldRun, cellM: number): Promise<NetworkWorld> {
@@ -175,6 +175,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
     } });
     if (made.what === "length" || made.what === "tunnel" || made.what === "stones") {
       for (const p of made.parts) uploads.push({ item, run: () => hang(item, mesher.mesh({ ...p, geometry: p.geometry && fresh(p.geometry) } as Part)) });
+      if (made.what === "stones") { item.sward = made.sward as Grown | null; planted++; }
       if (made.what === "length") {
         const known = new Map(tunnels.bores.map((b) => [boreId(b), b]));
         if (made.tunnels.some((b) => !known.has(boreId(b)))) {
@@ -220,7 +221,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
     for (const free of item.own) free();
     if (item.wanted.what === "tile" && item.done) leaveOut(item.wanted.id, false);
     if (item.wanted.what === "square") { gone.get(item.wanted.id)?.dispose(); gone.delete(item.wanted.id); }
-    if (item.grown) planted++;
+    if (item.grown || item.sward) planted++;
     items.delete(key);
     uploads = uploads.filter((u) => u.item !== item);
   }
@@ -229,7 +230,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
     while (flying < AT_ONCE && queue.length) {
       const wanted = queue.shift()!, key = name(wanted);
       if (items.has(key)) continue;
-      const item: Item = { wanted, group: new THREE.Group(), x: 0, y: 0, z: 0, done: false, own: [], wet: [], shore: null, grown: null };
+      const item: Item = { wanted, group: new THREE.Group(), x: 0, y: 0, z: 0, done: false, own: [], wet: [], shore: null, grown: null, sward: null };
       items.set(key, item);
       root.add(item.group);
       flying++;
@@ -293,7 +294,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
       seen = thinAtSpeed(mesher.blur(velMs, run.sleeperSpacingM));
     },
     stand(s, eye) {
-      plants.gather({ x: at.nose.x + eye.x, y: at.nose.y - eye.z, z: at.nose.z }, [...items.values()].flatMap(({ x, y, z, grown }) => (grown ? [{ x, y, z, grown }] : [])), planted);
+      plants.gather({ x: at.nose.x + eye.x, y: at.nose.y - eye.z, z: at.nose.z }, [...items.values()].flatMap(({ x, y, z, grown }) => (grown ? [{ x, y, z, grown }] : [])), [...items.values()].flatMap(({ x, y, z, sward: grown }) => (grown ? [{ x, y, z, grown }] : [])), planted);
       plants.place(at.nose);
       const here = Math.floor(s / STONES_M);
       if (here !== stood) {

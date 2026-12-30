@@ -12,7 +12,7 @@ import type { Living } from "./living.ts";
 import type { OutsideView } from "./outside-view.ts";
 
 /** Of network/rock.json, and of network/plants.json. */
-const ROCK_CREDIT = "Rock: EuroGeoSurveys, BGR and IGME, by Macrostrat.org (CC BY 4.0)", PLANTS_CREDIT = "What grows: Carta de Uso e Ocupação do Solo 2023, Direção-Geral do Território (CC BY 4.0), in cells of 25 m";
+const ROCK_CREDIT = "Rock: EuroGeoSurveys, BGR and IGME, by Macrostrat.org (CC BY 4.0)", PLANTS_CREDIT = "What grows: Carta de Uso e Ocupação do Solo 2023, Direção-Geral do Território (CC BY 4.0), in cells of 25 and 50 m";
 export const BARE = "This copy of the game came without the land beside the line. The ground is drawn bare, and level with the track.";
 
 interface BuiltWorldOpts {

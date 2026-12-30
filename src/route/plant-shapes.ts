@@ -14,8 +14,8 @@ import { FIRST, LOOKS, PLANTS, SHAPES } from "./plant-kinds.ts";
 import type { Plant } from "./plant-kinds.ts";
 import type { Season } from "./season.ts";
 
-/** Cards to a tree, and as many again that it has quite near the eye; to a low plant, and to a length of vines. The rest of a shape's row is empty. */
-export const CARDS = 96, FINE_CARDS = 96, LOW_CARDS = 44, VINE_CARDS = 4;
+/** Cards to a tree, and as many again that it has quite near the eye; to a low plant, to a length of vines, and to a tuft of grass. The rest of a shape's row is empty. */
+export const CARDS = 96, FINE_CARDS = 96, LOW_CARDS = 44, VINE_CARDS = 4, GRASS_CARDS = 3;
 /** The cells of a sheet, in the order of blender/plants/sprays.py, eight to a row and four rows. */
 const CELLS = ["bark", "eucalyptus", "eucalyptus2", "maritime", "umbrella", "cork", "holm", "olive", "olive2", "citrus", "fruit", "broadleaf", "riverside", "poplar", "acacia", "cypress", "frond", "cane", "broom", "heath", "bramble", "evergreen", "reed", "maritime2", "vine", "", "stalks", "grass", "straw", "herbs", "vine2"] as const;
 type Cell = Exclude<(typeof CELLS)[number], "">;
@@ -61,7 +61,7 @@ class Shape {
       const a = points[i], up = points[i + 1].clone().sub(a), way = up.clone().normalize(), out = v(0, 0, 1).cross(way).lengthSq() > 0.01 ? v(0, 0, 1).cross(way).normalize() : v(1, 0, 0), n = points.length - 1;
       const [r0, r1] = [i / n, (i + 1) / n].map((f) => from + (to - from) * f);
       for (let k = 0; k < sides; k++) {
-        const turn = k * (sides < 3 ? Math.PI / 2 : (2 * Math.PI) / sides), face = out.clone().applyAxisAngle(way, turn), wide = sides < 3 ? 1 : Math.sqrt(3) * 1.02, deep = sides < 3 ? 0 : 0.5;
+        const turn = k * (sides < 3 ? Math.PI / 2 : (2 * Math.PI) / sides), face = out.clone().applyAxisAngle(way, turn), wide = sides < 3 ? 1 : Math.sqrt(0.75) * 1.02, deep = sides < 3 ? 0 : 0.5;
         this.cards.push({ foot: a.clone().addScaledVector(face, r0 * deep), up: up.clone().addScaledVector(face, (r1 - r0) * deep), side: face.clone().cross(way).multiplyScalar(r0 * wide), taper: r1 / r0, uv: ofBark(bark), about: a.clone().addScaledVector(up, 0.5).addScaledVector(face, -0.4), light: [0.62 + 0.3 * Math.min(1, i), 0.92 - 0.25 * (i / n)] });
       }
     }
@@ -108,7 +108,7 @@ function tree(s: Shape, t: Tree): void {
   });
   for (const at of balls) {
     const from = forks.reduce((p, q) => (q.distanceTo(at) < p.distanceTo(at) ? q : p));
-    s.stem(s.bent(from, at.clone().add(v(0, -0.2 * t.ball, 0)), 0.1, 1), (t.thick * 0.5) / (stems > 1 ? 1.35 : 1), t.thick * 0.16, t.limbBark ?? t.bark, 2);
+    s.stem(s.bent(from, at.clone().add(v(0, -0.2 * t.ball, 0)), 0.1, 1), (t.thick * Math.min(0.5, 1.15 / Math.sqrt(t.balls))) / (stems > 1 ? 1.35 : 1), t.thick * 0.12, t.limbBark ?? t.bark, 2);
   }
   const share = (all: number, k: number) => Math.floor((all * (k + 1)) / t.balls) - Math.floor((all * k) / t.balls), left = CARDS - s.cards.length, size = v(t.ball, t.ball * t.flat, t.ball);
   balls.forEach((at, k) => s.leaves(t.cells, share(left, k), at, size, t.spray, middle, wide, { rise: t.rise, inner: t.inner }));
@@ -153,22 +153,30 @@ function shrub(s: Shape, cells: Cell[], { stems, spread, spray, from }: { stems:
   });
 }
 
+/** Three cards across each other, wider than they are tall, so that many of them are a meadow. */
+function tuft(s: Shape, cell: Cell): void {
+  for (let i = 0; i < GRASS_CARDS; i++) {
+    const a = (i * Math.PI) / GRASS_CARDS + 0.3 * s.off(), side = v(Math.cos(a), 0, Math.sin(a));
+    s.cards.push({ foot: v(-side.z, 0, side.x).multiplyScalar(0.12 * s.off()), up: v(0.12 * s.off(), 1, 0.12 * s.off()), side: side.multiplyScalar(0.8), taper: 1, uv: onSheet(cell, s.rnd() < 0.5), about: v(0, -3, 0), light: [0.6, 1.05], leaf: true });
+  }
+}
+
 const MAKES: Record<Plant, (s: Shape, k: number, bare: boolean) => void> = {
-  eucalyptus: (s, k) => column(s, { cells: ["eucalyptus", "eucalyptus2"], bark: BARK.pale, thick: 0.011, from: [0.36, 0.45, 0.3][k], wide: [0.09, 0.075, 0.1][k], spray: 0.2, rise: 0.75, balls: 11 }),
-  maritime: (s, k) => tree(s, { cells: ["maritime", "maritime2"], bark: BARK.pine, fork: [0.72, 0.66, 0.78][k], thick: 0.0115, lean: 0.09, balls: [8, 9, 7][k], out: [0.15, 0.17, 0.13][k], from: [0.6, 0.54, 0.66][k], to: 0.91, ball: 0.09, flat: 0.8, spray: 0.125, rise: 0.5 }),
-  umbrella: (s, k) => tree(s, { cells: ["umbrella"], bark: BARK.pine, fork: [0.48, 0.42][k], thick: 0.022, lean: 0.05, balls: 11, out: 0.42, from: 0.7, to: 0.86, ball: 0.12, flat: 0.5, spray: 0.17, rise: 1.3 }),
-  cork: (s, k) => tree(s, { cells: ["cork"], bark: BARK.cork, limbBark: BARK.grey, fork: [0.3, 0.26, 0.34][k], thick: 0.036, lean: 0.08, balls: [8, 7, 9][k], out: [0.36, 0.32, 0.38][k], from: 0.52, to: 0.84, ball: 0.15, flat: 0.72, spray: 0.23 }),
-  holm: (s, k) => tree(s, { cells: ["holm"], bark: BARK.grey, fork: 0.24, thick: 0.032, lean: 0.05, balls: [8, 9][k], out: 0.31, from: 0.42, to: 0.8, ball: 0.17, flat: 0.85, spray: 0.24 }),
-  olive: (s, k) => tree(s, { cells: ["olive", "olive2"], bark: BARK.grey, fork: 0.24, thick: 0.052, lean: 0.1, stems: [1, 2, 3][k], balls: [7, 8, 7][k], out: 0.3, from: 0.45, to: 0.76, ball: 0.17, flat: 0.8, spray: 0.27 }),
-  citrus: (s) => tree(s, { cells: ["citrus"], bark: BARK.grey, fork: 0.16, thick: 0.035, balls: 8, out: 0.26, from: 0.3, to: 0.74, ball: 0.18, flat: 1, spray: 0.27 }),
-  fruit: (s) => tree(s, { cells: ["fruit"], bark: BARK.grey, fork: 0.22, thick: 0.034, balls: 8, out: 0.27, from: 0.44, to: 0.7, ball: 0.13, flat: 1, spray: 0.32, rise: 0.9, inner: 0.1 }),
-  broadleaf: (s, k) => tree(s, { cells: ["broadleaf"], bark: BARK.grey, fork: [0.3, 0.24][k], thick: 0.021, lean: 0.05, balls: [9, 10][k], out: [0.25, 0.28][k], from: 0.4, to: 0.84, ball: 0.155, flat: 0.95, spray: 0.23, rise: 0.35, inner: 0.2 }),
-  riverside: (s, k) => tree(s, { cells: ["riverside"], bark: BARK.grey, fork: 0.2, thick: 0.019, lean: 0.08, stems: [2, 3][k], balls: [9, 8][k], out: [0.2, 0.24][k], from: 0.34, to: 0.8, ball: 0.14, flat: 1.1, spray: 0.24, rise: 0.45, inner: 0.15 }),
+  eucalyptus: (s, k) => column(s, { cells: ["eucalyptus", "eucalyptus2"], bark: BARK.pale, thick: 0.0145, from: [0.36, 0.45, 0.3][k], wide: [0.09, 0.075, 0.1][k], spray: 0.2, rise: 0.75, balls: 11 }),
+  maritime: (s, k) => tree(s, { cells: ["maritime", "maritime2"], bark: BARK.pine, fork: [0.72, 0.66, 0.78][k], thick: 0.0165, lean: 0.09, balls: [8, 9, 7][k], out: [0.15, 0.17, 0.13][k], from: [0.6, 0.54, 0.66][k], to: 0.91, ball: 0.09, flat: 0.8, spray: 0.125, rise: 0.5 }),
+  umbrella: (s, k) => tree(s, { cells: ["umbrella"], bark: BARK.pine, fork: [0.48, 0.42][k], thick: 0.032, lean: 0.05, balls: 11, out: 0.42, from: 0.7, to: 0.86, ball: 0.12, flat: 0.5, spray: 0.17, rise: 1.3 }),
+  cork: (s, k) => tree(s, { cells: ["cork"], bark: BARK.cork, limbBark: BARK.grey, fork: [0.3, 0.26, 0.34][k], thick: 0.05, lean: 0.08, balls: [8, 7, 9][k], out: [0.36, 0.32, 0.38][k], from: 0.52, to: 0.84, ball: 0.15, flat: 0.72, spray: 0.23 }),
+  holm: (s, k) => tree(s, { cells: ["holm"], bark: BARK.grey, fork: 0.24, thick: 0.044, lean: 0.05, balls: [8, 9][k], out: 0.31, from: 0.42, to: 0.8, ball: 0.17, flat: 0.85, spray: 0.24 }),
+  olive: (s, k) => tree(s, { cells: ["olive", "olive2"], bark: BARK.grey, fork: 0.24, thick: 0.075, lean: 0.1, stems: [1, 2, 3][k], balls: [7, 8, 7][k], out: 0.3, from: 0.45, to: 0.76, ball: 0.17, flat: 0.8, spray: 0.27 }),
+  citrus: (s) => tree(s, { cells: ["citrus"], bark: BARK.grey, fork: 0.16, thick: 0.048, balls: 8, out: 0.26, from: 0.3, to: 0.74, ball: 0.18, flat: 1, spray: 0.27 }),
+  fruit: (s) => tree(s, { cells: ["fruit"], bark: BARK.grey, fork: 0.22, thick: 0.045, balls: 8, out: 0.27, from: 0.44, to: 0.7, ball: 0.13, flat: 1, spray: 0.32, rise: 0.9, inner: 0.1 }),
+  broadleaf: (s, k) => tree(s, { cells: ["broadleaf"], bark: BARK.grey, fork: [0.3, 0.24][k], thick: 0.029, lean: 0.05, balls: [9, 10][k], out: [0.25, 0.28][k], from: 0.4, to: 0.84, ball: 0.155, flat: 0.95, spray: 0.23, rise: 0.35, inner: 0.2 }),
+  riverside: (s, k) => tree(s, { cells: ["riverside"], bark: BARK.grey, fork: 0.2, thick: 0.027, lean: 0.08, stems: [2, 3][k], balls: [9, 8][k], out: [0.2, 0.24][k], from: 0.34, to: 0.8, ball: 0.14, flat: 1.1, spray: 0.24, rise: 0.45, inner: 0.15 }),
   poplar: (s) => column(s, { cells: ["poplar"], bark: BARK.pale, thick: 0.014, from: 0.13, wide: 0.05, spray: 0.17, rise: 2.4, balls: 13 }),
-  acacia: (s) => tree(s, { cells: ["acacia"], bark: BARK.grey, fork: 0.34, thick: 0.024, lean: 0.08, balls: 9, out: 0.28, from: 0.46, to: 0.84, ball: 0.14, flat: 0.8, spray: 0.23 }),
+  acacia: (s) => tree(s, { cells: ["acacia"], bark: BARK.grey, fork: 0.34, thick: 0.031, lean: 0.08, balls: 9, out: 0.28, from: 0.46, to: 0.84, ball: 0.14, flat: 0.8, spray: 0.23 }),
   cypress: (s) => column(s, { cells: ["cypress"], bark: BARK.grey, thick: 0.016, from: 0.05, wide: 0.035, spray: 0.17, rise: 3, balls: 15 }),
   palm(s) {
-    s.stem([v(0, 0, 0), v(0.01, 0.3, 0), v(0, 0.6, 0.01), v(0, 0.86, 0)], 0.03, 0.024, BARK.grey);
+    s.stem([v(0, 0, 0), v(0.01, 0.3, 0), v(0, 0.6, 0.01), v(0, 0.86, 0)], 0.042, 0.034, BARK.grey);
     for (let i = 0; i < 40; i++) {
       const a = i * 2.39996, f = i / 40, out = v(Math.cos(a), 0, Math.sin(a)), size = 0.33 + 0.04 * s.off(), tilt = 0.85 - 1.7 * f, way = out.clone().multiplyScalar(Math.cos(tilt)).add(v(0, Math.sin(tilt), 0)), up = out.clone().multiplyScalar(-Math.sin(tilt)).add(v(0, Math.cos(tilt), 0));
       const foot = v(0, 0.86, 0).addScaledVector(way, 0.47 * size).addScaledVector(up, -0.2 * size);
@@ -182,6 +190,9 @@ const MAKES: Record<Plant, (s: Shape, k: number, bare: boolean) => void> = {
   evergreen: (s, k) => shrub(s, ["evergreen"], [{ stems: 6, spread: 0.36, spray: 0.4, from: 0.12 }, { stems: 4, spread: 0.24, spray: 0.36, from: 0.3 }][k]),
   stalks: (s) => tussock(s, ["stalks"], 5, { wide: 0.5, spread: 0.18, lean: 0.12, least: 0.6 }),
   reed: (s) => tussock(s, ["reed"], 7, { wide: 0.36, spread: 0.26, lean: 0.1, least: 0.55 }),
+  grass: (s) => tuft(s, "grass"),
+  straw: (s) => tuft(s, "straw"),
+  herbs: (s) => tuft(s, "herbs"),
   // Bare ones are two cards, one with leaves is as thick as four.
   vine(s, k, bare) {
     for (const [i, off] of (bare ? [0.012, -0.012] : [0.012, -0.012, 0.13, -0.13]).entries()) s.cards.push({ foot: v(0, 0, i < 2 ? off : 0), up: v(0, i < 2 ? 1 : 0.93, i < 2 ? -off : off), side: v(0.94, 0, 0), taper: 1, uv: onSheet(k ? "vine2" : "vine", i % 2 > 0, 2), about: v(0, -4, 0), light: [0.75, 1] });
@@ -199,7 +210,7 @@ export function shapeTable(season: Season): { data: Float32Array<ArrayBuffer>; w
   for (const kind of PLANTS) for (let k = 0; k < LOOKS[kind].shapes; k++) {
     const s = new Shape(977 * FIRST[kind] + 31 * k + 5), row = FIRST[kind] + k;
     MAKES[kind](s, k, season === "winter");
-    const most = kind === "vine" ? VINE_CARDS : LOOKS[kind].low ? LOW_CARDS : CARDS, cornersOf = (cards: Card[], fine: boolean) => cards.flatMap(({ foot, up, side, taper, uv: [u0, v0, u1, v1], about, light, leaf }) => [[-1, 0], [1, 0], [1, 1], [-1, 1]].map(([a, b]) => ({ at: foot.clone().addScaledVector(up, b).addScaledVector(side, a * (b ? taper : 1)), foot, leaf: leaf ? 1 + Number(fine) : 0, about, light: light[b], u: a < 0 ? u0 : u1, v: b ? v1 : v0 })));
+    const most = kind === "vine" ? VINE_CARDS : FIRST[kind] >= FIRST.grass ? GRASS_CARDS : LOOKS[kind].low ? LOW_CARDS : CARDS, cornersOf = (cards: Card[], fine: boolean) => cards.flatMap(({ foot, up, side, taper, uv: [u0, v0, u1, v1], about, light, leaf }) => [[-1, 0], [1, 0], [1, 1], [-1, 1]].map(([a, b]) => ({ at: foot.clone().addScaledVector(up, b).addScaledVector(side, a * (b ? taper : 1)), foot, leaf: leaf ? 1 + Number(fine) : 0, about, light: light[b], u: a < 0 ? u0 : u1, v: b ? v1 : v0 })));
     if (s.cards.length > most || s.fine.length > FINE_CARDS) throw new Error(`${kind} has ${s.cards.length} and ${s.fine.length} cards`);
     const base = cornersOf(s.cards, false), top = Math.max(...base.map((c) => c.at.y)), reach = Math.max(...base.map((c) => Math.hypot(c.at.x, c.at.z))) / top;
     // One metre tall, whatever became of it.
@@ -207,7 +218,7 @@ export function shapeTable(season: Season): { data: Float32Array<ArrayBuffer>; w
       const n = c.at.clone().sub(c.about).normalize().addScaledVector(UP, 0.35).normalize(), at = 4 * (row * width + PER_CORNER * (first + i));
       data.set([c.at.x / top, c.at.y / top, c.at.z / top, c.light, n.x, n.z, c.u, c.v, c.foot.x / top, c.foot.y / top, c.foot.z / top, c.leaf], at);
     });
-    extents.push({ reach, views: kind === "vine" ? 1 : LOOKS[kind].low ? 4 : 8 });
+    extents.push({ reach, views: FIRST[kind] >= FIRST.grass ? 0 : kind === "vine" ? 1 : LOOKS[kind].low ? 4 : 8 });
   }
   return { data, width, height: SHAPES, extents };
 }

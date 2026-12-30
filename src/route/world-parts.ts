@@ -78,6 +78,8 @@ interface PartsOpts {
   /** What our track lies on. */
   bed?: Bed;
   sleeperSpacingM: number;
+  /** Grass is somebody else's (growth.ts). */
+  sward?: boolean;
   /** True for ground that no grass grows on. */
   paved?: () => ((x: number, y: number) => boolean) | null;
   /** The colour of the ground at a place, which grass there shares: linear red, green and blue. */
@@ -123,6 +125,8 @@ export interface PartsBuilder {
   jobs(key: number, centre: Place): (() => Built)[];
   /** The stones on the ballast from one distance along the line to another. */
   stones(from: number, to: number, centre: Place): Part[];
+  /** Whether anything can grow at a place beside a length of the line, told where that is along it and to its side: not on a track, a platform or a tunnel. */
+  grows(key: number): (x: number, y: number, s: number, off: number) => boolean;
   /** A tunnel whole, however long, or its far end would let in the sky. */
   hollow(bore: Bore, centre: Place): Part[];
 }
@@ -284,12 +288,9 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
     return g.setAttribute("dark", new THREE.BufferAttribute(dark, 1));
   }
 
-  // ── One length ───────────────────────────────────────────────────────────
-  function jobs(key: number, centre: Place): (() => Built)[] {
-    const mine = pieces.get(key) ?? [], stops = platformsIn.get(key) ?? [];
+  function grows(key: number): (x: number, y: number, s: number, off: number) => boolean {
     // Neighbours too, so nothing sprouts on a track just over the seam.
-    const beside = [key - 1, key, key + 1].flatMap((k) => pieces.get(k) ?? []), around = beside.filter((p) => !p.covered);
-    const slabs = [key - 1, key, key + 1].flatMap((k) => platformsIn.get(k) ?? []);
+    const near = [key - 1, key, key + 1], around = near.flatMap((k) => pieces.get(k) ?? []).filter((p) => !p.covered), slabs = near.flatMap((k) => platformsIn.get(k) ?? []), mouths = tunnels.mouths.filter((m) => m.s > (key - 1) * CHUNK_M && m.s < (key + 2) * CHUNK_M);
     const clearance = (x: number, y: number, enough: number) => {
       let least = Infinity;
       for (const { points: p } of around) {
@@ -302,6 +303,16 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
       }
       return Math.sqrt(least);
     };
+    return (x, y, s, off) => !mouths.some((m) => Math.abs(s - m.s) < 11 && off > m.left - 9 && off < m.right + 9)
+      && !tunnels.bores.some((b) => s > b.from - 1 && s < b.to + 1 && off > tunnels.across(b, s).left - 1 && off < tunnels.across(b, s).right + 1)
+      && clearance(x, y, 3.6) >= 3.6 && !slabs.some((p) => inside(x, y, p.outline)) && lit(x, y) <= 0.05;
+  }
+
+  // ── One length ───────────────────────────────────────────────────────────
+  function jobs(key: number, centre: Place): (() => Built)[] {
+    const mine = pieces.get(key) ?? [], stops = platformsIn.get(key) ?? [];
+    const beside = [key - 1, key, key + 1].flatMap((k) => pieces.get(k) ?? []);
+    const slabs = [key - 1, key, key + 1].flatMap((k) => platformsIn.get(k) ?? []);
     const made = (...parts: Part[]): Built => ({ parts, boards: [] });
 
     const work: (() => Built)[] = [
@@ -325,21 +336,19 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
         const { frame, wire } = overhead.build(key * CHUNK_M, (key + 1) * CHUNK_M, centre);
         return made(...(frame.empty ? [] : [{ surface: "mast" as const, geometry: frame.geometry() }]), { surface: "wire", geometry: wire.geometry(1) });
       },
-      () => {
-        const places: number[] = [], tint: number[] = [], clump = patches(7), mouths = tunnels.mouths.filter((m) => m.s > (key - 1) * CHUNK_M && m.s < (key + 2) * CHUNK_M), paved = o.paved?.();
+      ...(o.sward ? [] : [() => {
+        const places: number[] = [], tint: number[] = [], clump = patches(7), free = grows(key), paved = o.paved?.();
         for (let i = 0; i < TUFTS; i++) {
           const s = THREE.MathUtils.clamp((key + Math.random()) * CHUNK_M, line.start + 5, line.length - 5), { x, y, heading } = line.at(s);
           const off = (Math.random() < 0.5 ? -1 : 1) * (3.7 + Math.random() ** 2.6 * 62);
           const gx = x + Math.sin(heading) * off, gy = y - Math.cos(heading) * off;
-          if (mouths.some((m) => Math.abs(s - m.s) < 11 && off > m.left - 9 && off < m.right + 9)) continue;
-          if (tunnels.bores.some((b) => s > b.from - 1 && s < b.to + 1 && off > tunnels.across(b, s).left - 1 && off < tunnels.across(b, s).right + 1)) continue;
-          if (clump(gx, gy) < 0.25 + 0.4 * Math.random() || paved?.(gx, gy) || clearance(gx, gy, 3.6) < 3.6 || slabs.some((p) => inside(gx, gy, p.outline)) || lit(gx, gy) > 0.05) continue;
+          if (clump(gx, gy) < 0.25 + 0.4 * Math.random() || paved?.(gx, gy) || !free(gx, gy, s, off)) continue;
           places.push(gx - centre.x, (o.lies?.(gx, gy) ?? line.groundAt(s, off)) - centre.z - 0.02, -(gy - centre.y), Math.random() * 3, 0.08 + Math.random() ** 2 * 0.3);
           const light = 1.05 + 0.4 * Math.random(), dry = 0.9 + 0.25 * Math.random();
           (o.groundTint?.(gx, gy) ?? MEADOW).forEach((v, k) => tint.push(Math.min(255, 255 * v * light * [dry, 1.03, 0.95][k])));
         }
         return made({ surface: "grass", geometry: null, places: new Float32Array(places), tint: new Uint8Array(tint) });
-      },
+      }]),
     ];
     if (o.ownGround) work.unshift(() => made({ surface: "ground", geometry: land(key, centre) }));
     const mineIn = <T extends { s: number }>(list: T[] = []) => list.filter((v) => Math.floor(v.s / CHUNK_M) === key);
@@ -475,6 +484,7 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
   }
 
   return {
+    grows,
     centre: (key) => {
       const { x, y, z } = line.at(THREE.MathUtils.clamp((key + 0.5) * CHUNK_M, line.start + 5, line.length - 5));
       return { x, y, z };
