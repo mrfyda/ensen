@@ -52,8 +52,8 @@ const STONES_BEHIND = 4, STONES_AHEAD = 5, STONES_SPARE = 2;
 const AT_ONCE = 2, AT_ONCE_FIRST = 5;
 /** Lengths of stones behind the train and before it that a cut to somewhere new waits for. */
 const STONES_FIRST = [1, 4] as const;
-/** Milliseconds a frame for putting what was made in the scene. */
-const BUDGET_MS = 2.5, HURRY_MS = 25;
+/** For putting what was made in the scene: milliseconds a frame, and about how many bytes, which go to the graphics card with the picture. More than ten packets of 100 kB hold up Firefox: https://bugzilla.mozilla.org/show_bug.cgi?id=1902867 */
+const BUDGET_MS = 2.5, HURRY_MS = 25, BYTES = 700_000;
 const SEA_M = 0;
 /** Water takes the longest to draw: after all else, only what is seen of it is. */
 const WATER_LAST = 900;
@@ -70,7 +70,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number, makers = openMa
   const line = new Alignment({ ...run.track, ground: { rowM: ROW_M, across: [], z: [] } });
   const root = new THREE.Group(), mesher = new Mesher(), S = createLandSurfaces(cellM), items = new Map<string, Item>();
   let tunnels = new Tunnels(line, []), source: Scenery["source"] | null = null, queue: Wanted[] = [], settling = true;
-  let uploads: { item: Item; run: () => void }[] = [], planned = NaN, stood = NaN, seen = 1;
+  let uploads: { item: Item; bytes: number; run: () => void }[] = [], planned = NaN, stood = NaN, seen = 1;
   const at = { s: 0, x: 0, y: 0, nose: { x: 0, y: 0, z: 0 } };
   const houses = S.houses(null), plants = new PlantLook(seasonOf(run.day));
   let planted = 0;
@@ -133,9 +133,11 @@ export function createNetworkWorld(run: WorldRun, cellM: number, makers = openMa
     if (it.frustumCulled) { it.frustumCulled = false; it.onAfterRender = () => { it.frustumCulled = true; it.onAfterRender = () => {}; }; }
     item.group.add(it);
   }
-  const plain = (item: Item, g: PackedGeometry | null, material: () => THREE.Material, own: boolean, order = 0) => {
+  /** How much there is of an array, a picture, or a thing with such in it. */
+  const bytesOf = (v: unknown): number => (v instanceof ImageBitmap ? 4 * v.width * v.height : ArrayBuffer.isView(v) ? v.byteLength : v && typeof v === "object" ? Object.values(v).reduce((sum: number, it) => sum + bytesOf(it), 0) : 0);
+  const plain = (item: Item, g: PackedGeometry | null, material: () => THREE.Material, own: boolean, order = 0, pictures = 0) => {
     if (!g?.index) return;
-    uploads.push({ item, run: () => {
+    uploads.push({ item, bytes: bytesOf(g) + pictures, run: () => {
       const m = material(), it = new THREE.Mesh(fresh(g), m);
       it.receiveShadow = true;
       it.renderOrder = order;
@@ -146,7 +148,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number, makers = openMa
       hang(item, it);
     } });
   };
-  const nameBoards = (item: Item, boards: Board[]) => { for (const b of boards) uploads.push({ item, run: () => { item.group.add(mesher.board(b, item)); } }); };
+  const nameBoards = (item: Item, boards: Board[]) => { for (const b of boards) uploads.push({ item, bytes: 0, run: () => { item.group.add(mesher.board(b, item)); } }); };
   /** A picture of the land, on the card and off the page's hands. */
   const picture = (item: Item, bitmap: ImageBitmap | null, colours = true): THREE.Texture | null => {
     if (!bitmap) return null;
@@ -175,13 +177,13 @@ export function createNetworkWorld(run: WorldRun, cellM: number, makers = openMa
     if (!item) { if ("picture" in made) made.picture?.close(); if ("marks" in made) made.marks?.close(); return; }                     // left behind meanwhile
     Object.assign(item, made.centre);
     if ("heaps" in made) for (const heap of made.heaps) { standing.add(heap); item.own.push(() => standing.drop(heap)); }
-    const finish = () => uploads.push({ item, run: () => {
+    const finish = () => uploads.push({ item, bytes: 0, run: () => {
       item.done = true;
       if (made.what === "tile") leaveOut(made.id, true);
       if (made.what !== "stones" && made.what !== "square") world.onBuilt?.(made.centre.x, made.centre.y, made.what === "tile" ? TILE_M / 2 : CHUNK_M / 2);
     } });
     if (made.what === "length" || made.what === "tunnel" || made.what === "stones") {
-      for (const p of made.parts) uploads.push({ item, run: () => hang(item, mesher.mesh({ ...p, geometry: p.geometry && fresh(p.geometry) } as Part)) });
+      for (const p of made.parts) uploads.push({ item, bytes: bytesOf(p), run: () => hang(item, mesher.mesh({ ...p, geometry: p.geometry && fresh(p.geometry) } as Part)) });
       if (made.what === "stones") { item.sward = made.sward as Grown | null; planted++; }
       if (made.what === "length") {
         const known = new Map(tunnels.bores.map((b) => [boreId(b), b]));
@@ -197,7 +199,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number, makers = openMa
       item.wet = made.wet;
       item.shore = made.shore;
       const map = picture(item, made.picture), marks = picture(item, made.marks, false);
-      plain(item, made.ground, () => S.ground(map, TILE_M, null, marks, made.centre.z, made.rock), true, GROUND_AFTER.tile);
+      plain(item, made.ground, () => S.ground(map, TILE_M, null, marks, made.centre.z, made.rock), true, GROUND_AFTER.tile, bytesOf(made.picture) + bytesOf(made.marks));
       plain(item, made.houses, () => houses, false, HOUSES_AFTER);
       plain(item, made.spans, () => S.deck, false);
       plain(item, made.walls.stone, () => S.walls[made.rock === "schist" ? "rubble" : "ashlar"], false);
@@ -205,7 +207,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number, makers = openMa
       plain(item, made.walls.steel, () => mesher.surfaces.mast, false);
       nameBoards(item, made.boards);
       const grown = made.plants as Grown | null;
-      if (grown) uploads.push({ item, run: () => {
+      if (grown) uploads.push({ item, bytes: bytesOf(grown), run: () => {
         const it = plants.tile(grown);
         item.grown = grown;
         planted++;
@@ -214,7 +216,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number, makers = openMa
       } });
     } else {
       const map = picture(item, made.picture), mask = maskOf(made.id);
-      plain(item, made.ground, () => S.ground(map, cellM, mask), true, GROUND_AFTER.square);
+      plain(item, made.ground, () => S.ground(map, cellM, mask), true, GROUND_AFTER.square, bytesOf(made.picture));
       plain(item, made.houses, () => S.houses(mask), true, GROUND_AFTER.tile);
       plain(item, made.water, () => S.water, false);
       plain(item, made.hung, () => mesher.surfaces.mast, false);
@@ -306,7 +308,11 @@ export function createNetworkWorld(run: WorldRun, cellM: number, makers = openMa
         settling = done < all.length;
         told("world", done, all.length);
       }
-      for (const end = performance.now() + (settling ? HURRY_MS : BUDGET_MS); uploads.length && performance.now() < end;) uploads.shift()!.run();
+      for (let end = performance.now() + (settling ? HURRY_MS : BUDGET_MS), sent = 0; uploads.length && performance.now() < end && (!sent || settling || sent + uploads[0].bytes < BYTES);) {
+        const { bytes, run } = uploads.shift()!;
+        run();
+        sent += bytes;
+      }
     },
     place(nose, velMs) {
       for (const { group, x, y, z, wanted } of items.values()) {

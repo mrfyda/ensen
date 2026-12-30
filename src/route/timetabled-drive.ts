@@ -47,16 +47,18 @@ export async function openTimetabled(params: URLSearchParams, status: HTMLElemen
   const number = Number(params.get("service")), date = params.get("date") ?? "", board = params.get("board");
   document.title = `Train ${number || ""} · 沿線 ENSEN`;
   const back = `index.html#departures${board ? `/${board}` : ""}`;
+  // The world is what takes longest, so it is begun as soon as the run is known, and what it needs is fetched before that.
+  const makers = openMakers(), modules = Promise.all([import("./network-world.ts"), import("./near-track.ts")]);
   try {
     if (!Number.isInteger(number) || !number || !isDate(date)) throw new Error("The address needs a train and a date, as in route.html?service=19229&date=2026-12-28.");
-    // The world is what takes longest, so it is begun as soon as the run is known, and what it needs is fetched before that.
-    const makers = openMakers(), modules = Promise.all([import("./network-world.ts"), import("./near-track.ts")]), signals = loadSignals(), sources = await networkSources(await loadTimetable()), service = await timetabledService(sources, number, date);
+    const signals = loadSignals(), sources = await networkSources(await loadTimetable()), service = await timetabledService(sources, number, date);
     if (!service) throw new Error(`The timetable has no train ${number} on ${dayName(date, true)}.`);
     told("service");
     const films = filmsOf(service), all = await trainsAround(sources, await signals, service);
     await modules;
     return drive(service, all, await films, makers, sources, params.get("from"), params.get("to"), board);
   } catch (err) {
+    for (const { worker } of makers) worker.terminate();
     const missing = err instanceof MissingFile;
     if (!missing) console.error(err);
     refuse(status, "This train cannot be driven", missing ? `${err.message}, and this train needs it.` : err instanceof Error ? err.message : String(err), back);

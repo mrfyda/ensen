@@ -38,8 +38,8 @@ export interface Afar {
 /** What a car that leans is called in a look. */
 export const LEANS = "leans";
 
-/** What a look is made of, on the page only. */
-interface Built { key: string; kind: Kind; type: Type; cars: UnitCar[]; parts: THREE.Mesh[]; bench: THREE.Group; uses: Made["uses"] }
+/** What a look is made of, on the page only. `kept`: it was made before the drive, and takes too long to make again. */
+interface Built { kept: boolean; key: string; kind: Kind; type: Type; cars: UnitCar[]; parts: THREE.Mesh[]; bench: THREE.Group; uses: Made["uses"] }
 
 interface Type { model: UnitModel; afar: Afar | null; target: THREE.WebGLRenderTarget | null; glow: THREE.WebGLRenderTarget | null }
 /** `usedMs`: when a train last had it; never too long ago for what was made before the drive. */
@@ -51,8 +51,10 @@ const PX = 24;
 const TALL_M = 5.7, WIDE_M = 3.4, GAP_PX = 4;
 /** Where the boxes' faces are: a little inside the car, whose ends are rounded and roof is lower than its pantographs. */
 const SIDE_M = 1.42, END_IN_M = 0.7, ROOF_M = 3.8;
-/** Bytes sent to the graphics card in one frame, looks kept that no train has, and for how long (ms). */
-const BYTES = 1_000_000, SPARE = 8, KEEP_MS = 60_000;
+/** Bytes sent to the graphics card in one frame, which Firefox takes without a wait (network-world.ts); materials made ready in one; looks kept that no train has, and for how long (ms). */
+const BYTES = 700_000, MATERIALS = 6, SPARE = 8, KEEP_MS = 60_000;
+
+const UNSEEN = new THREE.MeshBasicMaterial({ visible: false });
 
 /** What the boxes are covered with: their pictures by daylight, and by their own lamps alone. */
 function boxed(map: THREE.Texture, emissiveMap: THREE.Texture): THREE.Material {
@@ -111,19 +113,29 @@ export class TrainForms {
       types.add(kind.train);
       between();
       await this.turn();
-      if (!this.types.has(kind.train)) this.types.set(kind.train, this.open(kind.train));
-      const type = await this.types.get(kind.train), key = type && this.key(kind, type);
+      const built = await this.first(kind).catch((err: unknown) => { console.error(err); return null; });
       if (this.gone) return;
-      if (!type || !key || this.looks.has(key)) continue;
-      this.looks.set(key, null);
-      const built = await this.assemble(key, kind, type);
-      this.built[near.includes(kind) ? "near" : "others"].push(built);
-      this.renderer.compile(built.bench, camera, this.scene);
-      this.renderer.setRenderTarget(this.daylight);
-      this.renderer.compile(built.bench, this.eye, this.studio);
-      this.renderer.setRenderTarget(null);
+      if (built) this.built[near.includes(kind) ? "near" : "others"].push(built);
     }
     if (types.size) this.renderer.compile(new THREE.Mesh(new THREE.PlaneGeometry(), boxed(this.daylight.texture, this.daylight.texture)), camera, this.scene);
+  }
+
+  /** Builds the first train of a kind, unless there is one that looks the same, with all that is worked out once for it. */
+  private async first(kind: Kind): Promise<Built | null> {
+    const { renderer } = this;
+    if (!this.types.has(kind.train)) this.types.set(kind.train, this.open(kind.train));
+    const type = await this.types.get(kind.train), key = type && this.key(kind, type);
+    if (!type || !key || this.looks.has(key)) return null;
+    this.looks.set(key, null);
+    const built = { ...await this.assemble(key, kind, type), kept: true }, { bench, cars, parts } = built;
+    if (this.gone) return null;
+    for (const { geometry } of parts) { geometry.computeBoundingSphere(); geometry.computeBoundingBox(); }
+    for (const { object } of cars.slice(0, cars.length / kind.coupledUnits)) printOf(object);
+    renderer.compile(bench, this.camera, this.scene);
+    renderer.setRenderTarget(this.daylight);
+    renderer.compile(bench, this.eye, this.studio);
+    renderer.setRenderTarget(null);
+    return built;
   }
 
   /** Makes what was built ready to be seen: at once those that are near, and the others while the train is driven. */
@@ -207,33 +219,92 @@ export class TrainForms {
       });
     }
     for (const it of uses) this.users.set(it, (this.users.get(it) ?? 0) + 1);
-    return { key, kind, type, cars, parts: [...parts.values()], bench, uses: [...uses] };
+    return { kept: false, key, kind, type, cars, parts: [...parts.values()], bench, uses: [...uses] };
   }
 
-  private async finish({ key, kind, type, cars, parts, bench, uses }: Built): Promise<void> {
-    await this.renderer.compileAsync(bench, this.camera, this.scene);
-    await this.send(parts);
+  private async finish({ kept, key, kind, type, cars, parts, bench, uses }: Built): Promise<void> {
+    if (!kept) await this.renderer.compileAsync(bench, this.camera, this.scene);
+    await (this.hurry ? this.sendAll(parts) : this.send(parts, bench));
     if (!type.afar) await this.draw(type, cars.slice(0, cars.length / kind.coupledUnits));
-    this.looks.set(key, { look: { cars, tilt: type.model.tilt }, uses, usedMs: this.hurry ? Infinity : performance.now() });
+    // Drawn on the boxes they were in another light. To go back to that of the world takes a moment for each material.
+    for (const some = new THREE.Group(); parts.length && !this.gone;) {
+      some.children = parts.splice(0, MATERIALS);
+      this.renderer.compile(some, this.camera, this.scene);
+      await this.turn();
+    }
+    this.looks.set(key, { look: { cars, tilt: type.model.tilt }, uses, usedMs: kept ? Infinity : performance.now() });
     this.tidy();
   }
 
-  /** To the graphics card, some of it each frame. */
-  private async send(meshes: THREE.Mesh[]): Promise<void> {
-    const sent = new Set<THREE.Texture>();
-    while (meshes.length && !this.gone) {
-      for (let bytes = 0; meshes.length && bytes < (this.hurry ? Infinity : BYTES);) {
-        const { geometry, material } = meshes.pop()!, it = new THREE.Mesh(geometry, material);
-        it.frustumCulled = false;
-        for (const { array } of [...Object.values(geometry.attributes), ...(geometry.index ? [geometry.index] : [])]) bytes += array.byteLength;
-        for (const v of [material].flat().flatMap((m) => Object.values(m))) if (v instanceof THREE.Texture && !sent.has(v)) { sent.add(v); bytes += 4 * (v.image?.width ?? 0) * (v.image?.height ?? 0); }
-        this.warm.add(it);
+  /** To the graphics card, all of it. */
+  private async sendAll(meshes: THREE.Mesh[]): Promise<void> {
+    for (const { geometry, material } of meshes) this.warm.add(Object.assign(new THREE.Mesh(geometry, material), { frustumCulled: false }));
+    this.renderer.render(this.scene, this.camera);
+    this.warm.clear();
+    await this.turn();
+  }
+
+  /** To the graphics card, a little of it each frame. */
+  private async send(meshes: THREE.Mesh[], all: THREE.Object3D): Promise<void> {
+    for (const t of this.painted(all)) await this.sendPicture(t);
+    const arrays = [...new Set(meshes.flatMap(({ geometry: g }) => [...Object.values(g.attributes), ...(g.index ? [g.index] : [])]))];
+    while (arrays.length && !this.gone) {
+      // three.js sends the arrays of a mesh whose material is not visible, and draws nothing.
+      for (let bytes = 0; arrays.length && (!bytes || bytes + arrays[0].array.byteLength < BYTES);) {
+        const array = arrays.shift()!, g = new THREE.BufferGeometry();
+        if (meshes.some((m) => m.geometry.index === array)) g.setIndex(array as THREE.BufferAttribute); else g.setAttribute("some", array);
+        g.boundingSphere = new THREE.Sphere();
+        this.warm.add(Object.assign(new THREE.Mesh(g, UNSEEN), { frustumCulled: false }));
+        bytes += array.array.byteLength;
       }
-      if (this.hurry) this.renderer.render(this.scene, this.camera);
       await this.turn();
-      await this.turn();                                        // the frame in between has drawn it
+      await this.turn();                                        // the frame in between has sent them
       this.warm.clear();
     }
+  }
+
+  /** The painted pictures on something that are not on the card yet, those that only a shader of ours knows of too. */
+  private painted(on: THREE.Object3D): Set<THREE.Texture> {
+    const { properties } = this.renderer, all = new Set<THREE.Texture>(), materials = new Set<THREE.Material>();
+    on.traverse((it) => { if (it instanceof THREE.Mesh) for (const m of [it.material].flat()) materials.add(m); });
+    for (const m of materials) {
+      const own = Object.values((properties.get(m) as { uniforms?: Record<string, { value: unknown }> }).uniforms ?? {}).map(({ value }) => value);
+      for (const v of [...Object.values(m), ...own]) if (v instanceof THREE.Texture && v.image instanceof HTMLCanvasElement && (properties.get(v) as { __version?: number }).__version !== v.version) all.add(v);
+    }
+    return all;
+  }
+
+  /** One of them, a few rows each frame, and with the last its smaller sizes. */
+  private async sendPicture(t: THREE.Texture): Promise<void> {
+    const { renderer } = this, image = t.image as HTMLCanvasElement, rows = Math.floor(BYTES / 4 / image.width), { generateMipmaps } = t;
+    if (image.height <= rows) { renderer.initTexture(t); await this.turn(); return; }
+    const piece = document.createElement("canvas"), part = new THREE.CanvasTexture(piece);
+    this.makeRoom(t, image);
+    for (let y = 0; y < image.height && !this.gone; y += rows) {
+      Object.assign(piece, { width: image.width, height: Math.min(rows, image.height - y) });
+      piece.getContext("2d")!.drawImage(image, 0, -y);
+      t.generateMipmaps = generateMipmaps && y + rows >= image.height;
+      renderer.copyTextureToTexture(part, t, null, new THREE.Vector2(0, image.height - y - piece.height));
+      await this.turn();
+    }
+    t.generateMipmaps = generateMipmaps;
+  }
+
+  /** Makes room for a picture and all its smaller sizes, with nothing in it yet. */
+  private makeRoom(t: THREE.Texture, { width, height }: HTMLCanvasElement): void {
+    const { renderer } = this, gl = renderer.getContext(), sizes = t.generateMipmaps ? Math.floor(Math.log2(Math.max(width, height))) + 1 : 1;
+    Object.assign(t, { generateMipmaps: false, mipmaps: Array.from({ length: sizes }, (_, i) => ({ width: Math.max(1, width >> i), height: Math.max(1, height >> i) })) });
+    t.source.dataReady = false;
+    renderer.initTexture(t);
+    t.source.dataReady = true;
+    t.mipmaps = [];
+    // Firefox writes noughts all over one that is filled in part, which holds a frame for up to 50 ms, but not if it was cleared as a target.
+    const target = gl.createFramebuffer(), { __webglTexture: made } = renderer.properties.get(t) as { __webglTexture: WebGLTexture };
+    renderer.state.bindFramebuffer(gl.FRAMEBUFFER, target);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, made, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    renderer.state.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.deleteFramebuffer(target);
   }
 
   // ── The boxes ───────────────────────────────────────────────────────────
