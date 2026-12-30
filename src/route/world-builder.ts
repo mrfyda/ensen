@@ -493,6 +493,8 @@ type Laid = Stretch["laid"][number];
 const NO_RAILS: Rails = { apart: () => Infinity, floor: () => -Infinity, all: [], near: () => false, ceiling: () => Infinity, inTheWay: () => false };
 /** Either side of a track the ground is level with its bed; from there a cutting rises, this much per metre. */
 const LEVEL_M = 5.5, CUTTING = 1.5;
+/** The ground before a wall lies so much over the bed of the track there (m). */
+const FOOT_UP_M = 0.1;
 
 /** Half of what lies level under a track, how much a bank falls for every metre out from there, and how much of it stays where the ground beside was dug for a lower track. */
 const SHELF_M = 3, BANK = 1 / 1.5, HELD_M = 1.4;
@@ -512,24 +514,32 @@ export function railsIn(all: Laid[]): Rails {
     // Its points are 5 m apart, so a track can pass nearer than any of them.
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const t of cells.get(key(i + a, j + b)) ?? []) see(t, Math.sqrt(Math.max(0, (t.x - x) ** 2 + (t.y - y) ** 2 - 6)));
   };
-  type Held = NonNullable<ReturnType<NonNullable<Rails["step"]>>>;
+  /** `foot` is how high the ground lies before the wall, up to `free` metres from it: as level as the bed of the track there. */
+  type Held = NonNullable<ReturnType<NonNullable<Rails["step"]>>> & { foot: number; free: number };
   let held: Map<number, Held[]> | null = null;
   /** Along every track that a wall holds up above another: where the ground stops (land-things.ts builds the wall). */
   function holding(): Map<number, Held[]> {
     const out = new Map<number, Held[]>();
     for (const [t, u] of after) {
       if (!t.open || t.deck) continue;
-      const l = Math.hypot(u.x - t.x, u.y - t.y) || 1, lower = [Infinity, Infinity], nx = (u.y - t.y) / l, ny = (t.x - u.x) / l;
-      each(t.x, t.y, (o) => { const at = (o.x - t.x) * nx + (o.y - t.y) * ny; if (o.open && o.z < t.z - LOWER_M && Math.abs(o.x - t.x) < 14 && Math.abs(o.y - t.y) < 14) { const k = at > 0 ? 1 : 0; lower[k] = Math.min(lower[k], Math.abs(at)); } });
+      const l = Math.hypot(u.x - t.x, u.y - t.y) || 1, lower = [Infinity, Infinity], beds = [0, 0], nx = (u.y - t.y) / l, ny = (t.x - u.x) / l;
+      each(t.x, t.y, (o) => { const at = (o.x - t.x) * nx + (o.y - t.y) * ny; if (o.open && o.z < t.z - LOWER_M && Math.abs(o.x - t.x) < 14 && Math.abs(o.y - t.y) < 14) { const k = at > 0 ? 1 : 0; if (Math.abs(at) < lower[k]) { lower[k] = Math.abs(at); beds[k] = o.z - BED_M; } } });
       for (const k of [0, 1]) {
         const off = Math.min(HOLDS_AT_M, lower[k] - CLEAR_M) - 0.12, side = k ? 1 : -1;
         if (lower[k] === Infinity || off < 1.45) continue;
-        const it = { x: t.x + nx * side * off, y: t.y + ny * side * off, nx: nx * side, ny: ny * side, z: t.z - BED_M }, id = key(Math.floor(it.x / CELL), Math.floor(it.y / CELL)), list = out.get(id);
+        const it = { x: t.x + nx * side * off, y: t.y + ny * side * off, nx: nx * side, ny: ny * side, z: t.z - BED_M, foot: beds[k] + FOOT_UP_M, free: lower[k] - off }, id = key(Math.floor(it.x / CELL), Math.floor(it.y / CELL)), list = out.get(id);
         if (list) list.push(it); else out.set(id, [it]);
       }
     }
     return out;
   }
+  /** Every wall near a place that holds up a track: how far out before it that is. */
+  const walls = (x: number, y: number, see: (h: Held, out: number) => void) => {
+    held ??= holding();
+    if (held.size) for (let i = Math.floor(x / CELL) - 1, to = i + 2; i <= to; i++) for (let j = Math.floor(y / CELL) - 1, up = j + 2; j <= up; j++) for (const h of held.get(key(i, j)) ?? []) if (Math.abs((x - h.x) * h.ny - (y - h.y) * h.nx) < 4) see(h, (x - h.x) * h.nx + (y - h.y) * h.ny);
+  };
+  /** No earth lies against the foot of a wall that holds up another track. */
+  const footAt = (x: number, y: number) => { let foot = Infinity; walls(x, y, (h, out) => { if (out > 0 && out < h.free) foot = Math.min(foot, h.foot); }); return foot; };
   return {
     all,
     floor(x, y) {
@@ -542,7 +552,7 @@ export function railsIn(all: Laid[]): Rails {
         if (d < HELD_M && t.z > held) { held = t.z; low = d; }
       });
       if (held > -Infinity) each(x, y, (t, d) => { if (t.open && t.z < held - LEVEL_WITH_M && (d < low + 1 || (t.z > held - STEP_M && d < BESIDE_M))) held = -Infinity; });
-      return Math.max(Math.min(bank, dug), held - BED_M);
+      return Math.max(bank > -Infinity ? Math.min(bank, dug, footAt(x, y)) : bank, held - BED_M);
     },
     apart(x, y) {
       let least = Infinity;
@@ -553,18 +563,13 @@ export function railsIn(all: Laid[]): Rails {
       return least;
     },
     step(x, y) {
-      held ??= holding();
       let best: Held | null = null, least = 4;
-      const i = Math.floor(x / CELL), j = Math.floor(y / CELL);
-      if (held.size) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const h of held.get(key(i + a, j + b)) ?? []) {
-        const along = Math.abs((x - h.x) * h.ny - (y - h.y) * h.nx), out = Math.abs((x - h.x) * h.nx + (y - h.y) * h.ny);
-        if (along < 4 && out < least) { least = out; best = h; }
-      }
+      walls(x, y, (h, out) => { if (Math.abs(out) < least) { least = Math.abs(out); best = h; } });
       return best;
     },
     near(x, y) { let is = false; each(x, y, (_, d) => { is ||= d < 3; }); return is; },
     inTheWay(x, y, low, high) { let is = false; each(x, y, (t, d) => { is ||= d < 2 && low < t.z + 4.8 && high > t.z - 0.4; }); return is; },
-    ceiling(x, y) { let most = Infinity; each(x, y, (t, d) => { if (t.open) most = Math.min(most, t.z - BED_M + Math.max(0, d - LEVEL_M) * CUTTING); }); return most; },
+    ceiling(x, y) { let most = Infinity; each(x, y, (t, d) => { if (t.open) most = Math.min(most, t.z - BED_M + Math.max(0, d - LEVEL_M) * CUTTING); }); return most < Infinity ? Math.min(most, footAt(x, y)) : most; },
   };
 }
 
