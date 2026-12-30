@@ -18,8 +18,8 @@ import type { Part } from "./world-parts.ts";
 export interface Bed { timber: boolean; brown: boolean }
 export const PLAIN_BED: Bed = { timber: false, brown: false };
 
-/** A length of one track. `lamp` is how much a platform's lamps light it, `dark` how far a tunnel shuts the daylight out, and `bare` where it lies on steel with no ballast. */
-export interface Piece { points: number[]; z: number[]; along: number; covered: boolean; dark?: number[]; lamp?: number[]; bare?: boolean[]; gaugeM: number; bed: Bed }
+/** A length of one track. `lamp` is how much a platform's lamps light it, `dark` how far a tunnel shuts the daylight out, `bare` where it lies on steel with no ballast, and `slab` where it is let into concrete. */
+export interface Piece { points: number[]; z: number[]; along: number; covered: boolean; dark?: number[]; lamp?: number[]; bare?: boolean[]; gaugeM: number; bed: Bed; slab?: boolean }
 
 /** The picture of the ballast repeats in this. */
 export const BALLAST_TILE_M = 4;

@@ -1,0 +1,58 @@
+# What the inside of the railway's tunnels looks like, by photographs and descriptions. tools/tunnels.ts puts them
+# with what is assumed of all others, by age and region, into tunnels.json.
+#
+# near:   a place in it, in metres of the national grid (EPSG:3763)
+# walls, vault: ashlar, brick, concrete, sprayed (concrete) or rock (src/route/tunnel-lining.ts says what each is)
+# front:  stone or concrete
+# slab:   rails let into a floor of concrete
+# lamps:  white or sodium
+# main:   a pipe for the fire brigade and a band that shows the way out
+tunnels:
+  - near: [-88874, -104437]
+    name: Túnel do Rossio
+    source: "Wikipedia (pt), Túnel do Rossio: lined anew in concrete and given a floor of concrete with embedded rails, 2004-2008; Wikimedia Commons, Tunnel Rossio.jpg and Estação do Rossio, Lisboa, 2016 (19).jpg"
+    walls: concrete
+    vault: concrete
+    front: stone
+    slab: true
+    lamps: white
+    main: true
+  - near: [-90613, -109702]
+    name: Túnel do Pragal
+    source: "Wikipedia (pt), Túnel do Pragal: reinforced concrete, both tracks embedded in a smooth floor of concrete"
+    walls: concrete
+    vault: concrete
+    front: concrete
+    slab: true
+  - near: [-39449, 163930]
+    name: Túnel de São Bento
+    source: "Wikimedia Commons, Túnel D. Carlos I - Linhas 4-5-6 (5547549755).jpg and the others of that set"
+    walls: ashlar
+    vault: ashlar
+    front: stone
+    lamps: sodium
+  - near: [-93173, -77645]
+    name: Túnel de Sapataria
+    source: "Wikipedia (pt), Túnel de Sapataria: a vault of sprayed concrete on walls of masonry"
+    walls: ashlar
+    vault: sprayed
+    front: stone
+  - near: [64110, 165891]
+    name: Túnel da Valeira
+    source: "Wikimedia Commons, Linha do Douro (25062407616).jpg and Douro tunnel 1204 (53174578541).jpg: driven through one cliff of granite; its inside is assumed"
+    walls: rock
+    vault: rock
+    front: stone
+  - near: [-43007, 148629]
+    name: Túnel de Espinho, Linha do Norte
+    source: "Wikipedia (pt), Estação Ferroviária de Espinho: the line was put under the ground, opened 4 May 2008"
+    walls: concrete
+    vault: concrete
+    front: concrete
+    lamps: white
+  - near: [-34979, 184003]
+    name: Túnel da Trofa
+    source: "Wikipedia (pt), Linha do Minho: 1404 m, part of the new line round Trofa"
+    walls: concrete
+    vault: concrete
+    front: concrete

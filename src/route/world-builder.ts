@@ -18,6 +18,7 @@ import { settledBy, squareMesh, tileMesh, TILES } from "./land-mesh.ts";
 import { BARE, BY_TRACK_M, COLOUR, mulberry, OPEN_LAND, RASTER, SquareThings } from "./land-things.ts";
 import { NearTrack } from "./near-track.ts";
 import { createOverheadLine } from "./overhead-line.ts";
+import { TunnelBook } from "./tunnel-book.ts";
 import { Tunnels } from "./tunnels.ts";
 import { CHUNK_M, createPartsBuilder, lampLight } from "./world-parts.ts";
 
@@ -29,7 +30,7 @@ import type { Ground, RunTrack, Stretch } from "./near-track.ts";
 import type { Place } from "./ribbon.ts";
 import type { Bore } from "./tunnels.ts";
 import type { Board, Part, PartsBuilder } from "./world-parts.ts";
-import type { NetworkBridges, NetworkPiece, NetworkRock, RailwayNetwork, Scenery, SceneryGround, SceneryThings } from "../../schemas/types.js";
+import type { NetworkBridges, NetworkPiece, NetworkRock, NetworkTunnels, RailwayNetwork, Scenery, SceneryGround, SceneryThings } from "../../schemas/types.js";
 
 export interface WorldSources {
   index: RailwayNetwork;
@@ -40,6 +41,7 @@ export interface WorldSources {
   rock?: NetworkRock;
   /** Left out, all bridges are of concrete. */
   bridges?: NetworkBridges;
+  tunnels?: NetworkTunnels;
   ground(id: string): Promise<SceneryGround>;
   things(id: string): Promise<SceneryThings>;
 }
@@ -118,13 +120,14 @@ export class WorldBuilder {
   /** Points of the path in each tile. */
   private readonly along = new Map<string, number[]>();
   private readonly bridges: BridgeBook;
+  private readonly linings: TunnelBook;
   private readonly rasters = new Map<string, Uint8ClampedArray>();
   private readonly canvas: ((px: number) => OffscreenCanvas) | null;
   private readonly patches: OffscreenCanvas[] = [];
   private readonly tints = new Map<string, readonly [number, number, number]>();
 
   constructor(sources: WorldSources, run: WorldRun, canvas: ((px: number) => OffscreenCanvas) | null) {
-    this.sources = sources; this.run = run; this.canvas = canvas; this.bridges = new BridgeBook(sources.bridges);
+    this.sources = sources; this.run = run; this.canvas = canvas; this.bridges = new BridgeBook(sources.bridges); this.linings = new TunnelBook(sources.tunnels);
     const names = new Map(sources.index.stops.map((s) => [s.id, s.name]));
     this.track = new NearTrack(run.track, sources.index, (id) => sources.piece(id), (stop) => run.names[stop] ?? names.get(stop) ?? stop, {
       at: (x, y) => this.land.at(x, y), near: (line, from, to) => this.land.along(line, from, to),
@@ -181,7 +184,7 @@ export class WorldBuilder {
     const tunnels = new Tunnels(line, stretch.tunnels), overhead = createOverheadLine(line, stretch, tunnels, this.run.wireM, 0, [from, to]);
     for (const p of stretch.platforms) for (let i = 0; i < p.outline.length; i += 2) this.land.things(p.outline[i], p.outline[i + 1])?.overPlatforms([p]);
     const rails = railsIn(stretch.laid), parts = createPartsBuilder({
-      line, plan: stretch, tunnels, overhead, gaugeM: stretch.gaugeM, bed: stretch.bed, sleeperSpacingM: this.run.sleeperSpacingM, ownGround: false, lamps: true, bridges: this.bridges,
+      line, plan: stretch, tunnels, overhead, gaugeM: stretch.gaugeM, bed: stretch.bed, sleeperSpacingM: this.run.sleeperSpacingM, ownGround: false, lamps: true, bridges: this.bridges, linings: this.linings,
       paved: () => (x, y) => this.bare(x, y),
       groundTint: (x, y) => this.tint(x, y),
       lies: (x, y) => settledBy(rails, x, y, this.land.at(x, y)),
@@ -199,7 +202,7 @@ export class WorldBuilder {
     const rows = CHUNK_M / ROW_M + 1, z = new Float32Array(rows * ACROSS.length), lamps: number[] = [], roofed: number[] = [];
     for (let r = 0; r < rows; r++) {
       const s = Math.max(line.start + 3, Math.min(line.length - 3, from + r * ROW_M)), { x, y, heading } = line.at(s), roof = (off: number) => { const u = x + Math.sin(heading) * off, v = y - Math.cos(heading) * off; return this.land.things(u, v)?.roofOver(u, v) ?? null; };
-      lamps.push(lampLight(x, y, stretch.platforms));
+      lamps.push(lampLight(x, y, stretch.platforms) || builder.tunnelLamps(s));
       roofed.push(ROOFED_M.filter((off) => roof(off) !== null).length / ROOFED_M.length);
       ACROSS.forEach((off, c) => { z[r * ACROSS.length + c] = line.groundAt(s, off); });
     }
@@ -217,7 +220,8 @@ export class WorldBuilder {
       const { stretch, parts } = await made, bore = stretch.tunnels.find((b) => boreId(b) === id);
       if (!bore) continue;
       const { line } = this.track, whole = new Tunnels(line, stretch.tunnels), { x, y, z } = line.at((bore.from + bore.to) / 2), centre = { x, y, z };
-      return { what: "tunnel", id, centre, parts: (bore.from > stretch.line.start && bore.to < stretch.line.length ? parts : builderFor(line, stretch, whole)).hollow(bore, centre).map(settled) };
+      for (const s of [bore.from, bore.to]) await this.land.along(line, s - 20, s + 20);
+      return { what: "tunnel", id, centre, parts: (bore.from > stretch.line.start && bore.to < stretch.line.length ? parts : builderFor(line, stretch, whole, this.linings)).hollow(bore, centre).map(settled) };
     }
     throw new Error(`no tunnel ${id} near the train`);
   }
@@ -461,9 +465,9 @@ function byTrack(data: Uint8ClampedArray, px: number, x: number, y: number, all:
 const tileId = (x: number, y: number) => `${Math.floor(x / TILE_M)}_${Math.floor(y / TILE_M)}`;
 
 /** A builder that can hollow out a tunnel longer than the stretch it was found in. */
-function builderFor(line: Alignment, stretch: Stretch, tunnels: Tunnels): PartsBuilder {
+function builderFor(line: Alignment, stretch: Stretch, tunnels: Tunnels, linings: TunnelBook): PartsBuilder {
   const none: TrackPlan = { ...stretch, path: line.points, pathZ: line.heights, railed: [0, 1], tracks: [], bridges: [], platforms: [], tunnels: [], pathWires: [] };
-  return createPartsBuilder({ line, plan: none, tunnels, overhead: { rows: [], held: () => [], build: () => { throw new Error("no wires here"); } }, gaugeM: stretch.gaugeM, sleeperSpacingM: 1, ownGround: false, lamps: false });
+  return createPartsBuilder({ line, plan: none, tunnels, overhead: { rows: [], held: () => [], build: () => { throw new Error("no wires here"); } }, gaugeM: stretch.gaugeM, sleeperSpacingM: 1, ownGround: false, lamps: false, linings });
 }
 
 // ── The land's heights ──────────────────────────────────────────────────────

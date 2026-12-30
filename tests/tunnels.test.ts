@@ -5,6 +5,8 @@ import assert from "node:assert/strict";
 
 import { Alignment, straightTrack } from "../src/route/alignment.ts";
 import { createOverheadLine } from "../src/route/overhead-line.ts";
+import { frontOf } from "../src/route/tunnel-fronts.ts";
+import { lineTunnel } from "../src/route/tunnel-lining.ts";
 import { Tunnels } from "../src/route/tunnels.ts";
 import type { Bore } from "../src/route/tunnels.ts";
 
@@ -36,11 +38,11 @@ test("a train and its wires fit inside", () => {
 });
 
 test("lining and front stay inside the bore's length and leave no way in for the ground", () => {
-  const t = new Tunnels(line, [bore(200, 600)]), { lining } = t.bore(t.bores[0], centre, 2.6);
+  const t = new Tunnels(line, [bore(200, 600)]), look = { walls: "ashlar", vault: "ashlar", front: "stone" } as const, lining = lineTunnel(t, t.bores[0], look, centre, 2.6).linings.get("ashlar")!;
   lining.computeBoundingBox();
   assert.ok(Math.abs(lining.boundingBox!.min.x - (200 - 500)) < 0.1 && Math.abs(lining.boundingBox!.max.x - (600 - 500)) < 0.1);
   for (const m of t.mouths) {
-    const front = t.front(m, centre);
+    const front = frontOf(line, m, look, centre, { ground: () => 0, free: () => true }, t.mouths).geometry()!;
     front.computeBoundingBox();
     const { min, max } = front.boundingBox!, { beside, top } = Tunnels.front(m);
     assert.ok(max.y >= top - 0.01 && max.z - min.z >= m.right - m.left + 2 * beside);
