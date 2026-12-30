@@ -13,6 +13,7 @@ import { Tunnels } from "./tunnels.ts";
 import type { Alignment } from "./alignment.ts";
 import type { Place } from "./ribbon.ts";
 import type { Shore } from "./shores.ts";
+import type { Bore } from "./tunnels.ts";
 
 /** A square is this many tiles wide. */
 export const TILES = 16;
@@ -28,6 +29,10 @@ const PART_M = 16, FADE_M = 8;
 const FREE_IN_M = 22, MOUTH_M = 12;
 /** Either side of our own track that steep ground may not come nearer than. */
 const ROOM_M = 2.9;
+/** From the inside of a tunnel's wall to where ground beside it begins: a little less than the wall is thick. */
+const WALL_M = 0.45;
+/** Lower steps than this from its roof to the land beside it are left as slopes (m). */
+const SHELF_M = 1.2;
 
 /** Ground heights by place, wherever they come from. */
 export interface Heights {
@@ -109,6 +114,11 @@ export function tileMesh(land: Heights, at: Place, sizeM: number, dig: Digging |
     const steep = ease(climb(x, y, e), 0.4, 0.95) * ease(d, FROM_BED_M, FROM_BED_M + 2.5) * ease(d, ROUGH_WITHIN_M, ROUGH_WITHIN_M - 3);
     return steep && steep * (1.3 * lumps(x / 4.3, y / 4.3) + 0.8 * lumps(x / 1.9 + 7, y / 1.9));
   };
+  /** Height on the edge between two corners of a larger cell: as straight as that, but where it drops from a tunnel's roof. */
+  const along = (x: number, y: number, a: [number, number], b: [number, number], f: number): number => {
+    const [u, v] = [settled(...a), settled(...b)];
+    return Math.abs(v - u) > SHELF_M && near?.drops(a, b) ? settled(x, y) : u + f * (v - u);
+  };
   const patch = (x0: number, y0: number, step: number, n: number) => {
     // By a tunnel the ground is worked on, and has to be fine enough for it.
     const worked = near?.touches(x0, y0, step * n) ?? false;
@@ -120,8 +130,8 @@ export function tileMesh(land: Heights, at: Place, sizeM: number, dig: Digging |
         let z = bank ? surface.at(x, y) : settled(x, y);
         // Where it meets ground of larger cells it is as straight as their edge.
         if (coarser && a && b) { if (coarser(a, 0) || coarser(0, b) || coarser(a, b)) z = settled(x, y); }
-        else if (coarser && a && coarser(a, 0)) z = settled(x, y0) + (r / n) * (settled(x, y0 + n * step) - settled(x, y0));
-        else if (coarser && b && coarser(0, b)) z = settled(x0, y) + (c / n) * (settled(x0 + n * step, y) - settled(x0, y));
+        else if (coarser && a && coarser(a, 0)) z = along(x, y, [x, y0], [x, y0 + n * step], r / n);
+        else if (coarser && b && coarser(0, b)) z = along(x, y, [x0, y], [x0 + n * step, y], c / n);
         ids.push(soup.add(x - at.x, z - at.z, -(y - at.y), slopeAt(surface, x, y, step)));
         places.push([x, y, z]);
       }
@@ -212,17 +222,36 @@ function digging({ line, tunnels, ceiling, floor, apart, railed: [first, last] =
     return false;
   }
 
+  /** The outside of a tunnel's walls, or of the walls of the next one where that is nearer: metres right of our path. */
+  function sides(b: Bore, s: number, a = tunnels.across(b, s)): [number, number] {
+    let [left, right] = [a.left - WALL_M, a.right + WALL_M];
+    for (const o of bores) if (o !== b && s > o.from && s < o.to) { const n = tunnels.across(o, s); if (n.left > a.left + 2) right = Math.min(right, Math.max(a.right, n.left - 0.03)); if (n.right < a.right - 2) left = Math.max(left, Math.min(a.left, n.right + 0.03)); }
+    return [left, right];
+  }
+  /** Whether a tunnel through earth has its roof over a place. */
+  function roofs(b: Bore, { s, off }: { s: number; off: number }): boolean {
+    if (b.kind === "slab" || s < b.from || s > b.to) return false;
+    const [left, right] = sides(b, s);
+    return off > left && off < right;
+  }
+  /** Whether one of two places is over a tunnel and the other beside it. */
+  function drops(p: [number, number], q: [number, number]): boolean {
+    const [a, b] = [locate(...p), locate(...q)];
+    return !!a && !!b && bores.some((v) => roofs(v, a) !== roofs(v, b));
+  }
+
   function settle(x: number, y: number, z: number): number {
     // Whatever the survey made of it.
     const most = ceiling(x, y);
     z = settledBy({ ceiling: () => most, floor }, x, y, z);
     const at = bores.length ? locate(x, y) : null;
     if (!at) return z;
-    let hollow = Infinity;
+    const roofed = bores.some((b) => roofs(b, at));
     for (const b of bores) {
       if (at.s < b.from - 6 || at.s > b.to + 6) continue;
       const a = tunnels.across(b, Math.max(b.from, Math.min(b.to, at.s)));
       if (b.kind === "slab") {
+        if (roofed) continue;                                                 // of a tunnel beside it
         const beside = Math.max(0, a.left + 2.6 - at.off, at.off - a.right + 2.6);
         z = Math.min(z, a.z - BED_M + Math.max(beside - 6, 0) / 1.5);
         continue;
@@ -230,15 +259,13 @@ function digging({ line, tunnels, ceiling, floor, apart, railed: [first, last] =
       // Wide enough that no triangle dips into the bore; but by a mouth no wider than its front wall hides.
       const deep = Math.min(b.opens[0] ? at.s - b.from : Infinity, b.opens[1] ? b.to - at.s : Infinity) > MOUTH_M ? 5.5 : 1;
       if (at.s < b.from || at.s > b.to || at.off < a.left - deep || at.off > a.right + deep) continue;
-      const cover = a.z + a.roof + COVER_M, within = at.off > a.left && at.off < a.right;
+      const cover = a.z + a.roof + COVER_M, within = roofs(b, at);
       // Open track beside or over the tunnel stays open; but a piece of it inside, as low as the tunnel's own, is only track the map forgot to say is covered.
       // Beside a track over it that is as good as level the hill stands all the same.
-      const own = most < a.z + 0.6 + 1.5 * Math.max(0, (a.right - a.left) / 2 - 5.5), beside = most < a.z + 3 && apart(x, y) > ROOM_M + 0.6;
+      const own = most < a.z + 0.6 + 1.5 * Math.max(0, (a.right - a.left) / 2 - 5.5), beside = most < a.z + a.roof && apart(x, y) > 1.2;
       z = Math.max(z, within && (own || beside) ? cover : Math.min(cover, most));
-      // Where a cutting beside it leaves its roof bare, there is none inside it either.
-      if (at.off > a.left - 0.8 && at.off < a.right + 0.8 && z > a.z - BED_M && z < a.z + a.roof + 0.4) hollow = Math.min(hollow, a.z - BED_M);
     }
-    return Math.min(z, hollow);
+    return z;
   }
 
   interface Corner { id: number; x: number; y: number; z: number }
@@ -267,13 +294,14 @@ function digging({ line, tunnels, ceiling, floor, apart, railed: [first, last] =
       return Math.min(...d) < FREE_IN_M && Math.max(...d) > -FREE_IN_M && Math.min(...off) < n.hi + FADE_M && Math.max(...off) > n.lo - FADE_M;
     });
     const beside = high - low > 1.5 ? open(middle, low, high) : null;
-    if (!close.length && !beside) return false;
+    if (!close.length && !beside && !(high - low > SHELF_M && bores.length)) return false;
     const across = close.filter((n) => {
       const d = t.map(n.ahead);
       return Math.min(...d) <= 0 && Math.max(...d) > 0 && t.some((v) => n.past(n.right(v)) < FADE_M);
     }).sort((a, b) => a.past(a.right(middle)) - b.past(b.right(middle)))[0];
     let polygons: Point[][] = [t];
-    if (across) polygons = part(t, across, close, soup, at);
+    const shelf = !across && high - low > SHELF_M ? shelved(t, middle, low, soup, at) : null;
+    if (across) polygons = part(t, across, close, soup, at); else if (shelf) polygons = shelf;
     // Whatever still hangs in a way in is taken out.
     let cleared = close.reduce((list, n) => list.flatMap((p) => without(p, n.free)), polygons);
     if (beside) {
@@ -291,11 +319,35 @@ function digging({ line, tunnels, ceiling, floor, apart, railed: [first, last] =
     if (cleared.length === 1 && cleared[0] === t) return false;
     const nor = soup.nor.slice(3 * t[0].id, 3 * t[0].id + 3);
     for (const p of cleared) {
-      const up = across ? facing(p) : nor;
+      const up = across || shelf ? facing(p) : nor;
       const ids = p.map((v) => soup.add(v.x - at.x, v.z - at.z, -(v.y - at.y), up));
       for (let i = 1; i + 1 < ids.length; i++) soup.index.push(ids[0], ids[i], ids[i + 1]);
     }
     return true;
+  }
+
+  /** Where the land drops away beside a tunnel it does so at once, along the outside of its wall, and not through it. */
+  function shelved(t: Corner[], middle: Pick<Point, "x" | "y">, low: number, soup: Soup, at: Place): Point[][] | null {
+    const on = locate(middle.x, middle.y);
+    if (!on) return null;
+    const pose = line.at(on.s), sin = Math.sin(pose.heading), cos = Math.cos(pose.heading), right = (v: Pick<Point, "x" | "y">) => (v.x - pose.x) * sin - (v.y - pose.y) * cos, off = t.map(right);
+    for (const b of bores) {
+      if (b.kind === "slab" || on.s < b.from || on.s > b.to) continue;
+      const a = tunnels.across(b, on.s);
+      if (low > a.z + a.roof + 0.2) continue;
+      for (const [i, edge] of sides(b, on.s, a).entries()) {
+        const side = i ? 1 : -1;
+        const over = off.map((v) => (edge - v) * side > 0), inner = t.filter((_, i) => over[i]), outer = t.filter((_, i) => !over[i]);
+        if (!inner.length || !outer.length || Math.min(...inner.map((v) => v.z)) < a.z + a.roof || Math.min(...outer.map((v) => v.z)) > a.z + a.roof) continue;
+        const cut = [0, 1, 2].flatMap((i) => { const j = (i + 1) % 3; if (over[i] === over[j]) return []; const f = (edge - off[i]) / (off[j] - off[i]), [p, q] = over[i] ? [t[i], t[j]] : [t[j], t[i]]; return [{ i, x: t[i].x + f * (t[j].x - t[i].x), y: t[i].y + f * (t[j].y - t[i].y), high: p.z, low: Math.min(q.z, p.z) }]; });
+        const face = [sin * side, 0, cos * side], wall = cut.flatMap((c) => [c.high, c.low].map((z) => soup.add(c.x - at.x, z - at.z, -(c.y - at.y), face)));
+        // Seen from beyond the wall.
+        const onward = ((cut[1].x - cut[0].x) * cos + (cut[1].y - cut[0].y) * sin) * side;
+        soup.index.push(...(onward > 0 ? [wall[0], wall[1], wall[2], wall[2], wall[1], wall[3]] : [wall[0], wall[2], wall[1], wall[2], wall[3], wall[1]]));
+        return [true, false].map((inside) => [0, 1, 2].flatMap((i): Point[] => { const c = cut.find((v) => v.i === i); return [...(over[i] === inside ? [t[i]] : []), ...(c ? [{ x: c.x, y: c.y, z: inside ? c.high : c.low }] : [])]; }));
+      }
+    }
+    return null;
   }
 
   /** Whether a cell is where a mouth parts the ground, or right beside that. */
@@ -345,7 +397,7 @@ function digging({ line, tunnels, ceiling, floor, apart, railed: [first, last] =
     }
     return sides;
   }
-  return { settle, parts, touches, onTrack, byMouth };
+  return { settle, parts, touches, onTrack, byMouth, drops };
 }
 
 /** Which way a flat piece of ground faces, in the scene. */

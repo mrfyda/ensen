@@ -29,15 +29,19 @@ const SHORT_M = 15, SHALLOW_M = 6.5, DEEP_M = 10;
 const THIN_M = 8, WIDE_M = 10, LASTS_M = 80;
 /** Closer than this to an open track no wall fits between: that one is in there too. */
 const TIGHT_M = 4.9;
+/** A higher track no further out than this from the last one inside lies on the roof; up to the second it stands beside the wall, which makes room for it. */
+const OVER_M = 3.7, BY_WALL_M = 4.95;
 /** From the first track to the last: more than an arch is built over. */
 const SPAN_M = 16;
 const LEVEL_M = 1.5;
+/** So much closer to a track than usual a wall can stand; and further off than anything beside it. */
+const NARROW_M = 0.5, FAR_M = 1e4;
 const SIDE_M = 2.6, SPRING_M = 2.2, WIRE_M = 5.5;
 /** Places either side over which a changing width is eased. */
 const EVEN = 3;
 
 interface Met { off: number; z: number; dark: boolean; wired: boolean }
-interface Group { left: number; right: number; z: number; wired: boolean; up: number }
+interface Group { left: number; right: number; z: number; wired: boolean; up: number; least: number; most: number }
 type Found = Map<number, Group>;
 
 /** The bores between two distances. */
@@ -54,13 +58,14 @@ export function findBores(line: Alignment, tracks: Laid[], from: number, to: num
     const groups: Group[] = [];
     met.get(k)!.forEach((floor, n) => floor.forEach(({ off, z, wired }, i) => {
       const g = groups[groups.length - 1];
-      if (i && !walls.has(`${k},${n},${i - 1}`)) { g.right = off; g.wired ||= wired; } else groups.push({ left: off, right: off, z, wired, up: Infinity });
+      if (i && !walls.has(`${k},${n},${i - 1}`)) { g.right = off; g.wired ||= wired; } else groups.push({ left: off, right: off, z, wired, up: Infinity, least: -Infinity, most: Infinity });
     }));
     for (const g of groups) {
       for (const { off, z, dark } of [...row(k), ...row(k).toReversed()]) {
         if (Math.abs(z - g.z) < LEVEL_M) {
           if (!dark && g.left - TIGHT_M < off && off < g.right + TIGHT_M) { g.left = Math.min(g.left, off); g.right = Math.max(g.right, off); }
-        } else if (z > g.z && g.left - 6 < off && off < g.right + 6) g.up = Math.min(g.up, z - g.z);
+        } else if (z > g.z && g.left - OVER_M < off && off < g.right + OVER_M) g.up = Math.min(g.up, z - g.z);
+        else if (z > g.z && z < g.z + 9) { if (off < g.left) g.least = Math.max(g.least, off + BY_WALL_M); else g.most = Math.min(g.most, off - BY_WALL_M); }
       }
     }
     /** Whether a track of `now` passes a mouth on the way to place `j`, where the bore is `was`. */
@@ -96,7 +101,8 @@ export function findBores(line: Alignment, tracks: Laid[], from: number, to: num
     const g = each.map((k) => b.get(k)!), start = a * STEP_M - STEP_M / 2, end = z * STEP_M + STEP_M / 2;      // the ends lie anywhere between two places
     const over = g.map((v, i) => line.groundAt(start + ((end - start) * i) / (g.length - 1), (v.left + v.right) / 2) - v.z), wide = g.map((v) => v.right - v.left);
     const kind = end - start <= SHORT_M || median(over) < SHALLOW_M ? "slab" : Math.max(...over) < DEEP_M || median(wide) > SPAN_M ? "box" : "arch";
-    const left = ease(g.map((v) => v.left), Math.min), right = ease(g.map((v) => v.right), Math.max), wired = g.some((v) => v.wired);
+    const held = (v: number[], pick: (...v: number[]) => number) => (v.some(Number.isFinite) ? ease(v.map((n) => (Number.isFinite(n) ? n : n < 0 ? -FAR_M : FAR_M)), pick) : null), least = held(g.map((v) => v.least), Math.max), most = held(g.map((v) => v.most), Math.min);
+    const left = ease(g.map((v) => v.left), Math.min).map((v, i) => Math.max(v, Math.min(least?.[i] ?? v, g[i].left + NARROW_M))), right = ease(g.map((v) => v.right), Math.max).map((v, i) => Math.min(v, Math.max(most?.[i] ?? v, g[i].right - NARROW_M))), wired = g.some((v) => v.wired);
     const low = ease(g.map((v) => (v.up < Infinity ? v.up - 1.1 : 99)), Math.min);
     return {
       kind, from: start, to: end, opens: [outAt(a - 1, mine(a, g[0])), outAt(z + 1, mine(z, g[g.length - 1]))], wired,

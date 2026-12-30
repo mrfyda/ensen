@@ -49,7 +49,7 @@ const ARC = 16, SLAB_FLOOR_M = -0.09;
 const STEP_M: Record<Lining, number> = { ashlar: 5, brick: 5, concrete: 5, sprayed: 1.6, rock: 1.1 };
 const BULGE_M: Partial<Record<Lining, number>> = { sprayed: 0.09, rock: 0.5 };
 const REFUGE = { everyM: 50, wide: 1.3, top: 1.65, sill: -0.35, deep: 0.8, from: 80, frame: 0.1 };
-const CASING = { beside: 0.5, above: 0.55 };
+const CASING = { beside: 0.5, above: 0.95 };
 /** How far round a corner of a box its walls reach over the roof. */
 const SLAB = { beside: 0.35, above: 0.6 };
 
