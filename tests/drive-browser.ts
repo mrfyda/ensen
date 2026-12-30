@@ -88,7 +88,7 @@ for (const train of positionals.length ? positionals : DEFAULT) for (const chang
     await page.evaluate((speed) => { (window as any).__ensen.autopilot(speed); for (let i = 0; i < 2; i++) dispatchEvent(new KeyboardEvent("keydown", { key: "r" })); }, Number(o.speed));
     await page.waitForFunction(() => !(window as any).__ensen.waiting, null, { timeout: 90_000 });
     const readyS = (performance.now() - began) / 1000;
-    if (o.outside) await page.keyboard.press("v");
+    if (o.outside) await page.keyboard.press("c");
     await page.waitForTimeout(1500);
     await shot("start");
 

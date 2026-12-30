@@ -412,7 +412,7 @@ const pressed = (e: KeyboardEvent) => {
     paused = !paused;
     if (hud.sheet !== "debug") hud.close();
   }
-  if ((key === "c" || key === "v") && once) { void changeView(e.shiftKey ? -1 : 1); }
+  if (key === "c" && once) { void changeView(e.shiftKey ? -1 : 1); }
   if (key === "f" && once) { void changeAhead(); }
   const looks = view3d();
   if (looks) {

@@ -22,7 +22,7 @@ const { values: o, positionals: [drive = "16420/2026-12-29"] } = parseArgs({ all
 const SIZES = [[1280, 720], [1440, 900], [1920, 1080]];
 
 const browser = await browse({ firefox: o.firefox }), { page, said } = await open(browser, o.url, drive), faults = new Map<string, string[]>();
-if (o.outside) { await page.keyboard.press("v"); await page.waitForTimeout(2500); }
+if (o.outside) { await page.keyboard.press("c"); await page.waitForTimeout(2500); }
 
 const names = await page.evaluate(async (outside) => {
   const load = (path: string) => import(path), [{ createHud }, { STATES }, { cardOf, onPaper }] = await Promise.all([load("/src/route/service-hud.ts"), load("/tests/hud-states.ts"), load("/src/route/timetable-card.ts")]);

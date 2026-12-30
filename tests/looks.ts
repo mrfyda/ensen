@@ -150,7 +150,7 @@ async function stand(page: Page, { at, from, to, fov, tail }: Look, moment: stri
     view.at = (_: Date, lat: number, lon: number) => tell.call(view, new Date(moment), lat, lon);
     e.seekTo(at);
     if (!from || !to) return;
-    dispatchEvent(new KeyboardEvent("keydown", { key: "v" }));
+    dispatchEvent(new KeyboardEvent("keydown", { key: "c" }));
     const { camera, world } = view.stands, { line } = world, s = line.fromEngine(at), nose = line.at(s), own = camera.updateMatrixWorld;
     const place = ([ahead, right, up]: number[]) => { const p = line.at(s + ahead - (tail ? view.trainM : 0)); return [p.x + Math.sin(p.heading) * right - nose.x, p.z - nose.z + up, -(p.y - Math.cos(p.heading) * right - nose.y)]; };
     // The view moves its camera before each picture: this has the last word.
