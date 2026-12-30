@@ -100,5 +100,4 @@ railway, not a separate game.
   was shot on. The one asked for comes up when it is ready to be seen. Only the view changes:
   place, speed, clock, score and signals are the drive's own, and a film's signals and trains
   count for nothing on a train of the timetable. Of the filmed Routes, only Campolide → Alverca
-  is lined up so far. A train that a film was made of but whose Route is not (Alcântara-Terra →
-  Castanheira) still has two links on its page.
+  is lined up so far.

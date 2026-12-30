@@ -18,7 +18,7 @@ same three.js materials. What it does not take are the shaders of our own: `Shad
 35 lines, nearly all to make renderers in one place (`src/route/renderers.ts`).
 
 Everything on a drive runs: cabs, scenery, tunnels, signals, other trains near and far, dusk and night,
-the outside view, the film, and key F. Not ported: the globe on the start page.
+the outside view, the film, and key F. Not tried: the menu, which is newer (ADR-0014).
 
 ## The pictures
 
@@ -175,14 +175,14 @@ What each shader took:
 What is left for a real move, all of it small:
 
 1. Put these where the GLSL is now, instead of finding each material by its key.
-2. The globe: one shader of 7 lines, and its coastlines, since `LineLoop` is not drawn by the new renderer.
-3. `init()` is asynchronous, so the cab, the outside view and the globe have to wait for it.
+2. The menu's map: its shaders of the globe, the air and the land, and its lines (`LineMaterial`).
+3. `init()` is asynchronous, so the cab, the outside view and the map have to wait for it.
 4. The two mends above, and the canvas for the film.
 5. A picture of the land may not be closed once it is on the card: the new renderer asks for the first one
    again, and warns. Nothing is seen of it.
 6. Win back the time in the cab, by joining its parts into fewer meshes. This is the only open-ended item.
 
-About 400 lines in a dozen files, without the last. No test looks at a shader.
+About 400 lines in a dozen files, without the map and the last. No test looks at a shader.
 
 ## What ensen#26 gains or loses by staying
 

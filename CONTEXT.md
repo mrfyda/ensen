@@ -25,8 +25,8 @@ _Avoid_: level, map; "filmed Route" is fine where the difference matters
 
 **Segment**:
 A chosen stretch of a Service — from the station the Player books on at to the
-one they finish at — driven instead of the whole line. The Player picks it; it is
-not authored.
+one they finish at — driven instead of the whole line. In Drive it begins at the
+Player's station; the address of a drive can also say where it ends. It is not authored.
 _Avoid_: clip, section, leg
 
 **Telemetry**:
@@ -48,7 +48,7 @@ _Avoid_: import, conversion, pipeline (as a noun for this)
 **Route package**:
 The self-contained folder a Route ships as (`routes/<id>/`): the Recording, the
 authored config (`route.yaml`), the generated Telemetry (`telemetry.json`), the
-Service metadata (`meta.json`), a thumbnail. What Ingestion produces and the menu
+Service metadata (`meta.json`). What Ingestion produces and the menu
 consumes — data, fetched at run time, never code (ADR-0010).
 _Avoid_: level files, assets
 
@@ -118,10 +118,6 @@ the way has two: the second starts from the other cab, takes over the clock the 
 came in at, and both are debriefed as the one Service they are.
 _Avoid_: leg (that is the way from one Call to the next)
 
-**Departure board**:
-What leaves a station next, by the clock there: where the Player chooses a Service.
-_Avoid_: menu, list
-
 **Assumed**:
 Worked out or chosen, because no source says: which Unit of two sister series runs a
 Service, how many are coupled, a speed limit the map lacks. Always said to the Player,
@@ -154,6 +150,40 @@ The vigilance equipment a Unit really carries, watching for an absent Driver at
 its own sourced cadence. Every control input satisfies it; an unanswered alert
 brakes the train.
 _Avoid_: nag, watchdog, alarm
+
+### The menu
+
+**Home**:
+The first screen: four words, and behind them a train that leaves its platform next.
+_Avoid_: splash, start page
+
+**Drive**:
+Where the Player chooses a Service of the timetable: a station, and what leaves it next, by
+the clock there. "A drive" is what comes of it.
+_Avoid_: departures, departure board
+
+**Watch**:
+The trains of a railway where its timetable has them at a moment, on the map or from beside
+one of them. The game knows no live positions, and says so.
+_Avoid_: live map, tracking
+
+**Depot**:
+Every Unit side by side, to one scale; and one of them where its next Service begins, to
+walk round and to sit in.
+_Avoid_: garage, collection; it is no train picker (Authentic pairing)
+
+**Cab ride**:
+A Route, as the menu offers it.
+_Avoid_: film, video
+
+**Way in**:
+What is seen between the choice in the menu and the cab, while the drive loads: the camera
+goes along the train and in, or down the map to where it stands.
+_Avoid_: loading screen
+
+**Backdrop**:
+A train in the Built world behind the menu's words, by the light of the hour.
+_Avoid_: background, video
 
 ### The line shared with other trains
 
@@ -260,10 +290,9 @@ _Avoid_: company, agency, driver
 
 **Line**:
 A named physical railway line (e.g., Linha de Cintura). A Route may traverse
-several Lines, and so may a Service. In the shell's IA the same word names the CORRIDOR that groups the
-Services recorded over it — what the line list offers and the globe traces
-(`lines.yaml`). A corridor authors only its own name; its country, region, railway
-lines and geometry are derived from the Route that carries it (ADR-0010 D8).
+several Lines, and so may a Service. In `lines.yaml` the same word names the corridor that
+groups the Services recorded over it. All else that is said of a Route comes from its own
+`meta.json` (ADR-0010 D8).
 _Avoid_: route (that's the product offering), track
 
 **Unit**:
