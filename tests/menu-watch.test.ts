@@ -40,7 +40,7 @@ test.skipIf(!HAS)("the trains that are out: the fast ones first, none that has n
 test.skipIf(!HAS)("what is said of a train, and where one can still get in", () => {
   const t = trainOn(read<Timetable>("timetable/timetable.json"), 123, DAY)!, last = t.calls.length - 1, leaves = t.calls[0].dep!.getTime(), ends = t.calls[last].arr!.getTime();
   assert.match(doing(t, leaves - 60_000), /^Leaves Lisboa Santa Apolónia at \d\d:\d\d\.$/);
-  assert.match(doing(t, leaves + 60_000), /^Next Lisboa Oriente at \d\d:\d\d\. \d+ km\/h\.$/);
+  assert.match(doing(t, leaves + 60_000), /^Next Lisboa Oriente at \d\d:\d\d\. \d+\skm\/\u2060h\.$/);
   assert.match(doing(t, t.calls[1].arr!.getTime() + 1000), /^Stands at Lisboa Oriente until/);
   assert.match(doing(t, ends + 1000), /^Arrived at Porto Campanhã at/);
   assert.deepEqual([leaves - 1, leaves + 60_000, t.calls[1].arr!.getTime() + 1, ends - 60_000, ends + 1].map((ms) => takenUpAt(t, ms)), [0, 1, 1, last - 1, last - 1]);

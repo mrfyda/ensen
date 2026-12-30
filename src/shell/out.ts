@@ -33,10 +33,12 @@ export const nextOut = (trains: TrainWithCalls[], ms: number): TrainWithCalls | 
 export const timed = ({ calls }: TrainWithCalls): TimedCall[] => calls.map(({ m, arr, dep }) => ({ m, arr: arr?.getTime() ?? null, dep: dep?.getTime() ?? null }));
 export const whereIs = (train: TrainWithCalls, ms: number): Running => runningAt(timed(train), ms);
 
+/** Not to be broken at the end of a line. */
+const KMH = "\u00a0km/\u2060h";
 /** Where it calls next, or stands, and how fast it is there by the timetable. */
 export function doing(train: TrainWithCalls, ms: number): string {
   const { call, vel, standing } = whereIs(train, ms), { calls } = train, at = (d: Date | null) => lisbonClock(d!), here = calls[call];
-  if (!standing) return `Next ${calls[call + 1].station.name} at ${at(calls[call + 1].arr)}. ${Math.round(vel * 3.6)} km/h.`;
+  if (!standing) return `Next ${calls[call + 1].station.name} at ${at(calls[call + 1].arr)}. ${Math.round(vel * 3.6)}${KMH}.`;
   if (call === calls.length - 1) return `Arrived at ${here.station.name} at ${at(here.arr)}.`;
   return call || isOut(train, ms) ? `Stands at ${here.station.name} until ${at(here.dep)}.` : `Leaves ${here.station.name} at ${at(here.dep)}.`;
 }
