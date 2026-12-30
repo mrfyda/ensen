@@ -335,8 +335,17 @@ export function createOverheadLine(line: Alignment, plan: TrackPlan, tunnels: Tu
       const last = levels[levels.length - 1];
       if (last && met[i].z - met[last[last.length - 1]].z < LEVEL_M) last.push(i); else levels.push([i]);
     }
-    return levels.map((level) => {
-      const tracks = level.sort((a, b) => met[a].off - met[b].off), low = Math.min(...tracks.map((i) => met[i].z)), high = low + wireY + CARRIER_M + 0.9;
+    // Two tracks with one of another height between them, no higher than their masts, have nothing across it in common.
+    const apart = levels.flatMap((level) => {
+      const out: number[][] = [], top = Math.max(...level.map((i) => met[i].z)) + wireY + CARRIER_M + DECK_THICK_M;
+      for (const i of level.sort((a, b) => met[a].off - met[b].off)) {
+        const last = out[out.length - 1], before = last && met[last[last.length - 1]];
+        if (before && !met.some((m, k) => !level.includes(k) && m.off > before.off && m.off < met[i].off && m.z > before.z && m.z < top)) last.push(i); else out.push([i]);
+      }
+      return out;
+    });
+    return apart.map((tracks) => {
+      const low = Math.min(...tracks.map((i) => met[i].z)), high = low + wireY + CARRIER_M + 0.9;
       const others = met.filter((m, i) => !tracks.includes(i) && !m.bore), above = (i: number) => others.filter((m) => m.deck && m.z > met[i].z && Math.abs(m.off - met[i].off) < PASSES_DECK_M && m.z - DECK_THICK_M < met[i].z + wireY + CARRIER_M + 1).sort((a, b) => a.z - b.z)[0];
       const under = tracks.flatMap((i) => { const m = met[i].wired && !met[i].bore ? above(i) : undefined; return m ? [{ track: i, roof: Math.max(m.z - DECK_THICK_M, met[i].z + wireY + 0.5) }] : []; }), hangs = new Set(under.map((u) => u.track));
       // A mast of this height goes past the tracks of the others that lie between its foot and its head.
@@ -418,7 +427,7 @@ export function createOverheadLine(line: Alignment, plan: TrackPlan, tunnels: Tu
       const { off, z, wired, bore } = met[i], over = under.find((u) => u.track === i);
       if (!wired || (!bore && !over)) continue;
       frame.dark = tunnels.dark(row.s, off, z);
-      const wire = off + row.stagger, y = z + wireY, roof = over ? over.roof : z + Tunnels.ceiling(bore!.kind, tunnels.across(bore!, row.s), wire);
+      const wire = off + row.stagger, y = z + wireY, roof = Math.max(y + LOW_CARRIER_M + 0.4, over ? over.roof : z + Tunnels.ceiling(bore!.kind, tunnels.across(bore!, row.s), wire));
       frame.bar(p(wire, roof), p(wire, y + LOW_CARRIER_M + 0.25), 0.03, STEEL);
       insulator(p(wire, y + LOW_CARRIER_M + 0.25), p(wire, y + LOW_CARRIER_M));
       frame.bar(p(wire, y + LOW_CARRIER_M + 0.3), p(wire + 0.7, y + 0.25), 0.02, STEEL, 4);
