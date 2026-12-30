@@ -33,8 +33,6 @@ const FOV = 58, PITCH = THREE.MathUtils.degToRad(-13);
 const NIGHT_LEFT = 0.1, DIALS = 2.1;
 const SCREEN_M = 60;              // far enough that head movement does not shift it
 const SPREAD = 5;                 // the backdrop is this many frames across
-// Straight ahead, then down at the desk.
-const LOOKS = [{ yaw: 0, pitch: 0, fov: FOV }, { yaw: 0.02, pitch: -0.42, fov: 52 }];
 
 const BACKDROP = {
   vertexShader: "varying vec2 vAt; uniform float spread; void main() { vAt = (uv - 0.5) * spread + 0.5; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
@@ -172,7 +170,7 @@ export function createCabView(surface: HTMLCanvasElement, cab: CabModel): CabVie
   const camera = new THREE.PerspectiveCamera(FOV, 16 / 9, 0.05, 400);
   camera.rotation.order = "YXZ";
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  let look = 0, yaw = 0, pitch = 0, fov = FOV, turning = 0, active = false;
+  let yaw = 0, pitch = 0, fov = FOV, turning = 0, active = false;
   let atYaw = 0, atPitch = 0, atFov = FOV, lean = 0, lastKmh = 0, clock = 0;
   const clampLook = () => {
     yaw = THREE.MathUtils.clamp(yaw, -1.25, 1.25);
@@ -223,10 +221,6 @@ export function createCabView(surface: HTMLCanvasElement, cab: CabModel): CabVie
       stale = true;
       turning = 0;
       renderer.domElement.style.display = on ? "block" : "none";
-    },
-    nextShot() {
-      look = (look + 1) % LOOKS.length;
-      ({ yaw, pitch, fov } = LOOKS[look]);
     },
     turn(direction) { turning = direction; },
     zoom(factor) { fov *= factor; clampLook(); },

@@ -61,7 +61,7 @@ export function postAt({ posts }: Pick<StandardRun, "posts">, posM: number, leng
   return posts.find((p) => posM - lengthM < p.atM + 60) ?? posts.at(-1)!;
 }
 
-/** The first two cameras of the game's outside view (src/route/outside-view.ts). */
+/** Beside the cab and looking at it, as one who rides along, and at the train from its side. */
 export const CAMERAS: Record<"riding" | "side", Ear> = {
   riding: { inCab: false, aheadM: 9.5, rightM: 7.8, upM: 2.3, yaw: Math.atan2(-7.8, -14) },
   side: { inCab: false, aheadM: -10, rightM: 25, upM: 2.6, yaw: -Math.PI / 2 },

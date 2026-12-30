@@ -381,6 +381,13 @@ export class SquareThings {
     return null;
   }
 
+  /** The roofs on posts in a tile: ground plan and underside (m above the sea). */
+  roofs(x: number, y: number, sizeM: number): { outline: number[]; z: number }[] {
+    const b = this.buildings;
+    return b ? [...new Map([...b.base, ...this.raised])].filter(([i]) => onPosts({ kind: this.kinds.buildingKinds[b.kind[i]], lifted: true }) && meets(b, i, x, y, x + sizeM, y + sizeM))
+      .map(([i, z]) => ({ outline: Array.from({ length: 2 * (b.start[i + 1] - b.start[i]) }, (_, k) => (k % 2 ? b.y : b.x)[b.start[i] + (k >> 1)]), z })) : [];
+  }
+
   /** The ground plans of roofs that are partly over a platform: whoever stands under one stands on the platform. */
   roofsBy(platform: number[]): number[][] {
     const b = this.buildings, out: number[][] = [];
