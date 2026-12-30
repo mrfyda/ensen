@@ -99,7 +99,7 @@ export function frontOf(line: Alignment, m: Mouth, look: TunnelLook, centre: Pla
     if (joined(side)) continue;
     const edge = side < 0 ? L : R, crest = top - (stone ? 0.42 : 0.1), face = (z: number) => edge - side * 0.25 + side * (z - thick) * WING.spreads;
     let last: { z: number; high: number } | null = null, run = 0;
-    for (let z = thick; z < WING.longM; z += WING.stepM) {
+    for (let z = thick - 0.12; z < WING.longM; z += WING.stepM) {
       const x = face(z), behind = [0.9, 2.2].map((d) => map(x + side * d, z)).map((p) => outside.ground(p.x, p.y) - m.z), high = Math.min(last?.high ?? Infinity, crest - Math.max(0, z - thick - 1) * WING.falls, Math.max(...behind) + 0.4), p = map(x, z);
       if (!(high >= 0.7) || !outside.free(p.x, p.y, m.z + FOOT_M, m.z + high)) break;
       if (last) {

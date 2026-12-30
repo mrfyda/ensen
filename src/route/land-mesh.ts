@@ -257,7 +257,7 @@ function digging({ line, tunnels, ceiling, floor, apart, railed: [first, last] =
         continue;
       }
       // Wide enough that no triangle dips into the bore; but by a mouth no wider than its front wall hides.
-      const deep = Math.min(b.opens[0] ? at.s - b.from : Infinity, b.opens[1] ? b.to - at.s : Infinity) > MOUTH_M ? 5.5 : 1;
+      const deep = Math.min(tunnels.opens(b, 0) ? at.s - b.from : Infinity, tunnels.opens(b, 1) ? b.to - at.s : Infinity) > MOUTH_M ? 5.5 : 1;
       if (at.s < b.from || at.s > b.to || at.off < a.left - deep || at.off > a.right + deep) continue;
       const cover = a.z + a.roof + COVER_M, within = roofs(b, at);
       // Open track beside or over the tunnel stays open; but a piece of it inside, as low as the tunnel's own, is only track the map forgot to say is covered.
@@ -374,7 +374,9 @@ function digging({ line, tunnels, ceiling, floor, apart, railed: [first, last] =
       if ((d[i] > 0) === (d[j] > 0)) return [];
       const f = d[i] / (d[i] - d[j]), a = t[i], b = t[j], x = a.x + f * (b.x - a.x), y = a.y + f * (b.y - a.y), plain = a.z + f * (b.z - a.z), off = n.right({ x, y }), w = 1 - Math.min(1, n.past(off) / FADE_M);
       const [front, back] = d[i] > 0 ? [a, b] : [b, a];                       // ahead of the plane, and behind it
-      return [{ i, x, y, off, front: plain + w * (front.z - plain), back: plain + w * (back.z - plain) }];
+      // Beside the front wall the land does not step down into the hill.
+      const step = front.z < back.z || n.past(off) === 0 ? w : 0;
+      return [{ i, x, y, off, front: plain + step * (front.z - plain), back: plain + step * (back.z - plain) }];
     });
     if (cut.length !== 2) return [t];
     const sides = [true, false].map((ahead) => [0, 1, 2].flatMap((i): Point[] => {

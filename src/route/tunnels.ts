@@ -19,12 +19,13 @@ import type { Place } from "./ribbon.ts";
 export type Bore = NonNullable<RouteTrack["tunnels"]>[number];
 /** Across a bore: its walls, in metres right of our path, its rails' height above the sea and its roof's above them. */
 export interface Across { left: number; right: number; z: number; roof: number }
-/** An end of a bore that opens to the air. `out` is 1 where our path leaves it there. */
-export interface Mouth extends Across { bore: Bore; s: number; out: 1 | -1 }
+/** An end of a bore that opens to the air. `out` is 1 where our path leaves it there, and `day` between which places across it daylight comes in: not where another bore goes on. */
+export interface Mouth extends Across { bore: Bore; s: number; out: 1 | -1; day: [number, number] }
 
 const SIDE_M = 2.6;                              // from an outer track's centre to the wall
 const SPRING_M = 2.2, ROUND = 1.08;              // an arch begins to lean in this far above the rail at least, and is so much higher from there than half its width at most
 export const FLOOR_M = -0.86;                    // a little under the foot of the ballast
+const JOINED_M = 4;                              // a bore that begins no further on goes on from this one
 const DAYLIGHT_M = 8;                            // daylight falls to a third in this far
 const FRONT = { arch: { beside: 1.5, above: 1.35, thick: 0.6 }, box: { beside: 0.8, above: 0.9, thick: 0.4 }, slab: { beside: 0.35, above: 0.6, thick: 0.02 } };
 
@@ -37,8 +38,22 @@ export class Tunnels {
     this.line = line;
     this.bores = bores;
     this.mouths = bores.flatMap((bore) => ([[bore.from, -1], [bore.to, 1]] as const)
-      .flatMap(([s, out], end) => (bore.opens[end] ? [{ ...this.across(bore, s), bore, s, out }] : [])));
+      .flatMap(([s, out], end): Mouth[] => {
+        const a = this.across(bore, s), day: [number, number] = [a.left, a.right];
+        if (!bore.opens[end]) return [];
+        for (const o of bores) {
+          const on = s + out * JOINED_M;
+          if (o === bore || on < o.from || on > o.to) continue;
+          const b = this.across(o, on);
+          if (Math.abs(b.z - a.z) > 1.5) continue;
+          if (b.left < day[0] + 1) day[0] = Math.max(day[0], b.right);
+          if (b.right > day[1] - 1) day[1] = Math.min(day[1], b.left);
+        }
+        return day[1] - day[0] > 1 ? [{ ...a, bore, s, out, day }] : [];
+      }));
   }
+  /** Whether an end of a bore is open to the air. */
+  opens(bore: Bore, end: 0 | 1): boolean { return this.mouths.some((m) => m.bore === bore && m.out === (end ? 1 : -1)); }
 
   across(bore: Bore, s: number): Across {
     const n = bore.z.length - 1, f = Math.max(0, Math.min(n, ((s - bore.from) / (bore.to - bore.from)) * n)), i = Math.min(n - 1, Math.floor(f));
@@ -60,7 +75,7 @@ export class Tunnels {
     let light = 0;
     for (const m of this.mouths) {
       const inward = (m.s - s) * m.out;                // a mouth lights what is behind it, in its own bore or one that runs into it
-      if (inward >= 0 && off > m.left - 3 && off < m.right + 3 && Math.abs(z - m.z) < 5) light += Math.exp(-inward / DAYLIGHT_M);
+      if (inward >= 0 && off > m.day[0] - 3 && off < m.day[1] + 3 && Math.abs(z - m.z) < 5) light += Math.exp(-inward / DAYLIGHT_M);
     }
     return Math.max(0, 1 - light);
   }

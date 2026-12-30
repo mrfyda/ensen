@@ -131,6 +131,15 @@ const STANDS_OUT_M = 3.2;
 const COLUMN_M = 2.05;
 /** Room under a roof over a platform. */
 const HEADROOM_M = 2.9;
+/** From the middle of open track to the corner of a house, at least: the map is a metre or two out at times. */
+const HOUSE_M = 3.1;
+/** How far, and which way, a corner of a house has to move to leave a train room. */
+function outOfRoom(x: number, y: number, rails: Rails): THREE.Vector2 | null {
+  const d = rails.apart(x, y);
+  if (d >= HOUSE_M || d < 0.5) return null;
+  const e = 0.3, way = new THREE.Vector2(rails.apart(x + e, y) - rails.apart(x - e, y), rails.apart(x, y + e) - rails.apart(x, y - e));
+  return way.lengthSq() > 1e-6 ? way.setLength(HOUSE_M - d) : null;
+}
 /** Metres from a place to an outline. */
 const edgeAway = (x: number, y: number, p: number[]) => { let least = Infinity; for (let i = 0; i < p.length; i += 2) { const j = (i + 2) % p.length, dx = p[j] - p[i], dy = p[j + 1] - p[i + 1], f = Math.max(0, Math.min(1, ((x - p[i]) * dx + (y - p[i + 1]) * dy) / (dx * dx + dy * dy || 1))); least = Math.min(least, Math.hypot(p[i] + f * dx - x, p[i + 1] + f * dy - y)); } return least; };
 
@@ -302,7 +311,7 @@ export class SquareThings {
       const floor = this.floorOver(i, rails);
       if (floor > -Infinity) least.set(i, floor);
       return floor < Infinity;
-    }), at, ground, { near: rails.near, apart: rails.apart, close, tops, stone, within: (x, y, m) => rails.all.some((t) => Math.abs(t.x - x) < m && Math.abs(t.y - y) < m && Math.hypot(t.x - x, t.y - y) < m), line: (outline) => nearestTrack(outline, at, rails) }, least);
+    }), at, ground, { near: rails.near, apart: rails.apart, close, tops, stone, off: (x, y) => outOfRoom(x, y, rails), within: (x, y, m) => rails.all.some((t) => Math.abs(t.x - x) < m && Math.abs(t.y - y) < m && Math.hypot(t.x - x, t.y - y) < m), line: (outline) => nearestTrack(outline, at, rails) }, least);
   }
 
   /** How high a building must begin to stand clear of what runs under it: Infinity on open track, -Infinity if there is nothing. */
@@ -329,7 +338,7 @@ export class SquareThings {
     return b ? this.build(Array.from({ length: count(b) }, (_, i) => i).filter((i) => !b.base.has(i) && !this.isHung(i) && (b.box[4 * i + 2] - b.box[4 * i]) * (b.box[4 * i + 3] - b.box[4 * i + 1]) > 90), at, ground, null) : null;
   }
 
-  private build(which: number[], at: Place, ground: GroundAt, seen: { near(x: number, y: number): boolean; apart(x: number, y: number): number; close(x: number, y: number): boolean; tops: Stand[]; within(x: number, y: number, m: number): boolean; stone: House["stone"]; line(outline: THREE.Vector2[]): THREE.Vector2 | null } | null, least?: Map<number, number>): THREE.BufferGeometry | null {
+  private build(which: number[], at: Place, ground: GroundAt, seen: { near(x: number, y: number): boolean; apart(x: number, y: number): number; close(x: number, y: number): boolean; tops: Stand[]; off(x: number, y: number): THREE.Vector2 | null; within(x: number, y: number, m: number): boolean; stone: House["stone"]; line(outline: THREE.Vector2[]): THREE.Vector2 | null } | null, least?: Map<number, number>): THREE.BufferGeometry | null {
     const out = new Houses(), here = (x: number, y: number) => ground(x + at.x, y + at.y) - at.z;
     for (const i of which) {
       const it = this.stand(i, at, here, seen, least?.get(i));
@@ -342,11 +351,12 @@ export class SquareThings {
   }
 
   /** One building where it stands, on ground in the heights of its tile. */
-  private stand(i: number, at: Place, here: GroundAt, seen: { close(x: number, y: number): boolean } | null, least = -Infinity): House | null {
+  private stand(i: number, at: Place, here: GroundAt, seen: { close(x: number, y: number): boolean; off(x: number, y: number): THREE.Vector2 | null } | null, least = -Infinity): House | null {
     const b = this.buildings!, outline: THREE.Vector2[] = [];
     for (let k = b.start[i]; k < b.start[i + 1]; k++) outline.push(new THREE.Vector2(b.x[k] - at.x, b.y[k] - at.y));
     if (outline.length < 3) return null;
     if (THREE.ShapeUtils.isClockWise(outline)) outline.reverse();
+    if (seen && !b.base.has(i) && !this.raised.has(i) && !["canopy", "roof"].includes(this.kinds.buildingKinds[b.kind[i]])) for (const v of outline) { const off = seen.off(v.x + at.x, v.y + at.y); if (off) v.add(off); }
     const kind = this.kinds.buildingKinds[b.kind[i]], c = middleOf(outline), middle = here(c.x, c.y), heights = seen ? outline.map((v) => here(v.x, v.y)) : [];
     const raised = this.raised.get(i), under = raised ?? b.base.get(i), lifted = under !== undefined, low = Math.min(middle, ...heights), high = Math.max(middle, ...heights), h = b.h[i] / 10, thin = kind === "canopy" || kind === "roof", floor = least - at.z;
     // Uphill a house is lower than it is in the middle, but not buried.
@@ -359,7 +369,7 @@ export class SquareThings {
   names(tile: string, at: Place, ground: GroundAt, rails: Rails, nameOf: (name: string) => string): Board[] {
     const out: Board[] = [], { all } = rails, here = (x: number, y: number) => ground(x + at.x, y + at.y) - at.z;
     for (const i of this.byTile.get(tile) ?? []) {
-      const name = this.named.get(i), it = name === undefined || this.floorOver(i, rails) > -Infinity ? null : this.stand(i, at, here, { close: () => true });
+      const name = this.named.get(i), it = name === undefined || this.floorOver(i, rails) > -Infinity ? null : this.stand(i, at, here, { close: () => true, off: () => null });
       if (!it || it.lifted || !all.length) continue;
       const text = nameOf(name!), c = middleOf(it.outline), rail = all.reduce((a, b) => (Math.hypot(b.x - at.x - c.x, b.y - at.y - c.y) < Math.hypot(a.x - at.x - c.x, a.y - at.y - c.y) ? b : a)), way = new THREE.Vector2(rail.x - at.x - c.x, rail.y - at.y - c.y);
       if (way.length() > 60) continue;

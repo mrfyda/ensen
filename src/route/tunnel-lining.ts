@@ -55,7 +55,7 @@ const SLAB = { beside: 0.35, above: 0.6 };
 
 type Rgba = [number, number, number, number];
 /** The colour of what is painted. For a lining (last figure 1) instead: how much soot lies on it, and how light it is. */
-const WHITE: Rgba = [0.5, 0.49, 0.45, 0], BLACK: Rgba = [0.02, 0.02, 0.022, 0], ZINC: Rgba = [0.1, 0.1, 0.095, 0], RED: Rgba = [0.3, 0.025, 0.02, 0], LEAD: Rgba = [0.36, 0.42, 0.06, 0];
+const WHITE: Rgba = [0.27, 0.26, 0.235, 0], BLACK: Rgba = [0.02, 0.02, 0.022, 0], ZINC: Rgba = [0.1, 0.1, 0.095, 0], RED: Rgba = [0.3, 0.025, 0.02, 0], LEAD: Rgba = [0.36, 0.42, 0.06, 0];
 
 /** A point round the section: metres right of our path and above the rail, which way it faces, and how far up from the nearer floor along the wall. */
 interface Point { off: number; up: number; no: number; nu: number; v: number; soot: number; vault: boolean }
@@ -100,7 +100,7 @@ export function lineTunnel(t: Tunnels, bore: Bore, look: TunnelLook, centre: Pla
   const sheets = new Map<Lining, Sheet>(), floor = new Sheet(look.lamps), glass: THREE.BufferGeometry[] = [], long = bore.to - bore.from;
   const sheet = (of: Lining) => { let s = sheets.get(of); if (!s) sheets.set(of, s = new Sheet(look.lamps)); return s; };
   const others = t.bores.filter((b) => b !== bore && b.from < bore.to && b.to > bore.from), rough = BULGE_M[look.walls] ?? BULGE_M[look.vault];
-  const alone = (s: number, a: Across) => !others.some((o) => { const b = t.across(o, s); return s > o.from && s < o.to && b.left < a.right + 2 && b.right > a.left - 2 && Math.abs(b.z - a.z) < 6; });
+  const alone = (s: number, a: Across) => !others.some((o) => { const b = t.across(o, s); return s > o.from && s < o.to && b.left < a.right + 2 && b.right > a.left - 2 && Math.abs(b.z - a.z) < 9; });
   /** Where another bore comes in, its opening is left out of the wall. */
   const opens = (s: number, a: Across, off: number, up: number) => others.some((o) => {
     const b = t.across(o, s);
@@ -192,8 +192,9 @@ export function lineTunnel(t: Tunnels, bore: Bore, look: TunnelLook, centre: Pla
   }
 
   // ── An end inside another bore is closed but for that one's own opening ──
+  const open = [t.opens(bore, 0), t.opens(bore, 1)];
   for (const end of [0, 1]) {
-    if (bore.opens[end]) continue;
+    if (open[end]) continue;
     const row = at(end ? bore.to : bore.from), { a } = row, CELL = 0.4, n = row.place(0, 0).sub(at(row.s + (end ? 1 : -1)).place(0, 0)).normalize(), to = sheet(look.walls);
     const next = t.bores.filter((b) => b !== bore && row.s > b.from - 6 && row.s < b.to + 6).map((b) => ({ kind: b.kind, ...t.across(b, row.s) })).filter((b) => Math.abs(b.z - a.z) < 1.5);
     for (let x = a.left; x < a.right; x += CELL) for (let y = FLOOR_M; y < Tunnels.ceiling(bore.kind, a, x + CELL / 2); y += CELL) {
@@ -203,8 +204,8 @@ export function lineTunnel(t: Tunnels, bore: Bore, look: TunnelLook, centre: Pla
     }
   }
   // Panels do not meet an opening exactly: a casing round both bores keeps the sky out of the chinks.
-  if (!bore.opens.every(Boolean)) {
-    const [from, to] = [bore.opens[0] ? bore.from + 3 : bore.from, bore.opens[1] ? bore.to - 3 : bore.to], count = Math.max(1, Math.ceil((to - from) / 5)), into = sheet(look.walls);
+  if (!open.every(Boolean)) {
+    const [from, to] = [open[0] ? bore.from + 3 : bore.from, open[1] ? bore.to - 3 : bore.to], count = Math.max(1, Math.ceil((to - from) / 5)), into = sheet(look.walls);
     let ring: { p: THREE.Vector3; n: THREE.Vector3 }[] | null = null;
     for (let i = 0; i <= count; i++) {
       const row = at(from + ((to - from) * i) / count), all = [row.a, ...others.filter((b) => row.s > b.from && row.s < b.to).map((b) => t.across(b, row.s)).filter((a) => Math.abs(a.z - row.a.z) < 1.5)];
