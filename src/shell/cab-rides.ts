@@ -7,7 +7,6 @@ import { stepped } from "./choice.ts";
 import { attr, need } from "./dom.ts";
 import { SAID_IN } from "./keys.ts";
 import { List } from "./list.ts";
-import { loadRides, lookForFilm } from "./rides.ts";
 import { made } from "./screen.ts";
 
 import type { Ride } from "./rides.ts";
@@ -27,7 +26,7 @@ export function cabRides(menu: Menu, [id]: string[]): Screen {
 /** While the rides are being read. */
 function coming(menu: Menu): Screen {
   const root = made(`<section class="column" aria-label="Cab rides"><p class="facts">Looking up the rides…</p></section>`);
-  loadRides().then((found) => { rides = found; if (root.isConnected) menu.again(); },
+  import("./rides.ts").then(({ loadRides }) => loadRides()).then((found) => { rides = found; if (root.isConnected) menu.again(); },
     (err: unknown) => { console.error(err); need(".facts", root).textContent = "The rides could not be read. Load this page again to try once more."; });
   return { root, mapped: true, where: "", does() {} };
 }
@@ -84,4 +83,13 @@ function ride(menu: Menu, r: Ride): Screen {
     },
     behindReady() { menu.map?.show({ film: r.id, stops: r.stations }); },
   };
+}
+
+/** Asks whether its film is there. */
+async function lookForFilm(ride: Ride): Promise<void> {
+  try {
+    const answer = await fetch(ride.recording, { method: "HEAD" });
+    // Vite answers for a missing file with index.html and a 200.
+    ride.film = answer.ok && !answer.headers.get("content-type")?.startsWith("text/html");
+  } catch { ride.film = undefined; }
 }

@@ -1,4 +1,5 @@
-// RIDES — the filmed Routes, as the menu tells of them.
+// RIDES — the filmed Routes, as the menu tells of them. Loaded when they are asked for: what
+// reads them is larger than all else that the first screen takes.
 
 import { loadLines } from "../content/lines-catalogue.ts";
 import { comingOf, loadRouteCard, routeDir } from "../content/route-package.ts";
@@ -50,13 +51,4 @@ export const loadRides = (): Promise<Ride[]> => (loading ??= load().catch((err: 
 async function load(): Promise<Ride[]> {
   const ids = (await loadLines()).flatMap((line) => line.services);
   return Promise.all(ids.map(async (id) => { const card = await loadRouteCard(id); return rideOf(card, (await loadTrain(card.route.unit)).name); }));
-}
-
-/** Asks whether its film is there. */
-export async function lookForFilm(ride: Ride): Promise<void> {
-  try {
-    const answer = await fetch(ride.recording, { method: "HEAD" });
-    // Vite answers for a missing file with index.html and a 200.
-    ride.film = answer.ok && !answer.headers.get("content-type")?.startsWith("text/html");
-  } catch { ride.film = undefined; }
 }

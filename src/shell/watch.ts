@@ -14,7 +14,6 @@ import { SAID_IN } from "./keys.ts";
 import { List } from "./list.ts";
 import { doing, isOut, KINDS, nameOf, nextOut, outAt, takenUpAt } from "./out.ts";
 import { keyOf, trainsAbout } from "./railway.ts";
-import { loadRides } from "./rides.ts";
 import { made } from "./screen.ts";
 
 import type { TrainWithCalls } from "./board.ts";
@@ -76,7 +75,7 @@ function earth(menu: Menu, rail: Railway): Screen {
   function open() { if (on === PORTUGAL.id) menu.go("watch", on); else menu.go("cab-rides", on); }
   go.onclick = open;
   fill([]);
-  void loadRides().then((rides) => { if (root.isConnected) fill(rides); });
+  void import("./rides.ts").then(({ loadRides }) => loadRides()).then((rides) => { if (root.isConnected) fill(rides); });
 
   return {
     root, mapped: true, where: "",
