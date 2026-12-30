@@ -204,7 +204,7 @@ export class SquareThings {
   // ── On the map ───────────────────────────────────────────────────────────
   /** Draws the land's colours on a canvas that covers `sizeM` from a south-west corner. Roads and rows of vines are `marks`'s. */
   paint(ctx: OffscreenCanvasRenderingContext2D, x: number, y: number, sizeM: number, far: boolean, season: Season): void {
-    const { px, trace } = this.canvas(ctx, x, y, sizeM), c = this.cover;
+    const { px, trace, outline } = this.canvas(ctx, x, y, sizeM), c = this.cover;
     // What the map has lies over what the land-use map says, and that over what a satellite saw.
     for (const seen of [true, false]) {
       if (c) for (let i = 0; i < count(c); i++) {
@@ -230,9 +230,10 @@ export class SquareThings {
     if (b) for (const street of [false, true]) {
       ctx.strokeStyle = ctx.fillStyle = street ? PAVED : EARTH;
       ctx.lineWidth = Math.max(far && street ? 1 : 0, (street ? 9 : 2.5) * px);
-      ctx.beginPath();
-      for (let i = 0; i < count(b); i++) if (!b.base.has(i) && this.inStreet[i] === Number(street) && meets(b, i, x - 10, y - 10, x + sizeM + 10, y + sizeM + 10)) trace(b, i, true, false);
-      ctx.stroke(); ctx.fill();
+      // Chrome goes through all of a path again for each outline begun in it, so every house has one of its own first.
+      const all = new Path2D();
+      for (let i = 0; i < count(b); i++) if (!b.base.has(i) && this.inStreet[i] === Number(street) && meets(b, i, x - 10, y - 10, x + sizeM + 10, y + sizeM + 10)) { const one = new Path2D(); outline(one, b, i, true); all.addPath(one); }
+      ctx.stroke(all); ctx.fill(all);
     }
     // From afar the marks are not there to show a road.
     const r = this.roads;
@@ -247,7 +248,9 @@ export class SquareThings {
     for (const q of this.narrow) {
       const u = (q[0] + q[4]) / 2, v = (q[1] + q[5]) / 2;
       if (u < x - MOLE_M || v < y - MOLE_M || u > x + sizeM + MOLE_M || v > y + sizeM + MOLE_M || this.use?.at(u, v)) continue;
-      if (c && Array.from({ length: count(c) }, (_, i) => i).some((i) => !c.seen.has(i) && meets(c, i, u, v, u, v) && holds(c, i, u, v))) continue;
+      let mapped = false;
+      if (c) for (let i = 0; i < count(c) && !mapped; i++) mapped = meets(c, i, u, v, u, v) && !c.seen.has(i) && holds(c, i, u, v);
+      if (mapped) continue;
       for (let i = 0; i < 8; i += 2) ctx[i ? "lineTo" : "moveTo"]((q[i] - x) * px, high - (q[i + 1] - y) * px);
       ctx.closePath();
     }
@@ -398,17 +401,17 @@ export class SquareThings {
 
   private canvas(ctx: OffscreenCanvasRenderingContext2D, x: number, y: number, sizeM: number) {
     const px = ctx.canvas.width / sizeM, high = ctx.canvas.height;
-    const trace = (s: Shapes, i: number, closed: boolean, begin = true) => {
-      if (begin) ctx.beginPath();
+    const outline = (into: CanvasPath, s: Shapes, i: number, closed: boolean) => {
       for (let r = s.ring[i]; r < s.ring[i + 1]; r++) {
         for (let k = s.start[r]; k < s.start[r + 1]; k++) {
           const u = (s.x[k] - x) * px, v = high - (s.y[k] - y) * px;
-          if (k === s.start[r]) ctx.moveTo(u, v); else ctx.lineTo(u, v);
+          if (k === s.start[r]) into.moveTo(u, v); else into.lineTo(u, v);
         }
-        if (closed) ctx.closePath();
+        if (closed) into.closePath();
       }
     };
-    return { px, trace };
+    const trace = (s: Shapes, i: number, closed: boolean) => { ctx.beginPath(); outline(ctx, s, i, closed); };
+    return { px, trace, outline };
   }
 
   // ── Houses ───────────────────────────────────────────────────────────────
@@ -785,10 +788,11 @@ export class SquareThings {
           if (l < 0.1) continue;
           for (let j = z.length ? 1 : 0; j <= n; j++) {
             // The water is on the left of its outline, and the land on the right.
-            const px = w.x[k] + (dx * j) / n, py = w.y[k] + (dy * j) / n, top = ground(px + (dy / l) * QUAY_IN_M, py - (dx / l) * QUAY_IN_M);
-            const built = px >= x && px < x + sizeM && py >= y && py < y + sizeM && this.isQuay(px, py, dy / l, -dx / l, level, ground, rails);
-            if (!built || (z.length && Math.abs(top - z[z.length - 1]) > 1.5)) lay();
-            if (built) { p.push(px, py); z.push(top + 0.04); }
+            const px = w.x[k] + (dx * j) / n, py = w.y[k] + (dy * j) / n;
+            if (!(px >= x && px < x + sizeM && py >= y && py < y + sizeM && this.isQuay(px, py, dy / l, -dx / l, level, ground, rails))) { lay(); continue; }
+            const top = ground(px + (dy / l) * QUAY_IN_M, py - (dx / l) * QUAY_IN_M);
+            if (z.length && Math.abs(top - z[z.length - 1]) > 1.5) lay();
+            p.push(px, py); z.push(top + 0.04);
           }
         }
         lay();

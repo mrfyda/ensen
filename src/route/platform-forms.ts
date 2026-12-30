@@ -31,6 +31,16 @@ export function inside(x: number, y: number, p: number[]): boolean {
   return within;
 }
 
+/** An outline with fewer corners that has the same places `inside` it, for those up to so far from a place to each side. */
+export function nearPart(p: number[], at: { x: number; y: number }, reachM: number): number[] {
+  // Of corners in a row that all lie past the same side, only the ends tell how often the way between them is crossed.
+  for (const [k, v] of [at.x, at.y].entries()) {
+    const n = p.length / 2, past = Array.from({ length: n }, (_, i) => (p[2 * i + k] > v + reachM ? 1 : p[2 * i + k] < v - reachM ? -1 : 0));
+    p = p.filter((_, i) => { const c = i >> 1; return !past[c] || past[(c + 1) % n] !== past[c] || past[(c + n - 1) % n] !== past[c]; });
+  }
+  return p;
+}
+
 /** A place some way to the right of the middle of each step along an edge. */
 const beside = (e: number[], offM: number) => Array.from({ length: e.length / 2 - 1 }, (_, i): [number, number] => {
   const [x, y, u, v] = e.slice(2 * i, 2 * i + 4), l = Math.hypot(u - x, v - y) || 1;

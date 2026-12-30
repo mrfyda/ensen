@@ -15,7 +15,7 @@ import { BED_M } from "./alignment.ts";
 import { BridgeBook } from "./bridge-book.ts";
 import { masses, ON_STEEL, raise, roomUnder, spansOf } from "./bridges.ts";
 import { Frame } from "./ribbon.ts";
-import { inside, platformParts } from "./platform-forms.ts";
+import { inside, nearPart, platformParts } from "./platform-forms.ts";
 import { stones } from "./track-stones.ts";
 import { BALLAST_TILE_M, beds, patches, PLAIN_BED, sleepers, soiledFloor } from "./track-bed.ts";
 import { TunnelBook } from "./tunnel-book.ts";
@@ -492,7 +492,7 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
 
   function loose(from: number, to: number, centre: Place): Part[] {
     const keys = [Math.floor(from / CHUNK_M) - 1, Math.floor(from / CHUNK_M), Math.floor(from / CHUNK_M) + 1], here = line.at((from + to) / 2);
-    const slabs = plan.platforms.map((p) => p.outline).filter((p) => [here.x, here.y].every((v, k) => { const all = p.filter((_, i) => i % 2 === k); return Math.min(...all) < v + 30 && Math.max(...all) > v - 30; }));
+    const slabs = plan.platforms.map((p) => p.outline).filter((p) => [here.x, here.y].every((v, k) => { const all = p.filter((_, i) => i % 2 === k); return Math.min(...all) < v + 30 && Math.max(...all) > v - 30; })).map((p) => nearPart(p, here, 30));
     const crossings = (plan.crossings ?? []).filter((c) => c.s > from - 20 && c.s < to + 20), near = line.indexAt(from), around = (x: number, y: number, m: number, o: number[]) => inside(x + m, y, o) || inside(x - m, y, o) || inside(x, y + m, o) || inside(x, y - m, o);
     return stones({
       pieces: keys.flatMap((k) => pieces.get(k) ?? []).filter((p) => !p.covered), sleeperSpacingM: o.sleeperSpacingM, ends: [line.at(from), line.at(to)],
