@@ -96,8 +96,8 @@ test("only a tunnel through a hill is taken for an old one, but what a photograp
 test("where the land drops away beside a tunnel none of it goes through the bore", () => {
   const track = new Alignment(straightTrack(700)), t = new Tunnels(track, [bore(700, 1000, { opens: [false, false] })]), half = 312.5;
   // Its rail lies in the middle of a tile; the hill ends just outside its right wall.
-  const at = (_: number, y: number) => (y > -3.5 ? 7.4 : -1), last = track.points.length / 2 - 2;
-  const g = tileMesh({ at, square: () => null }, { x: 100, y: -half, z: 0 }, 625, { line: track, tunnels: t, ceiling: (_, y) => (y > -3.5 ? Infinity : -0.5), floor: () => -Infinity, apart: () => Infinity, points: [0, last] }), a = g.getAttribute("position").array, index = g.index!.array;
+  const at = (_: number, y: number) => (y > -3.5 ? 7.4 : -1), near = [130, 215] as [number, number];
+  const g = tileMesh({ at, square: () => null }, { x: 100, y: -half, z: 0 }, 625, { line: track, tunnels: t, ceiling: (_, y) => (y > -3.5 ? Infinity : -0.5), floor: () => -Infinity, apart: () => Infinity, points: near }), a = g.getAttribute("position").array, index = g.index!.array;
   let inside = 0;
   for (let k = 0; k < index.length; k += 3) for (const [f, h] of [[1 / 3, 1 / 3], [0.5, 0.25], [0.25, 0.5]]) {
     const v = [0, 1, 2].map((c) => a[3 * index[k] + c] * (1 - f - h) + a[3 * index[k + 1] + c] * f + a[3 * index[k + 2] + c] * h), { s, off } = track.locate(v[0] + 100, -v[2] - half);
