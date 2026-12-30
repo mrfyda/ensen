@@ -155,7 +155,7 @@ export default (P: TrainProfile): CabModel => {
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     }),
   };
-  const { v, mesh, block, plate, disc, bar, rod, panel, turned, slab, flat, screw } = cabKit(root, M, { deskY: 0 });
+  const { v, mesh, block, plate, disc, bar, rod, panel, turned, slab, flat, screw, card } = cabKit(root, M, { deskY: 0 });
 
   /** A flat outline cut from sheet `depth` thick, its face towards z. */
   const cut = (parent: THREE.Object3D, shape: THREE.Shape, m: THREE.Material, z: number, depth = 0, bevel = 0.0006) => mesh(
@@ -566,6 +566,10 @@ export default (P: TrainProfile): CabModel => {
   for (const x of [-0.1142, 0.1142]) mesh(block(0.002, 0.003, 0.29, 0.0006), x > 0 ? M.white : M.steel, [x, -0.001, 0], rest);
   mesh(block(0.23, 0.005, 0.0022, 0.0006), M.steel, [0, -0.002, 0.1445], rest);
   for (const x of [-0.094, 0.094]) mesh(plate(0.035, 0.03).rotateX(-Math.PI / 2), standard(0x5a5552, 0.45), [x, 0.0007, -0.127], rest);
+  const book = new THREE.Group();
+  book.rotation.x = -Math.PI / 2;
+  rest.add(book);
+  const paper = card([0.205, 0.265], { wide: 1280, high: 1656, columns: 1, clear: 34 }, [0, 0, 0.0014], [0, -0.03, -0.3], book);
 
   // Field weakening: a cranked lever turning about its own shaft; and the reverser's.
   const crank = new THREE.Group();
@@ -688,7 +692,7 @@ export default (P: TrainProfile): CabModel => {
 
   let wheelAt = 0, brakeAt = 0, shuntAt = 0, urgentAt = 0, blink = 0;
   return {
-    group: cab,
+    group: cab, card: paper,
     seat: { behind: DESK.behind + EYE[2], up: DESK.up + EYE[1], right: DESK.right + EYE[0] },
     update(s, dt) {
       const i = read(s, dt);

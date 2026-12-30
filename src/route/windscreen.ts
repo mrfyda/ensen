@@ -37,53 +37,12 @@ export function createWindscreen(opensOn: Sight): Windscreen {
   };
 }
 
-// ── The control, and what is said of it ─────────────────────────────────────
+// ── What is said of it ─────────────────────────────────────────────────────
 export const CALLED: Record<Sight, string> = { film: "film", world: "built world" };
 /** What a Player has to know of a view that the drive did not open on. */
 export const CAUTION: Record<Sight, string> = {
   film: "It is a view only. Its signals and trains do not count. Go by the signal, the times and the distances on this screen.",
   world: "The sky and the look of everything beside the line are assumed: I says more.",
 };
-const COMING: Record<Sight, string> = { film: "Finding the place in the film…", world: "Making the built world…" };
-
-let host: HTMLElement | null = null, button: HTMLButtonElement, line: HTMLElement, until = Infinity, offered = "null false";
-
-function build(press: () => void): HTMLElement {
-  const el = document.createElement("div");
-  el.id = "windscreen";
-  // Reached by its key, not by Tab: Space and Enter are the train's.
-  button = Object.assign(document.createElement("button"), { type: "button", tabIndex: -1 });
-  button.setAttribute("aria-keyshortcuts", "F");
-  button.addEventListener("click", () => { press(); button.blur(); });
-  line = document.createElement("p");
-  line.setAttribute("role", "status");
-  el.append(button, line);
-  document.body.append(el);
-  return el;
-}
-
-/** What F does now, for the list of keys; empty where there is only one view. */
-export const keyFor = (other: Sight | null) => (other ? `F ${CALLED[other]}   ` : "");
-
-/** Shows the control while there is another view to change to: `other`, which is `coming` once it has been asked for. */
-export function offer(other: Sight | null, coming: boolean, press: () => void): void {
-  const now = `${other} ${coming}`;
-  if (now === offered) return;
-  offered = now;
-  host ??= build(press);
-  button.hidden = !other;
-  if (!other) return;
-  button.innerHTML = coming ? `Keep the ${CALLED[other === "film" ? "world" : "film"]} <kbd>F</kbd>` : `Show the ${CALLED[other]} <kbd>F</kbd>`;
-  if (coming) tell(COMING[other], Infinity);
-}
-
-/** Says something of the view under the control, and to a screen reader, until a time. */
-export function tell(text: string, untilMs: number): void {
-  if (!host) return;
-  line.textContent = text;
-  until = untilMs;
-}
-
-export function tick(now: number): void {
-  if (now > until) tell("", Infinity);
-}
+/** While it is made ready. */
+export const COMING: Record<Sight, string> = { film: "Finding the place in the film…", world: "Making the built world…" };

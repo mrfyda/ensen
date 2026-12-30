@@ -178,16 +178,18 @@ export default (P: TrainProfile): HudSkin => {
     });
   }
 
+  const PANEL = { x: 16, y: 858, w: 880, h: 208 };
+
   const hud = {
+    panel: PANEL,
     speedo: { dialMax: DIAL_MAX, serviceMax: DIAL_MAX, face: STYLE.screen, needle: STYLE.accent, text: STYLE.ink },
     handle: { powerNotches: 4, brakeNotches: 4, accent: STYLE.power },
 
     draw(ctx: CanvasRenderingContext2D, s: HudState) {
-      const H = ctx.canvas.height;
       sm.kmh = lerp(sm.kmh, s.kmh, 0.14);
       sm.kn  = lerp(sm.kn, effortKN(s.kmh, s.notch), 0.10);
 
-      const pw = 880, ph = 208, px = 16, py = H - ph - 14;
+      const { x: px, y: py, w: pw, h: ph } = PANEL;
       ctx.save();
       // console bezel + TFT screen
       roundRect(ctx, px, py, pw, ph, 16); ctx.fillStyle = STYLE.bezel; ctx.fill();

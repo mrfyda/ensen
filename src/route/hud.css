@@ -1,0 +1,122 @@
+/* The display while driving (service-hud.ts). Places come from hud-layout.ts; sizes are in its unit, --u. */
+#hud {
+  --ink: #ecf2f7;
+  --dim: rgba(236, 242, 247, 0.74);
+  --dark: #14100a;
+  --plate: rgba(8, 12, 16, 0.82);
+  --rule: rgba(236, 242, 247, 0.2);
+  --act: #ffd479;
+  --stop: #ff8a7a;
+  --go: #9fe8d8;
+  --figures: ui-monospace, "SF Mono", Menlo, monospace;
+
+  position: fixed;
+  z-index: 5;
+  pointer-events: none;
+  color: var(--ink);
+  font: 500 calc(20 * var(--u))/1.25 -apple-system, "SF Pro Text", system-ui, "Segoe UI", Arial, sans-serif;
+}
+#hud [hidden] { display: none !important; }
+#hud [data-part] { position: absolute; box-sizing: border-box; overflow: clip; contain: strict; }
+#hud .unseen { position: absolute; width: 1px !important; height: 1px !important; overflow: hidden; clip-path: inset(50%); }
+#hud .veil { position: absolute; inset: 0; background: #040608; opacity: 0; }
+#hud .plate { background: var(--plate); }
+#hud p { margin: 0; }
+#hud b { font-family: var(--figures); font-weight: 700; white-space: nowrap; word-spacing: -0.3ch; }
+#hud small { font-size: calc(18 * var(--u)); font-weight: 500; line-height: 1.15; }
+#hud small:empty { display: none; }
+#hud svg { display: block; height: 100%; margin: 0 auto; font-family: var(--figures); font-weight: 700; }
+#hud kbd { padding: 0 calc(7 * var(--u)); border: 1px solid currentColor; border-radius: 3px; font: 600 calc(18 * var(--u))/1.25 var(--figures); }
+#hud button { all: unset; box-sizing: border-box; cursor: pointer; }
+
+/* ── The column ───────────────────────────────────────────────────────── */
+#hud .column ul { margin: 0; padding: 0; list-style: none; }
+#hud .column li { position: absolute; box-sizing: border-box; display: flex; align-items: center; gap: calc(6 * var(--u)); padding: 0 calc(11 * var(--u)); background: var(--plate); white-space: nowrap; }
+#hud .column li > b { font-size: calc(24 * var(--u)); }
+#hud .column :is(.figure, .notch, .left) { margin-left: auto; }
+#hud .column .left { font-size: calc(21 * var(--u)); font-variant-numeric: tabular-nums; }
+#hud .column .late { color: var(--act); font-weight: 650; }
+#hud .icon { flex: none; width: calc(50 * var(--u)); height: calc(42 * var(--u)); margin-left: calc(-6 * var(--u)); }
+#hud .icon:empty { display: none; }
+#hud .word { display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+#hud li:not(.time, .now) { color: var(--dim); }
+#hud li:not(.time, .now) > b { font-weight: 500; }
+#hud .long .word { font-size: calc(18 * var(--u)); line-height: 1.05; white-space: normal; text-wrap: balance; }
+/* As long as it is far. */
+#hud li > i { position: absolute; left: 0; bottom: 0; width: 100%; height: calc(3 * var(--u)); background: rgba(236, 242, 247, 0.38); transform-origin: left; transform: scaleX(0); }
+#hud li.first { color: var(--ink); font-weight: 700; }
+#hud li.first > b { font-weight: 700; }
+#hud li.first > i { height: calc(5 * var(--u)); background: var(--go); }
+#hud li:is(.act, .stop) { color: var(--dark); font-weight: 700; }
+#hud li:is(.act, .stop) :is(b, small) { color: var(--dark); font-weight: 700; }
+#hud li:is(.act, .stop) > i { background: var(--dark); }
+#hud li.act { background: var(--act); }
+#hud li.stop { background: var(--stop); }
+#hud .now .icon { width: calc(54 * var(--u)); height: calc(54 * var(--u)); }
+#hud .now > .speed { min-width: 3ch; font-size: calc(40 * var(--u)); text-align: right; }
+#hud .now .word { font-size: calc(18 * var(--u)); line-height: 1.15; }
+#hud .now > .notch { font-size: calc(27 * var(--u)); }
+#hud .now:not(.stop) .power { color: #7cfc9b; }
+#hud .now:not(.stop) .brake { color: var(--stop); }
+#hud .now:not(.stop) .coast { color: var(--act); }
+
+/* ── What the score did, and the guide for stopping ───────────────────── */
+#hud .score .plate { padding: calc(7 * var(--u)) calc(11 * var(--u)); font-size: calc(18 * var(--u)); }
+#hud .score p { white-space: pre-line; }
+#hud .score p + p { color: var(--dim); }
+#hud .score b { color: var(--ink); font-size: calc(22 * var(--u)); }
+#hud .scale { position: relative; height: 100%; background: var(--plate); }
+#hud .scale > * { position: absolute; left: 0; right: 0; }
+#hud .band { margin: 0 18%; border: 0 solid var(--go); border-width: 2px 0; background: rgba(159, 232, 216, 0.4); }
+#hud .in .band { background: var(--go); }
+#hud .ring { height: 1px; margin: 0 18%; background: var(--ink); }
+#hud .in .ring { background: var(--dark); }
+#hud .mark { top: calc(50% - 1.5px); height: 3px; background: var(--ink); }
+#hud .train { width: 50%; aspect-ratio: 1; margin: 0 auto; translate: 0 -50%; rotate: 45deg; background: var(--act); outline: 2px solid var(--dark); }
+
+/* ── What is said: a dark plate tells, a filled one asks ──────────────── */
+#hud .say .plate { width: fit-content; max-width: 100%; box-sizing: border-box; display: flex; flex-wrap: wrap; align-items: center; gap: 0 calc(14 * var(--u)); padding: calc(8 * var(--u)) calc(16 * var(--u)); border-left: calc(4 * var(--u)) solid var(--rule); font-size: calc(22 * var(--u)); }
+#hud .say .bad { border-color: var(--stop); }
+#hud .say .go { border-color: var(--go); font-weight: 650; }
+#hud .say :is(.act, .stop) { border: 0; color: var(--dark); font-size: calc(29 * var(--u)); font-weight: 650; }
+#hud .say .act { background: var(--act); }
+#hud .say .stop { background: var(--stop); }
+#hud .say i { flex: 0 0 100%; height: calc(5 * var(--u)); margin-top: calc(6 * var(--u)); background: var(--dark); transform-origin: left; }
+
+/* ── The buttons ──────────────────────────────────────────────────────── */
+#hud .corner { display: flex; flex-wrap: wrap-reverse; justify-content: flex-end; align-content: flex-start; gap: calc(6 * var(--u)); }
+#hud .corner .plate { pointer-events: auto; display: flex; align-items: center; gap: calc(8 * var(--u)); height: calc(34 * var(--u)); padding: 0 calc(11 * var(--u)); font-size: calc(18 * var(--u)); white-space: nowrap; }
+#hud .corner button:hover { background: #1d2830; }
+#hud .views { gap: calc(2 * var(--u)); }
+#hud .views button { padding: calc(2 * var(--u)) calc(8 * var(--u)); color: var(--dim); }
+#hud .views button[aria-pressed="true"] { background: var(--ink); color: var(--dark); font-weight: 650; }
+#hud .views kbd { margin-left: calc(6 * var(--u)); }
+
+/* ── The sheet ────────────────────────────────────────────────────────── */
+#hud .sheet { overflow: auto; }
+#hud .inside { box-sizing: border-box; width: fit-content; min-height: min-content; pointer-events: auto; padding: calc(18 * var(--u)) calc(24 * var(--u)); background: rgba(8, 12, 16, 0.92); font-size: calc(19 * var(--u)); font-weight: 400; line-height: 1.4; }
+#hud .inside.debug { font: 500 calc(18 * var(--u))/1.35 var(--figures); white-space: pre; }
+#hud .inside h2 { margin: 0 0 calc(10 * var(--u)); font-size: calc(22 * var(--u)); font-weight: 650; }
+#hud .inside footer { margin-top: calc(14 * var(--u)); padding-top: calc(12 * var(--u)); border-top: 1px solid var(--rule); color: var(--dim); font-size: calc(18 * var(--u)); }
+#hud .inside a { color: inherit; text-underline-offset: 2px; }
+#hud .inside a:hover { color: var(--ink); }
+#hud .inside a:focus-visible { outline: 2px solid var(--go); outline-offset: 2px; }
+#hud .inside dl { display: grid; gap: calc(8 * var(--u)); margin: 0; }
+#hud .paused p + dl { margin-top: calc(12 * var(--u)); }
+#hud .inside dl div { display: grid; grid-template-columns: calc(104 * var(--u)) 1fr; }
+#hud .inside dd { margin: 0; }
+
+/* Paper, as in the cab. */
+#hud .timetable { width: calc(640 * var(--u)); background: #efeadd; color: #23201c; }
+#hud .timetable header { margin-bottom: calc(6 * var(--u)); padding-bottom: calc(6 * var(--u)); border-bottom: 2px solid; }
+#hud .timetable header p, #hud .timetable thead th { color: #655f56; font-size: calc(18 * var(--u)); font-weight: 600; }
+#hud .timetable h2 { margin: 0; font-size: calc(26 * var(--u)); }
+#hud .timetable table { width: 100%; border-collapse: collapse; font-size: calc(20 * var(--u)); line-height: 1.35; }
+#hud .timetable :is(th, td) { padding: calc(3 * var(--u)) calc(6 * var(--u)); border-bottom: 1px solid rgba(60, 50, 40, 0.28); font-weight: 500; text-align: right; }
+#hud .timetable td { font-family: var(--figures); }
+#hud .timetable th:first-child { text-align: left; }
+#hud .timetable tbody .actual { color: #1c3a94; font-weight: 600; }
+#hud .timetable abbr { text-decoration: none; }
+#hud .timetable .here { background: rgba(60, 50, 40, 0.13); }
+#hud .timetable .here :is(th, td) { font-weight: 700; }
+#hud .timetable .here th::before { content: "▸"; display: inline-block; width: 0.8em; margin-left: -0.8em; }

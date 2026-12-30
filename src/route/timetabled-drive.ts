@@ -18,6 +18,7 @@ import { networkWorld } from "../media/sound/world.ts";
 import { VideoSource } from "../media/webcodec-source.ts";
 import { CATEGORIES, dayName, isDate, km, lisbonClock } from "../shell/board.ts";
 import { BARE, builtCredits, openBuiltWorld } from "./built-world.ts";
+import { filmCredit } from "./credit-links.ts";
 import { createDriveTraffic } from "./drive-traffic.ts";
 import { SectionTrack } from "./section-track.ts";
 import { CAUTION } from "./windscreen.ts";
@@ -94,14 +95,16 @@ function drive(service: TimetabledService<Train>, all: AllTrains, films: FilmAtH
     }));
   const filmed = legs.some((l) => l.filmed);
   const told = [...notes(service), ...ofTheLine(service, all), ...(filmed ? [`On part of the way the windscreen can show a film that was shot on the same track. The game says when, and F shows it. ${CAUTION.film}`] : [])];
-  const label = `${service.category} ${service.number}`;
+  const label = `${service.category} ${service.number}`, short = inShort(service, all);
   return {
     title: `${label} — ${from ?? calls[0].station.name} → ${to ?? calls.at(-1)!.station.name}`,
     train: unit, units: service.coupledUnits, legs, trip: tripOf(service), film: null, prototype: null,
     traffic,
     back: { href: `index.html#departures/${board ?? `${taken.station.id}/${lisbonDate(leaves)}T${lisbonClock(leaves).hm}`}`, label: "Back to departures" },
     notes: told,
-    credits: () => [...builtCredits(index, scenery), `Timetable: ${source.timetable}`, ...(filmed ? films.map((f) => `Film: ${f.meta.source.attribution}`) : [])],
+    about: named(service),
+    assumed: () => [...short, ...told.filter((line) => line === BARE)],
+    credits: () => [...builtCredits(index, scenery), `Timetable: ${source.timetable}`, ...(filmed ? films.map((f) => filmCredit(f.meta)) : [])],
   };
 }
 
@@ -110,27 +113,48 @@ const tripOf = ({ runs }: TimetabledService<Train>): Trip => ({
   everyStation: runs.every((r) => r.runner.stations.every((s) => s.stop)),
 });
 
-function notes(service: TimetabledService<Train>): string[] {
-  const { calls: [first] } = service.runs[0], metres = (parts: { fromM: number; toM: number }[]) => parts.reduce((sum, p) => sum + p.toM - p.fromM, 0);
+/** What no source says of the train and of its way. */
+function guesses(service: TimetabledService<Train>): string[] {
+  const metres = (parts: { fromM: number; toM: number }[]) => parts.reduce((sum, p) => sum + p.toM - p.fromM, 0);
   const guessed = metres(service.runs.flatMap((r) => r.trackAssumed)), unposted = metres(service.runs.flatMap((r) => r.limits.filter((l) => l.assumed && l.fromM > 0 && l.toM < r.calls.at(-1)!.posM)));
-  const assumed = [
+  return [
     ...(service.assumed ? ["the type of train"] : []), ...(service.couplingAssumed ? ["that a single Unit runs it"] : []),
     ...(guessed ? [`which track it takes, for ${km(guessed)} km`] : []), ...(unposted > 50 ? [`a limit, not scored, for the ${km(unposted)} km where the map has none`] : []),
-    "the clouds, chosen by the date and not the day's weather", "the look of everything beside the line",
   ];
-  const { coupledUnits: n } = service, day = lisbonDate(first.dep!), when = day === lisbonDate(new Date()) ? "today" : "that day";
+}
+
+const dayOf = (service: TimetabledService<Train>) => lisbonDate(service.runs[0].calls[0].dep!);
+const named = (service: TimetabledService<Train>) => `${CATEGORIES[service.category]} ${service.number}, ${dayName(dayOf(service), true)}, with ${service.coupledUnits === 1 ? "a" : `${service.coupledUnits}`} ${service.unit.name}.`;
+const instead = (service: TimetabledService<Train>) => (service.bus ? [`CP runs a bus instead of this train ${dayOf(service) === lisbonDate(new Date()) ? "today" : "that day"}.`] : []);
+
+function notes(service: TimetabledService<Train>): string[] {
   return [
-    `${CATEGORIES[service.category]} ${service.number}, ${dayName(day, true)}, with ${n === 1 ? "a" : `${n}`} ${service.unit.name}.`,
-    ...(service.bus ? [`CP runs a bus instead of this train ${when}. You drive the train that runs here when the line is open.`] : []),
+    named(service),
+    ...instead(service).map((line) => `${line} You drive the train that runs here when the line is open.`),
     ...(service.runs.length > 1 ? [`Changes ends at ${service.runs[0].calls.at(-1)!.station.name}.`] : []),
-    `Assumed: ${assumed.join("; ")}.`,
+    `Assumed: ${[...guesses(service), "the clouds, chosen by the date and not the day's weather", "the look of everything beside the line"].join("; ")}.`,
+  ];
+}
+
+/** The signals that the train meets, and how many of them no source has. */
+function signalsMet({ runs }: TimetabledService<Train>, { signals: plan }: AllTrains) {
+  const faced = new Set(runs.flatMap((r) => r.sections.map((s) => s.id))), all = plan.signals.filter((g) => faced.has(g.section * g.facing));
+  const met = all.filter((g) => g.kind !== "starting" || plan.systems[g.system].block !== "telephone");
+  return { all, met, placed: met.filter((g) => g.assumed).length };
+}
+
+function inShort(service: TimetabledService<Train>, all: AllTrains): string[] {
+  const { met, placed } = signalsMet(service, all);
+  return [
+    ...instead(service),
+    `Assumed: ${[...guesses(service), "the sky and the look of everything beside the line"].join("; ")}.`,
+    ...(placed ? [`${placed === met.length ? "All" : `${placed} of`} ${met.length} signals are placed by rule.`] : []),
   ];
 }
 
 /** What is known of the signals and of the other trains, and what is assumed. */
-function ofTheLine({ runs }: TimetabledService<Train>, { signals: plan }: AllTrains): string[] {
-  const faced = new Set(runs.flatMap((r) => r.sections.map((s) => s.id))), all = plan.signals.filter((g) => faced.has(g.section * g.facing)), over = (block: string) => all.some((g) => plan.systems[g.system].block === block);
-  const met = all.filter((g) => g.kind !== "starting" || plan.systems[g.system].block !== "telephone"), placed = met.filter((g) => g.assumed).length, stands = new Set(met.map((g) => standFor(plan, g)));
+function ofTheLine(service: TimetabledService<Train>, trains: AllTrains): string[] {
+  const { signals: plan } = trains, { all, met, placed } = signalsMet(service, trains), over = (block: string) => all.some((g) => plan.systems[g.system].block === block), stands = new Set(met.map((g) => standFor(plan, g)));
   return [
     ...(met.length ? [`Of the ${met.length} signals on the way, ${placed === met.length ? "every one is" : `${placed} are`} placed by rule: no source has ${placed === met.length ? "them" : "those"}.`] : []),
     ...[30, 5].filter((s) => stands.has(s)).map((s) => `A signal with a blue plate can be passed at red${s === 5 ? " on the Cascais line" : ""}: stand ${s} s before it, then go on at sight. All others are a stop until they clear.`),
