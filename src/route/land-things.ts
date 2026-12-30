@@ -898,13 +898,13 @@ export const useProof = (k: number) => (29 * k * k) % 251;
 /** What a kind of ground has in blue on the raster of a tile. No mixture of two kinds has what is right for its red. */
 const proof = (kind: number) => (kind === BARE ? 255 : 3 * kind * kind);
 
-/** No vines stand on ground that rises more than this for every metre along. */
-export const STEEPEST = 1.05;
+/** No vines stand on ground that rises more than this for every metre along; and where it rises less than this their rows run straight, whatever the slope beside it. */
+export const STEEPEST = 1.05, LEVEL = 0.05;
 /** The place in a row of vines nearest to another, and the way that row runs: level along the slope, or north to south. */
 function inRow(x: number, y: number, rise: number, ground: GroundAt): { x: number; y: number; turn: number } | null {
-  if (!rise) return { x: (Math.floor(x / VINES_APART_M) + 0.5) * VINES_APART_M, y, turn: Math.PI / 2 };
   const E = 4, dx = (ground(x + E, y) - ground(x - E, y)) / (2 * E), dy = (ground(x, y + E) - ground(x, y - E)) / (2 * E), slope = Math.hypot(dx, dy), z = ground(x, y);
-  if (slope < 0.02 || slope > STEEPEST) return null;
+  if (!rise || slope < LEVEL) return { x: (Math.floor(x / VINES_APART_M) + 0.5) * VINES_APART_M, y, turn: Math.PI / 2 };
+  if (slope > STEEPEST) return null;
   rise /= 2 ** between(rise / slope);
   const by = ((Math.floor(z / rise) + 0.5) * rise - z) / (slope * slope);
   return Math.abs(by * slope) > 4 ? null : { x: x + by * dx, y: y + by * dy, turn: Math.atan2(dx, -dy) };

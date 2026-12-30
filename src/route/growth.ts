@@ -278,7 +278,7 @@ export class Growth {
 
   private vines(here: (x: number, y: number) => boolean): void {
     const { soil, rnd } = this, grows = (x: number, y: number) => here(x, y) && soil.cover(x, y) !== "bare";
-    for (const [many, upTo, clear] of [[1, ROWS_FROM_M, 6.5], [ROW_OF, VINES_M, 11]]) {
+    for (const [many, upTo, clear] of [[1, ROWS_FROM_M, 8], [ROW_OF, VINES_M, 12]]) {
       const step = Math.sqrt(VINE_EACH * many), n = Math.floor(soil.sizeM / step);
       for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
         const x = soil.x + (c + 0.5 + (rnd() - 0.5) * 0.2) * step, y = soil.y + (r + 0.5 + (rnd() - 0.5) * 0.2) * step, d = soil.far(x, y);

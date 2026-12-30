@@ -8,7 +8,7 @@ import { facingsTexture } from "./facings.ts";
 import { shutOut } from "./tunnels.ts";
 import { masonry, matte } from "./masonry-look.ts";
 import { BANK, SHORE, shoreLook } from "./shore-look.ts";
-import { EDGE_M, mulberry, RISES, STEEPEST, VINES_APART_M, WIDEST_M } from "./land-things.ts";
+import { EDGE_M, LEVEL, mulberry, RISES, STEEPEST, VINES_APART_M, WIDEST_M } from "./land-things.ts";
 import { fromUnder, waterSurface } from "./water.ts";
 import { groundTexture } from "./world-surfaces.ts";
 
@@ -90,7 +90,7 @@ export function createLandSurfaces(cellM: number): LandSurfaces {
             float rough = clamp(blades, 0.35, 1.9) * mix(1.0, clamp(patches, 0.5, 1.6), 0.55);
             ${marks ? "land.rgb = covered(land, blades, patches, rough);" : ""}
             diffuseColor.rgb *= mix(land.rgb, vec3(0.19, 0.165, 0.13), vSteep);          // nothing much grows on a face that steep
-            ${marks ? "vec4 mark = texture2D(marks, vMapUv);\nvec3 lies = normalize(vUp);\ndiffuseColor.rgb = bank(onMarks(diffuseColor.rgb, rough, blades, mark, lies), vHere, blades, max(length(dFdx(vHere.xz)), length(dFdy(vHere.xz))));" : "diffuseColor.rgb *= rough;"}`)
+            ${marks ? "vec4 mark = texture2D(marks, vMapUv);\n// Between two plots of vines the filter would read a third kind.\nfloat plot = texelFetch(marks, ivec2(clamp(vMapUv, 0.0, 0.9999) * vec2(textureSize(marks, 0))), 0).b;\nif (min(mark.b, plot) > 0.12) mark.b = plot;\nvec3 lies = normalize(vUp);\ndiffuseColor.rgb = bank(onMarks(diffuseColor.rgb, rough, blades, mark, lies), vHere, blades, max(length(dFdx(vHere.xz)), length(dFdy(vHere.xz))));" : "diffuseColor.rgb *= rough;"}`)
           .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>${marks ? "\nnormal = normalize(normal + (viewMatrix * vec4(leaning, 0.0)).xyz);" : ""}`)
           .replace("#include <opaque_fragment>", `${marks ? "outgoingLight = mix(outgoingLight, skyRim(normalize(vHere - cameraPosition), 0.1) * vec3(0.55, 0.63, 0.72), deepBed * (1.0 - gone));          // as light as water that far off\n" : ""}#include <opaque_fragment>`)
           .replace("#include <dithering_fragment>", "#include <dithering_fragment>\nif (fromUnder > 0.5 && !gl_FrontFacing) gl_FragColor = vec4(0.0);");
@@ -165,9 +165,11 @@ const MARKED = `
   vec3 earthed(vec3 green, float byTrack, float blades, vec3 up);
   vec3 onMarks(vec3 ground, float rough, float blades, vec4 mark, vec3 up) {
     bool vineyard = mark.b > 0.12;
-    vec3 colour = vineyard && vClimb < ${(STEEPEST - 0.12).toFixed(2)} ? ground : earthed(ground * rough, mark.a, blades, up);
+    // Nobody plants beside the track, nor on a face of rock.
+    float wild = max(smoothstep(${(STEEPEST - 0.12).toFixed(2)}, ${STEEPEST.toFixed(2)}, vClimb), smoothstep(0.4, 0.56, mark.a));
+    vec3 colour = vineyard && wild <= 0.0 ? ground : earthed(ground * rough, mark.a, blades, up);
     if (vineyard) {
-      float rise = floor((mark.b * 255.0 - 40.0) / 30.0 + 0.5);
+      float rise = vClimb < ${LEVEL.toFixed(3)} ? 0.0 : floor((mark.b * 255.0 - 40.0) / 30.0 + 0.5);
       float climb = ${RISES.slice(1).map((h, i) => `rise < ${(i + 1.5).toFixed(1)} ? ${h.toFixed(2)} : `).join("")}1.0;
       climb /= exp2(clamp(floor(log2(climb / max(vClimb, 0.001) / ${WIDEST_M.toFixed(1)}) + 1.0), 0.0, 4.0));
       float rows = rise < 0.5 ? vPlace.x / ${VINES_APART_M.toFixed(2)} : (vPlace.y + baseM) / climb, fine = fwidth(rows);
@@ -178,7 +180,7 @@ const MARKED = `
       float afar = rise < 0.5 ? 0.0 : smoothstep(0.02, 0.12, walled);
       rowed *= mix(1.0, (0.82 + 0.36 * fract(sin(floor(rows / 6.0 + 0.04) * 12.9898) * 43.7585)) * (1.0 - 0.6 * band(rows / 6.0 + 0.04, 0.74, 0.98, walled)), afar * (1.0 - smoothstep(0.3, 0.7, walled)));
       rowed = mix(rowed, vec3(0.2, 0.18, 0.145) * mix(1.0, blades, 0.5), wall);
-      colour = mix(rowed, colour, smoothstep(${(STEEPEST - 0.12).toFixed(2)}, ${STEEPEST.toFixed(2)}, vClimb));
+      colour = mix(rowed, colour, wild);
     }
     float inside = (mark.r - 0.5) * ${(2 * EDGE_M).toFixed(1)}, soft = clamp(fwidth(inside), 0.03, 1.2);
     // On a bank the map's road has slid down from beside it.
