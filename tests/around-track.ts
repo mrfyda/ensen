@@ -84,7 +84,7 @@ export function named(parts: Part[]): [what: string, geometry: BufferGeometry, f
 }
 
 /** Feet of masts, which are blocks of concrete: in the air, or beside a low bridge instead of on it. */
-export function feet(parts: Part[], at: { x: number; y: number; z: number }, tracks: Tracks, ground: (x: number, y: number) => number): Fault[] {
+export function feet(parts: Part[], at: { x: number; y: number; z: number }, tracks: Tracks, ground: (x: number, y: number, z: number) => number): Fault[] {
   const i = parts.findIndex((p, k) => p.surface === "mast" && parts[k + 1]?.surface === "wire"), g = parts[i]?.geometry, blocks = new Map<string, { x: number; y: number; z: number; n: number }>();
   if (!g) return [];
   const p = g.getAttribute("position").array, c = g.getAttribute("color");
@@ -94,7 +94,7 @@ export function feet(parts: Part[], at: { x: number; y: number; z: number }, tra
   }
   return [...blocks.values()].flatMap(({ x, y, z, n }): Fault[] => {
     x /= n; y /= n;
-    const deck = tracks.passing(x, y, z, 4.4).filter((t) => t.at.deck).map((t) => ({ ...t, under: -t.up })).sort((a, b) => Math.abs(a.under) - Math.abs(b.under)), low = ground(x, y);
+    const deck = tracks.passing(x, y, z, 4.4).filter((t) => t.at.deck).map((t) => ({ ...t, under: -t.up })).sort((a, b) => Math.abs(a.under) - Math.abs(b.under)), low = ground(x, y, z);
     if (deck.some((d) => d.under > 0.2 && d.under < 1.9)) return [];
     if (deck.some((d) => d.under >= 1.9 && d.at.z - low > 2.5 && Math.abs(d.off) < 3.6)) return [{ x, y, what: "a mast through the edge of a bridge", note: `foot ${deck[0].under.toFixed(1)} m under the rail` }];
     return z > low + 0.7 ? [{ x, y, what: "a mast in the air", note: `${(z - low).toFixed(1)} m over the ground` }] : [];
