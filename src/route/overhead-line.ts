@@ -171,9 +171,9 @@ export interface OverheadLine {
 /**
  * `volts` is what to assume where the plan knows nothing of wires. `part` is what the
  * plan covers of a longer line, [from, to]: a row stands at both ends of it, so that
- * the next part goes on from the same masts.
+ * the next part goes on from the same masts. Other rows are moved along a little where a mast would stand `onRoad`.
  */
-export function createOverheadLine(line: Alignment, plan: TrackPlan, tunnels: Tunnels, wireY: number, volts: number, part: number[] = []): OverheadLine {
+export function createOverheadLine(line: Alignment, plan: TrackPlan, tunnels: Tunnels, wireY: number, volts: number, part: number[] = [], onRoad?: (x: number, y: number) => boolean): OverheadLine {
   const [railFrom, railTo] = plan.railed;
   const tracks = [
     { points: line.points.slice(2 * railFrom, 2 * railTo + 2), z: plan.pathZ.slice(railFrom, railTo + 1), wires: plan.pathWires?.map(([a, b, v]) => [a - railFrom, b - railFrom, v]) },
@@ -209,7 +209,13 @@ export function createOverheadLine(line: Alignment, plan: TrackPlan, tunnels: Tu
     const span = longestSpan(1 / Math.max(tightest, 1e-6), decks.some((d) => s + 20 > d.from && s < d.to));
     return tunnels.bores.some((b) => b.wired && s + 1 > b.from && s < b.to) ? Math.min(span, TUNNEL_SPAN_M) : span;
   };
-  const rows: Row[] = rowPlaces(fixed, longest).map((s, k) => {
+  /** How many of the masts there would stand on a road, by the wired tracks beside ours. */
+  const onRoads = (s: number) => {
+    const offs = tracks.flatMap((t) => { const i = t.wires.length ? t.s.findIndex((v) => Math.abs(v - s) < 6) : -1; return i >= 0 && Math.abs(t.off[i]) < SHARED_M ? [t.off[i]] : []; }), { x, y, heading } = line.at(s);
+    return !offs.length ? 0 : [Math.min(...offs) - SETBACK_M, ...(offs.length > 1 ? [Math.max(...offs) + SETBACK_M] : [])].filter((off) => onRoad!(x + Math.sin(heading) * off, y - Math.cos(heading) * off)).length;
+  };
+  const offRoad = (s: number) => (!onRoad || fixed.includes(s) ? s : [0, 2, -2, 4, -4, 6, -6, 8, -8, 10, -10].map((m) => ({ s: s + m, on: onRoads(s + m) })).reduce((a, b) => (b.on < a.on ? b : a)).s);
+  const rows: Row[] = rowPlaces(fixed, longest).map(offRoad).map((s, k) => {
     const { x, y, heading } = line.at(Math.max(line.start + 3, Math.min(line.length - 3, s))), k0 = bend(inside(s)), odd = part.includes(s) ? 1 : k % 2;
     return { s, x, y, heading, stagger: STAGGER_M * (Math.abs(k0) > 1 / 1200 ? Math.sign(k0) : odd ? 1 : -1), met: [], platforms: [] };
   });

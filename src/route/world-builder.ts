@@ -212,7 +212,7 @@ export class WorldBuilder {
 
   private async plan(n: number) {
     const from = n * STRETCH_M, to = from + STRETCH_M, stretch = await this.track.stretch(from, to), { line } = stretch;
-    const tunnels = new Tunnels(line, stretch.tunnels), overhead = createOverheadLine(line, stretch, tunnels, this.run.wireM, 0, [from, to]);
+    const tunnels = new Tunnels(line, stretch.tunnels), overhead = createOverheadLine(line, stretch, tunnels, this.run.wireM, 0, [from, to], this.sources.roads && ((x, y) => this.land.onRoad(x, y)));
     for (const p of stretch.platforms) for (let i = 0; i < p.outline.length; i += 2) this.land.things(p.outline[i], p.outline[i + 1])?.overPlatforms([p]);
     const rails = railsIn(stretch.laid), parts = createPartsBuilder({
       line, plan: stretch, tunnels, overhead, gaugeM: stretch.gaugeM, bed: stretch.bed, sleeperSpacingM: this.run.sleeperSpacingM, ownGround: false, lamps: true, sward: true, onRoad: this.sources.roads && ((x, y) => this.land.onRoad(x, y)), bridges: this.bridges, linings: this.linings,
@@ -249,7 +249,7 @@ export class WorldBuilder {
     await this.land.along(line, from - 20, to + 20);
     await this.rasterNear(line, from, to);
     const beside = parts.grows(Math.floor(from / CHUNK_M)), grass = this.canvas && sward({
-      from, to, at: centre, season: this.season, grows: (u, v, s, off) => !this.land.onRoad(u, v) && beside(u, v, s, off), into: () => -1e3, ground: (u, v) => this.groundAt(u, v), height: (u, v) => settledBy(rails, u, v, this.land.at(u, v)),
+      from, to, at: centre, season: this.season, grows: (u, v, s, off) => !this.land.onRoad(u, v) && beside(u, v, s, off) && !this.land.things(u, v)?.onQuay(u, v, (a, b) => this.land.at(a, b), rails), into: () => -1e3, ground: (u, v) => this.groundAt(u, v), height: (u, v) => settledBy(rails, u, v, this.land.at(u, v)),
       place: (s, off) => { const p = line.at(Math.max(line.start + 1, s)); return { x: p.x + Math.sin(p.heading) * off, y: p.y - Math.cos(p.heading) * off }; },
     }, mulberry(id));
     return { what: "stones", id, centre, parts: parts.stones(from, to, centre), sward: grass };
@@ -293,7 +293,7 @@ export class WorldBuilder {
     const heights: Heights = { at, square: () => square?.land ?? null, roads: square?.roads && far ? { uneven: (u, v, wide) => far(u, v) < ROADS_FINE_M && square.roads!.uneven(u, v, wide, lies), off: (u, v) => square.roads!.off(u, v) } : undefined }, ground = tileMesh(heights, centre, TILE_M, dig, shore);
     lampsOn(ground, centre, platforms.filter((p) => p.outline.some((_, i) => i % 2 === 0 && p.outline[i] > x - 20 && p.outline[i] < x + TILE_M + 20 && p.outline[i + 1] > y - 20 && p.outline[i + 1] < y + TILE_M + 20)));
     const raster = await this.raster(tx, ty), spans = things?.spans(x, y, TILE_M, centre, lies, rails, surveyed, !!STONE_OF[this.rockAt(x + TILE_M / 2, y + TILE_M / 2) ?? "earth"], (u, v) => this.coverAt(u, v) !== BARE && rails.apart(u, v) > 3.5);
-    const plants = things && raster && far ? things.plants(x, y, TILE_M, centre, lies, raster, far, shore, rails.apart, rail, platforms, rails.roof) : null;
+    const plants = things && raster && far ? things.plants(x, y, TILE_M, centre, lies, raster, far, shore, rails.apart, rail, platforms, rails, surveyed) : null;
     const clear = (g: THREE.BufferGeometry | null) => (dig ? dig.tunnels.clear(g, centre) : g);
     const houses = clear(things?.houses(id, centre, lies, rails, (u, v) => far !== null && far(u, v) < CLOSE_M, platforms, STONE_OF[this.rockAt(x + TILE_M / 2, y + TILE_M / 2) ?? "earth"] ?? null) ?? null);
     const [stone, plaster, steel] = [spans?.stone, spans?.plaster, spans?.steel].map((g) => clear(g ?? null));

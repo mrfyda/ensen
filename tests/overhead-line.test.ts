@@ -135,6 +135,14 @@ test("no mast stands in the room of a train on a track that crosses at a slant",
   assert.ok(masts > 10);
 });
 
+test("a row whose mast would stand on a road is moved beside it", () => {
+  const p = plan({ pathWires: [[0, 199, 25000]] }), line = new Alignment(p), rows = (onRoad?: (x: number, y: number) => boolean) => createOverheadLine(line, p, new Tunnels(line, p.tunnels), 5.4, 0, [], onRoad).rows;
+  const at = rows()[4].x, road = (x: number) => Math.abs(x - at) < 4.5, moved = rows(road);
+  assert.equal(moved.length, rows().length);
+  assert.ok(!moved.some((r) => road(r.x)) && Math.abs(moved[4].x - at) < 7);
+  assert.equal(moved[3].x, rows()[3].x);
+});
+
 test("two tracks at different heights have masts of their own, and wires under a low bridge hang from it", () => {
   const own = straightTrack(1000), wires: [number, number, number][] = [[0, own.pathZ.length - 1, 25000]], beside = { points: own.path.map((v: number, i: number) => (i % 2 ? v - 4 : v)), z: own.pathZ.map((v: number) => v + 7.4), wires, main: true };
   const line = new Alignment(own), over = createOverheadLine(line, { ...own, pathWires: wires, tracks: [beside], bridges: [{ points: beside.points, z: beside.z }] } as never, new Tunnels(line), 5.4, 0);

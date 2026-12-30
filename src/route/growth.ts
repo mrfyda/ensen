@@ -39,7 +39,7 @@ export interface Soil {
   sight(x: number, y: number): number;
   /** Whether a platform is nearer than so many metres. */
   byPlatform(x: number, y: number, m: number): boolean;
-  /** Whether a road, a car park or a tunnel that comes out of the ground is nearer than so many metres; and whether low plants are cut there because of a level crossing. */
+  /** Whether a road, a car park, a quay or a tunnel that comes out of the ground is nearer than so many metres; and whether low plants are cut there because of a level crossing. */
   built(x: number, y: number, m: number): boolean;
   kept(x: number, y: number): boolean;
   inTown(x: number, y: number): boolean;
