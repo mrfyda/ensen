@@ -5,8 +5,6 @@
 import { hear } from "./start-steps.ts";
 import { Waiting } from "./waiting.ts";
 
-import type { Glide } from "./glide.ts";
-
 /** What is said of the drive to come: "10:20 Azambuja", and under it which train that is. */
 export interface Coming { title: string; under: string }
 interface WayInOpts {
@@ -15,8 +13,8 @@ interface WayInOpts {
   film?: boolean;
   /** Where Escape leads to as long as it lasts. */
   back?: string;
-  /** Told of every change in how the wait goes on. */
-  glides?(glide: Glide): void;
+  /** Told at the beginning what the wait usually takes (ms). */
+  goes?(usualMs: number): void;
   /** The drive is there to be seen. */
   arrived?(): void;
 }
@@ -31,12 +29,13 @@ export function begin(opts: WayInOpts = {}): void {
   if (box) return;
   o = opts;
   box = Object.assign(document.createElement("div"), { id: "way-in", className: o.arrived ? "" : "alone", innerHTML: '<div><h1></h1><p class="under"></p></div>' });
-  waiting = new Waiting(o.film ? FILM : WORLD, o.glides);
+  waiting = new Waiting(o.film ? FILM : WORLD);
   box.firstElementChild!.append(waiting.root);
   document.body.append(box);
   if (o.coming) tell(o.coming);
   addEventListener("keydown", leave);
   hear(({ share, said }) => waiting.tell(share, said));
+  o.goes?.(waiting.usualMs);
 }
 
 export function tell({ title, under }: Coming, back = o.back): void {

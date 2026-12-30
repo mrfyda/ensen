@@ -4,7 +4,6 @@ import { byHand } from "./by-hand.ts";
 import { SHIFT } from "./clock.ts";
 import { wantsStill } from "./dom.ts";
 
-import type { Glide } from "../route/glide.ts";
 import type { Frame } from "./looks.ts";
 import type { Chosen, FromMap, MapSize, MapStation, Shows, ToMap } from "./map-worker.ts";
 import type { Moving } from "./map-trains.ts";
@@ -52,7 +51,7 @@ export class EarthMap {
   clock(shift: number): void { this.send({ shift }); }
   rest(rest: boolean): void { this.send({ rest }); }
   zoom(zoom: number): void { this.send({ zoom }); }
-  enter(glide: Glide): void { this.send({ enter: glide }); }
+  enter(usualMs: number): void { this.send({ enter: usualMs }); }
 
   /** Does what would hold the map up once it has stood still for so long (ms), in place of what was to be done before; or nothing. */
   afterwards(ms = 0, does: (() => void) | null = null): void {

@@ -113,7 +113,7 @@ addEventListener("popstate", () => { if (leaving) location.reload(); else show()
 
 // ── Into the cab ─────────────────────────────────────────────────────────
 /** `along`: past the train that is behind the words, and not down to it on the map. */
-function leave(way: Omit<Way, "glides" | "arrived">, along: boolean) {
+function leave(way: Omit<Way, "goes" | "arrived">, along: boolean) {
   if (leaving) return;
   leaving = true;
   clearInterval(ticking);
@@ -124,7 +124,7 @@ function leave(way: Omit<Way, "glides" | "arrived">, along: boolean) {
   if (along) { behind.rest(false); root.classList.remove("mapped"); } else if (screen!.mapped) behind.dispose();
   toTheCab({
     ...way,
-    glides(glide) { if (along) behind.backdrop?.enter(glide); else map?.enter(glide); },
+    goes(usualMs) { if (along) behind.backdrop?.enter(usualMs); else map?.enter(usualMs); },
     arrived() { setTimeout(() => { behind.dispose(); map?.dispose(); root.remove(); }, FADES_MS); },
   });
 }

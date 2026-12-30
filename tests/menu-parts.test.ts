@@ -6,7 +6,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { test } from "vitest";
 
 import { departures, trainOn } from "../src/content/timetable.ts";
-import { glideAt, keyframes, leftOf, secondsOf } from "../src/route/glide.ts";
+import { glideAt, goneAt, keyframes, leftOf, secondsOf } from "../src/route/glide.ts";
 import { addressOf, hashOf, SCREENS } from "../src/shell/addresses.ts";
 import { openBoard, until } from "../src/shell/board.ts";
 import { runningAt } from "../src/shell/by-the-clock.ts";
@@ -97,6 +97,15 @@ test("a wait goes on evenly, then ever slower, and never stands or ends by itsel
   const [frames] = keyframes(glide, (at) => ({ opacity: at }));
   assert.equal(frames[0].offset, 0);
   assert.equal(frames.at(-1)!.offset, 1);
+});
+
+test("a camera goes along with a wait softly, without a jump of its speed, and is never at the end", () => {
+  const step = 1000 / 60, at = Array.from({ length: 1200 }, (_, i) => goneAt(i * step, 4000)), speed = at.slice(1).map((v, i) => (v - at[i]) / step);
+  assert.equal(at[0], 0);
+  assert.ok(speed.every((v) => v > 0) && at.every((v) => v < 1));
+  assert.ok(speed[0] < 0.05 * Math.max(...speed), "it sets off softly");
+  assert.ok(speed.slice(1).every((v, i) => Math.abs(v - speed[i]) < 0.03 * Math.max(...speed)), "no picture goes much further than the one before it");
+  near(goneAt(4000, 4000), 0.81, 0.01);
 });
 
 test("what is left of a wait goes by the last one at first, and by this one near its end", () => {

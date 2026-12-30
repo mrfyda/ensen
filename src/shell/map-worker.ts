@@ -12,8 +12,8 @@ import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeome
 import zen500 from "../../assets/fonts/zen-latin-500.woff2?url";
 import zen700 from "../../assets/fonts/zen-latin-700.woff2?url";
 import { eased, mix, RAD } from "../route/camera-views.ts";
-import { glideAt } from "../route/glide.ts";
-import { eastAt, FOV, flown, framing, hourAt, northAt, onGround, R, raisedAt, inBox, sum, sunFrom, upAt, whole } from "./earth.ts";
+import { goneAt } from "../route/glide.ts";
+import { eastAt, FOV, flown, framing, grown, hourAt, northAt, onGround, R, raisedAt, inBox, sum, sunFrom, upAt, whole } from "./earth.ts";
 import { fileOf, landsOf, linesOn, makeGlobe, makeLand, sun } from "./map-land.ts";
 import { Names } from "./map-names.ts";
 import { Near } from "./map-near.ts";
@@ -21,7 +21,6 @@ import { Trains } from "./map-trains.ts";
 import { from, unstepped, Ways } from "./ways.ts";
 
 import type { NetworkPaths } from "../../schemas/types.js";
-import type { Glide } from "../route/glide.ts";
 import type { Aim, Line, Place, Vec } from "./earth.ts";
 import type { Frame } from "./looks.ts";
 import type { Land, LandName } from "./map-land.ts";
@@ -60,8 +59,8 @@ export type ToMap =
   | { over: [x: number, y: number] | null }
   | { pick: [x: number, y: number] }
   | { rest: boolean }
-  /** Down to where the drive begins, as far as it has come with loading. */
-  | { enter: Glide };
+  /** Down to where the drive begins, which usually takes so long to load (ms). */
+  | { enter: number };
 /** `picked`: a station, a train or a place, whichever the map shows. */
 export type FromMap = { ready: true } | { moves: boolean } | { over: string | null } | { picked: string } | { failed: string };
 
@@ -93,7 +92,7 @@ let net: LineMaterial | null = null, way: LineSegments2 | null = null, spots: Sp
 let aim: Aim = { ...COUNTRY, range: 1500 }, level = 0, flight: { a: Aim; b: Aim; levelA: number; sunA: THREE.Vector3; began: number; ms: number } | null = null, looksAt = "";
 /** Whether the camera is on its way, and what waits until it is not. */
 let onTheMove = false, waiting: (() => void)[] = [];
-let entering: { glide: Glide; since: number; from: Aim; to: Aim } | null = null, gone = 0, fastest = 0, moved = false;
+let entering: { usualMs: number; since: number; from: Aim; to: Aim; level: number } | null = null, gone = 0, fastest = 0, moved = false;
 
 const now = () => Date.now() + shift;
 const country = () => pieces.get("portugal") ?? null;
@@ -311,9 +310,9 @@ function draw(t = performance.now()) {
   const goes = along() ? placeOf(chosen()) : null;
   sunny(goal);
   if (entering) {
-    gone = eased(glideAt(entering.glide, t - entering.since));
-    aim = flown(entering.from, entering.to, gone);
-    level = levelAt(aim);
+    gone = goneAt(t - entering.since, entering.usualMs);
+    aim = flown(entering.from, entering.to, gone, grown(entering.from, entering.to, gone));
+    level = mix(entering.level, levelAt(entering.to), gone);
     sun.value.copy(goal);
   } else if (flight) {
     const f = THREE.MathUtils.clamp((t - flight.began) / flight.ms, 0, 1), e = eased(f);
@@ -456,12 +455,12 @@ function start(): Place {
   if ("drive" in shows) return byId.get(shows.drive?.calls[shows.drive.at] ?? shows.here) ?? COUNTRY;
   return "film" in shows ? shows.stops[0] : placeOf(chosen()) ?? aim;
 }
-function enter(glide: Glide) {
-  if (!ready || calm) return;
+function enter(usualMs: number) {
+  if (!ready || calm || entering) return;
   const { lat, lon } = start();
   // From here on all that is fetched is for the drive.
   near.stop();
-  entering = { glide, since: performance.now(), from: entering?.from ?? { ...aim }, to: entering?.to ?? { lat, lon, range: ENTER_KM, tilt: 58, turn: aim.turn } };
+  entering = { usualMs, since: performance.now(), from: { ...aim }, to: { lat, lon, range: ENTER_KM, tilt: 58, turn: aim.turn }, level };
   moves(true);
   poke();
 }
