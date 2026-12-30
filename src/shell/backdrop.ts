@@ -6,8 +6,8 @@ import { SHIFT } from "./clock.ts";
 import { SWAP_MS } from "./looks.ts";
 
 import type { Glide } from "../route/glide.ts";
-import type { FromBackdrop, Shown, Size, ToBackdrop } from "./backdrop-worker.ts";
-import type { Look } from "./looks.ts";
+import type { FromBackdrop, Shown, ToBackdrop, Window } from "./backdrop-worker.ts";
+import type { Frame, LookName } from "./looks.ts";
 
 /** Finer than this no eye tells it from the real thing behind the words, and every picture costs more. */
 const FINEST = 1.5;
@@ -21,9 +21,12 @@ export class Backdrop {
   readonly ready: Promise<void>;
   private readonly worker = new Worker(new URL("./backdrop-worker.ts", import.meta.url), { type: "module", name: "backdrop" });
   private readonly over = document.createElement("canvas");
-  private readonly fit = () => this.send({ size: this.size() });
+  private readonly fit = () => this.send({ window: this.window() });
+  private readonly free: () => Frame["free"];
 
-  constructor(train: Shown, look: Look) {
+  /** `free` says what the words leave free of the window. */
+  constructor(train: Shown, look: LookName, free: () => Frame["free"]) {
+    this.free = free;
     const [canvas, cab] = [document.createElement("canvas"), document.createElement("canvas")], [drawnOn, forCab] = [canvas, cab].map((c) => c.transferControlToOffscreen());
     this.over.hidden = true;
     this.root.append(canvas, cab, this.over);
@@ -32,17 +35,17 @@ export class Backdrop {
       this.worker.onmessage = ({ data }: MessageEvent<FromBackdrop>) => {
         if ("share" in data) this.onShare(data.share);
         else if ("every" in data) this.onEvery(data.every);
-        else if ("inside" in data) this.goIn(data.inside);
+        else if ("last" in data) this.change(data.last, data.inside);
         else if ("ready" in data) resolve();
         else { console.error("behind the menu:", data.failed); reject(new Error(data.failed)); }
       };
     });
     this.ready.catch(() => {});
-    this.send({ open: train, look, canvas: drawnOn, cab: forCab, base: document.baseURI, still: matchMedia("(prefers-reduced-motion: reduce)").matches, shift: SHIFT, size: this.size() }, [drawnOn, forCab]);
+    this.send({ open: train, look, canvas: drawnOn, cab: forCab, base: document.baseURI, still: matchMedia("(prefers-reduced-motion: reduce)").matches, shift: SHIFT, window: this.window() }, [drawnOn, forCab]);
     addEventListener("resize", this.fit);
   }
 
-  go(look: Look, ms: number): void { this.send({ go: look, ms }); }
+  go(look: LookName, ms: number): void { this.send({ go: look, ms, window: this.window() }); }
   rest(rest: boolean): void { this.send({ rest }); }
   /** Has the way into the cab ready. */
   makeCab(): void { this.send({ cab: true }); }
@@ -55,14 +58,15 @@ export class Backdrop {
   }
 
   private send(message: ToBackdrop, give: Transferable[] = []) { this.worker.postMessage(message, give); }
-  private size = (): Size => [innerWidth, innerHeight, Math.min(FINEST, devicePixelRatio)];
+  private window = (): Window => ({ size: [innerWidth, innerHeight, Math.min(FINEST, devicePixelRatio)], free: this.free() });
 
-  private goIn(last: ImageBitmap) {
+  /** What was seen last gives way to what is drawn next. */
+  private change(last: ImageBitmap, inside: boolean) {
     [this.over.width, this.over.height] = [last.width, last.height];
     this.over.getContext("bitmaprenderer")!.transferFromImageBitmap(last);
     this.over.hidden = false;
     setTimeout(() => {
-      this.root.classList.add("inside");
+      this.root.classList.toggle("inside", inside);
       this.over.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 450, delay: 2 * SWAP_MS, fill: "both", easing: "ease" });
     }, SWAP_MS);
   }

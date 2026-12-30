@@ -4,28 +4,31 @@
 
 import { asElement, page, surface as standIn } from "./page-stand-in.ts";
 import { parseClock } from "../engine/service-runner.ts";
-import { eased } from "../route/camera-views.ts";
+import { eased, mix } from "../route/camera-views.ts";
 import { glideAt } from "../route/glide.ts";
 import { hear } from "../route/start-steps.ts";
 import { timetabledDrive } from "../route/timetabled-drive.ts";
 import { runningAt } from "./by-the-clock.ts";
-import { atWindow, between, poseOf, SWAP_MS } from "./looks.ts";
+import { between, costOf, onWayIn, poseOf, SWAP_MS } from "./looks.ts";
+import { Vantage } from "./vantage.ts";
 
 import type { CabView } from "../route/cab-view.ts";
 import type { Drive, Leg } from "../route/drive.ts";
 import type { Glide } from "../route/glide.ts";
 import type { OutsideView } from "../route/outside-view.ts";
 import type { TimedCall } from "./by-the-clock.ts";
-import type { Look } from "./looks.ts";
+import type { Frame, Look, LookName, WayIn } from "./looks.ts";
+import type { Where } from "./vantage.ts";
 
 /** A train, and when it comes and goes at each of its calls (ms). */
 export interface Shown { number: number; date: string; times: Pick<TimedCall, "arr" | "dep">[] }
-export type Size = [width: number, height: number, ratio: number];
+/** The window, and what of it is free of words, in shares from its left and top. */
+export interface Window { size: [width: number, height: number, ratio: number]; free: Frame["free"] }
 export type ToBackdrop =
   /** Comes first. `shift` is how far the menu's clock is from the real one (ms). */
-  | { open: Shown; look: Look; canvas: OffscreenCanvas; cab: OffscreenCanvas; base: string; still: boolean; shift: number; size: Size }
-  | { size: Size }
-  | { go: Look; ms: number }
+  | { open: Shown; look: LookName; canvas: OffscreenCanvas; cab: OffscreenCanvas; base: string; still: boolean; shift: number; window: Window }
+  | { window: Window }
+  | { go: LookName; ms: number; window: Window }
   /** Not to be seen for now, or again. */
   | { rest: boolean }
   /** Has the cab made, so that the way into it is there when it is wanted. */
@@ -34,8 +37,8 @@ export type ToBackdrop =
   | { enter: Glide };
 export type FromBackdrop =
   | { share: number } | { ready: true } | { failed: string }
-  /** It is seen from the cab now, in a picture of 16 to 9. `last` is what was seen before. */
-  | { inside: ImageBitmap }
+  /** It is seen from somewhere else now, or from the cab, in a picture of 16 to 9. `last` is what was seen before. */
+  | { last: ImageBitmap; inside: boolean }
   /** How far apart its pictures are while the camera moves (ms). */
   | { every: number };
 
@@ -48,13 +51,17 @@ const ENTERING_MS = navigator.userAgent.includes("Firefox") ? 31 : PICTURE_MS;
 const NEAR_M = 420, JUMP_S = 8;
 /** How much of the way in is outside the train; and where the Driver looks who comes in at the side: at the desk. */
 const OUTSIDE = 0.62, COMING_IN = { yaw: 0.62, pitch: -0.38, wider: 5 }, FOV = 58;
+/** How often it is looked whether another train has come before this one (ms), and what a place may cost more for it. */
+const LOOK_AGAIN_MS = 2500, WORSE = 0.3, FLIGHT_MS = 2400, RESIZED_MS = 160;
+/** The camera stays where it is while the train leaves, for so long (m). */
+const STAYS_M = 220;
 /** So many pictures more after something has changed: shadows and mirrors take a few to follow. */
 const SETTLES = 40;
 
 const surface = standIn();
-let shift = 0, view: OutsideView, cabCanvas: OffscreenCanvas, size: Size, drive: Drive, leg: Leg, legAt = 0, calls: TimedCall[] = [], leaves = 0;
-let cab: CabView | null = null, cabAsked = false, goingIn = false, inside = false, resting = false, entering: { glide: Glide; since: number; from: Look } | null = null;
-let look: Look, before: Look, movedAt = 0, moveMs = 0, settle = SETTLES, lastTick = 0, lastPicture = 0, toldLight = 0;
+let shift = 0, view: OutsideView, vantage: Vantage, cabCanvas: OffscreenCanvas, frame: Frame, size: Window["size"], drive: Drive, leg: Leg, legAt = 0, calls: TimedCall[] = [], leaves = 0;
+let cab: CabView | null = null, cabAsked = false, goingIn = false, inside = false, resting = false, entering: { glide: Glide; since: number; from: Look; way: WayIn } | null = null;
+let named: LookName, look: Look, before: Look, cost = 0, blocked = 0, goes = 0, way: WayIn | null = null, resized = 0, lookedAgain = 0, movedAt = 0, moveMs = 0, settle = SETTLES, lastTick = 0, lastPicture = 0, toldLight = 0;
 const every: number[] = [];
 
 const now = () => Date.now() + shift;
@@ -62,28 +69,69 @@ const clockS = () => parseClock(drive.legs[0].runner.anchor.wallClock) + (now() 
 const train = () => runningAt(calls, now());
 const looking = () => between(before, look, moveMs ? eased((performance.now() - movedAt) / moveMs) : 1);
 
-function fit([width, height, ratio]: Size) {
-  size = [width, height, ratio];
+function fit(window: Window) {
+  const [width, height, ratio] = size = window.size;
+  const now: Frame = { aspect: width / height, free: window.free };
+  if (JSON.stringify(now) !== JSON.stringify(frame)) { frame = now; vantage?.forget(); }
   (globalThis as { devicePixelRatio: number }).devicePixelRatio = ratio;
   // From the cab it is what a drive shows, which is always 16 to 9.
   surface.size = inside ? [Math.min(width, (height * 16) / 9), Math.min(height, (width * 9) / 16)] : [width, height];
   settle = SETTLES;
 }
 
-function go(to: Look, ms: number) {
-  before = looking();
-  look = to;
-  movedAt = performance.now();
-  moveMs = page.still ? 0 : ms;
-  settle = SETTLES;
+function resize(window: Window) {
+  const was = frame;
+  fit(window);
+  // The best place can be another in a window of another shape.
+  if (frame === was) return;
+  clearTimeout(resized);
+  if (view && !inside && !entering) resized = setTimeout(() => go(named, 0), RESIZED_MS) as unknown as number;
+}
+
+/** Where the train is, and what a camera is held about: one that leaves goes, and is looked after. */
+function where(): Where {
+  const { m, call } = train(), from = calls[call].m;
+  return { m, about: m - from < STAYS_M ? from : m };
+}
+
+/** Takes the best place there is for a look now: by a flight, or if something is in the way of that, or for `ms` 0, at once. */
+function go(name: LookName, ms: number) {
+  named = name;
+  if (!view) return;
+  const from = looking(), at = where(), to = vantage.find(name, at, frame), asked = ++goes, flies = ms > 0 && !page.still;
+  cost = costOf(to.seen);
+  [before, look, moveMs, way, settle, blocked] = [from, from, 0, null, SETTLES, 0];
+  if (flies && !vantage.clear((f) => between(from, to.look, f), at, frame)) return void swap(to.look, asked);
+  look = to.look;
+  if (flies) [movedAt, moveMs] = [performance.now(), ms];
+}
+/** One place gives way to another. */
+async function swap(to: Look, asked: number) {
+  draw(0);
+  await leave(false);
+  if (asked !== goes) return;
+  [look, settle] = [to, SETTLES];
+}
+/** The page shows the last of what was seen until the first of what comes is there. */
+async function leave(inside: boolean) {
+  const last = await createImageBitmap(view.canvas);
+  post({ last, inside }, [last]);
+  await new Promise((r) => setTimeout(r, SWAP_MS));
+}
+/** Other trains come and stand before this one. */
+function lookAgain() {
+  blocked = costOf(vantage.seen(where(), frame, [look])[0]) > cost + WORSE ? blocked + 1 : 0;
+  if (blocked < 2) return;
+  vantage.forget();
+  go(named, FLIGHT_MS);
 }
 
 async function open({ open: shown, look: first, canvas, cab: forCab, ...o }: Extract<ToBackdrop, { open: Shown }>) {
   Object.assign(page, { base: o.base, still: o.still });
   shift = o.shift;
   cabCanvas = forCab;
-  look = before = first;
-  fit(o.size);
+  named = first;
+  fit(o.window);
   hear(({ share }) => post({ share }));
   drive = await timetabledDrive(new URLSearchParams({ service: String(shown.number), date: shown.date }));
   // A train that changes ends is there on the half of its way that it is on.
@@ -102,10 +150,14 @@ async function open({ open: shown, look: first, canvas, cab: forCab, ...o }: Ext
   view.inCab(false);
   drive.traffic?.begin(clockS(), { leg: legAt, posM: m, vel });
   lastTick = now();
+  vantage = new Vantage(view);
+  look = before = vantage.find(named, where(), frame).look;
   while (!view.readyAt(train().m)) {
     draw(0);
     await new Promise((r) => setTimeout(r, 8));
   }
+  vantage.forget();
+  go(named, 0);
   draw(0);
   hear(null);
   post({ ready: true });
@@ -144,22 +196,17 @@ function draw(dt: number) {
     return;
   }
   const { line } = view.stands.world;
-  if (entering) look = before = wayIn(entering.from, share / OUTSIDE);
-  view.renderPosed(m, vel, poseOf(line, line.fromEngine(m), looking(), size[0] / size[1]), entering !== null);
+  if (entering) look = before = onWayIn(entering.from, entering.way, share / OUTSIDE);
+  view.renderPosed(m, vel, poseOf(line, line.fromEngine(entering ? mix(where().about, m, Math.min(1, share / OUTSIDE)) : where().about), looking(), frame), entering !== null);
   if (share > OUTSIDE && cab && !goingIn) void goIn(cab);
 }
 
-/** First up to the train and then along it, between it and the posts of the platform. */
-const wayIn = (from: Look, f: number) => between(from, atWindow(from), eased(f * 1.3), eased((f - 0.3) / 0.7));
-
-/** From the window into the cab. The page shows the last of the one until the first of the other is there. */
+/** From the window into the cab. */
 async function goIn(cab: CabView) {
   goingIn = true;
-  const last = await createImageBitmap(view.canvas);
-  post({ inside: last }, [last]);
-  await new Promise((r) => setTimeout(r, SWAP_MS));
+  await leave(true);
   inside = true;
-  fit(size);
+  fit({ size, free: frame.free });
   view.setActive(false);
   view.inCab(true);
   cab.setActive(true);
@@ -170,10 +217,16 @@ function loop(t: number) {
   requestAnimationFrame(loop);
   const since = t - lastPicture;
   if (since < (entering ? ENTERING_MS : PICTURE_MS)) return;
+  const flying = moveMs > 0 && performance.now() - movedAt < moveMs;
   if (!moves()) {
-    if (since > LOOK_MS) { tick(); lastPicture = t; }
+    if (since <= LOOK_MS) return;
+    tick();
+    lastPicture = t;
+    if (cab) way ??= vantage.wayIn(look, where(), frame);
+    if (way) vantage.prepare(where(), frame);
     return;
   }
+  if (!flying && !entering && t - lookedAgain > LOOK_AGAIN_MS && train().standing) { lookedAgain = t; lookAgain(); }
   if (moveMs && since < LOOK_MS) every.push(since);
   if (every.length === 60) post({ every: every.sort((a, b) => a - b).splice(0)[30] });
   lastPicture = t;
@@ -195,11 +248,11 @@ const failed = (err: unknown) => post({ failed: err instanceof Error ? err.stack
 self.addEventListener("unhandledrejection", (e) => failed(e.reason));
 self.onmessage = ({ data }: MessageEvent<ToBackdrop>) => {
   if ("open" in data) void open(data).catch(failed);
-  else if ("size" in data) fit(data.size);
-  else if ("go" in data) go(data.go, data.ms);
+  else if ("go" in data) { fit(data.window); go(data.go, data.ms); }
+  else if ("window" in data) resize(data.window);
   else if ("cab" in data) void makeCab().catch(failed);
   else if ("enter" in data && page.still) return;            // who wants less to move stays where they are until the drive is there
-  else if ("enter" in data) entering = { glide: data.enter, since: performance.now(), from: entering?.from ?? looking() };
+  else if ("enter" in data) entering = { glide: data.enter, since: performance.now(), ...(entering ? { from: entering.from, way: entering.way } : { from: looking(), way: way ?? vantage.wayIn(looking(), where(), frame) }) };
   else if (resting !== data.rest) {
     resting = data.rest;
     settle = SETTLES;

@@ -24,9 +24,9 @@ try {
     await page.setContent(`<base href="${url}"><style>body { margin: 0; } .backdrop { display: grid; } canvas { grid-area: 1 / 1; width: 100vw; height: 100vh; }</style>`);
     await page.evaluate(async () => {
       const own = <T>(file: string) => import(file) as Promise<T>;
-      const { Backdrop } = await own<typeof import("../src/shell/backdrop.ts")>("/src/shell/backdrop.ts"), { HOME } = await own<typeof import("../src/shell/looks.ts")>("/src/shell/looks.ts");
+      const { Backdrop } = await own<typeof import("../src/shell/backdrop.ts")>("/src/shell/backdrop.ts");
       const { homeTrain, loadRailway, shownOf } = await own<typeof import("../src/shell/railway.ts")>("/src/shell/railway.ts"), { now } = await own<typeof import("../src/shell/clock.ts")>("/src/shell/clock.ts");
-      const it = new Backdrop(shownOf(homeTrain(await loadRailway(), new Date(now()))!), HOME.drive);
+      const it = new Backdrop(shownOf(homeTrain(await loadRailway(), new Date(now()))!), "drive", () => [0.39, 0.07, 0.97, 0.97]);
       document.body.append(it.root);
       await it.ready;
     });

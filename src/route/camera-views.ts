@@ -23,6 +23,14 @@ export function viewAfter(now: ViewName, way: 1 | -1, works: (view: ViewName) =>
 export interface Point { x: number; y: number; z: number }
 /** A camera: where it is, which way it looks, how wide (degrees, up and down), how far off what it looks at is, and how it leans in a cab that does. */
 export interface Pose extends Point { yaw: number; pitch: number; fov: number; far: number; roll?: number }
+/** A small picture of how far off everything is that a camera sees, its rows from the foot up. */
+export interface Sighting {
+  columns: number;
+  rows: number;
+  /** For each point how far off the world is, and how far off the train: decimetres straight ahead, or NOTHING. */
+  far: Uint16Array;
+}
+export const NOTHING = 65535;
 export type Around = Pick<World, "line" | "standing" | "tunnels" | "groundAt" | "tracksAt" | "readyAt">;
 
 export const RAD = Math.PI / 180;

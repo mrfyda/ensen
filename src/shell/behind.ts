@@ -6,7 +6,7 @@ import { need } from "./dom.ts";
 import { keyOf, shownOf } from "./railway.ts";
 
 import type { TrainWithCalls } from "./board.ts";
-import type { Look } from "./looks.ts";
+import type { Frame, LookName } from "./looks.ts";
 
 /** A computer whose pictures are further apart than this stays with the still one, for this visit. */
 const WEAK_MS = 70, WEAK = "ensen-weak", FADES_MS = 700;
@@ -20,19 +20,23 @@ export class Behind {
   private resting = false;
   /** A train has come, and can be seen. */
   onReady: () => void = () => {};
+  private readonly free: () => Frame["free"];
+
+  /** `free` says what the words leave free of the window. */
+  constructor(free: () => Frame["free"]) { this.free = free; }
 
   /** Whether a train is there to be seen. */
   has(train: TrainWithCalls): boolean { return this.shown?.key === keyOf(train); }
   get backdrop(): Backdrop | null { return this.shown?.it ?? null; }
 
   /** Brings a train, or if it is there moves the camera. */
-  show(train: TrainWithCalls, look: Look, ms = 2400): void {
+  show(train: TrainWithCalls, look: LookName, ms = 2400): void {
     const key = keyOf(train);
     if (sessionStorage.getItem(WEAK)) return;
     if (this.shown?.key === key) { this.forget(); this.shown.it.go(look, ms); return; }
     if (this.coming?.key === key) { this.coming.it.go(look, 0); return; }
     this.forget();
-    const it = new Backdrop(shownOf(train), look), there: There = { key, it, ready: false };
+    const it = new Backdrop(shownOf(train), look, this.free), there: There = { key, it, ready: false };
     this.coming = there;
     it.onEvery = (every) => { if (every > WEAK_MS) { sessionStorage.setItem(WEAK, "1"); this.dispose(); } };
     it.ready.then(() => { if (this.coming === there) this.change(there); }, () => { if (this.coming === there) this.forget(); });

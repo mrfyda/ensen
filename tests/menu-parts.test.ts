@@ -13,7 +13,7 @@ import { runningAt } from "../src/shell/by-the-clock.ts";
 import { sooner, stepped } from "../src/shell/choice.ts";
 import { flown, framing, heightAt, laid, onGround, R, sunFrom, upAt } from "../src/shell/earth.ts";
 import { deedOf, SAID } from "../src/shell/keys.ts";
-import { atWindow, between, HOME, lens, poseOf } from "../src/shell/looks.ts";
+import { between, costOf, holds, LOOKS, onWayIn, placesOf, poseOf, seenIn, sideOf } from "../src/shell/looks.ts";
 import { homeTrain, shownOf } from "../src/shell/railway.ts";
 import { beat, leaving, strung } from "../src/shell/tune.ts";
 import { from, Ways } from "../src/shell/ways.ts";
@@ -102,15 +102,56 @@ test("what is left of a wait goes by the last one at first, and by this one near
   assert.ok(leftOf(0.99, 20_000, 4000) > 0);
 });
 
-test("a look goes the short way round, and holds the train where the still picture has it", () => {
-  const line = { at: () => ({ x: 0, y: 0, z: 10, heading: 0, pitch: 0 }) }, look = { ...HOME.drive, aside: 0 }, pose = poseOf(line, 0, look, 16 / 9);
+// A train that stands with its nose at the origin and looks east.
+const line = { at: (s: number) => ({ x: s, y: 0, z: 10, heading: 0, pitch: 0 }) }, WHOLE = { aspect: 16 / 9, free: [0, 0, 1, 1] as [number, number, number, number] };
+/** Where in the picture a place is, from -1 to 1 to the right and up. */
+function inPicture({ x, y, z, yaw, pitch, fov }: ReturnType<typeof poseOf>, aspect: number, at: { x: number; y: number; z: number }) {
+  const [dx, dy, dz] = [at.x - x, at.y - y, at.z - z], ahead = dx * Math.cos(yaw) + dy * Math.sin(yaw), right = dx * Math.sin(yaw) - dy * Math.cos(yaw), half = Math.tan((fov * Math.PI) / 360);
+  const deep = ahead * Math.cos(pitch) + dz * Math.sin(pitch), up = dz * Math.cos(pitch) - ahead * Math.sin(pitch);
+  return [right / deep / half / aspect, up / deep / half];
+}
+
+test("a look goes the short way round, and the way into the cab ends at the window of its side", () => {
+  const { look } = placesOf("drive")[0], pose = poseOf(line, 0, look, WHOLE);
   assert.ok(pose.x > 0 && pose.y < 0, "ahead of the train and to its right");
-  near(Math.hypot(pose.x, pose.y, pose.z - 10 - look.up), look.away, 1e-9);
+  near(Math.hypot(pose.x + look.behind, pose.y, pose.z - 10 - look.up), look.away, 1e-9);
   near(between({ ...look, round: 170 }, { ...look, round: -170 }, 0.5).round, 180, 1e-9);
-  assert.equal(atWindow({ ...look, round: 300 }).round, -64);
-  assert.equal(lens(40, 1.2), 40);
-  // As wide as a picture of 16 to 9 that fills the window.
-  near(Math.tan((lens(40, 2.4) * Math.PI) / 360) * 2.4, (Math.tan((40 * Math.PI) / 360) * 16) / 9, 1e-9);
+  assert.deepEqual(onWayIn(look, { side: 1, along: 0.3 }, 0), look);
+  assert.equal(sideOf(onWayIn({ ...look, round: 300 }, { side: -1, along: 0.3 }, 1)), -1);
+});
+
+test("the train stands in the middle of what the words leave free, and has room there, in a window of any shape", () => {
+  for (const frame of [WHOLE, { aspect: 1.6, free: [0.39, 0.07, 0.97, 0.97] }, { aspect: 2.4, free: [0.3, 0.07, 0.97, 0.97] }, { aspect: 390 / 800, free: [0, 0.07, 0.97, 0.52] }] as typeof WHOLE[]) for (const name of LOOKS) {
+    const { look } = placesOf(name)[0], pose = poseOf(line, 0, look, frame), { free: [left, top, right, bottom], aspect } = frame, [u, v] = inPicture(pose, aspect, { x: -look.behind, y: 0, z: 10 + look.up });
+    near(u, left + right - 1, 1e-6, name);
+    near(v, 1 - top - bottom, 1e-6, name);
+    assert.ok(holds(pose, frame, { x: -look.behind, y: 0, z: 10 + look.up }) && !holds(pose, frame, { x: pose.x * 2, y: pose.y * 2, z: 10 }), "seen there, and not behind the camera");
+    const half = Math.tan((pose.fov * Math.PI) / 360);
+    assert.ok(half >= 0.699 || 2 * half * look.away * (bottom - top) >= look.tall - 1e-6, "high enough");
+    assert.ok(half >= 0.699 || 2 * half * aspect * look.away * (right - left) >= look.wide - 1e-6, "wide enough");
+  }
+});
+
+test("places are tried from the best on, on both sides of the train, and what hides it or stands before it costs", () => {
+  for (const name of LOOKS) {
+    const all = placesOf(name);
+    assert.equal(all[0].cost, 0);
+    assert.ok(all.every(({ cost }, i) => !i || cost >= all[i - 1].cost));
+    assert.ok(all.some(({ look }) => sideOf(look) !== sideOf(all[0].look)));
+  }
+  // The train fills the middle half of a picture, 15 m off; and what stands in the world is so far off (dm).
+  const pose = { x: 0, y: 0, z: 12, yaw: 0, pitch: 0, fov: 40, far: 15 }, taken = (world: (c: number, r: number) => number) => {
+    const far = new Uint16Array(2 * 40 * 20);
+    for (let r = 0; r < 20; r++) for (let c = 0; c < 40; c++) far.set([world(c, r), c >= 10 && c < 30 && r >= 5 && r < 15 ? 150 : 65535], 2 * (r * 40 + c));
+    return seenIn({ columns: 40, rows: 20, far }, pose, WHOLE, 10);
+  };
+  const clear = taken(() => 900), post = taken((c) => (c === 15 ? 60 : 900)), bench = taken((_, r) => (r < 5 ? 60 : 900)), wall = taken(() => 40);
+  assert.deepEqual([clear.hidden, clear.before], [0, 0]);
+  near(clear.fills, 0.25, 0.01);
+  assert.ok(post.hidden > 0.04 && post.hidden < 0.08 && post.before > 0);
+  assert.equal(bench.hidden, 0);
+  assert.equal(wall.hidden, 1);
+  assert.ok(costOf(clear) < costOf(post) && costOf(post) < costOf(wall));
 });
 
 test("the earth: the sun, the ground, and a camera that has every place in its picture", () => {

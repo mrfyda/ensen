@@ -3,7 +3,6 @@
 import { lisbonClock, until } from "./board.ts";
 import { now as clockNow } from "./clock.ts";
 import { $$, need } from "./dom.ts";
-import { HOME } from "./looks.ts";
 import { homeStation, homeTrain } from "./railway.ts";
 import { made } from "./screen.ts";
 
@@ -20,7 +19,7 @@ export const WORDS: { screen: Word; word: string; says: string }[] = [
 ];
 
 /** A train is still the one in the picture for so long after it has left (ms). */
-const GONE_MS = 60_000;
+const GONE_MS = 16_000;
 let chosen = 0, train: TrainWithCalls | null = null;
 
 export function home(menu: Menu): Screen {
@@ -40,7 +39,7 @@ export function home(menu: Menu): Screen {
     buttons.forEach((b, k) => { b.classList.toggle("on", k === chosen); b.tabIndex = k === chosen ? 0 : -1; });
     if (focus) buttons[chosen].focus({ preventScroll: true });
     need(".says", root).textContent = WORDS[chosen].says;
-    if (train) menu.behind.show(train, HOME[WORDS[chosen].screen]);
+    if (train) menu.behind.show(train, WORDS[chosen].screen);
   }
   next.onclick = () => { if (train) menu.drive(train, 0); };
   buttons.forEach((b, i) => {
@@ -57,11 +56,11 @@ export function home(menu: Menu): Screen {
       if (deed === "open") menu.go(WORDS[chosen].screen);
       if (deed === "drive" && train) menu.drive(train, 0);
     },
-    behindReady() { const t = current(new Date(clockNow())); if (t) menu.behind.show(t, HOME[WORDS[chosen].screen]); },
+    behindReady() { const t = current(new Date(clockNow())); if (t) menu.behind.show(t, WORDS[chosen].screen); },
     tick(now) {
       const was = train, t = current(now);
       if (!t) return;
-      if (was && t !== was) menu.behind.show(t, HOME[WORDS[chosen].screen]);
+      if (was && t !== was) menu.behind.show(t, WORDS[chosen].screen);
       const { dep } = t.calls[0];
       next.innerHTML = `<kbd>space</kbd> drives the train in the picture: <b>${lisbonClock(dep!).hm}</b> to ${t.calls.at(-1)!.station.name}, ${until(dep!, now)}`;
     },

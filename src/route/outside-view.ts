@@ -26,13 +26,14 @@ import { SkyShade } from "./sky-shade.ts";
 import { told } from "./start-steps.ts";
 import { OFTEN, SunShadows } from "./sun-shadows.ts";
 import { trackShade } from "./track-shade.ts";
+import { TrainSight } from "./train-sight.ts";
 import { runWater, WaterMirror } from "./water.ts";
 import { lampsHere, openAirM, shutOut, trainInDark } from "./tunnels.ts";
 import { printOf, WindowLight } from "./window-light.ts";
 
 import type { Trip, UnitCar, UnitModel } from "../content/trains.ts";
 import type { CabLight } from "./cab-light.ts";
-import type { Pose, ViewName } from "./camera-views.ts";
+import type { Pose, Sighting, ViewName } from "./camera-views.ts";
 import type { Light, Stage } from "./light.ts";
 import type { Place } from "./ribbon.ts";
 import type { Living } from "./living.ts";
@@ -44,6 +45,8 @@ export interface OutsideView extends View3D {
   render(posM: number, velMs: number, eye: Eye, dt: number): void;
   /** The train from wherever the caller holds a camera. `busy`: as below. */
   renderPosed(posM: number, velMs: number, pose: Pose, busy?: boolean): void;
+  /** What a camera at each of some places would see of the train, without anything of it being shown. */
+  sightings(posM: number, velMs: number, poses: readonly Pose[]): Sighting[];
   /** Goes to another view, by a flight or, with `cut`, at once. */
   go(view: ViewName, posM: number, velMs: number, eye: Eye, cut?: boolean): void;
   /** Whether a view shows the train where it is. */
@@ -341,6 +344,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
   await living?.prepare();
   ask();
   told("card");
+  let sight: TrainSight | null = null;
   const view: OutsideView = {
     trainM, living, onTrouble: null, stands: { camera, cars, world },
     daylightAt: (posM, into) => into.copy(light.daylight).multiplyScalar((1 - 0.95 * darkAt(line.fromEngine(posM))) * (1 - 0.75 * world.roofedAt(line.fromEngine(posM)))),
@@ -406,6 +410,14 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
       hold(pose);
       showTrain(true);
       take(posM, velMs, pose, busy);
+    },
+    sightings(posM, velMs, poses) {
+      fit();
+      placeWorld(posM, velMs);
+      showTrain(true);
+      hold(poses[0]);
+      living?.show(nose, camera);
+      return (sight ??= new TrainSight(renderer, scene, cars)).take(camera, poses.length, (i) => hold(poses[i]));
     },
     dispose() {
       controls.dispose();

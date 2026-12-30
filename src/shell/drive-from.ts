@@ -6,7 +6,6 @@ import { addDays, CATEGORIES, dayName, duration, isDate, km, lisbonClock, until 
 import { sooner, stepped } from "./choice.ts";
 import { now } from "./clock.ts";
 import { $$, attr, need } from "./dom.ts";
-import { BESIDE } from "./looks.ts";
 import { homeStation, keyOf } from "./railway.ts";
 import { made } from "./screen.ts";
 
@@ -19,6 +18,8 @@ const TOO_SOON = 20_000;
 /** The choice has to stand for so long before the map goes there, and before the train itself is made (ms). */
 const MAP_MS = 90, TRAIN_MS = 1100;
 
+const HOW = "Type a station, or point at one on the map";
+
 let station: Station | null = null;
 
 export function driveFrom(menu: Menu, [stationId, number, date]: string[]): Screen {
@@ -29,12 +30,15 @@ export function driveFrom(menu: Menu, [stationId, number, date]: string[]): Scre
   localStorage.setItem(KEPT, here.id);
 
   const root = made(`<section class="column drive" aria-label="Drive">
-    <div class="from">From <button>${attr(here.name)}</button></div>
-    <ol class="list" role="listbox" tabindex="0" aria-label="What leaves ${attr(here.name)} next"></ol>
+    <label class="from"><span>From</span>
+      <span class="field"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.8" cy="6.8" r="4.6"/><path d="m10.3 10.3 4.2 4.2"/></svg><input role="combobox" aria-expanded="false" aria-controls="found" aria-describedby="how" placeholder="Name of a station" autocomplete="off" spellcheck="false" value="${attr(here.name)}"></span>
+      <small id="how">${HOW}</small></label>
+    <ul class="list found" id="found" role="listbox" aria-label="Stations" hidden></ul>
+    <ol class="list trains" role="listbox" tabindex="0" aria-label="What leaves ${attr(here.name)} next"></ol>
     <p class="facts" aria-live="polite"></p>
     <p class="small"></p>
     <p class="go"><button class="start">Start driving</button> <span></span></p>
-  </section>`), list = need(".list", root), facts = need(".facts", root), small = need(".small", root);
+  </section>`), list = need(".trains", root), facts = need(".facts", root), small = need(".small", root);
   let rows: Departure[] = [], items: HTMLElement[] = [], chosen = 0, mapDue = 0, trainDue = 0;
 
   function originOf(number: number, date?: string): Station | null {
@@ -78,7 +82,7 @@ export function driveFrom(menu: Menu, [stationId, number, date]: string[]): Scre
     clearTimeout(trainDue);
     mapDue = window.setTimeout(light, MAP_MS);
     // It stands where it starts from: elsewhere on its way one gets in without seeing it first.
-    if (k === 0 && !t.bus) trainDue = window.setTimeout(() => menu.behind.show(t, BESIDE, 0), TRAIN_MS);
+    if (k === 0 && !t.bus) trainDue = window.setTimeout(() => menu.behind.show(t, "drive", 0), TRAIN_MS);
   }
   /** On the map, and in the address. */
   function light() {
@@ -126,36 +130,40 @@ export function driveFrom(menu: Menu, [stationId, number, date]: string[]): Scre
   }
 
   need(".start", root).onclick = begin;
-  const from = need(".from button", root);
-  from.onclick = () => ask("");
   if (menu.map) menu.map.onPick = (id) => menu.go("drive", id);
 
-  /** Another station, by typing it. */
+  // ── Another station, by typing it: what is found takes the place of the trains ──
+  const field = need<HTMLInputElement>("input", root), found = need(".found", root), how = need("#how", root);
+  let stations: Station[] = [], sel = 0;
+  function seek() {
+    stations = board.find(field.value);
+    sel = stepped(stations.length, sel, 0);
+    found.innerHTML = stations.map((s, i) => `<li role="option" id="found-${i}" aria-selected="${i === sel}"${i === sel ? ' class="on"' : ""}>${s.name}</li>`).join("") || `<li class="none">No station is called that</li>`;
+    if (stations.length) field.setAttribute("aria-activedescendant", `found-${sel}`); else field.removeAttribute("aria-activedescendant");
+    $$("[role=option]", found).forEach((li, i) => { li.onpointerdown = (e) => { e.preventDefault(); menu.go("drive", stations[i].id); }; });
+  }
+  function asking(on: boolean) {
+    root.classList.toggle("asking", on);
+    found.hidden = !on;
+    field.setAttribute("aria-expanded", String(on));
+    how.textContent = on ? "↑ ↓ and enter, or point at one. Esc keeps the old one" : HOW;
+    if (!on) field.value = here.name;
+  }
   function ask(typed: string) {
-    const box = made(`<span class="ask"><input role="combobox" aria-expanded="true" aria-controls="found" aria-label="Station" autocomplete="off" spellcheck="false"><ul id="found" role="listbox"></ul></span>`);
-    const input = need<HTMLInputElement>("input", box), out = need("ul", box);
-    let found: Station[] = [], sel = 0;
-    function seek() {
-      found = board.find(input.value);
-      sel = stepped(found.length, sel, 0);
-      out.innerHTML = found.length ? found.map((s, i) => `<li role="option" id="found-${i}" aria-selected="${i === sel}"${i === sel ? ' class="on"' : ""}>${s.name}</li>`).join("") : "<li>No station of that name</li>";
-      if (found.length) input.setAttribute("aria-activedescendant", `found-${sel}`);
-      $$("[role=option]", out).forEach((li, i) => { li.onpointerdown = (e) => { e.preventDefault(); menu.go("drive", found[i].id); }; });
-    }
-    function done() { box.replaceWith(from); list.focus({ preventScroll: true }); }
-    input.value = typed;
-    input.oninput = () => { sel = 0; seek(); };
-    input.onblur = () => { if (box.isConnected) box.replaceWith(from); };
-    input.onkeydown = (e) => {
-      e.stopPropagation();
-      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); sel = stepped(found.length, sel, e.key === "ArrowDown" ? 1 : -1); seek(); }
-      else if (e.key === "Enter" && found[sel]) menu.go("drive", found[sel].id);
-      else if (e.key === "Escape") done();
-    };
-    from.replaceWith(box);
-    input.focus();
+    field.focus();
+    field.value = typed;
+    sel = 0;
     seek();
   }
+  field.onfocus = () => { asking(true); field.value = ""; sel = 0; seek(); };
+  field.onblur = () => asking(false);
+  field.oninput = () => { sel = 0; seek(); };
+  field.onkeydown = (e) => {
+    const by = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (by) { e.preventDefault(); sel = stepped(stations.length, sel, by as 1 | -1); seek(); }
+    else if (e.key === "Enter" && stations[sel]) menu.go("drive", stations[sel].id);
+    else if (e.key === "Escape") list.focus({ preventScroll: true });
+  };
 
   return {
     root, mapped: true, where: here.name, tick,

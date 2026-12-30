@@ -20,6 +20,7 @@ import { toTheCab, wayTo } from "./to-the-cab.ts";
 
 import type { ScreenName } from "./addresses.ts";
 import type { TrainWithCalls } from "./board.ts";
+import type { Frame } from "./looks.ts";
 import type { Menu, Screen } from "./screen.ts";
 
 const TICK_MS = 500;
@@ -27,7 +28,7 @@ const root = need("#menu"), words = need("#words"), where = need("#where"), keys
 let screen: Screen | null = null, name: ScreenName = "home", leaving = false;
 
 const menu: Menu = {
-  rail: null, none: null, behind: new Behind(), map: null,
+  rail: null, none: null, behind: new Behind(free), map: null,
   go(to, ...parts) { history.pushState(null, "", `#${hashOf(to, ...parts)}`); show(); },
   stay(to, ...parts) { history.replaceState(null, "", `#${hashOf(to, ...parts)}`); },
   drive(train, at) { if (!leaving) drive(train, at); },
@@ -54,7 +55,7 @@ function show() {
   back.hidden = to === "home";
   about.hidden = to !== "home";
   keys.textContent = screen.keys ?? SAID[to];
-  (screen.root.querySelector<HTMLElement>("[role=listbox]") ?? (to === "home" ? null : screen.root.querySelector("button")))?.focus({ preventScroll: true });
+  (screen.root.querySelector<HTMLElement>("[role=listbox]:not([hidden])") ?? (to === "home" ? null : screen.root.querySelector("button")))?.focus({ preventScroll: true });
   document.title = to === "home" ? "沿線 ENSEN" : `${WORDS.find((w) => w.screen === to)!.word} · 沿線 ENSEN`;
   tick();
   if (screen.mapped && menu.rail) void openMap();
@@ -138,9 +139,15 @@ const MAP_LATER_MS = 6000;
 let mapOpened = false;
 /** How much of the window the words take: beside the map, or under it where the window is high. */
 function covered(): [left: number, foot: number] {
-  const box = $(".column", words)?.getBoundingClientRect();
+  const box = $(".column, .home", words)?.getBoundingClientRect();
   return !box ? [0, 0] : innerWidth > innerHeight ? [box.right, 0] : [0, innerHeight - box.top];
 }
+/** What that leaves for what is behind the words, in shares of the window from its left and top. */
+function free(): Frame["free"] {
+  const [left, foot] = covered();
+  return [left / innerWidth, HEADER, 1 - MARGIN, 1 - Math.max(MARGIN, foot / innerHeight)];
+}
+const HEADER = 0.07, MARGIN = 0.03;
 async function openMap() {
   if (mapOpened || !menu.rail || leaving) return;
   mapOpened = true;
