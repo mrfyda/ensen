@@ -22,7 +22,7 @@ const kindOf = (shape: number): Plant => PLANTS.findLast((kind) => FIRST[kind] <
 /** A level tile, all of one use, with a straight track along x at y = 0. */
 const SOIL: Soil = {
   x: 0, y: -312, sizeM: 625, at: { x: 0, y: 0, z: 0 }, height: () => 0, cover: () => "wood", use: () => 0, row: () => null,
-  far: (_, y) => Math.abs(y), apart: (_, y) => (Math.abs(y) < 20 ? Math.abs(y) : Infinity), into: () => -1e3, inTown: () => false, drowned: () => false, byWater: () => false,
+  far: (_, y) => Math.abs(y), apart: (_, y) => (Math.abs(y) < 20 ? Math.abs(y) : Infinity), into: () => -1e3, inTown: () => false, drowned: () => false, salt: false, sight: () => Infinity, byPlatform: () => false,
 };
 function grown(use: Use | "", more: Partial<Soil> = {}) {
   const growth = new Growth({ ...SOIL, use: () => USE_LIST.indexOf(use as Use) + 1, ...more }, mulberry(1));
@@ -65,6 +65,24 @@ test("willows and poplars keep to the water's edge", () => {
   const all = grown("s", { into: (x) => Math.max(-12.7, 300 - x), far: () => 60, apart: () => Infinity }), wet = all.filter((p) => p.x > 288.5 && p.x < 300 && !LOOKS[p.kind].low), dry = all.filter((p) => p.x > 320 && !LOOKS[p.kind].low);
   assert.ok(wet.length > 20 && wet.every((p) => p.kind === "riverside" || p.kind === "poplar"), "at the river");
   assert.ok(dry.length > 200 && dry.every((p) => p.kind === "cork" || p.kind === "umbrella"), "and none on the hill");
+});
+
+test("no willows stand in salt water's reach", () => {
+  const all = grown("l", { salt: true, into: (x) => Math.max(-12.7, 300 - x), far: () => 60, apart: () => Infinity }).filter((p) => !LOOKS[p.kind].low);
+  assert.ok(all.length > 200 && all.every((p) => p.x < 288.6 || p.x > 311));
+});
+
+test("a wide river is seen from the track, but for groups of trees", () => {
+  // Its bank is 40 m from the track and 3 m below it.
+  const eye = 5.5, all = grown("l", { height: (_, y) => (y > 4 ? 0 : 3), sight: (_, y) => (y > 0 && y < 60 ? eye * (1 - Math.min(1, y / 45)) : Infinity) }), beside = all.filter((p) => p.y > 6 && p.y < 40), hidden = new Set(beside.filter((p) => p.high > eye * (1 - p.y / 45) + 0.01).map((p) => Math.floor(p.x / 5)));
+  assert.ok(hidden.size > 8 && hidden.size < 0.45 * (625 / 5), `${hidden.size} of 125 pieces of 5 m are hidden`);
+  assert.ok(beside.length > 100, "and low plants grow between them");
+});
+
+test("nothing grows on a platform, nor hangs over its edge", () => {
+  const near = (x: number, y: number, m: number) => x > 100 - m && x < 300 + m && y > 5 - m && y < 12 + m, all = grown("t", { byPlatform: near }), low = all.filter((p) => LOOKS[p.kind].low);
+  assert.ok(all.length > 500 && !all.some((p) => near(p.x, p.y, 0)));
+  assert.ok(!low.some((p) => near(p.x, p.y, 0.4 * p.high * LOOKS[p.kind].crown[0])));
 });
 
 test("oranges grow in the Algarve and apples in the north", () => {

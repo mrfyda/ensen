@@ -70,6 +70,10 @@ const OPEN = {
         open += 1.0 / (1.0 + rise * rise);
         for (int k = 0; k < 2; k++) if (edge[k] > 0.0) under[k] += max(0.0, edge[k] * edge[k] / (1.0 + edge[k] * edge[k]) - beyond[k] * beyond[k] / (1.0 + beyond[k] * beyond[k]));
       }
+      // Between a place in the open and an edge over it the two are mixed: there is nothing over the one, so it says what it sees itself.
+      float beside = top;
+      for (int k = 0; k < 9; k++) beside = max(beside, high(here + ivec2(k % 3 - 1, k / 3 - 1)));
+      if (beside > top + 0.5) under = max(under, vec2(open));
       gl_FragColor = vec4(top, open / ${WAYS}.0, under / ${WAYS}.0);
     }`,
 };

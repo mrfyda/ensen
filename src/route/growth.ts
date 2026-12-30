@@ -33,8 +33,12 @@ export interface Soil {
   far(x: number, y: number): number;
   apart(x: number, y: number): number;
   into(x: number, y: number): number;
-  /** Whether water is within some 40 m. */
-  byWater(x: number, y: number): boolean;
+  /** Whether that water is the sea. */
+  salt: boolean;
+  /** By wide water, how high over a place (m above the sea) whoever looks from the cab to the water sees past; elsewhere Infinity. */
+  sight(x: number, y: number): number;
+  /** Whether a platform is nearer than so many metres. */
+  byPlatform(x: number, y: number, m: number): boolean;
   inTown(x: number, y: number): boolean;
   /** Whether ground so high (m above the sea) is under water that is near. */
   drowned(z: number): boolean;
@@ -159,6 +163,8 @@ function standsOn(use: Use | "", cover: string, x: number, y: number): Stand[] {
     default:
       if (cover === "orchard") return [y < ALGARVE ? grove(24, ["citrus", 1]) : dryness(x, y) > 0.4 ? grove(60, ["olive", 1]) : grove(24, ["fruit", 1])];
       if (cover === "scrub") return [under(26, ...w)];
+      if (cover === "rock") return [];
+      if (cover === "sand") return [under(400, ["heath", 3], ["evergreen", 1])];
       return [{ of: garden(x, y), each: 90, open: 0.03, treed: 1 }, { of: w, each: 160, open: 0.12, treed: 1 }];
   }
 }
@@ -170,10 +176,12 @@ const LOW_M = 230, VINES_M = 210, THINNED_M = 170;
 const VINE_EACH = 4.4;
 /** Room that a crown leaves beside a track for a train and its wires, and a low plant, from the middle of it (m). */
 const CLEAR_M = 4.8, LOW_CLEAR_M = 3.3;
+/** Up to here from the driven path there can be other track (m): near-track.ts leaves out what is further off than 75. */
+const YARDS_M = 90;
 /** So near fresh water trees are those that like it wet (m into it): `Shore` knows no further than 12.7. */
 const BANK_M = -11.5;
-/** Up to here from a track that runs along a river its trees are kept few and low (m): from most of those lines the water is seen. */
-const CUT_M = 34;
+/** Up to here from a track that runs along a river its trees are few, and hide the water only in groups about so wide (m): from most of those lines it is seen. */
+const CUT_M = 60, GROUP_M = 42, GROUPS_FROM = 0.76;
 /** How wide the strip beside a track is that nobody farms, and m² for each shrub on it. */
 const VERGE_M = [4.2, 15], VERGE_EACH = 2.4;
 /** Of what comes up there, so much is young trees, this high (m). */
@@ -201,14 +209,21 @@ export class Growth {
     return of[0][0];
   }
 
-  /** Puts a plant in, unless something is in its way. `size` is of the height its kind has, or metres if it is said how high it is. */
-  put(kind: Plant, x: number, y: number, size: number, highM = 0, turn = this.rnd() * 2 * Math.PI): boolean {
-    const { soil, rnd } = this, { shapes, high: [least, most], crown: [wide, at], low } = LOOKS[kind];
+  /** How high plants can be at a place and leave the water to be seen (m). */
+  private under(x: number, y: number): number {
+    const { soil } = this;
+    return soil.far(x, y) < CUT_M && noise(x / GROUP_M + 17, y / GROUP_M) < GROUPS_FROM ? soil.sight(x, y) - soil.height(x, y) : Infinity;
+  }
+
+  /** Puts a plant in, unless something is in its way or it would be too low. `size` is of the height its kind has, or metres if it is said how high it is; none is higher than `most`. */
+  put(kind: Plant, x: number, y: number, size: number, highM = 0, turn = this.rnd() * 2 * Math.PI, most = Infinity): boolean {
+    const { soil, rnd } = this, { shapes, high: [least, tall], crown: [wide, at], low } = LOOKS[kind];
     if (x < soil.x || y < soil.y || x >= soil.x + soil.sizeM || y >= soil.y + soil.sizeM) return false;
-    const d = soil.far(x, y) < 45 ? Math.min(soil.apart(x, y), 1e3) : 1e3;
-    let h = highM || (least + rnd() * (most - least)) * size;
-    if (d < 1e3) {
-      const room = (d - (low ? LOW_CLEAR_M : CLEAR_M)) / wide;
+    const d = soil.far(x, y) < YARDS_M ? Math.min(soil.apart(x, y), 1e3) : 1e3;
+    let h = highM || (least + rnd() * (tall - least)) * size;
+    if (soil.byPlatform(x, y, low ? 0.6 * h * wide : 0.5)) return false;
+    if (d < 1e3 || most < h) {
+      const room = Math.min(most, (d - (low ? LOW_CLEAR_M : CLEAR_M)) / wide);
       if (room < h) h = room;
       // Trees by the track are cut back, or felled.
       if (h < (highM ? 0.5 * highM : least * (low ? 0.45 : 0.62))) return false;
@@ -255,9 +270,9 @@ export class Growth {
       const share = (cover === "wood" ? treed : cover === "scrub" ? (open + treed) / 2 : open) * (rows ? 1 : 0.55 + 0.9 * noise(x / 33, y / 33));
       const kept = d < THINNED_M ? 1 : low ? 1 - (d - THINNED_M) / (LOW_M - THINNED_M) : Math.max(0.16, 1 - (d - THINNED_M) / 380);
       if (rnd() > share * kept) continue;
-      const bank = soil.into(x, y) > BANK_M && !rows, cut = !low && d < CUT_M && soil.byWater(x, y);
-      if (cut && rnd() > 0.4) continue;
-      this.put(this.pick(bank ? wet(x, y) : of), x, y, (cut ? 0.7 : 1 + 0.25 * (1 - kept)) * (0.82 + 0.36 * noise(x / 60 + 40, y / 60)));
+      const shore = soil.into(x, y) > BANK_M, bank = shore && !rows && !soil.salt, cut = !low && d < CUT_M && soil.sight(x, y) < Infinity;
+      if ((cut && rnd() > 0.4) || (shore && soil.salt && !low)) continue;
+      this.put(this.pick(bank ? wet(x, y) : of), x, y, (cut ? 0.8 : 1 + 0.25 * (1 - kept)) * (0.82 + 0.36 * noise(x / 60 + 40, y / 60)), 0, undefined, this.under(x, y));
     }
   }
 
@@ -283,9 +298,9 @@ export class Growth {
       const thick = noise(x / 27, y / 27) * 0.65 + noise(x / 8, y / 8) * 0.35, town = soil.inTown(x, y);
       const deep = (thick - (town ? 0.68 : 0.575)) / 0.2;
       if (deep < 0 || rnd() > 0.16 + 0.75 * deep) continue;
-      const wetter = noise(x / 150 + 9, y / 150) > 0.8 || soil.into(x, y) > -10;
-      if (rnd() < YOUNG) this.put(this.pick(trees), x, y, 1, YOUNG_M[0] + rnd() * (YOUNG_M[1] - YOUNG_M[0]));
-      else this.put(this.pick(wetter ? damp : of), x, y, (0.42 + 0.62 * Math.min(1, deep)) * (0.7 + 0.6 * rnd()));
+      const wetter = noise(x / 150 + 9, y / 150) > 0.8 || (soil.into(x, y) > -10 && !soil.salt);
+      if (rnd() < YOUNG) this.put(this.pick(trees), x, y, 1, YOUNG_M[0] + rnd() * (YOUNG_M[1] - YOUNG_M[0]), undefined, this.under(x, y));
+      else this.put(this.pick(wetter ? damp : of), x, y, (0.42 + 0.62 * Math.min(1, deep)) * (0.7 + 0.6 * rnd()), 0, undefined, this.under(x, y));
     }
   }
 

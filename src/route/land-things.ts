@@ -505,20 +505,25 @@ export class SquareThings {
   }
 
   // ── What grows ───────────────────────────────────────────────────────────
-  /** Every plant in a tile. `raster` is what `mark` and `markUse` drew; `far` how far a place is from the path, and `apart` from the nearest track. */
-  plants(x: number, y: number, sizeM: number, at: Place, ground: GroundAt, raster: Uint8ClampedArray, far: (x: number, y: number) => number, shore: Shore | null = null, apart: Rails["apart"] = far): Grown | null {
+  /** Every plant in a tile. `raster` is what `mark` and `markUse` drew; `far` how far a place is from the path, `rail` how high that is there, and `apart` how far the nearest track. */
+  plants(x: number, y: number, sizeM: number, at: Place, ground: GroundAt, raster: Uint8ClampedArray, far: (x: number, y: number) => number, shore: Shore | null = null, apart: Rails["apart"] = far, rail: (x: number, y: number) => number = () => Infinity, platforms: PlatformTop[] = []): Grown | null {
     const rnd = mulberry(Math.round(x) * 31 + Math.round(y)), { coverKinds, leafKinds } = this.kinds, [level = -Infinity] = this.levels(x, y, sizeM);
     const cellAt = (px: number, py: number) => 4 * (Math.max(0, Math.min(RASTER - 1, Math.floor((1 - (py - y) / sizeM) * RASTER))) * RASTER + Math.max(0, Math.min(RASTER - 1, Math.floor(((px - x) / sizeM) * RASTER))));
     const waters = new Set<number>(), cell = (px: number, py: number) => Math.floor(px / 20) * 1e6 + Math.floor(py / 20);
-    for (const [ax, ay, bx, by] of shore?.edges ?? []) for (const a of [-2, -1, 0, 1, 2]) for (const b of [-2, -1, 0, 1, 2]) waters.add(cell((ax + bx) / 2 + 20 * a, (ay + by) / 2 + 20 * b));
+    for (const [ax, ay, bx, by] of shore?.edges ?? []) {
+      const l = Math.hypot(bx - ax, by - ay), mx = (ax + bx) / 2, my = (ay + by) / 2;
+      if (this.isWater(mx - (WIDE_WATER_M * (by - ay)) / l, my + (WIDE_WATER_M * (bx - ax)) / l)) for (const a of [-2, -1, 0, 1, 2]) for (const b of [-2, -1, 0, 1, 2]) waters.add(cell(mx + 20 * a, my + 20 * b));
+    }
+    const slabs = platforms.map(({ outline: p }) => { const [u, v] = [0, 1].map((k) => p.filter((_, i) => i % 2 === k)); return { p, box: [Math.min(...u), Math.min(...v), Math.max(...u), Math.max(...v)] }; });
     const growth = new Growth({
       x, y, sizeM, at, far, apart, height: ground, inTown: this.inTown,
       cover: (px, py) => { const k = raster[cellAt(px, py)]; return k === BARE ? "bare" : coverKinds[k - 1] ?? ""; },
       use: (px, py) => raster[cellAt(px, py) + 2],
       row: (px, py) => inRow(px, py, RISES[raster[cellAt(px, py) + 1]] ?? 0, ground),
       drowned: (z) => z < level - 0.05 && z > level - DEEP_WATER_M,
-      byWater: (px, py) => waters.has(cell(px, py)),
-      into: (px, py) => (shore ? shore.into(px, py) : -1e3),
+      sight: (px, py) => { if (!waters.has(cell(px, py))) return Infinity; const eye = rail(px, py) + EYE_M; return eye - (eye - level) * Math.min(1, far(px, py) / WIDE_WATER_M); },
+      byPlatform: (px, py, m) => slabs.some(({ p, box }) => px > box[0] - m && py > box[1] - m && px < box[2] + m && py < box[3] + m && (within(px, py, p) || edgeAway(px, py, p) < m)),
+      into: (px, py) => (shore ? shore.into(px, py) : -1e3), salt: [...this.water?.sea ?? []].some((i) => meets(this.water!, i, x, y, x + sizeM, y + sizeM)),
     }, rnd);
     growth.sow();
     const t = this.trees, r = this.rows;
@@ -783,6 +788,11 @@ export class SquareThings {
     }
     return [...out].sort((a, b) => a - b);
   }
+  /** Whether there is water at a place, or it is out of the square. */
+  private isWater(x: number, y: number): boolean {
+    const w = this.water!, { x0, y0, kinds: { cellM } } = this;
+    return x < x0 || y < y0 || x > x0 + cellM || y > y0 + cellM || Array.from({ length: count(w) }, (_, i) => i).some((i) => meets(w, i, x, y, x, y) && this.wet(i, x, y));
+  }
   private wet(i: number, x: number, y: number): boolean {
     const w = this.water!;
     let odd = false;
@@ -829,6 +839,8 @@ const MAPPED = 9;
 const FIELDS = new Set<Use>(["c", "m"]);
 /** Ground this far under water (m) is no bed of it, but land below a dam. */
 const DEEP_WATER_M = 4;
+/** Water still there so far from its edge (m) is worth a view of it; and an eye over the rails. */
+const WIDE_WATER_M = 45, EYE_M = 2.5;
 
 /** The same for uses. */
 export const useProof = (k: number) => (29 * k * k) % 251;

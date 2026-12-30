@@ -132,14 +132,14 @@ const COVERED = `
       float crumbs = dot(texture2D(earthMap, at).rgb, vec3(1.72)), lumps = dot(texture2D(earthMap, at * 0.3125 + 0.37).rgb, vec3(1.72));
       vec2 n = texture2D(earthNormal, at).xy * 2.0 - 1.0;
       // Ploughed one way, as deep as a hand.
-      float run = dot(vPlace.xz, vec2(0.83, 0.56)) / 0.8 + 0.25 * (broad - 1.0), fine = fwidth(run), furrow = sin(6.2832 * run) * (1.0 - smoothstep(0.25, 0.6, fine));
+      float run = dot(vPlace.xz, vec2(0.83, 0.56)) / 0.8 + 0.25 * (broad - 1.0), fine = fwidth(run), furrow = sin(6.2832 * run) * (1.0 - smoothstep(0.25, 0.6, fine)) * smoothstep(0.88, 0.96, land.a);
       vec3 leaves = land.rgb * mix(vec3(0.74, 0.7, 0.64), vec3(1.22, 1.12, 0.98), clamp(0.6 * crumbs * lumps + 0.4 * (blades - 0.5), 0.0, 1.0));
       // Between the trees grass and moss come up in patches.
       leaves = mix(leaves * mix(0.8, 1.14, smoothstep(0.7, 1.3, patches)), land.rgb * vec3(0.92, 1.08, 0.72) * mix(0.8, 1.1, blades * 0.5), smoothstep(0.92, 1.22, 0.6 * broad + 0.4 * patches));
       vec3 soil = land.rgb * (0.4 + 0.62 * crumbs * (0.5 + 0.5 * lumps)) * (1.0 + 0.26 * furrow);
       colour = mix(mix(colour, leaves, litter), soil, soily);
       rough = mix(rough, 1.0, max(litter, soily));
-      leaning += (vec3(n.x, 0.0, -n.y) * (0.7 * litter + 1.2 * soily) + vec3(0.83, 0.0, 0.56) * 0.3 * cos(6.2832 * run) * soily * (1.0 - smoothstep(0.25, 0.6, fine)));
+      leaning += (vec3(n.x, 0.0, -n.y) * (0.7 * litter + 1.2 * soily) + vec3(0.83, 0.0, 0.56) * 0.3 * cos(6.2832 * run) * smoothstep(0.88, 0.96, land.a) * (1.0 - smoothstep(0.25, 0.6, fine)));
     }
     return colour;
   }`;
@@ -164,6 +164,9 @@ const MARKED = `
       // A row of vines, the bare path beside it, and the bank down to the next. Together they are as light as the field.
       float vines = band(rows, 0.3, 0.72, fine), bank = band(rows, 0.76, 0.98, fine), walled = fine / 6.0, wall = rise < 0.5 ? 0.0 : band(rows / 6.0 + 0.04, 0.0, 0.09 + 0.14 * smoothstep(0.03, 0.2, walled), walled);
       vec3 rowed = ground * mix(1.0, rough, 0.6) * mix(mix(vec3(1.14, 1.1, 1.08), vec3(0.76, 0.88, 0.68), vines), vec3(0.9, 0.82, 0.74), bank);
+      // From across a valley terraces are told by the shade at the foot of their walls, and by one being greener than the next.
+      float afar = rise < 0.5 ? 0.0 : smoothstep(0.02, 0.12, walled);
+      rowed *= mix(1.0, (0.82 + 0.36 * fract(sin(floor(rows / 6.0 + 0.04) * 12.9898) * 43.7585)) * (1.0 - 0.6 * band(rows / 6.0 + 0.04, 0.74, 0.98, walled)), afar * (1.0 - smoothstep(0.3, 0.7, walled)));
       rowed = mix(rowed, vec3(0.2, 0.18, 0.145) * mix(1.0, blades, 0.5), wall);
       colour = mix(rowed, colour, smoothstep(${(STEEPEST - 0.12).toFixed(2)}, ${STEEPEST.toFixed(2)}, vClimb));
     }

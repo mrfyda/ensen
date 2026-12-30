@@ -260,7 +260,7 @@ export class WorldBuilder {
     const lies = (u: number, v: number) => settledBy(rails, u, v, at(u, v));
     const heights: Heights = { at, square: () => square?.land ?? null }, ground = tileMesh(heights, centre, TILE_M, dig, shore);
     lampsOn(ground, centre, platforms.filter((p) => p.outline.some((_, i) => i % 2 === 0 && p.outline[i] > x - 20 && p.outline[i] < x + TILE_M + 20 && p.outline[i + 1] > y - 20 && p.outline[i + 1] < y + TILE_M + 20)));
-    const raster = await this.raster(tx, ty), far = this.farFromPath(x, y), plants = things && raster && far ? things.plants(x, y, TILE_M, centre, lies, raster, far, shore, rails.apart) : null;
+    const raster = await this.raster(tx, ty), { far, rail } = this.farFromPath(x, y), plants = things && raster && far ? things.plants(x, y, TILE_M, centre, lies, raster, far, shore, rails.apart, rail, platforms) : null;
     const spans = things?.spans(x, y, TILE_M, centre, lies, rails, surveyed, !!STONE_OF[this.rockAt(x + TILE_M / 2, y + TILE_M / 2) ?? "earth"]);
     return {
       what: "tile", id, centre, wet: things?.levels(x, y, TILE_M) ?? [], shore: shore?.picture() ?? null, ground: bounded(ground), picture: await this.picture(TILE_PX, x, y, TILE_M, square, false, raster), marks: await this.marks(ours.length ? NEAR_PX : TILE_PX, x, y, square, rails), rock: this.rockAt(x + TILE_M / 2, y + TILE_M / 2),
@@ -291,22 +291,22 @@ export class WorldBuilder {
       .filter((i) => p[2 * i] > x - BY_TILE_M && p[2 * i] < x + TILE_M + BY_TILE_M && p[2 * i + 1] > y - BY_TILE_M && p[2 * i + 1] < y + TILE_M + BY_TILE_M).sort((a, b) => a - b);
   }
 
-  /** How far places in a tile are from the path, to the nearest few metres; null where all of them are too far for plants. */
-  private farFromPath(x: number, y: number): ((x: number, y: number) => number) | null {
-    const { points: p } = this.track.line, CELL = 625 / 40, n = 40, near: number[] = [], [tx, ty] = [Math.round(x / TILE_M), Math.round(y / TILE_M)];
-    for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) for (const i of this.along.get(`${tx + a}_${ty + b}`) ?? []) if (i % 2 === 0) near.push(p[2 * i], p[2 * i + 1]);
-    if (!near.length) return null;
-    const grid = new Float32Array((n + 1) ** 2);
+  /** How far places in a tile are from the path, to the nearest few metres, or null where all of them are too far for plants; and how high the path is where it is nearest. */
+  private farFromPath(x: number, y: number): { far: ((x: number, y: number) => number) | null; rail: (x: number, y: number) => number } {
+    const { points: p, heights } = this.track.line, CELL = 625 / 40, n = 40, near: number[] = [], [tx, ty] = [Math.round(x / TILE_M), Math.round(y / TILE_M)];
+    for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) for (const i of this.along.get(`${tx + a}_${ty + b}`) ?? []) if (i % 2 === 0) near.push(p[2 * i], p[2 * i + 1], heights[i]);
+    const grid = new Float32Array((n + 1) ** 2), high = new Float32Array((n + 1) ** 2), rail = (u: number, v: number) => high[Math.max(0, Math.min(n, Math.round((v - y) / CELL))) * (n + 1) + Math.max(0, Math.min(n, Math.round((u - x) / CELL)))];
+    if (!near.length) return { far: null, rail };
     let least = Infinity;
     for (let r = 0; r <= n; r++) for (let c = 0; c <= n; c++) {
       let d2 = Infinity;
-      for (let i = 0; i < near.length; i += 2) d2 = Math.min(d2, (near[i] - x - c * CELL) ** 2 + (near[i + 1] - y - r * CELL) ** 2);
+      for (let i = 0; i < near.length; i += 3) { const own = (near[i] - x - c * CELL) ** 2 + (near[i + 1] - y - r * CELL) ** 2; if (own < d2) { d2 = own; high[r * (n + 1) + c] = near[i + 2]; } }
       least = Math.min(least, grid[r * (n + 1) + c] = Math.sqrt(d2));
     }
-    return least > GREEN_M ? null : (u, v) => {
+    return { rail, far: least > GREEN_M ? null : (u, v) => {
       const a = Math.max(0, Math.min(n - 0.001, (u - x) / CELL)), b = Math.max(0, Math.min(n - 0.001, (v - y) / CELL)), c = Math.floor(a), r = Math.floor(b), f = a - c, g = b - r, k = r * (n + 1) + c;
       return (grid[k] * (1 - f) + grid[k + 1] * f) * (1 - g) + (grid[k + n + 1] * (1 - f) + grid[k + n + 2] * f) * g;
-    };
+    } };
   }
 
   // ── Pictures of the land ─────────────────────────────────────────────────

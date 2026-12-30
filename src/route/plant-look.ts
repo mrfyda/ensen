@@ -60,11 +60,11 @@ const LEAVES_LIT = `
     float seen = receiveShadow && directLight.color.r > 0.0 ? sunlight(vHere + sunward * vOut / max(length(sunward.xz), 0.35), vec3(0.0)) : 1.0;
     float faced = dot(geometryNormal, directLight.direction), behind = max(0.0, -dot(geometryViewDir, directLight.direction));
     reflectedLight.directDiffuse += directLight.color * BRDF_Lambert(material.diffuseContribution) * mix(inShade.x, 1.0, seen) * (max(0.26 + 0.12 * faced, 0.38 + 0.62 * faced) + 0.35 * behind * behind * vec3(1.0, 1.05, 0.6));`;
-/** By eye: a picture shows only the leaves in front, which are the lighter ones. */
-const AS_CARDS = "0.84";
+/** As measured for every kind, in the sun and under a grey sky: a picture's colours are the mean of roots, which is less than the root of a mean. */
+const AS_CARDS = "1.06";
 /** Four samples to a pixel show four strengths of what is thin; some grain hides the steps between them. */
 const GRAINED = "float grained(float a) { return a >= 0.98 ? 1.0 : a + min(0.22, a) * (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5); }";
-const TINTED = "vec3 tinted(vec3 c, float t) { return c * 1.7 * mix(vec3(0.86, 0.84, 0.88), vec3(1.2, 1.14, 1.02), fract(t * 0.00390625)) * mix(vec3(1.05, 0.98, 0.92), vec3(0.95, 1.03, 1.03), fract(t * 0.0664)); }";
+const TINTED = "vec3 tinted(vec3 c, float t) { return c * 1.35 * mix(vec3(0.86, 0.84, 0.88), vec3(1.2, 1.14, 1.02), fract(t * 0.00390625)) * mix(vec3(1.05, 0.98, 0.92), vec3(0.95, 1.03, 1.03), fract(t * 0.0664)); }";
 
 export class PlantLook {
   /** What is near the eye, to be put in the scene. */
@@ -126,8 +126,9 @@ export class PlantLook {
         vec3 stands = place.xyz + turned(at.xyz * (grass ? vec3(1.0) : vec3(widened(looks.w), 1.0, widened(looks.w))), looks.y) * place.w;
         vOut = cells[corner.y].z * place.w; vFlat = corner.y >= ${FIRST.grass} ? 2.0 : min(root.w, 1.0);
         vLeaf = vec4(more.zw, at.w, 1.0 - smoothstep(upTo - ${(PASSING_M * 0.5).toFixed(1)}, upTo, away));
-        vTint = looks.z;`, `
+        vTint = looks.z; vFaced = normalMatrix * objectNormal;`, `
         varying vec4 vLeaf;
+        varying vec3 vFaced;
         varying float vTint, vOut, vFlat;`, `
         vec4 leaf = texture2D(sprays, vLeaf.xy, -0.9);
         // Leaves seen along their card would be a spike.
@@ -136,8 +137,8 @@ export class PlantLook {
         // Grass is as dark in the shade as the ground it stands on.
         if (vFlat > 1.5) { diffuseColor.rgb *= 0.8; inShade = vec2(0.03, 0.0); }
         if (diffuseColor.a < 0.1) discard;`, `
-        // Of all the leaves on a card some face whoever looks at it.
-        normal = normalize(normal * faceDirection + ${TO_EYE} * normalize(vViewPosition)) * faceDirection;`);
+        // three.js would light a geometry with no normals of its own by the faces of its cards. Of all the leaves on one some face whoever looks at it.
+        normal = normalize(normalize(vFaced) + ${TO_EYE} * normalize(vViewPosition)) * faceDirection;`);
   }
 
   /** One card for a whole plant. */
