@@ -7,7 +7,7 @@ import * as THREE from "three";
 
 import { Alignment, straightTrack } from "../src/route/alignment.ts";
 import { CameraRig } from "../src/route/camera-rig.ts";
-import { Sight, VIEWS, viewAfter, wayAt } from "../src/route/camera-views.ts";
+import { RAD, Sight, VIEWS, viewAfter, wayAt } from "../src/route/camera-views.ts";
 import { Heaper, Standing, tracksBeside } from "../src/route/standing.ts";
 import { Tunnels } from "../src/route/tunnels.ts";
 
@@ -64,7 +64,10 @@ test("each view is where it belongs, for a railcar and for a long train", () => 
     assert.ok(behind.a < -30 && behind.a > -70 && Math.abs(behind.r) > 5 && behind.u > 8, `behind ${behind.a}`);
     assert.ok(ahead.a > 8 && ahead.a < 20 && Math.abs(Math.abs(ahead.pose.yaw) - Math.PI) < 0.6, `ahead ${ahead.a}`);
     assert.ok(curb.a > 20 && curb.a < 30 && curb.u > 1.5 && curb.u < 4, `curb ${curb.a}`);
-    assert.ok(above.a < -100 && above.u > 45 && above.pose.pitch < -0.2, `above ${above.a}`);
+    const down = -above.pose.pitch / RAD, under = (a: number) => Math.atan2(above.u - 2, a - above.a) / RAD - down;
+    assert.ok(down > 23 && down < 27, `the horizon is just over the picture: ${down.toFixed(0)} degrees down`);
+    assert.ok(under(-trainM) < 23 && under(0) > -5, `the whole train is in its lower part: from ${under(0).toFixed(0)} to ${under(-trainM).toFixed(0)} degrees`);
+    assert.ok(under(500) > -23, "and so is the line half a kilometre ahead");
   }
 });
 
@@ -152,14 +155,14 @@ test("every flight is smooth, and goes through no train, no house and no ground"
     let before: { a: number; r: number; u: number } | null = null, flew = false;
     rig.go(to, { s: s0, velMs }, seat(s0));
     assert.ok(rig.flying, `${at}: a cut`);
-    ride(rig, s0, 3, velMs, ({ a, r, u, s, pose }) => {
+    ride(rig, s0, 5, velMs, ({ a, r, u, s, pose }) => {
       flew ||= rig.flying;
       assert.ok(!inHouse(houses, pose), `${at}: in a house`);
       assert.ok(u > 0, `${at}: in the ground`);
       if (Math.abs(r) < 1.6 && u < 4.2 && a < 0 && a > -trainM) assert.ok(a > -2.5 && rig.aboard, `${at}: in the train, ${a.toFixed(1)} m from its nose`);
       const within = (p: { a: number; r: number; u: number }) => p.a < 0 && p.a > -trainM && Math.abs(p.r) < 1.6 && p.u < 4.4;
       if (before && within(before) !== within({ a, r, u })) assert.ok(Math.max(a, before.a) > 0, `${at}: through a wall of the cab, ${a.toFixed(1)} m from the nose, ${u.toFixed(1)} m up`);
-      if (before && rig.flying) assert.ok(Math.hypot(a - before.a, r - before.r, u - before.u) < 14, `${at}: jumps ${Math.hypot(a - before.a, r - before.r, u - before.u).toFixed(1)} m`);
+      if (before && rig.flying) assert.ok(Math.hypot(a - before.a, r - before.r, u - before.u) < 10 + 0.03 * trainM, `${at}: jumps ${Math.hypot(a - before.a, r - before.r, u - before.u).toFixed(1)} m`);
       before = { a, r, u };
       if (!rig.flying && to !== "driver" && to !== "curb") assert.ok(pose.z >= sight.clearAt(sight.spot(pose, s)) - 0.01);
     });

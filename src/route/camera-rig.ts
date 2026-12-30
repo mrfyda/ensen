@@ -4,7 +4,7 @@
 //
 // What is looked for ahead is kept for every few metres, so that a frame has only what is new to look at.
 
-import { aimed, armOf, eased, framed, heldAt, LANES, LENS, lookedAt, mix, RAD, SETTLED_S, Sight, smooth, Spring, TIGHT_M, turn, wayAt, WINDSCREEN_M } from "./camera-views.ts";
+import { aimed, armOf, eased, framed, heldAt, LANES, LENS, lookedAt, lower, mix, RAD, SETTLED_S, Sight, smooth, Spring, TIGHT_M, turn, wayAt, WINDSCREEN_M } from "./camera-views.ts";
 
 import type { Around, Lane, Point, Pose, Spot, ViewName } from "./camera-views.ts";
 
@@ -137,6 +137,8 @@ export class CameraRig {
   }
   /** Where the camera behind the train is in a tunnel. */
   private behindTail(s: number): number { return s - this.trainM - TAIL_M; }
+  /** Whether a side is held so low that a roof can be over it, and a train come through it. */
+  private low({ up }: Pick<Lane, "up">): boolean { return this.shown !== "above" && up < LOW_M; }
   private get lanes(): Lane[] { return LANES[this.shown as keyof typeof LANES]; }
 
   /** One picture on. `seat` is how the Driver looks out. */
@@ -199,12 +201,12 @@ export class CameraRig {
     const under = view === "above" ? null : this.inBore(train.s, view, out * Math.cos(high));
     if (under?.share !== 1) {
       // It has come nearer by now where it would be in something too high to go over, unless that was not to be seen before.
-      const most = this.up.x < LOW_M ? 3 * RAISED_LOW_M : RAISED_M;
+      const most = this.low({ up: this.up.x }) ? 3 * RAISED_LOW_M : RAISED_M;
       while (pull < PULLED && this.sight.clearAt(this.sight.spot(to, train.s), TIGHT_M) > to.z + most) to = place(pull += PULL);
       if (now && pull > this.pull.x) this.pull.set(pull);          // and does not come and go
       to = this.clear(to, train);
     }
-    const pose = framed(view, to, at, way);
+    const pose = framed(view, to, at, way, view === "above" ? lower(this.trainM) : undefined);
     return under ? between(pose, under.pose, under.share) : pose;
   }
 
@@ -285,7 +287,7 @@ export class CameraRig {
 
   private lookAt(lane: number, s: number): Look {
     const { line } = this.around, view = this.shown as keyof typeof LANES, way = this.lanes[lane];
-    const held = heldAt(line, s, armOf(view, this.trainM, way, this.seconds + Math.max(0, s - this.s) / Math.max(1, this.v))), low = way.up < LOW_M, most = low ? RAISED_LOW_M : RAISED_M;
+    const held = heldAt(line, s, armOf(view, this.trainM, way, this.seconds + Math.max(0, s - this.s) / Math.max(1, this.v))), low = this.low(way), most = low ? RAISED_LOW_M : RAISED_M;
     let cost = way.less, pull = 0, eye = this.sight.spot(held.eye, s), high = this.sight.clearAt(eye);
     while (high - eye.z > most && pull < PULLED) {
       pull += PULL;
@@ -349,7 +351,7 @@ export class CameraRig {
   /** Whether another train is about to come through where the camera goes along. */
   private meets(lane: number, train: Followed, trains: Trains): boolean {
     const way = this.lanes[lane];
-    if (way.up > LOW_M) return false;
+    if (!this.low(way)) return false;
     const { eye, way: h } = heldAt(this.around.line, train.s, armOf(this.shown as keyof typeof LANES, this.trainM, way));
     return trains().some((t) => { const x = t.x - eye.x, y = t.y - eye.y, on = x * Math.cos(h) + y * Math.sin(h); return on > -30 && on < 60 + 7 * train.velMs && Math.abs(x * Math.sin(h) - y * Math.cos(h)) < 3; });
   }
@@ -422,7 +424,7 @@ export class CameraRig {
     const paths = inCab ? [byWindscreen(this.shown === "driver", 13), byWindscreen(this.shown === "driver", 2)] : [round(way, 0.6), round(-way, 0.6), round(way, 0)];
     if (inCab && (this.shown === "ahead" || this.shown === "curb")) paths.reverse();
     let best: Flight | null = null, least = Infinity;
-    const goal = to(train.s, 0), longS = inCab ? DRIVER_S : OUTSIDE_S + 0.5 * (Math.abs(turn(last.yaw, goal.yaw)) / Math.PI) + Math.hypot(goal.x - last.x, goal.y - last.y) / 400;
+    const goal = to(train.s, 0), longS = (inCab ? DRIVER_S : OUTSIDE_S + 0.5 * (Math.abs(turn(last.yaw, goal.yaw)) / Math.PI)) + Math.hypot(goal.x - last.x, goal.y - last.y) / 250;
     // A slower one may let a bridge go by first.
     for (const slower of [1, 1.4]) for (const path of best ? [] : paths) {
       const flight: Flight = { from, moving, path, raisedM: 0, free: [0, 1], t: 0, lastsS: slower * longS };
