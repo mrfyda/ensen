@@ -49,7 +49,8 @@ const MAIN_RIM: Deck = { rim: [[0, 0.02], [0.18, 0.3], [0.28, 0.85], [0.48, 0.85
 const FOOT_SIDE = [-0.3, 1.2] as const;
 const PLATE_UP = -0.4, WALK_M = 2.75, TRUSS_OUT_M = 3.05;
 /** The road on top of a double one: how far out from the track it reaches, and how high it lies. */
-const ROAD_OUT_M = 4.1, ROAD_UP_M = 7.35, ASPHALT: Tint = [0.09, 0.09, 0.095, 0];
+export const ROAD_UP_M = 7.35;
+const ROAD_OUT_M = 4.1, ASPHALT: Tint = [0.09, 0.09, 0.095, 0];
 
 /** Paint and rust: the greys and greens of steel bridges, as linear light; which is a bridge's own chance. The last number keeps it from shining like bare metal. */
 const PAINTS: Tint[] = [[0.27, 0.29, 0.28, 0.55], [0.2, 0.25, 0.22, 0.55], [0.33, 0.33, 0.31, 0.5], [0.24, 0.27, 0.3, 0.55]];

@@ -13,11 +13,11 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { unstep } from "../content/packed.ts";
 import { BED_M } from "./alignment.ts";
 import { Houses, onPosts } from "./houses.ts";
-import { Ribbon } from "./ribbon.ts";
 import { REACH_M, Shore } from "./shores.ts";
 import { inside as within } from "./platform-forms.ts";
 import { masses, roomUnder } from "./bridges.ts";
 import { bankAt, build, planOf, rampTo } from "./road-bridges.ts";
+import { RoadMesh } from "./roads.ts";
 import { Walls } from "./walls.ts";
 
 import type { Scenery, SceneryGround, SceneryThings } from "../../schemas/types.js";
@@ -25,6 +25,7 @@ import type { Below } from "./bridges.ts";
 import type { House, Stand } from "./houses.ts";
 import type { Place } from "./ribbon.ts";
 import type { Ramp, RoadLine } from "./road-bridges.ts";
+import type { RoadNet, Way } from "./roads.ts";
 import type { WallKind } from "./walls.ts";
 import type { Board } from "./world-parts.ts";
 
@@ -64,8 +65,8 @@ const PAVED = "#a09a8e", EARTH = "#8f8268", SHORE = "#7f7860", ROAD_FAR = "rgba(
 const PATHS = new Set(["footway", "steps", "path"]), MAIN = new Set(["motorway", "trunk", "primary", "secondary"]);
 /** Houses with so many others near stand in a street, on paving; and a place with so many within some hundred metres is in a town. */
 const STREET = 10, TOWN = 60, TOWN_M = 250;
-/** How wide a quay is, behind its wall. */
-const QUAY_M = 4, QUAY_IN_M = QUAY_M + 2;
+/** How wide a quay is, behind its wall, and the colours of both. */
+const QUAY_M = 4, QUAY_IN_M = QUAY_M + 2, QUAY_WALL = [0.23, 0.22, 0.2] as const, QUAY_TOP = [0.72, 0.7, 0.66] as const;
 /**
  * Rows of vines keep level: from one to the next the ground climbs by one of these heights (m), so that
  * they are 2 to 3 m apart on any slope. The first is for level ground, where they run straight.
@@ -74,6 +75,8 @@ const QUAY_M = 4, QUAY_IN_M = QUAY_M + 2;
 export const RISES = [0, 0.18, 0.3, 0.5, 0.8, 1.3, 2.1], VINES_APART_M = 2.5, WIDEST_M = 5;
 /** Bars stand in the railings of bridges this near the track; roads climb to one from no further off than this; and banks are looked up by cells of so many metres. */
 const UNDER_M = 6.5, DECK_REACH_M = 5.8, HUNG_RAMP_M = 500, FINE_M = 90, LONGEST_RAMP_M = 160, RAMPS_IN_M = 100;
+/** The map can have a road so much nearer to a track than it is laid (m). */
+const MOVED_M = 7;
 /** What `marks` says of a place: how far inside the edge of a road it is, up to this (m) either way. */
 export const EDGE_M = 2.4;
 /** Metres from the middle of a track that marks tell. */
@@ -168,8 +171,12 @@ export class SquareThings {
   private readonly rows: (Shapes & { h: number[]; leaf: number[] }) | null;
   private readonly cover: (Shapes & { kind: number[]; leaf?: number[] }) | null;
   private readonly roads: (Shapes & { w: number[]; kind: number[] }) | null;
-  private readonly bridges: (Shapes & { w: number[]; kind: number[]; z: Float64Array }) | null;
+  private bridges: (Shapes & { w: number[]; kind: number[]; z: Float64Array }) | null;
+  /** Bridges from this one on begin at the end of another that is not among them. */
+  private goesOn = Infinity;
   private readonly walls: (Shapes & { h: number[]; kind: number[] }) | null;
+  /** The roads near track, which are laid and not painted. */
+  near: RoadNet | null = null;
   private readonly water: (Shapes & { level: number[]; sea: Set<number> }) | null;
 
   constructor(kinds: Scenery, id: string, ground: SceneryGround | null, things: SceneryThings | null, tileM: number) {
@@ -261,6 +268,13 @@ export class SquareThings {
         ctx.strokeStyle = `rgb(${Math.round(127.5 * (1 + (d + STEP / 2) / EDGE_M))},0,0)`; ctx.lineWidth = wide * px; trace(r, i, false); ctx.stroke();
       }
     }
+    // Near track they are laid, not always just where the map has them: under those is bare earth, and nothing of the paint.
+    const laid = this.near?.within(x - 25, y - 25, x + sizeM + 25, y + sizeM + 25) ?? [], stroke = (wideM: number, colour: string) => (w: Way) => { ctx.strokeStyle = colour; ctx.lineWidth = Math.max(0, 2 * w.half + wideM) * px; ctx.beginPath(); w.x.forEach((u, k) => { ctx[k ? "lineTo" : "moveTo"]((u - x) * px, ctx.canvas.height - (w.y[k] - y) * px); }); ctx.stroke(); };
+    ctx.globalCompositeOperation = "source-over";
+    laid.forEach(stroke(2 * EDGE_M + MOVED_M, "#000"));
+    ctx.globalCompositeOperation = "lighten";
+    laid.forEach(stroke(2 * EDGE_M, "rgb(0,255,0)"));
+    for (let d = -EDGE_M + STEP / 2; d < EDGE_M; d += STEP) laid.forEach(stroke(-2 * d, `rgb(${Math.round(127.5 * (1 + (d + STEP / 2) / EDGE_M))},0,0)`));
     ctx.globalCompositeOperation = "source-over";
   }
 
@@ -285,6 +299,8 @@ export class SquareThings {
     ctx.fillStyle = ctx.strokeStyle = red(BARE);
     each(this.water, (i) => { ctx.lineWidth = 4 * px; trace(this.water!, i, true); ctx.fill("evenodd"); ctx.stroke(); });
     each(this.roads, (i) => { ctx.lineWidth = (this.roads!.w[i] / 10 + 1.5) * px; trace(this.roads!, i, false); ctx.stroke(); });
+    for (const w of this.near?.within(x - 20, y - 20, x + sizeM + 20, y + sizeM + 20) ?? []) { ctx.lineWidth = (2 * w.half + (w.sides ? 3.6 : 1.8)) * px; ctx.beginPath(); w.x.forEach((u, k) => { ctx[k ? "lineTo" : "moveTo"]((u - x) * px, ctx.canvas.height - (w.y[k] - y) * px); }); ctx.stroke(); }
+    for (const l of this.near?.lots ?? []) if (l.box[0] < x + sizeM && l.box[2] > x && l.box[1] < y + sizeM && l.box[3] > y) { ctx.beginPath(); l.x.forEach((u, k) => { ctx[k ? "lineTo" : "moveTo"]((u - x) * px, ctx.canvas.height - (l.y[k] - y) * px); }); ctx.fill(); }
     each(this.buildings, (i) => { if (this.buildings!.base.has(i)) return; ctx.lineWidth = 5 * px; trace(this.buildings!, i, true); ctx.fill(); ctx.stroke(); });
   }
 
@@ -501,9 +517,8 @@ export class SquareThings {
 
   // ── Built across the land ────────────────────────────────────────────────
   /** Road bridges, walls and quays, as far as they are in a tile: each step belongs to the one it begins in. */
-  spans(x: number, y: number, sizeM: number, at: Place, ground: GroundAt, rails: Rails, surveyed = ground, stony = false): { decks: THREE.BufferGeometry | null; stone: THREE.BufferGeometry | null; plaster: THREE.BufferGeometry | null; steel: THREE.BufferGeometry | null } {
-    const road = new Ribbon(at), here = (px: number, py: number) => px >= x && px < x + sizeM && py >= y && py < y + sizeM, g = this.bridges, w = this.walls, stone = new Walls(at), plaster = new Walls(at), mouths = rails.all.filter((t, i) => !t.open && (rails.all[i - 1]?.open || rails.all[i + 1]?.open));
-    let any = false;
+  spans(x: number, y: number, sizeM: number, at: Place, ground: GroundAt, rails: Rails, surveyed = ground, stony = false): { roads: THREE.BufferGeometry | null; stone: THREE.BufferGeometry | null; plaster: THREE.BufferGeometry | null; steel: THREE.BufferGeometry | null } {
+    const road = new RoadMesh(at), here = (px: number, py: number) => px >= x && px < x + sizeM && py >= y && py < y + sizeM, g = this.bridges, w = this.walls, stone = new Walls(at), plaster = new Walls(at), mouths = rails.all.filter((t, i) => !t.open && (rails.all[i - 1]?.open || rails.all[i + 1]?.open));
     const into = masses(), below = this.below(ground, rails, [x - 60, y - 60, x + sizeM + 60, y + sizeM + 60]);
     if (g) for (let i = 0; i < count(g); i++) {
       if (!meets(g, i, x, y, x + sizeM, y + sizeM)) continue;
@@ -516,11 +531,11 @@ export class SquareThings {
         plan.fine = [0, 0.25, 0.5, 0.75, 1].some((f) => { const { x: px, y: py } = plan.body.placeAt(f * plan.body.lengthM, 0); return rails.apart(px, py) < FINE_M; });
         build(plan, (px, py) => here(px, py), below, into, at, open);
         if (line.road === "foot") continue;
-        let p: number[] = [], z: number[] = [], was = false;
-        const lay = () => { if (z.length > 1) { road.lay(p, z, [[-line.wideM / 2, 0.02], [line.wideM / 2, 0.02]]); any = true; } p = []; z = []; }, n = Math.max(1, Math.ceil(plan.body.lengthM / 4));
+        let p: number[] = [], z: number[] = [], was = false, from = 0;
+        const lay = () => { if (z.length > 1) road.deck(p, z, from, { kind: this.kinds.roadKinds[g.kind[i]], half: line.wideM / 2, lanes: 0, one: false }); p = []; z = []; }, n = Math.max(1, Math.ceil(plan.body.lengthM / 4));
         for (let k = 0; k <= n; k++) {
           const u = (plan.body.lengthM * k) / n, { x: px, y: py } = plan.body.placeAt(u, 0), pz = plan.body.topAt(u), own = here(px, py);
-          if (struck(u)) lay(); else if (own || was) { p.push(px, py); z.push(pz); }
+          if (struck(u)) lay(); else if (own || was) { if (!z.length) from = u; p.push(px, py); z.push(pz); }
           if (!own) lay();
           was = own;
         }
@@ -552,19 +567,24 @@ export class SquareThings {
       lay();
     }
     if (rails.all.length) holdUp(stone, rails, x, y, sizeM, ground);
-    const quay = this.quays(x, y, sizeM, at, surveyed, rails);
+    this.quays(road, x, y, sizeM, surveyed, rails);
+    this.near?.lay(road, x, y, sizeM);
     const both = (...of: (THREE.BufferGeometry | null)[]) => { const all = of.filter((v) => v !== null); return all.length > 1 ? mergeGeometries(all) : all[0] ?? null; };
     const built = { stone: both(stone.geometry(), into.stone.geometry()), plaster: both(plaster.geometry(), into.concrete.geometry()), steel: into.steel.empty ? null : into.steel.geometry() };
-    if (!any && !quay) return { decks: null, ...built };
-    // The road on a bridge is as dark as it is on the ground.
-    const shaded = (ribbon: Ribbon, light: number) => { const v = ribbon.geometry(4); return v.setAttribute("color", new THREE.BufferAttribute(new Float32Array(3 * v.getAttribute("position").count).fill(light), 3)); };
-    return { decks: mergeGeometries([shaded(road, 0.32), ...(quay ? [shaded(quay, 0.72)] : [])]), ...built };
+    return { roads: road.empty ? null : road.geometry(), ...built };
+  }
+
+  /** Road bridges the scenery has not: those that go on from a road on top of a railway bridge, where each begins. Before `climb`. */
+  addBridges({ corners, x, y, z, w, kind }: { corners: number[]; x: number[]; y: number[]; z: number[]; w: number[]; kind: string[] }): void {
+    const more = shapes({ corners, x, y }, this.x0, this.y0), g = this.bridges, both = (a: ArrayLike<number>, b: ArrayLike<number>) => Float64Array.from([...Array.from(a), ...Array.from(b)]), heights = unstep(z).map((v) => v / 10), of = kind.map((k) => this.kinds.roadKinds.indexOf(k)), points = g?.x.length ?? 0, n = g ? count(g) : 0;
+    this.goesOn = Math.min(this.goesOn, n);
+    this.bridges = g ? { x: both(g.x, more.x), y: both(g.y, more.y), z: both(g.z, heights), box: both(g.box, more.box), start: Uint32Array.from([...g.start, ...Array.from(more.start).slice(1).map((v) => v + points)]), ring: Uint32Array.from({ length: n + corners.length + 1 }, (_, i) => i), w: [...g.w, ...w], kind: [...g.kind, ...of] } : { ...more, z: heights, w, kind: of };
   }
 
   /** One road bridge as a line of its own. */
   private roadLine(i: number): RoadLine {
     const g = this.bridges!, [a, b] = [g.start[i], g.start[i + 1]], kind = this.kinds.roadKinds[g.kind[i]];
-    return { x: [...g.x.subarray(a, b)], y: [...g.y.subarray(a, b)], z: [...g.z.subarray(a, b)], wideM: g.w[i] / 10, road: PATHS.has(kind) || kind === "cycleway" || kind === "pedestrian" ? "foot" : MAIN.has(kind) ? "main" : "street" };
+    return { x: [...g.x.subarray(a, b)], y: [...g.y.subarray(a, b)], z: [...g.z.subarray(a, b)], wideM: g.w[i] / 10, ...(i >= this.goesOn && { after: true }), road: PATHS.has(kind) || kind === "cycleway" || kind === "pedestrian" ? "foot" : MAIN.has(kind) ? "main" : "street" };
   }
 
   /** The parts of a road that are not on a bridge hung from cables, cut where that begins. */
@@ -652,7 +672,7 @@ export class SquareThings {
       if (road === "foot") continue;
       for (const [a, b] of [[0, 1], [n - 1, n - 2]]) {
         // Where another bridge goes on there is no bank.
-        if (others(i, [x[a], y[a]]).length) continue;
+        if (others(i, [x[a], y[a]]).length || (!a && i >= this.goesOn)) continue;
         const l = Math.hypot(x[a] - x[b], y[a] - y[b]) || 1, dx = (x[a] - x[b]) / l, dy = (y[a] - y[b]) / l, end: P = [x[a], y[a]], on = onward(end, dx, dy, LONGEST_RAMP_M);
         const ramp = rampTo(z[a], [end, ...(on.length ? on : [[x[a] + dx * LONGEST_RAMP_M, y[a] + dy * LONGEST_RAMP_M] as P])], wideM / 2, ground);
         if (!ramp) continue;
@@ -677,10 +697,10 @@ export class SquareThings {
    * Walls along the water in towns. GUESSED: the map has hardly any, but where the ground a few metres in is level and
    * well above the water, the bank is built. The ground's cells are too wide to show that.
    */
-  private quays(x: number, y: number, sizeM: number, at: Place, ground: GroundAt, rails: Rails): Ribbon | null {
-    const w = this.water, out = new Ribbon(at);
-    let any = false, p: number[] = [], z: number[] = [];
-    const lay = () => { if (z.length > 1) { out.lay(p, z, [[-1.5, -9], [-1.5, 0], [QUAY_M, 0]]); any = true; } p = []; z = []; };
+  private quays(out: RoadMesh, x: number, y: number, sizeM: number, ground: GroundAt, rails: Rails): void {
+    const w = this.water;
+    let p: number[] = [], z: number[] = [];
+    const lay = () => { if (z.length > 1) { out.sweep(p, z, [[-1.5, -9], [-1.5, 0]], "plain", QUAY_WALL); out.sweep(p, z, [[-1.5, 0], [QUAY_M, 0]], "paving", QUAY_TOP); } p = []; z = []; };
     if (w) for (let i = 0; i < count(w); i++) {
       if (!meets(w, i, x, y, x + sizeM, y + sizeM)) continue;
       const level = w.level[i] / 10;
@@ -699,7 +719,6 @@ export class SquareThings {
         lay();
       }
     }
-    return any ? out : null;
   }
 
   /** Whether the edge of water is built at a place, from where land is that way. */

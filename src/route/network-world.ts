@@ -127,8 +127,8 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
       const m = material(), it = new THREE.Mesh(fresh(g), m);
       it.receiveShadow = true;
       it.renderOrder = order;
-      if (item.wanted.what === "tile") coversSky(it);
-      if (m === S.water) it.renderOrder = WATER_LAST; else throwsShadow(mirrored(it));
+      if (item.wanted.what === "tile" && m !== S.roads) coversSky(it);
+      if (m === S.water) it.renderOrder = WATER_LAST; else throwsShadow(m === S.roads ? it : mirrored(it));
       if (g.coarse) coarser(it, g.coarse);
       if (own) item.own.push(() => m.dispose());
       hang(item, it);
@@ -185,7 +185,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
       const map = picture(item, made.picture), marks = picture(item, made.marks, false);
       plain(item, made.ground, () => S.ground(map, TILE_M, null, marks, made.centre.z, made.rock), true, GROUND_AFTER.tile);
       plain(item, made.houses, () => houses, false, HOUSES_AFTER);
-      plain(item, made.spans, () => S.deck, false);
+      plain(item, made.roads, () => S.roads, false);
       plain(item, made.walls.stone, () => S.walls[made.rock === "schist" ? "rubble" : "ashlar"], false);
       plain(item, made.walls.plaster, () => S.walls.plaster, false);
       plain(item, made.walls.steel, () => mesher.surfaces.mast, false);
@@ -302,7 +302,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
       // A surface whose colours have no alpha is another program than one whose colours do.
       const plain = shape.clone(), { ballast, smear, sleeper, stones, ashlar, formwork, dressed } = mesher.surfaces, noAlpha = new Set<THREE.Material>([ballast, smear, stones, ashlar, formwork, dressed, S.walls.rubble]);
       for (const [it, size] of [[shape, 4], [plain, 3]] as const) it.setAttribute("color", new THREE.BufferAttribute(new Uint8Array(size * shape.getAttribute("position").count).fill(255), size, true));
-      const mats: THREE.Material[] = [...Object.values(mesher.surfaces), S.ground(null, 1, null), S.ground(null, 1, null, mask), S.ground(null, 1, mask), houses, S.houses(mask), S.deck, S.walls.rubble, S.water];
+      const mats: THREE.Material[] = [...Object.values(mesher.surfaces), S.ground(null, 1, null), S.ground(null, 1, null, mask), S.ground(null, 1, mask), houses, S.houses(mask), S.roads, S.walls.rubble, S.water];
       const worn = (m: THREE.Material) => (noAlpha.has(m) ? plain : shape);
       for (const m of mats) all.add(new THREE.Mesh(worn(m), m));
       for (const m of [sleeper, stones, mesher.surfaces.grass, S.plants]) {
@@ -319,6 +319,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
     casts(map) {
       for (const { group, wanted } of items.values()) {
         const casts = wanted.what === "square" ? map === HILLS : wanted.what === "stones" ? map === 0 : null;
+        if (wanted.what === "tile") for (const it of group.children) if ((it as THREE.Mesh).material === S.roads) it.castShadow = map === 0;          // kerbs and rails throw short ones
         if (casts !== null) for (const it of group.children) it.castShadow = casts && (it as THREE.Mesh).material !== S.water;
       }
     },

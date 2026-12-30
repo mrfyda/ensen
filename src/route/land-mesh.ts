@@ -39,6 +39,8 @@ export interface Heights {
   at(x: number, y: number): number;
   /** The square a place is in, if it is loaded and surveyed. */
   square(x: number, y: number): LandSquare | null;
+  /** The roads laid on it: whether a cell `wide` across, by its middle, is too coarse for one that runs there, and how far a place is from the edge of the nearest. */
+  roads?: { uneven(x: number, y: number, wide: number): boolean; off(x: number, y: number): number };
 }
 
 /** What the railway does to the ground of one tile. */
@@ -113,27 +115,40 @@ export function tileMesh(land: Heights, at: Place, sizeM: number, dig: Digging |
   const rough = (x: number, y: number, e: number): number => {
     const d = dig!.apart(x, y);
     if (d < FROM_BED_M || d > ROUGH_WITHIN_M) return 0;
-    const steep = ease(climb(x, y, e), 0.4, 0.95) * ease(d, FROM_BED_M, FROM_BED_M + 2.5) * ease(d, ROUGH_WITHIN_M, ROUGH_WITHIN_M - 3);
+    const steep = ease(climb(x, y, e), 0.4, 0.95) * ease(land.roads?.off(x, y) ?? 3, 0, 2.5) * ease(d, FROM_BED_M, FROM_BED_M + 2.5) * ease(d, ROUGH_WITHIN_M, ROUGH_WITHIN_M - 3);
     return steep && steep * (1.3 * lumps(x / 4.3, y / 4.3) + 0.8 * lumps(x / 1.9 + 7, y / 1.9));
   };
   /** Height on the edge between two corners of a larger cell: as straight as that, but where it drops from a tunnel's roof or at a wall. */
   const along = (x: number, y: number, a: [number, number], b: [number, number], f: number): number => {
-    const [u, v] = [settled(...a), settled(...b)];
-    return Math.abs(v - u) > SHELF_M && near?.drops([...a, u], [...b, v]) ? settled(x, y) : u + f * (v - u);
+    return between(x, y, [...a, settled(...a)], [...b, settled(...b)], f);
   };
+  const between = (x: number, y: number, a: [number, number, number], b: [number, number, number], f: number): number => (Math.abs(b[2] - a[2]) > SHELF_M && near?.drops(a, b) ? settled(x, y) : a[2] + f * (b[2] - a[2]));
   const patch = (x0: number, y0: number, step: number, n: number) => {
     // By a tunnel the ground is worked on, and has to be fine enough for it.
     const worked = near?.touches(x0, y0, step * n) ?? false;
     if (worked) { const finer = Math.ceil(step / 5); step /= finer; n *= finer; }
+    /** The ground at a corner. On the edge of a block of larger cells that is a place on the side of one of them. */
+    const placed = (x: number, y: number): number => {
+      const [west, east, south, north] = [x - x0, x0 + n * step - x, y - y0, y0 + n * step - y].map((m) => m < 0.01);
+      if (square && land.roads) for (const [on, dx, dy] of [[west, -0.5, 0], [east, 0.5, 0], [south, 0, -0.5], [north, 0, 0.5]] as const) {
+        const [u, v] = [x + dx, y + dy];
+        if (!on || u < square.x || v < square.y || u >= square.x + square.cellM || v >= square.y + square.cellM) continue;
+        const b = square.blocks[square.blockAt(u, v)], wide = square.stepM(b);
+        if (wide < 1.5 * step) continue;
+        const at = dx ? y - square.y : x - square.x, from = Math.floor(at / wide + 1e-6) * wide, f = (at - from) / wide;
+        if (f > 1e-3) return dx ? along(x, y, [x, square.y + from], [x, square.y + from + wide], f) : along(x, y, [square.x + from, y], [square.x + from + wide, y], f);
+      }
+      return settled(x, y);
+    };
     const sheet = (x0: number, y0: number, step: number, n: number, leftOut?: (x: number, y: number) => boolean, coarser?: (across: number, up: number) => boolean, bank = false) => {
       const ids: number[] = [], places: number[][] = [], surface: Pick<Heights, "at"> = bank ? { at: (x, y) => settled(x, y) + rough(x, y, step) } : land;
       for (let r = 0; r <= n; r++) for (let c = 0; c <= n; c++) {
         const x = x0 + c * step, y = y0 + r * step, a = Math.sign(c) - Math.sign(n - c), b = Math.sign(r) - Math.sign(n - r);
-        let z = bank ? surface.at(x, y) : settled(x, y);
+        let z = bank ? surface.at(x, y) : placed(x, y);
         // Where it meets ground of larger cells it is as straight as their edge.
-        if (coarser && a && b) { if (coarser(a, 0) || coarser(0, b) || coarser(a, b)) z = settled(x, y); }
-        else if (coarser && a && coarser(a, 0)) z = along(x, y, [x, y0], [x, y0 + n * step], r / n);
-        else if (coarser && b && coarser(0, b)) z = along(x, y, [x0, y], [x0 + n * step, y], c / n);
+        if (coarser && a && b) { if (coarser(a, 0) || coarser(0, b) || coarser(a, b)) z = placed(x, y); }
+        else if (coarser && a && coarser(a, 0)) z = between(x, y, [x, y0, placed(x, y0)], [x, y0 + n * step, placed(x, y0 + n * step)], r / n);
+        else if (coarser && b && coarser(0, b)) z = between(x, y, [x0, y, placed(x0, y)], [x0 + n * step, y, placed(x0 + n * step, y)], c / n);
         ids.push(soup.add(x - at.x, z - at.z, -(y - at.y), slopeAt(surface, x, y, step)));
         places.push([x, y, z]);
       }
@@ -153,6 +168,7 @@ export function tileMesh(land: Heights, at: Place, sizeM: number, dig: Digging |
     if (near && closer > 1) for (let r = -1; r <= n; r++) for (let c = -1; c <= n; c++) {
       const x = x0 + (c + 0.5) * step, y = y0 + (r + 0.5) * step;
       if (near.byMouth(x, y, step)) banks.add(r * 1000 + c);
+      else if (land.roads?.uneven(x, y, step)) { if (!near.onTrack(x, y, step)) banks.add(r * 1000 + c); }
       else if (dig.apart(x, y) < ROUGH_WITHIN_M + step && climb(x, y, step / 2) > 0.36) for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) if (!near.onTrack(x + b * step, y + a * step, step)) banks.add((r + a) * 1000 + c + b);
     }
     const cellOf = (x: number, y: number) => Math.round((y - y0) / step) * 1000 + Math.round((x - x0) / step), split = byWater || banks.size ? (x: number, y: number) => banks.has(cellOf(x, y)) || !!byWater?.(x, y) : undefined;

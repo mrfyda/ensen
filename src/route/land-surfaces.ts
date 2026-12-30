@@ -7,6 +7,7 @@ import { EARTH, earthLooks } from "./earth-look.ts";
 import { facingsTexture } from "./facings.ts";
 import { shutOut } from "./tunnels.ts";
 import { masonry, matte } from "./masonry-look.ts";
+import { roadLook } from "./road-look.ts";
 import { BANK, SHORE, shoreLook } from "./shore-look.ts";
 import { EDGE_M, RISES, VINES_APART_M, WIDEST_M } from "./land-things.ts";
 import { waterSurface } from "./water.ts";
@@ -29,7 +30,7 @@ interface LandSurfaces {
   ground(map: THREE.Texture | null, sizeM: number, gone: THREE.Texture | null, marks?: THREE.Texture | null, baseM?: number, rock?: Rock | null): THREE.MeshStandardMaterial;
   houses(gone: THREE.Texture | null): THREE.MeshStandardMaterial;
   plants: THREE.MeshStandardMaterial;
-  deck: THREE.MeshStandardMaterial;
+  roads: THREE.MeshStandardMaterial;
   /** Walls of thin stones, of cut ones, and plastered or of concrete. */
   walls: Record<"rubble" | "ashlar" | "plaster", THREE.MeshStandardMaterial>;
   water: THREE.MeshStandardMaterial;
@@ -110,7 +111,7 @@ export function createLandSurfaces(cellM: number): LandSurfaces {
       return leaveOut(matte(m), gone);
     },
     plants: matte(shutOut(new THREE.MeshStandardMaterial({ map: plantAtlas(), alphaTest: 0.4, alphaToCoverage: true, roughness: 1, side: THREE.DoubleSide }), "leaves")),
-    deck: shutOut(new THREE.MeshStandardMaterial({ color: 0x9a958c, vertexColors: true, roughness: 0.9, side: THREE.DoubleSide })),
+    roads: roadLook(),
     walls: { rubble: masonry("rubble"), ashlar: masonry("ashlar"), plaster: masonry("formwork") },
     water: waterSurface(),
     shapes: { leafy: crossed(0, 0.86), needles: crossed(1, 0.62), palm: crossed(2, 0.62), bush: crossed(3, 1.5), vine: hedge(4), reed: crossed(5, 1.1) },

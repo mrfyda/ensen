@@ -84,6 +84,8 @@ interface PartsOpts {
   /** What our track lies on. */
   bed?: Bed;
   sleeperSpacingM: number;
+  /** Where a road lies, or right beside one. */
+  onRoad?: (x: number, y: number) => boolean;
   /** True for ground that no grass grows on. */
   paved?: () => ((x: number, y: number) => boolean) | null;
   /** The colour of the ground at a place, which grass there shares: linear red, green and blue. */
@@ -487,7 +489,7 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
     const crossings = (plan.crossings ?? []).filter((c) => c.s > from - 20 && c.s < to + 20), near = line.indexAt(from), around = (x: number, y: number, m: number, o: number[]) => inside(x + m, y, o) || inside(x - m, y, o) || inside(x, y + m, o) || inside(x, y - m, o);
     return stones({
       pieces: keys.flatMap((k) => pieces.get(k) ?? []).filter((p) => !p.covered), sleeperSpacingM: o.sleeperSpacingM, ends: [line.at(from), line.at(to)],
-      taken: (x, y) => slabs.some((s) => around(x, y, 0.08, s)) || crossings.some((c) => {
+      taken: (x, y) => slabs.some((s) => around(x, y, 0.08, s)) || !!o.onRoad?.(x, y) || crossings.some((c) => {
         const along = (x - c.x) * Math.cos(c.heading) + (y - c.y) * Math.sin(c.heading), across = (x - c.x) * Math.sin(c.heading) - (y - c.y) * Math.cos(c.heading);
         return Math.abs(along) < (c.road ? 3.1 : 1.3) && Math.abs(across) < c.gaugeM / 2 + 1.5;
       }),

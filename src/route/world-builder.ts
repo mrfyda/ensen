@@ -17,6 +17,7 @@ import { LandSquare } from "./land.ts";
 import { settledBy, squareMesh, tileMesh, TILES } from "./land-mesh.ts";
 import { BARE, BY_TRACK_M, CLEAR_M, COLOUR, HOLDS_AT_M, LOWER_M, mulberry, OPEN_LAND, RASTER, SquareThings } from "./land-things.ts";
 import { NearTrack } from "./near-track.ts";
+import { RoadNet } from "./roads.ts";
 import { createOverheadLine } from "./overhead-line.ts";
 import { TunnelBook } from "./tunnel-book.ts";
 import { Tunnels } from "./tunnels.ts";
@@ -30,7 +31,7 @@ import type { Ground, RunTrack, Stretch } from "./near-track.ts";
 import type { Place } from "./ribbon.ts";
 import type { Bore } from "./tunnels.ts";
 import type { Board, Part, PartsBuilder } from "./world-parts.ts";
-import type { NetworkBridges, NetworkPiece, NetworkRock, NetworkTunnels, RailwayNetwork, Scenery, SceneryGround, SceneryThings } from "../../schemas/types.js";
+import type { NetworkBridges, NetworkPiece, NetworkRoads, NetworkRoadsSquare, NetworkRock, NetworkTunnels, RailwayNetwork, Scenery, SceneryGround, SceneryThings } from "../../schemas/types.js";
 
 export interface WorldSources {
   index: RailwayNetwork;
@@ -42,6 +43,8 @@ export interface WorldSources {
   /** Left out, all bridges are of concrete. */
   bridges?: NetworkBridges;
   tunnels?: NetworkTunnels;
+  /** Left out, roads are only painted on the ground. */
+  roads?: { index: NetworkRoads; square(id: string): Promise<NetworkRoadsSquare> };
   ground(id: string): Promise<SceneryGround>;
   things(id: string): Promise<SceneryThings>;
 }
@@ -77,7 +80,7 @@ export type Made = { centre: Place } & (
     roofed: number[];
   }
   | { what: "tunnel"; id: string; parts: Part[] }
-  | { what: "tile"; id: string; ground: THREE.BufferGeometry; picture: Picture; marks: Picture; rock: Rock | null; houses: THREE.BufferGeometry | null; boards: Board[]; spans: THREE.BufferGeometry | null; walls: { stone: THREE.BufferGeometry | null; plaster: THREE.BufferGeometry | null; steel: THREE.BufferGeometry | null }; wet: number[]; shore: Uint8Array<ArrayBuffer> | null; plants: { species: Species; places: Float32Array }[] }
+  | { what: "tile"; id: string; ground: THREE.BufferGeometry; picture: Picture; marks: Picture; rock: Rock | null; houses: THREE.BufferGeometry | null; boards: Board[]; roads: THREE.BufferGeometry | null; walls: { stone: THREE.BufferGeometry | null; plaster: THREE.BufferGeometry | null; steel: THREE.BufferGeometry | null }; wet: number[]; shore: Uint8Array<ArrayBuffer> | null; plants: { species: Species; places: Float32Array }[] }
   | { what: "square"; id: string; ground: THREE.BufferGeometry; picture: Picture; houses: THREE.BufferGeometry | null; water: THREE.BufferGeometry | null; hung: THREE.BufferGeometry | null }
 );
 
@@ -103,13 +106,15 @@ export const TILE_M = 625;
 const LONG_M = 320;
 /** How far from the track plants are drawn at all, and houses with their doors and eaves. */
 const GREEN_M = 520, CLOSE_M = 220;
+/** So near the track the ground is fine enough along roads to end at their edges. */
+const ROADS_FINE_M = 75;
 
 export const boreId = (b: Bore) => `${Math.round(b.from)}:${b.left[0].toFixed(1)}`;
 
-/** The ground as surveyed, and the banks of roads that climb to a bridge on it. */
-const onBanks = ({ land, things }: Square, x: number, y: number) => Math.max(land.at(x, y), things?.bank(x, y) ?? -Infinity);
+/** The ground as surveyed, with the banks of roads that climb to a bridge on it, and level under the roads near track. */
+const onBanks = ({ land, things, roads }: Square, x: number, y: number) => { const z = Math.max(land.at(x, y), things?.bank(x, y) ?? -Infinity); return roads ? roads.settle(x, y, z) : z; };
 
-interface Square { land: LandSquare; ground: SceneryGround; things: SquareThings | null }
+interface Square { land: LandSquare; ground: SceneryGround; things: SquareThings | null; roads: RoadNet | null }
 
 export class WorldBuilder {
   private readonly sources: WorldSources;
@@ -184,8 +189,8 @@ export class WorldBuilder {
     const tunnels = new Tunnels(line, stretch.tunnels), overhead = createOverheadLine(line, stretch, tunnels, this.run.wireM, 0, [from, to]);
     for (const p of stretch.platforms) for (let i = 0; i < p.outline.length; i += 2) this.land.things(p.outline[i], p.outline[i + 1])?.overPlatforms([p]);
     const rails = railsIn(stretch.laid), parts = createPartsBuilder({
-      line, plan: stretch, tunnels, overhead, gaugeM: stretch.gaugeM, bed: stretch.bed, sleeperSpacingM: this.run.sleeperSpacingM, ownGround: false, lamps: true, bridges: this.bridges, linings: this.linings,
-      paved: () => (x, y) => this.bare(x, y),
+      line, plan: stretch, tunnels, overhead, gaugeM: stretch.gaugeM, bed: stretch.bed, sleeperSpacingM: this.run.sleeperSpacingM, ownGround: false, lamps: true, onRoad: this.sources.roads && ((x, y) => this.land.onRoad(x, y)), bridges: this.bridges, linings: this.linings,
+      paved: () => (x, y) => this.bare(x, y) || this.land.onRoad(x, y),
       groundTint: (x, y) => this.tint(x, y),
       lies: (x, y) => settledBy(rails, x, y, this.land.at(x, y)),
       roofOver: (x, y) => this.land.things(x, y)?.roofOver(x, y) ?? null,
@@ -247,11 +252,12 @@ export class WorldBuilder {
       dig = { line, railed: [line.along[r0], line.along[r1]], tunnels, ceiling: rails.ceiling, floor: rails.floor, apart: rails.apart, step: rails.step, points: [ours[0], ours[ours.length - 1]] };
     }
     const things = square?.things ?? null, surveyed = (u: number, v: number) => this.land.at(u, v), shore = things?.shore(x, y, TILE_M, surveyed, rails) ?? null, at = shore ? (u: number, v: number) => shore.settle(u, v, surveyed(u, v)) : surveyed;
+    const far = this.farFromPath(x, y);
     /** As the railway leaves it, for all that stands on it. */
     const lies = (u: number, v: number) => settledBy(rails, u, v, at(u, v));
-    const heights: Heights = { at, square: () => square?.land ?? null }, ground = tileMesh(heights, centre, TILE_M, dig, shore);
+    const heights: Heights = { at, square: () => square?.land ?? null, roads: square?.roads && far ? { uneven: (u, v, wide) => far(u, v) < ROADS_FINE_M && square.roads!.uneven(u, v, wide, lies), off: (u, v) => square.roads!.off(u, v) } : undefined }, ground = tileMesh(heights, centre, TILE_M, dig, shore);
     lampsOn(ground, centre, platforms.filter((p) => p.outline.some((_, i) => i % 2 === 0 && p.outline[i] > x - 20 && p.outline[i] < x + TILE_M + 20 && p.outline[i + 1] > y - 20 && p.outline[i + 1] < y + TILE_M + 20)));
-    const plants: { species: Species; places: Float32Array }[] = [], raster = await this.raster(tx, ty), far = this.farFromPath(x, y);
+    const plants: { species: Species; places: Float32Array }[] = [], raster = await this.raster(tx, ty);
     if (things && raster && far) {
       for (const [species, places] of things.plants(x, y, TILE_M, centre, lies, raster, far, shore)) plants.push({ species, places: matrices(places, species === "leafy" || species === "bush" ? 1.12 : 1) });
     }
@@ -259,7 +265,7 @@ export class WorldBuilder {
     const clear = (g: THREE.BufferGeometry | null) => (dig ? dig.tunnels.clear(g, centre) : g);
     return {
       what: "tile", id, centre, wet: things?.levels(x, y, TILE_M) ?? [], shore: shore?.picture() ?? null, ground: bounded(ground), picture: this.picture(TILE_PX, x, y, TILE_M, square, false), marks: await this.marks(ours.length ? NEAR_PX : TILE_PX, x, y, square, rails), rock: this.rockAt(x + TILE_M / 2, y + TILE_M / 2),
-      houses: nullable(clear(things?.houses(id, centre, lies, rails, (u, v) => far !== null && far(u, v) < CLOSE_M, platforms, STONE_OF[this.rockAt(x + TILE_M / 2, y + TILE_M / 2) ?? "earth"] ?? null) ?? null)), boards: things?.names(id, centre, lies, rails, (name) => this.nameOf(name)) ?? [], spans: nullable(spans?.decks ?? null), walls: { stone: nullable(clear(spans?.stone ?? null)), plaster: nullable(clear(spans?.plaster ?? null)), steel: nullable(clear(spans?.steel ?? null)) }, plants,
+      houses: nullable(clear(things?.houses(id, centre, lies, rails, (u, v) => far !== null && far(u, v) < CLOSE_M, platforms, STONE_OF[this.rockAt(x + TILE_M / 2, y + TILE_M / 2) ?? "earth"] ?? null) ?? null)), boards: things?.names(id, centre, lies, rails, (name) => this.nameOf(name)) ?? [], roads: nullable(spans?.roads ?? null), walls: { stone: nullable(clear(spans?.stone ?? null)), plaster: nullable(clear(spans?.plaster ?? null)), steel: nullable(clear(spans?.steel ?? null)) }, plants,
     };
   }
 
@@ -533,6 +539,9 @@ class Land {
     return onBanks(square, x, y);
   }
 
+  /** Whether a road lies at a place, or right beside it. */
+  onRoad(x: number, y: number): boolean { return (this.there.get(`${Math.floor(x / this.cellM)}_${Math.floor(y / this.cellM)}`)?.roads?.off(x, y) ?? 1) < 0; }
+
   /** What stands in the square of a place, if that is loaded. */
   things(x: number, y: number): SquareThings | null { return this.there.get(`${Math.floor(x / this.cellM)}_${Math.floor(y / this.cellM)}`)?.things ?? null; }
 
@@ -549,20 +558,22 @@ class Land {
 
   /** A square that is only wanted once: it takes no other's place in memory. */
   glance(id: string): Promise<Square | null> {
-    return this.asked.get(id) ?? (this.known.has(id) ? this.fetch(id) : Promise.resolve(null));
+    return this.asked.get(id) ?? (this.known.has(id) ? this.fetch(id, false) : Promise.resolve(null));
   }
 
-  private async fetch(id: string): Promise<Square | null> {
-    const { scenery } = this.sources, or = async <T>(what: string, file: Promise<T>): Promise<T | null> => {
+  private async fetch(id: string, near = true): Promise<Square | null> {
+    const { scenery, roads } = this.sources, or = async <T>(what: string, file: Promise<T>): Promise<T | null> => {
       try { return await file; } catch (err) {
         if (!(err instanceof MissingFile)) throw err;
         this.missing.push(`${what} is missing: ${err.message}`);
         return null;
       }
     };
-    const [ground, things] = await Promise.all([or("The land here", this.sources.ground(id)), this.known.get(id) ? or("What stands on the land here", this.sources.things(id)) : null]);
+    const [ground, things, ways] = await Promise.all([or("The land here", this.sources.ground(id)), this.known.get(id) ? or("What stands on the land here", this.sources.things(id)) : null, near && roads?.index.squares.includes(id) ? or("The roads here", roads.square(id)) : null]);
     if (!ground) return null;
-    const square = { land: new LandSquare(ground, this.cellM), ground, things: things && new SquareThings(scenery!, id, ground, things, TILE_M) };
+    const square = { land: new LandSquare(ground, this.cellM), ground, things: things && new SquareThings(scenery!, id, ground, things, TILE_M), roads: ways && new RoadNet(roads!.index, ways, this.cellM) };
+    if (square.things) square.things.near = square.roads;
+    if (ways?.bridges) square.things?.addBridges({ ...ways.bridges, kind: ways.bridges.kind.map((k) => roads!.index.kinds[k]) });
     square.things?.climb((x, y) => square.land.at(x, y), this.hung);
     if (this.asked.has(id)) this.there.set(id, square);
     return square;

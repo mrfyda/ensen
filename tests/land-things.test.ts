@@ -84,7 +84,7 @@ test("the edge between two kinds of ground is not taken for a third", () => {
 test("a town at the water has a quay, and a hillside has none", () => {
   const water = { corners: [4], x: [0, 1000, 0, -1000], y: [0, 0, 6000, 0], level: [0] };
   const row = (n: number) => ({ id: "0_0", buildings: { corners: Array(n).fill(4), x: Array.from({ length: n }, (_, i) => (i ? [0, 80, 0, -80] : [1200, 80, 0, -80])).flat(), y: Array.from({ length: n }, (_, i) => (i ? [-60, 0, 80, 0] : [1000, 0, 80, 0])).flat(), h: Array(n).fill(60), kind: Array(n).fill(0), from: Array(n).fill(0) } });
-  const spans = (ground: (x: number) => number, n: number) => new SquareThings(KINDS, "0_0", { water } as never, row(n), 625).spans(0, 0, 625, AT, ground, NO_RAILS).decks;
+  const spans = (ground: (x: number) => number, n: number) => new SquareThings(KINDS, "0_0", { water } as never, row(n), 625).spans(0, 0, 625, AT, ground, NO_RAILS).roads;
   const flat = (x: number) => Math.max(-3, Math.min(2, x - 101)), quay = spans(flat, 90)!;
   assert.ok(Math.abs(Math.max(...heights(quay)) - 2.04) < 1e-4);
   assert.equal(spans(flat, 1), null, "one house is no town");
