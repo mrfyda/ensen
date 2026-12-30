@@ -3,6 +3,7 @@
 
 import { routeHref } from "../content/hrefs.ts";
 import { hashOf } from "./addresses.ts";
+import { wayOf } from "./board.ts";
 import { stepped } from "./choice.ts";
 import { attr, need } from "./dom.ts";
 import { SAID_IN } from "./keys.ts";
@@ -31,7 +32,7 @@ function coming(menu: Menu): Screen {
   return { root, mapped: true, where: "", does() {} };
 }
 
-const facts = (r: Ride) => `${attr(r.line)}. ${r.km} km, ${r.minutes} min, ${r.stops ? `${r.stops} ${r.stops === 1 ? "stop" : "stops"} on the way` : "no stop on the way"}.`;
+const facts = (r: Ride) => `${attr(r.line)}. ${wayOf(r.minutes * 60, r.km * 1000, r.stops)}.`;
 const titleOf = (r: Ride) => `${r.from} – ${r.to}`;
 
 function all(menu: Menu): Screen {
@@ -91,5 +92,5 @@ async function lookForFilm(ride: Ride): Promise<void> {
     const answer = await fetch(ride.recording, { method: "HEAD" });
     // Vite answers for a missing file with index.html and a 200.
     ride.film = answer.ok && !answer.headers.get("content-type")?.startsWith("text/html");
-  } catch { ride.film = undefined; }
+  } catch { /* It may be there: starting it will tell. */ }
 }

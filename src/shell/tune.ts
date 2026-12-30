@@ -2,8 +2,8 @@
 // left hand is written down and whose right hand is the railway. Every departure in the
 // country is a note, the further north the higher; at three in the morning hardly one is.
 
-import { addDays } from "./board.ts";
 import { lisbonDate, trainsOn } from "../content/timetable.ts";
+import { addDays } from "./board.ts";
 
 import type { Timetable } from "../../schemas/types.js";
 

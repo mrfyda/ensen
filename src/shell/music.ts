@@ -52,7 +52,7 @@ async function play() {
   out.gain.value = 0;
   out.gain.setTargetAtTime(1, from, 1.1);
   out.connect(ctx.destination);
-  playing = { ctx, out, timer: window.setInterval(() => ahead(), EVERY_S * 1000) };
+  playing = { ctx, out, timer: window.setInterval(ahead, EVERY_S * 1000) };
   const into = room(ctx, out);
   let n = 0, last = 0, trains: Leaving[] = [], known = wall + from * 1000;
   function ahead() {
@@ -98,7 +98,7 @@ function room(ctx: AudioContext, out: AudioNode): AudioNode {
     }
   }
   echo.buffer = answer;
-  Object.assign(warm, { type: "lowpass" });
+  warm.type = "lowpass";
   warm.frequency.value = 3400;
   warm.Q.value = 0.3;
   dry.gain.value = 1.45;

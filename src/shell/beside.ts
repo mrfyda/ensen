@@ -73,7 +73,7 @@ export function beside(menu: Menu, train: TrainWithCalls, first: string, { ahead
       if (!there) { tellMap(); menu.map?.show({ train: keyOf(train), along: true }); }
       if (asked) return;
       asked = true;
-      see(view);
+      menu.stay("watch", ...place, view);
       const it = bring();
       tellOf(it);
       void wait.follow(it);

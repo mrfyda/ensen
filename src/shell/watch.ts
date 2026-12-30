@@ -18,6 +18,7 @@ import { made } from "./screen.ts";
 
 import type { TrainWithCalls } from "./board.ts";
 import type { DayLine } from "./day-line.ts";
+import type { Deed } from "./keys.ts";
 import type { Moving } from "./map-trains.ts";
 import type { Railway } from "./railway.ts";
 import type { Ride } from "./rides.ts";
@@ -26,6 +27,7 @@ import type { Menu, Screen } from "./screen.ts";
 const EARTH = "earth", PORTUGAL = { id: "portugal", name: "Portugal", lat: 39.6, lon: -8.2 };
 /** Where watching was left, as an address has it. */
 const KEPT = "ensen-watch", HOUR = 3_600_000;
+const keep = (...place: (string | number)[]) => localStorage.setItem(KEPT, place.join("/"));
 
 /** How far from now the hour is that is looked at (ms), and the train that is chosen. */
 let ahead = 0, chosen = "";
@@ -40,7 +42,7 @@ export function watch(menu: Menu, parts: string[]): Screen {
   // Who comes back finds a train that is still on its way, or else its country.
   const goes = train && !train.bus && (!back || isOut(train, now())) ? train : null;
   const place = goes ? [land, goes.number, goes.date] : [land === PORTUGAL.id ? land : EARTH];
-  localStorage.setItem(KEPT, place.join("/"));
+  keep(...place);
   if (back) menu.stay("watch", ...place);
   if (goes) chosen = keyOf(goes);
   if (goes && view) return beside(menu, goes, view, { ahead, tellMap: () => tellMap(menu, trainsAbout(rail, clock())) });
@@ -122,7 +124,7 @@ function country(menu: Menu, rail: Railway): Screen {
       line = next;
     }
     if (found.length === out.length && found.every((t, i) => t === out[i]) && head.textContent) return;
-    const was = Math.max(0, list.on);
+    const was = list.on;
     out = found;
     const i = out.findIndex((t) => keyOf(t) === chosen);
     list.fill(out.map((t) => ({ row: `<i style="background:${KINDS[t.category]}"></i>${attr(t.calls.at(-1)!.station.name)}<small>from ${attr(t.calls[0].station.name)}</small>` })), i < 0 ? Math.min(was, Math.max(0, out.length - 1)) : i);
@@ -173,7 +175,7 @@ function country(menu: Menu, rail: Railway): Screen {
     },
   };
 }
-const zoom = ({ map }: Menu, deed: string) => { if (deed === "nearer") map?.zoom(0.75); if (deed === "further") map?.zoom(1.33); };
+const zoom = ({ map }: Menu, deed: Deed) => { if (deed === "nearer") map?.zoom(0.75); if (deed === "further") map?.zoom(1.33); };
 
 // ── One train ────────────────────────────────────────────────────────────
 function follow(menu: Menu, rail: Railway, first: TrainWithCalls): Screen {
@@ -199,7 +201,7 @@ function follow(menu: Menu, rail: Railway, first: TrainWithCalls): Screen {
     t = next;
     chosen = keyOf(t);
     menu.stay("watch", PORTUGAL.id, t.number, t.date);
-    localStorage.setItem(KEPT, [PORTUGAL.id, t.number, t.date].join("/"));
+    keep(PORTUGAL.id, t.number, t.date);
     name();
     show();
   }
