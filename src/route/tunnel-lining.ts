@@ -280,7 +280,7 @@ function inwards(bore: Bore, a: Across, up: number): number {
 function section(bore: Bore, a: Across, under: number): Point[] {
   const { left, right, roof } = a, spring = Tunnels.spring(a), middle = (left + right) / 2, half = (right - left) / 2, out: Point[] = [], tracks = [left + 2.6, right - 2.6];
   /** Smoke rose over the tracks and hung under the roof. */
-  const soot = (off: number, up: number) => Math.max(0.12, Math.min(1, (up - 1.2) / (roof - 2.2))) * (0.62 + 0.38 * Math.max(...tracks.map((v) => Math.exp(-(((off - v) / 1.3) ** 2)))));
+  const soot = (off: number, up: number) => Math.max(0.2, Math.min(1, (up - 0.6) / (roof - 1.8))) * (0.62 + 0.38 * Math.max(...tracks.map((v) => Math.exp(-(((off - v) / 1.3) ** 2)))));
   const add = (off: number, up: number, no: number, nu: number, vault: boolean) => {
     const was = out[out.length - 1], l = Math.hypot(no, nu);
     out.push({ off, up, no: no / l, nu: nu / l, v: was ? was.v + Math.hypot(off - was.off, up - was.up) : 0, soot: soot(off, up), vault });
