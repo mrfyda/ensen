@@ -122,6 +122,8 @@ label.from small { grid-column: 2; font-size: 0.86em; color: var(--dim); }
 .found .none { opacity: 0.76; cursor: default; }
 .list { position: relative; max-height: 8.52em; overflow-y: auto; scrollbar-width: none; font-size: clamp(20px, 1.62vw, 32px); line-height: 1.42; overscroll-behavior: contain; mask: linear-gradient(#000 calc(100% - 0.7em), #0006); }
 .list li { cursor: pointer; opacity: 0.76; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* What is far down a long list is not laid out before it is seen. */
+.list li[role="option"] { content-visibility: auto; contain-intrinsic-height: 1.42em; }
 .list li:hover { opacity: 1; }
 .list li.on { opacity: 1; font-weight: 700; }
 .list time { display: inline-block; min-width: 3.5em; font-weight: 500; }
