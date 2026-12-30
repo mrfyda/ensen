@@ -36,6 +36,7 @@ const SCHEMAS: Record<string, string> = {
   "network-plants": "NetworkPlants",
   "network-plants-square": "NetworkPlantsSquare",
   "network-bridges": "NetworkBridges",
+  "network-tunnels": "NetworkTunnels",
   scenery: "Scenery",
   "scenery-ground": "SceneryGround",
   "scenery-things": "SceneryThings",

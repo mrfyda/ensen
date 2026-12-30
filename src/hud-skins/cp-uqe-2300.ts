@@ -223,7 +223,11 @@ export default (P: TrainProfile): HudSkin => {
     ctx.fillText(text, cx, y);
   }
 
+  const PANEL = { x: 14, y: 880, w: 806, h: 190 };
+
   const hud = {
+    panel: PANEL,
+
     // The same desk in 3D. It brings three.js with it, so it loads on demand.
     cab: async () => (await import("../unit-models/cp-uqe-2300-cab.ts")).default(P),
 
@@ -231,11 +235,10 @@ export default (P: TrainProfile): HudSkin => {
     handle: { powerNotches: 4, brakeNotches: 4, accent: STYLE.accentP },
 
     draw(ctx: CanvasRenderingContext2D, s: HudState) {
-      const H = ctx.canvas.height;
       const sm = read(s);
 
       // anthracite fascia, slightly raked (echoes the real angled console)
-      const px = 14, pw = 806, ph = 190, py = H - ph - 10;
+      const { x: px, y: py, w: pw, h: ph } = PANEL;
       ctx.save();
       ctx.beginPath();
       ctx.moveTo(px, py + 26); ctx.lineTo(px + pw, py + 6);

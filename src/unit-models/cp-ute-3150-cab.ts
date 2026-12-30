@@ -150,7 +150,7 @@ export default (P: TrainProfile): CabModel => {
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     }),
   };
-  const { v, mesh, block, plate, disc, bar, rod, panel, slab, flat, label, screw, dial, display } = cabKit(root, M, { deskY: 0 });
+  const { v, mesh, block, plate, disc, bar, rod, panel, slab, flat, label, screw, dial, display, card } = cabKit(root, M, { deskY: 0 });
   /** Dark lettering straight on the steel. */
   const etched = (parent: THREE.Object3D, text: string, x: number, y: number, h: number) => {
     const w = h * (text.length * 0.5 + 0.5);
@@ -458,12 +458,7 @@ export default (P: TrainProfile): CabModel => {
   holder.rotation.set(-0.1, deg(38), 0.02, "YXZ");
   root.add(holder);
   mesh(block(0.17, 0.004, 0.04, 0.001), M.trim, [0, -0.066, 0.014], holder);
-  mesh(plate(0.16, 0.118), printed(painted(960, 708, (c) => {
-    c.fillStyle = "#dcdcd6"; c.fillRect(0, 0, 960, 708);
-    c.fillStyle = "#bcbcb6"; c.fillRect(478, 0, 4, 708);
-    c.fillStyle = "#6d6f73"; for (let i = 0; i < 17; i++) for (const x of [50, 170, 290, 530, 650, 770]) c.fillRect(x, 110 + i * 33, 78, 9);
-    c.fillStyle = "#c58a3a"; c.fillRect(50, 50, 380, 14); c.fillRect(530, 50, 380, 14);
-  }), 0.04), [0, 0, 0.001], holder);
+  const paper = card([0.16, 0.118], { wide: 1920, high: 1416, clear: 110 }, [0, 0, 0.001], [-0.16, -0.02, -0.34], holder);
   mesh(block(0.05, 0.022, 0.012, 0.004), M.steel, [0, 0.062, 0.004], holder);
 
   // ── Side walls with their windows, bulkhead and floor ──────────────────
@@ -483,7 +478,7 @@ export default (P: TrainProfile): CabModel => {
 
   let brakeAt = 0, powerAt = 0;
   return {
-    group: cab,
+    group: cab, card: paper,
     seat: { behind: 1.46, up: 2.54, right: -0.79 },
     update(s, dt) {
       const i = read(s);

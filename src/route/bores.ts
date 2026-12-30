@@ -29,15 +29,21 @@ const SHORT_M = 15, SHALLOW_M = 6.5, DEEP_M = 10;
 const THIN_M = 8, WIDE_M = 10, LASTS_M = 80;
 /** Closer than this to an open track no wall fits between: that one is in there too. */
 const TIGHT_M = 4.9;
+/** A higher track no further out than this from the last one inside lies on the roof; up to the second it stands beside the wall, which makes room for it. */
+const OVER_M = 3.7, BY_WALL_M = 4.95;
 /** From the first track to the last: more than an arch is built over. */
 const SPAN_M = 16;
 const LEVEL_M = 1.5;
+/** So much closer to a track than usual a wall can stand; and further off than anything beside it. */
+const NARROW_M = 0.5, FAR_M = 1e4;
 const SIDE_M = 2.6, SPRING_M = 2.2, WIRE_M = 5.5;
+/** The most by which two of them reach into each other for that. */
+const OVERLAP_M = 15;
 /** Places either side over which a changing width is eased. */
 const EVEN = 3;
 
 interface Met { off: number; z: number; dark: boolean; wired: boolean }
-interface Group { left: number; right: number; z: number; wired: boolean; up: number }
+interface Group { left: number; right: number; z: number; wired: boolean; up: number; least: number; most: number }
 type Found = Map<number, Group>;
 
 /** The bores between two distances. */
@@ -54,13 +60,15 @@ export function findBores(line: Alignment, tracks: Laid[], from: number, to: num
     const groups: Group[] = [];
     met.get(k)!.forEach((floor, n) => floor.forEach(({ off, z, wired }, i) => {
       const g = groups[groups.length - 1];
-      if (i && !walls.has(`${k},${n},${i - 1}`)) { g.right = off; g.wired ||= wired; } else groups.push({ left: off, right: off, z, wired, up: Infinity });
+      if (i && !walls.has(`${k},${n},${i - 1}`)) { g.right = off; g.wired ||= wired; } else groups.push({ left: off, right: off, z, wired, up: Infinity, least: -Infinity, most: Infinity });
     }));
     for (const g of groups) {
       for (const { off, z, dark } of [...row(k), ...row(k).toReversed()]) {
         if (Math.abs(z - g.z) < LEVEL_M) {
           if (!dark && g.left - TIGHT_M < off && off < g.right + TIGHT_M) { g.left = Math.min(g.left, off); g.right = Math.max(g.right, off); }
-        } else if (z > g.z && g.left - 6 < off && off < g.right + 6) g.up = Math.min(g.up, z - g.z);
+        } else if (z > g.z && g.left - OVER_M < off && off < g.right + OVER_M) g.up = Math.min(g.up, z - g.z);
+        else if (dark && Math.abs(z - g.z) < 9) { if (off < g.left - OVER_M) g.least = Math.max(g.least, (off + g.left) / 2 + SIDE_M); else if (off > g.right + OVER_M) g.most = Math.min(g.most, (off + g.right) / 2 - SIDE_M); }
+        else if (z > g.z && z < g.z + 9) { if (off < g.left) g.least = Math.max(g.least, off + BY_WALL_M); else g.most = Math.min(g.most, off - BY_WALL_M); }
       }
     }
     /** Whether a track of `now` passes a mouth on the way to place `j`, where the bore is `was`. */
@@ -91,18 +99,31 @@ export function findBores(line: Alignment, tracks: Laid[], from: number, to: num
       return o && c !== b && Math.abs(o.z - g.z) < LEVEL_M && o.left - SIDE_M < g.right && g.left < o.right + SIDE_M;
     }));
   };
-  return found.filter((b) => !sliver(b)).map((b): Bore => {
+  return meeting(found.filter((b) => !sliver(b)).map((b): Bore => {
     const at = [...b.keys()].sort((p, q) => p - q), a = at[0], z = at[at.length - 1], each = at.length > 1 ? at : [a, a];
     const g = each.map((k) => b.get(k)!), start = a * STEP_M - STEP_M / 2, end = z * STEP_M + STEP_M / 2;      // the ends lie anywhere between two places
     const over = g.map((v, i) => line.groundAt(start + ((end - start) * i) / (g.length - 1), (v.left + v.right) / 2) - v.z), wide = g.map((v) => v.right - v.left);
     const kind = end - start <= SHORT_M || median(over) < SHALLOW_M ? "slab" : Math.max(...over) < DEEP_M || median(wide) > SPAN_M ? "box" : "arch";
-    const left = ease(g.map((v) => v.left), Math.min), right = ease(g.map((v) => v.right), Math.max), wired = g.some((v) => v.wired);
+    const held = (v: number[], pick: (...v: number[]) => number) => (v.some(Number.isFinite) ? ease(v.map((n) => (Number.isFinite(n) ? n : n < 0 ? -FAR_M : FAR_M)), pick) : null), least = held(g.map((v) => v.least), Math.max), most = held(g.map((v) => v.most), Math.min);
+    const left = ease(g.map((v) => v.left), Math.min).map((v, i) => Math.max(v, Math.min(least?.[i] ?? v, g[i].left + NARROW_M))), right = ease(g.map((v) => v.right), Math.max).map((v, i) => Math.min(v, Math.max(most?.[i] ?? v, g[i].right - NARROW_M))), wired = g.some((v) => v.wired);
     const low = ease(g.map((v) => (v.up < Infinity ? v.up - 1.1 : 99)), Math.min);
     return {
       kind, from: start, to: end, opens: [outAt(a - 1, mine(a, g[0])), outAt(z + 1, mine(z, g[g.length - 1]))], wired,
       left, right, z: g.map((v) => v.z), roof: left.map((v, i) => Math.min(roofOver(kind, (right[i] - v) / 2, wired), low[i])),
     };
-  }).sort((p, q) => p.from - q.from || p.left[0] - q.left[0]);
+  })).sort((p, q) => p.from - q.from || p.left[0] - q.left[0]);
+}
+
+/** Tags of tracks side by side do not end together: a tunnel that goes on as a covered way ends where that begins, or a step in the hill over it would lie across the way. */
+function meeting(bores: Bore[]): Bore[] {
+  for (const b of bores) for (const o of bores) {
+    if (b.kind === "slab" || o.kind !== "slab" || Math.abs(o.z[0] - b.z[b.z.length - 1]) > 2 * LEVEL_M || Math.min(...b.left) > Math.max(...o.right) || Math.max(...b.right) < Math.min(...o.left)) continue;
+    const [from, to] = [o.from < b.from && o.to > b.from && o.to < b.from + OVERLAP_M ? o.to : b.from, o.to > b.to && o.from < b.to && o.from > b.to - OVERLAP_M ? o.from : b.to];
+    if ((from === b.from && to === b.to) || to - from < 2 * OVERLAP_M) continue;
+    const n = b.z.length - 1, rows = Math.max(1, Math.round((n * (to - from)) / (b.to - b.from))), cut = (v: number[]) => Array.from({ length: rows + 1 }, (_, i) => { const f = ((from + ((to - from) * i) / rows - b.from) / (b.to - b.from)) * n, k = Math.min(n - 1, Math.floor(f)); return v[k] + (f - k) * (v[k + 1] - v[k]); });
+    Object.assign(b, { left: cut(b.left), right: cut(b.right), z: cut(b.z), roof: cut(b.roof), from, to });
+  }
+  return bores;
 }
 
 /** Where tracks cross each STEP_M of the line. */
@@ -161,7 +182,7 @@ function ease(v: number[], pick: (...v: number[]) => number): number[] {
 }
 
 /** Height of a bore's middle above the rail: enough for the wires and the corners of a train on its outer track, `half` m from the middle. */
-function roofOver(kind: Bore["kind"], half: number, wired: boolean): number {
+export function roofOver(kind: Bore["kind"], half: number, wired: boolean): number {
   if (kind !== "arch") return wired ? WIRE_M + 0.9 : 5.2;
   const wall = half + SIDE_M;
   return SPRING_M + Math.max(...[[half + 0.9, wired ? WIRE_M + 0.6 : 4.7], [half + 1.5, 4.4]].map(([off, high]) => (high - SPRING_M) / Math.sqrt(1 - (off / wall) ** 2)));

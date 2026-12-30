@@ -54,9 +54,9 @@ export const EARTH = `
     float slid = smoothstep(0.62, 1.0, climb + 0.12 * dug + 0.5 * (fine - 0.5)), face = rocky * smoothstep(0.8, 1.0, climb + 0.16 * dug);
     float worn = 0.7 * smoothstep(0.6, 0.85, broad * 0.5 + loose * 0.3 + fine * 0.2 + 0.1 * dug);
     float bare = max(max(trodden, slid), worn);
-    // From above, or from the side it faces most.
-    bool east = abs(up.x) > abs(up.z), level = up.y > 0.62;
-    vec3 cx = dFdx(vPlace), cy = dFdy(vPlace);
+    // From above, or from the side it faces most. At the foot of a bank a flat piece can be shaded as steep: a picture from the side would be drawn out on it.
+    vec3 cx = dFdx(vPlace), cy = dFdy(vPlace), lies = cross(cx, cy);
+    bool east = abs(up.x) > abs(up.z), foot = lies.y * lies.y > 0.6 * dot(lies, lies), level = up.y > 0.62 || foot;
     vec2 at = (level ? vPlace.xz : east ? vPlace.zy : vPlace.xy) / ${EARTH_M.toFixed(5)}, dx = (level ? cx.xz : east ? cx.zy : cx.xy) / ${EARTH_M.toFixed(5)}, dy = (level ? cy.xz : east ? cy.zy : cy.xy) / ${EARTH_M.toFixed(5)};
     // Grass is thin and dry before it ends.
     float dry = smoothstep(0.0, 0.55, max(max(bare, 0.8 * smoothstep(0.3, 0.75, climb)), 1.0 - smoothstep(4.0, 13.0, bedM + 5.0 * ragged)));
@@ -73,14 +73,14 @@ export const EARTH = `
       colour = mix(colour, soil, bare);
     }
     if (face > 0.003) {
-      vec2 on = (east ? vPlace.zy : vPlace.xy) / ${ROCK_M.toFixed(2)}, ox = (east ? cx.zy : cx.xy) / ${ROCK_M.toFixed(2)}, oy = (east ? cy.zy : cy.xy) / ${ROCK_M.toFixed(2)};
+      vec2 on = (foot ? vPlace.xz : east ? vPlace.zy : vPlace.xy) / ${ROCK_M.toFixed(2)}, ox = (foot ? cx.xz : east ? cx.zy : cx.xy) / ${ROCK_M.toFixed(2)}, oy = (foot ? cy.xz : east ? cy.zy : cy.xy) / ${ROCK_M.toFixed(2)};
       vec3 stone = textureGrad(rockMap, on, ox, oy).rgb, large = textureGrad(rockMap, on * 0.36 + 0.21, ox * 0.36, oy * 0.36).rgb;
       stone = mix(vec3(dot(stone, vec3(0.3333))), stone, 0.7) * rockTint * (0.5 + 0.5 * large / 0.24) * mix(0.8, 1.1, broad);
       vec2 n = textureGrad(rockNormal, on, ox, oy).xy * 2.0 - 1.0;
       // Earth and moss keep to its ledges.
       float ledge = smoothstep(0.25, 0.6, n.y + 0.5 * (loose - 0.4));
       face *= 1.0 - 0.6 * ledge;
-      leaning = mix(leaning, (east ? vec3(0.0, n.y, n.x) : vec3(n.x, n.y, 0.0)) * 1.3, face);
+      leaning = mix(leaning, (foot ? vec3(n.x, 0.0, -n.y) : east ? vec3(0.0, n.y, n.x) : vec3(n.x, n.y, 0.0)) * 1.3, face);
       colour = mix(colour, stone, face);
     }
     return colour;

@@ -11,6 +11,7 @@ import { lisbonDate, lisbonTime } from "../content/timetable.ts";
 import { loadTrain } from "../content/trains.ts";
 import { dayName } from "../shell/board.ts";
 import { BARE, builtCredits, openBuiltWorld } from "./built-world.ts";
+import { filmCredit } from "./credit-links.ts";
 import { SURFACE_CREDIT } from "./surface-credits.ts";
 
 import type { FilmWay } from "../content/film-way.ts";
@@ -41,7 +42,7 @@ export async function openFilmed(params: URLSearchParams): Promise<Drive> {
   const train = await loadTrain(params.get("train") || cfg.unit);
   const coord = createEngineCoordinate(cfg);                 // shared with the test suite, so that it drives the same arithmetic
   const way = (await loadFilms()).find((f) => f.route === id), day = meta.source.uploaded ?? lisbonDate(new Date()), midnight = lisbonTime(day, "00:00").getTime();
-  const onNetwork = way && await laidOnNetwork(way, coord), notes: string[] = [];
+  const onNetwork = way && await laidOnNetwork(way, coord), notes: string[] = [], short = meta.anchor.synthetic ? ["The times are reconstructed: no public path is published."] : [];
   let world: RouteWorld | null = null, credits: string[] = [], built: OutsideView | null = null;
 
   return {
@@ -51,7 +52,9 @@ export async function openFilmed(params: URLSearchParams): Promise<Drive> {
     traffic: null,
     back: { href: "index.html#routes", label: "Back to services" },
     notes,
-    credits: () => credits,
+    about: `${meta.service.name}, ${meta.service.from} → ${meta.service.to}, with ${(cfg.coupledUnits ?? 1) === 1 ? "a" : cfg.coupledUnits} ${train.name}.`,
+    assumed: () => short,
+    credits: () => [filmCredit(meta), ...credits],
     prototype: import.meta.env.DEV && params.has("variant") ? { dir: routeDir(id), world: () => world! } : null,
     legs: [{
       runner: {
@@ -89,6 +92,7 @@ export async function openFilmed(params: URLSearchParams): Promise<Drive> {
             run, index: from.index, unit: train, coupledUnits: cfg.coupledUnits ?? 1, sleeperSpacingM: cfg.sleeperSpacingM, day,
             learnt(scenery) {
               credits = builtCredits(from.index, scenery);
+              short.push("Assumed in the built world: the sky, and the look of everything beside the line. Its signals stand dark, and no other train runs.");
               notes.push(
                 "The built world is the same railway without the film: real track, land and buildings, from map and survey data.",
                 `Assumed: the clouds, chosen by the date and not the day's weather, the look of everything beside the line, and the light of ${dayName(day, true)}, when the film was published.`,

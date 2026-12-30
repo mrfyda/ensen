@@ -1,0 +1,43 @@
+# The display while driving: one column, one message, one sheet
+
+**Status: accepted** (ensen#31). It replaces the task panel, the clock panel, the roundel and the
+toasts of ADR-0009; what is scored, and what is told of it, is as it was.
+
+The old display grew one box at a time, and its boxes lay over each other. The model for the new
+one is JR East Train Simulator: what the Driver needs now, always in the same place, and an empty
+picture ahead.
+
+## Rules
+
+- **Five rows that never move**, top right: the clock and the time left; the next stop; the next
+  lower limit; the next signal; the limit, speed and notch now. A row with nothing to say is blank.
+- **What comes first is bright.** Stop, limit and signal have a bar as long as they are far, and the
+  nearest of them stands out.
+- **One message at a time**, top left: what brakes the train, then what asks for an answer, then what
+  went wrong, then why a signal is red, then the rest (`message` in `src/route/hud-words.ts`).
+- **One sheet at a time**: timetable, about this drive, keys, pause, or the debug readout.
+- **The score only when it changes**, for six seconds, with the reason.
+- **Every part has a place that nothing else reaches into**, and is cut off at its edge rather than
+  lie over another. `src/route/hud-layout.ts` is the one module that knows the places;
+  `tests/hud-layout.test.ts` checks them in every state at every size, `tests/hud-browser.ts` that
+  nothing in them is cut off.
+- **Nothing by colour alone**, and no print below 12 px.
+- **No notes over the start of a drive.** What matters for driving is said when it matters: that a
+  limit is assumed, that a signal may be passed at red, that there is a film. Key `I` has the rest,
+  short, with the sources; the debrief has it in full.
+
+## The timetable is paper
+
+In a cab that has a place for it the timetable lies there as a sheet of paper, lit like the desk,
+with the times it really was written in by hand. `T` bends the Driver over it while the train runs
+on. The 3500 has a clip on its writing lid, the 3150 a holder on the pillar, the 2600 a rest for the
+timetable book with a lamp over it. In the dark a lamp lights the card while it is read; only the
+2600's has a source. In other cabs, and outside, the same rows come up on the screen.
+
+## Alternatives considered
+
+- **One strip along the top.** Rejected: one has to look all over the picture.
+- **The line ahead as a ribbon**, with stops, signals and limits where they come. Rejected: it covers
+  too much of the picture. Its use, seeing what comes first, is in the bars of the rows.
+- **The display drawn on the canvas**, as before. Rejected: the whole canvas was wiped, drawn and
+  sent again for every picture, and no screen reader could read it.

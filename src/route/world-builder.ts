@@ -16,11 +16,14 @@ import { hungBridge } from "./hung-bridge.ts";
 import { LandSquare } from "./land.ts";
 import { settledBy, squareMesh, tileMesh, TILES } from "./land-mesh.ts";
 import { GREEN_M, sward } from "./growth.ts";
-import { BARE, BY_TRACK_M, mulberry, RASTER, SquareThings } from "./land-things.ts";
+import { BARE, BY_TRACK_M, CLEAR_M, HOLDS_AT_M, LOWER_M, mulberry, RASTER, SquareThings } from "./land-things.ts";
 import { LandUse } from "./land-use.ts";
 import { NearTrack } from "./near-track.ts";
 import { createOverheadLine } from "./overhead-line.ts";
+import { FIRST, kindOf, LOOKS } from "./plant-kinds.ts";
 import { fieldAt, landColour, seasonOf, sownIn } from "./season.ts";
+import { besidePath, Heaper, heapsOf, TRACKS_ROW_M, tracksBeside } from "./standing.ts";
+import { TunnelBook } from "./tunnel-book.ts";
 import { Tunnels } from "./tunnels.ts";
 import { CHUNK_M, createPartsBuilder, lampLight } from "./world-parts.ts";
 
@@ -31,9 +34,10 @@ import type { Grown } from "./growth.ts";
 import type { Rails } from "./land-things.ts";
 import type { Ground, RunTrack, Stretch } from "./near-track.ts";
 import type { Place } from "./ribbon.ts";
+import type { Heap } from "./standing.ts";
 import type { Bore } from "./tunnels.ts";
 import type { Board, Part, PartsBuilder } from "./world-parts.ts";
-import type { NetworkBridges, NetworkPiece, NetworkPlants, NetworkPlantsSquare, NetworkRock, RailwayNetwork, Scenery, SceneryGround, SceneryThings } from "../../schemas/types.js";
+import type { NetworkBridges, NetworkPiece, NetworkPlants, NetworkPlantsSquare, NetworkRock, NetworkTunnels, RailwayNetwork, Scenery, SceneryGround, SceneryThings } from "../../schemas/types.js";
 
 export interface WorldSources {
   index: RailwayNetwork;
@@ -44,6 +48,7 @@ export interface WorldSources {
   rock?: NetworkRock;
   /** Left out, all bridges are of concrete. */
   bridges?: NetworkBridges;
+  tunnels?: NetworkTunnels;
   /** Left out, what grows is what is usual in the region. */
   plants?: { index: NetworkPlants; square(id: string): Promise<NetworkPlantsSquare> };
   ground(id: string): Promise<SceneryGround>;
@@ -81,9 +86,12 @@ export type Made = { centre: Place } & (
     ground: { across: number[]; z: Float32Array };
     lamps: number[];
     roofed: number[];
+    /** How high it all stands, and where other tracks are, by rows across the path (standing.ts). */
+    heaps: Heap[];
+    beside: number[][];
   }
   | { what: "tunnel"; id: string; parts: Part[] }
-  | { what: "tile"; id: string; ground: THREE.BufferGeometry; picture: Picture; marks: Picture; rock: Rock | null; houses: THREE.BufferGeometry | null; boards: Board[]; spans: THREE.BufferGeometry | null; walls: { stone: THREE.BufferGeometry | null; plaster: THREE.BufferGeometry | null; steel: THREE.BufferGeometry | null }; wet: number[]; shore: Uint8Array<ArrayBuffer> | null; plants: Grown | null }
+  | { what: "tile"; id: string; ground: THREE.BufferGeometry; picture: Picture; marks: Picture; rock: Rock | null; houses: THREE.BufferGeometry | null; boards: Board[]; spans: THREE.BufferGeometry | null; walls: { stone: THREE.BufferGeometry | null; plaster: THREE.BufferGeometry | null; steel: THREE.BufferGeometry | null }; wet: number[]; shore: Uint8Array<ArrayBuffer> | null; plants: Grown | null; heaps: Heap[] }
   | { what: "square"; id: string; ground: THREE.BufferGeometry; picture: Picture; houses: THREE.BufferGeometry | null; water: THREE.BufferGeometry | null; hung: THREE.BufferGeometry | null }
 );
 
@@ -109,6 +117,8 @@ const BY_TILE_M = 110;
 export const TILE_M = 625;
 /** How far out of its tile a thing can reach: a platform's roof is this long. */
 const LONG_M = 320;
+/** Lower plants than this (m) hide nothing. */
+const HIDES_M = 1;
 /** How far from the track houses have their doors and eaves. */
 const CLOSE_M = 220;
 
@@ -124,10 +134,11 @@ export class WorldBuilder {
   private readonly run: WorldRun;
   private readonly track: NearTrack;
   private readonly land: Land;
-  private readonly stretches = new Map<number, Promise<{ stretch: Stretch; tunnels: Tunnels; parts: PartsBuilder; rails: Rails }>>();
+  private readonly stretches = new Map<number, Promise<{ stretch: Stretch; tunnels: Tunnels; parts: PartsBuilder; rails: Rails; beside: Map<number, number[]> }>>();
   /** Points of the path in each tile. */
   private readonly along = new Map<string, number[]>();
   private readonly bridges: BridgeBook;
+  private readonly linings: TunnelBook;
   private readonly rasters = new Map<string, Uint8ClampedArray>();
   private readonly canvas: ((px: number) => OffscreenCanvas) | null;
   private readonly patches: OffscreenCanvas[] = [];
@@ -136,7 +147,7 @@ export class WorldBuilder {
   private readonly tints = new Map<string, readonly [number, number, number]>();
 
   constructor(sources: WorldSources, run: WorldRun, canvas: ((px: number) => OffscreenCanvas) | null) {
-    this.sources = sources; this.run = run; this.canvas = canvas; this.bridges = new BridgeBook(sources.bridges);
+    this.sources = sources; this.run = run; this.canvas = canvas; this.bridges = new BridgeBook(sources.bridges); this.linings = new TunnelBook(sources.tunnels);
     this.use = sources.plants ? new LandUse(sources.plants.index, sources.plants.square) : null; this.season = seasonOf(run.day);
     const names = new Map(sources.index.stops.map((s) => [s.id, s.name]));
     this.track = new NearTrack(run.track, sources.index, (id) => sources.piece(id), (stop) => run.names[stop] ?? names.get(stop) ?? stop, {
@@ -194,17 +205,17 @@ export class WorldBuilder {
     const tunnels = new Tunnels(line, stretch.tunnels), overhead = createOverheadLine(line, stretch, tunnels, this.run.wireM, 0, [from, to]);
     for (const p of stretch.platforms) for (let i = 0; i < p.outline.length; i += 2) this.land.things(p.outline[i], p.outline[i + 1])?.overPlatforms([p]);
     const rails = railsIn(stretch.laid), parts = createPartsBuilder({
-      line, plan: stretch, tunnels, overhead, gaugeM: stretch.gaugeM, bed: stretch.bed, sleeperSpacingM: this.run.sleeperSpacingM, ownGround: false, lamps: true, sward: true, bridges: this.bridges,
+      line, plan: stretch, tunnels, overhead, gaugeM: stretch.gaugeM, bed: stretch.bed, sleeperSpacingM: this.run.sleeperSpacingM, ownGround: false, lamps: true, sward: true, bridges: this.bridges, linings: this.linings,
       paved: () => (x, y) => this.bare(x, y),
       groundTint: (x, y) => this.tint(x, y),
       lies: (x, y) => settledBy(rails, x, y, this.land.at(x, y)),
       roofOver: (x, y) => this.land.things(x, y)?.roofOver(x, y) ?? null,
     });
-    return { stretch, tunnels, parts, rails };
+    return { stretch, tunnels, parts, rails, beside: tracksBeside(line, stretch.tracks) };
   }
 
   private async length(key: number): Promise<Made> {
-    const from = key * CHUNK_M, { stretch, parts: builder } = await this.stretch(Math.floor(from / STRETCH_M)), { line } = stretch, centre = builder.centre(key);
+    const from = key * CHUNK_M, { stretch, parts: builder, beside } = await this.stretch(Math.floor(from / STRETCH_M)), { line } = stretch, centre = builder.centre(key);
     await this.land.along(line, from - 50, from + CHUNK_M + 50);
     await this.rasterNear(line, from, from + CHUNK_M);
     const parts: Part[] = [], boards: Board[] = [];
@@ -212,11 +223,15 @@ export class WorldBuilder {
     const rows = CHUNK_M / ROW_M + 1, z = new Float32Array(rows * ACROSS.length), lamps: number[] = [], roofed: number[] = [];
     for (let r = 0; r < rows; r++) {
       const s = Math.max(line.start + 3, Math.min(line.length - 3, from + r * ROW_M)), { x, y, heading } = line.at(s), roof = (off: number) => { const u = x + Math.sin(heading) * off, v = y - Math.cos(heading) * off; return this.land.things(u, v)?.roofOver(u, v) ?? null; };
-      lamps.push(lampLight(x, y, stretch.platforms));
+      lamps.push(lampLight(x, y, stretch.platforms) || builder.tunnelLamps(s));
       roofed.push(ROOFED_M.filter((off) => roof(off) !== null).length / ROOFED_M.length);
       ACROSS.forEach((off, c) => { z[r * ACROSS.length + c] = line.groundAt(s, off); });
     }
-    return { what: "length", id: key, centre, parts: parts.map(settled), boards, tunnels: stretch.tunnels, ground: { across: ACROSS, z }, lamps, roofed };
+    const heaps = heapsOf(parts, centre, besidePath(line.points, line.indexAt(from), line.indexAt(from + CHUNK_M) + 1)), row = Math.round(from / TRACKS_ROW_M);
+    return {
+      what: "length", id: key, centre, parts: parts.map(settled), boards, tunnels: stretch.tunnels, ground: { across: ACROSS, z }, lamps, roofed,
+      heaps, beside: Array.from({ length: CHUNK_M / TRACKS_ROW_M + 1 }, (_, r) => beside.get(row + r) ?? []),
+    };
   }
 
   private async stones(id: number): Promise<Made> {
@@ -235,7 +250,8 @@ export class WorldBuilder {
       const { stretch, parts } = await made, bore = stretch.tunnels.find((b) => boreId(b) === id);
       if (!bore) continue;
       const { line } = this.track, whole = new Tunnels(line, stretch.tunnels), { x, y, z } = line.at((bore.from + bore.to) / 2), centre = { x, y, z };
-      return { what: "tunnel", id, centre, parts: (bore.from > stretch.line.start && bore.to < stretch.line.length ? parts : builderFor(line, stretch, whole)).hollow(bore, centre).map(settled) };
+      for (const s of [bore.from, bore.to]) await this.land.along(line, s - 20, s + 20);
+      return { what: "tunnel", id, centre, parts: (bore.from > stretch.line.start && bore.to < stretch.line.length ? parts : builderFor(line, stretch, whole, this.linings)).hollow(bore, centre).map(settled) };
     }
     throw new Error(`no tunnel ${id} near the train`);
   }
@@ -251,9 +267,14 @@ export class WorldBuilder {
       const near = await Promise.all([...new Set(ours.map((i) => Math.floor(line.along[i] / STRETCH_M)))].slice(0, last - first > 3 ? 2 : 4).map((n) => this.stretch(n)));
       platforms = [...new Map(near.flatMap((n) => n.stretch.platforms).map((p) => [p.outline.slice(0, 2).join(), p])).values()];
       const bores = [...new Map(near.flatMap((n) => n.stretch.tunnels).map((b) => [boreId(b), b])).values()];
+      const tunnels = new Tunnels(line, bores);
       rails = railsIn(near.flatMap((n) => n.stretch.laid).filter((t) => t.x > x - LONG_M && t.x < x + TILE_M + LONG_M && t.y > y - LONG_M && t.y < y + TILE_M + LONG_M));
+      if (bores.length) rails.roof = (u, v) => {
+        const at = line.locate(u, v, (ours[0] + ours[ours.length - 1]) >> 1, ((ours[ours.length - 1] - ours[0]) >> 1) + 40);
+        return Math.max(-Infinity, ...bores.map((b) => { const a = tunnels.across(b, at.s); return at.s > b.from && at.s < b.to && at.off > a.left - 0.5 && at.off < a.right + 0.5 ? a.z + a.roof + 0.7 : -Infinity; }));
+      };
       const [r0, r1] = this.run.track.railed;
-      dig = { line, railed: [line.along[r0], line.along[r1]], tunnels: new Tunnels(line, bores), ceiling: rails.ceiling, floor: rails.floor, apart: rails.apart, points: [ours[0], ours[ours.length - 1]] };
+      dig = { line, railed: [line.along[r0], line.along[r1]], tunnels, ceiling: rails.ceiling, floor: rails.floor, apart: rails.apart, step: rails.step, points: [ours[0], ours[ours.length - 1]] };
     }
     const things = square?.things ?? null, surveyed = (u: number, v: number) => this.land.at(u, v), shore = things?.shore(x, y, TILE_M, surveyed, rails) ?? null, at = shore ? (u: number, v: number) => shore.settle(u, v, surveyed(u, v)) : surveyed;
     /** As the railway leaves it, for all that stands on it. */
@@ -262,10 +283,29 @@ export class WorldBuilder {
     lampsOn(ground, centre, platforms.filter((p) => p.outline.some((_, i) => i % 2 === 0 && p.outline[i] > x - 20 && p.outline[i] < x + TILE_M + 20 && p.outline[i + 1] > y - 20 && p.outline[i + 1] < y + TILE_M + 20)));
     const raster = await this.raster(tx, ty), { far, rail } = this.farFromPath(x, y), plants = things && raster && far ? things.plants(x, y, TILE_M, centre, lies, raster, far, shore, rails.apart, rail, platforms) : null;
     const spans = things?.spans(x, y, TILE_M, centre, lies, rails, surveyed, !!STONE_OF[this.rockAt(x + TILE_M / 2, y + TILE_M / 2) ?? "earth"]);
+    const clear = (g: THREE.BufferGeometry | null) => (dig ? dig.tunnels.clear(g, centre) : g);
+    const houses = clear(things?.houses(id, centre, lies, rails, (u, v) => far !== null && far(u, v) < CLOSE_M, platforms, STONE_OF[this.rockAt(x + TILE_M / 2, y + TILE_M / 2) ?? "earth"] ?? null) ?? null);
+    const [stone, plaster, steel] = [spans?.stone, spans?.plaster, spans?.steel].map((g) => clear(g ?? null));
+    const heaps = ours.length ? this.heaps(id, centre, ours, houses, [spans?.decks, stone, plaster, steel], plants, things) : [];
     return {
-      what: "tile", id, centre, wet: things?.levels(x, y, TILE_M) ?? [], shore: shore?.picture() ?? null, ground: bounded(ground), picture: await this.picture(TILE_PX, x, y, TILE_M, square, false, raster), marks: await this.marks(ours.length ? NEAR_PX : TILE_PX, x, y, square, rails), rock: this.rockAt(x + TILE_M / 2, y + TILE_M / 2),
-      houses: nullable(things?.houses(id, centre, lies, rails, (u, v) => far !== null && far(u, v) < CLOSE_M, platforms, STONE_OF[this.rockAt(x + TILE_M / 2, y + TILE_M / 2) ?? "earth"] ?? null) ?? null), boards: things?.names(id, centre, lies, rails, (name) => this.nameOf(name)) ?? [], spans: nullable(spans?.decks ?? null), walls: { stone: nullable(spans?.stone ?? null), plaster: nullable(spans?.plaster ?? null), steel: nullable(spans?.steel ?? null) }, plants,
+      what: "tile", id, centre, heaps, wet: things?.levels(x, y, TILE_M) ?? [], shore: shore?.picture() ?? null, ground: bounded(ground), picture: await this.picture(TILE_PX, x, y, TILE_M, square, false, raster), marks: await this.marks(ours.length ? NEAR_PX : TILE_PX, x, y, square, rails), rock: this.rockAt(x + TILE_M / 2, y + TILE_M / 2),
+      houses: nullable(houses), boards: things?.names(id, centre, lies, rails, (name) => this.nameOf(name)) ?? [], spans: nullable(spans?.decks ?? null), walls: { stone: nullable(stone), plaster: nullable(plaster), steel: nullable(steel) }, plants,
     };
+  }
+
+  /** How high what is in a tile stands, near the path. */
+  private heaps(id: string, centre: Place, ours: number[], houses: THREE.BufferGeometry | null, built: (THREE.BufferGeometry | null | undefined)[], plants: Grown | null, things: SquareThings | null): Heap[] {
+    const [tx, ty] = id.split("_").map(Number), beside = besidePath(this.track.line.points, ours[0], ours[ours.length - 1]);
+    const heaper = new Heaper([Math.max(beside[0], tx * TILE_M), Math.max(beside[1], ty * TILE_M), Math.min(beside[2], (tx + 1) * TILE_M), Math.min(beside[3], (ty + 1) * TILE_M)]);
+    if (houses) heaper.faces(houses, centre, true);
+    for (const { outline, z } of things?.roofs(tx * TILE_M, ty * TILE_M, TILE_M) ?? []) heaper.under(outline, z);
+    for (const g of built) if (g) heaper.faces(g, centre);
+    if (plants) for (let i = 0, { places: p, looks } = plants; i < p.length; i += 4) {
+      const { crown: [wide, widest], low } = LOOKS[kindOf(looks[i])], high = p[i + 3], z = centre.z + p[i + 1];
+      // A crown is as high above where it is widest as it hangs below that.
+      if (high > HIDES_M && looks[i] < FIRST.vine) heaper.disc(centre.x + p[i], centre.y - p[i + 2], wide * high, z + (low ? 0 : Math.max(0, 2 * widest - 1) * high), z + high);
+    }
+    return heaper.done();
   }
 
   private async square(id: string): Promise<Made> {
@@ -448,6 +488,24 @@ export function railsIn(all: Laid[]): Rails {
     // Its points are 5 m apart, so a track can pass nearer than any of them.
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const t of cells.get(key(i + a, j + b)) ?? []) see(t, Math.sqrt(Math.max(0, (t.x - x) ** 2 + (t.y - y) ** 2 - 6)));
   };
+  type Held = NonNullable<ReturnType<NonNullable<Rails["step"]>>>;
+  let held: Map<number, Held[]> | null = null;
+  /** Along every track that a wall holds up above another: where the ground stops (land-things.ts builds the wall). */
+  function holding(): Map<number, Held[]> {
+    const out = new Map<number, Held[]>();
+    for (const [t, u] of after) {
+      if (!t.open || t.deck) continue;
+      const l = Math.hypot(u.x - t.x, u.y - t.y) || 1, lower = [Infinity, Infinity], nx = (u.y - t.y) / l, ny = (t.x - u.x) / l;
+      each(t.x, t.y, (o) => { const at = (o.x - t.x) * nx + (o.y - t.y) * ny; if (o.open && o.z < t.z - LOWER_M && Math.abs(o.x - t.x) < 14 && Math.abs(o.y - t.y) < 14) { const k = at > 0 ? 1 : 0; lower[k] = Math.min(lower[k], Math.abs(at)); } });
+      for (const k of [0, 1]) {
+        const off = Math.min(HOLDS_AT_M, lower[k] - CLEAR_M) - 0.12, side = k ? 1 : -1;
+        if (lower[k] === Infinity || off < 1.45) continue;
+        const it = { x: t.x + nx * side * off, y: t.y + ny * side * off, nx: nx * side, ny: ny * side, z: t.z - BED_M }, id = key(Math.floor(it.x / CELL), Math.floor(it.y / CELL)), list = out.get(id);
+        if (list) list.push(it); else out.set(id, [it]);
+      }
+    }
+    return out;
+  }
   return {
     all,
     floor(x, y) {
@@ -469,6 +527,16 @@ export function railsIn(all: Laid[]): Rails {
         if (t.open) least = Math.min(least, Math.hypot(t.x + f * dx - x, t.y + f * dy - y));
       });
       return least;
+    },
+    step(x, y) {
+      held ??= holding();
+      let best: Held | null = null, least = 4;
+      const i = Math.floor(x / CELL), j = Math.floor(y / CELL);
+      if (held.size) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const h of held.get(key(i + a, j + b)) ?? []) {
+        const along = Math.abs((x - h.x) * h.ny - (y - h.y) * h.nx), out = Math.abs((x - h.x) * h.nx + (y - h.y) * h.ny);
+        if (along < 4 && out < least) { least = out; best = h; }
+      }
+      return best;
     },
     near(x, y) { let is = false; each(x, y, (_, d) => { is ||= d < 3; }); return is; },
     inTheWay(x, y, low, high) { let is = false; each(x, y, (t, d) => { is ||= d < 2 && low < t.z + 4.8 && high > t.z - 0.4; }); return is; },
@@ -495,9 +563,9 @@ function byTrack(data: Uint8ClampedArray, px: number, x: number, y: number, all:
 const tileId = (x: number, y: number) => `${Math.floor(x / TILE_M)}_${Math.floor(y / TILE_M)}`;
 
 /** A builder that can hollow out a tunnel longer than the stretch it was found in. */
-function builderFor(line: Alignment, stretch: Stretch, tunnels: Tunnels): PartsBuilder {
+function builderFor(line: Alignment, stretch: Stretch, tunnels: Tunnels, linings: TunnelBook): PartsBuilder {
   const none: TrackPlan = { ...stretch, path: line.points, pathZ: line.heights, railed: [0, 1], tracks: [], bridges: [], platforms: [], tunnels: [], pathWires: [] };
-  return createPartsBuilder({ line, plan: none, tunnels, overhead: { rows: [], held: () => [], build: () => { throw new Error("no wires here"); } }, gaugeM: stretch.gaugeM, sleeperSpacingM: 1, ownGround: false, lamps: false });
+  return createPartsBuilder({ line, plan: none, tunnels, overhead: { rows: [], held: () => [], build: () => { throw new Error("no wires here"); } }, gaugeM: stretch.gaugeM, sleeperSpacingM: 1, ownGround: false, lamps: false, linings });
 }
 
 // ── The land's heights ──────────────────────────────────────────────────────

@@ -39,7 +39,7 @@ railway, not a separate game.
 - **Said-when-assumed rule.** "If it isn't sourced, it isn't shown" is about claims. The
   built world has to show something everywhere, so the rule is split: where a thing *is*
   must be sourced; what it *looks like* is generic, and the game says so on every drive
-  (key `I`, the card, the debrief). What nobody maps is left out: no weather, no moon.
+  (key `I`, the debrief, and the display where it bears on the driving). What nobody maps is left out: no weather, no moon.
   The sky has clouds all the same, as one without looks like no real one: each date and place
   has one of six generic kinds of sky for the whole drive, which is no claim about that day.
   Signals are the exception, because trains cannot be kept apart without them: where none

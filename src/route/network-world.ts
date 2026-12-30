@@ -14,6 +14,7 @@ import { matte } from "./masonry-look.ts";
 import { PlantLook } from "./plant-look.ts";
 import { seasonOf } from "./season.ts";
 import { coarser, coversSky, mirrored, throwsShadow } from "./layers.ts";
+import { Standing, TRACKS_ROW_M } from "./standing.ts";
 import { HILLS } from "./sun-shadows.ts";
 import { Tunnels } from "./tunnels.ts";
 import { boreId, ROW_M, STONES_M, TILE_M, TILES, tilesNear } from "./world-builder.ts";
@@ -73,6 +74,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
   mesher.share(plants.shared);
   root.add(plants.near);
   matte(mesher.surfaces.grass); thinOut(mesher.surfaces.stones);
+  const standing = new Standing();
   const gone = new Map<string, THREE.DataTexture>();             // of each square: which of its tiles are there in full
 
   const sheet = new THREE.Mesh(seaSheet(), S.sea);
@@ -168,6 +170,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
     const item = items.get(name(made as Wanted));
     if (!item) { if ("picture" in made) made.picture?.close(); if ("marks" in made) made.marks?.close(); return; }                     // left behind meanwhile
     Object.assign(item, made.centre);
+    if ("heaps" in made) for (const heap of made.heaps) { standing.add(heap); item.own.push(() => standing.drop(heap)); }
     const finish = () => uploads.push({ item, run: () => {
       item.done = true;
       if (made.what === "tile") leaveOut(made.id, true);
@@ -252,7 +255,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
   const said = new Set<string>();
 
   const world: NetworkWorld = {
-    line, root, mesher, shades: true,
+    line, root, mesher, standing, shades: true,
     get tunnels() { return tunnels; },
     get horizon() { return source !== null; },
     get scenery() { return source; },
@@ -265,6 +268,10 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
       while (c < n - 2 && across[c + 1] < off) c++;
       const u = Math.max(0, Math.min(1, (off - across[c]) / (across[c + 1] - across[c]))), row = (k: number) => z[k * n + c] + u * (z[k * n + c + 1] - z[k * n + c]);
       return row(i) + (r - i) * (row(i + 1) - row(i));
+    },
+    tracksAt(s) {
+      const l = items.get(`length ${Math.floor(s / CHUNK_M)}`)?.length;
+      return l?.beside[Math.round((s - l.id * CHUNK_M) / TRACKS_ROW_M)] ?? [];
     },
     lampsAt: (s) => rowOf(s, "lamps"),
     roofedAt: (s) => rowOf(s, "roofed"),
@@ -313,7 +320,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
     async prepare(scene, compile, renderer) {
       const all = new THREE.Group(), shape = new THREE.BoxGeometry(0.01, 0.01, 0.01), mask = maskOf("none"), one = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
       // A surface whose colours have no alpha is another program than one whose colours do.
-      const plain = shape.clone(), { ballast, smear, sleeper, stones } = mesher.surfaces, noAlpha = new Set<THREE.Material>([ballast, smear, stones, S.walls.rubble]);
+      const plain = shape.clone(), { ballast, smear, sleeper, stones, ashlar, formwork, dressed } = mesher.surfaces, noAlpha = new Set<THREE.Material>([ballast, smear, stones, ashlar, formwork, dressed, S.walls.rubble]);
       for (const [it, size] of [[shape, 4], [plain, 3]] as const) it.setAttribute("color", new THREE.BufferAttribute(new Uint8Array(size * shape.getAttribute("position").count).fill(255), size, true));
       const mats: THREE.Material[] = [...Object.values(mesher.surfaces), S.ground(null, 1, null), S.ground(null, 1, null, mask), S.ground(null, 1, mask), houses, S.houses(mask), S.deck, S.walls.rubble, S.water];
       const worn = (m: THREE.Material) => (noAlpha.has(m) ? plain : shape);

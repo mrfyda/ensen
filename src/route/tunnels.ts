@@ -1,13 +1,11 @@
 // TUNNELS — the bores our tracks run through: what is inside one, how dark it is
-// there, and its lining and mouths.
+// there, and where its mouths are.
 //
 // Where a bore is, how wide and how high, comes with the plan (tools/network_tunnels.py).
-// ASSUMED: every shape. An `arch` has straight walls and half an ellipse over them, and a
-// plain masonry front like Santinho's on the Douro; a `box` and a `slab` are flat concrete.
+// ASSUMED: every shape. An `arch` has straight walls and half an ellipse over them; a `box`
+// and a `slab` have a flat roof. tunnel-lining.ts and tunnel-fronts.ts build them.
 
 import * as THREE from "three";
-
-import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 import { HAZE, haze } from "./haze.ts";
 import { SKYLIGHT, skyMaps } from "./sky-shade.ts";
@@ -20,19 +18,16 @@ import type { Place } from "./ribbon.ts";
 
 export type Bore = NonNullable<RouteTrack["tunnels"]>[number];
 /** Across a bore: its walls, in metres right of our path, its rails' height above the sea and its roof's above them. */
-interface Across { left: number; right: number; z: number; roof: number }
-/** An end of a bore that opens to the air. `out` is 1 where our path leaves it there. */
-export interface Mouth extends Across { bore: Bore; s: number; out: 1 | -1 }
+export interface Across { left: number; right: number; z: number; roof: number }
+/** An end of a bore that opens to the air. `out` is 1 where our path leaves it there, and `day` between which places across it daylight comes in: not where another bore goes on. A tunnel that goes on as a covered way has a mouth with none: there the hill over it ends. */
+export interface Mouth extends Across { bore: Bore; s: number; out: 1 | -1; day: [number, number] }
 
 const SIDE_M = 2.6;                              // from an outer track's centre to the wall
-const SPRING_M = 2.2;                            // where an arch begins to lean in, above the rail
-const FLOOR_M = -0.86;                           // a little under the foot of the ballast
+const SPRING_M = 2.2, ROUND = 1.08;              // an arch begins to lean in this far above the rail at least, and is so much higher from there than half its width at most
+export const FLOOR_M = -0.86;                    // a little under the foot of the ballast
+const JOINED_M = 4;                              // a bore that begins no further on goes on from this one
 const DAYLIGHT_M = 8;                            // daylight falls to a third in this far
-const ARC = 14;
-const FRONT = { arch: { beside: 1.2, above: 1.3, thick: 0.6 }, box: { beside: 0.8, above: 0.9, thick: 0.4 }, slab: { beside: 0.35, above: 0.6, thick: 0.02 } };
-
-/** What is built round a lining: less than the earth that lies on it (land-mesh.ts). */
-const CASING = { beside: 0.5, above: 0.55 };
+const FRONT = { arch: { beside: 1.5, above: 1.35, thick: 0.6 }, box: { beside: 0.8, above: 0.9, thick: 0.4 }, slab: { beside: 0.35, above: 0.6, thick: 0.02 } };
 
 export class Tunnels {
   readonly bores: Bore[];
@@ -43,8 +38,25 @@ export class Tunnels {
     this.line = line;
     this.bores = bores;
     this.mouths = bores.flatMap((bore) => ([[bore.from, -1], [bore.to, 1]] as const)
-      .flatMap(([s, out], end) => (bore.opens[end] ? [{ ...this.across(bore, s), bore, s, out }] : [])));
+      .flatMap(([s, out], end): Mouth[] => {
+        const a = this.across(bore, s), day: [number, number] = [a.left, a.right];
+        let covered = false;
+        if (!bore.opens[end]) return [];
+        for (const o of bores) {
+          const on = s + out * JOINED_M;
+          if (o === bore || on < o.from || on > o.to) continue;
+          const b = this.across(o, on);
+          if (Math.abs(b.z - a.z) > 1.5) continue;
+          covered ||= o.kind === "slab" && bore.kind !== "slab";
+          if (b.left < day[0] + 1) day[0] = Math.max(day[0], b.right);
+          if (b.right > day[1] - 1) day[1] = Math.min(day[1], b.left);
+        }
+        if (day[1] - day[0] > 1) return [{ ...a, bore, s, out, day }];
+        return covered ? [{ ...a, bore, s, out, day: [Infinity, -Infinity] }] : [];
+      }));
   }
+  /** Whether an end of a bore is open to the air. */
+  opens(bore: Bore, end: 0 | 1): boolean { return this.mouths.some((m) => m.bore === bore && m.out === (end ? 1 : -1)); }
 
   across(bore: Bore, s: number): Across {
     const n = bore.z.length - 1, f = Math.max(0, Math.min(n, ((s - bore.from) / (bore.to - bore.from)) * n)), i = Math.min(n - 1, Math.floor(f));
@@ -66,7 +78,7 @@ export class Tunnels {
     let light = 0;
     for (const m of this.mouths) {
       const inward = (m.s - s) * m.out;                // a mouth lights what is behind it, in its own bore or one that runs into it
-      if (inward >= 0 && off > m.left - 3 && off < m.right + 3 && Math.abs(z - m.z) < 5) light += Math.exp(-inward / DAYLIGHT_M);
+      if (inward >= 0 && off > m.day[0] - 3 && off < m.day[1] + 3 && Math.abs(z - m.z) < 5) light += Math.exp(-inward / DAYLIGHT_M);
     }
     return Math.max(0, 1 - light);
   }
@@ -83,134 +95,41 @@ export class Tunnels {
   }
 
   /** Height of the lining above the rail over a place in a bore. */
-  static ceiling(kind: Bore["kind"], { left, right, roof }: Across, off: number): number {
-    const x = Math.min(1, Math.abs((2 * off - left - right) / (right - left)));
-    return kind === "arch" ? SPRING_M + (roof - SPRING_M) * Math.sqrt(1 - x * x) : roof;
+  static ceiling(kind: Bore["kind"], a: Across, off: number): number {
+    const x = Math.min(1, Math.abs((2 * off - a.left - a.right) / (a.right - a.left))), spring = Tunnels.spring(a);
+    return kind === "arch" ? spring + (a.roof - spring) * Math.sqrt(1 - x * x) : a.roof;
+  }
+  /** Height at which an arch leaves its straight walls. */
+  static spring({ left, right, roof }: Across): number { return Math.max(SPRING_M, roof - (ROUND * (right - left)) / 2); }
+
+  /** How far a front reaches either side of its opening, how high above the rail, and how far out of the hill; the ground behind has a hole of this size. */
+  static front({ bore, roof }: Mouth) { const { beside, above, thick } = FRONT[bore.kind]; return { beside, top: roof + above, thick }; }
+
+  /** Leaves out what would be seen inside a tunnel of something built outside: columns, walls and banks reach down through its roof. */
+  clear<G extends THREE.BufferGeometry | null>(g: G, centre: Place): G {
+    if (!g?.index || !this.bores.length) return g;
+    const { line } = this, p = g.getAttribute("position").array, all = g.index.array, kept: number[] = [];
+    /** Where along the line each place near a tunnel is, by cells so wide. */
+    const WIDE_M = 24, near = new Map<number, number>(), cell = (x: number, y: number) => Math.floor(x / WIDE_M) * 1e6 + Math.floor(y / WIDE_M);
+    for (const b of this.bores) for (let i = line.indexAt(b.from), to = line.indexAt(b.to); i <= to; i++) for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) near.set(cell(line.points[2 * i] + u * WIDE_M, line.points[2 * i + 1] + v * WIDE_M), i);
+    for (let k = 0; k < all.length; k += 3) {
+      const [x, y, z] = [0, 1, 2].map((c) => (p[3 * all[k] + c] + p[3 * all[k + 1] + c] + p[3 * all[k + 2] + c]) / 3), i = near.get(cell(x + centre.x, centre.y - z));
+      const at = i === undefined ? null : line.locate(x + centre.x, centre.y - z, i, 14);
+      const inside = at && this.bores.some((b) => {
+        if (at.s < b.from + 0.3 || at.s > b.to - 0.3) return false;
+        const a = this.across(b, at.s), up = y + centre.z - a.z;
+        return at.off > a.left && at.off < a.right && up > FLOOR_M && up < Tunnels.ceiling(b.kind, a, at.off);
+      });
+      if (!inside) kept.push(all[k], all[k + 1], all[k + 2]);
+    }
+    if (kept.length < all.length) g.setIndex(kept);
+    return g;
   }
 
-  /** The wall from floor to floor, left to right, as [metres right, metres above the rail]. */
-  private outline(kind: Bore["kind"], { left, right, roof }: Across): [number, number][] {
-    if (kind !== "arch") return [[left, FLOOR_M], [left, roof], [right, roof], [right, FLOOR_M]];
-    const middle = (left + right) / 2, half = (right - left) / 2;
-    return [[left, FLOOR_M], ...Array.from({ length: ARC + 1 }, (_, i): [number, number] => {
-      const a = Math.PI * (1 - i / ARC);
-      return [middle + half * Math.cos(a), SPRING_M + (roof - SPRING_M) * Math.sin(a)];
-    }), [right, FLOOR_M]];
-  }
-
-  /** Lining and floor, and for a slab its outside too, about `centre`. The floor's texture repeats every `tileM`. */
-  bore(bore: Bore, centre: Place, tileM: number): { lining: THREE.BufferGeometry; floor: THREE.BufferGeometry } {
-    const rows = Math.max(2, Math.round((bore.to - bore.from) / 5) + 1), wall = new Loft(), floor = new Loft(), outer = FRONT[bore.kind];
-    const others = this.bores.filter((b) => b !== bore && b.from < bore.to && b.to > bore.from);
-    let before: ((off: number, y: number) => THREE.Vector3) | null = null, last: Across | null = null, sBefore = 0;
-    for (let r = 0; r < rows; r++) {
-      const s = bore.from + ((bore.to - bore.from) * r) / (rows - 1), here = this.across(bore, s), place = this.placer(s, here.z, centre);
-      if (before && last) {
-        const dark = [sBefore, s].map((at) => this.dark(at, (here.left + here.right) / 2, here.z));
-        // Where another bore comes in, its opening is left out of the wall.
-        const opens = (off: number, y: number) => others.some((o) => {
-          const mid = (s + sBefore) / 2, a = this.across(o, mid);
-          return mid > o.from && mid < o.to && Math.abs(a.z - here.z) < 1.5 && off > a.left + 0.05 && off < a.right - 0.05 && y < Tunnels.ceiling(o.kind, a, off) - 0.05;
-        });
-        const shape = [last, here].map((a) => this.outline(bore.kind, a));
-        let round = 0;
-        for (let i = 0; i + 1 < shape[1].length; i++) {
-          const [a, b] = [shape[1][i], shape[1][i + 1]], next = round + Math.hypot(b[0] - a[0], b[1] - a[1]);
-          if (!opens((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)) {
-            wall.quad([before(...shape[0][i]), before(...shape[0][i + 1]), place(...a), place(...b)], [[sBefore, round], [sBefore, next], [s, round], [s, next]], [dark[0], dark[0], dark[1], dark[1]]);
-          }
-          round = next;
-        }
-        floor.quad([before(last.right, FLOOR_M), before(last.left, FLOOR_M), place(here.right, FLOOR_M), place(here.left, FLOOR_M)],
-          [[sBefore, last.right], [sBefore, last.left], [s, here.right], [s, here.left]].map(([a, b]): [number, number] => [a / tileM, b / tileM]), [dark[0], dark[0], dark[1], dark[1]]);
-        // Its outside, which shows where no ground lies over it; not where another bore runs beside it or into it.
-        const { beside: thick, above } = bore.kind === "slab" ? outer : CASING, mid = (s + sBefore) / 2;
-        if (bore.kind === "slab" || !others.some((o) => { const a = this.across(o, mid); return mid > o.from && mid < o.to && a.left < here.right + 2 && a.right > here.left - 2 && Math.abs(a.z - here.z) < 6; })) {
-          const skin = [last, here].map(({ left, right, roof }): [number, number][] => [[right + thick, FLOOR_M], [right + thick, roof + above], [left - thick, roof + above], [left - thick, FLOOR_M]]);
-          for (let i = 0; i < 3; i++) wall.quad([before(...skin[0][i]), before(...skin[0][i + 1]), place(...skin[1][i]), place(...skin[1][i + 1])], [[sBefore, i * 6], [sBefore, i * 6 + 6], [s, i * 6], [s, i * 6 + 6]], [0, 0, 0, 0]);
-        }
-      }
-      before = place; last = here; sBefore = s;
-    }
-    // An end inside another bore is closed but for that one's own opening.
-    for (const end of [0, 1]) {
-      if (bore.opens[end]) continue;
-      const s = end ? bore.to : bore.from, a = this.across(bore, s), place = this.placer(s, a.z, centre), CELL = 0.4;
-      const next = this.bores.filter((b) => b !== bore && s > b.from - 6 && s < b.to + 6).map((b) => ({ kind: b.kind, ...this.across(b, s) })).filter((b) => Math.abs(b.z - a.z) < 1.5);
-      for (let x = a.left; x < a.right; x += CELL) {
-        for (let y = FLOOR_M; y < Tunnels.ceiling(bore.kind, a, x + CELL / 2); y += CELL) {
-          if (next.some((b) => x + CELL / 2 > b.left && x + CELL / 2 < b.right && y + CELL / 2 < Tunnels.ceiling(b.kind, b, x + CELL / 2))) continue;
-          const corners: [number, number][] = [[x, y], [x + CELL, y], [x, y + CELL], [x + CELL, y + CELL]];
-          wall.quad(corners.map(([off, up]) => place(off, up)), corners, [1, 1, 1, 1]);
-        }
-      }
-    }
-    // Panels do not meet an opening exactly: a casing round both bores keeps the sky out of the chinks.
-    if (!bore.opens.every(Boolean)) {
-      let ring: THREE.Vector3[] | null = null;
-      const [from, to] = [bore.opens[0] ? bore.from + 3 : bore.from, bore.opens[1] ? bore.to - 3 : bore.to], n = Math.max(1, Math.ceil((to - from) / 5));
-      for (let i = 0; i <= n; i++) {
-        const s = from + ((to - from) * i) / n, own = this.across(bore, s);
-        const all = [own, ...others.filter((b) => s > b.from && s < b.to).map((b) => this.across(b, s)).filter((a) => Math.abs(a.z - own.z) < 1.5)];
-        const [left, right, roof] = [Math.min(...all.map((a) => a.left)) - 0.5, Math.max(...all.map((a) => a.right)) + 0.5, Math.max(...all.map((a) => a.roof)) + 0.5];
-        const place = this.placer(s, own.z, centre), next = [place(left, FLOOR_M - 0.5), place(left, roof), place(right, roof), place(right, FLOOR_M - 0.5)];
-        if (ring) for (let k = 0; k < 4; k++) wall.quad([ring[k], ring[(k + 1) % 4], next[k], next[(k + 1) % 4]], [[0, 0], [0, 1], [1, 0], [1, 1]], [1, 1, 1, 1]);
-        ring = next;
-      }
-    }
-    return { lining: wall.geometry(), floor: floor.geometry() };
-  }
-
-  /** How far a front reaches either side of its opening, and how high above the rail; the ground behind has a hole of this size. */
-  static front({ bore, roof }: Mouth) { return { beside: FRONT[bore.kind].beside, top: roof + FRONT[bore.kind].above }; }
-
-  /** The wall around a mouth, standing out from the ground a little. */
-  front(m: Mouth, centre: Place): THREE.BufferGeometry {
-    const { beside, top } = Tunnels.front(m), { thick } = FRONT[m.bore.kind], foot = FLOOR_M - 1;
-    const shape = new THREE.Shape([[m.left - beside, foot], [m.right + beside, foot], [m.right + beside, top], [m.left - beside, top]].map(([x, y]) => new THREE.Vector2(x, y)));
-    const hole = this.outline(m.bore.kind, m).map(([x, y]) => new THREE.Vector2(x, y));
-    hole[0].y = hole[hole.length - 1].y = FLOOR_M - 0.01;
-    shape.holes.push(new THREE.Path(hole));
-    const parts: THREE.BufferGeometry[] = [new THREE.ExtrudeGeometry(shape, { depth: thick, bevelEnabled: false })];
-    if (m.bore.kind === "arch") {
-      parts.push(new THREE.BoxGeometry(m.right - m.left + 2 * beside + 0.3, 0.35, thick + 0.35).translate((m.left + m.right) / 2, top - 0.1, thick / 2 + 0.1).toNonIndexed());
-    }
-    const { x, y, heading } = this.line.at(m.s), g = mergeGeometries(parts);
-    // The shape is drawn as seen from outside on the way in: x right, y up, z back towards us.
-    if (m.out > 0) g.translate(0, 0, -thick);
-    return g.applyMatrix4(new THREE.Matrix4().makeRotationY(heading - Math.PI / 2).setPosition(x - centre.x, m.z - centre.z, -(y - centre.y)));
-  }
-
-  private placer(s: number, z: number, centre: Place) {
+  /** Places at a distance along our path: metres right of it, and above a rail at `z`, about `centre`. */
+  placer(s: number, z: number, centre: Place) {
     const { x, y, heading } = this.line.at(s), sin = Math.sin(heading), cos = Math.cos(heading);
     return (off: number, up: number) => new THREE.Vector3(x + sin * off - centre.x, z + up - centre.z, -(y - cos * off - centre.y));
-  }
-}
-
-/** Quads with flat faces, textured in metres, that know how dark they are. */
-class Loft {
-  private pos: number[] = [];
-  private uv: number[] = [];
-  private dark: number[] = [];
-  private index: number[] = [];
-
-  /** Corners a, b and the same two further on; the face is seen with b above a and the way on to its right, or either way round if drawn double-sided. */
-  quad(corners: THREE.Vector3[], uv: [number, number][], dark: number[]) {
-    const k = this.pos.length / 3;
-    for (const c of corners) this.pos.push(c.x, c.y, c.z);
-    for (const t of uv) this.uv.push(t[0], t[1]);
-    this.dark.push(...dark);
-    this.index.push(k, k + 2, k + 1, k + 1, k + 2, k + 3);
-  }
-
-  geometry(): THREE.BufferGeometry {
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute(this.pos, 3));
-    g.setAttribute("uv", new THREE.Float32BufferAttribute(this.uv, 2));
-    g.setAttribute("dark", new THREE.Float32BufferAttribute(this.dark, 1));
-    g.setIndex(this.index);
-    g.computeVertexNormals();
-    return g;
   }
 }
 
@@ -264,7 +183,7 @@ const MIRRORS = `
  * "train" goes by the distance behind the nose instead. "ground" is dark from below,
  * where only a gap in a lining would show it, but not far off, where that is the back of
  * a ridge. What a geometry's `lamp` says is lit by platform lamps gets their light,
- * whatever becomes of the sun's. "other" is for another train's cars, which share their
+ * whatever becomes of the sun's; below 0 that is the light of sodium. "other" is for another train's cars, which share their
  * materials: each carries it in its size (`carryDark`). "leaves" let some light through, and are
  * lit by the way their normals say whichever side of them is seen.
  */
@@ -302,7 +221,7 @@ export function shutOut<M extends THREE.Material>(material: M, kind: "inside" | 
         irradiance *= dim; iblIrradiance *= dim;
         ${mirrors ? MIRRORS : "radiance *= dim;"}
         // Lamps hang over what they light: walls get less of it, and what faces down only what the platform throws back.
-        irradiance += vLamp * mix(lampOutside, lampInside, vDark) * mix(${kind === "leaves" ? "0.6" : "0.5 + 0.5 * faces.y + 0.28 * length(faces.xz) + 0.16 * max(-faces.y, 0.0)"}, 1.0, 0.6 * vDark);
+        irradiance += abs(vLamp) * (vLamp < 0.0 ? vec3(2.2, 0.98, 0.17) : mix(lampOutside, lampInside, vDark)) * mix(${kind === "leaves" ? "0.6" : "0.5 + 0.5 * faces.y + 0.28 * length(faces.xz) + 0.16 * max(-faces.y, 0.0)"}, 1.0, 0.6 * vDark);
         if (windowOn > 0.0) irradiance += fromWindows(vHere, ${kind === "leaves" ? "vec3(0.0, 0.6, 0.0)" : "faces"});`)
       .replace("#include <tonemapping_fragment>", `#ifdef USE_FOG
         gl_FragColor.rgb = throughAir(gl_FragColor.rgb, normalize(vHere - cameraPosition), mix( vFogDepth, min( vFogDepth, openAirM ), gone ));

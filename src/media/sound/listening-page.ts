@@ -12,7 +12,7 @@ import type { ToCore } from "./worklet.ts";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const TRAINS = Object.keys(import.meta.glob("/trains/*/profile.yaml", { query: "?url" })).map((p) => p.split("/")[2]);
-const PLACES = [["cab", "In the cab"], ["riding", "Outside, riding along (V in the game)"], ["side", "Outside, from the side (V, then C)"], ["lineside", "Beside the track, as it passes"]] as const;
+const PLACES = [["cab", "In the cab"], ["riding", "Outside, riding along"], ["side", "Outside, from the side"], ["lineside", "Beside the track, as it passes"]] as const;
 type Place = (typeof PLACES)[number][0];
 const SHOTS: [Shot | "tunnel", string][] = [["horn", "Horn (hold)"], ["air", "Brake air on"], ["release", "Brake air off"], ["dump", "Emergency brake"], ["squeal", "Squeal"], ["stop", "The last jerk"], ["switch", "Over a switch"], ["joint", "Over a joint"], ["doorsOpen", "Doors open"], ["doorsClose", "Doors close"], ["compressor", "Compressor"], ["tunnel", "Tunnel all the way"],
   ["warn", "Game: near the limit"], ["over", "Game: over the limit"], ["brake", "Game: brake for a limit"], ["emergency", "Game: emergency"], ["buzzer", "Game: the device that watches the Driver"], ["chime", "Game: departure chime"]];

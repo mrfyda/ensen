@@ -7,7 +7,7 @@ import fs from "node:fs";
 import { Growth } from "../src/route/growth.ts";
 import { LandUse, USES, USE_LIST } from "../src/route/land-use.ts";
 import { mulberry } from "../src/route/land-things.ts";
-import { FIRST, LOOKS, PLANTS, SHAPES } from "../src/route/plant-kinds.ts";
+import { kindOf, LOOKS, SHAPES } from "../src/route/plant-kinds.ts";
 import { CARDS, PER_CORNER, shapeTable } from "../src/route/plant-shapes.ts";
 import { landColour, seasonOf } from "../src/route/season.ts";
 
@@ -17,7 +17,6 @@ import type { Plant } from "../src/route/plant-kinds.ts";
 import type { NetworkPlants } from "../schemas/types.js";
 
 const index = JSON.parse(fs.readFileSync("network/plants.json", "utf8")) as NetworkPlants;
-const kindOf = (shape: number): Plant => PLANTS.findLast((kind) => FIRST[kind] <= shape)!;
 
 /** A level tile, all of one use, with a straight track along x at y = 0. */
 const SOIL: Soil = {

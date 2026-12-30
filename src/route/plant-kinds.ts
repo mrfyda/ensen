@@ -54,6 +54,9 @@ export const FIRST = {} as Record<Plant, number>;
 export let SHAPES = 0;
 for (const kind of PLANTS) { FIRST[kind] = SHAPES; SHAPES += LOOKS[kind].shapes; }
 
+/** Which plant a shape is one of. */
+export const kindOf = (shape: number): Plant => PLANTS.findLast((kind) => FIRST[kind] <= shape)!;
+
 /** Vines come length by length, and for whoever is further off than this (m) as so many lengths in one, which have this for their width below. */
 export const ROWS_FROM_M = 95, ROW_OF = 4, ROW = 255;
 

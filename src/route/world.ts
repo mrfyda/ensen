@@ -5,6 +5,7 @@
 import type { Camera, Group, Mesh, Scene, Vector3, WebGLRenderer } from "three";
 import type { Alignment } from "./alignment.ts";
 import type { Place } from "./ribbon.ts";
+import type { Standing } from "./standing.ts";
 import type { Tunnels } from "./tunnels.ts";
 import type { Mesher } from "./world-surfaces.ts";
 
@@ -23,7 +24,11 @@ export interface World {
   readonly horizon: boolean;
   /** Whether the train can come where daylight does not, or by the lamps of a platform. */
   readonly shades: boolean;
+  /** How high what is beside the path stands. */
+  readonly standing: Standing;
   groundAt(s: number, off: number): number;
+  /** How far right of the path other tracks are at a distance along it. */
+  tracksAt(s: number): readonly number[];
   /** How much platform lamps light the track at a distance along the path. */
   lampsAt(s: number): number;
   /** How much of what is over a place on the path and close beside it is roof. */

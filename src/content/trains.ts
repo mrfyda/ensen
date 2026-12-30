@@ -47,8 +47,9 @@ import makeCpUte2240Hud from "../hud-skins/cp-ute-2240.ts";
 import makeCpUte3150Hud from "../hud-skins/cp-ute-3150.ts";
 import makeRhbAbe812Hud from "../hud-skins/rhb-abe812.ts";
 
-import type { Color, Group, Object3D } from "three";
+import type { Color, Group, Object3D, Texture } from "three";
 import type { CabLight, Opening } from "../route/cab-light.ts";
+import type { Rect } from "../route/hud-layout.ts";
 import type { TrainProfile } from "../../schemas/types.js";
 
 /** What the engine hands a skin on every frame (route-page.ts). */
@@ -60,6 +61,8 @@ export interface HudState {
 
 /** What route-page.ts asks of a cab skin — the whole engine contract (ADR-0007). */
 export interface HudSkin {
+  /** Where `draw` puts its instruments, in points of the 1920 x 1080 canvas. */
+  panel?: Rect;
   draw?(ctx: CanvasRenderingContext2D, s: HudState): void;
   /** The cab in 3D that leads on this `trip`, where one is modelled. Without WebGL, `draw` or the text HUD stands in. */
   cab?: (trip?: Trip) => Promise<CabModel>;
@@ -70,6 +73,23 @@ export interface CabState extends HudState {
   vigilance: boolean;
   doorsOpen: boolean;
 }
+
+/** A sheet of paper in points: across, down, and at its top what a clip hides. */
+export interface CardForm { wide: number; high: number; clear: number }
+
+/** The paper in a cab that the timetable is written on. Places are metres from the Driver's eye. */
+export interface CabCard {
+  form: CardForm;
+  /** A canvas of that size. */
+  sheet: Texture;
+  /** Its middle, and from there to the middles of its right-hand and its upper edge. */
+  at: Vec; right: Vec; up: Vec;
+  /** How far the Driver bends over to read it. */
+  lean: Vec;
+  /** Lights it, to be read in the dark. */
+  lamp(on: boolean): void;
+}
+type Vec = [x: number, y: number, z: number];
 
 export interface CabModel {
   /** Metres, with the Driver's eye at the origin, looking along -z. */
@@ -82,6 +102,8 @@ export interface CabModel {
   light?(sky: Color, rest: number, into: CabLight | null): void;
   /** Its windows, for whoever finds out what comes in at them. */
   openings?: Opening[];
+  /** Left out where the cab has no place for one. */
+  card?: CabCard;
 }
 
 /** What the outside view asks of a Unit's exterior model. */

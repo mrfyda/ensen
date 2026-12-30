@@ -73,6 +73,7 @@ check("network-rock", "network/rock.json");
 check("network-plants", "network/plants.json");
 for (const f of fs.readdirSync(path.join(ROOT, "network/plants")).sort()) check("network-plants-square", `network/plants/${f}`);
 check("network-bridges", "network/bridges.json");
+check("network-tunnels", "network/tunnels.json");
 check("limit-corrections", "network/limit-corrections.yaml");
 for (const f of fs.existsSync(path.join(ROOT, "network/pieces")) ? fs.readdirSync(path.join(ROOT, "network/pieces")).sort() : []) {
   check("network-piece", `network/pieces/${f}`, { id: path.basename(f, ".json") });
