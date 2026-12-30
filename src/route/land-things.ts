@@ -382,6 +382,8 @@ export class SquareThings {
     ctx.fillStyle = ctx.strokeStyle = red(BARE);
     each(this.water, (i) => { ctx.lineWidth = 4 * px; trace(this.water!, i, true); ctx.fill("evenodd"); ctx.stroke(); });
     each(this.roads, (i) => { ctx.lineWidth = (this.roads!.w[i] / 10 + 1.5) * px; trace(this.roads!, i, false); ctx.stroke(); });
+    // Under a road bridge it is dry and dark, and no tree grows up through one.
+    each(this.bridges, (i) => { ctx.lineWidth = (this.bridges!.w[i] / 10 + 3) * px; trace(this.bridges!, i, false); ctx.stroke(); });
     for (const w of this.near?.within(x - 20, y - 20, x + sizeM + 20, y + sizeM + 20) ?? []) { ctx.lineWidth = (2 * w.half + (w.sides ? 3.6 : 1.8)) * px; ctx.beginPath(); w.x.forEach((u, k) => { ctx[k ? "lineTo" : "moveTo"]((u - x) * px, ctx.canvas.height - (w.y[k] - y) * px); }); ctx.stroke(); }
     for (const l of this.near?.lots ?? []) if (l.box[0] < x + sizeM && l.box[2] > x && l.box[1] < y + sizeM && l.box[3] > y) { ctx.beginPath(); l.x.forEach((u, k) => { ctx[k ? "lineTo" : "moveTo"]((u - x) * px, ctx.canvas.height - (l.y[k] - y) * px); }); ctx.fill(); }
     each(this.buildings, (i) => { if (this.buildings!.base.has(i)) return; ctx.lineWidth = 5 * px; trace(this.buildings!, i, true); ctx.fill(); ctx.stroke(); });
