@@ -83,6 +83,8 @@ export function home(menu: Menu): Screen {
       if (deed === "drive" && train) menu.drive(train, 0);
     },
     behindReady() { current(clockNow()); show(); },
+    // One that is not there yet would hold up what the next screen brings.
+    leave() { menu.behind.forget(); },
     tick(now) {
       const was = train, t = current(now.getTime());
       if (!t) return;
