@@ -1,0 +1,43 @@
+[
+  {
+    "title": "Sentinel-2 cloudless 2016",
+    "by": [
+      "EOX IT Services GmbH"
+    ],
+    "site": "s2maps.eu",
+    "licence": "CC BY 4.0",
+    "link": "https://s2maps.eu",
+    "used": "the land from above; contains modified Copernicus Sentinel data 2016 and 2017"
+  },
+  {
+    "title": "Blue Marble: Next Generation",
+    "by": [
+      "NASA Earth Observatory"
+    ],
+    "site": "GIBS",
+    "licence": "public domain",
+    "link": "https://visibleearth.nasa.gov/collection/1484/blue-marble",
+    "used": "the globe by day"
+  },
+  {
+    "title": "Black Marble 2016",
+    "by": [
+      "NASA Earth Observatory"
+    ],
+    "site": "GIBS",
+    "licence": "public domain",
+    "link": "https://earthobservatory.nasa.gov/features/NightLights",
+    "used": "the lights at night"
+  },
+  {
+    "title": "Mapterhorn",
+    "by": [
+      "Mapterhorn",
+      "the surveys it is made from"
+    ],
+    "site": "mapterhorn.com",
+    "licence": "CC BY 4.0 and others",
+    "link": "https://mapterhorn.com/attribution",
+    "used": "heights"
+  }
+]

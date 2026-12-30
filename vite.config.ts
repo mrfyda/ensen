@@ -59,6 +59,9 @@ export default defineConfig({
     testTimeout: 30_000,
   },
 
+  // The menu's worlds are workers that open workers and load their parts when they are wanted.
+  worker: { format: "es" },
+
   build: {
     // Top-level await: route-page.ts cannot be configured before its Route arrives, and
     // awaiting at the top keeps the whole module readable as a straight line.

@@ -1,0 +1,45 @@
+// What every screen of the menu has, and what it finds there.
+
+import type { ScreenName } from "./addresses.ts";
+import type { Behind } from "./behind.ts";
+import type { TrainWithCalls } from "./board.ts";
+import type { EarthMap } from "./map.ts";
+import type { Railway } from "./railway.ts";
+
+export interface Menu {
+  /** Null until the timetable is read, and where there is none. */
+  rail: Railway | null;
+  /** Why there is none. */
+  none: string | null;
+  behind: Behind;
+  /** Null until it is made. */
+  map: EarthMap | null;
+  go(screen: ScreenName, ...parts: (string | number)[]): void;
+  /** The same screen by another address, which is where a drive comes back to. */
+  stay(screen: ScreenName, ...parts: (string | number)[]): void;
+  /** Into the cab of a train, at one of its calls. */
+  drive(train: TrainWithCalls, at: number): void;
+}
+
+export interface Screen {
+  root: HTMLElement;
+  /** Whether the map is behind it, and not the train. */
+  mapped: boolean;
+  /** What its keys do, in few words. */
+  keys: string;
+  /** What stands at the top right: where one is, beside the hour there. */
+  where: string;
+  /** Answers a key as `KeyboardEvent.key` has it, letters small. False if it is of no use here. */
+  key(key: string): boolean;
+  /** The map or the train behind has come, or this screen is shown to one that is there. */
+  behindReady?(): void;
+  /** Twice a second. */
+  tick?(now: Date): void;
+  leave?(): void;
+}
+
+export function made(markup: string): HTMLElement {
+  const t = document.createElement("template");
+  t.innerHTML = markup.trim();
+  return t.content.firstElementChild as HTMLElement;
+}

@@ -21,7 +21,8 @@ import { BARE, builtCredits, openBuiltWorld, openNetworkWorld } from "./built-wo
 import { filmCredit } from "./credit-links.ts";
 import { createDriveTraffic } from "./drive-traffic.ts";
 import { SectionTrack } from "./section-track.ts";
-import { hear, told } from "./start-steps.ts";
+import { told } from "./start-steps.ts";
+import { giveUp } from "./way-in.ts";
 import { CAUTION } from "./windscreen.ts";
 import { openMakers } from "./world-makers.ts";
 
@@ -44,9 +45,19 @@ const BESIDE_M = 700;
 
 /** Null if there is nothing to drive: the page then says why, and stays that way. */
 export async function openTimetabled(params: URLSearchParams, status: HTMLElement): Promise<Drive | null> {
-  const number = Number(params.get("service")), date = params.get("date") ?? "", board = params.get("board");
-  document.title = `Train ${number || ""} · 沿線 ENSEN`;
-  const back = `index.html#departures${board ? `/${board}` : ""}`;
+  document.title = `Train ${params.get("service") ?? ""} · 沿線 ENSEN`;
+  try {
+    return await timetabledDrive(params);
+  } catch (err) {
+    const missing = err instanceof MissingFile;
+    if (!missing) console.error(err);
+    refuse(status, "This train cannot be driven", missing ? `${err.message}, and this train needs it.` : err instanceof Error ? err.message : String(err), `index.html#${params.get("back") ?? "drive"}`);
+    return null;
+  }
+}
+
+export async function timetabledDrive(params: URLSearchParams): Promise<Drive> {
+  const number = Number(params.get("service")), date = params.get("date") ?? "";
   // The world is what takes longest, so it is begun as soon as the run is known, and what it needs is fetched before that.
   const makers = openMakers(), modules = Promise.all([import("./network-world.ts"), import("./near-track.ts")]);
   try {
@@ -56,13 +67,10 @@ export async function openTimetabled(params: URLSearchParams, status: HTMLElemen
     told("service");
     const films = filmsOf(service), all = await trainsAround(sources, await signals, service);
     await modules;
-    return drive(service, all, await films, makers, sources, params.get("from"), params.get("to"), board);
+    return drive(service, all, await films, makers, sources, params.get("from"), params.get("to"), params.get("back"));
   } catch (err) {
     for (const { worker } of makers) worker.terminate();
-    const missing = err instanceof MissingFile;
-    if (!missing) console.error(err);
-    refuse(status, "This train cannot be driven", missing ? `${err.message}, and this train needs it.` : err instanceof Error ? err.message : String(err), back);
-    return null;
+    throw err;
   }
 }
 
@@ -85,7 +93,7 @@ async function filmsOf({ runs }: TimetabledService<Train>): Promise<FilmAtHand[]
   }
 }
 
-function drive(service: TimetabledService<Train>, all: AllTrains, films: FilmAtHand[], makers: Maker[], { index, piece }: Pick<ServiceSources<Train>, "index" | "piece">, from: string | null, to: string | null, board: string | null): Drive {
+function drive(service: TimetabledService<Train>, all: AllTrains, films: FilmAtHand[], makers: Maker[], { index, piece }: Pick<ServiceSources<Train>, "index" | "piece">, from: string | null, to: string | null, back: string | null): Drive {
   const { unit, runs } = service, names = (r: ServiceRun) => r.calls.map((c) => c.station.name);
   // The station a train changes ends at is in both runs: it is taken up there in the second, and finished in the first.
   const first = from ? runs.findIndex((r) => names(r).slice(0, -1).includes(from)) : 0, last = to ? runs.findIndex((r) => names(r).slice(1).includes(to)) : runs.length - 1;
@@ -108,7 +116,8 @@ function drive(service: TimetabledService<Train>, all: AllTrains, films: FilmAtH
     title: `${label} — ${from ?? calls[0].station.name} → ${to ?? calls.at(-1)!.station.name}`,
     train: unit, units: service.coupledUnits, legs, trip: tripOf(service), film: null, prototype: null,
     traffic,
-    back: { href: `index.html#departures/${board ?? `${taken.station.id}/${lisbonDate(leaves)}T${lisbonClock(leaves).hm}`}`, label: "Back to departures" },
+    back: { href: `index.html#${back ?? `drive/${encodeURIComponent(taken.station.id)}/${service.number}/${dayOf(service)}`}`, label: "Back to the menu" },
+    coming: { title: `${lisbonClock(leaves).hm} ${to ?? calls.at(-1)!.station.name}`, under: `${CATEGORIES[service.category]} ${service.number} from ${taken.station.name} with ${withUnits(service.coupledUnits, unit.name)}` },
     notes: told,
     about: named(service),
     assumed: () => [...short, ...told.filter((line) => line === BARE)],
@@ -131,8 +140,9 @@ function guesses(service: TimetabledService<Train>): string[] {
   ];
 }
 
+const withUnits = (n: number, name: string) => `${n === 1 ? "a" : n} ${name}`;
 const dayOf = (service: TimetabledService<Train>) => lisbonDate(service.runs[0].calls[0].dep!);
-const named = (service: TimetabledService<Train>) => `${CATEGORIES[service.category]} ${service.number}, ${dayName(dayOf(service), true)}, with ${service.coupledUnits === 1 ? "a" : `${service.coupledUnits}`} ${service.unit.name}.`;
+const named = (service: TimetabledService<Train>) => `${CATEGORIES[service.category]} ${service.number}, ${dayName(dayOf(service), true)}, with ${withUnits(service.coupledUnits, service.unit.name)}.`;
 const instead = (service: TimetabledService<Train>) => (service.bus ? [`CP runs a bus instead of this train ${dayOf(service) === lisbonDate(new Date()) ? "today" : "that day"}.`] : []);
 
 function notes(service: TimetabledService<Train>): string[] {
@@ -208,12 +218,12 @@ function leg(service: TimetabledService<Train>, run: ServiceRun, { index, all, t
     boards: feltBy(run.limits, run.runner.lengthM!),
     tellTime: (view, clockS, posM) => view.at(...momentAt(clockS, posM)),
     filmed: films.flatMap((film) => filmedPart(film, run, stretch))[0],
-    async outside(surface, startM, clockS) {
+    async outside(surface, startM, clockS, canvas) {
       const world = begun;
       begun = undefined;
       const [{ createLiving }, { boardsOn }] = await Promise.all([import("./living.ts"), import("./limit-boards.ts")]);
       return openBuiltWorld(surface, startM, {
-        ...surroundings, world, moment: momentAt(clockS, startM), unit, coupledUnits, trip: tripOf(service), learnt,
+        ...surroundings, world, canvas, moment: momentAt(clockS, startM), unit, coupledUnits, trip: tripOf(service), learnt,
         living: (stage, light) => createLiving(stage, light, { signals: all.signals, boards: boardsOn(run, all.signals), traffic: traffic.now, track, unit: loadTrain, services: all.services, expected: met(run, all) }),
       });
     },
@@ -232,8 +242,8 @@ function filmedPart({ way, cfg }: FilmAtHand, run: ServiceRun, { startAt, endAt 
 
 /** Says why there is nothing to drive, and the way back. */
 export function refuse(status: HTMLElement, title: string, why: string, back: string): void {
-  hear(null);
-  const box = document.createElement("div"), home = Object.assign(document.createElement("a"), { href: back, textContent: "Back to departures", id: "way-back" });
+  giveUp();
+  const box = document.createElement("div"), home = Object.assign(document.createElement("a"), { href: back, textContent: "Back to the menu", id: "way-back" });
   status.classList.add("not-yet");
   status.style.display = "";
   const p = document.createElement("p");

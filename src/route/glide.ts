@@ -1,0 +1,33 @@
+// GLIDE — how what is shown of a wait moves: evenly to nearly the end in the time that is
+// thought to be left, and from there on ever slower. It never stands, never goes back and is
+// never at the end before the end is there.
+
+export interface Glide {
+  /** Where it begins, 0 to 1. */
+  from: number;
+  /** What is thought to be left (ms). */
+  left: number;
+}
+
+/** So much of its way it has gone by the time that was thought to be left. */
+const NEARLY = 0.92;
+
+/** Where a glide is after `ms`. */
+export function glideAt({ from, left }: Glide, ms: number): number {
+  const x = Math.max(0, ms) / left, gone = x < 1 ? NEARLY * x : 1 - (1 - NEARLY) / (1 + ((x - 1) * NEARLY) / (1 - NEARLY));
+  return from + (1 - from) * gone;
+}
+
+/** What is left, by how far it is after `ms` and by what the whole took the last time: the more of it is done, the more that is believed. */
+export function leftOf(share: number, ms: number, lastMs: number): number {
+  const byLast = lastMs - ms, byShare = share ? (ms * (1 - share)) / share : lastMs;
+  return Math.max(LEAST_MS, byLast * (1 - share) + byShare * share);
+}
+const LEAST_MS = 350;
+
+/** The same as keyframes, for a browser to move without the page: it may be busy. */
+const MOMENTS = [0, 1, 1.05, 1.12, 1.25, 1.5, 2, 3, 6, 20];
+export function keyframes(glide: Glide, look: (share: number) => Keyframe): [Keyframe[], KeyframeAnimationOptions] {
+  const whole = MOMENTS[MOMENTS.length - 1];
+  return [MOMENTS.map((m) => ({ ...look(glideAt(glide, m * glide.left)), offset: m / whole })), { duration: whole * glide.left, fill: "forwards" }];
+}

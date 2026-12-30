@@ -1,0 +1,193 @@
+"""What the menu's map is drawn from: assets/map/.
+
+  python3 tools/menu_map.py DIR [track] [globe] [name of a land …]
+
+DIR keeps what is fetched, so that it is fetched once. With no names it makes everything, and
+always assets/map/lands.json and credits.json. A land is a piece of country in degrees: its colours,
+its slopes, its heights and, for the larger ones, its lights at night. The colours are those of
+2016 and have no shade of their own; the game shades them by the slopes and the hour.
+Needs numpy, Pillow and the network.
+"""
+
+import json, math, os, sys, time, urllib.error, urllib.request
+from concurrent.futures import ThreadPoolExecutor
+
+import numpy as np
+from PIL import Image
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.join(HERE, "..")
+sys.path.insert(0, HERE)
+from network import unproject
+
+OUT = os.path.join(ROOT, "assets", "map")
+AGENT = {"User-Agent": "railway-geometry-script/1.0"}
+TILE = 512
+CREDITS = [
+    dict(title="Sentinel-2 cloudless 2016", by=["EOX IT Services GmbH"], site="s2maps.eu", licence="CC BY 4.0", link="https://s2maps.eu", used="the land from above; contains modified Copernicus Sentinel data 2016 and 2017"),
+    dict(title="Blue Marble: Next Generation", by=["NASA Earth Observatory"], site="GIBS", licence="public domain", link="https://visibleearth.nasa.gov/collection/1484/blue-marble", used="the globe by day"),
+    dict(title="Black Marble 2016", by=["NASA Earth Observatory"], site="GIBS", licence="public domain", link="https://earthobservatory.nasa.gov/features/NightLights", used="the lights at night"),
+    dict(title="Mapterhorn", by=["Mapterhorn", "the surveys it is made from"], site="mapterhorn.com", licence="CC BY 4.0 and others", link="https://mapterhorn.com/attribution", used="heights"),
+]
+# box: west, south, east, north. size: of the colours. zoom: of the heights it is made from. near: looked at from close by.
+LANDS = {
+    "iberia": dict(box=(-17, 32.5, 5, 47.5), size=(2200, 1950), zoom=7, quality=52, night=True),
+    "portugal": dict(box=(-9.9, 36.7, -6.1, 42.3), size=(2880, 4200), zoom=9, quality=58, night=True),
+}
+# Heights are kept for squares of so many pixels of the colours, and slopes for so many.
+HEIGHTS_PX, SLOPES_PX = 5, 2
+
+cache = lambda name: os.path.join(DIR, name)
+
+
+def get(url, name):
+    """The file, or None where there is none."""
+    path = cache(name)
+    for wait in (3, 8, 20, 40, 0):
+        if os.path.exists(path): return path
+        try:
+            with urllib.request.urlopen(urllib.request.Request(url, headers=AGENT), timeout=180) as r: body = r.read()
+            if b"ServiceException" in body[:400]: raise OSError(body[:300])
+            with open(path + ".part", "wb") as f: f.write(body)
+            os.rename(path + ".part", path)
+        except urllib.error.HTTPError as err:
+            if err.code == 404: return None
+            print(name, err, flush=True); time.sleep(wait)
+        except OSError as err:
+            print(name, err, flush=True); time.sleep(wait)
+    raise SystemExit(f"{url} does not come")
+
+
+def fetched(at_once, jobs):
+    """jobs: (key, url, name). Yields each key with its picture."""
+    with ThreadPoolExecutor(at_once) as pool:
+        for (key, *_), path in zip(jobs, pool.map(lambda j: get(*j[1:]), jobs)):
+            if path: yield key, Image.open(path)
+
+
+def mapped(base, layer, box, size, name, more="", step=1024):
+    """A picture of a box, asked of a map service in pieces."""
+    (west, south, east, north), (w, h) = box, size
+    lon, lat = lambda x: west + (east - west) * x / w, lambda y: north - (north - south) * y / h
+    jobs = []
+    for y in range(0, h, step):
+        for x in range(0, w, step):
+            x1, y1 = min(w, x + step), min(h, y + step)
+            jobs.append(((x, y), f"{base}?SERVICE=WMS&REQUEST=GetMap&VERSION=1.1.1&LAYERS={layer}&STYLES=&FORMAT=image/jpeg&SRS=EPSG:4326"
+                         f"&BBOX={lon(x)},{lat(y1)},{lon(x1)},{lat(y)}&WIDTH={x1 - x}&HEIGHT={y1 - y}{more}", f"{name}-{x}-{y}.jpeg"))
+    out = Image.new("RGB", size)
+    for at, im in fetched(2, jobs): out.paste(im.convert("RGB"), at)
+    return out
+
+
+def lights(box, size, zoom):
+    """The lights at night, from tiles 288 / 2 ** zoom degrees wide."""
+    d, (west, south, east, north) = 288 / 2 ** zoom, box
+    x0, x1, y0, y1 = int((west + 180) // d), int((east + 180 - 1e-9) // d), int((90 - north) // d), int((90 - south - 1e-9) // d)
+    big = Image.new("L", ((x1 - x0 + 1) * TILE, (y1 - y0 + 1) * TILE))
+    jobs = [((x, y), f"https://gibs.earthdata.nasa.gov/wmts/epsg4326/best/VIIRS_Black_Marble/default/2016-01-01/500m/{zoom}/{y}/{x}.png", f"n{zoom}-{x}-{y}.png")
+            for x in range(x0, x1 + 1) for y in range(y0, y1 + 1)]
+    for (x, y), im in fetched(4, jobs): big.paste(im.convert("L"), ((x - x0) * TILE, (y - y0) * TILE))
+    at = lambda lon, lat: ((lon + 180 - x0 * d) / d * TILE, (90 - lat - y0 * d) / d * TILE)
+    return big.resize(size, Image.LANCZOS, box=(*at(west, north), *at(east, south)))
+
+
+def heights(box, size, zoom):
+    """Metres over the sea, each the mean of what its pixel covers."""
+    (west, south, east, north), (w, h) = box, size
+    lon, lat = west + (east - west) * (np.arange(w) + 0.5) / w, north - (north - south) * (np.arange(h) + 0.5) / h
+    n = 2 ** zoom * TILE
+    u, v = (lon + 180) / 360 * n - 0.5, (1 - np.arcsinh(np.tan(np.radians(lat))) / math.pi) / 2 * n - 0.5
+    x0, x1, y0, y1 = int(u.min() // TILE), int((u.max() + 1) // TILE), int(v.min() // TILE), int((v.max() + 1) // TILE)
+    big = np.zeros(((y1 - y0 + 1) * TILE, (x1 - x0 + 1) * TILE), np.float32)
+    jobs = [((x, y), f"https://tiles.mapterhorn.com/{zoom}/{x}/{y}.webp", f"h{zoom}-{x}-{y}.webp") for x in range(x0, x1 + 1) for y in range(y0, y1 + 1)]
+    for (x, y), im in fetched(6, jobs):
+        a = np.asarray(im.convert("RGB"), np.float32)
+        big[(y - y0) * TILE:(y - y0 + 1) * TILE, (x - x0) * TILE:(x - x0 + 1) * TILE] = a[..., 0] * 256 + a[..., 1] + a[..., 2] / 256 - 32768
+    total = np.cumsum(np.cumsum(np.pad(big, ((1, 0), (1, 0))).astype(np.float64), 0), 1)
+
+    def span(at, most):
+        half = max(1, abs(at[1] - at[0])) / 2
+        a = np.clip(np.round(at - half + 0.5).astype(int), 0, most - 1)
+        return a, np.maximum(np.clip(np.round(at + half + 0.5).astype(int), 1, most), a + 1)
+
+    (a0, a1), (b0, b1) = span(u - x0 * TILE, big.shape[1]), span(v - y0 * TILE, big.shape[0])
+    mean = (total[np.ix_(b1, a1)] - total[np.ix_(b0, a1)] - total[np.ix_(b1, a0)] + total[np.ix_(b0, a0)]) / ((a1 - a0)[None] * (b1 - b0)[:, None])
+    return np.maximum(mean, 0).astype(np.float32)
+
+
+def coarser(z, px):
+    h, w = (n // px * px for n in z.shape)
+    return z[:h, :w].reshape(h // px, px, w // px, px).mean((1, 3))
+
+
+def save(im, name, **how):
+    path = os.path.join(OUT, f"{name}.webp")
+    im.save(path, method=6, **how)
+    print(f"{name}.webp {im.size[0]} x {im.size[1]}, {os.path.getsize(path) // 1000} kB", flush=True)
+
+
+def land(name, box, size, zoom, quality, night=False):
+    west, south, east, north = box
+    save(mapped("https://tiles.maps.eox.at/wms", "s2cloudless", box, size, f"{name}{size[0]}"), name, quality=quality)
+    z = heights(box, size, zoom)
+    # Rise per metre to the east and to the north, one picture over the other: in two colours of one it would lose half its sharpness.
+    s = coarser(z, SLOPES_PX)
+    dx, dy = (east - west) / s.shape[1] * 111320 * math.cos(math.radians((south + north) / 2)), (north - south) / s.shape[0] * 111132
+    rise = np.concatenate([np.gradient(s, axis=1) / dx, -np.gradient(s, axis=0) / dy])
+    save(Image.fromarray(np.clip(128 + 127 * np.sign(rise) * np.sqrt(np.minimum(np.abs(rise), 1)), 0, 255).astype(np.uint8)), f"{name}-slope", quality=quality)
+    # Whole metres in two bytes.
+    e = np.round(coarser(z, HEIGHTS_PX)).astype(np.uint16)
+    save(Image.fromarray(np.stack([e >> 8, e & 255, np.zeros_like(e)], -1).astype(np.uint8)), f"{name}-height", lossless=True)
+    if night: save(lights(box, (size[0] // 2, size[1] // 2), 7), f"{name}-night", quality=66)
+
+
+def globe():
+    world, size = (-180, -90, 180, 90), (4096, 2048)
+    save(mapped("https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi", "BlueMarble_NextGeneration", world, size, "globe", more="&TIME=2004-12-01"), "globe", quality=64)
+    save(lights(world, (size[0] // 2, size[1] // 2), 3), "globe-night", quality=66)
+
+
+def thin(p, off_m):
+    """The points that keep a line within so many metres of itself."""
+    keep, todo = np.zeros(len(p), bool), [(0, len(p) - 1)]
+    keep[[0, -1]] = True
+    while todo:
+        a, b = todo.pop()
+        if b - a < 2: continue
+        way, rest = p[b, :2] - p[a, :2], p[a + 1:b, :2] - p[a, :2]
+        long = np.hypot(*way)
+        off = np.abs(rest[:, 0] * way[1] - rest[:, 1] * way[0]) / long if long > 1e-6 else np.hypot(*rest.T)
+        k = int(off.argmax())
+        if off[k] > off_m: k += a + 1; keep[k] = True; todo += [(a, k), (k, b)]
+    return p[keep]
+
+
+def track():
+    """Every section of the network that a train of the timetable runs over: by its id, degrees east and north in 1e-5 and metres along it, each but the first as a step."""
+    with open(os.path.join(ROOT, "network", "paths.json")) as f: paths = json.load(f)["paths"]
+    used, out, pieces = {abs(i) for p in paths for r in p["runs"] for i in r["sections"]}, {}, os.path.join(ROOT, "network", "pieces")
+    steps = lambda v: [int(v[0]), *(int(d) for d in np.diff(v))]
+    for name in sorted(os.listdir(pieces)):
+        with open(os.path.join(pieces, name)) as f: sections = json.load(f).get("sections") or []
+        for s in sections:
+            if s["id"] not in used: continue
+            x, y = (np.cumsum(np.concatenate([v[:1], np.cumsum(v[1:])])) / 1000 for v in (s["x"], s["y"]))
+            p = thin(np.stack([x, y, np.concatenate([[0], np.cumsum(np.hypot(np.diff(x), np.diff(y)))])], -1), 8)
+            lat, lon = unproject(p[:, :2])
+            out[s["id"]] = [steps(np.round(np.asarray(lon) * 1e5).astype(int)), steps(np.round(np.asarray(lat) * 1e5).astype(int)), steps(np.round(p[:, 2]).astype(int))]
+    path = os.path.join(OUT, "track.json")
+    with open(path, "w") as f: json.dump(out, f, separators=(",", ":"))
+    print(f"track.json {len(out)} sections, {sum(len(s[0]) for s in out.values())} points, {os.path.getsize(path) // 1000} kB")
+
+
+if __name__ == "__main__":
+    if len(sys.argv) < 2: raise SystemExit(__doc__)
+    DIR, names = sys.argv[1], set(sys.argv[2:]) or {"track", "globe", *LANDS}
+    os.makedirs(DIR, exist_ok=True); os.makedirs(OUT, exist_ok=True)
+    if "track" in names: track()
+    if "globe" in names: globe()
+    for name, how in LANDS.items():
+        if name in names: land(name, **how)
+    with open(os.path.join(OUT, "lands.json"), "w") as f: json.dump({k: dict(box=v["box"], night=v.get("night", False)) for k, v in LANDS.items()}, f, indent=2); f.write("\n")
+    with open(os.path.join(OUT, "credits.json"), "w") as f: json.dump(CREDITS, f, indent=2, ensure_ascii=False); f.write("\n")

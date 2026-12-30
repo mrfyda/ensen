@@ -1,0 +1,202 @@
+// BACKDROP WORKER — one train of the timetable in the game's own world, behind the menu, on a
+// thread of its own: however long it takes to make, no key of the menu waits for it. It draws
+// only while something in it moves.
+
+import { asElement, page, surface as standIn } from "./page-stand-in.ts";
+import { parseClock } from "../engine/service-runner.ts";
+import { eased } from "../route/camera-views.ts";
+import { glideAt } from "../route/glide.ts";
+import { hear } from "../route/start-steps.ts";
+import { timetabledDrive } from "../route/timetabled-drive.ts";
+import { runningAt } from "./by-the-clock.ts";
+import { atWindow, between, poseOf, SWAP_MS } from "./looks.ts";
+
+import type { CabView } from "../route/cab-view.ts";
+import type { Drive, Leg } from "../route/drive.ts";
+import type { Glide } from "../route/glide.ts";
+import type { OutsideView } from "../route/outside-view.ts";
+import type { TimedCall } from "./by-the-clock.ts";
+import type { Look } from "./looks.ts";
+
+/** A train, and when it comes and goes at each of its calls (ms). */
+export interface Shown { number: number; date: string; times: Pick<TimedCall, "arr" | "dep">[] }
+export type Size = [width: number, height: number, ratio: number];
+export type ToBackdrop =
+  /** Comes first. `shift` is how far the menu's clock is from the real one (ms). */
+  | { open: Shown; look: Look; canvas: OffscreenCanvas; cab: OffscreenCanvas; base: string; still: boolean; shift: number; size: Size }
+  | { size: Size }
+  | { go: Look; ms: number }
+  /** Not to be seen for now, or again. */
+  | { rest: boolean }
+  /** Has the cab made, so that the way into it is there when it is wanted. */
+  | { cab: true }
+  /** Along the train and into its cab, as far as the drive has come with loading. */
+  | { enter: Glide };
+export type FromBackdrop =
+  | { share: number } | { ready: true } | { failed: string }
+  /** It is seen from the cab now, in a picture of 16 to 9. `last` is what was seen before. */
+  | { inside: ImageBitmap }
+  /** How far apart its pictures are while the camera moves (ms). */
+  | { every: number };
+
+const post = (message: FromBackdrop, give: Transferable[] = []) => (self as unknown as Worker).postMessage(message, give);
+/** The least from one picture to the next, and how long nothing is drawn before it is looked again whether something moves (ms). */
+const PICTURE_MS = 15, LOOK_MS = 500;
+/** How near another train is seen to move (m), and after what jump of the clock the others are placed afresh (s). */
+const NEAR_M = 420, JUMP_S = 8;
+/** How much of the way in is outside the train; and where the Driver looks who comes in at the side: at the desk. */
+const OUTSIDE = 0.62, COMING_IN = { yaw: 0.62, pitch: -0.38, wider: 5 }, FOV = 58;
+/** So many pictures more after something has changed: shadows and mirrors take a few to follow. */
+const SETTLES = 40;
+
+const surface = standIn();
+let shift = 0, view: OutsideView, cabCanvas: OffscreenCanvas, size: Size, drive: Drive, leg: Leg, legAt = 0, calls: TimedCall[] = [], leaves = 0;
+let cab: CabView | null = null, cabAsked = false, goingIn = false, inside = false, resting = false, entering: { glide: Glide; since: number; from: Look } | null = null;
+let look: Look, before: Look, movedAt = 0, moveMs = 0, settle = SETTLES, lastTick = 0, lastPicture = 0, toldLight = 0;
+const every: number[] = [];
+
+const now = () => Date.now() + shift;
+const clockS = () => parseClock(drive.legs[0].runner.anchor.wallClock) + (now() - leaves) / 1000;
+const train = () => runningAt(calls, now());
+const looking = () => between(before, look, moveMs ? eased((performance.now() - movedAt) / moveMs) : 1);
+
+function fit([width, height, ratio]: Size) {
+  size = [width, height, ratio];
+  (globalThis as { devicePixelRatio: number }).devicePixelRatio = ratio;
+  // From the cab it is what a drive shows, which is always 16 to 9.
+  surface.size = inside ? [Math.min(width, (height * 16) / 9), Math.min(height, (width * 9) / 16)] : [width, height];
+  settle = SETTLES;
+}
+
+function go(to: Look, ms: number) {
+  before = looking();
+  look = to;
+  movedAt = performance.now();
+  moveMs = page.still ? 0 : ms;
+  settle = SETTLES;
+}
+
+async function open({ open: shown, look: first, canvas, cab: forCab, ...o }: Extract<ToBackdrop, { open: Shown }>) {
+  Object.assign(page, { base: o.base, still: o.still });
+  shift = o.shift;
+  cabCanvas = forCab;
+  look = before = first;
+  fit(o.size);
+  hear(({ share }) => post({ share }));
+  drive = await timetabledDrive(new URLSearchParams({ service: String(shown.number), date: shown.date }));
+  // A train that changes ends is there on the half of its way that it is on.
+  let done = 0;
+  const halves = drive.legs.map(({ runner }) => {
+    const stops = runner.stations.filter((s) => s.stop), times = shown.times.slice(done, done + stops.length);
+    done += stops.length - 1;
+    return times.map((t, i) => ({ ...t, m: stops[i].km * 1000 }));
+  });
+  leaves = halves[0][0].dep!;
+  legAt = Math.max(0, halves.findLastIndex((h) => now() >= h[0].dep!));
+  [leg, calls] = [drive.legs[legAt], halves[legAt]];
+  const { m, vel } = train();
+  view = await leg.outside(surface, m, clockS(), asElement(canvas));
+  view.setActive(true);
+  view.inCab(false);
+  drive.traffic?.begin(clockS(), { leg: legAt, posM: m, vel });
+  lastTick = now();
+  while (!view.readyAt(train().m)) {
+    draw(0);
+    await new Promise((r) => setTimeout(r, 8));
+  }
+  draw(0);
+  hear(null);
+  post({ ready: true });
+  requestAnimationFrame(loop);
+}
+
+function moves(): boolean {
+  if (entering || settle > 0 || (moveMs && performance.now() - movedAt < moveMs + 50)) return true;
+  const { m, vel } = train(), { line } = view.stands.world, { x, y } = line.at(line.fromEngine(m));
+  return vel > 0 || (drive.traffic?.now()?.near(x, y, NEAR_M).some((o) => o.vel > 0.05) ?? false);
+}
+
+function tick() {
+  const { m, vel } = train(), dt = (now() - lastTick) / 1000, at = { leg: legAt, posM: m, vel };
+  if (dt > JUMP_S) { drive.traffic?.begin(clockS(), at); settle = SETTLES; } else drive.traffic?.tick(dt, at);
+  lastTick = now();
+  if (performance.now() - toldLight > 15_000) {
+    toldLight = performance.now();
+    settle = Math.max(settle, 8);
+    leg.tellTime?.(view, clockS(), m);
+  }
+}
+
+function draw(dt: number) {
+  const { m, vel, standing } = train(), share = entering ? glideAt(entering.glide, performance.now() - entering.since) : 0;
+  view.pass(dt);
+  view.doors(standing);
+  settle--;
+  if (inside && cab) {
+    const left = (1 - Math.max(0, share - OUTSIDE) / (1 - OUTSIDE)) ** 2.4;
+    cab.face(COMING_IN.yaw * left, COMING_IN.pitch * left, FOV + COMING_IN.wider * left);
+    view.daylightAt(m, cab.outside);
+    cab.into = view.intoCab;
+    cab.render(null, { kmh: vel * 3.6, notch: -2, atEnd: false, vigilance: false, doorsOpen: standing }, dt);
+    view.renderFrom(m, vel, cab.eye);
+    return;
+  }
+  const { line } = view.stands.world;
+  if (entering) look = before = between(entering.from, atWindow(entering.from), eased(share / OUTSIDE));
+  view.renderPosed(m, vel, poseOf(line, line.fromEngine(m), looking(), size[0] / size[1]));
+  if (share > OUTSIDE && cab && !goingIn) void goIn(cab);
+}
+
+/** From the window into the cab. The page shows the last of the one until the first of the other is there. */
+async function goIn(cab: CabView) {
+  goingIn = true;
+  const last = await createImageBitmap(view.canvas);
+  post({ inside: last }, [last]);
+  await new Promise((r) => setTimeout(r, SWAP_MS));
+  inside = true;
+  fit(size);
+  view.setActive(false);
+  view.inCab(true);
+  cab.setActive(true);
+}
+
+function loop(t: number) {
+  if (resting) return;
+  requestAnimationFrame(loop);
+  const since = t - lastPicture;
+  if (since < PICTURE_MS) return;
+  if (!moves()) {
+    if (since > LOOK_MS) { tick(); lastPicture = t; }
+    return;
+  }
+  if (moveMs && since < LOOK_MS) every.push(since);
+  if (every.length === 60) post({ every: every.sort((a, b) => a - b).splice(0)[30] });
+  lastPicture = t;
+  tick();
+  draw(Math.min(0.05, since / 1000));
+}
+
+async function makeCab() {
+  const make = drive.train.hud?.cab;
+  if (cabAsked || !make) return;
+  cabAsked = true;
+  const [{ createCabView }, model] = await Promise.all([import("../route/cab-view.ts"), make(drive.trip)]);
+  const made = createCabView(surface, model, asElement(cabCanvas));
+  made.clearGlass(true);
+  cab = made;
+}
+
+const failed = (err: unknown) => post({ failed: err instanceof Error ? err.stack ?? err.message : String(err) });
+self.addEventListener("unhandledrejection", (e) => failed(e.reason));
+self.onmessage = ({ data }: MessageEvent<ToBackdrop>) => {
+  if ("open" in data) void open(data).catch(failed);
+  else if ("size" in data) fit(data.size);
+  else if ("go" in data) go(data.go, data.ms);
+  else if ("cab" in data) void makeCab().catch(failed);
+  else if ("enter" in data) entering = { glide: data.enter, since: performance.now(), from: entering?.from ?? looking() };
+  else if (resting !== data.rest) {
+    resting = data.rest;
+    settle = SETTLES;
+    if (!resting && view) requestAnimationFrame(loop);
+  }
+};

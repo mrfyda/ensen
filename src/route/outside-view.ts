@@ -42,6 +42,8 @@ import type { World } from "./world.ts";
 export interface OutsideView extends View3D {
   /** The train from the view that was gone to. `eye` is where the Driver looks out from, as it may have come from there or be on its way there. */
   render(posM: number, velMs: number, eye: Eye, dt: number): void;
+  /** The train from wherever the caller holds a camera. */
+  renderPosed(posM: number, velMs: number, pose: Pose): void;
   /** Goes to another view, by a flight or, with `cut`, at once. */
   go(view: ViewName, posM: number, velMs: number, eye: Eye, cut?: boolean): void;
   /** Whether a view shows the train where it is. */
@@ -76,9 +78,11 @@ export interface OutsideView extends View3D {
   dispose(): void;
 }
 
-interface OutsideViewOpts {
+export interface OutsideViewOpts {
   /** The canvas on top, which is the one the pointer reaches. */
   surface: HTMLCanvasElement;
+  /** What to draw on, where it is not to be a canvas of its own. */
+  canvas?: HTMLCanvasElement | OffscreenCanvas;
   /** Null leaves the track empty: the world is still there to be seen from the cab. */
   model: UnitModel | null;
   coupledUnits: number;
@@ -124,7 +128,7 @@ function shadersOf(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: TH
 export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView> {
   const model = o.model ?? unseen(o.lengthM ?? 100);
   const trainM = model.lengthM * o.coupledUnits, world = await o.world(trainM, model.contactWireM), { line } = world;
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+  const renderer = new THREE.WebGLRenderer({ canvas: o.canvas, antialias: true, powerPreference: "high-performance" });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.92;
   renderer.shadowMap.enabled = true;
@@ -201,11 +205,14 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
     const high = Math.PI / 2 + lift + pose.pitch;         // with nothing done to it, from straight above
     controls.minPolarAngle = Math.max(0, Math.PI - high - 1.5);
     controls.maxPolarAngle = Math.min(Math.PI, Math.PI - high + 0.07);
+    hold(pose);
+    return pose;
+  }
+  function hold(pose: Pose) {
     camera.position.set(pose.x - nose.x, pose.z - nose.z, -(pose.y - nose.y));
     camera.rotation.set(pose.pitch, pose.yaw - Math.PI / 2, -(pose.roll ?? 0));
     camera.fov = pose.fov;
     camera.updateProjectionMatrix();
-    return pose;
   }
 
   let width = 0, height = 0, ratio = 0;
@@ -304,6 +311,15 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
     return { x: x + nose.x, y: nose.y - z, z: y + nose.z, yaw: car.rotation.y + eye.yaw, pitch: car.rotation.z + eye.pitch, roll: leans?.rotation.x, fov: eye.fov, far: 20 };
   }
 
+  function take(posM: number, velMs: number, pose: Pose) {
+    const { s, off } = line.locate(pose.x, pose.y, line.indexAt(line.fromEngine(posM)), 80), rail = line.at(s).z;
+    eyeAt(s, pose.z < rail + 7 ? world.tunnels.dark(s, off, rail) : 0);
+    world.stand?.(s, camera.position);
+    living?.show(nose, camera);
+    shine(camera, pose.far, velMs);
+    renderer.render(scene, camera);
+  }
+
   const roll = new THREE.Quaternion(), fromEye = new THREE.Matrix4(), intoCab = new CabLightWatch(renderer, sun, world.root, world.mesher.surfaces.lampglass);
   world.keep(line.fromEngine(o.startM), 1300, true);        // it can be made while the rest is made ready
   // Name boards and plates are put up on the way; the shaders they take are made now.
@@ -382,12 +398,14 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
       fit();
       const pose = placeCamera(placeWorld(posM, velMs), velMs, eye, dt);
       showTrain(!rig.aboard);
-      const { s, off } = line.locate(pose.x, pose.y, line.indexAt(line.fromEngine(posM)), 80), rail = line.at(s).z;
-      eyeAt(s, pose.z < rail + 7 ? world.tunnels.dark(s, off, rail) : 0);
-      world.stand?.(s, camera.position);
-      living?.show(nose, camera);
-      shine(camera, pose.far, velMs);
-      renderer.render(scene, camera);
+      take(posM, velMs, pose);
+    },
+    renderPosed(posM, velMs, pose) {
+      fit();
+      placeWorld(posM, velMs);
+      hold(pose);
+      showTrain(true);
+      take(posM, velMs, pose);
     },
     dispose() {
       controls.dispose();

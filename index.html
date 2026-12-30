@@ -1,110 +1,37 @@
 <!doctype html>
+<html lang="en">
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="theme-color" content="#0b0e11" />
 <title>沿線 ENSEN</title>
 <link rel="stylesheet" href="/src/shell/shell.css" />
-<!-- three.js resolves as a normal dependency now (ensen#9 step 3); the vendored
-     copy and its import map are gone, along with every ?v= cachebuster. -->
+<!-- This page stays at the root, next to what it fetches: every address of content is
+     relative to the page. A drive opens in it as well (to-the-cab.ts). -->
 <body>
-
-<!-- ── Splash ─────────────────────────────────────────────────────────── -->
-<section id="view-splash" class="view" hidden>
-  <div class="splash-bg" aria-hidden="true"></div>
-  <div class="splash-inner">
-    <h1 class="wordmark">
-      <span class="kanji" lang="ja">沿線</span>
-      <span class="latin">ENSEN</span>
-    </h1>
-    <button id="splash-enter" class="press" aria-label="Begin — press space or enter">
-      press space to begin
-    </button>
-  </div>
-</section>
-
-<!-- ── Main menu ──────────────────────────────────────────────────────── -->
-<section id="view-menu" class="view" hidden>
-  <div class="menu-bg" aria-hidden="true"></div>
-  <header class="brand-corner" lang="ja">沿線 <span lang="en">ENSEN</span></header>
-  <nav class="menu" aria-label="Main menu">
-    <button class="menu-item" data-go="#departures">Departures</button>
-    <button class="menu-item" data-go="#routes">Filmed routes</button>
-    <button class="menu-item" data-overlay="how">How it works</button>
-    <button class="menu-item" data-overlay="about">About</button>
-  </nav>
-  <p class="menu-hint" aria-hidden="true">↑↓ select · enter confirm</p>
-</section>
-
-<!-- ── Route selection ────────────────────────────────────────────────── -->
-<section id="view-routes" class="view" hidden>
-  <header class="brand-corner" lang="ja">沿線 <span lang="en">ENSEN</span></header>
-  <div class="routes-layout">
-    <ul id="route-list" class="route-list" role="listbox" aria-label="Routes"></ul>
-    <article id="route-detail" class="route-detail" aria-live="polite"></article>
-  </div>
-  <p class="screen-hint" aria-hidden="true">↑↓ line · enter continue · esc back · <span id="music-hint">M music</span></p>
-</section>
-
-<!-- ── Service selection ──────────────────────────────────────────────── -->
-<section id="view-service" class="view" hidden>
-  <header class="brand-corner" lang="ja">沿線 <span lang="en">ENSEN</span></header>
-  <div id="service-body" class="service-layout"></div>
-  <p class="screen-hint" aria-hidden="true">↑↓ service · enter start · esc back</p>
-</section>
-
-<!-- ── Departures ────────────────────────────────────────────────────── -->
-<section id="view-departures" class="view" aria-label="Departures" hidden>
-  <header class="brand-corner" lang="ja">沿線 <span lang="en">ENSEN</span></header>
-  <div id="departures-body" class="service-layout"></div>
-  <p class="screen-hint">↑↓ train · enter open · ←→ day · S station · N now · esc back</p>
-</section>
-
-<!-- ── One train ──────────────────────────────────────────────────────── -->
-<section id="view-train" class="view" aria-label="Train" hidden>
-  <header class="brand-corner" lang="ja">沿線 <span lang="en">ENSEN</span></header>
-  <div id="train-body" class="svc-detail"></div>
-  <p class="screen-hint">↑↓ calls · tab stretch · enter drive · esc back</p>
-</section>
-
-<!-- ── Overlays ───────────────────────────────────────────────────────── -->
-<dialog id="overlay-how" class="overlay">
-  <h3>How it works</h3>
-  <p>Departures lists every train in the railway's own timetable, by station and
-     by the clock there. Take any of them: you drive it in the unit that runs it,
-     over the real track and land, by daylight or in the dark as the hour has it,
-     and to the railway's times. What is assumed, the page says.</p>
-  <p>A filmed route is a real cab-ride recording. You drive; the footage obeys.
-     Slower than the original driver and the world slows with you, faster and it
-     hurries — the recording is time-warped to your driving, frame-exact. Its
-     speeds, distances and timetable are measured from the recording itself.</p>
-  <table class="keys">
-    <tr><th scope="row">↑ / ↓</th><td>master controller — power / brake</td></tr>
-    <tr><th scope="row">space</th><td>coast</td></tr>
-    <tr><th scope="row">H</th><td>horn</td></tr>
-    <tr><th scope="row">P</th><td>pause</td></tr>
-    <tr><th scope="row">R</th><td>reset to departure</td></tr>
-    <tr><th scope="row">M</th><td>mute</td></tr>
-    <tr><th scope="row">enter</th><td>confirm what the service or the unit asks</td></tr>
-    <tr><th scope="row">T</th><td>timetable: on the desk, where the cab has a place for it</td></tr>
-    <tr><th scope="row">I</th><td>about this drive: what is assumed, and whose data it is</td></tr>
-    <tr><th scope="row">K</th><td>these keys, while driving</td></tr>
-    <tr><th scope="row">C</th><td>the next view: behind the train, ahead of it, at the curb, above, the driver's seat; with shift the one before</td></tr>
-    <tr><th scope="row">esc</th><td>back to the station's departures, or to the filmed routes</td></tr>
-  </table>
-  <button class="overlay-close" data-close>Close</button>
-</dialog>
-
-<dialog id="overlay-about" class="overlay">
-  <h3>About</h3>
-  <p><span lang="ja">沿線</span> (ensen) — "along the line". A driving experience
-     built from real cab-ride footage; a personal, unpublished project.</p>
-  <button class="overlay-close" data-close>Close</button>
-</dialog>
-
-<!-- One entry. The train profiles arrive through src/content/trains.ts, the music
-     through an import, and the globe lazily via a dynamic import so three.js
-     stays out of the initial load.
-
-     This page stays at the repo root, next to the content directories, because
-     every content URL is DOCUMENT-relative (`fetch("lines.yaml")`,
-     `routes/<id>/…`) -->
+<div id="menu">
+  <div id="still" aria-hidden="true"></div>
+  <script>
+    // The platform by the height of the sun there, before any other code has come.
+    (function () {
+      var at = Date.parse(new URLSearchParams(location.search).get("at")) || Date.now(), day = at / 864e5 - 10957.5, rad = Math.PI / 180;
+      var lean = Math.asin(0.3978 * Math.sin((280.46 + 0.98565 * day + 1.915 * Math.sin((357.5 + 0.9856 * day) * rad)) * rad));
+      var hour = ((at / 36e5) % 24 - 12.6) * 15, high = Math.asin(0.6255 * Math.sin(lean) + 0.7802 * Math.cos(lean) * Math.cos(hour * rad)) / rad;
+      var light = high < -7 ? "night" : high < 4 ? (hour < 0 ? "dawn" : "dusk") : high > 22 ? "noon" : hour < 0 ? "morning" : "afternoon";
+      document.getElementById("still").style.backgroundImage = "url(assets/menu/" + light + ".webp)";
+    })();
+  </script>
+  <div id="behind" aria-hidden="true"></div>
+  <div id="map" aria-hidden="true"></div>
+  <div id="shade" aria-hidden="true"></div>
+  <header>
+    <h1><b lang="ja">沿線</b> <span>ENSEN</span></h1>
+    <p id="where"></p>
+  </header>
+  <main id="words"></main>
+  <footer>
+    <button id="back" hidden>Back</button>
+    <button id="sound"></button>
+    <p id="keys" aria-hidden="true"></p>
+  </footer>
+</div>
 <script type="module" src="/src/shell/shell.ts"></script>

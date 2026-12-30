@@ -10,7 +10,7 @@ import type { NetworkSignals, RailwayNetwork, Scenery } from "../../schemas/type
 import type { Light, Stage } from "./light.ts";
 import type { Living } from "./living.ts";
 import type { NetworkWorld } from "./network-world.ts";
-import type { OutsideView } from "./outside-view.ts";
+import type { OutsideView, OutsideViewOpts } from "./outside-view.ts";
 import type { Maker } from "./world-makers.ts";
 
 /** Of network/rock.json, and of network/plants.json. */
@@ -38,6 +38,7 @@ interface BuiltWorldOpts extends WorldOpts {
   /** The world, if it is on its way already. */
   world?: Promise<NetworkWorld>;
   moment?: Parameters<Light["at"]>;
+  canvas?: OutsideViewOpts["canvas"];
   living?(stage: Stage, light: Light): Living;
   /** Told whose data the land is, or null where there is none. */
   learnt(scenery: Scenery["source"] | null): void;
@@ -55,7 +56,7 @@ export async function openBuiltWorld(surface: HTMLCanvasElement, startM: number,
   const coming = o.world ?? openNetworkWorld(o, startM);
   const [{ createOutsideView }, { createDaylight }, model] = await Promise.all([import("./outside-view.ts"), import("./daylight.ts"), o.unit.model?.() ?? null]);
   return createOutsideView({
-    surface, startM, model, coupledUnits: o.coupledUnits, lengthM: o.unit.spec.lengthM, trip: o.trip, living: o.living, moment: o.moment,
+    surface, canvas: o.canvas, startM, model, coupledUnits: o.coupledUnits, lengthM: o.unit.spec.lengthM, trip: o.trip, living: o.living, moment: o.moment,
     async world() {
       const world = await coming;
       o.learnt(world.scenery);

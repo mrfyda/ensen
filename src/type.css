@@ -1,0 +1,8 @@
+/* The game's own type, for the menu and the way into the cab. */
+@font-face { font-family: Zen; src: url(../assets/fonts/zen-latin-400.woff2); font-weight: 400; }
+@font-face { font-family: Zen; src: url(../assets/fonts/zen-latin-500.woff2); font-weight: 500; }
+@font-face { font-family: Zen; src: url(../assets/fonts/zen-latin-700.woff2); font-weight: 700; }
+@font-face { font-family: Zen; src: url(../assets/fonts/zen-latin-ext-400.woff2); font-weight: 400; unicode-range: U+0100-02FF; }
+@font-face { font-family: Zen; src: url(../assets/fonts/zen-latin-ext-500.woff2); font-weight: 500; unicode-range: U+0100-02FF; }
+@font-face { font-family: Zen; src: url(../assets/fonts/zen-latin-ext-700.woff2); font-weight: 700; unicode-range: U+0100-02FF; }
+@font-face { font-family: Zen; src: url(../assets/fonts/zen-ensen.ttf); unicode-range: U+6CBF, U+7DDA; }

@@ -11,6 +11,7 @@ import type { VideoSource } from "../media/webcodec-source.ts";
 import type { DriveTraffic } from "./drive-traffic.ts";
 import type { OutsideView } from "./outside-view.ts";
 import type { RouteWorld } from "./route-world.ts";
+import type { Coming } from "./way-in.ts";
 
 /** One run of a Service, driven forwards from end to end. A train that changes ends on the way has two. */
 export interface Leg {
@@ -24,8 +25,8 @@ export interface Leg {
   sounds: SoundWorld;
   /** The speed limits as the autopilot wants them told, in order along the line. */
   boards?: Board[];
-  /** Makes the view of its world, for a train that stands at `startM` when the Service's clock reads `clockS`. */
-  outside(surface: HTMLCanvasElement, startM: number, clockS: number): Promise<OutsideView>;
+  /** Makes the view of its world, for a train that stands at `startM` when the Service's clock reads `clockS`. `canvas`: what to draw it on, if not on one of its own. */
+  outside(surface: HTMLCanvasElement, startM: number, clockS: number, canvas?: OffscreenCanvas): Promise<OutsideView>;
   /** The built world, where `outside` is another and there is a Network to make it from. */
   built?(surface: HTMLCanvasElement, startM: number): Promise<OutsideView>;
   /** The part of it that a film shows, where the drive has none of its own. */
@@ -56,6 +57,8 @@ export interface Drive {
   film: Film | null;
   /** The other trains, and the signals. Null on a filmed Route: they are in the film. */
   traffic: DriveTraffic | null;
+  /** What is said of it while it is made ready. */
+  coming: Coming;
   /** Where a Player goes who has had enough, and what that is called. */
   back: { href: string; label: string };
   /** What the Player should know of this drive: a bus instead of the train, what is assumed. In full, for the debrief. */

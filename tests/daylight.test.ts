@@ -3,7 +3,7 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 
-import { sunAt } from "../src/route/daylight.ts";
+import { sunAt } from "../src/route/sun.ts";
 
 const LISBON = [38.72, -9.14] as const;
 const near = (got: number, want: number, within: number, what: string) => assert.ok(Math.abs(got - want) <= within, `${what}: ${got.toFixed(2)}, expected ${want}`);

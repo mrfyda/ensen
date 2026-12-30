@@ -79,8 +79,9 @@ export function reading({ at, right, up, lean }: Pick<CabCard, "at" | "right" | 
   return { yaw, pitch, fov: THREE.MathUtils.radToDeg(2 * Math.atan(CANVAS.h / 2 / scale)), place: { x: CANVAS.w / 2 + left * scale, y: CANVAS.h / 2 + top * scale, w: w * scale, h: h * scale } };
 }
 
-export function createCabView(surface: HTMLCanvasElement, cab: CabModel): CabView {
-  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: "high-performance" });
+/** `canvas`: what to draw it on, if not on one of its own. */
+export function createCabView(surface: HTMLCanvasElement, cab: CabModel, canvas?: OffscreenCanvas): CabView {
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.25;
   renderer.shadowMap.enabled = !cab.light;     // one that knows how light falls in it needs none

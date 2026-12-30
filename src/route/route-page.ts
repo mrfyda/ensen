@@ -35,9 +35,10 @@ import { createScoreWatch, NO_LIMIT, together } from "./hud-words.ts";
 import { createListener } from "./listener.ts";
 import { createHud } from "./service-hud.ts";
 import * as ServiceResults from "./service-results.ts";
-import { hear, told } from "./start-steps.ts";
+import { told } from "./start-steps.ts";
 import { cardOf, onPaper } from "./timetable-card.ts";
 import { PLAIN_EYE } from "./view-3d.ts";
+import * as WayIn from "./way-in.ts";
 import * as Windscreen from "./windscreen.ts";
 
 import type { Scorecard, ServiceEvent, ServiceRunner, ServiceView } from "../engine/service-runner.ts";
@@ -63,8 +64,7 @@ function need<T extends HTMLElement>(id: string): T {
   return el;
 }
 const status = need<HTMLDivElement>("status");
-status.textContent = "loading…";
-if (params.has("service")) hear(({ share, said }) => { status.textContent = `${said} ${Math.round(100 * share)} %`; });
+WayIn.begin();
 
 // Content arrives at run time, so the engine cannot be configured before it does.
 // Top-level await rather than wrapping the whole module in an async function:
@@ -73,6 +73,7 @@ const DRIVE: Drive = params.has("service")
   ? await (await import("./timetabled-drive.ts")).openTimetabled(params, status) ?? await new Promise<never>(() => {})
   : await (await import("./filmed-drive.ts")).openFilmed(params);
 const { train: TRAIN, film: FILM, traffic: TRAFFIC } = DRIVE, PHYS = TRAIN.physics;
+WayIn.tell(DRIVE.coming, DRIVE.back.href);
 
 // ── State ─────────────────────────────────────────────────────────────────
 let legAt = 0, LEG = DRIVE.legs[0];     // a train that changes ends on the way is driven as two
@@ -607,7 +608,7 @@ function frame(now: number) {
   nowMs = now;
   // The built world is made ahead of the train. Should it ever fall behind, clock and train wait for it.
   const there = ahead.shows === "film" || (outside?.readyAt(pos) ?? false);
-  if (waiting && there && outside) { waiting = false; hear(null); say(null); }
+  if (waiting && there && outside) { waiting = false; WayIn.arrive(); say(null); }
   const live = !paused && !finished && !waiting && there;
   if (live) {
     if (hands) drivenByHands(dt); else tick(dt);
@@ -685,6 +686,8 @@ function drivenByHands(dt: number) {
 // decoder to seek yet.
 document.title = `${DRIVE.title} · 沿線 ENSEN`;
 startService({ rewind: false });
+// The key that led here from the menu lets the page sound already.
+if (navigator.userActivation?.hasBeenActive) audio.start();
 
 // ── Dev-only inspection handle ───────────────────────────────────────────
 // ES module scope is not reachable from the console, unlike the classic scripts
@@ -755,7 +758,7 @@ async function loadProto(recording: boolean) {
 
 async function openFilm({ source, coord }: NonNullable<Drive["film"]>) {
   try {
-    await source.init((msg: string) => { status.textContent = msg; });
+    await source.init();
     sourceReady = true;
     if (DRIVE.prototype) void loadProto(true);
     // A Service taken up part-way was placed before there was a decoder to
@@ -768,13 +771,13 @@ async function openFilm({ source, coord }: NonNullable<Drive["film"]>) {
       console.error(err);
       // The simulation needs no footage, so a Unit with a model can still be driven.
       if (!outsideOn) await changeView(1, true);
-      if (!outsideOn) { say("ERROR: " + why); return; }
+      if (!outsideOn) { WayIn.giveUp(); say("ERROR: " + why); return; }
       noCab = why;
       nowMs = performance.now();             // no frame has set it yet, and news goes by it
       refuse(why);
     }
   }
-  say(null);
+  WayIn.arrive();
   requestAnimationFrame(frame);
 }
 

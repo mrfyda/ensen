@@ -40,6 +40,8 @@ export interface Board {
   /** The stations a Player can mean by what they typed, the likeliest first; with nothing typed, the ones to start from. */
   find(typed: string): Station[];
   station(id: string): Station | undefined;
+  /** How much of a main station it is: how many trains start or end there, and how many places they go to. */
+  weight(id: string): number;
   /** The film of a train, if a Route has it. */
   filmOf(calls: Call[]): Film | null;
   /** Routes that start here and are no train of the timetable. */
@@ -133,6 +135,7 @@ export function openBoard(tt: Timetable, films: Film[]): Board {
   return {
     rows, next, find, filmOf,
     station: (id) => tt.stations[byId.get(id) ?? -1],
+    weight: (id) => weight[byId.get(id) ?? -1] ?? 0,
     specials(stationId) {
       const here = names[byId.get(stationId)!];
       return films.filter((f) => !inTimetable.has(f) && means(words(f.meta.service.from), here));
@@ -154,6 +157,9 @@ export function lisbonClock(at: Date): { hm: string; half: boolean } {
   return { hm: `${h}:${m}`, half: s === "30" };
 }
 
+/** The same with seconds. */
+export const lisbonTimeOf = (at: Date) => clock(LISBON, at);
+
 /** What the Player's own clock reads, or null if it agrees with Lisbon's. */
 export function ownClock(now: Date, timeZone?: string): string | null {
   const own = reading(timeZone);
@@ -168,6 +174,12 @@ export const addDays = (date: string, days: number) => new Date(Date.parse(date)
 
 /** A real date, written as the timetable's are. Date.parse takes 30 February for 2 March. */
 export const isDate = (text: string) => /^\d{4}-\d{2}-\d{2}$/.test(text) && !Number.isNaN(Date.parse(text)) && addDays(text, 0) === text;
+
+/** How long it still is to a moment. */
+export function until(at: Date, now: Date): string {
+  const min = minutesUntil(at, now);
+  return min < 0 ? `left ${duration(-min * 60)} ago` : min === 0 ? "now" : `in ${duration(min * 60)}`;
+}
 
 export const minutesUntil = (at: Date, now: Date) => Math.floor(at.getTime() / MINUTE) - Math.floor(now.getTime() / MINUTE);
 
