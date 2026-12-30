@@ -103,8 +103,8 @@ export interface Inside { linings: Map<Lining, THREE.BufferGeometry>; floor: THR
 export function lineTunnel(t: Tunnels, bore: Bore, look: TunnelLook, centre: Place, floorTileM: number): Inside {
   const sheets = new Map<Lining, Sheet>(), floor = new Sheet(look.lamps), glass: THREE.BufferGeometry[] = [], long = bore.to - bore.from;
   const sheet = (of: Lining) => { let s = sheets.get(of); if (!s) sheets.set(of, s = new Sheet(look.lamps)); return s; };
-  const others = t.bores.filter((b) => b !== bore && b.from < bore.to && b.to > bore.from), rough = BULGE_M[look.walls] ?? BULGE_M[look.vault];
-  const alone = (s: number, a: Across) => !others.some((o) => { const b = t.across(o, s); return s > o.from && s < o.to && b.left < a.right + 2 && b.right > a.left - 2 && Math.abs(b.z - a.z) < 9; });
+  const highest = Math.max(...bore.roof), others = t.bores.filter((b) => b !== bore && b.from < bore.to && b.to > bore.from), rough = BULGE_M[look.walls] ?? BULGE_M[look.vault];
+  const alone = (s: number, a: Across) => !others.some((o) => { const b = t.across(o, s); return s > o.from && s < o.to && b.left < a.right + 2 && b.right > a.left - 2 && Math.abs(b.z - a.z) < 6; });
   /** Where another bore comes in, its opening is left out of the wall. */
   const opens = (s: number, a: Across, off: number, up: number) => others.some((o) => {
     const b = t.across(o, s);
@@ -180,7 +180,10 @@ export function lineTunnel(t: Tunnels, bore: Bore, look: TunnelLook, centre: Pla
   /** What shows where no ground lies over it; not where another bore runs beside it or into it. */
   function outside(to: Sheet, p: Row, q: Row, s: number, a: Across): void {
     if (bore.kind !== "slab" && !alone(s, a)) return;
-    const { beside, above } = bore.kind === "slab" ? SLAB : CASING, skin = (r: Row): [number, number][] => [[r.a.right + beside, FLOOR_M], [r.a.right + beside, r.a.roof + above], [r.a.left - beside, r.a.roof + above], [r.a.left - beside, FLOOR_M]];
+    const { beside, above } = bore.kind === "slab" ? SLAB : CASING;
+    // Under another one, or under track that has pressed its roof down (bores.ts), it is no thicker than there is room for.
+    const over = Math.min(a.roof < highest - 0.3 ? 0.1 : above, ...others.filter((o) => s > o.from && s < o.to).map((o) => t.across(o, s)).filter((b) => b.z > a.z + 6 && b.left < a.right + 1 && b.right > a.left - 1).map((b) => Math.max(0.02, b.z + FLOOR_M - 0.05 - a.z - a.roof)));
+    const skin = (r: Row): [number, number][] => [[r.a.right + beside, FLOOR_M], [r.a.right + beside, r.a.roof + over], [r.a.left - beside, r.a.roof + over], [r.a.left - beside, FLOOR_M]];
     const [one, two] = [skin(p), skin(q)];
     for (let i = 0; i < 3; i++) {
       const n = p.way(i === 0 ? 1 : i === 2 ? -1 : 0, i === 1 ? 1 : 0);

@@ -308,7 +308,7 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
     if (!near.length) return undefined;
     return (x, y, z) => {
       const { s, off } = line.locate(x, y, i, 40);
-      return near.some((b) => { if (s < b.from || s > b.to) return false; const a = tunnels.across(b, s); return Math.abs(a.z - z) > 1.5 && Math.abs(a.z - z) < 8 && off > a.left - 0.3 && off < a.right + 0.3; });
+      return near.some((b) => { if (s < b.from || s > b.to) return false; const a = tunnels.across(b, s); return Math.abs(a.z - z) > 1.5 && z - BED_M > a.z - 6 && z - BED_M < a.z + a.roof && off > a.left - 0.3 && off < a.right + 0.3; });
     };
   }
 
