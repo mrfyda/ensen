@@ -113,11 +113,11 @@ export function tileMesh(land: Heights, at: Place, sizeM: number, dig: Digging |
     // By a tunnel the ground is worked on, and has to be fine enough for it.
     const worked = near?.touches(x0, y0, step * n) ?? false;
     if (worked) { const finer = Math.ceil(step / 5); step /= finer; n *= finer; }
-    const sheet = (x0: number, y0: number, step: number, n: number, leftOut?: (x: number, y: number) => boolean, coarser?: (across: number, up: number) => boolean) => {
-      const ids: number[] = [], places: number[][] = [], surface: Pick<Heights, "at"> = coarser ? { at: (x, y) => settled(x, y) + rough(x, y, step) } : land;
+    const sheet = (x0: number, y0: number, step: number, n: number, leftOut?: (x: number, y: number) => boolean, coarser?: (across: number, up: number) => boolean, bank = false) => {
+      const ids: number[] = [], places: number[][] = [], surface: Pick<Heights, "at"> = bank ? { at: (x, y) => settled(x, y) + rough(x, y, step) } : land;
       for (let r = 0; r <= n; r++) for (let c = 0; c <= n; c++) {
         const x = x0 + c * step, y = y0 + r * step, a = Math.sign(c) - Math.sign(n - c), b = Math.sign(r) - Math.sign(n - r);
-        let z = coarser ? surface.at(x, y) : settled(x, y);
+        let z = bank ? surface.at(x, y) : settled(x, y);
         // Where it meets ground of larger cells it is as straight as their edge.
         if (coarser && a && b) { if (coarser(a, 0) || coarser(0, b) || coarser(a, b)) z = settled(x, y); }
         else if (coarser && a && coarser(a, 0)) z = settled(x, y0) + (r / n) * (settled(x, y0 + n * step) - settled(x, y0));
@@ -147,9 +147,9 @@ export function tileMesh(land: Heights, at: Place, sizeM: number, dig: Digging |
     const { ids, places } = sheet(x0, y0, step, n, split);
     if (split) for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
       const x = x0 + c * step, y = y0 + r * step;
-      if (byWater?.(x, y)) sheet(x, y, step / finer, finer); else if (banks.has(cellOf(x, y))) {
-        sheet(x, y, step / closer, closer, undefined, (across, up) => { const a = r + up, b = c + across; return a < 0 || b < 0 || a >= n || b >= n || !banks.has(a * 1000 + b); });
-      }
+      // One by the water that is a bank as well is split as a bank.
+      const bank = banks.has(cellOf(x, y)), beside = (across: number, up: number) => { const a = r + up, b = c + across; return a < 0 || b < 0 || a >= n || b >= n || banks.has(a * 1000 + b) !== bank || (!bank && !byWater!(x + across * step, y + up * step)); };
+      if (bank) sheet(x, y, step / closer, closer, undefined, beside, true); else if (byWater?.(x, y)) sheet(x, y, step / finer, finer, undefined, beside);
     }
     if (worked) return;
     // Down from the tile's own edge, but not into a tunnel.
@@ -218,6 +218,7 @@ function digging({ line, tunnels, ceiling, floor, apart, railed: [first, last] =
     z = settledBy({ ceiling: () => most, floor }, x, y, z);
     const at = bores.length ? locate(x, y) : null;
     if (!at) return z;
+    let hollow = Infinity;
     for (const b of bores) {
       if (at.s < b.from - 6 || at.s > b.to + 6) continue;
       const a = tunnels.across(b, Math.max(b.from, Math.min(b.to, at.s)));
@@ -234,8 +235,10 @@ function digging({ line, tunnels, ceiling, floor, apart, railed: [first, last] =
       // Beside a track over it that is as good as level the hill stands all the same.
       const own = most < a.z + 0.6 + 1.5 * Math.max(0, (a.right - a.left) / 2 - 5.5), beside = most < a.z + 3 && apart(x, y) > ROOM_M + 0.6;
       z = Math.max(z, within && (own || beside) ? cover : Math.min(cover, most));
+      // Where a cutting beside it leaves its roof bare, there is none inside it either.
+      if (at.off > a.left - 0.8 && at.off < a.right + 0.8 && z > a.z - BED_M && z < a.z + a.roof + 0.4) hollow = Math.min(hollow, a.z - BED_M);
     }
-    return z;
+    return Math.min(z, hollow);
   }
 
   interface Corner { id: number; x: number; y: number; z: number }
