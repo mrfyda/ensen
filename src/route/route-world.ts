@@ -7,6 +7,7 @@ import * as THREE from "three";
 import { Alignment } from "./alignment.ts";
 import { thinAtSpeed, thinOut } from "./land-surfaces.ts";
 import { createOverheadLine } from "./overhead-line.ts";
+import { besidePath, heapsOf, Standing, TRACKS_ROW_M, tracksBeside } from "./standing.ts";
 import { Tunnels } from "./tunnels.ts";
 import { CHUNK_M, createPartsBuilder } from "./world-parts.ts";
 import { GRASS_M, isGrass } from "./world.ts";
@@ -14,6 +15,7 @@ import { Mesher } from "./world-surfaces.ts";
 
 import type { TrackPlan } from "./alignment.ts";
 import type { Place } from "./ribbon.ts";
+import type { Heap } from "./standing.ts";
 import type { Bore } from "./tunnels.ts";
 import type { Part } from "./world-parts.ts";
 import type { Chunk, World } from "./world.ts";
@@ -74,10 +76,17 @@ export function createRouteWorld(o: RouteWorldOpts): RouteWorld {
   const chunks = new Map<number | Bore, Chunk>();
   let jobs: { key: number | Bore; run: () => void }[] = [];
   const add = (chunk: Chunk, parts: Part[]) => { for (const p of parts) { const it = mesher.mesh(p); if (it) chunk.group.add(it); } };
+  const standing = new Standing(), heaps = new Map<number | Bore, Heap[]>(), beside = tracksBeside(line, o.track.tracks);
+  const heapUp = (key: number, chunk: Chunk, parts: Part[]) => {
+    const made = heapsOf(parts, chunk, besidePath(line.points, line.indexAt(key * CHUNK_M), line.indexAt((key + 1) * CHUNK_M) + 1));
+    for (const h of made) standing.add(h);
+    heaps.set(key, [...(heaps.get(key) ?? []), ...made]);
+  };
 
   return {
-    line, root, tunnels, mesher, horizon: !!far, shades: tunnels.bores.length > 0,
+    line, root, tunnels, mesher, standing, horizon: !!far, shades: tunnels.bores.length > 0,
     groundAt: (s, off) => line.groundAt(s, off),
+    tracksAt: (s) => beside.get(Math.round(s / TRACKS_ROW_M)) ?? [],
     lampsAt: () => 0,
     roofedAt: () => 0,
     readyAt: () => true,
@@ -90,6 +99,8 @@ export function createRouteWorld(o: RouteWorldOpts): RouteWorld {
         root.remove(group);
         mesher.drop(group);
         chunks.delete(key);
+        for (const h of heaps.get(key) ?? []) standing.drop(h);
+        heaps.delete(key);
         jobs = jobs.filter((j) => j.key !== key);
       }
       const open = (key: number | Bore, at: Place): Chunk => {
@@ -102,7 +113,7 @@ export function createRouteWorld(o: RouteWorldOpts): RouteWorld {
         if (chunks.has(key)) continue;
         const chunk = open(key, builder.centre(key));
         for (const job of builder.jobs(key, chunk)) {
-          jobs.push({ key, run: () => { const { parts, boards } = job(); add(chunk, parts); for (const b of boards) chunk.group.add(mesher.board(b, chunk)); } });
+          jobs.push({ key, run: () => { const { parts, boards } = job(); heapUp(key, chunk, parts); add(chunk, parts); for (const b of boards) chunk.group.add(mesher.board(b, chunk)); } });
         }
         if (dressing) jobs.push({ key, run: () => dressing!(key, chunk) });
       }

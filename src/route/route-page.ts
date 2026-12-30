@@ -30,6 +30,7 @@ import { createTrainSound } from "../media/sound/train-sound.ts";
 import { loadTrain } from "../content/trains.ts";
 import { createServiceRunner, joinScorecards, formatClock } from "../engine/service-runner.ts";
 import { EB_NOTCH, HOLD_NOTCH, step } from "../engine/train-physics.ts";
+import { CALLED, viewAfter, VIEWS } from "./camera-views.ts";
 import { createScoreWatch, NO_LIMIT, together } from "./hud-words.ts";
 import { createListener } from "./listener.ts";
 import { createHud } from "./service-hud.ts";
@@ -43,6 +44,7 @@ import type { Hands, Sight } from "../engine/autopilot.ts";
 import type { Drive, Film, Leg } from "./drive.ts";
 import type { News, Scored, Sheet } from "./hud-words.ts";
 import type { CabView } from "./cab-view.ts";
+import type { ViewName } from "./camera-views.ts";
 import type { OutsideView } from "./outside-view.ts";
 import type { WindscreenPrototype } from "./windscreen-prototype.ts";
 import type { View3D } from "./view-3d.ts";
@@ -193,14 +195,16 @@ const refuse = (text: string) => tell(text, SHORT_MS, true);
 
 // ── Outside view: the same drive, seen from the lineside. Built on first use ──
 let outsideOn = false;
+/** The view that was asked for, and the last that was shown: a tunnel can show another. */
+let view: ViewName = "driver", seen: ViewName = "driver";
 let outside: OutsideView | null = null;
 let outsideLoad: Promise<OutsideView> | null = null;
 let noCab: string | null = null;                   // why there is no Recording to go back to
 
 async function loadOutside(make: Leg["outside"]): Promise<OutsideView> {
-  const view = await make(canvas, pos);
-  canvas.before(view.canvas);
-  return view;
+  const made = await make(canvas, pos);
+  canvas.parentElement!.prepend(made.canvas);      // behind the cab, which fades away before it
+  return made;
 }
 
 // Without a Recording the windscreen shows the built world, cab or no cab. It is behind
@@ -215,9 +219,8 @@ function say(text: string | null) {
 async function openWorld() {
   outside = await (outsideLoad ??= loadOutside(LEG.outside));
   outside.onTrouble = refuse;
-  outside.canvas.parentElement!.prepend(outside.canvas);
   LEG.tellTime?.(outside, SERVICE.view().clockS, pos);
-  showView();
+  if (outsideOn) goTo(view, true); else showView();
 }
 
 // ── The cab in 3D, where the Unit's skin models one. Until it has loaded, or if
@@ -304,8 +307,7 @@ function lookAhead() {
   const now = ahead.look(here ? sourceReady && film!.source.decoded.has(film!.frameAt(pos)) : null, built && (outside?.readyAt(pos) ?? false));
   if (!here) leaveFilm();
   if (now) {
-    if (now !== "over") outsideOn = false;
-    showView();
+    if (now !== "over" && outsideOn) goTo("driver", true); else showView();
     if (now === "over") tell("No film shows this part of the way. This is the built world.");
     else {
       const first = !cautioned && now === (BUILT ? "film" : "world");
@@ -325,6 +327,7 @@ let proto: WindscreenPrototype | null = null;
 
 function showView() {
   cab?.setActive(!outsideOn);
+  if (cab) cab.canvas.style.opacity = "";
   outside?.setActive(outsideOn);
   if (built) {
     cab?.clearGlass(ahead.shows === "world");
@@ -336,18 +339,45 @@ function showView() {
   if (overWorld()) canvas.style.background = "none";         // the world is drawn behind this canvas, cab or no cab
 }
 
-async function toggleOutside() {
-  if (!TRAIN.model) { refuse("No 3D model of this train yet"); return; }
-  if (outsideOn && noCab && ahead.shows === "film") { refuse(`No cab view: ${noCab}`); return; }
+const seated = () => cab?.eye ?? PLAIN_EYE;
+
+/** The view that is on: the one that was asked for, or in a tunnel perhaps another. */
+const viewOn = (): ViewName => (outsideOn && outside ? outside.shown.view : "driver");
+const NO_ROOM = "In a tunnel there is no place above the train or beside it, and no light behind it.";
+const has = (v: ViewName) => (v === "driver" ? !(noCab && ahead.shows === "film") : outside!.works(v, pos)), lacks = (v: ViewName) => (v === "driver" ? `No cab view: ${noCab}` : NO_ROOM);
+
+/** Makes ready what the train is seen from outside with. */
+async function readyOutside(): Promise<boolean> {
+  if (!TRAIN.model) { refuse("No 3D model of this train yet"); return false; }
   try {
     await (outsideLoad ??= loadOutside(LEG.outside));
     outside = await outsideLoad;                 // the built world may have been asked for in its place meanwhile
   } catch (err) {
     console.error(err);
     refuse("Outside view unavailable");
-    return;
+    return false;
   }
-  outsideOn = !outsideOn;
+  return true;
+}
+
+/** Goes on to the next view of the train, or with -1 to the one before. */
+async function changeView(way: 1 | -1, cut = false) {
+  if (!await readyOutside()) return;
+  const now = viewOn(), left = viewAfter(now, way, () => true), next = viewAfter(now, way, has);
+  goTo(next, cut);
+  if (next !== left) tell(lacks(left));
+}
+
+async function pickView(v: ViewName) {
+  if (v === viewOn() || !await readyOutside()) return;
+  if (has(v)) goTo(v); else tell(lacks(v));
+}
+
+function goTo(next: ViewName, cut = false) {
+  if (!outside) return;
+  view = seen = next;
+  outside.go(next, pos, paused ? 0 : vel, seated(), cut);
+  outsideOn = next !== "driver" || outside.shown.flying;
   showView();
 }
 
@@ -382,15 +412,14 @@ const pressed = (e: KeyboardEvent) => {
     paused = !paused;
     if (hud.sheet !== "debug") hud.close();
   }
-  if (key === "v" && once) { void toggleOutside(); }
+  if ((key === "c" || key === "v") && once) { void changeView(e.shiftKey ? -1 : 1); }
   if (key === "f" && once) { void changeAhead(); }
-  const view = view3d();
-  if (view) {
-    if (key === "c" && once) view.nextShot();
-    if (e.key === "ArrowLeft") { view.turn(-1); e.preventDefault(); }
-    if (e.key === "ArrowRight") { view.turn(1); e.preventDefault(); }
-    if (e.key === "+" || e.key === "=") view.zoom(0.9);
-    if (e.key === "-") view.zoom(1 / 0.9);
+  const looks = view3d();
+  if (looks) {
+    if (e.key === "ArrowLeft") { looks.turn(-1); e.preventDefault(); }
+    if (e.key === "ArrowRight") { looks.turn(1); e.preventDefault(); }
+    if (e.key === "+" || e.key === "=") looks.zoom(0.9);
+    if (e.key === "-") looks.zoom(1 / 0.9);
   }
   // frame scrub while paused (for pinning switch crossings)
   if (paused && e.key === ".") { stepFrame(+1); e.preventDefault(); }
@@ -436,8 +465,8 @@ function drawCover(src: VideoFrame) {
 }
 
 // ── The display ───────────────────────────────────────────────────────────
-const hud = createHud(document.body, { title: DRIVE.about, assumed: DRIVE.assumed, credits: DRIVE.credits }, (key) => pressed(new KeyboardEvent("keydown", { key })), (view) => { if (view !== viewNow()) void toggleOutside(); });
-const VIEWS = TRAIN.model ? ["Driver", "Outside"] : ["Driver"], viewNow = () => VIEWS[Number(outsideOn)];
+const hud = createHud(document.body, { title: DRIVE.about, assumed: DRIVE.assumed, credits: DRIVE.credits }, (key) => pressed(new KeyboardEvent("keydown", { key })), (i) => void pickView(VIEWS[i]));
+const VIEW_NAMES = TRAIN.model ? VIEWS.map((v) => CALLED[v]) : [];
 
 /** The clock as it is shown: it rolls over a wait that is cut short. */
 function clockShown(v: ServiceView): ServiceView {
@@ -449,13 +478,13 @@ function clockShown(v: ServiceView): ServiceView {
 
 function display(frameIdx: number) {
   if (finished || waiting) { hud.hide(); return; }
-  const v = SERVICE.view(), instruments = !outsideOn && !cab && TRAIN.hud?.draw ? TRAIN.hud : null, card = !outsideOn && cab ? cab.card : null, reads = hud.sheet === "timetable";
+  const v = SERVICE.view(), instruments = !outsideOn && !cab && TRAIN.hud?.draw ? TRAIN.hud : null, card = cab?.card, reads = hud.sheet === "timetable" && !outsideOn;
   if (instruments) { instruments.draw!(ctx, { kmh: vel * KMH, notch, atEnd: pos >= LEG.totalM }); drawnOver = true; }
   if (cardDue) {
     cardDue = false;
     const now = cardOf(wholeCard(), v);
     hud.card(now);
-    if (cab?.card) cab.card.write(onPaper(now, cab.card.form));
+    card?.write(onPaper(now, card.form));
   }
   card?.read(reads);
   const brings = other();
@@ -463,7 +492,7 @@ function display(frameIdx: number) {
     view: clockShown(v), signal: TRAFFIC?.signal ?? null, wait: TRAFFIC?.wait(nowMs, v) ?? [], news, scored: scored && nowMs < scored.until ? scored : null,
     kmh: vel * KMH, notch, nowMs, paused, restart: confirmRestart, other: brings && { sight: brings, coming: ahead.coming !== null },
   }, {
-    panel: instruments?.panel ?? null, paper: card && reads ? card.place : null, views: { names: VIEWS, now: viewNow() }, outside: outsideOn || (!BUILT && ahead.shows === "world"),
+    panel: instruments?.panel ?? null, paper: card && reads ? card.place : null, views: { names: VIEW_NAMES, now: VIEWS.indexOf(viewOn()) }, outside: outsideOn || (!BUILT && ahead.shows === "world"),
     sound: !audio.started ? "none yet" : audio.muted ? "off" : "on", dip: clockRoll ? 0.75 * Math.sin((Math.PI * (nowMs - clockRoll.t0)) / clockRoll.durMs) : 0, debug: () => debugLines(v, frameIdx),
   });
 }
@@ -577,7 +606,7 @@ function frame(now: number) {
     if (hands) drivenByHands(dt); else tick(dt);
   }
   const idx = film ? film.frameAt(pos) : 0;
-  listener.tell(audio, { posM: pos, velMs: vel, notch, live }, { outside, outsideOn, eye: cab?.eye ?? PLAIN_EYE });
+  listener.tell(audio, { posM: pos, velMs: vel, notch, live }, { outside, outsideOn: outsideOn && !outside?.shown.aboard, eye: seated() });
   if (sourceReady) film?.source.ensure(idx);  // keeps decoding, so the cab is there to cut back to
   lookAhead();
   const world = ahead.shows === "world", due = now - toldMs > 500;
@@ -586,19 +615,19 @@ function frame(now: number) {
   if (outside && due) { toldMs = now; LEG.tellTime?.(outside, SERVICE.view().clockS, pos); }
   if (outsideOn && outside) {
     wipe();
-    outside.render(pos, paused ? 0 : vel, dt);
+    outside.render(pos, paused ? 0 : vel, seated(), dt);
+    const { shown } = outside;
+    if (cab) {
+      if (shown.cab) drawCab(cab, film?.source.get(idx) ?? null, world, dt, false);
+      Object.assign(cab.canvas.style, { display: shown.cab ? "block" : "none", opacity: String(shown.cab) });
+    }
+    if (viewOn() !== seen) { seen = viewOn(); if (seen !== view) tell(NO_ROOM); }
+    if (shown.view === "driver" && !shown.flying) { outsideOn = false; showView(); }
   } else {
     const fr = film?.source.get(idx) ?? null;
     if (cab) {
-      cab.into = world && outside ? outside.intoCab : null;
-      if (world && outside) outside.daylightAt(pos, cab.outside);
       wipe();
-      const drawn = cab.render(fr, {
-        kmh: vel * KMH, notch, atEnd: pos >= LEG.totalM,
-        vigilance: SERVICE.view().confirm?.kind === "device",
-        doorsOpen: SERVICE.view().doorsOpen,
-      }, dt, quick && cabAgo < CAB_EVERY);
-      cabAgo = drawn ? 1 : cabAgo + 1;
+      cabAgo = drawCab(cab, fr, world, dt, quick && cabAgo < CAB_EVERY) ? 1 : cabAgo + 1;
     } else if (world || proto?.world()) {
       wipe();
     } else if (fr) {
@@ -606,12 +635,23 @@ function frame(now: number) {
       drawnOver = true;
     }
     // Behind the film the built world goes along, and is drawn now and then, so that what is new in it is on the graphics card.
-    if (world || (built && due)) outside?.renderFrom(pos, paused ? 0 : vel, cab?.eye ?? PLAIN_EYE, quick && cabAgo === 1);
+    if (world || (built && due)) outside?.renderFrom(pos, paused ? 0 : vel, seated(), quick && cabAgo === 1);
     else if (built) outside?.follow(pos, vel);
     proto?.render(pos, paused ? 0 : vel);
   }
   display(idx);
   requestAnimationFrame(frame);
+}
+
+/** The cab, lit by what is before its windows: the film, or the built world. Returns whether it was drawn anew. */
+function drawCab(cab: CabView, fr: VideoFrame | null, world: boolean, dt: number, rests: boolean): boolean {
+  cab.into = world && outside ? outside.intoCab : null;
+  if (world && outside) outside.daylightAt(pos, cab.outside);
+  return cab.render(fr, {
+    kmh: vel * KMH, notch, atEnd: pos >= LEG.totalM,
+    vigilance: SERVICE.view().confirm?.kind === "device",
+    doorsOpen: SERVICE.view().doorsOpen,
+  }, dt, rests);
 }
 
 // ── The autopilot, for the checks that drive the page (tests/drive-browser.ts) ──
@@ -659,6 +699,7 @@ if (import.meta.env.DEV) {
     get outside() { return outside; },
     get cab() { return cab; },
     get shows() { return ahead.shows; },
+    get view() { return viewOn(); },
     get film() { return film; },
     get traffic() { return TRAFFIC; },
     get waiting() { return waiting; },
@@ -719,7 +760,7 @@ async function openFilm({ source, coord }: NonNullable<Drive["film"]>) {
     else {
       console.error(err);
       // The simulation needs no footage, so a Unit with a model can still be driven.
-      if (!outsideOn) await toggleOutside();
+      if (!outsideOn) await changeView(1, true);
       if (!outsideOn) { say("ERROR: " + why); return; }
       noCab = why;
       nowMs = performance.now();             // no frame has set it yet, and news goes by it

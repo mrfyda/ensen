@@ -46,14 +46,16 @@ dev path.
 position below full service brake, 10 s release lockout) · `Space` coast ·
 `Enter` confirm (the departure check, the 600 m approach, and whatever your
 Unit's own safety device asks) · `T` the timetable, on the desk where the cab has a
-place for it, and up again · `H` horn · `M` mute · `P` pause (freezes clock and physics together) · `V` cab / outside view,
-where the Unit has a 3D model · `F` the film or the built world, where there are both · `I` what is assumed on this drive and whose data it is ·
+place for it, and up again · `H` horn · `M` mute · `P` pause (freezes clock and physics together) · `C` or `V` the next view of
+the train, with shift the one before, where the Unit has a 3D model · `F` the film or the built world, where there are both · `I` what is assumed on this drive and whose data it is ·
 `K` these keys · `R` restart the service (asks
 first) · `D` debug · `Esc` abandon, back to the station's board or the filmed Routes —
-records nothing. In the outside view, drag or
-`←`/`→` rotates, scroll or `+`/`-` zooms, and `C` steps through camera positions.
-The same controls look around the cab where it is modelled in 3D; without WebGL it falls
-back to the flat HUD.
+records nothing. The views are **Behind**, **Ahead**, **Curb** (by the line, while the train
+goes past), **Above** and **Driver**; the camera flies from one to the next, and by itself goes
+over to the side where nothing hides the train. In a long tunnel it goes along inside before the
+train, and only Ahead and Driver are to be had there. From outside, drag or
+`←`/`→` rotates, and scroll or `+`/`-` zooms. The same controls look around
+the cab where it is modelled in 3D; without WebGL it falls back to the flat HUD.
 
 `F`, or the button at the lower right, changes what the windscreen shows while the
 train is driven, and nothing else. On Campolide → Alverca it puts the national network's track

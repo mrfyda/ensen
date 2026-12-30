@@ -37,7 +37,7 @@ const names = await page.evaluate(async (outside) => {
     hud.card(card);
     if (sheet) hud.toggle(sheet);
     paper?.write(onPaper(card, paper.form));
-    const around = { panel: flat, paper: reads ? paper.place : null, views: { names: ["Behind", "Ahead", "Curb", "Above", "Driver"], now: outside ? "Behind" : "Driver" }, outside, sound: buttons ? "off" : "on", dip: 0, debug: () => ["train  CP UQE 3500", "pos    0.0 / 40600.0 m"] };
+    const around = { panel: flat, paper: reads ? paper.place : null, views: { names: ["Behind", "Ahead", "Curb", "Above", "Driver"], now: outside ? 0 : 4 }, outside, sound: buttons ? "off" : "on", dip: 0, debug: () => ["train  CP UQE 3500", "pos    0.0 / 40600.0 m"] };
     // The page's own display has the card up again otherwise.
     clearInterval(now);
     now = window.setInterval(() => paper?.read(!!reads), 4);
