@@ -256,9 +256,10 @@ export class WorldBuilder {
       for (const [species, places] of things.plants(x, y, TILE_M, centre, lies, raster, far, shore)) plants.push({ species, places: matrices(places, species === "leafy" || species === "bush" ? 1.12 : 1) });
     }
     const spans = things?.spans(x, y, TILE_M, centre, lies, rails, surveyed, !!STONE_OF[this.rockAt(x + TILE_M / 2, y + TILE_M / 2) ?? "earth"]);
+    const clear = (g: THREE.BufferGeometry | null) => (dig ? dig.tunnels.clear(g, centre, (ours[0] + ours[ours.length - 1]) >> 1, ((ours[ours.length - 1] - ours[0]) >> 1) + 40) : g);
     return {
       what: "tile", id, centre, wet: things?.levels(x, y, TILE_M) ?? [], shore: shore?.picture() ?? null, ground: bounded(ground), picture: this.picture(TILE_PX, x, y, TILE_M, square, false), marks: await this.marks(ours.length ? NEAR_PX : TILE_PX, x, y, square, rails), rock: this.rockAt(x + TILE_M / 2, y + TILE_M / 2),
-      houses: nullable(things?.houses(id, centre, lies, rails, (u, v) => far !== null && far(u, v) < CLOSE_M, platforms, STONE_OF[this.rockAt(x + TILE_M / 2, y + TILE_M / 2) ?? "earth"] ?? null) ?? null), boards: things?.names(id, centre, lies, rails, (name) => this.nameOf(name)) ?? [], spans: nullable(spans?.decks ?? null), walls: { stone: nullable(spans?.stone ?? null), plaster: nullable(spans?.plaster ?? null), steel: nullable(spans?.steel ?? null) }, plants,
+      houses: nullable(things?.houses(id, centre, lies, rails, (u, v) => far !== null && far(u, v) < CLOSE_M, platforms, STONE_OF[this.rockAt(x + TILE_M / 2, y + TILE_M / 2) ?? "earth"] ?? null) ?? null), boards: things?.names(id, centre, lies, rails, (name) => this.nameOf(name)) ?? [], spans: nullable(spans?.decks ?? null), walls: { stone: nullable(clear(spans?.stone ?? null)), plaster: nullable(clear(spans?.plaster ?? null)), steel: nullable(clear(spans?.steel ?? null)) }, plants,
     };
   }
 

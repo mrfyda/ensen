@@ -302,6 +302,16 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
     return g.setAttribute("dark", new THREE.BufferAttribute(dark, 1));
   }
 
+  /** Whether a place is inside a tunnel that lies lower or higher than a rail there. */
+  function inOther(key: number): ((x: number, y: number, z: number) => boolean) | undefined {
+    const near = tunnels.bores.filter((b) => b.from < (key + 1) * CHUNK_M + 20 && b.to > key * CHUNK_M - 20), i = line.indexAt((key + 0.5) * CHUNK_M);
+    if (!near.length) return undefined;
+    return (x, y, z) => {
+      const { s, off } = line.locate(x, y, i, 40);
+      return near.some((b) => { if (s < b.from || s > b.to) return false; const a = tunnels.across(b, s); return Math.abs(a.z - z) > 1.5 && Math.abs(a.z - z) < 8 && off > a.left - 0.3 && off < a.right + 0.3; });
+    };
+  }
+
   // ── One length ───────────────────────────────────────────────────────────
   function jobs(key: number, centre: Place): (() => Built)[] {
     const mine = pieces.get(key) ?? [], stops = platformsIn.get(key) ?? [];
@@ -328,7 +338,7 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
         for (const { bridge, span } of spansIn.get(key) ?? []) raise(bridge, span, below, into, centre);
         return made(...builtOf(into));
       },
-      () => made(...beds(mine, beside, (x, y) => bridged.has(`${x} ${y}`), centre)),
+      () => made(...beds(mine, beside, (x, y) => bridged.has(`${x} ${y}`), centre, inOther(key))),
       () => made(...[...Map.groupBy(mine.filter((p) => !p.slab), (p) => `${p.gaugeM} ${p.bed.timber} ${p.bed.brown}`).values()].flatMap((laid) => sleepers(laid, o.sleeperSpacingM, key, centre))),
       () => {
         const out = none();

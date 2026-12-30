@@ -65,6 +65,7 @@ export function findBores(line: Alignment, tracks: Laid[], from: number, to: num
         if (Math.abs(z - g.z) < LEVEL_M) {
           if (!dark && g.left - TIGHT_M < off && off < g.right + TIGHT_M) { g.left = Math.min(g.left, off); g.right = Math.max(g.right, off); }
         } else if (z > g.z && g.left - OVER_M < off && off < g.right + OVER_M) g.up = Math.min(g.up, z - g.z);
+        else if (dark && Math.abs(z - g.z) < 9) { if (off < g.left - OVER_M) g.least = Math.max(g.least, (off + g.left) / 2 + SIDE_M); else if (off > g.right + OVER_M) g.most = Math.min(g.most, (off + g.right) / 2 - SIDE_M); }
         else if (z > g.z && z < g.z + 9) { if (off < g.left) g.least = Math.max(g.least, off + BY_WALL_M); else g.most = Math.min(g.most, off - BY_WALL_M); }
       }
     }

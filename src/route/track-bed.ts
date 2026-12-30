@@ -147,8 +147,8 @@ class Sheet {
   }
 }
 
-/** Ballast, rails and their heads, for some lengths of track among `all` that are near. No stones lie beside the ballast where a bridge has its walls. */
-export function beds(laid: Piece[], all: Piece[], onBridge: (x: number, y: number) => boolean, centre: Place): Part[] {
+/** Ballast, rails and their heads, for some lengths of track among `all` that are near. No stones lie beside the ballast where a bridge has its walls, nor `within` a tunnel beside it, lower or higher than a rail at `z`. */
+export function beds(laid: Piece[], all: Piece[], onBridge: (x: number, y: number) => boolean, centre: Place, within?: (x: number, y: number, z: number) => boolean): Part[] {
   const bed = new Sheet(centre), feet = new Sheet(centre), rust = new Ribbon(centre), head = new Ribbon(centre);
   for (const it of laid) {
     const { points: p, z, dark, lamp, bare, along, gaugeM, bed: { brown } } = it, others = all.filter((q) => q !== it);
@@ -157,7 +157,9 @@ export function beds(laid: Piece[], all: Piece[], onBridge: (x: number, y: numbe
       const near = stretchesNear(others, x, y, REACH_M), mix = (v?: number[]) => (v ? v[i] + f * ((v[i + 1] ?? v[i]) - v[i]) : 0), shine = mix(lamp), bridge = onBridge(p[2 * i], p[2 * i + 1]);
       /** A point of the section moved to where the stones really lie there, and what they look like. */
       const place = (right: number, up: number): [[number, number, number, number, number], number[]] => {
-        const off = Math.min(Math.abs(right), offFrom(near, x + rx * right, y + ry * right)), [out, lift] = relief(x + rx * right, y + ry * right, off, gaugeM), r = right + (bridge ? 0 : Math.sign(right) * out);
+        const off = Math.min(Math.abs(right), offFrom(near, x + rx * right, y + ry * right)), [out, lift] = relief(x + rx * right, y + ry * right, off, gaugeM), reach = right + (bridge ? 0 : Math.sign(right) * out);
+        let r = reach;
+        if (within) while (Math.abs(r) > 1.35 && within(x + rx * r, y + ry * r, h)) r -= 0.15 * Math.sign(r);
         return [[x + rx * r, y + ry * r, h + up + lift, run, right], dirt(x + rx * right, y + ry * right, off, gaugeM, brown, shine)];
       };
       const across = section.map(([right, up]) => place(right, up));

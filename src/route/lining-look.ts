@@ -24,7 +24,7 @@ interface Look {
 const LOOKS: Record<Lining, Look> = {
   ashlar: { picture: "ashlar", tint: [0.5, 0.51, 0.52], own: 0.35, soot: 1.15, lime: 0.85, seamM: 0, relief: 0.6 },
   brick: { picture: "brick", tint: [0.62, 0.6, 0.58], own: 0.75, soot: 1.25, lime: 0.8, seamM: 0, relief: 1.2 },
-  concrete: { picture: "formwork", tint: [0.56, 0.57, 0.57], own: 0.8, soot: 0.75, lime: 0.7, seamM: 10, relief: 1 },
+  concrete: { picture: "formwork", tint: [0.5, 0.52, 0.54], own: 0.45, soot: 0.8, lime: 0.7, seamM: 10, relief: 1 },
   sprayed: { picture: "boulder", tint: [0.58, 0.59, 0.6], own: 0.3, soot: 0.95, lime: 0.7, seamM: 0, relief: 0.8 },
   rock: { picture: "boulder", tint: [0.58, 0.58, 0.57], own: 0.75, soot: 1.05, lime: 0.35, seamM: 0, relief: 1.6 },
 };

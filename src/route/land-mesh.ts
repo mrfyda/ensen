@@ -330,24 +330,31 @@ function digging({ line, tunnels, ceiling, floor, apart, railed: [first, last] =
   function shelved(t: Corner[], middle: Pick<Point, "x" | "y">, low: number, soup: Soup, at: Place): Point[][] | null {
     const on = locate(middle.x, middle.y);
     if (!on) return null;
-    const pose = line.at(on.s), sin = Math.sin(pose.heading), cos = Math.cos(pose.heading), right = (v: Pick<Point, "x" | "y">) => (v.x - pose.x) * sin - (v.y - pose.y) * cos, off = t.map(right);
+    const pose = line.at(on.s), sin = Math.sin(pose.heading), cos = Math.cos(pose.heading), right = (v: Pick<Point, "x" | "y">) => (v.x - pose.x) * sin - (v.y - pose.y) * cos;
+    let shapes: Point[][] = [t];
     for (const b of bores) {
       if (b.kind === "slab" || on.s < b.from || on.s > b.to) continue;
-      const a = tunnels.across(b, on.s);
-      if (low > a.z + a.roof + 0.2) continue;
-      for (const [i, edge] of sides(b, on.s, a).entries()) {
-        const side = i ? 1 : -1;
-        const over = off.map((v) => (edge - v) * side > 0), inner = t.filter((_, i) => over[i]), outer = t.filter((_, i) => !over[i]);
-        if (!inner.length || !outer.length || Math.min(...inner.map((v) => v.z)) < a.z + a.roof || Math.min(...outer.map((v) => v.z)) > a.z + a.roof) continue;
-        const cut = [0, 1, 2].flatMap((i) => { const j = (i + 1) % 3; if (over[i] === over[j]) return []; const f = (edge - off[i]) / (off[j] - off[i]), [p, q] = over[i] ? [t[i], t[j]] : [t[j], t[i]]; return [{ i, x: t[i].x + f * (t[j].x - t[i].x), y: t[i].y + f * (t[j].y - t[i].y), high: p.z, low: Math.min(q.z, p.z) }]; });
-        const face = [sin * side, 0, cos * side], wall = cut.flatMap((c) => [c.high, c.low].map((z) => soup.add(c.x - at.x, z - at.z, -(c.y - at.y), face)));
-        // Seen from beyond the wall.
-        const onward = ((cut[1].x - cut[0].x) * cos + (cut[1].y - cut[0].y) * sin) * side;
-        soup.index.push(...(onward > 0 ? [wall[0], wall[1], wall[2], wall[2], wall[1], wall[3]] : [wall[0], wall[2], wall[1], wall[2], wall[3], wall[1]]));
-        return [true, false].map((inside) => [0, 1, 2].flatMap((i): Point[] => { const c = cut.find((v) => v.i === i); return [...(over[i] === inside ? [t[i]] : []), ...(c ? [{ x: c.x, y: c.y, z: inside ? c.high : c.low }] : [])]; }));
-      }
+      const a = tunnels.across(b, on.s), top = a.z + a.roof;
+      if (low > top + 0.2) continue;
+      for (const [i, edge] of sides(b, on.s, a).entries()) shapes = shapes.flatMap((p) => split(p, edge, i ? 1 : -1, top) ?? [p]);
     }
-    return null;
+    return shapes.length > 1 ? shapes : null;
+
+    /** A shape in two, high over the tunnel and low beside it, with a face between, if it goes from the one to the other. */
+    function split(p: Point[], edge: number, side: number, top: number): Point[][] | null {
+      const off = p.map(right), over = off.map((v) => (edge - v) * side > 0), high = p.filter((_, i) => over[i]).map((v) => v.z), beside = p.filter((_, i) => !over[i]).map((v) => v.z);
+      if (!high.length || !beside.length || Math.max(...high) < top || Math.min(...beside) > top) return null;
+      const cut = p.flatMap((v, i) => {
+        const j = (i + 1) % p.length, w = p[j], f = (edge - off[i]) / (off[j] - off[i]), [inner, outer] = over[i] ? [v, w] : [w, v];
+        return over[i] === over[j] ? [] : [{ i, x: v.x + f * (w.x - v.x), y: v.y + f * (w.y - v.y), high: Math.max(inner.z, top + 0.3), low: Math.min(inner.z, outer.z) }];
+      });
+      if (cut.length !== 2) return null;
+      const face = [sin * side, 0, cos * side], wall = cut.flatMap((c) => [c.high, c.low].map((z) => soup.add(c.x - at.x, z - at.z, -(c.y - at.y), face)));
+      // Seen from beyond the wall.
+      const onward = ((cut[1].x - cut[0].x) * cos + (cut[1].y - cut[0].y) * sin) * side;
+      soup.index.push(...(onward > 0 ? [wall[0], wall[1], wall[2], wall[2], wall[1], wall[3]] : [wall[0], wall[2], wall[1], wall[2], wall[3], wall[1]]));
+      return [true, false].map((inside) => p.flatMap((v, i): Point[] => { const c = cut.find((k) => k.i === i); return [...(over[i] === inside ? [v] : []), ...(c ? [{ x: c.x, y: c.y, z: inside ? c.high : c.low }] : [])]; }));
+    }
   }
 
   /** Whether a cell is where a mouth parts the ground, or right beside that. */

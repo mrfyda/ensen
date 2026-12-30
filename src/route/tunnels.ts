@@ -102,6 +102,23 @@ export class Tunnels {
   /** How far a front reaches either side of its opening, how high above the rail, and how far out of the hill; the ground behind has a hole of this size. */
   static front({ bore, roof }: Mouth) { const { beside, above, thick } = FRONT[bore.kind]; return { beside, top: roof + above, thick }; }
 
+  /** Leaves out what would be seen inside a tunnel of something built outside: columns, walls and banks reach down through its roof. `near` and `reach` say where along our path to look. */
+  clear<G extends THREE.BufferGeometry | null>(g: G, centre: Place, near: number, reach: number): G {
+    if (!g?.index || !this.bores.length) return g;
+    const p = g.getAttribute("position").array, all = g.index.array, kept: number[] = [];
+    for (let k = 0; k < all.length; k += 3) {
+      const [x, y, z] = [0, 1, 2].map((c) => (p[3 * all[k] + c] + p[3 * all[k + 1] + c] + p[3 * all[k + 2] + c]) / 3), { s, off } = this.line.locate(x + centre.x, centre.y - z, near, reach);
+      const inside = Math.abs(off) < 40 && this.bores.some((b) => {
+        if (s < b.from + 0.3 || s > b.to - 0.3) return false;
+        const a = this.across(b, s), up = y + centre.z - a.z;
+        return off > a.left && off < a.right && up > FLOOR_M && up < Tunnels.ceiling(b.kind, a, off);
+      });
+      if (!inside) kept.push(all[k], all[k + 1], all[k + 2]);
+    }
+    if (kept.length < all.length) g.setIndex(kept);
+    return g;
+  }
+
   /** Places at a distance along our path: metres right of it, and above a rail at `z`, about `centre`. */
   placer(s: number, z: number, centre: Place) {
     const { x, y, heading } = this.line.at(s), sin = Math.sin(heading), cos = Math.cos(heading);
