@@ -69,14 +69,17 @@ function clearAcross(body: BridgeBody, u: number, more: number, top: number, { g
 }
 
 /** How far beside its deck a frame may stand, and the most between two of its columns (m). */
-const FRAME_OUT_M = 9, FRAME_WIDE_M = 34;
+const FRAME_OUT_M = 9, FRAME_WIDE_M = 34, ONE_ARM_M = 4.5;
 /** Places across for the columns of a frame over tracks: one on each side of the middle, as near under the deck's edges as is free. Null where there are none. */
 export function columnsAt(body: BridgeBody, u: number, { ground, free }: Below): number[] | null {
   const a = body.leftAt(u), b = body.rightAt(u), m = (a + b) / 2, top = body.topAt(u) - 1.4;
   const clear = (off: number) => { const { x, y } = body.placeAt(u, off), low = ground(x, y) - 1; return low < top - 2 && free(x, y, low, top); };
   const from = (edge: number, side: number) => { for (let d = 0; d <= FRAME_OUT_M + (b - a) / 2; d += 0.5) for (const off of [edge + side * d, edge - side * d]) if ((off - m) * side > 0.5 && (off - edge) * side <= FRAME_OUT_M && clear(off)) return off; return null; };
   const [left, right] = [from(a, -1), from(b, 1)];
-  return left !== null && right !== null && right - left < FRAME_WIDE_M ? [left, right] : null;
+  if (left !== null && right !== null && right - left < FRAME_WIDE_M) return [left, right];
+  // With tracks on one side only, one column reaches over them.
+  const one = [left, right].filter((v) => v !== null).sort((p, q) => Math.abs(p - m) - Math.abs(q - m))[0];
+  return one !== undefined && Math.abs(one - m) < (b - a) / 2 + ONE_ARM_M ? [one] : null;
 }
 
 /** Where the piers of a bridge stand, its two ends among them: as given, or evenly, moved off what runs underneath. */
@@ -393,7 +396,7 @@ class Raising {
 
   /** Columns on either side of what runs below, and a beam over them. */
   private frame(u: number, columns: number[]): void {
-    const { body, into: { concrete } } = this, under = body.topAt(u) + this.seat(u).up, deep = Math.max(0.35, Math.min(1.5, (this.plan.roomM ?? Infinity) + this.seat(u).up)), [a, b] = [Math.min(columns[0] - 0.9, body.leftAt(u)), Math.max(columns[1] + 0.9, body.rightAt(u))];
+    const { body, into: { concrete } } = this, under = body.topAt(u) + this.seat(u).up, deep = Math.max(0.35, Math.min(1.5, (this.plan.roomM ?? Infinity) + this.seat(u).up)), [a, b] = [Math.min(columns[0] - 0.9, body.leftAt(u)), Math.max(columns[columns.length - 1] + 0.9, body.rightAt(u))];
     const ring = (half: number, l: number, r: number, z: number): Vec[] => ([[-half, l], [half, l], [half, r], [-half, r]] as const).map(([d, off]) => { const v = this.over(u + d, off, 0); return [v[0], z - this.centre.z, v[2]]; });
     concrete.prism(ring(0.8, a, b, under - deep), ring(0.8, a, b, under), [0.75, 0.85], 0.6);
     for (const off of columns) { const { x, y } = body.placeAt(u, off), foot = Math.max(this.below.ground(x, y) - 2, this.below.roof?.(x, y) ?? -Infinity); concrete.prism(ring(0.75, off - 0.75, off + 0.75, foot), ring(0.65, off - 0.65, off + 0.65, under - deep), [0.7, 0.92]); }

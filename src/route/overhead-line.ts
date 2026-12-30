@@ -62,10 +62,6 @@ export function supports(tracks: Crossing[], platforms: Across[] = [], beams = f
   const room = (g: number, onDeck = true): Across[] => {
     const lo = g ? tracks[g - 1].off + CLOSEST_M : tracks[0].off - (onDeck && tracks[0].deck ? ON_DECK_M : 12), hi = g < n ? tracks[g].off - CLOSEST_M : tracks[n - 1].off + (onDeck && tracks[n - 1].deck ? ON_DECK_M : 12);
     let free = lo <= hi ? [{ from: lo, to: hi }] : [];
-    for (const { from, to } of taken) {
-      const left = free.flatMap((f) => [{ from: f.from, to: Math.min(f.to, from) }, { from: Math.max(f.from, to), to: f.to }].filter((k) => k.to >= k.from));
-      if (left.length) free = left;
-    }
     for (const { from, to } of platforms) {
       const edge = (at: number) => (tracks.some((t) => Math.abs(t.off - at) < 2.6) ? EDGE_M : 0.2);
       for (const [a, b] of [[from - 0.3, from + edge(from)], [to - edge(to), to + 0.3]]) {
@@ -75,10 +71,13 @@ export function supports(tracks: Crossing[], platforms: Across[] = [], beams = f
     // A platform can take all of a deck's edge.
     return free.length || !onDeck || (g && g < n) ? free : room(g, false);
   };
-  const rooms = Array.from({ length: n + 1 }, (_, g) => room(g));
-  const spot = (g: number, want: number) => rooms[g]
+  /** The same, clear of tracks at other heights: there may be none. */
+  const clear = (g: number): Across[] => taken.reduce((free, { from, to }) => free.flatMap((f) => [{ from: f.from, to: Math.min(f.to, from) }, { from: Math.max(f.from, to), to: f.to }].filter((k) => k.to >= k.from)), room(g));
+  const rooms = Array.from({ length: n + 1 }, (_, g) => clear(g));
+  const spot = (g: number, want: number): number | null => (rooms[g].length ? rooms[g]
     .map(({ from, to }) => Math.max(from, Math.min(to, want)))
-    .reduce((a, b) => (Math.abs(b - want) < Math.abs(a - want) ? b : a));
+    .reduce((a, b) => (Math.abs(b - want) < Math.abs(a - want) ? b : a)) : null);
+
 
   // Tracks with no room for a mast between them go together.
   const groups: [first: number, last: number][] = [];
@@ -98,7 +97,9 @@ export function supports(tracks: Crossing[], platforms: Across[] = [], beams = f
   }
   for (const i of lone) {
     const outer = i === 0 ? 0 : i === n - 1 ? n : -1;
-    want(outer >= 0 ? outer : wanted.has(i + 1) && !wanted.has(i) ? i + 1 : i, i);
+    const side = outer >= 0 ? outer : wanted.has(i + 1) && !wanted.has(i) ? i + 1 : i;
+    // On its other side where another track leaves no room on this one.
+    want(rooms[side].length || !rooms[2 * i + 1 - side].length ? side : 2 * i + 1 - side, i);
   }
 
   const place = (g: number, track: number) => {
@@ -111,9 +112,9 @@ export function supports(tracks: Crossing[], platforms: Across[] = [], beams = f
   };
   const roped = new Set(ropes.flatMap((r) => r.tracks));
   for (const [g, held] of wanted) {
-    for (const track of held) if (!roped.has(track) && tracks[track].wired) out.arms.push({ mast: place(g, track), track });
+    for (const track of held) { const mast = roped.has(track) || !tracks[track].wired ? null : place(g, track); if (mast !== null) out.arms.push({ mast, track }); }
   }
-  for (const { left, right, tracks: hung } of ropes) out.hung.push({ from: place(left, left), to: place(right, right - 1), tracks: hung });
+  for (const { left, right, tracks: hung } of ropes) { const [from, to] = [place(left, left), place(right, right - 1)]; if (from !== null && to !== null) out.hung.push({ from, to, tracks: hung }); }
   out.masts = [...new Set([...out.arms.map((a) => a.mast), ...out.hung.flatMap((h) => [h.from, h.to])])].sort((a, b) => a - b);
   return out;
 }
@@ -344,7 +345,8 @@ export function createOverheadLine(line: Alignment, plan: TrackPlan, tunnels: Tu
       // Rather none here than an arm across another track: the rows before and after hold the wire.
       const arms = all.arms.filter((a) => Math.abs(a.mast - met[tracks[a.track]].off) <= LONGEST_ARM_M);
       // One with no room beside it is held from the mast of the track next to it, over that one.
-      for (const { track } of all.arms) if (!arms.some((a) => a.track === track)) { const off = met[tracks[track]].off, mast = arms.map((a) => a.mast).filter((m) => Math.abs(m - off) < OVER_ANOTHER_M).sort((a, b) => Math.abs(a - off) - Math.abs(b - off))[0]; if (mast !== undefined) arms.push({ mast, track }); }
+      const hung = new Set(all.hung.flatMap((h) => h.tracks));
+      for (let track = 0; track < tracks.length; track++) if (met[tracks[track]].wired && !met[tracks[track]].bore && !hangs.has(tracks[track]) && !hung.has(track) && !arms.some((a) => a.track === track)) { const off = met[tracks[track]].off, mast = [...arms.map((a) => a.mast), ...all.hung.flatMap((h) => [h.from, h.to])].filter((m) => Math.abs(m - off) < OVER_ANOTHER_M).sort((a, b) => Math.abs(a - off) - Math.abs(b - off))[0]; if (mast !== undefined) arms.push({ mast, track }); }
       const used = new Set([...arms.map((a) => a.mast), ...all.hung.flatMap((h) => [h.from, h.to])]);
       return { tracks, under, masts: all.masts.filter((m) => used.has(m)), arms: arms.map((a) => ({ ...a, track: tracks[a.track] })), hung: all.hung.map((h) => ({ ...h, tracks: h.tracks.map((i) => tracks[i]) })) };
     });
