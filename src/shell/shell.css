@@ -118,7 +118,7 @@ label.from small { grid-column: 2; font-size: 0.86em; color: var(--dim); }
 .list li.on { opacity: 1; font-weight: 700; }
 .list time { display: inline-block; min-width: 3.5em; font-weight: 500; }
 .list li.on time { font-weight: 700; }
-.list .day { cursor: default; font-size: 0.62em; line-height: 2.29; opacity: 0.76; }
+.list .head { cursor: default; font-size: 0.62em; line-height: 2.29; opacity: 0.76; }
 
 /* What a train is seen from, in Watch and in the Depot. */
 .views { display: flex; flex-wrap: wrap; gap: 0 1.5em; }
@@ -136,7 +136,7 @@ label.from small { grid-column: 2; font-size: 0.86em; color: var(--dim); }
 .depot dt { font-size: 0.8em; color: var(--dim); }
 .depot dd { margin: 0; }
 /* One metre of every train is as long: a row has room for the longest, its name and its length. */
-.lineup { --name: 4.6em; --told: 14.5em; --m: calc((100vw - 2 * var(--edge) - 2 * var(--name)) / var(--row)); position: absolute; inset: clamp(64px, 9.5vh, 110px) var(--edge) calc(var(--foot) + var(--told)); overflow-y: auto; scrollbar-width: none; mask: linear-gradient(#0000, #000 1em calc(100% - 1.6em), #0000); padding: 0.6em 0 1.6em !important;
+.lineup { --name: 4.6em; --told: 14.5em; --m: calc((100vw - 2 * var(--edge) - 2 * var(--name)) / var(--row)); position: absolute; inset: clamp(64px, 9.5vh, 110px) var(--edge) calc(var(--foot) + var(--told)); overflow-y: auto; scrollbar-width: none; scroll-padding: 1.6em; mask: linear-gradient(#0000, #000 1em calc(100% - 1.6em), #0000); padding: 0.6em 0 1.6em !important;
   background: repeating-linear-gradient(90deg, #ecf2f71f 0 1px, #0000 1px calc(10 * var(--m))) var(--name) 0 / calc(var(--row) * var(--m) + 1px) 100% no-repeat local; }
 .lineup li { display: flex; align-items: center; min-height: calc(5.6 * var(--m) + 0.55em); opacity: 0.72; cursor: pointer; }
 .lineup li:hover { opacity: 0.9; }

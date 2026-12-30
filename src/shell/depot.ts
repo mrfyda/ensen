@@ -7,11 +7,13 @@ import { lisbonDate, lisbonTime } from "../content/timetable.ts";
 import { sunAt } from "../route/sun.ts";
 import { hashOf } from "./addresses.ts";
 import { lisbonClock } from "./board.ts";
+import { byHand } from "./by-hand.ts";
 import { stepped } from "./choice.ts";
 import { now } from "./clock.ts";
 import { inOrder, named, rowM } from "./depot-line.ts";
 import { $$, attr, need } from "./dom.ts";
 import { SAID_IN } from "./keys.ts";
+import { List } from "./list.ts";
 import { trainOf } from "./railway.ts";
 import { made } from "./screen.ts";
 
@@ -41,26 +43,21 @@ export function depot(menu: Menu, [id]: string[]): Screen {
 
 /** All of them. */
 function line(menu: Menu): Screen {
-  const rows = RAILWAYS.map((own) => `<li class="head" role="presentation">${own[0].railway} <span>${own[0].country}</span></li>${own.map((u) => `<li role="option" id="unit-${u.id}" aria-label="${attr(u.name)}, ${metres(u.lengthM)}"><b>${named(u.name).series}</b>${
-    u.modelled ? `<img src="${pictureOf(u)}" alt="" decoding="async" style="--long:${(u.lengthM + 2).toFixed(1)}">` : `<i style="--long:${u.lengthM}">${u.cars!.map((m) => `<u style="flex:${m}"></u>`).join("")}</i>`}<span>${metres(u.lengthM)}</span></li>`).join("")}`).join("");
   const root = made(`<section class="depot" aria-label="Depot">
     <div class="cover"></div>
-    <ol class="lineup" role="listbox" tabindex="0" aria-label="Trains, to one scale" style="--row:${rowM(ALL)}">${rows}</ol>
     <div class="column unit"><div class="told" aria-live="polite"></div><p class="small"></p><p class="go"><button class="start"></button></p></div>
-  </section>`), list = need(".lineup", root), items = $$("[role=option]", list), start = need(".start", root);
+  </section>`), list = new List("Trains, to one scale", tell, open, "lineup"), start = need(".start", root);
   let due = 0;
+  need(".cover", root).after(list.root);
+  list.root.style.setProperty("--row", String(rowM(ALL)));
+  list.fill(RAILWAYS.flatMap((own) => own.map((u, i) => ({
+    head: i ? undefined : `${own[0].railway} <span>${own[0].country}</span>`, says: `${u.name}, ${metres(u.lengthM)}`,
+    row: `<b>${named(u.name).series}</b>${u.modelled ? `<img src="${pictureOf(u)}" alt="" decoding="async" style="--long:${(u.lengthM + 2).toFixed(1)}">` : `<i style="--long:${u.lengthM}">${u.cars!.map((m) => `<u style="flex:${m}"></u>`).join("")}</i>`}<span>${metres(u.lengthM)}</span>`,
+  }))), at);
 
-  function choose(i: number) {
-    items[at].classList.remove("on");
-    items[at].setAttribute("aria-selected", "false");
-    at = i;
-    const u = ALL[i], li = items[i];
-    li.classList.add("on");
-    li.setAttribute("aria-selected", "true");
-    list.setAttribute("aria-activedescendant", li.id);
-    const head = li.previousElementSibling;
-    if (head?.classList.contains("head")) head.scrollIntoView({ block: "nearest" });
-    li.scrollIntoView({ block: "nearest" });
+  function tell() {
+    at = list.on;
+    const u = ALL[at];
     need(".told", root).innerHTML = heading(u) + facts(u);
     need(".small", root).textContent = u.modelled ? (menu.none ? "Without a timetable there is no platform to see it at." : "") : "It has no model yet: only its length is drawn.";
     start.textContent = u.modelled ? "Walk round it" : "To its ride";
@@ -75,22 +72,21 @@ function line(menu: Menu): Screen {
   /** To the first of another railway. */
   function further(by: 1 | -1) {
     const own = RAILWAYS.findIndex((r) => r.includes(ALL[at])), first = stepped(RAILWAYS.length, own, by);
-    choose(ALL.indexOf(RAILWAYS[first][0]));
+    list.choose(ALL.indexOf(RAILWAYS[first][0]));
   }
-  items.forEach((li, i) => { li.onclick = () => { if (i === at) open(); else choose(i); }; });
   start.onclick = open;
-  choose(at);
+  tell();
 
   return {
     root, mapped: false, where: `<span class="wide">${ALL.length} trains of ${RAILWAYS.length} railways, to one scale. Ten metres from line to line</span>`,
     does(deed) {
-      if (deed === "next") choose(stepped(ALL.length, at, 1));
-      if (deed === "before") choose(stepped(ALL.length, at, -1));
+      if (deed === "next") list.step(1);
+      if (deed === "before") list.step(-1);
       if (deed === "later") further(1);
       if (deed === "earlier") further(-1);
       if (deed === "open") open();
     },
-    behindReady() { menu.behind.rest(true); items[at].scrollIntoView({ block: "nearest" }); },
+    behindReady() { menu.behind.rest(true); },
     leave() { clearTimeout(due); },
   };
 }
@@ -134,7 +130,9 @@ function walk(menu: Menu, unit: DepotUnit): Screen {
   night.onclick = () => { dark = !dark; light(); };
   drive.onclick = () => { if (train) menu.drive(train, 0, hashOf("depot", unit.id)); };
   press(night, dark);
-  byHand(root, (x, y) => it()?.stroll(sitting ? { turn: x * ACROSS_DEG, lift: y * ACROSS_DEG } : { along: -x * ACROSS_M, lift: y * ACROSS_DEG }), nearer);
+  byHand(root, {
+    moves(x, y) { const [across, down] = [x / innerWidth, y / innerHeight]; it()?.stroll(sitting ? { turn: across * ACROSS_DEG, lift: down * ACROSS_DEG } : { along: -across * ACROSS_M, lift: down * ACROSS_DEG }); }, nearer,
+  });
   // Not every Unit has a cab.
   void import("../content/trains.ts").then(async ({ loadTrain }) => { cab.hidden = !(await loadTrain(unit.id)).hud?.cab; });
 
@@ -162,23 +160,4 @@ function walk(menu: Menu, unit: DepotUnit): Screen {
     },
     leave() { menu.behind.onReady = () => {}; },
   };
-}
-
-/** Tells of a hand or two on a screen: how far it goes, in shares of the window, and how much nearer it brings what is seen. */
-function byHand(root: HTMLElement, moves: (x: number, y: number) => void, nearer: (by: number) => void) {
-  const down = new Map<number, [x: number, y: number]>(), apart = () => { const [a, b] = [...down.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
-  root.onpointerdown = (e) => {
-    if ((e.target as HTMLElement).closest("button")) return;
-    down.set(e.pointerId, [e.clientX, e.clientY]);
-    root.setPointerCapture(e.pointerId);
-  };
-  root.onpointermove = (e) => {
-    const was = down.get(e.pointerId);
-    if (!was) return;
-    const wide = down.size === 2 ? apart() : 0;
-    down.set(e.pointerId, [e.clientX, e.clientY]);
-    if (wide) nearer(wide / Math.max(1, apart())); else moves((e.clientX - was[0]) / innerWidth, (e.clientY - was[1]) / innerHeight);
-  };
-  root.onpointerup = root.onpointercancel = (e) => { down.delete(e.pointerId); };
-  root.addEventListener("wheel", (e) => nearer(Math.exp(Math.max(-0.2, Math.min(0.2, e.deltaY / 500)))), { passive: true });
 }

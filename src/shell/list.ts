@@ -2,11 +2,14 @@
 // by the screen it is on.
 
 import { stepped } from "./choice.ts";
-import { $$ } from "./dom.ts";
+import { $$, attr } from "./dom.ts";
 import { made } from "./screen.ts";
 
 /** So many rows are seen all at once. */
 const SHORT = 6;
+
+/** `head` stands over a row with which something new begins: a day, a railway. `says` is read out instead of its words. */
+export interface Row { row: string; head?: string; says?: string }
 
 export class List {
   readonly root: HTMLElement;
@@ -15,18 +18,18 @@ export class List {
   private readonly chosen: () => void;
   private readonly open: () => void;
 
-  constructor(label: string, chosen: () => void, open: () => void) {
-    this.root = made(`<ol class="list" role="listbox" tabindex="0" aria-label="${label}"></ol>`);
+  constructor(label: string, chosen: () => void, open: () => void, kind = "list") {
+    this.root = made(`<ol class="${kind}" role="listbox" tabindex="0" aria-label="${attr(label)}"></ol>`);
     this.chosen = chosen;
     this.open = open;
   }
 
   /** Puts up other rows, one of them chosen, and says nothing of it. */
-  fill(rows: string[], on: number): void {
+  fill(rows: Row[], on: number): void {
     const top = this.root.scrollTop;
-    this.root.innerHTML = rows.map((row, i) => `<li role="option" id="row-${i}">${row}</li>`).join("");
+    this.root.innerHTML = rows.map(({ row, head, says }, i) => `${head ? `<li class="head" role="presentation">${head}</li>` : ""}<li role="option" id="row-${i}"${says ? ` aria-label="${attr(says)}"` : ""}>${row}</li>`).join("");
     this.root.classList.toggle("short", rows.length <= SHORT);
-    this.rows = $$("li", this.root);
+    this.rows = $$("[role=option]", this.root);
     this.rows.forEach((li, i) => { li.onclick = () => { if (i === this.on) this.open(); else this.choose(i); }; });
     this.root.scrollTop = top;
     this.mark(on);
@@ -49,9 +52,14 @@ export class List {
     // Before the list is on the page nothing has a place in it.
     if (this.root.isConnected) this.bring(li); else requestAnimationFrame(() => this.bring(li));
   }
-  /** Moves the list, and nothing else of the page, so that a row is seen. */
-  private bring({ offsetTop: top, offsetHeight: high }: HTMLElement) {
-    const { root } = this;
-    if (top < root.scrollTop) root.scrollTop = top; else if (top + high > root.scrollTop + root.clientHeight) root.scrollTop = top + high - root.clientHeight;
+  /** Moves the list, and nothing else of the page, so that a row is seen, and what stands over it. */
+  private bring(row: HTMLElement) {
+    const head = row.previousElementSibling as HTMLElement | null;
+    if (head?.classList.contains("head")) this.reveal(head);
+    this.reveal(row);
+  }
+  private reveal({ offsetTop: top, offsetHeight: high }: HTMLElement) {
+    const { root } = this, air = parseFloat(getComputedStyle(root).scrollPaddingTop) || 0;
+    if (top - air < root.scrollTop) root.scrollTop = top - air; else if (top + high + air > root.scrollTop + root.clientHeight) root.scrollTop = top + high + air - root.clientHeight;
   }
 }

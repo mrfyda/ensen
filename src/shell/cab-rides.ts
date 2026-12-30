@@ -38,7 +38,7 @@ function all(menu: Menu): Screen {
   const root = made(`<section class="column" aria-label="Cab rides"><p class="facts"></p><p class="go"><button class="start">Go there</button></p></section>`);
   const list = new List("Cab rides", choose, open), chosen = () => rides[list.on];
   root.prepend(list.root);
-  list.fill(rides.map((r) => `${attr(titleOf(r))}<small>${attr(r.country)}</small>`), Math.max(0, rides.findIndex((r) => r.id === on)));
+  list.fill(rides.map((r) => ({ row: `${attr(titleOf(r))}<small>${attr(r.country)}</small>` })), Math.max(0, rides.findIndex((r) => r.id === on)));
   need(".start", root).onclick = open;
   function choose() {
     on = chosen().id;

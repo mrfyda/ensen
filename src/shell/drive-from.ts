@@ -6,6 +6,7 @@ import { addDays, CATEGORIES, dayName, duration, isDate, km, lisbonClock, until 
 import { sooner, stepped } from "./choice.ts";
 import { now } from "./clock.ts";
 import { $$, attr, need } from "./dom.ts";
+import { List } from "./list.ts";
 import { homeStation, keyOf } from "./railway.ts";
 import { made } from "./screen.ts";
 
@@ -34,12 +35,12 @@ export function driveFrom(menu: Menu, [stationId, number, date]: string[]): Scre
       <span class="field"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.8" cy="6.8" r="4.6"/><path d="m10.3 10.3 4.2 4.2"/></svg><input role="combobox" aria-expanded="false" aria-controls="found" aria-describedby="how" placeholder="Name of a station" autocomplete="off" spellcheck="false" value="${attr(here.name)}"></span>
       <small id="how">${HOW}</small></label>
     <ul class="list found" id="found" role="listbox" aria-label="Stations" hidden></ul>
-    <ol class="list trains" role="listbox" tabindex="0" aria-label="What leaves ${attr(here.name)} next"></ol>
     <p class="facts" aria-live="polite"></p>
     <p class="small"></p>
     <p class="go"><button class="start">Start driving</button> <span></span></p>
-  </section>`), list = need(".trains", root), facts = need(".facts", root), small = need(".small", root);
-  let rows: Departure[] = [], items: HTMLElement[] = [], chosen = 0, mapDue = 0, trainDue = 0;
+  </section>`), list = new List(`What leaves ${here.name} next`, tell, begin, "list trains"), facts = need(".facts", root), small = need(".small", root);
+  need(".found", root).after(list.root);
+  let rows: Departure[] = [], mapDue = 0, trainDue = 0;
 
   function originOf(number: number, date?: string): Station | null {
     return (number && date && isDate(date) && trainOn(timetable, number, date)?.calls[0].station) || null;
@@ -51,29 +52,18 @@ export function driveFrom(menu: Menu, [stationId, number, date]: string[]): Scre
     if (!found.length) return false;
     rows = found;
     let day = at(new Date(now()));
-    list.innerHTML = rows.map((r, i) => {
-      const own = at(r.at), head = own === day ? "" : `<li class="day" role="presentation">${dayName(own)}</li>`;
+    list.fill(rows.map((r) => {
+      const own = at(r.at), head = own === day ? undefined : dayName(own);
       day = own;
-      return `${head}<li role="option" id="train-${i}"><time>${lisbonClock(r.at).hm}</time> ${r.to.name}</li>`;
-    }).join("");
-    items = $$("[role=option]", list);
-    items.forEach((li, i) => { li.onclick = () => { if (i === chosen) begin(); else choose(i); }; });
+      return { head, row: `<time>${lisbonClock(r.at).hm}</time> ${attr(r.to.name)}` };
+    }), 0);
     return true;
   }
 
-  const train = () => trainOn(timetable, rows[chosen].number, rows[chosen].date)!;
-  function choose(i: number) {
-    items[chosen]?.classList.remove("on");
-    items[chosen]?.setAttribute("aria-selected", "false");
-    chosen = i;
-    const li = items[i], t = train(), k = t.calls.findIndex((c) => c.station.id === here.id), last = t.calls.at(-1)!, stops = t.calls.length - 2 - k;
-    li.classList.add("on");
-    li.setAttribute("aria-selected", "true");
-    list.setAttribute("aria-activedescendant", li.id);
-    const head = li.previousElementSibling;
-    if (head?.classList.contains("day")) head.scrollIntoView({ block: "nearest" });
-    li.scrollIntoView({ block: "nearest" });
-    facts.innerHTML = `<b>${CATEGORIES[t.category]} ${t.number}</b><span class="unit"></span>. ${duration((last.arr!.getTime() - rows[i].at.getTime()) / 1000)}, ${km(last.m - t.calls[k].m)} km, ${stops ? `${stops} ${stops === 1 ? "stop" : "stops"} on the way` : "no stop on the way"}.`;
+  const chosen = () => rows[list.on], train = () => trainOn(timetable, chosen().number, chosen().date)!;
+  function tell() {
+    const t = train(), k = t.calls.findIndex((c) => c.station.id === here.id), last = t.calls.at(-1)!, stops = t.calls.length - 2 - k;
+    facts.innerHTML = `<b>${CATEGORIES[t.category]} ${t.number}</b><span class="unit"></span>. ${duration((last.arr!.getTime() - chosen().at.getTime()) / 1000)}, ${km(last.m - t.calls[k].m)} km, ${stops ? `${stops} ${stops === 1 ? "stop" : "stops"} on the way` : "no stop on the way"}.`;
     const assumed = [...(t.assumed ? ["the type of train"] : []), ...(t.units === null ? ["that one unit runs it"] : [])];
     small.textContent = `${t.bus ? "A bus runs instead of it that day. " : ""}${assumed.length ? `Assumed: ${assumed.join(" and ")}.` : ""}`;
     void nameUnit(t.train, t.units ?? 1);
@@ -92,34 +82,33 @@ export function driveFrom(menu: Menu, [stationId, number, date]: string[]): Scre
   }
   async function nameUnit(id: string, units: number) {
     const { loadTrain } = await import("../content/trains.ts"), { name } = await loadTrain(id);
-    if (rows[chosen].train === id) need(".unit", facts).textContent = ` with ${units === 1 ? "a" : units} ${name}`;
+    if (chosen().train === id) need(".unit", facts).textContent = ` with ${units === 1 ? "a" : units} ${name}`;
   }
 
   function begin() { light(); menu.drive(train(), train().calls.findIndex((c) => c.station.id === here.id)); }
   const leaves = () => rows.map((r) => r.at.getTime());
   function byHours(by: 1 | -1) {
-    const goal = rows[chosen].at.getTime() + by * HOUR, i = sooner(leaves(), chosen, by * HOUR);
-    if (i !== null) return choose(i);
+    const kept = chosen(), goal = kept.at.getTime() + by * HOUR, i = sooner(leaves(), list.on, by * HOUR);
+    if (i !== null) return list.choose(i);
     // Past an end of the list: the day about there.
-    const kept = rows[chosen];
-    if (fill(by > 0 ? goal : goal - HOUR)) choose(by > 0 ? 0 : Math.max(0, rows.findLastIndex((r) => r.at.getTime() <= goal)));
-    else if (fill(kept.at.getTime())) choose(0);
+    if (fill(by > 0 ? goal : goal - HOUR)) list.choose(by > 0 ? 0 : Math.max(0, rows.findLastIndex((r) => r.at.getTime() <= goal)));
+    else if (fill(kept.at.getTime())) list.choose(0);
   }
   function byOne(by: 1 | -1) {
-    if (by > 0 && chosen === rows.length - 1) { if (fill(rows[chosen].at.getTime() + 1)) choose(0); return; }
-    choose(stepped(rows.length, chosen, by));
+    if (by > 0 && list.on === rows.length - 1) { if (fill(chosen().at.getTime() + 1)) list.choose(0); return; }
+    list.step(by);
   }
 
-  function tick(moment = new Date(now())) { if (rows[chosen]) need(".go span", root).textContent = at(rows[chosen].at) === at(moment) ? until(rows[chosen].at, moment) : dayName(at(rows[chosen].at)); }
+  function tick(moment = new Date(now())) { if (rows.length) need(".go span", root).textContent = at(chosen().at) === at(moment) ? until(chosen().at, moment) : dayName(at(chosen().at)); }
 
   // What the address says: a train, a moment, or neither.
   const wanted = number && date && isDate(date) ? trainOn(timetable, Number(number), date) : null, called = wanted?.calls.find((c) => c.station.id === here.id)?.dep;
   const [, day, hour] = /^(\d{4}-\d\d-\d\d)T(\d\d:\d\d)$/.exec(number ?? "") ?? [], moment = day && isDate(day) ? lisbonTime(day, hour).getTime() : null;
   const soon = now() + TOO_SOON;
-  if (fill(called && (called.getTime() < soon || called.getTime() > soon + DAY) ? called.getTime() : moment ?? soon)) choose(Math.max(0, called ? rows.findIndex((r) => keyOf(r) === keyOf(wanted!)) : 0));
+  if (fill(called && (called.getTime() < soon || called.getTime() > soon + DAY) ? called.getTime() : moment ?? soon)) list.choose(Math.max(0, called ? rows.findIndex((r) => keyOf(r) === keyOf(wanted!)) : 0));
   else {
     const first = nextDay();
-    if (first) { fill(first); choose(0); } else facts.textContent = "The timetable has no train from here.";
+    if (first) { fill(first); list.choose(0); } else facts.textContent = "The timetable has no train from here.";
   }
   function nextDay(): number | null {
     for (let d = at(new Date(now())); d <= timetable.feed.to; d = addDays(d, 1)) {
@@ -162,7 +151,7 @@ export function driveFrom(menu: Menu, [stationId, number, date]: string[]): Scre
     const by = { ArrowDown: 1, ArrowUp: -1 }[e.key];
     if (by) { e.preventDefault(); sel = stepped(stations.length, sel, by as 1 | -1); seek(); }
     else if (e.key === "Enter" && stations[sel]) menu.go("drive", stations[sel].id);
-    else if (e.key === "Escape") list.focus({ preventScroll: true });
+    else if (e.key === "Escape") list.root.focus({ preventScroll: true });
   };
 
   return {
@@ -176,7 +165,7 @@ export function driveFrom(menu: Menu, [stationId, number, date]: string[]): Scre
       if (deed === "drive") begin();
       if (deed === "type") ask(key);
     },
-    behindReady() { if (menu.map && rows.length) { menu.map.onPick = (id) => menu.go("drive", id); choose(chosen); } },
+    behindReady() { if (menu.map && rows.length) { menu.map.onPick = (id) => menu.go("drive", id); tell(); } },
     leave() { clearTimeout(mapDue); clearTimeout(trainDue); },
   };
 }

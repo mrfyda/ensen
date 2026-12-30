@@ -1,14 +1,12 @@
 // MAP — the page's side of map-worker.ts: its two canvases, and what a pointer does to them.
 
+import { byHand } from "./by-hand.ts";
 import { SHIFT } from "./clock.ts";
 
 import type { Glide } from "../route/glide.ts";
 import type { Frame } from "./looks.ts";
 import type { Chosen, FromMap, MapSize, MapStation, Shows, ToMap } from "./map-worker.ts";
 import type { Moving } from "./map-trains.ts";
-
-/** Moved by less than this it was a click (px). */
-const CLICK_PX = 5;
 
 export class EarthMap {
   readonly root = Object.assign(document.createElement("div"), { className: "earth" });
@@ -61,25 +59,14 @@ export class EarthMap {
   private size = (): MapSize => ({ width: innerWidth, height: innerHeight, ratio: devicePixelRatio, free: this.free() });
 
   private listen() {
-    const { root } = this, held = new Map<number, { x: number; y: number }>(), apart = () => { const [a, b] = [...held.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
-    let moved = 0;
-    const letGo = (e: PointerEvent) => { held.delete(e.pointerId); };
+    const { root } = this;
     root.addEventListener("contextmenu", (e) => e.preventDefault());
-    root.addEventListener("pointerdown", (e) => { root.setPointerCapture(e.pointerId); if (!held.size) moved = 0; held.set(e.pointerId, { x: e.clientX, y: e.clientY }); });
-    root.addEventListener("pointermove", (e) => {
-      const was = held.get(e.pointerId);
-      if (!was) { this.send({ over: [e.clientX, e.clientY] }); return; }
-      const dx = e.clientX - was.x, dy = e.clientY - was.y, wide = held.size === 2 ? apart() : 0;
-      held.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      moved += Math.abs(dx) + Math.abs(dy);
-      if (moved < CLICK_PX) return;
-      if (wide) this.zoom(wide / Math.max(1, apart()));
-      // Two fingers move it half each.
-      this.send({ drag: [dx / held.size, dy / held.size], turning: e.shiftKey || (e.buttons & 2) > 0 });
-    });
-    root.addEventListener("pointerup", (e) => { if (held.has(e.pointerId) && moved < CLICK_PX) this.send({ pick: [e.clientX, e.clientY] }); letGo(e); });
-    root.addEventListener("pointercancel", letGo);
+    root.addEventListener("pointermove", (e) => { if (!root.hasPointerCapture(e.pointerId)) this.send({ over: [e.clientX, e.clientY] }); });
     root.addEventListener("pointerleave", () => this.send({ over: null }));
-    root.addEventListener("wheel", (e) => { e.preventDefault(); this.zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.0022)); }, { passive: false });
+    byHand(root, {
+      moves: (x, y, e) => this.send({ drag: [x, y], turning: e.shiftKey || (e.buttons & 2) > 0 }),
+      nearer: (by) => this.zoom(by),
+      clicks: (e) => this.send({ pick: [e.clientX, e.clientY] }),
+    });
   }
 }

@@ -60,7 +60,7 @@ function earth(menu: Menu, rail: Railway): Screen {
     const by = new Map([[PORTUGAL.name, { ...PORTUGAL, films: [] as Ride[] }]]);
     for (const r of rides) by.set(r.country, { ...by.get(r.country) ?? { id: r.id, name: r.country, ...r.at }, films: [...by.get(r.country)?.films ?? [], r] });
     lands = [...by.values()];
-    list.fill(lands.map(({ id, name }) => `${attr(name)}<small>${id === PORTUGAL.id ? howMany(count()) : "on film"}</small>`), Math.max(0, lands.findIndex(({ id }) => id === on)));
+    list.fill(lands.map(({ id, name }) => ({ row: `${attr(name)}<small>${id === PORTUGAL.id ? howMany(count()) : "on film"}</small>` })), Math.max(0, lands.findIndex(({ id }) => id === on)));
     choose();
   }
   function choose() {
@@ -125,7 +125,7 @@ function country(menu: Menu, rail: Railway): Screen {
     const was = Math.max(0, list.on);
     out = found;
     const i = out.findIndex((t) => keyOf(t) === chosen);
-    list.fill(out.map((t) => `<i style="background:${KINDS[t.category]}"></i>${attr(t.calls.at(-1)!.station.name)}<small>from ${attr(t.calls[0].station.name)}</small>`), i < 0 ? Math.min(was, Math.max(0, out.length - 1)) : i);
+    list.fill(out.map((t) => ({ row: `<i style="background:${KINDS[t.category]}"></i>${attr(t.calls.at(-1)!.station.name)}<small>from ${attr(t.calls[0].station.name)}</small>` })), i < 0 ? Math.min(was, Math.max(0, out.length - 1)) : i);
     head.textContent = howMany(out.length);
     kinds.innerHTML = Object.keys(KINDS).filter((k) => out.some((t) => t.category === k)).map((k) => `<span><i style="background:${KINDS[k]}"></i>${CATEGORIES[k]}</span>`).join("");
     go.hidden = !out.length;
