@@ -45,7 +45,7 @@ const LAMP_REACH_M = 14, LAMP_APART_M = 24, LAMP_HIGH_M = 4.2, LAMP_BACK_M = 2.2
 const BENCH_M = 1.8, BENCH_APART_M = 36;
 
 export type Surface =
-  | "ballast" | "scatter" | "smear" | "stones" | "rust" | "polished" | "sleeper" | "concrete" | "paving" | "cement" | "edge" | "steel" | "mast" | "wire" | "deck" | "ground" | "ashlar" | "formwork" | "grass"
+  | "ballast" | "scatter" | "smear" | "stones" | "rust" | "polished" | "sleeper" | "concrete" | "paving" | "cement" | "edge" | "steel" | "mast" | "wire" | "deck" | "ground" | "ashlar" | "formwork" | "dressed" | "grass"
   | "painted" | "lampglass" | Inner;
 /** A tunnel's lining, by what it is made of. */
 export type Inner = `${Lining} lining`;
@@ -498,7 +498,7 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
     return [
       ...[...made].map(([of, geometry]): Part => ({ surface: `${of} lining`, geometry })), look.slab ? { surface: "concrete lining", geometry: floor } : { surface: "ballast", geometry: soiledFloor(floor) },
       ...(glass.length ? [{ surface: "lampglass" as const, geometry: alight(mergeGeometries(glass), look) }] : []),
-      ...tunnels.mouths.filter((m) => m.bore === bore).map((m): Part => ({ surface: look.front === "stone" ? "ashlar" : "formwork", geometry: frontOf(line, m, look, centre, outside, tunnels.mouths).geometry() })),
+      ...tunnels.mouths.filter((m) => m.bore === bore).flatMap((m): Part[] => { const { wall, trim } = frontOf(line, m, look, centre, outside, tunnels.mouths); return [{ surface: look.front === "stone" ? "ashlar" : "formwork", geometry: wall.geometry() }, ...(trim.empty ? [] : [{ surface: "dressed" as const, geometry: trim.geometry() }])]; }),
     ];
   }
 

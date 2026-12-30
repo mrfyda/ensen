@@ -29,9 +29,10 @@ import { arms, feet, named, railBridges, tooNear, Tracks, unheld } from "./aroun
 import { planOf } from "../src/route/road-bridges.ts";
 
 import type { BufferGeometry } from "three";
+import type { Alignment } from "../src/route/alignment.ts";
 import type { ServiceRun, ServiceSources } from "../src/content/timetabled-service.ts";
 import type { Stretch } from "../src/route/near-track.ts";
-import type { Tunnels } from "../src/route/tunnels.ts";
+import { Tunnels } from "../src/route/tunnels.ts";
 import type { Made, Wanted } from "../src/route/world-builder.ts";
 import type { TrainProfile } from "../schemas/types.js";
 
@@ -91,7 +92,7 @@ async function assemble(sources: ServiceSources<TrainProfile>, id: string): Prom
   const date = new Date(Date.parse(tt.feed.from) + tt.calendars[trip.calendar].indexOf("1") * 86_400_000).toISOString().slice(0, 10);
   return (await timetabledService(sources, trip.number, date))!.runs.map((run) => ({ run, builder: new WorldBuilder({
     index: sources.index, piece: sources.piece, scenery: readJson("scenery/index.json"), ground: async (q) => square(`scenery/ground/${q}.json`), things: async (q) => square(`scenery/things/${q}.json`),
-    rock: readJson("network/rock.json"), bridges: readJson("network/bridges.json"),
+    rock: readJson("network/rock.json"), bridges: readJson("network/bridges.json"), tunnels: readJson("network/tunnels.json"),
   }, { track: runTrack(run), names: {}, sleeperSpacingM: 0.6, wireM: 5.5 }, null) }));
 }
 
@@ -147,7 +148,12 @@ async function look({ run, builder }: { run: ServiceRun; builder: WorldBuilder }
     if (m2 > 5) found.push({ path, posM: turned.reduce((a, b) => (b.m2 > a.m2 ? b : a)).s - nose, what: `${m2.toFixed(0)} m2 of ground show their black back` });
 
     // Round every track there is.
-    const [tx, ty] = id.split("_").map(Number), here = [...new Set(builder.pathNear(id).map((i) => Math.floor(line.along[i] / STRETCH_M)))].slice(0, 4), laid = (await Promise.all(here.map((n) => inside(builder).stretch(n)))).flatMap((v) => v.stretch.laid), tracks = new Tracks(laid);
+    const [tx, ty] = id.split("_").map(Number), here = [...new Set(builder.pathNear(id).map((i) => Math.floor(line.along[i] / STRETCH_M)))].slice(0, 4), stretches = await Promise.all(here.map((n) => inside(builder).stretch(n))), laid = stretches.flatMap((v) => v.stretch.laid), tracks = new Tracks(laid);
+    const bores = [...new Map(stretches.flatMap((v) => v.stretch.tunnels).map((b) => [boreId(b), b])).values()];
+    if (bores.length) for (const [what, g] of [["ground", made.ground], ["a building", made.houses], ["a wall of stone", made.walls.stone], ["a wall or bridge of concrete", made.walls.plaster]] as const) if (g) {
+      const it = within(g, made.centre, line, new Tunnels(line, bores), builder.pathNear(id));
+      if (it.places > SOME) found.push({ path, posM: it.s - nose, what: `${what} comes into a tunnel in ${it.places} places`, note: it.note });
+    }
     if (laid.length) {
       for (const [what, g, fence] of [["a building", made.houses, false], ["a wall of stone", made.walls.stone, true], ["a wall or bridge of concrete", made.walls.plaster, true], ["steel of a road bridge", made.walls.steel, true]] as const) told(tooNear(what, g, made.centre, tracks, fence));
       const things = inside(builder).land.things((tx + 0.5) * TILE_M, (ty + 0.5) * TILE_M), rails = railsIn(laid), ground = (x: number, y: number) => inside(builder).land.at(x, y);
@@ -221,6 +227,26 @@ function holes(g: BufferGeometry): [x: number, y: number][] {
   }
   for (let r = 1; r < TILE_M - 1; r++) for (let c = 1; c < TILE_M - 1; c++) if (!covered[r * TILE_M + c]) out.push([c + 0.5, r + 0.5]);
   return out;
+}
+
+/** Of a surface, what is inside a tunnel, from its floor to its vault: how many places, and where the furthest in is. */
+function within(g: BufferGeometry, centre: { x: number; y: number; z: number }, line: Alignment, tunnels: Tunnels, near: number[]): { places: number; s: number; note: string } {
+  const WIDE_M = 20, cells = new Map<string, number>(), key = (x: number, y: number) => `${Math.floor(x / WIDE_M)} ${Math.floor(y / WIDE_M)}`, { points: p } = line;
+  for (const i of near) for (const u of [-1, 0, 1]) for (const v of [-1, 0, 1]) if (tunnels.bores.some((b) => line.along[i] > b.from - 20 && line.along[i] < b.to + 20)) cells.set(key(p[2 * i] + u * WIDE_M, p[2 * i + 1] + v * WIDE_M), i);
+  let places = 0, most = 0, at = 0, note = "";
+  each(g, (gx, gy, gz) => {
+    const x = gx + centre.x, y = centre.y - gz, i = cells.get(key(x, y));
+    if (i === undefined) return;
+    const { s, off } = line.locate(x, y, i, 14);
+    for (const b of tunnels.bores) {
+      if (s < b.from + 0.5 || s > b.to - 0.5) continue;
+      const a = tunnels.across(b, s), up = gy + centre.z - a.z, room = Math.min(off - a.left, a.right - off, up + 0.7, Tunnels.ceiling(b.kind, a, off) - up);
+      if (room < 0.2) continue;
+      places++;
+      if (room > most) { most = room; at = s; note = `${b.kind} from ${b.from.toFixed(0)}, ${off.toFixed(1)} m to the right, ${up.toFixed(1)} m up`; }
+    }
+  });
+  return { places, s: at, note };
 }
 
 /** Places all over every triangle, FINE or closer. */

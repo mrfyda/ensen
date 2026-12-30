@@ -164,7 +164,7 @@ function createSurfaces(): Surfaces {
     wire: new THREE.MeshBasicMaterial({ color: 0x1d1a18, side: THREE.DoubleSide }),
     deck: shutOut(new THREE.MeshStandardMaterial({ map: concrete, color: 0xb5b0a6, roughness: 0.9, side: THREE.DoubleSide })),
     ground: shutOut(new THREE.MeshStandardMaterial({ map: groundTexture(), roughness: 1, side: THREE.DoubleSide, vertexColors: true }), "ground"),
-    ashlar: masonry("ashlar"), formwork: masonry("formwork"),
+    ashlar: masonry("ashlar"), formwork: masonry("formwork"), dressed: masonry("dressed"),
     ...(Object.fromEntries(LININGS.map((of) => [`${of} lining`, liningLook(of)])) as Record<Inner, THREE.MeshStandardMaterial>),
     grass: shutOut(new THREE.MeshStandardMaterial({ map: tuftTexture(), color: 0xe6dec2, alphaTest: 0.35, alphaToCoverage: true, roughness: 1 })),
     painted: shutOut(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.1 })),
@@ -196,7 +196,7 @@ function within(reach: ArrayLike<number>, least: number): number {
 }
 
 /** What throws a shadow that can be told from its own colours, and what is large enough to shut out the sky. */
-const CASTS = new Set<Surface>(["ground", "ballast", "stones", "rust", "concrete", "paving", "cement", "edge", "steel", "mast", "deck", "ashlar", "formwork", ...LININGS.map((of): Inner => `${of} lining`), "painted"]);
+const CASTS = new Set<Surface>(["ground", "ballast", "stones", "rust", "concrete", "paving", "cement", "edge", "steel", "mast", "deck", "ashlar", "formwork", "dressed", ...LININGS.map((of): Inner => `${of} lining`), "painted"]);
 const COVERS = new Set<Surface>(["ground", "ballast", "concrete", "paving", "cement", "edge", "deck", "ashlar", "formwork", ...LININGS.map((of): Inner => `${of} lining`)]);
 
 /** What is large enough to be told in water. */

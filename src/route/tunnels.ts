@@ -23,8 +23,8 @@ export interface Across { left: number; right: number; z: number; roof: number }
 export interface Mouth extends Across { bore: Bore; s: number; out: 1 | -1 }
 
 const SIDE_M = 2.6;                              // from an outer track's centre to the wall
-export const SPRING_M = 2.2;                            // where an arch begins to lean in, above the rail
-export const FLOOR_M = -0.86;                           // a little under the foot of the ballast
+const SPRING_M = 2.2, ROUND = 1.08;              // an arch begins to lean in this far above the rail at least, and is so much higher from there than half its width at most
+export const FLOOR_M = -0.86;                    // a little under the foot of the ballast
 const DAYLIGHT_M = 8;                            // daylight falls to a third in this far
 const FRONT = { arch: { beside: 1.5, above: 1.35, thick: 0.6 }, box: { beside: 0.8, above: 0.9, thick: 0.4 }, slab: { beside: 0.35, above: 0.6, thick: 0.02 } };
 
@@ -77,10 +77,12 @@ export class Tunnels {
   }
 
   /** Height of the lining above the rail over a place in a bore. */
-  static ceiling(kind: Bore["kind"], { left, right, roof }: Across, off: number): number {
-    const x = Math.min(1, Math.abs((2 * off - left - right) / (right - left)));
-    return kind === "arch" ? SPRING_M + (roof - SPRING_M) * Math.sqrt(1 - x * x) : roof;
+  static ceiling(kind: Bore["kind"], a: Across, off: number): number {
+    const x = Math.min(1, Math.abs((2 * off - a.left - a.right) / (a.right - a.left))), spring = Tunnels.spring(a);
+    return kind === "arch" ? spring + (a.roof - spring) * Math.sqrt(1 - x * x) : a.roof;
   }
+  /** Height at which an arch leaves its straight walls. */
+  static spring({ left, right, roof }: Across): number { return Math.max(SPRING_M, roof - (ROUND * (right - left)) / 2); }
 
   /** How far a front reaches either side of its opening, how high above the rail, and how far out of the hill; the ground behind has a hole of this size. */
   static front({ bore, roof }: Mouth) { const { beside, above, thick } = FRONT[bore.kind]; return { beside, top: roof + above, thick }; }

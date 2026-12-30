@@ -4,7 +4,7 @@
 // For a worker: geometry only. ASSUMED: every shape, after that of Campolide of 1887 and the one of Santinho on the Douro.
 
 import { Faces } from "./faces.ts";
-import { FLOOR_M, SPRING_M, Tunnels } from "./tunnels.ts";
+import { FLOOR_M, Tunnels } from "./tunnels.ts";
 
 import type { Alignment } from "./alignment.ts";
 import type { Place, Vec } from "./ribbon.ts";
@@ -20,8 +20,9 @@ const WING = { longM: 13, falls: 0.52, spreads: 0.2, thickM: 0.5, stepM: 1.3 };
 /** What is outside a mouth: the ground at a place (m above the sea), and whether anything may be built there from one height to another. */
 export interface Outside { ground(x: number, y: number): number; free(x: number, y: number, low: number, high: number): boolean }
 
-export function frontOf(line: Alignment, m: Mouth, look: TunnelLook, centre: Place, outside: Outside, all: Mouth[]): Faces {
-  const f = new Faces(), { beside, top, thick } = Tunnels.front(m), pose = line.at(m.s), cos = Math.cos(pose.heading), sin = Math.sin(pose.heading), stone = look.front === "stone";
+export function frontOf(line: Alignment, m: Mouth, look: TunnelLook, centre: Place, outside: Outside, all: Mouth[]): { wall: Faces; trim: Faces } {
+  const wall = new Faces(), trim = new Faces(), SPRING_M = Tunnels.spring(m), { beside, top, thick } = Tunnels.front(m), pose = line.at(m.s), cos = Math.cos(pose.heading), sin = Math.sin(pose.heading), stone = look.front === "stone";
+  let f = wall;
   /** Metres right of our path, above the rail, and out of the hill. */
   const map = (x: number, z: number) => ({ x: pose.x + sin * x + cos * z * m.out, y: pose.y - cos * x + sin * z * m.out });
   const at = (x: number, up: number, z: number): Vec => { const p = map(x, z); return [p.x - centre.x, m.z + up - centre.z, -(p.y - centre.y)]; };
@@ -57,6 +58,8 @@ export function frontOf(line: Alignment, m: Mouth, look: TunnelLook, centre: Pla
   for (const [x, o] of [[L, -1], [R, 1]] as const) quad([[x, FOOT_M, 0], [x, top, 0], [x, FOOT_M, thick], [x, top, thick]], [o, 0, 0], 0.85, ([, y, z]) => [z, y]);
   quad([[L, top, 0], [L, top, thick], [R, top, 0], [R, top, thick]], [0, 1, 0], 1, ([x, , z]) => [x, z]);
 
+  // Rough stone fills it; what frames it is cut smooth.
+  f = stone ? trim : wall;
   if (ring) {
     // ── Voussoirs round the arch, a keystone, and quoins under them ────────
     const high = m.roof - SPRING_M, run = Math.PI * Math.sqrt((half ** 2 + high ** 2) / 2), n = 2 * Math.round(run / RING.long / 2) + 1, front = thick + RING.out;
@@ -83,12 +86,12 @@ export function frontOf(line: Alignment, m: Mouth, look: TunnelLook, centre: Pla
   // ── What crowns it ───────────────────────────────────────────────────────
   if (m.bore.kind === "slab") {
     block(L - 0.25, R + 0.25, m.roof - 0.05, top + 0.25, thick - 0.05, thick + 0.18, 1);
-    return f;
+    return { wall, trim };
   }
   const [cl, cr] = [L - (joined(-1) ? 0 : 0.18), R + (joined(1) ? 0 : 0.18)];
   if (stone) {
     block(cl, cr, top - 0.42, top - 0.27, thick - 0.02, thick + 0.12, 0.98); block(cl, cr, top - 0.27, top - 0.08, thick - 0.02, thick + 0.26, 1.08);
-    block(L, R, top - 0.08, top + 0.42, 0.05, thick, 1); block(cl, cr, top + 0.42, top + 0.58, -0.05, thick + 0.1, 1.1);
+    f = wall; block(L, R, top - 0.08, top + 0.42, 0.05, thick, 1); f = trim; block(cl, cr, top + 0.42, top + 0.58, -0.05, thick + 0.1, 1.1);
   } else block(cl, cr, top - 0.02, top + 0.24, -0.1, thick + 0.14, 1.06);
 
   // ── Wing walls, as long as there is a bank to hold ───────────────────────
@@ -97,13 +100,15 @@ export function frontOf(line: Alignment, m: Mouth, look: TunnelLook, centre: Pla
     const edge = side < 0 ? L : R, crest = top - (stone ? 0.42 : 0.1), face = (z: number) => edge - side * 0.25 + side * (z - thick) * WING.spreads;
     let last: { z: number; high: number } | null = null, run = 0;
     for (let z = thick; z < WING.longM; z += WING.stepM) {
-      const x = face(z), behind = [0.9, 2.2].map((d) => map(x + side * d, z)).map((p) => outside.ground(p.x, p.y) - m.z), high = Math.min(crest - Math.max(0, z - thick - 1) * WING.falls, Math.max(...behind) + 0.4), p = map(x, z);
+      const x = face(z), behind = [0.9, 2.2].map((d) => map(x + side * d, z)).map((p) => outside.ground(p.x, p.y) - m.z), high = Math.min(last?.high ?? Infinity, crest - Math.max(0, z - thick - 1) * WING.falls, Math.max(...behind) + 0.4), p = map(x, z);
       if (!(high >= 0.7) || !outside.free(p.x, p.y, m.z + FOOT_M, m.z + high)) break;
       if (last) {
         const [x0, x1, b0, b1] = [face(last.z), x, face(last.z) + side * WING.thickM, x + side * WING.thickM], on = ([, y, w]: [number, number, number]): [number, number] => [w, y];
+        f = wall;
         quad([[x0, FOOT_M, last.z], [x0, last.high, last.z], [x1, FOOT_M, z], [x1, high, z]], [-side, 0, 0], [0.7, 0.98, 0.7, 0.98], on);
         quad([[b0, FOOT_M, last.z], [b0, last.high, last.z], [b1, FOOT_M, z], [b1, high, z]], [side, 0, 0], 0.9, on);
         // Its coping, a little wider than the wall.
+        f = stone ? trim : wall;
         const c = 0.1, h = 0.16, flat = ([x_, , w]: [number, number, number]): [number, number] => [x_, w];
         quad([[x0 - side * c, last.high + h, last.z], [b0 + side * c, last.high + h, last.z], [x1 - side * c, high + h, z], [b1 + side * c, high + h, z]], [0, 1, 0], 1.12, flat);
         quad([[x0 - side * c, last.high - 0.02, last.z], [x0 - side * c, last.high + h, last.z], [x1 - side * c, high - 0.02, z], [x1 - side * c, high + h, z]], [-side, 0, 0], 1.05, on);
@@ -112,7 +117,7 @@ export function frontOf(line: Alignment, m: Mouth, look: TunnelLook, centre: Pla
       last = { z, high }; run++;
     }
     // Its end.
-    if (last && run > 1) { const x = face(last.z), b = x + side * WING.thickM; quad([[x, FOOT_M, last.z], [x, last.high + 0.16, last.z], [b, FOOT_M, last.z], [b, last.high + 0.16, last.z]], [0, 0, 1], [0.7, 1, 0.7, 1]); }
+    if (last && run > 1) { f = wall; const x = face(last.z), b = x + side * WING.thickM; quad([[x, FOOT_M, last.z], [x, last.high + 0.16, last.z], [b, FOOT_M, last.z], [b, last.high + 0.16, last.z]], [0, 0, 1], [0.7, 1, 0.7, 1]); }
   }
-  return f;
+  return { wall, trim };
 }

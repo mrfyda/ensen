@@ -6,7 +6,7 @@
 
 import * as THREE from "three";
 
-import { FLOOR_M, SPRING_M, Tunnels } from "./tunnels.ts";
+import { FLOOR_M, Tunnels } from "./tunnels.ts";
 
 import type { Place } from "./ribbon.ts";
 import type { Across, Bore } from "./tunnels.ts";
@@ -55,7 +55,7 @@ const SLAB = { beside: 0.35, above: 0.6 };
 
 type Rgba = [number, number, number, number];
 /** The colour of what is painted. For a lining (last figure 1) instead: how much soot lies on it, and how light it is. */
-const WHITE: Rgba = [0.5, 0.49, 0.45, 0], BLACK: Rgba = [0.02, 0.02, 0.022, 0], ZINC: Rgba = [0.2, 0.2, 0.19, 0], RED: Rgba = [0.3, 0.025, 0.02, 0], LEAD: Rgba = [0.36, 0.42, 0.06, 0];
+const WHITE: Rgba = [0.5, 0.49, 0.45, 0], BLACK: Rgba = [0.02, 0.02, 0.022, 0], ZINC: Rgba = [0.1, 0.1, 0.095, 0], RED: Rgba = [0.3, 0.025, 0.02, 0], LEAD: Rgba = [0.36, 0.42, 0.06, 0];
 
 /** A point round the section: metres right of our path and above the rail, which way it faces, and how far up from the nearer floor along the wall. */
 interface Point { off: number; up: number; no: number; nu: number; v: number; soot: number; vault: boolean }
@@ -128,8 +128,8 @@ export function lineTunnel(t: Tunnels, bore: Bore, look: TunnelLook, centre: Pla
   /** The corners of a row in the sheet of its walls or of its vault. */
   const corners = (row: Row, vault: boolean) => {
     const of = vault ? look.vault : look.walls, to = sheet(of), bulge = BULGE_M[of] ?? 0;
-    return row.ring.map((p) => {
-      if (look.walls !== look.vault && p.vault !== vault && Math.abs(p.up - SPRING_M) > 1e-6) return -1;
+    return row.ring.map((p, i) => {
+      if (look.walls !== look.vault && (vault ? !p.vault : p.vault && row.ring[i - 1].vault && row.ring[i + 1].vault)) return -1;
       const out = bulge && p.up > under + 0.1 ? bulge * lumps(row.s, p.v + (p.off > (row.a.left + row.a.right) / 2 ? 50 : 0), of === "rock" ? 2.4 : 0.9) : 0;
       return to.corner(row.place(p.off - p.no * out, p.up - p.nu * out), row.way(p.no, p.nu), [row.s - bore.from, p.v], row.dark, row.cross(p.off, p.up), [p.soot, 1, 0, 1]);
     });
@@ -262,22 +262,23 @@ export function lineTunnel(t: Tunnels, bore: Bore, look: TunnelLook, centre: Pla
 
 /** How far a vault has leant in at a height. */
 function inwards(bore: Bore, a: Across, up: number): number {
-  if (bore.kind !== "arch" || up <= SPRING_M) return 0;
-  return ((a.right - a.left) / 2) * (1 - Math.sqrt(Math.max(0, 1 - ((up - SPRING_M) / (a.roof - SPRING_M)) ** 2)));
+  const spring = Tunnels.spring(a);
+  if (bore.kind !== "arch" || up <= spring) return 0;
+  return ((a.right - a.left) / 2) * (1 - Math.sqrt(Math.max(0, 1 - ((up - spring) / (a.roof - spring)) ** 2)));
 }
 
 /** The wall from floor to floor, left to right. */
-function section(bore: Bore, { left, right, roof }: Across, under: number): Point[] {
-  const middle = (left + right) / 2, half = (right - left) / 2, out: Point[] = [], tracks = [left + 2.6, right - 2.6];
+function section(bore: Bore, a: Across, under: number): Point[] {
+  const { left, right, roof } = a, spring = Tunnels.spring(a), middle = (left + right) / 2, half = (right - left) / 2, out: Point[] = [], tracks = [left + 2.6, right - 2.6];
   /** Smoke rose over the tracks and hung under the roof. */
   const soot = (off: number, up: number) => Math.max(0.12, Math.min(1, (up - 1.2) / (roof - 2.2))) * (0.62 + 0.38 * Math.max(...tracks.map((v) => Math.exp(-(((off - v) / 1.3) ** 2)))));
   const add = (off: number, up: number, no: number, nu: number, vault: boolean) => {
     const was = out[out.length - 1], l = Math.hypot(no, nu);
     out.push({ off, up, no: no / l, nu: nu / l, v: was ? was.v + Math.hypot(off - was.off, up - was.up) : 0, soot: soot(off, up), vault });
   };
-  const foot = [under, REFUGE.top].filter((v, i) => !i || v < SPRING_M);
+  const foot = [under, REFUGE.top];
   for (const up of foot) add(left, up, 1, 0, false);
-  if (bore.kind === "arch") for (let i = 0; i <= ARC; i++) { const a = Math.PI * (1 - i / ARC), x = Math.cos(a), y = Math.sin(a); add(middle + half * x, SPRING_M + (roof - SPRING_M) * y, -x / half, -y / (roof - SPRING_M), true); }
+  if (bore.kind === "arch") for (let i = 0; i <= ARC; i++) { const turn = Math.PI * (1 - i / ARC), x = Math.cos(turn), y = Math.sin(turn); add(middle + half * x, spring + (roof - spring) * y, -x / half, -y / (roof - spring), true); }
   else { add(left, roof, 1, 0, false); add(left, roof, 0, -1, false); add(middle, roof, 0, -1, false); add(right, roof, 0, -1, false); add(right, roof, -1, 0, false); }
   for (const up of foot.toReversed()) add(right, up, -1, 0, false);
   const round = out[out.length - 1].v;

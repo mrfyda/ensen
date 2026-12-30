@@ -18,7 +18,9 @@ export function matte<M extends THREE.Material>(m: M): M {
 }
 
 /** How many metres each picture covers. */
-const COVERS_M = { ashlar: 2.1, rubble: 1.9, formwork: 5, brick: 2, boulder: 3.6 };
+const COVERS_M = { ashlar: 2.1, rubble: 1.9, formwork: 5, brick: 2, boulder: 3.6, dressed: 0.9 };
+/** Smooth cut stone has the grain of the ballast's. */
+const PICTURE: Partial<Record<Masonry, [string, string]>> = { dressed: ["stone", "cement-normal"] };
 export type Masonry = keyof typeof COVERS_M;
 interface Pictures { map: THREE.Texture; normalMap: THREE.Texture }
 const pictures = new Map<Masonry, Pictures>(), made = new Map<Masonry, THREE.MeshStandardMaterial>();
@@ -27,7 +29,8 @@ const pictures = new Map<Masonry, Pictures>(), made = new Map<Masonry, THREE.Mes
 export function masonryPictures(name: Masonry): Pictures {
   let it = pictures.get(name);
   if (it) return it;
-  pictures.set(name, it = { map: surfacePicture(name, 0x8f877b), normalMap: surfacePicture(`${name}-normal`, FLAT, true) });
+  const [colour, relief] = PICTURE[name] ?? [name, `${name}-normal`];
+  pictures.set(name, it = { map: surfacePicture(colour, 0x8f877b), normalMap: surfacePicture(relief, FLAT, true) });
   for (const t of [it.map, it.normalMap]) t.repeat.set(1 / COVERS_M[name], 1 / COVERS_M[name]);
   return it;
 }
@@ -36,6 +39,6 @@ export function masonryPictures(name: Masonry): Pictures {
 export function masonry(name: Masonry): THREE.MeshStandardMaterial {
   let it = made.get(name);
   if (it) return it;
-  made.set(name, it = matte(shutOut(new THREE.MeshStandardMaterial({ ...masonryPictures(name), vertexColors: true, color: new THREE.Color(1.5, 1.5, 1.5), roughness: 0.95 }))));
+  made.set(name, it = matte(shutOut(new THREE.MeshStandardMaterial({ ...masonryPictures(name), vertexColors: true, color: name === "dressed" ? new THREE.Color(0.56, 0.54, 0.5) : new THREE.Color(1.5, 1.5, 1.5), roughness: 0.95 }))));
   return it;
 }

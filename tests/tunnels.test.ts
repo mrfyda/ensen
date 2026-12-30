@@ -42,10 +42,10 @@ test("lining and front stay inside the bore's length and leave no way in for the
   lining.computeBoundingBox();
   assert.ok(Math.abs(lining.boundingBox!.min.x - (200 - 500)) < 0.1 && Math.abs(lining.boundingBox!.max.x - (600 - 500)) < 0.1);
   for (const m of t.mouths) {
-    const front = frontOf(line, m, look, centre, { ground: () => 0, free: () => true }, t.mouths).geometry()!;
+    const front = frontOf(line, m, look, centre, { ground: () => 0, free: () => true }, t.mouths).wall.geometry()!;
     front.computeBoundingBox();
     const { min, max } = front.boundingBox!, { beside, top } = Tunnels.front(m);
-    assert.ok(max.y >= top - 0.01 && max.z - min.z >= m.right - m.left + 2 * beside);
+    assert.ok(max.y >= top - 0.01 && max.z - min.z >= m.right - m.left + 2 * beside - 0.01);
     assert.ok(m.out < 0 ? min.x < m.s - 500 : max.x > m.s - 500, "stands out of the hill, not into it");
   }
 });

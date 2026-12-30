@@ -286,8 +286,9 @@ function digging({ line, tunnels, ceiling, floor, apart, railed: [first, last] =
       });
     }
     if (cleared.length === 1 && cleared[0] === t) return false;
-    const nor = soup.nor.slice(3 * t[0].id, 3 * t[0].id + 3), up = across ? [0, 1, 0] : nor;
+    const nor = soup.nor.slice(3 * t[0].id, 3 * t[0].id + 3);
     for (const p of cleared) {
+      const up = across ? facing(p) : nor;
       const ids = p.map((v) => soup.add(v.x - at.x, v.z - at.z, -(v.y - at.y), up));
       for (let i = 1; i + 1 < ids.length; i++) soup.index.push(ids[0], ids[i], ids[i + 1]);
     }
@@ -342,6 +343,12 @@ function digging({ line, tunnels, ceiling, floor, apart, railed: [first, last] =
     return sides;
   }
   return { settle, parts, touches, onTrack, byMouth };
+}
+
+/** Which way a flat piece of ground faces, in the scene. */
+function facing([a, b, c]: { x: number; y: number; z: number }[]): number[] {
+  const u = [b.x - a.x, b.y - a.y, b.z - a.z], v = [c.x - a.x, c.y - a.y, c.z - a.z], n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], l = Math.hypot(...n) * (n[2] < 0 ? -1 : 1);
+  return Math.abs(l) > 1e-6 ? [n[0] / l, n[2] / l, -n[1] / l] : [0, 1, 0];
 }
 
 /** What is left of a flat, convex shape when what lies inside all of these bounds is taken away. */
