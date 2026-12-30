@@ -8,7 +8,7 @@ import { headOf, litOf } from "./signal-forms.ts";
 import { render } from "./timetable-card.ts";
 
 import type { SignalAhead } from "../engine/traffic.ts";
-import type { Held, Part } from "./hud-layout.ts";
+import type { Held, Part, Rect } from "./hud-layout.ts";
 import type { Coming, Look, Sheet } from "./hud-words.ts";
 import type { Card } from "./timetable-card.ts";
 
@@ -110,7 +110,7 @@ function column() {
       limit.show(rows[1], rows[1] === nearest, a ? triangle(a.kmh, a.assumed) : "");
       signal.show(rows[2], rows[2] === nearest, g ? head(g, nowMs) : "");
       posted(l ? roundel(l.kmh, l.assumed) : ""); runs(String(Math.round(kmh))); adds(limitNote(l));
-      stands(notchName(n)); handle(`notch ${n > 0 ? "power" : n < 0 ? "brake" : "coast"}`); state(`now ${l?.over ? "stop" : ""}`);
+      stands(notchName(n)); handle(`notch ${n > 0 ? "power" : n < 0 ? "brake" : "coast"}`); state(`now ${l?.over ? "stop" : l?.warn ? "warn" : ""}`);
     },
   };
 }
@@ -183,7 +183,7 @@ export function createHud(host: HTMLElement, about: About, press: (key: string) 
   function fit({ panel, paper }: Held) {
     if (fitted?.panel === panel && fitted.paper === paper) return;
     fitted = { panel, paper };
-    const { picture, parts, rows, unit } = layOut(innerWidth, innerHeight, fitted), put = (el: HTMLElement, r: { x: number; y: number; w: number; h: number }) => Object.assign(el.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
+    const { picture, parts, rows, unit } = layOut(innerWidth, innerHeight, fitted), put = (el: HTMLElement, r: Rect) => Object.assign(el.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
     put(root, picture);
     root.style.setProperty("--u", `${unit}px`);
     for (const [name, r] of Object.entries(parts)) if (r) put(places[name as Part], r);

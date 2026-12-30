@@ -55,6 +55,7 @@
 #hud .now .icon { width: calc(54 * var(--u)); height: calc(54 * var(--u)); }
 #hud .now > .speed { min-width: 3ch; font-size: calc(40 * var(--u)); text-align: right; }
 #hud .now .word { font-size: calc(18 * var(--u)); line-height: 1.15; }
+#hud .now.warn small { color: var(--act); font-weight: 650; }
 #hud .now > .notch { font-size: calc(27 * var(--u)); }
 #hud .now:not(.stop) .power { color: #7cfc9b; }
 #hud .now:not(.stop) .brake { color: var(--stop); }
