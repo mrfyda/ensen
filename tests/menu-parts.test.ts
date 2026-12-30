@@ -1,0 +1,188 @@
+// What of the menu can be told without a browser: its addresses and keys, which trains leave
+// next, where a train is at a moment, how a wait and a camera move, and what the music plays.
+
+import assert from "node:assert/strict";
+import { existsSync, readFileSync } from "node:fs";
+import { test } from "vitest";
+
+import { departures, trainOn } from "../src/content/timetable.ts";
+import { glideAt, keyframes, leftOf } from "../src/route/glide.ts";
+import { addressOf, hashOf, SCREENS } from "../src/shell/addresses.ts";
+import { until } from "../src/shell/board.ts";
+import { runningAt } from "../src/shell/by-the-clock.ts";
+import { sooner, stepped } from "../src/shell/choice.ts";
+import { flown, framing, heightAt, laid, onGround, R, sunFrom, upAt } from "../src/shell/earth.ts";
+import { deedOf, SAID } from "../src/shell/keys.ts";
+import { atWindow, between, HOME, lens, poseOf } from "../src/shell/looks.ts";
+import { homeTrain, shownOf } from "../src/shell/railway.ts";
+import { beat, leaving, strung } from "../src/shell/tune.ts";
+import { from, Ways } from "../src/shell/ways.ts";
+
+import type { NetworkPaths, Timetable } from "../schemas/types.js";
+import type { Vec } from "../src/shell/earth.ts";
+import type { Board } from "../src/shell/board.ts";
+import type { Track } from "../src/shell/ways.ts";
+
+const near = (a: number, b: number, off: number, what = "") => assert.ok(Math.abs(a - b) <= off, `${what} ${a} is not ${b} to within ${off}`);
+const read = <T>(file: string) => JSON.parse(readFileSync(new URL(`../${file}`, import.meta.url), "utf8")) as T;
+const HAS = existsSync(new URL("../timetable/timetable.json", import.meta.url));
+
+test("every address of the menu before this one leads to where the same is now", () => {
+  assert.deepEqual(addressOf("#departures/94-1008/2026-12-30T10:20"), { screen: "drive", parts: ["94-1008", "2026-12-30T10:20"] });
+  assert.deepEqual(addressOf("#departures"), { screen: "drive", parts: [] });
+  assert.deepEqual(addressOf("#train/16015/2026-12-30/94-1008"), { screen: "drive", parts: ["94-1008", "16015", "2026-12-30"] });
+  assert.deepEqual(addressOf("#train/16015/2026-12-30"), { screen: "drive", parts: ["", "16015", "2026-12-30"] });
+  assert.deepEqual(addressOf("#routes"), { screen: "cab-rides", parts: [] });
+  assert.deepEqual(addressOf("#service/bernina/st-moritz-tirano"), { screen: "cab-rides", parts: ["st-moritz-tirano"] });
+  for (const old of ["", "#splash", "#menu", "#%E0%A4%A"]) assert.equal(addressOf(old).screen, "home");
+});
+
+test("an address reads back as what it was made from", () => {
+  for (const screen of SCREENS) if (screen !== "home") assert.deepEqual(addressOf(`#${hashOf(screen, "a/b ç", 12)}`), { screen, parts: ["a/b ç", "12"] });
+  assert.equal(addressOf(`#${hashOf("home")}`).screen, "home");
+});
+
+test("keys: Escape leaves every screen but the first, and letters type a station where one is asked for", () => {
+  for (const screen of SCREENS) assert.equal(deedOf(screen, "Escape"), screen === "home" ? null : "leave");
+  assert.equal(deedOf("home", " "), "drive");
+  assert.equal(deedOf("drive", "Enter"), "drive");
+  assert.equal(deedOf("drive", "M"), "type");
+  assert.equal(deedOf("drive", "Ç"), "type");
+  assert.equal(deedOf("home", "M"), "music");
+  for (const key of ["Tab", "Shift", "F5", "7"]) for (const screen of SCREENS) assert.equal(deedOf(screen, key), null);
+  for (const screen of SCREENS) if (screen !== "home") assert.match(SAID[screen], /esc back/);
+});
+
+test("a choice stays in its list, and goes an hour on or back", () => {
+  assert.equal(stepped(5, 4, 1), 4);
+  assert.equal(stepped(5, 0, -1), 0);
+  const at = [0, 20, 55, 61, 200].map((min) => min * 60_000), HOUR = 3_600_000;
+  assert.equal(sooner(at, 0, HOUR), 3);
+  assert.equal(sooner(at, 3, -HOUR), 0);
+  assert.equal(sooner(at, 4, HOUR), null);
+  assert.equal(sooner(at, 0, -HOUR), null);
+});
+
+test("how long it still is to a train", () => {
+  const now = new Date("2026-12-30T10:15:40Z"), at = (time: string) => new Date(`2026-12-30T${time}Z`);
+  assert.equal(until(at("10:15:30"), now), "now");
+  assert.equal(until(at("10:20:00"), now), "in 5 min");
+  assert.equal(until(at("11:20:00"), now), "in 1 h 05 min");
+  assert.equal(until(at("10:05:00"), now), "left 10 min ago");
+});
+
+test("by the clock a train stands at its calls and is at each on time", () => {
+  const calls = [{ m: 0, arr: null, dep: 0 }, { m: 5000, arr: 300_000, dep: 330_000 }, { m: 5900, arr: 390_000, dep: null }];
+  assert.deepEqual(runningAt(calls, -1e6), { m: 0, vel: 0, call: 0, standing: true });
+  assert.deepEqual(runningAt(calls, 310_000), { m: 5000, vel: 0, call: 1, standing: true });
+  assert.deepEqual(runningAt(calls, 1e9), { m: 5900, vel: 0, call: 2, standing: true });
+  near(runningAt(calls, 299_999).m, 5000, 0.01);
+  let last = 0;
+  for (let ms = 0; ms <= 390_000; ms += 500) {
+    const { m, vel } = runningAt(calls, ms), next = runningAt(calls, ms + 1);
+    assert.ok(m >= last && vel >= 0 && vel < 40, `${ms} ms: ${m} m at ${vel} m/s`);
+    if (!next.standing) near(next.m - m, vel / 1000, 0.002, `${ms} ms`);
+    last = m;
+  }
+});
+
+test("a wait goes on evenly, then ever slower, and never stands or ends by itself", () => {
+  const glide = { from: 0.2, left: 1000 };
+  near(glideAt(glide, 0), 0.2, 1e-9);
+  near(glideAt(glide, 1000), 0.936, 1e-9);
+  for (let ms = 0, last = 0; ms < 60_000; ms += 50) { const at = glideAt(glide, ms); assert.ok(at > last && at < 1); last = at; }
+  const [frames] = keyframes(glide, (at) => ({ opacity: at }));
+  assert.equal(frames[0].offset, 0);
+  assert.equal(frames.at(-1)!.offset, 1);
+});
+
+test("what is left of a wait goes by the last one at first, and by this one near its end", () => {
+  assert.equal(leftOf(0, 0, 4000), 4000);
+  near(leftOf(0.9, 9000, 4000), 1000, 600);
+  assert.ok(leftOf(0.99, 20_000, 4000) > 0);
+});
+
+test("a look goes the short way round, and holds the train where the still picture has it", () => {
+  const line = { at: () => ({ x: 0, y: 0, z: 10, heading: 0, pitch: 0 }) }, look = { ...HOME.drive, aside: 0 }, pose = poseOf(line, 0, look, 16 / 9);
+  assert.ok(pose.x > 0 && pose.y < 0, "ahead of the train and to its right");
+  near(Math.hypot(pose.x, pose.y, pose.z - 10 - look.up), look.away, 1e-9);
+  near(between({ ...look, round: 170 }, { ...look, round: -170 }, 0.5).round, 180, 1e-9);
+  assert.equal(atWindow({ ...look, round: 300 }).round, -64);
+  assert.equal(lens(40, 1.2), 40);
+  // As wide as a picture of 16 to 9 that fills the window.
+  near(Math.tan((lens(40, 2.4) * Math.PI) / 360) * 2.4, (Math.tan((40 * Math.PI) / 360) * 16) / 9, 1e-9);
+});
+
+test("the earth: the sun, the ground, and a camera that has every place in its picture", () => {
+  const noon = sunFrom(Date.parse("2026-12-30T12:35Z")), up = (lat: number, lon: number) => upAt(lat, lon).reduce((s, v, i) => s + v * noon[i], 0);
+  near((Math.asin(up(38.71, -9.12)) * 180) / Math.PI, 28.2, 0.5, "over Lisbon");
+  assert.ok(up(36, 138) < 0, "night in Japan");
+  const land = { box: [-9, 38, -8, 39], z: Float32Array.from([0, 0, 1, 1]), w: 2, h: 2 };
+  near(heightAt(land, 38.5, -8.5), 0.5, 0.01);
+  near(Math.hypot(...onGround(null, 10, 20)), R, 1e-9);
+  const pieces = laid([{ lon: [-8.9, -8.1], lat: [38.5, 38.5] }], land, [0, 0, 0] as Vec, 5, 0);
+  assert.equal(pieces.length % 6, 0);
+  assert.ok(pieces.length / 6 >= 13);
+  const { range } = framing([{ lat: 37, lon: -9 }, { lat: 42, lon: -8 }], 16 / 9, [0.5, 0.7], 10);
+  near(range, 555 / 0.5735 / 0.7, 5);
+  const a = { lat: 38, lon: -9, range: 100, tilt: 0, turn: 350 }, b = { lat: 41, lon: -8, range: 50, tilt: 30, turn: 10 };
+  assert.ok(flown(a, b, 0.5).range > 100, "over the country rather than along it");
+  near(flown(a, b, 0.5).turn, 360, 1e-9);
+  near(flown(a, b, 1).range, 50, 1e-9);
+});
+
+test("trains that leave together are strung out over the half minute, and none is lost", () => {
+  const all = Array.from({ length: 9 }, (_, i) => ({ at: 60_000 * (1 + (i >> 2)), lat: 37 + (i % 5), lon: -8, far: 1000 })), out = strung(all);
+  assert.equal(out.length, 9);
+  out.forEach((l, i) => { assert.ok(!i || l.at > out[i - 1].at); assert.ok(l.at % 60_000 < 30_000); });
+});
+
+test("the tune: further north is higher, no two notes alike in a row, and by night the left hand is alone", () => {
+  const south = { at: 0, lat: 37.1, lon: -8, far: 1000 }, north = { ...south, lat: 41.8 };
+  for (let n = 0; n < 200; n++) {
+    const [low] = beat(n, [south], 0).keys.slice(-1), [high] = beat(n, [north], 0).keys.slice(-1);
+    assert.ok(high.midi > low.midi);
+    assert.notEqual(beat(n, [south], low.midi).keys.at(-1)!.midi, low.midi);
+    assert.ok(beat(n, [], 0).keys.every((k) => k.loud > 0 && k.midi >= 33 && k.midi < 80));
+  }
+});
+
+test.skipIf(!HAS)("the ways of the timetable: every train has one, with each call in its place", () => {
+  const tt = read<Timetable>("timetable/timetable.json"), ways = new Ways(read<NetworkPaths>("network/paths.json"), read<Track>("assets/map/track.json"));
+  for (const { stations, m } of tt.patterns) {
+    const way = ways.of(stations.map((s) => tt.stations[s].id));
+    assert.ok(way, `no way from ${tt.stations[stations[0]].name} to ${tt.stations[stations.at(-1)!].name}`);
+    assert.equal(way.at.length, stations.length);
+    for (const [i, s] of stations.entries()) {
+      const k = way.m.findIndex((v) => v >= way.at[i]), { lat, lon, name } = tt.stations[s];
+      assert.ok(Math.hypot((way.lat[k] - lat) * 111, (way.lon[k] - lon) * 85) < 3, `${name} is far from its call`);
+      assert.ok(!i || way.at[i] > way.at[i - 1]);
+    }
+    near(way.at.at(-1)! - way.at[0], m.at(-1)!, 0.12 * m.at(-1)! + 500);
+    assert.ok(from(way, way.at[1]).lon.length < way.lon.length);
+  }
+});
+
+test.skipIf(!HAS)("the train in the first picture is the next one from there, whatever the hour", () => {
+  const timetable = read<Timetable>("timetable/timetable.json"), rail = { timetable, board: {} as Board };
+  for (const [now, leaves] of [["2026-12-30T10:15Z", "10:20"], ["2026-12-30T23:59Z", null]] as const) {
+    const train = homeTrain(rail, new Date(now))!, dep = train.calls[0].dep!;
+    assert.equal(train.calls[0].station.name, "Lisboa Santa Apolónia");
+    assert.ok(dep.getTime() >= Date.parse(now) && dep.getTime() < Date.parse(now) + 86_400_000);
+    if (leaves) assert.equal(dep.toISOString().slice(11, 16), leaves);
+    const { times } = shownOf(train);
+    assert.equal(times[0].arr, null);
+    assert.equal(times.at(-1)!.dep, null);
+    assert.ok(times[1].arr! > dep.getTime());
+  }
+});
+
+test.skipIf(!HAS)("the music has the departures of the country in it", () => {
+  const tt = read<Timetable>("timetable/timetable.json"), at = Date.parse("2026-12-30T10:00Z"), hour = leaving(tt, at, at + 3_600_000);
+  const own = departures(tt, tt.stations.find((s) => s.name === "Entrecampos")!.id, new Date(at), new Date(at + 3_600_000)).filter((d) => !d.bus);
+  const there = hour.filter((l) => l.lat === tt.stations.find((s) => s.name === "Entrecampos")!.lat);
+  assert.equal(there.length, own.length);
+  assert.ok(hour.length > 500, `${hour.length}`);
+  assert.ok(leaving(tt, at - 7 * 3_600_000, at - 6 * 3_600_000).length < hour.length / 10);
+  assert.ok(trainOn(tt, own[0].number, own[0].date));
+});

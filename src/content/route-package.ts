@@ -72,25 +72,6 @@ export async function loadRouteCard(id: string): Promise<RouteCard> {
   return { id, route, meta };
 }
 
-// Where a Route is driven. One page for every Route (ensen#9 D2) — the five
-// hand-maintained per-Route pages are gone, and with them the chance of one
-// drifting from the others.
-// `startAt` / `endAt` drive a Segment — the chosen stretch of the Service
-// (ensen#1 story 31). Names rather than row numbers, for the reason the runner's
-// own `startAt` gives.
-export function routeHref(id: string, startAt?: string | null, endAt?: string | null): string {
-  const from = startAt ? `&from=${encodeURIComponent(startAt)}` : "";
-  const to = endAt ? `&to=${encodeURIComponent(endAt)}` : "";
-  return `route.html?route=${encodeURIComponent(id)}${from}${to}`;
-}
-
-/** A train of the timetable. The date is the one CP runs it under; `startAt` and `endAt` are as in `routeHref`; `back` is where in the menu to come back to. */
-export function serviceHref(number: number, date: string, startAt?: string | null, endAt?: string | null, back?: string): string {
-  const from = startAt ? `&from=${encodeURIComponent(startAt)}` : "";
-  const to = endAt ? `&to=${encodeURIComponent(endAt)}` : "";
-  return `route.html?service=${number}&date=${date}${from}${to}${back ? `&back=${encodeURIComponent(back)}` : ""}`;
-}
-
 /** The real track plan, where the Route has one. Fetched only by the outside view. */
 export async function loadRouteTrack(id: string): Promise<RouteTrack | null> {
   const url = `${routeDir(id)}/track.json`;

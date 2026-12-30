@@ -5,7 +5,7 @@ import { afterEach, describe, test, vi } from "vitest";
 import assert from "node:assert/strict";
 
 import { MissingFile } from "../src/content/fetch-json.ts";
-import { serviceHref } from "../src/content/route-package.ts";
+import { serviceHref } from "../src/content/hrefs.ts";
 import { lisbonTime, loadTimetable } from "../src/content/timetable.ts";
 import { duration, isDate, lisbonClock, minutesUntil, openBoard, ownClock } from "../src/shell/board.ts";
 import { validate } from "../tools/schema-validate.ts";
@@ -199,5 +199,5 @@ test("times and dates are written as a railway would", () => {
 
 test("the address of a drive names the train, the date, and the stretch if there is one", () => {
   assert.equal(serviceHref(19229, "2026-12-28"), "route.html?service=19229&date=2026-12-28");
-  assert.equal(serviceHref(19229, "2026-12-28", "Paço de Arcos"), "route.html?service=19229&date=2026-12-28&from=Pa%C3%A7o%20de%20Arcos");
+  assert.equal(serviceHref(19229, "2026-12-28", { from: "Paço de Arcos" }), "route.html?service=19229&date=2026-12-28&from=Pa%C3%A7o%20de%20Arcos");
 });

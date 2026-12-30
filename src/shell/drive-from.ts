@@ -21,9 +21,6 @@ const MAP_MS = 90, TRAIN_MS = 1100;
 
 let station: Station | null = null;
 
-/** What keys do that are not letters, said at the foot of the screen. */
-const KEYS = "↑ ↓ train   ← → an hour   type a station   enter drive   esc back";
-
 export function driveFrom(menu: Menu, [stationId, number, date]: string[]): Screen {
   if (!menu.rail) return without(menu);
   const { timetable, board } = menu.rail;
@@ -69,6 +66,8 @@ export function driveFrom(menu: Menu, [stationId, number, date]: string[]): Scre
     li.classList.add("on");
     li.setAttribute("aria-selected", "true");
     list.setAttribute("aria-activedescendant", li.id);
+    const head = li.previousElementSibling;
+    if (head?.classList.contains("day")) head.scrollIntoView({ block: "nearest" });
     li.scrollIntoView({ block: "nearest" });
     facts.innerHTML = `<b>${CATEGORIES[t.category]} ${t.number}</b><span class="unit"></span>. ${duration((last.arr!.getTime() - rows[i].at.getTime()) / 1000)}, ${km(last.m - t.calls[k].m)} km, ${stops ? `${stops} ${stops === 1 ? "stop" : "stops"} on the way` : "no stop on the way"}.`;
     const assumed = [...(t.assumed ? ["the type of train"] : []), ...(t.units === null ? ["that one unit runs it"] : [])];
@@ -77,19 +76,22 @@ export function driveFrom(menu: Menu, [stationId, number, date]: string[]): Scre
     tick();
     clearTimeout(mapDue);
     clearTimeout(trainDue);
-    mapDue = window.setTimeout(() => {
-      menu.map?.choose({ calls: t.calls.map((c) => c.station.id), at: k }, here.id);
-      menu.stay("drive", here.id, t.number, t.date);
-    }, MAP_MS);
+    mapDue = window.setTimeout(light, MAP_MS);
     // It stands where it starts from: elsewhere on its way one gets in without seeing it first.
     if (k === 0 && !t.bus) trainDue = window.setTimeout(() => menu.behind.show(t, BESIDE, 0), TRAIN_MS);
+  }
+  /** On the map, and in the address. */
+  function light() {
+    const t = train();
+    menu.map?.choose({ calls: t.calls.map((c) => c.station.id), at: t.calls.findIndex((c) => c.station.id === here.id) }, here.id);
+    menu.stay("drive", here.id, t.number, t.date);
   }
   async function nameUnit(id: string, units: number) {
     const { loadTrain } = await import("../content/trains.ts"), { name } = await loadTrain(id);
     if (rows[chosen].train === id) need(".unit", facts).textContent = ` with ${units === 1 ? "a" : units} ${name}`;
   }
 
-  function begin() { menu.drive(train(), train().calls.findIndex((c) => c.station.id === here.id)); }
+  function begin() { light(); menu.drive(train(), train().calls.findIndex((c) => c.station.id === here.id)); }
   const leaves = () => rows.map((r) => r.at.getTime());
   function byHours(by: 1 | -1) {
     const goal = rows[chosen].at.getTime() + by * HOUR, i = sooner(leaves(), chosen, by * HOUR);
@@ -104,7 +106,7 @@ export function driveFrom(menu: Menu, [stationId, number, date]: string[]): Scre
     choose(stepped(rows.length, chosen, by));
   }
 
-  function tick(moment = new Date(now())) { if (rows[chosen]) need(".go span", root).textContent = until(rows[chosen].at, moment); }
+  function tick(moment = new Date(now())) { if (rows[chosen]) need(".go span", root).textContent = at(rows[chosen].at) === at(moment) ? until(rows[chosen].at, moment) : dayName(at(rows[chosen].at)); }
 
   // What the address says: a train, a moment, or neither.
   const wanted = number && date && isDate(date) ? trainOn(timetable, Number(number), date) : null, called = wanted?.calls.find((c) => c.station.id === here.id)?.dep;
@@ -156,16 +158,15 @@ export function driveFrom(menu: Menu, [stationId, number, date]: string[]): Scre
   }
 
   return {
-    root, mapped: true, keys: KEYS, where: here.name, tick,
-    key(key) {
-      if (key === "ArrowDown") byOne(1);
-      else if (key === "ArrowUp") byOne(-1);
-      else if (key === "ArrowRight") byHours(1);
-      else if (key === "ArrowLeft") byHours(-1);
-      else if (key === "Enter") { if (rows.length) begin(); }
-      else if (/^\p{L}$/u.test(key)) ask(key);
-      else return false;
-      return true;
+    root, mapped: true, where: here.name, tick,
+    does(deed, key) {
+      if (!rows.length && deed !== "type") return;
+      if (deed === "next") byOne(1);
+      if (deed === "before") byOne(-1);
+      if (deed === "later") byHours(1);
+      if (deed === "earlier") byHours(-1);
+      if (deed === "drive") begin();
+      if (deed === "type") ask(key);
     },
     behindReady() { if (menu.map && rows.length) { menu.map.onPick = (id) => menu.go("drive", id); choose(chosen); } },
     leave() { clearTimeout(mapDue); clearTimeout(trainDue); },
@@ -176,5 +177,5 @@ export function driveFrom(menu: Menu, [stationId, number, date]: string[]): Scre
 export function without(menu: Menu): Screen {
   const root = made(`<section class="column"><p class="facts">${menu.none ? `${attr(menu.none)}</p><p>The cab rides do not need one.</p><p class="go"><button class="start">Cab rides</button></p>` : "Reading the timetable…</p>"}</section>`), button = root.querySelector("button"), go = () => menu.go("cab-rides");
   if (button) button.onclick = go;
-  return { root, mapped: false, keys: button ? "enter cab rides   esc back" : "", where: "", key(key) { if (key !== "Enter" || !button) return false; go(); return true; } };
+  return { root, mapped: false, keys: button ? "enter cab rides   esc back" : "esc back", where: "", does(deed) { if (deed === "drive" && button) go(); } };
 }

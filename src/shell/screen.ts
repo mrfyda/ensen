@@ -4,6 +4,7 @@ import type { ScreenName } from "./addresses.ts";
 import type { Behind } from "./behind.ts";
 import type { TrainWithCalls } from "./board.ts";
 import type { EarthMap } from "./map.ts";
+import type { Deed } from "./keys.ts";
 import type { Railway } from "./railway.ts";
 
 export interface Menu {
@@ -25,12 +26,12 @@ export interface Screen {
   root: HTMLElement;
   /** Whether the map is behind it, and not the train. */
   mapped: boolean;
-  /** What its keys do, in few words. */
-  keys: string;
+  /** What its keys do, where it is not what they do there else (keys.ts). */
+  keys?: string;
   /** What stands at the top right: where one is, beside the hour there. */
   where: string;
-  /** Answers a key as `KeyboardEvent.key` has it, letters small. False if it is of no use here. */
-  key(key: string): boolean;
+  /** Does what a key means here (keys.ts). */
+  does(deed: Deed, key: string): void;
   /** The map or the train behind has come, or this screen is shown to one that is there. */
   behindReady?(): void;
   /** Twice a second. */

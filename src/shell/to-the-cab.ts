@@ -2,7 +2,7 @@
 // into this page, behind what the menu shows, and the menu goes when it can be seen.
 
 import * as WayIn from "../route/way-in.ts";
-import { serviceHref } from "../content/route-package.ts";
+import { serviceHref } from "../content/hrefs.ts";
 import { hashOf } from "./addresses.ts";
 import { CATEGORIES, lisbonClock } from "./board.ts";
 import { need } from "./dom.ts";
@@ -26,7 +26,7 @@ export interface Way {
 export function wayTo(train: TrainWithCalls, at: number, back = hashOf("drive", train.calls[at].station.id, train.number, train.date)): Pick<Way, "href" | "coming" | "back"> {
   const { station, dep } = train.calls[at];
   return {
-    href: serviceHref(train.number, train.date, at ? station.name : null, null, back), back: `index.html#${back}`,
+    href: serviceHref(train.number, train.date, { from: at ? station.name : null, back }), back: `index.html#${back}`,
     coming: { title: `${lisbonClock(dep!).hm} ${train.calls.at(-1)!.station.name}`, under: `${CATEGORIES[train.category]} ${train.number} from ${station.name}` },
   };
 }

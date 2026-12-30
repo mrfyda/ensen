@@ -22,24 +22,24 @@ export interface Look {
 
 /** Beside the menu's words, and by each of them. */
 export const HOME: Record<"drive" | "watch" | "depot" | "cab-rides", Look> = {
-  drive: { behind: 4, up: 1.9, round: 32, high: 3, away: 17, fov: 37, aside: 0.07 },
+  drive: { behind: 4, up: 1.9, round: 24, high: 3, away: 15, fov: 37, aside: 0.09 },
   watch: { behind: 25, up: 5, round: 150, high: 34, away: 105, fov: 42, aside: 0.1 },
   depot: { behind: 2, up: 2.1, round: 6, high: 0, away: 11, fov: 42, aside: 0.3 },
   "cab-rides": { behind: -34, up: 4.6, round: 180, high: 5, away: 36, fov: 42, aside: 0 },
 };
-export const BESIDE: Look = { behind: 5, up: 1.9, round: 36, high: 3, away: 18, fov: 36, aside: 0.1 };
+export const BESIDE: Look = HOME.drive;
 /** At the side window of the cab, on the side of the train where a look is already. */
 export const atWindow = ({ round }: Look): Look => ({ behind: 2.6, up: 2.7, round: turn(0, round * RAD) < 0 ? -64 : 64, high: 1, away: 3.4, fov: 52, aside: 0 });
 
 /** What the page takes to put up the last picture of one place before the next one is drawn (ms). */
 export const SWAP_MS = 40;
 
-/** From one look to another, by the short way round. */
-export function between(a: Look, b: Look, f: number): Look {
+/** From one look to another, by the short way round, which can be gone sooner or later than the rest of it. */
+export function between(a: Look, b: Look, f: number, round = f): Look {
   const mix = (p: number, q: number) => p + (q - p) * f;
   return {
     behind: mix(a.behind, b.behind), up: mix(a.up, b.up), high: mix(a.high, b.high), fov: mix(a.fov, b.fov), aside: mix(a.aside, b.aside),
-    round: a.round + (turn(a.round * RAD, b.round * RAD) / RAD) * f,
+    round: a.round + (turn(a.round * RAD, b.round * RAD) / RAD) * round,
     away: a.away * (b.away / a.away) ** f,
   };
 }

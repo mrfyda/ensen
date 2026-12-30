@@ -42,6 +42,8 @@ export type FromBackdrop =
 const post = (message: FromBackdrop, give: Transferable[] = []) => (self as unknown as Worker).postMessage(message, give);
 /** The least from one picture to the next, and how long nothing is drawn before it is looked again whether something moves (ms). */
 const PICTURE_MS = 15, LOOK_MS = 500;
+/** On the way in every other picture is left out in Firefox, which draws for a page and for its workers one after the other: the drive would come later for it. */
+const ENTERING_MS = navigator.userAgent.includes("Firefox") ? 31 : PICTURE_MS;
 /** How near another train is seen to move (m), and after what jump of the clock the others are placed afresh (s). */
 const NEAR_M = 420, JUMP_S = 8;
 /** How much of the way in is outside the train; and where the Driver looks who comes in at the side: at the desk. */
@@ -138,14 +140,17 @@ function draw(dt: number) {
     view.daylightAt(m, cab.outside);
     cab.into = view.intoCab;
     cab.render(null, { kmh: vel * 3.6, notch: -2, atEnd: false, vigilance: false, doorsOpen: standing }, dt);
-    view.renderFrom(m, vel, cab.eye);
+    view.renderFrom(m, vel, cab.eye, entering !== null);
     return;
   }
   const { line } = view.stands.world;
-  if (entering) look = before = between(entering.from, atWindow(entering.from), eased(share / OUTSIDE));
-  view.renderPosed(m, vel, poseOf(line, line.fromEngine(m), looking(), size[0] / size[1]));
+  if (entering) look = before = wayIn(entering.from, share / OUTSIDE);
+  view.renderPosed(m, vel, poseOf(line, line.fromEngine(m), looking(), size[0] / size[1]), entering !== null);
   if (share > OUTSIDE && cab && !goingIn) void goIn(cab);
 }
+
+/** First up to the train and then along it, between it and the posts of the platform. */
+const wayIn = (from: Look, f: number) => between(from, atWindow(from), eased(f * 1.3), eased((f - 0.3) / 0.7));
 
 /** From the window into the cab. The page shows the last of the one until the first of the other is there. */
 async function goIn(cab: CabView) {
@@ -164,7 +169,7 @@ function loop(t: number) {
   if (resting) return;
   requestAnimationFrame(loop);
   const since = t - lastPicture;
-  if (since < PICTURE_MS) return;
+  if (since < (entering ? ENTERING_MS : PICTURE_MS)) return;
   if (!moves()) {
     if (since > LOOK_MS) { tick(); lastPicture = t; }
     return;

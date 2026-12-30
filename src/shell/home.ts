@@ -27,7 +27,7 @@ export function home(menu: Menu): Screen {
   const root = made(`<div class="home">
     <nav aria-label="Menu">${WORDS.map(({ word }) => `<button>${word}</button>`).join("")}</nav>
     <p class="says" aria-live="polite"></p>
-    <p class="next"></p>
+    <button class="next"></button>
   </div>`), buttons = $$<HTMLButtonElement>("nav button", root), next = need(".next", root);
 
   /** The train in the picture; the next one once it has gone. */
@@ -42,6 +42,7 @@ export function home(menu: Menu): Screen {
     need(".says", root).textContent = WORDS[chosen].says;
     if (train) menu.behind.show(train, HOME[WORDS[chosen].screen]);
   }
+  next.onclick = () => { if (train) menu.drive(train, 0); };
   buttons.forEach((b, i) => {
     b.onpointerenter = () => { if (i !== chosen) choose(i); };
     b.onclick = () => menu.go(WORDS[i].screen);
@@ -49,14 +50,12 @@ export function home(menu: Menu): Screen {
   choose(chosen, false);
 
   return {
-    root, mapped: false, keys: "", where: menu.rail ? homeStation(menu.rail)?.name ?? "" : "",
-    key(key) {
-      if (key === "ArrowDown" || key === "ArrowRight") choose(chosen + 1);
-      else if (key === "ArrowUp" || key === "ArrowLeft") choose(chosen - 1);
-      else if (key === "Enter") menu.go(WORDS[chosen].screen);
-      else if (key === " " && train) menu.drive(train, 0);
-      else return false;
-      return true;
+    root, mapped: false, where: menu.rail ? homeStation(menu.rail)?.name ?? "" : "",
+    does(deed) {
+      if (deed === "next") choose(chosen + 1);
+      if (deed === "before") choose(chosen - 1);
+      if (deed === "open") menu.go(WORDS[chosen].screen);
+      if (deed === "drive" && train) menu.drive(train, 0);
     },
     behindReady() { const t = current(new Date(clockNow())); if (t) menu.behind.show(t, HOME[WORDS[chosen].screen]); },
     tick(now) {

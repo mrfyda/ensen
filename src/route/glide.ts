@@ -20,7 +20,7 @@ export function glideAt({ from, left }: Glide, ms: number): number {
 
 /** What is left, by how far it is after `ms` and by what the whole took the last time: the more of it is done, the more that is believed. */
 export function leftOf(share: number, ms: number, lastMs: number): number {
-  const byLast = lastMs - ms, byShare = share ? (ms * (1 - share)) / share : lastMs;
+  const byLast = Math.max(0, lastMs - ms), byShare = share ? (ms * (1 - share)) / share : lastMs;
   return Math.max(LEAST_MS, byLast * (1 - share) + byShare * share);
 }
 const LEAST_MS = 350;

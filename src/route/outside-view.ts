@@ -42,8 +42,8 @@ import type { World } from "./world.ts";
 export interface OutsideView extends View3D {
   /** The train from the view that was gone to. `eye` is where the Driver looks out from, as it may have come from there or be on its way there. */
   render(posM: number, velMs: number, eye: Eye, dt: number): void;
-  /** The train from wherever the caller holds a camera. */
-  renderPosed(posM: number, velMs: number, pose: Pose): void;
+  /** The train from wherever the caller holds a camera. `busy`: as below. */
+  renderPosed(posM: number, velMs: number, pose: Pose, busy?: boolean): void;
   /** Goes to another view, by a flight or, with `cut`, at once. */
   go(view: ViewName, posM: number, velMs: number, eye: Eye, cut?: boolean): void;
   /** Whether a view shows the train where it is. */
@@ -311,12 +311,12 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
     return { x: x + nose.x, y: nose.y - z, z: y + nose.z, yaw: car.rotation.y + eye.yaw, pitch: car.rotation.z + eye.pitch, roll: leans?.rotation.x, fov: eye.fov, far: 20 };
   }
 
-  function take(posM: number, velMs: number, pose: Pose) {
+  function take(posM: number, velMs: number, pose: Pose, busy = false) {
     const { s, off } = line.locate(pose.x, pose.y, line.indexAt(line.fromEngine(posM)), 80), rail = line.at(s).z;
     eyeAt(s, pose.z < rail + 7 ? world.tunnels.dark(s, off, rail) : 0);
     world.stand?.(s, camera.position);
-    living?.show(nose, camera);
-    shine(camera, pose.far, velMs);
+    living?.show(nose, camera, busy);
+    shine(camera, pose.far, velMs, busy);
     renderer.render(scene, camera);
   }
 
@@ -400,12 +400,12 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
       showTrain(!rig.aboard);
       take(posM, velMs, pose);
     },
-    renderPosed(posM, velMs, pose) {
+    renderPosed(posM, velMs, pose, busy) {
       fit();
       placeWorld(posM, velMs);
       hold(pose);
       showTrain(true);
-      take(posM, velMs, pose);
+      take(posM, velMs, pose, busy);
     },
     dispose() {
       controls.dispose();

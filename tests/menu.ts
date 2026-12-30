@@ -1,0 +1,66 @@
+// ─────────────────────────────────────────────────────────────────────────
+//  node tests/menu.ts [http://localhost:5173/] [--firefox FILE] [--ratio 2]
+//
+//  Walks through the menu by its keys, from the first moment on, while everything is still
+//  being loaded, and counts what a Player feels of it: how long each key waited for its
+//  picture, and how long the page was busy with something else. Then starts a drive.
+//  Fails if a key waited longer than 50 ms, or if the page complained.
+// ─────────────────────────────────────────────────────────────────────────
+
+import { parseArgs } from "node:util";
+
+import { browse } from "./game-page.ts";
+
+const { values: o, positionals: [url = "http://localhost:5173/"] } = parseArgs({ allowPositionals: true, options: { firefox: { type: "string" }, ratio: { type: "string", default: "1" } } });
+const MOST_MS = 50, GAP_MS = 230, DRIVE_MS = 60_000;
+
+/** Put in the page before its own scripts. A key's time ends when the picture after it has been handed over; the page is busy as long as a message to itself does not come. */
+const COUNT = `{
+  const C = window.__count = { keys: [], busy: [], where: "home, loading" }, line = new MessageChannel(), shown = new MessageChannel();
+  let last = performance.now(), due = [];
+  line.port1.onmessage = () => { const now = performance.now(); if (now - last > ${MOST_MS}) C.busy.push([C.where, Math.round(now - last)]); last = now; setTimeout(() => line.port2.postMessage(0), 4); };
+  line.port2.postMessage(0);
+  shown.port1.onmessage = () => { for (const [at, key, where] of due.splice(0)) C.keys.push([where, key, Math.round((performance.now() - at) * 10) / 10]); };
+  addEventListener("keydown", (e) => { due.push([e.timeStamp, e.key, C.where]); if (due.length === 1) requestAnimationFrame(() => shown.port2.postMessage(0)); }, true);
+}`;
+
+const WALK: [where: string, keys: string, restMs: number][] = [
+  ["home, loading", "ArrowDown ArrowDown ArrowUp ArrowUp ArrowDown ArrowDown ArrowDown ArrowDown", 500],
+  ["drive, loading", "Enter ArrowDown ArrowDown ArrowRight ArrowDown ArrowUp", 0],
+  ["drive", "ArrowDown ArrowDown ArrowRight ArrowRight ArrowLeft ArrowLeft ArrowUp", 2500],
+  ["a station by typing", "e n t r e ArrowDown ArrowUp Enter ArrowDown ArrowDown ArrowRight", 1500],
+  ["home", "Escape ArrowDown ArrowUp", 4000],
+  ["home, there", "ArrowDown ArrowDown ArrowDown ArrowDown", 3000],
+];
+
+const browser = await browse({ firefox: o.firefox }), page = await browser.newPage({ viewport: { width: 1440, height: 860 }, deviceScaleFactor: Number(o.ratio) }), said: string[] = [];
+page.on("pageerror", (e) => said.push(`page error: ${e.message.slice(0, 300)}`));
+page.on("console", (m) => { if (m.type() === "error" && !/status of 404/.test(m.text())) said.push(m.text().slice(0, 300)); });
+type Count = { keys: [string, string, number][]; busy: [string, number][] };
+let late = 0;
+try {
+  await page.addInitScript(COUNT);
+  await page.goto(url);
+  await page.waitForSelector("#words nav button");
+  for (const [where, keys, rest] of WALK) {
+    await page.evaluate(`__count.where = ${JSON.stringify(where)}`);
+    for (const key of keys.split(" ")) { await page.keyboard.press(key); await page.waitForTimeout(GAP_MS); }
+    await page.waitForTimeout(rest);
+  }
+  const { keys, busy } = await page.evaluate("__count") as Count, times = keys.map(([, , ms]) => ms).sort((a, b) => a - b);
+  late = times.filter((ms) => ms > MOST_MS).length;
+  console.log(`${keys.length} keys: middle ${times[keys.length >> 1]} ms, 9 in 10 under ${times[Math.floor(keys.length * 0.9)]}, longest ${times.at(-1)}; over ${MOST_MS} ms: ${late}`);
+  for (const [where, key, ms] of keys.filter(([, , ms]) => ms > MOST_MS)) console.log(`  ${key} in ${where}: ${ms} ms`);
+  console.log(`the page was busy for more than ${MOST_MS} ms ${busy.length} times${busy.length ? `: ${busy.map(([where, ms]) => `${ms} (${where})`).join(", ")}` : ""}`);
+
+  const began = Date.now();
+  await page.keyboard.press(" ");
+  await page.waitForFunction("window.__ensen && !__ensen.waiting", null, { timeout: DRIVE_MS });
+  console.log(`a drive from the menu can be seen after ${((Date.now() - began) / 1000).toFixed(1)} s, at ${page.url().split("/").at(-1)}`);
+  await page.waitForFunction("!document.getElementById('menu') && !document.getElementById('way-in')");
+  await page.keyboard.press("Escape");
+  await page.waitForSelector("#words nav button", { timeout: DRIVE_MS });
+  console.log(`and Escape leads back to ${page.url().split("/").at(-1)}`);
+} finally { await browser.close(); }
+if (said.length) console.log([...new Set(said)].join("\n"));
+process.exitCode = late || said.length ? 1 : 0;

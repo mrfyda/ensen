@@ -1,6 +1,8 @@
 // PAGE STAND-IN — the few things of a page that the game's world (src/route) asks for,
 // for a worker, which has no page. To be imported before anything that needs them.
 
+import "./decoding.ts";
+
 const here = globalThis as unknown as Record<string, unknown>;
 const nothing = () => {};
 

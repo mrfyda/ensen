@@ -13,12 +13,14 @@ export class EarthMap {
   readonly ready: Promise<void>;
   /** A station that was clicked. */
   onPick: (id: string) => void = () => {};
-  /** How much of the window the words take. */
-  covered: () => MapSize["covered"] = () => [0, 0];
+  private readonly covered: () => MapSize["covered"];
   private readonly worker = new Worker(new URL("./map-worker.ts", import.meta.url), { type: "module", name: "map" });
-  private readonly fit = () => this.send({ size: this.size() });
+  /** The window, or what the words take of it, is another. */
+  readonly fit = () => this.send({ size: this.size() });
 
-  constructor(stations: MapStation[]) {
+  /** `covered`: how much of the window the words take. */
+  constructor(stations: MapStation[], covered: () => MapSize["covered"]) {
+    this.covered = covered;
     const canvases = [0, 1].map(() => document.createElement("canvas")), [open, names] = canvases.map((c) => c.transferControlToOffscreen());
     this.root.append(...canvases);
     this.ready = new Promise((resolve, reject) => {

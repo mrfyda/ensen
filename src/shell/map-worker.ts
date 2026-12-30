@@ -2,6 +2,7 @@
 // globe, the land, the network, the stations and the way of the train that is chosen. It
 // draws only while something on it changes.
 
+import "./decoding.ts";
 import * as THREE from "three";
 import { LineMaterial } from "three/examples/jsm/lines/LineMaterial.js";
 import { LineSegments2 } from "three/examples/jsm/lines/LineSegments2.js";
@@ -46,6 +47,8 @@ const post = (message: FromMap) => (self as unknown as Worker).postMessage(messa
 const PICTURE_MS = 15, FLIGHT_MS = 1300, SUN_MS = 30_000, FINEST = 1.5;
 /** The land is looked at from no nearer and no further (km), and how near a pointer has to be to a station (px). */
 const NEAREST_KM = 12, FURTHEST_KM = 17_000, TO_POINT_PX = 20;
+/** On the way into a cab it comes as near as the pictures of the land are sharp (km). */
+const ENTER_KM = 26;
 /** The whole country, and how a line is looked at: from the south, and from so near at most (km). */
 const COUNTRY: Aim = { lat: 39.55, lon: -8.25, range: 990, tilt: 28, turn: 0 }, TILT = 36, NEAR_KM = 34;
 /** So many of the main stations are named from afar, and more from nearer (km). */
@@ -56,7 +59,7 @@ const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(FOV, 1, 1,
 let stations: (MapStation & { at: THREE.Vector3 })[] = [], byId = new Map<string, number>(), ways: Ways | null = null, country: Land | null = null;
 const lands: Land[] = [], lines: LineMaterial[] = [];
 let net: LineMaterial | null = null, way: LineSegments2 | null = null, marks: (Mark & { station: number })[] = [], chosen: Chosen | null = null, here = "";
-let aim: Aim = { ...COUNTRY, range: 1500 }, flight: { a: Aim; b: Aim; began: number; ms: number } | null = null, entering: { glide: Glide; since: number; from: Aim; to: Aim } | null = null, seen: Placed[] = [], over: string | null = null;
+let aim: Aim = { ...COUNTRY, range: 1500 }, flight: { a: Aim; b: Aim; began: number; ms: number } | null = null, entering: { glide: Glide; since: number; from: Aim; to: Aim } | null = null, gone = 0, seen: Placed[] = [], over: string | null = null;
 
 function line(points: Float32Array, about: Vec, colour: string, width: number, opacity: number, order: number): LineSegments2 {
   const material = new LineMaterial({ color: colour, linewidth: width, transparent: true, opacity, depthTest: false, depthWrite: false }), it = new LineSegments2(new LineSegmentsGeometry().setPositions(points), material);
@@ -143,7 +146,8 @@ function choose(atOnce = false) {
 const room = (): [number, number] => [0.8 * (1 - size.covered[0] / size.width), 0.72 * (1 - size.covered[1] / size.height)];
 
 function place() {
-  const { lat, lon, range, tilt, turn } = aim, { width: w, height: h, covered: [left, foot] } = size, at = onGround(country!.heights, lat, lon);
+  // On the way in the words are gone, and the station comes to the middle.
+  const { lat, lon, range, tilt, turn } = aim, { width: w, height: h } = size, [left, foot] = size.covered.map((px) => px * (1 - gone)), at = onGround(country!.heights, lat, lon);
   const up = upAt(lat, lon), ahead = sum([northAt(lat, lon), Math.cos(turn * RAD)], [eastAt(lon), Math.sin(turn * RAD)]), c = Math.cos(tilt * RAD), s = Math.sin(tilt * RAD);
   camera.position.set(...sum([at, 1], [up, range * c], [ahead, -range * s]));
   camera.up.set(...sum([ahead, c], [up, s]));
@@ -158,7 +162,10 @@ function place() {
 
 function draw() {
   const t = performance.now();
-  if (entering) aim = flown(entering.from, entering.to, eased(glideAt(entering.glide, t - entering.since)));
+  if (entering) {
+    gone = eased(glideAt(entering.glide, t - entering.since));
+    aim = flown(entering.from, entering.to, gone);
+  }
   else if (flight) {
     const f = Math.min(1, (t - flight.began) / flight.ms);
     aim = flown(flight.a, flight.b, eased(f));
@@ -225,7 +232,7 @@ function drag([dx, dy]: [number, number], turning: boolean) {
 function enter(glide: Glide) {
   if (!country) return;
   const { lat, lon } = stations[byId.get(chosen?.calls[chosen.at] ?? here) ?? 0];
-  entering = { glide, since: performance.now(), from: entering?.from ?? { ...aim }, to: entering?.to ?? { lat, lon, range: NEAREST_KM, tilt: 62, turn: aim.turn } };
+  entering = { glide, since: performance.now(), from: entering?.from ?? { ...aim }, to: entering?.to ?? { lat, lon, range: ENTER_KM, tilt: 58, turn: aim.turn } };
   poke();
 }
 
