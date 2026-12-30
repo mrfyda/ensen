@@ -9,8 +9,7 @@
 //
 //  Two callers, deliberately the same code:
 //    • `pnpm schema:check` (tools/schema-validate.js) — ajv shape + these +
-//      the handful that need the filesystem (does trains/<unit>/ exist, is the
-//      unit photo actually there)
+//      the handful that need the filesystem (does trains/<unit>/ exist)
 //    • the engine, at content load time — route-package.ts, trains/trains.ts
 //      and lines-catalogue.ts run these on every Route/Unit/line they fetch
 //
@@ -107,7 +106,7 @@ export function metaProblems(data: RouteMeta, { id }: InvariantOpts = {}): strin
 
   // Coordinates that do not say how they were placed read as surveyed. These
   // are hand-placed to ~100 m or lifted from station infoboxes, and the map
-  // they draw is stylized — so the sourcing travels with them (ensen#9 D8).
+  // they draw is stylized — so the sourcing travels with them.
   if (st.some((s) => s.lat != null) && !data.stationsGeo) {
     errs.push("stations carry lat/lon but there is no stationsGeo note saying where the"
       + " coordinates came from and how exact they are");
@@ -148,7 +147,7 @@ export function metaProblems(data: RouteMeta, { id }: InvariantOpts = {}): strin
     }
   }
 
-  // play.stops must agree with the stop table, or the shell advertises a
+  // play.stops must agree with the stop table, or the Route claims a
   // different service from the one that gets scored.
   //
   // A "stop" is a stand the train MAKES, which is one per ARRIVAL — the origin
@@ -271,10 +270,6 @@ export function linesProblems(data: LinesCatalogue): string[] {
   for (const L of data.lines || []) {
     if (ids.has(L.id)) errs.push(`duplicate line id "${L.id}"`);
     ids.add(L.id);
-    if (!L.services.includes(L.mapFrom)) {
-      errs.push(`line "${L.id}": mapFrom "${L.mapFrom}" is not one of its services`
-        + " — the corridor would be drawn from a Route the line does not offer");
-    }
   }
   return errs;
 }

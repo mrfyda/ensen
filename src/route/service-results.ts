@@ -7,7 +7,7 @@
 //  Train's scenario card; its HP/EXP/unlock juice is explicitly rejected.
 //
 //  Nothing persists — a run ends at its debrief (ADR-0009). The buttons are
-//  "drive it again" and "back to services", both keyboard-reachable.
+//  "drive it again" and the way back, both keyboard-reachable.
 //
 //  DOM rather than canvas: it is a table of numbers, and a table of numbers
 //  belongs in markup a screen reader can read (PRODUCT.md, WCAG AA).
@@ -140,13 +140,13 @@ function render(card: Scorecard, { back, notes = [], credits = [] }: Around = {}
 
       <footer class="rs-actions">
         <button class="rs-btn" data-action="again">Drive it again</button>
-        <button class="rs-btn ghost" data-action="services">${esc(back?.label ?? "Back to services")}</button>
+        <button class="rs-btn ghost" data-action="services">${esc(back?.label ?? "Back to the menu")}</button>
       </footer>
     </div>`;
 }
 
 // Mount the debrief over the cab. `onAgain` restarts the run; leaving goes
-// back to the service list. Focus lands on the primary action so the whole
+// back to where one came from. Focus lands on the primary action so the whole
 // screen is operable from the keyboard alone.
 function show(card: Scorecard, { onAgain, ...around }: Around & { onAgain?: () => void } = {}) {
   let host = document.getElementById("service-results");
@@ -163,7 +163,7 @@ function show(card: Scorecard, { onAgain, ...around }: Around & { onAgain?: () =
 
   const go = (action: string) => {
     if (action === "again" && onAgain) { hide(); onAgain(); }
-    else if (action === "services") location.href = around.back?.href ?? "index.html#routes";
+    else if (action === "services") location.href = around.back?.href ?? "index.html";
   };
   host.querySelectorAll<HTMLElement>("[data-action]").forEach((b) =>
     b.addEventListener("click", () => go(b.dataset.action ?? "")));

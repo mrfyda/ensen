@@ -76,10 +76,9 @@ function checkShape(kind: ContentKind, data: unknown): string[] {
 
 // ── the invariants that need a filesystem ────────────────────────────────
 // The shape-level invariants are shared with the engine (content-invariants.ts).
-// These four cannot be: they ask whether a file on disk exists. They are also
+// These two cannot be: they ask whether a file on disk exists. They are also
 // exactly what a contributed package gets wrong first — a Route paired with a
-// unit that was never added, a photo credited but never committed, a line
-// offering a service that is not there.
+// unit that was never added, a line offering a service that is not there.
 function filesystemProblems(
   kind: ContentKind,
   data: any,
@@ -89,9 +88,6 @@ function filesystemProblems(
   if (kind === "route" && data.unit && !fs.existsSync(path.join(trainsDir, data.unit))) {
     errs.push(`unit "${data.unit}" has no profile at trains/${data.unit}/`
       + " (authentic pairing is mandatory — ADR-0008)");
-  }
-  if (kind === "profile" && data.photo && !fs.existsSync(path.join(ROOT, "assets/units", `${data.id}.jpg`))) {
-    errs.push(`photo credit is present but assets/units/${data.id}.jpg is missing`);
   }
   if (kind === "lines") {
     for (const L of data.lines || []) {

@@ -737,36 +737,6 @@
       ],
       "description": "Which bundled exterior 3D model the outside view draws, by id. First-party code named from data, like `hud`. Null or absent → the Unit has no outside view."
     },
-    "photo": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "credit",
-        "license",
-        "licenseUrl",
-        "source"
-      ],
-      "description": "Unit photo credit for assets/units/<id>.jpg. Moved here from src/shell/shell.ts's UNIT_PHOTO table (ensen#9 D8). Required together: a CC BY-SA image shown without its attribution is a licence breach, so the schema will not let one be half-filled.",
-      "properties": {
-        "credit": {
-          "type": "string",
-          "minLength": 1
-        },
-        "license": {
-          "type": "string",
-          "minLength": 1
-        },
-        "licenseUrl": {
-          "type": "string",
-          "format": "uri"
-        },
-        "source": {
-          "type": "string",
-          "format": "uri",
-          "description": "The Wikimedia Commons file page."
-        }
-      }
-    },
     "sources": {
       "type": "array",
       "minItems": 1,

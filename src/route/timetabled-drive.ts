@@ -1,6 +1,6 @@
 // route.html?service=<number>&date=<date>: a train of the timetable, over the national
-// network. `from` and `to` choose a stretch of it, and `board` is the departure board to
-// go back to: a station's id and, where the Player chose one, a moment.
+// network. `from` and `to` choose a stretch of it, and `back` is the address in the menu
+// to go back to.
 
 import { MissingFile } from "../content/fetch-json.ts";
 import { filmedStretch } from "../content/film-way.ts";

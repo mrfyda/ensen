@@ -137,15 +137,6 @@ hud: cp-uqe-2300
 #  off [1], and what is a photo estimate is listed in the model itself.
 model: cp-uqe-2300
 
-# ── Unit photo credit for assets/units/cp-uqe-2300.jpg (from Wikimedia
-#  Commons; shown in-UI with links to the file page and the licence deed).
-#  Moved here from src/shell/shell.ts's UNIT_PHOTO table (ensen#9 D8).
-photo:
-  credit: Joaoalves0217
-  license: CC BY-SA 4.0
-  licenseUrl: https://creativecommons.org/licenses/by-sa/4.0/
-  source: https://commons.wikimedia.org/wiki/File:Automotora_da_S%C3%A9rie_2300,_a_2302_na_esta%C3%A7%C3%A3o_de_Bra%C3%A7o_de_Prata,_em_2021.jpg
-
 # ── Sources for the spec + propulsion (profiles are sourced, not invented;
 #  no ready-made sim profile exists for this unit) ─────────────────────────
 sources:

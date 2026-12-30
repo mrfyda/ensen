@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://ensen.dev/schemas/route.schema.json",
   "title": "Route config",
-  "description": "AUTHORED — The authored half of a Route package: what the Recording IS (frame metadata, its authentic unit) and how the world around it sounds. Hand-written and comment-annotated, which is why it is YAML — 50-60% of the file it replaced was load-bearing annotation. The MEASURED half lives in telemetry.json and is generated; keep the two apart or the emitter clobbers the prose (the live footgun ensen#9 D3 was written to kill).\n\nPaths are NOT data. A Route package is a directory, and its files are named by convention: routes/<id>/{route.yaml, telemetry.json, meta.json, recording.mp4, thumb.jpg}.",
+  "description": "AUTHORED — The authored half of a Route package: what the Recording IS (frame metadata, its authentic unit) and how the world around it sounds. Hand-written and comment-annotated, which is why it is YAML — 50-60% of the file it replaced was load-bearing annotation. The MEASURED half lives in telemetry.json and is generated; keep the two apart or the emitter clobbers the prose (the live footgun ensen#9 D3 was written to kill).\n\nPaths are NOT data. A Route package is a directory, and its files are named by convention: routes/<id>/{route.yaml, telemetry.json, meta.json, recording.mp4}.",
   "type": "object",
   "additionalProperties": false,
   "required": [

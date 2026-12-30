@@ -5,7 +5,7 @@ import { defineConfig } from "vitest/config";
 // ─────────────────────────────────────────────────────────────────────────
 //  沿線 ENSEN — dev server + build.  (ensen#9)
 //
-//  Two entries: index.html (the shell) and route.html?route=<id> (the engine).
+//  Two entries: index.html (the menu) and route.html?route=<id> (the engine).
 //  No framework — Canvas, WebCodecs and Web Audio are vanilla APIs and a
 //  framework adds nothing to a render loop that draws one frame per rAF.
 // ─────────────────────────────────────────────────────────────────────────
@@ -73,7 +73,7 @@ export default defineConfig({
       },
     },
     // NOTE: ALL content is fetched at run time by design (D2/D8) — the Route
-    // packages (routes/<id>/{route.yaml,telemetry.json,meta.json,thumb.jpg}),
+    // packages (routes/<id>/{route.yaml,telemetry.json,meta.json}),
     // the Unit profiles (trains/<id>/profile.yaml) and the lines catalogue
     // (lines.yaml). None of it is bundled, so a `vite build` does not copy it
     // into dist/. `pnpm dev` is the supported way to run this personal build; a

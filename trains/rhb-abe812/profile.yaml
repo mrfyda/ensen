@@ -132,9 +132,6 @@ safety:
 #  the skin is a plausible modern-Stadler synthesis, not photo-faithful.
 hud: rhb-abe812
 
-# No unit photo in assets/units/ yet — so no `photo` block (Commons has
-# exterior shots, but none has been brought in and credited).
-
 # ── Sources ────────────────────────────────────────────────────────────────
 sources:
   - https://en.wikipedia.org/wiki/Rhaetian_Railway_ABe_8/12   # spec: builder, converter, power, TE, arrangement, speed, supply

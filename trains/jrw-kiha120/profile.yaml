@@ -117,10 +117,6 @@ safety:
 # MaedaAkihiko). Tracked as ensen#16.
 hud: null
 
-# No unit photo in assets/units/ yet — so no `photo` block. The schema requires
-# credit + licence + source together: a CC BY-SA image shown without its
-# attribution is a licence breach, and a half-filled block must not validate.
-
 # ── Sources ────────────────────────────────────────────────────────────────
 sources:
   - https://en.wikipedia.org/wiki/KiHa_120                            # spec: builder, engine, mass, length, speed, gauge

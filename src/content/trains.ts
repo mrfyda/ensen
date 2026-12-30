@@ -260,11 +260,3 @@ async function fetchTrain(id: string): Promise<Train> {
     model: model == null ? null : () => makeModel(model, profile),
   };
 }
-
-// Every Unit a set of Routes is driven as, in one await — what the shell needs:
-// it paints unit names, specs and photo credits for a whole line at once.
-export async function loadTrains(ids: string[]): Promise<Map<string, Train>> {
-  const unique = [...new Set(ids)];
-  const trains = await Promise.all(unique.map((id) => loadTrain(id)));
-  return new Map(unique.map((id, i) => [id, trains[i]]));
-}
