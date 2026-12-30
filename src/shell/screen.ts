@@ -22,7 +22,7 @@ export interface Menu {
   /** Into the cab of a train, at one of its calls. `back`: the address in the menu to come back to, if it is not the one in Drive. */
   drive(train: TrainWithCalls, at: number, back?: string): void;
   /** Into the cab of a filmed ride. */
-  ride(way: Omit<Way, "glides" | "arrived">): void;
+  ride(way: Omit<Way, "goes" | "arrived">): void;
   /** The screen that is on has something else behind it now; or the address is another, and is to be shown. */
   changed(): void;
   again(): void;

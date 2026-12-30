@@ -24,7 +24,8 @@ export interface Dot { key: string; says: string; colour: string; x: number; y: 
 const INK = "#ecf2f7", DARK = "#05080c", BESIDE = { x: 9, y: -3 }, ROOM = 4, TRAIL = { wide: 2.4, dense: 0.75 };
 /** The sheet that names are written on, each of them once (pixels of the screen). */
 const SHEET_PX = 2048, EDGE_PX = 5;
-/** What a piece is told by, all in pixels of the screen: from where to where it goes; its colour, or where on the sheet it is written; and how thick it is about that, 0 for a name. */
+/** What a piece is told by, all in pixels of the screen: from where to where it goes; its colour, or where on the sheet it is written; and how thick it is about that, or for a name how much it lacks of being all there, 0 to -1. */
+const FADES_MS = 180;
 const TOLD = { ends: 4, ink: 4, about: 1 }, PIECE = 9;
 
 type Four = [number, number, number, number];
@@ -49,7 +50,7 @@ export class Names {
         vec4 name = texture2D(sheet, vInk.xy);
         vec2 way = vEnds.zw - vEnds.xy, to = vAt - vEnds.xy;
         float off = length(to - way * clamp(dot(to, way) / max(dot(way, way), 1e-6), 0.0, 1.0));
-        gl_FragColor = vAbout > 0.0 ? vec4(vInk.rgb, 1.0) * vInk.a * clamp(vAbout + 0.5 - off, 0.0, 1.0) : name;
+        gl_FragColor = vAbout > 0.0 ? vec4(vInk.rgb, 1.0) * vInk.a * clamp(vAbout + 0.5 - off, 0.0, 1.0) : name * (1.0 + vAbout);
       }`,
   }));
   private readonly renderer: THREE.WebGLRenderer;
@@ -62,6 +63,9 @@ export class Names {
   private readonly inks = new Map<string, number[]>();
   private pieces = new Float32Array(0);
   private count = 0;
+  /** The names that are there, or were until now, and how much of each. */
+  private there = new Map<string, { mark: Mark; much: number }>();
+  private last = 0;
   private ratio = 1;
 
   constructor(renderer: THREE.WebGLRenderer) {
@@ -69,6 +73,8 @@ export class Names {
     Object.assign(this.sheet, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, premultiplyAlpha: true, needsUpdate: true });
     // Its room is made, and nothing is put there yet.
     this.sheet.source.dataReady = false;
+    // Firefox clears all of a sheet when the first of it is written, and that takes long: now, and not under way.
+    renderer.copyTextureToTexture(new THREE.CanvasTexture(this.type.canvas), this.sheet);
     this.mesh.material.uniforms.sheet.value = this.sheet;
     this.mesh.frustumCulled = false;
     this.mesh.renderOrder = 10;
@@ -84,30 +90,38 @@ export class Names {
   forget(): void { this.wide.clear(); this.clear(); }
   private clear() { this.written.clear(); Object.assign(this.room, { x: 0, y: 0, high: 0 }); }
 
-  /** `placed`: those in the picture, the highest rank first. */
-  draw(placed: Placed[], dots: Dot[] = []): void {
-    const { ratio } = this, taken: Four[] = [];
+  /** `placed`: those in the picture, the highest rank first. `moving`: all of it moves. Says whether a name is still coming or going. */
+  draw(placed: Placed[], dots: Dot[], moving: boolean, now: number): boolean {
+    const { ratio, there } = this, taken: Four[] = [], step = Math.min(50, now - this.last) / FADES_MS;
+    this.last = now;
+    this.there = new Map();
     this.begin(3 * placed.length + dots.reduce((n, { trail }) => n + trail.length + 4, 0));
     for (const { mark, x, y } of [...placed].reverse()) if (mark.ring) this.ring(x, y, mark.ring);
     for (const dot of dots) this.trail(dot);
     for (const dot of dots) this.dot(dot);
+    let fades = false;
     const named = placed.flatMap(({ mark, x, y }) => {
-      if (!mark.type) return [];
-      const [w, h] = this.sizeOf(mark).map((v) => v / ratio), left = x + BESIDE.x, top = y + BESIDE.y - h / 2;
-      if (!mark.sure && taken.some(([a, b, c, d]) => a < left + w - ROOM && c > left + ROOM && b < top + h - ROOM && d > top + ROOM)) return [];
-      taken.push([left, top, left + w, top + h]);
-      return [{ mark, left, top }];
+      const was = there.get(mark.id), as = mark.type ? mark : was?.mark;
+      if (!as) return [];
+      const [w, h] = this.sizeOf(as).map((v) => v / ratio), left = x + BESIDE.x, top = y + BESIDE.y - h / 2;
+      const fits = mark.type > 0 && (mark.sure || !taken.some(([a, b, c, d]) => a < left + w - ROOM && c > left + ROOM && b < top + h - ROOM && d > top + ROOM)), much = Math.max(0, Math.min(1, (was?.much ?? 0) + (fits ? step : -step)));
+      if (fits) taken.push([left, top, left + w, top + h]);
+      if (much !== (fits ? 1 : 0)) fades = true;
+      if (!much) return [];
+      this.there.set(mark.id, { mark: as, much });
+      return [{ mark: as, left, top, much }];
     }), write = () => named.map(({ mark }) => this.write(mark));
     let all = write();
     if (all.includes(null)) { this.clear(); all = write(); }
-    named.forEach(({ left, top }, i) => {
+    named.forEach(({ left, top, much }, i) => {
       const it = all[i];
       if (!it) return;
-      // On whole pixels of the screen, or the type would be blurred.
-      const [x, y] = [left, top].map((v) => Math.round(v * ratio));
-      this.piece([x, y, x + it.w, y + it.h], [it.x, it.y, it.x + it.w, it.y + it.h].map((v) => v / SHEET_PX) as Four, 0);
+      // On whole pixels of the screen, or the type would be blurred; but under way it would tremble beside its ring.
+      const [x, y] = [left, top].map((v) => (moving ? v * ratio : Math.round(v * ratio)));
+      this.piece([x, y, x + it.w, y + it.h], [it.x, it.y, it.x + it.w, it.y + it.h].map((v) => v / SHEET_PX) as Four, much - 1);
     });
     this.end();
+    return fades;
   }
 
   /** Room for so many pieces. */

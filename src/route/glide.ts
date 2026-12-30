@@ -1,5 +1,5 @@
-// GLIDE — how what is shown of a wait moves: evenly to nearly the end in the time that is
-// thought to be left, and from there on ever slower. It never stands, never goes back and is
+// GLIDE — how what is shown of a wait moves: its bar evenly to nearly the end in the time that
+// is thought to be left, and from there on ever slower, and a camera by a curve of its own. It never stands, never goes back and is
 // never at the end before the end is there.
 
 export interface Glide {
@@ -17,6 +17,13 @@ export function glideAt({ from, left }: Glide, ms: number): number {
   const x = Math.max(0, ms) / left, gone = x < 1 ? NEARLY * x : 1 - (1 - NEARLY) / (1 + ((x - 1) * NEARLY) / (1 - NEARLY));
   return from + (1 - from) * gone;
 }
+
+/** Where a camera is that goes along with a wait, 0 to 1, `ms` after its beginning, by what such a wait usually takes. It is told nothing more, for every change of its speed would be seen: softly off, ever slower, and never at the end. */
+export function goneAt(ms: number, usualMs: number): number {
+  const far = (Math.max(0, ms) / usualMs) ** 2;
+  return far / (far + SOFT);
+}
+const SOFT = 0.24;
 
 /** What is left, by how far it is after `ms` and by what the whole took the last time: the more of it is done, or of that time gone, the less the last time counts. */
 export function leftOf(share: number, ms: number, lastMs: number): number {

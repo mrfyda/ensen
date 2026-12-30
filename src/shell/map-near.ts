@@ -55,6 +55,7 @@ export class Near {
     cover: { value: sheet(across * cells + 1, up * cells + 1, THREE.LinearFilter) },
   };
   private readonly renderer: THREE.WebGLRenderer;
+  private readonly still: () => Promise<void>;
   private readonly changed: () => void;
   private readonly none = this.uniforms.near.value;
   /** Those that are here, each on its layer and as far as it has come in; and those on their way. */
@@ -65,9 +66,10 @@ export class Near {
   private wanted: string[] = [];
   private last = 0;
 
-  /** `changed`: a picture has come. */
-  constructor(renderer: THREE.WebGLRenderer, changed: () => void) {
+  /** `still`: nothing moves on the map. `changed`: a picture has come. */
+  constructor(renderer: THREE.WebGLRenderer, still: () => Promise<void>, changed: () => void) {
     this.renderer = renderer;
+    this.still = still;
     this.changed = changed;
   }
 
@@ -99,7 +101,10 @@ export class Near {
     try {
       const { FILES } = await import("./near-files.ts"), file = await fetch(FILES[`../../assets/map/near/${id}.webp`], { signal: way.signal });
       if (!file.ok) throw new Error(`${file.status}`);
-      const picture = await createImageBitmap(await file.blob(), { imageOrientation: "flipY", premultiplyAlpha: "none", colorSpaceConversion: "none" });
+      const blob = await file.blob();
+      await this.still();
+      const picture = await createImageBitmap(blob, { imageOrientation: "flipY", premultiplyAlpha: "none", colorSpaceConversion: "none" });
+      await this.still();
       if (!way.signal.aborted) this.put(id, picture);
       picture.close();
     } catch (err) {
@@ -119,14 +124,14 @@ export class Near {
     this.here.set(id, { layer, there: 0 });
   }
 
-  /** Lets them come in and go, and says whether any of them still does. */
-  tick(now: number): boolean {
+  /** Lets them come in, and go if they may, and says whether any of them still does. */
+  tick(now: number, mayGo: boolean): boolean {
     const step = Math.min(MOST_MS, now - this.last) / FADES_MS;
     let moving = false;
     this.last = now;
     for (const [id, it] of this.here) {
       const to = this.wanted.includes(id) ? 1 : 0;
-      if (it.there === to) continue;
+      if (it.there === to || (!to && !mayGo)) continue;
       it.there = to ? Math.min(1, it.there + step) : Math.max(0, it.there - step);
       if (!it.there) this.here.delete(id);
       moving = true;

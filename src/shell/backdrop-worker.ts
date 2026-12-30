@@ -5,7 +5,7 @@
 import { asElement, page, surface as standIn } from "./page-stand-in.ts";
 import { parseClock } from "../engine/service-runner.ts";
 import { eased, mix, RAD, SETTLED_S } from "../route/camera-views.ts";
-import { glideAt } from "../route/glide.ts";
+import { goneAt } from "../route/glide.ts";
 import { hear, waitsFor } from "../route/start-steps.ts";
 import { timetabledDrive } from "../route/timetabled-drive.ts";
 import { PLAIN_EYE } from "../route/view-3d.ts";
@@ -18,7 +18,6 @@ import type { PerspectiveCamera, Scene } from "three";
 import type { CabView } from "../route/cab-view.ts";
 import type { ViewName } from "../route/camera-views.ts";
 import type { Drive, Leg } from "../route/drive.ts";
-import type { Glide } from "../route/glide.ts";
 import type { OutsideView } from "../route/outside-view.ts";
 import type { Running, TimedCall } from "./by-the-clock.ts";
 import type { Frame, Look, LookName, Step, Stroll, WayIn } from "./looks.ts";
@@ -47,8 +46,8 @@ export type ToBackdrop =
   | { light: number | null }
   /** Has the cab made, so that the way into it is there when it is wanted. */
   | { cab: true }
-  /** Along the train and into its cab, as far as the drive has come with loading. */
-  | { enter: Glide };
+  /** Along the train and into its cab, for a drive that usually takes so long to load (ms). */
+  | { enter: number };
 export type FromBackdrop =
   | { share: number; said: string } | { ready: true } | { failed: string }
   /** It is seen from somewhere else now, or from the cab, in a picture of 16 to 9. `last` is what was seen before. */
@@ -82,7 +81,7 @@ const ROOF_AT = [0.05, 0.2, 0.35, 0.5, 0.65, 0.8, 0.95];
 
 const surface = standIn();
 let shift = 0, view: OutsideView, vantage: Vantage, cabCanvas: OffscreenCanvas, frame: Frame, size: Window["size"], drive: Drive, leg: Leg, legAt = 0, calls: TimedCall[] = [], leaves = 0;
-let cab: CabView | null = null, cabMade: Promise<void> | null = null, goingIn = false, inside = false, insideAt = 0, resting = false, entering: { glide: Glide; since: number; way: { from: Look; by: WayIn } | null } | null = null;
+let cab: CabView | null = null, cabMade: Promise<void> | null = null, goingIn = false, inside = false, insideAt = 0, resting = false, entering: { usualMs: number; since: number; way: { from: Look; by: WayIn } | null } | null = null;
 let named: LookName | null, look: Look, before: Look, cost = 0, blocked = 0, goes = 0, way: WayIn | null = null, resized = 0, lookedAgain = 0, movedAt = 0, moveMs = 0, settle = SETTLES, lastTick = 0, lastPicture = 0, toldLight = 0;
 /** The view along the train that was asked for, if one was; the one that was told of since; and whether a roof is in the way of Above. */
 let along: ViewName | null = null, sees: ViewName | null = null, under = false, turns = Infinity;
@@ -322,7 +321,7 @@ function put(on: boolean) {
 }
 
 function draw(dt: number) {
-  const { m, vel, standing } = train(), share = entering ? glideAt(entering.glide, performance.now() - entering.since) : 0;
+  const { m, vel, standing } = train(), share = entering ? goneAt(performance.now() - entering.since, entering.usualMs) : 0;
   view.pass(dt);
   view.doors(standing);
   settle--;
@@ -366,10 +365,10 @@ const MOON = 45;
 function tellView(now: ViewName) { if (now !== sees) post({ sees: sees = now }); }
 
 /** On the way into the cab. Who sits in it, or goes along with the train, is there without a way of their own; and who wants less to move stays where they are until the drive is there. */
-function enter(glide: Glide) {
-  if (page.still) return;
+function enter(usualMs: number) {
+  if (page.still || entering) return;
   light(null);
-  entering = { glide, since: performance.now(), way: inside || along ? null : entering?.way ?? { from: looking(), by: way ?? vantage.wayIn(looking(), where(), frame) } };
+  entering = { usualMs, since: performance.now(), way: inside || along ? null : { from: looking(), by: way ?? vantage.wayIn(looking(), where(), frame) } };
 }
 
 function loop(t: number) {

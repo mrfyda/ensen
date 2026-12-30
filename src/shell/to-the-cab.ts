@@ -7,7 +7,6 @@ import { hashOf } from "./addresses.ts";
 import { CATEGORIES, lisbonClock } from "./board.ts";
 import { need } from "./dom.ts";
 
-import type { Glide } from "../route/glide.ts";
 import type { TrainWithCalls } from "./board.ts";
 import type { Coming } from "../route/way-in.ts";
 
@@ -17,8 +16,8 @@ export interface Way {
   /** Where in the menu one comes back to. */
   back: string;
   film?: boolean;
-  /** Goes along with the loading. */
-  glides(glide: Glide): void;
+  /** Goes along with the loading, that usually takes so long (ms). */
+  goes(usualMs: number): void;
   /** The drive can be seen, and hides the menu soon. */
   arrived(): void;
 }
@@ -32,10 +31,10 @@ export function wayTo(train: TrainWithCalls, at: number, back = hashOf("drive", 
   };
 }
 
-export function toTheCab({ href, coming, back, film, glides, arrived }: Way): void {
+export function toTheCab({ href, coming, back, film, goes, arrived }: Way): void {
   const menu = need("#menu");
   menu.classList.add("leaving");
-  WayIn.begin({ coming, back, film, glides, arrived() { menu.classList.add("gone"); arrived(); } });
+  WayIn.begin({ coming, back, film, goes, arrived() { menu.classList.add("gone"); arrived(); } });
   // First the picture that answers the key.
   requestAnimationFrame(() => setTimeout(() => {
     history.pushState(null, "", href);

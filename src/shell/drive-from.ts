@@ -18,7 +18,7 @@ import type { Menu, Screen } from "./screen.ts";
 const DAY = 86_400_000, HOUR = 3_600_000, KEPT = "ensen-station";
 /** A train that leaves sooner than this is not for somebody who has still to choose; it may be on the way while the choice stands (ms). */
 const TOO_SOON = 20_000;
-/** The choice has to stand for so long before the map goes there, and before the train itself is made (ms). */
+/** The choice has to stand for so long before the map goes there, and the map for so long before the train itself is made (ms). */
 const MAP_MS = 90, TRAIN_MS = 1100;
 
 const HOW = "Type a station, or point at one on the map";
@@ -42,7 +42,7 @@ export function driveFrom(menu: Menu, [stationId, number, date]: string[]): Scre
     <p class="go"><button class="start">Start driving</button> <span></span></p>
   </section>`), list = new List(`What leaves ${here.name} next`, tell, begin, "list trains"), facts = need(".facts", root), small = need(".small", root);
   need(".found", root).after(list.root);
-  let rows: Departure[] = [], mapDue = 0, trainDue = 0;
+  let rows: Departure[] = [], mapDue = 0;
 
   function originOf(number: number, date?: string): Station | null {
     return (number && date && isDate(date) && trainOn(timetable, number, date)?.calls[0].station) || null;
@@ -71,10 +71,11 @@ export function driveFrom(menu: Menu, [stationId, number, date]: string[]): Scre
     void nameUnit(t.train, t.units ?? 1);
     tick();
     clearTimeout(mapDue);
-    clearTimeout(trainDue);
     mapDue = window.setTimeout(light, MAP_MS);
+    // One that is still being made would hold up the map on its way.
+    menu.behind.forget();
     // It stands where it starts from: elsewhere on its way one gets in without seeing it first.
-    if (k === 0 && !t.bus) trainDue = window.setTimeout(() => menu.behind.show(t, "drive", 0), TRAIN_MS);
+    menu.map?.afterwards(TRAIN_MS, k === 0 && !t.bus ? () => menu.behind.show(t, "drive", 0) : null);
   }
   /** On the map, and in the address. */
   function light() {
@@ -164,7 +165,7 @@ export function driveFrom(menu: Menu, [stationId, number, date]: string[]): Scre
       menu.map.onPick = (id) => menu.go("drive", id);
       if (rows.length) tell(); else menu.map.choose(null, here.id);
     },
-    leave() { clearTimeout(mapDue); clearTimeout(trainDue); },
+    leave() { clearTimeout(mapDue); menu.map?.afterwards(); },
   };
 }
 

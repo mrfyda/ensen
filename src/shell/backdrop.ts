@@ -7,7 +7,6 @@ import { wantsStill } from "./dom.ts";
 import { SWAP_MS } from "./looks.ts";
 
 import type { ViewName } from "../route/camera-views.ts";
-import type { Glide } from "../route/glide.ts";
 import type { FromBackdrop, Shown, ToBackdrop, Window } from "./backdrop-worker.ts";
 import type { Frame, LookName, Step } from "./looks.ts";
 
@@ -66,7 +65,7 @@ export class Backdrop {
   light(light: number | null): void { this.send({ light }); }
   /** Has the way into the cab ready. */
   makeCab(): void { this.send({ cab: true }); }
-  enter(glide: Glide): void { this.send({ enter: glide }); }
+  enter(usualMs: number): void { this.send({ enter: usualMs }); }
 
   dispose(): void {
     removeEventListener("resize", this.fit);

@@ -83,9 +83,14 @@ const TOWARDS = 0.7;
 
 export const inBox = ([west, south, east, north]: number[], { lat, lon }: Place) => lon >= west && lon <= east && lat >= south && lat <= north;
 
-/** On the way from one aim to another, `f` from 0 to 1: up first and down again where it is far. */
-export function flown(a: Aim, b: Aim, f: number): Aim {
-  const short = (p: number, q: number) => p + ((((q - p) % 360) + 540) % 360 - 180) * f;
+/** On the way from one aim to another, `f` from 0 to 1: up first and down again where it is far. `gone`: how far the place has come by then. */
+export function flown(a: Aim, b: Aim, f: number, gone = f): Aim {
+  const short = (p: number, q: number, f: number) => p + ((((q - p) % 360) + 540) % 360 - 180) * f;
   const [p, q] = [upAt(a.lat, a.lon), upAt(b.lat, b.lon)], km = Math.acos(Math.min(1, p[0] * q[0] + p[1] * q[1] + p[2] * q[2])) * R, over = Math.max(0, Math.log((km * 1.3) / Math.max(a.range, b.range)));
-  return { lat: mix(a.lat, b.lat, f), lon: short(a.lon, b.lon), tilt: mix(a.tilt, b.tilt, f), turn: short(a.turn, b.turn), range: a.range * (b.range / a.range) ** f * Math.exp(over * Math.sin(Math.PI * f)) };
+  return { lat: mix(a.lat, b.lat, gone), lon: short(a.lon, b.lon, gone), tilt: mix(a.tilt, b.tilt, f), turn: short(a.turn, b.turn, f), range: a.range * (b.range / a.range) ** f * Math.exp(over * Math.sin(Math.PI * f)) };
+}
+/** How far the place has to have come for the picture to grow about one point of itself: else what is come near to leaves the picture on the way. */
+export function grown(a: Aim, b: Aim, f: number): number {
+  const by = b.range / a.range;
+  return Math.abs(by - 1) < 0.02 ? f : (by ** f - 1) / (by - 1);
 }

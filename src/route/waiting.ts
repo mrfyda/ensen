@@ -15,7 +15,6 @@ export class Waiting {
   private readonly said = this.root.querySelector("span")!;
   private readonly count = this.root.querySelector("b")!;
   private readonly kind: Kind;
-  private readonly glides: (glide: Glide) => void;
   private readonly ticking: number;
   private began = performance.now();
   private aimed = 0;
@@ -23,23 +22,24 @@ export class Waiting {
   private glide: Glide;
   private move: Animation | null = null;
 
-  /** `glides` is told of every change in how the wait goes on. */
-  constructor(kind: Kind, glides: (glide: Glide) => void = () => {}) {
-    [this.kind, this.glides] = [kind, glides];
-    this.glide = { from: 0, left: this.lastMs() };
+  constructor(kind: Kind) {
+    this.kind = kind;
+    this.glide = { from: 0, left: this.usualMs };
     this.ticking = window.setInterval(() => (this.root.isConnected ? this.countDown() : this.end()), COUNTDOWN_MS);
   }
+
+  /** What it took the last time, or takes on the whole (ms). */
+  get usualMs(): number { return Number(localStorage.getItem(this.kind.kept)) || this.kind.usualMs; }
 
   /** So far it has come, 0 to 1, and this is being done. `began`: when it began, if that was before it was looked at. */
   tell(share: number, said: string, began = this.began): void {
     this.began = began;
     this.said.textContent = said;
     const ms = performance.now(), from = Math.max(share * 0.9, glideAt(this.glide, this.aimed ? ms - this.aimed : 0));
-    [this.glide, this.aimed] = [{ from, left: leftOf(share, ms - began, this.lastMs()) }, ms];
+    [this.glide, this.aimed] = [{ from, left: leftOf(share, ms - began, this.usualMs) }, ms];
     this.move?.cancel();
     this.move = this.bar.animate(...keyframes(this.glide, (at) => ({ transform: `scaleX(${at})` })));
     this.countDown();
-    this.glides(this.glide);
   }
 
   /** What was waited for is there. */
@@ -50,7 +50,6 @@ export class Waiting {
   }
   end(): void { clearInterval(this.ticking); }
 
-  private lastMs = () => Number(localStorage.getItem(this.kind.kept)) || this.kind.usualMs;
   private countDown() {
     this.seconds = secondsOf(this.glide.left - (performance.now() - this.aimed), this.seconds);
     this.count.textContent = this.seconds > 1 ? `about ${this.seconds} s` : "a moment";

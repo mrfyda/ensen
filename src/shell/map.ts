@@ -4,7 +4,6 @@ import { byHand } from "./by-hand.ts";
 import { SHIFT } from "./clock.ts";
 import { wantsStill } from "./dom.ts";
 
-import type { Glide } from "../route/glide.ts";
 import type { Frame } from "./looks.ts";
 import type { Chosen, FromMap, MapSize, MapStation, Shows, ToMap } from "./map-worker.ts";
 import type { Moving } from "./map-trains.ts";
@@ -16,6 +15,9 @@ export class EarthMap {
   onPick: (id: string) => void = () => {};
   private readonly free: () => Frame["free"];
   private readonly worker = new Worker(new URL("./map-worker.ts", import.meta.url), { type: "module", name: "map" });
+  private moves = false;
+  private next: { does: () => void; ms: number } | null = null;
+  private due = 0;
   /** The window, or what the words leave free of it, is another. */
   readonly fit = () => this.send({ size: this.size() });
 
@@ -29,12 +31,13 @@ export class EarthMap {
       this.worker.onmessage = ({ data }: MessageEvent<FromMap>) => {
         if ("ready" in data) resolve();
         else if ("picked" in data) this.onPick(data.picked);
+        else if ("moves" in data) { this.moves = data.moves; this.wait(); }
         else if ("over" in data) this.root.style.cursor = data.over ? "pointer" : "";
         else { console.error("the map:", data.failed); reject(new Error(data.failed)); }
       };
     });
     this.ready.catch(() => {});
-    this.send({ open, size: this.size(), paths: new URL("network/paths.json", document.baseURI).href, still: wantsStill(), shift: SHIFT }, [open]);
+    this.send({ open, size: this.size(), paths: new URL("network/paths.json", document.baseURI).href, calm: wantsStill(), shift: SHIFT }, [open]);
     addEventListener("resize", this.fit);
     this.listen();
   }
@@ -48,9 +51,20 @@ export class EarthMap {
   clock(shift: number): void { this.send({ shift }); }
   rest(rest: boolean): void { this.send({ rest }); }
   zoom(zoom: number): void { this.send({ zoom }); }
-  enter(glide: Glide): void { this.send({ enter: glide }); }
+  enter(usualMs: number): void { this.send({ enter: usualMs }); }
+
+  /** Does what would hold the map up once it has stood still for so long (ms), in place of what was to be done before; or nothing. */
+  afterwards(ms = 0, does: (() => void) | null = null): void {
+    this.next = does && { does, ms };
+    this.wait();
+  }
+  private wait() {
+    clearTimeout(this.due);
+    if (this.next && !this.moves) this.due = window.setTimeout(() => { const { does } = this.next!; this.next = null; does(); }, this.next.ms);
+  }
 
   dispose(): void {
+    clearTimeout(this.due);
     removeEventListener("resize", this.fit);
     this.worker.terminate();
     this.root.remove();
