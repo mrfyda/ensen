@@ -45,6 +45,11 @@ railway, not a separate game.
   What grows on a piece of land is sourced, from the national land-use map; which plant stands
   where on it, and what the Season makes of it, is generic. Land by the sea that no map names,
   narrow and with water on both sides, is taken for a pier of stone.
+  Roads near the track are where the map has them, but no nearer to it than a train leaves
+  room for; how high they lie is worked out, and at a level crossing that is as high as the
+  rails. A level crossing has the barriers, lights and bells that the map names. How wide a
+  road is, its lines, and the forms of what stands beside it are generic where nothing tells,
+  and shrubs are cut round every level crossing, so that it is seen.
   Signals are the exception, because trains cannot be kept apart without them: where none
   is mapped they are placed by rule, and the game says how many.
 - **Made-as-it-goes rule.** A run can be 632 km, so no world is made in advance for one.

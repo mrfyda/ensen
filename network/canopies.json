@@ -1,0 +1,9 @@
+{
+  "source": "Kept by hand, from photographs on Wikimedia Commons; where each canopy is, is the map's (scenery/).",
+  "concrete": [
+    { "near": [-37934, 164555], "station": "Porto - Campanhã, tracks 2 and 3", "source": "Estação de Campanhã, Porto, 2016 (03).jpg" },
+    { "near": [-37918, 164553], "station": "Porto - Campanhã, tracks 4 and 5", "source": "CP 3400 - Porto Campanhã (14277888315).jpg" },
+    { "near": [-37909, 164501], "station": "Porto - Campanhã, tracks 6 and 7", "source": "CP Pendolino at Porto Campanhã station (52712087622).jpg" },
+    { "near": [-37894, 164487], "station": "Porto - Campanhã, tracks 8 and 9", "source": "assumed to be as the three beside it" }
+  ]
+}

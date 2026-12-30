@@ -7,6 +7,7 @@ import { EARTH, EARTH_M, earthLooks } from "./earth-look.ts";
 import { facingsTexture } from "./facings.ts";
 import { shutOut } from "./tunnels.ts";
 import { masonry, matte } from "./masonry-look.ts";
+import { roadLook } from "./road-look.ts";
 import { BANK, SHORE, shoreLook } from "./shore-look.ts";
 import { EDGE_M, LEVEL, mulberry, RISES, STEEPEST, VINES_APART_M, WIDEST_M } from "./land-things.ts";
 import { fromUnder, waterSurface } from "./water.ts";
@@ -26,7 +27,7 @@ interface LandSurfaces {
    */
   ground(map: THREE.Texture | null, sizeM: number, gone: THREE.Texture | null, marks?: THREE.Texture | null, baseM?: number, rock?: Rock | null): THREE.MeshStandardMaterial;
   houses(gone: THREE.Texture | null): THREE.MeshStandardMaterial;
-  deck: THREE.MeshStandardMaterial;
+  roads: THREE.MeshStandardMaterial;
   /** Walls of thin stones, of cut ones, and plastered or of concrete. */
   walls: Record<"rubble" | "ashlar" | "plaster", THREE.MeshStandardMaterial>;
   water: THREE.MeshStandardMaterial;
@@ -111,7 +112,7 @@ export function createLandSurfaces(cellM: number): LandSurfaces {
       m.customProgramCacheKey = () => `${key} house`;
       return leaveOut(matte(m), gone);
     },
-    deck: shutOut(new THREE.MeshStandardMaterial({ color: 0x9a958c, vertexColors: true, roughness: 0.9, side: THREE.DoubleSide })),
+    roads: roadLook(),
     walls: { rubble: masonry("rubble"), ashlar: masonry("ashlar"), plaster: masonry("formwork") },
     water: waterSurface(),
     sea: Object.assign(waterSurface(), { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 }),

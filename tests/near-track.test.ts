@@ -189,6 +189,7 @@ test("track above ours has ground under it, held by a wall where that was dug aw
   const laid = [NORTH, NORTH + 9].flatMap((y, k) => Array.from({ length: 41 }, (_, i) => ({ x: 400 + 5 * i, y, z: RAIL + 4 * k, open: true, deck: false }))), rails = railsIn(laid), lies = (x: number, y: number) => settledBy(rails, x, y, RAIL + 3.15);
   assert.ok(Math.abs(lies(500, NORTH + 9) - (RAIL + 3.15)) < 1e-6, "under the one above");
   assert.ok(lies(500, NORTH + 1.5) < RAIL - 0.8, "and none in the way of ours");
+  for (const y of [3, 4, 5]) assert.ok(lies(500, NORTH + y) < RAIL - 0.7, `and none heaped against the wall, ${y} m from ours`);
   const things = new SquareThings({ cellM: 10_000, coverKinds: [], roadKinds: [], leafKinds: [], buildingKinds: ["house"], wallKinds: [] } as never, "0_0", null, null, 625);
   const g = things.spans(0, 625, 625, { x: 0, y: 625, z: 0 }, lies, rails).stone!, p = g.getAttribute("position").array, north = Array.from({ length: p.length / 3 }, (_, i) => 625 - p[3 * i + 2] - NORTH), high = Array.from({ length: p.length / 3 }, (_, i) => p[3 * i + 1]);
   assert.ok(Math.min(...north) > 2 && Math.max(...north) < 7, `${Math.min(...north)} to ${Math.max(...north)}`);

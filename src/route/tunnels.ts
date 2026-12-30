@@ -26,6 +26,8 @@ const SIDE_M = 2.6;                              // from an outer track's centre
 const SPRING_M = 2.2, ROUND = 1.08;              // an arch begins to lean in this far above the rail at least, and is so much higher from there than half its width at most
 export const FLOOR_M = -0.86;                    // a little under the foot of the ballast
 const JOINED_M = 4;                              // a bore that begins no further on goes on from this one
+/** What is partly in a tunnel is cut into pieces no longer than this (m). */
+const FINE_M = 0.8;
 const DAYLIGHT_M = 8;                            // daylight falls to a third in this far
 const FRONT = { arch: { beside: 1.5, above: 1.35, thick: 0.6 }, box: { beside: 0.8, above: 0.9, thick: 0.4 }, slab: { beside: 0.35, above: 0.6, thick: 0.02 } };
 
@@ -105,24 +107,52 @@ export class Tunnels {
   /** How far a front reaches either side of its opening, how high above the rail, and how far out of the hill; the ground behind has a hole of this size. */
   static front({ bore, roof }: Mouth) { const { beside, above, thick } = FRONT[bore.kind]; return { beside, top: roof + above, thick }; }
 
-  /** Leaves out what would be seen inside a tunnel of something built outside: columns, walls and banks reach down through its roof. */
+  /** How high the vault is over a place that is inside a tunnel, both in metres above the sea, or null where that is not. Its way along our path is looked up near the point `i` of it. */
+  vault(x: number, y: number, z: number, i: number, reach: number): number | null {
+    const { s, off } = this.line.locate(x, y, i, reach);
+    for (const b of this.bores) {
+      if (s < b.from + 0.3 || s > b.to - 0.3) continue;
+      const a = this.across(b, s), high = a.z + Tunnels.ceiling(b.kind, a, off);
+      if (off > a.left && off < a.right && z > a.z + FLOOR_M && z < high) return high;
+    }
+    return null;
+  }
+
+  /** Leaves out what would be seen inside a tunnel of something built outside: columns, walls and banks reach down through its roof. What is partly inside is cut up for that. */
   clear<G extends THREE.BufferGeometry | null>(g: G, centre: Place): G {
     if (!g?.index || !this.bores.length) return g;
-    const { line } = this, p = g.getAttribute("position").array, all = g.index.array, kept: number[] = [];
+    const { line } = this, p = Array.from(g.getAttribute("position").array), all = g.index.array, kept: number[] = [], between: [number, number][] = [], known = p.length / 3;
     /** Where along the line each place near a tunnel is, by cells so wide. */
     const WIDE_M = 24, near = new Map<number, number>(), cell = (x: number, y: number) => Math.floor(x / WIDE_M) * 1e6 + Math.floor(y / WIDE_M);
     for (const b of this.bores) for (let i = line.indexAt(b.from), to = line.indexAt(b.to); i <= to; i++) for (let u = -1; u <= 1; u++) for (let v = -1; v <= 1; v++) near.set(cell(line.points[2 * i] + u * WIDE_M, line.points[2 * i + 1] + v * WIDE_M), i);
-    for (let k = 0; k < all.length; k += 3) {
-      const [x, y, z] = [0, 1, 2].map((c) => (p[3 * all[k] + c] + p[3 * all[k + 1] + c] + p[3 * all[k + 2] + c]) / 3), i = near.get(cell(x + centre.x, centre.y - z));
-      const at = i === undefined ? null : line.locate(x + centre.x, centre.y - z, i, 14);
-      const inside = at && this.bores.some((b) => {
-        if (at.s < b.from + 0.3 || at.s > b.to - 0.3) return false;
-        const a = this.across(b, at.s), up = y + centre.z - a.z;
-        return at.off > a.left && at.off < a.right && up > FLOOR_M && up < Tunnels.ceiling(b.kind, a, at.off);
-      });
-      if (!inside) kept.push(all[k], all[k + 1], all[k + 2]);
+    /** Whether the middle of some corners is inside. */
+    const inside = (...of: number[]) => {
+      const [x, y, z] = [0, 1, 2].map((c) => of.reduce((sum, k) => sum + p[3 * k + c], 0) / of.length), i = near.get(cell(x + centre.x, centre.y - z));
+      return i !== undefined && this.vault(x + centre.x, centre.y - z, y + centre.z, i, 14) !== null;
+    };
+    const cut = (a: number, b: number, c: number): void => {
+      const long = [[a, b], [b, c], [c, a]].map(([i, j]) => Math.hypot(p[3 * i] - p[3 * j], p[3 * i + 1] - p[3 * j + 1], p[3 * i + 2] - p[3 * j + 2])), most = Math.max(...long), some = [inside(a, b, c), inside(a), inside(b), inside(c), inside(a, b), inside(b, c), inside(c, a)];
+      if (!some.includes(true)) { kept.push(a, b, c); return; }
+      if (most < FINE_M || !some.includes(false)) return;
+      const [i, j, k] = most === long[0] ? [a, b, c] : most === long[1] ? [b, c, a] : [c, a, b], m = known + between.push([i, j]) - 1;
+      for (let n = 0; n < 3; n++) p.push((p[3 * i + n] + p[3 * j + n]) / 2);
+      cut(i, m, k); cut(m, j, k);
+    };
+    const coarse = g.userData.coarse as { from: number; upTo: number } | undefined, moved = { from: 0, upTo: 0 };
+    for (let k = 0; k <= all.length; k += 3) {
+      if (k === coarse?.from) moved.from = kept.length;
+      if (k === coarse?.upTo) moved.upTo = kept.length;
+      if (k < all.length) cut(all[k], all[k + 1], all[k + 2]);
     }
-    if (kept.length < all.length) g.setIndex(kept);
+    if (kept.length === all.length && !between.length) return g;
+    if (coarse) g.userData.coarse = moved;
+    if (between.length) for (const [name, { array: from, itemSize: size, normalized }] of Object.entries(g.attributes) as [string, THREE.BufferAttribute][]) {
+      const to = new (from.constructor as Float32ArrayConstructor)((known + between.length) * size);
+      to.set(from);
+      between.forEach(([i, j], n) => { for (let c = 0; c < size; c++) to[(known + n) * size + c] = (to[i * size + c] + to[j * size + c]) / 2; });
+      g.setAttribute(name, new THREE.BufferAttribute(to, size, normalized));
+    }
+    g.setIndex(kept);
     return g;
   }
 

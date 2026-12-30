@@ -1652,6 +1652,231 @@ export interface NetworkTunnels {
 }
 
 /**
+ * Kept by hand. Canopies over platforms that are known not to be of steel, as all others are assumed to be.
+ */
+export interface NetworkCanopies {
+  /**
+   * Where that is known from.
+   */
+  source: string;
+  /**
+   * Umbrellas of concrete in a row, each on a column.
+   */
+  concrete: {
+    /**
+     * A place under it, on the network's grid (m).
+     *
+     * @minItems 2
+     * @maxItems 2
+     */
+    near: number[];
+    station: string;
+    /**
+     * The photograph, or that it is assumed.
+     */
+    source: string;
+  }[];
+}
+
+/**
+ * What the numbers in network/roads/ stand for, and for which squares there are any. Written by tools/roads.ts.
+ */
+export interface NetworkRoads {
+  source: string;
+  /**
+   * The map's highway=, greater roads first.
+   */
+  kinds: string[];
+  /**
+   * What a road is made of.
+   */
+  surfaces: string[];
+  /**
+   * Squares of the network's grid with roads near track.
+   */
+  squares: string[];
+  /**
+   * What stands beside a road or the track.
+   */
+  rails: string[];
+}
+
+/**
+ * The roads within some 75 m of track in one square of the grid, and where they cross it on the level. Written by tools/roads.ts.
+ */
+export interface NetworkRoadsSquare {
+  id: string;
+  roads: {
+    /**
+     * Points of each road; those of all follow each other in x, y and z.
+     */
+    corners: number[];
+    /**
+     * East of the square's corner, in decimetres: the first, then each step.
+     */
+    x: number[];
+    /**
+     * North of it.
+     */
+    y: number[];
+    /**
+     * Height of the road above the sea, in centimetres: the first, then each step.
+     */
+    z: number[];
+    /**
+     * Width of the carriageway in decimetres.
+     */
+    w: number[];
+    /**
+     * Its place in the index's kinds.
+     */
+    kind: number[];
+    /**
+     * Its place in the index's surfaces.
+     */
+    surface: number[];
+    /**
+     * Twice the lanes the map has, 0 where it has none told; one more for one way.
+     */
+    lanes: number[];
+    /**
+     * Pavements: 1 on the left, 2 on the right, 3 on both.
+     */
+    sides: number[];
+  };
+  /**
+   * Once for each track that is crossed.
+   */
+  crossings?: {
+    x: number;
+    y: number;
+    /**
+     * Height of the rails there, in centimetres above the sea.
+     */
+    z: number;
+    /**
+     * Which way the road runs, in tenths of a degree from east.
+     */
+    turn: number;
+    /**
+     * Which way the track runs.
+     */
+    rail: number;
+    /**
+     * How much the rails rise that way, in millimetres for every metre. Left out: they are level.
+     */
+    climb?: number;
+    gaugeMm: number;
+    /**
+     * Width of the road in decimetres.
+     */
+    w: number;
+    surface: number;
+    /**
+     * 1 across half the road, 2 across all of it, 3 across both halves. Left out: none that the map has.
+     */
+    barrier?: 1 | 2 | 3;
+    light?: true;
+    bell?: true;
+    /**
+     * Watched by a person.
+     */
+    guard?: true;
+    /**
+     * A road that the map has over open track without saying that it crosses it there.
+     */
+    plain?: true;
+    /**
+     * For those on foot.
+     */
+    foot?: true;
+  }[];
+  /**
+   * Car parks on the ground.
+   */
+  lots?: {
+    /**
+     * Corners of each, against the clock.
+     */
+    corners: number[];
+    /**
+     * East of the square's corner, in decimetres: the first, then each step.
+     */
+    x: number[];
+    /**
+     * North of it.
+     */
+    y: number[];
+    /**
+     * Height of the road above the sea, in centimetres: the first, then each step.
+     */
+    z: number[];
+    /**
+     * Its place in the index's surfaces.
+     */
+    surface: number[];
+    /**
+     * Of each: the ways through it, one after the other, as how many points, then x and y as steps.
+     */
+    aisles: number[][];
+  };
+  /**
+   * Guard rails, railings and fences.
+   */
+  rails?: {
+    /**
+     * Points of each road; those of all follow each other in x, y and z.
+     */
+    corners: number[];
+    /**
+     * East of the square's corner, in decimetres: the first, then each step.
+     */
+    x: number[];
+    /**
+     * North of it.
+     */
+    y: number[];
+    /**
+     * Height of the road above the sea, in centimetres: the first, then each step.
+     */
+    z: number[];
+    /**
+     * Its place in the index's rails.
+     */
+    kind: number[];
+  };
+  /**
+   * Road bridges that go on from the road on top of a railway bridge, where each begins.
+   */
+  bridges?: {
+    /**
+     * Points of each road; those of all follow each other in x, y and z.
+     */
+    corners: number[];
+    /**
+     * East of the square's corner, in decimetres: the first, then each step.
+     */
+    x: number[];
+    /**
+     * North of it.
+     */
+    y: number[];
+    /**
+     * Height of the road above the sea, in centimetres: the first, then each step.
+     */
+    z: number[];
+    /**
+     * Width of the carriageway in decimetres.
+     */
+    w: number[];
+    /**
+     * Its place in the index's kinds.
+     */
+    kind: number[];
+  };
+}
+
+/**
  * GENERATED by tools/scenery.py — never hand-edited. The way into the land and everything on it along the national network: which squares there are, what the numbers in them stand for, and whose data they are. The squares are scenery/ground/<id>.json and scenery/things/<id>.json, on the same grid as network/.
  */
 export interface Scenery {

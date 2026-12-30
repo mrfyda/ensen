@@ -31,6 +31,8 @@ const FREE_IN_M = 22, MOUTH_M = 12;
 const ROOM_M = 2.9;
 /** From the inside of a tunnel's wall to where ground beside it begins: a little less than the wall is thick. */
 const WALL_M = 0.45;
+/** Each piece of ground sees a bent wall as straight, and as a little elsewhere than the next one does (m). */
+const ON_LINE_M = 0.12;
 /** Lower steps than this from its roof to the land beside it are left as slopes (m). */
 const SHELF_M = 1.2;
 
@@ -39,6 +41,8 @@ export interface Heights {
   at(x: number, y: number): number;
   /** The square a place is in, if it is loaded and surveyed. */
   square(x: number, y: number): LandSquare | null;
+  /** The roads laid on it: whether a cell `wide` across, by its middle, is too coarse for one that runs there, and how far a place is from the edge of the nearest. */
+  roads?: { uneven(x: number, y: number, wide: number): boolean; off(x: number, y: number): number };
 }
 
 /** What the railway does to the ground of one tile. */
@@ -113,27 +117,40 @@ export function tileMesh(land: Heights, at: Place, sizeM: number, dig: Digging |
   const rough = (x: number, y: number, e: number): number => {
     const d = dig!.apart(x, y);
     if (d < FROM_BED_M || d > ROUGH_WITHIN_M) return 0;
-    const steep = ease(climb(x, y, e), 0.4, 0.95) * ease(d, FROM_BED_M, FROM_BED_M + 2.5) * ease(d, ROUGH_WITHIN_M, ROUGH_WITHIN_M - 3);
+    const steep = ease(climb(x, y, e), 0.4, 0.95) * ease(land.roads?.off(x, y) ?? 3, 0, 2.5) * ease(d, FROM_BED_M, FROM_BED_M + 2.5) * ease(d, ROUGH_WITHIN_M, ROUGH_WITHIN_M - 3);
     return steep && steep * (1.3 * lumps(x / 4.3, y / 4.3) + 0.8 * lumps(x / 1.9 + 7, y / 1.9));
   };
   /** Height on the edge between two corners of a larger cell: as straight as that, but where it drops from a tunnel's roof or at a wall. */
   const along = (x: number, y: number, a: [number, number], b: [number, number], f: number): number => {
-    const [u, v] = [settled(...a), settled(...b)];
-    return Math.abs(v - u) > SHELF_M && near?.drops([...a, u], [...b, v]) ? settled(x, y) : u + f * (v - u);
+    return between(x, y, [...a, settled(...a)], [...b, settled(...b)], f);
   };
+  const between = (x: number, y: number, a: [number, number, number], b: [number, number, number], f: number): number => (Math.abs(b[2] - a[2]) > SHELF_M && near?.drops(a, b) ? settled(x, y) : a[2] + f * (b[2] - a[2]));
   const patch = (x0: number, y0: number, step: number, n: number) => {
     // By a tunnel the ground is worked on, and has to be fine enough for it.
     const worked = near?.touches(x0, y0, step * n) ?? false;
     if (worked) { const finer = Math.ceil(step / 5); step /= finer; n *= finer; }
+    /** The ground at a corner. On the edge of a block of larger cells that is a place on the side of one of them. */
+    const placed = (x: number, y: number): number => {
+      const [west, east, south, north] = [x - x0, x0 + n * step - x, y - y0, y0 + n * step - y].map((m) => m < 0.01);
+      if (square && land.roads) for (const [on, dx, dy] of [[west, -0.5, 0], [east, 0.5, 0], [south, 0, -0.5], [north, 0, 0.5]] as const) {
+        const [u, v] = [x + dx, y + dy];
+        if (!on || u < square.x || v < square.y || u >= square.x + square.cellM || v >= square.y + square.cellM) continue;
+        const b = square.blocks[square.blockAt(u, v)], wide = square.stepM(b);
+        if (wide < 1.5 * step) continue;
+        const at = dx ? y - square.y : x - square.x, from = Math.floor(at / wide + 1e-6) * wide, f = (at - from) / wide;
+        if (f > 1e-3) return dx ? along(x, y, [x, square.y + from], [x, square.y + from + wide], f) : along(x, y, [square.x + from, y], [square.x + from + wide, y], f);
+      }
+      return settled(x, y);
+    };
     const sheet = (x0: number, y0: number, step: number, n: number, leftOut?: (x: number, y: number) => boolean, coarser?: (across: number, up: number) => boolean, bank = false) => {
       const ids: number[] = [], places: number[][] = [], surface: Pick<Heights, "at"> = bank ? { at: (x, y) => settled(x, y) + rough(x, y, step) } : land;
       for (let r = 0; r <= n; r++) for (let c = 0; c <= n; c++) {
         const x = x0 + c * step, y = y0 + r * step, a = Math.sign(c) - Math.sign(n - c), b = Math.sign(r) - Math.sign(n - r);
-        let z = bank ? surface.at(x, y) : settled(x, y);
+        let z = bank ? surface.at(x, y) : placed(x, y);
         // Where it meets ground of larger cells it is as straight as their edge.
-        if (coarser && a && b) { if (coarser(a, 0) || coarser(0, b) || coarser(a, b)) z = settled(x, y); }
-        else if (coarser && a && coarser(a, 0)) z = along(x, y, [x, y0], [x, y0 + n * step], r / n);
-        else if (coarser && b && coarser(0, b)) z = along(x, y, [x0, y], [x0 + n * step, y], c / n);
+        if (coarser && a && b) { if (coarser(a, 0) || coarser(0, b) || coarser(a, b)) z = placed(x, y); }
+        else if (coarser && a && coarser(a, 0)) z = between(x, y, [x, y0, placed(x, y0)], [x, y0 + n * step, placed(x, y0 + n * step)], r / n);
+        else if (coarser && b && coarser(0, b)) z = between(x, y, [x0, y, placed(x0, y)], [x0 + n * step, y, placed(x0 + n * step, y)], c / n);
         ids.push(soup.add(x - at.x, z - at.z, -(y - at.y), slopeAt(surface, x, y, step)));
         places.push([x, y, z]);
       }
@@ -153,6 +170,7 @@ export function tileMesh(land: Heights, at: Place, sizeM: number, dig: Digging |
     if (near && closer > 1) for (let r = -1; r <= n; r++) for (let c = -1; c <= n; c++) {
       const x = x0 + (c + 0.5) * step, y = y0 + (r + 0.5) * step;
       if (near.byMouth(x, y, step)) banks.add(r * 1000 + c);
+      else if (land.roads?.uneven(x, y, step)) { if (!near.onTrack(x, y, step)) banks.add(r * 1000 + c); }
       else if (dig.apart(x, y) < ROUGH_WITHIN_M + step && climb(x, y, step / 2) > 0.36) for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) if (!near.onTrack(x + b * step, y + a * step, step)) banks.add((r + a) * 1000 + c + b);
     }
     const cellOf = (x: number, y: number) => Math.round((y - y0) / step) * 1000 + Math.round((x - x0) / step), split = byWater || banks.size ? (x: number, y: number) => banks.has(cellOf(x, y)) || !!byWater?.(x, y) : undefined;
@@ -374,14 +392,15 @@ function digging({ line, tunnels, ceiling, floor, apart, step, railed: [first, l
 
   /** A shape in two along a line, if it goes from above `high` on one side to under `low` `beyond` it, with a face between that looks the way `n` on the map. What is left above ends at `crest` at least. */
   function split(p: Point[], beyond: (v: Point) => number, [nx, ny]: [number, number], high: number, low: number, crest: number, soup: Soup, at: Place): Point[][] | null {
-    const off = p.map(beyond), over = off.map((v) => v < 0), above = p.filter((_, i) => over[i]).map((v) => v.z), beside = p.filter((_, i) => !over[i]).map((v) => v.z);
+    // Of a corner right on the line its height tells on which side it is.
+    const off = p.map((v) => { const d = beyond(v); return Math.abs(d) > ON_LINE_M ? d : v.z >= high ? -1e-4 : v.z <= low ? 1e-4 : d; }), over = off.map((v) => v < 0), above = p.filter((_, i) => over[i]).map((v) => v.z), beside = p.filter((_, i) => !over[i]).map((v) => v.z);
     if (!above.length || !beside.length || Math.max(...above) < high || Math.min(...beside) > low) return null;
     const cut = p.flatMap((v, i) => {
       const j = (i + 1) % p.length, w = p[j], f = off[i] / (off[i] - off[j]), [inner, outer] = over[i] ? [v, w] : [w, v];
       return over[i] === over[j] ? [] : [{ i, x: v.x + f * (w.x - v.x), y: v.y + f * (w.y - v.y), high: Math.max(inner.z, crest), low: Math.min(inner.z, outer.z) }];
     });
     if (cut.length !== 2) return null;
-    const wall = cut.flatMap((c) => [c.high, c.low].map((z) => soup.add(c.x - at.x, z - at.z, -(c.y - at.y), [nx, 0, -ny])));
+    const wall = cut.flatMap((c) => { const before = Math.max(0, beyond({ ...c, z: 0 })); return [c.high, c.low].map((z) => soup.add(c.x - nx * before - at.x, z - at.z, -(c.y - ny * before - at.y), [nx, 0, -ny])); });
     // Seen from beyond the wall.
     const onward = (cut[1].y - cut[0].y) * nx - (cut[1].x - cut[0].x) * ny;
     soup.index.push(...(onward > 0 ? [wall[0], wall[1], wall[2], wall[2], wall[1], wall[3]] : [wall[0], wall[2], wall[1], wall[2], wall[3], wall[1]]));

@@ -19,6 +19,7 @@ import { GREEN_M, sward } from "./growth.ts";
 import { BARE, BY_TRACK_M, CLEAR_M, HOLDS_AT_M, LOWER_M, mulberry, RASTER, SquareThings } from "./land-things.ts";
 import { LandUse } from "./land-use.ts";
 import { NearTrack } from "./near-track.ts";
+import { RoadNet } from "./roads.ts";
 import { createOverheadLine } from "./overhead-line.ts";
 import { FIRST, kindOf, LOOKS } from "./plant-kinds.ts";
 import { fieldAt, landColour, seasonOf, sownIn } from "./season.ts";
@@ -31,13 +32,14 @@ import type { Alignment, TrackPlan } from "./alignment.ts";
 import type { Rock } from "./earth-look.ts";
 import type { Digging, Heights } from "./land-mesh.ts";
 import type { Grown } from "./growth.ts";
+import type { Gates } from "./level-crossings.ts";
 import type { Rails } from "./land-things.ts";
 import type { Ground, RunTrack, Stretch } from "./near-track.ts";
 import type { Place } from "./ribbon.ts";
 import type { Box, Heap } from "./standing.ts";
 import type { Bore } from "./tunnels.ts";
 import type { Board, Part, PartsBuilder } from "./world-parts.ts";
-import type { NetworkBridges, NetworkPiece, NetworkPlants, NetworkPlantsSquare, NetworkRock, NetworkTunnels, RailwayNetwork, Scenery, SceneryGround, SceneryThings } from "../../schemas/types.js";
+import type { NetworkBridges, NetworkCanopies, NetworkPiece, NetworkPlants, NetworkPlantsSquare, NetworkRoads, NetworkRoadsSquare, NetworkRock, NetworkTunnels, RailwayNetwork, Scenery, SceneryGround, SceneryThings } from "../../schemas/types.js";
 
 export interface WorldSources {
   index: RailwayNetwork;
@@ -49,6 +51,10 @@ export interface WorldSources {
   /** Left out, all bridges are of concrete. */
   bridges?: NetworkBridges;
   tunnels?: NetworkTunnels;
+  /** Left out, all canopies are of steel. */
+  canopies?: NetworkCanopies;
+  /** Left out, roads are only painted on the ground. */
+  roads?: { index: NetworkRoads; square(id: string): Promise<NetworkRoadsSquare> };
   /** Left out, what grows is what is usual in the region. */
   plants?: { index: NetworkPlants; square(id: string): Promise<NetworkPlantsSquare> };
   ground(id: string): Promise<SceneryGround>;
@@ -91,7 +97,7 @@ export type Made = { centre: Place } & (
     beside: number[][];
   }
   | { what: "tunnel"; id: string; parts: Part[] }
-  | { what: "tile"; id: string; ground: THREE.BufferGeometry; picture: Picture; marks: Picture; rock: Rock | null; houses: THREE.BufferGeometry | null; boards: Board[]; spans: THREE.BufferGeometry | null; walls: { stone: THREE.BufferGeometry | null; plaster: THREE.BufferGeometry | null; steel: THREE.BufferGeometry | null }; wet: number[]; shore: Uint8Array<ArrayBuffer> | null; plants: Grown | null; heaps: Heap[] }
+  | { what: "tile"; id: string; ground: THREE.BufferGeometry; picture: Picture; marks: Picture; rock: Rock | null; houses: THREE.BufferGeometry | null; boards: Board[]; roads: THREE.BufferGeometry | null; gates: (Gates & { s: number | null })[]; walls: { stone: THREE.BufferGeometry | null; plaster: THREE.BufferGeometry | null; steel: THREE.BufferGeometry | null }; wet: number[]; shore: Uint8Array<ArrayBuffer> | null; plants: Grown | null; heaps: Heap[] }
   | { what: "square"; id: string; ground: THREE.BufferGeometry[]; picture: Picture; houses: THREE.BufferGeometry[]; water: THREE.BufferGeometry | null; hung: THREE.BufferGeometry | null }
 );
 
@@ -121,13 +127,17 @@ const LONG_M = 320;
 const HIDES_M = 1;
 /** How far from the track houses have their doors and eaves. */
 const CLOSE_M = 220;
+/** So near the track the ground is fine enough along roads to end at their edges. */
+const ROADS_FINE_M = 75;
+/** A level crossing over several tracks has its middle this near the path at most (m). */
+const BESIDE_PATH_M = 14;
 
 export const boreId = (b: Bore) => `${Math.round(b.from)}:${b.left[0].toFixed(1)}`;
 
-/** The ground as surveyed, and the banks of roads that climb to a bridge on it. */
-const onBanks = ({ land, things }: Square, x: number, y: number) => Math.max(land.at(x, y), things?.bank(x, y) ?? -Infinity);
+/** The ground as surveyed, with the banks of roads that climb to a bridge on it, and level under the roads near track. */
+const onBanks = ({ land, things, roads }: Square, x: number, y: number) => { const z = Math.max(land.at(x, y), things?.bank(x, y) ?? -Infinity); return roads ? roads.settle(x, y, z) : z; };
 
-interface Square { land: LandSquare; ground: SceneryGround; things: SquareThings | null }
+interface Square { land: LandSquare; ground: SceneryGround; things: SquareThings | null; roads: RoadNet | null }
 
 export class WorldBuilder {
   private readonly sources: WorldSources;
@@ -202,10 +212,10 @@ export class WorldBuilder {
 
   private async plan(n: number) {
     const from = n * STRETCH_M, to = from + STRETCH_M, stretch = await this.track.stretch(from, to), { line } = stretch;
-    const tunnels = new Tunnels(line, stretch.tunnels), overhead = createOverheadLine(line, stretch, tunnels, this.run.wireM, 0, [from, to]);
+    const tunnels = new Tunnels(line, stretch.tunnels), overhead = createOverheadLine(line, stretch, tunnels, this.run.wireM, 0, [from, to], this.sources.roads && ((x, y) => this.land.onRoad(x, y)));
     for (const p of stretch.platforms) for (let i = 0; i < p.outline.length; i += 2) this.land.things(p.outline[i], p.outline[i + 1])?.overPlatforms([p]);
     const rails = railsIn(stretch.laid), parts = createPartsBuilder({
-      line, plan: stretch, tunnels, overhead, gaugeM: stretch.gaugeM, bed: stretch.bed, sleeperSpacingM: this.run.sleeperSpacingM, ownGround: false, lamps: true, sward: true, bridges: this.bridges, linings: this.linings,
+      line, plan: stretch, tunnels, overhead, gaugeM: stretch.gaugeM, bed: stretch.bed, sleeperSpacingM: this.run.sleeperSpacingM, ownGround: false, lamps: true, sward: true, onRoad: this.sources.roads && ((x, y) => this.land.onRoad(x, y)), bridges: this.bridges, linings: this.linings,
       paved: () => (x, y) => this.bare(x, y),
       groundTint: (x, y) => this.tint(x, y),
       lies: (x, y) => settledBy(rails, x, y, this.land.at(x, y)),
@@ -238,8 +248,8 @@ export class WorldBuilder {
     const from = id * STONES_M, { stretch: { line }, parts, rails } = await this.stretch(Math.floor(from / STRETCH_M)), to = Math.min(line.length - 3, from + STONES_M), { x, y, z } = line.at((from + to) / 2), centre = { x, y, z };
     await this.land.along(line, from - 20, to + 20);
     await this.rasterNear(line, from, to);
-    const grass = this.canvas && sward({
-      from, to, at: centre, season: this.season, grows: parts.grows(Math.floor(from / CHUNK_M)), into: () => -1e3, ground: (u, v) => this.groundAt(u, v), height: (u, v) => settledBy(rails, u, v, this.land.at(u, v)),
+    const beside = parts.grows(Math.floor(from / CHUNK_M)), grass = this.canvas && sward({
+      from, to, at: centre, season: this.season, grows: (u, v, s, off) => !this.land.onRoad(u, v) && beside(u, v, s, off) && !this.land.things(u, v)?.onQuay(u, v, (a, b) => this.land.at(a, b), rails), into: () => -1e3, ground: (u, v) => this.groundAt(u, v), height: (u, v) => settledBy(rails, u, v, this.land.at(u, v)),
       place: (s, off) => { const p = line.at(Math.max(line.start + 1, s)); return { x: p.x + Math.sin(p.heading) * off, y: p.y - Math.cos(p.heading) * off }; },
     }, mulberry(id));
     return { what: "stones", id, centre, parts: parts.stones(from, to, centre), sward: grass };
@@ -277,29 +287,33 @@ export class WorldBuilder {
       dig = { line, railed: [line.along[r0], line.along[r1]], tunnels, ceiling: rails.ceiling, floor: rails.floor, apart: rails.apart, step: rails.step, points: [ours[0], ours[ours.length - 1]] };
     }
     const things = square?.things ?? null, surveyed = (u: number, v: number) => this.land.at(u, v), shore = things?.shore(x, y, TILE_M, surveyed, rails) ?? null, at = shore ? (u: number, v: number) => shore.settle(u, v, surveyed(u, v)) : surveyed;
+    const { far, rail } = this.farFromPath(x, y);
     /** As the railway leaves it, for all that stands on it. */
     const lies = (u: number, v: number) => settledBy(rails, u, v, at(u, v));
-    const heights: Heights = { at, square: () => square?.land ?? null }, ground = tileMesh(heights, centre, TILE_M, dig, shore);
+    const heights: Heights = { at, square: () => square?.land ?? null, roads: square?.roads && far ? { uneven: (u, v, wide) => far(u, v) < ROADS_FINE_M && square.roads!.uneven(u, v, wide, lies), off: (u, v) => square.roads!.off(u, v) } : undefined }, ground = tileMesh(heights, centre, TILE_M, dig, shore);
     lampsOn(ground, centre, platforms.filter((p) => p.outline.some((_, i) => i % 2 === 0 && p.outline[i] > x - 20 && p.outline[i] < x + TILE_M + 20 && p.outline[i + 1] > y - 20 && p.outline[i + 1] < y + TILE_M + 20)));
-    const raster = await this.raster(tx, ty), { far, rail } = this.farFromPath(x, y), plants = things && raster && far ? things.plants(x, y, TILE_M, centre, lies, raster, far, shore, rails.apart, rail, platforms) : null;
-    const spans = things?.spans(x, y, TILE_M, centre, lies, rails, surveyed, !!STONE_OF[this.rockAt(x + TILE_M / 2, y + TILE_M / 2) ?? "earth"]);
+    const raster = await this.raster(tx, ty), spans = things?.spans(x, y, TILE_M, centre, lies, rails, surveyed, !!STONE_OF[this.rockAt(x + TILE_M / 2, y + TILE_M / 2) ?? "earth"], (u, v) => this.coverAt(u, v) !== BARE && rails.apart(u, v) > 3.5);
+    const plants = things && raster && far ? things.plants(x, y, TILE_M, centre, lies, raster, far, shore, rails.apart, rail, platforms, rails, surveyed) : null;
     const clear = (g: THREE.BufferGeometry | null) => (dig ? dig.tunnels.clear(g, centre) : g);
     const houses = clear(things?.houses(id, centre, lies, rails, (u, v) => far !== null && far(u, v) < CLOSE_M, platforms, STONE_OF[this.rockAt(x + TILE_M / 2, y + TILE_M / 2) ?? "earth"] ?? null) ?? null);
     const [stone, plaster, steel] = [spans?.stone, spans?.plaster, spans?.steel].map((g) => clear(g ?? null));
-    const heaps = ours.length ? this.heaps(id, centre, ours, houses, [spans?.decks, stone, plaster, steel], plants, things) : [];
+    const heaps = ours.length ? this.heaps(id, centre, ours, houses, [spans?.upright.solid, stone, plaster, steel], spans?.upright.thin ?? null, spans?.gates ?? [], plants, things) : [];
     return {
       what: "tile", id, centre, heaps, wet: things?.levels(x, y, TILE_M) ?? [], shore: shore?.picture() ?? null, ground: bounded(ground), picture: await this.picture(TILE_PX, x, y, TILE_M, square, false, raster), marks: await this.marks(ours.length ? NEAR_PX : TILE_PX, x, y, square, rails), rock: this.rockAt(x + TILE_M / 2, y + TILE_M / 2),
-      houses: nullable(houses), boards: things?.names(id, centre, lies, rails, (name) => this.nameOf(name)) ?? [], spans: nullable(spans?.decks ?? null), walls: { stone: nullable(stone), plaster: nullable(plaster), steel: nullable(steel) }, plants,
+      houses: nullable(houses), boards: things?.names(id, centre, lies, rails, (name) => this.nameOf(name)) ?? [], roads: nullable(clear(spans?.roads ?? null)), gates: (spans?.gates ?? []).map((g) => ({ ...g, s: this.alongPath(g.x, g.y, ours) })), walls: { stone: nullable(stone), plaster: nullable(plaster), steel: nullable(steel) }, plants,
     };
   }
 
   /** How high what is in a tile stands, near the path. */
-  private heaps(id: string, centre: Place, ours: number[], houses: THREE.BufferGeometry | null, built: (THREE.BufferGeometry | null | undefined)[], plants: Grown | null, things: SquareThings | null): Heap[] {
+  private heaps(id: string, centre: Place, ours: number[], houses: THREE.BufferGeometry | null, built: (THREE.BufferGeometry | null | undefined)[], thin: THREE.BufferGeometry | null, gates: Gates[], plants: Grown | null, things: SquareThings | null): Heap[] {
     const [tx, ty] = id.split("_").map(Number), beside = besidePath(this.track.line.points, ours[0], ours[ours.length - 1]);
     const box: Box = [Math.max(beside[0], tx * TILE_M), Math.max(beside[1], ty * TILE_M), Math.min(beside[2], (tx + 1) * TILE_M), Math.min(beside[3], (ty + 1) * TILE_M)], heaper = new Heaper(box), trunks = new Heaper(box, true);
     if (houses) heaper.faces(houses, centre, true);
     for (const { outline, z } of things?.roofs(tx * TILE_M, ty * TILE_M, TILE_M) ?? []) heaper.under(outline, z);
     for (const g of built) if (g) heaper.faces(g, centre);
+    if (thin) trunks.faces(thin, centre);
+    // An arm is in the way both up and down.
+    for (const { arms } of gates) for (const a of arms) { trunks.put(a.x, a.y, a.z, a.z + a.long); for (let m = 0; m < a.long; m++) trunks.put(a.x + m * Math.cos(a.turn), a.y + m * Math.sin(a.turn), a.z, a.z); }
     if (plants) for (let i = 0, { places: p, looks } = plants; i < p.length; i += 4) {
       const { crown: [wide, widest], low } = LOOKS[kindOf(looks[i])], high = p[i + 3], z = centre.z + p[i + 1];
       // A crown is as high above where it is widest as it hangs below that.
@@ -326,6 +340,13 @@ export class WorldBuilder {
   private hung(x: number, y: number, sizeM: number, centre: Place): THREE.BufferGeometry | null {
     const [it] = this.bridges.hungIn(x, y, sizeM);
     return it ? hungBridge(it.body, it.towers, centre).geometry() : null;
+  }
+
+  /** How far along the path a place is that it runs through, or null if it does not. */
+  private alongPath(x: number, y: number, near: number[]): number | null {
+    if (!near.length) return null;
+    const { s, off } = this.track.line.locate(x, y, (near[0] + near[near.length - 1]) >> 1, ((near[near.length - 1] - near[0]) >> 1) + 3);
+    return Math.abs(off) < BESIDE_PATH_M ? s : null;
   }
 
   private pathIn(tx: number, ty: number): number[] {
@@ -472,6 +493,8 @@ type Laid = Stretch["laid"][number];
 const NO_RAILS: Rails = { apart: () => Infinity, floor: () => -Infinity, all: [], near: () => false, ceiling: () => Infinity, inTheWay: () => false };
 /** Either side of a track the ground is level with its bed; from there a cutting rises, this much per metre. */
 const LEVEL_M = 5.5, CUTTING = 1.5;
+/** The ground before a wall lies so much over the bed of the track there (m). */
+const FOOT_UP_M = 0.1;
 
 /** Half of what lies level under a track, how much a bank falls for every metre out from there, and how much of it stays where the ground beside was dug for a lower track. */
 const SHELF_M = 3, BANK = 1 / 1.5, HELD_M = 1.4;
@@ -491,24 +514,32 @@ export function railsIn(all: Laid[]): Rails {
     // Its points are 5 m apart, so a track can pass nearer than any of them.
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const t of cells.get(key(i + a, j + b)) ?? []) see(t, Math.sqrt(Math.max(0, (t.x - x) ** 2 + (t.y - y) ** 2 - 6)));
   };
-  type Held = NonNullable<ReturnType<NonNullable<Rails["step"]>>>;
+  /** `foot` is how high the ground lies before the wall, up to `free` metres from it: as level as the bed of the track there. */
+  type Held = NonNullable<ReturnType<NonNullable<Rails["step"]>>> & { foot: number; free: number };
   let held: Map<number, Held[]> | null = null;
   /** Along every track that a wall holds up above another: where the ground stops (land-things.ts builds the wall). */
   function holding(): Map<number, Held[]> {
     const out = new Map<number, Held[]>();
     for (const [t, u] of after) {
       if (!t.open || t.deck) continue;
-      const l = Math.hypot(u.x - t.x, u.y - t.y) || 1, lower = [Infinity, Infinity], nx = (u.y - t.y) / l, ny = (t.x - u.x) / l;
-      each(t.x, t.y, (o) => { const at = (o.x - t.x) * nx + (o.y - t.y) * ny; if (o.open && o.z < t.z - LOWER_M && Math.abs(o.x - t.x) < 14 && Math.abs(o.y - t.y) < 14) { const k = at > 0 ? 1 : 0; lower[k] = Math.min(lower[k], Math.abs(at)); } });
+      const l = Math.hypot(u.x - t.x, u.y - t.y) || 1, lower = [Infinity, Infinity], beds = [0, 0], nx = (u.y - t.y) / l, ny = (t.x - u.x) / l;
+      each(t.x, t.y, (o) => { const at = (o.x - t.x) * nx + (o.y - t.y) * ny; if (o.open && o.z < t.z - LOWER_M && Math.abs(o.x - t.x) < 14 && Math.abs(o.y - t.y) < 14) { const k = at > 0 ? 1 : 0; if (Math.abs(at) < lower[k]) { lower[k] = Math.abs(at); beds[k] = o.z - BED_M; } } });
       for (const k of [0, 1]) {
         const off = Math.min(HOLDS_AT_M, lower[k] - CLEAR_M) - 0.12, side = k ? 1 : -1;
         if (lower[k] === Infinity || off < 1.45) continue;
-        const it = { x: t.x + nx * side * off, y: t.y + ny * side * off, nx: nx * side, ny: ny * side, z: t.z - BED_M }, id = key(Math.floor(it.x / CELL), Math.floor(it.y / CELL)), list = out.get(id);
+        const it = { x: t.x + nx * side * off, y: t.y + ny * side * off, nx: nx * side, ny: ny * side, z: t.z - BED_M, foot: beds[k] + FOOT_UP_M, free: lower[k] - off }, id = key(Math.floor(it.x / CELL), Math.floor(it.y / CELL)), list = out.get(id);
         if (list) list.push(it); else out.set(id, [it]);
       }
     }
     return out;
   }
+  /** Every wall near a place that holds up a track: how far out before it that is. */
+  const walls = (x: number, y: number, see: (h: Held, out: number) => void) => {
+    held ??= holding();
+    if (held.size) for (let i = Math.floor(x / CELL) - 1, to = i + 2; i <= to; i++) for (let j = Math.floor(y / CELL) - 1, up = j + 2; j <= up; j++) for (const h of held.get(key(i, j)) ?? []) if (Math.abs((x - h.x) * h.ny - (y - h.y) * h.nx) < 4) see(h, (x - h.x) * h.nx + (y - h.y) * h.ny);
+  };
+  /** No earth lies against the foot of a wall that holds up another track. */
+  const footAt = (x: number, y: number) => { let foot = Infinity; walls(x, y, (h, out) => { if (out > 0 && out < h.free) foot = Math.min(foot, h.foot); }); return foot; };
   return {
     all,
     floor(x, y) {
@@ -521,7 +552,7 @@ export function railsIn(all: Laid[]): Rails {
         if (d < HELD_M && t.z > held) { held = t.z; low = d; }
       });
       if (held > -Infinity) each(x, y, (t, d) => { if (t.open && t.z < held - LEVEL_WITH_M && (d < low + 1 || (t.z > held - STEP_M && d < BESIDE_M))) held = -Infinity; });
-      return Math.max(Math.min(bank, dug), held - BED_M);
+      return Math.max(bank > -Infinity ? Math.min(bank, dug, footAt(x, y)) : bank, held - BED_M);
     },
     apart(x, y) {
       let least = Infinity;
@@ -532,18 +563,13 @@ export function railsIn(all: Laid[]): Rails {
       return least;
     },
     step(x, y) {
-      held ??= holding();
       let best: Held | null = null, least = 4;
-      const i = Math.floor(x / CELL), j = Math.floor(y / CELL);
-      if (held.size) for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const h of held.get(key(i + a, j + b)) ?? []) {
-        const along = Math.abs((x - h.x) * h.ny - (y - h.y) * h.nx), out = Math.abs((x - h.x) * h.nx + (y - h.y) * h.ny);
-        if (along < 4 && out < least) { least = out; best = h; }
-      }
+      walls(x, y, (h, out) => { if (Math.abs(out) < least) { least = Math.abs(out); best = h; } });
       return best;
     },
     near(x, y) { let is = false; each(x, y, (_, d) => { is ||= d < 3; }); return is; },
     inTheWay(x, y, low, high) { let is = false; each(x, y, (t, d) => { is ||= d < 2 && low < t.z + 4.8 && high > t.z - 0.4; }); return is; },
-    ceiling(x, y) { let most = Infinity; each(x, y, (t, d) => { if (t.open) most = Math.min(most, t.z - BED_M + Math.max(0, d - LEVEL_M) * CUTTING); }); return most; },
+    ceiling(x, y) { let most = Infinity; each(x, y, (t, d) => { if (t.open) most = Math.min(most, t.z - BED_M + Math.max(0, d - LEVEL_M) * CUTTING); }); return most < Infinity ? Math.min(most, footAt(x, y)) : most; },
   };
 }
 
@@ -602,6 +628,9 @@ class Land {
     return onBanks(square, x, y);
   }
 
+  /** Whether a road lies at a place, or right beside it. */
+  onRoad(x: number, y: number): boolean { return (this.there.get(`${Math.floor(x / this.cellM)}_${Math.floor(y / this.cellM)}`)?.roads?.off(x, y) ?? 1) < 0; }
+
   /** What stands in the square of a place, if that is loaded. */
   things(x: number, y: number): SquareThings | null { return this.there.get(`${Math.floor(x / this.cellM)}_${Math.floor(y / this.cellM)}`)?.things ?? null; }
 
@@ -618,20 +647,23 @@ class Land {
 
   /** A square that is only wanted once: it takes no other's place in memory. */
   glance(id: string): Promise<Square | null> {
-    return this.asked.get(id) ?? (this.known.has(id) ? this.fetch(id) : Promise.resolve(null));
+    return this.asked.get(id) ?? (this.known.has(id) ? this.fetch(id, false) : Promise.resolve(null));
   }
 
-  private async fetch(id: string): Promise<Square | null> {
-    const { scenery } = this.sources, or = async <T>(what: string, file: Promise<T>): Promise<T | null> => {
+  private async fetch(id: string, near = true): Promise<Square | null> {
+    const { scenery, roads } = this.sources, or = async <T>(what: string, file: Promise<T>): Promise<T | null> => {
       try { return await file; } catch (err) {
         if (!(err instanceof MissingFile)) throw err;
         this.missing.push(`${what} is missing: ${err.message}`);
         return null;
       }
     };
-    const [ground, things] = await Promise.all([or("The land here", this.sources.ground(id)), this.known.get(id) ? or("What stands on the land here", this.sources.things(id)) : null]);
+    const [ground, things, ways] = await Promise.all([or("The land here", this.sources.ground(id)), this.known.get(id) ? or("What stands on the land here", this.sources.things(id)) : null, near && roads?.index.squares.includes(id) ? or("The roads here", roads.square(id)) : null]);
     if (!ground) return null;
-    const square = { land: new LandSquare(ground, this.cellM), ground, things: things && new SquareThings(scenery!, id, ground, things, TILE_M, this.use) };
+    const square = { land: new LandSquare(ground, this.cellM), ground, things: things && new SquareThings(scenery!, id, ground, things, TILE_M, this.use), roads: ways && new RoadNet(roads!.index, ways, this.cellM) };
+    if (square.things) square.things.near = square.roads;
+    for (const { near: [x, y] } of this.sources.canopies?.concrete ?? []) square.things?.castConcrete(x, y);
+    if (ways?.bridges) square.things?.addBridges({ ...ways.bridges, kind: ways.bridges.kind.map((k) => roads!.index.kinds[k]) });
     square.things?.climb((x, y) => square.land.at(x, y), this.hung);
     if (this.asked.has(id)) this.there.set(id, square);
     return square;

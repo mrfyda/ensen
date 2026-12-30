@@ -21,6 +21,7 @@ import { BALLAST_TILE_M, beds, patches, PLAIN_BED, sleepers, soiledFloor } from 
 import { TunnelBook } from "./tunnel-book.ts";
 import { frontOf } from "./tunnel-fronts.ts";
 import { lampsGive, lineTunnel } from "./tunnel-lining.ts";
+import { trainRoom, tracksOf } from "./train-room.ts";
 import { Tunnels } from "./tunnels.ts";
 
 import type { Alignment, TrackPlan } from "./alignment.ts";
@@ -43,6 +44,8 @@ const MEADOW = [0.16, 0.165, 0.085] as const;
 /** How far a platform's lamps reach, and how far apart they stand. */
 const LAMP_REACH_M = 14, LAMP_APART_M = 24, LAMP_HIGH_M = 4.2, LAMP_BACK_M = 2.2;
 const BENCH_M = 1.8, BENCH_APART_M = 36;
+/** Nothing stands on a platform nearer than this to the middle of a track (m). */
+const STANDS_M = 2.3;
 
 export type Surface =
   | "ballast" | "scatter" | "smear" | "stones" | "rust" | "polished" | "sleeper" | "concrete" | "paving" | "cement" | "edge" | "steel" | "mast" | "wire" | "deck" | "ground" | "ashlar" | "formwork" | "dressed" | "grass"
@@ -87,6 +90,8 @@ interface PartsOpts {
   /** What our track lies on. */
   bed?: Bed;
   sleeperSpacingM: number;
+  /** Roads and level crossings are somebody else's (roads.ts), who tells where a road lies. */
+  onRoad?: (x: number, y: number) => boolean;
   /** Grass is somebody else's (growth.ts). */
   sward?: boolean;
   /** True for ground that no grass grows on. */
@@ -152,7 +157,7 @@ function builtOf({ stone, concrete, steel }: Masses): Part[] {
 
 export function createPartsBuilder(o: PartsOpts): PartsBuilder {
   const { line, plan, tunnels, overhead } = o;
-  const none = (): Built => ({ parts: [], boards: [] });
+  const none = (): Built => ({ parts: [], boards: [] }), inRoom = trainRoom(tracksOf(plan, line.points));
 
   // ── Which piece of which track belongs to which length of the line ─────
   const pieces = new Map<number, Piece[]>(), platformsIn = new Map<number, Platform[]>();
@@ -383,7 +388,8 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
     ];
     if (o.ownGround) work.unshift(() => made({ surface: "ground", geometry: land(key, centre) }));
     const mineIn = <T extends { s: number }>(list: T[] = []) => list.filter((v) => Math.floor(v.s / CHUNK_M) === key);
-    if (mineIn(plan.signals).length || mineIn(plan.crossings).length) work.push(() => made(...signalPosts(mineIn(plan.signals), centre), ...levelCrossings(mineIn(plan.crossings), centre)));
+    const crossed = o.onRoad ? [] : mineIn(plan.crossings);
+    if (mineIn(plan.signals).length || crossed.length) work.push(() => made(...signalPosts(mineIn(plan.signals), centre), ...levelCrossings(crossed, centre)));
     return work;
   }
 
@@ -396,7 +402,7 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
       const dx = e[k + 2] - e[k], dy = e[k + 3] - e[k + 1], l = Math.hypot(dx, dy) || 1;
       for (const s of [1, -1]) {
         const x = e[k] + (dy / l) * backM * s, y = e[k + 1] - (dx / l) * backM * s;
-        if (!inside(x, y, p.outline)) continue;
+        if (!inside(x, y, p.outline) || inRoom(x, y, z[k / 2], z[k / 2] + 2, STANDS_M)) continue;
         out.push({ x, y, z: z[k / 2], turn: Math.atan2(dy, dx) });
         break;
       }
@@ -496,10 +502,10 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
   function loose(from: number, to: number, centre: Place): Part[] {
     const keys = [Math.floor(from / CHUNK_M) - 1, Math.floor(from / CHUNK_M), Math.floor(from / CHUNK_M) + 1], here = line.at((from + to) / 2);
     const slabs = plan.platforms.map((p) => p.outline).filter((p) => [here.x, here.y].every((v, k) => { const all = p.filter((_, i) => i % 2 === k); return Math.min(...all) < v + 30 && Math.max(...all) > v - 30; }));
-    const crossings = (plan.crossings ?? []).filter((c) => c.s > from - 20 && c.s < to + 20), near = line.indexAt(from), covered = lyingIn(slabs, here, 30, 0.08);
+    const crossings = (plan.crossings ?? []).filter((c) => c.s > from - 20 && c.s < to + 20), near = line.indexAt(from), bored = tunnels.bores.some((b) => b.from < to + 20 && b.to > from - 20), covered = lyingIn(slabs, here, 30, 0.08);
     return stones({
       pieces: keys.flatMap((k) => pieces.get(k) ?? []).filter((p) => !p.covered), sleeperSpacingM: o.sleeperSpacingM, ends: [line.at(from), line.at(to)],
-      taken: (x, y) => covered(x, y) || crossings.some((c) => {
+      taken: (x, y, rail) => covered(x, y) || !!o.onRoad?.(x, y) || (bored && tunnels.vault(x, y, rail - 0.4, near, 60) !== null) || crossings.some((c) => {
         const along = (x - c.x) * Math.cos(c.heading) + (y - c.y) * Math.sin(c.heading), across = (x - c.x) * Math.sin(c.heading) - (y - c.y) * Math.cos(c.heading);
         return Math.abs(along) < (c.road ? 3.1 : 1.3) && Math.abs(across) < c.gaugeM / 2 + 1.5;
       }),

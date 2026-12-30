@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ensen.dev/schemas/network-canopies.schema.json",
+  "title": "Network canopies",
+  "description": "Kept by hand. Canopies over platforms that are known not to be of steel, as all others are assumed to be.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["source", "concrete"],
+  "properties": {
+    "source": { "type": "string", "description": "Where that is known from." },
+    "concrete": {
+      "type": "array",
+      "description": "Umbrellas of concrete in a row, each on a column.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["near", "station", "source"],
+        "properties": {
+          "near": { "type": "array", "items": { "type": "integer" }, "minItems": 2, "maxItems": 2, "description": "A place under it, on the network's grid (m)." },
+          "station": { "type": "string" },
+          "source": { "type": "string", "description": "The photograph, or that it is assumed." }
+        }
+      }
+    }
+  }
+}

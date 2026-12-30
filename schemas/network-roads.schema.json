@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ensen.dev/schemas/network-roads.schema.json",
+  "title": "Network roads",
+  "description": "What the numbers in network/roads/ stand for, and for which squares there are any. Written by tools/roads.ts.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "source",
+    "kinds",
+    "surfaces",
+    "rails",
+    "squares"
+  ],
+  "properties": {
+    "source": {
+      "type": "string"
+    },
+    "kinds": {
+      "type": "array",
+      "description": "The map's highway=, greater roads first.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "surfaces": {
+      "type": "array",
+      "description": "What a road is made of.",
+      "items": {
+        "type": "string"
+      }
+    },
+    "squares": {
+      "type": "array",
+      "description": "Squares of the network's grid with roads near track.",
+      "items": {
+        "type": "string",
+        "pattern": "^-?\\d+_-?\\d+$"
+      }
+    },
+    "rails": {
+      "type": "array",
+      "description": "What stands beside a road or the track.",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

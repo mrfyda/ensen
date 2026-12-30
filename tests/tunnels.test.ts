@@ -1,5 +1,6 @@
 // What is inside a tunnel and how dark it is there, on small made-up track.
 
+import * as THREE from "three";
 import { test } from "vitest";
 import assert from "node:assert/strict";
 
@@ -23,6 +24,19 @@ test("it is dark deep inside, not at the mouths, and not beside or above", () =>
   assert.deepEqual([t.dark(199, 0, 0), t.dark(200, 0, 0)], [0, 0]);
   assert.ok(t.dark(210, 0, 0) > 0.5 && t.dark(400, 0, 0) > 0.999);
   assert.deepEqual([t.dark(400, 5, 0), t.dark(400, 0, 7)], [0, 0]);
+});
+
+test("what reaches down into a tunnel is cut off at its roof, and the rest of it stays", () => {
+  // A wall across the tunnel in one piece: 40 m wide, and from 3 m to 13 m over the rails. Our path starts at x = -500.
+  const t = new Tunnels(line, [bore(200, 600, { kind: "box" })]), wall = new THREE.PlaneGeometry(40, 10).rotateY(Math.PI / 2).translate(-100, 8, 0), g = t.clear(wall, centre), p = g.getAttribute("position"), index = g.index!.array;
+  let area = 0;
+  for (let i = 0; i < index.length; i += 3) {
+    const [a, b, c] = [0, 1, 2].map((k) => new THREE.Vector3().fromBufferAttribute(p, index[i + k]));
+    area += b.sub(a).cross(c.sub(a)).length() / 2;
+    for (const k of [0, 1, 2]) assert.ok(Math.abs(p.getZ(index[i + k])) > 2.59 || p.getY(index[i + k]) > 6.29, "nothing hangs in the tunnel");
+  }
+  assert.ok(area <= 400 - 5.2 * 3.3 + 0.01 && area > 400 - 6.8 * 4.1, `${area.toFixed(0)} m² of 400 are left`);
+  assert.equal(g.getAttribute("uv").count, p.count);
 });
 
 test("a bore that runs into another has no mouth there, but the light of its own", () => {

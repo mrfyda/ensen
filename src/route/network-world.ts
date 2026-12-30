@@ -9,6 +9,7 @@
 import * as THREE from "three";
 
 import { Alignment } from "./alignment.ts";
+import { gateLook, GatesMesh } from "./gates.ts";
 import { createLandSurfaces, thinAtSpeed, thinOut } from "./land-surfaces.ts";
 import { matte } from "./masonry-look.ts";
 import { PlantLook } from "./plant-look.ts";
@@ -62,7 +63,7 @@ const HOUSES_AFTER = 5, GROUND_AFTER = { tile: 10, square: 20 };
 /** How near a tile with water must be for the land round it to be mirrored in it, wholly and at all. The sea is too rough for more. */
 const WATER_M = [700, 950], SEA_NEAR_M = [250, 450];
 
-interface Item extends Chunk { wanted: Wanted; done: boolean; length?: Made & { what: "length" }; own: (() => void)[]; wet: number[]; shore: Uint8Array | null; grown: Grown | null; sward: Grown | null }
+interface Item extends Chunk { wanted: Wanted; done: boolean; length?: Made & { what: "length" }; own: (() => void)[]; wet: number[]; shore: Uint8Array | null; grown: Grown | null; sward: Grown | null; gates?: GatesMesh }
 type Length = Extract<Made, { what: "length" }>;
 
 export function createNetworkWorld(run: WorldRun, cellM: number, makers = openMakers()): Promise<NetworkWorld> {
@@ -70,7 +71,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number, makers = openMa
   const line = new Alignment({ ...run.track, ground: { rowM: ROW_M, across: [], z: [] } });
   const root = new THREE.Group(), mesher = new Mesher(), S = createLandSurfaces(cellM), items = new Map<string, Item>();
   let tunnels = new Tunnels(line, []), source: Scenery["source"] | null = null, queue: Wanted[] = [], settling = true;
-  let uploads: { item: Item; bytes: number; run: () => void }[] = [], planned = NaN, stood = NaN, seen = 1;
+  let uploads: { item: Item; bytes: number; run: () => void }[] = [], planned = NaN, stood = NaN, seen = 1, clock = 0;
   const at = { s: 0, x: 0, y: 0, nose: { x: 0, y: 0, z: 0 } };
   const houses = S.houses(null), plants = new PlantLook(seasonOf(run.day));
   let planted = 0;
@@ -141,8 +142,8 @@ export function createNetworkWorld(run: WorldRun, cellM: number, makers = openMa
       const m = material(), it = new THREE.Mesh(fresh(g), m);
       it.receiveShadow = true;
       it.renderOrder = order;
-      if (item.wanted.what === "tile") coversSky(it);
-      if (m === S.water) it.renderOrder = WATER_LAST; else throwsShadow(mirrored(it));
+      if (item.wanted.what === "tile" && m !== S.roads) coversSky(it);
+      if (m === S.water) it.renderOrder = WATER_LAST; else throwsShadow(m === S.roads ? it : mirrored(it));
       if (g.coarse) coarser(it, g.coarse);
       if (own) item.own.push(() => m.dispose());
       hang(item, it);
@@ -201,7 +202,8 @@ export function createNetworkWorld(run: WorldRun, cellM: number, makers = openMa
       const map = picture(item, made.picture), marks = picture(item, made.marks, false);
       plain(item, made.ground, () => S.ground(map, TILE_M, null, marks, made.centre.z, made.rock), true, GROUND_AFTER.tile, bytesOf(made.picture) + bytesOf(made.marks));
       plain(item, made.houses, () => houses, false, HOUSES_AFTER);
-      plain(item, made.spans, () => S.deck, false);
+      plain(item, made.roads, () => S.roads, false);
+      if (made.gates.length) uploads.push({ item, bytes: 0, run: () => { const gates = item.gates = new GatesMesh(made.gates, made.centre); gates.follow(at.s, 0, 0); item.own.push(() => gates.dispose()); hang(item, gates.mesh); } });
       plain(item, made.walls.stone, () => S.walls[made.rock === "schist" ? "rubble" : "ashlar"], false);
       plain(item, made.walls.plaster, () => S.walls.plaster, false);
       plain(item, made.walls.steel, () => mesher.surfaces.mast, false);
@@ -328,6 +330,9 @@ export function createNetworkWorld(run: WorldRun, cellM: number, makers = openMa
       seen = thinAtSpeed(mesher.blur(velMs, run.sleeperSpacingM));
     },
     stand(s, eye) {
+      const now = performance.now() / 1000, since = Math.min(0.1, now - clock);
+      clock = now;
+      for (const { gates } of items.values()) gates?.follow(at.s, now, since);
       plants.gather({ x: at.nose.x + eye.x, y: at.nose.y - eye.z, z: at.nose.z }, [...items.values()].flatMap(({ x, y, z, grown }) => (grown ? [{ x, y, z, grown }] : [])), [...items.values()].flatMap(({ x, y, z, sward: grown }) => (grown ? [{ x, y, z, grown }] : [])), planted);
       plants.place(at.nose);
       const here = Math.floor(s / STONES_M);
@@ -349,10 +354,10 @@ export function createNetworkWorld(run: WorldRun, cellM: number, makers = openMa
       // A surface whose colours have no alpha is another program than one whose colours do.
       const plain = shape.clone(), { ballast, smear, sleeper, stones, ashlar, formwork, dressed } = mesher.surfaces, noAlpha = new Set<THREE.Material>([ballast, smear, stones, ashlar, formwork, dressed, S.walls.rubble]);
       for (const [it, size] of [[shape, 4], [plain, 3]] as const) it.setAttribute("color", new THREE.BufferAttribute(new Uint8Array(size * shape.getAttribute("position").count).fill(255), size, true));
-      const mats: THREE.Material[] = [...Object.values(mesher.surfaces), S.ground(null, 1, null), S.ground(null, 1, null, mask), S.ground(null, 1, mask), houses, S.houses(mask), S.deck, S.walls.rubble, S.water];
+      const mats: THREE.Material[] = [...Object.values(mesher.surfaces), S.ground(null, 1, null), S.ground(null, 1, null, mask), S.ground(null, 1, mask), houses, S.houses(mask), S.roads, S.walls.rubble, S.water];
       const worn = (m: THREE.Material) => (noAlpha.has(m) ? plain : shape);
       for (const m of mats) all.add(new THREE.Mesh(worn(m), m));
-      for (const m of [sleeper, stones, mesher.surfaces.grass]) {
+      for (const m of [sleeper, stones, mesher.surfaces.grass, gateLook()]) {
         const it = mesher.placed(worn(m), m, one);
         it.instanceColor = new THREE.InstancedBufferAttribute(new Uint8Array(3), 3, true);          // each sleeper and tuft of grass has its own
         all.add(it);
@@ -368,6 +373,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number, makers = openMa
     casts(map) {
       for (const { group, wanted } of items.values()) {
         const casts = wanted.what === "square" ? map === HILLS : wanted.what === "stones" ? map === 0 : null;
+        if (wanted.what === "tile") for (const it of group.children) if ((it as THREE.Mesh).material === S.roads) it.castShadow = map === 0;          // kerbs and rails throw short ones
         if (casts !== null) for (const it of group.children) it.castShadow = casts && (it as THREE.Mesh).material !== S.water;
       }
     },

@@ -31,6 +31,8 @@ SOURCES = {
     "rustic_stone_wall_02": dict(title="Rustic Stone Wall 02", by=["Amal Kumar"], used="walls of schist"),
     "rustic_stone_wall": dict(title="Rustic Stone Wall", by=["Dimitrios Savva"], used="walls of granite and limestone"),
     "medieval_red_brick": dict(title="Medieval Red Brick", by=["Rob Tuytel"], used="vaults of tunnels"),
+    "asphalt_01": dict(title="Asphalt 01", by=["Dario Barresi", "Charlotte Baglioni"], used="roads"),
+    "gravel_road": dict(title="Gravel Road", by=["Amal Kumar"], used="tracks and the verges of roads"),
     "clay_roof_tiles_02": dict(title="Clay Roof Tiles 02", by=["Amal Kumar"], used="newer roofs"),
     "clay_roof_tiles": dict(title="Clay Roof Tiles", by=["Amal Kumar"], used="older roofs"),
     "white_plaster_02": dict(title="White Plaster 02", by=["Rob Tuytel"], used="plaster of houses"),
@@ -542,9 +544,34 @@ def facings(folder):
     print(f"facings {strip.shape[1]}x{strip.shape[0]} {os.path.getsize(path) // 1024} kB, {len(LAYERS)} layers")
 
 
+def roads(folder):
+    """What roads are laid with, one square on top of another: asphalt (3 m wide), granite setts in rows (1.6), pavements of small limestone cubes (1.5) and gravel (2). Red is how light, as half its mean; green and blue which way it leans."""
+    n = 512; layers = []
+    def layer(light, normal): v = light / light.mean() * 0.5; layers.append(np.dstack([np.clip(v, 0, 1), normal[..., 0] * 0.5 + 0.5, normal[..., 1] * 0.5 + 0.5]))
+    tar = Source(folder, "asphalt_01", 3.0, n, even=0.7); layer(grey(tar.colour) ** 1.15, tar.normal)
+    rock = Source(folder, "granular_concrete", 0.8, 1024, even=0.08)
+    def laid(rng, size, cells, high, jitter, joint, tones):
+        """Stones in rows: each place belongs to the stone whose middle is nearest, by the squarer of two measures."""
+        x, y = grid(n, n, size, size); rows = round(size / high); wide, tall = size / cells, size / rows
+        px, py = np.zeros((rows, cells)), np.zeros((rows, cells)); first, second, who = np.full((n, n), 9.0), np.full((n, n), 9.0), np.zeros((n, n), int)
+        for r in range(rows):
+            for c in range(cells):
+                cx, cy = (c + 0.5 * (r % 2) + 0.5 + jitter * (rng.random() - 0.5)) * wide, (r + 0.5 + jitter * (rng.random() - 0.5)) * tall
+                dx, dy = np.abs(np.mod(x - cx + size / 2, size) - size / 2) / wide, np.abs(np.mod(y - cy + size / 2, size) - size / 2) / tall; d = (dx ** 4 + dy ** 4) ** 0.25
+                near = d < first; second = np.where(near, first, np.minimum(second, d)); who = np.where(near, r * cells + c, who); first = np.where(near, d, first)
+        gap = second - first; top = smooth(0.0, joint, gap); tone = tones[0] + (tones[1] - tones[0]) * rng.random(rows * cells)
+        light = tone[who] * grey(rock.grain(x + who * 0.137, y + who * 0.071)) ** 0.8 * (0.8 + 0.4 * noise(rng, x, y, 0.5, size, size)) * (0.34 + 0.66 * top)
+        tilt = rng.normal(0, 0.05, (rows * cells, 2)); lean = slope(0.012 * top ** 0.5 * high / 0.1, size, size); lean[..., :2] = lean[..., :2] * 0.8 + tilt[who] * top[..., None]
+        layer(light, lean / np.linalg.norm(lean, axis=-1, keepdims=True))
+    laid(np.random.default_rng(61), 1.6, 12, 0.1143, 0.22, 0.16, (0.75, 1.25)); laid(np.random.default_rng(62), 1.5, 24, 0.0625, 0.55, 0.22, (0.82, 1.18))
+    loose = Source(folder, "gravel_road", 2.0, n, even=0.5); layer(grey(loose.colour), loose.normal)
+    path = os.path.join(OUT, "roads.webp"); strip = np.concatenate([v[::-1] for v in layers])
+    Image.fromarray((np.clip(strip, 0, 1) * 255 + 0.5).astype(np.uint8)).save(path, quality=72, method=6); print(f"roads {strip.shape[1]}x{strip.shape[0]} {os.path.getsize(path) // 1024} kB, {len(layers)} layers")
+
+
 # ── Commands ────────────────────────────────────────────────────────────────
 MADE = {"ballast": ballast, "smear": smear, "stone": stone, "sleepers": sleepers, "rail": rail, "edge": edge, "paving": paving, "cement": cement, "stains": stains,
-    "earth": earth, "schist": schist, "boulder": boulder, "rubble": rubble, "ashlar": ashlar, "brick": brick, "seep": seep, "formwork": formwork, "steel": steel, "facings": facings}
+    "earth": earth, "schist": schist, "boulder": boulder, "rubble": rubble, "ashlar": ashlar, "brick": brick, "seep": seep, "formwork": formwork, "steel": steel, "facings": facings, "roads": roads}
 
 def raw(url):
     time.sleep(0.5)

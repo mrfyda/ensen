@@ -1,0 +1,356 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ensen.dev/schemas/network-roads-square.schema.json",
+  "title": "Network roads square",
+  "description": "The roads within some 75 m of track in one square of the grid, and where they cross it on the level. Written by tools/roads.ts.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "roads"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^-?\\d+_-?\\d+$"
+    },
+    "roads": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "corners",
+        "x",
+        "y",
+        "z",
+        "w",
+        "kind",
+        "surface",
+        "lanes",
+        "sides"
+      ],
+      "properties": {
+        "corners": {
+          "type": "array",
+          "description": "Points of each road; those of all follow each other in x, y and z.",
+          "items": {
+            "type": "integer",
+            "minimum": 2
+          }
+        },
+        "x": {
+          "type": "array",
+          "description": "East of the square's corner, in decimetres: the first, then each step.",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "y": {
+          "type": "array",
+          "description": "North of it.",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "z": {
+          "type": "array",
+          "description": "Height of the road above the sea, in centimetres: the first, then each step.",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "w": {
+          "type": "array",
+          "description": "Width of the carriageway in decimetres.",
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "kind": {
+          "type": "array",
+          "description": "Its place in the index's kinds.",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "surface": {
+          "type": "array",
+          "description": "Its place in the index's surfaces.",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "lanes": {
+          "type": "array",
+          "description": "Twice the lanes the map has, 0 where it has none told; one more for one way.",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "sides": {
+          "type": "array",
+          "description": "Pavements: 1 on the left, 2 on the right, 3 on both.",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3
+          }
+        }
+      }
+    },
+    "crossings": {
+      "type": "array",
+      "description": "Once for each track that is crossed.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "x",
+          "y",
+          "z",
+          "turn",
+          "rail",
+          "gaugeMm",
+          "w",
+          "surface"
+        ],
+        "properties": {
+          "x": {
+            "type": "integer"
+          },
+          "y": {
+            "type": "integer"
+          },
+          "z": {
+            "type": "integer",
+            "description": "Height of the rails there, in centimetres above the sea."
+          },
+          "turn": {
+            "type": "integer",
+            "description": "Which way the road runs, in tenths of a degree from east."
+          },
+          "rail": {
+            "type": "integer",
+            "description": "Which way the track runs."
+          },
+          "climb": {
+            "type": "integer",
+            "description": "How much the rails rise that way, in millimetres for every metre. Left out: they are level."
+          },
+          "gaugeMm": {
+            "type": "integer"
+          },
+          "w": {
+            "type": "integer",
+            "description": "Width of the road in decimetres."
+          },
+          "surface": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "barrier": {
+            "enum": [
+              1,
+              2,
+              3
+            ],
+            "description": "1 across half the road, 2 across all of it, 3 across both halves. Left out: none that the map has."
+          },
+          "light": {
+            "const": true
+          },
+          "bell": {
+            "const": true
+          },
+          "guard": {
+            "const": true,
+            "description": "Watched by a person."
+          },
+          "plain": {
+            "const": true,
+            "description": "A road that the map has over open track without saying that it crosses it there."
+          },
+          "foot": {
+            "const": true,
+            "description": "For those on foot."
+          }
+        }
+      }
+    },
+    "lots": {
+      "type": "object",
+      "description": "Car parks on the ground.",
+      "additionalProperties": false,
+      "required": [
+        "corners",
+        "x",
+        "y",
+        "z",
+        "surface",
+        "aisles"
+      ],
+      "properties": {
+        "corners": {
+          "type": "array",
+          "description": "Corners of each, against the clock.",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "x": {
+          "type": "array",
+          "description": "East of the square's corner, in decimetres: the first, then each step.",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "y": {
+          "type": "array",
+          "description": "North of it.",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "z": {
+          "type": "array",
+          "description": "Height of the road above the sea, in centimetres: the first, then each step.",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "surface": {
+          "type": "array",
+          "description": "Its place in the index's surfaces.",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "aisles": {
+          "type": "array",
+          "description": "Of each: the ways through it, one after the other, as how many points, then x and y as steps.",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          }
+        }
+      }
+    },
+    "rails": {
+      "type": "object",
+      "description": "Guard rails, railings and fences.",
+      "additionalProperties": false,
+      "required": [
+        "corners",
+        "x",
+        "y",
+        "z",
+        "kind"
+      ],
+      "properties": {
+        "corners": {
+          "type": "array",
+          "description": "Points of each road; those of all follow each other in x, y and z.",
+          "items": {
+            "type": "integer",
+            "minimum": 2
+          }
+        },
+        "x": {
+          "type": "array",
+          "description": "East of the square's corner, in decimetres: the first, then each step.",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "y": {
+          "type": "array",
+          "description": "North of it.",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "z": {
+          "type": "array",
+          "description": "Height of the road above the sea, in centimetres: the first, then each step.",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "kind": {
+          "type": "array",
+          "description": "Its place in the index's rails.",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "bridges": {
+      "type": "object",
+      "description": "Road bridges that go on from the road on top of a railway bridge, where each begins.",
+      "additionalProperties": false,
+      "required": [
+        "corners",
+        "x",
+        "y",
+        "z",
+        "w",
+        "kind"
+      ],
+      "properties": {
+        "corners": {
+          "type": "array",
+          "description": "Points of each road; those of all follow each other in x, y and z.",
+          "items": {
+            "type": "integer",
+            "minimum": 2
+          }
+        },
+        "x": {
+          "type": "array",
+          "description": "East of the square's corner, in decimetres: the first, then each step.",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "y": {
+          "type": "array",
+          "description": "North of it.",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "z": {
+          "type": "array",
+          "description": "Height of the road above the sea, in centimetres: the first, then each step.",
+          "items": {
+            "type": "integer"
+          }
+        },
+        "w": {
+          "type": "array",
+          "description": "Width of the carriageway in decimetres.",
+          "items": {
+            "type": "integer",
+            "minimum": 1
+          }
+        },
+        "kind": {
+          "type": "array",
+          "description": "Its place in the index's kinds.",
+          "items": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    }
+  }
+}

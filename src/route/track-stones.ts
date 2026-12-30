@@ -60,7 +60,7 @@ interface Ground {
   pieces: Piece[];
   sleeperSpacingM: number;
   /** Whether something stands there that no stone lies in or on: a platform, a level crossing. */
-  taken(x: number, y: number): boolean;
+  taken(x: number, y: number, rail: number): boolean;
   onBridge(x: number, y: number): boolean;
   heightAt(x: number, y: number): number;
   /** Two places on the line, and the ways it runs there: the stones between them are wanted. */
@@ -104,7 +104,7 @@ export function stones({ pieces, sleeperSpacingM, taken, onBridge, heightAt, end
     const o = off + Math.max(0, BROAD_M - on.gaugeM) / 2, loose = o > 3.1;
     // Few lie on sleepers, and those near the ends; those beside the bed get fewer the further they rolled.
     const share = sleeper ? (o > 1.05 ? 0.16 : 0.015) : loose ? 0.5 * Math.max(0, 1 - (o - 3.1) / 1.2) ** 2 + 0.02 : o < 0.7 ? 0.7 : 1;
-    if (chance(i, j, 3) > share || (on.bridge && o > 3.3) || taken(x, y)) continue;
+    if (chance(i, j, 3) > share || (on.bridge && o > 3.3) || taken(x, y, on.z + on.rise * along)) continue;
     const seen = Math.min(LAST_M, -REACH_M * Math.log(1 - chance(i, j, 4)) * (o > 1.9 ? 1.8 : 1)), r = 0.02 + 0.017 * chance(i, j, 5) ** 1.5;
     if (seen < 3) continue;
     const [out, lift] = relief(x, y, off, on.gaugeM), rail = on.z + on.rise * along, crib = !sleeper && o > 0.9 && o < 2 ? 0.02 * Math.cos((Math.PI * (on.run + along)) / sleeperSpacingM + Math.PI / 2) ** 2 : 0;

@@ -50,6 +50,8 @@ const inside = (builder: WorldBuilder) => builder as unknown as Inside;
 const AT_ONCE = 24;
 /** What a train takes up: metres either side of the middle of its track, and from just over the rail to under the wires. */
 const HALF_WIDE = 1.65, FROM = -0.15, TO = 4.3;
+/** A road and its pavements cross the rails no higher than this over them. */
+const CROSSES = 0.25;
 /** How closely a surface is looked at (m), and how many places have to be in the way before it counts: fewer is a corner. */
 const FINE = 1.2, SOME = 10;
 
@@ -92,7 +94,7 @@ async function assemble(sources: ServiceSources<TrainProfile>, id: string): Prom
   const date = new Date(Date.parse(tt.feed.from) + tt.calendars[trip.calendar].indexOf("1") * 86_400_000).toISOString().slice(0, 10);
   return (await timetabledService(sources, trip.number, date))!.runs.map((run) => ({ run, builder: new WorldBuilder({
     index: sources.index, piece: sources.piece, scenery: readJson("scenery/index.json"), ground: async (q) => square(`scenery/ground/${q}.json`), things: async (q) => square(`scenery/things/${q}.json`),
-    rock: readJson("network/rock.json"), bridges: readJson("network/bridges.json"), tunnels: readJson("network/tunnels.json"),
+    rock: readJson("network/rock.json"), bridges: readJson("network/bridges.json"), tunnels: readJson("network/tunnels.json"), canopies: readJson("network/canopies.json"), roads: { index: readJson("network/roads.json"), square: async (id: string) => readJson(`network/roads/${id}.json`) },
   }, { track: runTrack(run), names: {}, sleeperSpacingM: 0.6, wireM: 5.5 }, null) }));
 }
 
@@ -123,7 +125,7 @@ async function look({ run, builder }: { run: ServiceRun; builder: WorldBuilder }
     if (what === "length") {
       const n = Number(id), made = await make({ what, id: n }, s);
       if (made?.what === "length") {
-        const { stretch, tunnels } = await inside(builder).stretch(Math.floor((n * CHUNK_M) / STRETCH_M)), tracks = new Tracks(stretch.laid), from = n * CHUNK_M, ground = (x: number, y: number) => inside(builder).land.at(x, y);
+        const { stretch, tunnels } = await inside(builder).stretch(Math.floor((n * CHUNK_M) / STRETCH_M)), tracks = new Tracks(stretch.laid), from = n * CHUNK_M, near = stretch.line.indexAt(s), ground = (x: number, y: number) => Math.max(inside(builder).land.at(x, y), tunnels.vault(x, y, stretch.line.at(s).z + 1, near, 60) ?? -Infinity);
         for (const [what, g, fence] of named(made.parts)) told(tooNear(what, g, made.centre, tracks, fence));
         told([...feet(made.parts, made.centre, tracks, ground), ...arms(stretch, tunnels, 5.5, from, from + CHUNK_M)]);
         for (const plan of railBridges(BRIDGES, stretch, ground, tracks)) told(unheld(plan, "a railway bridge").filter((f) => { const at = line.locate(f.x, f.y, line.indexAt(from), 120).s; return at >= from && at < from + CHUNK_M; }));
@@ -174,7 +176,7 @@ async function look({ run, builder }: { run: ServiceRun; builder: WorldBuilder }
       const long = line.along[i + 1] - line.along[i];
       for (let m = 0; m < long; m++) rails.set(cell(p[2 * i] + (m / long) * (p[2 * i + 2] - p[2 * i]), p[2 * i + 1] + (m / long) * (p[2 * i + 3] - p[2 * i + 1])), i + m / long);
     }
-    for (const [what, g] of Object.entries({ ground: made.ground, "a building": made.houses, "a road bridge": made.spans, "a wall of stone": made.walls.stone, "a wall or bridge of concrete": made.walls.plaster, "steel of a bridge": made.walls.steel })) {
+    for (const [what, g] of Object.entries({ ground: made.ground, "a building": made.houses, "a road": made.roads, "a wall of stone": made.walls.stone, "a wall or bridge of concrete": made.walls.plaster, "steel of a bridge": made.walls.steel })) {
       let places = 0, high = -Infinity, at = 0;
       if (g) each(g, (gx, gy, gz) => {
         const u = gx + made.centre.x, v = made.centre.y - gz, on = rails.get(cell(u, v));
@@ -182,7 +184,7 @@ async function look({ run, builder }: { run: ServiceRun; builder: WorldBuilder }
         const i = Math.floor(on), dx = p[2 * i + 2] - p[2 * i], dy = p[2 * i + 3] - p[2 * i + 1];
         if (Math.abs(((u - p[2 * i]) * dy - (v - p[2 * i + 1]) * dx) / Math.hypot(dx, dy)) > HALF_WIDE) return;
         const above = gy + made.centre.z - (z[i] + (on - i) * (z[i + 1] - z[i]));
-        if (above < FROM || above > TO) return;
+        if (above < (what === "a road" ? CROSSES : FROM) || above > TO) return;
         places++; at = line.along[i]; high = Math.max(high, above);
       });
       if (places > SOME) found.push({ path, posM: at - nose, what: `${what} is in the way, up to ${high.toFixed(1)} m above the rail` });
