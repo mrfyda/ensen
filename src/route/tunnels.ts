@@ -19,7 +19,7 @@ import type { Place } from "./ribbon.ts";
 export type Bore = NonNullable<RouteTrack["tunnels"]>[number];
 /** Across a bore: its walls, in metres right of our path, its rails' height above the sea and its roof's above them. */
 export interface Across { left: number; right: number; z: number; roof: number }
-/** An end of a bore that opens to the air. `out` is 1 where our path leaves it there, and `day` between which places across it daylight comes in: not where another bore goes on. */
+/** An end of a bore that opens to the air. `out` is 1 where our path leaves it there, and `day` between which places across it daylight comes in: not where another bore goes on. A tunnel that goes on as a covered way has a mouth with none: there the hill over it ends. */
 export interface Mouth extends Across { bore: Bore; s: number; out: 1 | -1; day: [number, number] }
 
 const SIDE_M = 2.6;                              // from an outer track's centre to the wall
@@ -40,16 +40,19 @@ export class Tunnels {
     this.mouths = bores.flatMap((bore) => ([[bore.from, -1], [bore.to, 1]] as const)
       .flatMap(([s, out], end): Mouth[] => {
         const a = this.across(bore, s), day: [number, number] = [a.left, a.right];
+        let covered = false;
         if (!bore.opens[end]) return [];
         for (const o of bores) {
           const on = s + out * JOINED_M;
           if (o === bore || on < o.from || on > o.to) continue;
           const b = this.across(o, on);
           if (Math.abs(b.z - a.z) > 1.5) continue;
+          covered ||= o.kind === "slab" && bore.kind !== "slab";
           if (b.left < day[0] + 1) day[0] = Math.max(day[0], b.right);
           if (b.right > day[1] - 1) day[1] = Math.min(day[1], b.left);
         }
-        return day[1] - day[0] > 1 ? [{ ...a, bore, s, out, day }] : [];
+        if (day[1] - day[0] > 1) return [{ ...a, bore, s, out, day }];
+        return covered ? [{ ...a, bore, s, out, day: [Infinity, -Infinity] }] : [];
       }));
   }
   /** Whether an end of a bore is open to the air. */

@@ -94,6 +94,8 @@ export function frontOf(line: Alignment, m: Mouth, look: TunnelLook, centre: Pla
     f = wall; block(L, R, top - 0.08, top + 0.42, 0.05, thick, 1); f = trim; block(cl, cr, top + 0.42, top + 0.58, -0.05, thick + 0.1, 1.1);
   } else block(cl, cr, top - 0.02, top + 0.24, -0.1, thick + 0.14, 1.06);
 
+  if (m.day[0] > m.day[1]) return { wall, trim };
+
   // ── Wing walls, as long as there is a bank to hold ───────────────────────
   for (const side of [-1, 1]) {
     if (joined(side)) continue;

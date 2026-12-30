@@ -235,7 +235,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
 
   /** What an eye at `s` makes of the headlight, and of haze, from out in the open (`dark` is 0) to deep in a tunnel (1). */
   function eyeAt(s: number, dark: number) {
-    openAirM.value = (1 - dark) * world.tunnels.mouths.reduce((least, m) => Math.min(least, Math.abs(m.s - s)), 1e4);
+    openAirM.value = (1 - dark) * world.tunnels.mouths.reduce((least, m) => (m.day[0] < m.day[1] ? Math.min(least, Math.abs(m.s - s)) : least), 1e4);
     const mix = (k: keyof typeof BEAM) => THREE.MathUtils.lerp(THREE.MathUtils.lerp(BEAM[k], AT_NIGHT[k], light.night), IN_DARK[k], dark);
     beam.intensity = mix("power") * THREE.MathUtils.lerp(light.headlight, 1, Math.max(dark, light.night));
     beam.color.lerpColors(...LAMPLIGHT, dark);

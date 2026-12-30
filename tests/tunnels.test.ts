@@ -75,6 +75,12 @@ test("where one tunnel goes on from another there is no mouth, and no daylight",
   assert.ok(t.opens(t.bores[0], 0) && !t.opens(t.bores[0], 1));
 });
 
+test("a tunnel that goes on as a covered way has a mouth for the hill over it, but no daylight", () => {
+  const t = new Tunnels(line, [bore(200, 400), bore(400, 460, { kind: "slab", opens: [false, true] })]);
+  assert.deepEqual(t.mouths.map((m) => [m.s, m.day[0] < m.day[1]]), [[200, true], [400, false], [460, true]]);
+  assert.ok(t.dark(400, 0, 0) > 0.99);
+});
+
 test("a tunnel has refuges in its walls, lamps where it is told to, and a face for every corner that looks into it", () => {
   const t = new Tunnels(line, [bore(200, 600)]), look = { walls: "ashlar", vault: "brick", front: "stone", lamps: "white" } as const, { linings, glass } = lineTunnel(t, t.bores[0], look, centre, 2.6);
   const walls = linings.get("ashlar")!, p = walls.getAttribute("position"), n = walls.getAttribute("normal"), dark = walls.getAttribute("dark"), index = walls.index!.array, deep = [3.4, -3.4].map((side) => Array.from({ length: p.count }, (_, i) => i).filter((i) => Math.abs(p.getZ(i) - side) < 0.01 && p.getY(i) > 0.5 && p.getY(i) < 2).length);

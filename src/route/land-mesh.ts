@@ -246,12 +246,11 @@ function digging({ line, tunnels, ceiling, floor, apart, railed: [first, last] =
     z = settledBy({ ceiling: () => most, floor }, x, y, z);
     const at = bores.length ? locate(x, y) : null;
     if (!at) return z;
-    const roofed = bores.some((b) => roofs(b, at));
     for (const b of bores) {
       if (at.s < b.from - 6 || at.s > b.to + 6) continue;
       const a = tunnels.across(b, Math.max(b.from, Math.min(b.to, at.s)));
       if (b.kind === "slab") {
-        if (roofed) continue;                                                 // of a tunnel beside it
+        if (bores.some((o) => roofs(o, at))) continue;                        // of a tunnel beside it, or of the one it goes on from
         const beside = Math.max(0, a.left + 2.6 - at.off, at.off - a.right + 2.6);
         z = Math.min(z, a.z - BED_M + Math.max(beside - 6, 0) / 1.5);
         continue;

@@ -37,6 +37,8 @@ const LEVEL_M = 1.5;
 /** So much closer to a track than usual a wall can stand; and further off than anything beside it. */
 const NARROW_M = 0.5, FAR_M = 1e4;
 const SIDE_M = 2.6, SPRING_M = 2.2, WIRE_M = 5.5;
+/** The most by which two of them reach into each other for that. */
+const OVERLAP_M = 15;
 /** Places either side over which a changing width is eased. */
 const EVEN = 3;
 
@@ -97,7 +99,7 @@ export function findBores(line: Alignment, tracks: Laid[], from: number, to: num
       return o && c !== b && Math.abs(o.z - g.z) < LEVEL_M && o.left - SIDE_M < g.right && g.left < o.right + SIDE_M;
     }));
   };
-  return found.filter((b) => !sliver(b)).map((b): Bore => {
+  return meeting(found.filter((b) => !sliver(b)).map((b): Bore => {
     const at = [...b.keys()].sort((p, q) => p - q), a = at[0], z = at[at.length - 1], each = at.length > 1 ? at : [a, a];
     const g = each.map((k) => b.get(k)!), start = a * STEP_M - STEP_M / 2, end = z * STEP_M + STEP_M / 2;      // the ends lie anywhere between two places
     const over = g.map((v, i) => line.groundAt(start + ((end - start) * i) / (g.length - 1), (v.left + v.right) / 2) - v.z), wide = g.map((v) => v.right - v.left);
@@ -109,7 +111,19 @@ export function findBores(line: Alignment, tracks: Laid[], from: number, to: num
       kind, from: start, to: end, opens: [outAt(a - 1, mine(a, g[0])), outAt(z + 1, mine(z, g[g.length - 1]))], wired,
       left, right, z: g.map((v) => v.z), roof: left.map((v, i) => Math.min(roofOver(kind, (right[i] - v) / 2, wired), low[i])),
     };
-  }).sort((p, q) => p.from - q.from || p.left[0] - q.left[0]);
+  })).sort((p, q) => p.from - q.from || p.left[0] - q.left[0]);
+}
+
+/** Tags of tracks side by side do not end together: a tunnel that goes on as a covered way ends where that begins, or a step in the hill over it would lie across the way. */
+function meeting(bores: Bore[]): Bore[] {
+  for (const b of bores) for (const o of bores) {
+    if (b.kind === "slab" || o.kind !== "slab" || Math.abs(o.z[0] - b.z[b.z.length - 1]) > 2 * LEVEL_M || Math.min(...b.left) > Math.max(...o.right) || Math.max(...b.right) < Math.min(...o.left)) continue;
+    const [from, to] = [o.from < b.from && o.to > b.from && o.to < b.from + OVERLAP_M ? o.to : b.from, o.to > b.to && o.from < b.to && o.from > b.to - OVERLAP_M ? o.from : b.to];
+    if ((from === b.from && to === b.to) || to - from < 2 * OVERLAP_M) continue;
+    const n = b.z.length - 1, rows = Math.max(1, Math.round((n * (to - from)) / (b.to - b.from))), cut = (v: number[]) => Array.from({ length: rows + 1 }, (_, i) => { const f = ((from + ((to - from) * i) / rows - b.from) / (b.to - b.from)) * n, k = Math.min(n - 1, Math.floor(f)); return v[k] + (f - k) * (v[k + 1] - v[k]); });
+    Object.assign(b, { left: cut(b.left), right: cut(b.right), z: cut(b.z), roof: cut(b.roof), from, to });
+  }
+  return bores;
 }
 
 /** Where tracks cross each STEP_M of the line. */
