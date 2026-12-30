@@ -14,12 +14,12 @@ export type Vec = THREE.Vector3Tuple;
 export type Put = (m: THREE.Material, ...g: THREE.BufferGeometry[]) => void;
 
 export function lerpTable(table: Pair[], at: number): number {
+  let low = 0, high = table.length - 1;
   if (at <= table[0][0]) return table[0][1];
-  for (let i = 1; i < table.length; i++) {
-    const [a, va] = table[i - 1], [b, vb] = table[i];
-    if (at <= b) return va + (vb - va) * (at - a) / (b - a);
-  }
-  return table[table.length - 1][1];
+  if (at > table[high][0]) return table[high][1];
+  while (high - low > 1) { const mid = (low + high) >> 1; if (at <= table[mid][0]) high = mid; else low = mid; }
+  const [a, va] = table[low], [b, vb] = table[high];
+  return va + (vb - va) * (at - a) / (b - a);
 }
 
 /** A grid surface: `at(row, col)` gives [x, y, z, u, v]. Faces +z unless flipped. */
@@ -121,12 +121,14 @@ export function noseLoft(o: {
     const want = (c / (o.cols - 1)) * run[run.length - 1];
     return outline[Math.max(0, run.findIndex((d) => d >= want - 1e-9))].a;
   });
+  const across = angles.map((a) => Math.sign(a) * Math.abs(Math.sin(a)) ** e), forward = angles.map((a) => Math.abs(Math.cos(a)) ** e);
+  const levels = Array.from({ length: o.rows }, (_, r) => {
+    const y = o.low + (o.high - o.low) * (r / (o.rows - 1)), back = o.back(y);
+    return { y, half: o.half(y), back, deep: o.front(y) - back, v: o.v(y) };
+  });
   return surface(o.rows, o.cols, (r, c) => {
-    const y = o.low + (o.high - o.low) * (r / (o.rows - 1));
-    const a = angles[c];
-    const z = o.half(y) * Math.sign(a) * Math.abs(Math.sin(a)) ** e;
-    const x = o.back(y) + (o.front(y) - o.back(y)) * Math.abs(Math.cos(a)) ** e - (o.inset?.(y, z) ?? 0);
-    return [x, y, z, 0.5 - z / 3, o.v(y)];
+    const { y, half, back, deep, v } = levels[r], z = half * across[c];
+    return [back + deep * forward[c] - (o.inset?.(y, z) ?? 0), y, z, 0.5 - z / 3, v];
   }, true);
 }
 
