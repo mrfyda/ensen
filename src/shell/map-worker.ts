@@ -11,11 +11,12 @@ import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeome
 
 import zen500 from "../../assets/fonts/zen-latin-500.woff2?url";
 import zen700 from "../../assets/fonts/zen-latin-700.woff2?url";
-import { eased, mix } from "../route/camera-views.ts";
+import { eased, mix, RAD } from "../route/camera-views.ts";
 import { glideAt } from "../route/glide.ts";
-import { eastAt, FOV, flown, framing, hourAt, northAt, onGround, R, RAD, raisedAt, inBox, sum, sunFrom, upAt, whole } from "./earth.ts";
+import { eastAt, FOV, flown, framing, hourAt, northAt, onGround, R, raisedAt, inBox, sum, sunFrom, upAt, whole } from "./earth.ts";
 import { fileOf, landsOf, linesOn, makeGlobe, makeLand, sun } from "./map-land.ts";
 import { Names } from "./map-names.ts";
+import { Near } from "./map-near.ts";
 import { Trains } from "./map-trains.ts";
 import { from, unstepped, Ways } from "./ways.ts";
 
@@ -45,7 +46,7 @@ export type Shows =
   | { film: string; stops: (Place & { name: string; end: boolean })[] };
 export type ToMap =
   /** Comes first. Nothing is fetched of the land before it is told what to show. */
-  | { open: OffscreenCanvas; names: OffscreenCanvas; paths: string; size: MapSize; still: boolean; shift: number }
+  | { open: OffscreenCanvas; paths: string; size: MapSize; still: boolean; shift: number }
   | { size: MapSize }
   | { stations: MapStation[] }
   | { shows: Shows }
@@ -65,7 +66,7 @@ export type ToMap =
 export type FromMap = { ready: true } | { over: string | null } | { picked: string } | { failed: string };
 
 const post = (message: FromMap) => (self as unknown as Worker).postMessage(message);
-const PICTURE_MS = 15, FLIGHT_MS = 1300, FAR_FLIGHT_MS = 2600, SUN_MS = 30_000, FADES_MS = 500, FINEST = 1.5;
+const PICTURE_MS = 15, FLIGHT_MS = 1300, FAR_FLIGHT_MS = 2600, SUN_MS = 30_000, FADES_MS = 500, FINEST = 2;
 /** The land is looked at from no nearer and no further (km), and how near a pointer has to be to what it means (px). */
 const NEAREST_KM = 12, FURTHEST_KM = 40_000, TO_POINT_PX = 20;
 /** On the way into a cab it comes as near as the pictures of the land are sharp (km). */
@@ -82,7 +83,7 @@ const STEP_PX = 0.25, MOST_WAIT_MS = 500, TRAIL_PX = 30;
 interface Spot { mark: Mark; at: THREE.Vector3; /** Named from no further than this (km). */ within: number; /** How much larger it is to a pointer (px). */ eases: number }
 type Piece = LandName | "globe";
 
-let renderer: THREE.WebGLRenderer, names: Names, size: MapSize, still = false, shift = 0, resting = false, looping = false, until = 0, last = 0, due = 0;
+let renderer: THREE.WebGLRenderer, names: Names, near: Near, size: MapSize, still = false, shift = 0, resting = false, looping = false, until = 0, last = 0, due = 0;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(FOV, 1, 1, 50_000);
 let stations: MapStation[] = [], byId = new Map<string, MapStation>(), ways: Ways | null = null, moving: Moving[] = [], trains: Trains | null = null, films: Record<string, [lon: number[], lat: number[]]> | null = null;
 const pieces = new Map<Piece, Land | null>(), since = new Map<Land, number>(), lines: LineMaterial[] = [];
@@ -117,11 +118,13 @@ function poke(ms = 60) {
   if (!looping && !resting && ready) { looping = true; requestAnimationFrame(loop); }
 }
 
-function open({ open: canvas, names: over, paths, ...o }: Extract<ToMap, { open: OffscreenCanvas }>) {
+function open({ open: canvas, paths, ...o }: Extract<ToMap, { open: OffscreenCanvas }>) {
   ({ size, still, shift } = o);
-  names = new Names(over);
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
   renderer.setClearColor(0x04060a);
+  names = new Names(renderer);
+  scene.add(names.mesh);
+  near = new Near(renderer, poke);
   fit(size);
   for (const [weight, url] of [["500", zen500], ["700", zen700]]) {
     void new FontFace("Zen", `url(${url})`, { weight }).load().then((face) => { (self as unknown as { fonts: FontFaceSet }).fonts.add(face); names.forget(); poke(); });
@@ -142,8 +145,7 @@ const placesOf = ({ lon, lat }: Line): Place[] => Array.from(lon, (v, i) => ({ l
 function wanted(): Piece[] {
   if ("film" in shows) return [...landsOf(shows.stops), "globe"];
   if ("places" in shows) { const { places, on } = shows; return ["globe", ...landsOf(places.filter(({ id }) => id === on)).reverse()]; }
-  const near = "drive" in shows ? byId.get(shows.here) : along() ? placeOf(chosen()) : null;
-  return ["portugal", "iberia", "globe", ...(near ? landsOf([near]) : [])];
+  return ["portugal", "iberia", "globe"];
 }
 async function bring() {
   if (bringing) return;
@@ -152,7 +154,7 @@ async function bring() {
     for (let name; (name = wanted().find((it) => !pieces.has(it)));) {
       if (name === "globe") { scene.add(...await makeGlobe()); pieces.set(name, null); }
       else {
-        const land = await makeLand(name);
+        const land = await makeLand(name, name === Near.of ? near : null);
         pieces.set(name, land);
         since.set(land, ready ? performance.now() : -Infinity);
         scene.add(land.mesh);
@@ -182,10 +184,10 @@ function canBeSeen(): boolean {
 function fit(to: MapSize) {
   const other = !size || to.free.some((share, i) => share !== size.free[i]) || to.width !== size.width || to.height !== size.height;
   size = to;
-  const { width, height, ratio } = size;
-  renderer.setPixelRatio(Math.min(FINEST, ratio));
+  const { width, height } = size, ratio = Math.min(FINEST, size.ratio);
+  renderer.setPixelRatio(ratio);
   renderer.setSize(width, height, false);
-  names.fit(width, height, Math.min(2, ratio));
+  names.fit(ratio);
   for (const m of lines) m.resolution.set(width, height);
   if (other && ready && !moved) { looksAt = ""; go(); }
   poke();
@@ -299,6 +301,8 @@ function draw() {
     sun.value.copy(goal);
   }
   place();
+  if (!entering && country()) near.want(flight ? flight.b : aim);
+  if (near.tick(t)) poke();
   const sky = THREE.MathUtils.smoothstep(aim.tilt, 25, 60) * (1 - THREE.MathUtils.smoothstep(aim.range, 300, 1200)), close = 1 - THREE.MathUtils.smoothstep(aim.range, 30, 220);
   const dim = "places" in shows || "film" in shows ? 0 : way ? 0.45 : "train" in shows ? 0.3 : 0.2;
   for (const [land, began] of since) {
@@ -307,10 +311,10 @@ function draw() {
     if (there.value < 1) poke();
   }
   if (net) net.linewidth = THREE.MathUtils.clamp(1.9 - Math.log10(aim.range / 30) * 0.75, 0.8, 2.4);
-  renderer.render(scene, camera);
   const dots = "train" in shows ? going() : [];
   seen = look(dots);
   names.draw(seen, dots);
+  renderer.render(scene, camera);
 }
 
 const v = new THREE.Vector3();
@@ -397,6 +401,8 @@ function start(): Place {
 function enter(glide: Glide) {
   if (!ready || still) return;
   const { lat, lon } = start();
+  // From here on all that is fetched is for the drive.
+  near.stop();
   entering = { glide, since: performance.now(), from: entering?.from ?? { ...aim }, to: entering?.to ?? { lat, lon, range: ENTER_KM, tilt: 58, turn: aim.turn } };
   poke();
 }

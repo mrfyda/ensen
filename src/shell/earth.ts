@@ -1,9 +1,10 @@
 // EARTH — the geometry of the menu's map: a globe in kilometres, y to the north pole, with
 // the land raised on it, and a camera that looks at a place. Pure arithmetic.
 
+import { mix, RAD } from "../route/camera-views.ts";
 import { sunAt } from "../route/sun.ts";
 
-export const R = 6371, RAD = Math.PI / 180;
+export const R = 6371;
 /** The land stands so much higher than it is, or none of it would be seen from so far. */
 const RAISED = 1.9;
 export type Vec = [x: number, y: number, z: number];
@@ -84,7 +85,7 @@ export const inBox = ([west, south, east, north]: number[], { lat, lon }: Place)
 
 /** On the way from one aim to another, `f` from 0 to 1: up first and down again where it is far. */
 export function flown(a: Aim, b: Aim, f: number): Aim {
-  const mix = (p: number, q: number) => p + (q - p) * f, short = (p: number, q: number) => p + ((((q - p) % 360) + 540) % 360 - 180) * f;
+  const short = (p: number, q: number) => p + ((((q - p) % 360) + 540) % 360 - 180) * f;
   const [p, q] = [upAt(a.lat, a.lon), upAt(b.lat, b.lon)], km = Math.acos(Math.min(1, p[0] * q[0] + p[1] * q[1] + p[2] * q[2])) * R, over = Math.max(0, Math.log((km * 1.3) / Math.max(a.range, b.range)));
-  return { lat: mix(a.lat, b.lat), lon: short(a.lon, b.lon), tilt: mix(a.tilt, b.tilt), turn: short(a.turn, b.turn), range: a.range * (b.range / a.range) ** f * Math.exp(over * Math.sin(Math.PI * f)) };
+  return { lat: mix(a.lat, b.lat, f), lon: short(a.lon, b.lon), tilt: mix(a.tilt, b.tilt, f), turn: short(a.turn, b.turn), range: a.range * (b.range / a.range) ** f * Math.exp(over * Math.sin(Math.PI * f)) };
 }
