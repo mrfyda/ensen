@@ -14,8 +14,8 @@
 //    --free         do not wait for the screen: what a frame really takes
 //    --firefox FILE in this browser instead
 //
-//  Over 10 ms is one picture missed on a screen of 120 a second, and over 17 is two. After `--from` more land is there than
-//  when one drives that far: give the address `service=19221&date=2026-12-30&from=Algés` to begin at a station instead.
+//  Over 10 ms is one picture missed on a screen of 120 a second, and over 17 is two. `--from` is of no use on a Service: a few
+//  seconds after such a jump it puts the train back at its first stop. Give `service=19221&date=2026-12-30&from=Algés` instead.
 // ─────────────────────────────────────────────────────────────────────────
 
 import { execFileSync } from "node:child_process";
