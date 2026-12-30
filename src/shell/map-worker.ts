@@ -46,7 +46,7 @@ export type Shows =
   | { film: string; stops: (Place & { name: string; end: boolean })[] };
 export type ToMap =
   /** Comes first. Nothing is fetched of the land before it is told what to show. */
-  | { open: OffscreenCanvas; paths: string; size: MapSize; still: boolean; shift: number }
+  | { open: OffscreenCanvas; paths: string; size: MapSize; /** Goes nowhere by a flight. */ calm: boolean; shift: number }
   | { size: MapSize }
   | { stations: MapStation[] }
   | { shows: Shows }
@@ -63,10 +63,12 @@ export type ToMap =
   /** Down to where the drive begins, as far as it has come with loading. */
   | { enter: Glide };
 /** `picked`: a station, a train or a place, whichever the map shows. */
-export type FromMap = { ready: true } | { over: string | null } | { picked: string } | { failed: string };
+export type FromMap = { ready: true } | { moves: boolean } | { over: string | null } | { picked: string } | { failed: string };
 
 const post = (message: FromMap) => (self as unknown as Worker).postMessage(message);
-const PICTURE_MS = 15, FLIGHT_MS = 1300, FAR_FLIGHT_MS = 2600, SUN_MS = 30_000, FADES_MS = 500, FINEST = 2;
+/** Not every picture of a fast screen: a large window takes longer than 8 ms, and the eye sees an uneven pace more than a slower one (ms). */
+const PICTURE_MS = 15;
+const FLIGHT_MS = 1300, FAR_FLIGHT_MS = 2600, SUN_MS = 30_000, FADES_MS = 500, FINEST = 2, LAND_WAITS_MS = 3000;
 /** The land is looked at from no nearer and no further (km), and how near a pointer has to be to what it means (px). */
 const NEAREST_KM = 12, FURTHEST_KM = 40_000, TO_POINT_PX = 20;
 /** On the way into a cab it comes as near as the pictures of the land are sharp (km). */
@@ -83,12 +85,14 @@ const STEP_PX = 0.25, MOST_WAIT_MS = 500, TRAIL_PX = 30;
 interface Spot { mark: Mark; at: THREE.Vector3; /** Named from no further than this (km). */ within: number; /** How much larger it is to a pointer (px). */ eases: number }
 type Piece = LandName | "globe";
 
-let renderer: THREE.WebGLRenderer, names: Names, near: Near, size: MapSize, still = false, shift = 0, resting = false, looping = false, until = 0, last = 0, due = 0;
+let renderer: THREE.WebGLRenderer, names: Names, near: Near, size: MapSize, calm = false, shift = 0, resting = false, looping = false, until = 0, last = 0, due = 0;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(FOV, 1, 1, 50_000);
 let stations: MapStation[] = [], byId = new Map<string, MapStation>(), ways: Ways | null = null, moving: Moving[] = [], trains: Trains | null = null, films: Record<string, [lon: number[], lat: number[]]> | null = null;
 const pieces = new Map<Piece, Land | null>(), since = new Map<Land, number>(), lines: LineMaterial[] = [];
 let net: LineMaterial | null = null, way: LineSegments2 | null = null, spots: Spot[] = [], shows: Shows = { drive: null, here: "" }, seen: Placed[] = [], over: string | null = null, ready = false, bringing = false;
 let aim: Aim = { ...COUNTRY, range: 1500 }, level = 0, flight: { a: Aim; b: Aim; levelA: number; sunA: THREE.Vector3; began: number; ms: number } | null = null, looksAt = "";
+/** Whether the camera is on its way, and what waits until it is not. */
+let onTheMove = false, waiting: (() => void)[] = [];
 let entering: { glide: Glide; since: number; from: Aim; to: Aim } | null = null, gone = 0, fastest = 0, moved = false;
 
 const now = () => Date.now() + shift;
@@ -112,6 +116,24 @@ function line(points: Float32Array, about: Vec, colour: string, width: number, o
   return it;
 }
 
+/** The camera goes somewhere, or has come to a stand. */
+function moves(now: boolean) {
+  if (now !== onTheMove) post({ moves: onTheMove = now });
+  if (!now) for (const go of waiting.splice(0)) go();
+}
+/** Nothing is on the move any more: the names go to whole pixels. */
+function stand() {
+  if (!onTheMove) return;
+  moves(false);
+  if (!resting) draw();
+}
+/** What holds the graphics up is done while nothing moves, or pictures would be late: Firefox draws for all of a page's canvases one after the other. `atMost`: waits no longer than this (ms). */
+const still = (atMost?: number) => new Promise<void>((go) => {
+  if (!onTheMove) return go();
+  waiting.push(go);
+  if (atMost) setTimeout(go, atMost);
+});
+
 /** Something has changed: draws, for so long. */
 function poke(ms = 60) {
   until = Math.max(until, performance.now() + ms);
@@ -119,12 +141,12 @@ function poke(ms = 60) {
 }
 
 function open({ open: canvas, paths, ...o }: Extract<ToMap, { open: OffscreenCanvas }>) {
-  ({ size, still, shift } = o);
+  ({ size, calm, shift } = o);
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
   renderer.setClearColor(0x04060a);
   names = new Names(renderer);
   scene.add(names.mesh);
-  near = new Near(renderer, poke);
+  near = new Near(renderer, still, poke);
   fit(size);
   for (const [weight, url] of [["500", zen500], ["700", zen700]]) {
     void new FontFace("Zen", `url(${url})`, { weight }).load().then((face) => { (self as unknown as { fonts: FontFaceSet }).fonts.add(face); names.forget(); poke(); });
@@ -154,7 +176,9 @@ async function bring() {
     for (let name; (name = wanted().find((it) => !pieces.has(it)));) {
       if (name === "globe") { scene.add(...await makeGlobe()); pieces.set(name, null); }
       else {
+        await still(LAND_WAITS_MS);
         const land = await makeLand(name, name === Near.of ? near : null);
+        await still(LAND_WAITS_MS);
         pieces.set(name, land);
         since.set(land, ready ? performance.now() : -Infinity);
         scene.add(land.mesh);
@@ -256,8 +280,10 @@ function go(atOnce = false) {
   if ((looks === looksAt && !atOnce) || !ready) return;
   looksAt = looks;
   moved = false;
+  nearing = null;
   const b = best(), far = Math.abs(Math.log(b.range / aim.range)) > 1.5;
-  if (atOnce || still) { aim = b; flight = null; } else flight = { a: { ...aim }, b, levelA: level, sunA: sun.value.clone(), began: performance.now(), ms: far ? FAR_FLIGHT_MS : FLIGHT_MS };
+  if (atOnce || calm) { aim = b; flight = null; } else flight = { a: { ...aim }, b, levelA: level, sunA: sun.value.clone(), began: performance.now(), ms: far ? FAR_FLIGHT_MS : FLIGHT_MS };
+  if (flight) moves(true);
   poke(flight ? flight.ms + 60 : 60);
 }
 
@@ -280,8 +306,9 @@ function place() {
 const sunny = (into: THREE.Vector3) => into.set(...sunFrom("film" in shows ? hourAt(now(), shows.stops[0].lon, FILM.hour) : now()));
 const goal = new THREE.Vector3();
 
-function draw() {
-  const t = performance.now(), goes = along() ? placeOf(chosen()) : null;
+/** `t`: when the screen shows it, by whose beat all moves evenly. */
+function draw(t = performance.now()) {
+  const goes = along() ? placeOf(chosen()) : null;
   sunny(goal);
   if (entering) {
     gone = eased(glideAt(entering.glide, t - entering.since));
@@ -289,20 +316,25 @@ function draw() {
     level = levelAt(aim);
     sun.value.copy(goal);
   } else if (flight) {
-    const f = Math.min(1, (t - flight.began) / flight.ms), e = eased(f);
+    const f = THREE.MathUtils.clamp((t - flight.began) / flight.ms, 0, 1), e = eased(f);
     if (goes) Object.assign(flight.b, goes);
     aim = flown(flight.a, flight.b, e);
     level = mix(flight.levelA, levelAt(flight.b), e);
     sun.value.copy(flight.sunA).lerp(goal, e).normalize();
     if (f === 1) flight = null;
   } else {
+    if (nearing) {
+      aim = { ...aim, range: nearing.to * (aim.range / nearing.to) ** Math.exp(Math.min(0, nearing.at - t) / NEARS_MS) };
+      nearing.at = Math.max(nearing.at, t);
+      if (Math.abs(Math.log(aim.range / nearing.to)) < 0.002) nearing = null; else poke();
+    }
     if (goes) Object.assign(aim, goes);
     level = levelAt(aim);
     sun.value.copy(goal);
   }
   place();
   if (!entering && country()) near.want(flight ? flight.b : aim);
-  if (near.tick(t)) poke();
+  if (near.tick(t, !onTheMove)) poke();
   const sky = THREE.MathUtils.smoothstep(aim.tilt, 25, 60) * (1 - THREE.MathUtils.smoothstep(aim.range, 300, 1200)), close = 1 - THREE.MathUtils.smoothstep(aim.range, 30, 220);
   const dim = "places" in shows || "film" in shows ? 0 : way ? 0.45 : "train" in shows ? 0.3 : 0.2;
   for (const [land, began] of since) {
@@ -313,7 +345,7 @@ function draw() {
   if (net) net.linewidth = THREE.MathUtils.clamp(1.9 - Math.log10(aim.range / 30) * 0.75, 0.8, 2.4);
   const dots = "train" in shows ? going() : [];
   seen = look(dots);
-  names.draw(seen, dots);
+  if (names.draw(seen, dots, onTheMove, t)) poke();
   renderer.render(scene, camera);
 }
 
@@ -366,12 +398,24 @@ function nearest([px, py]: [number, number]): string | null {
   return best;
 }
 
+/** The time of a picture. Firefox tells it in whole milliseconds, more or less, and by that the camera would go now further and now less far: it goes on by what one takes on the whole. */
+function evenly(t: number): number {
+  const since = t - last;
+  if (since > 2 * PICTURE_MS + 10) return beat = t;
+  if (since < 1.4 * takes) takes += (since - takes) * 0.05;
+  const steps = Math.max(1, Math.round(since / takes));
+  beat += steps * takes;
+  return beat += (t - beat) * (Math.abs(t - beat) > takes ? 1 : 0.05);
+}
+/** What a picture takes of late, and when the last one was, by an even clock (ms). */
+let takes = 1000 / 60, beat = 0;
+
 function loop(t: number) {
-  if (resting || (!flight && !entering && performance.now() > until)) { looping = false; wait(); return; }
+  if (resting || (!flight && !entering && performance.now() > until)) { looping = false; stand(); wait(); return; }
   requestAnimationFrame(loop);
   if (t - last < PICTURE_MS) return;
+  draw(evenly(t));
   last = t;
-  draw();
 }
 /** The trains go on: the next picture is due when that can be seen. */
 function wait() {
@@ -388,9 +432,23 @@ function drag([dx, dy]: [number, number], turning: boolean) {
     const km = (2 * aim.range * Math.tan((FOV / 2) * RAD)) / size.height, c = Math.cos(aim.turn * RAD), s = Math.sin(aim.turn * RAD), up = dy / Math.max(0.35, Math.cos(aim.tilt * RAD));
     aim = { ...aim, lat: Math.max(-80, Math.min(80, aim.lat + ((up * c + dx * s) * km) / 111)), lon: aim.lon + ((-dx * c + up * s) * km) / (111 * Math.cos(aim.lat * RAD)) };
   }
+  byHand();
+}
+/** A wheel turns in steps, and the map glides after it (ms). */
+const NEARS_MS = 70;
+let nearing: { to: number; at: number } | null = null;
+function zoom(by: number) {
+  const to = Math.max(NEAREST_KM, Math.min(FURTHEST_KM, (nearing?.to ?? aim.range) * by));
+  byHand();
+  nearing = { to, at: nearing?.at ?? performance.now() };
+}
+/** It is moved by the hand, and stands when that has done nothing for so long (ms). */
+const BY_HAND_MS = 200;
+function byHand() {
   flight = null;
   moved = true;
-  poke();
+  moves(true);
+  poke(BY_HAND_MS);
 }
 
 /** Where a drive that is started now begins. */
@@ -399,11 +457,12 @@ function start(): Place {
   return "film" in shows ? shows.stops[0] : placeOf(chosen()) ?? aim;
 }
 function enter(glide: Glide) {
-  if (!ready || still) return;
+  if (!ready || calm) return;
   const { lat, lon } = start();
   // From here on all that is fetched is for the drive.
   near.stop();
   entering = { glide, since: performance.now(), from: entering?.from ?? { ...aim }, to: entering?.to ?? { lat, lon, range: ENTER_KM, tilt: 58, turn: aim.turn } };
+  moves(true);
   poke();
 }
 
@@ -417,7 +476,7 @@ self.onmessage = ({ data }: MessageEvent<ToMap>) => {
   else if ("shift" in data) { shift = data.shift; poke(); }
   else if ("shows" in data) { shows = data.shows; if (over) post({ over: over = null }); arrived(); go(); void bring().catch(failed); }
   else if ("drag" in data) drag(data.drag, data.turning);
-  else if ("zoom" in data) { flight = null; moved = true; aim = { ...aim, range: Math.max(NEAREST_KM, Math.min(FURTHEST_KM, aim.range * data.zoom)) }; poke(); }
+  else if ("zoom" in data) zoom(data.zoom);
   else if ("pick" in data) { const id = nearest(data.pick); if (id) post({ picked: id }); }
   else if ("over" in data) { const id = data.over && nearest(data.over); if (id !== over) { post({ over: over = id }); poke(); } }
   else if ("enter" in data) enter(data.enter);
