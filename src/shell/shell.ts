@@ -151,7 +151,7 @@ async function behind() {
 const MAP_LATER_MS = 6000;
 /** How much of the window the words take: beside the map, or under it where the window is high; and a line of the day under it. */
 function covered(): [left: number, foot: number] {
-  const [box, line] = [".column", ".day"].map((it) => $(it, words)?.getBoundingClientRect());
+  const [box, line] = [".column", ".day-line"].map((it) => $(it, words)?.getBoundingClientRect());
   return !box ? [0, 0] : innerWidth > innerHeight ? [box.right, line ? innerHeight - line.top : 0] : [0, innerHeight - box.top];
 }
 async function openMap() {

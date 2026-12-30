@@ -16,9 +16,9 @@ export interface DayLine { root: HTMLElement; tick(): void }
 /** `real`: now. `at`: the moment that is looked at. `goes`: to another. */
 export function dayLine(trains: TrainWithCalls[], { real, at, goes }: { real(): number; at(): number; goes(ms: number): void }): DayLine {
   const begins = lisbonTime(lisbonDate(new Date(real())), "00:00").getTime(), counts = countOver(trains, begins, STEP_MIN * MINUTE, MINUTES / STEP_MIN), most = Math.max(1, ...counts);
-  const root = made(`<div class="day">
+  const root = made(`<div class="day-line">
     <p><label for="hour">Another hour of the day</label> <button hidden>Back to now</button></p>
-    <div class="line">
+    <div class="over">
       <svg viewBox="0 0 ${counts.length - 1} 1" preserveAspectRatio="none" aria-hidden="true"><path d="M0 1${counts.map((n, i) => `L${i} ${(1 - n / most).toFixed(3)}`).join("")}L${counts.length - 1} 1z"/></svg>
       <i></i><input id="hour" type="range" min="0" max="${MINUTES - 1}">
     </div>

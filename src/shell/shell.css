@@ -115,7 +115,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0e11; }
 .list i, .kinds i { display: inline-block; width: 0.5em; height: 0.5em; margin-right: 0.6em; border-radius: 50%; vertical-align: 0.12em; }
 .kinds { display: flex; flex-wrap: wrap; gap: 0 1.2em; }
 .second { padding: 0.62em 0; font-weight: 700; border-bottom: 1.5px solid var(--rule); }
-.second:hover, .views button:hover, .day button:hover { border-color: var(--ink); }
+.second:hover, .views button:hover, .day-line button:hover { border-color: var(--ink); }
 .column a { color: inherit; pointer-events: auto; }
 .views { display: flex; flex-wrap: wrap; gap: 0 1.5em; }
 .views button { padding: 0.35em 0; border-bottom: 2px solid #ecf2f73d; }
@@ -127,18 +127,18 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0e11; }
 #words > .watching { inset: 0; }
 .watching > * { position: absolute; bottom: var(--foot); }
 .watching .column { left: var(--edge); }
-.day::before { content: ""; position: absolute; z-index: -1; inset: -3em calc(-1 * var(--edge)) calc(-1 * var(--foot)) -6em; background: linear-gradient(#05080c00, #05080ce6 45%); mask: linear-gradient(90deg, #0000, #000 7em); }
-.day { z-index: 0; right: var(--edge); width: min(34em, 40vw); font-size: 0.86em; }
-.day p:first-child { display: flex; justify-content: space-between; min-height: 1.9em; }
-.day button { font-weight: 700; border-bottom: 1.5px solid var(--rule); }
-.day .line { position: relative; height: 2.6em; }
-.day svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: #ecf2f73d; }
-.day i { position: absolute; bottom: 0; width: 1px; height: 100%; background: var(--rule); }
-.day input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; appearance: none; background: none; border-bottom: 1.5px solid var(--rule); cursor: pointer; }
-.day input::-webkit-slider-thumb { appearance: none; width: 0.55em; height: 2.9em; border-radius: 2px; background: var(--ink); }
-.day input::-moz-range-thumb { width: 0.55em; height: 2.9em; border: 0; border-radius: 2px; background: var(--ink); }
-.day .hours { position: relative; height: 1.5em; color: var(--dim); }
-.day .hours span { position: absolute; transform: translateX(-50%); }
+.day-line::before { content: ""; position: absolute; z-index: -1; inset: -3em calc(-1 * var(--edge)) calc(-1 * var(--foot)) -6em; background: linear-gradient(#05080c00, #05080ce6 45%); mask: linear-gradient(90deg, #0000, #000 7em); }
+.day-line { z-index: 0; right: var(--edge); width: min(34em, 40vw); font-size: 0.86em; }
+.day-line p:first-child { display: flex; justify-content: space-between; min-height: 1.9em; }
+.day-line button { font-weight: 700; border-bottom: 1.5px solid var(--rule); }
+.day-line .over { position: relative; height: 2.6em; }
+.day-line svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: #ecf2f73d; }
+.day-line i { position: absolute; bottom: 0; width: 1px; height: 100%; background: var(--rule); }
+.day-line input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; appearance: none; background: none; border-bottom: 1.5px solid var(--rule); cursor: pointer; }
+.day-line input::-webkit-slider-thumb { appearance: none; width: 0.55em; height: 2.9em; border-radius: 2px; background: var(--ink); }
+.day-line input::-moz-range-thumb { width: 0.55em; height: 2.9em; border: 0; border-radius: 2px; background: var(--ink); }
+.day-line .hours { position: relative; height: 1.5em; color: var(--dim); }
+.day-line .hours span { position: absolute; transform: translateX(-50%); }
 
 /* ── A window higher than it is wide: the words below, what is behind above ─ */
 @media (max-aspect-ratio: 1/1) {
@@ -148,7 +148,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0e11; }
   #keys { display: none; }
   .watching .column { bottom: calc(var(--foot) + 5.6em); }
   .watching .list { max-height: 4.26em; }
-  .day { left: var(--edge); width: auto; }
+  .day-line { left: var(--edge); width: auto; }
 }
 @media (max-height: 560px) { .list { max-height: 5.68em; } }
 @media (prefers-reduced-motion: reduce) { #menu, #menu * { transition-duration: 0.01s !important; } }
