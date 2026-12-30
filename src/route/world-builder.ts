@@ -212,7 +212,7 @@ export class WorldBuilder {
 
   private async plan(n: number) {
     const from = n * STRETCH_M, to = from + STRETCH_M, stretch = await this.track.stretch(from, to), { line } = stretch;
-    const tunnels = new Tunnels(line, stretch.tunnels), overhead = createOverheadLine(line, stretch, tunnels, this.run.wireM, 0, [from, to], this.sources.roads && ((x, y) => this.land.onRoad(x, y)));
+    const tunnels = new Tunnels(line, stretch.tunnels), overhead = createOverheadLine(line, stretch, tunnels, this.run.wireM, 0, [from, to], this.sources.roads && ((x, y) => this.land.onRoad(x, y)), (x, y) => (this.land.things(x, y)?.roofOver(x, y) ?? null) !== null);
     for (const p of stretch.platforms) for (let i = 0; i < p.outline.length; i += 2) this.land.things(p.outline[i], p.outline[i + 1])?.overPlatforms([p]);
     const rails = railsIn(stretch.laid), parts = createPartsBuilder({
       line, plan: stretch, tunnels, overhead, gaugeM: stretch.gaugeM, bed: stretch.bed, sleeperSpacingM: this.run.sleeperSpacingM, ownGround: false, lamps: true, sward: true, onRoad: this.sources.roads && ((x, y) => this.land.onRoad(x, y)), bridges: this.bridges, linings: this.linings,
@@ -493,8 +493,8 @@ type Laid = Stretch["laid"][number];
 const NO_RAILS: Rails = { apart: () => Infinity, floor: () => -Infinity, all: [], near: () => false, ceiling: () => Infinity, inTheWay: () => false };
 /** Either side of a track the ground is level with its bed; from there a cutting rises, this much per metre. */
 const LEVEL_M = 5.5, CUTTING = 1.5;
-/** The ground before a wall lies so much over the bed of the track there (m). */
-const FOOT_UP_M = 0.1;
+/** The ground before a wall lies so much over the bed of the track there; before one higher than the second there is a bank (m). */
+const FOOT_UP_M = 0.1, HIGH_WALL_M = 5;
 
 /** Half of what lies level under a track, how much a bank falls for every metre out from there, and how much of it stays where the ground beside was dug for a lower track. */
 const SHELF_M = 3, BANK = 1 / 1.5, HELD_M = 1.4;
@@ -533,13 +533,13 @@ export function railsIn(all: Laid[]): Rails {
     }
     return out;
   }
-  /** Every wall near a place that holds up a track: how far out before it that is. */
-  const walls = (x: number, y: number, see: (h: Held, out: number) => void) => {
+  /** Every wall near a place that holds up a track: how far out before it that is, and how far along it from the point that is known. */
+  const walls = (x: number, y: number, see: (h: Held, out: number, along: number) => void) => {
     held ??= holding();
-    if (held.size) for (let i = Math.floor(x / CELL) - 1, to = i + 2; i <= to; i++) for (let j = Math.floor(y / CELL) - 1, up = j + 2; j <= up; j++) for (const h of held.get(key(i, j)) ?? []) if (Math.abs((x - h.x) * h.ny - (y - h.y) * h.nx) < 4) see(h, (x - h.x) * h.nx + (y - h.y) * h.ny);
+    if (held.size) for (let i = Math.floor(x / CELL) - 1, to = i + 2; i <= to; i++) for (let j = Math.floor(y / CELL) - 1, up = j + 2; j <= up; j++) for (const h of held.get(key(i, j)) ?? []) { const along = Math.abs((x - h.x) * h.ny - (y - h.y) * h.nx); if (along < 7) see(h, (x - h.x) * h.nx + (y - h.y) * h.ny, along); }
   };
-  /** No earth lies against the foot of a wall that holds up another track. */
-  const footAt = (x: number, y: number) => { let foot = Infinity; walls(x, y, (h, out) => { if (out > 0 && out < h.free) foot = Math.min(foot, h.foot); }); return foot; };
+  /** No earth lies against the foot of a wall that holds up another track; past its end it rises as in a cutting. */
+  const footAt = (x: number, y: number) => { let foot = Infinity; walls(x, y, (h, out, along) => { if (out > 0 && out < h.free && h.z - h.foot < HIGH_WALL_M) foot = Math.min(foot, h.foot + Math.max(0, along - 2.6) * CUTTING); }); return foot; };
   return {
     all,
     floor(x, y) {
@@ -564,7 +564,7 @@ export function railsIn(all: Laid[]): Rails {
     },
     step(x, y) {
       let best: Held | null = null, least = 4;
-      walls(x, y, (h, out) => { if (Math.abs(out) < least) { least = Math.abs(out); best = h; } });
+      walls(x, y, (h, out, along) => { if (along < 4 && Math.abs(out) < least) { least = Math.abs(out); best = h; } });
       return best;
     },
     near(x, y) { let is = false; each(x, y, (_, d) => { is ||= d < 3; }); return is; },

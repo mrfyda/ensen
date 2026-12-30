@@ -29,8 +29,8 @@ const SPANS_M = [50, 40, 30, 20];
 const CROSSES = 0.82, CROSS_SPAN_M = 40;
 const SHARED_REACH_M = 14, LONGEST_ARM_M = 6.8, OVER_ANOTHER_M = 9.5, PAST_END_M = 9;
 const LONG_BRIDGE_M = 40;
-/** Up to here beyond the end of a bridge a mast keeps so far from its track, beside the abutment (m); and on a deck it stands on the ground where that is no further under the rail. */
-const BRIDGE_END_M = 3, BY_END_M = 3.7, LOW_BRIDGE_M = 2;
+/** Up to here beyond the end of a bridge, and from so far before it, a mast keeps so far from its track, beside the abutment (m); and on a deck it stands on the ground where that is no further under the rail. */
+const BRIDGE_END_M = 3, ABUTMENT_M = 1.5, ABUTS_M = 4, BY_END_M = 3.7, LOW_BRIDGE_M = 2;
 /** From a track on a bridge to the edge a mast can stand on; and what lies on the deck there, under the rail (m). */
 const ON_DECK_M = 3.3, DECK_M = 0.95;
 /** Tracks further apart in height than this have masts of their own; so near the middle of another one no mast passes it, and nearer still to one on a bridge (m). */
@@ -171,9 +171,10 @@ export interface OverheadLine {
 /**
  * `volts` is what to assume where the plan knows nothing of wires. `part` is what the
  * plan covers of a longer line, [from, to]: a row stands at both ends of it, so that
- * the next part goes on from the same masts. Other rows are moved along a little where a mast would stand `onRoad`.
+ * the next part goes on from the same masts. Other rows are moved along a little where a mast would stand `onRoad`,
+ * and platforms between tracks that are `roofed` have none if their tracks can hang from ropes instead.
  */
-export function createOverheadLine(line: Alignment, plan: TrackPlan, tunnels: Tunnels, wireY: number, volts: number, part: number[] = [], onRoad?: (x: number, y: number) => boolean): OverheadLine {
+export function createOverheadLine(line: Alignment, plan: TrackPlan, tunnels: Tunnels, wireY: number, volts: number, part: number[] = [], onRoad?: (x: number, y: number) => boolean, roofed?: (x: number, y: number) => boolean): OverheadLine {
   const [railFrom, railTo] = plan.railed;
   const tracks = [
     { points: line.points.slice(2 * railFrom, 2 * railTo + 2), z: plan.pathZ.slice(railFrom, railTo + 1), wires: plan.pathWires?.map(([a, b, v]) => [a - railFrom, b - railFrom, v]) },
@@ -235,12 +236,12 @@ export function createOverheadLine(line: Alignment, plan: TrackPlan, tunnels: Tu
   const mix = (v: number[], i: number, f: number, step = 1, at = 0) => v[step * i + at] + f * (v[step * i + step + at] - v[step * i + at]);
 
   const steep = (p: number[], i: number, heading: number) => { const dx = p[2 * i + 2] - p[2 * i], dy = p[2 * i + 3] - p[2 * i + 1]; return Math.abs(dx * Math.cos(heading) + dy * Math.sin(heading)) < CROSSES * Math.hypot(dx, dy); };
-  const bridged = trainRoom(plan.bridges), byDeck = (x: number, y: number, z: number, m: number) => bridged(x, y, z + TRAIN_M - 1, z + 1, m), onDeck = (x: number, y: number, z: number) => { const deck = byDeck(x, y, z, 0.1); return { deck, end: !deck && byDeck(x, y, z, BRIDGE_END_M) }; };
+  const bridged = trainRoom(plan.bridges), byDeck = (x: number, y: number, z: number, m: number) => bridged(x, y, z + TRAIN_M - 1, z + 1, m), onDeck = (x: number, y: number, z: number, heading: number) => { const deck = [-ABUTMENT_M, ABUTMENT_M].every((m) => byDeck(x + m * Math.cos(heading), y + m * Math.sin(heading), z, 0.4)); return { deck: byDeck(x, y, z, 0.1), end: !deck && byDeck(x, y, z, BRIDGE_END_M) }; };
   for (const t of tracks) {
     crossings(t.s, (k, i, f) => {
       const on = t.wires.find(([a, b]) => i >= a && i < b), off = mix(t.off, i, f), same = rows[k].met.find((m) => Math.abs(m.off - off) < 0.3);
       if (same) same.wired ||= !!on;
-      else { const [x, y, z] = [mix(t.points, i, f, 2), mix(t.points, i, f, 2, 1), mix(t.z, i, f)]; rows[k].met.push({ off, wired: !!on && !steep(t.points, i, rows[k].heading), ...onDeck(x, y, z), bore: tunnels.at(rows[k].s, off, z), x, y, z, dc: !!on && on[2] > 0 && on[2] < DC_VOLTS }); }
+      else { const [x, y, z] = [mix(t.points, i, f, 2), mix(t.points, i, f, 2, 1), mix(t.z, i, f)]; rows[k].met.push({ off, wired: !!on && !steep(t.points, i, rows[k].heading), ...onDeck(x, y, z, rows[k].heading), bore: tunnels.at(rows[k].s, off, z), x, y, z, dc: !!on && on[2] > 0 && on[2] < DC_VOLTS }); }
     });
   }
   // A track that begins or ends just beside a row is in the way of its masts as well.
@@ -322,7 +323,7 @@ export function createOverheadLine(line: Alignment, plan: TrackPlan, tunnels: Tu
             const g = da / (da - db), off = ((ax + g * (bx - ax)) * uy - (ay + g * (by - ay)) * ux) / l;
             if (Math.abs(off) > SHARED_REACH_M) continue;
             const on = q.wires.find(([u, v]) => k >= u && k < v), h = mix(q.z, k, g), s = mix(q.s, k, g), side = mix(q.off, k, g);
-            return [{ off, wired: !!on, ...onDeck(x + (uy / l) * off, y - (ux / l) * off, h), bore: tunnels.at(s, side, h), x: x + (uy / l) * off, y: y - (ux / l) * off, z: h, dc: !!on && on[2] > 0 && on[2] < DC_VOLTS }];
+            return [{ off, wired: !!on, ...onDeck(x + (uy / l) * off, y - (ux / l) * off, h, heading), bore: tunnels.at(s, side, h), x: x + (uy / l) * off, y: y - (ux / l) * off, z: h, dc: !!on && on[2] > 0 && on[2] < DC_VOLTS }];
           }
           return [];
         }).sort((v, w) => v.off - w.off);
@@ -366,23 +367,36 @@ export function createOverheadLine(line: Alignment, plan: TrackPlan, tunnels: Tu
       const under = tracks.flatMap((i) => { const m = met[i].wired && !met[i].bore ? above(i) : undefined; return m ? [{ track: i, roof: Math.max(m.z - DECK_THICK_M, met[i].z + wireY + 0.5) }] : []; }), hangs = new Set(under.map((u) => u.track));
       // A mast of this height goes past the tracks of the others that lie between its foot and its head.
       const taken = others.filter((m) => m.z > low - 12 && m.z < high + DECK_THICK_M).map((m) => { const r = m.deck ? PASSES_DECK_M : PASSES_M; return { from: m.off - r, to: m.off + r }; });
-      for (const i of tracks) if (met[i].end) taken.push({ from: met[i].off - BY_END_M, to: met[i].off + BY_END_M });
-      const free = () => supports(tracks.map((i) => ({ off: met[i].off, deck: met[i].deck, wired: met[i].wired && !met[i].bore && !hangs.has(i) })), platforms, tracks.some((i) => met[i].dc && met[i].wired), taken);
+      /** By an abutment, unless the ground is too far down for a mast to stand on it. */
+      const byEnd = (i: number) => !!met[i].end && (!met[i].deck || [-BY_END_M, BY_END_M].every((d) => groundBy(row, met[i].off + d) > met[i].z - ABUTS_M));
+      for (const i of tracks) if (byEnd(i)) taken.push({ from: met[i].off - BY_END_M, to: met[i].off + BY_END_M });
+      const free = () => supports(tracks.map((i) => ({ off: met[i].off, deck: met[i].deck && !byEnd(i), wired: met[i].wired && !met[i].bore && !hangs.has(i) })), platforms, tracks.some((i) => met[i].dc && met[i].wired), taken);
       const struck = (m: number) => {
         const foot = onRoof(row, m, platforms.some((q) => q.from <= m && q.to >= m) ? low + 0.5 : Math.min(low - 0.85, groundBy(row, m)));
         return foot > high - SHORTEST_M || inRoom(row.x + Math.sin(row.heading) * m, row.y - Math.cos(row.heading) * m, foot - 0.4, high, ROOM_M);
       };
+      /** Whether what reaches from one place to another at the height of a track's wires passes through the trains of a higher or a lower one. */
+      const through = (a: number, b: number, z: number) => others.some((o) => (o.off - a) * (o.off - b) < 0 && o.z < z + wireY + CARRIER_M && o.z + TRAIN_M > z + wireY);
+      const holds = ({ arms, hung }: Supports) => ({
+        arms: arms.filter((a) => Math.abs(a.mast - met[tracks[a.track]].off) <= LONGEST_ARM_M && !through(a.mast, met[tracks[a.track]].off, met[tracks[a.track]].z)), hung: hung.filter((h) => !through(h.from, h.to, met[tracks[h.tracks[0]]].z)),
+      });
       let all = free();
+      const sheltered = roofed ? platforms.filter(({ from, to }) => met.some((v) => v.wired && v.off < from) && met.some((v) => v.wired && v.off > to) && [0.25, 0.5, 0.75].some((f) => { const m = from + f * (to - from); return roofed(row.x + Math.sin(row.heading) * m, row.y - Math.cos(row.heading) * m); })) : [];
+      if (sheltered.length) {
+        const count = (it: Supports) => { const { arms, hung } = holds(it); return arms.length + hung.reduce((sum, h) => sum + h.tracks.length, 0); }, was = taken.length;
+        taken.push(...sheltered);
+        const roped = free();
+        if (count(roped) >= count(all)) all = roped; else taken.length = was;
+      }
       for (let k = 0; k < SHIFTS && all.masts.some(struck); k++) { taken.push(...all.masts.filter(struck).map((m) => ({ from: m - SHIFT_M, to: m + SHIFT_M }))); all = free(); }
       all = { masts: all.masts.filter((m) => !struck(m)), arms: all.arms.filter((a) => !struck(a.mast)), hung: all.hung.filter((h) => !struck(h.from) && !struck(h.to)) };
-      const through = (mast: number, { off, z }: Met) => others.some((o) => (o.off - mast) * (o.off - off) < 0 && o.z < z + wireY + CARRIER_M && o.z + TRAIN_M > z + wireY);
       // Rather none here than an arm across another track: the rows before and after hold the wire.
-      const arms = all.arms.filter((a) => Math.abs(a.mast - met[tracks[a.track]].off) <= LONGEST_ARM_M && !through(a.mast, met[tracks[a.track]]));
+      const { arms, hung: ropes } = holds(all);
       // One with no room beside it is held from the mast of the track next to it, over that one.
-      const hung = new Set(all.hung.flatMap((h) => h.tracks));
-      for (let track = 0; track < tracks.length; track++) if (met[tracks[track]].wired && !met[tracks[track]].bore && !hangs.has(tracks[track]) && !hung.has(track) && !arms.some((a) => a.track === track)) { const off = met[tracks[track]].off, mast = [...arms.map((a) => a.mast), ...all.hung.flatMap((h) => [h.from, h.to])].filter((m) => Math.abs(m - off) < OVER_ANOTHER_M && !through(m, met[tracks[track]])).sort((a, b) => Math.abs(a - off) - Math.abs(b - off))[0]; if (mast !== undefined) arms.push({ mast, track }); }
-      const used = new Set([...arms.map((a) => a.mast), ...all.hung.flatMap((h) => [h.from, h.to])]);
-      return { tracks, under, masts: all.masts.filter((m) => used.has(m)), arms: arms.map((a) => ({ ...a, track: tracks[a.track] })), hung: all.hung.map((h) => ({ ...h, tracks: h.tracks.map((i) => tracks[i]) })) };
+      const hung = new Set(ropes.flatMap((h) => h.tracks));
+      for (let track = 0; track < tracks.length; track++) if (met[tracks[track]].wired && !met[tracks[track]].bore && !hangs.has(tracks[track]) && !hung.has(track) && !arms.some((a) => a.track === track)) { const off = met[tracks[track]].off, mast = [...arms.map((a) => a.mast), ...ropes.flatMap((h) => [h.from, h.to])].filter((m) => Math.abs(m - off) < OVER_ANOTHER_M && !through(m, off, met[tracks[track]].z)).sort((a, b) => Math.abs(a - off) - Math.abs(b - off))[0]; if (mast !== undefined) arms.push({ mast, track }); }
+      const used = new Set([...arms.map((a) => a.mast), ...ropes.flatMap((h) => [h.from, h.to])]);
+      return { tracks, under, masts: all.masts.filter((m) => used.has(m)), arms: arms.map((a) => ({ ...a, track: tracks[a.track] })), hung: ropes.map((h) => ({ ...h, tracks: h.tracks.map((i) => tracks[i]) })) };
     });
   }
 
@@ -506,7 +520,7 @@ export function createOverheadLine(line: Alignment, plan: TrackPlan, tunnels: Tu
 
     /** Heights of the rope a row of tracks hangs from. */
     function hangs({ from, to, tracks: on }: Supports["hung"][number]) {
-      const sag = Math.max(0.8, (to - from) / 10), low = Math.max(...on.map((i) => met[i].z)) + wireY + CARRIER_M + 0.6;
+      const sag = Math.min(3.5, Math.max(0.8, (to - from) / 10)), low = Math.max(...on.map((i) => met[i].z)) + wireY + CARRIER_M + 0.6;
       return { top: low + sag, rope: (off: number) => { const f = (off - from) / (to - from); return low + sag * (1 - 4 * f * (1 - f)); } };
     }
     /** A level face that closes a beam from above. */
