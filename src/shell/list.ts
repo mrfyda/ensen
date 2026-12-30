@@ -46,8 +46,12 @@ export class List {
     li.classList.add("on");
     li.setAttribute("aria-selected", "true");
     this.root.setAttribute("aria-activedescendant", li.id);
-    // Only the list itself moves: before it is on the page it has no place yet.
-    const { offsetTop: top, offsetHeight: high } = li, { root } = this;
+    // Before the list is on the page nothing has a place in it.
+    if (this.root.isConnected) this.bring(li); else requestAnimationFrame(() => this.bring(li));
+  }
+  /** Moves the list, and nothing else of the page, so that a row is seen. */
+  private bring({ offsetTop: top, offsetHeight: high }: HTMLElement) {
+    const { root } = this;
     if (top < root.scrollTop) root.scrollTop = top; else if (top + high > root.scrollTop + root.clientHeight) root.scrollTop = top + high - root.clientHeight;
   }
 }
