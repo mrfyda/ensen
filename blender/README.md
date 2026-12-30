@@ -37,7 +37,7 @@ mirror are worked out for every point by `src/unit-models/cab-rays.ts`, from the
 `src/route/cab-light.ts` tells it what gets to the windows. Where the dials, labels and screens go, and about what the hands
 and levers turn, comes as numbers in the file; what they show is drawn by the game.
 
-On trial: `&model=blender` in `pnpm dev` shows it; everywhere else, and where the file does not come, the model made in code is shown.
+Where the file does not come, the model made in code is shown; `&model=code` in `pnpm dev` shows it for comparison.
 
 `tests/unit-cp-uqe-3500-blender.test.ts` looks at the packed file from 26 sides: no face may be seen from behind, nothing of the inside may show but through
 a window, and all lettering has to lie 1 to 8 mm before what it stands on. `tests/shell.ts` does the looking, for any car.
