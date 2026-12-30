@@ -154,6 +154,19 @@ export class RoadNet {
     return z + (own - z) * ease(least / BLEND_M);
   }
 
+  /** The height of the highest carriageway or pavement laid at a place, or null where there is none. */
+  top(x: number, y: number): number | null {
+    let top: number | null = null;
+    for (const i of this.near(x, y) ?? []) {
+      const s = this.segments[i], u = x - s.ax, v = y - s.ay, f = Math.max(0, Math.min(1, (u * s.dx + v * s.dy) / s.l2)), right = u * s.dy - v * s.dx > 0, past = Math.hypot(u - f * s.dx, v - f * s.dy) - s.half;
+      const paved = past > 0 && !!(this.ways[s.way].sides & (right ? 2 : 1));
+      if (past > (paved ? KERB_WIDE_M + PAVEMENT_M : 0)) continue;
+      const wide = s.half + Math.max(s.left, s.right), z = s.za + f * s.dz + (s.lean + f * s.turned) * Math.max(-wide, Math.min(wide, (u * s.dy - v * s.dx) / Math.sqrt(s.l2))) + (paved ? KERB_M + 0.02 : 0);
+      if (top === null || z > top) top = z;
+    }
+    return top;
+  }
+
   /** How far a place is from the edge of the nearest road and what is beside it, up to some metres. */
   off(x: number, y: number): number {
     let least = Math.min(BLEND_M, ...(this.lotCells.get(Math.floor(x / CELL_M) * 1e6 + Math.floor(y / CELL_M)) ?? []).map((i) => away(this.lots[i], x, y)));

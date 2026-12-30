@@ -49,17 +49,19 @@ export function together(all: Crossing[]): Crossing[][] {
   return out;
 }
 
-export function crossing(group: Crossing[], into: RoadMesh, net: Pick<RoadNet, "on" | "back">, ground: (x: number, y: number) => number, free: (x: number, y: number) => boolean, apart: (x: number, y: number) => number): Gates | null {
+export function crossing(group: Crossing[], into: RoadMesh, net: Pick<RoadNet, "on" | "back" | "top">, ground: (x: number, y: number) => number, free: (x: number, y: number) => boolean, apart: (x: number, y: number) => number): Gates | null {
   const first = group[0], has = (what: "light" | "bell" | "guard") => group.some((c) => c[what]), barrier = Math.max(0, ...group.map((c) => c.barrier ?? 0)), n = group.length;
   const cx = group.reduce((sum, c) => sum + c.x, 0) / n, cy = group.reduce((sum, c) => sum + c.y, 0) / n, half = Math.max(...group.map((c) => c.wideM)) / 2, [tx, ty] = [Math.cos(first.turn), Math.sin(first.turn)];
   for (const c of group) panels(c, into, has("light") || barrier > 0);
   if (group.every((c) => c.plain)) return null;
   const gates: Gates = { x: cx, y: cy, arms: [], lamps: [] }, across = Math.max(0.35, Math.abs(Math.sin(first.turn - first.rail))), skew = Math.min(5, half * Math.sqrt(1 / across ** 2 - 1)), equipped = barrier > 0 || has("light");
+  /** Just over what one stands on there. */
+  const level = (x: number, y: number) => (net.top(x, y) ?? ground(x, y) + 0.03) + 0.02;
   for (const side of [1, -1]) {
     // The way someone comes to it, and to their right.
     const [ux, uy] = [-side * tx, -side * ty], near = Math.max(...group.map((c) => ((c.x - cx) * tx + (c.y - cy) * ty) * side)) + (equipped ? BARRED_M : WARNED_M) / across + skew;
     /** A place before the crossing: so far from its middle, and to the right of the road's. */
-    const spot = (far: number, right: number) => { const p = first.foot ? { x: cx - ux * far, y: cy - uy * far, ux, uy } : net.back(cx, cy, ux, uy, far), x = p.x + p.uy * right, y = p.y - p.ux * right; return { x, y, z: ground(x, y) + 0.05, ux: p.ux, uy: p.uy }; };
+    const spot = (far: number, right: number) => { const p = first.foot ? { x: cx - ux * far, y: cy - uy * far, ux, uy } : net.back(cx, cy, ux, uy, far), x = p.x + p.uy * right, y = p.y - p.ux * right; return { x, y, z: level(x, y), ux: p.ux, uy: p.uy }; };
     // Another track can lie there that has no crossing on the map.
     let back = near;
     while (back < near + 12 && [...(barrier === 3 ? [-half - 1] : []), half + 1].some((right) => { const p = spot(back, right); return apart(p.x, p.y) < CLEAR_M; })) back++;
@@ -100,7 +102,7 @@ export function crossing(group: Crossing[], into: RoadMesh, net: Pick<RoadNet, "
   // White posts keep wheels off the track at the edges of the road.
   if (equipped && !first.foot) for (const side of [1, -1]) for (const hand of [1, -1]) {
     const far = Math.max(...group.map((c) => ((c.x - cx) * tx + (c.y - cy) * ty) * side)) + 2.9 / across + skew, x = cx + tx * side * far + ty * hand * (half + 0.5), y = cy + ty * side * far - tx * hand * (half + 0.5);
-    if (!net.on(x, y, -1, 0)) new Things(into, { x, y, z: ground(x, y) }, tx, ty).box(-0.08, 0.08, -0.08, 0.08, -0.4, 0.95, WHITE);
+    if (!net.on(x, y, -1, 0)) new Things(into, { x, y, z: level(x, y) }, tx, ty).box(-0.08, 0.08, -0.08, 0.08, -0.4, 0.95, WHITE);
   }
   if (equipped) into.standing("solid", () => equipment(group, cx, cy, half, into, ground, free, barrier > 0));
   return gates.arms.length || gates.lamps.length ? gates : null;

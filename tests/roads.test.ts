@@ -55,6 +55,12 @@ test("a crossing leaves the rails free, has its arms beside the road, and only h
   }
 });
 
+test("a barrier stands on the pavement and not on the ground under it", () => {
+  const n = net([[100, 0, 100, 200, 5, 6, 1, 3]], { crossings: [{ x: 1000, y: 1000, z: 500, turn: 900, rail: 0, gaugeMm: 1668, w: 60, surface: 0, barrier: 1, light: true }] });
+  assert.equal(n.top(100, 50), 5); assert.ok(Math.abs(n.top(104, 50)! - 5.14) < 1e-9); assert.equal(n.top(106, 50), null);
+  for (const a of laid(n).gates[0].arms) assert.ok(Math.abs(a.z - 6.08) < 1e-6, `${a.z}`);
+});
+
 test("where the track climbs, the road that crosses it leans as it does, and is level across again further off", () => {
   const n = net([[100, 80, 100, 100, 5, 6, 1, 0], [100, 100, 100, 200, 5, 6, 1, 0]], { crossings: [{ x: 1000, y: 1000, z: 500, turn: 900, rail: 0, climb: 20, gaugeMm: 1668, w: 60, surface: 0 }] });
   for (const x of [97.2, 100, 102.8]) assert.ok(Math.abs(n.settle(x, 100, 0) + 0.08 - (5 + (x - 100) * 0.02)) < 0.005, `at ${x}: ${n.settle(x, 100, 0)}`);
