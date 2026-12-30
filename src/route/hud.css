@@ -63,7 +63,7 @@
 
 /* ── What the score did, and the guide for stopping ───────────────────── */
 #hud .score .plate { padding: calc(7 * var(--u)) calc(11 * var(--u)); font-size: calc(18 * var(--u)); }
-#hud .score p { white-space: pre-line; }
+#hud .score p:first-child { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; white-space: pre-line; }
 #hud .score p + p { color: var(--dim); }
 #hud .score b { color: var(--ink); font-size: calc(22 * var(--u)); }
 #hud .scale { position: relative; height: 100%; background: var(--plate); }

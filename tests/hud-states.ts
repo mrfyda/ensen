@@ -43,7 +43,7 @@ const state = (name: string, view: Partial<ServiceView> = {}, look: Partial<Look
   look: { signal: signal("green", 820), wait: [], news: [], scored: null, kmh: 72, notch: 2, nowMs: 0, paused: false, restart: false, other: null, ...look, view: { ...RUNNING, ...view } },
 });
 const news = (text: string, bad = false) => ({ news: [{ text, bad, until: Infinity }] });
-const lost = { why: ["Homem-morto: not answered", "Emergency brake applied by the system"], from: 94, to: 44 };
+const lost = { why: ["Emergency brake applied by the system", "Homem-morto: not answered"], from: 94, to: 44 }, worst = { why: ["Passed signal S1202 at danger: put back before it", "Departed before the ritual completed", "Over the limit"], from: 100, to: 50 };
 
 export const STATES: State[] = [
   state("waiting to depart", HOLD, { kmh: 0, notch: -3, signal: signal("red", 76) }, { buttons: true }),
@@ -83,6 +83,6 @@ export const STATES: State[] = [
   state("paused", {}, { paused: true }),
   state("debug", {}, {}, { sheet: "debug" }),
   state("all at once", { ...before(-1272, LONG), ...stop(64, LONG), ...limit(120, { assumed: true, tailM: 122 }), ...ahead(30, 114, "harder", true) }, {
-    ...HARDER, signal: signal("double-yellow", 1140, { standS: 30 }), scored: lost, other: { sight: "world", coming: true }, wait: ["Red signal: AP 121 comes first over the single line to Santa Comba Dão", "Stand 30 s before it, then go on at sight"],
+    ...HARDER, signal: signal("double-yellow", 1140, { standS: 30 }), scored: worst, other: { sight: "world", coming: true }, wait: ["Red signal: AP 121 comes first over the single line to Santa Comba Dão", "Stand 30 s before it, then go on at sight"],
   }, { sheet: "timetable", buttons: true }),
 ];

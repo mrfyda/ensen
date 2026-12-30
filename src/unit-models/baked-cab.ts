@@ -38,6 +38,8 @@ export interface BakedCab {
 }
 
 const SHEET_W = 2048, GAP = 8;
+/** How white the timetable's paper is: with the sun on it anything whiter drowns the print. By eye. */
+const PAPER_MATT = 0.6;
 
 /** Fine grain as two slants, blotches and scratches, and where paint has come off: a tile for every surface. */
 function wearTile(): THREE.Texture {
@@ -250,12 +252,12 @@ export async function bakedCab(file: string, lightMap: string, prints: Record<st
   print("prints", printed(prints, places));
   let card: CabCard | undefined;
   if (paper) {
-    const { form, lean, at, x, y } = paper, { sheet, geometry } = printed({ card: { ...form, paint: () => {}, glow: PAPER_GLOW, rough: 0.85 } }, { card: paper }, form.wide), finish = geometry.getAttribute("finish");
+    const { form, lean, at, x, y } = paper, { sheet, geometry } = printed({ card: { ...form, paint: () => {}, glow: PAPER_GLOW, matt: PAPER_MATT, rough: 0.95 } }, { card: paper }, form.wide), finish = geometry.getAttribute("finish");
     print("card", { sheet, geometry });
     card = {
       form, sheet, lean, at: [at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]], right: x, up: y,
       lamp(on) {
-        for (let i = 0; i < finish.count; i++) finish.setW(i, on ? LAMPLIT_GLOW : PAPER_GLOW);
+        for (let i = 0; i < finish.count; i++) finish.setW(i, (on ? LAMPLIT_GLOW : PAPER_GLOW) / PAPER_MATT);
         finish.needsUpdate = true;
       },
     };

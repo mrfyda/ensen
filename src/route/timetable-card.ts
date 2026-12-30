@@ -41,7 +41,7 @@ export function render({ name, from, to, reconstructed, rows }: Card): string {
 export interface Strip { at: Rect; key: string; paint(c: CanvasRenderingContext2D): void }
 
 const SANS = "-apple-system, 'Helvetica Neue', Arial, sans-serif", NUMERALS = "ui-monospace, 'SF Mono', Menlo, monospace", HAND = "'Bradley Hand', 'Segoe Print', 'Comic Sans MS', cursive";
-const PAPER = "#efeadd", INK = "#23201c", FAINT = "#6b655c", RULE = "rgba(60, 50, 40, 0.28)", PEN = "#1c3a94";
+const PAPER = "#efeadd", INK = "#12100d", FAINT = "#4d473f", RULE = "rgba(60, 50, 40, 0.4)", PEN = "#0d2a86";
 const HEAD = 208, ROW = 74, FOOT = 20;
 
 /** The page with the next stop on it, as strips that cover the whole sheet. */
@@ -75,7 +75,7 @@ export function onPaper({ name, from, to, reconstructed, rows }: Card, { wide, h
     }
     c.fillStyle = RULE; c.fillRect(left, row - 2, right - left, 2);
     say(c, r.name, left, base, `${weight} ${px(44)} ${SANS}`, INK, "left", names);
-    if (columns === 1) say(c, r.km, km, base, `400 ${px(38)} ${NUMERALS}`, FAINT, "right");
+    if (columns === 1) say(c, r.km, km, base, `500 ${px(38)} ${NUMERALS}`, FAINT, "right");
     say(c, r.arr, arr, base, `${weight} ${px(42)} ${NUMERALS}`, INK, "right");
     say(c, r.dep, dep, base, `${weight} ${px(42)} ${NUMERALS}`, INK, "right");
     if (!r.actual) return;

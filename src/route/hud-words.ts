@@ -139,7 +139,7 @@ function reason(e: ServiceEvent): string | null {
   if (e.type === "departure") return e.deltaS === null || e.early ? null : `${off("Departed", e.deltaS)}${e.keptS ? `, ${e.keptS} s of it kept by a signal` : ""}`;
   if (e.type === "overrun") return `Ran past the stop at ${e.station}`;
   if (e.type === "confirm") return e.ok ? null : `${e.label}: not answered`;
-  if (e.type === "signal-passed") return `Passed ${e.name ? `signal ${e.name}` : "a signal"} at danger, put back before it`;
+  if (e.type === "signal-passed") return `Passed ${e.name ? `signal ${e.name}` : "a signal"} at danger: put back before it`;
   if (e.type === "penalty") return ["overrun", "missed-confirm", "signal-at-danger"].includes(e.reason) ? null : PENALTY_LABELS[e.reason] ?? e.reason;
   return null;
 }
@@ -156,7 +156,7 @@ export function createScoreWatch(): (v: ServiceView, events: ServiceEvent[]) => 
   };
 }
 
-/** Two changes of which the first is still being read are told as one. */
+/** Two changes of which the first is still being read are told as one, the newest reason first. */
 export function together(before: Scored | null, { why, from, to }: Scored): Scored {
-  return before ? { why: [...before.why.filter((w) => !why.includes(w)), ...why].slice(-3), from: before.from, to } : { why, from, to };
+  return before ? { why: [...why, ...before.why.filter((w) => !why.includes(w))], from: before.from, to } : { why, from, to };
 }

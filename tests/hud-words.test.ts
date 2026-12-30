@@ -95,7 +95,7 @@ describe("the score", () => {
   test("is told when it changes, with the reason", () => {
     const watch = createScoreWatch();
     assert.equal(watch(view(100), []), null);
-    assert.deepEqual(watch(view(75), [event({ type: "penalty", reason: "signal-at-danger", points: 100 }), event({ type: "signal-passed", name: "S1", kmh: 40 })]), { why: ["Passed signal S1 at danger, put back before it"], from: 100, to: 75 });
+    assert.deepEqual(watch(view(75), [event({ type: "penalty", reason: "signal-at-danger", points: 100 }), event({ type: "signal-passed", name: "S1", kmh: 40 })]), { why: ["Passed signal S1 at danger: put back before it"], from: 100, to: 75 });
     assert.equal(watch(view(75.2), [event({ type: "departure", station: "B", deltaS: 3 })]), null, "not when nobody could see it");
     assert.deepEqual(watch(view(73.9, { overspeed: { active: true, points: 4, sustainedS: 1 } }), [])!.why, ["Over the limit"]);
     assert.deepEqual(watch(view(72), [])!.why, ["Rough handling"]);
@@ -111,6 +111,7 @@ describe("the score", () => {
     const a = { why: ["Over the limit"], from: 97, to: 96 };
     assert.deepEqual(together(a, { ...a, from: 96, to: 95 }), { why: ["Over the limit"], from: 97, to: 95 });
     assert.deepEqual(together(null, a), a);
+    assert.deepEqual(together(a, { why: ["Emergency brake"], from: 96, to: 46 }), { why: ["Emergency brake", "Over the limit"], from: 97, to: 46 });
   });
   test("a whole run is told: every change of the score has a reason", () => {
     const runner = mkRunner(), c = cab(runner, { confirms: () => false }), watch = createScoreWatch();

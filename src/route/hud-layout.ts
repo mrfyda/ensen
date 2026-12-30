@@ -19,7 +19,7 @@ export interface Layout {
 export const CANVAS = { w: 1920, h: 1080 };
 /** Time, next stop, next lower limit, next signal, and what is now. */
 const ROWS = [40, 46, 52, 52, 62], ROW_GAP = 3;
-const COLUMN = 300, SCORE = 116, GUIDE = { w: 40, h: 330 }, SAY = { h: 76, narrow: 240 }, CORNER = 34, SHEET = 800, GAP = 10;
+const COLUMN = 300, SCORE = 134, GUIDE = { w: 40, h: 330 }, SAY = { h: 76, narrow: 240 }, CORNER = 34, SHEET = 800, GAP = 10;
 /** The smallest print is 18 units, and WCAG's reading of small print starts below 12 px. */
 const SMALLEST = 12 / 18;
 
