@@ -30,6 +30,11 @@ const WALK: [where: string, keys: string, restMs: number][] = [
   ["drive", "ArrowDown ArrowDown ArrowRight ArrowRight ArrowLeft ArrowLeft ArrowUp", 2500],
   ["a station by typing", "e n t r e ArrowDown ArrowUp Enter ArrowDown ArrowDown ArrowRight", 1500],
   ["home", "Escape ArrowDown ArrowUp", 4000],
+  ["the depot", "ArrowDown ArrowDown Enter ArrowDown ArrowDown ArrowRight ArrowLeft ArrowDown ArrowDown", 0],
+  ["a train in the depot, coming", "Enter ArrowRight ArrowRight", 5000],
+  ["a train in the depot", "ArrowRight ArrowRight ArrowRight ArrowUp + + - c", 3000],
+  ["its cab", "ArrowRight ArrowLeft ArrowLeft n", 2500],
+  ["home again", "c Escape Escape ArrowUp ArrowUp", 1500],
   ["home, there", "ArrowDown ArrowDown ArrowDown ArrowDown", 3000],
 ];
 

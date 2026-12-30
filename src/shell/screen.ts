@@ -18,8 +18,8 @@ export interface Menu {
   go(screen: ScreenName, ...parts: (string | number)[]): void;
   /** The same screen by another address, which is where a drive comes back to. */
   stay(screen: ScreenName, ...parts: (string | number)[]): void;
-  /** Into the cab of a train, at one of its calls. */
-  drive(train: TrainWithCalls, at: number): void;
+  /** Into the cab of a train, at one of its calls. `back`: the address in the menu to come back to, if it is not the one in Drive. */
+  drive(train: TrainWithCalls, at: number, back?: string): void;
 }
 
 export interface Screen {
@@ -30,6 +30,8 @@ export interface Screen {
   keys?: string;
   /** What stands at the top right: where one is, beside the hour there. */
   where: string;
+  /** Where Escape leads, if not to the first screen. */
+  up?: [ScreenName, ...string[]];
   /** Does what a key means here (keys.ts). */
   does(deed: Deed, key: string): void;
   /** The map or the train behind has come, or this screen is shown to one that is there. */

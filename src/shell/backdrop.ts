@@ -7,7 +7,7 @@ import { SWAP_MS } from "./looks.ts";
 
 import type { Glide } from "../route/glide.ts";
 import type { FromBackdrop, Shown, ToBackdrop, Window } from "./backdrop-worker.ts";
-import type { Frame, LookName } from "./looks.ts";
+import type { Frame, LookName, Step } from "./looks.ts";
 
 /** Finer than this no eye tells it from the real thing behind the words, and every picture costs more. */
 const FINEST = 1.5;
@@ -47,6 +47,12 @@ export class Backdrop {
 
   go(look: LookName, ms: number): void { this.send({ go: look, ms, window: this.window() }); }
   rest(rest: boolean): void { this.send({ rest }); }
+  stay(stays: boolean): void { this.send({ stays }); }
+  /** Round the train by hand, or in its cab round the head. */
+  stroll(stroll: Step): void { this.send({ stroll }); }
+  sit(sit: boolean): void { this.send({ sit }); }
+  /** Shows it by the light of another moment (ms), or with null by that of now. */
+  light(light: number | null): void { this.send({ light }); }
   /** Has the way into the cab ready. */
   makeCab(): void { this.send({ cab: true }); }
   enter(glide: Glide): void { this.send({ enter: glide }); }

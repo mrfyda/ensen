@@ -29,7 +29,7 @@ const WINDOWS: Record<string, { size: [number, number]; free: [number, number, n
 const HIDDEN = 0.35, FILLS = 0.04;
 
 interface Asked { number: number; date: string; at: number; where: string }
-interface Told { look: LookName | "way in"; window: string; hidden: number; before: number; fills: number; ms: number; place: string; picture?: string }
+interface Told { look: LookName | "way in"; window: string; hidden: number; before: number; fills: number; aside: number; long: number; ms: number; place: string; picture?: string }
 
 /** The trains to be looked at. */
 async function chosen(browser: Browser): Promise<Asked[]> {
@@ -63,7 +63,7 @@ async function look(browser: Browser, it: Asked): Promise<Told[]> {
     return await page.evaluate(async ({ it, windows, looks, pictures }) => {
       const own = <T>(file: string) => import(file) as Promise<T>;
       const { timetabledDrive } = await own<typeof import("../src/route/timetabled-drive.ts")>("/src/route/timetabled-drive.ts"), { parseClock } = await own<typeof import("../src/engine/service-runner.ts")>("/src/engine/service-runner.ts");
-      const { Vantage } = await own<typeof import("../src/shell/vantage.ts")>("/src/shell/vantage.ts"), { LOOKS, onWayIn, poseOf } = await own<typeof import("../src/shell/looks.ts")>("/src/shell/looks.ts"), { trainOn } = await own<typeof import("../src/content/timetable.ts")>("/src/content/timetable.ts"), { loadRailway } = await own<typeof import("../src/shell/railway.ts")>("/src/shell/railway.ts");
+      const { Vantage } = await own<typeof import("../src/shell/vantage.ts")>("/src/shell/vantage.ts"), { lengthIn, LOOKS, onWayIn, poseOf } = await own<typeof import("../src/shell/looks.ts")>("/src/shell/looks.ts"), { trainOn } = await own<typeof import("../src/content/timetable.ts")>("/src/content/timetable.ts"), { loadRailway } = await own<typeof import("../src/shell/railway.ts")>("/src/shell/railway.ts");
       const { timetable } = await loadRailway(), dep = trainOn(timetable, it.number, it.date)!.calls[0].dep!.getTime();
       const surface = document.createElement("canvas"), size = [1440, 900];
       Object.defineProperties(surface, { clientWidth: { get: () => size[0] }, clientHeight: { get: () => size[1] } });
@@ -71,7 +71,7 @@ async function look(browser: Browser, it: Asked): Promise<Told[]> {
       const view = await leg.outside(surface, m, clock);
       view.setActive(true); view.inCab(false);
       drive.traffic?.begin(clock, { leg: 0, posM: m, vel: 0 });
-      const vantage = new Vantage(view), at = { m, about: m }, { line } = view.stands.world, s = line.fromEngine(m), told: Told[] = [], settle = async (n: number, pose: Parameters<typeof view.renderPosed>[2]) => { for (let i = 0; i < n || !view.readyAt(m); i++) { view.renderPosed(m, 0, pose); if (i % 4 === 3) await new Promise((r) => setTimeout(r, 8)); } };
+      const vantage = new Vantage(view), at = { m, about: m }, { line } = view.stands.world, train = { line, s: line.fromEngine(m), trainM: view.trainM }, told: Told[] = [], settle = async (n: number, pose: Parameters<typeof view.renderPosed>[2]) => { for (let i = 0; i < n || !view.readyAt(m); i++) { view.renderPosed(m, 0, pose); if (i % 4 === 3) await new Promise((r) => setTimeout(r, 8)); } };
       const taken = async (pose: Parameters<typeof view.renderPosed>[2]) => {
         await settle(24, pose);
         const small = new OffscreenCanvas(Math.round(Math.sqrt(230_400 * (size[0] / size[1]))), Math.round(Math.sqrt(230_400 / (size[0] / size[1]))));
@@ -80,16 +80,16 @@ async function look(browser: Browser, it: Asked): Promise<Told[]> {
         const bytes = new Uint8Array(await (await small.convertToBlob({ type: "image/jpeg", quality: 0.85 })).arrayBuffer());
         return btoa(Array.from(bytes, (b) => String.fromCharCode(b)).join(""));
       };
-      await settle(4, poseOf(line, s, vantage.find("drive", at, { aspect: 1.6, free: [0, 0, 1, 1] }).look, { aspect: 1.6, free: [0, 0, 1, 1] }));
+      await settle(4, poseOf(train, vantage.find("drive", at, { aspect: 1.6, free: [0, 0, 1, 1] }).look, { aspect: 1.6, free: [0, 0, 1, 1] }));
       for (const [window, { size: [w, h], free }] of Object.entries(windows)) {
         [size[0], size[1]] = [w, h];
         const frame = { aspect: w / h, free };
         for (const name of looks ?? LOOKS) {
           vantage.forget(); const began = performance.now(), { look, seen } = vantage.find(name as LookName, at, frame), ms = performance.now() - began;
-          told.push({ look: name as LookName, window, ...seen, ms, place: `${look.round}° ${look.high}° ${look.away} m`, picture: pictures ? await taken(poseOf(line, s, look, frame)) : undefined });
+          told.push({ look: name as LookName, window, ...seen, long: lengthIn(train, poseOf(train, look, frame), frame), ms, place: `${look.round}° ${look.high}° ${look.away} m`, picture: pictures ? await taken(poseOf(train, look, frame)) : undefined });
           if (name !== "drive") continue;
           const way = vantage.wayIn(look, at, frame), steps = [0.3, 0.55, 0.8, 1].map((f) => onWayIn(look, way, f)), all = vantage.seen(at, frame, steps), worst = all.reduce((a, b) => (b.hidden > a.hidden ? b : a));
-          told.push({ look: "way in", window, ...worst, fills: 1, ms: 0, place: `side ${way.side} along ${way.along}`, picture: pictures ? await taken(poseOf(line, s, steps[all.indexOf(worst)], frame)) : undefined });
+          told.push({ look: "way in", window, ...worst, fills: 1, aside: 0, long: 1, ms: 0, place: `side ${way.side} along ${way.along}`, picture: pictures ? await taken(poseOf(train, steps[all.indexOf(worst)], frame)) : undefined });
         }
       }
       return told;
@@ -117,8 +117,8 @@ try {
   console.log(`${all.length} trains at ${new Set(all.map(({ where }) => where)).size} stations, ${told.length} looks`);
   for (const name of new Set(told.map(({ look }) => look))) {
     const some = sorted.filter(({ look }) => look === name), at = (share: number) => some[Math.floor(some.length * share)].hidden;
-    console.log(`${name}: hidden in the middle ${part(at(0.5))}, 9 in 10 under ${part(at(0.1))}, most ${part(some[0].hidden)}; the least it fills ${part(Math.min(...some.map(({ fills }) => fills)))}; found in ${Math.round(some.reduce((sum, { ms }) => sum + ms, 0) / some.length)} ms, longest ${Math.round(Math.max(...some.map(({ ms }) => ms)))}`);
+    console.log(`${name}: hidden in the middle ${part(at(0.5))}, 9 in 10 under ${part(at(0.1))}, most ${part(some[0].hidden)}; the least it fills ${part(Math.min(...some.map(({ fills }) => fills)))}; its length in the picture ${part(some.reduce((sum, { long }) => sum + long, 0) / some.length)}, least ${part(Math.min(...some.map(({ long }) => long)))}; from the middle ${part(some.reduce((sum, { aside }) => sum + aside, 0) / some.length)}, most ${part(Math.max(...some.map(({ aside }) => aside)))}; found in ${Math.round(some.reduce((sum, { ms }) => sum + ms, 0) / some.length)} ms, longest ${Math.round(Math.max(...some.map(({ ms }) => ms)))}`);
   }
-  for (const { of, look: name, window, hidden, before, fills, place } of [...bad, ...sorted.filter((it) => !bad.includes(it)).slice(0, 12)].slice(0, 40)) console.log(`${bad.some((b) => b.of === of && b.look === name && b.window === window) ? "POOR " : "     "}${of.number}/${of.date} ${of.where}, ${name}, ${window}: hidden ${part(hidden)}, before it ${part(before)}, fills ${part(fills)} (${place})`);
+  for (const { of, look: name, window, hidden, before, fills, long, aside, place } of [...bad, ...sorted.filter((it) => !bad.includes(it)).slice(0, 12)].slice(0, 40)) console.log(`${bad.some((b) => b.of === of && b.look === name && b.window === window) ? "POOR " : "     "}${of.number}/${of.date} ${of.where}, ${name}, ${window}: hidden ${part(hidden)}, before it ${part(before)}, fills ${part(fills)}, ${part(long)} of its length, ${part(aside)} from the middle (${place})`);
 } finally { await browser.close(); }
 process.exitCode = poor ? 1 : 0;

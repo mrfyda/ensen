@@ -36,6 +36,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0e11; }
 #behind .backdrop.there { opacity: 1; }
 #behind canvas { grid-area: 1 / 1; width: 100%; height: 100%; }
 /* From the cab it is what the drive shows, and as large. */
+#behind .backdrop:not(.inside) canvas:nth-child(2) { visibility: hidden; }
 #behind .inside canvas { width: min(100vw, 177.8vh); height: min(56.25vw, 100vh); }
 #map { opacity: 0; pointer-events: none; background: #060a10; transition: opacity 0.45s; }
 .mapped #map { opacity: 1; pointer-events: auto; transition-duration: 0.12s; }
@@ -47,12 +48,12 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0e11; }
 .mapped #shade { background: linear-gradient(90deg, #05080ce6 0%, #05080ca6 26%, #05080c00 52%), linear-gradient(#05080ca0, #05080c00 14%), linear-gradient(0deg, #05080cc0, #05080c00 12%); }
 
 /* ── The frame ────────────────────────────────────────────────────────── */
-#menu header { position: absolute; inset: clamp(18px, 3.2vh, 40px) var(--edge) auto; display: flex; justify-content: space-between; align-items: baseline; gap: 1em; pointer-events: none; text-shadow: 0 1px 10px #000b; }
-#menu header h1 { display: flex; align-items: baseline; gap: 0.7em; font-size: 1em; }
+#menu header { position: absolute; z-index: 1; inset: clamp(18px, 3.2vh, 40px) var(--edge) auto; display: flex; justify-content: space-between; align-items: baseline; gap: 1em; pointer-events: none; text-shadow: 0 1px 10px #000b; }
+#menu header h1 { flex: none; display: flex; align-items: baseline; gap: 0.7em; font-size: 1em; }
 #menu header h1 b { font-size: 1.75em; font-weight: 500; letter-spacing: 0.06em; }
 #menu header h1 span { letter-spacing: 0.34em; font-size: 0.82em; }
 #where b { margin-right: 0.5em; font-weight: 500; }
-#menu footer { position: absolute; inset: auto var(--edge) clamp(16px, 2.6vh, 30px); display: flex; gap: 1.8em; font-size: 0.86em; color: var(--dim); pointer-events: none; }
+#menu footer { position: absolute; inset: auto var(--edge) clamp(16px, 2.6vh, 30px); display: flex; gap: 1.8em; font-size: 0.86em; color: var(--dim); pointer-events: none; text-shadow: 0 1px 6px #000b; }
 #menu footer button { pointer-events: auto; }
 #menu footer button:hover { color: var(--ink); }
 #keys { margin-left: auto; white-space: pre; }
@@ -118,13 +119,58 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0e11; }
 .list li.on time { font-weight: 700; }
 .list .day { cursor: default; font-size: 0.62em; line-height: 2.29; opacity: 0.76; }
 
+/* ── Depot ────────────────────────────────────────────────────────────── */
+#words > .depot { inset: 0; }
+.depot .cover { position: absolute; inset: 0; display: grid; place-items: center; background: linear-gradient(#10151b, var(--dark)); }
+.depot .column { position: absolute; left: var(--edge); bottom: var(--foot); width: min(62em, 100vw - 2 * var(--edge)); }
+.depot h2 { margin: 0; }
+.depot h2 small { font-size: 0.36em; letter-spacing: 0; }
+.depot dl { display: flex; flex-wrap: wrap; gap: 0.35em 2em; margin: 0.45em 0 0; }
+.depot dt { font-size: 0.8em; color: var(--dim); }
+.depot dd { margin: 0; }
+/* One metre of every train is as long: a row has room for the longest, its name and its length. */
+.lineup { --name: 4.6em; --told: 14.5em; --m: calc((100vw - 2 * var(--edge) - 2 * var(--name)) / var(--row)); position: absolute; inset: clamp(64px, 9.5vh, 110px) var(--edge) calc(var(--foot) + var(--told)); overflow-y: auto; scrollbar-width: none; mask: linear-gradient(#0000, #000 1em calc(100% - 1.6em), #0000); padding: 0.6em 0 1.6em !important;
+  background: repeating-linear-gradient(90deg, #ecf2f71f 0 1px, #0000 1px calc(10 * var(--m))) var(--name) 0 / calc(var(--row) * var(--m) + 1px) 100% no-repeat local; }
+.lineup li { display: flex; align-items: center; min-height: calc(5.6 * var(--m) + 0.55em); opacity: 0.72; cursor: pointer; }
+.lineup li:hover { opacity: 0.9; }
+.lineup li.on { opacity: 1; }
+.lineup b { flex: none; width: var(--name); font-weight: 400; }
+.lineup .on b { font-weight: 700; }
+/* A picture has a metre of air before and behind the train. */
+.lineup img { width: calc(var(--long) * var(--m)); height: calc(5.6 * var(--m)); margin: 0 calc(-1 * var(--m)); }
+.lineup li > span { margin-left: 1.3em; font-size: 0.86em; color: var(--dim); }
+.lineup i { display: flex; gap: 2px; width: calc(var(--long) * var(--m)); height: calc(3.6 * var(--m)); }
+.lineup u { border: 1px dashed var(--rule); border-radius: 3px; }
+.lineup .head { min-height: 0; padding: 0.7em 0 0.25em; opacity: 1; cursor: default; }
+.lineup .head:hover { opacity: 1; }
+.walk { touch-action: none; cursor: grab; pointer-events: auto; }
+#menu .walk:focus-visible { outline: none; }
+.walk:active { cursor: grabbing; }
+.walk .cover { pointer-events: none; transition: opacity 0.7s; }
+.walk .cover img { width: min(78vw, 1500px); }
+.walk.there .cover { opacity: 0; }
+.walk .column { width: min(33em, 44vw); pointer-events: none; }
+.shots { display: flex; flex-wrap: wrap; gap: 0.5em 1.7em; margin-top: 0.7em !important; }
+#menu .shots button { padding: 0.2em 0; border-bottom: 2px solid #0000; opacity: 0.8; }
+#menu .shots button:is(.on, :hover) { opacity: 1; }
+#menu .shots button.on { border-color: var(--ink); font-weight: 700; }
+/* In the cab there is only which train it is, and small. */
+.sitting .told { display: none; }
+.sitting h2 { font-size: 1.15em; font-weight: 700; letter-spacing: 0; text-shadow: 0 1px 8px #000c; }
+.sitting h2 small { font-size: 1em; font-weight: 400; }
+.sitting .shots { margin-top: 0 !important; text-shadow: 0 1px 8px #000c; }
+
 /* ── A window higher than it is wide: the words below, what is behind above ─ */
 @media (max-aspect-ratio: 1/1) {
   #menu { --foot: clamp(60px, 9vh, 90px); }
   #still { background-size: auto 56%; background-position: 78% 0; background-repeat: no-repeat; }
-  :is(.home, .column) { width: calc(100vw - 2 * var(--edge)); }
+  :is(.home, .column, .depot .column) { width: calc(100vw - 2 * var(--edge)); }
   .mapped #shade { background: linear-gradient(0deg, #05080cf2 0%, #05080cd0 46%, #05080c00 66%), linear-gradient(#05080ca0, #05080c00 14%); }
-  #keys { display: none; }
+  #keys, #where .wide { display: none; }
+  #shade { background: linear-gradient(0deg, #05080cd9 0%, #05080c99 38%, #05080c00 62%), linear-gradient(#05080cb0, #05080c00 16%); }
+  .lineup { --name: 3.6em; --told: 23em; }
+  .lineup li { min-height: 1.7em; }
+  .walk .cover { place-items: start center; padding-top: 24vh; }
 }
 @media (max-height: 560px) { .list { max-height: 5.68em; } }
 @media (prefers-reduced-motion: reduce) { #menu, #menu * { transition-duration: 0.01s !important; } }

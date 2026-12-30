@@ -4,12 +4,12 @@
 
 import { asElement, page, surface as standIn } from "./page-stand-in.ts";
 import { parseClock } from "../engine/service-runner.ts";
-import { eased, mix } from "../route/camera-views.ts";
+import { eased, mix, RAD } from "../route/camera-views.ts";
 import { glideAt } from "../route/glide.ts";
 import { hear } from "../route/start-steps.ts";
 import { timetabledDrive } from "../route/timetabled-drive.ts";
 import { runningAt } from "./by-the-clock.ts";
-import { between, costOf, onWayIn, poseOf, SWAP_MS } from "./looks.ts";
+import { between, costOf, onWayIn, poseOf, strolled, strollLook, SWAP_MS } from "./looks.ts";
 import { Vantage } from "./vantage.ts";
 
 import type { CabView } from "../route/cab-view.ts";
@@ -17,7 +17,8 @@ import type { Drive, Leg } from "../route/drive.ts";
 import type { Glide } from "../route/glide.ts";
 import type { OutsideView } from "../route/outside-view.ts";
 import type { TimedCall } from "./by-the-clock.ts";
-import type { Frame, Look, LookName, WayIn } from "./looks.ts";
+import type { Frame, Look, LookName, Step, Stroll, WayIn } from "./looks.ts";
+import type { Running } from "./by-the-clock.ts";
 import type { Where } from "./vantage.ts";
 
 /** A train, and when it comes and goes at each of its calls (ms). */
@@ -31,6 +32,14 @@ export type ToBackdrop =
   | { go: LookName; ms: number; window: Window }
   /** Not to be seen for now, or again. */
   | { rest: boolean }
+  /** To be looked at: it stands where it begins whatever the hour, or goes by its timetable again. */
+  | { stays: boolean }
+  /** Round the train by hand, or in its cab round the head. */
+  | { stroll: Step }
+  /** Into its cab, or out again. */
+  | { sit: boolean }
+  /** By the light of another moment (ms), or of this one. */
+  | { light: number | null }
   /** Has the cab made, so that the way into it is there when it is wanted. */
   | { cab: true }
   /** Along the train and into its cab, as far as the drive has come with loading. */
@@ -60,13 +69,20 @@ const SETTLES = 40;
 
 const surface = standIn();
 let shift = 0, view: OutsideView, vantage: Vantage, cabCanvas: OffscreenCanvas, frame: Frame, size: Window["size"], drive: Drive, leg: Leg, legAt = 0, calls: TimedCall[] = [], leaves = 0;
-let cab: CabView | null = null, cabAsked = false, goingIn = false, inside = false, resting = false, entering: { glide: Glide; since: number; from: Look; way: WayIn } | null = null;
+let cab: CabView | null = null, cabMade: Promise<void> | null = null, goingIn = false, inside = false, resting = false, entering: { glide: Glide; since: number; from: Look; way: WayIn } | null = null;
 let named: LookName, look: Look, before: Look, cost = 0, blocked = 0, goes = 0, way: WayIn | null = null, resized = 0, lookedAgain = 0, movedAt = 0, moveMs = 0, settle = SETTLES, lastTick = 0, lastPicture = 0, toldLight = 0;
 const every: number[] = [];
+/** The train stands to be looked at; by the light of which moment; and whether one sits in its cab, and is on the way in or out. */
+let stays = false, lightAt: number | null = null, sitting = false, seating = false, begun = false;
+/** Where one wants to be about the train, how near to that one can be for what is in the way, and where one is. */
+let wanted: Stroll | null = null, clear: Stroll | null = null, held: Stroll | null = null, clearedAt = 0;
+/** How often what is in the way is looked for, how soon a place or a turn of the head is reached (a second), and how far a head turns (radians). */
+const CLEAR_MS = 110, REACHES = 7, HEAD = { yaw: [-1.2, 1.2], pitch: [-0.7, 0.4] };
+const gaze = { yaw: 0, pitch: 0 }, turned = { yaw: 0, pitch: 0 };
 
 const now = () => Date.now() + shift;
-const clockS = () => parseClock(drive.legs[0].runner.anchor.wallClock) + (now() - leaves) / 1000;
-const train = () => runningAt(calls, now());
+const clockAt = (ms: number) => parseClock(drive.legs[0].runner.anchor.wallClock) + (ms - leaves) / 1000, clockS = () => clockAt(now());
+const train = (): Running => (stays ? { m: calls[0].m, vel: 0, call: 0, standing: true } : runningAt(calls, now()));
 const looking = () => between(before, look, moveMs ? eased((performance.now() - movedAt) / moveMs) : 1);
 
 function fit(window: Window) {
@@ -101,6 +117,7 @@ function go(name: LookName, ms: number) {
   const from = looking(), at = where(), to = vantage.find(name, at, frame), asked = ++goes, flies = ms > 0 && !page.still;
   cost = costOf(to.seen);
   [before, look, moveMs, way, settle, blocked] = [from, from, 0, null, SETTLES, 0];
+  wanted = clear = held = null;
   if (flies && !vantage.clear((f) => between(from, to.look, f), at, frame)) return void swap(to.look, asked);
   look = to.look;
   if (flies) [movedAt, moveMs] = [performance.now(), ms];
@@ -142,13 +159,14 @@ async function open({ open: shown, look: first, canvas, cab: forCab, ...o }: Ext
     return times.map((t, i) => ({ ...t, m: stops[i].km * 1000 }));
   });
   leaves = halves[0][0].dep!;
-  legAt = Math.max(0, halves.findLastIndex((h) => now() >= h[0].dep!));
+  legAt = stays ? 0 : Math.max(0, halves.findLastIndex((h) => now() >= h[0].dep!));
   [leg, calls] = [drive.legs[legAt], halves[legAt]];
   const { m, vel } = train();
   view = await leg.outside(surface, m, clockS(), asElement(canvas));
   view.setActive(true);
   view.inCab(false);
   drive.traffic?.begin(clockS(), { leg: legAt, posM: m, vel });
+  tellLight();
   lastTick = now();
   vantage = new Vantage(view);
   look = before = vantage.find(named, where(), frame).look;
@@ -160,6 +178,7 @@ async function open({ open: shown, look: first, canvas, cab: forCab, ...o }: Ext
   go(named, 0);
   draw(0);
   hear(null);
+  begun = true;
   post({ ready: true });
   requestAnimationFrame(loop);
 }
@@ -175,10 +194,62 @@ function tick() {
   if (dt > JUMP_S) { drive.traffic?.begin(clockS(), at); settle = SETTLES; } else drive.traffic?.tick(dt, at);
   lastTick = now();
   if (performance.now() - toldLight > 15_000) {
-    toldLight = performance.now();
     settle = Math.max(settle, 8);
-    leg.tellTime?.(view, clockS(), m);
+    tellLight();
   }
+}
+function tellLight() {
+  toldLight = performance.now();
+  leg.tellTime?.(view, lightAt === null ? clockS() : clockAt(lightAt), train().m);
+}
+async function light(at: number | null) {
+  if (at === lightAt) return;
+  if (begun) { draw(0); await leave(inside); }
+  lightAt = at;
+  if (view) tellLight();
+  settle = 2 * SETTLES;
+}
+
+function step(by: Step) {
+  settle = SETTLES;
+  if (sitting) for (const [key, deg] of [["yaw", by.turn], ["pitch", by.lift]] as const) gaze[key] = Math.max(HEAD[key][0], Math.min(HEAD[key][1], gaze[key] + (deg ?? 0) * RAD));
+  else if (begun && named === "walk") {
+    held ??= wanted = { round: looking().round, high: looking().high, away: looking().away };
+    [wanted, moveMs] = [strolled(wanted!, view.trainM, by), 0];
+    way = null;
+  }
+}
+/** Goes on to where one wants to be, or as near to that as one sees the train from. */
+function walkOn(dt: number) {
+  if (!wanted || !held || inside) return;
+  if (performance.now() - clearedAt > CLEAR_MS) { clearedAt = performance.now(); clear = vantage.clearOf(wanted, where(), frame); }
+  const f = 1 - Math.exp(-REACHES * dt), { round, high, away } = clear ?? wanted, was = held;
+  held = { round: was.round + (round - was.round) * f, high: mix(was.high, high, f), away: mix(was.away, away, f) };
+  if (Math.abs(held.round - round) + Math.abs(held.high - high) + Math.abs(held.away - away) > 0.02) settle = Math.max(settle, 8);
+  look = before = strollLook(held, view.trainM);
+}
+
+/** Goes into the cab or out of it until one is where one was last asked to be. */
+async function seat() {
+  if (seating || !begun) return;
+  seating = true;
+  while (inside !== sitting) {
+    if (sitting) await makeCab();
+    if (sitting && !cab) break;
+    if (inside === sitting) break;
+    const to = sitting;
+    draw(0);
+    await leave(to);
+    put(to);
+  }
+  seating = false;
+}
+function put(on: boolean) {
+  inside = on;
+  fit({ size, free: frame.free });
+  view.setActive(!on);
+  view.inCab(on);
+  cab?.setActive(on);
 }
 
 function draw(dt: number) {
@@ -187,8 +258,10 @@ function draw(dt: number) {
   view.doors(standing);
   settle--;
   if (inside && cab) {
-    const left = (1 - Math.max(0, share - OUTSIDE) / (1 - OUTSIDE)) ** 2.4;
-    cab.face(COMING_IN.yaw * left, COMING_IN.pitch * left, FOV + COMING_IN.wider * left);
+    const left = sitting ? 0 : (1 - Math.max(0, share - OUTSIDE) / (1 - OUTSIDE)) ** 2.4, f = 1 - Math.exp(-REACHES * dt);
+    for (const key of ["yaw", "pitch"] as const) turned[key] = mix(turned[key], entering ? 0 : gaze[key], f);
+    if (Math.abs(turned.yaw - gaze.yaw) + Math.abs(turned.pitch - gaze.pitch) > 0.001) settle = Math.max(settle, 8);
+    cab.face(COMING_IN.yaw * left + turned.yaw, COMING_IN.pitch * left + turned.pitch, FOV + COMING_IN.wider * left);
     view.daylightAt(m, cab.outside);
     cab.into = view.intoCab;
     cab.render(null, { kmh: vel * 3.6, notch: -2, atEnd: false, vigilance: false, doorsOpen: standing }, dt);
@@ -196,20 +269,18 @@ function draw(dt: number) {
     return;
   }
   const { line } = view.stands.world;
+  walkOn(dt);
   if (entering) look = before = onWayIn(entering.from, entering.way, share / OUTSIDE);
-  view.renderPosed(m, vel, poseOf(line, line.fromEngine(entering ? mix(where().about, m, Math.min(1, share / OUTSIDE)) : where().about), looking(), frame), entering !== null);
-  if (share > OUTSIDE && cab && !goingIn) void goIn(cab);
+  const s = line.fromEngine(entering ? mix(where().about, m, Math.min(1, share / OUTSIDE)) : where().about);
+  view.renderPosed(m, vel, poseOf({ line, s, trainM: view.trainM }, looking(), frame), entering !== null);
+  if (share > OUTSIDE && cab && !goingIn) void goIn();
 }
 
 /** From the window into the cab. */
-async function goIn(cab: CabView) {
+async function goIn() {
   goingIn = true;
   await leave(true);
-  inside = true;
-  fit({ size, free: frame.free });
-  view.setActive(false);
-  view.inCab(true);
-  cab.setActive(true);
+  put(true);
 }
 
 function loop(t: number) {
@@ -222,11 +293,12 @@ function loop(t: number) {
     if (since <= LOOK_MS) return;
     tick();
     lastPicture = t;
+    if (inside) return;
     if (cab) way ??= vantage.wayIn(look, where(), frame);
     if (way) vantage.prepare(where(), frame);
     return;
   }
-  if (!flying && !entering && t - lookedAgain > LOOK_AGAIN_MS && train().standing) { lookedAgain = t; lookAgain(); }
+  if (!flying && !entering && !inside && !wanted && t - lookedAgain > LOOK_AGAIN_MS && train().standing) { lookedAgain = t; lookAgain(); }
   if (moveMs && since < LOOK_MS) every.push(since);
   if (every.length === 60) post({ every: every.sort((a, b) => a - b).splice(0)[30] });
   lastPicture = t;
@@ -234,10 +306,10 @@ function loop(t: number) {
   draw(Math.min(0.05, since / 1000));
 }
 
-async function makeCab() {
+const makeCab = () => (cabMade ??= buildCab());
+async function buildCab() {
   const make = drive.train.hud?.cab;
-  if (cabAsked || !make) return;
-  cabAsked = true;
+  if (!make) return;
   const [{ createCabView }, model] = await Promise.all([import("../route/cab-view.ts"), make(drive.trip)]);
   const made = createCabView(surface, model, asElement(cabCanvas));
   made.clearGlass(true);
@@ -251,7 +323,12 @@ self.onmessage = ({ data }: MessageEvent<ToBackdrop>) => {
   else if ("go" in data) { fit(data.window); go(data.go, data.ms); }
   else if ("window" in data) resize(data.window);
   else if ("cab" in data) void makeCab().catch(failed);
+  else if ("stays" in data) stays = data.stays;
+  else if ("stroll" in data) step(data.stroll);
+  else if ("sit" in data) { sitting = data.sit; gaze.yaw = gaze.pitch = 0; void seat().catch(failed); }
+  else if ("light" in data) void light(data.light).catch(failed);
   else if ("enter" in data && page.still) return;            // who wants less to move stays where they are until the drive is there
+  else if ("enter" in data && inside) entering = { glide: data.enter, since: performance.now(), from: look, way: { side: 1, along: 0 } };
   else if ("enter" in data) entering = { glide: data.enter, since: performance.now(), ...(entering ? { from: entering.from, way: entering.way } : { from: looking(), way: way ?? vantage.wayIn(looking(), where(), frame) }) };
   else if (resting !== data.rest) {
     resting = data.rest;

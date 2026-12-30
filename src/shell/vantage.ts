@@ -1,17 +1,19 @@
 // VANTAGE — finds the place from which a look shows a train best where it stands: tries them
 // against what is really there, and against the trains that stand or pass beside it.
 
-import { costOf, holds, LOOKS, onWayIn, placesOf, poseOf, seenIn, sideOf, WAYS_IN } from "./looks.ts";
+import { costOf, lengthIn, LOOKS, onWayIn, placesOf, poseOf, seenIn, sideOf, strollLook, WAYS_IN, wayCost, yielding } from "./looks.ts";
 
 import type { OutsideView } from "../route/outside-view.ts";
-import type { Frame, Look, LookName, Seen, WayIn } from "./looks.ts";
+import type { Frame, Look, LookName, Seen, Stroll, WayIn } from "./looks.ts";
 
 /** So many are tried at a time, and one that costs so little more than the next could is taken without trying it. */
 const AT_ONCE = 12, GOOD = 0.05;
 /** So near a track a train on it would run into a camera that is lower than its roof (m), and what that costs on the train's own track and on another. */
 const ON_OWN_M = 3.1, ON_OTHER_M = 2.3, ROOF_M = 5.5, RUN_OVER = 2, MAY_BE_RUN_OVER = 0.3;
-/** What it costs that the train's nose is out of the picture. */
-const NOSE_OUT = 0.25;
+/** What it costs to have none of the train's length in the picture. */
+const LENGTH = 0.6;
+/** What may be in the way of who walks round a train. */
+const IN_THE_WAY = 0.14;
 /** On the way to the cab: where it is looked at, and what it costs to go round to the other side. */
 const ON_THE_WAY = [0.25, 0.4, 0.55, 0.7, 0.85, 1], ROUND = 0.12;
 /** From one look to another: so many places on the way; nothing may be nearer than this there (m), but for a small part of what is seen; and so much of the train hidden is too much. */
@@ -30,8 +32,8 @@ export class Vantage {
   forget(): void { this.found.clear(); }
 
   private poses({ about }: Where, frame: Frame, looks: Look[]) {
-    const { line } = this.view.stands.world, s = line.fromEngine(about);
-    return { s, line, poses: looks.map((look) => poseOf(line, s, look, frame)) };
+    const { line } = this.view.stands.world, s = line.fromEngine(about), train = { line, s, trainM: this.view.trainM };
+    return { s, line, train, poses: looks.map((look) => poseOf(train, look, frame)) };
   }
   seen(at: Where, frame: Frame, looks: Look[]): Seen[] {
     const { s, line, poses } = this.poses(at, frame, looks);
@@ -40,7 +42,7 @@ export class Vantage {
 
   /** The best place for a look. */
   find(name: LookName, at: Where, frame: Frame): Found {
-    const places = placesOf(name);
+    const places = placesOf(name, this.view.trainM);
     let best: Found | null = this.found.get(name) ?? null;
     if (best) return best;
     for (let from = 0; from < places.length && !(best && best.cost <= places[from].cost + GOOD); from += AT_ONCE) {
@@ -61,10 +63,24 @@ export class Vantage {
 
   /** What a place costs whatever is seen from it. */
   private unfit(where: Where, frame: Frame, look: Look): number {
-    const { s, line, poses: [pose] } = this.poses(where, frame, [look]), at = line.locate(pose.x, pose.y, line.indexAt(s), 120), nose = line.at(s), cost = holds(pose, frame, { ...nose, z: nose.z + look.up }) ? 0 : NOSE_OUT;
+    const { s, line, train, poses: [pose] } = this.poses(where, frame, [look]), at = line.locate(pose.x, pose.y, line.indexAt(s), 120), cost = LENGTH * (1 - lengthIn(train, pose, frame));
     if (pose.z > line.at(at.s).z + ROOF_M) return cost;
     if (Math.abs(at.off) < ON_OWN_M) return cost + RUN_OVER;
     return cost + (this.view.stands.world.tracksAt(at.s).some((off) => Math.abs(off - at.off) < ON_OTHER_M) ? MAY_BE_RUN_OVER : 0);
+  }
+
+  /** Where one stands who wants to be at a place round the train: there, or close by where something would hide the train. */
+  clearOf(wanted: Stroll, at: Where, frame: Frame): Stroll {
+    const { trainM } = this.view, places = yielding(wanted, trainM);
+    let best = { to: wanted, cost: Infinity };
+    for (let from = 0, some = 1; from < places.length && best.cost > places[from].cost + IN_THE_WAY; from += some, some = AT_ONCE) {
+      const tried = places.slice(from, from + some);
+      for (const [i, seen] of this.seen(at, frame, tried.map(({ to }) => strollLook(to, trainM))).entries()) {
+        const cost = tried[i].cost + wayCost(seen);
+        if (cost < best.cost) best = { to: tried[i].to, cost };
+      }
+    }
+    return best.to;
   }
 
   /** The way from a look into the cab on which most is seen of the train. */

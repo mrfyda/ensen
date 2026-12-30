@@ -2,23 +2,26 @@
 // next, where a train is at a moment, how a wait and a camera move, and what the music plays.
 
 import assert from "node:assert/strict";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { test } from "vitest";
 
 import { departures, trainOn } from "../src/content/timetable.ts";
 import { glideAt, keyframes, leftOf } from "../src/route/glide.ts";
 import { addressOf, hashOf, SCREENS } from "../src/shell/addresses.ts";
-import { until } from "../src/shell/board.ts";
+import { openBoard, until } from "../src/shell/board.ts";
 import { runningAt } from "../src/shell/by-the-clock.ts";
 import { sooner, stepped } from "../src/shell/choice.ts";
+import { inOrder, named, rowM } from "../src/shell/depot-line.ts";
 import { flown, framing, heightAt, laid, onGround, R, sunFrom, upAt } from "../src/shell/earth.ts";
 import { deedOf, SAID } from "../src/shell/keys.ts";
-import { between, costOf, holds, LOOKS, onWayIn, placesOf, poseOf, seenIn, sideOf } from "../src/shell/looks.ts";
-import { homeTrain, shownOf } from "../src/shell/railway.ts";
+import { between, costOf, lengthIn, LOOKS, onWayIn, placesOf, poseOf, seenIn, sideOf, strolled, strollLook, yielding } from "../src/shell/looks.ts";
+import { homeTrain, shownOf, trainOf } from "../src/shell/railway.ts";
 import { beat, leaving, strung } from "../src/shell/tune.ts";
 import { from, Ways } from "../src/shell/ways.ts";
+import { inDepot } from "../tools/depot-units.ts";
 
 import type { NetworkPaths, Timetable } from "../schemas/types.js";
+import type { DepotUnit } from "../src/shell/depot-line.ts";
 import type { Vec } from "../src/shell/earth.ts";
 import type { Board } from "../src/shell/board.ts";
 import type { Track } from "../src/shell/ways.ts";
@@ -49,6 +52,7 @@ test("keys: Escape leaves every screen but the first, and letters type a station
   assert.equal(deedOf("drive", "M"), "type");
   assert.equal(deedOf("drive", "Ç"), "type");
   assert.equal(deedOf("home", "M"), "music");
+  assert.deepEqual(["+", "-", "C", "n", "Enter", "ArrowLeft"].map((key) => deedOf("depot", key)), ["nearer", "further", "inside", "light", "open", "earlier"]);
   for (const key of ["Tab", "Shift", "F5", "7"]) for (const screen of SCREENS) assert.equal(deedOf(screen, key), null);
   for (const screen of SCREENS) if (screen !== "home") assert.match(SAID[screen], /esc back/);
 });
@@ -103,7 +107,7 @@ test("what is left of a wait goes by the last one at first, and by this one near
 });
 
 // A train that stands with its nose at the origin and looks east.
-const line = { at: (s: number) => ({ x: s, y: 0, z: 10, heading: 0, pitch: 0 }) }, WHOLE = { aspect: 16 / 9, free: [0, 0, 1, 1] as [number, number, number, number] };
+const train = { s: 0, trainM: 106, line: { at: (s: number) => ({ x: s, y: 0, z: 10, heading: 0, pitch: 0 }) } }, WHOLE = { aspect: 16 / 9, free: [0, 0, 1, 1] as [number, number, number, number] };
 /** Where in the picture a place is, from -1 to 1 to the right and up. */
 function inPicture({ x, y, z, yaw, pitch, fov }: ReturnType<typeof poseOf>, aspect: number, at: { x: number; y: number; z: number }) {
   const [dx, dy, dz] = [at.x - x, at.y - y, at.z - z], ahead = dx * Math.cos(yaw) + dy * Math.sin(yaw), right = dx * Math.sin(yaw) - dy * Math.cos(yaw), half = Math.tan((fov * Math.PI) / 360);
@@ -112,7 +116,7 @@ function inPicture({ x, y, z, yaw, pitch, fov }: ReturnType<typeof poseOf>, aspe
 }
 
 test("a look goes the short way round, and the way into the cab ends at the window of its side", () => {
-  const { look } = placesOf("drive")[0], pose = poseOf(line, 0, look, WHOLE);
+  const { look } = placesOf("drive", 106)[0], pose = poseOf(train, look, WHOLE);
   assert.ok(pose.x > 0 && pose.y < 0, "ahead of the train and to its right");
   near(Math.hypot(pose.x + look.behind, pose.y, pose.z - 10 - look.up), look.away, 1e-9);
   near(between({ ...look, round: 170 }, { ...look, round: -170 }, 0.5).round, 180, 1e-9);
@@ -120,21 +124,23 @@ test("a look goes the short way round, and the way into the cab ends at the wind
   assert.equal(sideOf(onWayIn({ ...look, round: 300 }, { side: -1, along: 0.3 }, 1)), -1);
 });
 
-test("the train stands in the middle of what the words leave free, and has room there, in a window of any shape", () => {
-  for (const frame of [WHOLE, { aspect: 1.6, free: [0.39, 0.07, 0.97, 0.97] }, { aspect: 2.4, free: [0.3, 0.07, 0.97, 0.97] }, { aspect: 390 / 800, free: [0, 0.07, 0.97, 0.52] }] as typeof WHOLE[]) for (const name of LOOKS) {
-    const { look } = placesOf(name)[0], pose = poseOf(line, 0, look, frame), { free: [left, top, right, bottom], aspect } = frame, [u, v] = inPicture(pose, aspect, { x: -look.behind, y: 0, z: 10 + look.up });
-    near(u, left + right - 1, 1e-6, name);
-    near(v, 1 - top - bottom, 1e-6, name);
-    assert.ok(holds(pose, frame, { x: -look.behind, y: 0, z: 10 + look.up }) && !holds(pose, frame, { x: pose.x * 2, y: pose.y * 2, z: 10 }), "seen there, and not behind the camera");
-    const half = Math.tan((pose.fov * Math.PI) / 360);
-    assert.ok(half >= 0.699 || 2 * half * look.away * (bottom - top) >= look.tall - 1e-6, "high enough");
-    assert.ok(half >= 0.699 || 2 * half * aspect * look.away * (right - left) >= look.wide - 1e-6, "wide enough");
+test("the whole train lies in the middle of what the words leave free, as large as it can be, in a window of any shape", () => {
+  for (const trainM of [24, 106, 179]) for (const frame of [WHOLE, { aspect: 1.6, free: [0.39, 0.07, 0.97, 0.97] }, { aspect: 2.4, free: [0.3, 0.07, 0.97, 0.97] }, { aspect: 390 / 800, free: [0, 0.07, 0.97, 0.52] }] as typeof WHOLE[]) for (const name of LOOKS.filter((it) => it !== "walk")) {
+    const { look } = placesOf(name, trainM)[0], own = { ...train, trainM }, pose = poseOf(own, look, frame), { free: [left, top, right, bottom], aspect } = frame, said = `${name}, ${trainM} m, ${aspect}`;
+    const at = Array.from({ length: 21 }, (_, i) => [0.2, 4.4].flatMap((up) => [-1.5, 1.5].map((y) => inPicture(pose, aspect, { x: (-i / 20) * trainM, y, z: 10 + up })))).flat(), [u, v] = [0, 1].map((k) => at.map((p) => p[k])), room = [right - left, bottom - top];
+    if (pose.fov > 69) { assert.ok(lengthIn(own, pose, frame) > 0, said); continue; }      // no lens is wide enough
+    assert.equal(lengthIn(own, pose, frame), 1, said);
+    near((Math.min(...u) + Math.max(...u)) / 2, left + right - 1, 0.02, said);
+    near((Math.min(...v) + Math.max(...v)) / 2, 1 - top - bottom, 0.02, said);
+    assert.ok(pose.fov < 12.7 || Math.max((Math.max(...u) - Math.min(...u)) / 2 / room[0], (Math.max(...v) - Math.min(...v)) / 2 / room[1]) > 0.85, `${said}: large`);
   }
+  const { look } = placesOf("drive", 106)[0], window = onWayIn(look, { side: 1, along: 0.3 }, 1);
+  assert.deepEqual(inPicture(poseOf(train, window, WHOLE), WHOLE.aspect, { x: -window.behind, y: 0, z: 10 + window.up }).map((v) => Math.round(v * 1e6) + 0), [0, 0]);
 });
 
 test("places are tried from the best on, on both sides of the train, and what hides it or stands before it costs", () => {
   for (const name of LOOKS) {
-    const all = placesOf(name);
+    const all = placesOf(name, 106);
     assert.equal(all[0].cost, 0);
     assert.ok(all.every(({ cost }, i) => !i || cost >= all[i - 1].cost));
     assert.ok(all.some(({ look }) => sideOf(look) !== sideOf(all[0].look)));
@@ -152,6 +158,33 @@ test("places are tried from the best on, on both sides of the train, and what hi
   assert.equal(bench.hidden, 0);
   assert.equal(wall.hidden, 1);
   assert.ok(costOf(clear) < costOf(post) && costOf(post) < costOf(wall));
+});
+
+test("who walks round a train sees its nose, its side and its tail, as fast along it as round its ends, and stays about it", () => {
+  assert.deepEqual([0, 90, 180].map((round) => Math.round(strollLook({ round, high: 5, away: 20 }, 106).behind)), [3, 53, 103]);
+  assert.ok(strollLook({ round: 0, high: 5, away: 20 }, 9).behind > 0);
+  const eye = (round: number) => { const { x, y } = poseOf(train, strollLook({ round, high: 0.5, away: 20 }, train.trainM), WHOLE); return [x, y]; };
+  for (const round of [0, 45, 90, 135, 180, 300]) {
+    const on = strolled({ round, high: 0.5, away: 20 }, train.trainM, { along: 2 }).round, [a, b] = [eye(round), eye(on)];
+    near(Math.hypot(a[0] - b[0], a[1] - b[1]), 2, 0.75, `from ${round} degrees`);
+  }
+  const far = strolled({ round: 0, high: 5, away: 20 }, 106, { lift: 500, nearer: 100 }), close = strolled(far, 106, { lift: -500, nearer: 1e-4 });
+  assert.ok(far.high < 90 && far.away < 100 && close.high > 0 && close.away > 4);
+  assert.deepEqual(yielding({ round: 30, high: 10, away: 20 }, 106)[0], { to: { round: 30, high: 10, away: 20 }, cost: 0 });
+});
+
+test("the Depot: the railway with the most trains first, the longest train first, and room for it in a row", () => {
+  const own = [["b1", "B", 20], ["a1", "A", 30], ["a2", "A", 90]].map(([id, railway, lengthM]) => ({ id, railway, lengthM }) as DepotUnit);
+  assert.deepEqual(inOrder(own).map((r) => r.map(({ id }) => id)), [["a2", "a1"], ["b1"]]);
+  assert.deepEqual([named("CP LE 5600"), named("RhB ABe 8/12 «Allegra»")], [{ kind: "CP LE", series: "5600" }, { kind: "RhB ABe", series: "8/12" }]);
+  assert.equal(rowM(own), 100);
+});
+
+test("the Depot says of every train what its profile says, and has a picture of all that have a model", () => {
+  const root = new URL("../", import.meta.url), told = read<DepotUnit[]>("assets/menu/depot/depot.json");
+  const now = inDepot((path) => readFileSync(new URL(path, root), "utf8"), (path) => readdirSync(new URL(path, root)));
+  assert.deepEqual(told, JSON.parse(JSON.stringify(now)), "run tools/depot-pictures.ts again");
+  assert.deepEqual(readdirSync(new URL("assets/menu/depot/", root)).filter((file) => file.endsWith(".webp")).sort(), told.filter(({ modelled }) => modelled).map(({ id }) => `${id}.webp`).sort());
 });
 
 test("the earth: the sun, the ground, and a camera that has every place in its picture", () => {
@@ -215,6 +248,15 @@ test.skipIf(!HAS)("the train in the first picture is the next one from there, wh
     assert.equal(times[0].arr, null);
     assert.equal(times.at(-1)!.dep, null);
     assert.ok(times[1].arr! > dep.getTime());
+  }
+});
+
+test.skipIf(!HAS)("every train of the Depot that has a model stands somewhere in the days to come", () => {
+  const timetable = read<Timetable>("timetable/timetable.json"), rail = { timetable, board: openBoard(timetable, []) }, now = new Date("2026-12-30T10:15Z");
+  for (const { id, modelled } of read<DepotUnit[]>("assets/menu/depot/depot.json")) {
+    if (!modelled) continue;
+    const it = trainOf(rail, id, now);
+    assert.ok(it && it.train === id && it.calls[0].dep! > now, id);
   }
 });
 

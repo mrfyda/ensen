@@ -10,6 +10,7 @@ import { Behind } from "./behind.ts";
 import { lisbonTimeOf } from "./board.ts";
 import { now } from "./clock.ts";
 import { $, need } from "./dom.ts";
+import { depot } from "./depot.ts";
 import { driveFrom } from "./drive-from.ts";
 import { home, WORDS } from "./home.ts";
 import { deedOf, SAID } from "./keys.ts";
@@ -31,14 +32,14 @@ const menu: Menu = {
   rail: null, none: null, behind: new Behind(free), map: null,
   go(to, ...parts) { history.pushState(null, "", `#${hashOf(to, ...parts)}`); show(); },
   stay(to, ...parts) { history.replaceState(null, "", `#${hashOf(to, ...parts)}`); },
-  drive(train, at) { if (!leaving) drive(train, at); },
+  drive(train, at, to) { if (!leaving) drive(train, at, to); },
 };
 
 const SCREENS: Record<ScreenName, (parts: string[]) => Screen> = {
   home: () => home(menu),
   drive: (parts) => driveFrom(menu, parts),
   watch: () => later("Watch"),
-  depot: () => later("Depot"),
+  depot: (parts) => depot(menu, parts),
   "cab-rides": () => later("Cab rides"),
 };
 const later = (word: string): Screen => ({ root: made(`<section class="column"><h2>${word}</h2><p class="facts">Not built yet.</p></section>`), mapped: false, where: "", does() {} });
@@ -55,7 +56,7 @@ function show() {
   back.hidden = to === "home";
   about.hidden = to !== "home";
   keys.textContent = screen.keys ?? SAID[to];
-  (screen.root.querySelector<HTMLElement>("[role=listbox]:not([hidden])") ?? (to === "home" ? null : screen.root.querySelector("button")))?.focus({ preventScroll: true });
+  (screen.root.querySelector<HTMLElement>("[role=listbox]:not([hidden])") ?? (to === "home" ? null : screen.root.tabIndex < 0 && screen.root.hasAttribute("tabindex") ? screen.root : screen.root.querySelector("button")))?.focus({ preventScroll: true });
   document.title = to === "home" ? "沿線 ENSEN" : `${WORDS.find((w) => w.screen === to)!.word} · 沿線 ENSEN`;
   tick();
   if (screen.mapped && menu.rail) void openMap();
@@ -86,7 +87,7 @@ function pressed(e: KeyboardEvent) {
   const deed = deedOf(name, e.key);
   if (!deed) return;
   e.preventDefault();
-  if (deed === "leave") menu.go("home");
+  if (deed === "leave") up();
   else if (deed === "music") mute();
   else if (deed === "about") void tellAbout();
   else screen!.does(deed, e.key);
@@ -95,14 +96,15 @@ async function tellAbout() { (await import("./about.ts")).about(menu.rail?.timet
 function mute() { sound.textContent = Music.toggle() ? "Music on" : "Music off"; }
 addEventListener("keydown", pressed);
 addEventListener("pointerdown", Music.touch);
-back.onclick = () => menu.go("home");
+const up = () => menu.go(...screen!.up ?? ["home"] as const);
+back.onclick = up;
 about.onclick = () => void tellAbout();
 sound.onclick = mute;
 sound.textContent = Music.isOn() ? "Music on" : "Music off";
 addEventListener("popstate", () => { if (leaving) location.reload(); else show(); });
 
 // ── Into the cab ─────────────────────────────────────────────────────────
-function drive(train: TrainWithCalls, at: number) {
+function drive(train: TrainWithCalls, at: number, to = name === "home" ? "home" : undefined) {
   leaving = true;
   clearInterval(ticking);
   screen!.leave?.();
@@ -111,7 +113,7 @@ function drive(train: TrainWithCalls, at: number) {
   behind.forget();
   if (along) { behind.rest(false); root.classList.remove("mapped"); } else if (screen!.mapped) behind.dispose();
   toTheCab({
-    ...wayTo(train, at, name === "home" ? "home" : undefined),
+    ...wayTo(train, at, to),
     glides(glide) { if (along) behind.backdrop?.enter(glide); else map?.enter(glide); },
     arrived() { setTimeout(() => { behind.dispose(); map?.dispose(); root.remove(); }, FADES_MS); },
   });

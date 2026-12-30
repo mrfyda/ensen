@@ -1,7 +1,7 @@
 // The timetable and its board, for every screen that has to do with trains.
 
 import { MissingFile } from "../content/fetch-json.ts";
-import { departures, loadTimetable, trainOn } from "../content/timetable.ts";
+import { departures, lisbonDate, loadTimetable, trainOn } from "../content/timetable.ts";
 import { openBoard } from "./board.ts";
 
 import type { Station } from "../content/timetable.ts";
@@ -29,6 +29,16 @@ export function homeTrain(rail: Railway, after: Date): TrainWithCalls | null {
       const it = trainOn(timetable, number, date)!;
       if (it.calls[0].station.id === station.id) return it;
     }
+  }
+  return null;
+}
+
+/** The train of a Unit that can be looked at where it begins: of those of the next day that has any, the first from the least of their stations, which have the sky over them. A Unit that buses stand in for all these days stands where it would run. */
+export function trainOf({ timetable, board }: Railway, unit: string, after: Date): TrainWithCalls | null {
+  const numbers = new Set(timetable.trips.filter((t) => timetable.assignments[t.assignment].train === unit).map((t) => t.number));
+  for (const buses of [false, true]) for (let day = 0; day < LOOKS_DAYS; day++) {
+    const date = lisbonDate(new Date(after.getTime() + day * DAY)), own = [...numbers].flatMap((number) => trainOn(timetable, number, date) ?? []).filter((t) => t.train === unit && t.bus === buses && t.calls[0].dep! > after);
+    if (own.length) return own.sort((a, b) => board.weight(a.calls[0].station.id) - board.weight(b.calls[0].station.id) || a.calls[0].dep!.getTime() - b.calls[0].dep!.getTime())[0];
   }
   return null;
 }
