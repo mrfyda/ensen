@@ -94,7 +94,7 @@ async function assemble(sources: ServiceSources<TrainProfile>, id: string): Prom
   const date = new Date(Date.parse(tt.feed.from) + tt.calendars[trip.calendar].indexOf("1") * 86_400_000).toISOString().slice(0, 10);
   return (await timetabledService(sources, trip.number, date))!.runs.map((run) => ({ run, builder: new WorldBuilder({
     index: sources.index, piece: sources.piece, scenery: readJson("scenery/index.json"), ground: async (q) => square(`scenery/ground/${q}.json`), things: async (q) => square(`scenery/things/${q}.json`),
-    rock: readJson("network/rock.json"), bridges: readJson("network/bridges.json"), tunnels: readJson("network/tunnels.json"), roads: { index: readJson("network/roads.json"), square: async (id: string) => readJson(`network/roads/${id}.json`) },
+    rock: readJson("network/rock.json"), bridges: readJson("network/bridges.json"), tunnels: readJson("network/tunnels.json"), canopies: readJson("network/canopies.json"), roads: { index: readJson("network/roads.json"), square: async (id: string) => readJson(`network/roads/${id}.json`) },
   }, { track: runTrack(run), names: {}, sleeperSpacingM: 0.6, wireM: 5.5 }, null) }));
 }
 

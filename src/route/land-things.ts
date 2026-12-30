@@ -579,7 +579,7 @@ export class SquareThings {
 
   // ── What grows ───────────────────────────────────────────────────────────
   /** Every plant in a tile. `raster` is what `mark` and `markUse` drew; `far` how far a place is from the path, `rail` how high that is there, and `apart` how far the nearest track. */
-  plants(x: number, y: number, sizeM: number, at: Place, ground: GroundAt, raster: Uint8ClampedArray, far: (x: number, y: number) => number, shore: Shore | null = null, apart: Rails["apart"] = far, rail: (x: number, y: number) => number = () => Infinity, platforms: PlatformTop[] = []): Grown | null {
+  plants(x: number, y: number, sizeM: number, at: Place, ground: GroundAt, raster: Uint8ClampedArray, far: (x: number, y: number) => number, shore: Shore | null = null, apart: Rails["apart"] = far, rail: (x: number, y: number) => number = () => Infinity, platforms: PlatformTop[] = [], roof: Rails["roof"] = undefined): Grown | null {
     const rnd = mulberry(Math.round(x) * 31 + Math.round(y)), { coverKinds, leafKinds } = this.kinds, [level = -Infinity] = this.levels(x, y, sizeM);
     const cellAt = (px: number, py: number) => 4 * (Math.max(0, Math.min(RASTER - 1, Math.floor((1 - (py - y) / sizeM) * RASTER))) * RASTER + Math.max(0, Math.min(RASTER - 1, Math.floor(((px - x) / sizeM) * RASTER))));
     const waters = new Set<number>(), cell = (px: number, py: number) => Math.floor(px / 20) * 1e6 + Math.floor(py / 20);
@@ -596,7 +596,7 @@ export class SquareThings {
       drowned: (z) => z < level - 0.05 && z > level - DEEP_WATER_M,
       sight: (px, py) => { if (!waters.has(cell(px, py))) return Infinity; const eye = rail(px, py) + EYE_M; return eye - (eye - level) * Math.min(1, far(px, py) / WIDE_WATER_M); },
       byPlatform: (px, py, m) => slabs.some(({ p, box }) => px > box[0] - m && py > box[1] - m && px < box[2] + m && py < box[3] + m && (within(px, py, p) || edgeAway(px, py, p) < m)),
-      byRoad: (px, py, m) => !!this.near && this.near.off(px, py) < m, kept: (px, py) => !!this.near?.kept(px, py),
+      built: (px, py, m) => (!!this.near && this.near.off(px, py) < m) || (!!roof && roof(px, py) > ground(px, py) + 0.3), kept: (px, py) => !!this.near?.kept(px, py),
       into: (px, py) => (shore ? shore.into(px, py) : -1e3), salt: [...this.water?.sea ?? []].some((i) => meets(this.water!, i, x, y, x + sizeM, y + sizeM)),
     }, rnd);
     growth.sow();

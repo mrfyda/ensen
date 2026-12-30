@@ -123,6 +123,18 @@ test("masts stand on a deck's edge, off the tracks of other heights, and somewhe
   assert.ok(clear.every((m) => m <= -6 || m >= -2), `masts at ${clear}`);
 });
 
+test("no mast stands in the room of a train on a track that crosses at a slant", () => {
+  const slope = Math.tan(Math.PI / 3), slanting = (at: number) => { const points: number[] = [], z: number[] = []; for (let v = -30; v <= 30; v += 4) { points.push(at + v / slope, v); z.push(0); } return { main: false, points, z, wires: [] }; };
+  const tracks = Array.from({ length: 9 }, (_, i) => slanting(-200 + 48.5 * i)), over = overhead(plan({ tracks, pathWires: [[0, 199, 25000]] }));
+  let masts = 0;
+  for (const row of over.rows) for (const { masts: here } of over.held(row)) for (const m of here) {
+    const x = row.x + Math.sin(row.heading) * m, y = row.y - Math.cos(row.heading) * m;
+    for (let i = 0; i < 9; i++) assert.ok(Math.abs((x - (-200 + 48.5 * i)) * Math.sin(Math.PI / 3) - y * Math.cos(Math.PI / 3)) >= 2.09, `a mast at ${x.toFixed(1)}, ${y.toFixed(1)}`);
+    masts++;
+  }
+  assert.ok(masts > 10);
+});
+
 test("two tracks at different heights have masts of their own, and wires under a low bridge hang from it", () => {
   const own = straightTrack(1000), wires: [number, number, number][] = [[0, own.pathZ.length - 1, 25000]], beside = { points: own.path.map((v: number, i: number) => (i % 2 ? v - 4 : v)), z: own.pathZ.map((v: number) => v + 7.4), wires, main: true };
   const line = new Alignment(own), over = createOverheadLine(line, { ...own, pathWires: wires, tracks: [beside], bridges: [{ points: beside.points, z: beside.z }] } as never, new Tunnels(line), 5.4, 0);

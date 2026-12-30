@@ -21,7 +21,7 @@ const index = JSON.parse(fs.readFileSync("network/plants.json", "utf8")) as Netw
 /** A level tile, all of one use, with a straight track along x at y = 0. */
 const SOIL: Soil = {
   x: 0, y: -312, sizeM: 625, at: { x: 0, y: 0, z: 0 }, height: () => 0, cover: () => "wood", use: () => 0, row: () => null,
-  far: (_, y) => Math.abs(y), apart: (_, y) => (Math.abs(y) < 20 ? Math.abs(y) : Infinity), into: () => -1e3, inTown: () => false, drowned: () => false, salt: false, sight: () => Infinity, byPlatform: () => false, byRoad: () => false, kept: () => false,
+  far: (_, y) => Math.abs(y), apart: (_, y) => (Math.abs(y) < 20 ? Math.abs(y) : Infinity), into: () => -1e3, inTown: () => false, drowned: () => false, salt: false, sight: () => Infinity, byPlatform: () => false, built: () => false, kept: () => false,
 };
 function grown(use: Use | "", more: Partial<Soil> = {}) {
   const growth = new Growth({ ...SOIL, use: () => USE_LIST.indexOf(use as Use) + 1, ...more }, mulberry(1));
@@ -85,7 +85,7 @@ test("nothing grows on a platform, nor hangs over its edge", () => {
 });
 
 test("no shrub reaches over the edge of a road, no trunk stands on one, and shrubs leave a level crossing to be seen", () => {
-  const near = (x: number, _: number, m: number) => x > 200 - m && x < 206 + m, all = grown("t", { byRoad: near, kept: (x, y) => Math.hypot(x - 203, y) < 20 });
+  const near = (x: number, _: number, m: number) => x > 200 - m && x < 206 + m, all = grown("t", { built: near, kept: (x, y) => Math.hypot(x - 203, y) < 20 });
   assert.ok(all.length > 500 && !all.some((p) => near(p.x, p.y, LOOKS[p.kind].low ? 0.4 * p.high * LOOKS[p.kind].crown[0] : 0.4)));
   assert.ok(!all.some((p) => LOOKS[p.kind].low && Math.hypot(p.x - 203, p.y) < 20));
 });

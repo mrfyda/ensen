@@ -39,8 +39,8 @@ export interface Soil {
   sight(x: number, y: number): number;
   /** Whether a platform is nearer than so many metres. */
   byPlatform(x: number, y: number, m: number): boolean;
-  /** Whether a road or a car park is nearer than so many metres; and whether low plants are cut there because of a level crossing. */
-  byRoad(x: number, y: number, m: number): boolean;
+  /** Whether a road, a car park or a tunnel that comes out of the ground is nearer than so many metres; and whether low plants are cut there because of a level crossing. */
+  built(x: number, y: number, m: number): boolean;
   kept(x: number, y: number): boolean;
   inTown(x: number, y: number): boolean;
   /** Whether ground so high (m above the sea) is under water that is near. */
@@ -225,7 +225,7 @@ export class Growth {
     const d = soil.far(x, y) < YARDS_M ? Math.min(soil.apart(x, y), 1e3) : 1e3;
     let h = highM || (least + rnd() * (tall - least)) * size;
     const about = low ? 0.6 * h * wide : 0.5;
-    if (soil.byPlatform(x, y, about) || soil.byRoad(x, y, about) || (low && soil.kept(x, y))) return false;
+    if (soil.byPlatform(x, y, about) || soil.built(x, y, about) || (low && soil.kept(x, y))) return false;
     if (d < 1e3 || most < h) {
       const room = Math.min(most, (d - (low ? LOW_CLEAR_M : CLEAR_M)) / wide);
       if (room < h) h = room;
@@ -281,7 +281,7 @@ export class Growth {
   }
 
   private vines(here: (x: number, y: number) => boolean): void {
-    const { soil, rnd } = this, grows = (x: number, y: number) => here(x, y) && soil.cover(x, y) !== "bare" && !soil.byRoad(x, y, 0.3);
+    const { soil, rnd } = this, grows = (x: number, y: number) => here(x, y) && soil.cover(x, y) !== "bare" && !soil.built(x, y, 0.3);
     for (const [many, upTo, clear] of [[1, ROWS_FROM_M, 8], [ROW_OF, VINES_M, 12]]) {
       const step = Math.sqrt(VINE_EACH * many), n = Math.floor(soil.sizeM / step);
       for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
