@@ -85,10 +85,14 @@ class Sheet {
   }
   geometry(bulging: boolean): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry();
-    for (const [name, list, size] of [["position", this.pos, 3], ["normal", this.nor, 3], ["uv", this.uv, 2], ["dark", this.dark, 1], ["cross", this.cross, 4]] as const) g.setAttribute(name, new THREE.Float32BufferAttribute(list, size));
+    for (const [name, list, size] of [["position", this.pos, 3], ["uv", this.uv, 2], ["dark", this.dark, 1], ["cross", this.cross, 4]] as const) g.setAttribute(name, new THREE.Float32BufferAttribute(list, size));
     g.setAttribute("color", new THREE.Uint8BufferAttribute(Uint8Array.from(this.color, (v) => Math.round(255 * Math.max(0, Math.min(1, v)))), 4, true));
     g.setIndex(this.index);
-    if (bulging) g.computeVertexNormals();
+    if (bulging) g.computeVertexNormals(); else {
+      const nor = new Int8Array((4 * this.nor.length) / 3);                      // by fours, as the card likes them
+      this.nor.forEach((v, i) => { nor[4 * Math.floor(i / 3) + (i % 3)] = Math.round(127 * v); });
+      g.setAttribute("normal", new THREE.BufferAttribute(nor, 4, true));
+    }
     return g;
   }
 }
@@ -227,11 +231,15 @@ export function lineTunnel(t: Tunnels, bore: Bore, look: TunnelLook, centre: Pla
     add(0, 2.02, 0.055, BLACK); if (bore.wired) { add(0, 1.92, 0.04, BLACK); add(1, look.main ? 2.5 : 2.02, 0.06, BLACK, 0.03); if (look.walls === "concrete") add(0, 2.12, 0.05, ZINC, 0); }
     const HANG_M = 2.5, count = Math.round((long - 2) / (HANG_M / 2)), hung = Array.from({ length: count + 1 }, (_, i) => at(bore.from + 1 + ((long - 2) * i) / count)), to = sheet(look.walls);
     const side = (r: Row, s: 0 | 1, d: number) => (s ? r.a.right - d : r.a.left + d);
-    for (const l of lines) for (let i = 0; i < count; i++) {
-      const [p, q] = [hung[i], hung[i + 1]], s = (p.s + q.s) / 2, a = t.across(bore, s), sign = l.side ? -1 : 1;
-      if (opens(s, a, (l.side ? a.right : a.left), l.up)) continue;
-      const k = [p, q].flatMap((r, j) => [0, 1].map((top) => { const up = l.up + (top ? l.high : 0) - ((i + j) % 2 ? l.sag : 0); return to.corner(r.place(side(r, l.side, l.from), up), r.way(sign, top ? 1.2 : -0.5), [0, 0], r.dark, r.cross(side(r, l.side, l.from), up), l.color); }));
-      to.quad(k[0], k[1], k[2], k[3]);
+    for (const l of lines) {
+      // One that does not sag needs no more corners than the tunnel's bends do.
+      const each = l.sag ? 1 : 4, sign = l.side ? -1 : 1;
+      let before: number[] | null = null, was = NaN;
+      for (let i = 0; i <= count; i = i < count ? Math.min(count, i + each) : count + 1) {
+        const r = hung[i], now = [0, 1].map((top) => { const up = l.up + (top ? l.high : 0) - (i % 2 ? l.sag : 0); return to.corner(r.place(side(r, l.side, l.from), up), r.way(sign, top ? 1.2 : -0.5), [0, 0], r.dark, r.cross(side(r, l.side, l.from), up), l.color); }), s = (r.s + was) / 2;
+        if (before) { const a = t.across(bore, s); if (!opens(s, a, l.side ? a.right : a.left, l.up)) to.quad(before[0], before[1], now[0], now[1]); }
+        before = now; was = r.s;
+      }
     }
     // A bracket under them, where they do not sag.
     for (const s of [0, 1] as const) {

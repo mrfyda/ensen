@@ -149,7 +149,7 @@ function createSurfaces(): Surfaces {
   const ballast = pictured("ballast", 0x9b9085, { vertexColors: true });
   const scatter = ballast.clone();
   Object.assign(scatter, { alphaMap: surfacePicture("ballast-height", 0xc0c0c0, true), alphaTest: 0.49, alphaToCoverage: true });
-  return {
+  const all = {
     ballast: shutOut(ballast), scatter: shutOut(scatter),
     stones: shutOut(new THREE.MeshStandardMaterial({ map: surfacePicture("stone", 0xf0f0f0), vertexColors: true, roughness: 0.95 })),
     // Drawn at 0 too, or its shader would be made as the train moves off.
@@ -165,11 +165,13 @@ function createSurfaces(): Surfaces {
     deck: shutOut(new THREE.MeshStandardMaterial({ map: concrete, color: 0xb5b0a6, roughness: 0.9, side: THREE.DoubleSide })),
     ground: shutOut(new THREE.MeshStandardMaterial({ map: groundTexture(), roughness: 1, side: THREE.DoubleSide, vertexColors: true }), "ground"),
     ashlar: masonry("ashlar"), formwork: masonry("formwork"), dressed: masonry("dressed"),
-    ...(Object.fromEntries(LININGS.map((of) => [`${of} lining`, liningLook(of)])) as Record<Inner, THREE.MeshStandardMaterial>),
     grass: shutOut(new THREE.MeshStandardMaterial({ map: tuftTexture(), color: 0xe6dec2, alphaTest: 0.35, alphaToCoverage: true, roughness: 1 })),
     painted: shutOut(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.1 })),
-    lampglass: alwaysLit(shutOut(new THREE.MeshStandardMaterial({ color: 0xd8dad8, roughness: 0.4, emissive: 0xffe2b0, emissiveIntensity: 0 }))),
+    lampglass: alwaysLit(shutOut(new THREE.MeshStandardMaterial({ color: 0xd8dad8, roughness: 0.4, emissive: 0xffe2b0, emissiveIntensity: 0 }))), "concrete lining": liningLook("concrete"),
   };
+  // Of one kind they are all one program: the others and their pictures are made when a tunnel is.
+  for (const of of LININGS) if (of !== "concrete") Object.defineProperty(all, `${of} lining`, { enumerable: false, get: () => liningLook(of) });
+  return all as typeof all & Record<Inner, THREE.MeshStandardMaterial>;
 }
 
 /** The glass of a tunnel's lamps shines whatever the hour. Which light it has is told by its `lamp`. */
