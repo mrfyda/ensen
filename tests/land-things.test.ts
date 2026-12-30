@@ -3,7 +3,9 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 
-import { RASTER, RISES, SquareThings } from "../src/route/land-things.ts";
+import { USE_LIST } from "../src/route/land-use.ts";
+import { RASTER, RISES, SquareThings, useProof } from "../src/route/land-things.ts";
+import { FIRST } from "../src/route/plant-kinds.ts";
 
 import type { BufferGeometry } from "three";
 import type { Scenery, SceneryThings } from "../schemas/types.js";
@@ -64,14 +66,14 @@ test("a roof over a platform is high enough to stand under, whatever the map say
 
 test("vines stand in rows that keep level along a slope", () => {
   const raster = new Uint8ClampedArray(4 * RASTER * RASTER), slope = 0.4, rise = RISES.indexOf(0.8);
-  for (let i = 0; i < raster.length; i += 4) raster.set([1, rise, 3, 255], i);
-  SquareThings.settle(raster);
-  const vines = new SquareThings(KINDS, "0_0", null, { id: "0_0" }, 625).plants(0, 0, 625, AT, (x) => slope * x, raster, () => 50).get("vine")!;
-  assert.ok(vines.length / 5 > 10_000);
-  for (let i = 0; i < vines.length; i += 5) {
-    const level = (vines[i + 1] + 0.1) / 0.8;
-    assert.ok(Math.abs(level - Math.floor(level) - 0.5) < 1e-6, "in the middle between two terraces");
-    assert.ok(Math.abs(Math.abs(vines[i + 3]) - Math.PI / 2) < 1e-6, "and along it, not up it");
+  for (let i = 0; i < raster.length; i += 4) raster.set([1, rise, 0, 255], i);
+  const { places, looks } = new SquareThings(KINDS, "0_0", null, { id: "0_0" }, 625).plants(0, 0, 625, AT, (x) => slope * x, raster, () => 50, null, () => Infinity)!;
+  const vines = Array.from({ length: places.length / 4 }, (_, i) => i).filter((i) => looks[4 * i] === FIRST.vine);
+  assert.ok(vines.length > 10_000);
+  for (const i of vines) {
+    const level = (slope * places[4 * i]) / 0.8;
+    assert.ok(Math.abs(level - Math.floor(level) - 0.5) < 1e-3, "in the middle between two terraces");
+    assert.ok([64, 192].includes(looks[4 * i + 1]), "and along it, not up it");
   }
 });
 
@@ -79,6 +81,12 @@ test("the edge between two kinds of ground is not taken for a third", () => {
   const raster = new Uint8ClampedArray([1, 0, 3, 255, 3, 0, 27, 255, 2, 0, 15, 255, 200, 0, 255, 255, 100, 0, 128, 255]);
   SquareThings.settle(raster);
   assert.deepEqual([0, 4, 8, 12, 16].map((i) => raster[i]), [1, 3, 0, 200, 0]);
+  // Nor on the land-use map, however much of a pixel each of them has.
+  const read = (red: number, blue: number) => { const it = new Uint8ClampedArray(4); SquareThings.addUse(it, new Uint8ClampedArray([red, 0, blue, 255]), 1); return it[2]; };
+  for (let a = 0; a <= USE_LIST.length; a++) for (let b = 0; b < a; b++) for (let f = 0; f <= 1; f += 1 / 64) {
+    const kind = read(...[10 * a, 10 * b].map((v, i) => [v, useProof([a, b][i])]).reduce((p, q) => p.map((v, k) => Math.round(v * (1 - f) + q[k] * f))) as [number, number]);
+    assert.ok([0, a, b].includes(kind), `${f} of the way from ${a} to ${b} is read as ${kind}`);
+  }
 });
 
 test("a town at the water has a quay, and a hillside has none", () => {

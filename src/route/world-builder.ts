@@ -15,21 +15,25 @@ import { BridgeBook } from "./bridge-book.ts";
 import { hungBridge } from "./hung-bridge.ts";
 import { LandSquare } from "./land.ts";
 import { settledBy, squareMesh, tileMesh, TILES } from "./land-mesh.ts";
-import { BARE, BY_TRACK_M, COLOUR, mulberry, OPEN_LAND, RASTER, SquareThings } from "./land-things.ts";
+import { GREEN_M } from "./growth.ts";
+import { BARE, BY_TRACK_M, mulberry, RASTER, SquareThings } from "./land-things.ts";
+import { LandUse } from "./land-use.ts";
 import { NearTrack } from "./near-track.ts";
 import { createOverheadLine } from "./overhead-line.ts";
+import { landColour, seasonOf } from "./season.ts";
 import { Tunnels } from "./tunnels.ts";
 import { CHUNK_M, createPartsBuilder, lampLight } from "./world-parts.ts";
 
 import type { Alignment, TrackPlan } from "./alignment.ts";
 import type { Rock } from "./earth-look.ts";
 import type { Digging, Heights } from "./land-mesh.ts";
-import type { Rails, Species } from "./land-things.ts";
+import type { Grown } from "./growth.ts";
+import type { Rails } from "./land-things.ts";
 import type { Ground, RunTrack, Stretch } from "./near-track.ts";
 import type { Place } from "./ribbon.ts";
 import type { Bore } from "./tunnels.ts";
 import type { Board, Part, PartsBuilder } from "./world-parts.ts";
-import type { NetworkBridges, NetworkPiece, NetworkRock, RailwayNetwork, Scenery, SceneryGround, SceneryThings } from "../../schemas/types.js";
+import type { NetworkBridges, NetworkPiece, NetworkPlants, NetworkPlantsSquare, NetworkRock, RailwayNetwork, Scenery, SceneryGround, SceneryThings } from "../../schemas/types.js";
 
 export interface WorldSources {
   index: RailwayNetwork;
@@ -40,6 +44,8 @@ export interface WorldSources {
   rock?: NetworkRock;
   /** Left out, all bridges are of concrete. */
   bridges?: NetworkBridges;
+  /** Left out, what grows is what is usual in the region. */
+  plants?: { index: NetworkPlants; square(id: string): Promise<NetworkPlantsSquare> };
   ground(id: string): Promise<SceneryGround>;
   things(id: string): Promise<SceneryThings>;
 }
@@ -51,6 +57,8 @@ export interface WorldRun {
   sleeperSpacingM: number;
   /** Height of the contact wire above the rail (m). */
   wireM: number;
+  /** The date of the drive, as 2026-12-28. Left out, it is winter. */
+  day?: string;
 }
 
 /** Something to build. A length by its number, a tile and a square by their place, a tunnel by its name. */
@@ -75,7 +83,7 @@ export type Made = { centre: Place } & (
     roofed: number[];
   }
   | { what: "tunnel"; id: string; parts: Part[] }
-  | { what: "tile"; id: string; ground: THREE.BufferGeometry; picture: Picture; marks: Picture; rock: Rock | null; houses: THREE.BufferGeometry | null; boards: Board[]; spans: THREE.BufferGeometry | null; walls: { stone: THREE.BufferGeometry | null; plaster: THREE.BufferGeometry | null; steel: THREE.BufferGeometry | null }; wet: number[]; shore: Uint8Array<ArrayBuffer> | null; plants: { species: Species; places: Float32Array }[] }
+  | { what: "tile"; id: string; ground: THREE.BufferGeometry; picture: Picture; marks: Picture; rock: Rock | null; houses: THREE.BufferGeometry | null; boards: Board[]; spans: THREE.BufferGeometry | null; walls: { stone: THREE.BufferGeometry | null; plaster: THREE.BufferGeometry | null; steel: THREE.BufferGeometry | null }; wet: number[]; shore: Uint8Array<ArrayBuffer> | null; plants: Grown | null }
   | { what: "square"; id: string; ground: THREE.BufferGeometry; picture: Picture; houses: THREE.BufferGeometry | null; water: THREE.BufferGeometry | null; hung: THREE.BufferGeometry | null }
 );
 
@@ -99,8 +107,8 @@ const BY_TILE_M = 110;
 export const TILE_M = 625;
 /** How far out of its tile a thing can reach: a platform's roof is this long. */
 const LONG_M = 320;
-/** How far from the track plants are drawn at all, and houses with their doors and eaves. */
-const GREEN_M = 520, CLOSE_M = 220;
+/** How far from the track houses have their doors and eaves. */
+const CLOSE_M = 220;
 
 export const boreId = (b: Bore) => `${Math.round(b.from)}:${b.left[0].toFixed(1)}`;
 
@@ -121,16 +129,19 @@ export class WorldBuilder {
   private readonly rasters = new Map<string, Uint8ClampedArray>();
   private readonly canvas: ((px: number) => OffscreenCanvas) | null;
   private readonly patches: OffscreenCanvas[] = [];
+  private readonly use: LandUse | null;
+  private readonly season;
   private readonly tints = new Map<string, readonly [number, number, number]>();
 
   constructor(sources: WorldSources, run: WorldRun, canvas: ((px: number) => OffscreenCanvas) | null) {
     this.sources = sources; this.run = run; this.canvas = canvas; this.bridges = new BridgeBook(sources.bridges);
+    this.use = sources.plants ? new LandUse(sources.plants.index, sources.plants.square) : null; this.season = seasonOf(run.day);
     const names = new Map(sources.index.stops.map((s) => [s.id, s.name]));
     this.track = new NearTrack(run.track, sources.index, (id) => sources.piece(id), (stop) => run.names[stop] ?? names.get(stop) ?? stop, {
       at: (x, y) => this.land.at(x, y), near: (line, from, to) => this.land.along(line, from, to),
       roofs: (outline) => [...new Set(outline.flatMap((x, i) => (i % 2 ? [] : [this.land.things(x, outline[i + 1])])))].flatMap((things) => things?.roofsBy(outline) ?? []),
     } satisfies Ground);
-    this.land = new Land(sources, this.track.line, (x, y) => this.bridges.hungRoad(x, y));
+    this.land = new Land(sources, this.track.line, (x, y) => this.bridges.hungRoad(x, y), this.use);
     const { points: p } = this.track.line;
     for (let i = 0; i < p.length / 2; i++) {
       const key = tileId(p[2 * i], p[2 * i + 1]), list = this.along.get(key);
@@ -242,10 +253,7 @@ export class WorldBuilder {
     const lies = (u: number, v: number) => settledBy(rails, u, v, at(u, v));
     const heights: Heights = { at, square: () => square?.land ?? null }, ground = tileMesh(heights, centre, TILE_M, dig, shore);
     lampsOn(ground, centre, platforms.filter((p) => p.outline.some((_, i) => i % 2 === 0 && p.outline[i] > x - 20 && p.outline[i] < x + TILE_M + 20 && p.outline[i + 1] > y - 20 && p.outline[i + 1] < y + TILE_M + 20)));
-    const plants: { species: Species; places: Float32Array }[] = [], raster = await this.raster(tx, ty), far = this.farFromPath(x, y);
-    if (things && raster && far) {
-      for (const [species, places] of things.plants(x, y, TILE_M, centre, lies, raster, far, shore)) plants.push({ species, places: matrices(places, species === "leafy" || species === "bush" ? 1.12 : 1) });
-    }
+    const raster = await this.raster(tx, ty), far = this.farFromPath(x, y), plants = things && raster && far ? things.plants(x, y, TILE_M, centre, lies, raster, far, shore, rails.apart) : null;
     const spans = things?.spans(x, y, TILE_M, centre, lies, rails, surveyed, !!STONE_OF[this.rockAt(x + TILE_M / 2, y + TILE_M / 2) ?? "earth"]);
     return {
       what: "tile", id, centre, wet: things?.levels(x, y, TILE_M) ?? [], shore: shore?.picture() ?? null, ground: bounded(ground), picture: this.picture(TILE_PX, x, y, TILE_M, square, false), marks: await this.marks(ours.length ? NEAR_PX : TILE_PX, x, y, square, rails), rock: this.rockAt(x + TILE_M / 2, y + TILE_M / 2),
@@ -256,6 +264,7 @@ export class WorldBuilder {
   private async square(id: string): Promise<Made> {
     const { cellM } = this.sources.index, [x, y] = id.split("_").map((v) => Number(v) * cellM), square = await this.land.glance(id), centre = { x, y, z: 0 };
     if (!square) return { what: "square", id, centre, ground: new THREE.BufferGeometry(), picture: null, houses: null, water: null, hung: null };
+    await this.use?.near(x, y, x + cellM, y + cellM);
     const { land, things } = square, water = new SquareThings(this.sources.scenery!, id, square.ground, null, TILE_M).waters(centre);
     return {
       what: "square", id, centre, ground: bounded(squareMesh(land)), picture: this.picture(SQUARE_PX, x, y, cellM, square, true),
@@ -278,7 +287,7 @@ export class WorldBuilder {
   /** How far places in a tile are from the path, to the nearest few metres; null where all of them are too far for plants. */
   private farFromPath(x: number, y: number): ((x: number, y: number) => number) | null {
     const { points: p } = this.track.line, CELL = 625 / 40, n = 40, near: number[] = [], [tx, ty] = [Math.round(x / TILE_M), Math.round(y / TILE_M)];
-    for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) for (const i of this.along.get(`${tx + a}_${ty + b}`) ?? []) if (i % 2 === 0) near.push(p[2 * i], p[2 * i + 1]);
+    for (let a = -2; a <= 2; a++) for (let b = -2; b <= 2; b++) for (const i of this.along.get(`${tx + a}_${ty + b}`) ?? []) if (i % 2 === 0) near.push(p[2 * i], p[2 * i + 1]);
     if (!near.length) return null;
     const grid = new Float32Array((n + 1) ** 2);
     let least = Infinity;
@@ -297,9 +306,9 @@ export class WorldBuilder {
   private picture(px: number, x: number, y: number, sizeM: number, square: Square | null, far: boolean): Picture {
     if (!this.canvas || !square) return null;
     const canvas = this.canvas(px), ctx = canvas.getContext("2d")!;
-    ctx.fillStyle = OPEN_LAND;
+    ctx.fillStyle = landColour("open", this.season, x + sizeM / 2, y + sizeM / 2);
     ctx.fillRect(0, 0, px, px);
-    square.things?.paint(ctx, x, y, sizeM, far);
+    square.things?.paint(ctx, x, y, sizeM, far, this.season);
     // No land is of one colour. The same patches near and far, so that nothing shows where one ends.
     ctx.globalCompositeOperation = "soft-light";
     for (const [k, wideM] of PATCHES_M.entries()) {
@@ -337,11 +346,16 @@ export class WorldBuilder {
     if (made) return made;
     const x = tx * TILE_M, y = ty * TILE_M, square = await this.land.load(x + 1, y + 1);
     if (!this.canvas || !square?.things) return null;
-    const ctx = this.canvas(RASTER).getContext("2d", { willReadFrequently: true })!;
-    ctx.fillStyle = "#000"; ctx.fillRect(0, 0, RASTER, RASTER);
-    square.things.mark(ctx, x, y, TILE_M, (u, v) => square.land.at(u, v));
-    made = ctx.getImageData(0, 0, RASTER, RASTER).data;
+    await this.use?.near(x - 100, y - 100, x + TILE_M + 100, y + TILE_M + 100);
+    const { canvas } = this, { things, land } = square, drawn = (draw: "mark" | "markUse") => {
+      const ctx = canvas(RASTER).getContext("2d", { willReadFrequently: true })!;
+      ctx.fillStyle = "#000"; ctx.fillRect(0, 0, RASTER, RASTER);
+      things[draw](ctx, x, y, TILE_M, (u, v) => land.at(u, v));
+      return ctx.getImageData(0, 0, RASTER, RASTER).data;
+    };
+    made = drawn("mark");
     SquareThings.settle(made);
+    SquareThings.addUse(made, drawn("markUse"), 1 + this.sources.scenery!.coverKinds.indexOf("vineyard"));
     this.rasters.set(id, made);
     for (const old of this.rasters.keys()) if (this.rasters.size > 40) this.rasters.delete(old);
     return made;
@@ -367,9 +381,9 @@ export class WorldBuilder {
   }
 
   private tint(x: number, y: number): readonly [number, number, number] {
-    const kind = this.sources.scenery?.coverKinds[this.coverAt(x, y) - 1] ?? "";
-    let tint = this.tints.get(kind);
-    if (!tint) { const c = new THREE.Color(COLOUR[kind] ?? OPEN_LAND); this.tints.set(kind, tint = [c.r, c.g, c.b]); }
+    const kind = this.sources.scenery?.coverKinds[this.coverAt(x, y) - 1] ?? "open", key = `${kind} ${Math.round(x / 5000)} ${Math.round(y / 5000)}`;
+    let tint = this.tints.get(key);
+    if (!tint) { const c = new THREE.Color(landColour(kind, this.season, x, y)); this.tints.set(key, tint = [c.r, c.g, c.b]); }
     return tint;
   }
 }
@@ -479,8 +493,10 @@ class Land {
 
   private readonly hung: (x: number, y: number) => number | null;
 
-  constructor(sources: WorldSources, line: Alignment, hung: (x: number, y: number) => number | null) {
-    this.sources = sources; this.hung = hung;
+  private readonly use: LandUse | null;
+
+  constructor(sources: WorldSources, line: Alignment, hung: (x: number, y: number) => number | null, use: LandUse | null) {
+    this.sources = sources; this.hung = hung; this.use = use;
     this.cellM = sources.index.cellM;
     this.known = new Map(sources.scenery?.pieces.map((p) => [p.id, p.things]));
     this.standIn = levelWith(line);
@@ -524,7 +540,7 @@ class Land {
     };
     const [ground, things] = await Promise.all([or("The land here", this.sources.ground(id)), this.known.get(id) ? or("What stands on the land here", this.sources.things(id)) : null]);
     if (!ground) return null;
-    const square = { land: new LandSquare(ground, this.cellM), ground, things: things && new SquareThings(scenery!, id, ground, things, TILE_M) };
+    const square = { land: new LandSquare(ground, this.cellM), ground, things: things && new SquareThings(scenery!, id, ground, things, TILE_M, this.use) };
     square.things?.climb((x, y) => square.land.at(x, y), this.hung);
     if (this.asked.has(id)) this.there.set(id, square);
     return square;

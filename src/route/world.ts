@@ -2,7 +2,7 @@
 // all of one line at once (route-world.ts), or piece by piece from the national
 // network (network-world.ts).
 
-import type { Camera, Group, Mesh, Scene, Vector3 } from "three";
+import type { Camera, Group, Mesh, Scene, Vector3, WebGLRenderer } from "three";
 import type { Alignment } from "./alignment.ts";
 import type { Place } from "./ribbon.ts";
 import type { Tunnels } from "./tunnels.ts";
@@ -35,7 +35,7 @@ export interface World {
   /** Whether all there is to see close to a distance along the path is there. */
   readyAt(s: number): boolean;
   /** Puts every kind of surface in the scene for `compile`, so that none has to be when it first comes into view. */
-  prepare?(scene: Scene, compile: () => Promise<void>): Promise<void>;
+  prepare?(scene: Scene, compile: () => Promise<void>, renderer: WebGLRenderer): Promise<void>;
   /** Told which of the maps of the sun's shadows (sun-shadows.ts) is drawn next, to choose what throws shadows in it. */
   casts?(map: number): void;
   /** Lights windows, name boards and the like: 0 by day, 1 at night. */

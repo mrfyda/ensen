@@ -12,8 +12,11 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 
 import { unstep } from "../content/packed.ts";
 import { BED_M } from "./alignment.ts";
+import { Growth } from "./growth.ts";
 import { Houses, onPosts } from "./houses.ts";
+import { USE_LIST, USES } from "./land-use.ts";
 import { Ribbon } from "./ribbon.ts";
+import { landColour } from "./season.ts";
 import { REACH_M, Shore } from "./shores.ts";
 import { inside as within } from "./platform-forms.ts";
 import { masses, roomUnder } from "./bridges.ts";
@@ -22,9 +25,12 @@ import { Walls } from "./walls.ts";
 
 import type { Scenery, SceneryGround, SceneryThings } from "../../schemas/types.js";
 import type { Below } from "./bridges.ts";
+import type { Grown } from "./growth.ts";
 import type { House, Stand } from "./houses.ts";
+import type { LandUse, Use } from "./land-use.ts";
 import type { Place } from "./ribbon.ts";
 import type { Ramp, RoadLine } from "./road-bridges.ts";
+import type { Season } from "./season.ts";
 import type { WallKind } from "./walls.ts";
 import type { Board } from "./world-parts.ts";
 
@@ -40,26 +46,10 @@ interface Shapes {
   box: Float64Array;
 }
 
-export type Species = "leafy" | "needles" | "palm" | "bush" | "vine" | "reed";
-
-/** m² of ground for each plant, its height and how much that varies, and how far from the track there are any (m). */
-const PLANTS: Record<string, { species: Species; each: number; high: number; more: number; reach: number }> = {
-  wood: { species: "leafy", each: 60, high: 6, more: 6, reach: 500 },
-  scrub: { species: "bush", each: 70, high: 0.9, more: 1.8, reach: 260 },
-  orchard: { species: "leafy", each: 36, high: 2.6, more: 1.6, reach: 260 },
-  vineyard: { species: "vine", each: 5, high: 1, more: 0.35, reach: 150 },
-};
-const LEAF: Record<string, Species> = { needles: "needles", palm: "palm" };
 const ROW_APART_M = 8;
 /** Reeds stand in patches this long, along so much of the edge of a river or a lake without a tide, and are seen from so far (m). GUESSED. */
 const REEDS_M = 17, REEDY = 0.34, REEDS_SEEN_M = 140;
 
-/** The land's colour under each kind of cover, before grass or stones are drawn into it. */
-export const COLOUR: Record<string, string> = {
-  farmland: "#8d8459", grass: "#727d4c", vineyard: "#79744d", orchard: "#747650", scrub: "#666a47", wood: "#4a5334", sand: "#cbbb95", rock: "#8f897c",
-};
-/** Of land the map says nothing about. */
-export const OPEN_LAND = "#757650";
 const PAVED = "#a09a8e", EARTH = "#8f8268", SHORE = "#7f7860", ROAD_FAR = "rgba(120, 118, 112, 0.6)";
 const PATHS = new Set(["footway", "steps", "path"]), MAIN = new Set(["motorway", "trunk", "primary", "secondary"]);
 /** Houses with so many others near stand in a street, on paving; and a place with so many within some hundred metres is in a town. */
@@ -151,20 +141,21 @@ export class SquareThings {
   private readonly raised = new Map<number, number>();
   private readonly trees: { x: Float64Array; y: Float64Array; h: number[]; leaf: number[] } | null;
   private readonly rows: (Shapes & { h: number[]; leaf: number[] }) | null;
-  private readonly cover: (Shapes & { kind: number[]; leaf?: number[] }) | null;
+  private readonly cover: (Shapes & { kind: number[]; seen: Set<number> }) | null;
+  private readonly use: LandUse | null;
   private readonly roads: (Shapes & { w: number[]; kind: number[] }) | null;
   private readonly bridges: (Shapes & { w: number[]; kind: number[]; z: Float64Array }) | null;
   private readonly walls: (Shapes & { h: number[]; kind: number[] }) | null;
   private readonly water: (Shapes & { level: number[]; sea: Set<number> }) | null;
 
-  constructor(kinds: Scenery, id: string, ground: SceneryGround | null, things: SceneryThings | null, tileM: number) {
+  constructor(kinds: Scenery, id: string, ground: SceneryGround | null, things: SceneryThings | null, tileM: number, use: LandUse | null = null) {
     [this.x0, this.y0] = id.split("_").map((v) => Number(v) * kinds.cellM);
-    this.kinds = kinds; this.tileM = tileM;
+    this.kinds = kinds; this.tileM = tileM; this.use = use;
     const { x0, y0 } = this, t = things ?? { id };
     this.buildings = t.buildings ? { ...shapes(t.buildings, x0, y0), h: t.buildings.h, kind: t.buildings.kind, base: new Map((t.buildings.base ?? []).map(([i, z]) => [i, z / 10])) } : null;
     this.trees = t.trees ? { x: unstep(t.trees.x).map((v) => v + x0), y: unstep(t.trees.y).map((v) => v + y0), h: t.trees.h, leaf: t.trees.leaf } : null;
     this.rows = t.rows ? { ...shapes(t.rows, x0, y0), h: t.rows.h, leaf: t.rows.leaf } : null;
-    this.cover = t.cover ? { ...shapes(t.cover, x0, y0), kind: t.cover.kind, leaf: t.cover.leaf } : null;
+    this.cover = t.cover ? { ...shapes(t.cover, x0, y0), kind: t.cover.kind, seen: new Set(t.cover.satellite) } : null;
     this.roads = t.roads ? { ...shapes(t.roads, x0, y0), w: t.roads.w, kind: t.roads.kind } : null;
     this.bridges = t.bridges ? { ...shapes(t.bridges, x0, y0), w: t.bridges.w, kind: t.bridges.kind, z: unstep(t.bridges.z) } : null;
     this.walls = t.walls ? { ...shapes(t.walls, x0, y0), h: t.walls.h, kind: t.walls.kind } : null;
@@ -197,14 +188,18 @@ export class SquareThings {
 
   // ── On the map ───────────────────────────────────────────────────────────
   /** Draws the land's colours on a canvas that covers `sizeM` from a south-west corner. Roads and rows of vines are `marks`'s. */
-  paint(ctx: OffscreenCanvasRenderingContext2D, x: number, y: number, sizeM: number, far: boolean): void {
+  paint(ctx: OffscreenCanvasRenderingContext2D, x: number, y: number, sizeM: number, far: boolean, season: Season): void {
     const { px, trace } = this.canvas(ctx, x, y, sizeM), c = this.cover;
-    if (c) for (let i = 0; i < count(c); i++) {
-      if (!meets(c, i, x, y, x + sizeM, y + sizeM)) continue;
-      const kind = this.kinds.coverKinds[c.kind[i]];
-      ctx.fillStyle = kind === "farmland" ? field(c.box[4 * i] + c.box[4 * i + 1]) : COLOUR[kind] ?? OPEN_LAND;
-      trace(c, i, true);
-      ctx.fill("evenodd");
+    // What the map has lies over what the land-use map says, and that over what a satellite saw.
+    for (const seen of [true, false]) {
+      if (c) for (let i = 0; i < count(c); i++) {
+        if (c.seen.has(i) !== seen || !meets(c, i, x, y, x + sizeM, y + sizeM)) continue;
+        const kind = this.kinds.coverKinds[c.kind[i]], [u, v] = [(c.box[4 * i] + c.box[4 * i + 2]) / 2, (c.box[4 * i + 1] + c.box[4 * i + 3]) / 2];
+        ctx.fillStyle = kind === "farmland" ? field(c.box[4 * i] + c.box[4 * i + 1], season, u, v) : landColour(kind, season, u, v);
+        trace(c, i, true);
+        ctx.fill("evenodd");
+      }
+      if (seen) this.uses(x, y, sizeM, far, ctx, (use, u, v) => landColour(USES[use], season, u, v));
     }
     ctx.lineJoin = "round";
     // The foot of a bank, wet and trodden.
@@ -224,6 +219,47 @@ export class SquareThings {
     if (r && far) { ctx.strokeStyle = ROAD_FAR; for (let i = 0; i < count(r); i++) if (MAIN.has(this.kinds.roadKinds[r.kind[i]])) { ctx.lineWidth = Math.max(0.6, (r.w[i] / 10) * px); trace(r, i, false); ctx.stroke(); } }
   }
 
+  /** Fills each kind of the land-use map, which is told where it is; as rounded outlines, or from afar cell by cell. */
+  private uses(x: number, y: number, sizeM: number, far: boolean, ctx: OffscreenCanvasRenderingContext2D, colour: (use: Use, x: number, y: number) => string | null): void {
+    const { use } = this, px = ctx.canvas.width / sizeM, high = ctx.canvas.height;
+    if (!use) return;
+    if (far) {
+      const m = use.cellM;
+      for (let v = y; v < y + sizeM; v += m) for (let u = x, from = x, kind = use.at(x + m / 2, v + m / 2); u <= x + sizeM; u += m) {
+        const next = u < x + sizeM ? use.at(u + m / 2, v + m / 2) : -1;
+        if (next === kind) continue;
+        const fill = kind ? colour(USE_LIST[kind - 1], u, v) : null;
+        if (fill) { ctx.fillStyle = fill; ctx.fillRect((from - x) * px, high - (v + m - y) * px, (u - from) * px + 0.3, m * px + 0.3); }
+        from = u; kind = next;
+      }
+      return;
+    }
+    for (const [kind, rings] of use.outlines(x, y, sizeM)) {
+      const fill = colour(kind, x, y);
+      if (!fill) continue;
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      for (const p of rings) { for (let i = 0; i < p.length; i += 2) ctx[i ? "lineTo" : "moveTo"]((p[i] - x) * px, high - (p[i + 1] - y) * px); ctx.closePath(); }
+      ctx.fill("evenodd");
+    }
+  }
+
+  /** Does something for each block of a part of the land within its bounds: vineyards that only the land-use map has are planted block by block. */
+  private blocks(ctx: OffscreenCanvasRenderingContext2D, x: number, y: number, sizeM: number, ground: GroundAt, draw: (rise: number) => void): void {
+    const px = ctx.canvas.width / sizeM, high = ctx.canvas.height;
+    if (!this.use) return;
+    for (let v = y; v < y + sizeM; v += PLOT_M) for (let u = x; u < x + sizeM; u += PLOT_M) {
+      let any = false;
+      for (let a = 0; a <= PLOT_M && !any; a += this.use.cellM) for (let b = 0; b <= PLOT_M && !any; b += this.use.cellM) any = USE_LIST[this.use.at(u + a, v + b) - 1] === "v";
+      if (!any) continue;
+      const steep = [0.2, 0.5, 0.8].flatMap((f) => [0.2, 0.5, 0.8].map((g) => climbs(u + f * PLOT_M, v + g * PLOT_M, ground))).sort((a, b) => a - b);
+      ctx.save();
+      ctx.beginPath(); ctx.rect((u - x) * px, high - (v + PLOT_M - y) * px, PLOT_M * px, PLOT_M * px); ctx.clip();
+      draw(riseFor(steep[4]));
+      ctx.restore();
+    }
+  }
+
   /**
    * Marks where the ground needs sharper lines than its picture has. Red: how far inside a road's edge, half of
    * it at the edge itself. Green: none for a path, half for a street, full for a main road. Blue: rows of vines, by `RISES`.
@@ -232,6 +268,7 @@ export class SquareThings {
     const { px, trace } = this.canvas(ctx, x, y, sizeM), r = this.roads, c = this.cover, STEP = 0.4;
     ctx.globalCompositeOperation = "lighten";
     ctx.lineCap = ctx.lineJoin = "round";
+    this.blocks(ctx, x, y, sizeM, ground, (rise) => this.uses(x, y, sizeM, false, ctx, (use) => (use === "v" ? `rgb(0,0,${40 + 30 * rise})` : null)));
     if (c) for (let i = 0; i < count(c); i++) if (this.kinds.coverKinds[c.kind[i]] === "vineyard" && meets(c, i, x, y, x + sizeM, y + sizeM)) {
       ctx.fillStyle = `rgb(0,0,${40 + 30 * this.rise(i, ground)})`;
       trace(c, i, true);
@@ -255,9 +292,8 @@ export class SquareThings {
     if (known !== undefined) return known;
     const c = this.cover!, [from, to] = [c.start[c.ring[i]], c.start[c.ring[i] + 1]], every = Math.max(1, Math.floor((to - from) / 10)), [mx, my] = [(c.box[4 * i] + c.box[4 * i + 2]) / 2, (c.box[4 * i + 1] + c.box[4 * i + 3]) / 2];
     const steep: number[] = [];
-    for (let k = from; k < to; k += every) for (const f of [0.15, 0.6]) { const px = c.x[k] + f * (mx - c.x[k]), py = c.y[k] + f * (my - c.y[k]); steep.push(Math.hypot(ground(px + 10, py) - ground(px - 10, py), ground(px, py + 10) - ground(px, py - 10)) / 20); }
-    const slope = steep.sort((a, b) => a - b)[steep.length >> 1];
-    known = slope < 0.05 ? 0 : RISES.reduce((best, h, k) => (k && Math.abs(Math.log(h / (slope * VINES_APART_M))) < Math.abs(Math.log(RISES[best] / (slope * VINES_APART_M))) ? k : best), 1);
+    for (let k = from; k < to; k += every) for (const f of [0.15, 0.6]) steep.push(climbs(c.x[k] + f * (mx - c.x[k]), c.y[k] + f * (my - c.y[k]), ground));
+    known = riseFor(steep.sort((a, b) => a - b)[steep.length >> 1]);
     this.rises.set(i, known);
     return known;
   }
@@ -271,6 +307,22 @@ export class SquareThings {
     each(this.water, (i) => { ctx.lineWidth = 4 * px; trace(this.water!, i, true); ctx.fill("evenodd"); ctx.stroke(); });
     each(this.roads, (i) => { ctx.lineWidth = (this.roads!.w[i] / 10 + 1.5) * px; trace(this.roads!, i, false); ctx.stroke(); });
     each(this.buildings, (i) => { if (this.buildings!.base.has(i)) return; ctx.lineWidth = 5 * px; trace(this.buildings!, i, true); ctx.fill(); ctx.stroke(); });
+  }
+
+  /** The same for the land-use map: red is ten times a use's place in `USE_LIST`, and green a vineyard's in `RISES`. */
+  markUse(ctx: OffscreenCanvasRenderingContext2D, x: number, y: number, sizeM: number, ground: GroundAt): void {
+    const red = (use: Use, rise = 0) => { const k = USE_LIST.indexOf(use) + 1; return `rgb(${10 * k},${rise},${useProof(k)})`; };
+    this.uses(x, y, sizeM, false, ctx, (use) => (use === "v" ? null : red(use)));
+    this.blocks(ctx, x, y, sizeM, ground, (rise) => this.uses(x, y, sizeM, false, ctx, (use) => (use === "v" ? red(use, rise) : null)));
+  }
+
+  /** Adds what `markUse` drew to a raster that is settled: blue is the use, and green the rise of vineyards on either map. */
+  static addUse(raster: Uint8ClampedArray, uses: Uint8ClampedArray, vineyard: number): void {
+    for (let i = 0; i < raster.length; i += 4) {
+      const k = uses[i] / 10, is = Number.isInteger(k) && uses[i + 2] === useProof(k);
+      raster[i + 2] = is ? k : 0;
+      if (raster[i] !== vineyard) raster[i + 1] = is ? uses[i + 1] : 0;
+    }
   }
 
   /** Clears what `mark` drew of places on the edge between two kinds, which would read as a third. */
@@ -419,62 +471,36 @@ export class SquareThings {
   }
 
   // ── What grows ───────────────────────────────────────────────────────────
-  /** Every plant in a tile, by species, as x, y, z, heading and height for each. `raster` is what `mark` drew; `far` how far a place is from the track. */
-  plants(x: number, y: number, sizeM: number, at: Place, ground: GroundAt, raster: Uint8ClampedArray, far: (x: number, y: number) => number, shore: Shore | null = null): Map<Species, number[]> {
-    const out = new Map<Species, number[]>(), rnd = mulberry(Math.round(x) * 31 + Math.round(y));
-    const put = (species: Species, px: number, py: number, h: number, turn = rnd() * Math.PI) => {
-      let list = out.get(species);
-      if (!list) out.set(species, list = []);
-      list.push(px - at.x, ground(px, py) - at.z - 0.1, -(py - at.y), turn, h);
-    };
-    const cellAt = (px: number, py: number) => 4 * (Math.max(0, Math.min(RASTER - 1, Math.floor((1 - (py - y) / sizeM) * RASTER))) * RASTER + Math.max(0, Math.min(RASTER - 1, Math.floor(((px - x) / sizeM) * RASTER)))), kindAt = (px: number, py: number) => raster[cellAt(px, py)];
-    const kinds = new Set<number>();
-    for (let i = 0; i < raster.length; i += 4) kinds.add(raster[i]);
-    for (const k of kinds) {
-      const name = this.kinds.coverKinds[k - 1], plant = PLANTS[name];
-      if (!plant) continue;
-      const step = Math.sqrt(plant.each), n = Math.floor(sizeM / step), leaf = name === "wood" ? this.leafNear(x, y, sizeM, k - 1) : "leafy";
-      for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
-        const loose = name === "vineyard" ? 0.2 : name === "orchard" ? 0.3 : 1, px = x + (c + 0.5 + (rnd() - 0.5) * loose) * step, py = y + (r + 0.5 + (rnd() - 0.5) * loose) * step;
-        if (kindAt(px, py) !== k) continue;
-        const d = far(px, py);
-        // Further off fewer stand for many: a wood is seen by its edge and its top.
-        if (d < 9 || d > plant.reach || (d > 160 && rnd() > (name === "wood" ? 0.42 : 0.5))) continue;
-        const grown = d > 160 && name === "wood" ? 1.25 : 1, clear = d < 16 ? 0.6 : 1;
-        if (name === "vineyard") {
-          const row = inRow(px, py, RISES[raster[cellAt(px, py) + 1]] ?? 0, ground);
-          if (row && kindAt(row.x, row.y) === k) put("vine", row.x, row.y, plant.high + rnd() * plant.more, row.turn);
-          continue;
-        }
-        put(plant.species === "leafy" ? leaf : plant.species, px, py, (plant.high + rnd() * plant.more) * grown * clear);
-      }
-    }
-    const t = this.trees, tall = this.kinds.leafKinds;
-    /** Trees by the track are kept cut back from it. */
-    const single = (species: Species, px: number, py: number, h: number) => { const d = far(px, py); if (d > 5) put(species, px, py, Math.min(h, 1.1 * d)); };
-    if (t) for (let i = 0; i < t.h.length; i++) if (t.x[i] >= x && t.x[i] < x + sizeM && t.y[i] >= y && t.y[i] < y + sizeM) single(LEAF[tall[t.leaf[i]]] ?? "leafy", t.x[i], t.y[i], t.h[i] / 10);
-    const r = this.rows;
+  /** Every plant in a tile. `raster` is what `mark` and `markUse` drew; `far` how far a place is from the path, and `apart` from the nearest track. */
+  plants(x: number, y: number, sizeM: number, at: Place, ground: GroundAt, raster: Uint8ClampedArray, far: (x: number, y: number) => number, shore: Shore | null = null, apart: Rails["apart"] = far): Grown | null {
+    const rnd = mulberry(Math.round(x) * 31 + Math.round(y)), { coverKinds, leafKinds } = this.kinds;
+    const cellAt = (px: number, py: number) => 4 * (Math.max(0, Math.min(RASTER - 1, Math.floor((1 - (py - y) / sizeM) * RASTER))) * RASTER + Math.max(0, Math.min(RASTER - 1, Math.floor(((px - x) / sizeM) * RASTER))));
+    const growth = new Growth({
+      x, y, sizeM, at, far, apart, height: ground, inTown: this.inTown,
+      cover: (px, py) => { const k = raster[cellAt(px, py)]; return k === BARE ? "bare" : coverKinds[k - 1] ?? ""; },
+      use: (px, py) => raster[cellAt(px, py) + 2],
+      row: (px, py) => inRow(px, py, RISES[raster[cellAt(px, py) + 1]] ?? 0, ground),
+      into: (px, py) => (shore ? shore.into(px, py) : -1e3),
+    }, rnd);
+    growth.sow();
+    const t = this.trees, r = this.rows;
+    if (t) for (let i = 0; i < t.h.length; i++) growth.put(growth.single(leafKinds[t.leaf[i]], t.x[i], t.y[i]), t.x[i], t.y[i], 1, t.h[i] / 10);
     if (r) for (let i = 0; i < count(r); i++) {
       if (!meets(r, i, x, y, x + sizeM, y + sizeM)) continue;
-      walk(r, i, ROW_APART_M, (px, py) => { if (px >= x && px < x + sizeM && py >= y && py < y + sizeM) single(LEAF[tall[r.leaf[i]]] ?? "leafy", px, py, (r.h[i] / 10) * (0.8 + 0.4 * rnd())); });
+      const kind = growth.single(leafKinds[r.leaf[i]], r.x[r.start[i]], r.y[r.start[i]]);
+      walk(r, i, ROW_APART_M, (px, py) => { growth.put(kind, px, py, 1, (r.h[i] / 10) * (0.8 + 0.4 * rnd())); });
     }
     for (const [ax, ay, bx, by, level] of shore?.edges ?? []) {
       const l = Math.hypot(bx - ax, by - ay);
       if (level * 10 <= TIDAL_DM) continue;
       for (let d = rnd(); d < l; d += 0.3 + 0.8 * rnd()) {
         const out = -2.2 + 2.6 * rnd(), px = ax + ((bx - ax) * d + (by - ay) * out) / l, py = ay + ((by - ay) * d - (bx - ax) * out) / l;
-        if (px < x || px >= x + sizeM || py < y || py >= y + sizeM || mulberry(Math.floor(px / REEDS_M) * 7919 + Math.floor(py / REEDS_M))() > REEDY) continue;
+        if (mulberry(Math.floor(px / REEDS_M) * 7919 + Math.floor(py / REEDS_M))() > REEDY) continue;
         const away = far(px, py);
-        if (away > 9 && away < REEDS_SEEN_M) put("reed", px, py, 0.8 + 1.7 * rnd() * rnd() + 0.5 * rnd());
+        if (away > 9 && away < REEDS_SEEN_M) growth.put("reed", px, py, 1, 0.8 + 1.7 * rnd() * rnd() + 0.5 * rnd());
       }
     }
-    return out;
-  }
-
-  private leafNear(x: number, y: number, sizeM: number, kind: number): Species {
-    const c = this.cover;
-    if (c?.leaf) for (let i = 0; i < count(c); i++) if (c.kind[i] === kind && meets(c, i, x, y, x + sizeM, y + sizeM)) { const s = LEAF[this.kinds.leafKinds[c.leaf[i]]]; if (s) return s; }
-    return "leafy";
+    return growth.done();
   }
 
   // ── Built across the land ────────────────────────────────────────────────
@@ -753,14 +779,25 @@ export class SquareThings {
 /** Where part of a vineyard is flatter than the rest, how often the climb from row to row is halved to keep them near. */
 const between = (apartM: number) => Math.max(0, Math.min(4, Math.floor(Math.log2(apartM / WIDEST_M) + 1)));
 
+/** How far ground rises at a place for every metre along. */
+const climbs = (x: number, y: number, ground: GroundAt) => Math.hypot(ground(x + 10, y) - ground(x - 10, y), ground(x, y + 10) - ground(x, y - 10)) / 20;
+/** Which of `RISES` suits vines on such a slope. */
+const riseFor = (slope: number) => (slope < 0.05 ? 0 : RISES.reduce((best, h, k) => (k && Math.abs(Math.log(h / (slope * VINES_APART_M))) < Math.abs(Math.log(RISES[best] / (slope * VINES_APART_M))) ? k : best), 1));
+/** How wide a plot of vines is that only the land-use map has: a whole number of them in a tile. */
+const PLOT_M = 125;
+
+/** The same for uses. */
+export const useProof = (k: number) => (29 * k * k) % 251;
 /** What a kind of ground has in blue on the raster of a tile. No mixture of two kinds has what is right for its red. */
 const proof = (kind: number) => (kind === BARE ? 255 : 3 * kind * kind);
 
+/** No vines stand on ground that rises more than this for every metre along. */
+export const STEEPEST = 1.05;
 /** The place in a row of vines nearest to another, and the way that row runs: level along the slope, or north to south. */
 function inRow(x: number, y: number, rise: number, ground: GroundAt): { x: number; y: number; turn: number } | null {
   if (!rise) return { x: (Math.floor(x / VINES_APART_M) + 0.5) * VINES_APART_M, y, turn: Math.PI / 2 };
   const E = 4, dx = (ground(x + E, y) - ground(x - E, y)) / (2 * E), dy = (ground(x, y + E) - ground(x, y - E)) / (2 * E), slope = Math.hypot(dx, dy), z = ground(x, y);
-  if (slope < 0.02 || slope > 1.2) return null;
+  if (slope < 0.02 || slope > STEEPEST) return null;
   rise /= 2 ** between(rise / slope);
   const by = ((Math.floor(z / rise) + 0.5) * rise - z) / (slope * slope);
   return Math.abs(by * slope) > 4 ? null : { x: x + by * dx, y: y + by * dy, turn: Math.atan2(dx, -dy) };
@@ -826,10 +863,14 @@ function holdUp(walls: Walls, rails: Rails, x: number, y: number, sizeM: number,
   }
 }
 
+/** What is in the fields at each time of the year: shoots, straw or stubble, and ploughed earth, as shares. */
+const SOWN: Record<Season, [number, number]> = { winter: [0.45, 0.6], spring: [0.72, 0.8], summer: [0.22, 0.95], autumn: [0.2, 0.55] };
 /** No two fields are quite the same colour, and one is always the same. */
-function field(seed: number): string {
-  const f = mulberry(Math.round(seed * 10))(), g = mulberry(Math.round(seed * 7))();
-  return `hsl(${46 + f * 22} ${20 + g * 14}% ${38 + f * 12}%)`;
+function field(seed: number, season: Season, x: number, y: number): string {
+  const [f, g, h] = [10, 7, 3].map((k) => mulberry(Math.round(seed * k))()), [shoots, straw] = SOWN[season];
+  if (h < shoots) return `hsl(${74 + f * 16} ${30 + g * 12}% ${32 + f * 8}%)`;
+  if (h > straw) return `hsl(${26 + f * 8} ${22 + g * 10}% ${32 + g * 9}%)`;
+  return season === "summer" ? `hsl(${42 + f * 5} ${30 + g * 12}% ${46 + f * 9}%)` : landColour("farmland", season, x, y);
 }
 
 export function mulberry(seed: number): () => number {

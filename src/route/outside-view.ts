@@ -294,7 +294,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
   await world.prepare?.(scene, async () => {
     await renderer.compileAsync(scene, eyeCamera);
     renderer.render(scene, eyeCamera);                       // and their pictures go to the card
-  });
+  }, renderer);
   await living?.prepare(line.at(line.fromEngine(o.startM)), eyeCamera);
   // Name boards and plates are put up on the way; the shaders they take are made now.
   const boards = new THREE.Group(), picture = canvasTexture(1, 1, () => {}, true), sheet = new THREE.PlaneGeometry();

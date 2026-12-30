@@ -11,7 +11,7 @@ import { WorldBuilder } from "./world-builder.ts";
 
 import type { Coarse } from "./houses.ts";
 import type { Made, Wanted, WorldRun } from "./world-builder.ts";
-import type { NetworkPiece, NetworkBridges, NetworkRock, RailwayNetwork, Scenery, SceneryGround, SceneryThings } from "../../schemas/types.js";
+import type { NetworkPiece, NetworkBridges, NetworkPlants, NetworkPlantsSquare, NetworkRock, RailwayNetwork, Scenery, SceneryGround, SceneryThings } from "../../schemas/types.js";
 
 export type Request = { start: WorldRun; base: string } | { make: Wanted };
 export type Answer =
@@ -56,9 +56,9 @@ async function answer(request: Request): Promise<void> {
         return data;
       };
       const scenery = await load<Scenery>("scenery/index.json", sceneryProblems).catch((err: unknown) => { if (err instanceof MissingFile) return null; throw err; });
-      const [index, rock, bridges] = await Promise.all([load<RailwayNetwork>("network/index.json", networkProblems), load<NetworkRock>("network/rock.json", () => []), load<NetworkBridges>("network/bridges.json", () => [])]);
+      const [index, rock, bridges, plants] = await Promise.all([load<RailwayNetwork>("network/index.json", networkProblems), load<NetworkRock>("network/rock.json", () => []), load<NetworkBridges>("network/bridges.json", () => []), load<NetworkPlants>("network/plants.json", () => [])]);
       builder = new WorldBuilder({
-        index, scenery, rock, bridges,
+        index, scenery, rock, bridges, plants: { index: plants, square: (id) => load<NetworkPlantsSquare>(`network/plants/${id}.json`, () => []) },
         piece: (id) => load<NetworkPiece>(`network/pieces/${id}.json`, (p) => networkPieceProblems(p, { id })),
         ground: (id) => load<SceneryGround>(`scenery/ground/${id}.json`, (p) => sceneryGroundProblems(p, { id })),
         things: (id) => load<SceneryThings>(`scenery/things/${id}.json`, (p) => sceneryThingsProblems(p, { id })),

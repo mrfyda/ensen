@@ -1,5 +1,5 @@
 // LAND SURFACES — what the land and what stands on it are made of: ground that
-// wears a painted map of its own fields and roads, houses, plants and water.
+// wears a painted map of its own fields and roads, houses and water.
 
 import * as THREE from "three";
 
@@ -8,18 +8,16 @@ import { facingsTexture } from "./facings.ts";
 import { shutOut } from "./tunnels.ts";
 import { masonry, matte } from "./masonry-look.ts";
 import { BANK, SHORE, shoreLook } from "./shore-look.ts";
-import { EDGE_M, RISES, VINES_APART_M, WIDEST_M } from "./land-things.ts";
+import { EDGE_M, RISES, STEEPEST, VINES_APART_M, WIDEST_M } from "./land-things.ts";
 import { waterSurface } from "./water.ts";
-import { groundTexture, painted, rnd } from "./world-surfaces.ts";
+import { groundTexture } from "./world-surfaces.ts";
 
 import type { Rock } from "./earth-look.ts";
-import type { Species } from "./land-things.ts";
 
 /** Metres the grass's texture repeats over: a whole number of them in a tile. */
 const GRAIN_M = 625 / 39;
 /** What the grass's texture shows on average, as linear light. */
 const GRAIN_MEAN = 0.094;
-const ATLAS = 4;
 
 interface LandSurfaces {
   /**
@@ -28,14 +26,10 @@ interface LandSurfaces {
    */
   ground(map: THREE.Texture | null, sizeM: number, gone: THREE.Texture | null, marks?: THREE.Texture | null, baseM?: number, rock?: Rock | null): THREE.MeshStandardMaterial;
   houses(gone: THREE.Texture | null): THREE.MeshStandardMaterial;
-  plants: THREE.MeshStandardMaterial;
   deck: THREE.MeshStandardMaterial;
   /** Walls of thin stones, of cut ones, and plastered or of concrete. */
   walls: Record<"rubble" | "ashlar" | "plaster", THREE.MeshStandardMaterial>;
   water: THREE.MeshStandardMaterial;
-  shapes: Record<Species, THREE.BufferGeometry>;
-  /** What each shuts out of the sky, as a disc: cards on their edge shut out nothing. */
-  crowns: Record<Species, THREE.BufferGeometry>;
   /** How many windows are lit: 0 by day. */
   windows: { value: number };
 }
@@ -109,12 +103,9 @@ export function createLandSurfaces(cellM: number): LandSurfaces {
       m.customProgramCacheKey = () => `${key} house`;
       return leaveOut(matte(m), gone);
     },
-    plants: matte(shutOut(new THREE.MeshStandardMaterial({ map: plantAtlas(), alphaTest: 0.4, alphaToCoverage: true, roughness: 1, side: THREE.DoubleSide }), "leaves")),
     deck: shutOut(new THREE.MeshStandardMaterial({ color: 0x9a958c, vertexColors: true, roughness: 0.9, side: THREE.DoubleSide })),
     walls: { rubble: masonry("rubble"), ashlar: masonry("ashlar"), plaster: masonry("formwork") },
     water: waterSurface(),
-    shapes: { leafy: crossed(0, 0.86), needles: crossed(1, 0.62), palm: crossed(2, 0.62), bush: crossed(3, 1.5), vine: hedge(4), reed: crossed(5, 1.1) },
-    crowns: { leafy: crown(0.37, 0.55), needles: crown(0.26, 0.75), palm: crown(0.24, 0.8), bush: crown(0.6, 0.6), reed: crown(0.45, 0.5), vine: new THREE.PlaneGeometry(2.3, 0.5).rotateX(-Math.PI / 2).translate(0, 0.7, 0) },
     windows,
   };
 }
@@ -138,8 +129,9 @@ const MARKED = `
       float rows = rise < 0.5 ? vPlace.x / ${VINES_APART_M.toFixed(2)} : (vPlace.y + baseM) / climb, fine = fwidth(rows);
       // A row of vines, the bare path beside it, and the bank down to the next. Together they are as light as the field.
       float vines = band(rows, 0.3, 0.72, fine), bank = band(rows, 0.76, 0.98, fine), wall = rise < 0.5 ? 0.0 : band(rows / 6.0 + 0.04, 0.0, 0.09, fine / 6.0);
-      colour = ground * mix(1.0, rough, 0.6) * mix(mix(vec3(1.28, 1.2, 1.14), vec3(0.66, 0.9, 0.5), vines), vec3(0.95, 0.8, 0.66), bank);
-      colour = mix(colour, vec3(0.2, 0.18, 0.145) * mix(1.0, blades, 0.5), wall);
+      vec3 rowed = ground * mix(1.0, rough, 0.6) * mix(mix(vec3(1.14, 1.1, 1.08), vec3(0.76, 0.88, 0.68), vines), vec3(0.9, 0.82, 0.74), bank);
+      rowed = mix(rowed, vec3(0.2, 0.18, 0.145) * mix(1.0, blades, 0.5), wall);
+      colour = mix(rowed, colour, smoothstep(${(STEEPEST - 0.12).toFixed(2)}, ${STEEPEST.toFixed(2)}, vClimb));
     }
     float inside = (mark.r - 0.5) * ${(2 * EDGE_M).toFixed(1)}, soft = clamp(fwidth(inside), 0.03, 1.2);
     // On a bank the map's road has slid down from beside it.
@@ -160,103 +152,3 @@ const BLANK = (() => {
   t.needsUpdate = true;
   return t;
 })();
-
-const crown = (radius: number, high: number) => new THREE.CircleGeometry(radius, 9).rotateX(-Math.PI / 2).translate(0, high, 0);
-
-/** A plant one metre tall: three upright cards across each other, showing one picture of the atlas. */
-function crossed(cell: number, wide: number): THREE.BufferGeometry {
-  const pos: number[] = [], nor: number[] = [], uv: number[] = [], index: number[] = [], [u0, v0] = [(cell % ATLAS) / ATLAS, 1 - (Math.floor(cell / ATLAS) + 1) / ATLAS];
-  for (let i = 0; i < 3; i++) {
-    const a = (i * Math.PI) / 3, c = (Math.cos(a) * wide) / 2, s = (Math.sin(a) * wide) / 2, k = 4 * i;
-    pos.push(-c, 0, -s, c, 0, s, c, 1, s, -c, 1, -s);
-    // Lit like a round crown, not like the cards.
-    nor.push(-c * 0.9, 0.35, -s * 0.9, c * 0.9, 0.35, s * 0.9, c * 0.6, 0.9, s * 0.6, -c * 0.6, 0.9, -s * 0.6);
-    uv.push(u0, v0, u0 + 1 / ATLAS, v0, u0 + 1 / ATLAS, v0 + 1 / ATLAS, u0, v0 + 1 / ATLAS);
-    index.push(k, k + 1, k + 2, k, k + 2, k + 3);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
-  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-  g.setIndex(index);
-  return g;
-}
-
-/** A length of a row of vines, one metre tall and along x: two cards nearly on each other. */
-function hedge(cell: number): THREE.BufferGeometry {
-  const pos: number[] = [], nor: number[] = [], uv: number[] = [], index: number[] = [], [u0, v0] = [(cell % ATLAS) / ATLAS, 1 - (Math.floor(cell / ATLAS) + 1) / ATLAS], HALF = 1.15;
-  for (const [i, lean] of [0.13, -0.13].entries()) {
-    const k = 4 * i;
-    pos.push(-HALF, 0, -lean, HALF, 0, lean, HALF, 1, lean, -HALF, 1, -lean);
-    for (const up of [0.5, 0.5, 0.95, 0.95]) nor.push(0, up, i ? 0.3 : -0.3);
-    uv.push(u0, v0, u0 + 1 / ATLAS, v0, u0 + 1 / ATLAS, v0 + 1 / ATLAS, u0, v0 + 1 / ATLAS);
-    index.push(k, k + 1, k + 2, k, k + 2, k + 3);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
-  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
-  g.setIndex(index);
-  return g;
-}
-
-function plantAtlas(): THREE.CanvasTexture {
-  const S = 512, t = painted(S * ATLAS, S * ATLAS, (ctx) => {
-    const cell = (i: number, draw: () => void) => {
-      ctx.save();
-      ctx.translate((i % ATLAS) * S, Math.floor(i / ATLAS) * S);
-      ctx.beginPath(); ctx.rect(2, 2, S - 4, S - 4); ctx.clip();
-      draw();
-      ctx.restore();
-    };
-    const trunk = (from: number, wide: number) => { ctx.fillStyle = "#4b4136"; ctx.fillRect(S / 2 - wide / 2, from, wide, S - from); };
-    /** Leaves thrown over an ellipse, the lower ones darker. */
-    const crown = (cx: number, cy: number, rx: number, ry: number, n: number, size: number, [h, s, l]: number[]) => {
-      for (let i = 0; i < n; i++) {
-        const a = rnd(0, 7), r = Math.sqrt(Math.random()), x = cx + Math.cos(a) * r * rx, y = cy + Math.sin(a) * r * ry, up = (cy - y) / ry;
-        ctx.fillStyle = `hsl(${h + rnd(-9, 9)} ${s + rnd(-6, 6)}% ${l + up * 9 + rnd(-6, 6)}%)`;
-        ctx.beginPath(); ctx.ellipse(x, y, size * rnd(0.6, 1.3), size * rnd(0.4, 0.8), rnd(0, 3), 0, 7); ctx.fill();
-      }
-    };
-    const LEAF = [82, 24, 27], PINE = [96, 24, 21];
-    cell(0, () => {
-      trunk(S * 0.6, 26);
-      for (const [x, y, r] of [[0.5, 0.3, 0.3], [0.28, 0.46, 0.22], [0.72, 0.45, 0.23], [0.45, 0.58, 0.24], [0.6, 0.6, 0.2]]) crown(x * S, y * S, r * S, r * S * 0.85, 900, 9, LEAF);
-    });
-    // The pines of this coast: a bare trunk under a flat crown.
-    cell(1, () => {
-      trunk(S * 0.3, 20);
-      for (const [x, y, r] of [[0.5, 0.2, 0.42], [0.35, 0.3, 0.28], [0.66, 0.32, 0.28], [0.5, 0.42, 0.24]]) crown(x * S, y * S, r * S, r * S * 0.45, 950, 7, PINE);
-    });
-    cell(2, () => {
-      trunk(S * 0.22, 22);
-      ctx.lineCap = "round";
-      for (let i = 0; i < 34; i++) {
-        const a = rnd(-0.6, Math.PI + 0.6), r = rnd(150, 235);
-        ctx.strokeStyle = `hsl(${88 + rnd(-8, 8)} 26% ${rnd(20, 36)}%)`; ctx.lineWidth = rnd(8, 16);
-        ctx.beginPath(); ctx.moveTo(S / 2, S * 0.22);
-        ctx.quadraticCurveTo(S / 2 + Math.cos(a) * r * 0.6, S * 0.22 - Math.sin(a) * r * 0.8 - 40, S / 2 + Math.cos(a) * r, S * 0.24 - Math.sin(a) * r * 0.5 + 70);
-        ctx.stroke();
-      }
-    });
-    cell(3, () => { for (const [x, y, r] of [[0.5, 0.62, 0.34], [0.25, 0.74, 0.22], [0.76, 0.72, 0.22], [0.5, 0.86, 0.3]]) crown(x * S, y * S, r * S, r * S * 0.75, 800, 10, [78, 20, 29]); });
-    // Reeds, dry at the tips in winter.
-    cell(5, () => {
-      ctx.lineCap = "round";
-      for (let i = 0; i < 90; i++) {
-        const x = S * (0.5 + rnd(-0.34, 0.34)), lean = rnd(-60, 60), high = S * rnd(0.45, 0.94), dry = rnd(0, 1), g = ctx.createLinearGradient(0, S, 0, S - high);
-        g.addColorStop(0, "hsl(66 20% 17%)"); g.addColorStop(1, `hsl(${62 - 16 * dry + rnd(-6, 6)} ${24 - 2 * dry}% ${28 + 16 * dry}%)`);
-        ctx.strokeStyle = g; ctx.lineWidth = rnd(5, 9);
-        ctx.beginPath(); ctx.moveTo(x, S); ctx.quadraticCurveTo(x + lean * 0.2, S - high * 0.6, x + lean, S - high); ctx.stroke();
-        if (i % 3 === 0) { ctx.fillStyle = `hsl(38 18% ${38 + 10 * dry}%)`; ctx.beginPath(); ctx.ellipse(x + lean, S - high, 7, 24, lean / 300, 0, 7); ctx.fill(); }
-      }
-    });
-    // Vines along a wire, from edge to edge.
-    cell(4, () => {
-      for (const x of [0.12, 0.37, 0.62, 0.87]) { ctx.fillStyle = "#4b4136"; ctx.fillRect(x * S, S * 0.5, 9, S * 0.5); crown(x * S + 4, S * 0.42, S * 0.17, S * 0.3, 420, 13, [70, 22, 31]); }
-      ctx.fillStyle = "#7d7a70"; ctx.fillRect(0, S * 0.36, S, 3);
-    });
-  });
-  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
-  return t;
-}

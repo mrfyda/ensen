@@ -86,7 +86,7 @@ export async function openFilmed(params: URLSearchParams): Promise<Drive> {
         async built(surface, startM) {
           const { from, run } = onNetwork;
           return built = await openBuiltWorld(surface, startM, {
-            run, index: from.index, unit: train, coupledUnits: cfg.coupledUnits ?? 1, sleeperSpacingM: cfg.sleeperSpacingM,
+            run, index: from.index, unit: train, coupledUnits: cfg.coupledUnits ?? 1, sleeperSpacingM: cfg.sleeperSpacingM, day,
             learnt(scenery) {
               credits = builtCredits(from.index, scenery);
               notes.push(

@@ -172,7 +172,7 @@ function leg(service: TimetabledService<Train>, run: ServiceRun, { index, all, t
     async outside(surface, startM) {
       const [{ createLiving }, { boardsOn }] = await Promise.all([import("./living.ts"), import("./limit-boards.ts")]);
       return openBuiltWorld(surface, startM, {
-        run, index, unit, coupledUnits, trip: tripOf(service), sleeperSpacingM: SLEEPERS_M, learnt,
+        run, index, unit, coupledUnits, trip: tripOf(service), sleeperSpacingM: SLEEPERS_M, day: lisbonDate(service.runs[0].calls[0].dep!), learnt,
         names: Object.fromEntries(service.runs.flatMap((r) => r.calls.map((c) => [c.station.id, c.station.name]))),
         working: all.signals.signals.filter((g) => !g.assumed),
         living: (stage, light) => createLiving(stage, light, { signals: all.signals, boards: boardsOn(run, all.signals), traffic: traffic.now, track, unit: loadTrain, services: all.services, expected: met(run, all) }),
