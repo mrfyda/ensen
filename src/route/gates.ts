@@ -23,7 +23,9 @@ export function gateLook(): THREE.MeshStandardMaterial {
   const m = look = shutOut(new THREE.MeshStandardMaterial({ roughness: 0.7 })), before = m.onBeforeCompile, key = m.customProgramCacheKey();
   m.onBeforeCompile = (shader, renderer) => {
     before.call(m, shader, renderer);
-    shader.fragmentShader = shader.fragmentShader.replace("#include <color_fragment>", "diffuseColor.rgb *= min(vColor.rgb, vec3(1.0));").replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += max(vColor.r - 1.0, 0.0) * vec3(0.3, 0.01, 0.006) / toneMappingExposure;");
+    shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec2 vFace;").replace("#include <uv_vertex>", "#include <uv_vertex>\nvFace = uv - 0.5;");
+    // Lamps are told by their colour, lit or not, from the red and white of arms.
+    shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vFace;").replace("#include <color_fragment>", "if ((vColor.r > 1.0 || vColor.r < 0.2) && length(vFace) > 0.5) discard;\ndiffuseColor.rgb *= min(vColor.rgb, vec3(1.0));").replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += max(vColor.r - 1.0, 0.0) * vec3(0.3, 0.01, 0.006) / toneMappingExposure;");
   };
   m.customProgramCacheKey = () => `${key} gates`;
   return m;
