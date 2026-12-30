@@ -35,7 +35,7 @@ export const whereIs = (train: TrainWithCalls, ms: number): Running => runningAt
 
 /** Where it calls next, or stands, and how fast it is there by the timetable. */
 export function doing(train: TrainWithCalls, ms: number): string {
-  const { call, vel, standing } = whereIs(train, ms), { calls } = train, at = (d: Date | null) => lisbonClock(d!).hm, here = calls[call];
+  const { call, vel, standing } = whereIs(train, ms), { calls } = train, at = (d: Date | null) => lisbonClock(d!), here = calls[call];
   if (!standing) return `Next ${calls[call + 1].station.name} at ${at(calls[call + 1].arr)}. ${Math.round(vel * 3.6)} km/h.`;
   if (call === calls.length - 1) return `Arrived at ${here.station.name} at ${at(here.arr)}.`;
   return call || isOut(train, ms) ? `Stands at ${here.station.name} until ${at(here.dep)}.` : `Leaves ${here.station.name} at ${at(here.dep)}.`;

@@ -140,7 +140,7 @@ function walk(menu: Menu, unit: DepotUnit): Screen {
   return {
     root, mapped: false, keys: SAID_IN.walk,
     get up(): Screen["up"] { return sitting ? ["depot", unit.id] : ["depot"]; },
-    where: from ? `${from.station.name}<span class="wide">, ${lisbonClock(from.dep!).hm} to ${train!.calls.at(-1)!.station.name}</span>` : "",
+    where: from ? `${from.station.name}<span class="wide">, ${lisbonClock(from.dep!)} to ${train!.calls.at(-1)!.station.name}</span>` : "",
     does(deed) {
       if (deed === "later") step(1, 0);
       if (deed === "earlier") step(-1, 0);

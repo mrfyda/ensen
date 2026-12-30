@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────
-//  沿線 ENSEN — the menu. index.html has its first picture, which needs no code; this puts
+//  沿線 ENSEN — the menu. index.html is a dark page with a frame; this puts
 //  the words on it at once, and then brings in what takes longer: the timetable, and in
 //  workers the world behind the words (behind.ts) and the map (map.ts), first the one that
 //  is looked at. No key waits for any of them.

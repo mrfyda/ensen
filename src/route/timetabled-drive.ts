@@ -117,7 +117,7 @@ function drive(service: TimetabledService<Train>, all: AllTrains, films: FilmAtH
     train: unit, units: service.coupledUnits, legs, trip: tripOf(service), film: null, prototype: null,
     traffic,
     back: { href: `index.html#${back ?? `drive/${encodeURIComponent(taken.station.id)}/${service.number}/${dayOf(service)}`}`, label: "Back to the menu" },
-    coming: { title: `${lisbonClock(leaves).hm} ${to ?? calls.at(-1)!.station.name}`, under: `${CATEGORIES[service.category]} ${service.number} from ${taken.station.name} with ${withUnits(service.coupledUnits, unit.name)}` },
+    coming: { title: `${lisbonClock(leaves)} ${to ?? calls.at(-1)!.station.name}`, under: `${CATEGORIES[service.category]} ${service.number} from ${taken.station.name} with ${withUnits(service.coupledUnits, unit.name)}` },
     notes: told,
     about: named(service),
     assumed: () => [...short, ...told.filter((line) => line === BARE)],

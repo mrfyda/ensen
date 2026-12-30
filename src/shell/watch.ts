@@ -140,8 +140,8 @@ function country(menu: Menu, rail: Railway): Screen {
   }
   function tell() {
     const t = out[list.on], next = t ? null : nextOut(trainsAbout(rail, clock()), clock());
-    if (t) said(facts, `<b>${nameOf(t)}</b> left ${attr(t.calls[0].station.name)} at ${lisbonClock(t.calls[0].dep!).hm}. ${attr(doing(t, clock()))}`);
-    else said(facts, next ? `The first leaves ${attr(next.calls[0].station.name)} at ${lisbonClock(next.calls[0].dep!).hm}.` : "");
+    if (t) said(facts, `<b>${nameOf(t)}</b> left ${attr(t.calls[0].station.name)} at ${lisbonClock(t.calls[0].dep!)}. ${attr(doing(t, clock()))}`);
+    else said(facts, next ? `The first leaves ${attr(next.calls[0].station.name)} at ${lisbonClock(next.calls[0].dep!)}.` : "");
   }
   function show() { menu.map?.show({ train: chosen || null, along: false }); }
   function open() { const t = out[list.on]; if (t) menu.go("watch", PORTUGAL.id, t.number, t.date); }

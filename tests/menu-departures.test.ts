@@ -67,7 +67,7 @@ describe("what leaves next", () => {
 
   test("after midnight belongs to the next day, under the date CP runs it", () => {
     const [night] = leaving(tt, SBENTO, lisbonTime("2027-06-01", "23:59"));
-    assert.deepEqual([night.number, night.date, lisbonDate(night.at), lisbonClock(night.at)], [4, "2027-06-01", "2027-06-02", { hm: "00:00", half: true }]);
+    assert.deepEqual([night.number, night.date, lisbonDate(night.at), lisbonClock(night.at)], [4, "2027-06-01", "2027-06-02", "00:00"]);
   });
 
   test("gives the way from the station asked, not from the train's first", () => {
@@ -91,7 +91,7 @@ describe("what leaves next", () => {
 
 describe("on the days the clocks change", () => {
   const trips: Trip[] = [{ number: 1, leaves: "00:30", stations: [SBENTO, GAIA] }, { number: 2, leaves: "03:00", stations: [SBENTO, GAIA] }, { number: 3, leaves: "23:30", stations: [SBENTO, GAIA] }];
-  const shown = (from: string, date: string) => leaving(timetable(trips, from), SBENTO, lisbonTime(date, "00:00")).map((d) => `${lisbonDate(d.at).slice(-2)} ${lisbonClock(d.at).hm}`);
+  const shown = (from: string, date: string) => leaving(timetable(trips, from), SBENTO, lisbonTime(date, "00:00")).map((d) => `${lisbonDate(d.at).slice(-2)} ${lisbonClock(d.at)}`);
 
   test("the March day has 23 hours, so the list reaches an hour into the next", () => {
     assert.deepEqual(shown("2027-03-27", "2027-03-28"), ["28 00:30", "28 03:00", "28 23:30", "29 00:30"]);

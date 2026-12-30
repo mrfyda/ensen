@@ -30,7 +30,7 @@ export function dayLine(trains: TrainWithCalls[], { real, at, goes }: { real(): 
   now.onclick = () => goes(real());
   function tick() {
     input.value = String(minute(at()));
-    input.setAttribute("aria-valuetext", lisbonClock(new Date(at())).hm);
+    input.setAttribute("aria-valuetext", lisbonClock(new Date(at())));
     mark.style.left = `${(minute(real()) / (MINUTES - 1)) * 100}%`;
     now.hidden = Math.abs(at() - real()) < MINUTE;
   }

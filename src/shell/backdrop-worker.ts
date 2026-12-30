@@ -117,7 +117,7 @@ function resize(window: Window) {
   // The best place can be another in a window of another shape.
   if (frame === was) return;
   clearTimeout(resized);
-  if (view && named && !inside && !entering) resized = setTimeout(() => go(named!, 0), RESIZED_MS) as unknown as number;
+  if (view && named && !inside && !entering) resized = self.setTimeout(() => go(named!, 0), RESIZED_MS);
 }
 
 /** Where the train is, and what a camera is held about: one that leaves goes, and is looked after. */

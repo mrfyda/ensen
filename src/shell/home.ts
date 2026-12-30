@@ -88,7 +88,7 @@ export function home(menu: Menu): Screen {
       if (!t) return;
       if (was && t !== was) show();
       const { dep, station } = t.calls[0];
-      said(next, `<kbd>space</kbd> drives the ${menu.behind.has(t) ? "train in the picture:" : ""} <b>${lisbonClock(dep!).hm}</b> ${menu.behind.has(t) ? "" : `from ${attr(station.name)} `}to ${attr(t.calls.at(-1)!.station.name)}, ${until(dep!, now)}`);
+      said(next, `<kbd>space</kbd> drives the ${menu.behind.has(t) ? "train in the picture:" : ""} <b>${lisbonClock(dep!)}</b> ${menu.behind.has(t) ? "" : `from ${attr(station.name)} `}to ${attr(t.calls.at(-1)!.station.name)}, ${until(dep!, now)}`);
     },
   };
 }

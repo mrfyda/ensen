@@ -154,7 +154,8 @@ _Avoid_: nag, watchdog, alarm
 ### The menu
 
 **Home**:
-The first screen: four words, and behind them a train that leaves its platform next.
+The first screen: four words in the dark, until the light comes up over a train somewhere in
+the country that leaves its platform soon. It is another at each visit.
 _Avoid_: splash, start page
 
 **Drive**:

@@ -20,8 +20,10 @@ as a drive. The page has only the words, the keys and two or three canvases that
   few things of a page that it asks for. It has three doors for the menu: a canvas to draw on, a
   camera held from outside (`renderPosed`), and a drive that throws where the page of a drive would
   say what is wrong (`timetabledDrive`).
-- **The first picture needs no code.** `index.html` shows one that was made beforehand, by the
-  height of the sun, and the living world takes over when it is there.
+- **There is no picture before the first one of the world.** Home begins as words in the dark, with a
+  hairline of how far the world has come, and then the light comes up. Any train of the country can
+  so stand there: pictures made beforehand would have been one for each place and light, and each
+  of them old with the next change to a model or a station.
 
 ## 2. A drive opens in the menu's page
 

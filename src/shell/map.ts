@@ -2,6 +2,7 @@
 
 import { byHand } from "./by-hand.ts";
 import { SHIFT } from "./clock.ts";
+import { wantsStill } from "./dom.ts";
 
 import type { Glide } from "../route/glide.ts";
 import type { Frame } from "./looks.ts";
@@ -33,7 +34,7 @@ export class EarthMap {
       };
     });
     this.ready.catch(() => {});
-    this.send({ open, names, size: this.size(), paths: new URL("network/paths.json", document.baseURI).href, still: matchMedia("(prefers-reduced-motion: reduce)").matches, shift: SHIFT }, [open, names]);
+    this.send({ open, names, size: this.size(), paths: new URL("network/paths.json", document.baseURI).href, still: wantsStill(), shift: SHIFT }, [open, names]);
     addEventListener("resize", this.fit);
     this.listen();
   }

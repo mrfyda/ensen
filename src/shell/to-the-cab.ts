@@ -28,7 +28,7 @@ export function wayTo(train: TrainWithCalls, at: number, back = hashOf("drive", 
   const { station, dep } = train.calls[at];
   return {
     href: serviceHref(train.number, train.date, { from: at ? station.name : null, back }), back: `index.html#${back}`,
-    coming: { title: `${lisbonClock(dep!).hm} ${train.calls.at(-1)!.station.name}`, under: `${CATEGORIES[train.category]} ${train.number} from ${station.name}` },
+    coming: { title: `${lisbonClock(dep!)} ${train.calls.at(-1)!.station.name}`, under: `${CATEGORIES[train.category]} ${train.number} from ${station.name}` },
   };
 }
 

@@ -1,5 +1,5 @@
-// BEHIND — what stands behind the menu's words: a picture that is there at once, and over it,
-// when it is made, a train in the game's own world.
+// BEHIND — what stands behind the menu's words: the dark, and when it is made a train in the
+// game's own world.
 
 import { Backdrop } from "./backdrop.ts";
 import { need } from "./dom.ts";
@@ -10,7 +10,7 @@ import type { Shown } from "./backdrop-worker.ts";
 import type { TrainWithCalls } from "./board.ts";
 import type { Frame, LookName } from "./looks.ts";
 
-/** A computer whose pictures are further apart than this stays with the still one, for this visit. */
+/** A computer whose pictures are further apart than this (ms) is left in the dark, for this visit. */
 const WEAK_MS = 70, WEAK = "ensen-weak", FADES_MS = 700;
 
 /** `along`: it was brought to go along with. */
@@ -43,7 +43,7 @@ export class Behind {
     this.forget();
     const it = this.bring(key, shownOf(train), look);
     it.stay(stays);
-    if (!stays) it.onEvery = (every) => { if (every > WEAK_MS) { sessionStorage.setItem(WEAK, "1"); this.dispose(); } };
+    if (!stays) it.onEvery = (every) => { if (every > WEAK_MS) { sessionStorage.setItem(WEAK, "1"); this.forget(); this.uncover(); } };
     return it;
   }
 

@@ -239,7 +239,7 @@ test.skipIf(!HAS)("the ways of the timetable: every train has one, with each cal
 });
 
 test.skipIf(!HAS)("every train of the Depot that has a model stands somewhere in the days to come", () => {
-  const timetable = read<Timetable>("timetable/timetable.json"), rail = { timetable, board: openBoard(timetable, []) }, now = new Date("2026-12-30T10:15Z");
+  const timetable = read<Timetable>("timetable/timetable.json"), rail = { timetable, board: openBoard(timetable) }, now = new Date("2026-12-30T10:15Z");
   for (const { id, modelled } of read<DepotUnit[]>("assets/menu/depot/depot.json")) {
     if (!modelled) continue;
     const it = trainOf(rail, id, now);

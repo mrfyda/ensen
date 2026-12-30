@@ -26,6 +26,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0e11; }
 
 /* ── What is behind ───────────────────────────────────────────────────── */
 #behind, #map, #shade { position: absolute; inset: 0; }
+/* A faint light where a train will stand, or would. */
+#behind { background: radial-gradient(62% 46% at 68% 56%, #1c2731 0%, #131b22 45%, #0b0e1100 100%); }
 #behind .backdrop { position: absolute; inset: 0; display: grid; place-items: center; background: #000; opacity: 0; transition: opacity 0.7s; }
 #behind .backdrop.there { opacity: 1; }
 /* Behind the map it is there at once: the map goes from before it. */

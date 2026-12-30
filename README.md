@@ -16,7 +16,8 @@ Lisbon), St. Moritz→Tirano (RhB Bernina), Minami-Ōtari→Itoigawa (JR West Ō
 
 ## The menu
 
-Four words, over a train that leaves its platform next, in the light of the hour:
+Four words, over a train that leaves its platform soon somewhere in the country, another one at
+each visit, in the light of the hour:
 
 - **Drive**: type a station or point at one on the map, and choose from what leaves it next. The
   way of the chosen train lights up.
@@ -255,7 +256,7 @@ cab or beside the track, and is on the dev server only.
 | The menu (ADR-0014): which screen is on and what its keys do; the screens; what is behind them; the drive opened in its page | `src/shell/` — entry `index.html`: `shell.ts`, `keys.ts`, `addresses.ts`; `home.ts`, `drive-from.ts`, `watch.ts` and `beside.ts`, `depot.ts`, `cab-rides.ts`; `to-the-cab.ts` |
 | The train behind the menu's words, in a worker, and where its camera stands | `behind.ts` → `backdrop.ts` → `backdrop-worker.ts`; `looks.ts`, `vantage.ts`, all in `src/shell/` |
 | The menu's map, in a worker: the globe, the land, the tracks and the trains on them | `src/shell/map.ts` → `map-worker.ts`; `tools/menu_map.py` (needs numpy and Pillow) → `assets/map/`, its sources named in `credits.json` |
-| The menu's pictures: its first one by the hour, and the trains of the Depot with what is said of them | `tools/menu-pictures.ts` and `tools/depot-pictures.ts` (both need `pnpm dev` running) → `assets/menu/` |
+| The trains of the Depot from their side, and what is said of them | `tools/depot-pictures.ts` (needs `pnpm dev` running) → `assets/menu/depot/` |
 | The menu's music | `src/shell/tune.ts` (which notes), `music.ts` (their sound) |
 | Cab HUD skins (code, named by id from data) | `src/hud-skins/<id>.ts` (ADR-0010 D4) |
 | Content shape (the source of truth) | `schemas/*.schema.json` → generated `schemas/types.d.ts` |

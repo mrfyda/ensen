@@ -57,7 +57,7 @@ export function driveFrom(menu: Menu, [stationId, number, date]: string[]): Scre
     list.fill(rows.map((r) => {
       const own = lisbonDate(r.at), head = own === day ? undefined : dayName(own);
       day = own;
-      return { head, row: `<time>${lisbonClock(r.at).hm}</time> ${attr(r.to.name)}` };
+      return { head, row: `<time>${lisbonClock(r.at)}</time> ${attr(r.to.name)}` };
     }), 0);
     return true;
   }

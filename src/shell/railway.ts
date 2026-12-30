@@ -3,6 +3,7 @@
 import { MissingFile } from "../content/fetch-json.ts";
 import { lisbonDate, loadTimetable, trainOn, trainsOn } from "../content/timetable.ts";
 import { addDays, openBoard } from "./board.ts";
+import { timed } from "./out.ts";
 
 import type { Timetable } from "../../schemas/types.js";
 import type { Shown } from "./backdrop-worker.ts";
@@ -12,7 +13,7 @@ export interface Railway { timetable: Timetable; board: Board }
 
 export async function loadRailway(): Promise<Railway> {
   const timetable = await loadTimetable();
-  return { timetable, board: openBoard(timetable, []) };
+  return { timetable, board: openBoard(timetable) };
 }
 
 const DAY = 86_400_000, LOOKS_DAYS = 7;
@@ -38,7 +39,7 @@ export function trainsAbout({ timetable }: Railway, ms: number): TrainWithCalls[
 
 export const keyOf = ({ number, date }: { number: number; date: string }) => `${number}/${date}`;
 /** What the world behind the menu has to know of a train. */
-export const shownOf = ({ number, date, calls }: TrainWithCalls): Shown => ({ number, date, times: calls.map((c) => ({ arr: c.arr?.getTime() ?? null, dep: c.dep?.getTime() ?? null })) });
+export const shownOf = (train: TrainWithCalls): Shown => ({ number: train.number, date: train.date, times: timed(train) });
 
 /** Why there are no trains, for who can do something about it and for who cannot. */
 export function whyNone(err: unknown): string {

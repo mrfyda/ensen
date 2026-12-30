@@ -28,7 +28,7 @@ const words = (name: string) =>
 /** Every word of `typed` starts a word of `name`: "sao ben" finds Porto São Bento. */
 const means = (typed: string[], name: string[]) => typed.every((t) => name.some((w) => w.startsWith(t)));
 
-export function openBoard(tt: Timetable, _?: []): Board {
+export function openBoard(tt: Timetable): Board {
   const names = tt.stations.map((s) => words(s.name));
   const byId = new Map(tt.stations.map((s, i) => [s.id, i]));
 
@@ -62,11 +62,8 @@ export function openBoard(tt: Timetable, _?: []): Board {
 // ── Words for times, days and distances ───────────────────────────────────
 const LISBON = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
-/** Lisbon's clock at a moment. CP times trains to the half minute. */
-export function lisbonClock(at: Date): { hm: string; half: boolean } {
-  const [h, m, s] = lisbonTimeOf(at).split(":");
-  return { hm: `${h}:${m}`, half: s === "30" };
-}
+/** Lisbon's clock at a moment, in hours and minutes. */
+export const lisbonClock = (at: Date) => lisbonTimeOf(at).slice(0, 5);
 
 /** The same with seconds. */
 export const lisbonTimeOf = (at: Date) => LISBON.format(at);
