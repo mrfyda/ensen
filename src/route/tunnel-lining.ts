@@ -183,6 +183,8 @@ export function lineTunnel(t: Tunnels, bore: Bore, look: TunnelLook, centre: Pla
     const { beside, above } = bore.kind === "slab" ? SLAB : CASING;
     // Under another one, or under track that has pressed its roof down (bores.ts), it is no thicker than there is room for.
     const over = Math.min(a.roof < highest - 0.3 ? 0.1 : above, ...others.filter((o) => s > o.from && s < o.to).map((o) => t.across(o, s)).filter((b) => b.z > a.z + 6 && b.left < a.right + 1 && b.right > a.left - 1).map((b) => Math.max(0.02, b.z + FLOOR_M - 0.05 - a.z - a.roof)));
+    // Where one stands beside it, wall to wall, that one hides it.
+    if (others.filter((o) => s > o.from && s < o.to).map((o) => t.across(o, s)).some((b) => b.z > a.z + 1.5 && b.left < a.right + beside && b.right > a.left - beside && b.z + FLOOR_M < a.z + a.roof + over)) return;
     const skin = (r: Row): [number, number][] => [[r.a.right + beside, FLOOR_M], [r.a.right + beside, r.a.roof + over], [r.a.left - beside, r.a.roof + over], [r.a.left - beside, FLOOR_M]];
     const [one, two] = [skin(p), skin(q)];
     for (let i = 0; i < 3; i++) {
