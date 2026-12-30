@@ -198,6 +198,7 @@ self.onmessage = ({ data }: MessageEvent<ToBackdrop>) => {
   else if ("size" in data) fit(data.size);
   else if ("go" in data) go(data.go, data.ms);
   else if ("cab" in data) void makeCab().catch(failed);
+  else if ("enter" in data && page.still) return;            // who wants less to move stays where they are until the drive is there
   else if ("enter" in data) entering = { glide: data.enter, since: performance.now(), from: entering?.from ?? looking() };
   else if (resting !== data.rest) {
     resting = data.rest;

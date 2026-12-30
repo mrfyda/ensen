@@ -230,7 +230,7 @@ function drag([dx, dy]: [number, number], turning: boolean) {
 }
 
 function enter(glide: Glide) {
-  if (!country) return;
+  if (!country || still) return;
   const { lat, lon } = stations[byId.get(chosen?.calls[chosen.at] ?? here) ?? 0];
   entering = { glide, since: performance.now(), from: entering?.from ?? { ...aim }, to: entering?.to ?? { lat, lon, range: ENTER_KM, tilt: 58, turn: aim.turn } };
   poke();

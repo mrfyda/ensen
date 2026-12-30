@@ -109,8 +109,8 @@ export async function makeLand(name: LandName, order: number): Promise<Land> {
           // The rise to the east is in the upper half of its picture, and the rise to the north in the lower.
           vec2 rise = vec2(texture2D(slope, vec2(vUv.x, 0.5 + 0.5 * vUv.y)).r, texture2D(slope, vec2(vUv.x, 0.5 * vUv.y)).r) * 2.0 - 1.0;
           rise *= abs(rise) * 3.0;
-          vec3 l = vec3(dot(sun, east), dot(sun, north), dot(sun, up)), col = lit(texture2D(day, vUv).rgb, normalize(vec3(-rise, 1.0)), l, abs(rise.x) + abs(rise.y), towns * texture2D(town, vUv).r * (1.0 - 0.55 * close));
-          // From close by at night the lights are only a blur, and the land is what one goes by.
+          vec3 l = vec3(dot(sun, east), dot(sun, north), dot(sun, up)), col = lit(texture2D(day, vUv).rgb, normalize(vec3(-rise, 1.0)), l, abs(rise.x) + abs(rise.y), towns * texture2D(town, vUv).r * (1.0 - 0.43 * close));
+          // From close by at night one goes by the land too, for the lights are only a blur.
           col += texture2D(day, vUv).rgb * vec3(0.10, 0.13, 0.19) * close * (1.0 - smoothstep(-0.10, 0.10, l.z)) * (0.5 + 0.8 * max(0.0, dot(normalize(vec3(-rise, 1.0)), MOON)));
           col = mix(col, dot(col, vec3(0.3, 0.5, 0.2)) * vec3(0.42, 0.47, 0.55), dim);
           float haze = 1.0 - exp(-max(0.0, vFar - far * 1.1) / (far * 3.2 + 60.0));

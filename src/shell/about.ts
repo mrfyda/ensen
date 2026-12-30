@@ -16,7 +16,7 @@ const said = (credits: typeof MAP) => credits.map((c) => `${c.used}: <a href="${
 export function about(timetable: string | null): void {
   const box = made(`<dialog class="about" aria-labelledby="about-title">
     <h2 id="about-title"><span lang="ja">沿線</span> Along the line</h2>
-    <p>Any passenger train of the published timetable, over the real track, in the train that runs it and against the railway's own times. The land is built from open maps and surveys; what stands beside the line is where it is, and looks as it is likely to. Where trains are is told by the timetable: nobody publishes where they really are.</p>
+    <p>Any passenger train of the published timetable, over the real track, in the train that runs it and against the railway's own times. The land is built from open maps and surveys; what stands beside the line is where it is, and looks as it is likely to. Where trains are goes by the timetable: the game has no live positions.</p>
     <p>The cab rides are films of real ones, and go as fast as you drive.</p>
     <h3>In the cab</h3>
     <dl>${KEYS.map(([key, does]) => `<div><dt><kbd>${key}</kbd></dt><dd>${does}</dd></div>`).join("")}</dl>
