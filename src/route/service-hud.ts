@@ -165,7 +165,7 @@ export function createHud(host: HTMLElement, about: About, press: (key: string) 
   const choose = changes<number>((now) => views.querySelectorAll("button").forEach((b, i) => b.setAttribute("aria-pressed", String(i === now))));
 
   let sheet: Sheet | null = null, shown: Sheet | null = null, stops: Card | null = null, fitted: Held | null = null;
-  let pointedMs = 0, changedMs = 0, beganMs: number | null = null, nowMs = 0, lastView: number | null = null, over = false, owed = false, credited = false;
+  let pointedMs = 0, changedMs = 0, beganMs: number | null = null, nowMs = 0, lastView: number | null = null, over = false;
   addEventListener("resize", () => { fitted = null; });
   addEventListener("pointermove", () => { pointedMs = nowMs + POINTED_MS; });
   places.corner.addEventListener("pointerenter", () => { over = true; });
@@ -208,6 +208,8 @@ export function createHud(host: HTMLElement, about: About, press: (key: string) 
   places.sheet.setAttribute("role", "region");
   places.sheet.hidden = true;
 
+  // What is seen from outside can owe more than the drive did at its start.
+  const owed = changes<string>((when) => { const whose = when ? about.credits() : []; credit.there(whose.length > 0); if (whose.length) credit.says(inShort(whose)); });
   const dark = changes<number>((v) => { veil.style.opacity = String(v); }), rootThere = there(root);
   return {
     get sheet() { return sheet; },
@@ -244,13 +246,7 @@ export function createHud(host: HTMLElement, about: About, press: (key: string) 
       if (lastView !== null && lastView !== around.views.now) changedMs = nowMs + CHANGED_MS;
       lastView = around.views.now;
       const starts = nowMs - beganMs < START_MS, buttons = starts || nowMs < pointedMs || over;
-      if (owed !== (starts || around.outside)) {
-        owed = !owed;
-        const whose = owed ? about.credits() : [];
-        credited = whose.length > 0;
-        if (credited) credit.says(inShort(whose));
-      }
-      credit.there(credited);
+      owed(around.outside ? "outside" : starts ? "start" : "");
       silentThere(around.sound === "none yet"); sound.there(around.sound === "off");
       film.there(now.other !== null);
       if (now.other) film.says(filmKey(now.other));
