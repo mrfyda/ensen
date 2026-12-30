@@ -36,11 +36,30 @@ const WALK: [where: string, keys: string, restMs: number][] = [
   ["its cab", "ArrowRight ArrowLeft ArrowLeft n", 2500],
   ["home again", "c Escape Escape ArrowUp ArrowUp", 1500],
   ["home, there", "ArrowDown ArrowDown ArrowDown ArrowDown", 3000],
+  ["watch, the earth", "ArrowDown Enter ArrowDown ArrowDown ArrowUp ArrowUp", 1500],
+  ["watch, a country", "Enter ArrowDown ArrowDown ArrowUp ArrowRight ArrowRight ArrowLeft ArrowLeft", 1500],
+  ["watch, a train", "Enter ArrowDown ArrowDown + -", 1500],
+  ["watch, going beside it", "Enter c c", 9000],
+  ["watch, beside it", "c c c c c", 3000],
+  ["watch, and out", "Escape Escape Escape Escape", 1500],
+  ["cab rides", "ArrowDown ArrowDown Enter ArrowDown ArrowDown Enter", 2500],
+  ["a ride", "ArrowDown ArrowDown ArrowUp ArrowUp ArrowUp", 2500],
 ];
 
 const browser = await browse({ firefox: o.firefox }), page = await browser.newPage({ viewport: { width: 1440, height: 860 }, deviceScaleFactor: Number(o.ratio) }), said: string[] = [];
 page.on("pageerror", (e) => said.push(`page error: ${e.message.slice(0, 300)}`));
 page.on("console", (m) => { if (m.type() === "error" && !/status of 404/.test(m.text())) said.push(m.text().slice(0, 300)); });
+/** Starts what is chosen, and comes back. */
+async function drives(key: string, what: string, back: string) {
+  const began = Date.now();
+  await page.keyboard.press(key);
+  await page.waitForFunction("window.__ensen && !__ensen.waiting && (!document.getElementById('way-in') || document.querySelector('#way-in.gone'))", null, { timeout: DRIVE_MS });
+  console.log(`${what} from the menu can be seen after ${((Date.now() - began) / 1000).toFixed(1)} s, at ${page.url().split("/").at(-1)}`);
+  await page.waitForFunction("!document.getElementById('menu') && !document.getElementById('way-in')");
+  await page.keyboard.press("Escape");
+  await page.waitForSelector(back, { timeout: DRIVE_MS });
+  console.log(`and Escape leads back to ${page.url().split("/").at(-1)}`);
+}
 type Count = { keys: [string, string, number][]; busy: [string, number][] };
 let late = 0;
 try {
@@ -58,14 +77,11 @@ try {
   for (const [where, key, ms] of keys.filter(([, , ms]) => ms > MOST_MS)) console.log(`  ${key} in ${where}: ${ms} ms`);
   console.log(`the page was busy for more than ${MOST_MS} ms ${busy.length} times${busy.length ? `: ${busy.map(([where, ms]) => `${ms} (${where})`).join(", ")}` : ""}`);
 
-  const began = Date.now();
-  await page.keyboard.press(" ");
-  await page.waitForFunction("window.__ensen && !__ensen.waiting", null, { timeout: DRIVE_MS });
-  console.log(`a drive from the menu can be seen after ${((Date.now() - began) / 1000).toFixed(1)} s, at ${page.url().split("/").at(-1)}`);
-  await page.waitForFunction("!document.getElementById('menu') && !document.getElementById('way-in')");
-  await page.keyboard.press("Escape");
-  await page.waitForSelector("#words nav button", { timeout: DRIVE_MS });
-  console.log(`and Escape leads back to ${page.url().split("/").at(-1)}`);
+  // A film is not everywhere: where there is none, the ride says so.
+  if (await page.$("#words .start")) await drives("Enter", "a filmed ride", "#words .start");
+  await page.evaluate("location.hash = ''");
+  await page.waitForFunction("document.querySelector('.next')?.textContent");
+  await drives(" ", "a drive", "#words nav button");
 } finally { await browser.close(); }
 if (said.length) console.log([...new Set(said)].join("\n"));
 process.exitCode = late || said.length ? 1 : 0;

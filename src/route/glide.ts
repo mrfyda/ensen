@@ -18,10 +18,10 @@ export function glideAt({ from, left }: Glide, ms: number): number {
   return from + (1 - from) * gone;
 }
 
-/** What is left, by how far it is after `ms` and by what the whole took the last time: the more of it is done, the more that is believed. */
+/** What is left, by how far it is after `ms` and by what the whole took the last time: the more of it is done, or of that time gone, the less the last time counts. */
 export function leftOf(share: number, ms: number, lastMs: number): number {
-  const byLast = Math.max(0, lastMs - ms), byShare = share ? (ms * (1 - share)) / share : lastMs;
-  return Math.max(LEAST_MS, byLast * (1 - share) + byShare * share);
+  const byLast = Math.max(0, lastMs - ms), byShare = share ? (ms * (1 - share)) / share : lastMs, sure = Math.max(share, Math.min(1, ms / lastMs));
+  return Math.max(LEAST_MS, byLast * (1 - sure) + byShare * sure);
 }
 const LEAST_MS = 350;
 

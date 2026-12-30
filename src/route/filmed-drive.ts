@@ -5,14 +5,16 @@ import { filmedWorld } from "../media/sound/world.ts";
 import { VideoSource } from "../media/webcodec-source.ts";
 import { filmMarks } from "../content/film-way.ts";
 import { loadFilms, networkTrack } from "../content/network-files.ts";
-import { loadRoutePackage, loadRouteTrack, routeDir } from "../content/route-package.ts";
+import { comingOf, loadRoutePackage, loadRouteTrack, routeDir } from "../content/route-package.ts";
 import { filmedTrack } from "../content/timetabled-service.ts";
 import { lisbonDate, lisbonTime } from "../content/timetable.ts";
 import { loadTrain } from "../content/trains.ts";
 import { dayName } from "../shell/board.ts";
 import { BARE, builtCredits, openBuiltWorld } from "./built-world.ts";
 import { filmCredit } from "./credit-links.ts";
+import { told, waitsFor } from "./start-steps.ts";
 import { SURFACE_CREDIT } from "./surface-credits.ts";
+import { refuse } from "./way-in.ts";
 
 import type { FilmWay } from "../content/film-way.ts";
 import type { Heard } from "../content/timetabled-service.ts";
@@ -35,7 +37,22 @@ async function laidOnNetwork(way: FilmWay, coord: EngineCoordinate) {
   }
 }
 
-export async function openFilmed(params: URLSearchParams): Promise<Drive> {
+/** The drive an address asks for; or null, and the page says why there is none. */
+export async function openFilmed(params: URLSearchParams, status: HTMLElement): Promise<Drive | null> {
+  waitsFor("service", "cab", "film");
+  try {
+    const drive = await filmedDrive(params);
+    told("service");
+    return drive;
+  } catch (err) {
+    console.error(err);
+    refuse(status, "This ride cannot be driven", "What belongs to it does not come, or there is no such ride.", backOf(params));
+    return null;
+  }
+}
+const backOf = (params: URLSearchParams) => `index.html#${params.get("back") ?? "cab-rides"}`;
+
+async function filmedDrive(params: URLSearchParams): Promise<Drive> {
   const { id, cfg, meta } = await loadRoutePackage(params.get("route"));
   // Authentic pairing (ADR-0008): the Route declares its real unit and that is what you
   // drive. ?train=<id> remains as a dev/debug override only.
@@ -50,8 +67,8 @@ export async function openFilmed(params: URLSearchParams): Promise<Drive> {
     train, units: cfg.coupledUnits ?? 1,
     film: { coord, source: new VideoSource({ url: cfg.video, frameCount: cfg.frameCount }), frames: cfg.frameCount, frameAt: coord.frameAtPos },
     traffic: null,
-    back: { href: "index.html#cab-rides", label: "Back to the menu" },
-    coming: { title: `${meta.service.from} – ${meta.service.to}`, under: `${meta.service.name}, on film, with a ${train.name}` },
+    back: { href: backOf(params), label: "Back to the menu" },
+    coming: comingOf(meta, train.name),
     notes,
     about: `${meta.service.name}, ${meta.service.from} → ${meta.service.to}, with ${(cfg.coupledUnits ?? 1) === 1 ? "a" : cfg.coupledUnits} ${train.name}.`,
     assumed: () => short,

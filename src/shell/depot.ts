@@ -5,11 +5,13 @@
 import UNITS from "../../assets/menu/depot/depot.json";
 import { lisbonDate, lisbonTime } from "../content/timetable.ts";
 import { sunAt } from "../route/sun.ts";
+import { hashOf } from "./addresses.ts";
 import { lisbonClock } from "./board.ts";
 import { stepped } from "./choice.ts";
 import { now } from "./clock.ts";
 import { inOrder, named, rowM } from "./depot-line.ts";
 import { $$, attr, need } from "./dom.ts";
+import { SAID_IN } from "./keys.ts";
 import { trainOf } from "./railway.ts";
 import { made } from "./screen.ts";
 
@@ -100,8 +102,8 @@ function walk(menu: Menu, unit: DepotUnit): Screen {
   const root = made(`<section class="depot walk" tabindex="-1" aria-label="${attr(unit.name)}">
     <div class="cover"><img src="${pictureOf(unit)}" alt=""></div>
     <div class="column unit">${heading(unit)}<div class="told">${facts(unit)}</div>
-      <p class="shots"><button class="on" aria-pressed="true">Outside</button><button aria-pressed="false">Cab</button><button aria-pressed="false">Night</button><button>Drive it</button></p></div>
-  </section>`), [outside, cab, night, drive] = $$<HTMLButtonElement>(".shots button", root);
+      <p class="views" role="group" aria-label="Where it is seen from"><button class="on" aria-pressed="true">Outside</button><button aria-pressed="false">Cab</button><button aria-pressed="false">Night</button><button>Drive it</button></p></div>
+  </section>`), [outside, cab, night, drive] = $$<HTMLButtonElement>(".views button", root);
   const isDark = () => sunAt(new Date(now()), ...LISBON).height < DARK_DEG;
   let sitting = false, dark = isDark();
 
@@ -120,8 +122,8 @@ function walk(menu: Menu, unit: DepotUnit): Screen {
   }
   function there() {
     root.classList.add("there");
-    if (sitting) sit(true);
-    if (dark !== isDark()) light();
+    sit(sitting);
+    light();
   }
   /** Round the train and up, or with the head in the cab: in keys. */
   function step(round: number, up: number) { it()?.stroll(sitting ? { turn: -round * HEAD_DEG, lift: up * HEAD_DEG } : { along: round * STEP_M, lift: up * STEP_DEG }); }
@@ -130,14 +132,14 @@ function walk(menu: Menu, unit: DepotUnit): Screen {
   outside.onclick = () => sit(false);
   cab.onclick = () => sit(!sitting);
   night.onclick = () => { dark = !dark; light(); };
-  drive.onclick = () => { if (train) menu.drive(train, 0, `depot/${unit.id}`); };
+  drive.onclick = () => { if (train) menu.drive(train, 0, hashOf("depot", unit.id)); };
   press(night, dark);
   byHand(root, (x, y) => it()?.stroll(sitting ? { turn: x * ACROSS_DEG, lift: y * ACROSS_DEG } : { along: -x * ACROSS_M, lift: y * ACROSS_DEG }), nearer);
   // Not every Unit has a cab.
   void import("../content/trains.ts").then(async ({ loadTrain }) => { cab.hidden = !(await loadTrain(unit.id)).hud?.cab; });
 
   return {
-    root, mapped: false, keys: "← → round it   ↑ ↓ higher   + − nearer   C cab   N night   D drive it   esc back",
+    root, mapped: false, keys: SAID_IN.walk,
     get up(): Screen["up"] { return sitting ? ["depot", unit.id] : ["depot"]; },
     where: from ? `${from.station.name}<span class="wide">, ${lisbonClock(from.dep!).hm} to ${train!.calls.at(-1)!.station.name}</span>` : "",
     does(deed) {
@@ -153,15 +155,12 @@ function walk(menu: Menu, unit: DepotUnit): Screen {
     },
     behindReady() {
       if (!train) return;
-      menu.behind.onReady = () => { if (menu.behind.has(train)) there(); };
-      if (menu.behind.has(train)) there();
-      menu.behind.show(train, "walk", menu.behind.has(train) ? 1200 : 0, true);
+      const { behind } = menu;
+      behind.onReady = () => { if (behind.has(train)) there(); };
+      behind.show(train, "walk", behind.has(train) ? 1200 : 0, true);
+      behind.onReady();
     },
-    leave() {
-      menu.behind.onReady = () => {};
-      it()?.light(null);
-      it()?.sit(false);
-    },
+    leave() { menu.behind.onReady = () => {}; },
   };
 }
 

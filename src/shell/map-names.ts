@@ -1,5 +1,5 @@
-// MAP NAMES — the stations on the map: a ring each, and names where there is room for them.
-// They are written on a canvas of their own over the land.
+// MAP NAMES — the stations on the map, a ring each, and names where there is room for them;
+// and the trains. They are drawn on a canvas of their own over the land.
 
 export interface Mark {
   id: string;
@@ -13,9 +13,12 @@ export interface Mark {
   /** Named whatever is in its way. */
   sure?: boolean;
 }
-export interface Placed { mark: Mark; x: number; y: number }
+/** `eases`: how much nearer than it is a pointer has it (px). */
+export interface Placed { mark: Mark; x: number; y: number; eases: number }
+/** A train, and the way it has just come, from the nearest on (px). `on`: the one that is chosen. */
+export interface Dot { key: string; says: string; colour: string; x: number; y: number; trail: [number, number][]; on: boolean }
 
-const INK = "#ecf2f7", DARK = "#05080c", BESIDE = { x: 9, y: -3 }, ROOM = 4;
+const INK = "#ecf2f7", DARK = "#05080c", BESIDE = { x: 9, y: -3 }, ROOM = 4, TRAIL = { wide: 2.4, dense: 0.75 };
 
 export class Names {
   private readonly ctx: OffscreenCanvasRenderingContext2D;
@@ -33,11 +36,13 @@ export class Names {
   forget(): void { this.written.clear(); }
 
   /** `placed`: those in the picture, the highest rank first. */
-  draw(placed: Placed[]): void {
+  draw(placed: Placed[], dots: Dot[] = []): void {
     const { ctx, ratio } = this, taken: number[][] = [];
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
-    for (const { mark, x, y } of [...placed].reverse()) this.ring(x, y, mark.ring);
+    for (const { mark, x, y } of [...placed].reverse()) if (mark.ring) this.ring(x, y, mark.ring);
+    for (const dot of dots) this.trail(dot);
+    for (const dot of dots) this.dot(dot);
     for (const { mark, x, y } of placed) {
       if (!mark.type) continue;
       const it = this.write(mark), w = it.width / ratio, h = it.height / ratio, left = x + BESIDE.x, top = y + BESIDE.y - h / 2;
@@ -57,6 +62,32 @@ export class Names {
     ctx.lineWidth = Math.max(1, size * 0.17);
     ctx.strokeStyle = INK;
     ctx.stroke();
+  }
+
+  private trail({ x, y, trail, colour }: Dot) {
+    const { ctx } = this;
+    ctx.strokeStyle = colour;
+    ctx.lineWidth = TRAIL.wide;
+    ctx.lineCap = "round";
+    trail.forEach(([tx, ty], i) => {
+      const [fx, fy] = i ? trail[i - 1] : [x, y];
+      ctx.globalAlpha = TRAIL.dense * (1 - i / trail.length);
+      ctx.beginPath();
+      ctx.moveTo(fx, fy);
+      ctx.lineTo(tx, ty);
+      ctx.stroke();
+    });
+    ctx.globalAlpha = 1;
+  }
+
+  private dot({ x, y, colour, on }: Dot) {
+    const { ctx } = this;
+    for (const [size, style] of on ? [[9.5, DARK], [8, INK], [6, DARK], [5, colour]] as const : [[4.6, DARK], [3.4, colour]] as const) {
+      ctx.beginPath();
+      ctx.arc(x, y, size, 0, 2 * Math.PI);
+      ctx.fillStyle = style;
+      ctx.fill();
+    }
   }
 
   private write({ name, type, bold }: Mark): OffscreenCanvas {

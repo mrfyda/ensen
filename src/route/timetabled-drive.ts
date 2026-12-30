@@ -22,7 +22,7 @@ import { filmCredit } from "./credit-links.ts";
 import { createDriveTraffic } from "./drive-traffic.ts";
 import { SectionTrack } from "./section-track.ts";
 import { told } from "./start-steps.ts";
-import { giveUp } from "./way-in.ts";
+import { refuse } from "./way-in.ts";
 import { CAUTION } from "./windscreen.ts";
 import { openMakers } from "./world-makers.ts";
 
@@ -238,18 +238,4 @@ function filmedPart({ way, cfg }: FilmAtHand, run: ServiceRun, { startAt, endAt 
     ...part,
     open: () => ({ coord, source: new VideoSource({ url: cfg.video, frameCount: cfg.frameCount }), frames: cfg.frameCount, frameAt: (posM) => coord.srcTToFrame(part.momentAt(posM)) }),
   }];
-}
-
-/** Says why there is nothing to drive, and the way back. */
-export function refuse(status: HTMLElement, title: string, why: string, back: string): void {
-  giveUp();
-  const box = document.createElement("div"), home = Object.assign(document.createElement("a"), { href: back, textContent: "Back to the menu", id: "way-back" });
-  status.classList.add("not-yet");
-  status.style.display = "";
-  const p = document.createElement("p");
-  p.append(home, " (esc)");
-  box.append(Object.assign(document.createElement("h1"), { textContent: title }), Object.assign(document.createElement("p"), { textContent: why }), p);
-  status.replaceChildren(box);
-  addEventListener("keydown", (e) => { if (e.key === "Escape") home.click(); });
-  home.focus();
 }

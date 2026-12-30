@@ -13,22 +13,37 @@ export type Deed =
   | "nearer" | "further" | "inside" | "light"
   /** Begins to type a name. */
   | "type"
+  /** The next view of it. */
+  | "view"
   | "music" | "about";
 
 const KEYS: Record<ScreenName, Record<string, Deed>> = {
   home: { ArrowDown: "next", ArrowRight: "next", ArrowUp: "before", ArrowLeft: "before", Enter: "open", " ": "drive", m: "music", i: "about" },
   drive: { ArrowDown: "next", ArrowUp: "before", ArrowRight: "later", ArrowLeft: "earlier", Enter: "drive", Escape: "leave" },
-  watch: { Escape: "leave", m: "music" },
+  watch: {
+    ArrowDown: "next", ArrowUp: "before", ArrowRight: "later", ArrowLeft: "earlier", Enter: "open", Escape: "leave", m: "music",
+    "+": "nearer", "=": "nearer", "-": "further", c: "view", d: "drive",
+  },
   depot: {
     ArrowDown: "next", ArrowUp: "before", ArrowRight: "later", ArrowLeft: "earlier", Enter: "open", Escape: "leave", m: "music",
     "+": "nearer", "=": "nearer", "-": "further", c: "inside", n: "light", d: "drive",
   },
-  "cab-rides": { Escape: "leave", m: "music" },
+  "cab-rides": { ArrowDown: "next", ArrowRight: "next", ArrowUp: "before", ArrowLeft: "before", Enter: "open", Escape: "leave", m: "music" },
 };
 const TYPED: ScreenName[] = ["drive"];
 
 export const SAID: Record<ScreenName, string> = {
-  home: "", drive: "↑ ↓ train   ← → an hour   type a station   enter drive   esc back", watch: "esc back", depot: "↑ ↓ train   ← → railway   enter walk round it   esc back", "cab-rides": "esc back",
+  home: "", drive: "↑ ↓ train   ← → an hour   type a station   enter drive   esc back", watch: "↑ ↓ country   enter go there   esc back",
+  depot: "↑ ↓ train   ← → railway   enter walk round it   esc back", "cab-rides": "↑ ↓ ride   enter go there   esc back",
+};
+/** The same further in: among the trains of a country, with one of them on the map or beside it, at the line of a film, and at a train of the Depot. */
+export const SAID_IN = {
+  country: "↑ ↓ train   ← → an hour   enter follow it   esc back",
+  train: "↑ ↓ train   + − nearer   enter go along beside it   D drive it   esc back",
+  beside: "C the next view   D drive it   esc back",
+  ride: "↑ ↓ ride   enter drive   esc back",
+  noFilm: "↑ ↓ ride   esc back",
+  walk: "← → round it   ↑ ↓ higher   + − nearer   C cab   N night   D drive it   esc back",
 };
 
 /** `key` as KeyboardEvent.key has it. */

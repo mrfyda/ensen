@@ -1,6 +1,7 @@
 // MAP WORKER — draws the menu's map on a thread of its own, so that no key waits for it: the
-// globe, the land, the network, the stations and the way of the train that is chosen. It
-// draws only while something on it changes.
+// globe, the land, the network and its stations, the way of the train that is chosen, the
+// trains that are on their way by the clock, and the lines of the films. It draws only while
+// something on it changes.
 
 import "./decoding.ts";
 import * as THREE from "three";
@@ -10,56 +11,94 @@ import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeome
 
 import zen500 from "../../assets/fonts/zen-latin-500.woff2?url";
 import zen700 from "../../assets/fonts/zen-latin-700.woff2?url";
-import { eased } from "../route/camera-views.ts";
+import { eased, mix } from "../route/camera-views.ts";
 import { glideAt } from "../route/glide.ts";
-import { FOV, flown, framing, northAt, eastAt, onGround, R, RAD, sum, sunFrom, upAt } from "./earth.ts";
-import { fileOf, linesOn, makeGlobe, makeLand, sun } from "./map-land.ts";
+import { eastAt, FOV, flown, framing, hourAt, northAt, onGround, R, RAD, raisedAt, inBox, sum, sunFrom, upAt, whole } from "./earth.ts";
+import { fileOf, landsOf, linesOn, makeGlobe, makeLand, sun } from "./map-land.ts";
 import { Names } from "./map-names.ts";
-import { from, Ways } from "./ways.ts";
+import { Trains } from "./map-trains.ts";
+import { from, unstepped, Ways } from "./ways.ts";
 
 import type { NetworkPaths } from "../../schemas/types.js";
 import type { Glide } from "../route/glide.ts";
-import type { Aim, Place, Vec } from "./earth.ts";
-import type { Land } from "./map-land.ts";
-import type { Mark, Placed } from "./map-names.ts";
+import type { Aim, Line, Place, Vec } from "./earth.ts";
+import type { Frame } from "./looks.ts";
+import type { Land, LandName } from "./map-land.ts";
+import type { Dot, Mark, Placed } from "./map-names.ts";
+import type { Moving } from "./map-trains.ts";
 import type { Track } from "./ways.ts";
 
 export interface MapStation extends Place { id: string; name: string; /** How much of a main station it is. */ weight: number }
-/** `covered`: how much of the window the words take, at its left and at its foot (px). */
-export interface MapSize { width: number; height: number; ratio: number; covered: [left: number, foot: number] }
+/** The window (px), and what of it is free of words. */
+export interface MapSize { width: number; height: number; ratio: number; free: Frame["free"] }
 /** The calls of a train, by their stations' ids, and the one it is taken up at. */
 export interface Chosen { calls: string[]; at: number }
+/** What the map is there for. */
+export type Shows =
+  /** The stations, the one that is asked from, and the way of a train from there. */
+  | { drive: Chosen | null; here: string }
+  /** The trains of the country, by their keys the one that is chosen, and whether one goes along with that from close by. */
+  | { train: string | null; along: boolean }
+  /** The whole earth with these places on it, turned to one of them. */
+  | { places: (Place & { id: string; name: string })[]; on: string }
+  /** The line of a filmed Route and the stations of it. */
+  | { film: string; stops: (Place & { name: string; end: boolean })[] };
 export type ToMap =
-  | { open: OffscreenCanvas; names: OffscreenCanvas; paths: string; stations: MapStation[]; size: MapSize; still: boolean; shift: number }
+  /** Comes first. Nothing is fetched of the land before it is told what to show. */
+  | { open: OffscreenCanvas; names: OffscreenCanvas; paths: string; size: MapSize; still: boolean; shift: number }
   | { size: MapSize }
-  | { choose: Chosen | null; here: string }
+  | { stations: MapStation[] }
+  | { shows: Shows }
+  /** All that run on the days about the one that is looked at. */
+  | { trains: Moving[] }
+  /** How far the menu's clock is from the real one (ms). */
+  | { shift: number }
   | { drag: [dx: number, dy: number]; turning: boolean }
   | { zoom: number }
   /** Where the pointer is, or null where it is not on the map. */
   | { over: [x: number, y: number] | null }
   | { pick: [x: number, y: number] }
   | { rest: boolean }
-  /** Down to where the train is taken up, as far as the drive has come with loading. */
+  /** Down to where the drive begins, as far as it has come with loading. */
   | { enter: Glide };
+/** `picked`: a station, a train or a place, whichever the map shows. */
 export type FromMap = { ready: true } | { over: string | null } | { picked: string } | { failed: string };
 
 const post = (message: FromMap) => (self as unknown as Worker).postMessage(message);
-const PICTURE_MS = 15, FLIGHT_MS = 1300, SUN_MS = 30_000, FINEST = 1.5;
-/** The land is looked at from no nearer and no further (km), and how near a pointer has to be to a station (px). */
-const NEAREST_KM = 12, FURTHEST_KM = 17_000, TO_POINT_PX = 20;
+const PICTURE_MS = 15, FLIGHT_MS = 1300, FAR_FLIGHT_MS = 2600, SUN_MS = 30_000, FADES_MS = 500, FINEST = 1.5;
+/** The land is looked at from no nearer and no further (km), and how near a pointer has to be to what it means (px). */
+const NEAREST_KM = 12, FURTHEST_KM = 40_000, TO_POINT_PX = 20;
 /** On the way into a cab it comes as near as the pictures of the land are sharp (km). */
 const ENTER_KM = 26;
 /** The whole country, and how a line is looked at: from the south, and from so near at most (km). */
-const COUNTRY: Aim = { lat: 39.55, lon: -8.25, range: 990, tilt: 28, turn: 0 }, TILT = 36, NEAR_KM = 34;
+const COUNTRY = { lat: 39.5, lon: -8.25, tilt: 28, turn: 0, wideKm: 300, tallKm: 450 }, TILT = 36, NEAR_KM = 34;
+/** Beside a train: from how near and how far, and from how low; and so for the line of a film. */
+const ALONG = { range: [34, 70], tilt: 52 }, FILM = { tilt: 54, further: 1.12, nearest: 40, hour: 11 };
 /** So many of the main stations are named from afar, and more from nearer (km). */
 const NAMED: [number, number][] = [[14, Infinity], [50, 330], [150, 130], [Infinity, 60]];
+/** A train goes on by no more than this from one picture to the next (px), nor does it wait longer for one (ms). */
+const STEP_PX = 0.25, MOST_WAIT_MS = 500, TRAIL_PX = 30;
 
-let renderer: THREE.WebGLRenderer, names: Names, size: MapSize, still = false, shift = 0, resting = false, looping = false, until = 0, last = 0;
+interface Spot { mark: Mark; at: THREE.Vector3; /** Named from no further than this (km). */ within: number; /** How much larger it is to a pointer (px). */ eases: number }
+type Piece = LandName | "globe";
+
+let renderer: THREE.WebGLRenderer, names: Names, size: MapSize, still = false, shift = 0, resting = false, looping = false, until = 0, last = 0, due = 0;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(FOV, 1, 1, 50_000);
-let stations: (MapStation & { at: THREE.Vector3 })[] = [], byId = new Map<string, number>(), ways: Ways | null = null, country: Land | null = null;
-const lands: Land[] = [], lines: LineMaterial[] = [];
-let net: LineMaterial | null = null, way: LineSegments2 | null = null, marks: (Mark & { station: number })[] = [], chosen: Chosen | null = null, here = "";
-let aim: Aim = { ...COUNTRY, range: 1500 }, flight: { a: Aim; b: Aim; began: number; ms: number } | null = null, entering: { glide: Glide; since: number; from: Aim; to: Aim } | null = null, gone = 0, seen: Placed[] = [], over: string | null = null;
+let stations: MapStation[] = [], byId = new Map<string, MapStation>(), ways: Ways | null = null, moving: Moving[] = [], trains: Trains | null = null, films: Record<string, [lon: number[], lat: number[]]> | null = null;
+const pieces = new Map<Piece, Land | null>(), since = new Map<Land, number>(), lines: LineMaterial[] = [];
+let net: LineMaterial | null = null, way: LineSegments2 | null = null, spots: Spot[] = [], shows: Shows = { drive: null, here: "" }, seen: Placed[] = [], over: string | null = null, ready = false, bringing = false;
+let aim: Aim = { ...COUNTRY, range: 1500 }, level = 0, flight: { a: Aim; b: Aim; levelA: number; sunA: THREE.Vector3; began: number; ms: number } | null = null, looksAt = "";
+let entering: { glide: Glide; since: number; from: Aim; to: Aim } | null = null, gone = 0, fastest = 0, moved = false;
+
+const now = () => Date.now() + shift;
+const country = () => pieces.get("portugal") ?? null;
+/** The ground of a place, in the finest piece of country there is. */
+const groundOf = (p: Place): Land | null => {
+  let best: Land | null = null;
+  for (const land of pieces.values()) if (land && inBox(land.heights.box, p) && (!best || land.heights.box[2] - land.heights.box[0] < best.heights.box[2] - best.heights.box[0])) best = land;
+  return best;
+};
+const levelAt = (p: Place) => raisedAt(groundOf(p)?.heights ?? null, p.lat, p.lon);
 
 function line(points: Float32Array, about: Vec, colour: string, width: number, opacity: number, order: number): LineSegments2 {
   const material = new LineMaterial({ color: colour, linewidth: width, transparent: true, opacity, depthTest: false, depthWrite: false }), it = new LineSegments2(new LineSegmentsGeometry().setPositions(points), material);
@@ -75,55 +114,89 @@ function line(points: Float32Array, about: Vec, colour: string, width: number, o
 /** Something has changed: draws, for so long. */
 function poke(ms = 60) {
   until = Math.max(until, performance.now() + ms);
-  if (!looping && !resting && country) { looping = true; requestAnimationFrame(loop); }
+  if (!looping && !resting && ready) { looping = true; requestAnimationFrame(loop); }
 }
 
-async function open({ open: canvas, names: over, paths, ...o }: Extract<ToMap, { open: OffscreenCanvas }>) {
+function open({ open: canvas, names: over, paths, ...o }: Extract<ToMap, { open: OffscreenCanvas }>) {
   ({ size, still, shift } = o);
   names = new Names(over);
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
   renderer.setClearColor(0x04060a);
   fit(size);
-  stations = o.stations.map((s) => ({ ...s, at: new THREE.Vector3() }));
-  byId = new Map(stations.map((s, i) => [s.id, i]));
   for (const [weight, url] of [["500", zen500], ["700", zen700]]) {
     void new FontFace("Zen", `url(${url})`, { weight }).load().then((face) => { (self as unknown as { fonts: FontFaceSet }).fonts.add(face); names.forget(); poke(); });
   }
-  const [land, network, track] = await Promise.all([makeLand("portugal", 3), fetch(paths).then((r) => r.json() as Promise<NetworkPaths>), fileOf("track.json").then((r) => r.json() as Promise<Track>)]);
+  void openNetwork(paths).catch(failed);
+  void fileOf("films.json").then((r) => r.json()).then((lines) => { films = lines; arrived(); }).catch(failed);
+}
+async function openNetwork(paths: string) {
+  const [network, track] = await Promise.all([fetch(paths).then((r) => r.json() as Promise<NetworkPaths>), fileOf("track.json").then((r) => r.json() as Promise<Track>)]);
   ways = new Ways(network, track);
-  country = land;
-  add(land);
-  for (const s of stations) s.at.set(...onGround(land.heights, s.lat, s.lon, 0.07));
-  net = line(linesOn(land, ways.all()), land.about, "#ffe9c9", 1.2, 0.55, 5).material;
-  choose(true);
-  draw();
-  post({ ready: true });
-  poke();
-  // What lies round it, each when the one before is there.
-  add(await makeLand("iberia", 2));
-  scene.add(...await makeGlobe());
+  trains = new Trains(moving, ways);
+  arrived();
+}
+
+const lineOf = (film: string): Line | null => (films?.[film] ? { lon: unstepped(films[film][0], 1e-5), lat: unstepped(films[film][1], 1e-5) } : null);
+const placesOf = ({ lon, lat }: Line): Place[] => Array.from(lon, (v, i) => ({ lon: v, lat: lat[i] }));
+/** What of the earth is wanted to show something, the most needed first. */
+function wanted(): Piece[] {
+  if ("film" in shows) return [...landsOf(shows.stops), "globe"];
+  if ("places" in shows) { const { places, on } = shows; return ["globe", ...landsOf(places.filter(({ id }) => id === on)).reverse()]; }
+  const near = "drive" in shows ? byId.get(shows.here) : along() ? placeOf(chosen()) : null;
+  return ["portugal", "iberia", "globe", ...(near ? landsOf([near]) : [])];
+}
+async function bring() {
+  if (bringing) return;
+  bringing = true;
+  try {
+    for (let name; (name = wanted().find((it) => !pieces.has(it)));) {
+      if (name === "globe") { scene.add(...await makeGlobe()); pieces.set(name, null); }
+      else {
+        const land = await makeLand(name);
+        pieces.set(name, land);
+        since.set(land, ready ? performance.now() : -Infinity);
+        scene.add(land.mesh);
+      }
+      arrived();
+    }
+  } finally { bringing = false; }
+}
+
+/** Something that was on its way is there. */
+function arrived() {
+  if (!net && ways && country()) net = line(linesOn(country()!, ways.all()), country()!.about, "#ffe9c9", 1.2, 0.55, 5).material;
+  light();
+  if (!ready && canBeSeen()) {
+    ready = true;
+    go(true);
+    draw();
+    post({ ready: true });
+  }
   poke();
 }
-function add(land: Land) { lands.push(land); scene.add(land.mesh); poke(); }
+function canBeSeen(): boolean {
+  if ("film" in shows) return films !== null && wanted().slice(0, -1).every((name) => pieces.has(name));
+  return "places" in shows ? pieces.has("globe") : ways !== null && country() !== null && stations.length > 0;
+}
 
 function fit(to: MapSize) {
+  const other = !size || to.free.some((share, i) => share !== size.free[i]) || to.width !== size.width || to.height !== size.height;
   size = to;
   const { width, height, ratio } = size;
   renderer.setPixelRatio(Math.min(FINEST, ratio));
   renderer.setSize(width, height, false);
   names.fit(width, height, Math.min(2, ratio));
   for (const m of lines) m.resolution.set(width, height);
+  if (other && ready && !moved) { looksAt = ""; go(); }
   poke();
 }
 
-function fly(b: Aim, ms = FLIGHT_MS) {
-  flight = { a: { ...aim }, b, began: performance.now(), ms: still ? 1 : ms };
-  poke(ms + 60);
-}
+/** The train that is chosen among all, or whose way is lit. */
+const chosen = () => ("train" in shows ? shows.train : null);
+const along = () => "train" in shows && shows.along && shows.train !== null;
 
-/** Lights the way of the chosen train, names its calls, and brings it into the picture. */
-function choose(atOnce = false) {
-  if (!country || !ways) return;
+/** Lights the way that is chosen, and puts up the names that go with it. */
+function light() {
   if (way) {
     scene.remove(way);
     way.geometry.dispose();
@@ -131,24 +204,65 @@ function choose(atOnce = false) {
     way.material.dispose();
     way = null;
   }
-  const calls = chosen?.calls.slice(chosen.at) ?? [], along = chosen && ways.of(chosen.calls), called = new Set(calls), ends = [calls[0] ?? here, calls.at(-1)];
-  if (along) way = line(linesOn(country, [from(along, along.at[chosen!.at])]), country.about, "#ffffff", 3, 0.96, 6);
-  marks = stations.map((s, station) => {
-    const end = ends.includes(s.id), call = called.has(s.id);
-    return { station, id: s.id, name: s.name, rank: end ? Infinity : call ? s.weight + 1e9 : s.weight, sure: end, bold: end, ring: end ? 11 : call ? 8 : 4, type: end ? 17 : call || !calls.length ? 13.5 : 0 };
-  }).sort((a, b) => b.rank - a.rank);
-  const places = calls.length ? calls.map((id) => stations[byId.get(id)!]) : [];
-  const to = places.length ? { ...framing(places, size.width / size.height, room(), NEAR_KM), tilt: TILT, turn: 0 } : COUNTRY;
-  if (atOnce) aim = to; else fly(to);
+  const lit = (land: Land, it: Line) => { way = line(linesOn(land, [it]), land.about, "#ffffff", 3, 0.96, 6); };
+  const spot = (mark: Mark, p: Place, within = Infinity, eases = 0): Spot => ({ mark, at: new THREE.Vector3(...onGround(groundOf(p)?.heights ?? null, p.lat, p.lon, 0.07)), within, eases });
+  if ("places" in shows) {
+    const { on } = shows;
+    spots = shows.places.map((p) => spot({ id: p.id, name: p.name, rank: p.id === on ? 1 : 0, sure: p.id === on, bold: p.id === on, ring: p.id === on ? 13 : 9, type: p.id === on ? 20 : 15 }, p, Infinity, 6)).sort((a, b) => b.mark.rank - a.mark.rank);
+  } else if ("film" in shows) {
+    const it = lineOf(shows.film), land = groundOf(shows.stops[0]);
+    if (it && land) lit(land, it);
+    spots = shows.stops.map((p, i) => spot({ id: String(i), name: p.name, rank: p.end ? 1 : 0, sure: p.end, bold: p.end, ring: p.end ? 11 : 8, type: p.end ? 17 : 13.5 }, p)).sort((a, b) => b.mark.rank - a.mark.rank);
+  } else {
+    if (!country() || !ways) return;
+    const stops = "drive" in shows ? shows.drive?.calls.slice(shows.drive.at) ?? [] : moving.find(({ key }) => key === chosen())?.stops.split(",") ?? [];
+    const whole = "drive" in shows ? shows.drive && ways.of(shows.drive.calls) : trains?.way(chosen() ?? "");
+    if (whole) lit(country()!, from(whole, "drive" in shows ? whole.at[shows.drive!.at] : 0));
+    const called = new Set(stops), ends = [stops[0] ?? ("drive" in shows ? shows.here : ""), stops.at(-1)], many = stations.length, plain = "drive" in shows ? 4 : 2.6;
+    spots = stations.map((s) => {
+      const end = ends.includes(s.id), call = called.has(s.id);
+      return { s, mark: { id: s.id, name: s.name, rank: end ? Infinity : call ? s.weight + many * 1e9 : s.weight, sure: end, bold: end, ring: end ? 11 : call ? 8 : plain, type: end ? 17 : call || !stops.length ? 13.5 : along() ? 12.5 : 0 }, call };
+    }).sort((a, b) => b.mark.rank - a.mark.rank).map(({ s, mark, call }, nth) => spot(mark, s, call || mark.sure ? Infinity : NAMED.find(([most]) => nth < most)![1], Math.min(6, s.weight / 2000)));
+  }
   poke();
 }
-/** What the words leave of the window, less a margin. */
-const room = (): [number, number] => [0.8 * (1 - size.covered[0] / size.width), 0.72 * (1 - size.covered[1] / size.height)];
+
+/** What the words leave of the window, across and up; and what of that is to be filled. */
+const left = (): [number, number] => { const [from, top, to, foot] = size.free; return [to - from, foot - top]; }, FILLS = 0.8;
+const room = () => left().map((share) => FILLS * share) as [number, number];
+const placeOf = (key: string | null): Place | null => (key && trains?.one(key, now())?.at) || null;
+
+/** From where what is shown is seen best. */
+function best(): Aim {
+  const aspect = size.width / size.height;
+  if ("places" in shows) { const { places, on } = shows; return whole(places.find((p) => p.id === on) ?? COUNTRY, aspect, left()); }
+  if ("film" in shows) {
+    const it = lineOf(shows.film), { range, ...at } = framing(it ? placesOf(it) : shows.stops, aspect, room(), FILM.nearest);
+    return { ...at, range: range * FILM.further, tilt: FILM.tilt, turn: 0 };
+  }
+  const at = along() && placeOf(chosen());
+  if (at) return { ...at, range: Math.min(ALONG.range[1], Math.max(ALONG.range[0], (trains!.way(chosen()!)!.at.at(-1)! / 4000))) / Math.min(1, aspect), tilt: ALONG.tilt, turn: 0 };
+  const calls = "drive" in shows ? shows.drive?.calls.slice(shows.drive.at) ?? [] : [];
+  if (calls.length) return { ...framing(calls.map((id) => byId.get(id)!), aspect, room(), NEAR_KM), tilt: TILT, turn: 0 };
+  const [wide, high] = room(), one = 2 * Math.tan((FOV / 2) * RAD);
+  return { ...COUNTRY, range: Math.max(COUNTRY.tallKm / one / high, COUNTRY.wideKm / one / aspect / wide) };
+}
+
+/** Brings what is shown into the picture, unless the camera is there for the same already and has perhaps been moved. */
+function go(atOnce = false) {
+  const looks = "drive" in shows ? JSON.stringify(shows) : "places" in shows ? `earth ${shows.on}` : "film" in shows ? shows.film : along() ? shows.train! : "country";
+  if ((looks === looksAt && !atOnce) || !ready) return;
+  looksAt = looks;
+  moved = false;
+  const b = best(), far = Math.abs(Math.log(b.range / aim.range)) > 1.5;
+  if (atOnce || still) { aim = b; flight = null; } else flight = { a: { ...aim }, b, levelA: level, sunA: sun.value.clone(), began: performance.now(), ms: far ? FAR_FLIGHT_MS : FLIGHT_MS };
+  poke(flight ? flight.ms + 60 : 60);
+}
 
 function place() {
-  // On the way in the words are gone, and the station comes to the middle.
-  const { lat, lon, range, tilt, turn } = aim, { width: w, height: h } = size, [left, foot] = size.covered.map((px) => px * (1 - gone)), at = onGround(country!.heights, lat, lon);
-  const up = upAt(lat, lon), ahead = sum([northAt(lat, lon), Math.cos(turn * RAD)], [eastAt(lon), Math.sin(turn * RAD)]), c = Math.cos(tilt * RAD), s = Math.sin(tilt * RAD);
+  // On the way in the words are gone, and what is looked at comes to the middle.
+  const { lat, lon, range, tilt, turn } = aim, { width: w, height: h } = size, [from, top, to, foot] = size.free, aside = [(1 - from - to) / 2, (1 - top - foot) / 2].map((share) => share * (1 - gone));
+  const up = upAt(lat, lon), at = sum([up, R + level]), ahead = sum([northAt(lat, lon), Math.cos(turn * RAD)], [eastAt(lon), Math.sin(turn * RAD)]), c = Math.cos(tilt * RAD), s = Math.sin(tilt * RAD);
   camera.position.set(...sum([at, 1], [up, range * c], [ahead, -range * s]));
   camera.up.set(...sum([ahead, c], [up, s]));
   camera.lookAt(...at);
@@ -156,82 +270,133 @@ function place() {
   camera.near = Math.max(0.05, Math.min(range, high) * 0.2);
   camera.far = range * 3 + Math.sqrt(2 * R * high + high * high) * 1.6 + 300;
   camera.aspect = w / h;
-  camera.setViewOffset(w, h, -left / 2, foot / 2, w, h);
+  camera.setViewOffset(w, h, aside[0] * w, aside[1] * h, w, h);
   camera.updateMatrixWorld();
 }
 
+/** Where the sun is: a film was taken by day, and all else is seen as it is now. */
+const sunny = (into: THREE.Vector3) => into.set(...sunFrom("film" in shows ? hourAt(now(), shows.stops[0].lon, FILM.hour) : now()));
+const goal = new THREE.Vector3();
+
 function draw() {
-  const t = performance.now();
+  const t = performance.now(), goes = along() ? placeOf(chosen()) : null;
+  sunny(goal);
   if (entering) {
     gone = eased(glideAt(entering.glide, t - entering.since));
     aim = flown(entering.from, entering.to, gone);
-  }
-  else if (flight) {
-    const f = Math.min(1, (t - flight.began) / flight.ms);
-    aim = flown(flight.a, flight.b, eased(f));
+    level = levelAt(aim);
+    sun.value.copy(goal);
+  } else if (flight) {
+    const f = Math.min(1, (t - flight.began) / flight.ms), e = eased(f);
+    if (goes) Object.assign(flight.b, goes);
+    aim = flown(flight.a, flight.b, e);
+    level = mix(flight.levelA, levelAt(flight.b), e);
+    sun.value.copy(flight.sunA).lerp(goal, e).normalize();
     if (f === 1) flight = null;
+  } else {
+    if (goes) Object.assign(aim, goes);
+    level = levelAt(aim);
+    sun.value.copy(goal);
   }
-  sun.value.set(...sunFrom(Date.now() + shift));
   place();
   const sky = THREE.MathUtils.smoothstep(aim.tilt, 25, 60) * (1 - THREE.MathUtils.smoothstep(aim.range, 300, 1200)), close = 1 - THREE.MathUtils.smoothstep(aim.range, 30, 220);
-  for (const { uniforms } of lands) [uniforms.sky.value, uniforms.far.value, uniforms.dim.value, uniforms.close.value] = [sky, aim.range, chosen ? 0.45 : 0.2, close];
+  const dim = "places" in shows || "film" in shows ? 0 : way ? 0.45 : "train" in shows ? 0.3 : 0.2;
+  for (const [land, began] of since) {
+    const { sky: s, far, dim: d, close: c, there } = land.uniforms;
+    [s.value, far.value, d.value, c.value, there.value] = [sky, aim.range, dim, close, Math.min(1, (t - began) / FADES_MS)];
+    if (there.value < 1) poke();
+  }
   if (net) net.linewidth = THREE.MathUtils.clamp(1.9 - Math.log10(aim.range / 30) * 0.75, 0.8, 2.4);
   renderer.render(scene, camera);
-  seen = look();
-  names.draw(seen);
+  const dots = "train" in shows ? going() : [];
+  seen = look(dots);
+  names.draw(seen, dots);
 }
 
-const at = new THREE.Vector3();
-/** The stations in the picture, and where. */
-function look(): Placed[] {
-  const { width: w, height: h } = size, near = THREE.MathUtils.clamp(1.25 - Math.log10(aim.range / 60) * 0.62, 0.42, 1.25), out: Placed[] = [];
-  let nth = 0;
-  for (const mark of marks) {
-    const s = stations[mark.station];
-    nth++;
-    // The other side of the earth is not seen.
-    if (s.at.dot(camera.position) < R * R && aim.range > 500) continue;
-    at.copy(s.at).project(camera);
-    const x = ((at.x + 1) / 2) * w, y = ((1 - at.y) / 2) * h;
-    if (at.z > 1 || x < -200 || x > w || y < -20 || y > h + 20) continue;
-    const pointed = mark.id === over, named = chosen || mark.sure || aim.range < NAMED.find(([most]) => nth <= most)![1];
-    const it = { x, y, mark: { ...mark, sure: mark.sure || pointed, ring: pointed ? 11 : mark.ring * (mark.sure ? 1 : near), type: pointed ? 17 : named ? mark.type : 0 } };
+const v = new THREE.Vector3();
+/** Where in the picture a place is, or null where it is not in it. */
+function shown(p: THREE.Vector3): [number, number] | null {
+  // The other side of the earth is not seen.
+  if (p.dot(camera.position) < R * R && aim.range > 500) return null;
+  v.copy(p).project(camera);
+  const x = ((v.x + 1) / 2) * size.width, y = ((1 - v.y) / 2) * size.height;
+  return v.z > 1 || x < -200 || x > size.width || y < -20 || y > size.height + 20 ? null : [x, y];
+}
+
+/** The trains in the picture; and how fast the fastest goes over it. */
+function going(): Dot[] {
+  const land = country(), kmPx = (2 * aim.range * Math.tan((FOV / 2) * RAD)) / size.height, on = chosen();
+  fastest = 0;
+  if (!trains || !land) return [];
+  const at = (p: Place) => shown(new THREE.Vector3(...onGround(land.heights, p.lat, p.lon, 0.08)));
+  return trains.out(now(), TRAIL_PX * kmPx * 1000, on).flatMap(({ train: { key, says, colour }, at: p, vel, trail }) => {
+    const here = at(p);
+    if (!here) return [];
+    fastest = Math.max(fastest, vel / 1000 / kmPx);
+    return { key, says, colour, x: here[0], y: here[1], trail: trail.flatMap((q) => { const to = at(q); return to ? [to] : []; }), on: key === on };
+  });
+}
+
+/** What is named or ringed in the picture, the first of it before the rest. */
+function look(dots: Dot[]): Placed[] {
+  const near = THREE.MathUtils.clamp(1.25 - Math.log10(aim.range / 60) * 0.62, 0.42, 1.25), out: Placed[] = [];
+  for (const { mark, at, within, eases } of spots) {
+    const to = shown(at);
+    if (!to) continue;
+    const [x, y] = to, pointed = mark.id === over, fixed = mark.sure || !stations.length || "places" in shows || "film" in shows;
+    const it = { x, y, eases, mark: { ...mark, sure: mark.sure || pointed, ring: pointed ? Math.max(11, mark.ring) : mark.ring * (fixed ? 1 : near), type: pointed ? Math.max(17, mark.type) : aim.range < within ? mark.type : 0 } };
     if (pointed) out.unshift(it); else out.push(it);
   }
+  for (const { key, says, x, y, on } of dots) if (key === over || (on && !along())) out.unshift({ x, y, eases: 0, mark: { id: key, name: says, rank: Infinity, ring: 0, type: 16, bold: true, sure: true } });
   return out;
 }
 
 function nearest([px, py]: [number, number]): string | null {
+  if ("film" in shows) return null;
   let best: string | null = null, least = TO_POINT_PX;
-  for (const { mark, x, y } of seen) {
-    const away = Math.hypot(x - px, y - py) - Math.min(6, stations[byId.get(mark.id)!].weight / 2000);
-    if (away < least) [best, least] = [mark.id, away];
+  const all = "train" in shows ? going().map(({ key, x, y }) => ({ id: key, x, y, eases: 0 })) : seen.map(({ mark: { id }, x, y, eases }) => ({ id, x, y, eases }));
+  for (const { id, x, y, eases } of all) {
+    const away = Math.hypot(x - px, y - py) - eases;
+    if (away < least) [best, least] = [id, away];
   }
   return best;
 }
 
 function loop(t: number) {
-  if (resting || (!flight && !entering && performance.now() > until)) { looping = false; return; }
+  if (resting || (!flight && !entering && performance.now() > until)) { looping = false; wait(); return; }
   requestAnimationFrame(loop);
   if (t - last < PICTURE_MS) return;
   last = t;
   draw();
 }
+/** The trains go on: the next picture is due when that can be seen. */
+function wait() {
+  clearTimeout(due);
+  if (resting || !("train" in shows)) return;
+  due = self.setTimeout(() => requestAnimationFrame(() => { if (!looping && !resting) { draw(); wait(); } }), Math.min(MOST_WAIT_MS, (STEP_PX / fastest) * 1000));
+}
 setInterval(() => poke(), SUN_MS);
 
 function drag([dx, dy]: [number, number], turning: boolean) {
-  flight = null;
-  if (turning) aim = { ...aim, turn: aim.turn + dx * 0.3, tilt: Math.max(0, Math.min(72, aim.tilt - dy * 0.25)) };
+  // Beside a train one goes round it, and it stays where it is.
+  if (turning || along()) aim = { ...aim, turn: aim.turn + dx * 0.3, tilt: Math.max(0, Math.min(72, aim.tilt - dy * 0.25)) };
   else {
     const km = (2 * aim.range * Math.tan((FOV / 2) * RAD)) / size.height, c = Math.cos(aim.turn * RAD), s = Math.sin(aim.turn * RAD), up = dy / Math.max(0.35, Math.cos(aim.tilt * RAD));
     aim = { ...aim, lat: Math.max(-80, Math.min(80, aim.lat + ((up * c + dx * s) * km) / 111)), lon: aim.lon + ((-dx * c + up * s) * km) / (111 * Math.cos(aim.lat * RAD)) };
   }
+  flight = null;
+  moved = true;
   poke();
 }
 
+/** Where a drive that is started now begins. */
+function start(): Place {
+  if ("drive" in shows) return byId.get(shows.drive?.calls[shows.drive.at] ?? shows.here) ?? COUNTRY;
+  return "film" in shows ? shows.stops[0] : placeOf(chosen()) ?? aim;
+}
 function enter(glide: Glide) {
-  if (!country || still) return;
-  const { lat, lon } = stations[byId.get(chosen?.calls[chosen.at] ?? here) ?? 0];
+  if (!ready || still) return;
+  const { lat, lon } = start();
   entering = { glide, since: performance.now(), from: entering?.from ?? { ...aim }, to: entering?.to ?? { lat, lon, range: ENTER_KM, tilt: 58, turn: aim.turn } };
   poke();
 }
@@ -239,11 +404,14 @@ function enter(glide: Glide) {
 const failed = (err: unknown) => post({ failed: err instanceof Error ? err.stack ?? err.message : String(err) });
 self.addEventListener("unhandledrejection", (e) => failed(e.reason));
 self.onmessage = ({ data }: MessageEvent<ToMap>) => {
-  if ("open" in data) void open(data).catch(failed);
+  if ("open" in data) open(data);
   else if ("size" in data) fit(data.size);
-  else if ("choose" in data) { ({ choose: chosen, here } = data); choose(); }
+  else if ("stations" in data) { stations = data.stations; byId = new Map(stations.map((s) => [s.id, s])); arrived(); }
+  else if ("trains" in data) { moving = data.trains; if (ways) trains = new Trains(moving, ways); light(); }
+  else if ("shift" in data) { shift = data.shift; poke(); }
+  else if ("shows" in data) { shows = data.shows; if (over) post({ over: over = null }); arrived(); go(); void bring().catch(failed); }
   else if ("drag" in data) drag(data.drag, data.turning);
-  else if ("zoom" in data) { flight = null; aim = { ...aim, range: Math.max(NEAREST_KM, Math.min(FURTHEST_KM, aim.range * data.zoom)) }; poke(); }
+  else if ("zoom" in data) { flight = null; moved = true; aim = { ...aim, range: Math.max(NEAREST_KM, Math.min(FURTHEST_KM, aim.range * data.zoom)) }; poke(); }
   else if ("pick" in data) { const id = nearest(data.pick); if (id) post({ picked: id }); }
   else if ("over" in data) { const id = data.over && nearest(data.over); if (id !== over) { post({ over: over = id }); poke(); } }
   else if ("enter" in data) enter(data.enter);

@@ -25,6 +25,16 @@
 import { createFile, DataStream, MP4BoxBuffer, Endianness } from "mp4box";
 import type { ISOFile, Movie, Sample, Track } from "mp4box";
 
+import { indexEnd } from "./film-index.ts";
+
+/** Why a film is not to be seen, in words for whoever wanted to see it. */
+export class NoFilm extends Error {}
+const NOT_COMING = "The film does not come: the connection is slow or gone.";
+/** After so long with nothing more of it a film is given up (ms). */
+const QUIET_MS = 10_000;
+/** The first picture takes about so much more than the index (bytes); and what is told until it is there goes no further than this. */
+const FIRST_BYTES = 1_500_000, NEARLY = 0.97;
+
 // mp4box types its own trak box internally; this is the surface the source uses
 // of it — the sample table (for the byte window) and the extraction position
 // (for a seek), both of which are what make a discrete seek exact (ADR-0003).
@@ -64,6 +74,13 @@ export class VideoSource {
   private _cursor: number;
   private _paused: boolean;
   private _pumping: boolean;
+  /** Told when no more of it comes. */
+  onTrouble: (why: string) => void = () => {};
+  /** Set while the first picture is waited for. */
+  private _onShare: ((share: number) => void) | null;
+  private _wants: number | null;
+  /** Why no more comes. */
+  private _broken: unknown;
   private _eof: boolean;
   private _flushed: boolean;
   private _ranges: boolean | null;
@@ -103,14 +120,18 @@ export class VideoSource {
     this._gen = 0;         // stream generation (bumped by seeks/reconnects)
     this._readerGen = -1;
     this._warnedBframes = false;
+    this._onShare = null;
+    this._wants = null;
+    this._broken = null;
   }
 
-  async init(onProgress?: (msg: string) => void) {
+  /** `onShare` hears how much is there of what the first picture needs, 0 to 1. Throws NoFilm. */
+  async init(onShare: (share: number) => void = () => {}) {
     if (typeof VideoDecoder === "undefined")
-      throw new Error("WebCodecs unavailable — use Chrome/Edge or Safari 16.4+");
+      throw new NoFilm("This browser cannot show a film this way. Chrome, Edge, Firefox and Safari of today can.");
     if (location.protocol === "file:")
       throw new Error("open the http:// URL (e.g. http://localhost:8137/index.html) — fetch is blocked on file://");
-    onProgress && onProgress("connecting…");
+    this._onShare = onShare;
 
     // keepMdatData=true is LOAD-BEARING. From mp4box 1.x on it defaults to
     // false, and with it off the file parses perfectly, reports the right track
@@ -126,14 +147,27 @@ export class VideoSource {
     });
     this._file.onSamples = (id, _user, samples) => this._onSamples(id, samples);
 
-    await this._openStream(0);
-    this._pump(); // don't await — runs for the life of the source
-    onProgress && onProgress("demuxing (streaming)…");
-    await Promise.race([ready, this._timeout(10000,
-      "no moov box found — is the Recording encoded with +faststart? (ADR-0004)")]);
-    onProgress && onProgress("decoding…");
-    this.ensure(0);
-    await this._waitFor(0, 8000);
+    try {
+      await this._openStream(0);
+      this._pump(); // don't await — runs for the life of the source
+      await this._unlessQuiet(ready);
+      this.ensure(0);
+      await this._unlessQuiet(this._waitFor(0));
+      onShare(1);
+    } finally { this._onShare = null; }
+  }
+
+  /** Waits as long as more of the film comes, however slowly. */
+  async _unlessQuiet<T>(wanted: Promise<T>): Promise<T> {
+    let at = this._pos, since = performance.now(), look = 0;
+    const quiet = new Promise<never>((_, reject) => {
+      look = window.setInterval(() => {
+        if (this._pos !== at) [at, since] = [this._pos, performance.now()];
+        else if (this._broken) reject(this._broken);
+        else if (performance.now() - since > QUIET_MS) reject(new NoFilm(NOT_COMING));
+      }, 250);
+    });
+    try { return await Promise.race([wanted, quiet]); } finally { clearInterval(look); }
   }
 
   _onReady(info: Movie): void {
@@ -206,14 +240,16 @@ export class VideoSource {
         signal: this._abort.signal,
       });
     } catch (e) {
-      const why = e instanceof Error ? e.message : String(e);
-      throw new Error(`couldn't load ${this.url} (${why}) — is the local http server running?`);
+      console.error(`${this.url}:`, e);
+      throw new NoFilm(NOT_COMING);
     }
     if (gen !== this._gen) return;          // superseded while connecting
-    if (!resp.ok) throw new Error(`fetch ${this.url} → ${resp.status}`);
     // Vite answers a missing file with index.html and a 200, not a 404.
-    if (resp.headers.get("content-type")?.startsWith("text/html"))
-      throw new Error(`no Recording at ${this.url} — see docs/media-reconstitution.md`);
+    if (resp.status === 404 || resp.headers.get("content-type")?.startsWith("text/html")) {
+      console.error(`no Recording at ${this.url} — see docs/media-reconstitution.md`);
+      throw new NoFilm("The film of this ride is not in this copy of the game.");
+    }
+    if (!resp.ok) throw new Error(`fetch ${this.url} → ${resp.status}`);
     if (this._ranges === null) this._ranges = resp.status === 206;
     this._skip = resp.status === 206 ? 0 : byteOffset;  // no Range support → discard up to offset
     if (this._skip > 0)
@@ -249,7 +285,9 @@ export class VideoSource {
           this._skip = 0;
         }
         const ab = bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+        if (this._pos === 0 && this._onShare) this._wants = indexEnd(bytes);
         this._pos += ab.byteLength;
+        if (this._wants) this._onShare?.(Math.min(NEARLY, this._pos / (this._wants + FIRST_BYTES)));
         // mp4box v2 wants the offset carried by an MP4BoxBuffer rather than a
         // `fileStart` property bolted onto a plain ArrayBuffer.
         this._file.appendBuffer(MP4BoxBuffer.fromArrayBuffer(ab, this._pos - ab.byteLength));
@@ -257,7 +295,7 @@ export class VideoSource {
     } catch (e) {
       if (e instanceof Error && e.name === "AbortError") return;   // superseded by a seek
       console.error("stream error, reconnecting:", e);
-      await this._openStream(this._pos);
+      try { await this._openStream(this._pos); } catch (err) { this._broken = err; this.onTrouble(NOT_COMING); return; }
       this._pumping = false;
       return this._pump();
     } finally {
@@ -292,16 +330,11 @@ export class VideoSource {
     return s.offset + s.size;
   }
 
-  _timeout(ms: number, msg: string): Promise<never> {
-    return new Promise((_, rej) => setTimeout(() => rej(new Error(msg)), ms));
-  }
-
-  _waitFor(idx: number, timeoutMs: number): Promise<void> {
-    return new Promise<void>((resolve, reject) => {
-      const t0 = performance.now();
+  _waitFor(idx: number): Promise<void> {
+    return new Promise<void>((resolve) => {
       const tick = () => {
         if (this.decoded.has(idx)) return resolve();
-        if (performance.now() - t0 > timeoutMs) return reject(new Error("decode timeout at frame " + idx));
+        if (!this._onShare) return;                    // given up
         this.ensure(idx);
         requestAnimationFrame(tick);
       };

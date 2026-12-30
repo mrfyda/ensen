@@ -30,7 +30,7 @@ import { createTrainSound } from "../media/sound/train-sound.ts";
 import { loadTrain } from "../content/trains.ts";
 import { createServiceRunner, joinScorecards, formatClock } from "../engine/service-runner.ts";
 import { EB_NOTCH, HOLD_NOTCH, step } from "../engine/train-physics.ts";
-import { CALLED, viewAfter, VIEWS } from "./camera-views.ts";
+import { CALLED, NO_ROOM, viewAfter, VIEWS } from "./camera-views.ts";
 import { createScoreWatch, NO_LIMIT, together } from "./hud-words.ts";
 import { createListener } from "./listener.ts";
 import { createHud } from "./service-hud.ts";
@@ -64,14 +64,14 @@ function need<T extends HTMLElement>(id: string): T {
   return el;
 }
 const status = need<HTMLDivElement>("status");
-WayIn.begin();
+WayIn.begin({ film: !params.has("service") });
 
 // Content arrives at run time, so the engine cannot be configured before it does.
 // Top-level await rather than wrapping the whole module in an async function:
 // everything below is unchanged, and a failure here belongs on screen anyway.
 const DRIVE: Drive = params.has("service")
   ? await (await import("./timetabled-drive.ts")).openTimetabled(params, status) ?? await new Promise<never>(() => {})
-  : await (await import("./filmed-drive.ts")).openFilmed(params);
+  : await (await import("./filmed-drive.ts")).openFilmed(params, status) ?? await new Promise<never>(() => {});
 const { train: TRAIN, film: FILM, traffic: TRAFFIC } = DRIVE, PHYS = TRAIN.physics;
 WayIn.tell(DRIVE.coming, DRIVE.back.href);
 
@@ -348,7 +348,6 @@ const seated = () => cab?.eye ?? PLAIN_EYE;
 
 /** The view that is on: the one that was asked for, or in a tunnel perhaps another. */
 const viewOn = (): ViewName => (outsideOn && outside ? outside.shown.view : "driver");
-const NO_ROOM = "In a tunnel there is no place above the train or beside it, and no light behind it.";
 const has = (v: ViewName) => (v === "driver" ? !(noCab && ahead.shows === "film") : outside!.works(v, pos)), lacks = (v: ViewName) => (v === "driver" ? `No cab view: ${noCab}` : NO_ROOM);
 
 /** Makes ready what the train is seen from outside with. */
@@ -758,7 +757,9 @@ async function loadProto(recording: boolean) {
 
 async function openFilm({ source, coord }: NonNullable<Drive["film"]>) {
   try {
-    await source.init();
+    source.onTrouble = refuse;
+    await source.init((share) => told("film", share));
+    await cabLoad;
     sourceReady = true;
     if (DRIVE.prototype) void loadProto(true);
     // A Service taken up part-way was placed before there was a decoder to
@@ -771,10 +772,10 @@ async function openFilm({ source, coord }: NonNullable<Drive["film"]>) {
       console.error(err);
       // The simulation needs no footage, so a Unit with a model can still be driven.
       if (!outsideOn) await changeView(1, true);
-      if (!outsideOn) { WayIn.giveUp(); say("ERROR: " + why); return; }
+      if (!outsideOn) { WayIn.refuse(status, "This ride cannot be driven", why, DRIVE.back.href); return; }
       noCab = why;
       nowMs = performance.now();             // no frame has set it yet, and news goes by it
-      refuse(why);
+      tell(`${why} This is the train from outside.`, READ_MS, true);
     }
   }
   WayIn.arrive();
@@ -789,6 +790,6 @@ else {
     requestAnimationFrame(frame);
   } catch (err) {
     console.error(err);
-    (await import("./timetabled-drive.ts")).refuse(status, "This train cannot be driven", err instanceof Error ? err.message : String(err), DRIVE.back.href);
+    WayIn.refuse(status, "This train cannot be driven", err instanceof Error ? err.message : String(err), DRIVE.back.href);
   }
 }

@@ -1,8 +1,8 @@
 // The timetable and its board, for every screen that has to do with trains.
 
 import { MissingFile } from "../content/fetch-json.ts";
-import { departures, lisbonDate, loadTimetable, trainOn } from "../content/timetable.ts";
-import { openBoard } from "./board.ts";
+import { departures, lisbonDate, loadTimetable, trainOn, trainsOn } from "../content/timetable.ts";
+import { addDays, openBoard } from "./board.ts";
 
 import type { Station } from "../content/timetable.ts";
 import type { Timetable } from "../../schemas/types.js";
@@ -41,6 +41,15 @@ export function trainOf({ timetable, board }: Railway, unit: string, after: Date
     if (own.length) return own.sort((a, b) => board.weight(a.calls[0].station.id) - board.weight(b.calls[0].station.id) || a.calls[0].dep!.getTime() - b.calls[0].dep!.getTime())[0];
   }
   return null;
+}
+
+const days = new Map<string, TrainWithCalls[]>();
+/** Every train that can be on its way on the day of a moment; the last ones of the day before are still out after midnight. */
+export function trainsAbout({ timetable }: Railway, ms: number): TrainWithCalls[] {
+  const day = lisbonDate(new Date(ms));
+  let all = days.get(day);
+  if (!all) days.set(day, all = [addDays(day, -1), day].flatMap((date) => trainsOn(timetable, date)).filter((t) => !t.bus));
+  return all;
 }
 
 export const keyOf = ({ number, date }: { number: number; date: string }) => `${number}/${date}`;

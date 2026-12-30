@@ -16,3 +16,6 @@ export const $$ = <T extends HTMLElement = HTMLElement>(sel: string, el: ParentN
 // station NAME also lands inside quoted attributes, where a stray quote would end
 // the attribute rather than merely look wrong.
 export const attr = (s: string) => s.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+
+/** Puts words there if they are others: what is said twice a second need not be made twice a second. */
+export function said(where: HTMLElement, markup: string): void { if (where.dataset.said !== markup) where.innerHTML = where.dataset.said = markup; }

@@ -5,6 +5,7 @@
 import { SHIFT } from "./clock.ts";
 import { SWAP_MS } from "./looks.ts";
 
+import type { ViewName } from "../route/camera-views.ts";
 import type { Glide } from "../route/glide.ts";
 import type { FromBackdrop, Shown, ToBackdrop, Window } from "./backdrop-worker.ts";
 import type { Frame, LookName, Step } from "./looks.ts";
@@ -18,14 +19,18 @@ export class Backdrop {
   onShare: (share: number) => void = () => {};
   /** How far apart its pictures are while the camera moves (ms). */
   onEvery: (ms: number) => void = () => {};
+  /** Which view along the train is shown. */
+  onView: (view: ViewName) => void = () => {};
+  /** The train has changed ends and leaves again: this one stays where it is. */
+  onTurned: () => void = () => {};
   readonly ready: Promise<void>;
   private readonly worker = new Worker(new URL("./backdrop-worker.ts", import.meta.url), { type: "module", name: "backdrop" });
   private readonly over = document.createElement("canvas");
   private readonly fit = () => this.send({ window: this.window() });
   private readonly free: () => Frame["free"];
 
-  /** `free` says what the words leave free of the window. */
-  constructor(train: Shown, look: LookName, free: () => Frame["free"]) {
+  /** `look`: null if it is gone along with (`along`). `free` says what the words leave free of the window. */
+  constructor(train: Shown, look: LookName | null, free: () => Frame["free"]) {
     this.free = free;
     const [canvas, cab] = [document.createElement("canvas"), document.createElement("canvas")], [drawnOn, forCab] = [canvas, cab].map((c) => c.transferControlToOffscreen());
     this.over.hidden = true;
@@ -36,6 +41,8 @@ export class Backdrop {
         if ("share" in data) this.onShare(data.share);
         else if ("every" in data) this.onEvery(data.every);
         else if ("last" in data) this.change(data.last, data.inside);
+        else if ("sees" in data) this.onView(data.sees);
+        else if ("turned" in data) this.onTurned();
         else if ("ready" in data) resolve();
         else { console.error("behind the menu:", data.failed); reject(new Error(data.failed)); }
       };
@@ -46,6 +53,7 @@ export class Backdrop {
   }
 
   go(look: LookName, ms: number): void { this.send({ go: look, ms, window: this.window() }); }
+  along(along: ViewName): void { this.send({ along, window: this.window() }); }
   rest(rest: boolean): void { this.send({ rest }); }
   stay(stays: boolean): void { this.send({ stays }); }
   /** Round the train by hand, or in its cab round the head. */

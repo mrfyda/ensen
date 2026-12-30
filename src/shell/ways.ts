@@ -2,14 +2,14 @@
 // the network (network/paths.json) and the shape of their track (assets/map/track.json).
 
 import type { NetworkPaths } from "../../schemas/types.js";
-import type { Line } from "./earth.ts";
+import type { Line, Place } from "./earth.ts";
 
 /** A section's points: degrees east and north in 1e-5, and metres along it, each but the first as a step. */
 export type Track = Record<string, [lon: number[], lat: number[], m: number[]]>;
 /** One way from its first section to its last. `at`: how far along it (m) each call is. */
 export interface Way { lon: number[]; lat: number[]; m: number[]; at: number[] }
 
-const unstepped = (steps: number[], unit: number) => { let v = 0; return steps.map((d) => (v += d) * unit); };
+export const unstepped = (steps: number[], unit: number) => { let v = 0; return steps.map((d) => (v += d) * unit); };
 
 export class Ways {
   private readonly paths: Map<string, NetworkPaths["paths"][number]>;
@@ -57,4 +57,12 @@ export class Ways {
 export function from({ lon, lat, m }: Way, at: number): Line {
   const i = Math.max(0, m.findIndex((v) => v >= at));
   return { lon: lon.slice(i), lat: lat.slice(i) };
+}
+
+/** Where one is on a way so many metres along it. */
+export function placeOn({ lon, lat, m }: Way, at: number): Place {
+  let a = 0, b = m.length - 1;
+  while (b - a > 1) { const mid = (a + b) >> 1; if (m[mid] <= at) a = mid; else b = mid; }
+  const f = Math.max(0, Math.min(1, (at - m[a]) / (m[b] - m[a] || 1)));
+  return { lon: lon[a] + (lon[b] - lon[a]) * f, lat: lat[a] + (lat[b] - lat[a]) * f };
 }

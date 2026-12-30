@@ -18,6 +18,10 @@ export const northAt = (lat: number, lon: number): Vec => [-Math.sin(lat * RAD) 
 
 export const sum = (...parts: [Vec, number][]): Vec => [0, 1, 2].map((i) => parts.reduce((v, [p, k]) => v + p[i] * k, 0)) as Vec;
 
+/** A moment of the same day when it is this hour by the sun at a place so far east (ms). */
+export const hourAt = (ms: number, lon: number, hour: number) => Math.floor(ms / DAY_MS) * DAY_MS + (hour - lon / 15) * (DAY_MS / 24);
+const DAY_MS = 86_400_000;
+
 /** Which way the sun is from everywhere on earth: it is far. */
 export function sunFrom(ms: number): Vec {
   const { height, bearing } = sunAt(new Date(ms), 0, 0), flat = Math.cos(height * RAD);
@@ -33,9 +37,11 @@ export function heightAt({ box: [west, south, east, north], z, w, h }: Heights, 
   return (z[k] * (1 - u) + z[k + 1] * u) * (1 - v) + (z[k + w] * (1 - u) + z[k + w + 1] * u) * v;
 }
 
+/** How high the ground of a place is drawn (km). */
+export const raisedAt = (land: Heights | null, lat: number, lon: number) => (land ? heightAt(land, lat, lon) * RAISED : 0);
 /** A place on the ground, `lift` km over it. */
 export function onGround(land: Heights | null, lat: number, lon: number, lift = 0): Vec {
-  return sum([upAt(lat, lon), R + (land ? heightAt(land, lat, lon) * RAISED : 0) + lift]);
+  return sum([upAt(lat, lon), R + raisedAt(land, lat, lon) + lift]);
 }
 
 export interface Line { lon: ArrayLike<number>; lat: ArrayLike<number> }
@@ -65,6 +71,16 @@ export function framing(places: Place[], aspect: number, [wide, high]: [number, 
   const lat = (south + north) / 2, tall = (north - south) * KM_LAT, broad = (east - west) * KM_LAT * Math.cos(lat * RAD), one = 2 * Math.tan((FOV / 2) * RAD);
   return { lat, lon: (west + east) / 2, range: Math.max(nearest, tall / one / high, broad / one / aspect / wide) };
 }
+
+/** The whole earth, turned to a place, as large as the share of the picture that is free lets it be. */
+export function whole({ lat, lon }: Place, aspect: number, [wide, high]: [number, number]): Aim {
+  const half = Math.atan(Math.tan((FOV / 2) * RAD) * Math.min(high, wide * aspect));
+  return { lat: lat * TOWARDS, lon, range: R / Math.sin(half) - R, tilt: 0, turn: 0 };
+}
+/** A place is held so far up from the middle of the earth that its pole is not lost. */
+const TOWARDS = 0.7;
+
+export const inBox = ([west, south, east, north]: number[], { lat, lon }: Place) => lon >= west && lon <= east && lat >= south && lat <= north;
 
 /** On the way from one aim to another, `f` from 0 to 1: up first and down again where it is far. */
 export function flown(a: Aim, b: Aim, f: number): Aim {
