@@ -14,6 +14,8 @@ import type { ViewName } from "../route/camera-views.ts";
 import type { TrainWithCalls } from "./board.ts";
 import type { Menu, Screen } from "./screen.ts";
 
+const UNDER_ROOF = "Under this roof it cannot be seen from above.";
+
 /** `ahead`: how far from now the hour is that is looked at (ms). `tellMap`: has the map know the trains of the day. */
 export function beside(menu: Menu, train: TrainWithCalls, first: string, { ahead, tellMap }: { ahead: number; tellMap(): void }): Screen {
   const place = ["portugal", String(train.number), train.date], clock = () => now() + ahead;
@@ -63,7 +65,7 @@ export function beside(menu: Menu, train: TrainWithCalls, first: string, { ahead
       see(view);
       const it = bring();
       it.onShare = (share) => { if (!there) status.textContent = `Going there… ${Math.round(share * 100)} %`; };
-      it.onView = (seen) => { if (there) status.textContent = seen === view ? "" : NO_ROOM; };
+      it.onView = (seen) => { if (there) status.textContent = seen === view ? "" : seen === "ahead" ? UNDER_ROOF : NO_ROOM; };
       it.ready.then(() => {
         if (!root.isConnected) return;
         there = true;

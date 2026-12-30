@@ -406,7 +406,7 @@ self.onmessage = ({ data }: MessageEvent<ToMap>) => {
   else if ("stations" in data) { stations = data.stations; byId = new Map(stations.map((s) => [s.id, s])); arrived(); }
   else if ("trains" in data) { moving = data.trains; if (ways) trains = new Trains(moving, ways); light(); }
   else if ("shift" in data) { shift = data.shift; poke(); }
-  else if ("shows" in data) { shows = data.shows; over = null; arrived(); go(); void bring().catch(failed); }
+  else if ("shows" in data) { shows = data.shows; if (over) post({ over: over = null }); arrived(); go(); void bring().catch(failed); }
   else if ("drag" in data) drag(data.drag, data.turning);
   else if ("zoom" in data) { flight = null; moved = true; aim = { ...aim, range: Math.max(NEAREST_KM, Math.min(FURTHEST_KM, aim.range * data.zoom)) }; poke(); }
   else if ("pick" in data) { const id = nearest(data.pick); if (id) post({ picked: id }); }

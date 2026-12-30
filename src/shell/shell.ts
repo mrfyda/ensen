@@ -37,7 +37,7 @@ const menu: Menu = {
     leave(wayTo(train, at, to ?? (name === "home" ? "home" : undefined)), along);
   },
   ride(way) { leave(way, false); },
-  changed: present, again: show,
+  changed: present, again: show, tick,
 };
 
 const SCREENS: Record<ScreenName, (parts: string[]) => Screen> = {

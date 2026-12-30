@@ -26,6 +26,8 @@ export interface Menu {
   /** The screen that is on has something else behind it now; or the address is another, and is to be shown. */
   changed(): void;
   again(): void;
+  /** The clock of the screen that is on has been set. */
+  tick(): void;
 }
 
 export interface Screen {

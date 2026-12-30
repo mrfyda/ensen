@@ -149,7 +149,7 @@ function country(menu: Menu, rail: Railway): Screen {
     ahead = Math.abs(ms - now()) < 30_000 ? 0 : ms - now();
     menu.behind.dispose();
     tellMap(menu, trainsAbout(rail, clock()));
-    tick();
+    menu.tick();
   }
   /** An hour on or back, within the day. */
   function byHours(by: 1 | -1) { const to = clock() + by * HOUR; if (lisbonDate(new Date(to)) === lisbonDate(new Date(now()))) goes(to); }

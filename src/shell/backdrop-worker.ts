@@ -52,14 +52,16 @@ export type FromBackdrop =
 const post = (message: FromBackdrop, give: Transferable[] = []) => (self as unknown as Worker).postMessage(message, give);
 /** The least from one picture to the next, and how long nothing is drawn before it is looked again whether something moves (ms). */
 const PICTURE_MS = 15, LOOK_MS = 500;
-/** On the way in every other picture is left out in Firefox, which draws for a page and for its workers one after the other: the drive would come later for it. */
-const ENTERING_MS = navigator.userAgent.includes("Firefox") ? 31 : PICTURE_MS;
+/** On the way in every other picture is left out beside a train that goes, and in Firefox, which draws for a page and for its workers one after the other: the drive would come later for it. */
+const HALF_MS = 31, ENTERING_MS = navigator.userAgent.includes("Firefox") ? HALF_MS : PICTURE_MS;
 /** How near another train is seen to move (m), and after what jump of the clock the others are placed afresh (s). */
 const NEAR_M = 420, JUMP_S = 8;
 /** How much of the way in is outside the train; and where the Driver looks who comes in at the side: at the desk. */
 const OUTSIDE = 0.62, COMING_IN = { yaw: 0.62, pitch: -0.38, wider: 5 }, FOV = 58;
 /** So many pictures more after something has changed: shadows and mirrors take a few to follow. */
 const SETTLES = 40;
+/** Where along the train it is looked for a roof, from its nose to its end. */
+const ROOF_AT = [0.05, 0.2, 0.35, 0.5, 0.65, 0.8, 0.95];
 const ASIDE = { wide: 0.07, high: 0.12 };
 
 const surface = standIn();
@@ -67,7 +69,7 @@ let shift = 0, view: OutsideView, cabCanvas: OffscreenCanvas, size: Size, drive:
 let cab: CabView | null = null, cabAsked = false, goingIn = false, inside = false, resting = false, entering: { glide: Glide; since: number; from: Look } | null = null;
 let look: Look, before: Look, movedAt = 0, moveMs = 0, settle = SETTLES, lastTick = 0, lastPicture = 0, toldLight = 0;
 /** The view along the train that was asked for, if one was; and the last one that was told of. */
-let along: ViewName | null = null, sees: ViewName | null = null;
+let along: ViewName | null = null, sees: ViewName | null = null, under = false;
 const every: number[] = [];
 
 const now = () => Date.now() + shift;
@@ -101,8 +103,20 @@ function goAlong(to: ViewName) {
   if (!view) return;
   if (to === "driver") void makeCab().catch(failed); else see(to, cut);
 }
+/** Under the roof of a station nothing of the train is seen from above: it is shown from ahead until it is out. */
+function roofed(): boolean {
+  const { world } = view.stands, { line } = world, nose = line.fromEngine(train().m);
+  const share = ROOF_AT.reduce((sum, f) => sum + world.roofedAt(nose - f * view.trainM), 0) / ROOF_AT.length;
+  return share > (under ? 0.2 : 0.5);
+}
+function lookFromAbove() {
+  if (along !== "above" || roofed() === under) return;
+  under = !under;
+  see(under ? "ahead" : "above", false);
+}
 function see(to: ViewName, cut: boolean) {
   const { m, vel } = train();
+  if (to === "above" && (under = roofed())) to = "ahead";
   view.go(to, m, vel, cab?.eye ?? PLAIN_EYE, cut);
   standAside();
 }
@@ -183,6 +197,7 @@ function draw(dt: number) {
     moonlight(true);
     view.render(m, vel, cab?.eye ?? PLAIN_EYE, dt);
     if (goingIn) return;
+    lookFromAbove();
     tellView(view.shown.view);
     if ((along === "driver" || share > OUTSIDE) && cab) { tellView("driver"); void goIn(cab); }
     return;
@@ -234,7 +249,7 @@ function loop(t: number) {
   if (resting) return;
   requestAnimationFrame(loop);
   const since = t - lastPicture;
-  if (since < (entering ? ENTERING_MS : PICTURE_MS)) return;
+  if (since < (entering ? (along ? HALF_MS : ENTERING_MS) : PICTURE_MS)) return;
   if (!moves()) {
     if (since > LOOK_MS) { tick(); lastPicture = t; }
     return;
