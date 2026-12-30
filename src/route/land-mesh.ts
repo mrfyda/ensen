@@ -31,6 +31,8 @@ const FREE_IN_M = 22, MOUTH_M = 12;
 const ROOM_M = 2.9;
 /** From the inside of a tunnel's wall to where ground beside it begins: a little less than the wall is thick. */
 const WALL_M = 0.45;
+/** Each piece of ground sees a bent wall as straight, and as a little elsewhere than the next one does (m). */
+const ON_LINE_M = 0.12;
 /** Lower steps than this from its roof to the land beside it are left as slopes (m). */
 const SHELF_M = 1.2;
 
@@ -390,14 +392,15 @@ function digging({ line, tunnels, ceiling, floor, apart, step, railed: [first, l
 
   /** A shape in two along a line, if it goes from above `high` on one side to under `low` `beyond` it, with a face between that looks the way `n` on the map. What is left above ends at `crest` at least. */
   function split(p: Point[], beyond: (v: Point) => number, [nx, ny]: [number, number], high: number, low: number, crest: number, soup: Soup, at: Place): Point[][] | null {
-    const off = p.map(beyond), over = off.map((v) => v < 0), above = p.filter((_, i) => over[i]).map((v) => v.z), beside = p.filter((_, i) => !over[i]).map((v) => v.z);
+    // Of a corner right on the line its height tells on which side it is.
+    const off = p.map((v) => { const d = beyond(v); return Math.abs(d) > ON_LINE_M ? d : v.z >= high ? -1e-4 : v.z <= low ? 1e-4 : d; }), over = off.map((v) => v < 0), above = p.filter((_, i) => over[i]).map((v) => v.z), beside = p.filter((_, i) => !over[i]).map((v) => v.z);
     if (!above.length || !beside.length || Math.max(...above) < high || Math.min(...beside) > low) return null;
     const cut = p.flatMap((v, i) => {
       const j = (i + 1) % p.length, w = p[j], f = off[i] / (off[i] - off[j]), [inner, outer] = over[i] ? [v, w] : [w, v];
       return over[i] === over[j] ? [] : [{ i, x: v.x + f * (w.x - v.x), y: v.y + f * (w.y - v.y), high: Math.max(inner.z, crest), low: Math.min(inner.z, outer.z) }];
     });
     if (cut.length !== 2) return null;
-    const wall = cut.flatMap((c) => [c.high, c.low].map((z) => soup.add(c.x - at.x, z - at.z, -(c.y - at.y), [nx, 0, -ny])));
+    const wall = cut.flatMap((c) => { const before = Math.max(0, beyond({ ...c, z: 0 })); return [c.high, c.low].map((z) => soup.add(c.x - nx * before - at.x, z - at.z, -(c.y - ny * before - at.y), [nx, 0, -ny])); });
     // Seen from beyond the wall.
     const onward = (cut[1].y - cut[0].y) * nx - (cut[1].x - cut[0].x) * ny;
     soup.index.push(...(onward > 0 ? [wall[0], wall[1], wall[2], wall[2], wall[1], wall[3]] : [wall[0], wall[2], wall[1], wall[2], wall[3], wall[1]]));
