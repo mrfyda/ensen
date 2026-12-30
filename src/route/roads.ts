@@ -9,8 +9,10 @@
 import * as THREE from "three";
 
 import { unstep } from "../content/packed.ts";
+import { crossing, together } from "./level-crossings.ts";
 
 import type { NetworkRoads, NetworkRoadsSquare } from "../../schemas/types.js";
+import type { Gates } from "./level-crossings.ts";
 import type { Place } from "./ribbon.ts";
 
 /** What a surface is made of: the layers of its picture (road-look.ts), and what has none. */
@@ -147,7 +149,7 @@ export class RoadNet {
   }
 
   /** Whether a place lies on the carriageway of another road than one, `margin` inside its edge; with `rank`, of one that goes over it. */
-  private on(x: number, y: number, not: number, margin: number, rank = Infinity): boolean {
+  on(x: number, y: number, not: number, margin: number, rank = Infinity): boolean {
     for (const i of this.near(x, y) ?? []) {
       const s = this.segments[i];
       if (s.way === not || this.ways[s.way].rank >= rank) continue;
@@ -160,12 +162,23 @@ export class RoadNet {
     return false;
   }
 
+  /** Where the road is that runs through a place some way, so far back the way one comes: a place of it, which way it runs there, and half its width. Past its end it goes straight on. */
+  back(x: number, y: number, ux: number, uy: number, m: number): { x: number; y: number; ux: number; uy: number } {
+    let best: Segment | null = null, least = 1.5, at = 0;
+    for (const i of this.near(x, y) ?? []) { const s = this.segments[i], l = Math.sqrt(s.l2), f = Math.max(0, Math.min(1, ((x - s.ax) * s.dx + (y - s.ay) * s.dy) / s.l2)), d = Math.hypot(x - s.ax - f * s.dx, y - s.ay - f * s.dy); if (Math.abs(s.dx * ux + s.dy * uy) > 0.8 * l && d < least) { least = d; best = s; at = f; } }
+    if (!best) return { x: x - ux * m, y: y - uy * m, ux, uy };
+    const w = this.ways[best.way], way = best.dx * ux + best.dy * uy > 0 ? 1 : -1, s = w.run[best.k] + at * Math.sqrt(best.l2) - way * m, on = Math.max(0, Math.min(w.run[w.run.length - 1], s)), p = pointOn(w, on), l = Math.hypot(p.rx, p.ry), [vx, vy] = [(-p.ry / l) * way, (p.rx / l) * way];
+    return { x: p.x + vx * way * (s - on), y: p.y + vy * way * (s - on), ux: vx, uy: vy };
+  }
+
   /** The roads with any part in a box. */
   within(x0: number, y0: number, x1: number, y1: number): Way[] { return this.ways.filter(({ box: b }) => b[0] < x1 && b[2] > x0 && b[1] < y1 && b[3] > y0); }
 
-  /** All roads as far as they are in a tile, each piece in the tile that has its middle. */
-  lay(into: RoadMesh, x: number, y: number, sizeM: number): void {
+  /** All roads as far as they are in a tile, each piece in the tile that has its middle; and the level crossings, of which it returns what moves. `free`: whether nothing stands at a place, `apart`: how far from any track it is. */
+  lay(into: RoadMesh, x: number, y: number, sizeM: number, ground: (x: number, y: number) => number, free: (x: number, y: number) => boolean, apart: (x: number, y: number) => number): Gates[] {
     const REACH = 20, here = (u: number, v: number) => u >= x && u < x + sizeM && v >= y && v < y + sizeM;
+    this.sets ??= together(this.crossings);
+    const gates = this.sets.flatMap((set) => (here(set[0].x, set[0].y) ? crossing(set, into, this, ground, free, apart) ?? [] : []));
     for (const lot of this.lots) if (here(lot.x[0], lot.y[0])) into.lot(lot);
     for (const { p, z, kind } of this.rails) for (let i = 1; i < z.length; i++) {
       const [ax, ay, bx, by] = p.slice(2 * i - 2, 2 * i + 2), free = (f: number) => !this.on(ax + f * (bx - ax), ay + f * (by - ay), -1, 0);
@@ -208,7 +221,9 @@ export class RoadNet {
         }
       }
     });
+    return gates;
   }
+  private sets: RoadNet["crossings"][] | null = null;
 }
 
 /** Every shape of a list: its points and their heights. */
@@ -256,7 +271,7 @@ function linesOf({ kind, surface, half, lanes, one, sides }: Pick<Way, "kind" | 
   return (lanes >= 4 ? LINES.solid + LINES.lanes : LINES.dashed) + (EDGED.has(kind) && !town ? LINES.left + LINES.right : 0) + (kind === "tertiary" && !town ? LINES.ragged : 0);
 }
 
-type Corner = { x: number; y: number; z: number; a: number; s: number };
+export type Corner = { x: number; y: number; z: number; a: number; s: number };
 /** Which layer a road's own surface has, and its colour (1 is as pictured). */
 const WORN: Record<string, [Layer, [number, number, number]]> = {
   asphalt: ["asphalt", [1, 1, 1]], sett: ["sett", [1, 1, 1]], paving: ["paving", [0.85, 0.83, 0.8]], concrete: ["asphalt", [1.9, 1.85, 1.72]], gravel: ["gravel", [1.05, 1, 0.92]], earth: ["gravel", [0.92, 0.76, 0.56]],
@@ -394,7 +409,7 @@ function toLine(x: number, y: number, ax: number, ay: number, bx: number, by: nu
 }
 
 /** The part of a flat, convex shape where `f` is not negative. */
-function clipTo(shape: Corner[], f: (v: Corner) => number): Corner[] {
+export function clipTo(shape: Corner[], f: (v: Corner) => number): Corner[] {
   return shape.flatMap((v, i) => {
     const w = shape[(i + 1) % shape.length], a = f(v), b = f(w), k = a / (a - b), mix = (key: keyof Corner) => v[key] + k * (w[key] - v[key]);
     return [...(a >= 0 ? [v] : []), ...((a >= 0) !== (b >= 0) ? [{ x: mix("x"), y: mix("y"), z: mix("z"), a: mix("a"), s: mix("s") }] : [])];

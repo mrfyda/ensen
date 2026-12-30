@@ -1,4 +1,4 @@
-// The roads near the track (roads.ts).
+// The roads near the track (roads.ts) and what stands where they cross it (level-crossings.ts).
 
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -14,12 +14,12 @@ import type { NetworkRoads, NetworkRoadsSquare } from "../schemas/types.js";
 
 const INDEX: NetworkRoads = { source: "", kinds: ["primary", "residential", "track"], surfaces: ["asphalt", "sett", "earth"], rails: ["guard_rail"], squares: ["0_0"] };
 /** Roads as straight lines: from and to in metres, height, width, kind and pavements. */
-const net = (lines: [number, number, number, number, number, number, number, number][]) => {
+const net = (lines: [number, number, number, number, number, number, number, number][], more: Partial<NetworkRoadsSquare> = {}) => {
   const steps = (v: number[]) => v.map((n, i) => (i ? n - v[i - 1] : n)), at = (k: number) => steps(lines.flatMap((l) => [l[k] * 10, l[k + 2] * 10]));
-  return new RoadNet(INDEX, { id: "0_0", roads: { corners: lines.map(() => 2), x: at(0), y: at(1), z: steps(lines.flatMap((l) => [l[4] * 100, l[4] * 100])), w: lines.map((l) => l[5] * 10), kind: lines.map((l) => l[6]), surface: lines.map(() => 0), lanes: lines.map(() => 0), sides: lines.map((l) => l[7]) } }, 10_000);
+  return new RoadNet(INDEX, { id: "0_0", roads: { corners: lines.map(() => 2), x: at(0), y: at(1), z: steps(lines.flatMap((l) => [l[4] * 100, l[4] * 100])), w: lines.map((l) => l[5] * 10), kind: lines.map((l) => l[6]), surface: lines.map(() => 0), lanes: lines.map(() => 0), sides: lines.map((l) => l[7]) }, ...more }, 10_000);
 };
-const AT = { x: 0, y: 0, z: 0 };
-const laid = (n: RoadNet) => { const mesh = new RoadMesh(AT); n.lay(mesh, 0, 0, 625); return { g: mesh.geometry() }; };
+const AT = { x: 0, y: 0, z: 0 }, flat = () => 0;
+const laid = (n: RoadNet) => { const mesh = new RoadMesh(AT), gates = n.lay(mesh, 0, 0, 625, flat, () => true, (_, y) => Math.abs(y - 100)); return { g: mesh.geometry(), gates }; };
 /** Corners of a mesh as east, north and up. */
 const corners = (g: BufferGeometry) => { const p = g.getAttribute("position"); return Array.from({ length: p.count }, (_, i) => [p.getX(i), -p.getZ(i), p.getY(i)]); };
 
@@ -39,12 +39,34 @@ test("where a street ends at another road, neither has a kerb across the other",
   assert.ok(high.some(([x, y]) => Math.abs(x - 104) < 0.3 && Math.abs(y - 103) < 0.3), "the kerb goes up to the corner");
 });
 
+test("a crossing leaves the rails free, has its arms beside the road, and only half of it is barred by half barriers", () => {
+  const n = net([[100, 0, 100, 200, 5, 6, 1, 0]], { crossings: [{ x: 1000, y: 1000, z: 500, turn: 900, rail: 0, gaugeMm: 1668, w: 60, surface: 0, barrier: 1, light: true }] }), { g, gates } = laid(n);
+  // The track runs east; between and beside its rails lies only what is no higher than they are.
+  for (const [x, y, z] of corners(g)) if (Math.abs(y - 100) < 1.6 && Math.abs(x - 100) < 20) assert.ok(z < 5.01, `${x} ${y} ${z}`);
+  assert.equal(gates.length, 1);
+  const [{ arms, lamps }] = gates;
+  assert.equal(arms.length, 2); assert.equal(lamps.length, 4);
+  for (const a of arms) {
+    const end = a.x + Math.cos(a.turn) * a.long;
+    assert.ok(Math.abs(a.x - 100) > 3.2 && Math.abs(a.y - 100) > 3, "stands off the road and the track");
+    assert.ok(Math.abs(end - 100) < 0.5, "reaches its middle");
+    // Who comes from the south keeps to the right, which is east.
+    assert.ok((a.y < 100) === (a.x > 100));
+  }
+});
+
+test("a crossing that the map has nothing at has a cross, and no arms", () => {
+  const { g, gates } = laid(net([[100, 0, 100, 200, 5, 3, 1, 0]], { crossings: [{ x: 1000, y: 1000, z: 500, turn: 900, rail: 0, gaugeMm: 1668, w: 30, surface: 0 }] }));
+  assert.equal(gates.length, 0);
+  assert.ok(corners(g).some(([, , z]) => z > 2), "its cross");
+});
+
 const ROOT = path.join(import.meta.dirname, ".."), json = (file: string) => JSON.parse(fs.readFileSync(path.join(ROOT, file), "utf8"));
 test("roads are as high as the rails where they cross them, in the network's own data", () => {
   const index: NetworkRoads = json("network/roads.json"), id = "-4_14";
   const roads: NetworkRoadsSquare = json(`network/roads/${id}.json`), n = new RoadNet(index, roads, 10_000), rails = json(`network/pieces/${id}.json`).sections.flatMap((s: { x: number[]; y: number[]; z: number[] }) => { const x = unpack(s.x), y = unpack(s.y), z = unpack(s.z); return x.map((v, i) => [v, y[i], z[i]]); }) as number[][];
   let seen = 0;
-  for (const c of n.crossings) if (!c.foot && n.off(c.x, c.y) < 0) {
+  for (const c of n.crossings) if (!c.foot && n.on(c.x, c.y, -1, 1)) {
     const near = rails.reduce((a, b) => (Math.hypot(b[0] - c.x, b[1] - c.y) < Math.hypot(a[0] - c.x, a[1] - c.y) ? b : a));
     assert.ok(Math.abs(near[2] - c.z) < 0.15, `rails at ${near[2]}, the crossing at ${c.z}`);
     assert.ok(Math.abs(n.settle(c.x, c.y, -99) - c.z + 0.08) < 0.2, `the road at ${n.settle(c.x, c.y, -99)}, the crossing at ${c.z}`);

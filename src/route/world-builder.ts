@@ -26,6 +26,7 @@ import { CHUNK_M, createPartsBuilder, lampLight } from "./world-parts.ts";
 import type { Alignment, TrackPlan } from "./alignment.ts";
 import type { Rock } from "./earth-look.ts";
 import type { Digging, Heights } from "./land-mesh.ts";
+import type { Gates } from "./level-crossings.ts";
 import type { Rails, Species } from "./land-things.ts";
 import type { Ground, RunTrack, Stretch } from "./near-track.ts";
 import type { Place } from "./ribbon.ts";
@@ -80,7 +81,7 @@ export type Made = { centre: Place } & (
     roofed: number[];
   }
   | { what: "tunnel"; id: string; parts: Part[] }
-  | { what: "tile"; id: string; ground: THREE.BufferGeometry; picture: Picture; marks: Picture; rock: Rock | null; houses: THREE.BufferGeometry | null; boards: Board[]; roads: THREE.BufferGeometry | null; walls: { stone: THREE.BufferGeometry | null; plaster: THREE.BufferGeometry | null; steel: THREE.BufferGeometry | null }; wet: number[]; shore: Uint8Array<ArrayBuffer> | null; plants: { species: Species; places: Float32Array }[] }
+  | { what: "tile"; id: string; ground: THREE.BufferGeometry; picture: Picture; marks: Picture; rock: Rock | null; houses: THREE.BufferGeometry | null; boards: Board[]; roads: THREE.BufferGeometry | null; gates: (Gates & { s: number | null })[]; walls: { stone: THREE.BufferGeometry | null; plaster: THREE.BufferGeometry | null; steel: THREE.BufferGeometry | null }; wet: number[]; shore: Uint8Array<ArrayBuffer> | null; plants: { species: Species; places: Float32Array }[] }
   | { what: "square"; id: string; ground: THREE.BufferGeometry; picture: Picture; houses: THREE.BufferGeometry | null; water: THREE.BufferGeometry | null; hung: THREE.BufferGeometry | null }
 );
 
@@ -108,6 +109,8 @@ const LONG_M = 320;
 const GREEN_M = 520, CLOSE_M = 220;
 /** So near the track the ground is fine enough along roads to end at their edges. */
 const ROADS_FINE_M = 75;
+/** A level crossing over several tracks has its middle this near the path at most (m). */
+const BESIDE_PATH_M = 14;
 
 export const boreId = (b: Bore) => `${Math.round(b.from)}:${b.left[0].toFixed(1)}`;
 
@@ -261,11 +264,11 @@ export class WorldBuilder {
     if (things && raster && far) {
       for (const [species, places] of things.plants(x, y, TILE_M, centre, lies, raster, far, shore)) plants.push({ species, places: matrices(places, species === "leafy" || species === "bush" ? 1.12 : 1) });
     }
-    const spans = things?.spans(x, y, TILE_M, centre, lies, rails, surveyed, !!STONE_OF[this.rockAt(x + TILE_M / 2, y + TILE_M / 2) ?? "earth"]);
+    const spans = things?.spans(x, y, TILE_M, centre, lies, rails, surveyed, !!STONE_OF[this.rockAt(x + TILE_M / 2, y + TILE_M / 2) ?? "earth"], (u, v) => this.coverAt(u, v) !== BARE && rails.apart(u, v) > 3.5);
     const clear = (g: THREE.BufferGeometry | null) => (dig ? dig.tunnels.clear(g, centre) : g);
     return {
       what: "tile", id, centre, wet: things?.levels(x, y, TILE_M) ?? [], shore: shore?.picture() ?? null, ground: bounded(ground), picture: this.picture(TILE_PX, x, y, TILE_M, square, false), marks: await this.marks(ours.length ? NEAR_PX : TILE_PX, x, y, square, rails), rock: this.rockAt(x + TILE_M / 2, y + TILE_M / 2),
-      houses: nullable(clear(things?.houses(id, centre, lies, rails, (u, v) => far !== null && far(u, v) < CLOSE_M, platforms, STONE_OF[this.rockAt(x + TILE_M / 2, y + TILE_M / 2) ?? "earth"] ?? null) ?? null)), boards: things?.names(id, centre, lies, rails, (name) => this.nameOf(name)) ?? [], roads: nullable(spans?.roads ?? null), walls: { stone: nullable(clear(spans?.stone ?? null)), plaster: nullable(clear(spans?.plaster ?? null)), steel: nullable(clear(spans?.steel ?? null)) }, plants,
+      houses: nullable(clear(things?.houses(id, centre, lies, rails, (u, v) => far !== null && far(u, v) < CLOSE_M, platforms, STONE_OF[this.rockAt(x + TILE_M / 2, y + TILE_M / 2) ?? "earth"] ?? null) ?? null)), boards: things?.names(id, centre, lies, rails, (name) => this.nameOf(name)) ?? [], roads: nullable(spans?.roads ?? null), gates: (spans?.gates ?? []).map((g) => ({ ...g, s: this.alongPath(g.x, g.y, ours) })), walls: { stone: nullable(clear(spans?.stone ?? null)), plaster: nullable(clear(spans?.plaster ?? null)), steel: nullable(clear(spans?.steel ?? null)) }, plants,
     };
   }
 
@@ -283,6 +286,13 @@ export class WorldBuilder {
   private hung(x: number, y: number, sizeM: number, centre: Place): THREE.BufferGeometry | null {
     const [it] = this.bridges.hungIn(x, y, sizeM);
     return it ? hungBridge(it.body, it.towers, centre).geometry() : null;
+  }
+
+  /** How far along the path a place is that it runs through, or null if it does not. */
+  private alongPath(x: number, y: number, near: number[]): number | null {
+    if (!near.length) return null;
+    const { s, off } = this.track.line.locate(x, y, (near[0] + near[near.length - 1]) >> 1, ((near[near.length - 1] - near[0]) >> 1) + 3);
+    return Math.abs(off) < BESIDE_PATH_M ? s : null;
   }
 
   private pathIn(tx: number, ty: number): number[] {

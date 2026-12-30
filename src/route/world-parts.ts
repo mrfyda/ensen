@@ -84,7 +84,7 @@ interface PartsOpts {
   /** What our track lies on. */
   bed?: Bed;
   sleeperSpacingM: number;
-  /** Where a road lies, or right beside one. */
+  /** Roads and level crossings are somebody else's (roads.ts), who tells where a road lies. */
   onRoad?: (x: number, y: number) => boolean;
   /** True for ground that no grass grows on. */
   paved?: () => ((x: number, y: number) => boolean) | null;
@@ -373,7 +373,8 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
     ];
     if (o.ownGround) work.unshift(() => made({ surface: "ground", geometry: land(key, centre) }));
     const mineIn = <T extends { s: number }>(list: T[] = []) => list.filter((v) => Math.floor(v.s / CHUNK_M) === key);
-    if (mineIn(plan.signals).length || mineIn(plan.crossings).length) work.push(() => made(...signalPosts(mineIn(plan.signals), centre), ...levelCrossings(mineIn(plan.crossings), centre)));
+    const crossed = o.onRoad ? [] : mineIn(plan.crossings);
+    if (mineIn(plan.signals).length || crossed.length) work.push(() => made(...signalPosts(mineIn(plan.signals), centre), ...levelCrossings(crossed, centre)));
     return work;
   }
 

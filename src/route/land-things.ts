@@ -23,6 +23,7 @@ import { Walls } from "./walls.ts";
 import type { Scenery, SceneryGround, SceneryThings } from "../../schemas/types.js";
 import type { Below } from "./bridges.ts";
 import type { House, Stand } from "./houses.ts";
+import type { Gates } from "./level-crossings.ts";
 import type { Place } from "./ribbon.ts";
 import type { Ramp, RoadLine } from "./road-bridges.ts";
 import type { RoadNet, Way } from "./roads.ts";
@@ -517,7 +518,7 @@ export class SquareThings {
 
   // ── Built across the land ────────────────────────────────────────────────
   /** Road bridges, walls and quays, as far as they are in a tile: each step belongs to the one it begins in. */
-  spans(x: number, y: number, sizeM: number, at: Place, ground: GroundAt, rails: Rails, surveyed = ground, stony = false): { roads: THREE.BufferGeometry | null; stone: THREE.BufferGeometry | null; plaster: THREE.BufferGeometry | null; steel: THREE.BufferGeometry | null } {
+  spans(x: number, y: number, sizeM: number, at: Place, ground: GroundAt, rails: Rails, surveyed = ground, stony = false, free = (_x: number, _y: number) => true): { roads: THREE.BufferGeometry | null; gates: Gates[]; stone: THREE.BufferGeometry | null; plaster: THREE.BufferGeometry | null; steel: THREE.BufferGeometry | null } {
     const road = new RoadMesh(at), here = (px: number, py: number) => px >= x && px < x + sizeM && py >= y && py < y + sizeM, g = this.bridges, w = this.walls, stone = new Walls(at), plaster = new Walls(at), mouths = rails.all.filter((t, i) => !t.open && (rails.all[i - 1]?.open || rails.all[i + 1]?.open));
     const into = masses(), below = this.below(ground, rails, [x - 60, y - 60, x + sizeM + 60, y + sizeM + 60]);
     if (g) for (let i = 0; i < count(g); i++) {
@@ -568,10 +569,10 @@ export class SquareThings {
     }
     if (rails.all.length) holdUp(stone, rails, x, y, sizeM, ground);
     this.quays(road, x, y, sizeM, surveyed, rails);
-    this.near?.lay(road, x, y, sizeM);
+    const gates = this.near?.lay(road, x, y, sizeM, ground, free, rails.apart) ?? [];
     const both = (...of: (THREE.BufferGeometry | null)[]) => { const all = of.filter((v) => v !== null); return all.length > 1 ? mergeGeometries(all) : all[0] ?? null; };
     const built = { stone: both(stone.geometry(), into.stone.geometry()), plaster: both(plaster.geometry(), into.concrete.geometry()), steel: into.steel.empty ? null : into.steel.geometry() };
-    return { roads: road.empty ? null : road.geometry(), ...built };
+    return { roads: road.empty ? null : road.geometry(), gates, ...built };
   }
 
   /** Road bridges the scenery has not: those that go on from a road on top of a railway bridge, where each begins. Before `climb`. */
