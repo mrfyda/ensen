@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────
-//  node tests/hud-browser.ts [train/date | route] [options]
+//  node tests/hud-browser.ts [train/date | route=ID&train=ID] [options]
 //
 //  Puts every state of the display (hud-states.ts) over a drive that stands still, at three
 //  sizes, and tells what is cut off by the edge of its place, what touches, and what is
@@ -25,7 +25,7 @@ if (o.outside) { await page.keyboard.press("v"); await page.waitForTimeout(2500)
 
 const names = await page.evaluate(async (outside) => {
   const load = (path: string) => import(path), [{ createHud }, { STATES }, { cardOf, onPaper }] = await Promise.all([load("/src/route/service-hud.ts"), load("/tests/hud-states.ts"), load("/src/route/timetable-card.ts")]);
-  const { DRIVE, TRAIN, cab, service } = (window as any).__ensen, flat = !outside && !cab && TRAIN.hud?.draw ? TRAIN.hud.panel : null, paper = !outside && cab?.card;
+  const { DRIVE, TRAIN, cab, service } = (window as any).__ensen, flat = !outside && !cab && TRAIN.hud?.draw ? TRAIN.hud.panel : null, paper = outside ? null : cab?.card;
   document.querySelector<HTMLElement>("#hud")!.style.display = "none";
   // As many stops as a card can have, with the longest names.
   const card = cardOf(service.scorecard(), service.view());

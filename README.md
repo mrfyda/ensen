@@ -45,17 +45,17 @@ dev path.
 **Driving controls:** `↑`/`↓` notch (Power 4 … Coast … Brake 4 … **EB**, one
 position below full service brake, 10 s release lockout) · `Space` coast ·
 `Enter` confirm (the departure check, the 600 m approach, and whatever your
-Unit's own safety device asks) · `T` the paper timetable card · `H` horn · `M`
-mute · `P` pause (freezes clock and physics together) · `V` cab / outside view,
-where the Unit has a 3D model · `F` the film or the built world, where there are both · `I` what is assumed on this drive and whose data it is
-(trains of the timetable) · `R` restart the service (asks
+Unit's own safety device asks) · `T` the timetable, on the desk where the cab has a
+place for it, and up again · `H` horn · `M` mute · `P` pause (freezes clock and physics together) · `V` cab / outside view,
+where the Unit has a 3D model · `F` the film or the built world, where there are both · `I` what is assumed on this drive and whose data it is ·
+`K` these keys · `R` restart the service (asks
 first) · `D` debug · `Esc` abandon, back to the station's board or the filmed Routes —
 records nothing. In the outside view, drag or
 `←`/`→` rotates, scroll or `+`/`-` zooms, and `C` steps through camera positions.
 The same controls look around the cab where it is modelled in 3D; without WebGL it falls
 back to the flat HUD.
 
-`F`, or the button under the signal and the limit, changes what the windscreen shows while the
+`F`, or the button at the lower right, changes what the windscreen shows while the
 train is driven, and nothing else. On Campolide → Alverca it puts the national network's track
 and land in place of the film, and from then on around the outside view too. On a train of the
 timetable that runs on the very track that film was shot on (163 trains on a working day, most
@@ -206,7 +206,8 @@ cab or beside the track, and is on the dev server only.
 | Content loaders + validation | `src/content/` (`route-package.ts`, `trains.ts`, `lines-catalogue.ts`, `timetable.ts`, `content-invariants.ts`); `timetabled-service.ts` turns one train on one date into a Service to drive |
 | Media decode | `src/media/webcodec-source.ts` |
 | The sound: worked out, no recordings, heard from where the picture is taken | `src/media/sound/` (ADR-0012); what the page sees of it is `train-sound.ts`, and where the listener is, `src/route/listener.ts` |
-| The drive page (boot, rAF loop, input, canvas, HUD, card, debrief) | `src/route/` — entry `route.html`; what it drives is `drive.ts`, made by `filmed-drive.ts` or `timetabled-drive.ts` |
+| The drive page (boot, rAF loop, input, canvas, debrief) | `src/route/` — entry `route.html`; what it drives is `drive.ts`, made by `filmed-drive.ts` or `timetabled-drive.ts` |
+| The display while driving: where its parts are, what they say, and both on the page; the timetable on paper and on the screen | `src/route/hud-layout.ts`, `hud-words.ts`, `service-hud.ts`; `timetable-card.ts` (ADR-0013) |
 | The world outside: the train and cameras; the world of one line, or of the Network as it is driven; light | `src/route/outside-view.ts`; `route-world.ts`, `network-world.ts` (opened by `built-world.ts`); `route-light.ts`, `daylight.ts` |
 | How that world is made, in a worker: track near the train, tunnels, wires, land, houses | `src/route/world-builder.ts` and what it uses: `near-track.ts`, `bores.ts`, `overhead-line.ts`, `world-parts.ts`, `land*.ts` |
 | 3D models: a Unit's exterior, named by id from its profile, and the cab its HUD skin brings | `src/unit-models/` |
