@@ -172,26 +172,26 @@ const UNIT_MODELS: Record<string, () => Promise<{ default: (profile: TrainProfil
 };
 export const UNIT_MODEL_IDS = new Set(Object.keys(UNIT_MODELS));
 
-/** Made in Blender, on trial beside those above, which stand in where the file does not come: `&model=blender`, dev only. */
+/** Made in Blender, in place of those above, which stand in where the file does not come; `&model=code` shows them, dev only. */
 const BLENDER_MODELS: Record<string, () => Promise<{ default: (profile: TrainProfile) => Promise<UnitModel> }>> = {
   "cp-uqe-3500": () => import("../unit-models/cp-uqe-3500-blender.ts"),
 };
 const BLENDER_CABS: Record<string, () => Promise<{ default: (profile: TrainProfile) => Promise<CabModel> }>> = {
   "cp-uqe-3500": () => import("../unit-models/cp-uqe-3500-cab-blender.ts"),
 };
-const onTrial = () => import.meta.env?.DEV && typeof location !== "undefined" && new URLSearchParams(location.search).get("model") === "blender";
+const inCode = () => import.meta.env?.DEV && typeof location !== "undefined" && new URLSearchParams(location.search).get("model") === "code";
 
 async function makeModel(id: string, profile: TrainProfile): Promise<UnitModel> {
-  if (onTrial() && BLENDER_MODELS[id]) {
+  if (!inCode() && BLENDER_MODELS[id]) {
     try { return await (await BLENDER_MODELS[id]()).default(profile); } catch (err) { console.warn(`${id}: the model made in Blender did not come`, err); }
   }
   return (await UNIT_MODELS[id]()).default(profile);
 }
 
-/** The skin with the cab made in Blender in place of its own, on trial like the models. */
+/** The skin with the cab made in Blender in place of its own, where there is one. */
 function makeSkin(id: string, profile: TrainProfile): HudSkin {
   const skin = HUD_SKINS[id](profile), own = skin.cab, made = BLENDER_CABS[id];
-  if (!own || !made || !onTrial()) return skin;
+  if (!own || !made || inCode()) return skin;
   return {
     ...skin,
     async cab(trip) {
