@@ -332,6 +332,7 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
           const off = (Math.random() < 0.5 ? -1 : 1) * (3.7 + Math.random() ** 2.6 * 62);
           const gx = x + Math.sin(heading) * off, gy = y - Math.cos(heading) * off;
           if (mouths.some((m) => Math.abs(s - m.s) < 11 && off > m.left - 9 && off < m.right + 9)) continue;
+          if (tunnels.bores.some((b) => s > b.from - 1 && s < b.to + 1 && off > tunnels.across(b, s).left - 1 && off < tunnels.across(b, s).right + 1)) continue;
           if (clump(gx, gy) < 0.25 + 0.4 * Math.random() || paved?.(gx, gy) || clearance(gx, gy, 3.6) < 3.6 || slabs.some((p) => inside(gx, gy, p.outline)) || lit(gx, gy) > 0.05) continue;
           places.push(gx - centre.x, (o.lies?.(gx, gy) ?? line.groundAt(s, off)) - centre.z - 0.02, -(gy - centre.y), Math.random() * 3, 0.08 + Math.random() ** 2 * 0.3);
           const light = 1.05 + 0.4 * Math.random(), dry = 0.9 + 0.25 * Math.random();

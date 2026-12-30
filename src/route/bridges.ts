@@ -472,7 +472,8 @@ class Raising {
         if (![at(k), (at(k) + at(k + 1)) / 2, at(k + 1)].every(clear)) break;
         const corner = (j: number, o: number, z: number): Vec => { const v = this.edge(at(j), side, o, 0); return [v[0], z, v[2]]; }, [t0, t1] = [topAt(k), topAt(k + 1)];
         // Down to the ground wherever that falls away beside it, as over a cutting.
-        const low = Math.min(foot, t1 - 1, ...[at(k), at(k + 1)].flatMap((u) => [0, 1.5].map((d) => { const { x, y } = body.placeAt(u, side < 0 ? a - d : b + d); return this.below.ground(x, y) - this.centre.z - 1; })));
+        const under = Math.max(-Infinity, ...[at(k), at(k + 1)].map((u) => { const { x, y } = body.placeAt(u, side < 0 ? a : b); return (this.below.roof?.(x, y) ?? -Infinity) - this.centre.z; }));
+        const low = Math.max(under, Math.min(foot, t1 - 1, ...[at(k), at(k + 1)].flatMap((u) => [0, 1.5].map((d) => { const { x, y } = body.placeAt(u, side < 0 ? a - d : b + d); return this.below.ground(x, y) - this.centre.z - 1; }))));
         for (const [o, s] of [[out, 1], [out - 0.45, -1]]) { const [ox, , oz] = this.outward(u, side); faces.quad([corner(k, o, low), corner(k, o, t0), corner(k + 1, o, low), corner(k + 1, o, t1)], [[at(k), low], [at(k), t0], [at(k + 1), low], [at(k + 1), t1]], [0.6, 0.95, 0.6, 0.95], [s * ox, 0, s * oz]); }
         faces.quad([corner(k, out - 0.5, t0), corner(k, out + 0.06, t0), corner(k + 1, out - 0.5, t1), corner(k + 1, out + 0.06, t1)], [[at(k), 0], [at(k), 0.56], [at(k + 1), 0], [at(k + 1), 0.56]], [1.1], [0, 1, 0]);
       }
