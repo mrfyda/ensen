@@ -4,7 +4,6 @@
 
 import { SHIFT } from "./clock.ts";
 import { wantsStill } from "./dom.ts";
-import { SWAP_MS } from "./looks.ts";
 
 import type { ViewName } from "../route/camera-views.ts";
 import type { FromBackdrop, Shown, ToBackdrop, Window } from "./backdrop-worker.ts";
@@ -12,6 +11,8 @@ import type { Frame, LookName, Step } from "./looks.ts";
 
 /** Finer than this no eye tells it from the real thing behind the words, and every picture costs more. */
 const FINEST = 1.5;
+/** What the browser takes from a picture of the page to the screen, at most: a worker's canvas has a shorter way there (ms). */
+const PUT_UP_MS = 50;
 
 export class Backdrop {
   readonly root = Object.assign(document.createElement("div"), { className: "backdrop" });
@@ -42,7 +43,8 @@ export class Backdrop {
       this.worker.onmessage = ({ data }: MessageEvent<FromBackdrop>) => {
         if ("share" in data) { this.far = data; this.onShare(); }
         else if ("every" in data) this.onEvery(data.every);
-        else if ("last" in data) this.change(data.last, data.inside);
+        else if ("last" in data) this.cover(data.last);
+        else if ("next" in data) this.uncover(data.inside);
         else if ("sees" in data) this.onView(data.sees);
         else if ("turned" in data) this.onTurned();
         else if ("ready" in data) resolve();
@@ -76,14 +78,16 @@ export class Backdrop {
   private send(message: ToBackdrop, give: Transferable[] = []) { this.worker.postMessage(message, give); }
   private window = (): Window => ({ size: [innerWidth, innerHeight, Math.min(FINEST, devicePixelRatio)], free: this.free() });
 
-  /** What was seen last gives way to what is drawn next. */
-  private change(last: ImageBitmap, inside: boolean) {
+  /** What was seen last stands before it all until there is a picture of what comes next. */
+  private cover(last: ImageBitmap) {
     [this.over.width, this.over.height] = [last.width, last.height];
     this.over.getContext("bitmaprenderer")!.transferFromImageBitmap(last);
+    this.over.getAnimations().forEach((a) => a.cancel());
     this.over.hidden = false;
-    setTimeout(() => {
-      this.root.classList.toggle("inside", inside);
-      this.over.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 450, delay: 2 * SWAP_MS, fill: "both", easing: "ease" });
-    }, SWAP_MS);
+    requestAnimationFrame(() => setTimeout(() => this.send({ covered: true }), PUT_UP_MS));
+  }
+  private uncover(inside: boolean) {
+    this.root.classList.toggle("inside", inside);
+    this.over.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 450, fill: "both", easing: "ease" });
   }
 }

@@ -11,7 +11,7 @@ import { timetabledDrive } from "../route/timetabled-drive.ts";
 import { PLAIN_EYE } from "../route/view-3d.ts";
 import { saloonNight } from "../unit-models/saloon.ts";
 import { runningAt } from "./by-the-clock.ts";
-import { between, costOf, onWayIn, poseOf, strolled, strollLook, SWAP_MS } from "./looks.ts";
+import { between, costOf, onWayIn, poseOf, strolled, strollLook } from "./looks.ts";
 import { Vantage } from "./vantage.ts";
 
 import type { PerspectiveCamera, Scene } from "three";
@@ -44,14 +44,18 @@ export type ToBackdrop =
   | { sit: boolean }
   /** By the light of another moment (ms), or of this one. */
   | { light: number | null }
+  /** What was seen last is before it all, and the next may be drawn. */
+  | { covered: true }
   /** Has the cab made, so that the way into it is there when it is wanted. */
   | { cab: true }
   /** Along the train and into its cab, for a drive that usually takes so long to load (ms). */
   | { enter: number };
 export type FromBackdrop =
   | { share: number; said: string } | { ready: true } | { failed: string }
-  /** It is seen from somewhere else now, or from the cab, in a picture of 16 to 9. `last` is what was seen before. */
-  | { last: ImageBitmap; inside: boolean }
+  /** It will be seen from somewhere else. `last` is what was seen until now. */
+  | { last: ImageBitmap }
+  /** The first picture from there is drawn, or from the cab, and that is one of 16 to 9. */
+  | { next: true; inside: boolean }
   /** The view along the train that is shown: in a tunnel it can be another than was asked for. */
   | { sees: ViewName }
   /** The train has changed ends, and goes on another way: it has to be made anew. */
@@ -138,16 +142,25 @@ function go(name: LookName, ms: number) {
   if (flies) [movedAt, moveMs] = [performance.now(), ms];
 }
 /** What is seen gives way to what is there after `then`, one change after the other: the page shows the last of the one until the first of the other is there. */
-function give(then: () => void, into = () => inside): Promise<void> {
+function give(then: () => void): Promise<void> {
   return (giving = giving.then(async () => {
     draw(0);
     const last = inside ? fromCab() : await createImageBitmap(view.canvas);
-    post({ last, inside: into() }, [last]);
-    await new Promise((r) => setTimeout(r, SWAP_MS));
+    post({ last }, [last]);
+    await new Promise<void>((r) => { covered = r; });
     then();
+    draw(0);
+    await Promise.all((inside ? [view.canvas, cabCanvas] : [view.canvas]).map(drawn));
+    post({ next: true, inside });
   }));
 }
-let giving = Promise.resolve();
+let giving = Promise.resolve(), covered = () => {};
+/** When all that was handed to the graphics for this canvas is done. */
+const drawn = (canvas: HTMLCanvasElement | OffscreenCanvas) => new Promise<void>((done) => {
+  const gl = canvas.getContext("webgl2") as WebGL2RenderingContext, fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+  gl.flush();
+  (function look() { if (fence && gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) setTimeout(look, 4); else done(); })();
+});
 /** What is seen from the cab: the world, and the cab over it. */
 function fromCab(): ImageBitmap {
   const { width, height } = view.canvas, both = new OffscreenCanvas(width, height), on = both.getContext("2d")!;
@@ -305,7 +318,7 @@ async function seat() {
     if (sitting && !cab) break;
     if (inside === sitting) break;
     const to = sitting;
-    await give(() => put(to), () => to);
+    await give(() => put(to));
   }
   seating = false;
 }
@@ -355,7 +368,7 @@ function draw(dt: number) {
 /** From the window into the cab. */
 function goIn() {
   goingIn = true;
-  void give(() => put(true), () => true).catch(failed);
+  void give(() => put(true)).catch(failed);
 }
 
 /** The game's nights have no moon. Who only looks on has to see the train, and is lent one: so much more light from the sky. */
@@ -417,6 +430,7 @@ self.onmessage = ({ data }: MessageEvent<ToBackdrop>) => {
   else if ("along" in data) { fit(data.window); goAlong(data.along); }
   else if ("window" in data) resize(data.window);
   else if ("cab" in data) void makeCab().catch(failed);
+  else if ("covered" in data) covered();
   else if ("stays" in data) stays = data.stays;
   else if ("stroll" in data) step(data.stroll);
   else if ("sit" in data) sit(data.sit);

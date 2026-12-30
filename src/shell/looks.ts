@@ -88,9 +88,6 @@ export const WAYS_IN = [0.3, 0.1, 0.5];
 /** Where one is on such a way, 0 to 1. */
 export const onWayIn = (from: Look, { side, along }: WayIn, f: number): Look => between(from, atWindow(side), eased(f * 1.3), eased((f - along) / (1 - along)));
 
-/** What the page takes to put up the last picture of one place before the next one is drawn (ms). */
-export const SWAP_MS = 40;
-
 /** From one look to another, by the short way round, which can be gone sooner or later than the rest of it. */
 export function between(a: Look, b: Look, f: number, round = f): Look {
   const by = (key: keyof Look) => mix(a[key], b[key], f), evenly = (key: "away" | "wide" | "tall") => a[key] * (b[key] / a[key]) ** f;
