@@ -17,13 +17,13 @@ const PIECES = 8, UP = 1.45, ARM_M = [0.045, 0.1], LAMP_M = 0.2;
 const RED = new THREE.Color(0.5, 0.03, 0.03), WHITE = new THREE.Color(0.75, 0.75, 0.73), UNLIT = new THREE.Color(0.09, 0.012, 0.01), LIT = new THREE.Color(5, 0.35, 0.2);
 
 let look: THREE.MeshStandardMaterial | null = null;
-/** What is brighter than 1 in its own colour shines. */
+/** What is brighter than 1 in its own colour shines, as red by night, when the eye is wide open, as by day. */
 export function gateLook(): THREE.MeshStandardMaterial {
   if (look) return look;
   const m = look = shutOut(new THREE.MeshStandardMaterial({ roughness: 0.7 })), before = m.onBeforeCompile, key = m.customProgramCacheKey();
   m.onBeforeCompile = (shader, renderer) => {
     before.call(m, shader, renderer);
-    shader.fragmentShader = shader.fragmentShader.replace("#include <color_fragment>", "diffuseColor.rgb *= min(vColor.rgb, vec3(1.0));").replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += max(vColor.rgb - 1.0, vec3(0.0)) * vec3(1.0, 0.08, 0.05);");
+    shader.fragmentShader = shader.fragmentShader.replace("#include <color_fragment>", "diffuseColor.rgb *= min(vColor.rgb, vec3(1.0));").replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += max(vColor.r - 1.0, 0.0) * vec3(0.3, 0.01, 0.006) / toneMappingExposure;");
   };
   m.customProgramCacheKey = () => `${key} gates`;
   return m;
