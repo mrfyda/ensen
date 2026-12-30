@@ -56,6 +56,8 @@ const post = (message: FromBackdrop, give: Transferable[] = []) => (self as unkn
 const PICTURE_MS = 15, LOOK_MS = 500;
 /** On the way in every other picture is left out in Firefox, which draws for a page and for its workers one after the other: the drive would come later for it. */
 const ENTERING_MS = navigator.userAgent.includes("Firefox") ? 31 : PICTURE_MS;
+/** In its cab the head soon stops turning, and the drive to come needs the graphics card more: drawn at full pace a cab has held it up for a quarter of a minute. */
+const TURNS_MS = 900, IN_CAB_MS = [31, 90];
 /** How near another train is seen to move (m), and after what jump of the clock the others are placed afresh (s). */
 const NEAR_M = 420, JUMP_S = 8;
 /** How much of the way in is outside the train; and where the Driver looks who comes in at the side: at the desk. */
@@ -69,7 +71,7 @@ const SETTLES = 40;
 
 const surface = standIn();
 let shift = 0, view: OutsideView, vantage: Vantage, cabCanvas: OffscreenCanvas, frame: Frame, size: Window["size"], drive: Drive, leg: Leg, legAt = 0, calls: TimedCall[] = [], leaves = 0;
-let cab: CabView | null = null, cabMade: Promise<void> | null = null, goingIn = false, inside = false, resting = false, entering: { glide: Glide; since: number; from: Look; way: WayIn } | null = null;
+let cab: CabView | null = null, cabMade: Promise<void> | null = null, goingIn = false, inside = false, insideAt = 0, resting = false, entering: { glide: Glide; since: number; from: Look; way: WayIn } | null = null;
 let named: LookName, look: Look, before: Look, cost = 0, blocked = 0, goes = 0, way: WayIn | null = null, resized = 0, lookedAgain = 0, movedAt = 0, moveMs = 0, settle = SETTLES, lastTick = 0, lastPicture = 0, toldLight = 0;
 const every: number[] = [];
 /** The train stands to be looked at; by the light of which moment; and whether one sits in its cab, and is on the way in or out. */
@@ -255,7 +257,7 @@ async function seat() {
   seating = false;
 }
 function put(on: boolean) {
-  inside = on;
+  [inside, insideAt] = [on, performance.now()];
   fit({ size, free: frame.free });
   view.setActive(!on);
   view.inCab(on);
@@ -297,7 +299,7 @@ function loop(t: number) {
   if (resting) return;
   requestAnimationFrame(loop);
   const since = t - lastPicture;
-  if (since < (entering ? ENTERING_MS : PICTURE_MS)) return;
+  if (since < (!entering ? PICTURE_MS : !inside ? ENTERING_MS : IN_CAB_MS[t - insideAt < TURNS_MS ? 0 : 1])) return;
   const flying = moveMs > 0 && performance.now() - movedAt < moveMs;
   if (!moves()) {
     if (since <= LOOK_MS) return;
