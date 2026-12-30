@@ -218,7 +218,7 @@ async function open({ open: shown, look: first, canvas, cab: forCab, ...o }: Ext
   [leg, calls] = [drive.legs[legAt], halves[legAt]];
   turns = halves[legAt + 1]?.[0].dep ?? Infinity;
   const { m, vel } = train();
-  view = await leg.outside(surface, m, clockS(), asElement(canvas));
+  view = await leg.outside(surface, m, clockS(), asElement(canvas), named !== null);
   view.setActive(true);
   view.inCab(false);
   drive.traffic?.begin(clockS(), { leg: legAt, posM: m, vel });

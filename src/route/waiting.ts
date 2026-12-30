@@ -1,7 +1,7 @@
 // WAITING — what is seen of a wait: what is being done, how far that has come and how long it
 // still takes. It moves evenly, and never stands still at its end (glide.ts).
 
-import { glideAt, keyframes, leftOf } from "./glide.ts";
+import { glideAt, keyframes, leftOf, secondsOf } from "./glide.ts";
 
 import type { Glide } from "./glide.ts";
 
@@ -19,6 +19,7 @@ export class Waiting {
   private readonly ticking: number;
   private began = performance.now();
   private aimed = 0;
+  private seconds = Infinity;
   private glide: Glide;
   private move: Animation | null = null;
 
@@ -51,7 +52,7 @@ export class Waiting {
 
   private lastMs = () => Number(localStorage.getItem(this.kind.kept)) || this.kind.usualMs;
   private countDown() {
-    const s = Math.ceil((this.glide.left - (performance.now() - this.aimed)) / 1000);
-    this.count.textContent = s > 1 ? `about ${s} s` : "a moment";
+    this.seconds = secondsOf(this.glide.left - (performance.now() - this.aimed), this.seconds);
+    this.count.textContent = this.seconds > 1 ? `about ${this.seconds} s` : "a moment";
   }
 }

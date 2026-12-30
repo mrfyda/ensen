@@ -6,7 +6,7 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { test } from "vitest";
 
 import { departures, trainOn } from "../src/content/timetable.ts";
-import { glideAt, keyframes, leftOf } from "../src/route/glide.ts";
+import { glideAt, keyframes, leftOf, secondsOf } from "../src/route/glide.ts";
 import { addressOf, hashOf, SCREENS } from "../src/shell/addresses.ts";
 import { openBoard, until } from "../src/shell/board.ts";
 import { runningAt } from "../src/shell/by-the-clock.ts";
@@ -101,6 +101,8 @@ test("a wait goes on evenly, then ever slower, and never stands or ends by itsel
 
 test("what is left of a wait goes by the last one at first, and by this one near its end", () => {
   assert.equal(leftOf(0, 0, 4000), 4000);
+  // What is said never climbs, though the wait is longer than was thought.
+  assert.deepEqual([4000, 3100, 5200, 900, 2500, -80].reduce<number[]>((said, left) => [...said, secondsOf(left, said.at(-1) ?? Infinity)], []), [4, 4, 4, 1, 1, 0]);
   near(leftOf(0.9, 9000, 4000), 1000, 600);
   assert.ok(leftOf(0.99, 20_000, 4000) > 0);
 });

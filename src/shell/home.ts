@@ -9,7 +9,6 @@ import { homeTrain, markOf, SOON_MS } from "./home-train.ts";
 import { drawingOf } from "./drawings.ts";
 import { keyOf, trainsAbout } from "./railway.ts";
 import { made } from "./screen.ts";
-import { wayTo } from "./to-the-cab.ts";
 import { worldWait } from "./world-wait.ts";
 
 import type { Station } from "../content/timetable.ts";
@@ -48,19 +47,18 @@ export function home(menu: Menu): Screen {
     if (train) localStorage.setItem(KEPT, markOf(train));
     return train;
   }
-  /** Shows it: until its world is made as a drawing, with how far that has come. */
+  /** Shows it: until its world is made there is the dark ground, and at its foot a line of how far that has come. */
   function show(ms?: number) {
     if (!train) return;
     const { behind } = menu, it = behind.show(train, WORDS[chosen].screen, ms);
     if (behind.has(train) || comes?.dataset.train === keyOf(train)) return;
     behind.uncover();
     comes?.remove();
-    const { title, under } = wayTo(train, 0).coming, own = comes = made(`<div class="comes" data-train="${keyOf(train)}"><div class="side"><img src="${drawingOf(train.train)}" alt=""></div><h2>${attr(title)}</h2><p>${attr(under)}</p></div>`);
-    root.prepend(own);
     if (!it) return;
-    const wait = worldWait("");
-    own.append(wait.root);
-    void wait.follow(it).then((came) => { if (came) { own.classList.add("over"); setTimeout(() => own.remove(), FADES_MS); } });
+    const { root: line, follow } = worldWait("");
+    line.dataset.train = keyOf(train);
+    root.append(comes = line);
+    void follow(it).then((came) => { if (came) { line.classList.add("over"); setTimeout(() => line.remove(), FADES_MS); } });
   }
   function choose(i: number, focus = true) {
     chosen = (i + WORDS.length) % WORDS.length;

@@ -218,13 +218,13 @@ function leg(service: TimetabledService<Train>, run: ServiceRun, { index, all, t
     boards: feltBy(run.limits, run.runner.lengthM!),
     tellTime: (view, clockS, posM) => view.at(...momentAt(clockS, posM)),
     filmed: films.flatMap((film) => filmedPart(film, run, stretch))[0],
-    async outside(surface, startM, clockS, canvas) {
+    async outside(surface, startM, clockS, canvas, stands = false) {
       const world = begun;
       begun = undefined;
       const [{ createLiving }, { boardsOn }] = await Promise.all([import("./living.ts"), import("./limit-boards.ts")]);
       return openBuiltWorld(surface, startM, {
         ...surroundings, world, canvas, moment: momentAt(clockS, startM), unit, coupledUnits, trip: tripOf(service), learnt,
-        living: (stage, light) => createLiving(stage, light, { signals: all.signals, boards: boardsOn(run, all.signals), traffic: traffic.now, track, unit: loadTrain, services: all.services, expected: met(run, all) }),
+        living: (stage, light) => createLiving(stage, light, { signals: all.signals, boards: boardsOn(run, all.signals), traffic: traffic.now, track, unit: loadTrain, services: all.services, expected: met(run, all), stands }),
       });
     },
   };

@@ -70,17 +70,15 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0e11; }
 
 @media (min-aspect-ratio: 1/1) { .home :is(.says, .next) { white-space: nowrap; } }
 
-/* The train that is being made, from its side where it will stand: a long one runs out of the picture. */
 #words > .first { inset: 0; }
 .first .home { position: absolute; left: var(--edge); bottom: var(--foot); }
-.comes { --m: clamp(9px, 3vh, 34px); position: absolute; left: calc(var(--edge) + min(33em, 44vw)); right: 0; top: 30vh; animation: comes 0.35s both; transition: opacity 0.7s; }
-.comes.over { opacity: 0; }
-@keyframes comes { from { opacity: 0; } }
-.comes .side { overflow: hidden; mask: linear-gradient(90deg, #000 60%, #0000); }
-/* A drawing has a metre of air before the train. */
-.comes img { display: block; height: calc(5.6 * var(--m)); margin-left: calc(-1 * var(--m)); }
-.comes h2 { margin: 0.7em 0 0 !important; font-size: 1.9em; line-height: 1.2; font-weight: 500; }
-.comes .waiting { margin: 0.5em var(--edge) 0 0; }
+/* Until a train stands there it is dark, but for a hairline at the foot of the window; then the light comes up slowly. */
+.first .waiting { position: absolute; inset: auto 0 0; transition: opacity 0.7s; }
+.first .waiting.over { opacity: 0; }
+.first .waiting .far { display: none; }
+.first .waiting .bar { width: 100%; height: 1.5px; margin: 0; background: none; }
+.first .waiting .bar i { background: #ecf2f7a6; }
+[data-screen="home"] #behind .backdrop.there { transition: opacity 2.2s cubic-bezier(0.35, 0, 0.35, 1); }
 
 /* ── About ────────────────────────────────────────────────────────────── */
 .about { box-sizing: border-box; width: min(46em, 100vw - 2 * var(--edge)); max-height: 86vh; padding: 1.8em 2.2em; border: 0; background: #0b0e11f5; color: var(--ink); overflow-y: auto; }
@@ -205,7 +203,6 @@ label.from small { grid-column: 2; font-size: 0.86em; color: var(--dim); }
   .mapped #shade { background: linear-gradient(0deg, #05080cf2 0%, #05080cd0 46%, #05080c00 66%), linear-gradient(#05080ca0, #05080c00 14%); }
   #keys, #where .wide { display: none; }
   #shade { background: linear-gradient(0deg, #05080cd9 0%, #05080c99 38%, #05080c00 62%), linear-gradient(#05080cb0, #05080c00 16%); }
-  .comes { --m: 11px; left: var(--edge); top: 14vh; }
   .lineup { --name: 3.6em; --told: 23em; }
   .lineup li { min-height: 1.7em; }
   .watching .column { bottom: calc(var(--foot) + 5.6em); }

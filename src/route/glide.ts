@@ -25,6 +25,9 @@ export function leftOf(share: number, ms: number, lastMs: number): number {
 }
 const LEAST_MS = 350;
 
+/** What is said of it in whole seconds: never more than was said `before`, though it takes longer than was thought. */
+export const secondsOf = (leftMs: number, before: number): number => Math.min(before, Math.max(0, Math.ceil(leftMs / 1000)));
+
 /** The same as keyframes, for a browser to move without the page: it may be busy. */
 const MOMENTS = [0, 1, 1.05, 1.12, 1.25, 1.5, 2, 3, 6, 20];
 export function keyframes(glide: Glide, look: (share: number) => Keyframe): [Keyframe[], KeyframeAnimationOptions] {

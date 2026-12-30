@@ -45,6 +45,8 @@ export interface LivingOpts {
   services: TrafficService[];
   /** The trains that come near on the drive, the soonest first. No other is drawn. */
   expected: TrafficService[];
+  /** Those of them that are not near at the start are made when they come near, and not before it. */
+  stands: boolean;
 }
 
 export function createLiving({ renderer, scene, surfaces }: Stage, light: Light, o: LivingOpts): Living {
@@ -57,7 +59,7 @@ export function createLiving({ renderer, scene, surfaces }: Stage, light: Light,
       posts.place(nose);
       boards.place(nose, light.night);
       const traffic = o.traffic();
-      await forms.build(traffic ? others.near(traffic, nose).map(kindOf) : [], o.expected.map(kindOf), camera, between);
+      await forms.build(traffic ? others.near(traffic, nose).map(kindOf) : [], o.stands ? [] : o.expected.map(kindOf), camera, between);
     },
     prepare: () => forms.prepare(),
     show(nose, camera, busy) {
