@@ -143,13 +143,12 @@ async function look({ run, builder }: { run: ServiceRun; builder: WorldBuilder }
     const open = bare.filter(({ x, y }) => !mouths.some((m) => Math.hypot(m.x - x, m.y - y) < 60));
     if (open.length > 4) found.push({ path, posM: line.locate(open[0].x, open[0].y).s - nose, what: `there is no ground on ${open.length} m2, ${line.locate(open[0].x, open[0].y).off.toFixed(0)} m to the right` });
 
-    // Ground seen from behind is black: that is meant for whoever looks up through a gap, not for a face beside a tunnel's mouth.
-    const turned = backwards(made.ground).map(({ x, y, m2 }) => ({ m2, ...line.locate(made.centre.x + x, made.centre.y + y) })).filter(({ off }) => Math.abs(off) < 60), m2 = turned.reduce((sum, t) => sum + t.m2, 0);
-    if (m2 > 5) found.push({ path, posM: turned.reduce((a, b) => (b.m2 > a.m2 ? b : a)).s - nose, what: `${m2.toFixed(0)} m2 of ground show their black back` });
-
     // Round every track there is.
     const [tx, ty] = id.split("_").map(Number), here = [...new Set(builder.pathNear(id).map((i) => Math.floor(line.along[i] / STRETCH_M)))].slice(0, 4), stretches = await Promise.all(here.map((n) => inside(builder).stretch(n))), laid = stretches.flatMap((v) => v.stretch.laid), tracks = new Tracks(laid);
     const bores = [...new Map(stretches.flatMap((v) => v.stretch.tunnels).map((b) => [boreId(b), b])).values()];
+    // Ground seen from behind is black: that is meant for whoever looks up through a gap, not for a face beside a tunnel's mouth. What the walls of one hide does not count.
+    const turned = backwards(made.ground).map(({ x, y, m2 }) => ({ m2, ...line.locate(made.centre.x + x, made.centre.y + y) })).filter(({ s, off }) => Math.abs(off) < 60 && !bores.some((b) => s > b.from && s < b.to)), m2 = turned.reduce((sum, t) => sum + t.m2, 0);
+    if (m2 > 5) found.push({ path, posM: turned.reduce((a, b) => (b.m2 > a.m2 ? b : a)).s - nose, what: `${m2.toFixed(0)} m2 of ground show their black back` });
     // Through a crack in the ground one sees the sky. Where it is cut for a tunnel there are walls.
     const split = cracks(made.ground).map(({ x, y, m }) => ({ m, ...line.locate(made.centre.x + x, made.centre.y + y) })).filter(({ s, off }) => Math.abs(off) < 40 && s > nose - 60 && s < end && !bores.some((b) => s > b.from - 30 && s < b.to + 30)), widest = split.reduce((a, b) => (b.m > a.m ? b : a), { m: 0, s: 0, off: 0 });
     if (split.length > 2) found.push({ path, posM: widest.s - nose, what: `the ground is cracked in ${split.length} places, by up to ${widest.m.toFixed(1)} m`, note: `${widest.off.toFixed(0)} m to the right` });
