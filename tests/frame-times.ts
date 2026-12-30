@@ -13,6 +13,9 @@
 //    --ratio N      pixels of the screen to one of the page       (1)
 //    --free         do not wait for the screen: what a frame really takes
 //    --firefox FILE in this browser instead
+//
+//  Over 10 ms is one picture missed on a screen of 120 a second, and over 17 is two. After `--from` more land is there than
+//  when one drives that far: give the address `service=19221&date=2026-12-30&from=Algés` to begin at a station instead.
 // ─────────────────────────────────────────────────────────────────────────
 
 import { execFileSync } from "node:child_process";
@@ -70,7 +73,7 @@ for (const drive of positionals) {
         if (size) card = Number(size[1]) * { K: 1e-3, M: 1, G: 1024 }[size[2] as "K" | "M" | "G"];
       }
       const { gaps, cpu, gpu } = got, both = (f: number) => gpu.reduce((sum: number, v: number[]) => sum + (v.length ? at(v, f) : 0), 0);
-      const row = { frames: gaps.length, gap: at(gaps, 0.5), gap99: at(gaps, 0.99), over17: (100 * gaps.filter((g: number) => g > 17).length) / gaps.length, worst: Math.max(...gaps), page: at(cpu, 0.5), page99: at(cpu, 0.99), card: both(0.5), card99: both(0.99), readyS: ready / 1000, cardMB: card, picturesKB: got.kB, picturesByS: got.last / 1000 };
+      const row = { frames: gaps.length, gap: at(gaps, 0.5), gap99: at(gaps, 0.99), over10: (100 * gaps.filter((g: number) => g > 10).length) / gaps.length, over17: (100 * gaps.filter((g: number) => g > 17).length) / gaps.length, worst: Math.max(...gaps), page: at(cpu, 0.5), page99: at(cpu, 0.99), card: both(0.5), card99: both(0.99), readyS: ready / 1000, cardMB: card, picturesKB: got.kB, picturesByS: got.last / 1000 };
       rows.set(url, [...(rows.get(url) ?? []), row]);
       if (said.length) console.log(url, said[0].slice(0, 200));
     } catch (e) { console.log(url, String(e).slice(0, 200)); }

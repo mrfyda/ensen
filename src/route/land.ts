@@ -6,6 +6,8 @@
 
 import type { SceneryGround } from "../../schemas/types.js";
 
+/** What is in a whole square is drawn in so many parts each way, so that those out of the picture can be left out. */
+export const SQUARE_PARTS = 3;
 /** Cells along a block, and how often a block can be split in four. */
 export const SIDE = 8, DEPTH = 8;
 const ROW = SIDE + 1, UNITS = 1 << DEPTH;

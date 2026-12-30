@@ -14,6 +14,7 @@ import { unstep } from "../content/packed.ts";
 import { BED_M } from "./alignment.ts";
 import { Growth } from "./growth.ts";
 import { Houses, onPosts } from "./houses.ts";
+import { SQUARE_PARTS } from "./land.ts";
 import { USE_LIST, USES } from "./land-use.ts";
 import { Ribbon } from "./ribbon.ts";
 import { fieldAt, fieldColour, landColour, PLOT_M, plotColour, sownIn } from "./season.ts";
@@ -138,9 +139,6 @@ function outOfRoom(x: number, y: number, rails: Rails): THREE.Vector2 | null {
 const SLOPES_M = 2.2;
 /** Metres from a place to an outline. */
 const edgeAway = (x: number, y: number, p: number[]) => { let least = Infinity; for (let i = 0; i < p.length; i += 2) { const j = (i + 2) % p.length, dx = p[j] - p[i], dy = p[j + 1] - p[i + 1], f = Math.max(0, Math.min(1, ((x - p[i]) * dx + (y - p[i + 1]) * dy) / (dx * dx + dy * dy || 1))); least = Math.min(least, Math.hypot(p[i] + f * dx - x, p[i + 1] + f * dy - y)); } return least; };
-
-/** The houses of a whole square are in so many parts each way, so that those out of the picture are not drawn. */
-const TOWN_PARTS = 3;
 
 export class SquareThings {
   private readonly kinds: Scenery;
@@ -457,10 +455,10 @@ export class SquareThings {
 
   /** Every building of the square but the smallest, as seen from afar. */
   town(at: Place, ground: GroundAt): THREE.BufferGeometry[] {
-    const b = this.buildings, { x0, y0, kinds: { cellM } } = this, part = (v: number) => Math.max(0, Math.min(TOWN_PARTS - 1, Math.floor((v / cellM) * TOWN_PARTS)));
+    const b = this.buildings, { x0, y0, kinds: { cellM } } = this, part = (v: number) => Math.max(0, Math.min(SQUARE_PARTS - 1, Math.floor((v / cellM) * SQUARE_PARTS)));
     if (!b) return [];
     const all = Array.from({ length: count(b) }, (_, i) => i).filter((i) => !b.base.has(i) && !this.isHung(i) && (b.box[4 * i + 2] - b.box[4 * i]) * (b.box[4 * i + 3] - b.box[4 * i + 1]) > 90);
-    return [...Map.groupBy(all, (i) => part(b.box[4 * i] - x0) * TOWN_PARTS + part(b.box[4 * i + 1] - y0)).values()].map((some) => this.build(some, at, ground, null)).filter((g) => g !== null);
+    return [...Map.groupBy(all, (i) => part(b.box[4 * i] - x0) * SQUARE_PARTS + part(b.box[4 * i + 1] - y0)).values()].map((some) => this.build(some, at, ground, null)).filter((g) => g !== null);
   }
 
   private build(which: number[], at: Place, ground: GroundAt, seen: { near(x: number, y: number): boolean; apart(x: number, y: number): number; close(x: number, y: number): boolean; tops: Stand[]; off(x: number, y: number): THREE.Vector2 | null; within(x: number, y: number, m: number): boolean; stone: House["stone"]; line(outline: THREE.Vector2[]): THREE.Vector2 | null } | null, least?: Map<number, number>): THREE.BufferGeometry | null {

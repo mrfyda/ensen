@@ -92,7 +92,7 @@ export type Made = { centre: Place } & (
   }
   | { what: "tunnel"; id: string; parts: Part[] }
   | { what: "tile"; id: string; ground: THREE.BufferGeometry; picture: Picture; marks: Picture; rock: Rock | null; houses: THREE.BufferGeometry | null; boards: Board[]; spans: THREE.BufferGeometry | null; walls: { stone: THREE.BufferGeometry | null; plaster: THREE.BufferGeometry | null; steel: THREE.BufferGeometry | null }; wet: number[]; shore: Uint8Array<ArrayBuffer> | null; plants: Grown | null; heaps: Heap[] }
-  | { what: "square"; id: string; ground: THREE.BufferGeometry; picture: Picture; houses: THREE.BufferGeometry[]; water: THREE.BufferGeometry | null; hung: THREE.BufferGeometry | null }
+  | { what: "square"; id: string; ground: THREE.BufferGeometry[]; picture: Picture; houses: THREE.BufferGeometry[]; water: THREE.BufferGeometry | null; hung: THREE.BufferGeometry | null }
 );
 
 /** What old houses are built of on some rocks. */
@@ -313,11 +313,11 @@ export class WorldBuilder {
 
   private async square(id: string): Promise<Made> {
     const { cellM } = this.sources.index, [x, y] = id.split("_").map((v) => Number(v) * cellM), square = await this.land.glance(id), centre = { x, y, z: 0 };
-    if (!square) return { what: "square", id, centre, ground: new THREE.BufferGeometry(), picture: null, houses: [], water: null, hung: null };
+    if (!square) return { what: "square", id, centre, ground: [], picture: null, houses: [], water: null, hung: null };
     await this.use?.near(x, y, x + cellM, y + cellM);
     const { land, things } = square, water = new SquareThings(this.sources.scenery!, id, square.ground, null, TILE_M).waters(centre);
     return {
-      what: "square", id, centre, ground: bounded(squareMesh(land)), picture: await this.picture(SQUARE_PX, x, y, cellM, square, true),
+      what: "square", id, centre, ground: squareMesh(land).map(bounded), picture: await this.picture(SQUARE_PX, x, y, cellM, square, true),
       houses: (things?.town(centre, (u, v) => land.at(u, v)) ?? []).map(bounded), water: nullable(water), hung: nullable(this.hung(x, y, cellM, centre)),
     };
   }

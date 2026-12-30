@@ -6,7 +6,7 @@
 import * as THREE from "three";
 
 import { BED_M } from "./alignment.ts";
-import { LandSquare, SIDE } from "./land.ts";
+import { LandSquare, SIDE, SQUARE_PARTS } from "./land.ts";
 import { SHORE_CELL_M } from "./shores.ts";
 import { Tunnels } from "./tunnels.ts";
 
@@ -468,13 +468,15 @@ function without<P extends { x: number; y: number; z: number }>(shape: P[], boun
 const sunk = (z: number) => z - Math.min(1.2, 0.3 * Math.max(0, z));
 
 /** The ground of a whole square as seen from afar, about its south-west corner. */
-export function squareMesh(square: LandSquare): THREE.BufferGeometry {
-  const soup = new Soup(), land: Heights = { at: (x, y) => square.at(x, y), square: () => square }, done = new Set<string>();
+export function squareMesh(square: LandSquare): THREE.BufferGeometry[] {
+  const soups = new Map<number, Soup>(), land: Heights = { at: (x, y) => square.at(x, y), square: () => square }, done = new Set<string>(), part = (m: number) => Math.floor((m / square.cellM) * SQUARE_PARTS);
   for (const b of square.blocks) {
     const up = Math.max(0, b.depth - FAR_DEPTH), depth = b.depth - up, row = b.row >> up, col = b.col >> up, key = `${depth} ${row} ${col}`;
     if (done.has(key)) continue;
     done.add(key);
-    const step = square.cellM / (SIDE << depth), x0 = col * SIDE * step, y0 = row * SIDE * step, first = soup.pos.length / 3;
+    const step = square.cellM / (SIDE << depth), x0 = col * SIDE * step, y0 = row * SIDE * step, own = part(x0) * SQUARE_PARTS + part(y0);
+    if (!soups.has(own)) soups.set(own, new Soup());
+    const soup = soups.get(own)!, first = soup.pos.length / 3;
     for (let r = 0; r <= SIDE; r++) for (let c = 0; c <= SIDE; c++) {
       const x = square.x + x0 + c * step, y = square.y + y0 + r * step;
       soup.add(x0 + c * step, sunk(square.at(x, y)), -(y0 + r * step), slopeAt(land, x, y, step));
@@ -484,6 +486,6 @@ export function squareMesh(square: LandSquare): THREE.BufferGeometry {
       soup.index.push(k, k + 1, k + n, k + 1, k + n + 1, k + n);
     }
   }
-  return soup.geometry();
+  return [...soups.values()].map((soup) => soup.geometry());
 }
 

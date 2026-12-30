@@ -215,11 +215,10 @@ export function createNetworkWorld(run: WorldRun, cellM: number, makers = openMa
         hang(item, it.plants);
       } });
     } else {
-      const map = picture(item, made.picture), mask = maskOf(made.id);
-      plain(item, made.ground, () => S.ground(map, cellM, mask), true, GROUND_AFTER.square, bytesOf(made.picture));
-      const far = S.houses(mask);
-      item.own.push(() => far.dispose());
-      for (const g of made.houses) plain(item, g, () => far, false, GROUND_AFTER.tile);
+      const mask = maskOf(made.id), land = S.ground(picture(item, made.picture), cellM, mask), town = S.houses(mask);
+      item.own.push(() => land.dispose(), () => town.dispose());
+      for (const g of made.ground) plain(item, g, () => land, false, GROUND_AFTER.square, g === made.ground[0] ? bytesOf(made.picture) : 0);
+      for (const g of made.houses) plain(item, g, () => town, false, GROUND_AFTER.tile);
       plain(item, made.water, () => S.water, false);
       plain(item, made.hung, () => mesher.surfaces.mast, false);
     }
