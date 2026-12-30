@@ -22,11 +22,11 @@ interface Look {
   relief: number;
 }
 const LOOKS: Record<Lining, Look> = {
-  ashlar: { picture: "ashlar", tint: [0.8, 0.8, 0.79], own: 0.4, soot: 1, lime: 0.8, seamM: 0, relief: 0.55 },
-  brick: { picture: "brick", tint: [0.95, 0.9, 0.86], own: 0.85, soot: 1, lime: 0.8, seamM: 0, relief: 1.2 },
-  concrete: { picture: "formwork", tint: [0.72, 0.72, 0.7], own: 0.9, soot: 0.6, lime: 0.6, seamM: 10, relief: 1 },
-  sprayed: { picture: "boulder", tint: [0.8, 0.8, 0.79], own: 0.3, soot: 0.8, lime: 0.7, seamM: 0, relief: 0.8 },
-  rock: { picture: "boulder", tint: [0.8, 0.78, 0.75], own: 1, soot: 0.95, lime: 0.35, seamM: 0, relief: 1.6 },
+  ashlar: { picture: "ashlar", tint: [0.5, 0.51, 0.52], own: 0.35, soot: 1.15, lime: 0.85, seamM: 0, relief: 0.6 },
+  brick: { picture: "brick", tint: [0.62, 0.6, 0.58], own: 0.75, soot: 1.25, lime: 0.8, seamM: 0, relief: 1.2 },
+  concrete: { picture: "formwork", tint: [0.56, 0.57, 0.57], own: 0.8, soot: 0.75, lime: 0.7, seamM: 10, relief: 1 },
+  sprayed: { picture: "boulder", tint: [0.58, 0.59, 0.6], own: 0.3, soot: 0.95, lime: 0.7, seamM: 0, relief: 0.8 },
+  rock: { picture: "boulder", tint: [0.58, 0.58, 0.57], own: 0.75, soot: 1.05, lime: 0.35, seamM: 0, relief: 1.6 },
 };
 const SEEP_M = 8;
 const vec = (v: readonly number[]) => `vec3(${v.map((n) => n.toFixed(3)).join(", ")})`;
@@ -75,7 +75,7 @@ export function liningLook(name: Lining): THREE.MeshStandardMaterial {
           wet = smoothstep(0.62, 0.95, 0.55 * close.r + 0.6 * broad.r + 0.3 * foot);
           float black = clamp(vColor.r * liningWear.x * (0.7 + 0.9 * (broad.b - 0.2) + 0.4 * (close.b - 0.5)), 0.0, 0.94);
           float white = close.g * smoothstep(0.42, 0.62, broad.r) * liningWear.y;
-          seen *= (0.62 + 0.5 * broad.b + 0.28 * close.b) * (1.0 - 0.3 * foot);
+          seen *= (0.42 + 0.75 * broad.b + 0.4 * close.b) * (1.0 - 0.3 * foot);
           seen = mix(seen, vec3(0.019, 0.017, 0.015), black);
           seen = mix(seen, vec3(0.36, 0.34, 0.29), 0.75 * white * (1.0 - 0.45 * black));
           diffuseColor.rgb = seen * (1.0 - 0.42 * wet) * (1.0 - 0.7 * seam) * vColor.g;

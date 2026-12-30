@@ -55,7 +55,7 @@ const SLAB = { beside: 0.35, above: 0.6 };
 
 type Rgba = [number, number, number, number];
 /** The colour of what is painted. For a lining (last figure 1) instead: how much soot lies on it, and how light it is. */
-const WHITE: Rgba = [0.27, 0.26, 0.235, 0], BLACK: Rgba = [0.02, 0.02, 0.022, 0], ZINC: Rgba = [0.1, 0.1, 0.095, 0], RED: Rgba = [0.3, 0.025, 0.02, 0], LEAD: Rgba = [0.36, 0.42, 0.06, 0];
+const WHITE: Rgba = [0.27, 0.26, 0.235, 0], BLACK: Rgba = [0.02, 0.02, 0.022, 0], ZINC: Rgba = [0.055, 0.055, 0.052, 0], RED: Rgba = [0.3, 0.025, 0.02, 0], LEAD: Rgba = [0.36, 0.42, 0.06, 0];
 
 /** A point round the section: metres right of our path and above the rail, which way it faces, and how far up from the nearer floor along the wall. */
 interface Point { off: number; up: number; no: number; nu: number; v: number; soot: number; vault: boolean }

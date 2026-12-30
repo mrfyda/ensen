@@ -128,7 +128,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
   trainInDark.lengthM.value = trainM;
   const litCars = cars.flatMap(({ object, behind }) => { const print = printOf(object); return print ? [{ car: object, print, behind }] : []; });
   // By day, in a tunnel, where its faint edges are seen too, and at night, when it is all there is to see by.
-  const BEAM = { power: 260, angle: 0.34, reach: 90, aim: 24 }, IN_DARK = { power: 130, angle: 0.85, reach: 90, aim: 24 }, AT_NIGHT = { power: 1000, angle: 0.4, reach: 500, aim: 70 };
+  const BEAM = { power: 260, angle: 0.34, reach: 90, aim: 24 }, IN_DARK = { power: 210, angle: 0.8, reach: 120, aim: 30 }, AT_NIGHT = { power: 1000, angle: 0.4, reach: 500, aim: 70 };
   const beam = new THREE.SpotLight(0xffe9c4, BEAM.power, BEAM.reach, BEAM.angle, 0.9, 1.4);
   beam.position.set(cars[0].behind + 0.3, 1.7, 0);
   beam.target.position.set(cars[0].behind + 24, -0.6, 0);
@@ -238,7 +238,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
     beam.intensity = mix("power") * THREE.MathUtils.lerp(light.headlight, 1, Math.max(dark, light.night));
     beam.angle = mix("angle");
     beam.distance = mix("reach");
-    beam.penumbra = light.night > 0.5 ? 1 : 0.9;
+    beam.penumbra = light.night > 0.5 || dark > 0.5 ? 1 : 0.9;
     beam.target.position.x = cars[0].behind + mix("aim");
     eyeInDark.value = Math.max(light.night, dark);
   }
