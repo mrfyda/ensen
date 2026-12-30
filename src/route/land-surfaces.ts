@@ -9,7 +9,7 @@ import { shutOut } from "./tunnels.ts";
 import { masonry, matte } from "./masonry-look.ts";
 import { BANK, SHORE, shoreLook } from "./shore-look.ts";
 import { EDGE_M, mulberry, RISES, STEEPEST, VINES_APART_M, WIDEST_M } from "./land-things.ts";
-import { waterSurface } from "./water.ts";
+import { fromUnder, waterSurface } from "./water.ts";
 import { groundTexture } from "./world-surfaces.ts";
 
 import type { Rock } from "./earth-look.ts";
@@ -30,6 +30,8 @@ interface LandSurfaces {
   /** Walls of thin stones, of cut ones, and plastered or of concrete. */
   walls: Record<"rubble" | "ashlar" | "plaster", THREE.MeshStandardMaterial>;
   water: THREE.MeshStandardMaterial;
+  /** The same for the sheet of the sea, which lies under any other water as high as it. */
+  sea: THREE.MeshStandardMaterial;
   /** How many windows are lit: 0 by day. */
   windows: { value: number };
 }
@@ -74,20 +76,24 @@ export function createLandSurfaces(cellM: number): LandSurfaces {
       const bare = new THREE.MeshStandardMaterial({ map: map ?? BLANK, roughness: 1, side: THREE.DoubleSide }), m = shutOut(bare, gone ? "inside" : "ground"), before = m.onBeforeCompile, key = m.customProgramCacheKey();
       m.onBeforeCompile = (shader, renderer) => {
         before.call(m, shader, renderer);
-        Object.assign(shader.uniforms, { grain: { value: grain }, sizeM: { value: sizeM }, ...(marks && { marks: { value: marks }, swayMap, baseM: { value: baseM }, ...earth(rock), ...shoreLook }) });
+        Object.assign(shader.uniforms, { fromUnder, grain: { value: grain }, sizeM: { value: sizeM }, ...(marks && { marks: { value: marks }, swayMap, baseM: { value: baseM }, ...earth(rock), ...shoreLook }) });
         shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nuniform float sizeM;\nvarying vec2 vGrain;\nvarying float vSteep;\nvarying vec3 vPlace;\nvarying float vClimb;\nvarying vec3 vUp;")
           .replace("#include <uv_vertex>", `#include <uv_vertex>\nvPlace = position; vUp = normal; vClimb = length(normal.xz) / max(normal.y, 0.05);\nvMapUv = vec2(position.x / sizeM, 1.0 + position.z / sizeM);\nvSteep = 1.0 - smoothstep(0.35, 0.72, normal.y);
             vGrain = (normal.y < 0.2 ? vec2(position.x + position.z, position.y) : position.xz) / ${GRAIN_M.toFixed(5)};`);
         // Its colour from the map, its light and dark from the grass; and that twice, at two sizes, so that no pattern shows.
-        shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>\nuniform sampler2D grain;\nvarying vec2 vGrain;\nvarying float vSteep;\nvarying vec3 vPlace;\nvarying float vClimb;\nvarying vec3 vUp;${marks ? MARKED + SHORE + EARTH + COVERED + BANK : ""}`)
+        shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>\nuniform sampler2D grain;\nuniform float fromUnder;\nvarying vec2 vGrain;\nvarying float vSteep;\nvarying vec3 vPlace;\nvarying float vClimb;\nvarying vec3 vUp;${marks ? MARKED + SHORE + EARTH + COVERED + BANK : ""}`)
           .replace("#include <map_fragment>", `${marks ? "vec4 land = laid(map, vMapUv);" : "vec4 land = vec4(texture2D(map, vMapUv).rgb, 0.0);"}
-            float blades = dot(texture2D(grain, vGrain).rgb, vec3(0.3333)) / ${GRAIN_MEAN};
-            float patches = dot(texture2D(grain, vGrain * 0.173 + 0.31).rgb, vec3(0.3333)) / ${GRAIN_MEAN};
+            // Where it repeats every few pixels it would be a net over the hills.
+            float often = min(length(dFdx(vGrain)), length(dFdy(vGrain)));
+            float blades = mix(dot(texture2D(grain, vGrain).rgb, vec3(0.3333)) / ${GRAIN_MEAN}, 1.0, smoothstep(0.02, 0.09, often));
+            float patches = mix(dot(texture2D(grain, vGrain * 0.173 + 0.31).rgb, vec3(0.3333)) / ${GRAIN_MEAN}, 1.0, smoothstep(0.02, 0.09, 0.173 * often));
             float rough = clamp(blades, 0.35, 1.9) * mix(1.0, clamp(patches, 0.5, 1.6), 0.55);
             ${marks ? "land.rgb = covered(land, blades, patches, rough);" : ""}
             diffuseColor.rgb *= mix(land.rgb, vec3(0.19, 0.165, 0.13), vSteep);          // nothing much grows on a face that steep
             ${marks ? "vec4 mark = texture2D(marks, vMapUv);\nvec3 lies = normalize(vUp);\ndiffuseColor.rgb = bank(onMarks(diffuseColor.rgb, rough, blades, mark, lies), vHere, blades, max(length(dFdx(vHere.xz)), length(dFdy(vHere.xz))));" : "diffuseColor.rgb *= rough;"}`)
-          .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>${marks ? "\nnormal = normalize(normal + (viewMatrix * vec4(leaning, 0.0)).xyz);" : ""}`);
+          .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>${marks ? "\nnormal = normalize(normal + (viewMatrix * vec4(leaning, 0.0)).xyz);" : ""}`)
+          .replace("#include <opaque_fragment>", `${marks ? "outgoingLight = mix(outgoingLight, skyRim(normalize(vHere - cameraPosition), 0.1) * vec3(0.55, 0.63, 0.72), deepBed * (1.0 - gone));          // as light as water that far off\n" : ""}#include <opaque_fragment>`)
+          .replace("#include <dithering_fragment>", "#include <dithering_fragment>\nif (fromUnder > 0.5 && !gl_FrontFacing) gl_FragColor = vec4(0.0);");
       };
       m.customProgramCacheKey = () => `${key} land${marks ? " marked" : ""}`;
       return leaveOut(matte(m), gone);
@@ -108,6 +114,7 @@ export function createLandSurfaces(cellM: number): LandSurfaces {
     deck: shutOut(new THREE.MeshStandardMaterial({ color: 0x9a958c, vertexColors: true, roughness: 0.9, side: THREE.DoubleSide })),
     walls: { rubble: masonry("rubble"), ashlar: masonry("ashlar"), plaster: masonry("formwork") },
     water: waterSurface(),
+    sea: Object.assign(waterSurface(), { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 }),
     windows,
   };
 }

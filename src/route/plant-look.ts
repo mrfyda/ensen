@@ -15,6 +15,7 @@ import { SWARD_M } from "./growth.ts";
 import { FIRST, ROW, ROW_OF, ROWS_FROM_M, SHAPES } from "./plant-kinds.ts";
 import { CARDS, FINE_CARDS, GRASS_CARDS, LOW_CARDS, PER_CORNER, shapeTable, VINE_CARDS } from "./plant-shapes.ts";
 import { shutOut } from "./tunnels.ts";
+import { fromUnder } from "./water.ts";
 
 import type { Grown } from "./growth.ts";
 import type { Place } from "./ribbon.ts";
@@ -82,6 +83,8 @@ const LIT_AT_CORNERS = {
 };
 /** As measured for every kind, in the sun and under a grey sky: a picture's colours are the mean of roots, which is less than the root of a mean. */
 const AS_CARDS = "1.06";
+/** Leaves out what is as good as clear; and in the picture that water mirrors, which has one sample to a pixel, all that is thin. */
+const WHOLE = "if (diffuseColor.a < mix(0.1, 0.3, fromUnder)) discard;\n        if (fromUnder > 0.5) diffuseColor.a = 1.0;";
 /** Four samples to a pixel show four strengths of what is thin; some grain hides the steps between them. */
 const GRAINED = "float grained(float a) { return a >= 0.98 ? 1.0 : a + min(0.22, a) * (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5); }";
 const TINTED = "vec3 tinted(vec3 c, float t) { return c * 1.35 * mix(vec3(0.86, 0.84, 0.88), vec3(1.2, 1.14, 1.02), fract(t * 0.00390625)) * mix(vec3(1.05, 0.98, 0.92), vec3(0.95, 1.03, 1.03), fract(t * 0.0664)); }";
@@ -156,7 +159,7 @@ export class PlantLook {
         diffuseColor = vec4(tinted(leaf.rgb, vTint) * vLeaf.z, grained(smoothstep(0.08, 0.62, leaf.a) * vLeaf.w * mix(1.0, smoothstep(0.06, 0.34, edgeOn), min(vFlat, 1.0))));
         // Grass is as dark in the shade as the ground it stands on.
         if (vFlat > 1.5) { diffuseColor.rgb *= 0.8; inShade = vec2(0.03, 0.0); }
-        if (diffuseColor.a < 0.1) discard;`, `
+        ${WHOLE}`, `
         // three.js would light a geometry with no normals of its own by the faces of its cards. Of all the leaves on one some face whoever looks at it.
         normal = normalize(normalize(vFaced) + ${TO_EYE} * normalize(vViewPosition)) * faceDirection;`);
   }
@@ -185,7 +188,7 @@ export class PlantLook {
         if (vOn.z > 0.0) one = mix(one, textureLod(pictures, onSheet(vCells.y), lod), vOn.z);
         vec3 root = one.rgb / max(one.a, 0.004);
         diffuseColor = vec4(${AS_CARDS} * tinted(root * root, vTint), grained(smoothstep(vPass.y, vPass.z, one.a) * vPass.x));
-        if (diffuseColor.a < 0.1) discard;
+        ${WHOLE}
         vec4 two = textureLod(faces_, onSheet(vCells.x), lod);
         if (vOn.z > 0.0) two = mix(two, textureLod(faces_, onSheet(vCells.y), lod), vOn.z);
         vec3 leans = two.xyz / max(one.a, 0.004) * 2.0 - 1.0;`, `
@@ -214,10 +217,10 @@ export class PlantLook {
     const m = shutOut(new THREE.MeshStandardMaterial({ alphaToCoverage: true, roughness: 1, side: THREE.DoubleSide, ...more }), "leaves"), before = m.onBeforeCompile, key = m.customProgramCacheKey(), card = name === "plant pictures";
     m.onBeforeCompile = (shader, renderer) => {
       before.call(m, shader, renderer);
-      Object.assign(shader.uniforms, { shapes: { value: this.shapes }, sprays: { value: this.sprays }, pictures: { value: this.sheet.textures[0] }, faces_: { value: this.sheet.textures[1] }, cells: { value: this.cells } });
+      Object.assign(shader.uniforms, { fromUnder, shapes: { value: this.shapes }, sprays: { value: this.sprays }, pictures: { value: this.sheet.textures[0] }, faces_: { value: this.sheet.textures[1] }, cells: { value: this.cells } });
       shader.vertexShader = shader.vertexShader.replace("#include <common>", `#include <common>\nuniform highp sampler2D shapes;\nuniform vec4 cells[${SHAPES}];\nattribute vec4 place, looks;${passed}${TURNED}${card ? LIT_AT_CORNERS.asked : ""}`)
         .replace("#include <beginnormal_vertex>", place).replace("#include <begin_vertex>", "vec3 transformed = stands;").replace("#include <fog_vertex>", `#include <fog_vertex>${card ? `\n${LIT_AT_CORNERS.found}` : ""}`);
-      shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>\nuniform sampler2D sprays, pictures, faces_;${passed}${card ? "\nvarying vec2 vLit;" : ""}\n${TINTED}\n${GRAINED}${card ? `\n${ON_SHEET}` : ""}`)
+      shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>\nuniform float fromUnder;\nuniform sampler2D sprays, pictures, faces_;${passed}${card ? "\nvarying vec2 vLit;" : ""}\n${TINTED}\n${GRAINED}${card ? `\n${ON_SHEET}` : ""}`)
         .replace("#include <map_fragment>", colour).replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>${normal}`);
       const own = /if \( receiveShadow && directLight[^]*?RE_Direct\([^;]*;/;
       if (!own.test(shader.fragmentShader)) console.warn("leaves are lit like anything else");

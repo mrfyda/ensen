@@ -199,6 +199,7 @@ export class SquareThings {
         trace(c, i, true);
         ctx.fill("evenodd");
       }
+      if (seen) { ctx.fillStyle = landColour("rock", season, x, y); this.moles(ctx, x, y, sizeM); }
       if (seen) this.uses(x, y, sizeM, far, ctx, (use, u, v) => (!far ? landColour(USES[use], season, u, v) : FIELDS.has(use) ? fieldColour(fieldAt(u, v).seed, season, u, v) : use === "v" ? plotColour(season, u, v) : landColour(USES[use], season, u, v)));
       if (seen && !far) {
         this.fields(ctx, x, y, sizeM, season);
@@ -222,6 +223,22 @@ export class SquareThings {
     const r = this.roads;
     if (r && far) { ctx.strokeStyle = ROAD_FAR; for (let i = 0; i < count(r); i++) if (MAIN.has(this.kinds.roadKinds[r.kind[i]])) { ctx.lineWidth = Math.max(0.6, (r.w[i] / 10) * px); trace(r, i, false); ctx.stroke(); } }
   }
+
+  /** Fills narrow land with the sea on both sides, where neither map says what it is: a pier or a breakwater. ASSUMED. */
+  private moles(ctx: OffscreenCanvasRenderingContext2D, x: number, y: number, sizeM: number): void {
+    const px = ctx.canvas.width / sizeM, high = ctx.canvas.height, c = this.cover;
+    this.narrow ??= this.water ? narrowLand(this.water, (i) => this.water!.sea.has(i) || this.water!.level[i] <= 3, this.x0, this.y0, this.kinds.cellM) : [];
+    ctx.beginPath();
+    for (const q of this.narrow) {
+      const u = (q[0] + q[4]) / 2, v = (q[1] + q[5]) / 2;
+      if (u < x - MOLE_M || v < y - MOLE_M || u > x + sizeM + MOLE_M || v > y + sizeM + MOLE_M || this.use?.at(u, v)) continue;
+      if (c && Array.from({ length: count(c) }, (_, i) => i).some((i) => !c.seen.has(i) && meets(c, i, u, v, u, v) && holds(c, i, u, v))) continue;
+      for (let i = 0; i < 8; i += 2) ctx[i ? "lineTo" : "moveTo"]((q[i] - x) * px, high - (q[i + 1] - y) * px);
+      ctx.closePath();
+    }
+    ctx.fill();
+  }
+  private narrow: number[][] | null = null;
 
   /** Fills each kind of the land-use map, which is told where it is; as rounded outlines, or from afar cell by cell. */
   private uses(x: number, y: number, sizeM: number, far: boolean, ctx: OffscreenCanvasRenderingContext2D, colour: (use: Use, x: number, y: number) => string | null): void {
@@ -328,6 +345,8 @@ export class SquareThings {
     const { px, trace } = this.canvas(ctx, x, y, sizeM), red = (v: number, green = 0) => `rgb(${v},${green},${proof(v)})`;
     const each = (s: Shapes | null, draw: (i: number) => void) => { if (s) for (let i = 0; i < count(s); i++) if (meets(s, i, x - 20, y - 20, x + sizeM + 20, y + sizeM + 20)) draw(i); };
     each(this.cover, (i) => { const c = this.cover!, kind = this.kinds.coverKinds[c.kind[i]]; ctx.fillStyle = red(1 + c.kind[i], kind === "vineyard" ? this.rise(i, ground) : kind === "farmland" ? sownIn(c.box[4 * i] + c.box[4 * i + 1], season) : c.seen.has(i) ? 0 : MAPPED); trace(this.cover!, i, true); ctx.fill("evenodd"); });
+    ctx.fillStyle = red(1 + this.kinds.coverKinds.indexOf("rock"), MAPPED);
+    this.moles(ctx, x, y, sizeM);
     ctx.fillStyle = ctx.strokeStyle = red(BARE);
     each(this.water, (i) => { ctx.lineWidth = 4 * px; trace(this.water!, i, true); ctx.fill("evenodd"); ctx.stroke(); });
     each(this.roads, (i) => { ctx.lineWidth = (this.roads!.w[i] / 10 + 1.5) * px; trace(this.roads!, i, false); ctx.stroke(); });
@@ -857,6 +876,33 @@ function inRow(x: number, y: number, rise: number, ground: GroundAt): { x: numbe
   rise /= 2 ** between(rise / slope);
   const by = ((Math.floor(z / rise) + 0.5) * rise - z) / (slope * slope);
   return Math.abs(by * slope) > 4 ? null : { x: x + by * dx, y: y + by * dy, turn: Math.atan2(dx, -dy) };
+}
+
+/** Land no wider than this between two waters is a pier or a breakwater (m). */
+const MOLE_M = 55;
+/** Land with water on both sides, in pieces of four corners each: from every side of the right waters to the one across from it. */
+function narrowLand(w: Shapes, right: (i: number) => boolean, west: number, south: number, cellM: number): number[][] {
+  const sides: { ax: number; ay: number; bx: number; by: number; nx: number; ny: number }[] = [], cells = new Map<number, number[]>(), key = (x: number, y: number) => Math.floor(x / MOLE_M) * 1e6 + Math.floor(y / MOLE_M);
+  const cut = (a: number, b: number, end: number) => Math.min(Math.abs(a - end), Math.abs(a - end - cellM)) < 0.3 && Math.abs(a - b) < 0.3;
+  for (let i = 0; i < count(w); i++) if (right(i)) for (let r = w.ring[i]; r < w.ring[i + 1]; r++) for (let k = w.start[r], j = w.start[r + 1] - 1; k < w.start[r + 1]; j = k++) {
+    const dx = w.x[k] - w.x[j], dy = w.y[k] - w.y[j], l = Math.hypot(dx, dy), n = Math.max(1, Math.ceil(l / 8));
+    if (l < 0.01 || cut(w.x[j], w.x[k], west) || cut(w.y[j], w.y[k], south)) continue;
+    for (let m = 0; m < n; m++) {
+      const [ax, ay, bx, by] = [m / n, m / n, (m + 1) / n, (m + 1) / n].map((f, q) => (q % 2 ? w.y[j] + f * dy : w.x[j] + f * dx)), at = key((ax + bx) / 2, (ay + by) / 2), list = cells.get(at);
+      if (list) list.push(sides.length); else cells.set(at, [sides.length]);
+      // The water is on the left of its outline, and the land on the right.
+      sides.push({ ax, ay, bx, by, nx: dy / l, ny: -dx / l });
+    }
+  }
+  return sides.flatMap(({ ax, ay, bx, by, nx, ny }) => {
+    const x = (ax + bx) / 2, y = (ay + by) / 2;
+    let across = MOLE_M;
+    for (const a of [-1, 0, 1]) for (const b of [-1, 0, 1]) for (const i of cells.get(key(x + a * MOLE_M, y + b * MOLE_M)) ?? []) {
+      const s = sides[i], u = (s.ax + s.bx) / 2 - x, v = (s.ay + s.by) / 2 - y, out = u * nx + v * ny;
+      if (out > 1 && out < across && Math.abs(u * ny - v * nx) < 9 && s.nx * nx + s.ny * ny < -0.5) across = out;
+    }
+    return across < MOLE_M ? [[ax, ay, bx, by, bx + nx * across, by + ny * across, ax + nx * across, ay + ny * across]] : [];
+  });
 }
 
 /** Whether a place is inside the outline of a thing. */

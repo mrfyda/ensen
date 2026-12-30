@@ -98,3 +98,18 @@ test("a town at the water has a quay, and a hillside has none", () => {
   assert.equal(spans(flat, 1), null, "one house is no town");
   assert.equal(spans((x) => 0.3 * (x - 100), 90), null);
 });
+
+test("a narrow strip of land in the sea is a pier of stone, and a wide one is land", () => {
+  // The sea from 0 to 600 m either way, with land from 200 m on that is so wide and comes out of the north.
+  const filled = (wideM: number) => {
+    const w = 10 * wideM, water = { corners: [8], x: [0, 6000, 0, -4000 + w, 0, -w, 0, -2000], y: [0, 0, 6000, 0, -4000, 0, 4000, 0], level: [0], sea: [0] }, out: { style: string; at: number[][] }[] = [];
+    let at: number[][] = [];
+    const ctx = { canvas: { width: 625, height: 625 }, fillStyle: "", strokeStyle: "", lineWidth: 0, beginPath() { at = []; }, moveTo(x: number, y: number) { at.push([x, 625 - y]); }, lineTo(x: number, y: number) { at.push([x, 625 - y]); }, closePath() {}, stroke() {}, fill() { out.push({ style: this.fillStyle, at }); } };
+    new SquareThings({ ...KINDS, coverKinds: ["vineyard", "rock"] } as Scenery, "0_0", { water } as never, { id: "0_0" }, 625).mark(ctx as never, 0, 0, 625, () => 2);
+    return out.find((f) => f.style.startsWith("rgb(2,"))!.at;
+  };
+  const pier = filled(20);
+  assert.ok(pier.length > 100 && pier.every(([x, y]) => x > 199 && x < 221 && y > 190), JSON.stringify(pier.slice(0, 6)));
+  assert.ok(Math.min(...pier.map(([, y]) => y)) < 215 && Math.max(...pier.map(([, y]) => y)) > 590, "from its head to where it comes ashore");
+  assert.equal(filled(100).length, 0);
+});

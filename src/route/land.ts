@@ -9,6 +9,8 @@ import type { SceneryGround } from "../../schemas/types.js";
 /** Cells along a block, and how often a block can be split in four. */
 export const SIDE = 8, DEPTH = 8;
 const ROW = SIDE + 1, UNITS = 1 << DEPTH;
+/** Nearer to the edge of a block than this (m) is on it. */
+const EDGE_M = 0.001;
 
 export interface Block { depth: number; row: number; col: number }
 
@@ -54,8 +56,17 @@ export class LandSquare {
     return this.over[r * UNITS + c];
   }
 
+  /** On the edge of two blocks the coarser says how high it is: the finer has places there between that one's, whose heights are rounded. */
+  private coarsest(x: number, y: number): number {
+    let n = this.blockAt(x, y);
+    const { depth, row, col } = this.blocks[n], wide = this.cellM / (1 << depth), here = (m: number) => { if (this.blocks[m].depth < this.blocks[n].depth) n = m; };
+    if (x - this.x - col * wide < EDGE_M) here(this.blockAt(x - EDGE_M, y));
+    if (y - this.y - row * wide < EDGE_M) here(this.blockAt(x, y - EDGE_M));
+    return n;
+  }
+
   at(x: number, y: number): number {
-    const n = this.blockAt(x, y), b = this.blocks[n], step = this.stepM(b);
+    const n = this.coarsest(x, y), b = this.blocks[n], step = this.stepM(b);
     const u = (x - this.x) / step - b.col * SIDE, v = (y - this.y) / step - b.row * SIDE;
     const c = Math.max(0, Math.min(SIDE - 1, Math.floor(u))), r = Math.max(0, Math.min(SIDE - 1, Math.floor(v))), f = u - c, g = v - r;
     const i = n * ROW * ROW + r * ROW + c, { z } = this;

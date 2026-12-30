@@ -75,8 +75,8 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
   matte(mesher.surfaces.grass); thinOut(mesher.surfaces.stones);
   const gone = new Map<string, THREE.DataTexture>();             // of each square: which of its tiles are there in full
 
-  const sheet = new THREE.Mesh(seaSheet(), S.water);
-  sheet.renderOrder = WATER_LAST;
+  const sheet = new THREE.Mesh(seaSheet(), S.sea);
+  sheet.renderOrder = WATER_LAST + 1;
   const shores = new ShoreLook();
 
   // ── What is wanted ───────────────────────────────────────────────────────
