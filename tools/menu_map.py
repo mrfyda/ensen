@@ -1,6 +1,6 @@
 """What the menu's map is drawn from: assets/map/.
 
-  python3 tools/menu_map.py DIR [track] [films] [globe] [name of a land …]
+  python3 tools/menu_map.py DIR [track] [films] [globe] [near] [name of a land …]
 
 DIR keeps what is fetched, so that it is fetched once. With no names it makes everything, and
 always assets/map/lands.json and credits.json. A land is a piece of country in degrees: its colours,
@@ -13,7 +13,7 @@ import heapq, json, math, os, sys, time, urllib.error, urllib.parse, urllib.requ
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageFilter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, "..")
@@ -27,19 +27,23 @@ CREDITS = [
     dict(title="Sentinel-2 cloudless 2016", by=["EOX IT Services GmbH"], site="s2maps.eu", licence="CC BY 4.0", link="https://s2maps.eu", used="the land from above; contains modified Copernicus Sentinel data 2016 and 2017"),
     dict(title="Blue Marble: Next Generation", by=["NASA Earth Observatory"], site="GIBS", licence="public domain", link="https://visibleearth.nasa.gov/collection/1484/blue-marble", used="the globe by day"),
     dict(title="Black Marble 2016", by=["NASA Earth Observatory"], site="GIBS", licence="public domain", link="https://earthobservatory.nasa.gov/features/NightLights", used="the lights at night"),
-    dict(title="Mapterhorn", by=["Mapterhorn", "the surveys it is made from"], site="mapterhorn.com", licence="CC BY 4.0 and others", link="https://mapterhorn.com/attribution", used="heights"),
+    dict(title="Mapterhorn", by=["the surveys it is made from"], site="mapterhorn.com", licence="CC BY 4.0 and others", link="https://mapterhorn.com/attribution", used="heights"),
+    dict(title="OpenStreetMap", by=["OpenStreetMap contributors"], site="openstreetmap.org", licence="ODbL", link="https://www.openstreetmap.org/copyright", used="the lines of the railway"),
 ]
 # box: west, south, east, north. size: of the colours. zoom: of the heights it is made from. near: looked at from close by.
 LANDS = {
     "iberia": dict(box=(-17, 32.5, 5, 47.5), size=(2200, 1950), zoom=7, quality=52, night=True),
     "portugal": dict(box=(-9.9, 36.7, -6.1, 42.3), size=(2880, 4200), zoom=9, quality=58, night=True),
-    "lisboa": dict(box=(-9.47, 38.54, -8.67, 39.17), size=(1200, 1200), zoom=11, quality=50),
     # Round about a filmed line, and the country about that.
     "alps": dict(box=(4.5, 42.7, 15.5, 50), size=(1300, 1230), zoom=8, quality=50, night=True),
     "bernina": dict(box=(9.55, 46.05, 10.47, 46.69), size=(1200, 1200), zoom=11, quality=54),
     "japan": dict(box=(131.5, 32, 144, 42), size=(900, 900), zoom=7, quality=50, night=True),
     "oito": dict(box=(137.5, 36.6, 138.27, 37.22), size=(1200, 1200), zoom=11, quality=54),
 }
+# The same along the railway as it is from close by: a land in squares, so many across and up and of so many pixels with a margin
+# that they share, and each in cells, of which only those are kept that come so near to a line.
+NEAR = dict(of="portugal", across=16, up=30, cells=8, px=768, margin=3)
+NEAR_KM, NEAR_QUALITY, NEAR_ASKED_PX = 9, 28, 1024
 # Heights are kept for squares of so many pixels of the colours, and slopes for so many.
 HEIGHTS_PX, SLOPES_PX = 5, 2
 
@@ -189,6 +193,46 @@ def track():
     print(f"track.json {len(out)} sections, {sum(len(s[0]) for s in out.values())} points, {os.path.getsize(path) // 1000} kB")
 
 
+def beside(km):
+    """For every cell of the squares of NEAR, from the south-west on, whether it comes so near to a line."""
+    (west, south, east, north), w, h = LANDS[NEAR["of"]]["box"], NEAR["across"] * NEAR["cells"], NEAR["up"] * NEAR["cells"]
+    with open(os.path.join(OUT, "track.json")) as f: lines = [np.cumsum(line[:2], 1) * 1e-5 for line in json.load(f).values()]
+    x, y = np.meshgrid((west + (np.arange(w) + 0.5) * (east - west) / w) * 85, (south + (np.arange(h) + 0.5) * (north - south) / h) * 111)
+    off = np.full(x.shape, np.inf)
+    for lon, lat in lines:
+        ax, ay, bx, by = lon[:-1] * 85, lat[:-1] * 111, lon[1:] * 85, lat[1:] * 111
+        for a, b, c, d in zip(ax, ay, bx - ax, by - ay):
+            t = np.clip(((x - a) * c + (y - b) * d) / max(c * c + d * d, 1e-9), 0, 1)
+            off = np.minimum(off, np.hypot(x - a - c * t, y - b - d * t))
+    return off < km
+
+
+def near():
+    """The squares, each a picture; and near.json, which says how they lie and which cells of each are kept."""
+    (west, south, east, north), n, px, margin = LANDS[NEAR["of"]]["box"], NEAR["cells"], NEAR["px"], NEAR["margin"]
+    keep, wide, high, asked, squares = beside(NEAR_KM), (east - west) / NEAR["across"], (north - south) / NEAR["up"], NEAR_ASKED_PX, {}
+    folder, more = os.path.join(OUT, "near"), margin / (px - 2 * margin)
+    os.makedirs(folder, exist_ok=True)
+    for name in os.listdir(folder): os.remove(os.path.join(folder, name))
+    jobs = []
+    for j in range(NEAR["up"]):
+        for i in range(NEAR["across"]):
+            kept = keep[j * n:(j + 1) * n, i * n:(i + 1) * n]
+            if not kept.any(): continue
+            w, s = west + wide * i, south + high * j
+            box = f"{w - wide * more},{s - high * more},{w + wide * (1 + more)},{s + high * (1 + more)}"
+            jobs.append(((i, j, kept), f"https://tiles.maps.eox.at/wms?SERVICE=WMS&REQUEST=GetMap&VERSION=1.1.1&LAYERS=s2cloudless&STYLES=&FORMAT=image/jpeg&SRS=EPSG:4326&BBOX={box}&WIDTH={asked}&HEIGHT={asked}", f"near{asked}-{i}-{NEAR['up'] - 1 - j}.jpeg"))
+    for (i, j, kept), im in fetched(2, jobs):
+        im = im.convert("RGB").resize((px, px), Image.LANCZOS)
+        # What is not kept is a blur, which costs next to nothing.
+        mask = Image.fromarray(np.flipud(kept).astype(np.uint8) * 255).resize((px, px), Image.NEAREST).filter(ImageFilter.MaxFilter(2 * margin + 3))
+        im = Image.composite(im, im.resize((n, n), Image.BOX).resize((px, px), Image.BICUBIC), mask)
+        im.save(os.path.join(folder, f"{i}-{j}.webp"), method=6, quality=NEAR_QUALITY)
+        squares[f"{i}-{j}"] = "".join(f"{sum(1 << x for x in range(n) if row[x]):02x}" for row in kept)
+    with open(os.path.join(OUT, "near.json"), "w") as f: json.dump({**NEAR, "squares": squares}, f, separators=(",", ":")); f.write("\n")
+    print(f"near: {len(squares)} squares, {sum(os.path.getsize(os.path.join(folder, name)) for name in os.listdir(folder)) // 1000} kB")
+
+
 def filmed(route):
     """The line of a filmed Route: the shortest way over the rails of OpenStreetMap that goes by its stations in their order."""
     with open(os.path.join(ROOT, "routes", route, "meta.json")) as f: stations = [(s["lat"], s["lon"]) for s in json.load(f)["stations"] if s.get("lat") is not None]
@@ -234,9 +278,10 @@ def films():
 
 if __name__ == "__main__":
     if len(sys.argv) < 2: raise SystemExit(__doc__)
-    DIR, names = sys.argv[1], set(sys.argv[2:]) or {"track", "films", "globe", *LANDS}
+    DIR, names = sys.argv[1], set(sys.argv[2:]) or {"track", "films", "globe", "near", *LANDS}
     os.makedirs(DIR, exist_ok=True); os.makedirs(OUT, exist_ok=True)
     if "track" in names: track()
+    if "near" in names: near()
     if "films" in names: films()
     if "globe" in names: globe()
     for name, how in LANDS.items():

@@ -32,12 +32,21 @@
   {
     "title": "Mapterhorn",
     "by": [
-      "Mapterhorn",
       "the surveys it is made from"
     ],
     "site": "mapterhorn.com",
     "licence": "CC BY 4.0 and others",
     "link": "https://mapterhorn.com/attribution",
     "used": "heights"
+  },
+  {
+    "title": "OpenStreetMap",
+    "by": [
+      "OpenStreetMap contributors"
+    ],
+    "site": "openstreetmap.org",
+    "licence": "ODbL",
+    "link": "https://www.openstreetmap.org/copyright",
+    "used": "the lines of the railway"
   }
 ]

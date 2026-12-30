@@ -16,6 +16,7 @@ import { glideAt } from "../route/glide.ts";
 import { eastAt, FOV, flown, framing, hourAt, northAt, onGround, R, raisedAt, inBox, sum, sunFrom, upAt, whole } from "./earth.ts";
 import { fileOf, landsOf, linesOn, makeGlobe, makeLand, sun } from "./map-land.ts";
 import { Names } from "./map-names.ts";
+import { Near } from "./map-near.ts";
 import { Trains } from "./map-trains.ts";
 import { from, unstepped, Ways } from "./ways.ts";
 
@@ -82,7 +83,7 @@ const STEP_PX = 0.25, MOST_WAIT_MS = 500, TRAIL_PX = 30;
 interface Spot { mark: Mark; at: THREE.Vector3; /** Named from no further than this (km). */ within: number; /** How much larger it is to a pointer (px). */ eases: number }
 type Piece = LandName | "globe";
 
-let renderer: THREE.WebGLRenderer, names: Names, size: MapSize, still = false, shift = 0, resting = false, looping = false, until = 0, last = 0, due = 0;
+let renderer: THREE.WebGLRenderer, names: Names, near: Near, size: MapSize, still = false, shift = 0, resting = false, looping = false, until = 0, last = 0, due = 0;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(FOV, 1, 1, 50_000);
 let stations: MapStation[] = [], byId = new Map<string, MapStation>(), ways: Ways | null = null, moving: Moving[] = [], trains: Trains | null = null, films: Record<string, [lon: number[], lat: number[]]> | null = null;
 const pieces = new Map<Piece, Land | null>(), since = new Map<Land, number>(), lines: LineMaterial[] = [];
@@ -123,6 +124,7 @@ function open({ open: canvas, paths, ...o }: Extract<ToMap, { open: OffscreenCan
   renderer.setClearColor(0x04060a);
   names = new Names(renderer);
   scene.add(names.mesh);
+  near = new Near(renderer, poke);
   fit(size);
   for (const [weight, url] of [["500", zen500], ["700", zen700]]) {
     void new FontFace("Zen", `url(${url})`, { weight }).load().then((face) => { (self as unknown as { fonts: FontFaceSet }).fonts.add(face); names.forget(); poke(); });
@@ -143,8 +145,7 @@ const placesOf = ({ lon, lat }: Line): Place[] => Array.from(lon, (v, i) => ({ l
 function wanted(): Piece[] {
   if ("film" in shows) return [...landsOf(shows.stops), "globe"];
   if ("places" in shows) { const { places, on } = shows; return ["globe", ...landsOf(places.filter(({ id }) => id === on)).reverse()]; }
-  const near = "drive" in shows ? byId.get(shows.here) : along() ? placeOf(chosen()) : null;
-  return ["portugal", "iberia", "globe", ...(near ? landsOf([near]) : [])];
+  return ["portugal", "iberia", "globe"];
 }
 async function bring() {
   if (bringing) return;
@@ -153,7 +154,7 @@ async function bring() {
     for (let name; (name = wanted().find((it) => !pieces.has(it)));) {
       if (name === "globe") { scene.add(...await makeGlobe()); pieces.set(name, null); }
       else {
-        const land = await makeLand(name);
+        const land = await makeLand(name, name === Near.of ? near : null);
         pieces.set(name, land);
         since.set(land, ready ? performance.now() : -Infinity);
         scene.add(land.mesh);
@@ -300,6 +301,8 @@ function draw() {
     sun.value.copy(goal);
   }
   place();
+  if (!entering && country()) near.want(flight ? flight.b : aim);
+  if (near.tick(t)) poke();
   const sky = THREE.MathUtils.smoothstep(aim.tilt, 25, 60) * (1 - THREE.MathUtils.smoothstep(aim.range, 300, 1200)), close = 1 - THREE.MathUtils.smoothstep(aim.range, 30, 220);
   const dim = "places" in shows || "film" in shows ? 0 : way ? 0.45 : "train" in shows ? 0.3 : 0.2;
   for (const [land, began] of since) {
@@ -398,6 +401,8 @@ function start(): Place {
 function enter(glide: Glide) {
   if (!ready || still) return;
   const { lat, lon } = start();
+  // From here on all that is fetched is for the drive.
+  near.stop();
   entering = { glide, since: performance.now(), from: entering?.from ?? { ...aim }, to: entering?.to ?? { lat, lon, range: ENTER_KM, tilt: 58, turn: aim.turn } };
   poke();
 }
