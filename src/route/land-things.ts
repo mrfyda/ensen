@@ -102,6 +102,8 @@ export interface Rails {
   floor(x: number, y: number): number;
   /** Metres to the nearest track out in the open, or Infinity where that is far. */
   apart(x: number, y: number): number;
+  /** The top of a tunnel under a place (m above the sea); -Infinity where there is none. */
+  roof?(x: number, y: number): number;
 }
 
 /** Where things stand on, in the scene of one tile. */
@@ -308,14 +310,14 @@ export class SquareThings {
     const least = new Map<number, number>();
     return this.build((this.byTile.get(tile) ?? []).filter((i) => {
       if (this.isHung(i)) return false;
-      const floor = this.floorOver(i, rails);
+      const floor = this.floorOver(i, rails, ground);
       if (floor > -Infinity) least.set(i, floor);
       return floor < Infinity;
     }), at, ground, { near: rails.near, apart: rails.apart, close, tops, stone, off: (x, y) => outOfRoom(x, y, rails), within: (x, y, m) => rails.all.some((t) => Math.abs(t.x - x) < m && Math.abs(t.y - y) < m && Math.hypot(t.x - x, t.y - y) < m), line: (outline) => nearestTrack(outline, at, rails) }, least);
   }
 
   /** How high a building must begin to stand clear of what runs under it: Infinity on open track, -Infinity if there is nothing. */
-  private floorOver(i: number, { all }: Rails): number {
+  private floorOver(i: number, { all, roof }: Rails, ground: GroundAt): number {
     const b = this.buildings!, [x0, y0, x1, y1] = b.box.subarray(4 * i, 4 * i + 4);
     if (b.base.has(i)) return -Infinity;
     let floor = -Infinity;
@@ -328,6 +330,12 @@ export class SquareThings {
         least = Math.min(least, Math.hypot(ax + f * dx - t.x, ay + f * dy - t.y));
       }
       if (within || least < 1.7) floor = Math.max(floor, t.open ? Infinity : t.z + OVER_M);
+    }
+    // A covered way that rises out of the ground carries what is over it, and leaves no room for what only reaches into it.
+    if (roof && all.length) {
+      let on = 0, n = 0, top = -Infinity;
+      walk(b, i, 4, (x, y) => { const v = roof(x, y); n++; if (v > ground(x, y) + 0.3) { on++; top = Math.max(top, v); } });
+      if (on) floor = Math.max(floor, on > 0.6 * n ? top : Infinity);
     }
     return floor;
   }
@@ -369,7 +377,7 @@ export class SquareThings {
   names(tile: string, at: Place, ground: GroundAt, rails: Rails, nameOf: (name: string) => string): Board[] {
     const out: Board[] = [], { all } = rails, here = (x: number, y: number) => ground(x + at.x, y + at.y) - at.z;
     for (const i of this.byTile.get(tile) ?? []) {
-      const name = this.named.get(i), it = name === undefined || this.floorOver(i, rails) > -Infinity ? null : this.stand(i, at, here, { close: () => true, off: () => null });
+      const name = this.named.get(i), it = name === undefined || this.floorOver(i, rails, ground) > -Infinity ? null : this.stand(i, at, here, { close: () => true, off: () => null });
       if (!it || it.lifted || !all.length) continue;
       const text = nameOf(name!), c = middleOf(it.outline), rail = all.reduce((a, b) => (Math.hypot(b.x - at.x - c.x, b.y - at.y - c.y) < Math.hypot(a.x - at.x - c.x, a.y - at.y - c.y) ? b : a)), way = new THREE.Vector2(rail.x - at.x - c.x, rail.y - at.y - c.y);
       if (way.length() > 60) continue;
@@ -529,7 +537,7 @@ export class SquareThings {
         // One that holds land back is as high as that; the others stand on it.
         const low = Math.min(...beside), held = Math.max(...beside, surveyed(px, py)), high = Math.min(low + 9, kind === "retaining_wall" ? Math.max(held + 0.3, low + 1.1) : held + h);
         // Where the ground's height jumps, so does a wall; and at a tunnel's mouth stands its own.
-        const barred = rails.near(px, py) || mouths.some((t) => Math.abs(t.x - px) < BY_MOUTH_M && Math.abs(t.y - py) < BY_MOUTH_M && low < t.z + BY_MOUTH_M);
+        const barred = rails.near(px, py) || (rails.roof?.(px, py) ?? -Infinity) > low || mouths.some((t) => Math.abs(t.x - px) < BY_MOUTH_M && Math.abs(t.y - py) < BY_MOUTH_M && low < t.z + BY_MOUTH_M);
         if (barred || (top.length && Math.abs(high - top[top.length - 1]) > (kind === "retaining_wall" ? 6 : 2.5))) lay();
         if (!barred) { points.push(px, py); foot.push(low - 0.6); top.push(high); }
         if (!own) lay();
