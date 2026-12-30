@@ -1,4 +1,4 @@
-// MAP — the page's side of map-worker.ts: its two canvases, and what a pointer does to them.
+// MAP — the page's side of map-worker.ts: its canvas, and what a pointer does to them.
 
 import { SHIFT } from "./clock.ts";
 
@@ -23,8 +23,8 @@ export class EarthMap {
   /** `free` says what the words leave free of the window. */
   constructor(free: () => Frame["free"]) {
     this.free = free;
-    const canvases = [0, 1].map(() => document.createElement("canvas")), [open, names] = canvases.map((c) => c.transferControlToOffscreen());
-    this.root.append(...canvases);
+    const canvas = document.createElement("canvas"), open = canvas.transferControlToOffscreen();
+    this.root.append(canvas);
     this.ready = new Promise((resolve, reject) => {
       this.worker.onerror = (e) => reject(new Error(e.message));
       this.worker.onmessage = ({ data }: MessageEvent<FromMap>) => {
@@ -35,7 +35,7 @@ export class EarthMap {
       };
     });
     this.ready.catch(() => {});
-    this.send({ open, names, size: this.size(), paths: new URL("network/paths.json", document.baseURI).href, still: matchMedia("(prefers-reduced-motion: reduce)").matches, shift: SHIFT }, [open, names]);
+    this.send({ open, size: this.size(), paths: new URL("network/paths.json", document.baseURI).href, still: matchMedia("(prefers-reduced-motion: reduce)").matches, shift: SHIFT }, [open]);
     addEventListener("resize", this.fit);
     this.listen();
   }

@@ -11,9 +11,9 @@ import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeome
 
 import zen500 from "../../assets/fonts/zen-latin-500.woff2?url";
 import zen700 from "../../assets/fonts/zen-latin-700.woff2?url";
-import { eased, mix } from "../route/camera-views.ts";
+import { eased, mix, RAD } from "../route/camera-views.ts";
 import { glideAt } from "../route/glide.ts";
-import { eastAt, FOV, flown, framing, hourAt, northAt, onGround, R, RAD, raisedAt, inBox, sum, sunFrom, upAt, whole } from "./earth.ts";
+import { eastAt, FOV, flown, framing, hourAt, northAt, onGround, R, raisedAt, inBox, sum, sunFrom, upAt, whole } from "./earth.ts";
 import { fileOf, landsOf, linesOn, makeGlobe, makeLand, sun } from "./map-land.ts";
 import { Names } from "./map-names.ts";
 import { Trains } from "./map-trains.ts";
@@ -45,7 +45,7 @@ export type Shows =
   | { film: string; stops: (Place & { name: string; end: boolean })[] };
 export type ToMap =
   /** Comes first. Nothing is fetched of the land before it is told what to show. */
-  | { open: OffscreenCanvas; names: OffscreenCanvas; paths: string; size: MapSize; still: boolean; shift: number }
+  | { open: OffscreenCanvas; paths: string; size: MapSize; still: boolean; shift: number }
   | { size: MapSize }
   | { stations: MapStation[] }
   | { shows: Shows }
@@ -65,7 +65,7 @@ export type ToMap =
 export type FromMap = { ready: true } | { over: string | null } | { picked: string } | { failed: string };
 
 const post = (message: FromMap) => (self as unknown as Worker).postMessage(message);
-const PICTURE_MS = 15, FLIGHT_MS = 1300, FAR_FLIGHT_MS = 2600, SUN_MS = 30_000, FADES_MS = 500, FINEST = 1.5;
+const PICTURE_MS = 15, FLIGHT_MS = 1300, FAR_FLIGHT_MS = 2600, SUN_MS = 30_000, FADES_MS = 500, FINEST = 2;
 /** The land is looked at from no nearer and no further (km), and how near a pointer has to be to what it means (px). */
 const NEAREST_KM = 12, FURTHEST_KM = 40_000, TO_POINT_PX = 20;
 /** On the way into a cab it comes as near as the pictures of the land are sharp (km). */
@@ -117,11 +117,12 @@ function poke(ms = 60) {
   if (!looping && !resting && ready) { looping = true; requestAnimationFrame(loop); }
 }
 
-function open({ open: canvas, names: over, paths, ...o }: Extract<ToMap, { open: OffscreenCanvas }>) {
+function open({ open: canvas, paths, ...o }: Extract<ToMap, { open: OffscreenCanvas }>) {
   ({ size, still, shift } = o);
-  names = new Names(over);
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: "high-performance" });
   renderer.setClearColor(0x04060a);
+  names = new Names(renderer);
+  scene.add(names.mesh);
   fit(size);
   for (const [weight, url] of [["500", zen500], ["700", zen700]]) {
     void new FontFace("Zen", `url(${url})`, { weight }).load().then((face) => { (self as unknown as { fonts: FontFaceSet }).fonts.add(face); names.forget(); poke(); });
@@ -182,10 +183,10 @@ function canBeSeen(): boolean {
 function fit(to: MapSize) {
   const other = !size || to.free.some((share, i) => share !== size.free[i]) || to.width !== size.width || to.height !== size.height;
   size = to;
-  const { width, height, ratio } = size;
-  renderer.setPixelRatio(Math.min(FINEST, ratio));
+  const { width, height } = size, ratio = Math.min(FINEST, size.ratio);
+  renderer.setPixelRatio(ratio);
   renderer.setSize(width, height, false);
-  names.fit(width, height, Math.min(2, ratio));
+  names.fit(ratio);
   for (const m of lines) m.resolution.set(width, height);
   if (other && ready && !moved) { looksAt = ""; go(); }
   poke();
@@ -307,10 +308,10 @@ function draw() {
     if (there.value < 1) poke();
   }
   if (net) net.linewidth = THREE.MathUtils.clamp(1.9 - Math.log10(aim.range / 30) * 0.75, 0.8, 2.4);
-  renderer.render(scene, camera);
   const dots = "train" in shows ? going() : [];
   seen = look(dots);
   names.draw(seen, dots);
+  renderer.render(scene, camera);
 }
 
 const v = new THREE.Vector3();
