@@ -116,10 +116,10 @@ export function tileMesh(land: Heights, at: Place, sizeM: number, dig: Digging |
     const steep = ease(climb(x, y, e), 0.4, 0.95) * ease(d, FROM_BED_M, FROM_BED_M + 2.5) * ease(d, ROUGH_WITHIN_M, ROUGH_WITHIN_M - 3);
     return steep && steep * (1.3 * lumps(x / 4.3, y / 4.3) + 0.8 * lumps(x / 1.9 + 7, y / 1.9));
   };
-  /** Height on the edge between two corners of a larger cell: as straight as that, but where it drops from a tunnel's roof. */
+  /** Height on the edge between two corners of a larger cell: as straight as that, but where it drops from a tunnel's roof or at a wall. */
   const along = (x: number, y: number, a: [number, number], b: [number, number], f: number): number => {
     const [u, v] = [settled(...a), settled(...b)];
-    return Math.abs(v - u) > SHELF_M && near?.drops(a, b) ? settled(x, y) : u + f * (v - u);
+    return Math.abs(v - u) > SHELF_M && near?.drops([...a, u], [...b, v]) ? settled(x, y) : u + f * (v - u);
   };
   const patch = (x0: number, y0: number, step: number, n: number) => {
     // By a tunnel the ground is worked on, and has to be fine enough for it.
@@ -236,9 +236,10 @@ function digging({ line, tunnels, ceiling, floor, apart, step, railed: [first, l
     const [left, right] = sides(b, s);
     return off > left && off < right;
   }
-  /** Whether one of two places is over a tunnel and the other beside it. */
-  function drops(p: [number, number], q: [number, number]): boolean {
-    const [a, b] = [locate(...p), locate(...q)];
+  /** Whether one of two places is over a tunnel and the other beside it, or one behind a wall and the other before it. */
+  function drops([x0, y0, z0]: [number, number, number], [x1, y1, z1]: [number, number, number]): boolean {
+    if (breakOf({ x: x0, y: y0, z: z0 }, { x: x1, y: y1, z: z1 })) return true;
+    const [a, b] = bores.length ? [locate(x0, y0), locate(x1, y1)] : [];
     return !!a && !!b && bores.some((v) => roofs(v, a) !== roofs(v, b));
   }
 
@@ -345,15 +346,17 @@ function digging({ line, tunnels, ceiling, floor, apart, step, railed: [first, l
     return shapes.length > 1 ? shapes : null;
   }
 
+  /** Where the land between two places breaks off at a wall that holds up track, with its height at both of them. */
+  function breakOf(a: Point, b: Point) {
+    const [top, foot] = a.z > b.z ? [a, b] : [b, a], it = top.z - foot.z > SHELF_M ? step?.((a.x + b.x) / 2, (a.y + b.y) / 2) : null;
+    if (!it || top.z < it.z - 0.4 || foot.z > it.z - 1) return null;
+    const [u, v] = [top, foot].map((c) => (c.x - it.x) * it.nx + (c.y - it.y) * it.ny), f = u / (u - v);
+    return u < 0 && v > 0 ? { x: top.x + f * (foot.x - top.x), y: top.y + f * (foot.y - top.y), z: [a.z, b.z], it } : null;
+  }
+
   /** So it does beside track that a wall holds up above another (land-things.ts). Each edge says for itself where it breaks, and is the same for the pieces on both sides of it. */
   function stepped(t: Corner[], soup: Soup, at: Place): Point[][] | null {
-    const cuts = [0, 1, 2].map((i) => {
-      const a = t[i], b = t[(i + 1) % 3], [top, foot] = a.z > b.z ? [a, b] : [b, a];
-      const it = top.z - foot.z > SHELF_M ? step?.((a.x + b.x) / 2, (a.y + b.y) / 2) : null;
-      if (!it || top.z < it.z - 0.4 || foot.z > it.z - 1) return null;
-      const [u, v] = [top, foot].map((c) => (c.x - it.x) * it.nx + (c.y - it.y) * it.ny), f = u / (u - v);
-      return u < 0 && v > 0 ? { x: top.x + f * (foot.x - top.x), y: top.y + f * (foot.y - top.y), z: [a.z, b.z], it } : null;
-    }), broken = cuts.flatMap((c, i) => (c ? [i] : []));
+    const cuts = [0, 1, 2].map((i) => breakOf(t[i], t[(i + 1) % 3])), broken = cuts.flatMap((c, i) => (c ? [i] : []));
     if (!broken.length) return null;
     /** The two ends of a break, in the order in which one comes to them. */
     const ends = (i: number): Point[] => cuts[i]!.z.map((z) => ({ x: cuts[i]!.x, y: cuts[i]!.y, z }));
