@@ -223,8 +223,9 @@ cab or beside the track, and is on the dev server only.
 | The sound: worked out, no recordings, heard from where the picture is taken | `src/media/sound/` (ADR-0012); what the page sees of it is `train-sound.ts`, and where the listener is, `src/route/listener.ts` |
 | The drive page (boot, rAF loop, input, canvas, debrief) | `src/route/` — entry `route.html`; what it drives is `drive.ts`, made by `filmed-drive.ts` or `timetabled-drive.ts` |
 | The display while driving: where its parts are, what they say, and both on the page; the timetable on paper and on the screen | `src/route/hud-layout.ts`, `hud-words.ts`, `service-hud.ts`; `timetable-card.ts` (ADR-0013) |
+| How far a drive is from its start, for whoever shows it | `src/route/start-steps.ts` |
 | The world outside: the train and cameras; the world of one line, or of the Network as it is driven; light | `src/route/outside-view.ts`; `route-world.ts`, `network-world.ts` (opened by `built-world.ts`); `route-light.ts`, `daylight.ts` |
-| How that world is made, in a worker: track near the train, tunnels, wires, land, houses | `src/route/world-builder.ts` and what it uses: `near-track.ts`, `bores.ts`, `overhead-line.ts`, `world-parts.ts`, `land*.ts` |
+| How that world is made, in workers (`world-makers.ts`): track near the train, tunnels, wires, land, houses | `src/route/world-builder.ts` and what it uses: `near-track.ts`, `bores.ts`, `overhead-line.ts`, `world-parts.ts`, `land*.ts` |
 | Plants: where each stands, what the time of year makes of them and of the land, their shapes, and how they are drawn | `src/route/growth.ts` (from `land-use.ts`), `season.ts`, `plant-kinds.ts` and `plant-shapes.ts`, `plant-look.ts` |
 | 3D models: a Unit's exterior, named by id from its profile, and the cab its HUD skin brings | `src/unit-models/` |
 | The shell (splash → menu → line → service) | `src/shell/` — entry `index.html` |

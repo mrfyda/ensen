@@ -52,9 +52,10 @@ railway, not a separate game.
   drops it behind. Whatever is worked out must come out the same whichever part of the
   line asks first: a tunnel is worked out whole, and masts stand in rows that two
   neighbouring stretches agree on.
-- **The page never works the world out.** Parsing, geometry and pictures are made in a
-  worker. The page only hands finished arrays to the graphics card, a few milliseconds a
-  frame.
+- **The page never works the world out.** Parsing, geometry and pictures are made in
+  workers, two for what is near the train and one for the land to the horizon. The page only
+  hands finished arrays to the graphics card, less than a megabyte a frame where a piece is
+  not larger by itself.
 - **The train is the origin.** Everything is drawn relative to its nose. Every built thing
   has a place of its own in double precision, so a train 600 km from its start does not
   shake.

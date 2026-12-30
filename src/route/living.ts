@@ -26,8 +26,8 @@ export interface Living {
   build(nose: Place, camera: THREE.Camera, between: () => void): Promise<void>;
   /** Makes ready what is seen first. */
   prepare(): Promise<void>;
-  /** Brings it all up to date for a picture taken with a camera, whose place is about the train's nose. */
-  show(nose: Place, camera: THREE.PerspectiveCamera): void;
+  /** Brings it all up to date for a picture taken with a camera, whose place is about the train's nose. A `busy` one has other work in it already. */
+  show(nose: Place, camera: THREE.PerspectiveCamera, busy?: boolean): void;
   /** What is near, and how each car is drawn: for the sound, and for whoever checks it. */
   readonly seen: Seen[];
   /** The cars that are near, whose windows light what is beside them. */
@@ -60,8 +60,8 @@ export function createLiving({ renderer, scene, surfaces }: Stage, light: Light,
       await forms.build(traffic ? others.near(traffic, nose).map(kindOf) : [], o.expected.map(kindOf), camera, between);
     },
     prepare: () => forms.prepare(),
-    show(nose, camera) {
-      forms.work();
+    show(nose, camera, busy) {
+      if (!busy) forms.work();
       posts.place(nose);
       boards.place(nose, light.night);
       const traffic = o.traffic();

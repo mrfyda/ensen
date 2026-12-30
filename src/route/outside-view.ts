@@ -350,7 +350,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
       sit(eye);
       eyeAt(s, darkAt(s));
       world.stand?.(s, eyeCamera.position);
-      living?.show(nose, eyeCamera);
+      living?.show(nose, eyeCamera, busy);
       cabMask.mesh.visible = false;
       shine(eyeCamera, 13, velMs, busy);
       cabMask.show(eye);
