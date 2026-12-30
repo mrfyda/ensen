@@ -4,16 +4,19 @@
 import { createInstruments } from "../hud-skins/cp-uqe-3500.ts";
 import { bakedCab } from "./baked-cab.ts";
 import { angleOf, SANS, say } from "./cab-kit.ts";
-import { DESK, leversAt } from "./cp-uqe-3500-cab.ts";
+import { DESK, leversAt, PAPER } from "./cp-uqe-3500-cab.ts";
 import { AIR, arrow, effortAngle, paintAir, paintBlind, paintEffort, paintMaker, paintMenu, paintNotice, paintRadio, paintSpeed, paintVolts, SPEED, triangle, VOLTS } from "./cp-uqe-3500-faces.ts";
 import { cpMark } from "./shapes.ts";
 
 import type { TrainProfile } from "../../schemas/types.js";
 import type { CabModel } from "../content/trains.ts";
-import type { Print } from "./baked-cab.ts";
+import type { Paper, Print } from "./baked-cab.ts";
 import type { Paint } from "./cab-kit.ts";
 
 const FILE = "assets/models/cp-uqe-3500-cab.glbz", LIGHT = "assets/models/cp-uqe-3500-cab.webp";
+const { at, size: [W, H], turn, form, lean } = PAPER;
+/** Its light is the light map's there. */
+const CARD: Paper = { at, form, lean, x: [W / 2, 0, (-turn * W) / 2], y: [(-turn * H) / 2, 0, -H / 2], light: [0.114, 0.11, 0.107, 0.11] };
 /** Points a metre of what is printed on the desk. */
 const FINE = 6000;
 
@@ -56,7 +59,7 @@ const PRINTS: Record<string, Print> = {
 };
 
 export default async (P: TrainProfile): Promise<CabModel> => {
-  const cab = await bakedCab(FILE, LIGHT, PRINTS), read = createInstruments(P), levers = leversAt(), [x, y, z] = cab.eye;
+  const cab = await bakedCab(FILE, LIGHT, PRINTS, CARD), read = createInstruments(P), levers = leversAt(), [x, y, z] = cab.eye;
   const hand = (name: string, angle: number, i = 0) => cab.turn(`hand-${name}-${i}`, "z", -angle);
   hand("blind", (150 * Math.PI) / 180);
   return {
@@ -64,6 +67,7 @@ export default async (P: TrainProfile): Promise<CabModel> => {
     seat: { behind: DESK.behind + z, up: DESK.up + y, right: DESK.right + x },
     light: cab.light,
     openings: cab.openings,
+    card: cab.card,
     update(s, dt) {
       const i = read(s, dt);
       hand("speed", angleOf(SPEED, i.kmh));

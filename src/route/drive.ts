@@ -58,8 +58,11 @@ export interface Drive {
   traffic: DriveTraffic | null;
   /** Where a Player goes who has had enough, and what that is called. */
   back: { href: string; label: string };
-  /** What the Player should know of this drive: a bus instead of the train, what is assumed. */
+  /** What the Player should know of this drive: a bus instead of the train, what is assumed. In full, for the debrief. */
   notes: string[];
+  /** The same while driving: which train it is, and what is assumed in a few short lines. */
+  about: string;
+  assumed(): string[];
   /** Whose data is seen. Can grow as the world loads. */
   credits(): string[];
   /** PROTOTYPE (windscreen-prototype.ts): where the surroundings of a line with no Recording are, and its world once there is a view of it. */

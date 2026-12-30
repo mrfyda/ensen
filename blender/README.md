@@ -42,3 +42,14 @@ Where the file does not come, the model made in code is shown; `&model=code` in 
 `tests/unit-cp-uqe-3500-blender.test.ts` looks at the packed file from 26 sides: no face may be seen from behind, nothing of the inside may show but through
 a window, and all lettering has to lie 1 to 8 mm before what it stands on. `tests/shell.ts` does the looking, for any car.
 `tests/unit-cp-uqe-3500-cab-blender.test.ts` looks out of the Driver's eye all over the cab in the same way.
+
+# Plants made in Blender
+
+`plants/sprays.py` grows the ends of branches leaf by leaf, for every kind of tree and shrub and for each season, and takes their pictures:
+
+```sh
+python -I blender/plants/sprays.py /tmp/sprays 32          # sprays-<season>.webp, one of which a drive loads; 45 s each (needs pillow too)
+cp /tmp/sprays/*.webp assets/plants/
+```
+
+The game hangs them on trunks and limbs (`src/route/plant-shapes.ts`) and draws the trees (`src/route/plant-look.ts`). The order of the cells is the same in both files.

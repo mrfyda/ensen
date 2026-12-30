@@ -2,9 +2,10 @@
 // all of one line at once (route-world.ts), or piece by piece from the national
 // network (network-world.ts).
 
-import type { Camera, Group, Mesh, Scene, Vector3 } from "three";
+import type { Camera, Group, Mesh, Scene, Vector3, WebGLRenderer } from "three";
 import type { Alignment } from "./alignment.ts";
 import type { Place } from "./ribbon.ts";
+import type { Standing } from "./standing.ts";
 import type { Tunnels } from "./tunnels.ts";
 import type { Mesher } from "./world-surfaces.ts";
 
@@ -23,7 +24,11 @@ export interface World {
   readonly horizon: boolean;
   /** Whether the train can come where daylight does not, or by the lamps of a platform. */
   readonly shades: boolean;
+  /** How high what is beside the path stands. */
+  readonly standing: Standing;
   groundAt(s: number, off: number): number;
+  /** How far right of the path other tracks are at a distance along it. */
+  tracksAt(s: number): readonly number[];
   /** How much platform lamps light the track at a distance along the path. */
   lampsAt(s: number): number;
   /** How much of what is over a place on the path and close beside it is roof. */
@@ -35,7 +40,7 @@ export interface World {
   /** Whether all there is to see close to a distance along the path is there. */
   readyAt(s: number): boolean;
   /** Puts every kind of surface in the scene for `compile`, so that none has to be when it first comes into view. */
-  prepare?(scene: Scene, compile: () => Promise<void>): Promise<void>;
+  prepare?(scene: Scene, compile: () => Promise<void>, renderer: WebGLRenderer): Promise<void>;
   /** Told which of the maps of the sun's shadows (sun-shadows.ts) is drawn next, to choose what throws shadows in it. */
   casts?(map: number): void;
   /** Lights windows, name boards and the like: 0 by day, 1 at night. */

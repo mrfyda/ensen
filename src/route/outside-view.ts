@@ -18,6 +18,7 @@ import { addGlare, eyeInDark } from "../unit-models/lamps.ts";
 import { ofSaloon, saloonNight } from "../unit-models/saloon.ts";
 import { canvasTexture } from "../unit-models/shapes.ts";
 import { CabLightWatch } from "./cab-light.ts";
+import { CameraRig } from "./camera-rig.ts";
 import { CabMask } from "./cab-mask.ts";
 import { mirrored, seesTrains } from "./layers.ts";
 import { leanAt, leanOver } from "./tilting.ts";
@@ -30,6 +31,7 @@ import { printOf, WindowLight } from "./window-light.ts";
 
 import type { Trip, UnitCar, UnitModel } from "../content/trains.ts";
 import type { CabLight } from "./cab-light.ts";
+import type { Pose, ViewName } from "./camera-views.ts";
 import type { Light, Stage } from "./light.ts";
 import type { Place } from "./ribbon.ts";
 import type { Living } from "./living.ts";
@@ -37,7 +39,14 @@ import type { Eye, View3D } from "./view-3d.ts";
 import type { World } from "./world.ts";
 
 export interface OutsideView extends View3D {
-  render(posM: number, velMs: number, dt: number): void;
+  /** The train from the view that was gone to. `eye` is where the Driver looks out from, as it may have come from there or be on its way there. */
+  render(posM: number, velMs: number, eye: Eye, dt: number): void;
+  /** Goes to another view, by a flight or, with `cut`, at once. */
+  go(view: ViewName, posM: number, velMs: number, eye: Eye, cut?: boolean): void;
+  /** Whether a view shows the train where it is. */
+  works(view: ViewName, posM: number): boolean;
+  /** The view that is shown, whether the camera is on its way to it, and what is to be seen of the cab from inside it, 0 to 1. */
+  readonly shown: { view: ViewName; flying: boolean; aboard: boolean; cab: number };
   readonly trainM: number;
   /** Whether what is shown is the way ahead from the cab, with no train to be seen. */
   inCab(on: boolean): void;
@@ -91,8 +100,6 @@ const unseen = (lengthM: number): UnitModel => ({
   build: () => [{ object: new THREE.Group(), behind: 12, pivot: 8 }],
 });
 
-const CLEAR_OF_TRAIN_M = 7;        // the least between its end and a camera in a tunnel
-
 export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView> {
   const model = o.model ?? unseen(o.lengthM ?? 100);
   const trainM = model.lengthM * o.coupledUnits, world = await o.world(trainM, model.contactWireM), { line } = world;
@@ -141,85 +148,41 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
 
   // ── Camera ─────────────────────────────────────────────────────────────
   const camera = new THREE.PerspectiveCamera(36, 16 / 9, 0.2, world.horizon ? 14_000 : 1700);
-  const controls = new OrbitControls(camera, o.surface);
+  camera.rotation.order = "YXZ";
+  const rig = new CameraRig(world, trainM, matchMedia("(prefers-reduced-motion: reduce)").matches);
+  // What the Player does to a view with the pointer is done to a camera of its own, whose place says how far that goes.
+  const HELD_M = 10, hand = new THREE.PerspectiveCamera(), controls = new OrbitControls(hand, o.surface);
   controls.enablePan = false;
   controls.enableDamping = true;
-  controls.minDistance = 5;
-  controls.maxDistance = 140;
-  controls.maxPolarAngle = Math.PI * 0.52;
   controls.enabled = false;
-
-  /**
-   * `at` is a point on the train, metres behind the nose; `from` is the camera from
-   * there, [ahead, up, right].
-   */
-  const SHOTS: { behind: number; up: number; from: THREE.Vector3Tuple }[] = [
-    { behind: 4.5, up: 2.0, from: [14, 0.3, 7.8] },
-    { behind: 10, up: 2.3, from: [0, 0.3, 25] },
-    { behind: trainM - 5, up: 2.0, from: [-14.5, 1.2, 8.5] },
-    { behind: 36, up: 0, from: [68, 13, 36] },
-  ];
-  let shot = 0, turning = 0, heading: number | null = null, nose: Place = { x: 0, y: 0, z: 0 }, inside = 0;
-  const up = new THREE.Vector3(0, 1, 0), arm = new THREE.Vector3(), target = new THREE.Vector3(), moved = new THREE.Vector3(), left = new THREE.Vector3();
-
-  function frameShot() {
-    const { from: [ahead, high, right] } = SHOTS[shot], h = heading ?? 0;
-    camera.position.copy(target).add(arm.set(
-      Math.cos(h) * ahead + Math.sin(h) * right, high, -Math.sin(h) * ahead + Math.cos(h) * right));
-  }
-
-  /**
-   * Where a tunnel would hide the train the camera rides in it with the train instead:
-   * on the line's axis, as far ahead or behind as it was, looking the same way.
-   * Returns how far it has gone over to that, eased in on the way to the mouth.
-   */
-  function rideInside(s: number, behind: number, h: number): number {
-    const c = camera.position, ahead = (c.x - target.x) * Math.cos(h) - (c.z - target.z) * Math.sin(h);
-    const dir = ahead < -1 ? -1 : 1, clear = CLEAR_OF_TRAIN_M + (dir > 0 ? behind : trainM - behind);
-    const at = s - behind + dir * Math.max(clear, Math.hypot(c.x - target.x, c.z - target.z)), p = line.at(at);
-    const under = THREE.MathUtils.smoothstep(world.tunnels.underCover(at, p.z, 40), 0, 1);
-    if (!under) return 0;
-    const bore = world.tunnels.at(at, 0, p.z), wall = bore && world.tunnels.across(bore, at);
-    const off = wall && wall.right - wall.left > 7 ? (wall.left + wall.right) / 2 : 0;       // between two tracks; on the only one
-    arm.set(p.x + Math.sin(p.heading) * off - nose.x, p.z - nose.z + 2.6, -(p.y - Math.cos(p.heading) * off - nose.y));
-    c.lerp(arm, under);
-    camera.lookAt(controls.target);
-    return under;
-  }
-
-  function placeCamera(s: number, dt: number) {
-    const { behind, up: high } = SHOTS[shot], p = line.at(s - behind, 8);
-    target.set(p.x - nose.x, p.z - nose.z + high, -(p.y - nose.y));
-    camera.position.sub(moved);                       // back to where the user left it
-    if (heading === null) {
-      heading = p.heading;
-      frameShot();
-    } else {
-      // Ride round the curve with the train.
-      arm.copy(camera.position).sub(controls.target).applyAxisAngle(up, p.heading - heading + turning * 1.1 * dt);
-      camera.position.copy(target).add(arm);
-      heading = p.heading;
-    }
-    controls.target.copy(target);
+  let turning = 0, nose: Place = { x: 0, y: 0, z: 0 }, taken = 0;
+  const up = new THREE.Vector3(0, 1, 0), arm = new THREE.Vector3();
+  function letGo() {
+    hand.position.set(0, 0, HELD_M);
+    controls.enableDamping = false;                   // or it would drift on
     controls.update();
+    controls.enableDamping = true;
+  }
+  letGo();
 
-    left.copy(camera.position);
-    inside = rideInside(s, behind, p.heading);
-
-    // Keep out of the ground, and pass over the train instead of through it.
-    const c = camera.position, wx = c.x + nose.x, wy = nose.y - c.z;
-    const { s: beside, off: right } = line.locate(wx, wy, line.indexAt(s), 80);
-    let off = Infinity;
-    for (let i = line.indexAt(Math.max(0, s - trainM - 2)); i <= line.indexAt(s + 2); i++) {
-      off = Math.min(off, Math.hypot(line.points[2 * i] - wx, line.points[2 * i + 1] - wy));
-    }
-    const over = 1 - THREE.MathUtils.smoothstep(off, 2.6, 4.2);
-    const floor = Math.max(world.groundAt(beside, right) + 0.45, over ? line.at(beside).z - 0.4 + 6.4 * over : -Infinity) - nose.z;
-    if (c.y < floor && inside < 1) {
-      c.y = floor;
-      camera.lookAt(controls.target);
-    }
-    moved.copy(c).sub(left);
+  /** How near another view may be brought (m), and how far off. */
+  const NEAREST_M = 5, FURTHEST_M = 140;
+  function placeCamera(s: number, velMs: number, eye: Eye, dt: number): Pose {
+    if (rig.taken !== taken) { taken = rig.taken; letGo(); }
+    hand.position.applyAxisAngle(up, turning * 1.1 * dt);
+    controls.update();
+    const { x, y, z } = hand.position, scale = hand.position.length() / HELD_M, lift = Math.asin(y / hand.position.length());
+    const pose = rig.step({ s, velMs }, dt, { spin: Math.atan2(x, z), lift, scale }, seated(eye), () => (living?.seen ?? []).flatMap((t) => (t.awayM < 600 ? t.at.map(([x, , z]) => ({ x: x + nose.x, y: nose.y - z })) : [])));
+    controls.minDistance = HELD_M * Math.min(1, (NEAREST_M * scale) / pose.far);
+    controls.maxDistance = HELD_M * Math.max(2, (FURTHEST_M * scale) / pose.far);
+    const high = Math.PI / 2 + lift + pose.pitch;         // with nothing done to it, from straight above
+    controls.minPolarAngle = Math.max(0, Math.PI - high - 1.5);
+    controls.maxPolarAngle = Math.min(Math.PI, Math.PI - high + 0.07);
+    camera.position.set(pose.x - nose.x, pose.z - nose.z, -(pose.y - nose.y));
+    camera.rotation.set(pose.pitch, pose.yaw - Math.PI / 2, -(pose.roll ?? 0));
+    camera.fov = pose.fov;
+    camera.updateProjectionMatrix();
+    return pose;
   }
 
   let width = 0, height = 0, ratio = 0;
@@ -289,15 +252,39 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
     mirror.take(from, world.waterSeen?.(from) ?? null, nose, busy);
   }
 
+  let trainShown = true;
+  function showTrain(on: boolean) {
+    if (on === trainShown) return;
+    trainShown = on;
+    shadows.touch();
+    for (const { object } of cars) object.traverse((it) => { if (it instanceof THREE.Mesh || it instanceof THREE.Sprite) it.visible = on; });
+  }
+
   const eyeCamera = new THREE.PerspectiveCamera(58, 16 / 9, world.horizon ? 1 : 0.4, world.horizon ? 16_000 : 9000);
   eyeCamera.rotation.order = "YXZ";
   for (const c of [camera, eyeCamera]) seesTrains(c);
+  /** Puts the eye where the Driver's is. */
+  function sit(eye: Eye): void {
+    const { object: car, leans, behind } = cars[0];
+    car.updateMatrixWorld();
+    eyeCamera.position.set(behind - eye.seat.behind - eye.position.z, eye.seat.up + eye.position.y - (leans?.position.y ?? 0), eye.seat.right + eye.position.x).applyMatrix4((leans ?? car).matrixWorld);
+    eyeCamera.rotation.set(car.rotation.z + eye.pitch, car.rotation.y - Math.PI / 2 + eye.yaw, 0);
+    if (leans) eyeCamera.quaternion.premultiply(roll.setFromAxisAngle(arm.set(1, 0, 0).applyQuaternion(car.quaternion), leans.rotation.x));
+    eyeCamera.fov = eye.fov;
+    eyeCamera.aspect = camera.aspect;
+    eyeCamera.updateProjectionMatrix();
+  }
+  function seated(eye: Eye): Pose {
+    const { object: car, leans } = cars[0], { x, y, z } = (sit(eye), eyeCamera.position);
+    return { x: x + nose.x, y: nose.y - z, z: y + nose.z, yaw: car.rotation.y + eye.yaw, pitch: car.rotation.z + eye.pitch, roll: leans?.rotation.x, fov: eye.fov, far: 20 };
+  }
+
   const roll = new THREE.Quaternion(), fromEye = new THREE.Matrix4(), intoCab = new CabLightWatch(renderer, sun, world.root, world.mesher.surfaces.lampglass);
   world.keep(line.fromEngine(o.startM), 1300, true);        // it can be made while the rest is made ready
   await world.prepare?.(scene, async () => {
     await renderer.compileAsync(scene, eyeCamera);
     renderer.render(scene, eyeCamera);                       // and their pictures go to the card
-  });
+  }, renderer);
   await living?.prepare(line.at(line.fromEngine(o.startM)), eyeCamera);
   // Name boards and plates are put up on the way; the shaders they take are made now.
   const boards = new THREE.Group(), picture = canvasTexture(1, 1, () => {}, true), sheet = new THREE.PlaneGeometry();
@@ -321,21 +308,14 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
       cab = on;
       light.show(on);
       shadows.touch();
-      for (const { object } of cars) object.traverse((it) => { if (it instanceof THREE.Mesh || it instanceof THREE.Sprite) it.visible = !on; });
+      showTrain(!on);
       controls.enabled = !on;
-      heading = null;
     },
     follow: placeWorld,
     renderFrom(posM, velMs, eye, busy = false) {
       fit();
       const s = placeWorld(posM, velMs), { object: car, leans, behind } = cars[0];
-      car.updateMatrixWorld();
-      eyeCamera.position.set(behind - eye.seat.behind - eye.position.z, eye.seat.up + eye.position.y - (leans?.position.y ?? 0), eye.seat.right + eye.position.x).applyMatrix4((leans ?? car).matrixWorld);
-      eyeCamera.rotation.set(car.rotation.z + eye.pitch, car.rotation.y - Math.PI / 2 + eye.yaw, 0);
-      if (leans) eyeCamera.quaternion.premultiply(roll.setFromAxisAngle(arm.set(1, 0, 0).applyQuaternion(car.quaternion), leans.rotation.x));
-      eyeCamera.fov = eye.fov;
-      eyeCamera.aspect = camera.aspect;
-      eyeCamera.updateProjectionMatrix();
+      sit(eye);
       eyeAt(s, darkAt(s));
       world.stand?.(s, eyeCamera.position);
       living?.show(nose, eyeCamera);
@@ -357,24 +337,24 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
       controls.enabled = on;
       turning = 0;
     },
-    nextShot() {
-      shot = (shot + 1) % SHOTS.length;
-      heading = null;
-    },
     turn(direction) { turning = direction; },
-    zoom(factor) {
-      arm.copy(camera.position).sub(controls.target)
-        .multiplyScalar(factor).clampLength(controls.minDistance, controls.maxDistance);
-      camera.position.copy(controls.target).add(arm);
+    zoom(factor) { hand.position.multiplyScalar(factor); },
+    go(to, posM, velMs, eye, cut) {
+      letGo();
+      const s = placeWorld(posM, velMs);
+      rig.go(to, { s, velMs }, seated(eye), cut);
     },
-    render(posM, velMs, dt) {
+    works: (which, posM) => rig.works(which, { s: line.fromEngine(posM), velMs: 0 }),
+    get shown() { return { view: rig.shown, flying: rig.flying, aboard: rig.aboard, cab: rig.cab }; },
+    render(posM, velMs, eye, dt) {
       fit();
-      placeCamera(placeWorld(posM, velMs), dt);
-      const { s } = line.locate(camera.position.x + nose.x, nose.y - camera.position.z, line.indexAt(line.fromEngine(posM)), 80);
-      eyeAt(s, inside * darkAt(s));
+      const pose = placeCamera(placeWorld(posM, velMs), velMs, eye, dt);
+      showTrain(!rig.aboard);
+      const { s, off } = line.locate(pose.x, pose.y, line.indexAt(line.fromEngine(posM)), 80), rail = line.at(s).z;
+      eyeAt(s, pose.z < rail + 7 ? world.tunnels.dark(s, off, rail) : 0);
       world.stand?.(s, camera.position);
       living?.show(nose, camera);
-      shine(camera, camera.position.distanceTo(controls.target), velMs);
+      shine(camera, pose.far, velMs);
       renderer.render(scene, camera);
     },
     dispose() {

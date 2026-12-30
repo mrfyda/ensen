@@ -27,13 +27,15 @@ import { AIR, arrow, effortAngle, paintAir, paintBlind, paintEffort, paintMaker,
 import { cpMark } from "./shapes.ts";
 
 import type { TrainProfile } from "../../schemas/types.js";
-import type { CabModel } from "../content/trains.ts";
+import type { CabModel, CardForm } from "../content/trains.ts";
 import type { Paint, Plan, Vec } from "./cab-kit.ts";
 
 type Pair = [number, number];
 const EYE: Vec = [-0.165, 0.56, 0.45];
 /** The desk's origin on the Unit: metres behind the coupler, above the rail, right of centre. */
 export const DESK = { behind: 1.2, up: 2.17, right: -0.245 };
+/** Paper as large as the writing lid, a little askew under its clip. */
+export const PAPER = { at: [-0.162, 0.001, -0.066] as Vec, size: [0.196, 0.278] as Pair, turn: -0.012, form: { wide: 1280, high: 1816, clear: 175 } satisfies CardForm, lean: [0, -0.05, -0.27] as Vec };
 const deg = THREE.MathUtils.degToRad;
 
 /** The desk's facets as solved: turn about the upright, lean back from it, and where they stand. */
@@ -112,7 +114,7 @@ export default (P: TrainProfile): CabModel => {
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     }),
   };
-  const { v, mesh, block, plate, disc, bar, rod, panel, slab, flat, screw } = cabKit(root, M, { deskY: 0 });
+  const { v, mesh, block, plate, disc, bar, rod, panel, slab, flat, screw, card } = cabKit(root, M, { deskY: 0 });
   const flatShape = (pts: Pair[]) => new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
 
   // ── The facets, each with its own frame: x along its foot, y up its slope, z out of it ──
@@ -294,6 +296,8 @@ export default (P: TrainProfile): CabModel => {
   bar([-0.268, 0.0006, 0.074], [-0.268, 0.0006, -0.232], 0.004, 0.003, M.under, 0.0005);
   bar([-0.27, 0.0006, -0.231], [-0.056, 0.0006, -0.231], 0.007, 0.003, M.under, 0.0005);
   bar([-0.262, 0.0006, 0.074], [-0.056, 0.0006, 0.074], 0.0015, 0.002, M.under, 0.0004);
+
+  const paper = card(PAPER.size, PAPER.form, [0, 0, PAPER.at[1]], PAPER.lean, flat(PAPER.at[0], PAPER.at[2], 0, PAPER.turn));
 
   const turnedPlate = ([x0, z0]: Pair, w: number, d: number, turn: number): Plan => ([[0, 0], [w, 0], [w, -d], [0, -d]] as Pair[]).map(([a, b]) => [x0 + a * Math.cos(turn) - b * Math.sin(turn), z0 + a * Math.sin(turn) + b * Math.cos(turn)]);
   const thin = (outline: Plan, m: THREE.Material, corner: number, top = 0.0018) => slab(outline, top, top + 0.002, 0.0009, m, undefined, corner);
@@ -529,7 +533,7 @@ export default (P: TrainProfile): CabModel => {
   const show = ({ brake: b, traction: t }: { brake: number; traction: number }) => { brake.arm.rotation.x = b; traction.arm.rotation.x = t; };
   show(levers(0, 0));
   return {
-    group: cab,
+    group: cab, card: paper,
     seat: { behind: DESK.behind + EYE[2], up: DESK.up + EYE[1], right: DESK.right + EYE[0] },
     update(s, dt) {
       const i = read(s, dt);

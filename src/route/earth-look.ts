@@ -21,7 +21,8 @@ const LOOKS: Record<Rock, { picture: "schist" | "boulder"; rock: number[]; earth
 };
 
 /** The pictures cover so many metres, a whole number of times in a tile, or tiles would not join. */
-const EARTH_M = 625 / 208, ROCK_M = 625 / 125;
+export const EARTH_M = 625 / 208;
+const ROCK_M = 625 / 125;
 
 const picture = (name: string, plain: number) => ({ map: { value: surfacePicture(name, plain) }, normal: { value: surfacePicture(`${name}-normal`, FLAT, true) } });
 

@@ -26,6 +26,8 @@ export const WAVES = ([[0.55, 0.9, 0.03, 0], [0.83, -0.7, 0.034, 0], [1.27, 0.35
 
 /** What the shader of all water reads: how far each wave has run, and the picture of the land. */
 export const waves = { waveAt: { value: WAVES.map(() => 0) }, swashAt: { value: 0 }, patchAt: { value: new THREE.Vector2() }, mirrorMap: { value: null as THREE.Texture | null }, mirrorAt: { value: new THREE.Matrix4() }, mirrorHigh: { value: 1e6 }, mirrorClear: { value: 1 } };
+/** 1 while that picture is taken: from under the water ground must not show its underside, which would darken the water behind every islet; and leaves are there or not, as nothing smooths their edges in it. */
+export const fromUnder = { value: 0 };
 /** Metres over which patches of stiller and rougher water repeat. */
 const PATCH_M = 4096;
 /** How fast the sea washes up and down its shore (radians a second). */
@@ -104,9 +106,11 @@ export function waterSurface(): THREE.MeshStandardMaterial {
         vec2 on = vHere.xz / ${PATCH_M.toFixed(1)} + patchAt;
         float rough = 0.35 + 1.9 * still(on * 128.0, 128.0) * still(on * 37.0 + 0.5, 37.0);
         // No crest is straight for long: where each wave is looked up wanders, or they would cross in a lattice.
-        vec2 bent = vHere.xz + 2.6 * vec2(still(on * 640.0, 640.0), still(on * 640.0 + 0.37, 640.0)) + 9.0 * vec2(still(on * 150.0, 150.0), still(on * 150.0 + 0.61, 150.0));
+        vec2 broad = vec2(still(on * 150.0, 150.0), still(on * 150.0 + 0.61, 150.0)), bent = vHere.xz + 2.6 * vec2(still(on * 640.0, 640.0), still(on * 640.0 + 0.37, 640.0)) + 9.0 * broad;
+        // And short waves run in groups, those of one length here and of another there.
+        float group = 1.7 * broad.x + 0.9 * broad.y;
         vec2 slope = vec2(0.0);
-        ${WAVES.map((w, i) => `own = ${w.steep.toFixed(3)} * ${w.least ? `max(0.0, vStir - ${w.least.toFixed(1)}) * ${(1 / (1 - w.least)).toFixed(2)}` : "vStir * rough"}; left = 1.0 - smoothstep(0.22, 0.6, pixelM * ${(w.k / (2 * Math.PI)).toFixed(4)}); slope += vec2(${(w.x / w.k).toFixed(4)}, ${(w.z / w.k).toFixed(4)}) * own * left * cos(dot(bent, vec2(${w.x.toFixed(6)}, ${w.z.toFixed(6)})) + waveAt[${i}]); dulled += own * own * 0.5 * (1.0 - left * left);`).join("\n        ")}
+        ${WAVES.map((w, i) => `own = ${w.steep.toFixed(3)} * ${w.least ? `max(0.0, vStir - ${w.least.toFixed(1)}) * ${(1 / (1 - w.least)).toFixed(2)}` : "vStir * rough"}${w.k > 0.5 ? ` * (0.2 + 1.45 * abs(fract(group + ${(i * 0.618).toFixed(3)}) * 2.0 - 1.0))` : ""}; left = 1.0 - smoothstep(0.12, 0.42, pixelM * ${(w.k / (2 * Math.PI)).toFixed(4)}); slope += vec2(${(w.x / w.k).toFixed(4)}, ${(w.z / w.k).toFixed(4)}) * own * left * cos(dot(bent, vec2(${w.x.toFixed(6)}, ${w.z.toFixed(6)})) + waveAt[${i}]); dulled += own * own * 0.5 * (1.0 - left * left);`).join("\n        ")}
         slope *= mix(0.3, 1.0, smoothstep(0.0, 6.0, into));
         vec3 waveUp = normalize(vec3(-slope.x, 1.0, -slope.y));
         normal = normalize((viewMatrix * vec4(waveUp, 0.0)).xyz);
@@ -124,8 +128,10 @@ export function waterSurface(): THREE.MeshStandardMaterial {
           vec4 at = mirrorAt * vec4(vHere.x, mirrorHigh, vHere.z, 1.0);
           vec2 to = at.xy / at.w, along = normalize(down.xz), turned = 2.0 * vec2(-slope.x * along.y + slope.y * along.x, -dot(slope, along));
           to += vec2(turned.x * -down.y * 0.9, turned.y * 1.0) * 0.8;
+          // Stirred water draws out what stands on the shore towards the eye, and never shows what would be under it: that would be a white line along the shore.
           float blur = clamp(log2(1.0 + dulled * 260.0), 0.0, 4.5), tall = dulled * 1.1;
-          vec4 land = 0.4 * textureLod(mirrorMap, to, blur) + 0.3 * textureLod(mirrorMap, to + vec2(0.0, tall), blur) + 0.3 * textureLod(mirrorMap, to - vec2(0.0, tall), blur);
+          to.y -= 0.7 * (exp2(blur) - 1.0) / float(textureSize(mirrorMap, 0).y);
+          vec4 land = 0.4 * textureLod(mirrorMap, to, blur) + 0.3 * textureLod(mirrorMap, to - vec2(0.0, tall), blur) + 0.3 * textureLod(mirrorMap, to - vec2(0.0, 2.0 * tall), blur);
           seenIn = mix(seenIn * dim, seenIn * (1.0 - land.a) + asLight(land.rgb / max(land.a, 0.01)) * land.a, near);
         } else seenIn *= dim;
         radiance = seenIn * (1.0 - gone);
@@ -223,7 +229,9 @@ export class WaterMirror {
     const before = renderer.getRenderTarget(), alpha = renderer.getClearAlpha();
     renderer.setClearAlpha(0);
     renderer.setRenderTarget(target);
+    fromUnder.value = 1;
     renderer.render(scene, from);
+    fromUnder.value = 0;
     renderer.setRenderTarget(before);
     renderer.setClearAlpha(alpha);
   }

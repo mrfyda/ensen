@@ -71,9 +71,12 @@ export const SHORE = `
 
 /** Ground near the edge of water: bare and stony in patches, dark where it is wet, and all of it under water. */
 export const BANK = `
+  /** Of the bed that no water lets through: 1. Land goes under a little before the map's edge, so from behind a shore one looks past that and under the water. */
+  float deepBed = 0.0;
   vec3 bank(vec3 dry, vec3 here, float blades, float fine) {
     vec2 on;
     float s = intoWater(here, on);
+    deepBed = smoothstep(6.0, 8.0, s) * step(s, 50.0);
     if (abs(s) > 12.0) return dry;
     s -= ragged(on);
     float patches = still(on / 12.5, 50.0), loose = still(on / 3.125, 200.0);

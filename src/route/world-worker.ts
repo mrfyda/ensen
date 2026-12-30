@@ -11,7 +11,7 @@ import { WorldBuilder } from "./world-builder.ts";
 
 import type { Coarse } from "./houses.ts";
 import type { Made, Wanted, WorldRun } from "./world-builder.ts";
-import type { NetworkPiece, NetworkBridges, NetworkRoads, NetworkRoadsSquare, NetworkRock, NetworkTunnels, RailwayNetwork, Scenery, SceneryGround, SceneryThings } from "../../schemas/types.js";
+import type { NetworkPiece, NetworkBridges, NetworkPlants, NetworkPlantsSquare, NetworkRoads, NetworkRoadsSquare, NetworkRock, NetworkTunnels, RailwayNetwork, Scenery, SceneryGround, SceneryThings } from "../../schemas/types.js";
 
 export type Request = { start: WorldRun; base: string } | { make: Wanted };
 export type Answer =
@@ -56,9 +56,9 @@ async function answer(request: Request): Promise<void> {
         return data;
       };
       const scenery = await load<Scenery>("scenery/index.json", sceneryProblems).catch((err: unknown) => { if (err instanceof MissingFile) return null; throw err; });
-      const [index, rock, bridges, tunnels, roads] = await Promise.all([load<RailwayNetwork>("network/index.json", networkProblems), load<NetworkRock>("network/rock.json", () => []), load<NetworkBridges>("network/bridges.json", () => []), load<NetworkTunnels>("network/tunnels.json", () => []), load<NetworkRoads>("network/roads.json", () => [])]);
+      const [index, rock, bridges, tunnels, plants, roads] = await Promise.all([load<RailwayNetwork>("network/index.json", networkProblems), load<NetworkRock>("network/rock.json", () => []), load<NetworkBridges>("network/bridges.json", () => []), load<NetworkTunnels>("network/tunnels.json", () => []), load<NetworkPlants>("network/plants.json", () => []), load<NetworkRoads>("network/roads.json", () => [])]);
       builder = new WorldBuilder({
-        index, scenery, rock, bridges, tunnels, roads: { index: roads, square: (id) => load<NetworkRoadsSquare>(`network/roads/${id}.json`, () => []) },
+        index, scenery, rock, bridges, tunnels, plants: { index: plants, square: (id) => load<NetworkPlantsSquare>(`network/plants/${id}.json`, () => []) }, roads: { index: roads, square: (id) => load<NetworkRoadsSquare>(`network/roads/${id}.json`, () => []) },
         piece: (id) => load<NetworkPiece>(`network/pieces/${id}.json`, (p) => networkPieceProblems(p, { id })),
         ground: (id) => load<SceneryGround>(`scenery/ground/${id}.json`, (p) => sceneryGroundProblems(p, { id })),
         things: (id) => load<SceneryThings>(`scenery/things/${id}.json`, (p) => sceneryThingsProblems(p, { id })),

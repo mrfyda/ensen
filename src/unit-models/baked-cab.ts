@@ -9,17 +9,21 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
-import { painted } from "./cab-kit.ts";
+import { LAMPLIT_GLOW, painted, PAPER_GLOW } from "./cab-kit.ts";
 import { CAB_LIT, CAB_RAYS, CabRays } from "./cab-rays.ts";
 import { GLOW, loadShapes } from "./gltf.ts";
 
+import type { CabCard, CardForm } from "../content/trains.ts";
 import type { CabLight, Opening } from "../route/cab-light.ts";
 import type { Paint } from "./cab-kit.ts";
 import type { CabShape } from "./cab-rays.ts";
 
 /** A printed face: how it is drawn, how many points wide and high, how much of its light it gives itself, and how much of what falls on it. */
 export interface Print { wide: number; high: number; paint: Paint; glow: number; matt?: number; rough?: number; /** What it gives in the dark, on average, where that lights what is round it. */ lights?: THREE.Vector3Tuple }
+/** Where a print is: its middle, and from there to its right-hand and its upper edge; and the light at its corners. */
 interface Placed { at: THREE.Vector3Tuple; x: THREE.Vector3Tuple; y: THREE.Vector3Tuple; round?: true; light: [number, number, number, number] }
+/** Paper for the timetable, and how far the Driver bends over it. */
+export interface Paper extends Placed { form: CardForm; lean: THREE.Vector3Tuple }
 interface More extends CabShape { prints: Record<string, Placed>; moving: Record<string, number[]> }
 
 export interface BakedCab {
@@ -30,9 +34,12 @@ export interface BakedCab {
   /** What the sky sends in at the windows, what little light there is besides, and what else there is outside. */
   light(sky: THREE.Color, rest: number, into: CabLight | null): void;
   openings: Opening[];
+  card?: CabCard;
 }
 
 const SHEET_W = 2048, GAP = 8;
+/** How white the timetable's paper is: with the sun on it anything whiter drowns the print. By eye. */
+const PAPER_MATT = 0.6;
 
 /** Fine grain as two slants, blotches and scratches, and where paint has come off: a tile for every surface. */
 function wearTile(): THREE.Texture {
@@ -172,16 +179,16 @@ function apart(g: THREE.BufferGeometry): THREE.BufferGeometry {
 const joined = (all: THREE.BufferGeometry[]) => (all.length > 1 ? mergeGeometries(all.map((g) => { for (const name of Object.keys(g.attributes)) if (name === "uv") g.deleteAttribute(name); return g; })) : all[0]);
 
 /** Draws every print on one sheet, and lays that over the places they have in the cab. */
-function printed(prints: Record<string, Print>, places: Record<string, Placed>): { sheet: THREE.Texture; geometry: THREE.BufferGeometry } {
+function printed(prints: Record<string, Print>, places: Record<string, Placed>, sheetW = SHEET_W): { sheet: THREE.Texture; geometry: THREE.BufferGeometry } {
   const names = Object.keys(places).filter((n) => prints[n]).sort((a, b) => prints[b].high - prints[a].high), at = new Map<string, [number, number]>();
   let x = 0, y = 0, row = 0;
   for (const n of names) {
     const { wide, high } = prints[n];
-    if (x + wide > SHEET_W) { x = 0; y += row + GAP; row = 0; }
+    if (x + wide > sheetW) { x = 0; y += row + GAP; row = 0; }
     at.set(n, [x, y]);
     x += wide + GAP; row = Math.max(row, high);
   }
-  const tall = 2 ** Math.ceil(Math.log2(y + row)), sheet = painted(SHEET_W, tall, (c) => {
+  const tall = 2 ** Math.ceil(Math.log2(y + row)), sheet = painted(sheetW, tall, (c) => {
     for (const n of names) { const own = painted(prints[n].wide, prints[n].high, prints[n].paint); c.drawImage(own.image as HTMLCanvasElement, ...at.get(n)!); own.dispose(); }
   });
   const position: number[] = [], normal: number[] = [], uv: number[] = [], color: number[] = [], finish: number[] = [], falls: number[] = [], index: number[] = [];
@@ -194,7 +201,7 @@ function printed(prints: Record<string, Print>, places: Record<string, Placed>):
     for (const [a, b] of corners) {
       p.copy(o).addScaledVector(right, a).addScaledVector(up, b);
       position.push(...p.toArray()); normal.push(...out.toArray());
-      uv.push((px + (0.5 + a / 2) * wide) / SHEET_W, 1 - (py + (0.5 - b / 2) * high) / tall);
+      uv.push((px + (0.5 + a / 2) * wide) / sheetW, 1 - (py + (0.5 - b / 2) * high) / tall);
       const [l0, l1, l2, l3] = place.light, s = 0.5 + a / 2, t = 0.5 + b / 2;
       falls.push(Math.sqrt(Math.max(0, (l0 * (1 - s) + l1 * s) * (1 - t) + (l3 * (1 - s) + l2 * s) * t)));
       color.push(matt, matt, matt); finish.push(rough, 0, 0, glow / matt);
@@ -208,7 +215,7 @@ function printed(prints: Record<string, Print>, places: Record<string, Placed>):
 }
 
 /** Loads the file and its light map, and builds the cab. */
-export async function bakedCab(file: string, lightMap: string, prints: Record<string, Print>): Promise<BakedCab> {
+export async function bakedCab(file: string, lightMap: string, prints: Record<string, Print>, paper?: Paper): Promise<BakedCab> {
   const [shapes, light] = await Promise.all([loadShapes(file), new THREE.TextureLoader().loadAsync(lightMap)]);
   const { eye, prints: places, moving } = shapes.more as unknown as More, group = new THREE.Group(), root = new THREE.Group(), names = Object.keys(moving);
   root.position.fromArray(eye).negate();
@@ -241,8 +248,20 @@ export async function bakedCab(file: string, lightMap: string, prints: Record<st
   add("cloth", joined(once("cloth").map(apart)), cabMaterial("cloth", rays.defines, uniforms));
   const pieces = names.flatMap((n, i) => once(n).map((g) => apart(g).setAttribute("part", new THREE.BufferAttribute(new Float32Array(g.getAttribute("position").count).fill(i), 1))));
   add("moving", joined(pieces), cabMaterial("moving", rays.defines, uniforms, names.length)).frustumCulled = false;
-  const { sheet, geometry } = printed(prints, places);
-  add("prints", geometry, cabMaterial("prints", rays.defines, uniforms, 0, { map: sheet, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), 1);
+  const print = (name: string, { sheet: map, geometry }: ReturnType<typeof printed>) => add(name, geometry, cabMaterial("prints", rays.defines, uniforms, 0, { map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 }), 1);
+  print("prints", printed(prints, places));
+  let card: CabCard | undefined;
+  if (paper) {
+    const { form, lean, at, x, y } = paper, { sheet, geometry } = printed({ card: { ...form, paint: () => {}, glow: PAPER_GLOW, matt: PAPER_MATT, rough: 0.95 } }, { card: paper }, form.wide), finish = geometry.getAttribute("finish");
+    print("card", { sheet, geometry });
+    card = {
+      form, sheet, lean, at: [at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]], right: x, up: y,
+      lamp(on) {
+        for (let i = 0; i < finish.count; i++) finish.setW(i, (on ? LAMPLIT_GLOW : PAPER_GLOW) / PAPER_MATT);
+        finish.needsUpdate = true;
+      },
+    };
+  }
   add("glass", joined(once("glass").map(apart)), cabMaterial("glass", rays.defines, uniforms, 0, {
     color: 0x000000, transparent: true, opacity: 0.05, depthWrite: false,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
@@ -252,7 +271,7 @@ export async function bakedCab(file: string, lightMap: string, prints: Record<st
 
   const turned = new THREE.Matrix4();
   return {
-    group, eye,
+    group, eye, card,
     turn(part, axis, angle) {
       const i = names.indexOf(part);
       stand[i].copy(rest[i]).multiply(axis === "x" ? turned.makeRotationX(angle) : turned.makeRotationZ(angle));

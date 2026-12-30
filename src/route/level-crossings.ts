@@ -102,7 +102,7 @@ export function crossing(group: Crossing[], into: RoadMesh, net: Pick<RoadNet, "
     const far = Math.max(...group.map((c) => ((c.x - cx) * tx + (c.y - cy) * ty) * side)) + 2.9 / across + skew, x = cx + tx * side * far + ty * hand * (half + 0.5), y = cy + ty * side * far - tx * hand * (half + 0.5);
     if (!net.on(x, y, -1, 0)) new Things(into, { x, y, z: ground(x, y) }, tx, ty).box(-0.08, 0.08, -0.08, 0.08, -0.4, 0.95, WHITE);
   }
-  if (equipped) equipment(group, cx, cy, half, into, ground, free, barrier > 0);
+  if (equipped) into.standing("solid", () => equipment(group, cx, cy, half, into, ground, free, barrier > 0));
   return gates.arms.length || gates.lamps.length ? gates : null;
 }
 

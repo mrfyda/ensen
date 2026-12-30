@@ -5,6 +5,8 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
+import type { CabCard, CardForm } from "../content/trains.ts";
+
 export type Vec = THREE.Vector3Tuple;
 export type Plan = [x: number, z: number][];
 export type Paint = (ctx: CanvasRenderingContext2D) => void;
@@ -142,6 +144,9 @@ export function paintDial(f: DialFace): Paint {
 export const printed = (map: THREE.Texture, glow: number, transparent = false) => new THREE.MeshStandardMaterial({
   color: 0xffffff, roughness: 0.55, map, transparent, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: glow,
 });
+
+/** What light paper gives itself: hardly any, or as much as a lamp over it. By eye. */
+export const PAPER_GLOW = 0.02, LAMPLIT_GLOW = 0.17;
 
 /** The building blocks, all adding to `root`. `M` gives the few finishes they use themselves. */
 export function cabKit(root: THREE.Object3D, M: Record<"steel" | "rubber" | "gloss" | "glass", THREE.Material>, o: { deskY: number }) {
@@ -305,5 +310,18 @@ export function cabKit(root: THREE.Object3D, M: Record<"steel" | "rubber" | "glo
     };
   }
 
-  return { v, mesh, block, plate, disc, bar, rod, panel, turned, slab, flat, label, screw, dial, display };
+  /** Paper for the timetable, its face towards the z of `parent`: so many metres wide and high, about `at`. */
+  function card([w, h]: [number, number], form: CardForm, at: Vec, lean: Vec, parent: THREE.Object3D): CabCard {
+    const sheet = painted(form.wide, form.high, () => {}), paper = printed(sheet, PAPER_GLOW), it = mesh(plate(w, h), paper, at, parent);
+    paper.roughness = 0.85;
+    it.castShadow = false;
+    it.updateWorldMatrix(true, false);
+    const [x, y, , p] = [0, 1, 2, 3].map((i) => new THREE.Vector3().setFromMatrixColumn(it.matrixWorld, i));
+    return {
+      form, sheet, lean, at: p.toArray(), right: x.multiplyScalar(w / 2).toArray(), up: y.multiplyScalar(h / 2).toArray(),
+      lamp(on) { paper.emissiveIntensity = on ? LAMPLIT_GLOW : PAPER_GLOW; },
+    };
+  }
+
+  return { v, mesh, block, plate, disc, bar, rod, panel, turned, slab, flat, label, screw, dial, display, card };
 }

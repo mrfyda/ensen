@@ -17,6 +17,8 @@ const AS_SURVEYED_M = 9;
 export const SHORE_CELL_M = 2.5;
 /** The land goes under a little before the edge, so that what is seen as the edge is up to the water. */
 const BEFORE_M = 2.5, AT_EDGE_M = 0.14;
+/** The bed is no deeper than this up to there (m): from behind a shore one looks under its water, and would see a dark wall. */
+const SHALLOW_M = 2;
 
 const smooth = (lo: number, hi: number, v: number) => { const t = Math.max(0, Math.min(1, (v - lo) / (hi - lo))); return t * t * (3 - 2 * t); };
 
@@ -76,7 +78,10 @@ export class Shore {
   /** How far a place is into the water; less than 0 on land. */
   into(x: number, y: number): number {
     const u = Math.max(0, Math.min(WIDE - 1.001, (x - this.x) / this.px - 0.5)), v = Math.max(0, Math.min(WIDE - 1.001, (y - this.y) / this.px - 0.5)), c = Math.floor(u), r = Math.floor(v), f = u - c, g = v - r;
-    return (this.known(r, c) * (1 - f) + this.known(r, c + 1) * f) * (1 - g) + (this.known(r + 1, c) * (1 - f) + this.known(r + 1, c + 1) * f) * g;
+    const a = this.known(r, c), b = this.known(r, c + 1), d = this.known(r + 1, c), e = this.known(r + 1, c + 1);
+    // At a quay land and water meet far from any edge that slopes, and there is nothing between the two.
+    if (Math.max(a, b, d, e) - Math.min(a, b, d, e) > 4) return g < 0.5 ? (f < 0.5 ? a : b) : f < 0.5 ? d : e;
+    return (a * (1 - f) + b * f) * (1 - g) + (d * (1 - f) + e * f) * g;
   }
 
   /** Whether the ground in a square is not all as surveyed. */
@@ -93,7 +98,7 @@ export class Shore {
     const c = Math.round((x - this.x) / this.px - 0.5), r = Math.round((y - this.y) / this.px - 0.5), level = this.level[Math.max(0, Math.min(WIDE - 1, r)) * WIDE + Math.max(0, Math.min(WIDE - 1, c))];
     if (s > -BEFORE_M) {
       const bed = level + (s < 0 ? -AT_EDGE_M * (1 + s / BEFORE_M) : -AT_EDGE_M - 0.05 * s - 0.012 * s * s);
-      return bed + (own - bed) * smooth(4, AS_SURVEYED_M, s);
+      return bed + (Math.max(own, level - SHALLOW_M) - bed) * smooth(4, AS_SURVEYED_M, s);
     }
     const bank = level + 0.05 * (-s - BEFORE_M);
     return bank + (own - bank) * smooth(BEFORE_M, AS_SURVEYED_M, -s);

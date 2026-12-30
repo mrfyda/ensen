@@ -30,6 +30,8 @@ const PIECE_M = 14, CLOSE_M = 1;
 /** Either side of the middle of a track, what its own panels fill at a crossing; and how far what stands higher than the road keeps from it (m). */
 const PANELS_M = 1.62, KERB_FROM_M = 1.8;
 const CELL_M = 12;
+/** Round a level crossing (m): its hut and its cabinet stand no further off. */
+const KEPT_M = 20;
 /** Kinds with lines down the middle, and at the edges out of town. */
 const LINED = new Set(["motorway", "trunk", "primary", "secondary", "tertiary"]), EDGED = new Set(["motorway", "trunk", "primary", "secondary"]);
 
@@ -171,6 +173,9 @@ export class RoadNet {
     return { x: p.x + vx * way * (s - on), y: p.y + vy * way * (s - on), ux: vx, uy: vy };
   }
 
+  /** Whether a place is so near a crossing that shrubs are cut there, for it to be seen. ASSUMED. */
+  kept(x: number, y: number): boolean { return this.crossings.some((c) => !c.plain && Math.abs(c.x - x) < KEPT_M && Math.abs(c.y - y) < KEPT_M && Math.hypot(c.x - x, c.y - y) < KEPT_M); }
+
   /** The roads with any part in a box. */
   within(x0: number, y0: number, x1: number, y1: number): Way[] { return this.ways.filter(({ box: b }) => b[0] < x1 && b[2] > x0 && b[1] < y1 && b[3] > y0); }
 
@@ -178,11 +183,11 @@ export class RoadNet {
   lay(into: RoadMesh, x: number, y: number, sizeM: number, ground: (x: number, y: number) => number, free: (x: number, y: number) => boolean, apart: (x: number, y: number) => number): Gates[] {
     const REACH = 20, here = (u: number, v: number) => u >= x && u < x + sizeM && v >= y && v < y + sizeM;
     this.sets ??= together(this.crossings);
-    const gates = this.sets.flatMap((set) => (here(set[0].x, set[0].y) ? crossing(set, into, this, ground, free, apart) ?? [] : []));
+    const gates = this.sets.flatMap((set) => (here(set[0].x, set[0].y) ? into.standing("thin", () => crossing(set, into, this, ground, free, apart)) ?? [] : []));
     for (const lot of this.lots) if (here(lot.x[0], lot.y[0])) into.lot(lot);
     for (const { p, z, kind } of this.rails) for (let i = 1; i < z.length; i++) {
       const [ax, ay, bx, by] = p.slice(2 * i - 2, 2 * i + 2), free = (f: number) => !this.on(ax + f * (bx - ax), ay + f * (by - ay), -1, 0);
-      if (here((ax + bx) / 2, (ay + by) / 2) && free(0) && free(0.5) && free(1)) into.rail([ax, ay, z[i - 1]], [bx, by, z[i]], kind);
+      if (here((ax + bx) / 2, (ay + by) / 2) && free(0) && free(0.5) && free(1)) into.standing("thin", () => into.rail([ax, ay, z[i - 1]], [bx, by, z[i]], kind));
     }
     this.ways.forEach((w, own) => {
       if (w.box[0] > x + sizeM + REACH || w.box[2] < x - REACH || w.box[1] > y + sizeM + REACH || w.box[3] < y - REACH) return;
@@ -279,6 +284,9 @@ const WORN: Record<string, [Layer, [number, number, number]]> = {
 const ZINC = [0.4, 0.42, 0.43] as const, CONCRETE = [0.46, 0.44, 0.41] as const, WIRE = [0.2, 0.2, 0.2] as const;
 const KERBSTONE = [0.42, 0.41, 0.38] as const, LIMESTONE = [1, 1, 1] as const, VERGE = [0.78, 0.7, 0.55] as const;
 
+/** Posts, rails and boards, which are easily missed, or what hides something. */
+type Upright = "thin" | "solid";
+
 /** Surfaces of roads, and what stands on their edges, as one mesh: each corner has its colour and layer, its place across the road and along it, and what lines the road has. */
 export class RoadMesh {
   private readonly pos: number[] = [];
@@ -287,9 +295,15 @@ export class RoadMesh {
   private readonly uv: number[] = [];
   private readonly way: number[] = [];
   private readonly index: number[] = [];
+  private readonly stands: Record<Upright, number[]> = { thin: [], solid: [] };
+  private as: Upright | null = null;
   private readonly at: Place;
   constructor(at: Place) { this.at = at; }
   get empty(): boolean { return !this.index.length; }
+
+  /** What `draw` puts in stands up, so that the cameras outside keep out of it. */
+  standing<T>(as: Upright, draw: () => T): T { const was = this.as; this.as = as; const made = draw(); this.as = was; return made; }
+  upright(as: Upright): THREE.BufferGeometry | null { return this.stands[as].length ? new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(this.pos, 3)).setIndex(this.stands[as]) : null; }
 
   /** A flat shape, seen from the side it goes round against the clock on. */
   face(p: Corner[], layer: Layer, [r, g, b]: readonly [number, number, number], half = 0, lines = 0, lanes = 0): void {
@@ -302,7 +316,7 @@ export class RoadMesh {
       this.uv.push(c.a, c.s);
       this.way.push(Math.min(255, half * 10), lines, lanes, 0);
     }
-    for (let i = 1; i + 1 < p.length; i++) this.index.push(first, first + i, first + i + 1);
+    for (let i = 1; i + 1 < p.length; i++) for (const to of this.as ? [this.index, this.stands[this.as]] : [this.index]) to.push(first, first + i, first + i + 1);
   }
 
   /** A road from one place along it to another, with what is `seen` of it there (RoadNet.lay). */

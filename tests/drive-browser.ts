@@ -88,7 +88,7 @@ for (const train of positionals.length ? positionals : DEFAULT) for (const chang
     await page.evaluate((speed) => { (window as any).__ensen.autopilot(speed); for (let i = 0; i < 2; i++) dispatchEvent(new KeyboardEvent("keydown", { key: "r" })); }, Number(o.speed));
     await page.waitForFunction(() => !(window as any).__ensen.waiting, null, { timeout: 90_000 });
     const readyS = (performance.now() - began) / 1000;
-    if (o.outside) await page.keyboard.press("v");
+    if (o.outside) await page.keyboard.press("c");
     await page.waitForTimeout(1500);
     await shot("start");
 
@@ -101,7 +101,7 @@ for (const train of positionals.length ? positionals : DEFAULT) for (const chang
       gone += now.leg === last.leg ? Math.max(0, now.pos - last.pos) : now.pos;
       if (now.shows !== last.shows) changes++;
       last = now;
-      if (changing && performance.now() - askedMs > Number(o.change) * 1000 && await page.$("#windscreen button:not([hidden])")) { askedMs = performance.now(); await page.keyboard.press("f"); }
+      if (changing && performance.now() - askedMs > Number(o.change) * 1000 && await page.$("#hud [aria-keyshortcuts=F]:not([hidden])")) { askedMs = performance.now(); await page.keyboard.press("f"); }
       if (next && gone > next) { await shot(`${Math.round(gone / 1000)}km`); next += Number(o.every); }
     }
     if (still >= 60) problems.push(`stands still at ${last.pos.toFixed(0)} m, ${last.clock}`);

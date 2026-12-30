@@ -232,6 +232,16 @@ The land along the Network and what stands on it: ground, water, houses, woods, 
 Where things are is sourced; what they look like is generic.
 _Avoid_: environment (that is what is heard), decoration
 
+**Land use**:
+What a piece of land is by the national map of it: a vineyard, an olive grove, a pine wood. It
+decides which plants stand there. Where each one stands, and its shape, is generic.
+_Avoid_: biome, vegetation type; "cover" is what the open map or a satellite has
+
+**Season**:
+What the date of the drive makes of plants and fields: bare vines in winter, straw in summer.
+It goes by the month and is assumed: every year is like any other.
+_Avoid_: weather (there is none)
+
 **Built world**:
 What is seen from the cab where there is no Recording, or in place of it where the Player
 asks: Network and Scenery, in the light of the Service's own date and time.

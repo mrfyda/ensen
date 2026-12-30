@@ -45,17 +45,19 @@ dev path.
 **Driving controls:** `↑`/`↓` notch (Power 4 … Coast … Brake 4 … **EB**, one
 position below full service brake, 10 s release lockout) · `Space` coast ·
 `Enter` confirm (the departure check, the 600 m approach, and whatever your
-Unit's own safety device asks) · `T` the paper timetable card · `H` horn · `M`
-mute · `P` pause (freezes clock and physics together) · `V` cab / outside view,
-where the Unit has a 3D model · `F` the film or the built world, where there are both · `I` what is assumed on this drive and whose data it is
-(trains of the timetable) · `R` restart the service (asks
+Unit's own safety device asks) · `T` the timetable, on the desk where the cab has a
+place for it, and up again · `H` horn · `M` mute · `P` pause (freezes clock and physics together) · `C` the next view of
+the train, with shift the one before, where the Unit has a 3D model · `F` the film or the built world, where there are both · `I` what is assumed on this drive and whose data it is ·
+`K` these keys · `R` restart the service (asks
 first) · `D` debug · `Esc` abandon, back to the station's board or the filmed Routes —
-records nothing. In the outside view, drag or
-`←`/`→` rotates, scroll or `+`/`-` zooms, and `C` steps through camera positions.
-The same controls look around the cab where it is modelled in 3D; without WebGL it falls
-back to the flat HUD.
+records nothing. The views are **Behind**, **Ahead**, **Curb** (by the line, while the train
+goes past), **Above** and **Driver**; the camera flies from one to the next, and by itself goes
+over to the side where nothing hides the train. In a long tunnel it goes along inside before the
+train, and only Ahead and Driver are to be had there. From outside, drag or
+`←`/`→` rotates, and scroll or `+`/`-` zooms. The same controls look around
+the cab where it is modelled in 3D; without WebGL it falls back to the flat HUD.
 
-`F`, or the button under the signal and the limit, changes what the windscreen shows while the
+`F`, or the button at the lower right, changes what the windscreen shows while the
 train is driven, and nothing else. On Campolide → Alverca it puts the national network's track
 and land in place of the film, and from then on around the outside view too. On a train of the
 timetable that runs on the very track that film was shot on (163 trains on a working day, most
@@ -136,6 +138,19 @@ whether it is wood, scrub, field or grass.
 `scenery/` is a database derived from OpenStreetMap and EUBUCCO and is available under the
 ODbL 1.0. Wherever it is shown it needs the credits in `scenery/index.json`.
 
+What grows there is on Portugal's own land-use map, the
+[Carta de Uso e Ocupação do Solo 2023](https://www.dgterritorio.gov.pt/dados-abertos) of the
+Direção-Geral do Território (CC BY 4.0): vineyards, olive groves, cork oaks, pines and twenty
+more kinds. `network/plants/` is made from it, and is committed. Making it again takes 900 MB
+of download the first time:
+
+```bash
+python3 tools/plants.py /tmp/cos
+```
+
+It is changed in that it is cut into cells of 25 m near the track and 50 m as far as hills are
+seen. Wherever it is shown it needs the credit in `network/plants.json`.
+
 ## Test
 
 ```bash
@@ -206,9 +221,11 @@ cab or beside the track, and is on the dev server only.
 | Content loaders + validation | `src/content/` (`route-package.ts`, `trains.ts`, `lines-catalogue.ts`, `timetable.ts`, `content-invariants.ts`); `timetabled-service.ts` turns one train on one date into a Service to drive |
 | Media decode | `src/media/webcodec-source.ts` |
 | The sound: worked out, no recordings, heard from where the picture is taken | `src/media/sound/` (ADR-0012); what the page sees of it is `train-sound.ts`, and where the listener is, `src/route/listener.ts` |
-| The drive page (boot, rAF loop, input, canvas, HUD, card, debrief) | `src/route/` — entry `route.html`; what it drives is `drive.ts`, made by `filmed-drive.ts` or `timetabled-drive.ts` |
+| The drive page (boot, rAF loop, input, canvas, debrief) | `src/route/` — entry `route.html`; what it drives is `drive.ts`, made by `filmed-drive.ts` or `timetabled-drive.ts` |
+| The display while driving: where its parts are, what they say, and both on the page; the timetable on paper and on the screen | `src/route/hud-layout.ts`, `hud-words.ts`, `service-hud.ts`; `timetable-card.ts` (ADR-0013) |
 | The world outside: the train and cameras; the world of one line, or of the Network as it is driven; light | `src/route/outside-view.ts`; `route-world.ts`, `network-world.ts` (opened by `built-world.ts`); `route-light.ts`, `daylight.ts` |
 | How that world is made, in a worker: track near the train, tunnels, wires, land, houses | `src/route/world-builder.ts` and what it uses: `near-track.ts`, `bores.ts`, `overhead-line.ts`, `world-parts.ts`, `land*.ts` |
+| Plants: where each stands, what the time of year makes of them and of the land, their shapes, and how they are drawn | `src/route/growth.ts` (from `land-use.ts`), `season.ts`, `plant-kinds.ts` and `plant-shapes.ts`, `plant-look.ts` |
 | 3D models: a Unit's exterior, named by id from its profile, and the cab its HUD skin brings | `src/unit-models/` |
 | The shell (splash → menu → line → service) | `src/shell/` — entry `index.html` |
 | Cab HUD skins (code, named by id from data) | `src/hud-skins/<id>.ts` (ADR-0010 D4) |
@@ -225,6 +242,8 @@ cab or beside the track, and is on the dev server only.
 | What each bridge of the railway is built of | `tools/bridges.ts` → `network/bridges.json`: by photographs for the great ones (`network/bridges.yaml`, by hand, each with its source), by the map's tags for a few, and assumed by age, length and height for the rest; the file says which |
 | Roads, level crossings, car parks, guard rails and fences near the track | `tools/roads.ts` → `network/roads.json` and `network/roads/`: from the map, with every road's height worked out from `scenery/` and `network/`, so it has to run again after either changes. Widths, pavements, surfaces and rails the map does not tell are assumed by rule |
 | What each tunnel of the railway is lined with, and whether it has lamps | `tools/tunnels.ts` → `network/tunnels.json`: by photographs and descriptions for a few (`network/tunnels.yaml`, by hand, each with its source), and assumed by age, length and rock for the rest; the file says which |
+| What grows beside the railway, by the national land-use map | `tools/plants.py` (needs numpy and Pillow) → `network/plants.json` and `network/plants/` |
+| The leaves, twigs and vines that plants are made of, for each season | `blender/plants/sprays.py` → `assets/plants/`; their shapes and colours are assumed |
 | The clouds | `tools/skies.py` (needs numpy and Pillow) → `assets/skies/`: taken out of photographs free of rights, named in its `credits.json`. The date and place choose one of six kinds of sky (`src/route/skies.ts`) |
 | The land and everything on it along the network → generated, not committed | `tools/scenery.py` → `scenery/` (`report.txt` says what is guessed, coarse or dropped), drawn as a train moves; beside one exported line: `tools/scenery_line.py` |
 | Train profiles (physics + where the axles are + what it sounds like + cab HUD skin id) | `trains/<id>/profile.yaml` (ADR-0007) |

@@ -28,28 +28,30 @@
 
 import { createTrainSound } from "../media/sound/train-sound.ts";
 import { loadTrain } from "../content/trains.ts";
-import { createServiceRunner, joinScorecards, PENALTY_LABELS, formatClock } from "../engine/service-runner.ts";
+import { createServiceRunner, joinScorecards, formatClock } from "../engine/service-runner.ts";
 import { EB_NOTCH, HOLD_NOTCH, step } from "../engine/train-physics.ts";
-import * as DriveNotes from "./drive-notes.ts";
+import { CALLED, viewAfter, VIEWS } from "./camera-views.ts";
+import { createScoreWatch, NO_LIMIT, together } from "./hud-words.ts";
 import { createListener } from "./listener.ts";
-import * as ServiceHud from "./service-hud.ts";
+import { createHud } from "./service-hud.ts";
 import * as ServiceResults from "./service-results.ts";
-import * as TimetableCard from "./timetable-card.ts";
+import { cardOf, onPaper } from "./timetable-card.ts";
 import { PLAIN_EYE } from "./view-3d.ts";
 import * as Windscreen from "./windscreen.ts";
 
-import type { Scorecard, ServiceRunner, ServiceView } from "../engine/service-runner.ts";
+import type { Scorecard, ServiceEvent, ServiceRunner, ServiceView } from "../engine/service-runner.ts";
 import type { Hands, Sight } from "../engine/autopilot.ts";
 import type { Drive, Film, Leg } from "./drive.ts";
-import type { Toast, CompressFade } from "./service-hud.ts";
+import type { News, Scored, Sheet } from "./hud-words.ts";
 import type { CabView } from "./cab-view.ts";
+import type { ViewName } from "./camera-views.ts";
 import type { OutsideView } from "./outside-view.ts";
 import type { WindscreenPrototype } from "./windscreen-prototype.ts";
 import type { View3D } from "./view-3d.ts";
 
 const KMH = 3.6; // m/s → km/h
-/** How long something said of the view stays up (ms). */
-const READ_MS = 8000;
+/** How long something said stays up, a word on what was just asked for, and what the score did (ms). */
+const READ_MS = 8000, SHORT_MS = 4200, SCORED_MS = 6000;
 
 const params = new URLSearchParams(location.search);
 // route.html is first-party markup shipped with this engine, so a missing
@@ -75,7 +77,6 @@ let legAt = 0, LEG = DRIVE.legs[0];     // a train that changes ends on the way 
 let pos = 0;      // m along route
 let vel = 0;      // m/s
 let notch = HOLD_NOTCH;    // master controller: +1..+4 power, 0 coast, -1..-4 brake, -5 EB
-let debug = false;
 let paused = false;
 let last: number | null = null;
 /**
@@ -85,8 +86,7 @@ let last: number | null = null;
 const QUICK_MS = 10;
 const CAB_EVERY = 3;
 let quickMs = -Infinity, cabAgo = CAB_EVERY;
-let prevTrig = "—", trigFlashUntil = 0, nowMs = 0; // on-screen trigger flash (debug)
-const bootMs = performance.now();                  // help-line fade timing
+let nowMs = 0;
 
 // Scrub one or more source frames while paused (for pinning switch crossings).
 function stepFrame(d: number) {
@@ -107,10 +107,10 @@ let home: Scorecard[] = [];
 // so holding Enter cannot answer a prompt that has not been asked yet. Same for
 // the horn, which the EB device counts as the Driver being present.
 let confirmEdge = false, hornEdge = false;
-let cardPaintedMs = 0;              // the card repaints on a timer, not per frame
-let toasts: Toast[] = [];
+let news: News[] = [], scored: (Scored & { until: number }) | null = null, watchScore = createScoreWatch();
+/** What is written on the card has changed. */
+let cardDue = true, toldAssumed = false;
 let clockRoll: { fromS: number; toS: number; t0: number; durMs: number } | null = null;
-let fade: { t0: number; durMs: number } | null = null;
 const REDUCED_MOTION = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // Worked out, and heard from where the picture is taken (ADR-0012). Unlocked on 1st keydown.
@@ -135,9 +135,12 @@ function putOnBlocks(readyS?: number) {
   confirmRestart = false;
   confirmEdge = false;
   hornEdge = false;
-  toasts = [];
+  news = [];
+  scored = null;
+  watchScore = createScoreWatch();
+  cardDue = true;
   clockRoll = null;
-  TimetableCard.hide();
+  hud.close();
   vel = 0; notch = HOLD_NOTCH;
   SERVICE = createServiceRunner({ ...LEG.runner, readyS });
   pos = SERVICE.startPosM;
@@ -185,21 +188,23 @@ function wholeCard(): Scorecard {
   return joinScorecards([...home, SERVICE.scorecard(), ...ahead]);
 }
 
-function toast(text: string, tone?: Toast["tone"]) {
-  toasts.push({ text, tone: tone || "ok", until: nowMs + 4200 });
-  if (toasts.length > 8) toasts.shift();
+function tell(text: string, forMs = READ_MS, bad = false) {
+  news = [...news.filter((n) => n.until > nowMs), { text, bad, until: nowMs + forMs }];
 }
+const refuse = (text: string) => tell(text, SHORT_MS, true);
 
 // ── Outside view: the same drive, seen from the lineside. Built on first use ──
-let outsideOn = false, outsideSinceMs = 0;
+let outsideOn = false;
+/** The view that was asked for, and the last that was shown: a tunnel can show another. */
+let view: ViewName = "driver", seen: ViewName = "driver";
 let outside: OutsideView | null = null;
 let outsideLoad: Promise<OutsideView> | null = null;
 let noCab: string | null = null;                   // why there is no Recording to go back to
 
 async function loadOutside(make: Leg["outside"]): Promise<OutsideView> {
-  const view = await make(canvas, pos);
-  canvas.before(view.canvas);
-  return view;
+  const made = await make(canvas, pos);
+  canvas.parentElement!.prepend(made.canvas);      // behind the cab, which fades away before it
+  return made;
 }
 
 // Without a Recording the windscreen shows the built world, cab or no cab. It is behind
@@ -213,10 +218,9 @@ function say(text: string | null) {
 
 async function openWorld() {
   outside = await (outsideLoad ??= loadOutside(LEG.outside));
-  outside.onTrouble = (message) => toast(message, "bad");
-  outside.canvas.parentElement!.prepend(outside.canvas);
+  outside.onTrouble = refuse;
   LEG.tellTime?.(outside, SERVICE.view().clockS, pos);
-  showView();
+  if (outsideOn) goTo(view, true); else showView();
 }
 
 // ── The cab in 3D, where the Unit's skin models one. Until it has loaded, or if
@@ -229,6 +233,7 @@ async function loadCab() {
     const [{ createCabView }, model] = await Promise.all([import("./cab-view.ts"), TRAIN.hud.cab(DRIVE.trip)]);
     cab = createCabView(canvas, model);
     canvas.before(cab.canvas);
+    cardDue = true;
     showView();
   } catch (err) {
     console.error("3D cab unavailable, keeping the flat HUD:", err);
@@ -249,10 +254,10 @@ function other(): Windscreen.Sight | null {
 }
 
 async function changeAhead() {
-  if (!other()) { toast(ahead.shows === "film" ? "No built world of this line yet" : noCab ? `No film: ${noCab}` : "No film shows this part of the way", "bad"); return; }
+  if (!other()) { refuse(ahead.shows === "film" ? "No built world of this line yet" : noCab ? `No film: ${noCab}` : "No film shows this part of the way"); return; }
   ahead.ask();
   const { coming } = ahead;
-  if (!coming) { Windscreen.tell("", Infinity); return; }
+  if (!coming) return;
   try {
     if (coming === "world" && !built) await (building ??= buildWorld());
     if (coming === "film" && !film) await takeFilm(LEG.filmed!.open());
@@ -261,7 +266,7 @@ async function changeAhead() {
     if (ahead.coming !== coming) return;           // asked for no longer
     console.error(err);
     ahead.stay();
-    Windscreen.tell(`There is no ${Windscreen.CALLED[coming]} to show: ${err instanceof Error ? err.message : err}`, nowMs + READ_MS);
+    tell(`There is no ${Windscreen.CALLED[coming]} to show: ${err instanceof Error ? err.message : err}`, READ_MS, true);
   }
 }
 
@@ -302,18 +307,16 @@ function lookAhead() {
   const now = ahead.look(here ? sourceReady && film!.source.decoded.has(film!.frameAt(pos)) : null, built && (outside?.readyAt(pos) ?? false));
   if (!here) leaveFilm();
   if (now) {
-    if (now !== "over") outsideOn = false;
-    showView();
-    if (now === "over") Windscreen.tell("No film shows this part of the way. This is the built world.", nowMs + READ_MS);
+    if (now !== "over" && outsideOn) goTo("driver", true); else showView();
+    if (now === "over") tell("No film shows this part of the way. This is the built world.");
     else {
       const first = !cautioned && now === (BUILT ? "film" : "world");
       cautioned ||= first;
-      Windscreen.tell(`This is the ${Windscreen.CALLED[now]}. ${first ? Windscreen.CAUTION[now] : ""}`, nowMs + (first ? 2 * READ_MS : READ_MS / 2));
+      tell(`This is the ${Windscreen.CALLED[now]}.${first ? ` ${Windscreen.CAUTION[now]}` : ""}`, first ? 2 * READ_MS : SHORT_MS);
     }
   }
   const brings = other();
-  Windscreen.offer(brings, ahead.coming !== null, () => void changeAhead());
-  if (BUILT && brings && !brought) Windscreen.tell("From here there is a film of the line.", nowMs + READ_MS);
+  if (BUILT && brings && !brought) tell("From here there is a film of the line.");
   brought = brings;
 }
 
@@ -324,6 +327,7 @@ let proto: WindscreenPrototype | null = null;
 
 function showView() {
   cab?.setActive(!outsideOn);
+  if (cab) cab.canvas.style.opacity = "";
   outside?.setActive(outsideOn);
   if (built) {
     cab?.clearGlass(ahead.shows === "world");
@@ -333,32 +337,58 @@ function showView() {
   proto?.show(!outsideOn);
   canvas.classList.toggle("over-3d", view3d() !== null);
   if (overWorld()) canvas.style.background = "none";         // the world is drawn behind this canvas, cab or no cab
-  DriveNotes.credit(DRIVE, outsideOn || (!BUILT && ahead.shows === "world"), performance.now());
 }
 
-async function toggleOutside() {
-  if (!TRAIN.model) { toast("No 3D model of this train yet", "bad"); return; }
-  if (outsideOn && noCab && ahead.shows === "film") { toast(`No cab view: ${noCab}`, "bad"); return; }
+const seated = () => cab?.eye ?? PLAIN_EYE;
+
+/** The view that is on: the one that was asked for, or in a tunnel perhaps another. */
+const viewOn = (): ViewName => (outsideOn && outside ? outside.shown.view : "driver");
+const NO_ROOM = "In a tunnel there is no place above the train or beside it, and no light behind it.";
+const has = (v: ViewName) => (v === "driver" ? !(noCab && ahead.shows === "film") : outside!.works(v, pos)), lacks = (v: ViewName) => (v === "driver" ? `No cab view: ${noCab}` : NO_ROOM);
+
+/** Makes ready what the train is seen from outside with. */
+async function readyOutside(): Promise<boolean> {
+  if (!TRAIN.model) { refuse("No 3D model of this train yet"); return false; }
   try {
     await (outsideLoad ??= loadOutside(LEG.outside));
     outside = await outsideLoad;                 // the built world may have been asked for in its place meanwhile
   } catch (err) {
     console.error(err);
-    toast("Outside view unavailable", "bad");
-    return;
+    refuse("Outside view unavailable");
+    return false;
   }
-  outsideOn = !outsideOn;
-  outsideSinceMs = performance.now();
+  return true;
+}
+
+/** Goes on to the next view of the train, or with -1 to the one before. */
+async function changeView(way: 1 | -1, cut = false) {
+  if (!await readyOutside()) return;
+  const now = viewOn(), left = viewAfter(now, way, () => true), next = viewAfter(now, way, has);
+  goTo(next, cut);
+  if (next !== left) tell(lacks(left));
+}
+
+async function pickView(v: ViewName) {
+  if (v === viewOn() || !await readyOutside()) return;
+  if (has(v)) goTo(v); else tell(lacks(v));
+}
+
+function goTo(next: ViewName, cut = false) {
+  if (!outside) return;
+  view = seen = next;
+  outside.go(next, pos, paused ? 0 : vel, seated(), cut);
+  outsideOn = next !== "driver" || outside.shown.flying;
   showView();
 }
 
 // ── Input: single combined power/brake handle (P0–4 / coast / B0–4 / EB) ──
-addEventListener("keydown", (e) => {
+const pressed = (e: KeyboardEvent) => {
   audio.start(); // first user gesture unlocks Web Audio (browser autoplay policy)
   if (finished) return;                      // the debrief owns the keyboard
   if (e.key === "Escape") { location.href = DRIVE.back.href; return; } // abandon — records nothing
   if (waiting) return;
-  const ebLocked = SERVICE.view().ebLock.active;
+  if (e.key === "Enter" && e.target instanceof HTMLAnchorElement) return;   // a link of the sheet that is open
+  const ebLocked = SERVICE.view().ebLock.active, key = e.key.toLowerCase(), once = !e.repeat && !e.metaKey && !e.ctrlKey;   // with those it is the browser's
   // The release lockout holds the handle in EB for its full period — the one
   // input the Player does not get back on demand.
   if (e.key === "ArrowUp" && !ebLocked)   { notch = Math.min(4, notch + 1); e.preventDefault(); }
@@ -369,36 +399,36 @@ addEventListener("keydown", (e) => {
   // acknowledge key must not coast the train by accident.
   if (e.key === "Enter") { confirmEdge = true; e.preventDefault(); }
   // Restart wipes the run in progress, so it asks first; anything else cancels.
-  if (e.key.toLowerCase() === "r") {
+  if (key === "r") {
     if (confirmRestart) startService();
     else confirmRestart = true;
     return;
   }
-  if (confirmRestart) confirmRestart = false;
-  if (e.key.toLowerCase() === "h") { audio.horn(true); hornEdge = true; }
-  if (e.key.toLowerCase() === "m") { audio.toggleMute(); }
-  // The paper card, lifted into view and put away again (story 30). It takes no
-  // focus, so the handle still answers while it is up.
-  if (e.key.toLowerCase() === "t") TimetableCard.toggle(wholeCard(), SERVICE.view(), DRIVE.notes);
-  if (e.key.toLowerCase() === "i") DriveNotes.toggle(DRIVE);
-  if (e.key.toLowerCase() === "p") { paused = !paused; }   // freezes clock AND physics
-  if (e.key.toLowerCase() === "d") { debug = !debug; }
-  if (e.key.toLowerCase() === "v" && !e.repeat) { void toggleOutside(); }
-  if (e.key.toLowerCase() === "f" && !e.repeat && !e.metaKey && !e.ctrlKey) { void changeAhead(); }   // with those it is the browser's Find
-  const view = view3d();
-  if (view) {
-    if (e.key.toLowerCase() === "c" && !e.repeat) view.nextShot();
-    if (e.key === "ArrowLeft") { view.turn(-1); e.preventDefault(); }
-    if (e.key === "ArrowRight") { view.turn(1); e.preventDefault(); }
-    if (e.key === "+" || e.key === "=") view.zoom(0.9);
-    if (e.key === "-") view.zoom(1 / 0.9);
+  confirmRestart = false;
+  if (key === "h") { audio.horn(true); hornEdge = true; }
+  if (key === "m") { audio.toggleMute(); }
+  if (once && SHEETS[key]) hud.toggle(SHEETS[key]);
+  if (key === "p" && once) {                 // freezes clock AND physics
+    paused = !paused;
+    if (hud.sheet !== "debug") hud.close();
+  }
+  if (key === "c" && once) { void changeView(e.shiftKey ? -1 : 1); }
+  if (key === "f" && once) { void changeAhead(); }
+  const looks = view3d();
+  if (looks) {
+    if (e.key === "ArrowLeft") { looks.turn(-1); e.preventDefault(); }
+    if (e.key === "ArrowRight") { looks.turn(1); e.preventDefault(); }
+    if (e.key === "+" || e.key === "=") looks.zoom(0.9);
+    if (e.key === "-") looks.zoom(1 / 0.9);
   }
   // frame scrub while paused (for pinning switch crossings)
   if (paused && e.key === ".") { stepFrame(+1); e.preventDefault(); }
   if (paused && e.key === ",") { stepFrame(-1); e.preventDefault(); }
   if (paused && e.key === "]") { stepFrame(+10); e.preventDefault(); }
   if (paused && e.key === "[") { stepFrame(-10); e.preventDefault(); }
-});
+};
+const SHEETS: Record<string, Sheet> = { t: "timetable", i: "about", k: "keys", d: "debug" };
+addEventListener("keydown", pressed);
 addEventListener("keyup", (e) => {
   if (e.key.toLowerCase() === "h") { audio.horn(false); }
   if (e.key === "ArrowLeft" || e.key === "ArrowRight") view3d()?.turn(0);
@@ -434,118 +464,57 @@ function drawCover(src: VideoFrame) {
   ctx.drawImage(src, (cw - w) / 2, (ch - h) / 2, w, h);
 }
 
-function hud(frameIdx: number) {
-  // Cab instrument cluster: the TRAIN's hud skin if it provides one (ADR-0007,
-  // src/hud-skins/<id>.ts), else the minimal text fallback — which is also what
-  // the outside view gets, since a cab desk there would cover the train.
-  if (!outsideOn && !cab && TRAIN.hud && TRAIN.hud.draw) {
-    TRAIN.hud.draw(ctx, { kmh: vel * KMH, notch, atEnd: pos >= LEG.totalM });
-  } else {
-    // The 3D cab has its own speedometer, but its levers can be out of sight.
-    if (outsideOn || !cab) {
-      const kmh = Math.round(vel * KMH);
-      ctx.font = "700 64px ui-monospace, Menlo, monospace";
-      ctx.textBaseline = "alphabetic";
-      ctx.fillStyle = "rgba(0,0,0,0.55)";
-      ctx.fillRect(24, canvas.height - 104, 280, 80);
-      ctx.fillStyle = "#fff";
-      ctx.fillText(String(kmh).padStart(3, " "), 36, canvas.height - 40);
-      ctx.font = "600 22px ui-monospace, Menlo, monospace";
-      ctx.fillStyle = "#9fe";
-      ctx.fillText("km/h", 210, canvas.height - 40);
-    }
+// ── The display ───────────────────────────────────────────────────────────
+const hud = createHud(document.body, { title: DRIVE.about, assumed: DRIVE.assumed, credits: DRIVE.credits }, (key) => pressed(new KeyboardEvent("keydown", { key })), (i) => void pickView(VIEWS[i]));
+const VIEW_NAMES = TRAIN.model ? VIEWS.map((v) => CALLED[v]) : [];
 
-    const label = notch > 0 ? "POWER " + notch : notch <= EB_NOTCH ? "EMERGENCY" : notch < 0 ? "BRAKE " + -notch : "COAST";
-    const col = notch > 0 ? "#7CFC9B" : notch < 0 ? "#FF8A7A" : "#FFD479";
-    ctx.font = "700 28px ui-monospace, Menlo, monospace";
-    ctx.fillStyle = "rgba(0,0,0,0.55)";
-    ctx.fillRect(canvas.width - 220, canvas.height - 72, 196, 48);
-    ctx.fillStyle = col;
-    ctx.fillText(label, canvas.width - 204, canvas.height - 38);
-  }
-  // Engine chrome: product view stays clean — the help line fades out after
-  // ~10 s, audio status only shows when actionable, and the authoring aids
-  // (frame counter, trigger flash) live behind the D debug toggle.
-  ctx.font = "500 15px ui-monospace, Menlo, monospace";
-  const helpAlpha = debug ? 1 : Math.max(0, Math.min(1, 1 - (nowMs - Math.max(bootMs, outsideSinceMs, shownMs) - 9000) / 1500));
-  if (built) { ctx.shadowColor = "rgba(0,0,0,0.9)"; ctx.shadowBlur = 5; }
-  if (helpAlpha > 0) {
-    // White on a bright sky could not be read.
-    if (outsideOn) { ctx.fillStyle = `rgba(8,10,12,${0.5 * helpAlpha})`; ctx.fillRect(0, 0, canvas.width, 40); }
-    ctx.fillStyle = `rgba(255,255,255,${0.75 * helpAlpha})`;
-    const help = view3d()
-      ? `↑/↓ notch   space coast   ↵ confirm   H horn   T card   ${DRIVE.notes.length ? "I about this drive   " : ""}P pause   R restart   M mute   esc abandon   ·   ${outsideOn ? "V cab   " : TRAIN.model ? "V outside   " : ""}${Windscreen.keyFor(other())}C camera   ←/→ or drag look   +/− or scroll zoom`
-      : `↑/↓ notch (↓ past B4 = EB)   space coast   ↵ confirm   T card   ${DRIVE.notes.length ? "I about this drive   " : ""}H horn   P pause   R restart   M mute   D debug   esc abandon`
-        + (TRAIN.model ? "   V outside view" : "") + `   ${Windscreen.keyFor(other())}`;
-    ctx.fillText(help, 16, 26);
-  }
-  // Restarting wipes the run, so it asks first.
-  if (confirmRestart) {
-    ctx.font = "700 22px ui-monospace, Menlo, monospace";
-    ctx.fillStyle = "rgba(255,210,90,0.96)";
-    ctx.textAlign = "center";
-    ctx.fillText("Restart the service? R again to confirm — any other key cancels.", canvas.width / 2, canvas.height / 2);
-    ctx.textAlign = "left";
-    ctx.font = "500 15px ui-monospace, Menlo, monospace";
-  }
-  if (!audio.started) {
-    ctx.fillStyle = "rgba(159,255,238,0.9)";
-    ctx.fillText("♪ press any key", 16, 48);
-  } else if (audio.muted) {
-    ctx.fillStyle = "rgba(255,138,122,0.9)";
-    ctx.fillText("♪ muted (M)", 16, 48);
-  }
-  ctx.shadowColor = "transparent";
-  if (debug && film) {
-    // Live frame + source-time readout (pause over a switch and read off the frame).
-    ctx.fillStyle = "rgba(255,255,255,0.7)";
-    ctx.fillText(`frame ${frameIdx}   ·   src t=${film.coord.frameToSrcT(frameIdx).toFixed(2)} s`, 16, 70);
-  }
-  if (paused) {
-    ctx.fillStyle = "rgba(255,210,90,0.96)";
-    ctx.fillText(debug ? "⏸ PAUSED    , / .  step ±1 frame    [ / ]  step ±10" : "⏸ PAUSED", 16, 92);
-  }
+/** The clock as it is shown: it rolls over a wait that is cut short. */
+function clockShown(v: ServiceView): ServiceView {
+  if (!clockRoll) return v;
+  const f = Math.min(1, (nowMs - clockRoll.t0) / clockRoll.durMs), clockS = clockRoll.fromS + (clockRoll.toS - clockRoll.fromS) * f;
+  if (f >= 1) clockRoll = null;
+  return { ...v, clockS, clock: formatClock(clockS) };
+}
 
-  // Trigger flash (chime / switch / …) — authoring aid for pinning event
-  // timestamps; debug only.
-  if (debug && nowMs < trigFlashUntil) {
-    ctx.font = "700 38px ui-monospace, Menlo, monospace";
-    ctx.fillStyle = "rgba(124,252,155,0.96)";
-    ctx.textAlign = "center";
-    ctx.fillText("⚙ " + prevTrig, canvas.width / 2, 76);
-    ctx.textAlign = "left";
+function display(frameIdx: number) {
+  if (finished || waiting) { hud.hide(); return; }
+  const v = SERVICE.view(), instruments = !outsideOn && !cab && TRAIN.hud?.draw ? TRAIN.hud : null, card = cab?.card, reads = hud.sheet === "timetable" && !outsideOn;
+  if (instruments) { instruments.draw!(ctx, { kmh: vel * KMH, notch, atEnd: pos >= LEG.totalM }); drawnOver = true; }
+  if (cardDue) {
+    cardDue = false;
+    const now = cardOf(wholeCard(), v);
+    hud.card(now);
+    card?.write(onPaper(now, card.form));
   }
+  card?.read(reads);
+  const brings = other();
+  hud.show({
+    view: clockShown(v), signal: TRAFFIC?.signal ?? null, wait: TRAFFIC?.wait(nowMs, v) ?? [], news, scored: scored && nowMs < scored.until ? scored : null,
+    kmh: vel * KMH, notch, nowMs, paused, restart: confirmRestart, other: brings && { sight: brings, coming: ahead.coming !== null },
+  }, {
+    panel: instruments?.panel ?? null, paper: card && reads ? card.place : null, views: { names: VIEW_NAMES, now: VIEWS.indexOf(viewOn()) }, outside: outsideOn || (!BUILT && ahead.shows === "world"),
+    sound: !audio.started ? "none yet" : audio.muted ? "off" : "on", dip: clockRoll ? 0.75 * Math.sin((Math.PI * (nowMs - clockRoll.t0)) / clockRoll.durMs) : 0, debug: () => debugLines(v, frameIdx),
+  });
+}
 
-  if (debug) {
-    ctx.font = "500 16px ui-monospace, Menlo, monospace";
-    ctx.fillStyle = "rgba(255,255,0,0.9)";
-    const a = audio.stats();
-    const lines: string[] = [
-      `train  ${TRAIN.name}`,
-      ...(film ? [`frame  ${frameIdx} / ${film.frames - 1}`] : []),
-      `pos    ${pos.toFixed(1)} / ${LEG.totalM.toFixed(1)} m`,
-      `you    ${(vel * KMH).toFixed(1)} km/h`,
-      ...(film ? [`driver ${Math.round(film.coord.speedAt(film.coord.frameToSrcT(frameIdx)) * KMH)} km/h @ this frame`] : []),
-      `audio  ${a.state}${a.state === "running"
-        ? `  pull ${Number(a.pull).toFixed(2)}  revs ${Math.round(Number(a.revs))}  ${Number(a.bar).toFixed(1)} bar  others ${a.others}  trig ${a.trig}`
-        : ""}`,
-    ];
-    const v = SERVICE.view();
-    lines.push(
-        `svc    ${v.phase}  ${v.clock}  score ${v.score}`,
-        `next   ${v.nextStop ? `${v.nextStop.name} ${v.nextStop.distanceM.toFixed(1)} m` : v.station}`,
-        `limit  ${v.limit ? `${v.limit.kmh} km/h${v.limit.over ? " OVER" : v.limit.warn ? " warn" : ""}` : "unsourced"}  ahead ${v.limitAhead ? `${v.limitAhead.kmh} in ${v.limitAhead.distanceM.toFixed(0)} m ${v.limitAhead.brake ?? ""}` : "—"}`,
-        `ride   jerk ${v.driving.jerk}  notch ${v.driving.notch}  jolt ${v.driving.jolt}`,
-        `ask    ${v.confirm ? `${v.confirm.kind} ${v.confirm.remainS.toFixed(1)}s` : "—"}`
-        + `  device ${TRAIN.safety
-          ? `${TRAIN.safety.device} ${TRAIN.safety.cadenceM != null
-            ? `${TRAIN.safety.cadenceM}m` : `${TRAIN.safety.cadenceS}s`}/${TRAIN.safety.alertS}s`
-          : "none"}`,
-    );
-    // Drop below the Service clock panel so the two never overlap.
-    const dbgY = 260;
-    lines.forEach((s, i) => ctx.fillText(s, canvas.width - 340, dbgY + i * 22));
-  }
+/** The authoring aids: which frame of the Recording is shown, and what the parts of the drive make of it. */
+function debugLines(v: ServiceView, frameIdx: number): string[] {
+  const a = audio.stats(), { safety } = TRAIN;
+  return [
+    ...(paused ? ["PAUSED  , .  one frame   [ ]  ten"] : []),
+    `train  ${TRAIN.name}`,
+    ...(film ? [`frame  ${frameIdx} / ${film.frames - 1}   src t=${film.coord.frameToSrcT(frameIdx).toFixed(2)} s`] : []),
+    `pos    ${pos.toFixed(1)} / ${LEG.totalM.toFixed(1)} m`,
+    `you    ${(vel * KMH).toFixed(1)} km/h`,
+    ...(film ? [`driver ${Math.round(film.coord.speedAt(film.coord.frameToSrcT(frameIdx)) * KMH)} km/h @ this frame`] : []),
+    `audio  ${a.state}${a.state === "running" ? `  pull ${Number(a.pull).toFixed(2)}  revs ${Math.round(Number(a.revs))}  ${Number(a.bar).toFixed(1)} bar  others ${a.others}  trig ${a.trig}` : ""}`,
+    `svc    ${v.phase}  ${v.clock}  score ${v.score}`,
+    `next   ${v.nextStop ? `${v.nextStop.name} ${v.nextStop.distanceM.toFixed(1)} m` : v.station}`,
+    `signal ${TRAFFIC?.signal ? `${TRAFFIC.signal.name ?? TRAFFIC.signal.id} ${TRAFFIC.signal.kind} ${TRAFFIC.signal.aspect} ${TRAFFIC.signal.distanceM.toFixed(0)} m` : "—"}`,
+    `limit  ${v.limit ? `${v.limit.kmh} km/h${v.limit.over ? " OVER" : v.limit.warn ? " warn" : ""}` : "unsourced"}  ahead ${v.limitAhead ? `${v.limitAhead.kmh} in ${v.limitAhead.distanceM.toFixed(0)} m ${v.limitAhead.brake ?? ""}` : "—"}`,
+    `ride   jerk ${v.driving.jerk}  notch ${v.driving.notch}  jolt ${v.driving.jolt}`,
+    `ask    ${v.confirm ? `${v.confirm.kind} ${v.confirm.remainS.toFixed(1)}s` : "—"}  device ${safety ? `${safety.device} ${safety.cadenceM != null ? `${safety.cadenceM}m` : `${safety.cadenceS}s`}/${safety.alertS}s` : "none"}`,
+  ];
 }
 
 // ── The Service tick ─────────────────────────────────────────────────────
@@ -574,10 +543,7 @@ function serviceTick(dt: number) {
     } else if (c.cmd === "compress") {
       TRAFFIC?.tick(c.jumpS, standing());
       // The clock has already rolled inside the runner; show it rolling.
-      if (!REDUCED_MOTION) {
-        clockRoll = { fromS: SERVICE.view().clockS - c.jumpS, toS: SERVICE.view().clockS, t0: nowMs, durMs: c.fadeS * 1000 };
-        fade = { t0: nowMs, durMs: c.fadeS * 1000 };
-      }
+      if (!REDUCED_MOTION) clockRoll = { fromS: SERVICE.view().clockS - c.jumpS, toS: SERVICE.view().clockS, t0: nowMs, durMs: c.fadeS * 1000 };
     }
   }
 
@@ -590,23 +556,7 @@ function serviceTick(dt: number) {
     // screen only. A confirm answered needs no sound at all — the prompt
     // clearing IS the feedback.
     else if (e.type === "confirm-due" && e.kind === "device") audio.serviceSound("device");
-    else if (e.type === "confirm" && !e.ok) {
-      // Named, because "Missed confirmation" alone does not say WHICH — and the
-      // generic penalty toast below stands down for exactly this reason.
-      toast(`${e.label} — not answered −${SERVICE.rules.penMissedConfirm}`, "bad");
-    } else if (e.type === "stop") {
-      const cm = Math.round(Math.abs(e.errorM) * 100);
-      const err = `${e.errorM >= 0 ? "+" : "−"}${cm} cm`;
-      toast(e.score == null ? `${e.station} — ${err}` : `${e.station} — ${err} · ${Math.round(e.score)} pts`);
-    } else if (e.type === "departure" && e.deltaS != null) {
-      toast(`Departed ${e.station} ${e.deltaS > 0 ? "+" : ""}${e.deltaS}s${e.keptS ? `, ${e.keptS}s of it kept by a signal` : ""}`, e.early ? "bad" : "ok");
-    } else if (e.type === "overrun") {
-      toast(`Overrun at ${e.station} — placed at the stop`, "bad");
-    } else if (e.type === "signal-passed") {
-      toast(`Passed ${e.name ? `signal ${e.name}` : "a signal"} at danger −${SERVICE.rules.penSignal} — put back before it`, "bad");
-    } else if (e.type === "penalty" && !["overrun", "missed-confirm", "signal-at-danger"].includes(e.reason)) {
-      toast(`${PENALTY_LABELS[e.reason] || e.reason} −${e.points}`, "bad");
-    } else if (e.type === "finished") {
+    else if (e.type === "finished") {
       home.push(e.scorecard);
       if (legAt < DRIVE.legs.length - 1) { void changeEnds(legAt + 1, SERVICE.view().clockS); return; }
       finished = true;
@@ -615,6 +565,7 @@ function serviceTick(dt: number) {
   }
 
   const v = SERVICE.view();
+  toldOf(v, events);
   // The system holds the handle in EB for the release lockout.
   if (v.ebLock.active) notch = EB_NOTCH;
   // One tone close under a sourced limit, and another over it, for as long as it is.
@@ -622,12 +573,25 @@ function serviceTick(dt: number) {
   else if (v.limit?.warn) audio.serviceSound("limit_warn");
 }
 
+/** What the display has to say of a tick. */
+function toldOf(v: ServiceView, events: ServiceEvent[]) {
+  if (events.some((e) => ["departure", "stop", "overrun", "arrival"].includes(e.type))) cardDue = true;
+  const did = watchScore(v, events);
+  if (did) scored = { ...together(scored && nowMs < scored.until ? scored : null, did), until: nowMs + SCORED_MS };
+  if (v.limit?.assumed && !toldAssumed) { toldAssumed = true; tell(NO_LIMIT(v.limit.kmh)); }
+}
+
 function tick(dt: number) {
   ({ pos, vel } = step(PHYS, { pos, vel }, { dt, notch, gradient: proto?.gradient(pos) ?? LEG.gradient(pos), totalM: LEG.totalM }));
   serviceTick(dt);
 }
 
-let shownMs = 0, toldMs = 0;
+let toldMs = 0, drawnOver = false;
+/** The canvas lies over the worlds in 3D, and is wiped only if something was drawn on it. */
+function wipe() {
+  if (drawnOver) ctx.clearRect(0, 0, canvas.width, canvas.height);
+  drawnOver = false;
+}
 function frame(now: number) {
   if (last == null) last = now;
   if (now - last < QUICK_MS) quickMs = now;
@@ -636,20 +600,13 @@ function frame(now: number) {
   nowMs = now;
   // The built world is made ahead of the train. Should it ever fall behind, clock and train wait for it.
   const there = ahead.shows === "film" || (outside?.readyAt(pos) ?? false);
-  if (waiting && there && outside) { waiting = false; say(null); shownMs = now; if (BUILT) DriveNotes.open(DRIVE, now); }
+  if (waiting && there && outside) { waiting = false; say(null); }
   const live = !paused && !finished && !waiting && there;
   if (live) {
     if (hands) drivenByHands(dt); else tick(dt);
   }
   const idx = film ? film.frameAt(pos) : 0;
-  if (live) {
-    const astat = audio.stats();             // flash on screen whenever a trigger fires
-    // stats() is a debug bag of mixed types; the trigger label is the one field
-    // the engine reads back out of it.
-    const trig = String(astat.trig ?? "");
-    if (trig && trig !== prevTrig) { prevTrig = trig; trigFlashUntil = now + 1800; }
-  }
-  listener.tell(audio, { posM: pos, velMs: vel, notch, live }, { outside, outsideOn, eye: cab?.eye ?? PLAIN_EYE });
+  listener.tell(audio, { posM: pos, velMs: vel, notch, live }, { outside, outsideOn: outsideOn && !outside?.shown.aboard, eye: seated() });
   if (sourceReady) film?.source.ensure(idx);  // keeps decoding, so the cab is there to cut back to
   lookAhead();
   const world = ahead.shows === "world", due = now - toldMs > 500;
@@ -657,66 +614,44 @@ function frame(now: number) {
   outside?.doors(SERVICE.view().doorsOpen);
   if (outside && due) { toldMs = now; LEG.tellTime?.(outside, SERVICE.view().clockS, pos); }
   if (outsideOn && outside) {
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
-    outside.render(pos, paused ? 0 : vel, dt);
+    wipe();
+    outside.render(pos, paused ? 0 : vel, seated(), dt);
+    const { shown } = outside;
+    if (cab) {
+      if (shown.cab) drawCab(cab, film?.source.get(idx) ?? null, world, dt, false);
+      Object.assign(cab.canvas.style, { display: shown.cab ? "block" : "none", opacity: String(shown.cab) });
+    }
+    if (viewOn() !== seen) { seen = viewOn(); if (seen !== view) tell(NO_ROOM); }
+    if (shown.view === "driver" && !shown.flying) { outsideOn = false; showView(); }
   } else {
     const fr = film?.source.get(idx) ?? null;
     if (cab) {
-      cab.into = world && outside ? outside.intoCab : null;
-      if (world && outside) outside.daylightAt(pos, cab.outside);
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-      const drawn = cab.render(fr, {
-        kmh: vel * KMH, notch, atEnd: pos >= LEG.totalM,
-        vigilance: SERVICE.view().confirm?.kind === "device",
-        doorsOpen: SERVICE.view().doorsOpen,
-      }, dt, quick && cabAgo < CAB_EVERY);
-      cabAgo = drawn ? 1 : cabAgo + 1;
+      wipe();
+      cabAgo = drawCab(cab, fr, world, dt, quick && cabAgo < CAB_EVERY) ? 1 : cabAgo + 1;
     } else if (world || proto?.world()) {
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      wipe();
     } else if (fr) {
       drawCover(fr);
+      drawnOver = true;
     }
     // Behind the film the built world goes along, and is drawn now and then, so that what is new in it is on the graphics card.
-    if (world || (built && due)) outside?.renderFrom(pos, paused ? 0 : vel, cab?.eye ?? PLAIN_EYE, quick && cabAgo === 1);
+    if (world || (built && due)) outside?.renderFrom(pos, paused ? 0 : vel, seated(), quick && cabAgo === 1);
     else if (built) outside?.follow(pos, vel);
     proto?.render(pos, paused ? 0 : vel);
   }
-  serviceHud();
-  hud(idx);
-  // The card is paper, but the times on it are live: it fills in as the run is
-  // worked. Only while it is actually up, and only twice a second — building a
-  // scorecard means walking every station, and rewriting the card's markup at
-  // frame rate would also throw away the scroll position of a 17-stop table on
-  // every frame.
-  if (live && TimetableCard.shown() && now - cardPaintedMs > 500) {
-    cardPaintedMs = now;
-    TimetableCard.update(wholeCard(), SERVICE.view(), DRIVE.notes);
-  }
-  DriveNotes.tick(DRIVE, now);
-  Windscreen.tick(now);
+  display(idx);
   requestAnimationFrame(frame);
 }
 
-// The gameplay chrome, drawn under the cab HUD skin so the instruments stay on
-// top. Nothing here mutates the runner.
-function serviceHud() {
-  if (finished || waiting) return;
-  const v = SERVICE.view();
-  let shown: ServiceView = v;
-  if (clockRoll) {
-    const f = Math.min(1, (nowMs - clockRoll.t0) / clockRoll.durMs);
-    if (f >= 1) clockRoll = null;
-    else shown = Object.assign({}, v, {
-      clock: formatClock(clockRoll.fromS + (clockRoll.toS - clockRoll.fromS) * f),
-    });
-  }
-  let dip: CompressFade | null = null;
-  if (fade) {
-    const f = (nowMs - fade.t0) / fade.durMs;
-    if (f >= 1) fade = null;
-    else dip = { alpha: 0.75 * Math.sin(Math.PI * f) };   // in and back out
-  }
-  ServiceHud.draw(ctx, shown, { toasts, nowMs, fade: dip, bright: built, signal: TRAFFIC?.signal, wait: TRAFFIC?.wait(nowMs, v) });
+/** The cab, lit by what is before its windows: the film, or the built world. Returns whether it was drawn anew. */
+function drawCab(cab: CabView, fr: VideoFrame | null, world: boolean, dt: number, rests: boolean): boolean {
+  cab.into = world && outside ? outside.intoCab : null;
+  if (world && outside) outside.daylightAt(pos, cab.outside);
+  return cab.render(fr, {
+    kmh: vel * KMH, notch, atEnd: pos >= LEG.totalM,
+    vigilance: SERVICE.view().confirm?.kind === "device",
+    doorsOpen: SERVICE.view().doorsOpen,
+  }, dt, rests);
 }
 
 // ── The autopilot, for the checks that drive the page (tests/drive-browser.ts) ──
@@ -764,6 +699,7 @@ if (import.meta.env.DEV) {
     get outside() { return outside; },
     get cab() { return cab; },
     get shows() { return ahead.shows; },
+    get view() { return viewOn(); },
     get film() { return film; },
     get traffic() { return TRAFFIC; },
     get waiting() { return waiting; },
@@ -824,11 +760,11 @@ async function openFilm({ source, coord }: NonNullable<Drive["film"]>) {
     else {
       console.error(err);
       // The simulation needs no footage, so a Unit with a model can still be driven.
-      if (!outsideOn) await toggleOutside();
+      if (!outsideOn) await changeView(1, true);
       if (!outsideOn) { say("ERROR: " + why); return; }
       noCab = why;
-      nowMs = performance.now();             // no frame has set it yet, and toasts expire by it
-      toast(why, "bad");
+      nowMs = performance.now();             // no frame has set it yet, and news goes by it
+      refuse(why);
     }
   }
   say(null);

@@ -39,9 +39,12 @@ railway, not a separate game.
 - **Said-when-assumed rule.** "If it isn't sourced, it isn't shown" is about claims. The
   built world has to show something everywhere, so the rule is split: where a thing *is*
   must be sourced; what it *looks like* is generic, and the game says so on every drive
-  (key `I`, the card, the debrief). What nobody maps is left out: no weather, no moon.
+  (key `I`, the debrief, and the display where it bears on the driving). What nobody maps is left out: no weather, no moon.
   The sky has clouds all the same, as one without looks like no real one: each date and place
   has one of six generic kinds of sky for the whole drive, which is no claim about that day.
+  What grows on a piece of land is sourced, from the national land-use map; which plant stands
+  where on it, and what the Season makes of it, is generic. Land by the sea that no map names,
+  narrow and with water on both sides, is taken for a pier of stone.
   Signals are the exception, because trains cannot be kept apart without them: where none
   is mapped they are placed by rule, and the game says how many.
 - **Made-as-it-goes rule.** A run can be 632 km, so no world is made in advance for one.
@@ -80,7 +83,7 @@ railway, not a separate game.
   drives, over bare ground level with the track. Without the timetable there are no trains
   to choose, and the page says what is missing.
 - Credits are owed for all of it wherever it is seen: OpenStreetMap, Direção-Geral do
-  Território, Copernicus and Spain's IGN, EUBUCCO, ESA WorldCover, and CP. The photographs its
+  Território (heights, and the land-use map COS 2023, CC BY 4.0), Copernicus and Spain's IGN, EUBUCCO, ESA WorldCover, and CP. The photographs its
   surfaces and clouds are made from are free of rights, and are credited too
   (`assets/surfaces/credits.json`, `assets/skies/credits.json`).
 - The rail's height across long bridges is carried over from either side, so the Tagus
