@@ -29,9 +29,10 @@ import { arms, feet, named, railBridges, tooNear, Tracks, unheld } from "./aroun
 import { planOf } from "../src/route/road-bridges.ts";
 
 import type { BufferGeometry } from "three";
+import type { Alignment } from "../src/route/alignment.ts";
 import type { ServiceRun, ServiceSources } from "../src/content/timetabled-service.ts";
 import type { Stretch } from "../src/route/near-track.ts";
-import type { Tunnels } from "../src/route/tunnels.ts";
+import { Tunnels } from "../src/route/tunnels.ts";
 import type { Made, Wanted } from "../src/route/world-builder.ts";
 import type { TrainProfile } from "../schemas/types.js";
 
@@ -91,7 +92,7 @@ async function assemble(sources: ServiceSources<TrainProfile>, id: string): Prom
   const date = new Date(Date.parse(tt.feed.from) + tt.calendars[trip.calendar].indexOf("1") * 86_400_000).toISOString().slice(0, 10);
   return (await timetabledService(sources, trip.number, date))!.runs.map((run) => ({ run, builder: new WorldBuilder({
     index: sources.index, piece: sources.piece, scenery: readJson("scenery/index.json"), ground: async (q) => square(`scenery/ground/${q}.json`), things: async (q) => square(`scenery/things/${q}.json`),
-    rock: readJson("network/rock.json"), bridges: readJson("network/bridges.json"),
+    rock: readJson("network/rock.json"), bridges: readJson("network/bridges.json"), tunnels: readJson("network/tunnels.json"),
   }, { track: runTrack(run), names: {}, sleeperSpacingM: 0.6, wireM: 5.5 }, null) }));
 }
 
@@ -142,12 +143,19 @@ async function look({ run, builder }: { run: ServiceRun; builder: WorldBuilder }
     const open = bare.filter(({ x, y }) => !mouths.some((m) => Math.hypot(m.x - x, m.y - y) < 60));
     if (open.length > 4) found.push({ path, posM: line.locate(open[0].x, open[0].y).s - nose, what: `there is no ground on ${open.length} m2, ${line.locate(open[0].x, open[0].y).off.toFixed(0)} m to the right` });
 
-    // Ground seen from behind is black: that is meant for whoever looks up through a gap, not for a face beside a tunnel's mouth.
-    const turned = backwards(made.ground).map(({ x, y, m2 }) => ({ m2, ...line.locate(made.centre.x + x, made.centre.y + y) })).filter(({ off }) => Math.abs(off) < 60), m2 = turned.reduce((sum, t) => sum + t.m2, 0);
-    if (m2 > 5) found.push({ path, posM: turned.reduce((a, b) => (b.m2 > a.m2 ? b : a)).s - nose, what: `${m2.toFixed(0)} m2 of ground show their black back` });
-
     // Round every track there is.
-    const [tx, ty] = id.split("_").map(Number), here = [...new Set(builder.pathNear(id).map((i) => Math.floor(line.along[i] / STRETCH_M)))].slice(0, 4), laid = (await Promise.all(here.map((n) => inside(builder).stretch(n)))).flatMap((v) => v.stretch.laid), tracks = new Tracks(laid);
+    const [tx, ty] = id.split("_").map(Number), here = [...new Set(builder.pathNear(id).map((i) => Math.floor(line.along[i] / STRETCH_M)))].slice(0, 4), stretches = await Promise.all(here.map((n) => inside(builder).stretch(n))), laid = stretches.flatMap((v) => v.stretch.laid), tracks = new Tracks(laid);
+    const bores = [...new Map(stretches.flatMap((v) => v.stretch.tunnels).map((b) => [boreId(b), b])).values()];
+    // Ground seen from behind is black: that is meant for whoever looks up through a gap, not for a face beside a tunnel's mouth. What the walls of one hide does not count.
+    const turned = backwards(made.ground).map(({ x, y, m2 }) => ({ m2, ...line.locate(made.centre.x + x, made.centre.y + y) })).filter(({ s, off }) => Math.abs(off) < 60 && !bores.some((b) => s > b.from && s < b.to)), m2 = turned.reduce((sum, t) => sum + t.m2, 0);
+    if (m2 > 5) found.push({ path, posM: turned.reduce((a, b) => (b.m2 > a.m2 ? b : a)).s - nose, what: `${m2.toFixed(0)} m2 of ground show their black back` });
+    // Through a crack in the ground one sees the sky. Where it is cut for a tunnel there are walls.
+    const split = cracks(made.ground).map(({ x, y, m }) => ({ m, ...line.locate(made.centre.x + x, made.centre.y + y) })).filter(({ s, off }) => Math.abs(off) < 40 && s > nose - 60 && s < end && !bores.some((b) => s > b.from - 30 && s < b.to + 30)), widest = split.reduce((a, b) => (b.m > a.m ? b : a), { m: 0, s: 0, off: 0 });
+    if (split.length > 2) found.push({ path, posM: widest.s - nose, what: `the ground is cracked in ${split.length} places, by up to ${widest.m.toFixed(1)} m`, note: `${widest.off.toFixed(0)} m to the right` });
+    if (bores.length) for (const [what, g] of [["ground", made.ground], ["a building", made.houses], ["a wall of stone", made.walls.stone], ["a wall or bridge of concrete", made.walls.plaster]] as const) if (g) {
+      const it = within(g, made.centre, line, new Tunnels(line, bores), builder.pathNear(id));
+      if (it.places > SOME) found.push({ path, posM: it.s - nose, what: `${what} comes into a tunnel in ${it.places} places`, note: it.note });
+    }
     if (laid.length) {
       for (const [what, g, fence] of [["a building", made.houses, false], ["a wall of stone", made.walls.stone, true], ["a wall or bridge of concrete", made.walls.plaster, true], ["steel of a road bridge", made.walls.steel, true]] as const) told(tooNear(what, g, made.centre, tracks, fence));
       const things = inside(builder).land.things((tx + 0.5) * TILE_M, (ty + 0.5) * TILE_M), rails = railsIn(laid), ground = (x: number, y: number) => inside(builder).land.at(x, y);
@@ -207,6 +215,22 @@ function backwards(g: BufferGeometry): { x: number; y: number; m2: number }[] {
   return out;
 }
 
+/** Corners of ground that lie on the edge of another piece of it, but higher or lower: where, and by how much (m). */
+function cracks(g: BufferGeometry): { x: number; y: number; m: number }[] {
+  const a = g.getAttribute("position").array, index = g.index!.array, edges = new Map<string, { n: number; p: number; q: number }>(), key = (k: number) => [0, 1, 2].map((c) => Math.round(a[k + c] * 50)).join(" "), cells = new Map<string, Set<number>>(), WIDE_M = 5, cell = (v: number) => Math.floor(v / WIDE_M);
+  for (let i = 0; i < index.length; i += 3) for (let k = 0; k < 3; k++) { const p = 3 * index[i + k], q = 3 * index[i + ((k + 1) % 3)], id = [key(p), key(q)].sort().join("|"), e = edges.get(id); if (e) e.n++; else edges.set(id, { n: 1, p, q }); }
+  // A face that stands upright there closes it.
+  const upright = new Set<string>(), plan = (k: number) => `${Math.round(a[k] * 20)} ${Math.round(a[k + 2] * 20)}`;
+  for (let i = 0; i < index.length; i += 3) { const [o, p, q] = [3 * index[i], 3 * index[i + 1], 3 * index[i + 2]]; if (Math.abs((a[p] - a[o]) * (a[q + 2] - a[o + 2]) - (a[q] - a[o]) * (a[p + 2] - a[o + 2])) < 0.01 && Math.max(a[o + 1], a[p + 1], a[q + 1]) - Math.min(a[o + 1], a[p + 1], a[q + 1]) > 0.25) for (const k of [o, p, q]) upright.add(plan(k)); }
+  const rim = (k: number) => [a[k], a[k + 2]].some((v) => Math.abs(v) < 0.05 || Math.abs(Math.abs(v) - TILE_M) < 0.05), free = [...edges.values()].filter(({ n, p, q }) => n === 1 && Math.hypot(a[p] - a[q], a[p + 2] - a[q + 2]) > 0.05), out: { x: number; y: number; m: number }[] = [];
+  for (const { p, q } of free) for (const k of [p, q]) if (!rim(k) && !upright.has(plan(k))) { const id = `${cell(a[k])} ${cell(a[k + 2])}`; if (!cells.has(id)) cells.set(id, new Set()); cells.get(id)!.add(k); }
+  for (const { p, q } of free) for (let i = cell(Math.min(a[p], a[q])); i <= cell(Math.max(a[p], a[q])); i++) for (let j = cell(Math.min(a[p + 2], a[q + 2])); j <= cell(Math.max(a[p + 2], a[q + 2])); j++) for (const k of cells.get(`${i} ${j}`) ?? []) {
+    const [dx, dz] = [a[q] - a[p], a[q + 2] - a[p + 2]], f = ((a[k] - a[p]) * dx + (a[k + 2] - a[p + 2]) * dz) / (dx * dx + dz * dz), m = Math.abs(a[k + 1] - a[p + 1] - f * (a[q + 1] - a[p + 1]));
+    if (f > 0.02 && f < 0.98 && m > 0.25 && m < 4 && Math.hypot(a[p] + f * dx - a[k], a[p + 2] + f * dz - a[k + 2]) < 0.02) out.push({ x: a[k], y: -a[k + 2], m });
+  }
+  return out;
+}
+
 /** Places in a tile, a metre apart, with no ground over or under them. */
 function holes(g: BufferGeometry): [x: number, y: number][] {
   const a = g.getAttribute("position").array, index = g.index!.array, covered = new Uint8Array(TILE_M * TILE_M), out: [number, number][] = [];
@@ -221,6 +245,26 @@ function holes(g: BufferGeometry): [x: number, y: number][] {
   }
   for (let r = 1; r < TILE_M - 1; r++) for (let c = 1; c < TILE_M - 1; c++) if (!covered[r * TILE_M + c]) out.push([c + 0.5, r + 0.5]);
   return out;
+}
+
+/** Of a surface, what is inside a tunnel, from its floor to its vault: how many places, and where the furthest in is. */
+function within(g: BufferGeometry, centre: { x: number; y: number; z: number }, line: Alignment, tunnels: Tunnels, near: number[]): { places: number; s: number; note: string } {
+  const WIDE_M = 20, cells = new Map<string, number>(), key = (x: number, y: number) => `${Math.floor(x / WIDE_M)} ${Math.floor(y / WIDE_M)}`, { points: p } = line;
+  for (const i of near) for (const u of [-1, 0, 1]) for (const v of [-1, 0, 1]) if (tunnels.bores.some((b) => line.along[i] > b.from - 20 && line.along[i] < b.to + 20)) cells.set(key(p[2 * i] + u * WIDE_M, p[2 * i + 1] + v * WIDE_M), i);
+  let places = 0, most = 0, at = 0, note = "";
+  each(g, (gx, gy, gz) => {
+    const x = gx + centre.x, y = centre.y - gz, i = cells.get(key(x, y));
+    if (i === undefined) return;
+    const { s, off } = line.locate(x, y, i, 14);
+    for (const b of tunnels.bores) {
+      if (s < b.from + 0.5 || s > b.to - 0.5) continue;
+      const a = tunnels.across(b, s), up = gy + centre.z - a.z, room = Math.min(off - a.left, a.right - off, up + 0.7, Tunnels.ceiling(b.kind, a, off) - up);
+      if (room < 0.2) continue;
+      places++;
+      if (room > most) { most = room; at = s; note = `${b.kind} from ${b.from.toFixed(0)}, ${off.toFixed(1)} m to the right, ${up.toFixed(1)} m up`; }
+    }
+  });
+  return { places, s: at, note };
 }
 
 /** Places all over every triangle, FINE or closer. */

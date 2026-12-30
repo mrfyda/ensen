@@ -71,6 +71,7 @@ check("network-signals", "network/signals.json");
 check("network-films", "network/films.json");
 check("network-rock", "network/rock.json");
 check("network-bridges", "network/bridges.json");
+check("network-tunnels", "network/tunnels.json");
 check("limit-corrections", "network/limit-corrections.yaml");
 for (const f of fs.existsSync(path.join(ROOT, "network/pieces")) ? fs.readdirSync(path.join(ROOT, "network/pieces")).sort() : []) {
   check("network-piece", `network/pieces/${f}`, { id: path.basename(f, ".json") });

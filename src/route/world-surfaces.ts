@@ -7,13 +7,15 @@ import * as THREE from "three";
 
 import { FLAT, surfacePicture } from "./surface-pictures.ts";
 import { coversSky, mirrored, throwsShadow } from "./layers.ts";
+import { liningLook } from "./lining-look.ts";
 import { masonry } from "./masonry-look.ts";
 import { sleeperShape } from "./track-bed.ts";
 import { STONE_SHAPES, stoneShape } from "./track-stones.ts";
+import { LININGS, TUNNEL_LAMPS } from "./tunnel-lining.ts";
 import { shutOut } from "./tunnels.ts";
 import { tuftShape } from "./world-parts.ts";
 
-import type { Board, Part, Surface } from "./world-parts.ts";
+import type { Board, Inner, Part, Surface } from "./world-parts.ts";
 
 /** What passes is as sharp as in a picture taken in so long (s), and never blurred by more than the second (m), or sleepers would run into one. */
 const SHUTTER_S = 1 / 120, MOST_M = 0.42;
@@ -111,30 +113,6 @@ function concreteTexture() {
   return t;
 }
 
-/** Courses of cut stone, a tile of them three metres wide and high. */
-function stoneTexture() {
-  const t = painted(768, 768, (ctx) => {
-    ctx.fillStyle = "#3b3934";
-    ctx.fillRect(0, 0, 768, 768);
-    for (let row = 0; row < 8; row++) {
-      for (let x = row % 2 ? -80 : 0; x < 768; x += 160) {
-        const v = rnd(-16, 16);
-        for (const at of x < 0 ? [x, x + 768] : [x]) {
-          ctx.fillStyle = `rgb(${126 + v},${120 + v},${108 + v})`;
-          ctx.fillRect(at + 2, row * 96 + 2, 156, 92);
-        }
-      }
-    }
-    for (let i = 0; i < 14000; i++) {
-      const v = rnd(-30, 26);
-      ctx.fillStyle = `rgba(${118 + v},${112 + v},${100 + v},0.35)`;
-      ctx.fillRect(rnd(0, 768), rnd(0, 768), rnd(1, 5), rnd(1, 4));
-    }
-  });
-  t.repeat.set(1 / 3, 1 / 3);
-  return t;
-}
-
 /**
  * Zinc gone dull, with rust and dirt where a piece begins, which for a mast is its foot. What a corner's colour says is no metal
  * has the grain of concrete instead. Texture by metres round a piece and along it.
@@ -171,7 +149,7 @@ function createSurfaces(): Surfaces {
   const ballast = pictured("ballast", 0x9b9085, { vertexColors: true });
   const scatter = ballast.clone();
   Object.assign(scatter, { alphaMap: surfacePicture("ballast-height", 0xc0c0c0, true), alphaTest: 0.49, alphaToCoverage: true });
-  return {
+  const all = {
     ballast: shutOut(ballast), scatter: shutOut(scatter),
     stones: shutOut(new THREE.MeshStandardMaterial({ map: surfacePicture("stone", 0xf0f0f0), vertexColors: true, roughness: 0.95 })),
     // Drawn at 0 too, or its shader would be made as the train moves off.
@@ -186,13 +164,25 @@ function createSurfaces(): Surfaces {
     wire: new THREE.MeshBasicMaterial({ color: 0x1d1a18, side: THREE.DoubleSide }),
     deck: shutOut(new THREE.MeshStandardMaterial({ map: concrete, color: 0xb5b0a6, roughness: 0.9, side: THREE.DoubleSide })),
     ground: shutOut(new THREE.MeshStandardMaterial({ map: groundTexture(), roughness: 1, side: THREE.DoubleSide, vertexColors: true }), "ground"),
-    stone: shutOut(new THREE.MeshStandardMaterial({ map: stoneTexture(), roughness: 0.95, side: THREE.DoubleSide })),
-    ashlar: masonry("ashlar"), formwork: masonry("formwork"),
-    lining: shutOut(new THREE.MeshStandardMaterial({ map: concrete, color: 0xb5b0a6, roughness: 0.9, side: THREE.DoubleSide })),
+    ashlar: masonry("ashlar"), formwork: masonry("formwork"), dressed: masonry("dressed"),
     grass: shutOut(new THREE.MeshStandardMaterial({ map: tuftTexture(), color: 0xe6dec2, alphaTest: 0.35, alphaToCoverage: true, roughness: 1 })),
     painted: shutOut(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.1 })),
-    lampglass: shutOut(new THREE.MeshStandardMaterial({ color: 0xd8dad8, roughness: 0.4, emissive: 0xffe2b0, emissiveIntensity: 0 })),
+    lampglass: alwaysLit(shutOut(new THREE.MeshStandardMaterial({ color: 0xd8dad8, roughness: 0.4, emissive: 0xffe2b0, emissiveIntensity: 0 }))), "concrete lining": liningLook("concrete"),
   };
+  // Of one kind they are all one program: the others and their pictures are made when a tunnel is.
+  for (const of of LININGS) if (of !== "concrete") Object.defineProperty(all, `${of} lining`, { enumerable: false, get: () => liningLook(of) });
+  return all as typeof all & Record<Inner, THREE.MeshStandardMaterial>;
+}
+
+/** The glass of a tunnel's lamps shines whatever the hour. Which light it has is told by its `lamp`. */
+function alwaysLit(m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
+  const before = m.onBeforeCompile, key = m.customProgramCacheKey(), light = (of: keyof typeof TUNNEL_LAMPS) => `vec3(${TUNNEL_LAMPS[of].light.map((v) => v.toFixed(2)).join(", ")})`;
+  m.onBeforeCompile = (shader, renderer) => {
+    before.call(m, shader, renderer);
+    shader.fragmentShader = shader.fragmentShader.replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\nif (vLamp > 0.5 && vDark > 0.5) totalEmissiveRadiance = 4.0 * (vLamp < 1.5 ? ${light("white")} : ${light("sodium")});`);
+  };
+  m.customProgramCacheKey = () => `${key} always lit`;
+  return m;
 }
 
 /** A station's name board, and the height of the band with its name on a wall (m). */
@@ -208,11 +198,11 @@ function within(reach: ArrayLike<number>, least: number): number {
 }
 
 /** What throws a shadow that can be told from its own colours, and what is large enough to shut out the sky. */
-const CASTS = new Set<Surface>(["ground", "ballast", "stones", "rust", "concrete", "paving", "cement", "edge", "steel", "mast", "deck", "stone", "ashlar", "formwork", "lining", "painted"]);
-const COVERS = new Set<Surface>(["ground", "ballast", "concrete", "paving", "cement", "edge", "deck", "stone", "ashlar", "formwork", "lining"]);
+const CASTS = new Set<Surface>(["ground", "ballast", "stones", "rust", "concrete", "paving", "cement", "edge", "steel", "mast", "deck", "ashlar", "formwork", "dressed", ...LININGS.map((of): Inner => `${of} lining`), "painted"]);
+const COVERS = new Set<Surface>(["ground", "ballast", "concrete", "paving", "cement", "edge", "deck", "ashlar", "formwork", ...LININGS.map((of): Inner => `${of} lining`)]);
 
 /** What is large enough to be told in water. */
-const MIRRORED = new Set<Surface>(["ground", "concrete", "cement", "mast", "deck", "stone", "ashlar", "formwork"]);
+const MIRRORED = new Set<Surface>(["ground", "concrete", "cement", "mast", "deck", "ashlar", "formwork"]);
 
 /** Makes meshes of parts, and unmakes them. */
 export class Mesher {

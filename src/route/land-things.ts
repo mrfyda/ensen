@@ -102,6 +102,10 @@ export interface Rails {
   floor(x: number, y: number): number;
   /** Metres to the nearest track out in the open, or Infinity where that is far. */
   apart(x: number, y: number): number;
+  /** Where a wall holds up track above other track near a place: a point of it, the way it faces, and how high the ground is behind it (m above the sea). */
+  step?(x: number, y: number): { x: number; y: number; nx: number; ny: number; z: number } | null;
+  /** The top of a tunnel under a place (m above the sea); -Infinity where there is none. */
+  roof?(x: number, y: number): number;
 }
 
 /** Where things stand on, in the scene of one tile. */
@@ -131,6 +135,17 @@ const STANDS_OUT_M = 3.2;
 const COLUMN_M = 2.05;
 /** Room under a roof over a platform. */
 const HEADROOM_M = 2.9;
+/** From the middle of open track to the corner of a house, at least: the map is a metre or two out at times. */
+const HOUSE_M = 3.1;
+/** How far, and which way, a corner of a house has to move to leave a train room. */
+function outOfRoom(x: number, y: number, rails: Rails): THREE.Vector2 | null {
+  const d = rails.apart(x, y);
+  if (d >= HOUSE_M || d < 0.5) return null;
+  const e = 0.3, way = new THREE.Vector2(rails.apart(x + e, y) - rails.apart(x - e, y), rails.apart(x, y + e) - rails.apart(x, y - e));
+  return way.lengthSq() > 1e-6 ? way.setLength(HOUSE_M - d) : null;
+}
+/** Land that a wall holds back is this far from level on either side of it (m). */
+const SLOPES_M = 2.2;
 /** Metres from a place to an outline. */
 const edgeAway = (x: number, y: number, p: number[]) => { let least = Infinity; for (let i = 0; i < p.length; i += 2) { const j = (i + 2) % p.length, dx = p[j] - p[i], dy = p[j + 1] - p[i + 1], f = Math.max(0, Math.min(1, ((x - p[i]) * dx + (y - p[i + 1]) * dy) / (dx * dx + dy * dy || 1))); least = Math.min(least, Math.hypot(p[i] + f * dx - x, p[i + 1] + f * dy - y)); } return least; };
 
@@ -299,14 +314,14 @@ export class SquareThings {
     const least = new Map<number, number>();
     return this.build((this.byTile.get(tile) ?? []).filter((i) => {
       if (this.isHung(i)) return false;
-      const floor = this.floorOver(i, rails);
+      const floor = this.floorOver(i, rails, ground);
       if (floor > -Infinity) least.set(i, floor);
       return floor < Infinity;
-    }), at, ground, { near: rails.near, apart: rails.apart, close, tops, stone, within: (x, y, m) => rails.all.some((t) => Math.abs(t.x - x) < m && Math.abs(t.y - y) < m && Math.hypot(t.x - x, t.y - y) < m), line: (outline) => nearestTrack(outline, at, rails) }, least);
+    }), at, ground, { near: rails.near, apart: rails.apart, close, tops, stone, off: (x, y) => outOfRoom(x, y, rails), within: (x, y, m) => rails.all.some((t) => Math.abs(t.x - x) < m && Math.abs(t.y - y) < m && Math.hypot(t.x - x, t.y - y) < m), line: (outline) => nearestTrack(outline, at, rails) }, least);
   }
 
   /** How high a building must begin to stand clear of what runs under it: Infinity on open track, -Infinity if there is nothing. */
-  private floorOver(i: number, { all }: Rails): number {
+  private floorOver(i: number, { all, roof }: Rails, ground: GroundAt): number {
     const b = this.buildings!, [x0, y0, x1, y1] = b.box.subarray(4 * i, 4 * i + 4);
     if (b.base.has(i)) return -Infinity;
     let floor = -Infinity;
@@ -320,6 +335,12 @@ export class SquareThings {
       }
       if (within || least < 1.7) floor = Math.max(floor, t.open ? Infinity : t.z + OVER_M);
     }
+    // A covered way that rises out of the ground carries what is over it, and leaves no room for what only reaches into it.
+    if (roof && all.length) {
+      let on = 0, n = 0, top = -Infinity;
+      walk(b, i, 4, (x, y) => { const v = roof(x, y); n++; if (v > ground(x, y) + 0.3) { on++; top = Math.max(top, v); } });
+      if (on) floor = Math.max(floor, on > 0.6 * n ? top : Infinity);
+    }
     return floor;
   }
 
@@ -329,7 +350,7 @@ export class SquareThings {
     return b ? this.build(Array.from({ length: count(b) }, (_, i) => i).filter((i) => !b.base.has(i) && !this.isHung(i) && (b.box[4 * i + 2] - b.box[4 * i]) * (b.box[4 * i + 3] - b.box[4 * i + 1]) > 90), at, ground, null) : null;
   }
 
-  private build(which: number[], at: Place, ground: GroundAt, seen: { near(x: number, y: number): boolean; apart(x: number, y: number): number; close(x: number, y: number): boolean; tops: Stand[]; within(x: number, y: number, m: number): boolean; stone: House["stone"]; line(outline: THREE.Vector2[]): THREE.Vector2 | null } | null, least?: Map<number, number>): THREE.BufferGeometry | null {
+  private build(which: number[], at: Place, ground: GroundAt, seen: { near(x: number, y: number): boolean; apart(x: number, y: number): number; close(x: number, y: number): boolean; tops: Stand[]; off(x: number, y: number): THREE.Vector2 | null; within(x: number, y: number, m: number): boolean; stone: House["stone"]; line(outline: THREE.Vector2[]): THREE.Vector2 | null } | null, least?: Map<number, number>): THREE.BufferGeometry | null {
     const out = new Houses(), here = (x: number, y: number) => ground(x + at.x, y + at.y) - at.z;
     for (const i of which) {
       const it = this.stand(i, at, here, seen, least?.get(i));
@@ -342,11 +363,12 @@ export class SquareThings {
   }
 
   /** One building where it stands, on ground in the heights of its tile. */
-  private stand(i: number, at: Place, here: GroundAt, seen: { close(x: number, y: number): boolean } | null, least = -Infinity): House | null {
+  private stand(i: number, at: Place, here: GroundAt, seen: { close(x: number, y: number): boolean; off(x: number, y: number): THREE.Vector2 | null } | null, least = -Infinity): House | null {
     const b = this.buildings!, outline: THREE.Vector2[] = [];
     for (let k = b.start[i]; k < b.start[i + 1]; k++) outline.push(new THREE.Vector2(b.x[k] - at.x, b.y[k] - at.y));
     if (outline.length < 3) return null;
     if (THREE.ShapeUtils.isClockWise(outline)) outline.reverse();
+    if (seen && !b.base.has(i) && !this.raised.has(i) && !["canopy", "roof"].includes(this.kinds.buildingKinds[b.kind[i]])) for (const v of outline) { const off = seen.off(v.x + at.x, v.y + at.y); if (off) v.add(off); }
     const kind = this.kinds.buildingKinds[b.kind[i]], c = middleOf(outline), middle = here(c.x, c.y), heights = seen ? outline.map((v) => here(v.x, v.y)) : [];
     const raised = this.raised.get(i), under = raised ?? b.base.get(i), lifted = under !== undefined, low = Math.min(middle, ...heights), high = Math.max(middle, ...heights), h = b.h[i] / 10, thin = kind === "canopy" || kind === "roof", floor = least - at.z;
     // Uphill a house is lower than it is in the middle, but not buried.
@@ -359,7 +381,7 @@ export class SquareThings {
   names(tile: string, at: Place, ground: GroundAt, rails: Rails, nameOf: (name: string) => string): Board[] {
     const out: Board[] = [], { all } = rails, here = (x: number, y: number) => ground(x + at.x, y + at.y) - at.z;
     for (const i of this.byTile.get(tile) ?? []) {
-      const name = this.named.get(i), it = name === undefined || this.floorOver(i, rails) > -Infinity ? null : this.stand(i, at, here, { close: () => true });
+      const name = this.named.get(i), it = name === undefined || this.floorOver(i, rails, ground) > -Infinity ? null : this.stand(i, at, here, { close: () => true, off: () => null });
       if (!it || it.lifted || !all.length) continue;
       const text = nameOf(name!), c = middleOf(it.outline), rail = all.reduce((a, b) => (Math.hypot(b.x - at.x - c.x, b.y - at.y - c.y) < Math.hypot(a.x - at.x - c.x, a.y - at.y - c.y) ? b : a)), way = new THREE.Vector2(rail.x - at.x - c.x, rail.y - at.y - c.y);
       if (way.length() > 60) continue;
@@ -519,14 +541,17 @@ export class SquareThings {
       const lay = () => { (kind === "noise_barrier" || (town && kind !== "city_wall") ? plaster : stone).add({ points, foot, top, kind, paint: town && kind === "wall" ? 1.05 + 0.4 * light : 0.9 + 0.2 * light }); points = []; foot = []; top = []; };
       const way: [number, number][] = [];
       walk(w, i, 3, (px, py) => { way.push([px, py]); });
-      way.forEach(([px, py], k) => {
-        const own = here(px, py);
+      way.forEach(([mx, my], k) => {
+        const own = here(mx, my);
         if (!own && !(k && here(...way[k - 1]))) return;
-        const [ax, ay] = way[Math.max(0, k - 1)], [bx, by] = way[Math.min(way.length - 1, k + 1)], dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy) || 1, beside = [-1.1, 0, 1.1].map((m) => ground(px + (dy / l) * m, py - (dx / l) * m));
+        const [ax, ay] = way[Math.max(0, k - 1)], [bx, by] = way[Math.min(way.length - 1, k + 1)], dx = bx - ax, dy = by - ay, l = Math.hypot(dx, dy) || 1;
+        // The land slopes down where the wall should stand: it stands at the foot of that, and hides it.
+        const drop = ground(mx - (dy / l) * SLOPES_M, my + (dx / l) * SLOPES_M) - ground(mx + (dy / l) * SLOPES_M, my - (dx / l) * SLOPES_M), out = Math.abs(drop) > 1.2 ? [1, 0.6, 0.3].find((m) => rails.apart(mx + (dy / l) * m * Math.sign(drop), my - (dx / l) * m * Math.sign(drop)) > 2.9) ?? 0 : 0;
+        const [px, py] = [mx + (dy / l) * out * Math.sign(drop), my - (dx / l) * out * Math.sign(drop)], beside = [-1.1, 0, 1.1].map((m) => ground(px + (dy / l) * m, py - (dx / l) * m));
         // One that holds land back is as high as that; the others stand on it.
         const low = Math.min(...beside), held = Math.max(...beside, surveyed(px, py)), high = Math.min(low + 9, kind === "retaining_wall" ? Math.max(held + 0.3, low + 1.1) : held + h);
         // Where the ground's height jumps, so does a wall; and at a tunnel's mouth stands its own.
-        const barred = rails.near(px, py) || mouths.some((t) => Math.abs(t.x - px) < BY_MOUTH_M && Math.abs(t.y - py) < BY_MOUTH_M && low < t.z + BY_MOUTH_M);
+        const barred = rails.near(px, py) || (rails.roof?.(px, py) ?? -Infinity) > low || mouths.some((t) => Math.abs(t.x - px) < BY_MOUTH_M && Math.abs(t.y - py) < BY_MOUTH_M && low < t.z + BY_MOUTH_M);
         if (barred || (top.length && Math.abs(high - top[top.length - 1]) > (kind === "retaining_wall" ? 6 : 2.5))) lay();
         if (!barred) { points.push(px, py); foot.push(low - 0.6); top.push(high); }
         if (!own) lay();
@@ -812,7 +837,8 @@ function nearestTrack(outline: THREE.Vector2[], at: Place, { all }: Rails): THRE
 }
 
 /** How far from the middle of a track the wall stands that holds it up above another (m), and how far that one keeps clear of walls. */
-const HOLDS_AT_M = 3.15, CLEAR_M = 2.3, FALLS_M = 1, LOWER_M = 0.9;
+export const HOLDS_AT_M = 3.15, CLEAR_M = 2.3, LOWER_M = 0.9;
+const FALLS_M = 1;
 /** Walls beside track whose ground was dug away for a lower one. */
 function holdUp(walls: Walls, rails: Rails, x: number, y: number, sizeM: number, ground: GroundAt): void {
   const all = rails.all.filter((t) => t.x > x - 25 && t.x < x + sizeM + 25 && t.y > y - 25 && t.y < y + sizeM + 25), seen = new Set<string>();

@@ -14,6 +14,7 @@ import YAML from "yaml";
 
 import { unpack } from "../src/content/packed.ts";
 import { LandSquare } from "../src/route/land.ts";
+import { project } from "./project.ts";
 
 import type { BridgeKind, BridgePaint } from "../src/route/bridges.ts";
 
@@ -22,18 +23,6 @@ const json = (file: string) => JSON.parse(fs.readFileSync(path.join(ROOT, file),
 type P = [x: number, y: number];
 interface Run { p: P[]; z: number[]; line: string; owner: number }
 interface Seen { at: P[]; tags: Record<string, string> }
-
-/** ETRS89 / PT-TM06, as tools/network.py has it. */
-function project(lat: number, lon: number): P {
-  const a = 6378137, f = 1 / 298.257222101, e2 = f * (2 - f), n = f / (2 - f), rad = Math.PI / 180, A = (a / (1 + n)) * (1 + n ** 2 / 4 + n ** 4 / 64);
-  const alpha = [n / 2 - (2 * n ** 2) / 3 + (5 * n ** 3) / 16, (13 * n ** 2) / 48 - (3 * n ** 3) / 5, (61 * n ** 3) / 240], e = Math.sqrt(e2);
-  const tm = (la: number, lo: number): P => {
-    const s = Math.sin(la), t = Math.sinh(Math.atanh(s) - e * Math.atanh(e * s)), xi = Math.atan2(t, Math.cos(lo)), eta = Math.asinh(Math.sin(lo) / Math.hypot(t, Math.cos(lo)));
-    return [A * (eta + alpha.reduce((v, k, i) => v + k * Math.cos(2 * (i + 1) * xi) * Math.sinh(2 * (i + 1) * eta), 0)), A * (xi + alpha.reduce((v, k, i) => v + k * Math.sin(2 * (i + 1) * xi) * Math.cosh(2 * (i + 1) * eta), 0))];
-  };
-  const [x, y] = tm(lat * rad, (lon + (8 + 7 / 60 + 59.19 / 3600)) * rad);
-  return [x, y - tm((39 + 40 / 60 + 5.73 / 3600) * rad, 0)[1]];
-}
 
 const away = ([x, y]: P, p: P[]) => { let least = Infinity; for (let i = 1; i < p.length; i++) { const [ax, ay] = p[i - 1], dx = p[i][0] - ax, dy = p[i][1] - ay, f = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1))); least = Math.min(least, Math.hypot(ax + f * dx - x, ay + f * dy - y)); } return least; };
 const long = (p: P[]) => p.slice(1).reduce((sum, [x, y], i) => sum + Math.hypot(x - p[i][0], y - p[i][1]), 0);

@@ -182,7 +182,7 @@ export class Houses {
       const row = Math.ceil((foot - from - SILL_M) / floor), start = from + row * floor;
       if (start > top - 0.5 * floor) { plain(base, top); return; }
       // A house over a tunnel begins higher than its lowest floor.
-      const door = close && style.ground && foot - start < 0.45, sink = start - base < 0.7 ? base : start, upper = door ? Math.max(sink, start + floor) : sink;
+      const door = close && style.ground && foot - start < 0.45 && !it.tight?.((a.x + b.x) / 2 + n[0], (a.y + b.y) / 2 + n[1]), sink = start - base < 0.7 ? base : start, upper = door ? Math.max(sink, start + floor) : sink;
       if (look && it.deep?.((a.x + b.x) / 2, (a.y + b.y) / 2) !== false && n[0] * line!.x + n[1] * line!.y > -0.15 * line!.length()) {
         this.into = this.deep;
         front((...of) => this.face(...of), (...of) => { this.into = this.painted; this.face(...of); this.into = this.deep; }, look, { a, b, from: Math.max(start, base), to: top, floorM: floor, bays, doors: !!door, base, first, ends, tight: it.tight });

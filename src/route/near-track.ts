@@ -95,6 +95,8 @@ export interface Stretch extends TrackPlan {
   laid: { x: number; y: number; z: number; open: boolean; deck: boolean }[];
 }
 
+/** The longest track between two tunnels that is taken for part of them (m). */
+const FORGOTTEN_M = 150;
 interface Section {
   id: number; kind: RawSection["kind"]; joints: number[]; gaugeM: number;
   p: Points; z: number[]; s: number[];
@@ -217,7 +219,12 @@ export class NearTrack {
     const line = new Alignment({ path: path.slice(2 * i0, 2 * i1 + 2), pathZ: pathZ.slice(i0, i1 + 1), fit: [[0, 0], [1, 1]], ground: NO_ROWS }, this.line.along[i0], (x, y) => this.ground.at(x, y));
     const near = nearness(line.points, NEAR_M);
     const sections = new Map(pieces.flatMap((p) => p.sections).map((s) => [s.id, s])), own = new Set(this.run.sections.map((s) => Math.abs(s.id)));
-    const ends = Map.groupBy([...sections.values()].flatMap((s) => s.joints.map((joint) => ({ joint, s }))), (e) => e.joint);
+    const ends = Map.groupBy([...sections.values()].flatMap((s) => s.joints.map((joint, i) => ({ joint, s, at: i ? s.s.at(-1)! : 0 }))), (e) => e.joint);
+    /** Where a section is in tunnels. The map forgets it of short track between two switches in one. */
+    const covered = (s: Section): Span[] => {
+      const length = s.s.at(-1)!, shut = (joint: number) => (ends.get(joint) ?? []).some((e) => e.s !== s && e.s.tunnels.some(([u, v]) => e.at >= u - 0.5 && e.at <= v + 0.5));
+      return s.tunnels.length || length > FORGOTTEN_M || s.joints.length < 2 || !s.joints.every(shut) ? s.tunnels : [[0, length]];
+    };
     const wiring = (s: Section): [number, number, number][] => {
       const length = s.s.at(-1)!;
       if (s.kind !== "slip") return steps(s.wires ?? [], length);
@@ -240,7 +247,7 @@ export class NearTrack {
       const along = ([u, v]: Span): Span => (id > 0 ? [from + u, from + v] : [to - v, to - u]);
       if (from <= a || !(from >= s[0] + 1)) gaugeM = on.gaugeM;
       bed = on.bed ?? bed;
-      mask(s, on.tunnels.map(along), dark); mask(s, on.bridges.map(along), bridge);
+      mask(s, covered(on).map(along), dark); mask(s, on.bridges.map(along), bridge);
       for (const [u, v, volts] of wiring(on)) wired.push([...along([u, v]), volts]);
     }
     const ourWires = hold(wired, s);
@@ -255,7 +262,7 @@ export class NearTrack {
       if (!kept.includes(true)) continue;
       spots.set(t.id, t);
       if (own.has(t.id)) continue;
-      const cover = mask(t.s, t.tunnels, new Array<boolean>(kept.length).fill(false)), over = mask(t.s, t.bridges, new Array<boolean>(kept.length).fill(false)), volts = wiring(t);
+      const cover = mask(t.s, covered(t), new Array<boolean>(kept.length).fill(false)), over = mask(t.s, t.bridges, new Array<boolean>(kept.length).fill(false)), volts = wiring(t);
       for (const [i, j] of spans(kept)) {
         const wiredAs = hold(volts, t.s.slice(i, j + 1));
         tracks.push({

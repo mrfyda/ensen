@@ -18,6 +18,9 @@ import { Frame } from "./ribbon.ts";
 import { inside, platformParts } from "./platform-forms.ts";
 import { stones } from "./track-stones.ts";
 import { BALLAST_TILE_M, beds, patches, PLAIN_BED, sleepers, soiledFloor } from "./track-bed.ts";
+import { TunnelBook } from "./tunnel-book.ts";
+import { frontOf } from "./tunnel-fronts.ts";
+import { lampsGive, lineTunnel } from "./tunnel-lining.ts";
 import { Tunnels } from "./tunnels.ts";
 
 import type { Alignment, TrackPlan } from "./alignment.ts";
@@ -26,6 +29,7 @@ import type { Crossing, NearbyTrack, Signal } from "./near-track.ts";
 import type { OverheadLine } from "./overhead-line.ts";
 import type { Place, Tint, Vec } from "./ribbon.ts";
 import type { Bed, Piece } from "./track-bed.ts";
+import type { Lining, TunnelLook } from "./tunnel-lining.ts";
 import type { Bore, Mouth } from "./tunnels.ts";
 
 /** The world is built and dropped in lengths of this. */
@@ -41,8 +45,10 @@ const LAMP_REACH_M = 14, LAMP_APART_M = 24, LAMP_HIGH_M = 4.2, LAMP_BACK_M = 2.2
 const BENCH_M = 1.8, BENCH_APART_M = 36;
 
 export type Surface =
-  | "ballast" | "scatter" | "smear" | "stones" | "rust" | "polished" | "sleeper" | "concrete" | "paving" | "cement" | "edge" | "steel" | "mast" | "wire" | "deck" | "ground" | "stone" | "ashlar" | "formwork" | "lining" | "grass"
-  | "painted" | "lampglass";
+  | "ballast" | "scatter" | "smear" | "stones" | "rust" | "polished" | "sleeper" | "concrete" | "paving" | "cement" | "edge" | "steel" | "mast" | "wire" | "deck" | "ground" | "ashlar" | "formwork" | "dressed" | "grass"
+  | "painted" | "lampglass" | Inner;
+/** A tunnel's lining, by what it is made of. */
+export type Inner = `${Lining} lining`;
 
 export interface Part {
   surface: Surface;
@@ -90,6 +96,8 @@ interface PartsOpts {
   lies?(x: number, y: number): number;
   /** What the railway's bridges are built of. */
   bridges?: BridgeBook;
+  /** What the railway's tunnels are lined with. */
+  linings?: TunnelBook;
   /** The underside of a roof over a place, as a height above the sea; null where there is none. */
   roofOver?(x: number, y: number): number | null;
 }
@@ -123,6 +131,8 @@ export interface PartsBuilder {
   jobs(key: number, centre: Place): (() => Built)[];
   /** The stones on the ballast from one distance along the line to another. */
   stones(from: number, to: number, centre: Place): Part[];
+  /** How much the lamps of a tunnel light our train at a distance along the line. */
+  tunnelLamps(s: number): number;
   /** A tunnel whole, however long, or its far end would let in the sky. */
   hollow(bore: Bore, centre: Place): Part[];
 }
@@ -153,23 +163,31 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
     for (const l of lampsAt) { const d = (l.x - x) ** 2 + (l.y - y) ** 2; if (d < 900) near += (1 + d / LAMP_HIGH_M ** 2) ** -1.5; }
     return Math.min(1.5, 0.45 + 1.25 * near);
   }
+  const looks = new Map<Bore, TunnelLook>(), linings = o.linings ?? new TunnelBook();
+  function lookOf(bore: Bore): TunnelLook {
+    let look = looks.get(bore);
+    if (!look) { const s = (bore.from + bore.to) / 2, a = tunnels.across(bore, s), { x, y, heading } = line.at(s), off = (a.left + a.right) / 2; looks.set(bore, look = linings.at(bore.kind, x + Math.sin(heading) * off, y - Math.cos(heading) * off)); }
+    return look;
+  }
   function share(points: number[], z: number[], gaugeM: number, bed = PLAIN_BED) {
     if (z.length < 2) return;
     const { s, off } = line.trace(points);
-    let key = NaN, piece: Piece | null = null, along = 0, covered = false;
+    let key = NaN, piece: Piece | null = null, along = 0, covered = false, embedded = false;
     for (let k = 0; k < z.length; k++) {
-      const x = points[2 * k], y = points[2 * k + 1], lamp = lit(x, y), bare = onSteel.has(`${x} ${y}`);
+      const x = points[2 * k], y = points[2 * k + 1], bare = onSteel.has(`${x} ${y}`);
       if (k) along += Math.hypot(x - points[2 * k - 2], y - points[2 * k - 1]);
-      const here = Math.floor(s[k] / CHUNK_M), hidden = tunnels.at(s[k], off[k], z[k]) !== undefined, dark = hidden ? tunnels.dark(s[k], off[k], z[k]) : 0;
+      const here = Math.floor(s[k] / CHUNK_M), bore = tunnels.at(s[k], off[k], z[k]), hidden = bore !== undefined, look = bore && lookOf(bore), across = bore && tunnels.across(bore, s[k]), slab = !!look?.slab;
+      const lamp = lit(x, y) || (look && across ? lampsGive(look, s[k] - bore.from, off[k] - across.left, across.right - off[k]) : 0), dark = hidden ? tunnels.dark(s[k], off[k], z[k]) : 0;
       piece?.points.push(x, y);                       // the seam belongs to both
       piece?.z.push(z[k]);
       piece?.dark?.push(dark);
       piece?.lamp?.push(lamp);
       piece?.bare?.push(bare);
-      if (here !== key || hidden !== covered) {
+      if (here !== key || hidden !== covered || slab !== embedded) {
         key = here;
         covered = hidden;
-        piece = { points: [x, y], z: [z[k]], along, covered, gaugeM, bed, lamp: [lamp], bare: [bare], ...(hidden ? { dark: [dark] } : {}) };
+        embedded = slab;
+        piece = { points: [x, y], z: [z[k]], along, covered, gaugeM, bed, lamp: [lamp], bare: [bare], ...(slab && { slab }), ...(hidden ? { dark: [dark] } : {}) };
         push(pieces, key, piece);
       }
     }
@@ -284,6 +302,16 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
     return g.setAttribute("dark", new THREE.BufferAttribute(dark, 1));
   }
 
+  /** Whether a place is inside a tunnel that lies lower or higher than a rail there. */
+  function inOther(key: number): ((x: number, y: number, z: number) => boolean) | undefined {
+    const near = tunnels.bores.filter((b) => b.from < (key + 1) * CHUNK_M + 20 && b.to > key * CHUNK_M - 20), i = line.indexAt((key + 0.5) * CHUNK_M);
+    if (!near.length) return undefined;
+    return (x, y, z) => {
+      const { s, off } = line.locate(x, y, i, 40);
+      return near.some((b) => { if (s < b.from || s > b.to) return false; const a = tunnels.across(b, s); return Math.abs(a.z - z) > 1.5 && z - BED_M > a.z - 6 && z - BED_M < a.z + a.roof && off > a.left - 0.3 && off < a.right + 0.3; });
+    };
+  }
+
   // ── One length ───────────────────────────────────────────────────────────
   function jobs(key: number, centre: Place): (() => Built)[] {
     const mine = pieces.get(key) ?? [], stops = platformsIn.get(key) ?? [];
@@ -310,8 +338,8 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
         for (const { bridge, span } of spansIn.get(key) ?? []) raise(bridge, span, below, into, centre);
         return made(...builtOf(into));
       },
-      () => made(...beds(mine, beside, (x, y) => bridged.has(`${x} ${y}`), centre)),
-      () => made(...[...Map.groupBy(mine, (p) => `${p.gaugeM} ${p.bed.timber} ${p.bed.brown}`).values()].flatMap((laid) => sleepers(laid, o.sleeperSpacingM, key, centre))),
+      () => made(...beds(mine, beside, (x, y) => bridged.has(`${x} ${y}`), centre, inOther(key))),
+      () => made(...[...Map.groupBy(mine.filter((p) => !p.slab), (p) => `${p.gaugeM} ${p.bed.timber} ${p.bed.brown}`).values()].flatMap((laid) => sleepers(laid, o.sleeperSpacingM, key, centre))),
       () => {
         const out = none();
         for (const p of stops) {
@@ -468,10 +496,20 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
     }, centre);
   }
 
+  /** Glass that shines by day too: 1 white, 2 the yellow of sodium. */
+  function alight(g: THREE.BufferGeometry, { lamps }: TunnelLook): THREE.BufferGeometry {
+    const n = g.getAttribute("position").count;
+    return g.setAttribute("lamp", new THREE.BufferAttribute(new Float32Array(n).fill(lamps === "sodium" ? 2 : 1), 1)).setAttribute("dark", new THREE.BufferAttribute(new Float32Array(n).fill(1), 1));
+  }
+
   function hollow(bore: Bore, centre: Place): Part[] {
-    const { lining, floor } = tunnels.bore(bore, centre, BALLAST_TILE_M), masonry = bore.kind === "arch" ? "stone" : "lining";
-    return [{ surface: masonry, geometry: lining }, { surface: "ballast", geometry: soiledFloor(floor) },
-      ...tunnels.mouths.filter((m) => m.bore === bore).map((m): Part => ({ surface: masonry, geometry: tunnels.front(m, centre) }))];
+    const look = lookOf(bore), { linings: made, floor, glass } = lineTunnel(tunnels, bore, look, centre, look.slab ? 1 : BALLAST_TILE_M);
+    const outside = { ground: below.ground, free: below.free };
+    return [
+      ...[...made].map(([of, geometry]): Part => ({ surface: `${of} lining`, geometry })), look.slab ? { surface: "concrete lining", geometry: floor } : { surface: "ballast", geometry: soiledFloor(floor) },
+      ...(glass.length ? [{ surface: "lampglass" as const, geometry: alight(mergeGeometries(glass), look) }] : []),
+      ...tunnels.mouths.filter((m) => m.bore === bore).flatMap((m): Part[] => { const { wall, trim } = frontOf(line, m, look, centre, outside, tunnels.mouths); return [{ surface: look.front === "stone" ? "ashlar" : "formwork", geometry: wall.geometry() }, ...(trim.empty ? [] : [{ surface: "dressed" as const, geometry: trim.geometry() }])]; }),
+    ];
   }
 
   return {
@@ -479,6 +517,7 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
       const { x, y, z } = line.at(THREE.MathUtils.clamp((key + 0.5) * CHUNK_M, line.start + 5, line.length - 5));
       return { x, y, z };
     },
+    tunnelLamps: (s) => { const bore = tunnels.at(s, 0, line.at(s).z), a = bore && tunnels.across(bore, s); return bore && a ? Math.abs(lampsGive(lookOf(bore), s - bore.from, -a.left, a.right)) : 0; },
     jobs, hollow, stones: loose,
   };
 }

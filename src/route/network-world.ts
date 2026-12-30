@@ -307,7 +307,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number): Promise<Networ
     async prepare(scene, compile) {
       const all = new THREE.Group(), shape = new THREE.BoxGeometry(0.01, 0.01, 0.01), mask = maskOf("none"), one = new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]);
       // A surface whose colours have no alpha is another program than one whose colours do.
-      const plain = shape.clone(), { ballast, smear, sleeper, stones } = mesher.surfaces, noAlpha = new Set<THREE.Material>([ballast, smear, stones, S.walls.rubble]);
+      const plain = shape.clone(), { ballast, smear, sleeper, stones, ashlar, formwork, dressed } = mesher.surfaces, noAlpha = new Set<THREE.Material>([ballast, smear, stones, ashlar, formwork, dressed, S.walls.rubble]);
       for (const [it, size] of [[shape, 4], [plain, 3]] as const) it.setAttribute("color", new THREE.BufferAttribute(new Uint8Array(size * shape.getAttribute("position").count).fill(255), size, true));
       const mats: THREE.Material[] = [...Object.values(mesher.surfaces), S.ground(null, 1, null), S.ground(null, 1, null, mask), S.ground(null, 1, mask), houses, S.houses(mask), S.deck, S.walls.rubble, S.water];
       const worn = (m: THREE.Material) => (noAlpha.has(m) ? plain : shape);

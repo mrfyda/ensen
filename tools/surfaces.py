@@ -30,6 +30,7 @@ SOURCES = {
     "rock_face_03": dict(title="Rock Face 03", by=["Dario Barresi", "Rico Cilliers"], used="granite and limestone in cuttings"),
     "rustic_stone_wall_02": dict(title="Rustic Stone Wall 02", by=["Amal Kumar"], used="walls of schist"),
     "rustic_stone_wall": dict(title="Rustic Stone Wall", by=["Dimitrios Savva"], used="walls of granite and limestone"),
+    "medieval_red_brick": dict(title="Medieval Red Brick", by=["Rob Tuytel"], used="vaults of tunnels"),
     "clay_roof_tiles_02": dict(title="Clay Roof Tiles 02", by=["Amal Kumar"], used="newer roofs"),
     "clay_roof_tiles": dict(title="Clay Roof Tiles", by=["Amal Kumar"], used="older roofs"),
     "white_plaster_02": dict(title="White Plaster 02", by=["Rob Tuytel"], used="plaster of houses"),
@@ -316,6 +317,18 @@ def schist(folder): natural(folder, "cliff_side", "schist", rgb("#8c8780"), 0.35
 def boulder(folder): natural(folder, "rock_face_03", "boulder", rgb("#8c8780"), 0.35, 0.3, 1.2)
 def rubble(folder): natural(folder, "rustic_stone_wall_02", "rubble", rgb("#857d72"), 0.4, 0.25, 1.0)
 def ashlar(folder): natural(folder, "rustic_stone_wall", "ashlar", rgb("#958d80"), 0.4, 0.2, 1.0)
+def brick(folder): natural(folder, "medieval_red_brick", "brick", rgb("#7d5546"), 0.3, 0.25, 1.0, quality=66)
+
+
+def seep(folder):
+    """What water does to a tunnel's lining, 8 m along it and 8 m up: where it is damp, the lime that runs down from its joints, and how soot lies on it."""
+    px, S, rng = 512, 8.0, np.random.default_rng(44); x, y = grid(px, px, S, S); damp = noise(rng, x, y * 0.6, 1.9, S, S, 5); lime = np.zeros((px, px)); fine = noise(rng, x, y, 0.09, S, S, 3)
+    for _ in range(70):
+        # A run begins at a joint, sharp, and thins on its way down. The picture's rows go down the wall.
+        cx, top, long, wide = rng.random() * S, rng.random() * S, 0.6 + 3.4 * rng.random() ** 2, 0.02 + 0.09 * rng.random() ** 2
+        down = np.mod(y - top, S); lean = 0.05 * np.sin(down * 3 + cx) * down; across = np.mod(x - cx + lean + S / 2, S) - S / 2
+        lime = np.maximum(lime, np.exp(-(across / (wide * (1 + 0.5 * down))) ** 2) * smooth(0, 0.05, down) * np.clip(1 - down / long, 0, 1) ** 1.4 * (0.35 + 0.65 * rng.random()))
+    save("seep", np.dstack([np.clip(0.5 + 1.5 * (damp - 0.5), 0, 1), np.clip(lime * (0.6 + 0.8 * fine), 0, 1), np.clip(0.5 + 1.3 * (0.6 * noise(rng, x, y, 0.8, S, S, 4) + 0.4 * fine - 0.5), 0, 1)]), 76, raw=True)
 
 
 def formwork(folder):
@@ -531,7 +544,7 @@ def facings(folder):
 
 # ── Commands ────────────────────────────────────────────────────────────────
 MADE = {"ballast": ballast, "smear": smear, "stone": stone, "sleepers": sleepers, "rail": rail, "edge": edge, "paving": paving, "cement": cement, "stains": stains,
-    "earth": earth, "schist": schist, "boulder": boulder, "rubble": rubble, "ashlar": ashlar, "formwork": formwork, "steel": steel, "facings": facings}
+    "earth": earth, "schist": schist, "boulder": boulder, "rubble": rubble, "ashlar": ashlar, "brick": brick, "seep": seep, "formwork": formwork, "steel": steel, "facings": facings}
 
 def raw(url):
     time.sleep(0.5)

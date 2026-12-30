@@ -91,7 +91,7 @@ export class Heaper {
   done(): Heap[] { return this.any ? [this.heap] : []; }
 }
 
-const SOLID = new Set<Surface>(["concrete", "paving", "cement", "edge", "deck", "stone", "ashlar", "formwork"]), THIN = new Set<Surface>(["mast", "painted"]);
+const SOLID = new Set<Surface>(["concrete", "paving", "cement", "edge", "deck", "ashlar", "formwork", "dressed"]), THIN = new Set<Surface>(["mast", "painted"]);
 
 /** What of the railway's own parts stands there. */
 export function heapsOf(parts: Part[], centre: Place, box: Box): Heap[] {
