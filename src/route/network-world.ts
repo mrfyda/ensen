@@ -217,7 +217,9 @@ export function createNetworkWorld(run: WorldRun, cellM: number, makers = openMa
     } else {
       const map = picture(item, made.picture), mask = maskOf(made.id);
       plain(item, made.ground, () => S.ground(map, cellM, mask), true, GROUND_AFTER.square, bytesOf(made.picture));
-      plain(item, made.houses, () => S.houses(mask), true, GROUND_AFTER.tile);
+      const far = S.houses(mask);
+      item.own.push(() => far.dispose());
+      for (const g of made.houses) plain(item, g, () => far, false, GROUND_AFTER.tile);
       plain(item, made.water, () => S.water, false);
       plain(item, made.hung, () => mesher.surfaces.mast, false);
     }
@@ -256,7 +258,8 @@ export function createNetworkWorld(run: WorldRun, cellM: number, makers = openMa
   };
   /** What there has to be for all that is seen from a place, but for the furthest tiles, whose squares stand in for them. */
   function first(s: number): string[] {
-    const here = Math.floor(s / STONES_M), { x, y } = line.at(s), [k0, k1] = [Math.max(0, Math.floor((s - 400) / CHUNK_M)), Math.min((line.length - 1) / CHUNK_M, (s + 400) / CHUNK_M)];
+    // Stones lie round the eye, which can be beside another part of the train.
+    const here = Number.isNaN(stood) ? Math.floor(s / STONES_M) : stood, { x, y } = line.at(s), [k0, k1] = [Math.max(0, Math.floor((s - 400) / CHUNK_M)), Math.min((line.length - 1) / CHUNK_M, (s + 400) / CHUNK_M)];
     return [
       ...Array.from({ length: Math.floor(k1) - k0 + 1 }, (_, i) => `length ${k0 + i}`), ...tilesNear(x, y, TILE_M * 0.9).map((id) => `tile ${id}`),
       ...stonesAround(here).filter((w) => Number(w.id) >= here - STONES_FIRST[0] && Number(w.id) <= here + STONES_FIRST[1]).map(name),
@@ -338,7 +341,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number, makers = openMa
       }
       for (const { group, wanted } of items.values()) {
         if (wanted.what !== "stones") continue;
-        mesher.thin(group, Math.max(0, group.position.distanceTo(eye) - 0.7 * STONES_M) / seen);
+        mesher.thin(group, eye, seen);
       }
     },
     readyAt: (s) => !settling && inPlace(s, 100),

@@ -65,9 +65,12 @@ export interface Part {
   /** Of the track that sleepers lie under, and which of their pictures they wear. */
   gaugeM?: number;
   top?: number;
-  /** Which of the stones' shapes, and from how far each is seen (m): the furthest first. */
+  /** Which of the stones' shapes, and from how far each is seen (m). */
   shape?: number;
   reach?: Float32Array;
+  /** That, less how far on each lies from the near end of its length: the largest first. And where that end is, the way on from it, and how long the length is (m). */
+  order?: Float32Array;
+  from?: { x: number; z: number; dx: number; dz: number; longM: number };
 }
 /** A station's name: on two posts, or as a band this wide on the wall of its building. */
 export interface Board { text: string; x: number; y: number; z: number; turn: number; lamp: number; bandM?: number }

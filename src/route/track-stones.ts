@@ -82,7 +82,7 @@ export function stones({ pieces, sleeperSpacingM, taken, onBridge, heightAt, end
   });
   if (!ways.length) return [];
   const [fromX, fromY, toX, toY] = [Math.cos(a.heading), Math.sin(a.heading), Math.cos(b.heading), Math.sin(b.heading)], half = Math.hypot(long / 2, BESIDE_M) + 1;
-  const made = Array.from({ length: STONE_SHAPES }, () => [] as { reach: number; at: number[]; tint: number[]; lamp: number }[]);
+  const made = Array.from({ length: STONE_SHAPES }, () => [] as { reach: number; order: number; at: number[]; tint: number[]; lamp: number }[]);
   const turn = new THREE.Quaternion(), tilt = new THREE.Euler(), matrix = new THREE.Matrix4(), size = new THREE.Vector3(), at = new THREE.Vector3();
 
   for (let i = Math.floor((middle.x - half) / APART_M); i <= (middle.x + half) / APART_M; i++) for (let j = Math.floor((middle.y - half) / APART_M); j <= (middle.y + half) / APART_M; j++) {
@@ -112,11 +112,12 @@ export function stones({ pieces, sleeperSpacingM, taken, onBridge, heightAt, end
     at.set(x - centre.x, Math.min(lies + r * (0.7 * chance(i, j, 6) - 0.05), rail - UNDER_RAIL_M - r) - centre.z, centre.y - y);
     matrix.compose(at, turn.setFromEuler(tilt.set((chance(i, j, 7) - 0.5) * 1.1, chance(i, j, 8) * 6.283, (chance(i, j, 9) - 0.5) * 1.1, "XZY")), size.setScalar(r));
     const light = 0.75 + 0.85 * chance(i, j, 10), warm = chance(i, j, 11) - 0.5, soil = dirt(x, y, off, on.gaugeM, on.brown, on.lamp), earth = Math.min(1, Math.max(0, o - 2.4) / 0.8);
-    made[Math.floor(chance(i, j, 12) * STONE_SHAPES)].push({ reach: seen, at: [...matrix.elements], lamp: on.lamp, tint: STONE.map((k, n) => Math.min(255, 255 * k * light * (1 + [0.16, 0, -0.22][n] * warm) * soil[n] * (1 - earth * (1 - EARTH[n])))) });
+    made[Math.floor(chance(i, j, 12) * STONE_SHAPES)].push({ reach: seen, order: seen - ((x - a.x) * fromX + (y - a.y) * fromY), at: [...matrix.elements], lamp: on.lamp, tint: STONE.map((k, n) => Math.min(255, 255 * k * light * (1 + [0.16, 0, -0.22][n] * warm) * soil[n] * (1 - earth * (1 - EARTH[n])))) });
   }
-  // The furthest seen come first, so that only the first of them need be drawn from afar.
+  // Those come first that are seen furthest from the near end, so that from there only the first of them need be drawn.
+  const from = { x: a.x - centre.x, z: centre.y - a.y, dx: fromX, dz: -fromY, longM: long + 1 };
   return made.flatMap((list, shape): Part[] => (list.length ? [{
-    surface: "stones", geometry: null, placed: true, shape, places: new Float32Array(list.sort((p, q) => q.reach - p.reach).flatMap((it) => it.at)),
+    surface: "stones", geometry: null, placed: true, shape, from, places: new Float32Array(list.sort((p, q) => q.order - p.order).flatMap((it) => it.at)), order: Float32Array.from(list, (it) => it.order),
     tint: new Uint8Array(list.flatMap((it) => it.tint)), reach: Float32Array.from(list, (it) => it.reach), ...(list.some((it) => it.lamp > 0) ? { lamp: Float32Array.from(list, (it) => it.lamp) } : {}),
   }] : []));
 }

@@ -191,12 +191,14 @@ const BAND_M = 0.5;
 const BAND_FONT = "600 76px Helvetica, Arial, sans-serif";
 
 /** How many of the numbers, the largest first, are above one. */
-function within(reach: ArrayLike<number>, least: number): number {
-  let lo = 0, hi = reach.length;
-  while (lo < hi) { const mid = (lo + hi) >> 1; if (reach[mid] > least) lo = mid + 1; else hi = mid; }
+function within(all: ArrayLike<number>, least: number): number {
+  let lo = 0, hi = all.length;
+  while (lo < hi) { const mid = (lo + hi) >> 1; if (all[mid] > least) lo = mid + 1; else hi = mid; }
   return lo;
 }
 
+/** From its middle, how far the largest of the shapes goes that there are many of: half a sleeper (m). */
+const LARGEST_M = 1.6;
 /** What throws a shadow that can be told from its own colours, and what is large enough to shut out the sky. */
 const CASTS = new Set<Surface>(["ground", "ballast", "stones", "rust", "concrete", "paving", "cement", "edge", "steel", "mast", "deck", "ashlar", "formwork", "dressed", ...LININGS.map((of): Inner => `${of} lining`), "painted"]);
 const COVERS = new Set<Surface>(["ground", "ballast", "concrete", "paving", "cement", "edge", "deck", "ashlar", "formwork", ...LININGS.map((of): Inner => `${of} lining`)]);
@@ -253,9 +255,15 @@ export class Mesher {
     return blurM;
   }
 
-  /** Draws of the stones in a group only those that can be seen from so far away. */
-  thin(group: THREE.Object3D, metres: number): void {
-    for (const it of group.children) if (it instanceof THREE.InstancedMesh) it.count = within(it.geometry.getAttribute("reach").array, metres);
+  /** Draws of the stones in a group only those that an eye in the scene can see, or few more, when only `seen` of the reach of each is left. */
+  thin(group: THREE.Object3D, eye: THREE.Vector3, seen: number): void {
+    for (const it of group.children) {
+      const { order, from } = it.userData as Pick<Part, "order" | "from">;
+      if (!order || !from || !(it instanceof THREE.InstancedMesh)) continue;
+      // How far on the eye is. No stone is nearer to it than the two are apart along the way: r is seen at a if r * seen > |a - on|.
+      const on = (eye.x - group.position.x - from.x) * from.dx + (eye.z - group.position.z - from.z) * from.dz;
+      it.count = within(order, Math.max(-on / seen, on / seen - from.longM * (1 / seen + 1)));
+    }
   }
 
   /** Many of one shape, by their matrices. */
@@ -264,15 +272,15 @@ export class Mesher {
     mesh.instanceMatrix = new THREE.InstancedBufferAttribute(matrices, 16);
     mesh.count = matrices.length / 16;
     mesh.receiveShadow = true;
-    // Around all of them: their places are what matters, not their size.
+    // Around all of them, and what little they reach out from their places.
     const box = new THREE.Box3(), at = new THREE.Vector3();
-    for (let i = 0; i < matrices.length; i += 16 * Math.max(1, Math.floor(mesh.count / 400))) box.expandByPoint(at.set(matrices[i + 12], matrices[i + 13], matrices[i + 14]));
-    mesh.boundingSphere = box.expandByScalar(30).getBoundingSphere(new THREE.Sphere());
+    for (let i = 0; i < matrices.length; i += 16) box.expandByPoint(at.set(matrices[i + 12], matrices[i + 13], matrices[i + 14]));
+    mesh.boundingSphere = box.expandByScalar(LARGEST_M).getBoundingSphere(new THREE.Sphere());
     return mesh;
   }
 
   /** Null for a part with nothing in it. */
-  mesh({ surface, geometry, places, placed, dark, lamp, tint, gaugeM, top = 0, shape: which, reach }: Part): THREE.Mesh | null {
+  mesh({ surface, geometry, places, placed, dark, lamp, tint, gaugeM, top = 0, shape: which, reach, order, from }: Part): THREE.Mesh | null {
     const material = this.surfaces[surface];
     if (geometry) {
       if (!geometry.getAttribute("position").count) return null;
@@ -298,7 +306,7 @@ export class Mesher {
       if (surface === "sleeper") this.softened.set(shape, [gaugeM!, top]);
     }
     const tinted = (mesh: THREE.InstancedMesh) => { if (CASTS.has(surface)) throwsShadow(mesh); if (tint) mesh.instanceColor = new THREE.InstancedBufferAttribute(tint, 3, true); return mesh; };
-    if (placed) return tinted(this.placed(shape, material, places));
+    if (placed) return Object.assign(tinted(this.placed(shape, material, places)), { userData: { order, from } });
     const mesh = new THREE.InstancedMesh(shape, material, places.length / 5), wide = surface === "grass" ? 1.7 : 1;
     for (let i = 0; i < mesh.count; i++) {
       const [x, y, z, heading, size] = places.subarray(5 * i, 5 * i + 5);

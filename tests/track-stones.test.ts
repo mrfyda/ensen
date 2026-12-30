@@ -3,8 +3,11 @@
 import { test } from "vitest";
 import assert from "node:assert/strict";
 
+import * as THREE from "three";
+
 import { PLAIN_BED } from "../src/route/track-bed.ts";
 import { STONE_SHAPES, stones, stoneShape } from "../src/route/track-stones.ts";
+import { Mesher } from "../src/route/world-surfaces.ts";
 
 import type { Piece } from "../src/route/track-bed.ts";
 
@@ -38,10 +41,27 @@ test("no stone is on a rail or in the way of a flange, on any track of a switch 
   }
 });
 
-test("none is in a platform or outside the walls of a bridge, and the furthest seen come first", () => {
+test("none is in a platform or outside the walls of a bridge", () => {
   const taken = (_x: number, y: number) => y > 1.7, all = lying([track(() => 0)], 80, 100, { taken });
   assert.ok(all.every((s) => s.y < 1.75));
   const bridge = lying([track(() => 0)], 80, 100, { onBridge: () => true });
   assert.ok(Math.max(...bridge.map((s) => Math.abs(s.y))) < 3.45);
-  for (const { reach } of stones({ pieces: [track(() => 0)], sleeperSpacingM: 0.6, taken, onBridge: () => false, heightAt: () => 49, ends: [{ x: 80, y: 0, heading: 0 }, { x: 100, y: 0, heading: 0 }] }, CENTRE)) assert.ok(reach!.every((r, i) => !i || r <= reach![i - 1]));
+});
+
+test("from wherever they are looked at, all that can be seen are drawn, and few others", () => {
+  const h = 0.6, ends = [0, 20].map((m) => ({ x: 80 + m * Math.cos(h), y: m * Math.sin(h), heading: h })) as [{ x: number; y: number; heading: number }, { x: number; y: number; heading: number }];
+  const parts = stones({ pieces: [{ ...track(() => 0), points: X.flatMap((x) => [80 + (x - 80) * Math.cos(h), (x - 80) * Math.sin(h)]) }], sleeperSpacingM: 0.6, taken: () => false, onBridge: () => false, heightAt: () => 49, ends }, CENTRE);
+  for (const seen of [1, 0.25]) for (const on of [-60, -20, -5, 0, 7, 20, 33, 70]) for (const beside of [0, 9]) {
+    const eye = new THREE.Vector3(80 + on * Math.cos(h) - beside * Math.sin(h) - CENTRE.x, 2.5, -(on * Math.sin(h) + beside * Math.cos(h)));
+    const group = new THREE.Group();
+    let drawn = 0, all = 0, can = 0;
+    for (const p of parts) { const it = new THREE.InstancedMesh(undefined, undefined, p.reach!.length); it.userData = { order: p.order, from: p.from }; group.add(it); }
+    Mesher.prototype.thin(group, eye, seen);
+    parts.forEach(({ places: at, reach }, k) => reach!.forEach((r, i) => {
+      const near = Math.hypot(at![16 * i + 12] - eye.x, at![16 * i + 13] - eye.y, at![16 * i + 14] - eye.z) < r * seen, is = i < (group.children[k] as THREE.InstancedMesh).count;
+      assert.ok(is || !near, `one that is seen from ${on} m on is left out`);
+      all++; drawn += Number(is); can += Number(near);
+    }));
+    if (on <= 0 && !beside && seen === 1) assert.ok(drawn < 1.2 * can + 0.02 * all, `${drawn} of ${all} drawn from ${on} m, where ${can} are seen`);
+  }
 });

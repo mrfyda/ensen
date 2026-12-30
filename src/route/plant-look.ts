@@ -37,6 +37,8 @@ const DRAWN = [
 const SWARD = { first: 0, cards: GRASS_CARDS, most: 16_000 };
 /** They are chosen again once the eye has moved so far (m). */
 const STEP_M = 4;
+/** After all that is solid: where that hides a plant nothing is worked out of it, and few that lie over each other are ever all seen. */
+const PLANTS_AFTER = 30;
 /** The sheet of pictures: cells along each side, and pixels. */
 const CELLS = 16, SHEET_PX = 2048;
 /** Clear space round each picture in its cell, and the smallest it can be taken from without its neighbours. */
@@ -126,6 +128,7 @@ export class PlantLook {
       g.instanceCount = 0;
       it.frustumCulled = false;
       it.receiveShadow = true;
+      it.renderOrder = PLANTS_AFTER;
       this.near.add(mirrored(it));
       return it;
     });
@@ -254,6 +257,7 @@ export class PlantLook {
     g.boundingSphere = box.expandByScalar(16).getBoundingSphere(new THREE.Sphere());
     plants.customDepthMaterial = this.shadow;
     plants.receiveShadow = plants.castShadow = true;
+    plants.renderOrder = PLANTS_AFTER;
     const n = crowns.length / 16, discs = n ? new THREE.InstancedMesh(this.crown, this.far, 0) : null;
     if (discs) { Object.assign(discs, { instanceMatrix: new THREE.InstancedBufferAttribute(crowns, 16), count: n, boundingSphere: g.boundingSphere }); onlyCoversSky(discs); }
     return { plants: mirrored(plants), crowns: discs };

@@ -140,7 +140,7 @@ export function createRouteWorld(o: RouteWorldOpts): RouteWorld {
         root.add(chunk.group);
         stony.set(next, chunk);
       }
-      for (const { group } of stony.values()) mesher.thin(group, Math.max(0, group.position.distanceTo(eye) - 12) / seen);
+      for (const { group } of stony.values()) mesher.thin(group, eye, seen);
     },
     place(nose, velMs) {
       for (const { group, x, y, z } of chunks.values()) {

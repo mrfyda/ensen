@@ -139,6 +139,9 @@ const SLOPES_M = 2.2;
 /** Metres from a place to an outline. */
 const edgeAway = (x: number, y: number, p: number[]) => { let least = Infinity; for (let i = 0; i < p.length; i += 2) { const j = (i + 2) % p.length, dx = p[j] - p[i], dy = p[j + 1] - p[i + 1], f = Math.max(0, Math.min(1, ((x - p[i]) * dx + (y - p[i + 1]) * dy) / (dx * dx + dy * dy || 1))); least = Math.min(least, Math.hypot(p[i] + f * dx - x, p[i + 1] + f * dy - y)); } return least; };
 
+/** The houses of a whole square are in so many parts each way, so that those out of the picture are not drawn. */
+const TOWN_PARTS = 3;
+
 export class SquareThings {
   private readonly kinds: Scenery;
   private readonly x0: number;
@@ -453,9 +456,11 @@ export class SquareThings {
   }
 
   /** Every building of the square but the smallest, as seen from afar. */
-  town(at: Place, ground: GroundAt): THREE.BufferGeometry | null {
-    const b = this.buildings;
-    return b ? this.build(Array.from({ length: count(b) }, (_, i) => i).filter((i) => !b.base.has(i) && !this.isHung(i) && (b.box[4 * i + 2] - b.box[4 * i]) * (b.box[4 * i + 3] - b.box[4 * i + 1]) > 90), at, ground, null) : null;
+  town(at: Place, ground: GroundAt): THREE.BufferGeometry[] {
+    const b = this.buildings, { x0, y0, kinds: { cellM } } = this, part = (v: number) => Math.max(0, Math.min(TOWN_PARTS - 1, Math.floor((v / cellM) * TOWN_PARTS)));
+    if (!b) return [];
+    const all = Array.from({ length: count(b) }, (_, i) => i).filter((i) => !b.base.has(i) && !this.isHung(i) && (b.box[4 * i + 2] - b.box[4 * i]) * (b.box[4 * i + 3] - b.box[4 * i + 1]) > 90);
+    return [...Map.groupBy(all, (i) => part(b.box[4 * i] - x0) * TOWN_PARTS + part(b.box[4 * i + 1] - y0)).values()].map((some) => this.build(some, at, ground, null)).filter((g) => g !== null);
   }
 
   private build(which: number[], at: Place, ground: GroundAt, seen: { near(x: number, y: number): boolean; apart(x: number, y: number): number; close(x: number, y: number): boolean; tops: Stand[]; off(x: number, y: number): THREE.Vector2 | null; within(x: number, y: number, m: number): boolean; stone: House["stone"]; line(outline: THREE.Vector2[]): THREE.Vector2 | null } | null, least?: Map<number, number>): THREE.BufferGeometry | null {
