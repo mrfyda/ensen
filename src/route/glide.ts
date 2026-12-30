@@ -1,6 +1,6 @@
 // GLIDE — how what is shown of a wait moves: its bar evenly to nearly the end in the time that
-// is thought to be left, and from there on ever slower, and a camera by a curve of its own. It never stands, never goes back and is
-// never at the end before the end is there.
+// is thought to be left, and from there on ever slower; and a camera by a curve of its own.
+// It never stands, never goes back and is never at the end before the end is there.
 
 export interface Glide {
   /** Where it begins, 0 to 1. */

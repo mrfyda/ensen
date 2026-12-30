@@ -54,7 +54,7 @@ export function arrive(): void {
 }
 
 /** There is nothing to arrive at: whoever says why has the page. */
-export function giveUp(): void {
+function giveUp(): void {
   if (!box) return;
   o.arrived?.();
   end().remove();
