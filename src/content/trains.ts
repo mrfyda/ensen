@@ -48,6 +48,7 @@ import makeCpUte3150Hud from "../hud-skins/cp-ute-3150.ts";
 import makeRhbAbe812Hud from "../hud-skins/rhb-abe812.ts";
 
 import type { Color, Group, Object3D } from "three";
+import type { CabLight, Opening } from "../route/cab-light.ts";
 import type { TrainProfile } from "../../schemas/types.js";
 
 /** What the engine hands a skin on every frame (route-page.ts). */
@@ -77,8 +78,10 @@ export interface CabModel {
   seat: { behind: number; up: number; right: number };
   /** Move needles, lamps and levers. True while a lever is travelling. */
   update(s: CabState, dt: number): boolean;
-  /** For a cab that brings how light falls in it, and so casts no shadows: what comes in at its windows, and what there is besides. */
-  light?(sky: Color, rest: number): void;
+  /** For a cab that brings how light falls in it, and so casts no shadows: what the sky sends in at its windows, what there is besides, and, with the world outside, the sun and the lamps. */
+  light?(sky: Color, rest: number, into: CabLight | null): void;
+  /** Its windows, for whoever finds out what comes in at them. */
+  openings?: Opening[];
 }
 
 /** What the outside view asks of a Unit's exterior model. */

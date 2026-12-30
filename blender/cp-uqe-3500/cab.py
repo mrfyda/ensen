@@ -24,7 +24,7 @@ UNDER = Paint("#3c4043", 0.7, 0, 0)
 WALL, TRIM = Paint("#939c9e", 0.5, 0, 0), Paint("#747d80", 0.5, 0, 0.05)
 CEILING, FLOOR = Paint("#b4b6b0", 0.8, 0, 0), Paint("#6d7570", 0.62, 0, 0.12)
 FACE = Paint("#0b0c0e", 0.5, 0, 0)
-ALLOY, RIM = Paint("#b4b7b6", 0.27, 0.75, 0), Paint("#a2a6a6", 0.36, 0.5, 0.66)
+ALLOY, RIM = Paint("#c0c3c1", 0.25, 0.92, 0), Paint("#b2b5b4", 0.30, 0.85, 0.66)
 TRAY = Paint("#b9bbb3", 0.4, 0.15, 0.1)
 BEZEL = Paint("#8b9195", 0.45, 0, 0)
 YELLOW, RED, GREEN, BLUE = Paint("#d8b32a", 0.42, 0, 0, 0.32), Paint("#c22a22", 0.42, 0, 0, 0.3), Paint("#3fae48", 0.42, 0, 0, 0.25), Paint("#2b56c4", 0.42, 0, 0, 0.3)
@@ -39,6 +39,7 @@ FACETS = {                                                 # turn about the upri
 TOP = 0.265                                                # up a facet's slope, into the hood
 LIP = [(-0.93, -0.02), (-0.905, -0.08), (-0.893, -0.155), (-0.848, -0.229), (-0.715, -0.338), (-0.551, -0.445), (-0.42, -0.475), (-0.312, -0.488), (-0.203, -0.489), (-0.094, -0.48), (0.011, -0.463), (0.112, -0.439),
        (0.174, -0.421), (0.246, -0.391), (0.286, -0.371), (0.343, -0.327), (0.387, -0.288), (0.428, -0.24), (0.461, -0.197), (0.5, -0.13), (0.535, -0.03), (0.555, 0.1), (0.565, 0.24)]
+DESK_EDGE = [(-1.12, 0.36), (-0.7, 0.36), (-0.655, 0.2), (-0.53, 0.105), (-0.38, 0.088), (0.12, 0.1), (0.235, 0.105), (0.29, 0.155), (0.32, 0.26)]
 FILTERS = ["#76605a", "#785c58", "#c08a70", "#a9bdb9", "#5b8659", "#a3a43f", "#c9b983", "#cbb9a6", "#5a80a2", "#bfa23c", "#c8b290", "#b1c493", "#95473f", "#c9a565", "#b2c6a4", "#aebf90"]
 
 
@@ -71,6 +72,9 @@ def desk(kit, fit):
     desktop(kit, fit)
     levers(kit, fit)
     switches(kit)
+    for a, b, r in (((-0.022, 0, -0.134), (-0.02, 0.054, -0.1555), 0.005), ((-0.597, 0.02, -0.077), (-0.601, 0.084, -0.08), 0.0098), ((0.247, 0.004, 0.030), (0.247, 0.072, 0.030), 0.010),
+                    ((-0.004, 0.024, -0.308), (0.040, 0.0265, -0.341), 0.008), ((0.485, 0.085, 0.045), (0.485, 0.225, -0.095), 0.030)):
+        fit.rod(a, b, r)
     telephone(kit)
     hood(kit, fit)
 
@@ -220,7 +224,7 @@ def flat_slab(kit, mesh, outline, top, thick, round_, paint, corner=0.05, rim=No
 
 
 def desktop(kit, fit):
-    flat_slab(kit, FIXED, [(-1.12, 0.36), (-0.7, 0.36), (-0.655, 0.2), (-0.53, 0.105), (-0.38, 0.088), (0.12, 0.1), (0.235, 0.105), (0.29, 0.155), (0.32, 0.26), (0.6, 0.26), (0.6, -0.55), (-1.12, -0.55)], 0, 0.052, 0.021, DESK, 0.05, WORN.but(grime=0.17))
+    flat_slab(kit, FIXED, [*DESK_EDGE, (0.6, 0.26), (0.6, -0.55), (-1.12, -0.55)], 0, 0.052, 0.021, DESK, 0.05, WORN.but(grime=0.17))
     # The main facet stands on a low chamfer, sealed with black.
     sheet4(kit, (-0.512, 0.009, -0.377), (0.162, 0.009, -0.396), (-0.488, 0.0004, -0.345), (0.142, 0.0004, -0.363), DESK)
     bar(kit, SMALL, (-0.508, 0.0095, -0.3775), (0.157, 0.0095, -0.396), 0.004, 0.004, RUBBER, 0.001)
@@ -297,9 +301,12 @@ def levers(kit, fit):
     cone, bone, stem = Paint("#8a968f", 0.36, 0, 0), Paint("#b9b193", 0.5, 0, 0), Paint("#8a7a6c", 0.35, 0.7, 0)
     lathe(traction, "lever", (0, 0.030, 0), (0, 1, 0), [(0.0062, 0), (0.0062, 0.072), (0.0075, 0.080)], bone, 20)
     grip(traction, "lever", (0, 0, 0), [(0.0075, 0.1095), (0.0092, 0.110), (0.0112, 0.1125), (0.0122, 0.120), (0.0138, 0.140), (0.0160, 0.170), (0.0171, 0.1800), (0.0172, 0.1822), (0.0166, 0.1838), (0.0150, 0.1845), (0.0144, 0.1838), (0, 0.1836)], cone)
+    fit.rod((0, 0.112, 0), (0, 0.176, 0), 0.0145, "lever-traction")
+    fit.rod((0, 0.03, 0), (0, 0.112, 0), 0.006, "lever-traction")
     fit.moving["lever-traction"] = (traction, Frame((0.0655, -0.061, -0.117)))
     box(brake, "lever", -0.0045, 0.0045, 0.03, 0.098, -0.003, 0.003, stem, 0.0008)
     grip(brake, "lever", (0, 0, 0), [(0.0045, 0.0935), (0.0082, 0.094), (0.0098, 0.0958), (0.0105, 0.100), (0.0112, 0.130), (0.0119, 0.163), (0.0119, 0.1672), (0.0112, 0.1698), (0.0096, 0.1712), (0, 0.1716)], GLOSS)
+    fit.rod((0, 0.05, 0), (0, 0.166, 0), 0.010, "lever-brake")
     fit.moving["lever-brake"] = (brake, Frame((-0.4155, -0.066, -0.13)))
 
 
@@ -373,7 +380,7 @@ def telephone(kit):
               [(0.036, 0.018), (0.044, 0.030), (0.044, 0.026), (0.038, 0.020), (0.037, 0.019), (0.040, 0.021), (0.046, 0.030), (0.040, 0.026)], (0, 0, 1), BLACK, 0.34, 5)
         for y, r in ((-0.088, 0.021), (0.090, 0.023)):
             lathe(k, SMALL, (0.012, y, 0.018), (-1, 0, 0), [(r, 0), (r, 0.014), (r - 0.003, 0.020), (0, 0.020)], BLACK, 28)
-        sweep(k, SMALL, [(0.036, 0.058, 0.018), (0.033, 0.078, 0.018), (0.022, 0.103, 0.018), (0.013, 0.118, 0.018)], [(0.041, 0.010), (0.047, 0.014), (0.046, 0.014), (0.040, 0.008)], (0, 0, 1), metal, 0.3)
+        sweep(k, SMALL, [(0.043, 0.054, 0.018), (0.041, 0.078, 0.018), (0.030, 0.104, 0.018), (0.017, 0.122, 0.018)], [(0.042, 0.010), (0.049, 0.014), (0.048, 0.014), (0.042, 0.010)], (0, 0, 1), metal, 0.3)
         # The cradle: a black tray with raised ends on a grey box.
         block(k, SMALL, (-0.034, -0.004, 0.012), (0.026, 0.196, 0.062), BLACK, 0.006)
         block(k, SMALL, (-0.016, -0.106, 0.012), (0.034, 0.018, 0.058), BLACK, 0.006)
@@ -409,6 +416,8 @@ def hood(kit, fit):
     # It bends down to the foot of the glass.
     fall = [(high, level_to)] + [(high - 0.03 * (1 - math.cos(t)), level_to - 0.05 * math.sin(t)) for t in np.linspace(0.2, 1.1, 5)] + [(0.1, -0.89)]
     grid(kit, "mid", np.array([[(x, y, z) for x in (-1.12, 1.62)] for y, z in fall[::-1]]), HOOD, crease=60, out=(0, 1, 0.3))
+    fit.ledge(high - half, [(-1.12, -0.006), *((x, z) for x, z in LIP), (0.57, 0.244), (1.62, 0.244)])
+    fit.ledge(-0.026, [(x, z) for x, z in DESK_EDGE] + [(0.60, 0.26), (0.602, 0.237), (1.62, 0.237)])
     for a, b in (((0.566, 0.226), (1.62, 0.226)), ((-1.12, -0.022), (-0.928, -0.028))):
         bar(kit, FIXED, (a[0], high - half, a[1]), (b[0], high - half, b[1]), 0.036, 0.036, HOOD, 0.015)
     # Left end, facing the seat, with a notice too small to read; right end, down to the arm.
@@ -429,6 +438,7 @@ def monitor(kit, fit):
     """Dark as photographed."""
     t = math.radians(40)
     m = Frame((-0.7026, 0.26, -0.3431), (math.cos(t), 0, -math.sin(t)), (0, 1, 0)).within(tilt=-0.06)
+    fit.screen(m, -0.1755, 0.0, 0.1755, 0.277, -0.03)
     with m.on(kit) as k:
         screen(k, fit, m, "monitor", (-0.0035, 0.1415), 0.256, 0.192, (0.044, 0.0455, 0.051, 0.0405), BEZEL, 0.052)
         plate(k, FIXED, round_rect(-0.172, 0.006, 0.172, 0.274, 0.005), 0.040, lambda u, v, h: np.c_[u, v, h - 0.090], BEZEL.but(colour="#4d5256"), edge=0.012, back=True)
@@ -441,11 +451,13 @@ def window(s0, s1, y0, y1, r, grow=0.0):
     return round_rect(s0 - grow, y0 - grow, s1 + grow, y1 + grow, r + max(grow, 0), 6)
 
 
-def wall(kit, a, b, holes, y0=-0.84, y1=1.28, door=None, covers=True):
+def wall(kit, fit, a, b, holes, y0=-0.84, y1=1.28, door=None, covers=True):
     """A wall from one plan point to another, with rounded windows in it; `s` runs along it. A door is a leaf let into it: (s0, s1, top, handle)."""
     (x0, z0), (x1, z1) = a, b
     long = math.hypot(x1 - x0, z1 - z0)
     f = Frame((x0, 0, z0), (x1 - x0, 0, z1 - z0), (0, 1, 0))
+    for s0, s1, low, top, r in holes:
+        fit.window(f, s0 + 0.004, low + 0.004, s1 - 0.004, top - 0.004, r, -0.02)
     with f.on(kit) as k:
         put = lambda h0: lambda u, v, h: np.c_[u, v, h + h0]
         openings = [window(*h) for h in holes]
@@ -483,16 +495,16 @@ GLASS = (-0.855, 1.345, (0.12, -0.87), (1.02, -0.66))      # left, right, its fo
 
 def room(kit, fit):
     ahead = 0.23 / 0.66
-    wall(kit, (LEFT, REAR), (LEFT, SEAM), [(REAR - 0.8, REAR - 0.36, -0.05, 0.93, 0.1)], door=(REAR - 0.92, REAR - 0.24, 1.10, REAR - 0.88))
-    wall(kit, (LEFT, SEAM), (-0.92 + 0.2 * ahead, -0.95), [(0.042, 0.4, 0.318, 0.67, 0.045)])
+    wall(kit, fit, (LEFT, REAR), (LEFT, SEAM), [(REAR - 0.8, REAR - 0.36, -0.05, 0.93, 0.1)], door=(REAR - 0.92, REAR - 0.24, 1.10, REAR - 0.88))
+    wall(kit, fit, (LEFT, SEAM), (-0.92 + 0.2 * ahead, -0.95), [(0.042, 0.4, 0.318, 0.67, 0.045)])
     grow = math.hypot(0.2, 0.66) * ahead
-    wall(kit, (1.41 - 0.2 * ahead, -0.95), (RIGHT, SEAM), [(0.29 + grow, 0.648 + grow, 0.318, 0.67, 0.045)])
-    wall(kit, (RIGHT, SEAM), (RIGHT, REAR), [(0.45, 0.89, -0.04, 0.96, 0.1)], door=(0.33, 1.01, 1.10, 0.97))
-    wall(kit, (RIGHT, REAR), (LEFT, REAR), [], door=(1.02, 1.70, 1.12, 1.08))
+    wall(kit, fit, (1.41 - 0.2 * ahead, -0.95), (RIGHT, SEAM), [(0.29 + grow, 0.648 + grow, 0.318, 0.67, 0.045)])
+    wall(kit, fit, (RIGHT, SEAM), (RIGHT, REAR), [(0.45, 0.89, -0.04, 0.96, 0.1)], door=(0.33, 1.01, 1.10, 0.97))
+    wall(kit, fit, (RIGHT, REAR), (LEFT, REAR), [], door=(1.02, 1.70, 1.12, 1.08))
     # Strips over the corners where walls meet.
     for x, z in ((LEFT, SEAM), (RIGHT, SEAM), (LEFT, REAR), (RIGHT, REAR)):
         bar(kit, FAR, (x, GROUND, z), (x, ROOF, z), 0.026, 0.026, TRIM, 0.006)
-    windscreen(kit)
+    windscreen(kit, fit)
     # Ceiling: level over the Driver, then down to the head of the glass, a joint between; a lamp and a grille are let into it.
     down = Frame((0, ROOF, -0.1), (1, 0, 0), (0, 0.25, 0.52))
     with Frame((0, ROOF, 0), (1, 0, 0), (0, 0, 1)).on(kit) as k:      # x right, y back, z down
@@ -529,12 +541,13 @@ def room(kit, fit):
     seat(kit)
 
 
-def windscreen(kit):
+def windscreen(kit, fit):
     """One pane in a rubber seal, its corners round, set in a frame that closes the front from wall to wall; a blind rolled up over it, wipers beyond it."""
     left, right, (y0, z0), (y1, z1) = GLASS
     tall = math.hypot(y1 - y0, z1 - z0)
     f = Frame((0, y0, z0), (1, 0, 0), (0, y1 - y0, z1 - z0))
     pane = round_rect(left, 0, right, tall, 0.11, 8)
+    fit.window(f, left + 0.014, 0.014, right - 0.014, tall - 0.145, 0.10)
     with f.on(kit) as k:
         plate(k, FAR, [(LEFT - 0.05, -0.12), (RIGHT + 0.05, -0.12), (RIGHT + 0.05, tall + 0.24), (LEFT - 0.05, tall + 0.24)], 0.034, lambda u, v, h: np.c_[u, v, h - 0.004], WALL.but(colour="#a5aaa8", rough=0.6), [pane], edge=0.012)
         plate(k, FAR, grown(pane, 0.012), 0.020, lambda u, v, h: np.c_[u, v, h - 0.022], RUBBER, [grown(pane, -0.014)], edge=0.007)
@@ -549,6 +562,7 @@ def windscreen(kit):
         bar(kit, "beyond", (x, 0.193, -0.907), (x + 0.64, 0.163, -0.907), 0.006, 0.006, DULL.but(colour="#2a2b2c"), 0.002)
         for t in (0.12, 0.37, 0.63, 0.88):
             block(kit, "beyond", (x + 0.64 * t, 0.192 - 0.03 * t, -0.905), (0.016, 0.012, 0.014), BLACK, 0.002)
+        fit.rod((x, 0.188, -0.902), (x + 0.64, 0.158, -0.902), 0.007)
         rod(kit, "beyond", (x - 0.3, 0.02, -0.945), (x + 0.30, 0.182, -0.912), 0.0058, BLACK, 10, r1=0.0042)
 
 
