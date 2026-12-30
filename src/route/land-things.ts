@@ -355,7 +355,7 @@ export class SquareThings {
       }
     }
     // Near track they are laid, not always just where the map has them: what shows of the ground beside those is bare earth.
-    const laid = this.near?.within(x - 25, y - 25, x + sizeM + 25, y + sizeM + 25) ?? [], stroke = (wideM: number, colour: string) => (w: Way) => { ctx.strokeStyle = colour; ctx.lineWidth = Math.max(0, 2 * w.half + wideM) * px; ctx.beginPath(); w.x.forEach((u, k) => { ctx[k ? "lineTo" : "moveTo"]((u - x) * px, ctx.canvas.height - (w.y[k] - y) * px); }); ctx.stroke(); };
+    const laid = this.near?.within(x - 25, y - 25, x + sizeM + 25, y + sizeM + 25) ?? [], stroke = (wideM: number, colour: string) => (w: Way) => { if (2 * w.half + wideM <= 0) return; ctx.strokeStyle = colour; ctx.lineWidth = (2 * w.half + wideM) * px; ctx.beginPath(); w.x.forEach((u, k) => { ctx[k ? "lineTo" : "moveTo"]((u - x) * px, ctx.canvas.height - (w.y[k] - y) * px); }); ctx.stroke(); };
     ctx.globalCompositeOperation = "source-over";
     laid.forEach(stroke(2 * EDGE_M + MOVED_M, "#000"));
     ctx.globalCompositeOperation = "lighten";
