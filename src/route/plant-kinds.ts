@@ -5,7 +5,7 @@
 
 export const PLANTS = [
   "eucalyptus", "maritime", "umbrella", "cork", "holm", "olive", "citrus", "fruit", "broadleaf", "riverside", "poplar", "acacia", "cypress", "palm",
-  "cane", "broom", "heath", "bramble", "evergreen", "reed", "vine",
+  "cane", "broom", "heath", "bramble", "evergreen", "stalks", "reed", "vine",
 ] as const;
 export type Plant = (typeof PLANTS)[number];
 
@@ -36,12 +36,13 @@ export const LOOKS: Record<Plant, Look> = {
   cypress: { shapes: 1, high: [7, 13], crown: [0.13, 0.4] },
   palm: { shapes: 1, high: [6, 12], crown: [0.32, 0.88] },
   cane: { shapes: 1, high: [2.6, 4.6], crown: [0.45, 0.6], low: true },
-  broom: { shapes: 1, high: [1, 2.2], crown: [0.6, 0.5], low: true },
-  heath: { shapes: 1, high: [0.6, 1.5], crown: [0.62, 0.5], low: true },
-  bramble: { shapes: 1, high: [0.8, 2], crown: [0.85, 0.4], low: true },
-  evergreen: { shapes: 1, high: [1.1, 2.8], crown: [0.65, 0.5], low: true },
+  broom: { shapes: 2, high: [0.9, 2.3], crown: [0.6, 0.5], low: true },
+  heath: { shapes: 1, high: [0.5, 1.3], crown: [0.75, 0.5], low: true },
+  bramble: { shapes: 2, high: [0.7, 1.9], crown: [0.95, 0.4], low: true },
+  evergreen: { shapes: 2, high: [0.9, 3], crown: [0.6, 0.5], low: true },
+  stalks: { shapes: 1, high: [0.8, 1.9], crown: [0.35, 0.5], low: true },
   reed: { shapes: 1, high: [0.9, 2.2], crown: [0.45, 0.5], low: true },
-  vine: { shapes: 1, high: [1.15, 1.4], crown: [0.9, 0.7], low: true },
+  vine: { shapes: 2, high: [1.15, 1.4], crown: [0.9, 0.7], low: true },
 };
 
 /** The first shape of each kind, and how many there are of all. */

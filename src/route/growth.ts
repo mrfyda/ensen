@@ -55,9 +55,9 @@ const ALGARVE = -255_000, NORTH = 40_000;
 /** What grows wild on dry, open ground: by region. */
 function wild(x: number, y: number): Mix {
   const dry = dryness(x, y);
-  if (y < ALGARVE) return [["evergreen", 5], ["heath", 3], ["broom", 0.7]];
-  if (y > NORTH) return dry > 0.45 ? [["broom", 5], ["heath", 3], ["evergreen", 1.4], ["bramble", 0.8]] : [["bramble", 4], ["broom", 4], ["heath", 1.4], ["evergreen", 0.8]];
-  return dry > 0.75 ? [["heath", 5], ["broom", 1.5], ["evergreen", 1.6], ["bramble", 0.5]] : [["broom", 3], ["heath", 3], ["bramble", 2], ["evergreen", 1.6]];
+  if (y < ALGARVE) return [["evergreen", 5], ["heath", 3], ["broom", 0.7], ["stalks", 1.6]];
+  if (y > NORTH) return dry > 0.45 ? [["broom", 5], ["heath", 3], ["evergreen", 1.4], ["bramble", 0.8], ["stalks", 1.4]] : [["bramble", 4], ["broom", 4], ["heath", 1.4], ["evergreen", 0.8], ["stalks", 1]];
+  return dry > 0.75 ? [["heath", 5], ["broom", 1.5], ["evergreen", 1.6], ["bramble", 0.5], ["stalks", 1.8]] : [["broom", 3], ["heath", 3], ["bramble", 2], ["evergreen", 1.6], ["stalks", 1.4]];
 }
 /** Trees of a region where no map tells which. */
 function native(x: number, y: number): Mix {
@@ -117,7 +117,9 @@ const CLEAR_M = 4.8, LOW_CLEAR_M = 3.3;
 /** Up to here from a track that runs along a river its trees are kept few and low (m): from most of those lines the water is seen. */
 const CUT_M = 34;
 /** How wide the strip beside a track is that nobody farms, and m² for each shrub on it. */
-const VERGE_M = [4.2, 15], VERGE_EACH = 5;
+const VERGE_M = [4.2, 15], VERGE_EACH = 2.4;
+/** Of what comes up there, so much is young trees, this high (m). */
+const YOUNG = 0.07, YOUNG_M = [1.1, 3.2];
 
 /** Smooth noise from 0 to 1 over cells of a metre, the same whoever asks. */
 function noise(x: number, y: number): number {
@@ -151,7 +153,7 @@ export class Growth {
       const room = (d - (low ? LOW_CLEAR_M : CLEAR_M)) / wide;
       if (room < h) h = room;
       // Trees by the track are cut back, or felled.
-      if (h < least * (low ? 0.45 : 0.62)) return false;
+      if (h < (highM ? 0.5 * highM : least * (low ? 0.45 : 0.62))) return false;
       if (!low) {
         const e = 1.5, climb = Math.hypot(soil.height(x + e, y) - soil.height(x - e, y), soil.height(x, y + e) - soil.height(x, y - e)) / (2 * e);
         if (climb > 0.95) return false;
@@ -210,19 +212,21 @@ export class Growth {
     }
   }
 
-  /** Shrubs beside the track, in thickets with grass between them. */
+  /** Shrubs beside the track, in thickets that are high in the middle and have grass between them. */
   private verge(): void {
     const { soil, rnd } = this, step = Math.sqrt(VERGE_EACH), n = Math.floor(soil.sizeM / step);
-    const of = wild(soil.x, soil.y), damp: Mix = [["bramble", 4], ["cane", 1.6], ["riverside", 0.25]];
+    const of = wild(soil.x, soil.y), trees = native(soil.x, soil.y), damp: Mix = [["bramble", 4], ["cane", 1.6], ["riverside", 0.25]];
     for (let r = 0; r < n; r++) for (let c = 0; c < n; c++) {
       const x = soil.x + (c + rnd()) * step, y = soil.y + (r + rnd()) * step;
       if (soil.far(x, y) > 32) continue;
       const d = soil.apart(x, y);
       if (d < VERGE_M[0] || d > VERGE_M[1] || soil.cover(x, y) === "bare") continue;
       const thick = noise(x / 27, y / 27) * 0.65 + noise(x / 8, y / 8) * 0.35, town = soil.inTown(x, y);
-      if (thick < (town ? 0.66 : 0.56) || rnd() > 4 * (thick - 0.5)) continue;
+      const deep = (thick - (town ? 0.68 : 0.575)) / 0.2;
+      if (deep < 0 || rnd() > 0.16 + 0.75 * deep) continue;
       const wetter = noise(x / 150 + 9, y / 150) > 0.8 || soil.into(x, y) > -10;
-      this.put(this.pick(wetter ? damp : of), x, y, 0.55 + 0.6 * rnd());
+      if (rnd() < YOUNG) this.put(this.pick(trees), x, y, 1, YOUNG_M[0] + rnd() * (YOUNG_M[1] - YOUNG_M[0]));
+      else this.put(this.pick(wetter ? damp : of), x, y, (0.42 + 0.62 * Math.min(1, deep)) * (0.7 + 0.6 * rnd()));
     }
   }
 

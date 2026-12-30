@@ -139,10 +139,10 @@ def dots(sheet, rng, at, size, colours):
 def barks(sheet, rng, season):
     """Four strips, west to east: eucalyptus, pine, stripped cork oak, and grey and furrowed."""
     for k, (base, marks, size, count) in enumerate([
-        ((172, 160, 142), [(196, 186, 168), (138, 118, 96), (150, 128, 104)], (0.02, 0.22), 90),
-        ((98, 80, 68), [(128, 102, 84), (62, 50, 44), (112, 92, 78)], (0.035, 0.07), 260),
-        ((106, 74, 58), [(124, 86, 64), (84, 60, 48), (98, 78, 66)], (0.03, 0.12), 110),
-        ((98, 88, 76), [(126, 116, 102), (62, 54, 46), (110, 100, 86)], (0.016, 0.13), 280),
+        ((172, 160, 142), [(196, 186, 168), (138, 118, 96), (150, 128, 104)], (0.014, 0.2), 260),
+        ((92, 78, 68), [(112, 94, 80), (70, 58, 50), (102, 86, 74), (84, 70, 60)], (0.022, 0.042), 1100),
+        ((102, 76, 62), [(112, 84, 68), (92, 68, 56), (98, 78, 66)], (0.018, 0.09), 420),
+        ((98, 90, 80), [(116, 108, 96), (74, 66, 58), (106, 98, 86)], (0.011, 0.09), 900),
     ]):
         x0 = -0.5 + k / 4
         sheet.add([(x0, 0.2, 0), (x0 + 0.25, 0.2, 0), (x0 + 0.25, 0.2, 1), (x0, 0.2, 1)], [(0, 1, 2, 3)], linear(base))
@@ -153,33 +153,34 @@ def barks(sheet, rng, season):
 
 def eucalyptus(sheet, rng, season):
     green = [(112, 126, 96), (138, 148, 116), (96, 112, 86), (150, 132, 96)]
-    leafy(sheet, rng, fitted(bushy(rng, angle=0.8, kids=6, droop=0.25, flat=0.6)), 9, 0.17, 0.026, green, bark=(150, 120, 98), angle=0.8, curl=0.75, light=0.2)
+    leafy(sheet, rng, fitted(bushy(rng, angle=0.8, kids=6, droop=0.25, flat=0.6)), 26, 0.1, 0.0145, green, bark=(150, 120, 98), angle=0.8, curl=0.75, light=0.2)
 
 
-def needles(sheet, rng, season, long, many, green, tight):
-    twigs = fitted(bushy(rng, long=0.5, angle=0.72, kids=5, levels=3, shrink=0.6, bare=0.3), 0.8, 0.84)
-    for p, level in twigs: sheet.tube(p, 0.012 * 0.6 ** level, linear((104, 78, 60)))
+def needles(sheet, rng, season, long, many, green, look):
+    """Pines: a round brush of needles at the end of every twig."""
+    twigs = fitted(bushy(rng, long=0.5, levels=3, shrink=0.55, **look), 0.84, 0.86)
+    for p, level in twigs: sheet.tube(p, 0.011 * 0.6 ** level, linear((104, 82, 66)))
     for p, level in twigs:
         if not level: continue
-        n = many; t = (1 - rng.uniform(0, tight, n) ** 1.2) * (len(p) - 1); i = np.minimum(t.astype(int), len(p) - 2)
+        n = many; t = (1 - rng.uniform(0, 0.42, n)) * (len(p) - 1); i = np.minimum(t.astype(int), len(p) - 2)
         at = p[i] + (p[i + 1] - p[i]) * (t - i)[:, None]; way = unit(p[i + 1] - p[i])
-        sheet.leaves(at, unit(out_from(rng, way, 0.62) + 0.25 * UP), long, 0.0075, shades(rng, n, *green, light=0.22), rng, 0.12, 0.2, steps=2)
+        sheet.leaves(at, unit(out_from(rng, way, 0.95) + 0.3 * UP), long, 0.0058, shades(rng, n, *green, light=0.24), rng, 0.1, 0.2, steps=2)
 
 
-def maritime(sheet, rng, season): needles(sheet, rng, season, 0.19, 62, [(92, 104, 58), (112, 122, 70), (74, 88, 50), (128, 116, 70)], 0.55)
-def umbrella(sheet, rng, season): needles(sheet, rng, season, 0.13, 84, [(88, 112, 54), (110, 132, 66), (72, 94, 46)], 0.75)
+def maritime(sheet, rng, season): needles(sheet, rng, season, 0.1, 60, [(100, 114, 66), (120, 132, 78), (80, 96, 54), (132, 122, 78)], dict(angle=0.85, kids=8, bare=0.22, flat=0.9))
+def umbrella(sheet, rng, season): needles(sheet, rng, season, 0.085, 60, [(92, 112, 60), (112, 130, 72), (76, 96, 50)], dict(angle=0.8, kids=9, bare=0.3, flat=0.8))
 
 
 def cork(sheet, rng, season):
-    leafy(sheet, rng, fitted(bushy(rng, angle=0.85, kids=7, flat=0.7, levels=4, shrink=0.5)), 5, 0.062, 0.034, [(86, 94, 62), (104, 110, 78), (70, 80, 54), (122, 122, 92)], bark=(110, 98, 84), curl=0.2, light=0.22)
+    leafy(sheet, rng, fitted(bushy(rng, angle=0.85, kids=7, flat=0.7, levels=4, shrink=0.5)), 11, 0.042, 0.024, [(86, 94, 62), (104, 110, 78), (70, 80, 54), (122, 122, 92)], bark=(110, 98, 84), curl=0.2, light=0.22)
 
 
 def holm(sheet, rng, season):
-    leafy(sheet, rng, fitted(bushy(rng, angle=0.9, kids=8, flat=0.8, levels=4, shrink=0.5)), 6, 0.055, 0.03, [(76, 84, 60), (96, 100, 78), (62, 70, 52), (120, 120, 98)], bark=(98, 90, 80), curl=0.15, light=0.2)
+    leafy(sheet, rng, fitted(bushy(rng, angle=0.9, kids=8, flat=0.8, levels=4, shrink=0.5)), 12, 0.039, 0.022, [(76, 84, 60), (96, 100, 78), (62, 70, 52), (120, 120, 98)], bark=(98, 90, 80), curl=0.15, light=0.2)
 
 
 def olive(sheet, rng, season):
-    leafy(sheet, rng, fitted(bushy(rng, angle=0.62, kids=8, flat=0.6, levels=3, droop=0.12, straight=0.08)), 13, 0.088, 0.0165, [(116, 124, 92), (150, 154, 130), (98, 108, 78), (172, 172, 150)], bark=(134, 126, 110), angle=0.65, curl=0.1, light=0.2)
+    leafy(sheet, rng, fitted(bushy(rng, angle=0.62, kids=8, flat=0.6, levels=3, droop=0.12, straight=0.08)), 24, 0.062, 0.0125, [(116, 124, 92), (150, 154, 130), (98, 108, 78), (172, 172, 150)], bark=(134, 126, 110), angle=0.65, curl=0.1, light=0.2)
 
 
 def citrus(sheet, rng, season):
@@ -187,12 +188,12 @@ def citrus(sheet, rng, season):
     if season in ("winter", "spring"): dots(sheet, rng, at[rng.choice(len(at), 30 if season == "winter" else 9)] - 0.02 * UP - (0, 0.03, 0), 0.026, [(236, 138, 26), (244, 158, 40)])
 
 
-BARE = (108, 98, 88)
+BARE = (92, 87, 80)
 
 
 def fruit(sheet, rng, season):
     twigs = fitted(bushy(rng, angle=0.6, kids=7, flat=0.7, levels=4, shrink=0.52))
-    if season == "winter": leafy(sheet, rng, twigs, 0, 0, 0, None, bark=(112, 92, 84), thick=0.012); return
+    if season == "winter": leafy(sheet, rng, twigs, 0, 0, 0, None, bark=(96, 84, 78), thick=0.012); return
     if season == "spring":
         at = leafy(sheet, rng, twigs, 2, 0.05, 0.028, [(122, 140, 70), (140, 150, 84)], bark=(100, 84, 76)); at, way = along(rng, twigs, 7)
         sheet.leaves(at, out_from(rng, way, 1.1), 0.03, 0.03, shades(rng, len(at), (240, 232, 232), (246, 214, 222), (250, 244, 244), light=0.06), rng, 0, 0.1, steps=2); return
@@ -201,25 +202,25 @@ def fruit(sheet, rng, season):
 
 def broadleaf(sheet, rng, season):
     """Oaks and chestnuts: some of the brown leaves stay on through the winter."""
-    twigs = fitted(bushy(rng, angle=0.78, kids=7, flat=0.7, levels=4, shrink=0.52)); look = {"winter": (0.13, [(140, 112, 82), (122, 98, 74), (156, 130, 98)]), "spring": (6, [(118, 142, 60), (138, 158, 74), (102, 126, 54)]), "summer": (6.5, [(78, 98, 46), (96, 114, 56), (66, 86, 42)]), "autumn": (5, [(150, 110, 60), (130, 88, 54), (114, 112, 60), (162, 130, 68)])}[season]
-    leafy(sheet, rng, twigs, look[0], 0.078, 0.046, look[1], bark=BARE, curl=0.3, light=0.2)
+    twigs = fitted(bushy(rng, angle=0.78, kids=7, flat=0.7, levels=4, shrink=0.52)); look = {"winter": (0.13, [(140, 112, 82), (122, 98, 74), (156, 130, 98)]), "spring": (15, [(118, 142, 60), (138, 158, 74), (102, 126, 54)]), "summer": (17, [(82, 100, 50), (96, 114, 56), (66, 86, 42)]), "autumn": (13, [(150, 110, 60), (130, 88, 54), (114, 112, 60), (162, 130, 68)])}[season]
+    leafy(sheet, rng, twigs, look[0], 0.046, 0.029, look[1], bark=BARE, curl=0.3, light=0.17)
 
 
 def riverside(sheet, rng, season):
     """Ash, alder and willow: narrow leaves; bare in winter, and then some twigs are red and yellow."""
     twigs = fitted(bushy(rng, angle=0.55, kids=8, flat=0.6, levels=4, shrink=0.52, straight=0.09))
-    if season == "winter": leafy(sheet, rng, twigs, 0, 0, 0, None, bark=(118, 103, 88), thick=0.0095); return
-    leafy(sheet, rng, twigs, 6, 0.082, 0.026, {"spring": [(134, 154, 76), (150, 168, 92), (116, 138, 66)], "summer": [(94, 114, 60), (118, 134, 82), (80, 100, 52)], "autumn": [(160, 146, 74), (142, 134, 66), (170, 138, 68), (112, 118, 62)]}[season], bark=BARE, curl=0.35, light=0.2)
+    if season == "winter": leafy(sheet, rng, twigs, 0, 0, 0, None, bark=(92, 87, 80), thick=0.0095); return
+    leafy(sheet, rng, twigs, 17, 0.046, 0.018, {"spring": [(134, 154, 76), (150, 168, 92), (116, 138, 66)], "summer": [(94, 114, 60), (118, 134, 82), (80, 100, 52)], "autumn": [(160, 146, 74), (142, 134, 66), (170, 138, 68), (112, 118, 62)]}[season], bark=BARE, curl=0.35, light=0.2)
 
 
 def poplar(sheet, rng, season):
     twigs = fitted(bushy(rng, angle=0.42, kids=8, flat=0.6, levels=4, shrink=0.55, straight=0.07))
-    if season == "winter": leafy(sheet, rng, twigs, 0, 0, 0, None, bark=(124, 116, 104), thick=0.0105); return
-    leafy(sheet, rng, twigs, 5, 0.062, 0.052, {"spring": [(136, 156, 70), (152, 164, 84)], "summer": [(92, 116, 54), (116, 136, 72), (80, 104, 50)], "autumn": [(196, 166, 76), (178, 146, 62), (204, 178, 96), (152, 136, 66)]}[season], bark=BARE, curl=0.3, light=0.18)
+    if season == "winter": leafy(sheet, rng, twigs, 0, 0, 0, None, bark=(108, 105, 98), thick=0.0105); return
+    leafy(sheet, rng, twigs, 14, 0.038, 0.033, {"spring": [(136, 156, 70), (152, 164, 84)], "summer": [(92, 116, 54), (116, 136, 72), (80, 104, 50)], "autumn": [(196, 166, 76), (178, 146, 62), (204, 178, 96), (152, 136, 66)]}[season], bark=BARE, curl=0.3, light=0.18)
 
 
 def acacia(sheet, rng, season):
-    twigs = fitted(bushy(rng, angle=0.7, kids=8, flat=0.7, levels=4, shrink=0.52, droop=0.1)); at = leafy(sheet, rng, twigs, 9, 0.075, 0.013, [(98, 114, 80), (118, 130, 92), (84, 102, 70)], bark=(116, 104, 90), curl=0.4)
+    twigs = fitted(bushy(rng, angle=0.7, kids=8, flat=0.7, levels=4, shrink=0.52, droop=0.1)); at = leafy(sheet, rng, twigs, 18, 0.05, 0.01, [(98, 114, 80), (118, 130, 92), (84, 102, 70)], bark=(116, 104, 90), curl=0.4)
     if season == "spring": dots(sheet, rng, at[rng.choice(len(at), 420)], 0.011, [(240, 204, 48), (232, 188, 36)])
 
 
@@ -257,45 +258,83 @@ def mound(rng, n, wide=0.46, high=0.88):
 
 def broom(sheet, rng, season):
     """Broom and gorse: green whips more than leaves, yellow all over in spring."""
-    n = 360; at = np.stack([rng.normal(0, 0.05, n), rng.normal(0, 0.04, n), np.zeros(n)], 1); way = np.stack([rng.normal(0, 0.55, n), rng.normal(0, 0.4, n), np.ones(n)], 1)
-    long = rng.uniform(0.45, 0.93, n) / np.maximum(1, np.abs(way[:, 0]) * 1.6); sheet.leaves(at, way, long, 0.007, shades(rng, n, (92, 108, 58), (112, 124, 70), (78, 92, 52), (124, 112, 76)), rng, 0.12, 0, steps=4)
-    p, d = mound(rng, 900); sheet.leaves(p, unit(d + rng.normal(0, 0.4, (900, 3)) + UP * 0.6), 0.07, 0.006, shades(rng, 900, (98, 114, 62), (116, 130, 72), (82, 98, 54)), rng, 0.1, 0, steps=2)
-    if season == "spring": p, d = mound(rng, 1300); dots(sheet, rng, p, 0.012, [(238, 196, 36), (228, 176, 26), (244, 212, 70)])
+    n = 300; at = np.stack([rng.normal(0, 0.03, n), rng.normal(0, 0.03, n), np.zeros(n)], 1); way = np.stack([rng.normal(0, 0.42, n), rng.normal(0, 0.35, n), np.ones(n)], 1)
+    long = rng.beta(2.2, 1.6, n) * 0.95; sheet.leaves(at, way, long, 0.0062, shades(rng, n, (96, 112, 62), (116, 128, 74), (82, 96, 56), (126, 114, 80)), rng, 0.16, 0, steps=4)
+    k = np.repeat(np.arange(n), 5); f = rng.uniform(0.35, 1, len(k)); way = unit(way); tip = at[k] + way[k] * (long[k] * f)[:, None] - UP * (0.16 * long[k] * f ** 2)[:, None]
+    sheet.leaves(tip, unit(way[k] + rng.normal(0, 0.45, (len(k), 3))), 0.075, 0.0055, shades(rng, len(k), (100, 116, 64), (120, 132, 76), (84, 100, 56)), rng, 0.1, 0, steps=2)
+    if season == "spring": sheet_at = tip[rng.random(len(tip)) < 0.62]; dots(sheet, rng, sheet_at + rng.normal(0, 0.012, sheet_at.shape), 0.011, [(232, 194, 52), (222, 176, 40), (238, 208, 84)])
 
 
 def heath(sheet, rng, season):
     """Heather, rockrose and lavender: low, brown-green, of many fine sprigs."""
-    n = 240; at = np.stack([rng.normal(0, 0.1, n), rng.normal(0, 0.06, n), np.zeros(n)], 1); way = np.stack([rng.normal(0, 0.62, n), rng.normal(0, 0.4, n), np.ones(n)], 1)
-    long = rng.uniform(0.35, 0.86, n) / np.maximum(1, np.abs(way[:, 0]) * 1.5); sheet.leaves(at, way, long, 0.006, shades(rng, n, (112, 88, 70), (96, 80, 62)), rng, 0.1, 0, steps=4)
-    p, d = mound(rng, 3400, high=0.86); sheet.leaves(p, unit(d + rng.normal(0, 0.5, (3400, 3)) + UP * 0.7), 0.045, 0.0085, shades(rng, 3400, (104, 106, 68), (124, 120, 82), (92, 90, 60), (118, 98, 72), light=0.24), rng, 0.15, 0.1, steps=2)
-    if season == "spring": p, d = mound(rng, 700, high=0.9); dots(sheet, rng, p, 0.009, [(178, 112, 150), (238, 232, 226), (164, 98, 140)])
+    n = 190; at = np.stack([rng.normal(0, 0.05, n), rng.normal(0, 0.04, n), np.zeros(n)], 1); way = unit(np.stack([rng.normal(0, 0.6, n), rng.normal(0, 0.4, n), np.ones(n)], 1)); long = rng.beta(2.4, 1.5, n) * 0.95
+    sheet.leaves(at, way, long, 0.0062, shades(rng, n, (112, 90, 72), (96, 80, 64)), rng, 0.08, 0, steps=4)
+    k = np.repeat(np.arange(n), 17); f = rng.uniform(0.38, 1.02, len(k)); p = at[k] + way[k] * (long[k] * f)[:, None] - UP * (0.08 * long[k] * f ** 2)[:, None]
+    sheet.leaves(p, unit(way[k] + rng.normal(0, 0.6, (len(k), 3))), 0.042, 0.0085, shades(rng, len(k), (110, 112, 74), (130, 126, 88), (96, 96, 64), (122, 104, 78), light=0.24), rng, 0.15, 0.1, steps=2)
+    if season == "spring": dots(sheet, rng, p[rng.random(len(p)) < 0.2], 0.009, [(178, 112, 150), (238, 232, 226), (164, 98, 140)])
 
 
 def bramble(sheet, rng, season):
-    n = 46
-    for _ in range(n):
-        x, s = rng.uniform(-0.2, 0.2), rng.choice([-1, 1]); t = np.linspace(0, 1, 9); h = rng.uniform(0.45, 0.9); p = np.stack([x + s * 0.34 * t * rng.uniform(0.5, 1), rng.uniform(-0.2, 0.2) * t, h * (2.3 * t - 1.55 * t ** 2)], 1); sheet.tube(p, 0.005, linear((112, 72, 66)))
-    p, d = mound(rng, 1500, high=0.9); green = {"winter": [(92, 104, 62), (112, 98, 68), (80, 92, 54), (118, 86, 66)], "spring": [(104, 126, 60), (122, 142, 72), (86, 108, 52)], "summer": [(82, 100, 52), (98, 114, 62), (108, 102, 62)], "autumn": [(104, 106, 58), (140, 84, 54), (92, 98, 54)]}[season]
-    sheet.leaves(p, unit(d + rng.normal(0, 0.6, (1500, 3))), 0.062, 0.042, shades(rng, 1500, *green, light=0.2), rng, 0.3, 0.3)
+    """Canes that arch over and come down again, with leaves of three."""
+    green = {"winter": [(98, 110, 66), (118, 104, 72), (84, 98, 58), (120, 90, 70)], "spring": [(112, 134, 66), (130, 150, 80), (94, 116, 58)], "summer": [(90, 108, 58), (106, 122, 68), (112, 106, 66)], "autumn": [(112, 114, 64), (136, 92, 62), (98, 106, 58)]}[season]
+    for k in range(17):
+        s, h, w = (1 if k % 2 else -1), rng.uniform(0.35, 0.95), rng.uniform(0.18, 0.47); t = np.linspace(0, 1, 11); p = np.stack([rng.normal(0, 0.05) + s * w * t, rng.normal(0, 0.12) * t, h * (2.5 * t - 1.75 * t ** 2.1).clip(0)], 1); sheet.tube(p, 0.0055, linear((118, 84, 76)))
+        n = 26; f = np.sort(rng.uniform(0.12, 1, n)) * 9.99; i = f.astype(int); at = p[i] + (p[i + 1] - p[i]) * (f - i)[:, None]; way = unit(p[i + 1] - p[i]); stalk = out_from(rng, way, 1.0)
+        for turn in (-0.7, 0, 0.7): sheet.leaves(at + stalk * 0.035, unit(stalk + turn * np.cross(stalk, way) - 0.15 * UP), 0.052, 0.036, shades(rng, n, *green, light=0.2), rng, 0.3, 0.3)
 
 
 def evergreen(sheet, rng, season):
-    """Mastic, strawberry tree, kermes oak: dark and dense."""
-    p, d = mound(rng, 1900, high=0.92); sheet.leaves(p, unit(d + rng.normal(0, 0.55, (1900, 3)) + UP * 0.3), 0.056, 0.026, shades(rng, 1900, (74, 90, 48), (92, 108, 58), (62, 76, 42), (112, 112, 70), light=0.22), rng, 0.2, 0.35)
+    """Mastic, strawberry tree, kermes oak: dark, on many stems."""
+    leafy(sheet, rng, fitted(bushy(rng, angle=0.8, kids=7, flat=0.8, levels=4, shrink=0.52, bare=0.1)), 6, 0.058, 0.027, [(92, 108, 60), (110, 126, 72), (78, 94, 54), (126, 122, 82)], bark=(116, 98, 84), curl=0.2, light=0.24)
 
 
-def vines(sheet, rng, season):
-    """Two cells wide: 2.4 m of a row, with a post and its wires."""
+def stalks(sheet, rng, season):
+    """Fennel, and what else stands dry on embankments from one summer to the next; its new leaves are green in winter and spring."""
+    dry = [(158, 134, 98), (138, 114, 84), (172, 150, 112)] if season != "spring" else [(150, 160, 96), (134, 146, 84)]
+    for _ in range(9):
+        x, y, h, lean = rng.uniform(-0.14, 0.14), rng.uniform(-0.1, 0.1), rng.uniform(0.55, 0.95), rng.normal(0, 0.16); t = np.linspace(0, 1, 8); p = np.stack([x + lean * t ** 1.5, np.full(8, y), h * t], 1); c = linear(dry[rng.integers(len(dry))]); sheet.tube(p, 0.0075, c, 0.45)
+        for f in (*rng.uniform(0.45, 0.9, 3), 1.0):
+            foot = p[0] + (p[-1] - p[0]) * f; way = unit(np.array([rng.normal(0, 0.7), rng.normal(0, 0.4), 1.0])) if f < 1 else UP; top = foot + way * (0.12 if f < 1 else 0.02); sheet.tube([foot, (foot + top) / 2, top], 0.0036, c, 0.8)
+            rays = unit(np.stack([rng.normal(0, 0.8, 11), rng.normal(0, 0.8, 11), np.ones(11)], 1)) * 0.05
+            for ray in rays: sheet.tube([top, top + ray * 0.5, top + ray], 0.0016, c, 1)
+            dots(sheet, rng, top + rays, 0.0075, [(206, 188, 72), (190, 174, 66)] if season == "summer" else dry)
+    n = {"winter": 420, "spring": 620, "summer": 60, "autumn": 160}[season]; at = np.stack([rng.normal(0, 0.12, n), rng.normal(0, 0.08, n), rng.uniform(0, 0.24, n)], 1); sheet.leaves(at, np.stack([rng.normal(0, 0.8, n), rng.normal(0, 0.5, n), np.full(n, 0.8)], 1), 0.13, 0.0035, shades(rng, n, (116, 138, 70), (134, 152, 86)), rng, 0.4, 0, steps=3)
+
+
+def blades(sheet, rng, n, green, dry, share, long, wide=0.0085, heads=0, spread=0.3):
+    old = rng.random(n) < share; x = rng.uniform(-spread, spread, n) + rng.normal(0, 0.05, n); at = np.stack([x, rng.uniform(-0.1, 0.1, n), np.zeros(n)], 1); way = unit(np.stack([x * 0.9 + rng.normal(0, 0.3, n), rng.normal(0, 0.3, n), np.ones(n)], 1)); size = long * rng.beta(2.4, 1.7, n) * 1.35 * (1 - 0.45 * np.abs(x) / spread)
+    sheet.leaves(at, way, size, wide, np.where(old[:, None], shades(rng, n, *dry, light=0.18), shades(rng, n, *green, light=0.2)), rng, 0.32, 0.25, steps=5)
+    if heads:
+        k = np.argsort(size)[-heads:]
+        for q in k: tip = at[q] + way[q] * size[q] * 1.02 - UP * 0.27 * size[q]; sheet.leaves(tip + rng.normal(0, 0.006, (16, 3)) + way[q] * np.linspace(-0.09, 0.05, 16)[:, None], unit(way[q] + rng.normal(0, 0.35, (16, 3))), 0.026, 0.0065, shades(rng, 16, *dry, light=0.12), rng, 0.2, 0, steps=2)
+
+
+GRASS, STRAW = [(108, 126, 62), (128, 144, 76), (92, 110, 54), (142, 148, 88)], [(184, 164, 114), (166, 144, 98), (198, 180, 132)]
+
+
+def grass(sheet, rng, season): blades(sheet, rng, 340, GRASS, STRAW, {"winter": 0.14, "spring": 0.04, "summer": 0.4, "autumn": 0.35}[season], 0.95, heads={"spring": 22, "summer": 26}.get(season, 5))
+def straw(sheet, rng, season): blades(sheet, rng, 270, GRASS, STRAW, {"winter": 0.62, "spring": 0.3, "summer": 0.97, "autumn": 0.9}[season], 0.98, wide=0.007, heads=30, spread=0.24)
+
+
+def herbs(sheet, rng, season):
+    """Mallow, clover, wood sorrel: broad leaves near the ground, in flower from the end of winter."""
+    n = 330; x = rng.uniform(-0.42, 0.42, n); h = rng.uniform(0.05, 0.92, n) * (1 - (x / 0.5) ** 2); top = np.stack([x + rng.normal(0, 0.03, n), rng.uniform(-0.15, 0.15, n), h], 1); foot = top * (0.72, 1, 0); c = [(104, 126, 60), (124, 144, 72), (88, 108, 52)] if season != "summer" else [(140, 132, 84), (118, 122, 72), (160, 144, 100)]
+    sheet.leaves(foot, top - foot, np.linalg.norm(top - foot, axis=1), 0.005, shades(rng, n, *c), rng, 0, 0, steps=1); sheet.leaves(top, unit(np.stack([rng.normal(0, 1, n), rng.normal(0, 0.6, n) - 0.4, rng.uniform(0, 0.8, n)], 1)), 0.085, 0.075, shades(rng, n, *c, light=0.2), rng, 0.25, 0.25, face=(0, -0.5, 1))
+    if season in ("winter", "spring"): k = rng.choice(n, 16 if season == "winter" else 90, replace=False); dots(sheet, rng, top[k] + UP * 0.03 - (0, 0.05, 0), 0.016, [(232, 208, 60), (240, 220, 90)] if season == "winter" else [(232, 208, 60), (238, 234, 224), (190, 130, 170)])
+
+
+def vines(sheet, rng, season, post=True):
+    """Two cells wide: 2.4 m of a row on its wires, with a post or without."""
     wood, wire = (92, 74, 60), (150, 148, 140)
-    sheet.add(np.array([(-0.45 + a, b, z) for z in (0, 0.93) for a, b in ((-0.018, -0.018), (0.018, -0.018), (0.018, 0.018), (-0.018, 0.018))]), [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7), (4, 5, 6, 7)], linear((128, 118, 104)))
+    if post: sheet.add(np.array([(-0.45 + a, b, z) for z in (0, 0.93) for a, b in ((-0.018, -0.018), (0.018, -0.018), (0.018, 0.018), (-0.018, 0.018))]), [(0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7), (4, 5, 6, 7)], linear((128, 118, 104)))
     for z in (0.36, 0.6, 0.84): sheet.tube([(-0.5, 0, z), (0.5, 0, z), (1.5, 0, z)], 0.0035, linear(wire), 1)
-    for x in (-0.22, 0.26, 0.74, 1.22):
+    for x in ((-0.22, 0.26, 0.74, 1.22) if post else (-0.27, 0.2, 0.78, 1.2)):
         t = np.linspace(0, 1, 7)[:, None]; foot = np.array([x, 0, 0.0]); head = np.array([x + rng.normal(0, 0.03), 0, 0.36]); p = foot + (head - foot) * t + np.sin(t * 9 + rng.uniform(0, 6)) * (0.014, 0.01, 0); sheet.tube(p, 0.022, linear(wood), 0.75)
         for s in (-1, 1): sheet.tube([head, head + (s * 0.1, 0, 0.02), head + (s * 0.22, 0, 0.005)], 0.012, linear(wood))
         shoots = []
         for k in range(11):
             q = head + (rng.uniform(-0.2, 0.2), 0, 0.01); h = rng.uniform(0.3, 0.58) * (0.55 if season == "spring" else 1); lean, bow, v = rng.normal(0, 0.07), rng.normal(0, 0.05), np.linspace(0, 1, 8)[:, None]
-            p = q + v * (lean, rng.normal(0, 0.04), h) + np.sin(v * math.pi) * (bow, 0, 0); shoots.append((p, 1)); sheet.tube(p, 0.0052, linear((122, 94, 72) if season == "winter" else (124, 104, 68)))
+            p = q + v * (lean, rng.normal(0, 0.04), h) + np.sin(v * math.pi) * (bow, 0, 0); shoots.append((p, 1)); sheet.tube(p, 0.0052, linear((112, 90, 74) if season == "winter" else (124, 104, 68)))
         if season == "winter": continue
         at, way = along(rng, shoots, {"spring": 5, "summer": 19, "autumn": 14}[season], 1, 0.0); at = at + rng.normal(0, 1, at.shape) * (0.05, 0.05, 0.03); at[:, 0] = at[:, 0].clip(-0.46, 1.46)
         look = {"spring": [(146, 164, 78), (164, 176, 96)], "summer": [(94, 118, 50), (114, 136, 62), (82, 104, 46)], "autumn": [(172, 136, 66), (150, 84, 54), (122, 62, 48), (178, 152, 78), (128, 122, 66)]}[season]
@@ -309,15 +348,18 @@ def reed(sheet, rng, season):
     for _ in range(16): x, z = rng.uniform(-0.36, 0.36), rng.uniform(0.6, 0.86); sheet.tube([(x, -0.05, 0), (x + 0.01, -0.05, z)], 0.003, linear((150, 132, 88)), 1); sheet.tube([(x + 0.01, -0.05, z), (x + 0.012, -0.05, z + 0.09)], 0.011, linear((104, 72, 48)), 1)
 
 
-# In the order of `CELLS` in src/route/plant-shapes.ts; the last of them is two cells wide.
-CELLS = [barks, eucalyptus, eucalyptus, maritime, umbrella, cork, holm, olive, olive, citrus, fruit, broadleaf, riverside, poplar, acacia, cypress, frond, cane, broom, heath, bramble, evergreen, reed, maritime, vines]
+def vines2(sheet, rng, season): vines(sheet, rng, season, False)
+
+
+# In the order of `CELLS` in src/route/plant-shapes.ts. Vines are two cells wide.
+CELLS = [barks, eucalyptus, eucalyptus, maritime, umbrella, cork, holm, olive, olive, citrus, fruit, broadleaf, riverside, poplar, acacia, cypress, frond, cane, broom, heath, bramble, evergreen, reed, maritime, vines, None, stalks, grass, straw, herbs, vines2]
 
 
 def render(season, folder, samples):
     from PIL import Image
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sheet = Sheet()
-    for k, cell in enumerate(CELLS): cell(sheet, np.random.default_rng(1000 + 17 * k), season); sheet.settle(k % COLS, k // COLS, 2 if cell is vines else 1)
+    for k, cell in ((k, c) for k, c in enumerate(CELLS) if c): cell(sheet, np.random.default_rng(1000 + 17 * k), season); sheet.settle(k % COLS, k // COLS, 2 if cell in (vines, vines2) else 1)
     v, f, c = np.concatenate(sheet.v), np.concatenate([np.asarray(q).reshape(-1, 4) for q in sheet.f]), np.concatenate(sheet.c)
     mesh = bpy.data.meshes.new("sprays"); mesh.from_pydata(v.tolist(), [], [tuple(dict.fromkeys(q)) for q in f.tolist()])
     mesh.color_attributes.new("paint", "FLOAT_COLOR", "POINT").data.foreach_set("color", np.concatenate([c, np.ones((len(c), 1))], 1).ravel())

@@ -10,7 +10,7 @@ import * as THREE from "three";
 import { mirrored, onlyCoversSky } from "./layers.ts";
 import { matte } from "./masonry-look.ts";
 import { FIRST, SHAPES } from "./plant-kinds.ts";
-import { CARDS, LOW_CARDS, PER_CORNER, shapeTable } from "./plant-shapes.ts";
+import { CARDS, FINE_CARDS, LOW_CARDS, PER_CORNER, shapeTable, VINE_CARDS } from "./plant-shapes.ts";
 import { shutOut } from "./tunnels.ts";
 
 import type { Grown } from "./growth.ts";
@@ -20,8 +20,15 @@ import type { Season } from "./season.ts";
 const FILES = import.meta.glob<string>("../../assets/plants/*.webp", { query: "?url", import: "default", eager: true });
 /** Up to where plants are drawn card by card (m): trees, shrubs, and vines; and over how much of that one look passes into the other. */
 const NEAR_M = 84, LOW_NEAR_M = 42, VINE_NEAR_M = 34, PASSING_M = 15;
-/** How many of them there can be: more never stand so near. */
-const MOST = 1300, MOST_LOW = 2600;
+/** Nearer than this (m) trees have finer leaves as well, which grow in over so far. */
+const FINE_M = 48, GROWING_M = 22;
+/** What is drawn card by card, each in one draw: the first card and how many, the kinds from one to before another, up to where, and how many there can be: more never stand so near. */
+const DRAWN = [
+  { first: 0, cards: CARDS, from: 0, to: FIRST.cane, upTo: NEAR_M, most: 1300 },
+  { first: CARDS, cards: FINE_CARDS, from: 0, to: FIRST.cane, upTo: FINE_M, most: 500 },
+  { first: 0, cards: LOW_CARDS, from: FIRST.cane, to: FIRST.vine, upTo: LOW_NEAR_M, most: 1800 },
+  { first: 0, cards: VINE_CARDS, from: FIRST.vine, to: SHAPES, upTo: VINE_NEAR_M, most: 1600 },
+];
 /** They are chosen again once the eye has moved so far (m). */
 const STEP_M = 4;
 /** The sheet of pictures: cells along each side, and pixels. */
@@ -41,8 +48,17 @@ const TURNED = `
   vec3 turned(vec3 v, float heading) { float a = heading * 0.02454369, c = cos(a), s = sin(a); return vec3(c * v.x + s * v.z, v.y, c * v.z - s * v.x); }
   float widened(float w) { return 0.84 + 0.0013 * w; }`;
 /** No two plants have quite the same green. */
+/**
+ * The sun on leaves. It comes round a crown and through it, so that no side is black; and no crown is in a shadow of its own, which
+ * a card throws and would end along a line: the sun is looked for from beside it.
+ */
+const LEAVES_LIT = `
+    vec3 sunward = inverseTransformDirection(directLight.direction, viewMatrix);
+    float seen = receiveShadow && directLight.color.r > 0.0 ? sunlight(vHere + sunward * vOut / max(length(sunward.xz), 0.35), vec3(0.0)) : 1.0;
+    float faced = dot(geometryNormal, directLight.direction), behind = max(0.0, -dot(geometryViewDir, directLight.direction));
+    reflectedLight.directDiffuse += directLight.color * BRDF_Lambert(material.diffuseContribution) * mix(0.16, 1.0, seen) * (max(0.26 + 0.12 * faced, 0.38 + 0.62 * faced) + 0.35 * behind * behind * vec3(1.0, 1.05, 0.6));`;
 /** By eye: a picture shows only the leaves in front, which are the lighter ones. */
-const AS_CARDS = "0.76";
+const AS_CARDS = "0.84";
 /** Four samples to a pixel show four strengths of what is thin; some grain hides the steps between them. */
 const GRAINED = "float grained(float a) { return a >= 0.98 ? 1.0 : a + min(0.22, a) * (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5); }";
 const TINTED = "vec3 tinted(vec3 c, float t) { return c * 1.7 * mix(vec3(0.86, 0.84, 0.88), vec3(1.2, 1.14, 1.02), fract(t * 0.00390625)) * mix(vec3(1.05, 0.98, 0.92), vec3(0.95, 1.03, 1.03), fract(t * 0.0664)); }";
@@ -57,8 +73,7 @@ export class PlantLook {
   private readonly cells: THREE.Vector4[] = [];
   private readonly far: THREE.MeshStandardMaterial;
   private readonly shadow: THREE.ShaderMaterial;
-  private readonly trees: THREE.Mesh<THREE.InstancedBufferGeometry>;
-  private readonly low: THREE.Mesh<THREE.InstancedBufferGeometry>;
+  private readonly drawn: THREE.Mesh<THREE.InstancedBufferGeometry, THREE.MeshStandardMaterial>[];
   private readonly crown = new THREE.CircleGeometry(1, 9).rotateX(-Math.PI / 2);
   private readonly come: Promise<void>;
   private chosen = { x: NaN, y: NaN, of: 0 };
@@ -66,7 +81,7 @@ export class PlantLook {
   private gone = false;
 
   constructor(season: Season) {
-    const { data, width, height, extents } = shapeTable();
+    const { data, width, height, extents } = shapeTable(season);
     this.shapes = new THREE.DataTexture(data, width, height, THREE.RGBAFormat, THREE.FloatType);
     this.shapes.needsUpdate = true;
     let cell = 0;
@@ -80,8 +95,8 @@ export class PlantLook {
       Object.assign(this.sprays, { image: bitmap, flipY: false, needsUpdate: true, onUpdate: () => bitmap.close() });
     });
     const near = this.cards();
-    [this.trees, this.low] = [[CARDS, MOST], [LOW_CARDS, MOST_LOW]].map(([cards, most]) => {
-      const g = instances(Array.from({ length: cards }, (_, i) => [0, 1, 2, 0, 2, 3].map((k) => 4 * i + k)).flat(), new Float32Array(4 * most), new Uint8Array(4 * most)), it = new THREE.Mesh(g, near);
+    this.drawn = DRAWN.map(({ first, cards, most }) => {
+      const g = instances(Array.from({ length: cards }, (_, i) => [0, 1, 2, 0, 2, 3].map((k) => 4 * (first + i) + k)).flat(), new Float32Array(4 * most), new Uint8Array(4 * most)), it = new THREE.Mesh(g, near);
       g.instanceCount = 0;
       it.frustumCulled = false;
       it.receiveShadow = true;
@@ -97,16 +112,21 @@ export class PlantLook {
   private cards(): THREE.MeshStandardMaterial {
     return this.dressed("plant cards", {}, `
         ivec2 corner = ivec2(gl_VertexID * ${PER_CORNER}, int(looks.x + 0.5));
-        vec4 at = texelFetch(shapes, corner, 0), more = texelFetch(shapes, corner + ivec2(1, 0), 0);
+        vec4 at = texelFetch(shapes, corner, 0), more = texelFetch(shapes, corner + ivec2(1, 0), 0), root = texelFetch(shapes, corner + ivec2(2, 0), 0);
+        float away = distance(cameraPosition.xz, (modelMatrix * vec4(place.xyz, 1.0)).xz), upTo = cells[corner.y].w, close = 1.0 - smoothstep(${(FINE_M - GROWING_M).toFixed(1)}, ${FINE_M.toFixed(1)}, away);
+        // Where finer leaves come in the others make room for them.
+        if (root.w > 0.5) at.xyz = mix(root.xyz, at.xyz, root.w > 1.5 ? close : corner.y < ${FIRST.cane} ? 1.0 - 0.24 * close : 1.0);
         vec3 objectNormal = turned(vec3(more.x, sqrt(max(0.0, 1.0 - dot(more.xy, more.xy))), more.y), looks.y);
         vec3 stands = place.xyz + turned(at.xyz * vec3(widened(looks.w), 1.0, widened(looks.w)), looks.y) * place.w;
-        float away = distance(cameraPosition.xz, (modelMatrix * vec4(place.xyz, 1.0)).xz), upTo = cells[corner.y].w;
+        vOut = cells[corner.y].z * place.w; vFlat = min(root.w, 1.0);
         vLeaf = vec4(more.zw, at.w, 1.0 - smoothstep(upTo - ${(PASSING_M * 0.5).toFixed(1)}, upTo, away));
         vTint = looks.z;`, `
         varying vec4 vLeaf;
-        varying float vTint;`, `
+        varying float vTint, vOut, vFlat;`, `
         vec4 leaf = texture2D(sprays, vLeaf.xy, -0.9);
-        diffuseColor = vec4(tinted(leaf.rgb, vTint) * vLeaf.z, grained(smoothstep(0.08, 0.62, leaf.a) * vLeaf.w));
+        // Leaves seen along their card would be a spike.
+        float edgeOn = abs(dot(normalize(cross(dFdx(vHere), dFdy(vHere))), normalize(vHere - cameraPosition)));
+        diffuseColor = vec4(tinted(leaf.rgb, vTint) * vLeaf.z, grained(smoothstep(0.08, 0.62, leaf.a) * vLeaf.w * mix(1.0, smoothstep(0.06, 0.34, edgeOn), vFlat)));
         if (diffuseColor.a < 0.1) discard;`, `
         // Of all the leaves on a card some face whoever looks at it.
         normal = normalize(normal * faceDirection + ${TO_EYE} * normalize(vViewPosition)) * faceDirection;`);
@@ -116,18 +136,18 @@ export class PlantLook {
   private card(): THREE.MeshStandardMaterial {
     return this.dressed("plant pictures", {}, `${this.facing("isOrthographic ? vec3(viewMatrix[0][2], viewMatrix[1][2], viewMatrix[2][2]) : cameraPosition - stand")}
         vec3 objectNormal = vec3(0.0, 1.0, 0.0), stands = place.xyz + (right * side * wide + vec3(0.0, high, 0.0)) * place.w;
-        vRight = right; vTo = vec4(vec3(-right.z, 0.0, right.x), own.z * place.w);
+        vRight = right; vTo = vec3(-right.z, 0.0, right.x);
         // A row is lit on the side that is seen.
-        if (own.y < 1.5) vTo.xyz *= sign(dot(vTo.xyz, to));
+        if (own.y < 1.5) vTo *= sign(dot(vTo, to));
         // Bare vines are thin, and would be nothing at all from here.
-        vPass = own.y < 1.5 ? vec3(0.0, 0.0, 0.26) : vec3(0.0, 0.02, 0.68);
+        vPass = own.y < 1.5 ? vec3(0.0, 0.0, 0.42) : vec3(0.0, 0.02, 0.68);
         vPass.x = smoothstep(own.w - ${PASSING_M.toFixed(1)}, own.w - ${(PASSING_M * 0.5).toFixed(1)}, away);
         // Drawn card by card, all of it is in one place and nothing is left to fill.
         if (vPass.x <= 0.0) stands = place.xyz;
-        vTint = looks.z;`, `
+        vTint = looks.z; vOut = own.z * place.w;`, `
         varying vec3 vOn; flat varying vec2 vCells;
-        varying vec3 vRight; varying vec4 vTo;
-        varying vec3 vPass; varying float vTint;`, `
+        varying vec3 vRight, vTo;
+        varying vec3 vPass; varying float vTint, vOut;`, `
         vec2 fine = max(abs(dFdx(vOn.xy)), abs(dFdy(vOn.xy))) * ${(SHEET_PX / CELLS).toFixed(1)};
         float lod = clamp(log2(max(fine.x, fine.y)), 0.0, ${COARSEST});
         vec4 one = mix(textureLod(pictures, onSheet(vCells.x), lod), textureLod(pictures, onSheet(vCells.y), lod), vOn.z);
@@ -135,10 +155,8 @@ export class PlantLook {
         vec3 root = one.rgb / max(one.a, 0.004);
         diffuseColor = vec4(${AS_CARDS} * tinted(root * root, vTint), grained(smoothstep(vPass.y, vPass.z, one.a) * vPass.x));
         if (diffuseColor.a < 0.1) discard;
-        // Where it would be if it were round, to find its own shadow.
-        vHere = vCardAt + vTo.xyz * vTo.w * 0.45 * clamp(two.a * 2.0 - 1.0, -1.0, 1.0);
         vec3 leans = two.xyz * 2.0 - 1.0;`, `
-        normal = normalize((viewMatrix * vec4(vRight * leans.x + vec3(0.0, leans.y, 0.0) + vTo.xyz * leans.z, 0.0)).xyz) * faceDirection;`);
+        normal = normalize((viewMatrix * vec4(vRight * leans.x + vec3(0.0, leans.y, 0.0) + vTo * leans.z, 0.0)).xyz) * faceDirection;`);
   }
 
   /** Turns a card to who looks at it, and finds the two pictures from either side of there. */
@@ -163,11 +181,13 @@ export class PlantLook {
     m.onBeforeCompile = (shader, renderer) => {
       before.call(m, shader, renderer);
       Object.assign(shader.uniforms, { shapes: { value: this.shapes }, sprays: { value: this.sprays }, pictures: { value: this.sheet.textures[0] }, faces_: { value: this.sheet.textures[1] }, cells: { value: this.cells } });
-      shader.vertexShader = shader.vertexShader.replace("#include <common>", `#include <common>\nuniform highp sampler2D shapes;\nuniform vec4 cells[${SHAPES}];\nattribute vec4 place, looks;\nvarying vec3 vCardAt;${passed}${TURNED}`)
-        .replace("#include <beginnormal_vertex>", place).replace("#include <begin_vertex>", "vec3 transformed = stands;").replace("vHere = (modelMatrix * here).xyz;", "vHere = (modelMatrix * here).xyz;\nvCardAt = vHere;");
-      shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>\nuniform sampler2D sprays, pictures, faces_;\nvarying vec3 vCardAt;${passed}\n${TINTED}\n${GRAINED}${card ? `\nvec2 onSheet(float cell) { return (vec2(mod(cell, ${CELLS}.0), floor(cell / ${CELLS}.0)) + vOn.xy) / ${CELLS}.0; }` : ""}`)
+      shader.vertexShader = shader.vertexShader.replace("#include <common>", `#include <common>\nuniform highp sampler2D shapes;\nuniform vec4 cells[${SHAPES}];\nattribute vec4 place, looks;${passed}${TURNED}`)
+        .replace("#include <beginnormal_vertex>", place).replace("#include <begin_vertex>", "vec3 transformed = stands;");
+      shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>\nuniform sampler2D sprays, pictures, faces_;${passed}\n${TINTED}\n${GRAINED}${card ? `\nvec2 onSheet(float cell) { return (vec2(mod(cell, ${CELLS}.0), floor(cell / ${CELLS}.0)) + vOn.xy) / ${CELLS}.0; }` : ""}`)
         .replace("#include <map_fragment>", colour).replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>${normal}`);
-      if (card) shader.fragmentShader = shader.fragmentShader.replace("varying vec3 vHere;", "vec3 vHere;");
+      const own = /if \( receiveShadow && directLight[^]*?RE_Direct\([^;]*;/;
+      if (!own.test(shader.fragmentShader)) console.warn("leaves are lit like anything else");
+      shader.fragmentShader = shader.fragmentShader.replace(own, LEAVES_LIT);
     };
     m.customProgramCacheKey = () => `${key} ${name}`;
     return matte(m);
@@ -206,19 +226,20 @@ export class PlantLook {
   gather(eye: Place, tiles: Iterable<Planted>, changed: number): void {
     if (changed === this.chosen.of && Math.hypot(eye.x - this.chosen.x, eye.y - this.chosen.y) < STEP_M) return;
     this.chosen = { x: eye.x, y: eye.y, of: changed };
-    const { anchor } = this, into = [this.trees, this.low].map(({ geometry: g }) => ({ g, n: 0, place: g.getAttribute("place") as THREE.InstancedBufferAttribute, looks: g.getAttribute("looks") as THREE.InstancedBufferAttribute }));
+    const { anchor } = this, into = this.drawn.map(({ geometry: g }, k) => ({ ...DRAWN[k], g, n: 0, place: g.getAttribute("place") as THREE.InstancedBufferAttribute, looks: g.getAttribute("looks") as THREE.InstancedBufferAttribute }));
     Object.assign(anchor, { x: Math.round(eye.x), y: Math.round(eye.y), z: Math.round(eye.z) });
     for (const { x, y, z, grown: { places: p, looks } } of tiles) {
       const u = eye.x - x, v = y - eye.y, reach = NEAR_M + STEP_M;
       if (u < -reach || u > 700 + reach || v > reach || v < -700 - reach) continue;
       for (let i = 0; i < p.length; i += 4) {
-        const upTo = this.cells[looks[i]].w + STEP_M;
-        if (Math.abs(p[i] - u) > upTo || Math.abs(p[i + 2] - v) > upTo || (p[i] - u) ** 2 + (p[i + 2] - v) ** 2 > upTo * upTo) continue;
-        const it = into[looks[i] >= FIRST.cane ? 1 : 0];
-        if (4 * it.n >= it.place.array.length) continue;
-        it.place.array.set([p[i] + x - anchor.x, p[i + 1] + z - anchor.z, p[i + 2] - y + anchor.y, p[i + 3]], 4 * it.n);
-        for (let k = 0; k < 4; k++) it.looks.array[4 * it.n + k] = looks[i + k];
-        it.n++;
+        if (Math.abs(p[i] - u) > reach || Math.abs(p[i + 2] - v) > reach) continue;
+        const away = Math.hypot(p[i] - u, p[i + 2] - v) - STEP_M, shape = looks[i];
+        for (const it of into) {
+          if (away > it.upTo || shape < it.from || shape >= it.to || it.n >= it.most) continue;
+          it.place.array.set([p[i] + x - anchor.x, p[i + 1] + z - anchor.z, p[i + 2] - y + anchor.y, p[i + 3]], 4 * it.n);
+          for (let k = 0; k < 4; k++) it.looks.array[4 * it.n + k] = looks[i + k];
+          it.n++;
+        }
       }
     }
     for (const { g, n, place, looks } of into) {
@@ -234,13 +255,13 @@ export class PlantLook {
   async prepare(renderer: THREE.WebGLRenderer, all: THREE.Object3D): Promise<void> {
     const ready = this.come.then(() => { if (!this.gone) this.take(renderer); }, (err: unknown) => console.warn(`no leaves on the trees: ${err instanceof Error ? err.message : String(err)}`));
     await Promise.race([ready, new Promise((done) => setTimeout(done, PATIENCE_S * 1000))]);
-    const one = this.tile({ places: new Float32Array([0, 0, 0, 0.01]), looks: new Uint8Array(4), crowns: new Float32Array(0) }).plants, two = new THREE.Mesh(instances([0, 1, 2], new Float32Array([0, 0, 0, 0.01]), new Uint8Array(4)), this.trees.material);
+    const one = this.tile({ places: new Float32Array([0, 0, 0, 0.01]), looks: new Uint8Array(4), crowns: new Float32Array(0) }).plants, two = new THREE.Mesh(instances([0, 1, 2], new Float32Array([0, 0, 0, 0.01]), new Uint8Array(4)), this.drawn[0].material);
     for (const it of [one, two]) { it.receiveShadow = true; all.add(it); }
   }
 
   /** Takes a picture of every shape from all round, its colours and which way it faces. */
   private take(renderer: THREE.WebGLRenderer): void {
-    const views = this.cells.flatMap(({ x: first, y: n, z: reach }, shape) => Array.from({ length: n }, (_, k) => [shape, n === 1 ? Math.PI / 2 : (k / n) * 2 * Math.PI, first + k, reach])), g = this.trees.geometry.clone();
+    const views = this.cells.flatMap(({ x: first, y: n, z: reach }, shape) => Array.from({ length: n }, (_, k) => [shape, n === 1 ? Math.PI / 2 : (k / n) * 2 * Math.PI, first + k, reach])), g = this.drawn[0].geometry.clone();
     g.setAttribute("view", new THREE.InstancedBufferAttribute(new Float32Array(views.flat()), 4));
     g.deleteAttribute("place"); g.deleteAttribute("looks");
     g.instanceCount = views.length;
@@ -281,7 +302,7 @@ export class PlantLook {
 
   dispose(): void {
     this.gone = true;
-    for (const it of [this.shapes, this.sprays, this.sheet, this.far, this.shadow, this.trees.geometry, this.trees.material, this.low.geometry, this.crown]) (it as { dispose(): void }).dispose();
+    for (const it of [this.shapes, this.sprays, this.sheet, this.far, this.shadow, ...this.drawn.map((it) => it.geometry), this.drawn[0].material, this.crown]) (it as { dispose(): void }).dispose();
   }
 }
 

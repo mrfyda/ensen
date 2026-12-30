@@ -76,7 +76,7 @@ test("no crown reaches over a track, and nothing grows on a road", () => {
 });
 
 test("a shape is a metre tall and as wide as its kind is said to be", () => {
-  const { data, width, height, extents } = shapeTable();
+  const { data, width, height, extents } = shapeTable("summer");
   assert.equal(height, SHAPES);
   for (let row = 0; row < height; row++) {
     const ys = Array.from({ length: 4 * CARDS }, (_, i) => data[4 * (row * width + PER_CORNER * i) + 1]), said = LOOKS[kindOf(row)].crown[0];
@@ -87,9 +87,9 @@ test("a shape is a metre tall and as wide as its kind is said to be", () => {
 });
 
 test("the sheets of leaves have the cells that the shapes take from them", () => {
-  const made = /^CELLS = \[(.*)\]/m.exec(fs.readFileSync("blender/plants/sprays.py", "utf8"))![1].split(", "), taken = /^const CELLS = \[(.*)\]/m.exec(fs.readFileSync("src/route/plant-shapes.ts", "utf8"))![1].split(", ").map((s) => s.replace(/"|2/g, ""));
-  const other: Record<string, string> = { barks: "bark", vines: "vine" };
-  assert.deepEqual(taken, made.map((name) => other[name] ?? name));
+  const made = /^CELLS = \[(.*)\]/m.exec(fs.readFileSync("blender/plants/sprays.py", "utf8"))![1].split(", "), taken = /^const CELLS = \[(.*)\]/m.exec(fs.readFileSync("src/route/plant-shapes.ts", "utf8"))![1].split(", ").map((s) => s.replaceAll("\"", ""));
+  const other: Record<string, string> = { barks: "bark", vines: "vine", vines2: "vine2", None: "" };
+  assert.deepEqual(taken.map((name) => name.replace(/(?<!vine)2$/, "")), made.map((name) => other[name] ?? name));
 });
 
 test("the year has its seasons, and only the south is burnt in summer", () => {
