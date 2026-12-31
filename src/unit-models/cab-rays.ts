@@ -169,7 +169,7 @@ export const CAB_LIT = `
       sparkled += light * (wide / (d * d * (0.4 + 4.0 * lh * lh * (material.roughness + 0.5))));
     }
     #ifdef AS_CODE
-    const float shines = 1.0;
+    float shines = 1.0;
     #elif defined(ROOM)
     // Rims, toggles and small levers have a little metal in their paint, black housings and keys none.
     float shines = step(0.05, vFinish.y);
@@ -188,6 +188,10 @@ export const CAB_LIT = `
       irradiance += emitLight[i] * (max(dot(faces, way), 0.0) * max(-dot(way, emitOut[i]), 0.0) / far);
     }
     ${GLINTS}
+    #ifdef AS_CODE
+    // What mirrors nothing (MATT in tools/cab-shapes.ts).
+    if (abs(vFinish.z - 0.2) < 0.05) { shines = 0.0; reflectedLight.directSpecular = vec3(0.0); }
+    #endif
     #ifdef ROOM
     if (shines > 0.5) radiance += getIBLRadiance(geometryViewDir, normal, material.roughness);
     #endif

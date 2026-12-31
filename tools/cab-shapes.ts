@@ -1,10 +1,11 @@
 // ─────────────────────────────────────────────────────────────────────────
-//  node tools/cab-shapes.ts <train id> <out folder>
+//  node tools/cab-shapes.ts <train id> <out folder> [<first station>]
 //
 //  Writes down the cab a train has in code, for Blender to work out the light in it
 //  (blender/from_code.py): every triangle in metres from the Driver's eye, its paint, and what
 //  turns, shifts, lights up or is written anew. That is found out by driving it through every
 //  notch, speed and warning, so that no cab has to say so itself. Needs no browser.
+//  A train may have several cabs, by where its trip begins: the name of the files then says which (`cabKind` in trains.ts).
 //
 //  <id>.json tells what is what, by the place of each object in the cab's tree; <id>.bin has for
 //  every corner its place, its normal and its place on the picture it bears, as eight floats.
@@ -18,10 +19,10 @@ import * as THREE from "three";
 import { WINDOW_LIGHTS } from "../src/route/window-lights.ts";
 import { loadProfile, paintNothing } from "../tests/helpers.ts";
 
-import type { CabModel, CabState } from "../src/content/trains.ts";
+import type { CabModel, CabState, HudSkin } from "../src/content/trains.ts";
 
-const [id, out] = process.argv.slice(2);
-if (!id || !out) throw new Error("node tools/cab-shapes.ts <train id> <out folder>");
+const [id, out, origin] = process.argv.slice(2);
+if (!id || !out) throw new Error("node tools/cab-shapes.ts <train id> <out folder> [<first station>]");
 
 /** What `wearMap` (cab-kit.ts) takes off a finish's roughness, on average. */
 const WORN = 0.8;
@@ -29,6 +30,8 @@ const WORN = 0.8;
 const GRAINED = 1, RUBBED = 0.4;
 /** The same for a paint that bears a tiled picture, such as stains, which the game lays over it (baked-cab.ts). */
 const STAINED = 0.8;
+/** The same for a paint that mirrors nothing, as of what is out in the open. */
+const MATT = 0.2;
 /** How bright what is seen through is from which on it is a box or a cover to be seen, and no pane that only shines. */
 const TINTED = 0.1;
 /** The most light of its own that a paint can have (GLOW in gltf.ts). */
@@ -49,7 +52,8 @@ const holesOf = ({ map, alphaTest }: THREE.MeshStandardMaterial) => {
   const image = map?.image as HTMLCanvasElement | undefined;
   return alphaTest && image ? cuts.get(image)?.map((line) => line.map(([x, y]) => [x / image.width, 1 - y / image.height])) : undefined;
 };
-const cab: CabModel = await (await import(`../src/hud-skins/${id}.ts`)).default(loadProfile(id)).cab();
+const skin: HudSkin = (await import(`../src/hud-skins/${id}.ts`)).default(loadProfile(id)), trip = origin ? { origin, destination: "", everyStation: true } : undefined;
+const cab: CabModel = await skin.cab!(trip), name = id + (await skin.cabKind?.(trip) ?? "");
 const nodes: THREE.Object3D[] = [], told = new Set<string>();
 cab.group.traverse((it) => nodes.push(it));
 const paintsOf = (it: THREE.Object3D) => (it instanceof THREE.Mesh ? [it.material].flat() as THREE.MeshStandardMaterial[] : []);
@@ -90,8 +94,8 @@ function kindOf(m: THREE.MeshStandardMaterial): "paper" | "screen" | "print" | "
 }
 function paintOf(m: THREE.MeshStandardMaterial): number[] {
   if (m instanceof THREE.MeshBasicMaterial) return [m.color.r / MOST_GLOW, m.color.g / MOST_GLOW, m.color.b / MOST_GLOW, 1, 0, MOST_GLOW, 0];
-  const glow = (light(m.emissive) * m.emissiveIntensity) / Math.max(light(m.color), 1e-3);
-  return [m.color.r, m.color.g, m.color.b, (m.roughness ?? 0.9) * (m.roughnessMap ? WORN : 1), m.metalness ?? 0, Math.min(MOST_GLOW, glow), m.map && m.map.image === stained?.image ? STAINED : m.bumpMap ? GRAINED : m.roughnessMap ? RUBBED : 0];
+  const glow = (light(m.emissive) * m.emissiveIntensity) / Math.max(light(m.color), 1e-3), matt = (m as THREE.Material) instanceof THREE.MeshLambertMaterial;
+  return [m.color.r, m.color.g, m.color.b, (m.roughness ?? 1) * (m.roughnessMap ? WORN : 1), m.metalness ?? 0, Math.min(MOST_GLOW, glow), matt ? MATT : m.map && m.map.image === stained?.image ? STAINED : m.bumpMap ? GRAINED : m.roughnessMap ? RUBBED : 0];
 }
 
 const corners: number[] = [], meshes: object[] = [], place = new THREE.Vector3(), way = new THREE.Vector3(), own = new THREE.Matrix4(), one = new THREE.Matrix4(), turn = new THREE.Matrix3();
@@ -124,12 +128,12 @@ for (const [node, it] of nodes.entries()) {
 }
 
 fs.mkdirSync(out, { recursive: true });
-fs.writeFileSync(path.join(out, `${id}.bin`), Float32Array.from(corners));
-fs.writeFileSync(path.join(out, `${id}.json`), JSON.stringify({
+fs.writeFileSync(path.join(out, `${name}.bin`), Float32Array.from(corners));
+fs.writeFileSync(path.join(out, `${name}.json`), JSON.stringify({
   nodes: nodes.length, stains: stained?.repeat.x, lights: WINDOW_LIGHTS, lean: cab.card?.lean ?? null,
   parts: parts.map((it) => ({ node: nodes.indexOf(it), frame: [0, 4, 8, 12].flatMap((k) => it.matrixWorld.elements.slice(k, k + 3)) })),
   meshes,
 }));
 const kinds = (meshes as { kind: string; count: number }[]).reduce<Record<string, [number, number]>>((sum, m) => { const [k, t] = sum[m.kind] ?? [0, 0]; sum[m.kind] = [k + 1, t + m.count / 3]; return sum; }, {});
-console.log(`${id}: ${Object.entries(kinds).map(([kind, [k, t]]) => `${k} ${kind} (${t} triangles)`).join(", ")}; ${parts.length} parts move, ${changes.size} finishes change`);
+console.log(`${name}: ${Object.entries(kinds).map(([kind, [k, t]]) => `${k} ${kind} (${t} triangles)`).join(", ")}; ${parts.length} parts move, ${changes.size} finishes change`);
 for (const what of told) console.log(`  ${what}`);

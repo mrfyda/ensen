@@ -10,7 +10,7 @@ import { LIT_CABS } from "../src/content/trains.ts";
 import { readShapes } from "../src/unit-models/gltf.ts";
 import { loadProfile, paintNothing } from "./helpers.ts";
 
-import type { CabModel } from "../src/content/trains.ts";
+import type { CabModel, HudSkin } from "../src/content/trains.ts";
 import type { Shapes } from "../src/unit-models/gltf.ts";
 
 type Vec = THREE.Vector3Tuple;
@@ -22,14 +22,18 @@ const REST = { kmh: 0, notch: 0, atEnd: false, vigilance: false, doorsOpen: fals
 const AGAIN = "its shapes have changed: run tools/cab-shapes.ts and blender/from_code.py again";
 
 paintNothing();
-describe.each([...LIT_CABS])("the cab of the %s", (id) => {
-  const file = `assets/models/${id}-cab.glbz`, light = `assets/models/${id}-cab.webp`;
-  let shapes: Shapes, more: Made, cab: CabModel, nodes: THREE.Object3D[], all: THREE.Mesh;
+/** Where trips begin on which a train with several cabs has another one leading. */
+const TURNED: Record<string, string> = { "cp-ld-1400": "Pocinho" };
+describe.each([...LIT_CABS].flatMap((id): [string, string][] => (TURNED[id] ? [[id, ""], [id, TURNED[id]]] : [[id, ""]])))("the cab of the %s %s", (id, origin) => {
+  const trip = origin ? { origin, destination: "", everyStation: true } : undefined;
+  let file: string, light: string, shapes: Shapes, more: Made, cab: CabModel, nodes: THREE.Object3D[], all: THREE.Mesh;
   beforeAll(async () => {
+    const skin: HudSkin = (await import(`../src/hud-skins/${id}.ts`)).default(loadProfile(id)), name = id + (await skin.cabKind?.(trip) ?? "");
+    file = `assets/models/${name}-cab.glbz`; light = `assets/models/${name}-cab.webp`;
     const raw = gunzipSync(fs.readFileSync(file));
     shapes = await readShapes(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length) as ArrayBuffer);
     more = shapes.more as unknown as Made;
-    cab = await (await import(`../src/hud-skins/${id}.ts`)).default(loadProfile(id)).cab();
+    cab = await skin.cab!(trip);
     for (let i = 0; i < 400; i++) cab.update(REST, 0.05);
     nodes = [];
     cab.group.traverse((n) => nodes.push(n));

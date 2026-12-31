@@ -29,6 +29,7 @@ RODS = 10
 AS_LIVE = 1.03                                             # how bright what the Driver has before them is, by what it is when the game lights it live
 LINING = 0.5                                               # square metres from which what bears a picture is a wall: it stands in the light's way, and has the light asked at its own corners
 BESIDE = 0.0002                                            # walls nearer to each other than that lie in one plane (m)
+OUTSIDE = 0.3                                              # the most light of the sky on what is seen through a window, such as a locomotive's own hood: with all of it that would be paler than when lit live
 LIFTED = 0.0004                                            # how far before what it lies on a print looks at the light (m)
 
 
@@ -153,7 +154,9 @@ def seen(P, two, eyes, tree, first):
     behind = np.zeros(len(P), bool)
     if two:
         for i in np.flatnonzero(~before):
-            spots = [P[i].T @ w for w in ((1 / 3, 1 / 3, 1 / 3), (0.8, 0.1, 0.1), (0.1, 0.8, 0.1), (0.1, 0.1, 0.8))]
+            # On a large one more places, for all but a corner of it may be hidden.
+            rows = int(np.clip(np.sqrt(np.linalg.norm(out[i])) / 0.06, 1, 12))
+            spots = [P[i].T @ np.array((a + 0.1, b + 0.1, rows - a - b + 0.1)) / (rows + 0.3) for a in range(rows + 1) for b in range(rows + 1 - a)] + [P[i].mean(0)]
             for e in eyes:
                 for spot in spots:
                     way = Vector(spot - e)
@@ -246,6 +249,18 @@ def from_beside(light, under, faces):
         out[new] = much[new] / count[new]
         known |= new
     return np.maximum(light, out)
+
+
+def beyond(P, windows):
+    """Which places the Driver sees through a window."""
+    out = np.zeros(len(P), bool)
+    for at, x, y, _ in windows:
+        n = np.cross(x, y)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            share = (at @ n) / (P @ n)
+        on = P * np.where((share > 0) & (share < 0.98), share, np.nan)[:, None] - at
+        out |= (np.abs(on @ x) < x @ x) & (np.abs(on @ y) < y @ y)
+    return out
 
 
 def as_live(meshes, lights):
@@ -467,6 +482,7 @@ def main():
     used = as_live([(parts[0], parts[1], parts[3], falls["parts"], beams["parts"]), (corner, N.reshape(-1, 3)[one], key[2].reshape(-1, 3)[~np.array(whole)[owner[key[2].reshape(-1, 3)[:, 0]]]], falls["prints"], beams["prints"])], made["lights"])
     picture[:, :, :3] *= used
     told(f"window lights; the sky's is taken {used:.2f} times")
+    falls["parts"] = np.where(beyond(parts[0], windows), np.minimum(falls["parts"], OUTSIDE / used), falls["parts"])
     # The cuts have served to ask for the light.
     corners, before = [], sum(len(mesh[3]) for mesh, _ in meshes)
     for name_, some, (mesh, frame) in zip(["parts", *(ob.name for ob in moving)], uncut, meshes):

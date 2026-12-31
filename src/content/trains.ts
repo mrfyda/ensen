@@ -66,6 +66,8 @@ export interface HudSkin {
   draw?(ctx: CanvasRenderingContext2D, s: HudState): void;
   /** The cab in 3D that leads on this `trip`, where one is modelled. Without WebGL, `draw` or the text HUD stands in. */
   cab?: (trip?: Trip) => Promise<CabModel>;
+  /** Of a train with several cabs, which of them that is: what the file of its light has after the train's name. */
+  cabKind?: (trip?: Trip) => Promise<string>;
 }
 
 export interface CabState extends HudState {
@@ -216,7 +218,7 @@ async function makeModel(id: string, profile: TrainProfile): Promise<UnitModel> 
 function makeSkin(id: string, profile: TrainProfile): HudSkin {
   const skin = HUD_SKINS[id](profile), own = skin.cab, made = BLENDER_CABS[id];
   if (!own || inCode()) return skin;
-  if (LIT_CABS.has(id)) return { ...skin, cab: async (trip) => (await import("../unit-models/baked-cab.ts")).litCab(id, () => own(trip)) };
+  if (LIT_CABS.has(id)) return { ...skin, cab: async (trip) => (await import("../unit-models/baked-cab.ts")).litCab(id + (await skin.cabKind?.(trip) ?? ""), () => own(trip)) };
   if (!made) return skin;
   return {
     ...skin,
