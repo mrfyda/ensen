@@ -39,6 +39,13 @@ test("every corner is told the colour and the finish of its own material", () =>
   assert.deepEqual(row(47).slice(8, 15), [20, 1, 3, 0, 0.5, 0.25, 0]);
 });
 
+test("what a joint's table tells, its shader has nowhere else", () => {
+  const { vertexShader, fragmentShader } = THREE.ShaderLib.physical, shader = { uniforms: {}, vertexShader, fragmentShader };
+  const [{ material }] = join([0.25, 0.75].map((roughness) => ({ geometry: box(), material: new THREE.MeshPhysicalMaterial({ roughness }) })));
+  material.onBeforeCompile(shader as never, null as never);
+  for (const name of ["diffuse", "emissive", "roughness", "metalness", "opacity", "specularIntensity"]) assert.match(shader.fragmentShader, new RegExp(`(?<!uniform )\\b(vec3|float) ${name};[^]*\\b${name} = told`), name);
+});
+
 test("what a shadow or the light tells apart stays apart", () => {
   const flat = standard(0xffffff, 0.5), kinds = [flat, standard(0x808080, 0.5, { side: THREE.DoubleSide }), standard(0x808080, 0.5, { transparent: true }), standard(0x808080, 0.5, { normalMap: new THREE.Texture() })];
   assert.equal(join(kinds.map((material) => ({ geometry: box(), material }))).length, kinds.length);

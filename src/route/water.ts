@@ -136,8 +136,7 @@ export function waterSurface(): THREE.MeshStandardMaterial {
         } else seenIn *= dim;
         radiance = seenIn * (1.0 - gone);
         #include <lights_fragment_end>`)
-      .replace("#include <opaque_fragment>", `${THIN}\n#include <opaque_fragment>`)
-      .replaceAll("#include <lights_fragment_end>\n#include <lights_fragment_end>", "#include <lights_fragment_end>");
+      .replace("#include <opaque_fragment>", `${THIN}\n#include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => `${key} water`;
   return m;
