@@ -17,7 +17,7 @@ to Itoigawa, by the same code.
    of its categories of train, what its clocks are called, what its trains go by, what the game does not
    have of it yet, what its timetable leaves out, whose limit boards stand there, credits. No other code
    asks which country it is, but where Portugal is the one that is meant when none is named: in an
-   address, on the first screen and in the Depot.
+   address and on the first screen.
 3. **A tool** that says to `tools/network.py` what is true of the country (`Country`: grid, usual gauge,
    operator, survey, platform height, source of the limits) and brings the map and the timetable into
    the shape it reads. Japan's is `tools/japan.py`; what the map lacks is by hand in
@@ -78,7 +78,7 @@ same for all. A country whose block has one train from station to station needs 
 | Only data, for the menu | the entry; in `tools/menu_map.py` a box for each piece of its land, and squares for close by if they are wanted; if its names are not in Latin letters, the names as written there and `assets/fonts/zen-<id>-500.ttf` and `-700.ttf` with those characters and no others, named in `src/type.css` |
 | A few lines of a tool | reading its elevation tiles, if Mapterhorn does not have them; reading its timetable, if it is no GTFS feed |
 | Code | its signals and boards, their rules, and its cab signalling; trains and cabs |
-| Not tried yet | a grid that spans a country larger than one zone; trains that keep right (`network.py` takes the left of a pair); third rail; so many countries that the stations of all of them are too much to fetch in Drive; Home and the Depot of another country; scenery other than bare ground, whose plants, houses and seasons are Portugal's |
+| Not tried yet | a grid that spans a country larger than one zone; trains that keep right (`network.py` takes the left of a pair); third rail; so many countries that the stations of all of them are too much to fetch in Drive; Home of another country; scenery other than bare ground, whose plants, houses and seasons are Portugal's |
 
 ## Alternatives considered
 

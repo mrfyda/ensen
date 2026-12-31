@@ -34,7 +34,7 @@ export function worldWait(cannot: string): WorldWait {
 
 /** Takes a wait that is over out of a column of words: what stands over it comes down. */
 export function fold(root: HTMLElement): void {
-  if (wantsStill() || !root.parentElement) return root.remove();
-  const goes = root.animate([{ height: `${root.offsetHeight}px`, marginBottom: 0, opacity: 1 }, { height: 0, marginBottom: `-${getComputedStyle(root.parentElement).rowGap}`, opacity: 0 }], { duration: FOLDS_MS, delay: FOLDS_MS / 2, easing: "ease", fill: "both" });
+  if (wantsStill() || !root.isConnected) return root.remove();
+  const goes = root.animate([{ height: `${root.offsetHeight}px`, marginBottom: 0, opacity: 1 }, { height: 0, marginBottom: `-${getComputedStyle(root.parentElement!).rowGap}`, opacity: 0 }], { duration: FOLDS_MS, delay: FOLDS_MS / 2, easing: "ease", fill: "both" });
   void goes.finished.then(() => root.remove(), () => {});
 }
