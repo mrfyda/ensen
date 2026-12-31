@@ -490,17 +490,17 @@ def coupler(kit):
 
 
 def inside_cab(kit):
-    """What is seen through the windscreen: the desk, the wall behind with its door, the seat and the blinds."""
-    wall, desk, dark = Paint("#8d8f88", 0.7, 0, 0.1), Paint("#4a5a66", 0.55, 0, 0.1), Paint("#202224", 0.8, 0, 0.1)
+    """What is seen through the windscreen: the desk, the wall behind with its door, the seat and the blinds, in the colours that they have in cab.py."""
+    wall, desk, dark, cloth = Paint("#434649", 0.7, 0, 0.1), Paint("#33322f", 0.45, 0, 0.1), Paint("#202224", 0.8, 0, 0.1), Paint("#2f7363", 0.95, 0, 0.1)
     back, floor, top = 20.62, 1.25, 3.42
     ahead = lambda y: PANE_AT[0] - PANE_LEAN * (y - PANE_AT[1]) - 0.045
-    box(kit, "cab", back, back + 0.03, floor, top, -1.40, 1.40, wall, 0.004)
-    box(kit, "cab", back + 0.03, back + 0.045, floor, 3.2, -0.36, 0.36, wall.but(colour="#7b7e79"), 0.004)
+    box(kit, "cab", back, back + 0.03, floor, top, -1.40, 1.40, wall.but(colour="#55585b"), 0.004)
+    box(kit, "cab", back + 0.03, back + 0.045, floor, 3.2, -0.36, 0.36, wall.but(colour="#5f6265"), 0.004)
     box(kit, "cab", back + 0.045, back + 0.05, 2.35, 3.05, -0.2, 0.2, dark, 0)
     xs = np.array([21.60, 22.0, 22.4, 22.9])
     zs = np.interp(xs, [21.60, 22.0, 22.4, 22.9], [1.385, 1.33, 1.225, 1.165])
     over = [(back, 1.385), *((min(x, ahead(top)), z) for x, z in zip(xs, zs))]
-    grid(kit, "cab", [[(x, top, s * z) for x, z in over] for s in (-1, 1)], wall, out=(0, -1, 0), whole=True)
+    grid(kit, "cab", [[(x, top, s * z) for x, z in over] for s in (-1, 1)], wall.but(colour="#9d9a91"), out=(0, -1, 0), whole=True)
     for s in (-1, 1):
         view = round_rect(21.075, 2.522, 21.550, 3.266, 0.05, 3) if s < 0 else round_rect(21.174, 2.534, 21.485, 3.168, 0.05, 3)
         v, f = cut([(back, floor), (21.62, floor), (21.62, top), (back, top)], [view])
@@ -512,8 +512,8 @@ def inside_cab(kit):
     grid(kit, "cab", [[(x, floor, z) for z in (-1.40, 1.40)] for x in (back, 22.4)], dark, out=(0, 1, 0), whole=True)
     grid(kit, "cab", [[(22.28, y, z) for z in (-1.30, 1.30)] for y in (floor, 2.12)], desk, out=(-1, 0, 0), whole=True)
     grid(kit, "cab", [[(x, y, z) for z in (-1.30, 1.30)] for x, y in ((22.28, 2.12), (22.62, 2.20), (22.70, 2.40), (22.93, 2.44))], desk, out=(0, 1, 0), crease=30, whole=True)
-    box(kit, "cab", 22.50, 22.74, 2.20, 2.47, -0.98, -0.30, desk.but(colour="#33414b"), 0.03)
-    box(kit, "cab", 21.35, 21.47, 1.95, 2.78, -0.90, -0.42, Paint("#7b4a34", 0.8, 0, 0.1), 0.05)
-    box(kit, "cab", 21.35, 21.85, 1.72, 1.86, -0.90, -0.42, Paint("#7b4a34", 0.8, 0, 0.1), 0.05)
+    box(kit, "cab", 22.50, 22.74, 2.20, 2.47, -0.98, -0.30, desk.but(colour="#2b2a29"), 0.03)
+    box(kit, "cab", 21.35, 21.47, 1.95, 2.78, -0.83, -0.35, cloth, 0.05)
+    box(kit, "cab", 21.40, 21.90, 1.92, 2.06, -0.83, -0.35, cloth, 0.05)
     for z0, z1, low in ((0.10, 1.115, 3.02), (-1.115, -0.10, 3.17)):
         grid(kit, "cab", [[(ahead(y) - 0.02, y, z) for z in (z0, z1)] for y in (low, 3.33)], Paint("#b3aa93", 0.9, 0, 0.1), out=(1, 0, 0), whole=True)
