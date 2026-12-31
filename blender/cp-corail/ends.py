@@ -89,7 +89,7 @@ def wall(kit, e, crease):
     doorway(kit, e, foot, w, d1)
     for s in (-1, 1):                                       # a lamp in its ring; the game makes the glass of the last coach's burn
         x, z = e * END_X, s * 1.0
-        lathe(kit, "body", (x, 2.03, z), (e, 0, 0), [(0.118, 0), (0.116, 0.012), (0.106, 0.018), (0.098, 0.012), (0.094, -0.030)], IRON.but(colour="#3a3735"), 24)
+        lathe(kit, "body", (x, 2.03, z), (e, 0, 0), [(0.118, 0), (0.116, 0.012), (0.106, 0.018), (0.098, 0.012), (0.094, -0.030)], IRON.but(colour="#3a3735"), 20)
         lathe(kit, "body", (x, 2.03, z), (e, 0, 0), [(0.1, -0.032), (0, -0.032)], GAP, 20)
         side = "right" if s > 0 else "left"
         lathe(kit, f"lens-tail-{'ahead' if e > 0 else 'behind'}-{side}", (x, 2.03, z), (e, 0, 0), [(0.0935, -0.016), (0.078, -0.004), (0.045, 0.005), (0, 0.008)], Paint("#5a1210", 0.18, 0, 0.3), 24)
@@ -127,7 +127,7 @@ def doorway(kit, e, foot, w, top):
 def tubes(kit, e):
     deep = (HALF_LONG - END_X) / 2                          # as they are pressed flat against the next ones
     x = e * (END_X + deep)
-    ring = np.radians(np.linspace(0, 360, 17))[:-1]
+    ring = np.radians(np.linspace(0, 360, 15))[:-1]
     if kit.fine < 0.5:
         ring = ring[::2]
     a, b = deep * np.cos(ring), TUBE_R * np.sin(ring)

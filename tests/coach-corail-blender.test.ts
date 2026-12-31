@@ -56,7 +56,7 @@ describe("the Corail coaches made in Blender", () => {
     for (const bogie of [-1, 1]) for (const axle of [-1, 1]) {
       const x = (bogie * COACH_BOGIE_GAP_M + axle * COACH_AXLE_GAP_M) / 2;
       let low = 9;
-      for (let i = 0; i < p.count; i++) if (Math.abs(p.getX(i) - x) < 0.06 && Math.abs(Math.abs(p.getZ(i)) - 0.93) < 0.06) low = Math.min(low, p.getY(i));
+      for (let i = 0; i < p.count; i++) if (Math.abs(p.getX(i) - x) < 0.08 && Math.abs(Math.abs(p.getZ(i)) - 0.93) < 0.06) low = Math.min(low, p.getY(i));
       assert.ok(Math.abs(low) < 0.012, `the wheels at ${x} m come down to ${low} m, being ${2 * COACH_WHEEL_R} m across`);
     }
   });

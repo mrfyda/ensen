@@ -23,10 +23,10 @@ def roof_gear(kit, kind):
         a, b = r.at_y(3.50), r.at_y(3.86)
         for x in (-11.06, -9.65, -8.35) if kind == "bar" else (-11.06,):
             x0, x1 = x - 0.22, x + 0.22
-            for v0_, v1_, p in ((a, b, GAP), (b, r.top, DOME.but(grime=1))):
-                r.panel(kit, "body", rect(x0, x1, v0_, v1_), p, h=0.0125, step=(1, 0.15))
+            for v0_, v1_, p, h in ((a, b, GAP, 0.0125), (b, r.top, DOME.but(grime=1), 0.0096)):
+                r.panel(kit, "body", rect(x0, x1, v0_, v1_), p, h=h, step=(1, 0.15))
             if kit.fine > 0.5:
-                r.sweep(kit, "body", [(x0, r.top), (x0, a), (x1, a), (x1, r.top)], [(-0.002, 0.0), (0, 0.016), (0.012, 0.016), (0.014, -0.002)], DOME.but(grime=1), closed=False, crease=40)
+                r.sweep(kit, "body", rect(x0, x1, a, b), [(-0.002, 0.0), (0, 0.016), (0.012, 0.016), (0.014, -0.002)], DOME.but(grime=1), crease=40)
                 for v in np.linspace(a, b, 7)[1:-1]:
                     r.line(kit, "body", [(x0, v), (x1, v)], IRON.but(colour="#47423c"), 0.011, 0.0138)
     p = IRON.but(colour="#4c4842")
@@ -71,8 +71,6 @@ def case(kit, a, b, low, z=1.13):
         for i in range(n):
             x0, x1 = a + (b - a) * i / n + 0.025, a + (b - a) * (i + 1) / n - 0.025
             box(kit, "body", x0, x1, low + 0.03, 0.70, s * z, s * (z + 0.014), p.but(colour="#51473c"), 0)
-            if kit.fine > 0.5:
-                box(kit, "body", x0 + 0.06, x0 + 0.13, low + 0.10, low + 0.15, s * (z + 0.012), s * (z + 0.030), IRON, 0)
 
 
 LAMP_SCALE = 5                                             # what stands inside has, instead of its dirt, how high the lamps over it are: metres in this many
@@ -151,7 +149,9 @@ def seats(kit, p, kind, a, b):
             plate(kit, "lit", shape, 0.11, lean, p[kind], edge=0.0, back=True)
             cover = round_rect(z - wide * 0.72, FLOOR + 0.92, z + wide * 0.72, FLOOR + 1.175, 0)
             plate(kit, "lit", cover, 0.13, lambda u, v, h, lean=lean: lean(u, v, h - 0.01), p["cover"], edge=0.0)
-            box(kit, "lit", *sorted((back + way * 0.05, back + way * 0.52)), FLOOR + 0.33, FLOOR + 0.47, z - wide, z + wide, p[kind], 0)
+            front, y = back + way * 0.52, FLOOR + 0.47
+            grid(kit, "lit", [[(q, y, u) for u in (z - wide, z + wide)] for q in (back + way * 0.05, front)], p[kind], out=(0, 1, 0), whole=True)
+            grid(kit, "lit", [[(front, v, u) for u in (z - wide, z + wide)] for v in (y - 0.14, y)], p[kind], out=(way, 0, 0), whole=True)
         for z0, z1 in ((places[0], places[1] if kind == "second" else places[0]), (places[-2], places[-1])):
             grid(kit, "lit", [[(back + way * 0.40, y, z) for z in (min(z0, z1) - 0.12, max(z0, z1) + 0.12)] for y in (FLOOR, FLOOR + 0.33)], p["dark"], out=(way, 0, 0), whole=True)
 
@@ -166,8 +166,8 @@ def bar(kit, p):
     box(kit, "lit", -5.95, -5.90, FLOOR, 3.05, -1.29, -0.55, p["wood"], 0)
     for s in (-1, 1):                                       # a board along the windows to stand at
         box(kit, "lit", -5.7, 0.35, FLOOR + 1.02, FLOOR + 1.06, s * 0.92, s * 1.29, p["counter"], 0)
-        for x in (-5.0, -4.2, -3.2, -2.2, -1.3, -0.4):
-            rod(kit, "lit", (x, FLOOR, s * 0.72), (x, FLOOR + 0.72, s * 0.72), 0.022, p["steel"], 5)
+        for x in (-5.0, -4.0, -2.6, -1.6, -0.6):
+            box(kit, "lit", x - 0.02, x + 0.02, FLOOR, FLOOR + 0.72, s * 0.70, s * 0.74, p["steel"], 0)
             box(kit, "lit", x - 0.15, x + 0.15, FLOOR + 0.72, FLOOR + 0.77, s * 0.72 - 0.15, s * 0.72 + 0.15, p["red"], 0)
     box(kit, "lit", 0.50, 0.54, FLOOR, 3.05, -1.29, -0.42, p["wood"], 0)
     box(kit, "lit", 0.50, 0.54, FLOOR, 3.05, 0.42, 1.29, p["wood"], 0)

@@ -43,7 +43,7 @@ def bogie(kit, mesh, at):
         x = at + e * AXLE_IN
         wheelset(kit, mesh, x, WHEEL_R, GAUGE_M, WHEEL, TREAD, sides=44)
         for z in (-0.40, 0.40):                             # two discs on each axle, 610 mm by the drawings
-            rod(kit, mesh, (x, WHEEL_R, z - 0.055), (x, WHEEL_R, z + 0.055), 0.305, IRON, 26, edge=0.006)
+            rod(kit, mesh, (x, WHEEL_R, z - 0.055), (x, WHEEL_R, z + 0.055), 0.305, IRON, 20, edge=0.006)
     for e in (-1, 1):
         box(kit, mesh, at + e * 0.42 - 0.13, at + e * 0.42 + 0.13, 0.36, 0.60, -zf, zf, F, 0)
         box(kit, mesh, at + e * 1.50 - 0.05, at + e * 1.50 + 0.02, 0.77, 0.88, -zf, zf, F, 0)

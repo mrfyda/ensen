@@ -73,7 +73,7 @@ function paintMarks(ctx: CanvasRenderingContext2D, coaches: readonly Corail[]): 
     else trace(ctx, [47, 543], [63, 425], [75, 335, 160, 300], [325, 247], [355, 237, 360, 205], [364, 165], [368, 123, 330, 122], [255, 122], [215, 125, 210, 165], [207, 203], [97, 201], [102, 165], [120, 38, 255, 33], [380, 33], [488, 38, 483, 135], [475, 215], [465, 310, 385, 333], [215, 382], [180, 393, 178, 430], [176, 445], [437, 447], [424, 548]);
     ctx.fill();
     ctx.restore();
-    fitted(ctx, `italic 300 0.112px "Helvetica Neue", ${FONT}`, "Classe", 0.026, 0.588, 0.335);
+    fitted(ctx, `italic 400 0.112px ${FONT}`, "Classe", 0.026, 0.588, 0.335);
   });
   within(ctx, MARKS.wifi, 0.68, () => {
     ctx.translate(0.0715, -0.011); ctx.scale(0.001837, 0.00177);
@@ -220,7 +220,7 @@ function inPurple(g: THREE.BufferGeometry): THREE.BufferGeometry {
 export type MakeCoach = (coach: Corail, leads: Side, last: boolean, route?: string) => THREE.Group;
 
 export async function blenderCoaches(coaches: readonly Corail[]): Promise<MakeCoach> {
-  const shapes = await loadShapes(FILE), { lit, lamps, glass } = litSaloon(0xfff0d2, 2.1), flat = looseOf(shapes);
+  const shapes = await loadShapes(FILE), { lit, lamps, glass } = litSaloon(0xffe7bd, 2.1), flat = looseOf(shapes);
   const own = painted(weather(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 }), {
     soiling: canvasTexture(4096, 512, paintWear, false), lengthM: COACH_M, low: LOW_M, high: ROOF_M, grime: 0.95, dust: 0.28, wave: 0.016, dirt: 0x5a4c3c,
   }), ROOF_RIB_M);
