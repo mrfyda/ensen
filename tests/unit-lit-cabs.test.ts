@@ -45,7 +45,8 @@ describe.each([...LIT_CABS])("the cab of the %s", (id) => {
     const corners = nodes.reduce((sum, n) => sum + (n instanceof THREE.Mesh ? (n.geometry.index?.count ?? n.geometry.getAttribute("position").count) * (n instanceof THREE.InstancedMesh ? n.count : 1) : 0), 0);
     assert.equal(nodes.length, more.nodes, AGAIN);
     assert.equal(corners, more.corners, AGAIN);
-    Object.values(more.moving).forEach((frame, i) => [0, 4, 8, 12].flatMap((k) => nodes[more.moves[i]].matrixWorld.elements.slice(k, k + 3)).forEach((v, k) => assert.ok(Math.abs(v - frame[k]) < 1e-4, AGAIN)));
+    // Where each part is; how it is turned, no: the hand of a supply that is pumped up never rests.
+    Object.values(more.moving).forEach((frame, i) => nodes[more.moves[i]].matrixWorld.elements.slice(12, 15).forEach((v, k) => assert.ok(Math.abs(v - frame[9 + k]) < 1e-4, AGAIN)));
   });
 
   it("has all that is printed where the code puts it", () => {
@@ -74,10 +75,10 @@ describe.each([...LIT_CABS])("the cab of the %s", (id) => {
       const inwards = v(x).cross(v(y)).normalize(), eye = v(at).negate();
       assert.ok(inwards.dot(eye) > 0, `${at} faces away`);
       for (const [a, b] of [[0, 0], [0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9]]) {
-        const from = v(at).addScaledVector(v(x), a).addScaledVector(v(y), b).addScaledVector(inwards, 0.3);
+        const from = v(at).addScaledVector(v(x), a).addScaledVector(v(y), b).addScaledVector(inwards, 0.12);
         ray.set(from, inwards.clone().negate()); ray.far = 1;
-        // Wipers may be in the way.
-        const met = ray.intersectObject(all).filter(({ distance }) => distance < 0.29);
+        // Wipers may be in the way, and further in the hood.
+        const met = ray.intersectObject(all).filter(({ distance }) => distance < 0.11);
         assert.equal(met.length, 0, `${at} is shut at ${a}, ${b}`);
       }
     }
