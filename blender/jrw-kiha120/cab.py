@@ -4,6 +4,7 @@ MEASURED off three photographs whose cameras were solved together: [1] 120-330 o
 CC BY-SA 4.0), renewed, which is followed wherever they differ; [2] a car of 2008 (Commons, "キハ120系300番台の運転台.JPG", public domain);
 [3] one of the Ōito Line of 2011 (pahoo.org), for the foot space, floor and seat. Directions and the height above the rail are from the
 rails seen through [1]; where the cab stands behind the front, from the windscreen, the wiper and the door's window measured outside.
+By the same three all of it is LOW: the game sets it that much higher (jrw-kiha120-cab-blender.ts).
 The size is that at which the dials are 100 mm across and 130 apart, which what is seen from outside allows to 3 %.
 The brake handle is that of a KiHa 40, whose valve has the same head (Commons, "Train of Kishin Line 03.jpg"): [1] to [3] have it taken out.
 ASSUMED: the seat's height, all above 2.7 m, the ceiling, the wall behind, what lies beyond the door on the right, and where the levers stand
@@ -16,6 +17,9 @@ import numpy as np
 from lib.cab import *  # noqa: F403
 from lib.cab import FIXED, SMALL
 from lib.kit import Kit, Paint, box, cut, frame_of, grid, grown, lathe, plate, rod, round_rect, rounded, smooth_path, tube
+
+from front import mirrors
+from plan import FRONT_M
 
 FAR, MID = "far", "mid"
 # Gloss paint: with some metal in it the windows are seen in it as clearly as in the photographs.
@@ -37,6 +41,7 @@ BRONZE, WOOD = Paint("#b08d4a", 0.3, 0.6, 0), Paint("#3a2418", 0.34, 0, 0)
 MOQUETTE = Paint("#5c464c", 0.98, 0, 0.04)
 
 EYE = (-0.85, 2.55, 1.10)
+LOW = 0.145
 LEFT, RIGHT, GROUND, ROOF, REAR = -1.352, 1.352, 1.20, 3.30, 1.52
 
 
@@ -804,11 +809,13 @@ def front_wall(kit, fit):
             screw(k, -0.268, y, 0, 0.0050)
         # Wipers beyond the glass.
         for s in (-1, 1):
-            x = -0.620 if s < 0 else 0.575
-            bar(k, "beyond", (x, 0.020, -0.045), (x + 0.012, 0.425, -0.045), 0.014, 0.012, RUBBER, 0.002)
+            x = s * 0.620
+            bar(k, "beyond", (x, 0.020, -0.045), (x - s * 0.012, 0.425, -0.045), 0.014, 0.012, RUBBER, 0.002)
             for d in (0, 0.024):
-                rod(k, "beyond", (x - 0.300 + d * 3.2, -0.210, -0.052), (x - 0.050 + d * 2, 0.222 + d * 0.3, -0.056), 0.0040, Paint("#5a4a40", 0.45, 0.2, 0), 8)
-            rod(k, "beyond", (x - 0.052, 0.222, -0.056), (x + 0.004, 0.218, -0.052), 0.0050, BLACK, 8)
+                rod(k, "beyond", (x + s * (0.300 - d * 3.2), -0.210, -0.052), (x + s * (0.050 - d * 2), 0.222 + d * 0.3, -0.056), 0.0040, Paint("#5a4a40", 0.45, 0.2, 0), 8)
+            rod(k, "beyond", (x + s * 0.052, 0.222, -0.056), (x - s * 0.004, 0.218, -0.052), 0.0050, BLACK, 8)
+    with Frame((0, -LOW, FRONT_M), (0, 0, -1), (0, 1, 0)).on(kit) as k:
+        mirrors(k, "beyond")
     fit.rod(f.move((-0.620, 0.02, -0.045)), f.move((-0.608, 0.425, -0.045)), 0.007)
     with Frame((0, 0, 0.028), (1, 0, 0), (0, 1, 0)).on(kit) as k:
         board(k, FAR, [(LEFT - 0.05, GROUND - 0.02), (RIGHT + 0.05, GROUND - 0.02), (RIGHT + 0.05, y0 - 0.044), (LEFT - 0.05, y0 - 0.044)], 0.03, CREAM.but(rough=0.5), edge=0.0006)

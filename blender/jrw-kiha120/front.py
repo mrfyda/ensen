@@ -301,7 +301,7 @@ def brow(kit):
     grid(kit, "body", np.stack([r, r + inwards * 0.004 - [0.003, 0, 0], r + inwards * 0.05 - [0.003, 0, 0]]), BROW.but(grime=1), out=(-1, 0, 0), crease=40, whole=True)
 
 
-def mirrors(kit):
+def mirrors(kit, mesh="body"):
     """Two for the driver, on arms, which stay out in every photograph: on the right ahead of the corner, on the left before the window."""
     tube_, shell = Paint("#8f9292", 0.35, 0.6, 0.5), Paint("#6c6a64", 0.5, 0.1, 0.8)
 
@@ -309,35 +309,35 @@ def mirrors(kit):
         c, s_ = np.cos(turn), np.sin(turn)
         place = lambda u, v, h: np.stack([at[0] + h * c + u * s_, at[1] + np.asarray(v, float), at[2] + h * s_ - u * c], -1)
         shape = round_rect(-0.088, -0.158, 0.088, 0.158, 0.035, 5)
-        plate(kit, "body", shape, 0.022, place, shell, edge=0.010)
+        plate(kit, mesh, shape, 0.022, place, shell, edge=0.010)
         inner = np.asarray(grown(shape, -0.006))
-        kit.add("body", place(inner[:, 0], inner[:, 1], np.full(len(inner), -0.0008)), [(0, i + 1, i) for i in range(1, len(inner) - 1)], Paint("#c4cacd", 0.03, 1.0, 0.1))
+        kit.add(mesh, place(inner[:, 0], inner[:, 1], np.full(len(inner), -0.0008)), [(0, i + 1, i) for i in range(1, len(inner) - 1)], Paint("#c4cacd", 0.03, 1.0, 0.1))
         ring = np.asarray(shape)
-        kit.add("body", place(ring[:, 0], ring[:, 1], np.zeros(len(ring))), [(0, i + 1, i) for i in range(1, len(ring) - 1)], shell)
+        kit.add(mesh, place(ring[:, 0], ring[:, 1], np.zeros(len(ring))), [(0, i + 1, i) for i in range(1, len(ring) - 1)], shell)
         if kit.fine > 0.5:                                  # the ribs pressed in its back
-            lathe(kit, "body", place(0.0, 0.0, 0.020), (c, 0, s_), [(0.052, 0), (0.050, 0.008), (0.030, 0.010), (0.026, 0.016), (0, 0.017)], shell, 14)
+            lathe(kit, mesh, place(0.0, 0.0, 0.020), (c, 0, s_), [(0.052, 0), (0.050, 0.008), (0.030, 0.010), (0.026, 0.016), (0, 0.017)], shell, 14)
             for u, v in ((0.045, 0.062), (-0.045, 0.062), (0.045, -0.062), (-0.045, -0.062)):
-                lathe(kit, "body", place(u * 1.1, v, 0.020), (c, 0, s_), [(0.022, 0), (0.018, 0.007), (0, 0.009)], shell, 8)
+                lathe(kit, mesh, place(u * 1.1, v, 0.020), (c, 0, s_), [(0.022, 0), (0.018, 0.007), (0, 0.009)], shell, 8)
         return place
     # On the right: a plate on the corner, two struts, and the arm down to the glass.
     skin = Corner(1)
     put = lambda u, v, h: skin.at(0.42 + np.asarray(u) / 0.177, 2.73 + np.asarray(v), h)
-    plate(kit, "body", round_rect(-0.042, -0.092, 0.042, 0.092, 0.006, 1), 0.006, put, tube_.but(grime=0.9), edge=0.001)
+    plate(kit, mesh, round_rect(-0.042, -0.092, 0.042, 0.092, 0.006, 1), 0.006, put, tube_.but(grime=0.9), edge=0.001)
     place = glass((8.100, 2.478, 1.490), np.radians(28))
     end = np.asarray(place(0.0, 0.02, 0.040))
     knee = np.array([8.088, 2.690, 1.505])
-    tube(kit, "body", [put(0.0, 0.055, 0.0), (7.93, 2.756, 1.43), knee + [-0.02, 0.004, 0], knee + [0, -0.03, 0], end + [0, 0.10, 0], end], 0.0095, tube_, 7, 3)
-    rod(kit, "body", put(0.0, -0.060, 0.0), knee, 0.0085, tube_, 7)
-    lathe(kit, "body", place(0.0, 0.0, 0.030), (np.cos(0.49), 0, np.sin(0.49)), [(0.017, 0), (0.017, 0.028), (0, 0.032)], IRON, 8)
+    tube(kit, mesh, [put(0.0, 0.055, 0.0), (7.93, 2.756, 1.43), knee + [-0.02, 0.004, 0], knee + [0, -0.03, 0], end + [0, 0.10, 0], end], 0.0095, tube_, 7, 3)
+    rod(kit, mesh, put(0.0, -0.060, 0.0), knee, 0.0085, tube_, 7)
+    lathe(kit, mesh, place(0.0, 0.0, 0.030), (np.cos(0.49), 0, np.sin(0.49)), [(0.017, 0), (0.017, 0.028), (0, 0.032)], IRON, 8)
     # On the left: a plate on the side, two arms out, one bar down.
     z = -HALF_M
-    box(kit, "body", 7.196, 7.262, 2.655, 2.835, z, z - 0.006, tube_.but(grime=0.9), 0.002)
+    box(kit, mesh, 7.196, 7.262, 2.655, 2.835, z, z - 0.006, tube_.but(grime=0.9), 0.002)
     place = glass((7.225, 2.470, -1.535), np.radians(-23))
     end = np.asarray(place(0.0, 0.02, 0.036))
     top, low = np.array([7.240, 2.803, z]), np.array([7.240, 2.695, z])
-    tube(kit, "body", [top, top + [0.004, 0, -0.10], end * [1, 0, 1] + [0, 2.795, 0], end * [1, 0, 1] + [0, 2.76, 0], end + [0, 0.12, 0], end], 0.0095, tube_, 7, 3)
-    rod(kit, "body", low, end * [1, 0, 1] + [0, 2.695, 0], 0.0085, tube_, 7)
-    lathe(kit, "body", place(0.0, 0.0, 0.028), (np.cos(-0.40), 0, np.sin(-0.40)), [(0.017, 0), (0.017, 0.028), (0, 0.032)], IRON, 8)
+    tube(kit, mesh, [top, top + [0.004, 0, -0.10], end * [1, 0, 1] + [0, 2.795, 0], end * [1, 0, 1] + [0, 2.76, 0], end + [0, 0.12, 0], end], 0.0095, tube_, 7, 3)
+    rod(kit, mesh, low, end * [1, 0, 1] + [0, 2.695, 0], 0.0085, tube_, 7)
+    lathe(kit, mesh, place(0.0, 0.0, 0.028), (np.cos(-0.40), 0, np.sin(-0.40)), [(0.017, 0), (0.017, 0.028), (0, 0.032)], IRON, 8)
 
 
 def below(kit, plates):
