@@ -21,8 +21,8 @@ each visit, in the light of the hour:
 
 - **Drive**: type a station or point at one on the map, and choose from what leaves it next. The
   way of the chosen train lights up.
-- **Watch**: the trains of the country where the timetable has them now, or at another hour of the
-  day. Follow one on the map, go along beside it, or get in. There are no live positions.
+- **Watch**: the trains of Portugal, or of the first line in Japan, where the timetable has them now or
+  at another hour of the day. Follow one on the map, go along beside it, or get in. There are no live positions.
 - **Cab rides**: the filmed Routes.
 - **Depot**: all trains side by side, to one scale. Walk round one at its platform, by day and by
   night, and sit in its cab.
