@@ -17,7 +17,7 @@ Minami-Otari in 2020 [6], and 333 as renewed [7]. ASSUMED stands where it is.
 """
 import numpy as np
 
-from lib.kit import Paint, inside  # noqa: F401
+from lib.kit import Paint
 
 FRONT_M, HALF_M, ROOF_M = 7.90, 1.40, 3.73
 COUPLING_M = 8.15
@@ -89,7 +89,6 @@ OLD_RUBBER = Paint("#4b3f3c", 0.7, 0, 0.5)
 RUBBER = Paint("#141415", 0.75, 0, 0.35)
 GAP = Paint("#0b0b0c", 0.9, 0, 0.2)
 DARK = Paint("#0e0f10", 0.92, 0, 0.3)
-INK = Paint("#0a0d10", 0.08, 0, 0.15)
 LEAF = Paint("#a9afb6", 0.42, 0.05, 0.4)
 ALU = Paint("#b7babd", 0.32, 0.75, 0.3)
 IRON = Paint("#51463c", 0.62, 0.35, 0.8)

@@ -2,7 +2,7 @@
 are the windows of the toilet closed."""
 import numpy as np
 
-from lib.kit import _area, box, grid, grown, lathe, plate, rod, round_rect, rounded, tube
+from lib.kit import _area, box, grid, grown, lathe, rod, round_rect, rounded, tube
 from lib.ribs import bead, ribbed
 from lib.skin import Skin
 
@@ -141,8 +141,7 @@ def doorway(kit, skin, k, way):
     box(kit, "body", x0 - f - 0.02, x1 + f + 0.02, 3.128, 3.146, z, z + side * 0.022, STEEL_SIDE, 0.004)
     leaves(kit, skin, k)
     # The well inside: its floor, the step up, and the walls beside it.
-    way_ = 1 if k == 0 else -1                             # towards the end of the car, along this side
-    jamb, slot = (b, b - SLOT) if way_ > 0 else (a, a + SLOT)
+    jamb, slot = (b, b - SLOT) if k == 0 else (a, a + SLOT)      # the jamb nearest the end of the car
     e = 1 if skin.X(jamb) > (x0 + x1) / 2 else -1
     mid = skin.X(slot)
     dull = UNDER.but(colour="#6f6d66", grime=0.6)

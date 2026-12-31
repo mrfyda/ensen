@@ -135,9 +135,11 @@ function paintMarks(ctx: Ctx, number: string): void {
   within(ctx, MARKS.seats, 0.29, () => {
     ctx.fillStyle = "#0f9a63"; ctx.beginPath(); ctx.roundRect(0, 0, 0.29, 0.268, 0.012); ctx.fill();
     ctx.fillStyle = "#d4242f"; ctx.fillRect(0, 0.277, 0.29, 0.073);
-    lines([["優先座席", 0.054, "#f3f4ee", 0.044], ["Priority Seat", 0.022, "#f3f4ee", 0.088], ["走行中 足元注意", 0.026, "#f3f4ee", 0.314]], 0.145);
+    lines([["優先座席", 0.054, "#f3f4ee", 0.044], ["Priority Seat", 0.022, "#f3f4ee", 0.088]], 0.145);
     for (let i = 0; i < 5; i++) { const x = 0.022 + i * 0.050; ctx.fillStyle = "#f3f4ee"; ctx.fillRect(x, 0.115, 0.044, 0.094); ctx.fillStyle = "#0f7d74"; ctx.beginPath(); ctx.arc(x + 0.019, 0.135, 0.0085, 0, 7); ctx.fill(); ctx.fillRect(x + 0.012, 0.146, 0.013, 0.032); ctx.fillRect(x + 0.012, 0.172, 0.024, 0.009); ctx.fillRect(x + 0.028, 0.172, 0.008, 0.026); }
+    // What is written small on it no photograph shows.
     ctx.fillStyle = "#cfe8da"; for (let i = 0; i < 3; i++) ctx.fillRect(0.022, 0.222 + i * 0.014, 0.244 - i * 0.03, 0.005);
+    ctx.fillStyle = "#f0c9cb"; for (let i = 0; i < 2; i++) ctx.fillRect(0.022, 0.298 + i * 0.018, 0.244 - i * 0.05, 0.007);
   });
 }
 

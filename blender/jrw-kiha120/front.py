@@ -289,8 +289,6 @@ def brow(kit):
         cols.append((1 - t) ** 3 * a + 3 * t * (1 - t) ** 2 * b + 3 * t * t * (1 - t) * c + t ** 3 * d)
     half_ = np.array(cols)
     q = np.concatenate([half_, half_[::-1][1:] * [1, 1, -1]]).transpose(1, 0, 2)
-    if not fine:
-        q = q[:, ::1]
     grid(kit, "body", q, BROW, out=(0.4, 1, 0), crease=60, whole=True)
     # The lip turns in over the screens, and the rear edge goes down to the roof.
     front_ = q[0]
@@ -364,7 +362,6 @@ def below(kit, plates):
     box(kit, "body", x - 0.03, x + 0.004, 0.613, 0.685, 0.16, 0.455, SKIRT.but(colour="#7d7a72"), 0.004)
     # The side with the plates.
     s = plates
-    sheet = [(0.545, 0.470), (0.98, 0.470), (1.178, 0.690), (1.178, top), (0.545, top)]
     plate(kit, "body", poly(s, [(0.545, 0.455), (1.236, 0.455), (1.236, top), (0.545, top)]), 0.006, lambda u, v, h: np.stack([x - 0.010 + h, v, -u], -1), SKIRT.but(colour="#7f8280"), edge=0.001, back=True)
     plate(kit, "body", poly(s, rounded([(0.560, 0.548), (0.990, 0.548), (1.166, 0.700), (1.166, 1.050), (0.560, 1.050)], 0.012, 2)), 0.007, lambda u, v, h: np.stack([x - 0.002 + h, v, -u], -1), SKIRT, edge=0.002)
     Upright(x).sweep(kit, "body", poly(s, [(0.560, 0.548), (0.990, 0.548), (1.166, 0.700), (1.166, 1.050), (0.560, 1.050)]), [(0.001, -0.002), (0.005, -0.001)], GAP)
