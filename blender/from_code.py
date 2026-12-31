@@ -317,7 +317,7 @@ def main():
     (folder / f"{name}-cab.json").write_text(json.dumps(dict(
         eye=[0, 0, 0], nodes=made["nodes"], corners=int(sum(m["count"] for m in made["meshes"])), bears=bearing, moves=[p["node"] for p in made["parts"]],
         moving={ob.name: frames[int(ob.name[5:])].twelve for ob in moving}, frames=[f.twelve for f in frames],
-        windows=[dict(at=place(at), x=place(x), y=place(y), round=round(r, 4)) for at, x, y, r in windows], screens=[dict(at=place(at), x=place(x), y=place(y)) for _, _, at, x, y in screens], rods=rods, ledges=ledges)))
+        windows=[dict(at=place(at), x=place(x), y=place(y), round=round(r, 4)) for at, x, y, r in windows], screens=[dict(at=place(at), x=place(x), y=place(y)) for _, _, at, x, y in screens], rods=rods, ledges=ledges, reach="highest")))
     daylight.save_greys([picture[:, :, :3] @ (0.2126, 0.7152, 0.0722), beam[:, :, 0]], folder / f"{name}-cab.webp")
     bpy.ops.wm.save_as_mainfile(filepath=str(folder / f"{name}-cab.blend"), compress=True)
     bpy.ops.export_scene.gltf(

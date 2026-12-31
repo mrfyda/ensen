@@ -15,6 +15,8 @@ interface Rect { at: THREE.Vector3Tuple; x: THREE.Vector3Tuple; y: THREE.Vector3
 export interface CabShape {
   eye: THREE.Vector3Tuple; windows: (Rect & { round: number })[]; screens: Rect[]; ledges: { y: number; line: [number, number][] }[];
   rods: { a: THREE.Vector3Tuple; b: THREE.Vector3Tuple; r: number; part?: string }[];
+  /** Whose light it is where little of the window lights reaches a place: of the highest, which come in over a hood, or, left out, of all alike. */
+  reach?: "highest";
 }
 /** A face that lights what is round it: its middle, which way it looks, and how much it gives, by its size. */
 export interface Emitter { at: THREE.Vector3; out: THREE.Vector3; color: THREE.Color }
@@ -101,11 +103,15 @@ export const CAB_RAYS = `
   }`;
 
 /** The window lights, first those that throw shadows, by the light of the sky here, as cab-view.ts has them in the cabs that are lit live. */
-const BEAMS = WINDOW_LIGHTS.filter(([, , z]) => z < 0.5), BEHIND = WINDOW_LIGHTS.filter(([, , z]) => z >= 0.5), BEAMS_WHOLE = BEAMS.reduce((sum, [, , , share]) => sum + share, 0), BEAMS_IN = 1.9 / 6.6;
+const HEIGHT = ([x, y, z]: readonly number[]) => y / Math.hypot(x, y, z), BEAMS = WINDOW_LIGHTS.filter(([, , z]) => z < 0.5).sort((a, b) => HEIGHT(b) - HEIGHT(a)), BEHIND = WINDOW_LIGHTS.filter(([, , z]) => z >= 0.5), BEAMS_WHOLE = BEAMS.reduce((sum, [, , , share]) => sum + share, 0), BEAMS_IN = 1.9 / 6.6;
 const glintOf = ([x, y, z, share]: (typeof WINDOW_LIGHTS)[number]) => { const l = Math.hypot(x, y, z); return `
     way = vec3(${[x, y, z].map((v) => (v / l).toFixed(4)).join(", ")}); square = ${share.toFixed(2)} * max(dot(faces, way), 0.0); half_ = normalize(way + eyes);
     nh = max(dot(faces, half_), 0.0); lh = max(dot(way, half_), 0.0); d = nh * nh * (wide - 1.0) + 1.0;
-    on += square; d = square * wide / (d * d * (0.4 + 4.0 * lh * lh * (material.roughness + 0.5))); gleam += d * vec2(1.0, pow5(1.0 - lh));`; };
+    on += square; d = square * wide / (d * d * (0.4 + 4.0 * lh * lh * (material.roughness + 0.5)));${z < 0.5 ? `
+    #ifdef HIGHEST
+    d *= clamp(rest / max(square, 1e-4), 0.0, 1.0); rest = max(0.0, rest - square);
+    #endif` : ""}
+    gleam += d * vec2(1.0, pow5(1.0 - lh));`; };
 /** What they give and their glint, all told: a few fixed terms, for they stand still. */
 const GLINTS = `
   #ifdef BEAM
@@ -116,9 +122,12 @@ const GLINTS = `
     float reach = 0.55 * max(0.0, seen - 0.05);          // by eye, from how the two go together in the cabs that have both
     #endif
     reach *= ${BEAMS_WHOLE.toFixed(3)};
-    float wide = a * a + 1e-4, square, nh, lh, d, on = 1e-4;
+    float wide = a * a + 1e-4, square, nh, lh, d, on = 1e-4, rest = reach;
     vec3 way, half_; vec2 gleam = vec2(0.0);        // and how much of it is seen at a flat angle, where all shines${BEAMS.map(glintOf).join("")}
-    gleam *= reach / on; on = 0.0;${BEHIND.map(glintOf).join("")}
+    #ifndef HIGHEST
+    gleam *= reach / on;
+    #endif
+    on = 0.0;${BEHIND.map(glintOf).join("")}
     vec3 daylight = cabSky * ${BEAMS_IN.toFixed(4)};
     reflectedLight.directSpecular += daylight * (glint * gleam.x + (1.0 - glint) * gleam.y) * ${(1 / Math.PI).toFixed(4)};
     #ifdef AS_CODE
@@ -206,7 +215,7 @@ export class CabRays {
     for (const t of [half, this.seen]) { t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; }
     this.openings = windows.map(({ at, x, y }) => ({ at: v(at).sub(this.eye), x: v(x), y: v(y) }));
     this.moving = rods.flatMap(({ a, b, part }, i) => (part ? [{ i, part, a: v(a), b: v(b) }] : []));
-    this.defines = { WINDOWS: windows.length, SCREENS: screens.length, RODS: rods.length, RODS_TOP: ledges[0].y.toFixed(3), ...(shine ? { ROOM: "", BEAM: "" } : {}) };
+    this.defines = { WINDOWS: windows.length, SCREENS: screens.length, RODS: rods.length, RODS_TOP: ledges[0].y.toFixed(3), ...(shine ? { ROOM: "", BEAM: "" } : {}), ...(shape.reach ? { HIGHEST: "" } : {}) };
     const nothing = { at: new THREE.Vector3(), out: new THREE.Vector3(0, 1, 0), color: new THREE.Color(0) }, lit = pad(emitters, EMITTERS, nothing);
     this.uniforms = {
       winAt: { value: windows.map(({ at, round }) => new THREE.Vector4(...at, round)) }, winX: { value: windows.map(({ x }) => axis(x)) }, winY: { value: windows.map(({ y }) => axis(y)) }, winIn: { value: windows.map(({ at, x, y }) => { const n = v(x).cross(v(y)).normalize(); return new THREE.Vector4(n.x, n.y, n.z, n.dot(v(at))); }) },
