@@ -45,6 +45,8 @@ export interface BakedCab {
   eye: THREE.Vector3Tuple;
   /** Turns a moving part about an axis of its own, from how it stands in the file. */
   turn(part: string, axis: "x" | "z", angle: number): void;
+  /** How much of its light a print gives itself from now on: a lamp behind it. */
+  shine(print: string, glow: number): void;
   /** What the sky sends in at the windows, what little light there is besides, and what else there is outside. */
   light(sky: THREE.Color, rest: number, into: CabLight | null): void;
   openings: Opening[];
@@ -243,8 +245,8 @@ const numbered = (g: THREE.BufferGeometry, i: number) => g.setAttribute("part", 
 const joined = (all: THREE.BufferGeometry[]) => (all.length > 1 ? mergeGeometries(all.map((g) => { for (const name of Object.keys(g.attributes)) if (name === "uv") g.deleteAttribute(name); return g; })) : all[0]);
 
 /** Draws every print on one sheet, and lays that over the places they have in the cab. */
-function printed(prints: Record<string, Print>, places: Record<string, Placed>, sheetW = SHEET_W): { sheet: THREE.Texture; geometry: THREE.BufferGeometry } {
-  const names = Object.keys(places).filter((n) => prints[n]).sort((a, b) => prints[b].high - prints[a].high), at = new Map<string, [number, number]>();
+function printed(prints: Record<string, Print>, places: Record<string, Placed>, sheetW = SHEET_W): { sheet: THREE.Texture; geometry: THREE.BufferGeometry; corners: Map<string, [from: number, to: number]> } {
+  const names = Object.keys(places).filter((n) => prints[n]).sort((a, b) => prints[b].high - prints[a].high), at = new Map<string, [number, number]>(), cornersOf = new Map<string, [number, number]>();
   let x = 0, y = 0, row = 0;
   for (const n of names) {
     const { wide, high } = prints[n];
@@ -271,11 +273,12 @@ function printed(prints: Record<string, Print>, places: Record<string, Placed>, 
       color.push(matt, matt, matt); finish.push(rough, 0, 0, glow / matt);
     }
     for (let i = 1; i < corners.length - 1; i++) index.push(first, first + i, first + i + 1);
+    cornersOf.set(n, [first, first + corners.length]);
   }
   const geometry = new THREE.BufferGeometry();
   for (const [name, list, size] of [["position", position, 3], ["normal", normal, 3], ["uv", uv, 2], ["color", color, 3], ["finish", finish, 4], ["falls", falls, 1]] as const) geometry.setAttribute(name, new THREE.Float32BufferAttribute(list, size));
   geometry.setIndex(index);
-  return { sheet, geometry };
+  return { sheet, geometry, corners: cornersOf };
 }
 
 /** For prints that lie closer to what they are on than a graphics card can tell. */
@@ -350,8 +353,9 @@ export async function bakedCab(file: string, lightMap: string, prints: Record<st
     return [{ at: new THREE.Vector3(...place.at), out: x.cross(y).normalize(), color: new THREE.Color(...lights).multiplyScalar(area) }];
   }));
   const { more: { eye, prints: places }, group, names, rest, stand } = cab;
-  const print = (name: string, { sheet, geometry }: ReturnType<typeof printed>) => cab.add(name, geometry, cab.sheet(sheet, SHEET), 1);
-  print("prints", printed(prints, places));
+  const print = (name: string, { sheet, geometry }: Pick<ReturnType<typeof printed>, "sheet" | "geometry">) => cab.add(name, geometry, cab.sheet(sheet, SHEET), 1);
+  const all = printed(prints, places);
+  print("prints", all);
   let card: CabCard | undefined;
   if (paper) {
     const { form, lean, at, x, y } = paper, { sheet, geometry } = printed({ card: { ...form, paint: () => {}, glow: PAPER_GLOW, matt: PAPER_MATT, rough: 0.95 } }, { card: paper }, form.wide);
@@ -364,6 +368,12 @@ export async function bakedCab(file: string, lightMap: string, prints: Record<st
     turn(part, axis, angle) {
       const i = names.indexOf(part);
       stand[i].copy(rest[i]).multiply(axis === "x" ? turned.makeRotationX(angle) : turned.makeRotationZ(angle));
+    },
+    shine(name, glow) {
+      const [from, to] = all.corners.get(name)!, finish = all.geometry.getAttribute("finish") as THREE.BufferAttribute, own = Math.fround(glow / (prints[name].matt ?? 1));
+      if (finish.getW(from) === own) return;
+      for (let i = from; i < to; i++) finish.setW(i, own);
+      finish.needsUpdate = true;
     },
   };
 }

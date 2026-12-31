@@ -14,6 +14,10 @@ python -I blender/pack.py /tmp/2240/cp-ute-2240.raw.glb assets/models/cp-ute-224
 python -I blender/cp-uqe-3500/build_cab.py /tmp/3500 1024  # its cab and the light in it; 2 min on a graphics card, 16 in place of 1024 for a quick look
 python -I blender/pack.py /tmp/3500/cp-uqe-3500-cab.raw.glb assets/models/cp-uqe-3500-cab.glbz /tmp/3500/cp-uqe-3500-cab.json
 cp /tmp/3500/cp-uqe-3500-cab.webp assets/models/
+
+python -I blender/cp-ute-2240/build_cab.py /tmp/2240 1024  # the same for the cab of the 2240, 2 min
+python -I blender/pack.py /tmp/2240/cp-ute-2240-cab.raw.glb assets/models/cp-ute-2240-cab.glbz /tmp/2240/cp-ute-2240-cab.json
+cp /tmp/2240/cp-ute-2240-cab.webp assets/models/
 ```
 
 | | |
@@ -27,9 +31,9 @@ cp /tmp/3500/cp-uqe-3500-cab.webp assets/models/
 | `cp-uqe-3500/{front,side,body}.py` | the shapes of that train |
 | `cp-ute-2240/` | the same for that one, and `running.py`, its bogies |
 | `lib/cab.py` | what cabs are fitted with, for any train: gauges, buttons, keys, toggles, levers, screens, a telephone |
-| `lib/daylight.py` | how the light from the windows spreads through a cab, baked by Cycles |
+| `lib/daylight.py`, `lib/baking.py` | how the light from the windows spreads through a cab, baked by Cycles; and from the shapes of a cab to its file |
 | `lib/sight.py`, `from_code.py` | where light gets into a cab that is made in code, and its file |
-| `cp-uqe-3500/cab.py` | the cab of that train, with its sources |
+| `cp-uqe-3500/cab.py`, `cp-ute-2240/cab.py` | the cabs of those trains, with their sources |
 | `pack.py` | the small file the game loads |
 
 Shapes are in car metres: x ahead, y up from the rail head, z right. Changes made by hand in the `.blend` are lost with the next build.
@@ -49,7 +53,8 @@ so that the game (`src/unit-models/baked-cab.ts`) draws it in six calls and with
 mirror are worked out for every point by `src/unit-models/cab-rays.ts`, from the windows and what stands before them, which `lib/cab.py` writes into the file.
 Small things whose paint has a little metal in it, such as rims of gauges, knobs, toggles and thin levers, mirror a made-up room of bright windows (`src/route/cab-view.ts`) in place of that.
 `src/route/cab-light.ts` tells it what gets to the windows. Where the dials, labels and screens go, and about what the hands
-and levers turn, comes as numbers in the file; what they show is drawn by the game.
+and levers turn, comes as numbers in the file; what they show is drawn by the game. A lamp, a bar of light or a stroke of a figure is such a drawing too, of little `matt`:
+the game says how much light it gives itself (`shine` in `baked-cab.ts`).
 
 ## Cabs made in code, with their light worked out here
 
@@ -79,7 +84,7 @@ Where the file does not come, the model made in code is shown; `&model=code` in 
 
 `tests/unit-cp-uqe-3500-blender.test.ts` and `tests/unit-cp-ute-2240-blender.test.ts` look at the packed files from 26 sides: no face may be seen from behind, nothing of the inside may show but through
 a window, and all lettering has to lie 1 to 8 mm before what it stands on. `tests/shell.ts` does the looking, for any car.
-`tests/unit-cp-uqe-3500-cab-blender.test.ts` looks out of the Driver's eye all over the cab in the same way.
+`tests/unit-cp-uqe-3500-cab-blender.test.ts` and `tests/unit-cp-ute-2240-cab-blender.test.ts` look out of the Driver's eye all over the cab in the same way (`tests/cab-sight.ts`).
 
 # Plants made in Blender
 
