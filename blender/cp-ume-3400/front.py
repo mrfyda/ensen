@@ -2,9 +2,8 @@
 import numpy as np
 
 from lib.kit import box, cut, grid, grown, inside, lathe, plate, rod, round_rect, rounded, smooth_path, tube
-from lib.skin import Surface
 
-from nose import APRON as APRON_TABLE, BROW_Y, EDGE, FRAME, REACH, Apron, Mask, Shell, curve, edge_z
+from nose import BROW_Y, FRAME, REACH, Apron, Mask, Shell, edge_z
 from plan import *  # noqa: F403
 
 FOLD = np.array([(0, 1.845), (.15, 1.847), (.32, 1.855), (.53, 1.877), (.65, 1.890), (.75, 1.917), (.85, 1.952), (.91, 1.985), (.96, 2.030), (1.02, 2.08)])      # where the mask turns down, from its middle out: z, y
@@ -12,6 +11,8 @@ CLUSTER = np.vstack([smooth_path([(1.403, 1.978), (1.32, 1.973), (1.225, 1.953),
 HEAD_AT, AMBER_AT, TAIL_AT = (17.672, 1.647, 1.100), (17.592, 1.801, 1.225), (.645, 1.662)
 ARCH = [(0, 1.466), (.25, 1.466), (.44, 1.463), (.53, 1.452), (.59, 1.428), (.635, 1.390), (.668, 1.335), (.693, 1.262)]            # the yellow over the coupler, from the middle down
 SCOOP = [(.693, .885), (.692, .70), (.682, .60), (.650, .535), (.595, .500), (.52, .487), (0, .487)]
+
+
 def spread(path, n=61):
     """So many points at even steps along a path."""
     p = np.asarray(path, float)
@@ -92,7 +93,7 @@ def shell(kit, side):
     skin, whole = Shell(side), kit.fine > 0.5
     at = Lines(skin)
     # The yellow's outline: the arch over the coupler, round the grille, the foot, the joint, and back over the brow down the mask's edge.
-    z0, z1, y0, y1 = GRILLE
+    z0, z1, _, y1 = GRILLE
     arch = at.front(RIM[RIM[:, 1] > GRILLE[3] - 1e-6][::-1])
     field = at.front([(z0 + 0.10, y1), (z0 + 0.25, y1), (z0 + 0.40, y1), (z1 - 0.045, y1), (z1 - 0.013, y1 - 0.013), (z1, y1 - 0.045), (z1, 1.15), (z1, 1.05), (z1, 0.925)])
     foot = np.array([(u, 0.925 - 0.008 * np.clip((u - 1.0) / 0.6, 0, 1)) for u in np.linspace(field[-1][0], REACH, 14)[1:]])
@@ -151,7 +152,7 @@ def grille(kit, skin, at, field):
     skin.panel(kit, "body", edge, grey, [window], h=-0.011, step=(0.12, 0.12))
     skin.sweep(kit, "body", window, [(0, -0.050), (0, -0.016), (0.005, -0.010), (0.007, -0.014)], grey, crease=60)
     skin.panel(kit, "body", window, GAP_, h=-0.048, step=(0.12, 0.3))
-    n = 9 if kit.fine > 0.5 else 4
+    n = 7 if kit.fine > 0.5 else 4
     for k in range(5):
         y = h0 + 0.033 + k * 0.056
         path = at.front([(z, y) for z in np.linspace(w0 + 0.004, w1 - 0.004, n)])
@@ -177,8 +178,8 @@ def cluster(kit, skin, at, lamp, side):
     rows = np.stack([p, p - n / np.linalg.norm(n, axis=1, keepdims=True) * 0.03])
     grid(kit, "body", np.concatenate([rows, rows[:, :1]], 1), YELLOW.but(grime=0.9), flip=(area(lamp) > 0) == (side > 0), crease=60, whole=True)
     skin.panel(kit, "body", grown(lamp if area(lamp) > 0 else lamp[::-1], 0.006), frame, [pane], h=-0.007, step=(0.08, 0.08))
-    skin.sweep(kit, "body", pane, [(-0.001, -0.10), (-0.001, -0.014), (0.004, -0.0065)], frame, crease=60)
-    skin.panel(kit, "body", pane, Paint("#0d0e10", 0.45, 0.1, 0.2), h=-0.095, step=(0.12, 0.12))
+    skin.sweep(kit, "body", pane, [(-0.001, -0.145), (-0.001, -0.014), (0.004, -0.0065)], frame, crease=60)
+    skin.panel(kit, "body", pane, Paint("#0d0e10", 0.45, 0.1, 0.2), h=-0.140, step=(0.12, 0.12))
     skin.panel(kit, "cover-glass", pane, None, h=-0.010, step=(0.07, 0.07))
     if kit.fine > 0.5:
         for z, y in ((1.385, 1.962), (1.215, 1.938), (1.045, 1.822), (.930, 1.665), (.915, 1.508), (1.10, 1.503), (1.365, 1.503)):
@@ -187,7 +188,7 @@ def cluster(kit, skin, at, lamp, side):
     ahead = np.array([1.0, 0, side * 0.05])
     # The headlamp: a bright ring, the bowl behind it, and the cap before its bulb.
     o = np.array(HEAD_AT) * [1, 1, side] + [-0.012, 0, 0]
-    lathe(kit, "body", o, ahead, [(0.07, -0.062), (0.099, -0.062), (0.099, 0.004), (0.095, 0.009), (0.084, 0.009), (0.079, 0.002)], CHROME.but(rough=0.25), 32)
+    lathe(kit, "body", o, ahead, [(0.07, -0.062), (0.099, -0.062), (0.099, 0.004), (0.095, 0.009), (0.084, 0.009), (0.079, 0.002)], CHROME.but(rough=0.25), 26)
     lathe(kit, f"lens-head-{name}", o, ahead, [(0.0795, 0.001), (0.070, -0.022), (0.052, -0.042), (0.030, -0.054), (0.014, -0.058)], CHROME.but(rough=0.12), 28)
     lathe(kit, f"lens-head-{name}", o, ahead, [(0.021, -0.057), (0.021, -0.028), (0.016, -0.020), (0, -0.018)], CHROME, 14)
     for k in range(3 if kit.fine > 0.5 else 0):
@@ -243,7 +244,7 @@ def mask(kit):
 
 
 def tail(kit, skin, s):
-    """A tail lamp: a black ring screwed into the mask, and lights in rows behind its glass."""
+    """A tail lamp: a black ring screwed into the mask, and lights in rows behind its glass. Returns the hole it needs."""
     least, kit.least = kit.least, 0.0
     z, y = TAIL_AT
     u, r = -s * z, 0.108

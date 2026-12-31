@@ -10,7 +10,7 @@ ASSUMED stands where it is.
 """
 import numpy as np
 
-from lib.kit import Paint, inside  # noqa: F401
+from lib.kit import Paint
 
 END_M, MIDDLE_M = 18.08, 15.32                              # joint to coupler face, and joint to joint
 GAP = 0.2                                                   # from a joint to the end wall of a car

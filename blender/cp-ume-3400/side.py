@@ -5,6 +5,7 @@ from lib.kit import box, grid, grown, lathe, rod, round_rect, rounded
 from lib.skin import Skin
 
 from plan import *  # noqa: F403
+import writing
 
 GLASS_H = -0.0045
 
@@ -14,7 +15,7 @@ def car_side(kit, car, side):
     x0, x1 = GAP, p["to"]
     d0, d1 = DOORS
     tall = INNER[1 if side > 0 else 0]
-    holes, whole = [], kit.fine > 0.5
+    holes = []
 
     # ── The band of glass, in three runs between the doors ──
     runs = [(x0, d0 - DOOR_HALF), (d0 + DOOR_HALF, d1 - DOOR_HALF), (d1 + DOOR_HALF, x1)]
@@ -223,12 +224,14 @@ def marks(kit, skin, car, side):
     name = "right" if side > 0 else "left"
     put = lambda what, a, b, c, d, h=0.003: skin.panel(kit, f"mark-{what}-{name}", rect(a, c, b, d), None, h=h, step=(0.6, 0.06), levels=BENDS)
     on_glass = GLASS_H + 0.0035
-    x = (8.03, 8.95) if side > 0 else (6.44, 7.36)
-    put("uic", *x, 1.285, 1.405)
-    for k, x in enumerate((DOORS[1] - 1.089, DOORS[0] + 1.089)):
-        put(f"smoke{k}", x - 0.07, x + 0.07, 2.714, 2.854, on_glass)
-    put("air", 9.185, 9.475, 2.755, 2.865, on_glass)
+    if kit.fine > 0.5:
+        for x in (DOORS[1] - 1.089, DOORS[0] + 1.089):
+            writing.smoke(kit, skin, x, 2.784, on_glass)
+        writing.cooled(kit, skin, 9.330 - side * 0.100, 2.792, on_glass)
+        for unit in writing.UNITS if car != "end" else ():
+            writing.number(kit, skin, f"number-{unit}", unit + writing.ADDED[car], 8.49 - side * 0.41 if side > 0 else 7.31, 1.306)
     if car == "end":
+        put("uic", *((8.03, 8.95) if side > 0 else (6.44, 7.36)), 1.285, 1.405)
         put("cp", 13.66, 14.56, 1.16, 1.64)
         put("name", 13.08, 14.98, 3.235, 3.52)
         put("signs", 13.075, 13.290, 2.05, 2.868, on_glass)

@@ -39,11 +39,12 @@ describe("the 3400 made in Blender", () => {
 
   it("has every mesh the game looks for, and few enough corners for a body to be drawn at one go with all that stands on it", () => {
     for (const car of CARS) {
-      for (const part of ["body", "body-afar", "glass", "lit", "lamp", ...["right", "left"].flatMap((s) => [`mark-uic-${s}`, `mark-air-${s}`, `mark-smoke0-${s}`, `mark-smoke1-${s}`, `lens-door-${s}0`, `lens-door-${s}1`, ...["ahead", "behind"].flatMap((w) => [`door-${s}-${w}`, `door-${s}-${w}-glass`])])]) assert.ok(shapes.has(`${car}.${part}`), `${car}.${part}`);
+      for (const part of ["body", "body-afar", "glass", "lit", "lamp", ...["right", "left"].flatMap((s) => [`lens-door-${s}0`, `lens-door-${s}1`, ...["ahead", "behind"].flatMap((w) => [`door-${s}-${w}`, `door-${s}-${w}-glass`])])]) assert.ok(shapes.has(`${car}.${part}`), `${car}.${part}`);
       const corners = [...shapes].filter(([n]) => n.startsWith(`${car}.`) && /\.(body|door-\w+-(ahead|behind)|lens-(head|tail)-\w+|mirror-\w+)$/.test(n)).flatMap(([, all]) => all).reduce((n, g) => n + g.getAttribute("position").count, 0);
       assert.ok(corners < 65_000, `${car}: ${corners}`);
+      if (car !== "end") for (const unit of ["3427", "3423"]) assert.ok(shapes.has(`${car}.number-${unit}`), unit);
     }
-    for (const part of ["screen", "cover-glass", "mark-number", "mark-logo", "mark-sign", "mark-box0", "mark-box1", ...["right", "left"].flatMap((s) => [`mark-cp-${s}`, `mark-name-${s}`, `mark-signs-${s}`, `mark-tara-${s}`, `mirror-${s}`, `lens-head-${s}`, `lens-tail-${s}`])]) assert.ok(shapes.has(`end.${part}`), part);
+    for (const part of ["screen", "cover-glass", "mark-number", "mark-logo", "mark-sign", "mark-box0", "mark-box1", ...["right", "left"].flatMap((s) => [`mark-uic-${s}`, `mark-cp-${s}`, `mark-name-${s}`, `mark-signs-${s}`, `mark-tara-${s}`, `mirror-${s}`, `lens-head-${s}`, `lens-tail-${s}`])]) assert.ok(shapes.has(`end.${part}`), part);
   });
 
   it("is as long as the drawing says, from the middle of its joints to its coupler", () => {
@@ -81,7 +82,7 @@ describe("the 3400 made in Blender", () => {
   it("has all its lettering just before what it stands on, to its very edges", () => {
     for (const car of CARS) for (const form of Object.keys(FORMS)) {
       const skin = skinOf(shapes, (n) => n === `${car}.${form}` || (/\.glass$/.test(n) && n.startsWith(car)));
-      for (const [name, [geometry]] of shapes) if (name.startsWith(`${car}.`) && name.includes("mark")) {
+      for (const [name, [geometry]] of shapes) if (name.startsWith(`${car}.`) && /mark|number/.test(name)) {
         const { least, most, at } = under(skin, geometry, 0.02);
         assert.ok(least > 0.001 && most < 0.008, `${name} on ${form}: ${(least * 1000).toFixed(1)} to ${(most * 1000).toFixed(1)} mm, at ${at.map((v) => v.toFixed(2))}`);
       }
@@ -92,5 +93,6 @@ describe("the 3400 made in Blender", () => {
     const said = (unit: string) => uicNumbers(unit).map((parts) => parts.join(""));
     assert.equal(said("3427")[0], "90 94 5 003477-4");
     assert.equal(said("3423")[0], "90 94 5 003473-3");
+    assert.equal(said("3427")[1], "90 94 5 003427-9");
   });
 });

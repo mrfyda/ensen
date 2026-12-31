@@ -4,7 +4,7 @@
 // Lettering and wear are drawn after photographs of 3406, 3412, 3423 and 3427 on Wikimedia Commons;
 // the lamps over its doors are lit as on 3406 with a passenger getting in.
 //
-// The shut doors, the lenses that are out and the mirrors at rest are drawn with the body.
+// The shut doors, the lenses that are out, the mirrors at rest and the small lettering are drawn with the body.
 
 import * as THREE from "three";
 
@@ -41,19 +41,18 @@ type Car = "end" | "pantograph" | "plain";
 const CARS = ["end", "pantograph", "plain"] as const;
 
 /** Where each piece of lettering is on its sheet. */
-const SHEET = { wide: 1792, high: 1280 };
+const SHEET = { wide: 1792, high: 1160 };
 const MARKS = {
   cp: [0, 0, 900, 480], number: [0, 490, 900, 271], logo: [910, 0, 600, 270], name: [0, 770, 1792, 269],
-  signs: [1520, 0, 172, 654], smoke: [910, 280, 280, 280], air: [910, 570, 580, 220], tara: [1500, 670, 290, 76],
-  uic0: [0, 1045, 880, 115], uic1: [890, 1045, 880, 115], uic2: [0, 1165, 880, 115], uic3: [890, 1165, 880, 115],
+  signs: [1520, 0, 172, 654], tara: [1500, 670, 290, 76],
+  uic0: [0, 1045, 880, 115], uic3: [890, 1045, 880, 115],
   box0: [1200, 280, 72, 262], box1: [1280, 280, 72, 262],
 } satisfies Record<string, At>;
 const INK = "#0f1114", WHITE = "#eceeec", SANS = "Helvetica, Arial, sans-serif", NARROW = '"Avenir Next Condensed", "Arial Narrow", Helvetica, sans-serif';
 
-/** The numbers of a Unit's cars, front to back: 90 94 5 003477-4 on the leading car of 3427, 90 94 5 003473-3 on one of 3423. ASSUMED: those of the cars between. */
+/** The numbers of a Unit's first and last cars: 90 94 5 003477-4 on the leading one of 3427, 90 94 5 003473-3 on one of 3423. Those of the cars between are shapes (blender/cp-ume-3400/writing.py). */
 export function uicNumbers(unit: string): string[][] {
-  const own = Number(unit);
-  return [own + 50, own + 100, own + 150, own].map((n) => { const six = `00${n}`; return ["90 94 5 ", six, `-${checkDigit(`90945${six}`)}`]; });
+  return [Number(unit) + 50, Number(unit)].map((n) => { const six = `00${n}`; return ["90 94 5 ", six, `-${checkDigit(`90945${six}`)}`]; });
 }
 
 function paintMarks(ctx: CanvasRenderingContext2D, number: string): void {
@@ -68,7 +67,7 @@ function paintMarks(ctx: CanvasRenderingContext2D, number: string): void {
     ctx.scale(1.277 / measureText(ctx, font, says).width, 1);
     fillText(ctx, font, says, 0, 0);
   });
-  uicNumbers(number).forEach(([before, own, check], i) => within(ctx, MARKS[`uic${i}` as "uic0"], 0.92, () => {
+  uicNumbers(number).forEach(([before, own, check], i) => within(ctx, i ? MARKS.uic3 : MARKS.uic0, 0.92, () => {
     const font = `500 0.105px ${NARROW}`, [a, b, c] = [before, own, check].map((t) => measureText(ctx, font, t).width), left = 0.46 - (a + b + c) / 2;
     ctx.textAlign = "left";
     fillText(ctx, font, before, left, 0.052); fillText(ctx, font, own, left + a, 0.052); fillText(ctx, font, check, left + a + b, 0.052);
@@ -84,22 +83,6 @@ function paintMarks(ctx: CanvasRenderingContext2D, number: string): void {
     fillText(ctx, font, number, 0, 0);
   });
   within(ctx, MARKS.signs, 0.215, () => paintSigns(ctx));
-  within(ctx, MARKS.smoke, 0.14, () => {
-    ctx.fillRect(0.028, 0.076, 0.082, 0.019);
-    ctx.lineWidth = 0.0035; ctx.strokeStyle = WHITE;
-    for (const d of [-0.006, 0, 0.006]) { ctx.beginPath(); ctx.moveTo(0.048 + d, 0.026); ctx.bezierCurveTo(0.050 + d, 0.052, 0.094 + d, 0.046, 0.096 + d, 0.072); ctx.stroke(); }
-    ctx.strokeStyle = "#b3262c"; ctx.lineWidth = 0.008;
-    ctx.beginPath(); ctx.arc(0.070, 0.070, 0.061, 0, 7); ctx.moveTo(0.112, 0.028); ctx.lineTo(0.028, 0.112); ctx.stroke();
-  });
-  // The sun, two flakes of snow, and what the line says beside them.
-  within(ctx, MARKS.air, 0.29, () => {
-    ctx.strokeStyle = WHITE; ctx.lineWidth = 0.007;
-    ctx.beginPath(); ctx.arc(0.050, 0.068, 0.019, 0, 7); ctx.stroke();
-    for (let i = 0; i < 10; i++) { const [x, y] = [Math.cos(i * Math.PI / 5), Math.sin(i * Math.PI / 5)]; ctx.lineWidth = 0.008; ctx.beginPath(); ctx.moveTo(0.050 + x * 0.022, 0.068 + y * 0.022); ctx.lineTo(0.050 + x * 0.031, 0.068 + y * 0.031); ctx.stroke(); }
-    for (const [x, y, r] of [[0.070, 0.022, 0.014], [0.088, 0.050, 0.007]]) for (let i = 0; i < 3; i++) { const [c, s] = [Math.cos(i * Math.PI / 3 + 0.5) * r, Math.sin(i * Math.PI / 3 + 0.5) * r]; ctx.lineWidth = r / 4; ctx.beginPath(); ctx.moveTo(x - c, y - s); ctx.lineTo(x + c, y + s); ctx.stroke(); }
-    ctx.textAlign = "left";
-    fillText(ctx, `600 0.021px ${SANS}`, "Veículo Climatizado", 0.098, 0.030, 0.185);
-  });
   // What stands on the boxes of contacts: the maker's name, and a warning.
   for (const box of ["box0", "box1"] as const) within(ctx, MARKS[box], 0.068, () => {
     ctx.fillStyle = "#c9cac6";
@@ -195,10 +178,10 @@ export default async (): Promise<UnitModel> => {
   const saloons = Object.fromEntries(CARS.map((car) => [car, join([
     ...flat.get(`${car}.lit`)!.map((geometry) => ({ geometry, material: M.inside })), ...flat.get(`${car}.lamp`)!.map((geometry) => ({ geometry, material: M.lamps })),
   ])])) as Record<Car, ReturnType<typeof join>>;
-  /** A car's painted shapes in its two forms, with what of them may be left out: leaves, lenses, mirrors. */
+  /** A car's painted shapes in its two forms, with what of them may be left out: leaves, lenses, mirrors, and the numbers of other Units. */
   const solid = Object.fromEntries(CARS.map((car) => [car, ["body", "body-afar"].map((form) => formsOf(new Map([...shapes].flatMap(([full, all]) => {
     const [of, name] = full.split(".");
-    return of === car && (name === form || /^(door-\w+-(ahead|behind)|lens-(head|tail)-\w+|mirror-\w+)$/.test(name)) ? [[name, all] as const] : [];
+    return of === car && (name === form || /^(door-\w+-(ahead|behind)|lens-(head|tail)-\w+|mirror-\w+|number-\d+)$/.test(name)) ? [[name, all] as const] : [];
   }))))])) as Record<Car, ReturnType<typeof formsOf>[]>;
 
   const letters = perText((number) => new THREE.MeshPhysicalMaterial({ map: canvasTexture(SHEET.wide, SHEET.high, (c) => paintMarks(c, number), true), transparent: true, roughness: 0.9, specularIntensity: 0.25, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
@@ -229,14 +212,14 @@ export default async (): Promise<UnitModel> => {
     const apart = (name: string) => (state === "head" && /^(lens-head|mirror)/.test(name)) || (state === "tail" && name.startsWith("lens-tail"));
     const bodyOf = (without: (name: string) => boolean) => {
       const body = new THREE.LOD();
-      solid[car].forEach((form, i) => body.addLevel(meshOf("body", form(without), own), i * AFAR_M, 0.06));
+      solid[car].forEach((form, i) => body.addLevel(meshOf("body", form((name) => without(name) || (name.startsWith("number") && name !== `number-${number}`)), own), i * AFAR_M, 0.06));
       return body;
     };
     shut.add(bodyOf(apart));
     ajar.add(bodyOf((name) => apart(name) || name.startsWith("door")));
     for (const [full, geometry] of shapes) {
       const [of, name] = full.split(".");
-      if (of !== car || name.startsWith("body")) continue;
+      if (of !== car || /^(body|number)/.test(name)) continue;
       const add = (to: THREE.Object3D, material: THREE.Material, from = geometry) => { for (const g of from) to.add(meshOf(name, g, material)); };
       if (name === "mark-sign") { if (state === "head") add(group, sign(says), [patch(full, index)]); }
       else if (name.startsWith("mark")) add(group, letters(number), [patch(full, index)]);
