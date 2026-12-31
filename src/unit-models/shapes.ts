@@ -4,7 +4,12 @@
 
 import * as THREE from "three";
 
+import { join } from "./joining.ts";
 import { ofSaloon, underLamps } from "./saloon.ts";
+
+import type { Built } from "./joining.ts";
+
+export type { Built };
 
 export type Side = 1 | -1;
 export type Pair = [number, number];
@@ -180,7 +185,6 @@ export function brushedTexture() {
 }
 
 export type Parts = Map<THREE.Material, THREE.BufferGeometry[]>;
-export type Built = { geometry: THREE.BufferGeometry; material: THREE.Material }[];
 
 /** All of them in one with no index, as three.js's toNonIndexed and mergeGeometries make it, but written only once. */
 function joined(all: THREE.BufferGeometry[]): THREE.BufferGeometry {
@@ -198,20 +202,15 @@ function joined(all: THREE.BufferGeometry[]): THREE.BufferGeometry {
   return out;
 }
 
-/** One mesh per material; `occlusion` darkens what the sky cannot see, on materials that take vertex colours. */
+/** As few meshes as they can be drawn in; `occlusion` darkens what the sky cannot see, on materials that take vertex colours. */
 export function merge(parts: Parts, occlusion: (y: number, z: number, ny: number) => number): Built {
   const lamps = [...parts].flatMap(([m, all]) => (ofSaloon(m) === "lamp" ? all : []));
-  return [...parts].map(([material, geometries]) => {
-    const geometry = joined(geometries);
-    if (ofSaloon(material) === "lit") underLamps(geometry, lamps);
-    if (material.vertexColors) {
-      const p = geometry.getAttribute("position"), n = geometry.getAttribute("normal");
-      const shade = new Float32Array(p.count * 3);
-      for (let i = 0; i < p.count; i++) shade.fill(occlusion(p.getY(i), p.getZ(i), n.getY(i)), i * 3, i * 3 + 3);
-      geometry.setAttribute("color", new THREE.BufferAttribute(shade, 3));
-    }
-    return { geometry, material };
-  });
+  return join([...parts].flatMap(([material, all]) => {
+    // Whoever works out what the windows light goes through the corners of a saloon and its glass three by three.
+    const geometries = ofSaloon(material) ? [joined(all)] : all;
+    if (ofSaloon(material) === "lit") underLamps(geometries[0], lamps);
+    return geometries.map((geometry) => ({ geometry, material, shade: occlusion }));
+  }));
 }
 
 export function toGroup(built: Built): THREE.Group {

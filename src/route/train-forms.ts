@@ -10,6 +10,7 @@
 
 import * as THREE from "three";
 
+import { joinCar } from "../unit-models/joining.ts";
 import { addGlare } from "../unit-models/lamps.ts";
 import { EYES, ofSaloon, saloonNight } from "../unit-models/saloon.ts";
 import { haze } from "./haze.ts";
@@ -205,6 +206,7 @@ export class TrainForms {
     for (const { object, leans } of cars) {
       if (leans) leans.name = LEANS;
       addGlare(object);
+      joinCar(object, (it) => it === leans);
       bench.add(object);
       object.traverse((it) => {
         if (!(it instanceof THREE.Mesh)) return;

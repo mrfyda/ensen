@@ -13,7 +13,8 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 
-import { TrainDoors } from "../unit-models/doors.ts";
+import { isLeaf, TrainDoors } from "../unit-models/doors.ts";
+import { joinCar } from "../unit-models/joining.ts";
 import { addGlare, eyeInDark } from "../unit-models/lamps.ts";
 import { ofSaloon, saloonNight } from "../unit-models/saloon.ts";
 import { canvasTexture } from "../unit-models/shapes.ts";
@@ -153,8 +154,9 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
     for (const car of model.build(i, o.coupledUnits, o.trip)) cars.push({ ...car, behind: car.behind + i * model.lengthM });
   }
   const shade = trackShade();
-  for (const { object, lengthM = 0, centreM = 0 } of cars) {
+  for (const { object, leans, lengthM = 0, centreM = 0 } of cars) {
     addGlare(object);
+    joinCar(object, (it) => it === leans || isLeaf(it));
     scene.add(object);
     if (!lengthM) continue;
     object.add(shade(lengthM, centreM));

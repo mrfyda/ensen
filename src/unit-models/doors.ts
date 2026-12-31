@@ -14,6 +14,10 @@ type Side = "right" | "left";
 interface Leaves { group: THREE.Object3D; leaves: { mesh: THREE.Object3D; side: Side; way: number }[]; open: Record<Side, number>; platform: Record<Side, boolean> }
 interface Search { spots: { at: THREE.Vector3; found(): void }[]; left: THREE.Mesh[] }
 
+const LEAF = /^door-(right|left)-(ahead|behind)/;
+/** Whether something is part of a door that opens. */
+export const isLeaf = (it: THREE.Object3D): boolean => LEAF.test(it.name);
+
 /** Whether something level enough to stand on is at these places, tried on every triangle of a mesh that is no higher or lower than it could be. */
 function under(mesh: THREE.Mesh, spots: Search["spots"]): void {
   const { geometry } = mesh, p = geometry.getAttribute("position");
@@ -49,7 +53,7 @@ export class TrainDoors {
     for (const { object } of cars) object.traverse((group) => {
       if (!group.userData.leafM) return;
       const leaves = group.children.flatMap((mesh) => {
-        const [, side, way] = /^door-(right|left)-(ahead|behind)/.exec(mesh.name) ?? [];
+        const [, side, way] = LEAF.exec(mesh.name) ?? [];
         return side ? [{ mesh, side: side as Side, way: way === "ahead" ? 1 : -1 }] : [];
       });
       this.cars.push({ group, leaves, open: { right: 0, left: 0 }, platform: { right: false, left: false } });
