@@ -498,7 +498,7 @@ function display(frameIdx: number) {
   card?.read(reads);
   const brings = other();
   hud.show({
-    view: clockShown(v), signal: TRAFFIC?.signal ?? null, slope: LEG.slopes && slopeAt(LEG.slopes, pos, v.nextStop ? pos + v.nextStop.distanceM : undefined), wait: TRAFFIC?.wait(nowMs, v) ?? [], news, scored: scored && nowMs < scored.until ? scored : null,
+    view: clockShown(v), signal: TRAFFIC?.signal ?? null, slope: LEG.slopes && slopeAt(LEG.slopes, pos), wait: TRAFFIC?.wait(nowMs, v) ?? [], news, scored: scored && nowMs < scored.until ? scored : null,
     kmh: vel * KMH, notch, nowMs, paused, restart: confirmRestart, other: brings && { sight: brings, coming: ahead.coming !== null },
   }, {
     panel: instruments?.panel ?? null, paper: card && reads ? card.place : null, views: { names: VIEW_NAMES, now: VIEWS.indexOf(viewOn()) }, outside: outsideOn || (!BUILT && ahead.shows === "world"),

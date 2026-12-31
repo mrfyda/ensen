@@ -94,7 +94,7 @@ async function filmedDrive(params: URLSearchParams): Promise<Drive> {
       },
       totalM: coord.totalM,
       gradient: () => 0,                                     // the film was shot on real ones; the train drives as if on the level
-      slopes: onNetwork ? evenSlopes(slopeOn(onNetwork.run.track, lengthM || 1), coord.totalM) : null,
+      slopes: onNetwork ? evenSlopes(slopeOn(onNetwork.run.track, lengthM || 1), coord.posAtSourceT(meta.stations.at(-1)!.t!)) : null,
       // The dwell ritual owns the departure chime, so the Route's authored ones are left out:
       // otherwise the platform would chime twice, once for the Driver's schedule and once for the Player's.
       sounds: filmedWorld(cfg.environment ?? {}, coord.posAtSourceT, coord.totalM, onNetwork?.heard ?? null),

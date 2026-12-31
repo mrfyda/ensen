@@ -1,12 +1,14 @@
 // SERVICE HUD: the display while driving. One column of six rows that never move, one place for messages, one sheet at a time.
 // hud-layout.ts says where, hud-words.ts what. Only what has changed is written to the page.
 
+import { AHEAD_M } from "../engine/slopes.ts";
 import { inShort, linked } from "./credit-links.ts";
 import { layOut } from "./hud-layout.ts";
 import { bar, filmKey, first, limitNote, limitRow, message, notchName, signalRow, slopeRow, stopRow, timeLeft } from "./hud-words.ts";
 import { headOf, litOf } from "./signal-forms.ts";
 import { render } from "./timetable-card.ts";
 
+import type { SlopeTold } from "../engine/slopes.ts";
 import type { SignalAhead } from "../engine/traffic.ts";
 import type { Held, Part, Rect } from "./hud-layout.ts";
 import type { Coming, Look, Sheet } from "./hud-words.ts";
@@ -72,6 +74,10 @@ const triangle = (kmh: number, assumed: boolean) => `<svg viewBox="0 0 72 60">${
 /** An arrow that climbs or falls, steeper than the track does. */
 const incline = (perMille: number) => `<svg viewBox="0 0 40 34" role="img" aria-label="${perMille > 0 ? "up" : perMille ? "down" : "level"}"><path transform="rotate(${perMille && -Math.sign(perMille) * Math.min(35, 9 + Math.abs(perMille))} 20 17)" d="${perMille ? "M3 17h33M27 9l9 8-9 8" : "M5 17h30"}" fill="none" stroke="currentColor" stroke-width="3.5"/></svg>`;
 
+/** The way ahead in the units of its row, whose half is so many metres of climb; what is higher or lower is cut off by the row. The train is a dot that stands still at the left. */
+const LINE = { w: 160, h: 36, dot: 5 }, HALF_M = 24;
+const lineAhead = ({ line }: SlopeTold) => `M${line.map(([m, climb]) => `${(LINE.dot + (m / AHEAD_M) * (LINE.w - LINE.dot)).toFixed(2)} ${((LINE.h / 2) * (1 - climb / HALF_M)).toFixed(2)}`).join("L")}`;
+
 /** The signal as it stands beside the track. Which lamp is lit shows by its place too. */
 function head(g: SignalAhead, nowMs: number): string {
   if (g.aspect === "sight") return `<svg viewBox="0 0 34 34"><rect width="34" height="34" fill="#e8e8e4"/><path d="M6 11l11 11 11-11" fill="none" stroke="#a8202a" stroke-width="6"/></svg>`;
@@ -102,9 +108,11 @@ function comingRow(label: string, roomFor: number) {
 function column() {
   const clock = make("b"), left = make("span", "left"), stop = comingRow("Next stop", 15), limit = comingRow("Next lower limit", 15), signal = comingRow("Next signal", 11);
   const sign = make("span", "icon"), speed = make("b", "speed"), note = make("small"), notch = make("b", "notch"), now = make("li", "now", make("span", "unseen", "Limit"), sign, make("span", "unseen", "Speed"), speed, make("span", "word", make("span", "", "km/h"), note), make("span", "unseen", "Notch"), notch);
-  const lies = make("span", "icon"), steep = make("b"), soon = make("span", "icon"), change = make("small"), slope = make("li", "slope", make("span", "unseen", "Slope"), lies, steep, make("span", "next", soon, change));
+  const lies = make("span", "icon"), steep = make("b"), ahead = make("span", "ahead"), slope = make("li", "slope", make("span", "unseen", "Slope"), lies, steep, ahead);
+  ahead.setAttribute("aria-hidden", "true");
+  ahead.innerHTML = `<svg viewBox="0 0 ${LINE.w} ${LINE.h}"><path/><circle cx="${LINE.dot}" cy="${LINE.h / 2}" r="4"/></svg>`;
   const list = make("ul", "", make("li", "time", make("span", "unseen", "Time"), clock, left), stop.row, limit.row, signal.row, now, slope);
-  const [tells, remains, late, posted, runs, adds, stands, handle, state] = [text(clock), text(left), named(left), drawn(sign), text(speed), text(note), text(notch), named(notch), named(now)], [tilts, reads, tiltsNext, readsNext] = [drawn(lies), text(steep), drawn(soon), text(change)];
+  const [tells, remains, late, posted, runs, adds, stands, handle, state] = [text(clock), text(left), named(left), drawn(sign), text(speed), text(note), text(notch), named(notch), named(now)], [tilts, reads, known] = [drawn(lies), text(steep), there(ahead)], leads = changes<string>((d) => ahead.querySelector("path")!.setAttribute("d", d));
   return {
     list,
     show({ view, signal: g, slope: s, kmh, notch: n, nowMs }: Look) {
@@ -115,8 +123,8 @@ function column() {
       signal.show(rows[2], rows[2] === nearest, g ? head(g, nowMs) : "");
       posted(l ? roundel(l.kmh, l.assumed) : ""); runs(String(Math.round(kmh))); adds(limitNote(l));
       stands(notchName(n)); handle(`notch ${n > 0 ? "power" : n < 0 ? "brake" : "coast"}`); state(`now ${l?.over ? "stop" : l?.warn ? "warn" : ""}`);
-      const { figure, next } = slopeRow(s);
-      tilts(s ? incline(s.perMille) : ""); reads(figure); tiltsNext(s?.next?.perMille ? incline(s.next.perMille) : ""); readsNext(next);
+      tilts(s ? incline(s.perMille) : ""); reads(slopeRow(s)); known(s !== null);
+      if (s) leads(lineAhead(s));
     },
   };
 }

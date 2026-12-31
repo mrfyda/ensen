@@ -46,9 +46,7 @@ describe("the rows", () => {
     assert.deepEqual([at(9999.5), at(10_000), at(10_015), at(10_016)], [{ text: "in 0:01", late: false }, { text: "in 0:00", late: false }, { text: "0:15 late", late: false }, { text: "0:16 late", late: true }]);
     assert.equal(at(5_000)!.text, "in 1:23:20");
   });
-  test.each<[string, string[]]>([
-    ["running", ["", ""]], ["climbing, and steeper soon", ["6 ‰", "17 ‰ in 1000 m"]], ["down to the level", ["24 ‰", "level in 100 m"]], ["on a filmed route", ["", ""]],
-  ])("the slope: %s", (name, expected) => assert.deepEqual(Object.values(slopeRow(look(name).slope)), expected));
+  test("the slope has a figure where there is one", () => assert.deepEqual(["running", "climbing", "falling steeply", "on a filmed route"].map((name) => slopeRow(look(name).slope)), ["", "7 ‰", "25 ‰", ""]));
   test("a stop that was missed is told by more than its colour", () => assert.deepEqual([stopRow(look("stopped too far").view).tone, stopRow(look("in the band").view).tone], ["stop", ""]));
   test("each notch has its name", () => assert.deepEqual([4, 1, 0, -1, -4, -5].map(notchName), ["P4", "P1", "N", "B1", "B4", "EB"]));
   test("a bar grows with the distance, fastest where that is short", () => {

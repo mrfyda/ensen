@@ -97,11 +97,8 @@ export function limitNote(l: LimitView | null): string {
   return l.over ? "over" : l.tailM !== null ? `${distance(l.tailM)} more` : l.assumed ? "assumed" : l.why === "sight" ? "at sight" : l.warn ? "at limit" : "";
 }
 
-/** Level track has no figure. A change is told to the hundred metres, so that the row stands still. */
-export function slopeRow(s: SlopeTold | null): { figure: string; next: string } {
-  const steep = (perMille: number) => `${Math.abs(perMille)} ‰`;
-  return { figure: s?.perMille ? steep(s.perMille) : "", next: s?.next ? `${s.next.perMille ? steep(s.next.perMille) : "level"} in ${100 * Math.max(1, Math.ceil(s.next.distanceM / 100))} m` : "" };
-}
+/** Level track has no figure. */
+export const slopeRow = (s: SlopeTold | null) => (s?.perMille ? `${Math.abs(s.perMille)} ‰` : "");
 
 export const notchName = (n: number) => (n > 0 ? `P${n}` : n <= -5 ? "EB" : n < 0 ? `B${-n}` : "N");
 
