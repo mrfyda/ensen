@@ -10,7 +10,7 @@ import { test } from "vitest";
 import { trainOn, trainsOn } from "../src/content/timetable.ts";
 import { indexEnd } from "../src/media/film-index.ts";
 import { leftOf } from "../src/route/glide.ts";
-import { howFar, told, waitsFor } from "../src/route/start-steps.ts";
+import { howFar, startsAs, told } from "../src/route/start-steps.ts";
 import { framing, hourAt, inBox, R, sunFrom, upAt, whole } from "../src/shell/earth.ts";
 import { deedOf, SAID, SAID_IN } from "../src/shell/keys.ts";
 import { Trains } from "../src/shell/map-trains.ts";
@@ -107,7 +107,7 @@ test("how far a film has come goes by its index, which has to come before its pi
   assert.equal(indexEnd(new Uint8Array([...box("ftyp", 16), ...box("moov", 5000)])), 5016);
   assert.equal(indexEnd(new Uint8Array([...box("ftyp", 16)])), null);
   assert.throws(() => indexEnd(new Uint8Array([...box("ftyp", 16), ...box("mdat", 9e8)])), /faststart/);
-  waitsFor("service", "cab", "film");
+  startsAs("film");
   told("service"); told("cab"); told("film", 0.5);
   const half = howFar();
   assert.equal(half.said, "Fetching the film…");

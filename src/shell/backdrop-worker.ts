@@ -6,7 +6,7 @@ import { asElement, page, surface as standIn } from "./page-stand-in.ts";
 import { parseClock } from "../engine/service-runner.ts";
 import { eased, mix, RAD, SETTLED_S } from "../route/camera-views.ts";
 import { goneAt } from "../route/glide.ts";
-import { hear, waitsFor } from "../route/start-steps.ts";
+import { hear, startsAs } from "../route/start-steps.ts";
 import { timetabledDrive } from "../route/timetabled-drive.ts";
 import { PLAIN_EYE } from "../route/view-3d.ts";
 import { saloonNight } from "../unit-models/saloon.ts";
@@ -215,7 +215,7 @@ async function open({ open: shown, look: first, canvas, cab: forCab, ...o }: Ext
   cabCanvas = forCab;
   named = first;
   fit(o.window);
-  waitsFor("service", "trains", "world", "card");
+  startsAs(first ? "platform" : "beside");
   hear(({ share, said }) => post({ share, said }));
   drive = await timetabledDrive(new URLSearchParams({ service: String(shown.number), date: shown.date }));
   // A train that changes ends is there on the half of its way that it is on.
