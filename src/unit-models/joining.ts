@@ -7,6 +7,7 @@
 
 import * as THREE from "three";
 
+import { lampsOf } from "./lamps.ts";
 import { insideOf, ofSaloon, plain } from "./saloon.ts";
 import { wearOf } from "./weathering.ts";
 
@@ -242,9 +243,10 @@ export function joinCar(car: THREE.Object3D, moves: (it: THREE.Object3D) => bool
         walk(it, still && !free ? space : open(it, free ? null : space, at));
         continue;
       }
+      if (lampsOf(it)) continue;
       const material = it.material as THREE.Material;
       space.solid = true;
-      if (!moves(it) && !material.userData.glare && cornersOf(it.geometry) <= SMALL && (still || canBeMoved(material, at))) space.loose.push({ geometry: it.geometry, material, at: still ? undefined : at, it });
+      if (!moves(it) && cornersOf(it.geometry) <= SMALL && (still || canBeMoved(material, at))) space.loose.push({ geometry: it.geometry, material, at: still ? undefined : at, it });
     }
   };
   const open = (on: THREE.Object3D, up: Space | null, at: THREE.Matrix4): Space => { const space = { on, loose: [], up, at, solid: false }; spaces.push(space); return space; };
