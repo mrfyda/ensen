@@ -12,7 +12,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
-import { LAMPLIT_GLOW, painted, PAPER_GLOW } from "./cab-kit.ts";
+import { LAMPLIT_GLOW, painted, PAPER_GLOW, undrawn } from "./cab-kit.ts";
 import { CAB_LIT, CAB_RAYS, CabRays } from "./cab-rays.ts";
 import { GLOW, loadShapes } from "./gltf.ts";
 
@@ -56,15 +56,18 @@ const PAPER_MATT = 0.6, PAPER_FALLS = 0.11, WHITEST = 0.9;
 /** Fine grain as two slants, blotches and scratches, and where paint has come off: a tile for every surface. */
 function wearTile(): THREE.Texture {
   const N = 512, field = (cells: number) => {
-    const at = Array.from({ length: cells * cells }, Math.random);
-    return (x: number, y: number) => {
-      const u = (x / N) * cells, v = (y / N) * cells, i = Math.floor(u), j = Math.floor(v), s = (t: number) => t * t * (3 - 2 * t), [a, b] = [s(u - i), s(v - j)];
-      const p = (m: number, n: number) => at[(n % cells) * cells + (m % cells)];
-      return (p(i, j) * (1 - a) + p(i + 1, j) * a) * (1 - b) + (p(i, j + 1) * (1 - a) + p(i + 1, j + 1) * a) * b;
-    };
+    const at = Array.from({ length: cells * cells }, Math.random), out = new Float32Array(N * N), s = (t: number) => t * t * (3 - 2 * t);
+    const near = Uint16Array.from({ length: N }, (_, x) => Math.floor((x / N) * cells)), past = Float64Array.from(near, (i, x) => s((x / N) * cells - i));
+    for (let y = 0, k = 0; y < N; y++) {
+      const row = near[y] * cells, next = ((near[y] + 1) % cells) * cells, b = past[y];
+      for (let x = 0; x < N; x++, k++) {
+        const i = near[x], j = (i + 1) % cells, a = past[x];
+        out[k] = (at[row + i] * (1 - a) + at[row + j] * a) * (1 - b) + (at[next + i] * (1 - a) + at[next + j] * a) * b;
+      }
+    }
+    return out;
   };
-  const [fine, finer, broad, wide, flake, flakes, edge] = [128, 256, 6, 14, 24, 52, 128].map(field), height = new Float32Array(N * N);
-  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) height[y * N + x] = fine(x, y) + 0.6 * finer(x, y);
+  const [fine, finer, broad, wide, flake, flakes, edge] = [128, 256, 6, 14, 24, 52, 128].map(field), height = fine.map((v, i) => v + 0.6 * finer[i]);
   return painted(N, N, (c) => {
     c.fillStyle = "#000"; c.fillRect(0, 0, N, N);
     c.strokeStyle = "#fff";
@@ -76,7 +79,7 @@ function wearTile(): THREE.Texture {
     const d = c.getImageData(0, 0, N, N);
     for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
       const i = y * N + x, h = height[i], sx = height[y * N + ((x + 1) % N)] - h, sy = height[((y + 1) % N) * N + x] - h;
-      const scratch = d.data[4 * i] / 255, blotch = 0.55 * broad(x, y) + 0.45 * wide(x, y), off = 0.42 * flake(x, y) + 0.36 * flakes(x, y) + 0.22 * edge(x, y);
+      const scratch = d.data[4 * i] / 255, blotch = 0.55 * broad[i] + 0.45 * wide[i], off = 0.42 * flake[i] + 0.36 * flakes[i] + 0.22 * edge[i];
       // Alpha stays full: a canvas keeps colours only as well as their alpha is high.
       d.data.set([127 + sx * 200, 127 + sy * 200, 255 * Math.min(1, blotch * 0.75 + scratch * 0.5), 255], 4 * i);
       spots[i] = off;
@@ -349,14 +352,14 @@ function onOneSheet(all: Map<THREE.Texture | null, number>): { sheet: THREE.Text
   return { sheet, at: new Map(sizes.map(({ map, x, y, w, h }) => [map, [x / SHEET_W, 1 - (y + h) / tall, w / SHEET_W, h / tall]])) };
 }
 
-/** A cab made in code, `made`, as the file has it with its light: assets/models/<id>-cab.glbz. Where that does not come, or is of another cab, `made` itself. */
+/** A cab made in code as the file has it with its light: assets/models/<id>-cab.glbz. Where that does not come, or is of another cab, as `make` makes it. */
 export async function litCab(id: string, make: () => Promise<CabModel>): Promise<CabModel> {
   const coming = shapesOf<Made & Pick<More, "moving">>(`assets/models/${id}-cab.glbz`, `assets/models/${id}-cab.webp`).catch((err: unknown) => { console.warn(`${id}: the light of its cab did not come`, err); return null; });
-  const made = await make(), cab = await coming;
-  if (!cab) return made;
+  const made = await undrawn(make).catch(make), cab = await coming;
+  if (!cab) return make();
   const nodes: THREE.Object3D[] = [], { more, group, rest, stand } = cab;
   made.group.traverse((it) => nodes.push(it));
-  if (nodes.length !== more.nodes) { console.warn(`${id}: its cab is no longer the one its light was worked out for (tools/cab-shapes.ts)`); return made; }
+  if (nodes.length !== more.nodes) { console.warn(`${id}: its cab is no longer the one its light was worked out for (tools/cab-shapes.ts)`); return make(); }
   made.group.updateMatrixWorld(true);
 
   // What bears a picture: one mesh in the file, triangle after triangle in the order of `bears`.
