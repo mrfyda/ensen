@@ -181,13 +181,14 @@ function cabMaterial(kind: "room" | "corners" | "moving" | "cloth" | "prints" | 
         // Bare metal shows every scratch, and is duller where hands have been.
         float bare = smoothstep(0.3, 0.8, vFinish.y);
         #ifdef ROOM
-        // As the paints of a cab made in code are worn by themselves (wearMap in cab-kit.ts): in broad patches, and hardly on metal.
+        // As the paints of a cab made in code are worn by themselves (wearMap in cab-kit.ts): in broad patches, only some of them, and hardly on metal. None is chipped.
         vec4 worn = texture2D(wearMap, spot * 1.7);
-        worn.b = mix(0.5, worn.b, mix(0.75, 0.15, bare));
+        worn.b = mix(0.5, worn.b, 0.75 * min(1.0, 2.0 * vFinish.z) * (1.0 - 0.8 * bare));
+        float chip = 0.0;
         #else
         vec4 worn = texture2D(wearMap, spot * 3.1);
-        #endif
         float chip = smoothstep(1.06 - 0.62 * vFinish.z, 1.09 - 0.62 * vFinish.z, texture2D(chipMap, spot * 5.3).r) * step(0.05, vFinish.z);
+        #endif
         diffuseColor.rgb *= mix(0.93 + 0.12 * worn.b, 0.66 + 0.48 * worn.b, bare);
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.5 + vec3(0.20), chip * 0.85);` : ""}`)
       .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>\nroughnessFactor = ${kind === "glass" ? "0.05" : "vFinish.x"}${wears ? " * mix(0.80 + 0.42 * worn.b, 0.55 + 1.15 * worn.b, bare)" : ""};`)
@@ -196,7 +197,7 @@ function cabMaterial(kind: "room" | "corners" | "moving" | "cloth" | "prints" | 
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
         ${wears ? `{
           #ifdef ROOM
-          vec2 g = (texture2D(wearMap, spot * 7.0).rg - 0.498) * 0.05 * (1.0 - bare);
+          vec2 g = (texture2D(wearMap, spot * 7.0).rg - 0.498) * 0.05 * step(0.7, vFinish.z);
           #else
           vec2 g = (texture2D(wearMap, spot * 5.0).rg - 0.498) * 0.03;
           #endif

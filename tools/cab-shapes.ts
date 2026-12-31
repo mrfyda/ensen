@@ -25,6 +25,8 @@ if (!id || !out) throw new Error("node tools/cab-shapes.ts <train id> <out folde
 
 /** What `wearMap` (cab-kit.ts) takes off a finish's roughness, on average. */
 const WORN = 0.8;
+/** How far a paint is grained and worn: moulded plastic with both, and what is only worn. The game takes it for the wear that the 3500's paints have. */
+const GRAINED = 1, RUBBED = 0.4;
 /** The most light of its own that a paint can have (GLOW in gltf.ts). */
 const MOST_GLOW = 2;
 const REST: CabState = { kmh: 0, notch: 0, atEnd: false, vigilance: false, doorsOpen: false };
@@ -68,9 +70,9 @@ function kindOf(m: THREE.MeshStandardMaterial): "paper" | "screen" | "print" | "
   return m.transparent ? "glass" : "solid";
 }
 function paintOf(m: THREE.MeshStandardMaterial): number[] {
-  if (m instanceof THREE.MeshBasicMaterial) return [m.color.r / MOST_GLOW, m.color.g / MOST_GLOW, m.color.b / MOST_GLOW, 1, 0, MOST_GLOW];
+  if (m instanceof THREE.MeshBasicMaterial) return [m.color.r / MOST_GLOW, m.color.g / MOST_GLOW, m.color.b / MOST_GLOW, 1, 0, MOST_GLOW, 0];
   const glow = (light(m.emissive) * m.emissiveIntensity) / Math.max(light(m.color), 1e-3);
-  return [m.color.r, m.color.g, m.color.b, (m.roughness ?? 0.9) * (m.roughnessMap ? WORN : 1), m.metalness ?? 0, Math.min(MOST_GLOW, glow)];
+  return [m.color.r, m.color.g, m.color.b, (m.roughness ?? 0.9) * (m.roughnessMap ? WORN : 1), m.metalness ?? 0, Math.min(MOST_GLOW, glow), m.bumpMap ? GRAINED : m.roughnessMap ? RUBBED : 0];
 }
 
 const corners: number[] = [], meshes: object[] = [], place = new THREE.Vector3(), way = new THREE.Vector3(), own = new THREE.Matrix4(), one = new THREE.Matrix4(), turn = new THREE.Matrix3();

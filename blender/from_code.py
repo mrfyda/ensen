@@ -131,8 +131,8 @@ def main():
         t = raw[m["first"] // 3:(m["first"] + m["count"]) // 3]
         P, N, UV = t[:, :, :3], t[:, :, 3:6], t[:, :, 6:]
         good = np.linalg.norm(np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]), axis=1) > 1e-12
-        r, g, b, rough, metal, glow = m["paint"]
-        pieces.append(dict(m, P=P[good], N=N[good], UV=UV[good], paint=np.array([r, g, b, rough, metal, 0, glow])))
+        r, g, b, rough, metal, glow, grained = m["paint"]
+        pieces.append(dict(m, P=P[good], N=N[good], UV=UV[good], paint=np.array([r, g, b, rough, metal, grained, glow])))
     placed = lambda p: p["P"] if p["part"] < 0 else frames[p["part"]].move(p["P"])
     solid = [p for p in pieces if p["kind"] == "solid"]
     still = [p for p in solid if p["part"] < 0]
