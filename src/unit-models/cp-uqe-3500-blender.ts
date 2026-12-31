@@ -102,7 +102,7 @@ export default async (P: TrainProfile): Promise<UnitModel> => {
   }));
   const M = {
     body: { motor: paint("motor"), trailer: paint("trailer") },
-    glass: glass(0x030405, 0.84), screen: glass(0x04070a, 0.5),
+    glass: glass(0x030405, 0.84, { coat: [0.14, 0.15, 0.15] }), screen: glass(0x04070a, 0.5),
     inside: lit(0xffffff, { vertexColors: true }), lamps,
     head: burning(0xfff0d2, 4), tail: burning(0xff1408, 1.5),
   };

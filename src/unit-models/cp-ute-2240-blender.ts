@@ -11,7 +11,7 @@ import { BODY_M, UNIT_M } from "./cp-ute-2240.ts";
 import { loadShapes, painted } from "./gltf.ts";
 import { join } from "./joining.ts";
 import { burning } from "./lamps.ts";
-import { litSaloon } from "./saloon.ts";
+import { COATED, litSaloon } from "./saloon.ts";
 import { canvasTexture } from "./shapes.ts";
 import { perText, SMALL, stationSign, writeDots } from "./signs.ts";
 import { weather } from "./weathering.ts";
@@ -150,7 +150,7 @@ export default async (): Promise<UnitModel> => {
   }), RIB_M);
   const M = {
     body: { cab: paint("cab"), motor: paint("motor") },
-    glass: glass(0x030605, 0.9), screen: glass(0x04070a, 0.62),
+    glass: glass(0x030605, 0.9, { coat: COATED }), screen: glass(0x04070a, 0.62),
     inside: lit(0xffffff, { vertexColors: true }), lamps,
     head: burning(0xfff0d8, 4), tail: burning(0xff1e10, 2.2),
   };

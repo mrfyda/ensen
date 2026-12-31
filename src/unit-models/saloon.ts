@@ -29,6 +29,11 @@ const FROM_LAMPS = `
   float uneven = (0.74 + 0.42 * fract(sin(which * 12.9898 + floor(vInside.z + 4.0) * 4.1) * 43758.5453)) * (1.0 - 0.3 * high * smoothstep(0.7, 1.0, gap));
   outgoingLight *= tint * (0.42 * lit + mix(0.08, 0.5, high * high)) * mix(0.55, 1.0, smoothstep(0.1, 0.55, high)) * uneven;`;
 
+/** Coated glass is toughened, which leaves it a little wavy: how far it leans, along the car and up. By eye. */
+const WAVY = `
+  #ifdef COATED
+    normal = normalize(normal + normalMatrix * vec3(0.006 * sin(vInside.x * 3.1 + 2.0 * sin(vInside.y * 2.3 + vInside.x * 0.7)), 0.007 * sin(vInside.x * 5.3 + vInside.y * 3.0 + vInside.z) + 0.004 * sin(vInside.x * 11.9), 0.0));
+  #endif`;
 /** Seen from inside, across the car, a window is a dim mirror of the saloon at night, and by day nothing. */
 const MIRRORED = `
   float eyes = ${EYES};
@@ -79,8 +84,13 @@ export interface Interior {
   /** Of the lamps themselves. */
   lamps: THREE.MeshBasicMaterial;
   /** Of windows, tinted, through which so much of all that is not seen. */
-  glass(color: THREE.ColorRepresentation, opacity: number, more?: THREE.MeshPhysicalMaterialParameters): THREE.MeshPhysicalMaterial;
+  glass(color: THREE.ColorRepresentation, opacity: number, more?: THREE.MeshPhysicalMaterialParameters & { coat?: Coat }): THREE.MeshPhysicalMaterial;
 }
+
+/** The share of red, green and blue that a window mirrors to who stands square before it. */
+export type Coat = THREE.Vector3Tuple;
+/** Of windows coated against the sun, which mirror what stands beside the line as well as the sky. By eye. */
+export const COATED: Coat = [0.25, 0.34, 0.325];
 
 /** What one type of car has inside, whose lamps are of a colour and so bright by day. `night` is for one with dark walls. */
 export function litSaloon(lampColor: THREE.ColorRepresentation, power = 2, night = NIGHT): Interior {
@@ -88,17 +98,19 @@ export function litSaloon(lampColor: THREE.ColorRepresentation, power = 2, night
   return {
     lit: (c, more = {}) => inside(c, more, tint, "lit", night),
     lamps: inside(color.clone().multiplyScalar(power), {}, tint, "lamp", LAMPS_NIGHT),
-    glass(c, opacity, more = {}) {
+    glass(c, opacity, { coat, ...more } = {}) {
       const m = new THREE.MeshPhysicalMaterial({
         color: c, roughness: 0.05, ior: 1.9, transparent: true, opacity, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
         side: THREE.DoubleSide, forceSinglePass: true, ...more,
       });
       Object.assign(m.userData, { saloon: "glass", tint: tint.getHex() });
+      if (coat) { m.specularColor.fromArray(coat).multiplyScalar(((m.ior + 1) / (m.ior - 1)) ** 2); m.defines!.COATED = ""; }
       // What is behind it has lost its brightest by then: the glass is made clearer, not the lamps brighter.
       m.onBeforeCompile = (shader) => {
         Object.assign(shader.uniforms, { tint: { value: tint }, saloonNight });
         shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vInside;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvInside = position;");
-        shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vInside;\nuniform vec3 tint;\nuniform float saloonNight;")
+        shader.fragmentShader = shader.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vInside;\nuniform vec3 tint;\nuniform float saloonNight;\nuniform mat3 normalMatrix;")
+          .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>${WAVY}`)
           .replace("#include <opaque_fragment>", MIRRORED);
       };
       m.customProgramCacheKey = () => "saloon glass";
