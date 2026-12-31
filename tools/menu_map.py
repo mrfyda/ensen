@@ -1,15 +1,15 @@
 """What the menu's map is drawn from: assets/map/.
 
-  python3 tools/menu_map.py DIR [track] [films] [globe] [near] [name of a land …]
+  python3 tools/menu_map.py DIR [track] [films] [globe] [near] [near-…] [name of a land …]
 
 DIR keeps what is fetched, so that it is fetched once. With no names it makes everything, and
-always assets/map/lands.json and credits.json. A land is a piece of country in degrees: its colours,
+always assets/map/lands.json and credits.json; near-oito is what is near of that land alone. A land is a piece of country in degrees: its colours,
 its slopes, its heights and, for the larger ones, its lights at night. The colours are those of
 2016 and have no shade of their own; the game shades them by the slopes and the hour.
 Needs numpy, Pillow and the network.
 """
 
-import heapq, json, math, os, sys, time, urllib.error, urllib.parse, urllib.request
+import heapq, importlib, json, math, os, sys, time, urllib.error, urllib.parse, urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
@@ -30,7 +30,7 @@ CREDITS = [
     dict(title="Mapterhorn", by=["the surveys it is made from"], site="mapterhorn.com", licence="CC BY 4.0 and others", link="https://mapterhorn.com/attribution", used="heights"),
     dict(title="OpenStreetMap", by=["OpenStreetMap contributors"], site="openstreetmap.org", licence="ODbL", link="https://www.openstreetmap.org/copyright", used="the lines of the railway"),
 ]
-# box: west, south, east, north. size: of the colours. zoom: of the heights it is made from. near: looked at from close by.
+# box: west, south, east, north. size: of the colours. zoom: of the heights it is made from. snow: much of it is white.
 LANDS = {
     "iberia": dict(box=(-17, 32.5, 5, 47.5), size=(2200, 1950), zoom=7, quality=52, night=True),
     "portugal": dict(box=(-9.9, 36.7, -6.1, 42.3), size=(2880, 4200), zoom=9, quality=58, night=True),
@@ -38,11 +38,11 @@ LANDS = {
     "alps": dict(box=(4.5, 42.7, 15.5, 50), size=(1300, 1230), zoom=8, quality=50, night=True),
     "bernina": dict(box=(9.55, 46.05, 10.47, 46.69), size=(1200, 1200), zoom=11, quality=54),
     "japan": dict(box=(131.5, 32, 144, 42), size=(900, 900), zoom=7, quality=50, night=True),
-    "oito": dict(box=(137.5, 36.6, 138.27, 37.22), size=(1200, 1200), zoom=11, quality=54),
+    "oito": dict(box=(137.5, 36.6, 138.27, 37.22), size=(1200, 1200), zoom=11, quality=54, snow=True),
 }
 # The same along the railway as it is from close by: a land in squares, so many across and up and of so many pixels with a margin
 # that they share, and each in cells, of which only those are kept that come so near to a line.
-NEAR = dict(of="portugal", across=16, up=30, cells=8, px=768, margin=3)
+NEAR = {"portugal": dict(across=16, up=30, cells=8, px=768, margin=3), "oito": dict(across=4, up=4, cells=8, px=768, margin=3)}
 NEAR_KM, NEAR_QUALITY, NEAR_ASKED_PX = 9, 28, 1024
 # Heights are kept for squares of so many pixels of the colours, and slopes for so many.
 HEIGHTS_PX, SLOPES_PX = 5, 2
@@ -137,7 +137,7 @@ def save(im, name, **how):
     print(f"{name}.webp {im.size[0]} x {im.size[1]}, {os.path.getsize(path) // 1000} kB", flush=True)
 
 
-def land(name, box, size, zoom, quality, night=False):
+def land(name, box, size, zoom, quality, night=False, snow=False):
     west, south, east, north = box
     save(mapped("https://tiles.maps.eox.at/wms", "s2cloudless", box, size, f"{name}{size[0]}"), name, quality=quality)
     z = heights(box, size, zoom)
@@ -176,10 +176,16 @@ def thin(p, off_m):
 steps = lambda v: [int(v[0]), *(int(d) for d in np.diff(v))]
 
 
-def track():
+def tracks():
+    """Portugal's, and that of every other country by the grid of its own tool."""
+    track(ROOT, unproject, "track")
+    for name in sorted(os.listdir(os.path.join(ROOT, "countries"))): track(os.path.join(ROOT, "countries", name), importlib.import_module(name).unproject, f"track-{name}")
+
+
+def track(folder, unproject, name):
     """Every section of the network that a train of the timetable runs over: by its id, degrees east and north in 1e-5 and metres along it, each but the first as a step."""
-    with open(os.path.join(ROOT, "network", "paths.json")) as f: paths = json.load(f)["paths"]
-    used, out, pieces = {abs(i) for p in paths for r in p["runs"] for i in r["sections"]}, {}, os.path.join(ROOT, "network", "pieces")
+    with open(os.path.join(folder, "network", "paths.json")) as f: paths = json.load(f)["paths"]
+    used, out, pieces, to = {abs(i) for p in paths for r in p["runs"] for i in r["sections"]}, {}, os.path.join(folder, "network", "pieces"), f"{name}.json"
     for name in sorted(os.listdir(pieces)):
         with open(os.path.join(pieces, name)) as f: sections = json.load(f).get("sections") or []
         for s in sections:
@@ -188,15 +194,17 @@ def track():
             p = thin(np.stack([x, y, np.concatenate([[0], np.cumsum(np.hypot(np.diff(x), np.diff(y)))])], -1), 8)
             lat, lon = unproject(p[:, :2])
             out[s["id"]] = [steps(np.round(np.asarray(lon) * 1e5).astype(int)), steps(np.round(np.asarray(lat) * 1e5).astype(int)), steps(np.round(p[:, 2]).astype(int))]
-    path = os.path.join(OUT, "track.json")
+    path = os.path.join(OUT, to)
     with open(path, "w") as f: json.dump(out, f, separators=(",", ":"))
-    print(f"track.json {len(out)} sections, {sum(len(s[0]) for s in out.values())} points, {os.path.getsize(path) // 1000} kB")
+    print(f"{to} {len(out)} sections, {sum(len(s[0]) for s in out.values())} points, {os.path.getsize(path) // 1000} kB")
 
 
-def beside(km):
-    """For every cell of the squares of NEAR, from the south-west on, whether it comes so near to a line."""
-    (west, south, east, north), w, h = LANDS[NEAR["of"]]["box"], NEAR["across"] * NEAR["cells"], NEAR["up"] * NEAR["cells"]
-    with open(os.path.join(OUT, "track.json")) as f: lines = [np.cumsum(line[:2], 1) * 1e-5 for line in json.load(f).values()]
+def beside(land, km):
+    """For every cell of the squares of a land, from the south-west on, whether it comes so near to a line."""
+    (west, south, east, north), w, h, lines = LANDS[land]["box"], NEAR[land]["across"] * NEAR[land]["cells"], NEAR[land]["up"] * NEAR[land]["cells"], []
+    for name in os.listdir(OUT):
+        if name.startswith("track"):
+            with open(os.path.join(OUT, name)) as f: lines += [np.cumsum(line[:2], 1) * 1e-5 for line in json.load(f).values()]
     x, y = np.meshgrid((west + (np.arange(w) + 0.5) * (east - west) / w) * 85, (south + (np.arange(h) + 0.5) * (north - south) / h) * 111)
     off = np.full(x.shape, np.inf)
     for lon, lat in lines:
@@ -207,21 +215,23 @@ def beside(km):
     return off < km
 
 
-def near():
-    """The squares, each a picture; and near.json, which says how they lie and which cells of each are kept."""
-    (west, south, east, north), n, px, margin = LANDS[NEAR["of"]]["box"], NEAR["cells"], NEAR["px"], NEAR["margin"]
-    keep, wide, high, asked, squares = beside(NEAR_KM), (east - west) / NEAR["across"], (north - south) / NEAR["up"], NEAR_ASKED_PX, {}
-    folder, more = os.path.join(OUT, "near"), margin / (px - 2 * margin)
+def near(land):
+    """The squares of a land, each a picture; and near.json, which says how they lie and which cells of each are kept. Portugal's have no name of a land."""
+    how, own = NEAR[land], land != "portugal"
+    (west, south, east, north), n, px, margin = LANDS[land]["box"], how["cells"], how["px"], how["margin"]
+    keep, wide, high, asked, squares = beside(land, NEAR_KM), (east - west) / how["across"], (north - south) / how["up"], NEAR_ASKED_PX, {}
+    folder, more = os.path.join(OUT, "near", *[land] * own), margin / (px - 2 * margin)
     os.makedirs(folder, exist_ok=True)
-    for name in os.listdir(folder): os.remove(os.path.join(folder, name))
+    pictures = lambda: [os.path.join(folder, name) for name in os.listdir(folder) if name.endswith(".webp")]
+    for path in pictures(): os.remove(path)
     jobs = []
-    for j in range(NEAR["up"]):
-        for i in range(NEAR["across"]):
+    for j in range(how["up"]):
+        for i in range(how["across"]):
             kept = keep[j * n:(j + 1) * n, i * n:(i + 1) * n]
             if not kept.any(): continue
             w, s = west + wide * i, south + high * j
             box = f"{w - wide * more},{s - high * more},{w + wide * (1 + more)},{s + high * (1 + more)}"
-            jobs.append(((i, j, kept), f"https://tiles.maps.eox.at/wms?SERVICE=WMS&REQUEST=GetMap&VERSION=1.1.1&LAYERS=s2cloudless&STYLES=&FORMAT=image/jpeg&SRS=EPSG:4326&BBOX={box}&WIDTH={asked}&HEIGHT={asked}", f"near{asked}-{i}-{NEAR['up'] - 1 - j}.jpeg"))
+            jobs.append(((i, j, kept), f"https://tiles.maps.eox.at/wms?SERVICE=WMS&REQUEST=GetMap&VERSION=1.1.1&LAYERS=s2cloudless&STYLES=&FORMAT=image/jpeg&SRS=EPSG:4326&BBOX={box}&WIDTH={asked}&HEIGHT={asked}", f"near{f'-{land}-' * own}{asked}-{i}-{how['up'] - 1 - j}.jpeg"))
     for (i, j, kept), im in fetched(2, jobs):
         im = im.convert("RGB").resize((px, px), Image.LANCZOS)
         # What is not kept is a blur, which costs next to nothing.
@@ -229,8 +239,8 @@ def near():
         im = Image.composite(im, im.resize((n, n), Image.BOX).resize((px, px), Image.BICUBIC), mask)
         im.save(os.path.join(folder, f"{i}-{j}.webp"), method=6, quality=NEAR_QUALITY)
         squares[f"{i}-{j}"] = "".join(f"{sum(1 << x for x in range(n) if row[x]):02x}" for row in kept)
-    with open(os.path.join(OUT, "near.json"), "w") as f: json.dump({**NEAR, "squares": squares}, f, separators=(",", ":")); f.write("\n")
-    print(f"near: {len(squares)} squares, {sum(os.path.getsize(os.path.join(folder, name)) for name in os.listdir(folder)) // 1000} kB")
+    with open(os.path.join(OUT, f"near{f'-{land}' * own}.json"), "w") as f: json.dump({"of": land, **how, "squares": squares}, f, separators=(",", ":")); f.write("\n")
+    print(f"near {land}: {len(squares)} squares, {sum(map(os.path.getsize, pictures())) // 1000} kB")
 
 
 def filmed(route):
@@ -280,11 +290,12 @@ if __name__ == "__main__":
     if len(sys.argv) < 2: raise SystemExit(__doc__)
     DIR, names = sys.argv[1], set(sys.argv[2:]) or {"track", "films", "globe", "near", *LANDS}
     os.makedirs(DIR, exist_ok=True); os.makedirs(OUT, exist_ok=True)
-    if "track" in names: track()
-    if "near" in names: near()
+    if "track" in names: tracks()
+    for name in NEAR:
+        if names & {"near", f"near-{name}"}: near(name)
     if "films" in names: films()
     if "globe" in names: globe()
     for name, how in LANDS.items():
         if name in names: land(name, **how)
-    with open(os.path.join(OUT, "lands.json"), "w") as f: json.dump({k: dict(box=v["box"], night=v.get("night", False)) for k, v in LANDS.items()}, f, indent=2); f.write("\n")
+    with open(os.path.join(OUT, "lands.json"), "w") as f: json.dump({k: dict(box=v["box"], night=v.get("night", False), **({"snow": True} if v.get("snow") else {})) for k, v in LANDS.items()}, f, indent=2); f.write("\n")
     with open(os.path.join(OUT, "credits.json"), "w") as f: json.dump(CREDITS, f, indent=2, ensure_ascii=False); f.write("\n")
