@@ -1,0 +1,28 @@
+5 of 5 stopping patterns pass every check
+stations with a platform beside the track: 9 of 9
+agreement with the map's own JR West train routes:
+  chosen by the rules alone: 98.8% of the way and 79.4% of stops on the same track
+  chosen with those routes as evidence: 99.7% of the way and 100.0% of stops on the same track
+  taken past 0 loops those routes go through though the train does not call. 0 of them are on its left: that is how the routes were drawn, not a choice of track
+  called at on the through track of a single line, not in a loop on the left, for the same reason: 
+  JR West's times cannot be kept over many of those loops. That makes the times evidence for these paths, and no longer an independent check of them
+  other stops on another track: none
+  ASSUMED, no mapped route there: none
+furthest from JR West's distance: Hiraiwa to Minami-Otari, 14.7 km against 14.9 (-1.1%)
+distance between km posts, path against post:
+change ends on the way: 
+track: 36 km used by a path, 9 km beside it, 50 sections, 0 of them slips
+  off the mapped line: median 0.17 m, 95% within 0.95 m, at most 4.94 m
+  ASSUMED: switches start before the point the map marks, by 10 m (median), 16 m at most, as a 220 m curve would
+  gauge 1067: tightest curve 163 m (limit 160, itoigawa-hiraiwa), steepest 100 m 26 per thousand (limit 35, itoigawa-minami-otari)
+heights against the laser survey, in the open: median 0.06 m, 95% within 0.56 m, 0.2 km further than 1.5 m off
+  longest of those, where the map has the track beside its bed, or misses a bridge or a tunnel:
+    JR大糸線: Kita-Otari - Kita-Otari, 0.1 km
+  carried across 3 km of bridges and 14 km of tunnels
+  tracks within 6 m of each other: 95% within 0.03 m in height; 0 m more than 0.5 m apart where the survey has them level
+COARSE heights, from a 30 m radar model: 0 km of track, 0.0%
+NO SPEED LIMIT on the map: 1 km of track, 1.7%
+  unnamed track: Nechi - Nechi, 0.3 km
+  JR大糸線: Itoigawa - Itoigawa, 0.2 km
+platforms: 14, 14 of them at an ASSUMED 0.76 m above the rail
+6 files, 0.1 MB, 0.0 MB compressed

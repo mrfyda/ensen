@@ -35,7 +35,7 @@ import yaml
 from network_heights import COARSE, CREDITS, RAIL, Ground, beside, level, rough, under
 from network_pack import ABOVE, Network as Files, Pack
 from network_parts import Sections
-from network_shape import STEP, TIGHTEST, TURNOUT, Shape, near
+from network_shape import ASTRAY, STEP, TIGHTEST, TURNOUT, Shape, near
 
 QUERY = """[out:json][timeout:170];
 area["ISO3166-1"="PT"][admin_level=2]->.pt;
@@ -122,6 +122,7 @@ class Country:
     ground: type = Ground                       # where heights are read
     heights: list = dataclasses.field(default_factory=lambda: CREDITS)
     above: float = ABOVE                        # m from rail to platform where the map does not say
+    astray: float = ASTRAY                      # m that a track may leave the mapped line to be no sharper than a train can take
     limits: str = ""                            # where the speed limits come from, if not from the map
 
 
@@ -626,7 +627,7 @@ def posts(net, elements, out):
                 at.append((float((e["tags"].get("railway:position:exact") or e["tags"].get("railway:position", "")).replace(",", ".")), net.ids[e["id"]]))
             except ValueError:
                 pass
-    km, node = np.array([k for k, _ in at]), np.array([n for _, n in at])
+    km, node = np.array([k for k, _ in at]), np.array([n for _, n in at], int)
     line = {}
     for n in node.tolist():
         names = [net.ways[net.of[n, m][0]]["tags"].get("name") for m in net.adj[n]]
@@ -797,7 +798,7 @@ def build(country, elements, as_of, feed, tiles, out_to, corrections=()):
     runs = near(net, used | {d >> 1 for o in out for n in range(len(o["legs"])) for a, _ in passed(o, n) for d in a}, Grid)     # a loop trains go past is built like the rest
     for r in runs:
         r.used = r.k in used
-    shape = Shape(net, runs)
+    shape = Shape(net, runs, country.astray)
     samples = [shape.sample(i) for i in range(len(runs))]
     p = np.concatenate([q for _, q in samples])
     step(f"{len(p)} points of track shaped")

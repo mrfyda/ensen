@@ -313,8 +313,8 @@ def braking(kmh):
     return (kmh / 3.6) ** 2 / (2 * BRAKING)
 
 
-def place(t, chain_list, system):
-    """Every signal, and what happened to the map's."""
+def place(t, chain_list, system, halts=()):
+    """Every signal, and what happened to the map's. At the stops in `halts` the line is divided though it has no switch there."""
     at = collections.defaultdict(list)
     for g in t.mapped:
         if g["facing"]:
@@ -372,6 +372,9 @@ def place(t, chain_list, system):
                         m = halt + PAST
                     if m < b - 150 and all(abs(m - v[0]) > 100 for v in put):
                         put.append((m, "block", None))
+        for a, b, stop in c.platforms:
+            if stop in halts and a > HOME and b + PAST < reach:
+                put += [(a - HOME, "home", None), (b + PAST, "starting", None)]
         # A distant on open line, where no main signal stands to say what the next one shows.
         put.sort(key=lambda v: v[0])
         # On the simplified ones the board at the station never changes, so there is nothing to tell.
@@ -404,14 +407,14 @@ def main():
     build(a.network, a.out or a.network)
 
 
-def build(network, out, lines=None, places=None, source="Infraestruturas de Portugal, Diretório da Rede 2027, 1.ª Adenda, Anexos 2.3.10 e 2.3.13", tool="tools/signals.py", who="CP"):
-    """Both files. `lines` and `places` are as `systems` has them, and `source` is where they come from."""
+def build(network, out, lines=None, places=None, halts=(), source="Infraestruturas de Portugal, Diretório da Rede 2027, 1.ª Adenda, Anexos 2.3.10 e 2.3.13", tool="tools/signals.py", who="CP"):
+    """Both files. `lines` and `places` are as `systems` has them, `halts` as `place`, and `source` is where the lines come from."""
     t = Track(network)
     ways = ways_round(t)
     add_platforms(t, ways)
     chain_list, switch = chains(t, ways)
     system, missing = systems(t, ways, lines, places)
-    signals, dropped = place(t, chain_list, system)
+    signals, dropped = place(t, chain_list, system, halts)
     over = sorted({abs(i) for c in chain_list for i in c.sections})
     loops = []
     for w in ways:
@@ -474,7 +477,7 @@ def report(t, signals, dropped, loops, system, missing, lines, who):
         if n:
             say.append(f"  {n:4}  {why}")
     say.append("")
-    say.append("km of track by block system (IP, Network Statement 2027):")
+    say.append("km of track by block system" + (" (IP, Network Statement 2027):" if who == "CP" else ":"))
     by = collections.Counter()
     for i in t.taken:
         if i > 0 or -i not in t.taken:

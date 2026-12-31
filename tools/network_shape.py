@@ -209,7 +209,8 @@ def follow(i, e, onward, done):
 class Shape:
     """Runs of track as smooth curves. After building: `chains`, and for each its curve and how far that is off the mapped nodes."""
 
-    def __init__(self, net, runs):
+    def __init__(self, net, runs, astray=ASTRAY):
+        self.astray = astray
         self.net, self.runs = net, runs
         self.chains = chain(net, runs)
         self.lines, self.meet = [], collections.defaultdict(list)
@@ -290,7 +291,7 @@ class Shape:
             less = np.where(np.interp(s, mid, by) > 0, w * 0.4, w)
             next_ = fit(s[-1], s, p, less, stiff, 3, pins)
             shift = np.hypot(*(read_off(next_, s) - p).T)
-            if shift.max() > ASTRAY:
+            if shift.max() > self.astray:
                 break
             curve, off, firm, w = next_, shift, stiff, less
         self.curves[c], self.off[c] = curve, off
