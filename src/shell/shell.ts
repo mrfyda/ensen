@@ -39,7 +39,7 @@ const menu: Menu = {
     leave(wayTo(train, at, to ?? (name === "home" ? "home" : undefined)), along);
   },
   ride(way) { leave(way, false); },
-  changed: present, again: show, tick,
+  changed: () => present(true), again: show, tick,
 };
 
 const SCREENS: Record<ScreenName, (parts: string[]) => Screen> = {
@@ -69,14 +69,17 @@ function show() {
   afterwards(() => screen!.behindReady?.());
 }
 /** Shows what the screen has behind it, the map or a train. That has to be looked at by the browser too: after the picture that answers the key. */
-function present() {
+function present(handsOver = false) {
   root.classList.toggle("mapped", screen!.mapped);
   afterwards(() => {
     menu.behind.rest(screen!.mapped);
-    menu.map?.rest(!screen!.mapped);
+    const rest = () => menu.map?.rest(!screen!.mapped);
+    // The map goes on as long as it can still be seen.
+    if (handsOver) setTimeout(rest, MAP_FADES_MS); else rest();
     if (screen!.mapped) menu.map?.fit();
   });
 }
+const MAP_FADES_MS = 450;
 const afterwards = (f: () => void) => requestAnimationFrame(() => setTimeout(f));
 
 function tick() {

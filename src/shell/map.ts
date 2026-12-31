@@ -50,7 +50,8 @@ export class EarthMap {
   clock(shift: number): void { this.send({ shift }); }
   rest(rest: boolean): void { this.send({ rest }); }
   zoom(zoom: number): void { this.send({ zoom }); }
-  enter(usualMs: number): void { this.send({ enter: usualMs }); }
+  /** `beside`: to the train that one goes along with, and not into a drive. */
+  enter(usualMs: number, beside = false): void { this.send({ enter: usualMs, beside }); }
 
   /** Does what would hold the map up once it has stood still for so long (ms), in place of what was to be done before; or nothing. */
   afterwards(ms = 0, does: (() => void) | null = null): void {

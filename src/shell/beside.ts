@@ -75,6 +75,7 @@ export function beside(menu: Menu, train: TrainWithCalls, first: string, { ahead
       menu.stay("watch", ...place, view);
       const it = bring();
       tellOf(it);
+      if (!menu.behind.has(train)) menu.map?.enter(wait.usualMs, true);
       void wait.follow(it).then((came) => {
         if (!came || !root.isConnected) return;
         there = true;
