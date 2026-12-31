@@ -11,28 +11,31 @@ RIBBED = 2.0                                               # what a ribbed paint
 FORM = [(0.0, 0.0), (0.47, 0.0), (0.565, 0.85), (0.735, 1.0), (0.905, 0.85)]
 
 
-def rows(y0, y1, pitch, high):
+def rows(y0, y1, pitch, high, form=FORM):
     """Places across and heights of all ribs between y0 and y1, a whole number of them."""
     n = max(1, round((y1 - y0) / pitch))
     step = (y1 - y0) / n
-    return np.array([(y0 + (k + t) * step, h * high) for k in range(n) for t, h in FORM] + [(y1, 0.0)])
+    return np.array([(y0 + (k + t) * step, h * high) for k in range(n) for t, h in form] + [(y1, 0.0)])
 
 
-def ribbed(kit, mesh, skin, x0, x1, y0, y1, paint, pitch=0.0378, high=0.009, long=3.8, h=0.0):
-    """Ribs along u from x0 to x1, side by side between y0 and y1 on a surface. Their ends stay open: something has to stand before them.
-    `x1` can be a function of the height across them."""
+def ribbed(kit, mesh, skin, x0, x1, y0, y1, paint, pitch=0.0378, high=0.009, long=3.8, h=0.0, form=FORM, taper=0.0):
+    """Ribs along u from x0 to x1, side by side between y0 and y1 on a surface. Their ends stay open, so that something has to stand before them,
+    or run out over `taper` metres. `x1` can be a function of the height across them."""
     paint = paint.but(glow=RIBBED)
     if kit.fine < 0.5:
         v = np.linspace(y0, y1, max(2, round((y1 - y0) / 0.16) + 1))
         across = np.c_[v, np.full(len(v), high * 0.45)]
         long = 6.0
     else:
-        across = rows(y0, y1, pitch, high)
+        across = rows(y0, y1, pitch, high, form)
     end = np.broadcast_to(x1(across[:, 0]) if callable(x1) else x1, len(across)).astype(float)
     t = np.linspace(0, 1, max(1, round((end.max() - x0) / long)) + 1)
     uu, vv = np.meshgrid(t, across[:, 0])
-    uu = x0 + (end[:, None] - x0) * uu
-    points, normals = skin.at(uu, vv, across[:, 1][:, None] + h), skin.normal(uu, vv)
+    uu, up = x0 + (end[:, None] - x0) * uu, np.repeat(across[:, 1][:, None], len(t), 1)
+    if taper:
+        uu, up = np.c_[uu[:, 0], uu[:, 0] + taper, uu[:, 1:-1], uu[:, -1] - taper, uu[:, -1]], np.c_[up[:, 0] * 0, up, up[:, 0] * 0]
+        vv = np.repeat(across[:, 0][:, None], uu.shape[1], 1)
+    points, normals = skin.at(uu, vv, up + h), skin.normal(uu, vv)
     r, c = uu.shape
     faces = [(i * c + j, i * c + j + 1, (i + 1) * c + j + 1, (i + 1) * c + j) for i in range(r - 1) for j in range(c - 1)]
     kit.add(mesh, points.reshape(-1, 3), skin._way(faces), paint, normals.reshape(-1, 3))
