@@ -4,7 +4,7 @@ outer axle. What lies behind the frame is ASSUMED."""
 import numpy as np
 
 from lib.bogie import wheelset
-from lib.kit import box, lathe, plate, rod, rounded, tube
+from lib.kit import box, grown, lathe, plate, rod, rounded, tube
 
 from plan import *  # noqa: F403
 
@@ -97,7 +97,6 @@ def bogie(kit, mesh, at, gap, r, inward, driven):
 
 def grid_rows(kit, mesh, ring, put, paint):
     """A narrow flange that stands out all round a plate's face."""
-    from lib.kit import grown
     inner, n = grown(ring[:-1], -0.030), len(ring) - 1
     q = [put(p[:, 0], p[:, 1], np.full(n, d)) for p, d in ((ring[:-1], 0.129), (ring[:-1], 0.150), (inner, 0.150), (inner, 0.129))]
     points = np.concatenate(q)

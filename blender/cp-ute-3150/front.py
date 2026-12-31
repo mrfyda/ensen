@@ -259,7 +259,7 @@ def band(kit):
 def windscreen(kit):
     """Three panes side by side in black, set back under the band, with a sill that falls away to the ledge."""
     skin = Screen()
-    m, y0, y1 = MOUTH - 0.012, 2.106, 2.775
+    m, y0 = MOUTH - 0.012, 2.106
     ink = Paint("#0b0c0e", 0.10, 0, 0.2)
     clear = [round_rect(-1.362, 2.128, -0.507, 2.80, 0.03, 3), round_rect(-0.475, 2.128, 0.475, 2.80, 0.03, 3), round_rect(0.507, 2.128, 1.362, 2.80, 0.03, 3)]
     outline = np.array([(-m, y0), (m, y0), (m, 2.83), (-m, 2.83)])
@@ -388,7 +388,7 @@ def coupler(kit):
                 u, v = 19.205 + i * 0.045, -0.36 + j * 0.072
                 if u < 19.42 or abs(v) < 0.40 - (u - 19.42):
                     a = 0.012 if (i + j) % 2 else -0.012
-                    kit.add("body", [(u - 0.013, 1.2052, v - a), (u, 1.2052, v + 0.004), (u + 0.013, 1.2052, v + a), (u, 1.2052, v - 0.004)], [(0, 1, 2, 3)] if a > 0 else [(0, 1, 2, 3)], tread.but(colour="#6d7274", rough=0.3, metal=0.8))
+                    kit.add("body", [(u - 0.013, 1.2052, v - a), (u, 1.2052, v + 0.004), (u + 0.013, 1.2052, v + a), (u, 1.2052, v - 0.004)], [(0, 1, 2, 3)[::1 if a > 0 else -1]], tread.but(colour="#6d7274", rough=0.3, metal=0.8))
     # The lever, bright where hands hold it, and the hoses.
     tube(kit, "body", [(face - 0.10, 0.870, -0.01), (face - 0.02, 0.840, -0.05), (face + 0.03, 0.780, -0.13), (face + 0.055, 0.715, -0.235)], 0.019, STEEL.but(rough=0.4, grime=0.5), 8, 3)
     for path, r in (([(0.27, 0.90), (0.285, 0.74), (0.26, 0.50), (0.21, 0.36), (0.15, 0.43), (0.13, 0.66), (0.14, 0.86)], 0.026), ([(-0.20, 0.88), (-0.17, 0.70), (-0.14, 0.52), (-0.19, 0.40), (-0.29, 0.34), (-0.35, 0.44), (-0.36, 0.66), (-0.30, 0.90)], 0.026),

@@ -1,7 +1,7 @@
 """The rest of a car: what stands on its roof, its ends, what hangs under it, and the saloon."""
 import numpy as np
 
-from lib.kit import box, cut, grid, grown, lathe, plate, rod, round_rect, rounded, tube
+from lib.kit import box, cut, grid, lathe, plate, rod, round_rect, rounded, tube
 from lib.roof import breaker, insulator, pantograph
 from lib.skin import Surface
 
@@ -118,7 +118,7 @@ def air_conditioning(kit, x0, x1):
     """The saloon's unit: a casing with a grille in either flank and two fans, on a curb that spreads to the roof."""
     curb(kit, x0 - 0.02, x1 + 0.02, 1.00, 0.88, 3.845, BOXES.but(grime=0.9))
     flank = casing(kit, (x0, x1, 0.905), (x0 + 0.14, x1 - 0.14, 0.775), 3.865, 4.345, BOXES)
-    for s, face in flank.items():
+    for face in flank.values():
         g0, g1 = (x0 + x1) / 2 - 0.62, (x0 + x1) / 2 + 0.64
         grille(kit, face, g0, g1, 0.06, face.tall - 0.05, 12, BOXES.but(colour="#5d5c57"), upright=False)
         for q in (x0 + 0.62, g0 - 0.05, g1 + 0.05, x1 - 0.62):
@@ -174,8 +174,7 @@ def roof(kit, car):
     box(kit, "body", 16.42, 16.78, on_roof(0.3) + 0.46, on_roof(0.3) + 0.80, 0.12, 0.52, BOXES, 0.015)
     for z in (-0.45, 0.45):
         insulator(kit, "body", 13.72, z, on_roof(z) - 0.02, on_roof(z) + 0.30, INSULATOR, STEEL, 6, 0.065)
-    for x in (13.65, 5.55):
-        mushroom(kit, x, ROOF_M - 0.02, 0.19, 0.12) if x < 6 else None
+    mushroom(kit, 5.55, ROOF_M - 0.02, 0.19, 0.12)
 
 
 def resistors(kit, x0, x1):

@@ -30,7 +30,8 @@ UPPER = 3.018                                               # from here up it is
 
 # Not all cars with a cab are alike. 3162's (883257, seen in 2022) and 3255's have the short bay behind the cab, cases under the floor and
 # a sole plate cut away over the bogies; 3152's, 3155's and 3161's the long bay, trusses under the floor and the sole plate all along.
-# CP's drawing has one end with cases and one with trusses. So has ours, each as it was photographed.
+# CP's drawing has one end with cases and one with trusses. So has ours, each as it was photographed. Of the motor car no picture shows a side
+# near by: its doors are off the drawing, and that all else on it is as on the others is ASSUMED.
 OUTER = 2.23                                                # the middle of a door from the end that couples to the next car
 CARS = {
     "cab": dict(doors=(OUTER, 10.725, 16.865), hoppers=(4.02, 14.975), cut=True),

@@ -66,6 +66,7 @@ function paintMarks(ctx: CanvasRenderingContext2D, number: string): void {
   }));
   // What a car weighs and may carry, how far apart its bogies are, and how long the Unit is.
   within(ctx, MARKS.tare, 2.044, () => {
+    ctx.translate(0.15, 0);
     const font = `600 0.062px ${FONT}`, say = (text: string, x: number) => { fillText(ctx, font, text, x, 0.05); return x + measureText(ctx, font, text).width; };
     const head = (x: number, way: number, wide = 0.028) => { ctx.beginPath(); ctx.moveTo(x + way * wide, 0.05); ctx.lineTo(x, 0.028); ctx.lineTo(x, 0.072); ctx.fill(); ctx.fillRect(Math.min(x, x - way * 0.03), 0.045, 0.03, 0.010); };
     say("Tara 34t", 0.05); say("Carga 13t", 0.47);

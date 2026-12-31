@@ -35,7 +35,7 @@ def bays(car):
 
 def runs(car):
     """The runs of glass, each with the panes that can be seen through: the rest is black, before the pockets the leaves go into."""
-    doors, out = CARS[car]["doors"], []
+    out = []
     for a, b, first, last in bays(car):
         if not last and car != "motor":
             continue                                        # the cab's
@@ -91,7 +91,7 @@ def lower(kit, skin, a, b, first, last):
     belt(kit, skin, a, b, BELT)
     skin.panel(kit, "body", [(a, SILL[0]), (b, SILL[0]), (b, SILL[1] + 0.001), (a, SILL[1] + 0.001)], GOLD.but(colour="#8f7a45", grime=1), h=0.0034, step=(4, 1))
     ribbed(kit, "body", skin, a, b, *RIBS, STAINLESS, PITCH)
-    for x, s, door in ((a, 1, first), (b, -1, last)):
+    for x, s in ((a, 1), (b, -1)):
         strip(kit, "body", skin, x + s * 0.013, *RIBS, PLAIN, high=0.011)
     foot(kit, skin, a, b)
     skin.panel(kit, "body", [(a, RIBS[1]), (b, RIBS[1]), (b, BELT[0]), (a, BELT[0])], PLAIN.but(grime=1), step=(4, 1))
