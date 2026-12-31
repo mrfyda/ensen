@@ -19,6 +19,8 @@ export interface CabShape {
   reach?: "highest";
   /** How much of the sun's light counts, for an eye that so much light of the sky has made used to more; left out, all. */
   sun?: number;
+  /** How many times as bright as elsewhere what is outside is seen in polished paint and glass; left out, once. */
+  gloss?: number;
 }
 /** A face that lights what is round it: its middle, which way it looks, and how much it gives, by its size. */
 export interface Emitter { at: THREE.Vector3; out: THREE.Vector3; color: THREE.Color }
@@ -267,7 +269,7 @@ export class CabRays {
     const { sun, seen, lamps, mirrors } = into;
     for (const [name, color] of [["mirrorTop", mirrors.top], ["mirrorLow", mirrors.low], ["mirrorLand", mirrors.land]] as const) {
       const grey = 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b;
-      u[name].value.setRGB(grey, grey, grey).lerp(color, 1 - CALM).multiplyScalar(MIRRORED);
+      u[name].value.setRGB(grey, grey, grey).lerp(color, 1 - CALM).multiplyScalar(MIRRORED * (this.shape.gloss ?? 1));
     }
     this.seen.image.data!.set(seen);
     this.seen.needsUpdate = true;

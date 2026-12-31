@@ -29,7 +29,7 @@ def lit_prints(fit, collection):
 
 
 def make(name, cab, out, samples=256):
-    """`cab`: a module with `make`, which gives its kit and its fittings, and `EYE`."""
+    """`cab`: a module with `make`, which gives its kit and its fittings, `EYE`, and `LOOKS`, if the game is to know more of it (`CabShape` in cab-rays.ts)."""
     out.mkdir(parents=True, exist_ok=True)
     start, told = time.time(), lambda what: print(f"cab: {what}, {time.time() - start:.0f} s", flush=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -66,7 +66,7 @@ def make(name, cab, out, samples=256):
         one["light"] = [round(float(max(v, 0.6 * np.median(light))), 4) for v in light]      # a key may stand on the place looked at
     bpy.data.objects.remove(prints)
     daylight.add("glass", welded(kit.meshes["glass"]), collection)
-    save(fit, out / f"{name}-cab.json", eye=cab.EYE)
+    save(fit, out / f"{name}-cab.json", eye=cab.EYE, **getattr(cab, "LOOKS", {}))
     daylight.save_picture(picture, out / f"{name}-cab.webp")
     np.save(out / "light.npy", picture[:, :, :3].astype(np.float16))
     bpy.ops.wm.save_as_mainfile(filepath=str(out / f"{name}-cab.blend"), compress=True)

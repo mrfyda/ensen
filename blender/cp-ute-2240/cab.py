@@ -20,10 +20,10 @@ from lib.cab import FIXED, SMALL
 from lib.kit import Kit, Paint, box, cut, grid, grown, lathe, plate, rod, round_rect, rounded, smooth_path, tube
 
 FAR, MID, CLOTH = "far", "mid", "cloth"
-BLUE, NOSE = Paint("#2f668d", 0.27, 0, 0), Paint("#2f668d", 0.27, 0, 0.10)
-INLAY = Paint("#2c6fa2", 0.30, 0, 0)
+BLUE, NOSE = Paint("#37678a", 0.32, 0, 0), Paint("#37678a", 0.32, 0, 0.10)
+INLAY = Paint("#34709d", 0.35, 0, 0)
 UNDER = Paint("#3f789c", 0.42, 0, 0)
-WALL, POST, TRIM = Paint("#7d9fba", 0.32, 0, 0), Paint("#326389", 0.28, 0, 0), Paint("#264f70", 0.40, 0, 0)
+WALL, POST, TRIM = Paint("#7d9fba", 0.32, 0, 0), Paint("#386486", 0.32, 0, 0), Paint("#2b506e", 0.40, 0, 0)
 CEILING, FLOOR = Paint("#b4b8b8", 0.8, 0, 0), Paint("#3c4245", 0.62, 0, 0.12)
 PLATE, FRAME = Paint("#9b9997", 0.34, 0.02, 0.03), Paint("#a8a5a1", 0.36, 0.02, 0)
 CREAM, CASE = Paint("#d3cfc1", 0.5, 0, 0.02), Paint("#79736b", 0.38, 0.04, 0.02)
@@ -33,6 +33,7 @@ YELLOW, HAND, RED = Paint("#e0b21c", 0.45, 0, 0, 0.3), Paint("#eeece2", 0.6, 0, 
 SEAT = Paint("#41616b", 0.95, 0, 0)
 
 EYE = (0.16, 0.4815, 0.8175)
+LOOKS = dict(gloss=2.4)                                    # by eye, beside the photograph of 2025
 SLOPE = math.radians(2.02)                                 # the desktop falls towards the Driver, or the posts would not stand upright
 DESK = Frame((0, 0, 0), (1, 0, 0), (0, math.cos(SLOPE), math.sin(SLOPE)))
 TOP = Frame((0, 0, 0), DESK.turn((1, 0, 0)), DESK.turn((0, 0, -1)))      # lying on it: x right, y away from the Driver, z up
@@ -207,7 +208,7 @@ def display(kit, fit):
     f, DEEP = facet("screen"), 0.0108                      # how far the display stands out
     with f.on(kit) as k:
         sheet_of(k, [(-0.450, -0.002), (0.0, -0.002), (0.0025, RISE), (-0.420, RISE)], (), BLUE, FIXED, -DEEP)
-        plate(k, FIXED, round_rect(-0.3722, 0.0160, -0.0642, 0.2660, 0.0012), DEEP, up(-DEEP), BLACK.but(rough=0.30), [round_rect(-0.3268, 0.0638, -0.1070, 0.2252, 0.002)], edge=0.0010)
+        plate(k, FIXED, round_rect(-0.3722, 0.0160, -0.0642, 0.2660, 0.0012), DEEP, up(-DEEP), BLACK.but(rough=0.42), [round_rect(-0.3268, 0.0638, -0.1070, 0.2252, 0.002)], edge=0.0010)
         fit.print(f, "menu", (-0.2169, 0.1445, -0.0030), 0.2190, 0.1605)
         sheet_of(k, round_rect(-0.328, 0.0625, -0.106, 0.2265, 0), (), GLOSS, FIXED, -0.0040)
         fit.print(f, "maker", (-0.2182, 0.2471, 0.0008), 0.0625, 0.0170)
@@ -232,7 +233,7 @@ def radio(kit, fit, f):
         k.add("glass", [(x, y, deep - 0.0012) for x, y in ((0.1700, 0.1330), (0.3258, 0.1330), (0.3258, 0.2100), (0.1700, 0.2100))], [(0, 1, 2, 3)], SATIN)
         # A raised field with the keys, cut out round the button in its corner.
         field = rounded([(0.1235, 0.1130), (0.3800, 0.1130), (0.3800, 0.2175), (0.1445, 0.2175), (0.1445, 0.2030), (0.1400, 0.1970), (0.1235, 0.1970)], 0.0012, 2)
-        plate(k, FIXED, field, 0.0012, up(deep), CASE.but(colour="#5d5a55"), [grown(glass, 0.0010)], edge=0.0005)
+        plate(k, FIXED, field, 0.0012, up(deep), CASE.but(colour="#66615a"), [grown(glass, 0.0010)], edge=0)
         lathe(k, SMALL, (0.1330, 0.2055, deep), (0, 0, 1), [(0.0078, 0), (0.0078, 0.0010), (0.0070, 0.0016), (0.0064, 0.0008), (0, 0.0008)], CASE.but(colour="#8d7f78"), 28)
         top = deep + 0.0012
         keys = [(0.1335, y) for y in (0.1781, 0.1628, 0.1474, 0.1321)] + [(0.1605, y) for y in (0.2007, 0.1853, 0.1697, 0.1544)] + [(0.1819 + i * 0.01508, 0.1229) for i in range(10)]
@@ -255,7 +256,7 @@ def wing(kit, fit):
     with f.on(kit) as k:
         sheet_of(k, [(0.002, -0.0085), (0.4090, -0.0085), (0.4330, 0.272), (-0.092, 0.272)], (), BLUE, FIXED, 0)
         own = rounded([(0.0790, 0.0075), (0.4030, 0.0075), (0.4290, 0.2515), (0.0690, 0.2515)], 0.0085, 5)
-        plate(k, FIXED, own, 0.0022, up(0), INLAY, edge=0.0007)
+        plate(k, FIXED, own, 0.0022, up(0), INLAY, edge=0)
         for x, y in ((0.0769, 0.2413), (0.2507, 0.2409), (0.4197, 0.2412), (0.0912, 0.0167), (0.2451, 0.0154), (0.3920, 0.0178)):
             screw(k, x, y, 0.0022, 0.0042)
         hand = lambda long: [(-0.0095, -0.0034), (0, -0.0013), (long, -0.0005), (long, 0.0005), (0, 0.0013), (-0.0095, 0.0034)]
@@ -281,7 +282,7 @@ def deck_y(x, z):
 
 def hood(kit, fit):
     line, end = smooth_path(CREST, 5), facet("wing")
-    tube(kit, FIXED, [*(DESK.move(p) for p in CREST[:-1]), DESK.move((0.908, 0.2347, 0.250)), end.move((0.4330, 0.2700, -0.0040)), end.move((0.4325, 0.2500, -0.0045)), *(end.move((0.4090 + 0.0240 * h / 0.272, h, -0.0045)) for h in (0.16, 0.06, -0.014))], 0.0118, BLUE, 16, 6)
+    tube(kit, FIXED, [*(DESK.move(p) for p in CREST[:-1]), DESK.move((0.908, 0.2347, 0.250)), end.move((0.4330, 0.2700, -0.0040)), end.move((0.4325, 0.2500, -0.0045)), *(end.move((0.4090 + 0.0240 * h / 0.272, h, -0.0045)) for h in (0.16, 0.06, -0.030))], 0.0118, BLUE, 16, 6)
     with DESK.on(kit) as k:
         outline = np.array([*((x, z) for x, _, z in line), *BEHIND[::-1], (-0.47, -0.085)])
         v, f = cut(outline, chains=[np.array([(-0.46, -0.151), (-0.2, -0.151)])])
@@ -408,7 +409,6 @@ def brake(kit, fit):
         fit.print(TOP, "sign-stop", (-0.3780, -0.2340, -0.0018), 0.0440, 0.0180)
     # The lever's own frame leans away from the Driver.
     foot, knob = DESK.move((-0.0545, -0.020, 0.2140)), DESK.move((-0.0507, 0.0646, 0.1502))
-    knob = foot + (knob - foot) * 1.0
     with Frame(foot, (1, 0, 0), knob - foot).on(kit) as k:
         long = float(np.linalg.norm(knob - foot))
         block(k, SMALL, (0, long / 2, 0), (0.0125, long, 0.0055), CHROME, 0.0016)
@@ -426,8 +426,7 @@ def turner(k, x, y, paint, turn, ring=SATIN, blade=(0.0048, 0.0250, 0.0190), z=-
     with Frame((x, y, z + 0.0045)).within(turn=turn).on(k) as g:
         s = np.array([(-w / 2, -long * 0.45), (w / 2, -long * 0.45), (w / 2 * 1.1, long * 0.1), (w * 0.12, long * 0.62), (-w * 0.12, long * 0.62), (-w / 2 * 1.1, long * 0.1)])
         lo, hi = np.c_[s * (1.12, 1), np.zeros(6)], np.c_[s * (0.8, 0.94), np.full(6, high)]
-        k_ = np.vstack([lo, hi])
-        g.add(SMALL, k_, [(i, (i + 1) % 6, 6 + (i + 1) % 6, 6 + i) for i in range(6)] + [(6, 7, 8, 9), (6, 9, 10, 11)], paint, crease=30)
+        g.add(SMALL, np.vstack([lo, hi]), [(i, (i + 1) % 6, 6 + (i + 1) % 6, 6 + i) for i in range(6)] + [(6, 7, 8, 9), (6, 9, 10, 11)], paint, crease=30)
 
 
 # The drum beside the lever: its axis across the desk, and its bands by degrees from upright, towards the Driver.
@@ -517,7 +516,7 @@ def switches(kit, fit):
 def monitor(kit, fit):
     """The screen of the cameras on the doors, a flat box on a rail; dark as photographed."""
     w, h, deep, turn = 0.2145, 0.2197, 0.0550, math.radians(-62.6)
-    m = Frame(DESK.move((0.7820, 0.2555, -0.0680)), DESK.turn((math.cos(turn), 0, -math.sin(turn))), (0, 1, 0)).within(tilt=-0.0)
+    m = Frame(DESK.move((0.7820, 0.2555, -0.0680)), DESK.turn((math.cos(turn), 0, -math.sin(turn))), (0, 1, 0))
     case, inner = Paint("#5d6066", 0.38, 0, 0), round_rect(0.0135, 0.0600, 0.1960, 0.1900, 0.004)
     with m.on(kit) as k:
         plate(k, FIXED, round_rect(0, 0, w, h, 0.004), deep, up(-deep), case, [round_rect(0.0098, 0.0565, 0.2000, 0.1935, 0.005)], edge=0.0030, back=True)
@@ -560,7 +559,7 @@ LINING = 0.040                                             # the lining stands b
 CORNER = [(LEFT, -0.022), (-0.4285, -0.1026), (-0.4500, -0.1080), (-0.4500, -0.2360), (-0.4108, -0.2431), (-0.3718, -0.2623), (-0.0626, -0.3567)]
 
 
-def wall(kit, fit, a, b, holes=(), y0=GROUND, y1=ROOF, paint=WALL, seal=0.027, set_back=LINING, clear=0.0, mesh=FAR, door=None):
+def wall(kit, fit, a, b, holes=(), y0=GROUND - 0.01, y1=ROOF + 0.01, paint=WALL, seal=0.027, set_back=LINING, mesh=FAR, edge=0.006):
     """A wall from one plan point to another, seen from the side where that runs to the right; `holes` are the openings in its lining, (from, to, foot, head, corner).
     `seal`: how far the black edge of the glass reaches into them."""
     (x0, z0), (x1, z1) = a, b
@@ -569,7 +568,7 @@ def wall(kit, fit, a, b, holes=(), y0=GROUND, y1=ROOF, paint=WALL, seal=0.027, s
     outlines = [round_rect(s0, low, s1, top, r, 6) for s0, s1, low, top, r in holes]
     with f.on(kit) as k:
         if holes:
-            plate(k, mesh, [(0, y0), (long, y0), (long, y1), (0, y1)], set_back, up(-set_back), paint, outlines, edge=0.006)
+            plate(k, mesh, [(0, y0), (long, y0), (long, y1), (0, y1)], set_back, up(-set_back), paint, outlines, edge=edge)
         else:
             sheet_of(k, [(0, y0), (long, y0), (long, y1), (0, y1)], (), paint, mesh, 0)
         for h, o in zip(holes, outlines):
@@ -583,9 +582,9 @@ def room(kit, fit):
     front(kit, fit)
     # Side walls: a window beside the Driver and a sliding one behind it.
     side = [(0.0350, 0.7300, 0.0440, 0.8200, 0.075), (0.7700, 1.0950, 0.0440, 0.8200, 0.040)]
-    from_rear = [(REAR - b, REAR - a, low, top, r) for a, b, low, top, r in side]
+    from_rear = [(REAR + 0.012 - b, REAR + 0.012 - a, low, top, r) for a, b, low, top, r in side]
     from_front = [(a + 0.034, b + 0.034, low, top, r) for a, b, low, top, r in side]
-    for f in (wall(kit, fit, (LEFT, REAR), (LEFT, -0.034), from_rear, seal=0.020), wall(kit, fit, (RIGHT, -0.034), (RIGHT, REAR), from_front, seal=0.020)):
+    for f in (wall(kit, fit, (LEFT, REAR + 0.012), (LEFT, -0.034), from_rear, seal=0.020), wall(kit, fit, (RIGHT, -0.034), (RIGHT, REAR + 0.012), from_front, seal=0.020)):
         with f.on(kit) as k:
             for s0, s1, low, top, r in (from_rear if f.at[0] < 0 else from_front):
                 if s1 - s0 < 0.4:                          # its two panes, and a catch
@@ -594,7 +593,7 @@ def room(kit, fit):
                 else:
                     blind(k, s0, s1, top + 0.045, 0.030)
             for y in (-0.10, 0.93):
-                bar(k, FAR, (0.02, y, 0.001), (REAR - 0.0, y, 0.001), 0.012, 0.004, TRIM, 0.0015)
+                bar(k, FAR, (0.02, y, 0.001), (REAR, y, 0.001), 0.012, 0.004, TRIM, 0.0015)
     corners = [CORNER, [(other(x), z) for x, z in CORNER[::-1]]]
     for plan in corners:
         for a, b in zip(plan[:-1], plan[1:]):
@@ -617,18 +616,14 @@ def blind(k, s0, s1, y, out):
 def front(kit, fit):
     """Three panes in one bow, lined, with round posts between."""
     lined = lambda x: GLAZED(x) + LINING
-    a, b, c, d = CORNER[-1][0], 0.715, 0.8375, 1.1850
+    a, b, z = CORNER[-1][0], 0.715, lined(0.715)
     slant = math.hypot(1, 0.157)
-    left = [(0.0, (0.6120 - a) * slant, SILL - 0.027, HEAD + 0.027, 0.065)]
-    z = lined(b)
-    fronts = [((a, lined(a)), (b, z), left), ((b, z), (other(b), z), [(c - b, d - b, SILL - 0.027, HEAD - 0.022, 0.065)]),
-              ((other(b), z), (other(a), lined(a)), [((other(b) - other(a)) * -slant - left[0][1], (other(a) - other(b)) * slant, SILL - 0.027, HEAD + 0.027, 0.065)])]
-    for p, q, holes in fronts:
-        s0, s1, low, top, r = holes[0]
-        holes = [(s0 + 0.0008 if s0 == 0 else s0, s1 - 0.0008 if s0 else s1, low, top, r)]
-        f = wall(kit, fit, p, q, holes, paint=POST, mesh=MID)
+    wide, long = (0.6120 - a) * slant, (b - a) * slant
+    for p, q, (s0, s1, top) in (((a, lined(a)), (b, z), (0.0008, wide, HEAD + 0.027)), ((b, z), (other(b), z), (0.8375 - b, 1.1842 - b, HEAD - 0.022)),
+                                ((other(b), z), (other(a), lined(a)), (long - wide, long - 0.0008, HEAD + 0.027))):
+        f = wall(kit, fit, p, q, [(s0, s1, SILL - 0.027, top, 0.065)], paint=POST, mesh=MID, edge=0.012)
         with f.on(kit) as k:
-            blind(k, *holes[0][:2], top + 0.050, 0.034)
+            blind(k, s0, s1, top + 0.050, 0.034)
     # Posts between the panes, round at their corners.
     for x0, x1 in ((0.6170, 0.8020), (other(0.8950), other(0.6170))):
         o = round_rect(x0, -0.5, x1, z + 0.034, 0.030, 6)
@@ -662,7 +657,7 @@ def back(kit, fit):
     with f.on(kit) as k:
         long, mid = RIGHT - LEFT, RIGHT - MIDDLE
         leaf = round_rect(mid - 0.34, GROUND + 0.02, mid + 0.34, 1.17, 0.03, 4)
-        plate(k, FAR, [(0, GROUND), (long, GROUND), (long, ROOF), (0, ROOF)], 0.03, up(-0.03), WALL, [leaf], edge=0.005)
+        plate(k, FAR, [(-0.02, GROUND - 0.02), (long + 0.02, GROUND - 0.02), (long + 0.02, ROOF + 0.02), (-0.02, ROOF + 0.02)], 0.03, up(-0.03), WALL, [leaf], edge=0.005)
         plate(k, FAR, grown(leaf, -0.006), 0.012, up(-0.026), WALL.but(colour="#8ba3b5"), edge=0.004)
         sheet_of(k, grown(leaf, 0.002), (), RUBBER, FAR, -0.024)
         plate(k, FAR, round_rect(mid - 0.21, 0.28, mid + 0.21, 0.96, 0.05), 0.004, up(-0.015), RUBBER, edge=0.0015)
@@ -674,7 +669,7 @@ def back(kit, fit):
 def ceiling(kit):
     with Frame((0, ROOF, 0), (1, 0, 0), (0, 0, 1)).on(kit) as k:      # x right, y back, z down
         lamp, vent = round_rect(-0.02, 0.30, 0.48, 0.46, 0.03), round_rect(1.24, 0.24, 1.64, 0.48, 0.02)
-        plate(k, FAR, [(LEFT, -0.52), (RIGHT, -0.52), (RIGHT, REAR), (LEFT, REAR)], 0.02, up(-0.02), CEILING, [lamp, vent], edge=0.002)
+        plate(k, FAR, [(LEFT - 0.02, -0.52), (RIGHT + 0.02, -0.52), (RIGHT + 0.02, REAR + 0.02), (LEFT - 0.02, REAR + 0.02)], 0.02, up(-0.02), CEILING, [lamp, vent], edge=0.002)
         for o in (lamp, vent):
             plate(k, FAR, grown(o, 0.012), 0.004, up(0), FRAME, [grown(o, -0.005)], edge=0.0015)
         sheet_of(k, lamp, (), WHITE.but(rough=0.4), FAR, -0.006)
@@ -688,7 +683,7 @@ def ceiling(kit):
 
 def below(kit):
     """What the desk stands on: a footwell, a cupboard at its right with a black pull, a shelf under the right-hand panes."""
-    sheet4(kit, (LEFT - 0.05, GROUND, -0.55), (RIGHT + 0.05, GROUND, -0.55), (LEFT - 0.05, GROUND, REAR), (RIGHT + 0.05, GROUND, REAR), FLOOR, FAR)
+    sheet4(kit, (LEFT - 0.05, GROUND, -0.55), (RIGHT + 0.05, GROUND, -0.55), (LEFT - 0.05, GROUND, REAR + 0.02), (RIGHT + 0.05, GROUND, REAR + 0.02), FLOOR, FAR)
     box(kit, MID, LEFT, DASH_END, GROUND, -0.10, 0.10, 0.13, UNDER, 0.003)
     box(kit, MID, LEFT, -0.33, GROUND, -0.108, 0.13, 0.33, UNDER, 0.010)
     box(kit, MID, 0.72, DASH_END - 0.002, GROUND, -0.108, 0.10, 0.345, UNDER, 0.010)
