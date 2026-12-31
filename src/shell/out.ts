@@ -14,9 +14,9 @@ const RANK = Object.keys(KINDS);
 const leaves = (t: TrainWithCalls) => t.calls[0].dep!.getTime(), ends = (t: TrainWithCalls) => t.calls[t.calls.length - 1].arr!.getTime();
 export const isOut = (t: TrainWithCalls, ms: number) => leaves(t) <= ms && ends(t) > ms;
 
-/** Those on their way at a moment, by their category and then by when they left. */
+/** Those on their way at a moment, the last that left first. */
 export const outAt = (trains: TrainWithCalls[], ms: number) =>
-  trains.filter((t) => isOut(t, ms)).sort((a, b) => RANK.indexOf(a.category) - RANK.indexOf(b.category) || leaves(a) - leaves(b) || a.number - b.number);
+  trains.filter((t) => isOut(t, ms)).sort((a, b) => leaves(b) - leaves(a) || RANK.indexOf(a.category) - RANK.indexOf(b.category) || a.number - b.number);
 
 /** How many are on their way at each of so many moments. */
 export function countOver(trains: TrainWithCalls[], from: number, stepMs: number, steps: number): number[] {

@@ -25,11 +25,11 @@ const near = (a: number, b: number, off: number, what = "") => assert.ok(Math.ab
 const text = (file: string) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8"), read = <T>(file: string) => JSON.parse(text(file)) as T;
 const HAS = existsSync(new URL("../timetable/timetable.json", import.meta.url)), DAY = "2026-12-30", at = (time: string) => Date.parse(`${DAY}T${time}Z`);
 
-test.skipIf(!HAS)("the trains that are out: the fast ones first, none that has not left or has arrived", () => {
+test.skipIf(!HAS)("the trains that are out: the last that left first, none that has not left or has arrived", () => {
   const tt = read<Timetable>("timetable/timetable.json"), all = trainsOn(tt, DAY).filter((t) => !t.bus), out = outAt(all, at("10:15"));
   assert.ok(out.length > 50 && out.every((t) => isOut(t, at("10:15"))));
-  assert.equal(out[0].category, "AP");
-  assert.deepEqual([...new Set(out.map((t) => t.category))], Object.keys(KINDS));
+  assert.ok(out.every((t, i) => !i || t.calls[0].dep! <= out[i - 1].calls[0].dep!));
+  assert.deepEqual(new Set(out.map((t) => t.category)), new Set(Object.keys(KINDS)));
   const counts = countOver(all, at("00:00"), 600_000, 144);
   for (const i of [0, 30, 60, 61, 120, 143]) assert.equal(counts[i], all.filter((t) => isOut(t, at("00:00") + i * 600_000)).length, `at ${i * 10} min`);
   const first = nextOut(all, at("04:00"))!;
