@@ -4,7 +4,7 @@
 import * as THREE from "three";
 
 import { angleOf, DIN } from "./cab-kit.ts";
-import { drawn, FIGURES, LIT, round, strip, stroke, wheels, write } from "./cp-ute-2240-faces.ts";
+import { drawn, FIGURES, LIT, round, SIGNS, strip, stroke, wheels, write } from "./cp-ute-2240-faces.ts";
 import { fillText } from "./lettering.ts";
 
 import type { Print } from "./baked-cab.ts";
@@ -167,6 +167,7 @@ const screenKeys: Paint = (c) => {
 };
 
 export const PRINTS: Record<string, Print> = {
+  "sign-danger": SIGNS["sign-danger"],
   "dial-speed": dial(720, SPEED, [10, 5, 20], [0.150, 0.630, 0.760, 0.915], speed), "dial-effort": dial(720, EFFORT, [50, 10, 50], [0.150, 0.640, 0.790, 0.925], effort), "dial-volts": dial(720, VOLTS, [5, 1, 5], [0.140, 0.640, 0.790, 0.920], kilo("kV")),
   "dial-cylinder": dial(460, CYLINDER, [1, 0.1, 1], [0.110, 0.590, 0.700, 0.860], air("Cilindro Freio")), "dial-pipe": dial(460, PIPE, [1, 0.2, 1], [0.110, 0.590, 0.700, 0.860], air("Conduta Geral")),
   ...Object.fromEntries(LAMPS.map((l, i) => [`lamp-${i}`, lamp(l, i)])),

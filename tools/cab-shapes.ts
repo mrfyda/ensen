@@ -28,8 +28,8 @@ if (!id || !out) throw new Error("node tools/cab-shapes.ts <train id> <out folde
 const WORN = 0.8;
 /** How far a paint is grained and worn: moulded plastic with both, and what is only worn. The game takes it for the wear that the 3500's paints have. */
 const GRAINED = 1, RUBBED = 0.4;
-/** The same for a paint that bears a tiled picture, such as stains, which the game lays over it (baked-cab.ts). */
-const STAINED = 0.8;
+/** The same for a paint that bears a tiled picture, such as stains, which the game lays over it (baked-cab.ts): so much, and for each time that the picture lies twice as close on a shape, or half, `CLOSER` more or less. */
+const STAINED = 0.8, CLOSER = 0.02;
 /** The same for a paint that mirrors nothing, as of what is out in the open. */
 const MATT = 0.2;
 /** How bright what is seen through is from which on it is a box or a cover to be seen, and no pane that only shines. */
@@ -98,6 +98,19 @@ function paintOf(m: THREE.MeshStandardMaterial): number[] {
   return [m.color.r, m.color.g, m.color.b, (m.roughness ?? 1) * (m.roughnessMap ? WORN : 1), m.metalness ?? 0, Math.min(MOST_GLOW, glow), matt ? MATT : m.map && m.map.image === stained?.image ? STAINED : m.bumpMap ? GRAINED : m.roughnessMap ? RUBBED : 0];
 }
 
+/** How many pictures lie on a metre of a shape, by how many the finish has on one of its own: a picture stretched over a whole wall is larger than one that is laid by the metre. As on the middle one of its faces, by their size: a wall's narrow edges have the whole picture too. */
+function closeness(g: THREE.BufferGeometry, stand: THREE.Matrix4, start: number, count: number): number {
+  const p = g.getAttribute("position"), uv = g.getAttribute("uv") as THREE.BufferAttribute, v = [0, 1, 2].map(() => new THREE.Vector3()), t = [0, 1, 2].map(() => new THREE.Vector2()), all: [close: number, area: number][] = [];
+  for (let i = start; i < start + count; i += 3) {
+    for (let k = 0; k < 3; k++) { const at = g.index ? g.index.getX(i + k) : i + k; v[k].fromBufferAttribute(p, at).applyMatrix4(stand); t[k].fromBufferAttribute(uv, at); }
+    const area = v[1].sub(v[0]).cross(v[2].sub(v[0])).length();
+    if (area > 1e-12) all.push([Math.sqrt(Math.abs(t[1].sub(t[0]).cross(t[2].sub(t[0]))) / area), area]);
+  }
+  all.sort(([one], [two]) => one - two);
+  let half = all.reduce((sum, [, area]) => sum + area, 0) / 2;
+  return all.find(([, area]) => (half -= area) <= 0)?.[0] || 1;
+}
+
 const corners: number[] = [], meshes: object[] = [], place = new THREE.Vector3(), way = new THREE.Vector3(), own = new THREE.Matrix4(), one = new THREE.Matrix4(), turn = new THREE.Matrix3();
 const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
 for (const [node, it] of nodes.entries()) {
@@ -123,7 +136,9 @@ for (const [node, it] of nodes.entries()) {
         }
       }
     }
-    meshes.push({ node, kind: kindOf(paint), part: part ? parts.indexOf(part) : -1, paint: paintOf(paint).map((v) => +v.toFixed(4)), two: paint.side === THREE.DoubleSide, clear: paint.transparent, holes: holesOf(paint), first, count: corners.length / 8 - first });
+    const look = paintOf(paint);
+    if (look[6] === STAINED) look[6] += CLOSER * THREE.MathUtils.clamp(Math.log2(closeness(g, own, start, long)), -2, 1);
+    meshes.push({ node, kind: kindOf(paint), part: part ? parts.indexOf(part) : -1, paint: look.map((v) => +v.toFixed(4)), two: paint.side === THREE.DoubleSide, clear: paint.transparent, holes: holesOf(paint), first, count: corners.length / 8 - first });
   }
 }
 

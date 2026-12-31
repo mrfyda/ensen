@@ -21,6 +21,8 @@ export interface CabShape {
   sun?: number;
   /** How many times as bright as elsewhere what is outside is seen in polished paint and glass; left out, once. */
   gloss?: number;
+  /** How much of its colour the sky loses in what is mirrored, from 0 to 1; left out, as elsewhere. */
+  calm?: number;
   /** By which share of metal a varnished paint is told from others; left out, none is. */
   varnish?: number;
 }
@@ -34,6 +36,8 @@ const SUN_M = 1000;
 const SUN_IN = 2.8, LAMPS_IN = 2.4, MIRRORED = 2.6;
 /** By eye: how much of the sun's light varnished paint and brushed steel take, so that they keep their colour, and how much brighter still they mirror the windows. */
 const SUN_ON_VARNISH = 0.45, VARNISH_SHINES = 8;
+/** By eye: how much of the sun's light a print takes in a cab made in Blender, so that white labels, dials and paper can still be read in it. */
+const SUN_ON_PRINTS = 0.5;
 /** How much of its colour the sky loses to an eye that is used to it, as elsewhere (daylight.ts). */
 const CALM = 0.6;
 
@@ -176,6 +180,9 @@ export const CAB_LIT = `
       #ifdef VARNISH
       if ((varnished || brushed) && i == 0 && sunOn > 0.0) light *= ${SUN_ON_VARNISH.toFixed(2)};
       #endif
+      #ifdef PRINTED
+      if (i == 0 && sunOn > 0.0) light *= ${SUN_ON_PRINTS.toFixed(2)};
+      #endif
       float nh = max(dot(faces, half_), 0.0), lh = max(dot(way, half_), 0.0), wide = a * a + 1e-4, d = nh * nh * (wide - 1.0) + 1.0;
       shone += light;
       sparkled += light * (wide / (d * d * (0.4 + 4.0 * lh * lh * (material.roughness + 0.5))));
@@ -295,7 +302,7 @@ export class CabRays {
     const { sun, seen, lamps, mirrors } = into;
     for (const [name, color] of [["mirrorTop", mirrors.top], ["mirrorLow", mirrors.low], ["mirrorLand", mirrors.land]] as const) {
       const grey = 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b;
-      u[name].value.setRGB(grey, grey, grey).lerp(color, 1 - CALM).multiplyScalar(MIRRORED * (this.shape.gloss ?? 1));
+      u[name].value.setRGB(grey, grey, grey).lerp(color, 1 - (this.shape.calm ?? CALM)).multiplyScalar(MIRRORED * (this.shape.gloss ?? 1));
     }
     this.seen.image.data!.set(seen);
     this.seen.needsUpdate = true;

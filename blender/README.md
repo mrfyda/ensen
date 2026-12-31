@@ -53,6 +53,7 @@ cp /tmp/2300/cp-uqe-2300-blender-cab.webp assets/models/
 | `cp-ume-3400/` | the same for that one; `nose.py` is the surfaces its moulded front lies on, `writing.py` the lettering that is made as shapes |
 | `jrw-kiha120/` | the same for that one; `front.py` makes one end, and `build.py` puts it on twice |
 | `lib/cab.py` | what cabs are fitted with, for any train: gauges, buttons, keys, toggles, levers, screens, a telephone, the train protection panel |
+| `lib/furniture.py` | what stands and hangs about a cab, away from its desk: a heater, a cupboard, a seat that tips up, a rail, hooks, a fire extinguisher |
 | `lib/daylight.py`, `lib/baking.py` | how the light from the windows spreads through a cab, baked by Cycles; and from the shapes of a cab to its file |
 | `lib/sight.py`, `from_code.py` | where light gets into a cab that is made in code, and its file |
 | `cp-uqe-3500/cab.py`, `cp-ute-2240/cab.py`, `cp-uqe-2300/cab.py`, `jrw-kiha120/cab.py` | the cabs of those trains, with their sources |
@@ -100,7 +101,7 @@ cp /tmp/cab/cp-ute-3150-cab.webp assets/models/
 and the train's id goes into `LIT_CABS` (`src/content/trains.ts`). The 1400 has two cabs, one with its long hood ahead; `Pocinho` as a third word after the folder makes the shapes of that, `cp-ld-1400-turned`. No cab has to say anything about itself: `cab-shapes.ts` drives it through every notch, speed and
 warning to see what moves, lights up or is written anew, and `lib/sight.py` finds its windows (up to eight), the edges of its hood and desk, its levers, and what
 stands before the windows, by lines of sight. It shifts, leans and sizes each window until the sky seen from all places round the Driver's eye is in them and the walls are not,
-and prints how much is amiss: one or two hundredths are usual. A lining whose windows are cut out of its picture counts as a wall with those holes; a tiled picture, such as
+and prints how much is amiss: one or two hundredths are usual. An earlier `-cab.json` as a last word to `from_code.py` keeps the windows it has, and with them the patches of sun where they were. A lining whose windows are cut out of its picture counts as a wall with those holes; a tiled picture, such as
 stains, is laid over its paints by the game, one for each cab. Where the light on a face changes evenly it is not cut up.
 They are meant to look as they do when the game lights them live, and `from_code.py` takes so much of the sky's light that they are as bright; where that is little,
 for much of it comes in, the sun counts for less by as much. So the picture has two lights beside each other: that of the sky, and how far the game's own lights in place
