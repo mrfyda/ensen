@@ -1,9 +1,9 @@
-// SERVICE HUD: the display while driving. One column of five rows that never move, one place for messages, one sheet at a time.
+// SERVICE HUD: the display while driving. One column of six rows that never move, one place for messages, one sheet at a time.
 // hud-layout.ts says where, hud-words.ts what. Only what has changed is written to the page.
 
 import { inShort, linked } from "./credit-links.ts";
 import { layOut } from "./hud-layout.ts";
-import { bar, filmKey, first, limitNote, limitRow, message, notchName, signalRow, stopRow, timeLeft } from "./hud-words.ts";
+import { bar, filmKey, first, limitNote, limitRow, message, notchName, signalRow, slopeRow, stopRow, timeLeft } from "./hud-words.ts";
 import { headOf, litOf } from "./signal-forms.ts";
 import { render } from "./timetable-card.ts";
 
@@ -69,6 +69,9 @@ const board = (assumed: boolean, shape: string, edge: string, wide: number, dash
 const roundel = (kmh: number, assumed: boolean) => `<svg viewBox="0 0 64 64">${board(assumed, `<circle cx="32" cy="32" r="28"`, "#c4303a", 7, "8 6")} x="32" y="41" font-size="26">${kmh}</text></svg>`;
 const triangle = (kmh: number, assumed: boolean) => `<svg viewBox="0 0 72 60">${board(assumed, `<path d="M4 4h64L36 56z"`, "#111", 4, "7 5")} x="36" y="30" font-size="22">${kmh}</text></svg>`;
 
+/** An arrow that climbs or falls, steeper than the track does. */
+const incline = (perMille: number) => `<svg viewBox="0 0 40 34" role="img" aria-label="${perMille > 0 ? "up" : perMille ? "down" : "level"}"><path transform="rotate(${perMille && -Math.sign(perMille) * Math.min(35, 9 + Math.abs(perMille))} 20 17)" d="${perMille ? "M3 17h33M27 9l9 8-9 8" : "M5 17h30"}" fill="none" stroke="currentColor" stroke-width="3.5"/></svg>`;
+
 /** The signal as it stands beside the track. Which lamp is lit shows by its place too. */
 function head(g: SignalAhead, nowMs: number): string {
   if (g.aspect === "sight") return `<svg viewBox="0 0 34 34"><rect width="34" height="34" fill="#e8e8e4"/><path d="M6 11l11 11 11-11" fill="none" stroke="#a8202a" stroke-width="6"/></svg>`;
@@ -99,11 +102,12 @@ function comingRow(label: string, roomFor: number) {
 function column() {
   const clock = make("b"), left = make("span", "left"), stop = comingRow("Next stop", 15), limit = comingRow("Next lower limit", 15), signal = comingRow("Next signal", 11);
   const sign = make("span", "icon"), speed = make("b", "speed"), note = make("small"), notch = make("b", "notch"), now = make("li", "now", make("span", "unseen", "Limit"), sign, make("span", "unseen", "Speed"), speed, make("span", "word", make("span", "", "km/h"), note), make("span", "unseen", "Notch"), notch);
-  const list = make("ul", "", make("li", "time", make("span", "unseen", "Time"), clock, left), stop.row, limit.row, signal.row, now);
-  const [tells, remains, late, posted, runs, adds, stands, handle, state] = [text(clock), text(left), named(left), drawn(sign), text(speed), text(note), text(notch), named(notch), named(now)];
+  const lies = make("span", "icon"), steep = make("b"), soon = make("span", "icon"), change = make("small"), slope = make("li", "slope", make("span", "unseen", "Slope"), lies, steep, make("span", "next", soon, change));
+  const list = make("ul", "", make("li", "time", make("span", "unseen", "Time"), clock, left), stop.row, limit.row, signal.row, now, slope);
+  const [tells, remains, late, posted, runs, adds, stands, handle, state] = [text(clock), text(left), named(left), drawn(sign), text(speed), text(note), text(notch), named(notch), named(now)], [tilts, reads, tiltsNext, readsNext] = [drawn(lies), text(steep), drawn(soon), text(change)];
   return {
     list,
-    show({ view, signal: g, kmh, notch: n, nowMs }: Look) {
+    show({ view, signal: g, slope: s, kmh, notch: n, nowMs }: Look) {
       const due = timeLeft(view), rows = [stopRow(view), limitRow(view), signalRow(g)], nearest = first(rows), { limit: l, limitAhead: a } = view;
       tells(view.clock); remains(due?.text ?? ""); late(due?.late ? "left late" : "left");
       stop.show(rows[0], rows[0] === nearest);
@@ -111,6 +115,8 @@ function column() {
       signal.show(rows[2], rows[2] === nearest, g ? head(g, nowMs) : "");
       posted(l ? roundel(l.kmh, l.assumed) : ""); runs(String(Math.round(kmh))); adds(limitNote(l));
       stands(notchName(n)); handle(`notch ${n > 0 ? "power" : n < 0 ? "brake" : "coast"}`); state(`now ${l?.over ? "stop" : l?.warn ? "warn" : ""}`);
+      const { figure, next } = slopeRow(s);
+      tilts(s ? incline(s.perMille) : ""); reads(figure); tiltsNext(s?.next?.perMille ? incline(s.next.perMille) : ""); readsNext(next);
     },
   };
 }

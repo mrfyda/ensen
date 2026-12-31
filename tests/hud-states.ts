@@ -40,7 +40,7 @@ const HARDER: Partial<Look> = { kmh: 71, notch: -2 };
 
 const state = (name: string, view: Partial<ServiceView> = {}, look: Partial<Look> = {}, more: Partial<State> = {}): State => ({
   name, ...more,
-  look: { signal: signal("green", 820), wait: [], news: [], scored: null, kmh: 72, notch: 2, nowMs: 0, paused: false, restart: false, other: null, ...look, view: { ...RUNNING, ...view } },
+  look: { signal: signal("green", 820), slope: { perMille: 0, next: null }, wait: [], news: [], scored: null, kmh: 72, notch: 2, nowMs: 0, paused: false, restart: false, other: null, ...look, view: { ...RUNNING, ...view } },
 });
 const news = (text: string, bad = false) => ({ news: [{ text, bad, until: Infinity }] });
 const lost = { why: ["Emergency brake applied by the system", "Homem-morto: not answered"], from: 94, to: 44 }, worst = { why: ["Passed signal S1202 at danger: put back before it", "Departed before the ritual completed", "Over the limit"], from: 100, to: 50 };
@@ -57,6 +57,8 @@ export const STATES: State[] = [
   state("limit ahead, braking too weak", { ...ahead(30, 114, "harder"), ...stop(640) }, HARDER),
   state("over the limit", limit(90, { over: true, brakesInS: 4.2 }), { kmh: 96, notch: 1 }),
   state("the tail is still in the limit", limit(40, { warn: true, tailM: 122 }), { kmh: 38, notch: 0 }),
+  state("climbing, and steeper soon", {}, { slope: { perMille: 6, next: { perMille: 17, distanceM: 912 } } }),
+  state("down to the level", {}, { slope: { perMille: -24, next: { perMille: 0, distanceM: 38 } } }),
   state("yellow signal ahead", {}, { kmh: 64, notch: -1, signal: signal("yellow", 410, { kind: "distant", block: "telephone" }) }),
   state("red signal ahead", { ...stop(930), ...ahead(30, 520) }, { kmh: 31, notch: -3, signal: signal("red", 180, PLATE), wait: [RED, "Stand 30 s before it, then go on at sight"] }),
   state("free to pass a red signal", { ...stop(770), ...ahead(30, 360) }, { kmh: 0, notch: -3, signal: signal("red", 22, { standS: 30, leftS: 0 }), wait: [RED, "Go on at sight: 30 km/h at most"] }),
@@ -75,7 +77,7 @@ export const STATES: State[] = [
   state("everything is assumed", { ...limit(60, { assumed: true }), ...ahead(40, 760, "now", true) }, { kmh: 47, signal: signal("double-yellow", 1530, { assumed: true }), ...news("No source has a limit here. 60 km/h is assumed, and is not scored.") }),
   state("a film can be had", {}, { other: { sight: "film", coming: false }, ...news("From here there is a film of the line.") }),
   state("a film is coming", {}, { other: { sight: "film", coming: true } }),
-  state("on a filmed route", limit(90), { signal: null, ...news("This is the film. It is a view only. Its signals and trains do not count. Go by the signal, the times and the distances on this screen.") }),
+  state("on a filmed route", limit(90), { signal: null, slope: null, ...news("This is the film. It is a view only. Its signals and trains do not count. Go by the signal, the times and the distances on this screen.") }),
   state("restart?", {}, { restart: true }),
   state("timetable", {}, {}, { sheet: "timetable" }),
   state("about this drive", {}, {}, { sheet: "about" }),
@@ -83,6 +85,6 @@ export const STATES: State[] = [
   state("paused", {}, { paused: true }),
   state("debug", {}, {}, { sheet: "debug" }),
   state("all at once", { ...before(-1272, LONG), ...stop(64, LONG), ...limit(120, { assumed: true, tailM: 122 }), ...ahead(30, 114, "harder", true) }, {
-    ...HARDER, signal: signal("double-yellow", 1140, { standS: 30 }), scored: worst, other: { sight: "world", coming: true }, wait: ["Red signal: AP 121 comes first over the single line to Santa Comba Dão", "Stand 30 s before it, then go on at sight"],
+    ...HARDER, signal: signal("double-yellow", 1140, { standS: 30 }), slope: { perMille: -24, next: { perMille: -18, distanceM: 1000 } }, scored: worst, other: { sight: "world", coming: true }, wait: ["Red signal: AP 121 comes first over the single line to Santa Comba Dão", "Stand 30 s before it, then go on at sight"],
   }, { sheet: "timetable", buttons: true }),
 ];

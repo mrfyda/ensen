@@ -9,10 +9,16 @@ picture ahead.
 
 ## Rules
 
-- **Five rows that never move**, top right: the clock and the time left; the next stop; the next
-  lower limit; the next signal; the limit, speed and notch now. A row with nothing to say is blank.
+- **Six rows that never move**, top right: the clock and the time left; the next stop; the next
+  lower limit; the next signal; the limit, speed and notch now; the slope. A row with nothing to say
+  is blank.
 - **What comes first is bright.** Stop, limit and signal have a bar as long as they are far, and the
   nearest of them stands out.
+- **The slope stands still.** Read off the survey metre by metre it would never be the same twice. The
+  way is cut beforehand into stretches of even slope, as few as keep within half a metre of the heights
+  under the whole train (`src/engine/slopes.ts`), and the figure changes only where one ends. Under
+  2 per thousand is told as level, by a flat line alone. A change of 5 per thousand or more is told from
+  1000 m off, to the hundred metres, if it comes before the next stop. No height known: blank.
 - **One message at a time**, top left: what brakes the train, then what asks for an answer, then what
   went wrong, then why a signal is red, then the rest (`message` in `src/route/hud-words.ts`).
 - **One sheet at a time**: timetable, about this drive, keys, pause, or the debug readout.
@@ -39,5 +45,8 @@ timetable book with a lamp over it. In the dark a lamp lights the card while it 
 - **One strip along the top.** Rejected: one has to look all over the picture.
 - **The line ahead as a ribbon**, with stops, signals and limits where they come. Rejected: it covers
   too much of the picture. Its use, seeing what comes first, is in the bars of the rows.
+- **The slope small under the notch**, with no row of its own. Rejected: there is no room for what comes
+  next, and beside a long note it touches it. **A drawn profile of the next 2 km.** Rejected: it moves
+  all the time, and says less exactly when a change comes.
 - **The display drawn on the canvas**, as before. Rejected: the whole canvas was wiped, drawn and
   sent again for every picture, and no screen reader could read it.

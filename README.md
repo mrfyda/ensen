@@ -101,8 +101,8 @@ side. Grass, masts, station furniture and the look of the bridges are generic; b
 signals and roads are not there. Without one, the train runs on plain, straight, level
 track. Gradients are for the eye only: the train drives as if on the level.
 
-On a train of the timetable gradients are felt, posted limits are scored, and where the map
-has no limit an assumed one is shown and not scored. The next lower limit is shown ahead, with
+On a train of the timetable gradients are felt, and shown with the next marked change;
+posted limits are scored, and where the map has no limit an assumed one is shown and not scored. The next lower limit is shown ahead, with
 the metres to it and when to brake, and its boards stand beside the track. A train that changes ends on the way
 is driven as two runs and debriefed once.
 
