@@ -14,6 +14,9 @@ python -I blender/pack.py /tmp/2240/cp-ute-2240.raw.glb assets/models/cp-ute-224
 python -I blender/jrw-kiha120/build.py /tmp/kiha          # the KiHa 120, a single car, 13 s
 python -I blender/pack.py /tmp/kiha/jrw-kiha120.raw.glb assets/models/jrw-kiha120.glbz
 
+python -I blender/cp-uqe-2300/build.py /tmp/2300          # the UQE 2300, 2 min
+python -I blender/pack.py /tmp/2300/cp-uqe-2300.raw.glb assets/models/cp-uqe-2300.glbz
+
 python -I blender/cp-uqe-3500/build_cab.py /tmp/3500 1024  # its cab and the light in it; 2 min on a graphics card, 16 in place of 1024 for a quick look
 python -I blender/pack.py /tmp/3500/cp-uqe-3500-cab.raw.glb assets/models/cp-uqe-3500-cab.glbz /tmp/3500/cp-uqe-3500-cab.json
 cp /tmp/3500/cp-uqe-3500-cab.webp assets/models/
@@ -41,6 +44,7 @@ cp /tmp/2300/cp-uqe-2300-blender-cab.webp assets/models/
 | `cp-uqe-3500/plan.py` | every dimension with its source, the paints and the livery |
 | `cp-uqe-3500/{front,side,body}.py` | the shapes of that train |
 | `cp-ute-2240/` | the same for that one, and `running.py`, its bogies |
+| `cp-uqe-2300/` | the same for that one, with `running.py` |
 | `jrw-kiha120/` | the same for that one; `front.py` makes one end, and `build.py` puts it on twice |
 | `lib/cab.py` | what cabs are fitted with, for any train: gauges, buttons, keys, toggles, levers, screens, a telephone, the train protection panel |
 | `lib/daylight.py`, `lib/baking.py` | how the light from the windows spreads through a cab, baked by Cycles; and from the shapes of a cab to its file |
@@ -98,9 +102,10 @@ that no longer agree, but not of paints. Letterings, dials and how things move a
 
 Where the file does not come, the model made in code is shown, that of the 2300's cab with its own light worked out; `&model=code` in `pnpm dev` shows it for comparison.
 
-`tests/unit-cp-uqe-3500-blender.test.ts` and the same for the 2240 and the KiHa 120 look at the packed files from 26 sides: no face may be seen from behind, nothing of the inside may show but through
+`tests/unit-cp-uqe-3500-blender.test.ts` and the same for the 2240, the 2300 and the KiHa 120 look at the packed files from 26 sides: no face may be seen from behind, nothing of the inside may show but through
 a window, and all lettering has to lie 1 to 8 mm before what it stands on. `tests/shell.ts` does the looking, for any car.
-`tests/unit-cp-uqe-3500-cab-blender.test.ts` and the same for the 2240, the 2300 and the KiHa 120 look out of the Driver's eye all over the cab in the same way (`tests/cab-sight.ts`).
+`tests/unit-cp-uqe-3500-cab-blender.test.ts` and the same for the 2240, the 2300 and the KiHa 120 look out of the Driver's eye all over the cab in the same way (`tests/cab-sight.ts`),
+from every place that the game lets the head be: the outside may show through the windows only, not in the narrowest slit. `tests/unit-lit-cabs.test.ts` does that for the cabs made in code too, but for those it names.
 
 # Plants made in Blender
 
