@@ -49,10 +49,11 @@ def roof(kit, car):
         # Back to under the rubber, which leans with the seam and lies a little further ahead in the middle.
         end = (lambda v: np.interp(np.interp(v, skin.along, skin.y), [3.53, 3.6, 3.90], [21.660, 21.675, 21.740])) if car == "motor" else (lambda v: np.full(np.shape(v), length))
         edge = skin.out(RIBS_FROM)
-        vs = np.linspace(0.0, edge, 8)
+        vs = np.r_[np.linspace(0.0, edge, 8), edge + 0.010]
         xs = np.linspace(0, 1, 6)
         rows = np.array([[(x * float(end(v)), v) for x in xs] for v in vs])
-        grid(kit, "body", skin.at(rows[..., 0], rows[..., 1]), STAINLESS.but(rough=0.42, grime=0.8), flip=side < 0, normals=skin.normal(rows[..., 0], rows[..., 1]), whole=True)
+        deep = np.where(np.arange(9) == 8, -0.003, 0.0)[:, None]      # its last strip goes on under the ribs
+        grid(kit, "body", skin.at(rows[..., 0], rows[..., 1], deep), STAINLESS.but(rough=0.42, grime=0.8), flip=side < 0, normals=skin.normal(rows[..., 0], rows[..., 1]), whole=True)
         ribbed(kit, "body", skin, 0.0, end, edge, skin.top, ROOFING, ROOF_PITCH, 0.009, long=6)
         if kit.fine < 0.5:                                 # further off the ribs are one sheet that lies a little higher
             u = np.linspace(0, 1, 6)[None] * float(end(edge))

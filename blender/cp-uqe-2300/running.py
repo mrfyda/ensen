@@ -3,7 +3,6 @@ trailers' on rubber round them, each box led by two links (trainlogistic.com, CP
 frame is ASSUMED."""
 import numpy as np
 
-from lib.bogie import wheelset
 from lib.kit import box, lathe, plate, rod, rounded, tube
 
 from plan import *  # noqa: F403
@@ -24,6 +23,20 @@ def damper(kit, mesh, P, x, h, y0, y1, r):
     rod(kit, mesh, P(x, mid, h), P(x, y1, h), r, BOGIE, 16)
     for y in (y0 - 0.02, y1 + 0.02):
         rod(kit, mesh, P(x, y, h - 0.07), P(x, y, h + 0.045), r * 0.62, IRON, 8)
+
+
+def wheels(kit, mesh, x, r, discs):
+    """Two wheels on their axle, with brake discs on it where a car has them."""
+    face = GAUGE_M / 2 + 0.001                             # the backs of the flanges stand 1590 mm apart on a gauge of 1668
+    for s in (-1, 1):
+        o, a = np.array([x, r, s * (face + 0.10)]), np.array([0, 0, -float(s)])
+        lathe(kit, mesh, o, a, [(0, -0.05), (0.095, -0.05), (r * 0.5, 0.045), (r - 0.075, 0.0), (r - 0.004, 0.0)], WHEEL, 52, crease=50)
+        lathe(kit, mesh, o, a, [(r - 0.004, 0.0), (r + 0.001, 0.102), (r + 0.027, 0.118), (r + 0.020, 0.137)], TREAD, 52, crease=50)
+        lathe(kit, mesh, o, a, [(r + 0.020, 0.137), (r - 0.09, 0.12), (0.09, 0.12)], WHEEL, 36)
+    rod(kit, mesh, (x, r, -face), (x, r, face), 0.085, WHEEL, 14)
+    if discs:
+        for z in (-0.32, 0.32):
+            rod(kit, mesh, (x, r, z - 0.06), (x, r, z + 0.06), r - 0.12, IRON, 30)
 
 
 def bogie(kit, mesh, at, car, inward, guard):
@@ -113,7 +126,7 @@ def bogie(kit, mesh, at, car, inward, guard):
                 rod(kit, mesh, P(-inward * 0.42, y, 0.12), P(-inward * 0.42, y, 0.245), 0.034, IRON, 10)
     for e in (-1, 1):
         x = at + e * h2
-        wheelset(kit, mesh, x, r, GAUGE_M, WHEEL, TREAD, None if driven else IRON, sides=32)
+        wheels(kit, mesh, x, r, not driven)
         if driven:
             rod(kit, mesh, (x - e * 0.52, 0.50, -0.42), (x - e * 0.52, 0.50, 0.42), 0.28, BOGIE, 20)
             box(kit, mesh, x - 0.26, x + 0.26, 0.24, 0.74, 0.46 * e, 0.62 * e, BOGIE, 0.06)

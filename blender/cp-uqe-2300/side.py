@@ -2,14 +2,13 @@
 import numpy as np
 
 from lib.kit import box, grid, grown, lathe, plate, rod, round_rect, rounded, tube
-from lib.openings import hopper, window
 from lib.ribs import bead, ribbed
 from lib.skin import Skin
 
 from plan import *  # noqa: F403
 
 # One of the wide ribs of the side over their pitch: a flat bead whose upper edge is a slope and catches the light, and the flat between two.
-FORM = [(0.0, 0.0), (0.02, 0.0), (0.055, 1.0), (0.41, 1.0), (0.54, 0.0)]
+FORM = [(0.0, 0.0), (0.02, 0.0), (0.045, 1.0), (0.41, 1.0), (0.54, 0.0)]
 HIGH = 0.014
 GRATED = Paint("#8f8f8b", 0.45, 0.6, 0.8)
 SWITCH = Paint("#b9c9ae", 0.4, 0.1, 0.3)
@@ -111,13 +110,12 @@ def red_between(kit, skin, x, way):
         skin.panel(kit, "body", path, SIDE_RED, h=0.0012, step=(9, 9))
 
 
-def stud(kit, skin, x, y, r, h=0.003, paint=STEEL.but(rough=0.45)):
-    """The head of a rivet or a bolt, as three little faces that shine like a round one."""
+def stud(kit, skin, x, y, r, h=0.003, paint=PLAIN.but(rough=0.45, colour="#b0b0ae")):
+    """The head of a rivet or a bolt, as four little faces that shine like a round one."""
     n = skin.normal(x, y)
-    round_ = [(x - r, y - 0.6 * r), (x + r, y - 0.6 * r), (x, y + 1.1 * r)]
-    points = [*(skin.at(u, v, h) for u, v in round_), skin.at(x, y, h + r * 0.6)]
-    lean = [n + (p - points[3]) * 0.7 / r for p in points[:3]]
-    kit.add("body", points, skin._way([(0, 1, 3), (1, 2, 3), (2, 0, 3)]), paint, [*(q / np.linalg.norm(q) for q in lean), n])
+    points = [*(skin.at(u, v, h) for u, v in ((x - r, y), (x, y - r), (x + r, y), (x, y + r))), skin.at(x, y, h + r * 0.5)]
+    lean = [n + (p - points[4]) * 0.6 / r for p in points[:4]]
+    kit.add("body", points, skin._way([(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)]), paint, [*(q / np.linalg.norm(q) for q in lean), n])
 
 
 def foot(kit, skin, a, b, front, first, last):
@@ -149,25 +147,28 @@ def foot(kit, skin, a, b, front, first, last):
     if kit.fine > 0.5:
         for x in np.arange(a + 0.06, b - 0.03, 0.155):
             stud(kit, skin, x, 1.158, 0.0075)
-        for x in np.arange(a + 0.07, b - 0.03, 0.31):
-            stud(kit, skin, x, 1.095, 0.0075)
         for x in np.arange(a + 0.12, b - 0.05, 0.79):
             stud(kit, skin, x, 1.028, 0.012)
+
+
+def framed(kit, skin, pane, wide, proud, paint):
+    """The frame round a pane. Returns the hole it needs, whose edge lies just clear of its foot, or what bakes the shade would find it dark."""
+    skin.sweep(kit, "body", pane, [(0, -0.030), (0, proud), (wide - 0.004, proud), (wide + 0.0008, 0.0003), (wide + 0.010, -0.004)], paint)
+    return grown(pane, wide + 0.0015)
 
 
 def glazed(kit, skin, x):
     """A window in its bolted frame, some with a bar where they open."""
     w, (y0, y1), r, wide = WINDOW["half"], WINDOW["y"], WINDOW["r"], WINDOW["wide"]
     a, b, c, d = x - w + wide, x + w - wide, y0 + wide, y1 - wide
-    pane = round_rect(a, c, b, d, r - 0.075, 2)
-    skin.sweep(kit, "body", pane, [(0, -0.030), (0, 0.011), (wide - 0.004, 0.011), (wide, -0.004)], FRAME)
+    pane = round_rect(a, c, b, d, r - 0.075, 4)
+    hole = framed(kit, skin, pane, wide, 0.011, FRAME)
     waving(kit, skin, pane, -0.010, x)
-    hole = grown(pane, wide - 0.001)
     skin.sweep(kit, "body", pane, [(-0.010, -0.009), (0.004, 0.0108)], RUBBER)
     if kit.fine > 0.5:
         s = wide / 2
         for u, v in [*((x + k * 0.24, q) for k in (-1, 1) for q in (y0 + s, y1 - s)), *((q, y0 + 0.22 + k * 0.30) for k in range(3) for q in (x - w + s, x + w - s))]:
-            stud(kit, skin, u, v, 0.010, 0.011)
+            stud(kit, skin, u, v, 0.009, 0.011, STEEL.but(rough=0.55, metal=0.6, colour="#8d9091"))
     reveal(kit, skin, pane)
     if x in HOPPERS:
         skin.sweep(kit, "body", [(a, 2.785), (b, 2.785)], [(-0.017, -0.010), (-0.015, 0.0), (0.015, 0.0), (0.017, -0.010)], RUBBER.but(rough=0.5), closed=False, crease=40)
@@ -303,19 +304,23 @@ def cab_side(kit, skin):
     holes = [grown(corner, 0.010)]
     if skin.side < 0:
         a, b, c, d = 21.073, 21.552, 2.520, 3.268
-        holes.append(window(kit, skin, a, b, c, d, 0.05, PLAIN, wide=0.032, proud=0.010, glass=-0.012))
-        skin.sweep(kit, "body", round_rect(a, c, b, d, 0.05), [(-0.012, -0.010), (-0.010, 0.0), (0.0, 0.004)], RUBBER)
+        pane = round_rect(a, c, b, d, 0.05, 4)
+        holes.append(framed(kit, skin, pane, 0.032, 0.010, PLAIN))
+        skin.panel(kit, "glass", pane, None, h=-0.012, step=(3, 0.4))
+        skin.sweep(kit, "body", pane, [(-0.012, -0.010), (-0.010, 0.0), (0.0, 0.004)], RUBBER)
         skin.sweep(kit, "body", [(a + 0.235, c), (a + 0.235, d)], [(-0.008, -0.012), (-0.007, -0.006), (0.007, -0.006), (0.008, -0.012)], RUBBER, closed=False)
-        reveal(kit, skin, round_rect(a, c, b, d, 0.05))
+        reveal(kit, skin, pane)
         # What is left of two makers' badges.
         skin.panel(kit, "body", round_rect(21.150, 3.315, 21.440, 3.455, 0), PLAIN.but(colour="#8b8984", rough=0.6), h=0.002, step=(3, 3))
         for x in (21.222, 21.368):
             lathe(kit, "body", skin.at(x, 3.385, 0.002), skin.normal(x, 3.385), [(0.066, 0), (0.066, 0.0015), (0.050, 0.0015), (0.050, 0)], FRAME, 20)
     else:
         x0, x1, y0, y1 = 21.090, 21.545, 1.568, 3.285
-        holes.append(window(kit, skin, 21.172, 21.487, 2.532, 3.170, 0.05, PLAIN, wide=0.028, proud=0.008, glass=-0.012))
-        skin.sweep(kit, "body", round_rect(21.172, 2.532, 21.487, 3.170, 0.05), [(-0.012, -0.010), (-0.010, 0.0), (0.0, 0.004)], RUBBER)
-        reveal(kit, skin, round_rect(21.172, 2.532, 21.487, 3.170, 0.05))
+        pane = round_rect(21.172, 2.532, 21.487, 3.170, 0.05, 4)
+        holes.append(framed(kit, skin, pane, 0.028, 0.008, PLAIN))
+        skin.panel(kit, "glass", pane, None, h=-0.012, step=(3, 0.4))
+        skin.sweep(kit, "body", pane, [(-0.012, -0.010), (-0.010, 0.0), (0.0, 0.004)], RUBBER)
+        reveal(kit, skin, pane)
         ink = GAP.but(grime=0.3)
         up = rounded([(x0, RIBS[1]), (x0, y1), (x1, y1), (x1, RIBS[1])], [0, 0.05, 0.05, 0], 4)
         skin.sweep(kit, "body", up, [(-0.004, 0.0012), (0.004, 0.0012)], ink, closed=False)

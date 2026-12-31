@@ -88,9 +88,9 @@ function paintMarks(ctx: CanvasRenderingContext2D, number: string): void {
 }
 
 /** Its sign in tall letters of light, as on 2302 and 2371. */
-function paintSign(ctx: CanvasRenderingContext2D, says: string): void {
+function paintSign(ctx: CanvasRenderingContext2D, says: string, colour: string): void {
   const [x, y, w] = MARKS.sign, all = says.split("\n"), one = all.length === 1;
-  ctx.fillStyle = "#e0d266";
+  ctx.fillStyle = colour;
   all.forEach((line, i) => writeDots(ctx, line, BIG, x + w / 2, y + (one ? 127 : 66 + i * 122), [12.8, one ? 14.6 : 9.3], 0.78));
 }
 
@@ -172,8 +172,8 @@ export default async (): Promise<UnitModel> => {
   /** All that is written on a motor car, by its number and what its sign says, which gives its own light. */
   const letters = perText((both) => {
     const [number, says] = both.split("|"), sheet = (draw: (c: CanvasRenderingContext2D) => void) => canvasTexture(SHEET.wide, SHEET.high, draw, true);
-    const told = says ? { emissive: 0xffffff, emissiveIntensity: 0.9, emissiveMap: sheet((c) => { c.fillStyle = "#000"; c.fillRect(0, 0, SHEET.wide, SHEET.high); paintSign(c, says); }) } : {};
-    return new THREE.MeshStandardMaterial({ map: sheet((c) => { paintMarks(c, number); if (says) paintSign(c, says); }), ...told, transparent: true, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
+    const told = says ? { emissive: 0xffffff, emissiveIntensity: 0.9, emissiveMap: sheet((c) => { c.fillStyle = "#000"; c.fillRect(0, 0, SHEET.wide, SHEET.high); paintSign(c, says, "#e6d24a"); }) } : {};
+    return new THREE.MeshStandardMaterial({ map: sheet((c) => { paintMarks(c, number); if (says) paintSign(c, says, "#3a3520"); }), ...told, transparent: true, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   });
 
   /** A car's body with its mirrors, and with the leaves of its doors in their places: they are drawn with it while they are shut. The same without them. */
