@@ -33,7 +33,11 @@ Every country with an entry is in Watch, and its stations can be typed and point
 either of their names. Nobody is asked for a country first: who types gets the stations of the country
 they are in before the others. A train in the menu knows its railway (`src/shell/railway.ts`), and with
 that its clocks and its words. Another country's files are fetched when it is looked at; its timetable,
-which is small, when Drive or the globe is opened.
+which is small, when Drive or the globe is opened, or one of its trains is looked at in the Depot.
+
+In the Depot a train stands in the country that `depot.json` says it is of, on the clocks and under the
+sun of the station it is to leave from. A country with a part of its railway in the game (`part`) has a
+way to its filmed ride there, as on the globe.
 
 The map finds the land for a country by its stations: the smallest piece in `assets/map/lands.json`
 that has them all, and the larger ones it lies on. `tools/menu_map.py` makes, by the same steps as
@@ -75,10 +79,23 @@ same for all. A country whose block has one train from station to station needs 
 | | |
 |---|---|
 | Only data | map extract, stations, platforms, limits, timetable, units' figures; an origin for the grid; credits; the entry |
-| Only data, for the menu | the entry; in `tools/menu_map.py` a box for each piece of its land, and squares for close by if they are wanted; if its names are not in Latin letters, the names as written there and `assets/fonts/zen-<id>-500.ttf` and `-700.ttf` with those characters and no others, named in `src/type.css` |
+| Only data, for the menu | the entry; whose trains it has, in a line of `tools/depot-units.ts`; in `tools/menu_map.py` a box for each piece of its land, and squares for close by if they are wanted; if its names are not in Latin letters, the names as written there and `assets/fonts/zen-<id>-500.ttf` and `-700.ttf` with those characters and no others, named in `src/type.css` |
 | A few lines of a tool | reading its elevation tiles, if Mapterhorn does not have them; reading its timetable, if it is no GTFS feed |
 | Code | its signals and boards, their rules, and its cab signalling; trains and cabs |
 | Not tried yet | a grid that spans a country larger than one zone; trains that keep right (`network.py` takes the left of a pair); third rail; so many countries that the stations of all of them are too much to fetch in Drive; Home of another country; scenery other than bare ground, whose plants, houses and seasons are Portugal's |
+
+### How much of it was only data in Japan
+
+| | Lines by hand | |
+|---|---|---|
+| Data | 135 | `line.yaml` and `diagram.yaml`, with their sources, and the entry. All else in its folder is made by tools from open data |
+| Its tool | 420 | `tools/japan.py`: 100 to read its survey and its map, 100 for signals and signs, 80 for the times, which a country with an open timetable does without |
+| Its signals and signs in the game | 210 | the rules, the lamps, ATS-SW, and the boards that `line-signs.ts` draws |
+| Its train | 2900 | 2300 for Blender and 600 in the game. A new train costs that in any country |
+
+So a line with a train that is there already is mostly data. Its signals are a small piece of code, and
+its trains are the work. What had to become data of a country was done once, and is not to be done
+again: Portugal's drives, signals and pictures are the same as before.
 
 ## Alternatives considered
 
