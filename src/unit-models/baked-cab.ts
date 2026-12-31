@@ -50,8 +50,8 @@ export interface BakedCab {
 }
 
 const SHEET_W = 2048, GAP = 8;
-/** How white the timetable's paper is: with the sun on it anything whiter drowns the print. By eye. */
-const PAPER_MATT = 0.6;
+/** How white the timetable's paper is where so much of the sky's light falls on it: with the sun on it anything whiter drowns the print. In a darker place it is whiter. By eye. */
+const PAPER_MATT = 0.6, PAPER_FALLS = 0.11, WHITEST = 0.9;
 
 /** Fine grain as two slants, blotches and scratches, and where paint has come off: a tile for every surface. */
 function wearTile(): THREE.Texture {
@@ -280,10 +280,10 @@ async function shapesOf<M extends CabShape & Pick<More, "moving">>(file: string,
   };
 }
 
-/** How much light a sheet of paper gives itself. */
-function shine(geometry: THREE.BufferGeometry, on: boolean): void {
+/** How much light a sheet of paper so white gives itself. */
+function shine(geometry: THREE.BufferGeometry, on: boolean, matt = PAPER_MATT): void {
   const finish = geometry.getAttribute("finish") as THREE.BufferAttribute;
-  for (let i = 0; i < finish.count; i++) finish.setW(i, (on ? LAMPLIT_GLOW : PAPER_GLOW) / PAPER_MATT);
+  for (let i = 0; i < finish.count; i++) finish.setW(i, (on ? LAMPLIT_GLOW : PAPER_GLOW) / matt);
   finish.needsUpdate = true;
 }
 
@@ -413,12 +413,14 @@ export async function litCab(id: string, make: () => Promise<CabModel>): Promise
   for (const it of pieces.filter(({ kind }) => kind === "screen")) cab.add("screen", only([it]), it.material instanceof THREE.MeshBasicMaterial ? it.material : cab.sheet(it.material.map!, {}, true), 1).frustumCulled = false;
   let card = made.card;
   for (const it of pieces.filter(({ kind }) => kind === "paper")) {
-    const geometry = only([it]).toNonIndexed(), corners = geometry.getAttribute("position").count;
-    geometry.setAttribute("color", new THREE.BufferAttribute(new Float32Array(3 * corners).fill(PAPER_MATT), 3));
+    const geometry = only([it]).toNonIndexed(), corners = geometry.getAttribute("position").count, lit = it.corners.reduce((sum, i) => sum + falls[i] ** 2, 0) / it.corners.length, matt = THREE.MathUtils.clamp((PAPER_MATT * PAPER_FALLS) / lit, PAPER_MATT, WHITEST);
+    geometry.setAttribute("color", new THREE.BufferAttribute(new Float32Array(3 * corners).fill(matt), 3));
     geometry.setAttribute("finish", new THREE.BufferAttribute(Float32Array.from({ length: 4 * corners }, (_, i) => (i % 4 ? 0 : 0.95)), 4));
-    shine(geometry, false);
-    cab.add("card", geometry, cab.sheet(made.card!.sheet, {}), 1);
-    card = { ...made.card!, lamp: (lit) => shine(geometry, lit) };
+    shine(geometry, false, matt);
+    const { sheet: blank, form: { wide, high } } = made.card!, c = (blank.image as HTMLCanvasElement).getContext("2d")!;
+    c.fillStyle = "#efeadd"; c.fillRect(0, 0, wide, high);      // until somebody writes on it
+    cab.add("card", geometry, cab.sheet(blank, {}), 1);
+    card = { ...made.card!, lamp: (on) => shine(geometry, on, matt) };
   }
 
   // From here on it only moves and writes: what it would have been drawn with is let go.
