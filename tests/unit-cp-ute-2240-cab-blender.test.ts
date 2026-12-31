@@ -33,7 +33,7 @@ describe("the 2240's cab made in Blender", () => {
     for (const [name, n] of Object.entries(BARS)) assert.ok(more.prints[`bar-${name}-${n - 1}`], name);
   });
 
-  it("shows no hole, wherever the Driver looks", () => assert.deepEqual(gaps(shapes, more.eye, byWindows(more.windows)).slice(0, 8), []), 120_000);
+  it("shows no hole, wherever the Driver looks", () => assert.deepEqual(gaps(shapes, more.eye, more.windows, { lean: PAPER.lean, open: byWindows(more.windows) }).slice(0, 8), []), 120_000);
 
   it("has everything printed just before what it stands on, and nothing over it but the switch amid its three pictures", () => assert.deepEqual(amiss(shapes, more.prints, ["sign-pantograph"]), []));
 

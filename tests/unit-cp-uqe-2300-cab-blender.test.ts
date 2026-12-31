@@ -33,7 +33,7 @@ describe("the 2300's cab made in Blender", () => {
   it("shows no hole, wherever the Driver looks", () => {
     // The small windows before the doors are triangles, and the light has them as the rectangle in their middle.
     const small = (from: Vec, way: Vec) => { const [, up, back] = along(from, way, ((way[0] < 0 ? -0.87 : 2.05) - from[0]) / way[0]); return -back > 0.36 && up > 0.1 && -back + up / 2 < 0.63; };
-    assert.deepEqual(gaps(shapes, more.eye, (from, way) => byWindows(more.windows)(from, way) || small(from, way)).slice(0, 8), []);
+    assert.deepEqual(gaps(shapes, more.eye, more.windows, { lean: PAPER.lean, open: (from, way) => byWindows(more.windows)(from, way) || small(from, way) }).slice(0, 8), []);
   }, 120_000);
 
   it("has everything printed just before what it stands on, and nothing over it but the switches and the handles amid their pictures", () => {

@@ -8,6 +8,7 @@ import { beforeAll, describe, it } from "vitest";
 
 import { LIT_CABS } from "../src/content/trains.ts";
 import { readShapes } from "../src/unit-models/gltf.ts";
+import { gaps } from "./cab-sight.ts";
 import { loadProfile, paintNothing } from "./helpers.ts";
 
 import type { CabModel, HudSkin } from "../src/content/trains.ts";
@@ -24,6 +25,8 @@ const AGAIN = "its shapes have changed: run tools/cab-shapes.ts and blender/from
 paintNothing();
 /** Where trips begin on which a train with several cabs has another one leading. */
 const TURNED: Record<string, string> = { "cp-ld-1400": "Pocinho" };
+/** Cabs whose walls do not all meet yet: the outside is seen in slits under the ceiling, over the blinds or beside a panel. */
+const LEAKY = new Set(["cp-0350", "cp-9630", "cp-ume-3400", "cp-utd-592", "cp-ute-3150"]);
 describe.each([...LIT_CABS].flatMap((id): [string, string][] => (TURNED[id] ? [[id, ""], [id, TURNED[id]]] : [[id, ""]])))("the cab of the %s %s", (id, origin) => {
   const trip = origin ? { origin, destination: "", everyStation: true } : undefined;
   let file: string, light: string, shapes: Shapes, more: Made, cab: CabModel, nodes: THREE.Object3D[], all: THREE.Mesh;
@@ -71,6 +74,8 @@ describe.each([...LIT_CABS].flatMap((id): [string, string][] => (TURNED[id] ? [[
     nodes.forEach((n, i) => { n.updateMatrix(); if (!n.matrix.equals(stood[i])) assert.ok(known.has(n), `object ${i}`); });
     for (const { part } of more.rods) if (part) assert.ok(shapes.has(part), part);
   });
+
+  it.skipIf(LEAKY.has(id))("shows the outside through its windows only, wherever the Driver looks", () => assert.deepEqual(gaps(shapes, [0, 0, 0], more.windows, { lean: cab.card?.lean, of: ["room", "parts", "prints"] }), []), 120_000);
 
   it("has its windows where light can come in: seen by the Driver, and open but for their edges", () => {
     const ray = new THREE.Raycaster(), v = (p: Vec) => new THREE.Vector3(...p), over = [-0.75, -0.25, 0.25, 0.75];

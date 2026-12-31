@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import { beforeAll, describe, it } from "vitest";
 
+import { PAPER } from "../src/unit-models/cp-uqe-3500-cab.ts";
 import { amiss, gaps, meets, readCab, sizeOf, windowsOpen } from "./cab-sight.ts";
 import { skinOf } from "./shell.ts";
 
@@ -37,7 +38,7 @@ describe("the 3500's cab made in Blender", () => {
     for (const g of shapes.get("room")!) assert.ok(g.hasAttribute("uv"));
   });
 
-  it("shows no hole, wherever the Driver looks", () => assert.deepEqual(gaps(shapes, more.eye, byWindow).slice(0, 8), []), 120_000);
+  it("shows no hole, wherever the Driver looks", () => assert.deepEqual(gaps(shapes, more.eye, more.windows, { lean: PAPER.lean, open: byWindow }).slice(0, 8), []), 120_000);
 
   it("has everything printed just before what it stands on, and nothing over it but the radio's keys", () => assert.deepEqual(amiss(shapes, more.prints, ["radio"]), []));
 
