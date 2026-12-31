@@ -11,23 +11,23 @@ RIBBED = 2.0                                               # what a ribbed paint
 FORM = [(0.0, 0.0), (0.47, 0.0), (0.565, 0.85), (0.735, 1.0), (0.905, 0.85)]
 
 
-def rows(y0, y1, pitch, high):
+def rows(y0, y1, pitch, high, form=FORM):
     """Places across and heights of all ribs between y0 and y1, a whole number of them."""
     n = max(1, round((y1 - y0) / pitch))
     step = (y1 - y0) / n
-    return np.array([(y0 + (k + t) * step, h * high) for k in range(n) for t, h in FORM] + [(y1, 0.0)])
+    return np.array([(y0 + (k + t) * step, h * high) for k in range(n) for t, h in form] + [(y1, 0.0)])
 
 
-def ribbed(kit, mesh, skin, x0, x1, y0, y1, paint, pitch=0.0378, high=0.009, long=3.8, h=0.0):
+def ribbed(kit, mesh, skin, x0, x1, y0, y1, paint, pitch=0.0378, high=0.009, long=3.8, h=0.0, form=FORM, wide=False):
     """Ribs along u from x0 to x1, side by side between y0 and y1 on a surface. Their ends stay open: something has to stand before them.
-    `x0` and `x1` can be functions of the height across them."""
-    paint = paint.but(glow=RIBBED)
+    `x0` and `x1` can be functions of the height across them. `wide` is for some that are twice as far apart as the others of a car."""
+    paint = paint.but(glow=RIBBED / 2 if wide else RIBBED)
     if kit.fine < 0.5:
         v = np.linspace(y0, y1, max(2, round((y1 - y0) / 0.16) + 1))
         across = np.c_[v, np.full(len(v), high * 0.45)]
         long = 6.0
     else:
-        across = rows(y0, y1, pitch, high)
+        across = rows(y0, y1, pitch, high, form)
     start, end = (np.broadcast_to(x(across[:, 0]) if callable(x) else x, len(across)).astype(float) for x in (x0, x1))
     t = np.linspace(0, 1, max(1, round((end.max() - start.min()) / long)) + 1)
     uu, vv = np.meshgrid(t, across[:, 0])

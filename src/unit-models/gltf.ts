@@ -72,15 +72,15 @@ function unpacked(mesh: THREE.Mesh, paints: Paint[]): THREE.BufferGeometry {
   return out;
 }
 
-/** How wide a pixel is across the ribs, in ribs. The normal comes smooth; near by it is that of each little face. */
+/** How wide a pixel is across the ribs, in ribs: half of `vFinish.w` says that they are twice as far apart. The normal comes smooth; near by it is that of each little face. */
 const RIBBED = (pitchM: number) => `
   float ribs = 0.0;
   {
     vec3 across = normalize(cross(vec3(1.0, 0.0, 0.0), vCarNormal));
-    float wide = (abs(dot(dFdx(vCar), across)) + abs(dot(dFdy(vCar), across))) / ${pitchM};
+    float wide = (abs(dot(dFdx(vCar), across)) + abs(dot(dFdy(vCar), across))) / ${pitchM} * vFinish.w, ribbed = step(0.4, vFinish.w);
     facet = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
-    ribs = vFinish.w * (1.0 - smoothstep(0.22, 0.65, wide));
-    smoothed = vFinish.w - ribs;
+    ribs = ribbed * (1.0 - smoothstep(0.22, 0.65, wide));
+    smoothed = ribbed - ribs;
   }`;
 
 /**
