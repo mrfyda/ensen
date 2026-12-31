@@ -29,7 +29,8 @@ export interface CabLight {
   mirrors: { top: THREE.Color; low: THREE.Color; land: THREE.Color };
 }
 
-export const ALONG = 8, OPENINGS = 5, LAMPS = 4;
+/** `OPENINGS`: the most a cab may have. */
+export const ALONG = 8, OPENINGS = 8, LAMPS = 4;
 /** How far off a lamp still tells in the cab, and how far out from a window it is asked for the sun (m). */
 const REACH_M = 20, OUT_M = 0.45;
 /** Sizes of lamps: a tube under its glass, and a window of a saloon. */
@@ -117,7 +118,7 @@ export class CabLightWatch {
     this.asked = true;
     const { renderer, probe: { uniforms }, target } = this, before = renderer.getRenderTarget(), { needsUpdate } = renderer.shadowMap;
     uniforms.sunMap.value = map;
-    for (const [name, of] of [["openAt", "at"], ["openX", "x"], ["openY", "y"]] as const) uniforms[name].value = openings.map((o) => o[of]);
+    for (const [name, of] of [["openAt", "at"], ["openX", "x"], ["openY", "y"]] as const) uniforms[name].value = Array.from({ length: OPENINGS }, (_, i) => (openings[i] ?? openings[0])[of]);
     this.plain.position.setFromMatrixPosition(this.stand);
     renderer.shadowMap.needsUpdate = false;
     renderer.setRenderTarget(target);

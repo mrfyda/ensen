@@ -99,7 +99,7 @@ def cycles(samples):
     bake.margin, bake.margin_type = 6, "EXTEND"
 
 
-def suns(lights, angle=2.0):
+def suns(lights, angle=4.0):
     """In place of the sky: lights far off, each as the way it stands (x, y, z) and its strength. What they give a face that looks straight at all of them comes to 1."""
     from mathutils import Vector
     scene, whole = bpy.context.scene, sum(share for *_, share in lights)

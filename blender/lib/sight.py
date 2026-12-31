@@ -36,86 +36,186 @@ def windows(tree, places):
     yaw, pitch = np.radians(np.arange(-180, 180, GRID)), np.radians(np.arange(-60, 76, GRID))
     a, b = np.meshgrid(yaw, pitch)
     ways = np.stack([-np.sin(a) * np.cos(b), np.sin(b), -np.cos(a) * np.cos(b)], -1)
-    starts, out, rims = [], [], []
-    for at in places:
-        far = _reach(tree, at, ways.reshape(-1, 3)).reshape(a.shape)
-        free = np.isinf(far)
-        starts.append(np.tile(at, (free.sum(), 1))); out.append(ways[free])
-        beside = np.roll(free, 1, 1) | np.roll(free, -1, 1)
-        beside[1:] |= free[:-1]; beside[:-1] |= free[1:]
-        rim = beside & ~free
+    solid = np.cos(b) * np.radians(GRID) ** 2
+    reach = [_reach(tree, at, ways.reshape(-1, 3)).reshape(a.shape) for at in places]
+    sky = [np.isinf(far) for far in reach]
+    left, tried, rims = [free.copy() for free in sky], [np.zeros_like(free) for free in sky], []
+    for at, far, free in zip(places, reach, sky):
+        rim = _beside(free) & ~free
         rims.append(at + ways[rim] * far[rim][:, None])
-    starts, out, rims = np.concatenate(starts), np.concatenate(out), np.concatenate(rims)
-    walls = [_outermost(rims, n, d) for n, d in _walls(rims, places[0])]
-    # A way out leaves by the first wall it comes to.
-    t = np.stack([np.where(out @ n < -1e-3, (d - starts @ n) / np.minimum(out @ n, -1e-3), np.inf) for n, d in walls], 1)
-    t[t <= 0] = np.inf
-    by = t.argmin(1)
-    found, gaps = [], []
-    for i, (n, d) in enumerate(walls):
-        mine = (by == i) & np.isfinite(t[:, i])
-        p = starts[mine] + out[mine] * t[mine, i][:, None]
+    rims, found, gaps = np.concatenate(rims), [], []
+    much = lambda cells: sum((c * solid).sum() for c in cells)
+    patches = [None] * len(places)
+    # Patch of sky after patch, the largest first: what is seen round it lies in the wall that the opening is in.
+    while True:
+        for k, (free, old) in enumerate(zip(left, tried)):
+            patches[k] = patches[k] or _largest(free & ~old, solid)
+        k = max(range(len(places)), key=lambda k: patches[k][0])
+        size, patch = patches[k]
+        if size < SEEN or len(gaps) > 60:
+            break
+        tried[k] |= patch
+        patches[k] = None
+        ring = _beside(patch, 2) & np.isfinite(reach[k])
+        wall = _wall(places[k] + ways[ring] * reach[k][ring][:, None], places[k])
+        for near in (0.1, 0.05):
+            if wall is not None:
+                about = _about(rims, wall, places[k], ways[patch])
+                wall = _wall(about[np.abs(about @ wall[0] - wall[1]) < near], places[k])
+        if wall is None:
+            continue
+        n, d = wall
+        # As far out as what is seen round it goes: all of that is to get its light.
+        off = _about(rims, wall, places[k], ways[patch]) @ n - d
+        off = off[np.abs(off) < 0.3]
+        if not len(off):
+            continue
+        d += float(np.percentile(off, 1)) - 0.005
         x = np.cross((0, 1, 0), n); x /= np.linalg.norm(x)
         y = np.cross(n, x)
-        on = np.c_[p @ x, p @ y]
-        for some in _patches(on):
-            lo, hi = np.percentile(on[some], 0.05, 0), np.percentile(on[some], 99.95, 0)
-            size, middle = (hi - lo) / 2, (hi + lo) / 2
-            if 4 * size.prod() < SMALLEST or size.min() < 0.04:
-                gaps.append((some.sum(), n * d + x * middle[0] + y * middle[1]))
-                continue
-            middle, size, r = _straight(tree, n, x, y, n * d, middle, size)
-            found.append((n * d + x * middle[0] + y * middle[1], x * size[0], y * size[1], r))
+        on = _met(places[k], ways[patch], n, d) @ np.stack([x, y], 1)
+        lo, hi = np.percentile(on, 0.5, 0), np.percentile(on, 99.5, 0)
+        if (hi - lo).max() > 4:                            # by a way that hardly leaves the wall
+            continue
+        middle, size, r, clear = _straight(tree, places, n, x, y, n * d, (hi + lo) / 2, (hi - lo) / 2)
+        at = n * d + x * middle[0] + y * middle[1]
+
+        def through(more):
+            t = [(d - p @ n) / np.minimum(ways @ n, -1e-3) for p in places]
+            on = [p + ways * far[..., None] - at for p, far in zip(places, t)]
+            return [(ways @ n < -1e-3) & (far > 0) & (np.abs(p @ x) < size[0] + more) & (np.abs(p @ y) < size[1] + more) for p, far in zip(on, t)]
+        mine = through(0)
+        new = much([m & c for m, c in zip(mine, left)]) / max(much([m & c for m, c in zip(mine, sky)]), 1e-9)
+        seen = np.mean([much([m & c]) > SEEN / 4 for m, c in zip(mine, left)])
+        # Past a window something else is met: what stands before that hid some of it.
+        past = any((at - a) @ (m := np.cross(x_, y_) / np.linalg.norm(np.cross(x_, y_))) < -0.03 and all(abs((at + (places[0] - at) * ((a - at) @ m) / ((places[0] - at) @ m) - a) @ v) < v @ v + 0.25 * np.linalg.norm(v) for v in (x_, y_)) for a, x_, y_, _ in found)
+        if 4 * size.prod() < SMALLEST or size.min() < 0.04 or clear < 0.6 or new < 0.4 or seen < 0.4 or past:
+            gaps.append((int(patch.sum()), at))
+            for old, m in zip(tried, mine):
+                old |= m
+            patches = [None] * len(places)
+            continue
+        found.append((at, x * size[0], y * size[1], r))
+        for c, m in zip(left, through(0.04)):
+            c &= ~m
+        patches = [None] * len(places)
+    print(f"  {100 * much(left) / much(sky):.1f} % of the sky seen is in none of the windows")
     return found, gaps
 
 
-def _walls(points, inside, near=0.025):
-    """The upright or leaning planes that most of the windows' rims lie in, as their normals into the cab and how far off they are."""
-    rng, left, out = np.random.default_rng(1), points, []
-    while len(out) < 8 and len(left) > max(60, 0.03 * len(points)):
-        best = (0, None, None)
-        for _ in range(900):
-            p, q, r = left[rng.choice(len(left), 3, False)]
-            n = np.cross(q - p, r - p)
-            if np.linalg.norm(n) < 0.02:
-                continue
-            n /= np.linalg.norm(n)
-            if abs(n[1]) > 0.6:
-                continue
-            square = np.abs(n) > np.cos(np.radians(7))
-            if square.any():
-                n = square * np.sign(n)
-            d = n @ (p + q + r) / 3
-            score = (np.abs(left @ n - d) < near).sum() * (1.15 if square.any() else 1)
-            if score > best[0]:
-                best = (score, n, d)
-        score, n, d = best
-        if n is None or score < 0.03 * len(points):
-            break
-        d = np.median((left @ n)[np.abs(left @ n - d) < near])
-        out.append((n, d) if n @ inside > d else (-n, -d))
-        left = left[np.abs(left @ n - d) > 0.06]
-    return out
+SEEN = 0.012                                               # of a sphere's 12.6: what of the sky an opening shows at the least
 
 
-def _outermost(rims, n, d, reach=0.3):
-    """The same plane, as far out as what is seen round its windows goes: all of that is to get their light."""
-    off = rims @ n - d
-    return n, d + float(np.percentile(off[np.abs(off) < reach], 1)) - 0.005
+def _beside(cells, wide=1):
+    """These cells of the view all round and those next to them."""
+    for _ in range(wide):
+        grown = cells | np.roll(cells, 1, 1) | np.roll(cells, -1, 1)
+        grown[1:] |= cells[:-1]; grown[:-1] |= cells[1:]
+        cells = grown
+    return cells
 
 
-CELL, STEP = 0.025, 0.01
+def _largest(cells, solid):
+    """How much of the view the largest patch of cells is that hang together, and the patch."""
+    runs, into, above = [], [], []
+    def root(i):
+        while into[i] != i:
+            i = into[i]
+        return i
+    for row, line in enumerate(cells):
+        ends = np.flatnonzero(np.diff(np.r_[0, line.astype(int), 0])).reshape(-1, 2)
+        here = range(len(runs), len(runs) + len(ends))
+        runs += [(row, a, b) for a, b in ends]; into += here
+        for i in here:
+            for j in above:
+                if runs[i][1] < runs[j][2] and runs[j][1] < runs[i][2]:
+                    into[root(i)] = root(j)
+        if len(ends) > 1 and line[0] and line[-1]:
+            into[root(here[0])] = root(here[-1])
+        above = here
+    size = {}
+    for i, (row, a, b) in enumerate(runs):
+        size[root(i)] = size.get(root(i), 0) + solid[row, a:b].sum()
+    patch = np.zeros_like(cells)
+    if not size:
+        return 0.0, patch
+    best = max(size, key=size.get)
+    for i, (row, a, b) in enumerate(runs):
+        patch[row, a:b] |= root(i) == best
+    return size[best], patch
 
 
-def _straight(tree, n, x, y, foot, middle, size, more=0.35, deep=0.15):
-    """An opening found at a slant, as it is seen square on from close before it: its middle, half its size, and how round its corners are."""
+def _about(points, wall, at, ways, beside=0.1):
+    """Those of the points that lie round where these ways go through a wall."""
+    n, d = wall
+    x = np.cross((0, 1, 0), n); x /= np.linalg.norm(x)
+    axes = np.stack([x, np.cross(n, x)], 1)
+    on, p = _met(at, ways, n, d) @ axes, points @ axes
+    if not len(on):
+        return points[:0]
+    return points[((p > np.percentile(on, 1, 0) - beside) & (p < np.percentile(on, 99, 0) + beside)).all(1)]
+
+
+def _met(at, ways, n, d):
+    """Where these ways go through a wall."""
+    down = ways @ n
+    some = down < -1e-3
+    t = (d - at @ n) / down[some]
+    return (at + ways[some] * t[:, None])[t > 0]
+
+
+def _wall(points, inside, near=0.02):
+    """The upright or leaning plane that most of these points lie in, as its normal into the cab and how far off it is."""
+    if len(points) < 12:
+        return None
+    points = points[np.random.default_rng(1).permutation(len(points))[:4000]]
+    rng, best = np.random.default_rng(1), (0, None, None)
+    for _ in range(1000):
+        p, q, r = points[rng.choice(len(points), 3, False)]
+        n = np.cross(q - p, r - p)
+        if np.linalg.norm(n) < 0.01:
+            continue
+        n /= np.linalg.norm(n)
+        d = n @ p
+        if n @ inside < d:
+            n = -n
+        # None leans out over the track.
+        if not -0.6 < n[1] < 0.08:
+            continue
+        # Most stand square across or along the train, and many upright.
+        flat = np.array([n[0], 0, n[2]]) / np.hypot(n[0], n[2])
+        square = np.abs(flat).max() > np.cos(np.radians(12))
+        if square:
+            flat = (np.abs(flat) > 0.5) * np.sign(flat)
+            n = flat if abs(n[1]) < 0.12 else flat * np.sqrt(1 - n[1] ** 2) + (0, n[1], 0)
+        d = n @ (p + q + r) / 3
+        score = (np.abs(points @ n - d) < near).sum() * (1.35 if square else 1)
+        if score > best[0]:
+            best = (score, n, d)
+    score, n, d = best
+    if n is None:
+        return None
+    d = np.median((points @ n)[np.abs(points @ n - d) < near])
+    return (n, d) if n @ inside > d else (-n, -d)
+
+
+STEP = 0.01
+
+
+def _straight(tree, places, n, x, y, foot, middle, size, more=0.35, deep=0.15):
+    """An opening found at a slant, as it is seen square on from close before it: its middle, half its size, how round its corners are, and how much of it is open."""
     us, vs = (np.arange(m - s - more, m + s + more, STEP) for m, s in zip(middle, size))
     out = Vector(-n)
-    free = np.array([[tree.ray_cast(Vector(foot + x * u + y * v + n * deep), out, deep + 0.05)[0] is None for v in vs] for u in us])
+
+    def open_(at):
+        # And inside the cab: past its walls all is open.
+        return tree.ray_cast(Vector(at), out, deep + 0.05)[0] is None and any(tree.ray_cast(p, Vector(at) - p, (Vector(at) - p).length)[0] is None for p in heads)
+    heads = [Vector(p) for p in places]
+    free = np.array([[open_(foot + x * u + y * v + n * deep) for v in vs] for u in us])
     # What is open belongs to it as far as it hangs together.
     mine, stack = np.zeros_like(free), [tuple(v) for v in np.argwhere(free) if abs(us[v[0]] - middle[0]) < size[0] / 2 and abs(vs[v[1]] - middle[1]) < size[1] / 2]
     if not stack:
-        return middle, size, 0.005
+        return middle, size, 0.005, 0.0
     while stack:
         i, j = stack.pop()
         if 0 <= i < len(us) and 0 <= j < len(vs) and free[i, j] and not mine[i, j]:
@@ -128,49 +228,31 @@ def _straight(tree, n, x, y, foot, middle, size, more=0.35, deep=0.15):
     (u0, u1), (v0, v1) = ends
     size = np.array([u1 - u0, v1 - v0]) / 2
     inside = mine[(us > u0) & (us < u1)][:, (vs > v0) & (vs < v1)]
-    return np.array([u0 + u1, v0 + v1]) / 2, size, float(np.clip(np.sqrt((~inside).sum() * STEP ** 2 / 0.8584), 0.005, min(0.14, 0.6 * size.min())))
+    return np.array([u0 + u1, v0 + v1]) / 2, size, float(np.clip(np.sqrt((~inside).sum() * STEP ** 2 / 0.8584), 0.005, min(0.14, 0.6 * size.min()))), float(inside.mean())
 
 
-def _patches(on):
-    """Which of the points lie together."""
-    if len(on) < 20:
-        return
-    at = np.floor(on / CELL).astype(int)
-    at -= at.min(0) - 2
-    full = np.zeros(at.max(0) + 3, bool)
-    full[at[:, 0], at[:, 1]] = True
-    grown = full.copy()
-    for axis in (0, 1):
-        grown |= np.roll(full, 1, axis) | np.roll(full, -1, axis)
-    label, n = np.zeros(grown.shape, int), 0
-    for seed in np.argwhere(grown):
-        if label[tuple(seed)]:
-            continue
-        n += 1
-        stack = [tuple(seed)]
-        while stack:
-            i, j = stack.pop()
-            if not (0 <= i < grown.shape[0] and 0 <= j < grown.shape[1]) or label[i, j] or not grown[i, j]:
-                continue
-            label[i, j] = n
-            stack += [(i + 1, j), (i - 1, j), (i, j + 1), (i, j - 1)]
-    mine = label[at[:, 0], at[:, 1]]
-    for k in range(1, n + 1):
-        if (mine == k).sum() >= 20:
-            yield mine == k
+BEHIND = 0.03
 
 
 def shell(windows, box):
     """Flat sheets that close a cab all round but for its windows: triangles. Walls overlap at their ends, and what of them is outside would throw daylight into the corners."""
     lo, hi = box[0] - 0.002, box[1] + 0.002
     facing = [np.cross(x, y) / np.linalg.norm(np.cross(x, y)) for _, x, y, _ in windows]
-    # On a side with a window the sheet lies where the window is.
+    # On a side with a window the sheet lies behind the window, and clear of the wall round it.
     planes = [(np.eye(3)[k] * s, s * (lo if s > 0 else hi)[k], []) for k in range(3) for s in (1, -1) if all(n[k] * s < 0.8 for n in facing)]
     for (at, x, y, _), n in zip(windows, facing):
-        same = next((holes for m, d, holes in planes if m @ n > 0.9999 and abs(d - at @ n) < 1e-3), None)
+        off = at @ n - BEHIND
+        same = next((i for i, (m, d, _) in enumerate(planes) if m @ n > 0.99 and abs(d - off) < 0.1), None)
         if same is None:
-            planes.append((n, at @ n, same := []))
-        same.append((at, x, y))
+            planes.append((n, off, []))
+        else:
+            planes[same] = (planes[same][0], min(planes[same][1], off), [])
+    # Windows of one wall hardly lie in one plane: a sheet has a hole for each that is behind it, too.
+    for m, d, holes in planes:
+        for (at, x, y, _), n in zip(windows, facing):
+            if m @ n > 0.7:
+                onto = lambda v, off: v - n * ((v @ m - off) / (n @ m))
+                holes.append((onto(at, d), *(onto(v * (1 + (0.01 + 1.5 * BEHIND) / np.linalg.norm(v)), 0) for v in (x, y))))
     out = []
     for i, (n, d, holes) in enumerate(planes):
         u = np.cross((0, 1, 0) if abs(n[1]) < 0.9 else (0, 0, 1), n); u /= np.linalg.norm(u)
@@ -188,7 +270,7 @@ def shell(windows, box):
             face = cut
         if len(face) < 3:
             continue
-        rings = [face] + [[at + 1.03 * (a * x + b * y) for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for at, x, y in holes]
+        rings = [face] + [[at + a * x + b * y for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))] for at, x, y in holes]
         flat, edges = [], []
         for ring in rings:
             edges += [(len(flat) + k, len(flat) + (k + 1) % len(ring)) for k in range(len(ring))]
@@ -197,6 +279,9 @@ def shell(windows, box):
         points = np.array([tuple(p) for p in points])
         for t in triangles:
             middle = points[list(t)].mean(0)
+            here = n * d + middle[0] * u + middle[1] * v
+            if any(here @ m < e - 1e-4 for j, (m, e, _) in enumerate(planes) if j != i):
+                continue
             if not any(abs((middle[0] - at @ u) * (u @ x) + (middle[1] - at @ v) * (v @ x)) < x @ x and abs((middle[0] - at @ u) * (u @ y) + (middle[1] - at @ v) * (v @ y)) < y @ y for at, x, y in holes):
                 out.append([n * d + a * u + b * v for a, b in points[list(t)]])
     return np.array(out)
@@ -211,7 +296,8 @@ def ledges(tree, box):
     floor = np.percentile(high[high > -8], 1)
     count, edges = np.histogram(high[high > floor + 0.25], np.arange(floor, 0, 0.01))
     weight = np.convolve(count, (1, 1, 1), "same")
-    levels = []
+    # The hood by its crest, which is higher than most of it where it falls off towards the glass.
+    levels = [float(np.median(high[np.abs(xs) < 0.7].max(1)))]
     for k in np.argsort(-weight):
         y = edges[k] + 0.005
         if weight[k] > 0.03 * high.size and all(abs(y - other) > 0.08 for other in levels):
@@ -224,7 +310,9 @@ def ledges(tree, box):
         y -= 0.015
         line = []
         for x, column in zip(xs, high):
+            # From the crest on: before it the hood may fall off towards the glass.
             solid = np.flatnonzero(column >= y)
+            solid = solid[solid >= column[zs < -0.3].argmax()] if column.max() >= y else solid
             end = z0 - 1.0
             if len(solid):
                 past = np.flatnonzero(np.diff(solid) > 3)
@@ -247,3 +335,45 @@ def rod(points):
     s = np.clip(on[:, 0] - (lo[0] + hi[0]) / 2, -half, half)
     away = np.linalg.norm(points - middle - s[:, None] * axes[0], axis=1)
     return middle - half * axes[0], middle + half * axes[0], float(r), float(np.abs(away - r).mean() / max(r, 1e-4))
+
+
+def board(triangles):
+    """A mesh as a flat board, if it is about that: its middle, and from there to two of its edges."""
+    points = triangles.reshape(-1, 3)
+    _, _, axes = np.linalg.svd(points - points.mean(0), full_matrices=False)
+    on = points @ axes.T
+    lo, hi = on.min(0), on.max(0)
+    middle, half = (lo + hi) / 2 @ axes, (hi - lo) / 2
+    if half[2] > 0.1:
+        return None
+    tree, out = tree_of(triangles), Vector(axes[2])
+    full = np.mean([tree.ray_cast(Vector(middle + a * half[0] * axes[0] + b * half[1] * axes[1] - 2 * half[2] * axes[2] - 0.01 * axes[2]), out)[0] is not None for a in np.linspace(-0.95, 0.95, 20) for b in np.linspace(-0.95, 0.95, 20)])
+    return (middle, axes[0] * half[0], axes[1] * half[1]) if full > 0.8 else None
+
+
+def screens(meshes, windows, spots, above, most=3, least=0.012):
+    """What stands before the windows, as boards: of what is seen of them from these spots it hides that share or more. What ends below `above` counts as a hood or a desk."""
+    hidden, whole = {}, 0
+    owner = np.concatenate([[i] * len(P) for i, P in enumerate(meshes)])
+    tree = tree_of(np.concatenate(meshes))
+    for at, x, y, _ in windows:
+        n = np.cross(x, y) / np.linalg.norm(np.cross(x, y))
+        for spot in spots:
+            if (spot - at) @ n < 0.1:
+                continue
+            for a in np.linspace(-0.9, 0.9, 7):
+                for b in np.linspace(-0.9, 0.9, 7):
+                    way = at + a * x + b * y - spot
+                    share = np.linalg.norm(np.cross(x, y)) * abs(way @ n) / np.linalg.norm(way) ** 3
+                    whole += share
+                    hit, _, i, t = tree.ray_cast(Vector(spot), Vector(way), np.linalg.norm(way))
+                    # Not the wall that the window is in.
+                    if hit is not None and t > 0.08 and hit.y > above and (np.array(hit) - at) @ n > 0.08:
+                        hidden[owner[i]] = hidden.get(owner[i], 0) + share
+    out = []
+    for share, i in sorted(((share / whole, i) for i, share in hidden.items() if share > least * whole), reverse=True):
+        flat = board(meshes[i])
+        print(f"  mesh {i} hides {100 * share:.1f} % of the windows" + ("" if flat else ", and is no flat board"))
+        if flat and len(out) < most:
+            out.append((share, i, *flat))
+    return out

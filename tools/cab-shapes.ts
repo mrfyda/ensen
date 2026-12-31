@@ -27,6 +27,8 @@ if (!id || !out) throw new Error("node tools/cab-shapes.ts <train id> <out folde
 const WORN = 0.8;
 /** How far a paint is grained and worn: moulded plastic with both, and what is only worn. The game takes it for the wear that the 3500's paints have. */
 const GRAINED = 1, RUBBED = 0.4;
+/** How bright what is seen through is from which on it is a box or a cover to be seen, and no pane that only shines. */
+const TINTED = 0.1;
 /** The most light of its own that a paint can have (GLOW in gltf.ts). */
 const MOST_GLOW = 2;
 const REST: CabState = { kmh: 0, notch: 0, atEnd: false, vigilance: false, doorsOpen: false };
@@ -66,6 +68,7 @@ function kindOf(m: THREE.MeshStandardMaterial): "paper" | "screen" | "print" | "
   if (m.map && m.map === cab.card?.sheet) return "paper";
   if (rewritten.has(m)) return "screen";
   if (changes.has(m) || (m.map && m.map.wrapS !== THREE.RepeatWrapping)) return "print";
+  if (m.transparent && light(m.color) > TINTED) return "print";
   if (m.map) told.add("a tiled picture is left out, its paint alone stays");
   return m.transparent ? "glass" : "solid";
 }

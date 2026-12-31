@@ -28,7 +28,6 @@ const SUN_IN = 2.8, LAMPS_IN = 2.4, MIRRORED = 2.6;
 const CALM = 0.6;
 
 export const CAB_RAYS = `
-  #define WINDOWS ${OPENINGS}
   #define DULL 0.43
   uniform vec4 winAt[WINDOWS], winX[WINDOWS], winY[WINDOWS]; uniform vec4 winIn[WINDOWS]; uniform vec4 rodA[RODS]; uniform vec3 rodB[RODS];
   #if SCREENS > 0
@@ -96,7 +95,7 @@ export const CAB_RAYS = `
   }
   /** How much of the sun gets to that place of a window. */
   float sunAtWindow(vec3 where) {
-    vec4 s = texture2D(sunSeen, vec2(clamp(where.x, ${(0.5 / ALONG).toFixed(4)}, ${(1 - 0.5 / ALONG).toFixed(4)}), (where.z + 0.5) / float(WINDOWS)));
+    vec4 s = texture2D(sunSeen, vec2(clamp(where.x, ${(0.5 / ALONG).toFixed(4)}, ${(1 - 0.5 / ALONG).toFixed(4)}), (where.z + 0.5) / ${OPENINGS}.0));
     float v = clamp(where.y * 4.0 - 0.5, 0.0, 3.0);
     return v < 1.0 ? mix(s.x, s.y, v) : v < 2.0 ? mix(s.y, s.z, v - 1.0) : mix(s.z, s.w, v - 2.0);
   }`;
@@ -195,7 +194,7 @@ export class CabRays {
     this.eye = new THREE.Vector3().fromArray(shape.eye);
     const v = (p: THREE.Vector3Tuple) => new THREE.Vector3(...p), axis = (p: THREE.Vector3Tuple) => { const a = v(p), long = a.length(); return new THREE.Vector4(a.x / long, a.y / long, a.z / long, long); };
     const { windows, screens, ledges, rods } = shape, [x0, x1] = [ledges[0].line[0][0], ledges[0].line.at(-1)![0]];
-    if (windows.length !== OPENINGS || ledges.length !== 2) throw new Error("a baked cab has five windows and two ledges");
+    if (!windows.length || windows.length > OPENINGS || ledges.length !== 2) throw new Error(`a baked cab has up to ${OPENINGS} windows, and two ledges`);
     const lines = new Float32Array(LINE_PX * 2);
     ledges.forEach(({ line }, k) => {
       for (let i = 0; i < LINE_PX; i++) {
@@ -207,7 +206,7 @@ export class CabRays {
     for (const t of [half, this.seen]) { t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; }
     this.openings = windows.map(({ at, x, y }) => ({ at: v(at).sub(this.eye), x: v(x), y: v(y) }));
     this.moving = rods.flatMap(({ a, b, part }, i) => (part ? [{ i, part, a: v(a), b: v(b) }] : []));
-    this.defines = { SCREENS: screens.length, RODS: rods.length, RODS_TOP: ledges[0].y.toFixed(3), ...(shine ? { ROOM: "", BEAM: "" } : {}) };
+    this.defines = { WINDOWS: windows.length, SCREENS: screens.length, RODS: rods.length, RODS_TOP: ledges[0].y.toFixed(3), ...(shine ? { ROOM: "", BEAM: "" } : {}) };
     const nothing = { at: new THREE.Vector3(), out: new THREE.Vector3(0, 1, 0), color: new THREE.Color(0) }, lit = pad(emitters, EMITTERS, nothing);
     this.uniforms = {
       winAt: { value: windows.map(({ at, round }) => new THREE.Vector4(...at, round)) }, winX: { value: windows.map(({ x }) => axis(x)) }, winY: { value: windows.map(({ y }) => axis(y)) }, winIn: { value: windows.map(({ at, x, y }) => { const n = v(x).cross(v(y)).normalize(); return new THREE.Vector4(n.x, n.y, n.z, n.dot(v(at))); }) },

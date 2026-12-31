@@ -25,7 +25,7 @@ LARGE = 0.02                                               # square metres from 
 CUT, CUT_PRINT = 0.05, 0.04                                # how long an edge may be where the light is kept at corners (m)
 PRINTED = (0.3, 0.3, 0.3)                                  # what is printed throws back as much light as grey does
 RODS = 10
-USUAL = 0.045                                              # of the sky's light falls on instruments, as on those of the 3500: an eye gets used to a darker cab
+USUAL = 0.065                                              # of the sky's light falls on instruments: with that cabs are as bright as when the game lights them live. By eye
 LIFTED = 0.0004                                            # how far before what it lies on a print looks at the light (m)
 
 
@@ -80,20 +80,47 @@ def seen(P, two, eyes, tree, first):
     return before, behind
 
 
-def evened(light, P, N, owner):
-    """The light on each flat print as it changes evenly across it: on something white the grain of a few corners would be seen as clouds."""
-    out = light.copy()
-    for k in range(owner.max() + 1):
-        mine = np.flatnonzero(owner == k)
-        if len(mine) < 9 or np.ptp(N[mine], axis=0).max() > 0.05:
-            continue
-        p = P[mine] - P[mine].mean(0)
-        _, _, axes = np.linalg.svd(p, full_matrices=False)
-        u, v = (p @ axes[:2].T / max(np.abs(p).max(), 1e-6)).T
-        terms = np.stack([np.ones_like(u), u, v, u * u, u * v, v * v], 1)
-        fit = terms @ np.linalg.lstsq(terms, light[mine], rcond=None)[0]
-        out[mine] = np.clip(fit, light[mine].min(), light[mine].max())
-    return out
+def looks(P, N, seed):
+    """Places all over a print, as tiny triangles a little before it: how much light falls on it is asked there, for its corners may lie under a frame."""
+    rng, area = np.random.default_rng(seed), np.linalg.norm(np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]), axis=1)
+    n = int(np.clip(area.sum() / 2 / 0.015 ** 2, 16, 80))
+    t, w = rng.choice(len(P), n, p=area / area.sum()), rng.dirichlet((1, 1, 1), n)
+    at, out = np.einsum("ij,ijk->ik", w, P[t]), np.einsum("ij,ijk->ik", w, N[t])
+    out /= np.linalg.norm(out, axis=1, keepdims=True)
+    side = P[t][:, 1] - P[t][:, 0]
+    side = 2e-4 * side / np.linalg.norm(side, axis=1, keepdims=True)
+    up = np.cross(out, side)
+    return np.stack([at - side - up / 2, at + side - up / 2, at + up], 1) + LIFTED * out[:, None], np.repeat(out[:, None], 3, 1)
+
+
+def spread(light, open_, P, N, at):
+    """What falls on a print, asked at P, at its corners `at`: as it changes evenly across a flat one, for on something white the grain of a few places would be seen as clouds."""
+    p, light = P[open_], light[open_]
+    if len(p) > 8 and np.ptp(N[open_], axis=0).max() < 0.05:
+        middle = p.mean(0)
+        _, _, axes = np.linalg.svd(p - middle, full_matrices=False)
+        size = max(np.abs(p - middle).max(), 1e-6)
+        terms = lambda q: (lambda u, v: np.stack([np.ones_like(u), u, v, u * u, u * v, v * v], 1))(*((q - middle) @ axes[:2].T / size).T)
+        return np.clip(terms(at) @ np.linalg.lstsq(terms(p), light, rcond=None)[0], light.min(), light.max())
+    near = 1 / (np.linalg.norm(at[:, None] - p[None], axis=2) ** 2 + 1e-5)
+    return near @ light / near.sum(1)
+
+
+def covered(P, N, tree):
+    """Which corners lie right under something, such as those of a display under its frame: they are not seen, but the light at them would darken the face between them."""
+    return np.array([tree.ray_cast(Vector(p + 3e-4 * n), Vector(n), 0.008)[0] is not None for p, n in zip(P, N)])
+
+
+def from_beside(light, under, faces):
+    """The light at those corners as it is at the nearest ones that are open."""
+    out, known, pairs = light.copy(), ~under, np.concatenate([faces[:, [a, b]] for a in range(3) for b in range(3) if a != b])
+    for _ in range(4):
+        use = pairs[known[pairs[:, 1]] & ~known[pairs[:, 0]]]
+        much, count = np.bincount(use[:, 0], out[use[:, 1]], len(out)), np.bincount(use[:, 0], minlength=len(out))
+        new = count > 0
+        out[new] = much[new] / count[new]
+        known |= new
+    return np.maximum(light, out)
 
 
 def portals(windows):
@@ -130,7 +157,10 @@ def main():
     for m in made["meshes"]:
         t = raw[m["first"] // 3:(m["first"] + m["count"]) // 3]
         P, N, UV = t[:, :, :3], t[:, :, 3:6], t[:, :, 6:]
-        good = np.linalg.norm(np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]), axis=1) > 1e-12
+        out = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0])
+        good = np.linalg.norm(out, axis=1) > 1e-12
+        # A shape that was mirrored in code may have its normals behind the side that is drawn.
+        N = np.where((np.einsum("ij,ikj->i", out, N) < 0)[:, None, None], -N, N)
         r, g, b, rough, metal, glow, grained = m["paint"]
         pieces.append(dict(m, P=P[good], N=N[good], UV=UV[good], paint=np.array([r, g, b, rough, metal, grained, glow])))
     placed = lambda p: p["P"] if p["part"] < 0 else frames[p["part"]].move(p["P"])
@@ -164,6 +194,11 @@ def main():
             rods.append((r * (np.linalg.norm(b - a) + r) * (3 if p["part"] >= 0 else 0.2 if outside else 1), dict(a=a.round(5).tolist(), b=b.round(5).tolist(), r=round(r, 5), **(dict(part=f"move-{p['part']}") if p["part"] >= 0 else {}))))
     rods = [one for _, one in sorted(rods, key=lambda v: -v[0])[:RODS]]
     print(f"  {len(rods)} rods, {sum('part' in one for one in rods)} of them moving")
+    boards = [p["P"] for p in large]
+    spots = [placed(p).mean((0, 1)) + 0.01 * p["N"].mean((0, 1)) for p in pieces if p["kind"] in ("print", "screen", "paper") and p["part"] < 0]
+    screens = sight.screens(boards, windows, [*spots[::max(1, len(spots) // 24)], *places[:6]], ledges[0]["y"] + 0.03)
+    for share, i, at, x, y in screens:
+        print(f"  screen {large[i]['node']} before {100 * share:.1f} % of the windows, {2 * np.linalg.norm(x):.2f} x {2 * np.linalg.norm(y):.2f} m at {at.round(2)}")
     told("looked round")
 
     # ── The shapes, by how their light is kept ──
@@ -187,7 +222,8 @@ def main():
             P, N, UV = split(P, N, UV, CUT)
             small.append((P, N, paints(p, len(P))))
     together = lambda some: bake.weld(*(np.concatenate(v) for v in zip(*some)), FINE)
-    corners = [daylight.add("parts", together(small), collection)]
+    parts = together(small)
+    corners, under = [daylight.add("parts", parts, collection)], covered(parts[0], parts[1], tree)
     walls = sight.shell(windows, box)
     unseen.append((walls, np.zeros_like(walls) + (0, 1, 0), np.zeros((len(walls), 7))))
     hidden = daylight.add("unseen", together(unseen), collection)
@@ -196,7 +232,7 @@ def main():
         if own:
             corners.append(daylight.add(f"move-{k}", together([(P, N, paints(p, len(P))) for P, N, p in own]), collection, frame))
     # What is printed only looks at the light, and stands in nobody's way. One that lies wholly under another is left out.
-    printed, bearing = [], []
+    printed, bearing, asked = [], [], []
     flat = [p for p in pieces if p["kind"] in ("print", "screen", "paper")]
     over = [sight.tree_of(placed(p)) if not p["clear"] else None for p in flat]
     for i, p in enumerate(flat):
@@ -207,11 +243,15 @@ def main():
         P, N, UV = split_in_order(placed(p), p["N"] if p["part"] < 0 else p["N"] @ frames[p["part"]].axes, p["UV"], CUT_PRINT)
         printed.append((P, N, np.dstack([np.tile([*PRINTED, 0.5, 0, 0, 0], (len(P), 3, 1)), UV])))
         bearing.append([p["node"], len(P), p["part"], p["kind"]])
+        asked.append(looks(P, N, i))
     P, N, C = (np.concatenate(v) for v in zip(*printed))
     key = np.unique(np.round(np.c_[P.reshape(-1, 3) * FINE, N.reshape(-1, 3) * 100, C.reshape(-1, 9)[:, 7:] * 4096, np.repeat(np.arange(len(bearing)), [3 * b[1] for b in bearing])]).astype(np.int64), axis=0, return_index=True, return_inverse=True)
     one, c = key[1], C.reshape(-1, 9)
-    prints = daylight.add("prints", (P.reshape(-1, 3)[one] + LIFTED * N.reshape(-1, 3)[one], N.reshape(-1, 3)[one], c[one][:, :7], key[2].reshape(-1, 3)), collection)
+    prints = daylight.add("prints", (P.reshape(-1, 3)[one], N.reshape(-1, 3)[one], c[one][:, :7], key[2].reshape(-1, 3)), collection)
     with_uv(prints, c[one][:, 7:])
+    prints.hide_render = True
+    where, facing = (np.concatenate(v).reshape(-1, 3) for v in zip(*asked))
+    asking = daylight.add("asking", (where, facing, np.tile([*PRINTED, 0.5, 0, 0, 0], (len(where), 1)), np.arange(len(where)).reshape(-1, 3)), collection)
     room = daylight.spread_out(zones, SIZE)
     room.name = "room"
     told(f"laid out: {len(room.data.polygons)} triangles in the picture, {sum(len(ob.data.polygons) for ob in corners)} by their corners, {len(hidden.data.polygons)} never seen")
@@ -221,17 +261,28 @@ def main():
     portals(windows)
     daylight.cycles(samples)
     for flag in ("visible_diffuse", "visible_shadow", "visible_glossy", "visible_transmission"):
-        setattr(prints, flag, False)
+        setattr(asking, flag, False)
     moving = corners[1:]
-    for ob in (prints, *moving):
+    for ob in (asking, *moving):
         ob.hide_render = True
     picture = daylight.smooth(daylight.to_picture(room, SIZE), folder)
     told("light map")
-    for ob in (prints, *moving):
+    for ob in (asking, *moving):
         ob.hide_render = False
-    falls = daylight.to_corners([*corners, prints])
-    owner = key[0][:, -1]
-    falls["prints"] = evened(falls["prints"], P.reshape(-1, 3)[one], N.reshape(-1, 3)[one], owner)
+    falls = daylight.to_corners([*corners, asking])
+    owner, whose, corner = key[0][:, -1], np.repeat(np.arange(len(asked)), [len(p) for p, _ in asked]), P.reshape(-1, 3)[one]
+    spots_, facing = where.reshape(-1, 3, 3).mean(1), facing.reshape(-1, 3, 3)[:, 0]
+    sky = falls.pop("asking").reshape(-1, 3).mean(1)
+    # What lies under a frame or a hand's root is as bright as what is beside it.
+    open_ = np.concatenate([sky[whose == k] >= 0.2 * np.percentile(sky[whose == k], 80) for k in range(len(asked))])
+
+    def on_prints(light):
+        out = np.empty(len(owner))
+        for k in range(len(asked)):
+            m = whose == k
+            out[owner == k] = spread(light[m], open_[m], spots_[m], facing[m], corner[owner == k])
+        return out
+    falls["prints"], falls["parts"] = on_prints(sky), from_beside(falls["parts"], under, parts[3])
     used = USUAL / np.median(falls["prints"])
     picture[:, :, :3] *= used
     told(f"corners: all is made {used:.2f} times as bright")
@@ -240,12 +291,13 @@ def main():
         bpy.data.objects.remove(ob)
     daylight.suns([one for one in made["lights"] if one[2] < 0.5])
     bpy.context.scene.cycles.samples = min(samples, 96)
-    for ob in (prints, *moving):
+    for ob in (asking, *moving):
         ob.hide_render = True
     beam = daylight.smooth(daylight.to_picture(room, SIZE), folder)
-    for ob in (prints, *moving):
+    for ob in (asking, *moving):
         ob.hide_render = False
-    beams = daylight.to_corners([*corners, prints])
+    beams = daylight.to_corners([*corners, asking])
+    beams["prints"], beams["parts"] = on_prints(beams.pop("asking").reshape(-1, 3).mean(1)), from_beside(beams["parts"], under, parts[3])
     for ob in (*corners, prints):
         ob.data.attributes.new("_BEAM", "FLOAT", "POINT").data.foreach_set("value", np.sqrt(np.clip(beams[ob.name], 0, 1)).astype(np.float32))
     told("window lights")
@@ -256,9 +308,7 @@ def main():
         colour.data.foreach_set("color", c)
 
     # ── The files ──
-    at = np.empty(len(prints.data.vertices) * 3); prints.data.vertices.foreach_get("co", at)
-    prints.data.vertices.foreach_set("co", at - (LIFTED * N.reshape(-1, 3)[one] @ daylight.TO_BLENDER.T).ravel())
-    for ob in [hidden, *(ob for ob in collection.objects if ob.type == "LIGHT")]:
+    for ob in [hidden, asking, *(ob for ob in collection.objects if ob.type == "LIGHT")]:
         bpy.data.objects.remove(ob)
     glass = [(placed(p), p["N"], paints(p, len(p["P"]))) for p in pieces if p["kind"] == "glass"]
     if glass:
@@ -267,7 +317,7 @@ def main():
     (folder / f"{name}-cab.json").write_text(json.dumps(dict(
         eye=[0, 0, 0], nodes=made["nodes"], corners=int(sum(m["count"] for m in made["meshes"])), bears=bearing, moves=[p["node"] for p in made["parts"]],
         moving={ob.name: frames[int(ob.name[5:])].twelve for ob in moving}, frames=[f.twelve for f in frames],
-        windows=[dict(at=place(at), x=place(x), y=place(y), round=round(r, 4)) for at, x, y, r in windows], screens=[], rods=rods, ledges=ledges)))
+        windows=[dict(at=place(at), x=place(x), y=place(y), round=round(r, 4)) for at, x, y, r in windows], screens=[dict(at=place(at), x=place(x), y=place(y)) for _, _, at, x, y in screens], rods=rods, ledges=ledges)))
     daylight.save_greys([picture[:, :, :3] @ (0.2126, 0.7152, 0.0722), beam[:, :, 0]], folder / f"{name}-cab.webp")
     bpy.ops.wm.save_as_mainfile(filepath=str(folder / f"{name}-cab.blend"), compress=True)
     bpy.ops.export_scene.gltf(
