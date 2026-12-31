@@ -11,6 +11,8 @@ import type { Print } from "./baked-cab.ts";
 import type { DialFace, Paint } from "./cab-kit.ts";
 
 export { FIGURES, LIT };
+/** The red figures are brighter than the lamps. By eye. */
+export const FIGURE_LIT = 1.8;
 
 type Ctx = CanvasRenderingContext2D;
 const deg = THREE.MathUtils.degToRad, INK = "#dcdedd";
@@ -56,7 +58,7 @@ const speed: Paint = (c) => {
 const kilo = (unit: string): Paint => (c) => { hourglass(c); write(c, unit, 0, 0.525, 0.150, 600, DIN); small(c, 0, 0.250, 0.20, 0.016); small(c, 0, 0.845, 0.30, 0.024); };
 const effort: Paint = (c) => { kilo("kN")(c); bent(c, "FRENAGEM", -52, 11.5); bent(c, "TRACÇÃO", 52, 11.5); };
 const air = (text: string): Paint => (c) => {
-  write(c, text, 0, -0.290, 0.075, 500); write(c, "bar", 0, 0.470, 0.110, 500, DIN);
+  write(c, text, 0, -0.290, 0.066, 500); write(c, "bar", 0, 0.470, 0.110, 500, DIN);
   small(c, 0, 0.610, 0.32, 0.030);
   c.globalAlpha = 0.75; c.beginPath(); for (const [x, y] of [[-0.170, 0.760], [0, 0.690], [0.170, 0.760], [0.110, 0.820], [-0.110, 0.820]]) c.lineTo(x, y); c.closePath(); c.fill(); c.globalAlpha = 1;
 };
@@ -77,7 +79,7 @@ const LAMPS: [colour: string, paint: Paint][] = [
   }],
   ["#dcc428", words(0.0086, "H.M")],
   ["#d8692c", (c) => { shoe(c); write(c, "AVARIA", 0.0085, -0.0052, 0.0025, 700); write(c, "e.p", 0.0085, 0.0062, 0.0025, 700); }],
-  ["#c8203a", words(0.0036, "CONVEL", "DESLIGADO")], ["#2a80bc", words(0.0036, "ALARME", "PASSAGEIROS")],
+  ["#c8203a", words(0.0036, "CONVEL", "DESLIGADO")], ["#2a80bc", words(0.0031, "ALARME", "PASSAGEIROS")],
   ["#d8692c", (c) => { c.lineWidth = 0.0005; for (const x of [-0.0098, 0.0098]) { c.strokeRect(x - 0.0044, -0.0085, 0.0088, 0.0170); c.strokeRect(x - 0.0024, -0.0062, 0.0048, 0.0058); c.strokeRect(x - 0.0024, 0.0008, 0.0048, 0.0058); } }],
   ["#dcc428", (c) => {
     c.lineWidth = 0.0006; stroke(c, [-0.0110, -0.0045], [-0.0088, 0.0036], [-0.0066, -0.0045], [-0.0044, 0.0036], [-0.0022, -0.0045], [0, 0.0036], [0.0022, -0.0045]);
@@ -103,26 +105,26 @@ const SCREEN = { w: 0.1330, h: 0.0705, fine: 7200 };
 /** What it says now: a line of what is asked for, and two of figures. */
 export const saying = { asked: "", effort: "", speed: "" };
 const screen: Paint = (c) => {
-  const { fine, w, h } = SCREEN, left = -0.0385;
+  const { fine, w, h } = SCREEN, left = -0.0410;
   c.setTransform(fine, 0, 0, fine, (w * fine) / 2, (h * fine) / 2);
-  c.fillStyle = "#c3d0c2"; c.fillRect(-w / 2, -h / 2, w, h);
-  c.fillStyle = c.strokeStyle = "#26302c";
+  c.fillStyle = "#a9b8a9"; c.fillRect(-w / 2, -h / 2, w, h);
+  c.fillStyle = c.strokeStyle = "#141b18";
   c.lineWidth = 0.0004; c.strokeRect(-0.0655, -0.0338, 0.0200, 0.0300);
   c.textAlign = "left"; c.textBaseline = "middle";
-  const text = (t: string, x: number, y: number, size = 0.0052) => fillText(c, `500 ${size}px ui-monospace, Menlo, monospace`, t, x, y);
+  const text = (t: string, x: number, y: number, size = 0.0066) => fillText(c, `500 ${size}px ui-monospace, Menlo, monospace`, t, x, y);
   text(saying.asked, left, -0.0260); 
-  text(saying.effort, left + 0.0060, -0.0040); text(saying.speed, left + 0.0060, 0.0060);
+  text(saying.effort, left + 0.0060, -0.0060); text(saying.speed, left + 0.0060, 0.0060);
   c.fillRect(-w / 2, 0.0275, 0.0330, 0.0080); stroke(c, [-w / 2, 0.0275], [w / 2, 0.0275]);
-  c.fillStyle = "#c3d0c2"; text("Motora:", -0.0650, 0.0314, 0.0046);
-  c.fillStyle = "#26302c"; text("01", -0.0300, 0.0314, 0.0046);
+  c.fillStyle = "#a9b8a9"; text("Motora:", -0.0650, 0.0314, 0.0046);
+  c.fillStyle = "#141b18"; text("01", -0.0300, 0.0314, 0.0046);
 };
 
 // ── Labels ───────────────────────────────────────────────────────────────
 const name = (w: number, text: string, h = 0.0034): Print => drawn(w, 0.0058, 9000, (c) => { c.fillStyle = "#e4e3dc"; write(c, text, 0, 0, h, 600); }, { glow: 0.06 });
 /** Under a switch, with the mark beside its slot. */
-const plate = (...lines: string[]): Print => drawn(0.0340, 0.0250, 8000, (c) => {
-  c.fillStyle = "#26262a"; lines.forEach((t, i) => { const long = Math.min(1, 13.5 / t.length); c.save(); c.scale(long, 1); write(c, t, 0, -0.0004 + (i - (lines.length - 1) / 2) * 0.0046, 0.0032, 500); c.restore(); });
-  round(c, 0.0112, -0.0118 + 0.0006, 0.0007); c.fill();
+const plate = (...lines: string[]): Print => drawn(0.0340, 0.0280, 8000, (c) => {
+  c.fillStyle = "#26262a"; lines.forEach((t, i) => { const long = Math.min(1, 13.5 / t.length); c.save(); c.scale(long, 1); write(c, t, 0, 0.0094 + (i - (lines.length - 1) / 2) * 0.0036, 0.0031, 500); c.restore(); });
+  round(c, 0.0112, -0.0040, 0.0009); c.fill();
 }, { glow: 0, rough: 0.45 });
 const SWITCHES = [["Pantógrafo"], ["Disjuntor", "Principal"], ["Areeiros"], ["Livro", "Horário"], ["Iluminação", "Instrumentos"], ["Iluminação", "Cabine"], ["Teste", "Lâmpadas"], ["Iluminação", "Ind. Destino"], ["Iluminação", "Passageiros"], ["Faróis", "Principais"], ["Selecção", "Portas"], []];
 /** Words on the desk, each at its place about the middle of the print. */
@@ -166,10 +168,10 @@ const screenKeys: Paint = (c) => {
 
 export const PRINTS: Record<string, Print> = {
   "dial-speed": dial(720, SPEED, [10, 5, 20], [0.150, 0.630, 0.760, 0.915], speed), "dial-effort": dial(720, EFFORT, [50, 10, 50], [0.150, 0.640, 0.790, 0.925], effort), "dial-volts": dial(720, VOLTS, [5, 1, 5], [0.140, 0.640, 0.790, 0.920], kilo("kV")),
-  "dial-cylinder": dial(460, CYLINDER, [1, 0.1, 1], [0.110, 0.590, 0.700, 0.860], air("CF. Freio. BF")), "dial-pipe": dial(460, PIPE, [1, 0.2, 1], [0.110, 0.590, 0.700, 0.860], air("RP. Cond. Geral")),
+  "dial-cylinder": dial(460, CYLINDER, [1, 0.1, 1], [0.110, 0.590, 0.700, 0.860], air("Cilindro Freio")), "dial-pipe": dial(460, PIPE, [1, 0.2, 1], [0.110, 0.590, 0.700, 0.860], air("Conduta Geral")),
   ...Object.fromEntries(LAMPS.map((l, i) => [`lamp-${i}`, lamp(l, i)])),
   ...Object.fromEntries([0, 1, 2].flatMap((n) => [0, 1, 2, 3, 4, 5, 6].map((s) => [`figure-${n}-${s}`, figure]))),
-  screen: { wide: Math.round(SCREEN.w * SCREEN.fine), high: Math.round(SCREEN.h * SCREEN.fine), paint: screen, glow: 0.42, matt: 0.4, rough: 0.2, lights: [0.30, 0.34, 0.30], live: true },
+  screen: { wide: Math.round(SCREEN.w * SCREEN.fine), high: Math.round(SCREEN.h * SCREEN.fine), paint: screen, glow: 0.32, matt: 0.34, rough: 0.2, lights: [0.16, 0.19, 0.16], live: true },
   strip: drawn(0.595, 0.0090, 3400, strip, { glow: 0.06 }), wheels: drawn(0.166, 0.0110, 6000, wheels("121080679"), { glow: 0.08 }),
   "keys-screen": drawn(0.1960, 0.0860, 5600, screenKeys, { glow: 0 }), "keys-sign": drawn(0.1510, 0.0740, 6000, signKeys, { glow: 0.03 }), "keys-radio": drawn(0.1380, 0.0720, 6000, radioKeys, { glow: 0 }),
   maker: drawn(0.0230, 0.0040, 12000, (c) => { c.fillStyle = "#9c9a92"; write(c, "SIEMENS", 0, 0, 0.0030, 700); }, { glow: 0.02 }),

@@ -6,7 +6,7 @@ import * as THREE from "three";
 import { createInstruments } from "../hud-skins/cp-uqe-2300.ts";
 import { bakedCab } from "./baked-cab.ts";
 import { angleOf } from "./cab-kit.ts";
-import { CYLINDER, EFFORT, FIGURES, LAMP, LIT, PIPE, PRINTS, saying, SPEED, UNLIT, VOLTS } from "./cp-uqe-2300-faces.ts";
+import { CYLINDER, EFFORT, FIGURE_LIT, FIGURES, LAMP, LIT, PIPE, PRINTS, saying, SPEED, UNLIT, VOLTS } from "./cp-uqe-2300-faces.ts";
 
 import type { TrainProfile } from "../../schemas/types.js";
 import type { CabModel } from "../content/trains.ts";
@@ -16,7 +16,7 @@ const FILE = "assets/models/cp-uqe-2300-blender-cab.glbz", LIGHT = "assets/model
 /** Under the clip, where a sheet lies in the photograph of 2025; the desk slopes by 2 degrees. */
 const W = 0.150, H = 0.212, SLOPE = deg(2), AWAY = 0.594;
 export const PAPER: Paper = {
-  form: { wide: 1280, high: 1809, clear: 215 }, lean: [0, -0.05, -0.24], at: [-0.0200, 0.0009 + AWAY * Math.sin(SLOPE), -AWAY * Math.cos(SLOPE)],
+  form: { wide: 1280, high: 1809, clear: 255 }, lean: [0, -0.05, -0.24], at: [-0.0200, 0.0009 + AWAY * Math.sin(SLOPE), -AWAY * Math.cos(SLOPE)],
   x: [W / 2, 0, 0], y: [0, (H / 2) * Math.sin(SLOPE), (-H / 2) * Math.cos(SLOPE)], light: [0.11, 0.11, 0.11, 0.11],
 };
 /** How far each lever is tipped for a notch (degrees, towards the Driver): the brake from where it was photographed let off to the end of its slot, the other from its 0 to the far end of its drum. */
@@ -40,7 +40,7 @@ export default async (P: TrainProfile): Promise<CabModel> => {
       hand("speed", angleOf(SPEED, i.kmh)); hand("effort", angleOf(EFFORT, i.kn)); hand("volts", angleOf(VOLTS, 25 - Math.max(0, i.kn) * 0.006));
       hand("cylinder", angleOf(CYLINDER, i.cf * 0.97)); hand("cylinder", angleOf(CYLINDER, i.cf), 1);
       hand("pipe", angleOf(PIPE, 8.2)); hand("pipe", angleOf(PIPE, i.cg), 1);
-      [...String(kmh).padStart(3, "0")].forEach((f, n) => [...FIGURES[Number(f)]].forEach((on, k) => cab.shine(`figure-${n}-${k}`, on === "1" ? LIT : 0)));
+      [...String(kmh).padStart(3, "0")].forEach((f, n) => [...FIGURES[Number(f)]].forEach((on, k) => cab.shine(`figure-${n}-${k}`, on === "1" ? FIGURE_LIT : 0)));
       lamp(LAMP.vigilance, s.vigilance); lamp(LAMP.doors, s.doorsOpen); lamp(LAMP.brake, s.notch < 0);
 
       due -= dt;

@@ -1,8 +1,8 @@
 """The driving cab of the UQE 2300 as it is in 2025, in level metres about its desk: x right, y up from the writing desk, z towards the Driver.
 
 MEASURED off two photographs whose cameras were solved together with the desk: "Cabine da CP 2311.jpg" by Joaogabrielcosta.fzz on Wikimedia Commons
-(CC BY-SA 4.0), taken in June 2025, and trainlogistic.com's "CP2300Cab" (T. Henriques & C. Amendoeira), an older one. What is in both falls within 1 mm
-in the middle case; the hood and the posts to 10 to 20 mm. What differs is as in 2025, seen in one Unit: no telephone on the pillar, the labels at the
+(CC BY-SA 4.0), taken in June 2025, and trainlogistic.com's "CP2300Cab" (T. Henriques & C. Amendoeira), an older one. Half of what is in both falls
+within 1 mm, the hood and the posts within 10 to 20 mm. What differs is as in 2025, seen in one Unit: no telephone on the pillar, the labels at the
 left of the brake, a black radio, the camera monitor. The handset, the grooves for pens and the foot of the desk at the right are off the older one.
 The scale is that of the train protection panel, 0.601 m long as in the UTE 2240: keys then stand 19.0 to 19.2 mm apart, which is 3/4 inch, a sheet of
 A6 comes out 2 per cent too large, and the left-hand pane of the windscreen reaches as far from the car's middle as it does outside.
@@ -19,21 +19,21 @@ from lib.cab import FIXED, SMALL
 from lib.kit import Kit, Paint, box, cut, grid, grown, lathe, plate, rod, round_rect, rounded, smooth_path, tube
 
 FAR, MID = "far", "mid"
-CONSOLE, HOOD = Paint("#3c3c3f", 0.36, 0, 0), Paint("#3f4044", 0.32, 0, 0)
-FACE = Paint("#36373a", 0.42, 0, 0)
-WALL, REVEAL, POST, RUBBERY = Paint("#44464a", 0.40, 0, 0), Paint("#626467", 0.42, 0, 0), Paint("#595b5e", 0.40, 0, 0), Paint("#1b1c1e", 0.6, 0, 0)
+CONSOLE, HOOD = Paint("#2f2e2c", 0.36, 0, 0), Paint("#33322f", 0.31, 0, 0)
+FACE = Paint("#2b2a29", 0.42, 0, 0)
+WALL, REVEAL, POST, RUBBERY = Paint("#434649", 0.40, 0, 0), Paint("#626467", 0.42, 0, 0), Paint("#595b5e", 0.40, 0, 0), Paint("#1b1c1e", 0.6, 0, 0)
 CEILING, FLOOR = Paint("#9d9a91", 0.8, 0, 0), Paint("#1d1e20", 0.7, 0, 0.1)
 SEAM = Paint("#0b0b0c", 0.9, 0, 0)
 LABEL, KEYCAP = Paint("#d6d4ca", 0.45, 0, 0), Paint("#cfcabb", 0.42, 0, 0, 0.06)
 AMBER, LIT_RED = Paint("#d99a22", 0.4, 0, 0, 0.18), Paint("#e2202a", 0.35, 0, 0, 0.9)
 DARK_KEY, YELLOW_KEY = Paint("#535b58", 0.4, 0, 0), Paint("#e6cf1e", 0.4, 0, 0, 0.12)
 CHROME = Paint("#d4d6d6", 0.18, 0.95, 0)
-PLASTIC = Paint("#101114", 0.24, 0, 0)
+PLASTIC = Paint("#101114", 0.30, 0, 0)
 YELLOW, HAND, RED = Paint("#d9a63c", 0.45, 0, 0, 0.2), Paint("#eeece2", 0.6, 0, 0, 0.25), Paint("#b3241c", 0.45, 0, 0, 0.12)
 SEAT = Paint("#2f7363", 0.95, 0, 0)
 
 EYE = (0.0, 0.6104, -0.0587)
-LOOKS = dict(gloss=2.4)
+LOOKS = dict(gloss=3.5)                                    # by eye, beside the photograph of 2025
 SLOPE = math.radians(2.0)                                  # the desktop falls towards the Driver: 2.2 by the rails outside, 1.1 to 2.1 by upright edges
 DESK = Frame((0, 0, 0), (1, 0, 0), (0, math.cos(SLOPE), math.sin(SLOPE)))
 TOP = Frame((0, 0, 0), DESK.turn((1, 0, 0)), DESK.turn((0, 0, -1)))      # lying on it: x right, y away from the Driver, z up
@@ -52,8 +52,7 @@ RIGHT = 0.845                                              # and its end at the 
 BREAK, FALLS = (-1.045, -1.085), 0.21                      # between these the hood goes over from level to falling towards the glass
 fallen = lambda z: np.clip((BREAK[0] - np.asarray(z)) / (BREAK[0] - BREAK[1]), 0, 1)
 hood_y = lambda z: CREST - FALLS * np.where(fallen(z) < 1, fallen(z) ** 2 * (BREAK[0] - BREAK[1]) / 2, (sum(BREAK) / 2 - np.asarray(z)))
-FRONT, BLOCK = -0.448, -0.328                              # the desk's front edge before the Driver, and at the right
-NOSE = 0.012
+FRONT = -0.448                                             # the desk's front edge before the Driver
 
 # The windscreen leans: 30 and 26 degrees by its two edges, 25 by the side window, 25 outside.
 RAKE = math.radians(26.5)
@@ -134,13 +133,13 @@ def main(kit, fit):
             instrument(k, fit, f, name, x, 0.0755, 0.0420, 0.0345, [(RED, hand(-0.0110, 0.0190, 0.0030), 0.0022), (HAND, hand(-0.0120, 0.0275, 0.0013), 0.0034)], 0.0130)
             lathe(k, SMALL, (x, 0.0755, 0.0040), (0, 0, 1), [(0.0030, 0), (0.0028, 0.0008), (0, 0.0009)], RED, 18)
         # The warning lamps: three rows of five behind one frame.
-        plate(k, FIXED, round_rect(-0.1700, 0.0325, 0.0215, 0.1280, 0.0015), 0.0090, up(0), PLASTIC.but(rough=0.32), [round_rect(-0.1660, 0.0375, 0.0170, 0.1230, 0.0008, 2)], edge=0.0012)
+        plate(k, SMALL, round_rect(-0.1700, 0.0325, 0.0215, 0.1280, 0.0015), 0.0090, up(0), PLASTIC.but(rough=0.32), [round_rect(-0.1660, 0.0375, 0.0170, 0.1230, 0.0008, 2)], edge=0.0012)
         sheet_of(k, round_rect(-0.1665, 0.0370, 0.0175, 0.1235, 0.0008, 2), (), SEAM, FIXED, 0.0050)
         for r in range(3):
             for c in range(5):
                 fit.print(f, f"lamp-{r * 5 + c}", (-0.1473 + c * 0.0364, 0.1084 - r * 0.02815, 0.0056), 0.0357, 0.0274)
         lathe(k, SMALL, (0.1738, 0.1525, 0), (0, 0, 1), [(0.0146, 0), (0.0146, 0.0016), (0.0140, 0.0022), (0.0137, 0.0024)], SEAM, 40)
-        cap(k, SMALL, (0.1738, 0.1525, 0.0010), 0.0138, 0.0062, Paint("#c9b32a", 0.28, 0, 0, 0.03), 40, 0.25)
+        cap(k, SMALL, (0.1738, 0.1525, 0.0010), 0.0138, 0.0062, Paint("#c9b32a", 0.45, 0, 0, 0.03), 40, 0.25)
         for name, x, y, w in (("cylinder", -0.3225, 0.0275, 0.0330), ("pipe", -0.2225, 0.0257, 0.0440), ("speed", 0.1017, 0.0235, 0.0350), ("effort", 0.2493, 0.0230, 0.0400)):
             label(fit, f, f"name-{name}", x, y, w, 0.0058)
         for x, y in ((-0.3740, 0.2020), (0.2960, 0.1690), (-0.3370, 0.1720)):
@@ -161,7 +160,7 @@ def left(kit, fit):
     with f.on(kit) as k:
         dial(k, fit, f, "volts", -0.2680, 0.2060)
         with Frame((-0.0715, 0.2085, 0)).within(turn=0.0160).on(k) as s:
-            plate(s, FIXED, round_rect(-0.1250, -0.0610, 0.1250, 0.0610, 0.0030), 0.0040, up(0), PLASTIC.but(rough=0.36), [round_rect(-0.0680, -0.0370, 0.0680, 0.0370, 0.0030)], edge=0.0008)
+            plate(s, SMALL, round_rect(-0.1250, -0.0610, 0.1250, 0.0610, 0.0030), 0.0040, up(0), PLASTIC.but(rough=0.36), [round_rect(-0.0680, -0.0370, 0.0680, 0.0370, 0.0030)], edge=0.0008)
             for x in (-0.1170, 0.1170):
                 for y in (-0.0450, 0.0450):
                     screw(s, x, y, 0.0040, 0.0036)
@@ -179,23 +178,16 @@ def left(kit, fit):
         lathe(k, SMALL, (0.0660, 0.2230, 0), (0, 0, 1), [(0.0062, 0), (0.0060, 0.0014), (0.0036, 0.0018), (0.0030, 0.0004), (0, 0.0004)], DULL, 24)
 
 
-def key_field(k, x0, y0, columns, rows, pitch, size, z, paint, skip=()):
-    for r in range(rows):
-        for c in range(columns):
-            if (r, c) not in skip:
-                key(k, x0 + c * pitch, y0 - r * pitch, size, size, z, paint(r, c), 0.0026)
-
-
 def sign(kit, fit):
     """What tells the signs on the train where it goes."""
     f, turn = facet("sign"), -0.0290
     with f.on(kit) as k:
-        plate(k, FIXED, round_rect(0.0110, 0.0400, 0.2390, 0.1780, 0.0025), 0.0042, up(0), FACE.but(colour="#3e3f42", rough=0.36), edge=0.0012)
+        plate(k, SMALL, round_rect(0.0110, 0.0400, 0.2390, 0.1780, 0.0025), 0.0042, up(0), FACE.but(colour="#3e3f42", rough=0.36), edge=0.0012)
         for x, y in ((0.0170, 0.0510), (0.2320, 0.0440), (0.0205, 0.1700), (0.2350, 0.1640)):
             screw(k, x, y, 0.0042, 0.0042)
     own = f.within((0.1260, 0.1075, 0.0042), turn=turn)
     with own.on(kit) as k:
-        plate(k, FIXED, round_rect(-0.0965, -0.0490, 0.0965, 0.0490, 0.0012), 0.0022, up(0), PLASTIC.but(rough=0.36), edge=0.0006)
+        plate(k, SMALL, round_rect(-0.0965, -0.0490, 0.0965, 0.0490, 0.0012), 0.0022, up(0), PLASTIC.but(rough=0.36), edge=0.0006)
         for x, y in ((-0.0790, 0.0390), (-0.0800, -0.0400), (0.0805, -0.0400), (0.0800, 0.0420)):
             screw(k, x, y, 0.0022, 0.0026, DULL)
         for r in range(4):
@@ -203,7 +195,7 @@ def sign(kit, fit):
                 if r > 1 or c > 4:
                     key(k, -0.0609 + c * 0.0191, 0.0288 - r * 0.0191, 0.0163, 0.0163, 0.0020, YELLOW_KEY if r == 3 and c in (5, 7) else DARK_KEY, 0.0022)
         plate(k, SMALL, round_rect(-0.0690, 0.0015, 0.0235, 0.0365, 0.0012), 0.0016, up(0.0020), DARK_KEY.but(rough=0.3), [round_rect(-0.0605, 0.0100, 0.0165, 0.0275, 0.0006, 2)], edge=0.0004)
-        sheet_of(k, round_rect(-0.0610, 0.0095, 0.0170, 0.0280, 0.0006, 2), (), Paint("#1f4a37", 0.12, 0, 0, 0.12), SMALL, 0.0026)
+        sheet_of(k, round_rect(-0.0610, 0.0095, 0.0170, 0.0280, 0.0006, 2), (), Paint("#2a6a4c", 0.12, 0, 0, 0.15), SMALL, 0.0026)
     label(fit, f, "name-sign", 0.1270, 0.0325, 0.0460, 0.0058)
     fit.print(own, "keys-sign", (0.0060, 0.0001, 0.00435), 0.1510, 0.0740)
 
@@ -215,7 +207,7 @@ def radio(kit, fit):
     """The ground-to-train radio, and what speaks to the saloons beside it."""
     f = facet("radio")
     with f.on(kit) as k:
-        plate(k, FIXED, round_rect(0.0325, -0.0205, 0.2500, 0.1720, 0.0015), 0.0048, up(0), PLASTIC.but(colour="#1c1c1f", rough=0.36), edge=0.0010)
+        plate(k, SMALL, round_rect(0.0325, -0.0205, 0.2500, 0.1720, 0.0015), 0.0048, up(0), PLASTIC.but(colour="#1c1c1f", rough=0.36), edge=0.0010)
         z = 0.0048
         for x, y in ((0.0475, 0.0364), (0.2416, 0.0377), (0.0880, -0.0105), (0.1975, -0.0105), (0.0475, 0.1210), (0.2416, 0.1210)):
             screw(k, x, y, z, 0.0032)
@@ -233,19 +225,25 @@ def radio(kit, fit):
             block(k, SMALL, (0.0875 + i * 0.01132, 0.0818, z + 0.0008), (0.0082, 0.0053, 0.0018), KEYCAP if i else Paint("#e0a080", 0.4, 0, 0, 0.3), 0.0005)
         fit.print(f, "keys-radio", (0.1445, 0.0365, z + 0.00305), 0.1380, 0.0720)
         plate(k, SMALL, round_rect(0.0770, 0.0920, 0.1500, 0.1180, 0.001), 0.0010, up(z), SEAM, [round_rect(0.0800, 0.0945, 0.1475, 0.1160, 0.0006, 2)], edge=0.0003)
-        sheet_of(k, round_rect(0.0795, 0.0940, 0.1480, 0.1165, 0.0006, 2), (), Paint("#23503c", 0.14, 0, 0, 0.12), SMALL, z + 0.0003)
+        sheet_of(k, round_rect(0.0795, 0.0940, 0.1480, 0.1165, 0.0006, 2), (), Paint("#2a6a4c", 0.14, 0, 0, 0.15), SMALL, z + 0.0003)
         block(k, SMALL, (0.0630, 0.1435, z + 0.0020), (0.0220, 0.0190, 0.0050), Paint("#a02a33", 0.35, 0, 0, 0.05), 0.0010)
         block(k, SMALL, (0.0815, 0.1435, z + 0.0010), (0.0110, 0.0190, 0.0030), SEAM, 0.0006)
         block(k, SMALL, (0.1035, 0.1435, z + 0.0020), (0.0230, 0.0190, 0.0050), Paint("#c9481c", 0.35, 0, 0, 0.05), 0.0010)
-        label(fit, f, "name-radio", 0.1400, -0.0282, 0.0560, 0.0058)
         # Beside it, three keys of the intercom can be made out.
-        plate(k, FIXED, round_rect(0.2530, -0.0205, 0.3560, 0.1000, 0.0012), 0.0040, up(0), PLASTIC.but(colour="#232326", rough=0.38), edge=0.0008)
+        plate(k, SMALL, round_rect(0.2530, -0.0205, 0.3560, 0.1000, 0.0012), 0.0040, up(0), PLASTIC.but(colour="#232326", rough=0.38), edge=0.0008)
         for y, paint in ((0.0755, KEYCAP), (0.0465, Paint("#5a1a1c", 0.32, 0, 0, 0.03)), (0.0075, YELLOW_KEY.but(colour="#b9c81e"))):
             plate(k, SMALL, round_rect(0.2670, y - 0.0125, 0.3040, y + 0.0125, 0.0010, 2), 0.0022, up(0.0040), SEAM, edge=0.0004)
             block(k, SMALL, (0.2855, y, 0.0066), (0.0330, 0.0212, 0.0060), paint, 0.0012)
         screw(k, 0.3430, 0.0890, 0.0040, 0.0030)
         screw(k, 0.3430, -0.0090, 0.0040, 0.0030)
-        label(fit, f, "name-intercom", 0.2930, -0.0290, 0.0290, 0.0058)
+
+
+    # Their names stand on the desk at their feet.
+    turn = math.radians(FACETS["radio"][0])
+    for name, u, w in (("radio", 0.1400, 0.0560), ("intercom", 0.2930, 0.0290)):
+        at = on_facet("radio", u, (LEDGE - FACETS["radio"][2][1]) / math.cos(math.radians(FACETS["radio"][1])))
+        x, y = np.array((math.cos(turn), 0, -math.sin(turn))), np.array((-math.sin(turn), 0, -math.cos(turn)))
+        fit.print(Frame(DESK.move((at[0], LEDGE, at[2]) - y * 0.0055), DESK.turn(x), DESK.turn(y)), f"name-{name}", (0, 0, 0.0003), w, 0.0058)
 
 
 def faces(kit):
@@ -264,7 +262,7 @@ def faces(kit):
         # The end towards the Driver, under the hood's front.
         e = (RIGHT, 0.026, -0.392)
         poly(k, FIXED, (r1, e, (e[0], up_to, e[2]), (r2[0], up_to, r2[2])), CONSOLE, (0, 0, 1))
-        poly(k, FIXED, (l0, l3, (-0.860, up_to, l3[2] + 0.05), (-0.860, low, l0[2] + 0.05)), FACE, (0.3, 0, 1))
+        poly(k, FIXED, (l0, l3, (-0.860, up_to, l3[2] + 0.05), (-0.860, low, l0[2] + 0.05)), FACE.but(rough=0.6), (0.3, 0, 1))
         rod(k, FIXED, l1, l2, 0.0030, FACE, 8)
 
 
@@ -292,19 +290,19 @@ def hood(kit, fit):
             with Frame(((a + b) / 2, float(hood_y(-1.2650)), -1.2650), (1, 0, 0), (0, -0.21, -1)).on(k) as g:
                 w = (b - a) / 2
                 slot = round_rect(-w + 0.0170, -0.0065, w - 0.0170, 0.0065, 0.0050, 4)
-                plate(g, FIXED, round_rect(-w, -0.0185, w, 0.0185, 0.0015), 0.0032, up(0), Paint("#8b8d8e", 0.38, 0.05, 0.05), [slot], edge=0.0006)
+                plate(g, SMALL, round_rect(-w, -0.0185, w, 0.0185, 0.0015), 0.0032, up(0), Paint("#626466", 0.38, 0.04, 0.05), [slot], edge=0.0006)
                 sheet_of(g, grown(slot, 0.001), (), SEAM, FIXED, 0.0004)
                 for x in np.arange(-w + 0.0200, w - 0.0170, 0.0052):
-                    block(g, SMALL, (x, 0, 0.0016), (0.0013, 0.0130, 0.0016), Paint("#6e6f70", 0.4, 0.05, 0), 0.0002)
+                    block(g, SMALL, (x, 0, 0.0016), (0.0013, 0.0130, 0.0016), Paint("#58595a", 0.4, 0.04, 0), 0.0002)
                 for x in (-w + 0.0075, w - 0.0075):
                     for y in (-0.0105, 0.0105):
                         screw(g, x, y, 0.0032, 0.0026, DULL)
         # Its right-hand end goes down to the floor, and closes that of the desk under it.
         with Frame((RIGHT, 0, 0), (0, 0, -1), (0, 1, 0)).on(k) as g:       # ahead, up, and away from the Driver
-            o = [(0.345, -0.85), (-back_, -0.85), (-back_, float(hood_y(back_))), (-BREAK[1], float(hood_y(BREAK[1]))), (-BREAK[0], CREST), (0.375, CREST), (0.375, CREST - 0.030), (0.392, CREST - 0.030), (0.392, LEDGE), (0.385, LEDGE), (0.385, 0), (0.328, 0), (0.328, -0.056), (0.345, -0.056)]
+            o = [(0.390, -0.85), (-back_, -0.85), (-back_, float(hood_y(back_))), (-BREAK[1], float(hood_y(BREAK[1]))), (-BREAK[0], CREST), (0.375, CREST), (0.375, CREST - 0.030), (0.392, CREST - 0.030), (0.392, LEDGE), (0.385, LEDGE), (0.385, 0), (0.328, 0), (0.328, -0.050), (0.390, -0.050)]
             sheet_of(g, o, (), WALL, MID, 0)
     top = [DESK.move((x, CREST, z)) for x, z in EDGE]
-    fit.ledge(0.240, [(-0.870, top[0][2]), *((p[0], p[2]) for p in top[1:]), (RIGHT + 0.002, -1.40), (2.20, -1.40)])
+    fit.ledge(0.2465, [(-0.870, top[0][2]), *((p[0], p[2]) for p in top[1:]), (RIGHT + 0.002, -1.40), (2.20, -1.40)])
 
 
 # The writing desk's edge towards the Driver, from the arm at the left round to the right (x, z).
@@ -321,7 +319,6 @@ def nose(k, line, y, r, deep, paint, mesh=FIXED):
     rows = [np.c_[line[:, 0] - out[:, 0] * r * (1 - math.sin(t)), np.full(len(line), y - r + r * math.cos(t)), line[:, 1] - out[:, 1] * r * (1 - math.sin(t))] for t in turn]
     low = np.linspace(0, math.pi / 2, 6)
     rows += [np.c_[line[:, 0] - out[:, 0] * r * (1 - math.cos(t)), np.full(len(line), y - deep + r - r * math.sin(t)), line[:, 1] - out[:, 1] * r * (1 - math.cos(t))] for t in low]
-    rows.append(np.c_[line[:, 0] - out[:, 0] * 0.05, np.full(len(line), y - deep), line[:, 1] - out[:, 1] * 0.05])
     grid(k, mesh, rows, paint, out=(0, 0.2, 1), crease=60)
     return np.c_[line[:, 0] - out[:, 0] * r, line[:, 1] - out[:, 1] * r]
 
@@ -348,6 +345,7 @@ def desktop(kit, fit):
         p = np.c_[v[:, 0], np.zeros(len(v)), v[:, 1]]
         n = np.cross(p[f[:, 1]] - p[f[:, 0]], p[f[:, 2]] - p[f[:, 0]])[:, 1]
         k.add(FIXED, p, [tuple(t) if s > 0 else tuple(t[::-1]) for t, s in zip(f, n)], CONSOLE)
+        k.add(MID, p - (0, 0.0560, 0), [tuple(t[::-1]) if s > 0 else tuple(t) for t, s in zip(f, n)], SEAM)      # its under side
         groove = corners_round([(-0.3722, -0.3460), (-0.3722, -0.7950), (0.3300, -0.7950), (0.3400, -0.4900), (0.3420, -0.3300)], 0.007, 5)
         tube(k, SMALL, [(x, -0.0004, z) for x, z in groove], 0.0013, SEAM, 4, 0)
         tube(k, SMALL, [(-0.3722, 0.0002, -0.3580), (-0.3722, -0.0040, -0.3470), (-0.3722, -0.0130, -0.3431), (-0.3722, -0.0430, -0.3431)], 0.0010, SEAM, 4, 0)
@@ -376,8 +374,6 @@ def desktop(kit, fit):
             out = np.cross(q[t0[1]] - q[t0[0]], q[t0[2]] - q[t0[0]]) @ (c + (0, 0.05, 0) - q[t0[0]])
             k.add(FIXED, q, [t if out > 0 else t[::-1] for t in faces_], CONSOLE, crease=60)
             poly(k, FIXED, rows[-1], CONSOLE, (0, 1, 0))
-        # The under side of the desk, and what it stands on.
-        poly(k, FIXED, [(-0.39, -0.055, -0.36), (RIGHT, -0.055, -0.36), (RIGHT, -0.055, -0.80), (-0.39, -0.055, -0.80)], SEAM, (0, -1, 0))
     line = [(x, z) for x, z in NOSE_LINE]
     a = [(-0.870, -0.385), (-0.400, -0.360), *line[1:-1], (RIGHT, -0.328), (RIGHT + 0.002, -1.40), (2.20, -1.40)]
     fit.ledge(float(DESK.move((0, -0.020, FRONT))[1]), [(x, float(DESK.move((0, -0.020, z))[2])) for x, z in a])
@@ -420,7 +416,7 @@ def counter(kit, fit):
         fit.print(f, "sign-plunger", (-0.0190, -0.0370, 0.0003), 0.0420, 0.0070)
     f = lie(-0.5320, -0.5410)
     with f.on(kit) as k:
-        plate(k, SMALL, round_rect(-0.0300, -0.0330, 0.1000, 0.0330, 0.0020), 0.0009, up(0), CONSOLE.but(rough=0.30), edge=0.0004)
+        sheet_of(k, round_rect(-0.0300, -0.0330, 0.1000, 0.0330, 0.0020), (), CONSOLE.but(colour="#343331", rough=0.32), SMALL, 0.0006)
         lathe(k, SMALL, (0, 0, 0.0004), (0, 0, 1), [(0.0165, 0), (0.0162, 0.0024), (0.0145, 0.0032), (0.0122, 0.0024), (0.0118, 0.0004), (0, 0.0002)], CHROME.but(rough=0.3), 40)
         lathe(k, SMALL, (0, 0, 0.0008), (0, 0, 1), [(0.0116, 0), (0, 0.0002)], SEAM, 28)
         x, y = 0.0400, 0.0200
@@ -438,7 +434,7 @@ def paddle_switch(kit, fit, f, name, lean=0.0):
     """A labelled plate with a slot, and the flat lever that stands in it."""
     with f.on(kit) as k:
         slot = round_rect(-0.0067, -0.0105, 0.0067, 0.0215, 0.0006, 2)
-        plate(k, FIXED, round_rect(-0.0181, -0.0400, 0.0181, 0.0400, 0.0006, 2), 0.0016, up(0), LABEL, [slot], edge=0.0004)
+        plate(k, SMALL, round_rect(-0.0181, -0.0400, 0.0181, 0.0400, 0.0006, 2), 0.0016, up(0), LABEL, [slot], edge=0.0004)
         sheet_of(k, grown(slot, 0.0006), (), SEAM, FIXED, 0.0004)
         for y in (-0.0342, 0.0348):
             screw(k, 0, y, 0.0016, 0.0036)
@@ -447,13 +443,13 @@ def paddle_switch(kit, fit, f, name, lean=0.0):
             side = [(-0.0060, -0.0010), (0.0060, -0.0010), (0.0056, 0.0150), (0.0072, 0.0245), (0.0086, 0.0330), (-0.0086, 0.0330), (-0.0072, 0.0245), (-0.0056, 0.0150)]
             with Frame((0, 0, 0), (1, 0, 0), (0, 0, 1)).on(g) as s:                # x across, y up out of the panel, z towards the Driver
                 plate(s, SMALL, side, 0.0105, up(-0.0052), PLASTIC, edge=0.0012, back=True)
-    fit.print(f, name, (0, -0.0155, 0.0018), 0.0340, 0.0250)
+    fit.print(f, name, (0, -0.0170, 0.0018), 0.0340, 0.0280)
 
 
 def switches(kit, fit):
     f = Frame(DESK.move((0, LEDGE, -0.850)), DESK.turn((1, 0, 0)), DESK.turn((0, 0, -1)))
     with f.on(kit) as k:
-        plate(k, FIXED, round_rect(-0.2380, -0.0340, 0.2070, 0.0660, 0.0015), 0.0014, up(0), CONSOLE.but(rough=0.42), edge=0.0006)
+        plate(k, SMALL, round_rect(-0.2380, -0.0340, 0.2070, 0.0660, 0.0015), 0.0014, up(0), CONSOLE.but(rough=0.42), edge=0.0006)
         for x, y in ((-0.2330, -0.0300), (-0.0370, -0.0300), (0.2015, -0.0285), (0.2015, 0.0600)):
             screw(k, x, y, 0.0014, 0.0034, DULL)
         for x, y in ((-0.2935, 0.0155), (0.2595, 0.0180)):      # two lit buttons, whose words cannot be read
@@ -464,7 +460,7 @@ def switches(kit, fit):
     # The doors' own two, on the block at the right.
     f = Frame(DESK.move((0.4120, LEDGE, -0.6800)), DESK.turn((1, 0, 0)), DESK.turn((0, 0, -1)))
     with f.on(kit) as k:
-        plate(k, FIXED, round_rect(-0.0490, -0.0520, 0.0490, 0.0520, 0.0010), 0.0020, up(0), PLASTIC.but(rough=0.34), edge=0.0006)
+        plate(k, SMALL, round_rect(-0.0490, -0.0520, 0.0490, 0.0520, 0.0010), 0.0020, up(0), PLASTIC.but(rough=0.34), edge=0.0006)
         for x in (-0.0430, 0.0430):
             for y in (-0.0455, 0.0455):
                 screw(k, x, y, 0.0020, 0.0033)
@@ -507,7 +503,6 @@ def brake(kit, fit):
     foot, ball_at = DESK.move(BRAKE_FOOT), DESK.move(BRAKE_LET_OFF)
     f, long, own = Frame(foot, (1, 0, 0), ball_at - foot), float(np.linalg.norm(ball_at - foot)), Kit()
     lathe(own, "lever", (0, 0.045, 0), (0, 1, 0), [(0, 0), (0.0042, 0.0002), (0.0042, long - 0.060)], CHROME, 18)
-    ball(own, "lever", (0, 0, 0), 0.0001, CHROME, 3)
     lathe(own, "lever", (0, long, 0), (0, 1, 0), [(0.0205 * math.sin(t), -0.0205 * math.cos(t)) for t in np.linspace(0.18, math.pi, 15)], PLASTIC.but(rough=0.14), 36, crease=180)
     fit.moving["lever-brake"] = (own, f)
     fit.rod((0, 0.060, 0), (0, long - 0.020, 0), 0.0045, "lever-brake")
@@ -522,12 +517,12 @@ def traction(kit, fit):
     dark = Paint("#15171f", 0.26, 0, 0)
     with DESK.on(kit) as k:
         t = np.linspace(-0.625, 0.625, 26)                 # the drum stands out of its slot
-        for x0, x1 in ((0.1760, 0.1995),):
-            rim = np.array([[(x, -deep + r * math.cos(a), z + r * math.sin(a)) for x in (x0, x1)] for a in t])
-            grid(k, SMALL, rim, dark, normals=np.array([[(0, math.cos(a), math.sin(a))] * 2 for a in t]), out=(0, 1, 0))
-            for x, way in ((x0, 1), (x1, -1)):
-                edge = [(x, -deep + r * math.cos(a), z + r * math.sin(a)) for a in t]
-                k.add(SMALL, edge, [(0, i, i + 1)[::way] for i in range(1, len(edge) - 1)], dark)
+        x0, x1 = 0.1760, 0.1995
+        rim = np.array([[(x, -deep + r * math.cos(a), z + r * math.sin(a)) for x in (x0, x1)] for a in t])
+        grid(k, SMALL, rim, dark, normals=np.array([[(0, math.cos(a), math.sin(a))] * 2 for a in t]), out=(0, 1, 0))
+        for x, way in ((x0, 1), (x1, -1)):
+            edge = [(x, -deep + r * math.cos(a), z + r * math.sin(a)) for a in t]
+            k.add(SMALL, edge, [(0, i, i + 1)[::way] for i in range(1, len(edge) - 1)], dark)
         poly(k, FIXED, [(0.170, -0.004, -0.66), (0.205, -0.004, -0.66), (0.205, -0.004, -0.52), (0.170, -0.004, -0.52)], SEAM, (0, 1, 0))
     fit.print(TOP, "sign-traction", (0.1460, 0.5930, 0.0003), 0.0400, 0.0960)
     f, own = Frame(DESK.move((0.1877, -deep, z)), DESK.turn((1, 0, 0)), DESK.turn((0, 1, 0))), Kit()
@@ -545,7 +540,7 @@ def traction(kit, fit):
 def reverser(kit, fit):
     x, y = 0.2775, 0.6530
     with TOP.on(kit) as k:
-        plate(k, SMALL, round_rect(0.2370, 0.6000, 0.3230, 0.7030, 0.0040), 0.0009, up(0), CONSOLE.but(rough=0.30), edge=0.0004)
+        sheet_of(k, round_rect(0.2370, 0.6000, 0.3230, 0.7030, 0.0040), (), CONSOLE.but(colour="#343331", rough=0.32), SMALL, 0.0006)
         lathe(k, SMALL, (x, y, 0), (0, 0, 1), [(0.0170, 0), (0.0168, 0.0060), (0.0158, 0.0072), (0, 0.0072)], PLASTIC, 40)
         cap(k, SMALL, (0.2938, 0.7380, 0), 0.0035, 0.0010, WHITE, 18)
     fit.print(TOP, "sign-reverser", (0.2800, 0.6510, 0.0012), 0.0840, 0.1020)
@@ -564,7 +559,7 @@ def handset(kit, fit):
         box(k, SMALL, x + 0.0240, x + 0.0360, 0.0040, 0.0290, -0.5050, -0.3950, PLASTIC, 0.0030)
         box(k, SMALL, x - 0.0290, x + 0.0310, 0.0120, 0.0300, -0.3760, -0.3500, PLASTIC, 0.0060)
         sweep(k, SMALL, [(x, 0.0330, -0.3650), (x, 0.0400, -0.3800), (x, 0.0440, -0.4200), (x, 0.0470, -0.4700), (x, 0.0500, -0.5200), (x, 0.0500, -0.5550), (x, 0.0440, -0.5760)],
-              [(0.0420, 0.0200), (0.0480, 0.0280), (0.0440, 0.0250), (0.0420, 0.0230), (0.0440, 0.0240), (0.0520, 0.0320), (0.0480, 0.0200)], (1, 0, 0), PLASTIC.but(rough=0.18), 0.34, 5)
+              [(0.0420, 0.0200), (0.0480, 0.0280), (0.0440, 0.0250), (0.0420, 0.0230), (0.0440, 0.0240), (0.0520, 0.0320), (0.0480, 0.0200)], (1, 0, 0), PLASTIC, 0.34, 5)
         for z, r in ((-0.5480, 0.0220), (-0.3880, 0.0200)):
             lathe(k, SMALL, (x, 0.0440, z), (0, -1, 0), [(r, 0), (r, 0.0180), (r - 0.003, 0.0230), (0, 0.0230)], PLASTIC, 28)
         for i in range(3):
@@ -632,18 +627,15 @@ def room(kit, fit):
 
 def screen_wall(kit, fit):
     """Two panes with a pillar between them, narrower at their heads."""
-    lined = 0.0
     edge = lambda y: -1.0590 + 0.145 * y                   # the glass's far edge from the car's middle
     near = lambda y: -0.0780 + 0.010 * y
     pane = rounded([(edge(0.012), 0.012), (near(0.012), 0.012), (near(HEAD), HEAD), (edge(HEAD), HEAD)], 0.022, 5)
     with SCREEN.on(kit) as k:
         for s in (1, -1):
-            o = pane * (s, 1) if s > 0 else (pane * (s, 1))[::-1]
-            seal = grown(o, 0.032)
-            plate(k, MID, seal, 0.0120, up(lined - 0.004), RUBBERY, [o], edge=0.0040, back=True)
-            f = Frame(SCREEN.at, SCREEN.axes[0], SCREEN.axes[1])
+            o = (pane * (s, 1))[::s]
+            plate(k, MID, grown(o, 0.032), 0.0120, up(-0.004), RUBBERY, [o], edge=0.0040, back=True)
             x0, x1 = sorted((s * -1.0140, s * -0.0745))
-            fit.window(f, x0, 0.012, x1, HEAD, 0.022)
+            fit.window(SCREEN, x0, 0.012, x1, HEAD - 0.045, 0.022)
         # The lining over the panes and beside them, behind all else.
         hole = [grown(pane, 0.026), grown((pane * (-1, 1))[::-1], 0.026)]
         plate(k, MID, [(-1.52, -0.30), (1.52, -0.30), (1.52, 1.45), (-1.52, 1.45)], 0.010, up(-0.010), WALL, hole, edge=0)
@@ -656,9 +648,9 @@ def screen_wall(kit, fit):
                 block(k, SMALL, (x, HEAD + 0.050, 0.024), (0.006, 0.054, 0.052), BLACK, 0.002)
     # The pillar, narrower at its head, on a flat shoe.
     foot = -0.055
-    ring = lambda y, w, d: [(-w / 2, y, 0), (-w / 2, y, d - 0.010), (-w / 2 + 0.003, y, d - 0.003), (-w / 2 + 0.010, y, d), (w / 2 - 0.010, y, d), (w / 2 - 0.003, y, d - 0.003), (w / 2, y, d - 0.010), (w / 2, y, 0)]
+    round_ = lambda y, w, d: [(-w / 2, y, 0), (-w / 2, y, d - 0.010), (-w / 2 + 0.003, y, d - 0.003), (-w / 2 + 0.010, y, d), (w / 2 - 0.010, y, d), (w / 2 - 0.003, y, d - 0.003), (w / 2, y, d - 0.010), (w / 2, y, 0)]
     with SCREEN.on(kit) as k:
-        grid(k, MID, np.array([ring(foot + 1.5 * t, 0.156 - 0.030 * t, 0.124) for t in (0, 0.25, 0.5, 1)]), POST, out=(0, 0, 1), crease=60)
+        grid(k, MID, np.array([round_(foot + 1.5 * t, 0.156 - 0.030 * t, 0.124) for t in (0, 0.25, 0.5, 1)]), POST, out=(0, 0, 1), crease=60)
         for s in (-1, 1):                                  # black guides of the blinds beside it, their catches and cords
             block(k, MID, (s * 0.0830, 0.42, 0.030), (0.012, 0.84, 0.050), RUBBERY, 0.003)
             for y in (0.200, 0.305):
@@ -670,19 +662,17 @@ def screen_wall(kit, fit):
         shoe = round_rect(MIDDLE - 0.0960, 1.0750, MIDDLE + 0.0960, 1.2600, 0.016, 6) * (1, -1)
         with Frame((0, float(hood_y(-1.0750)), -1.0750), (1, 0, 0), (0, -0.21, -1)).on(k) as g:
             plate(g, FIXED, np.c_[shoe[:, 0], -(shoe[:, 1] + 1.0750) * 1.0218], 0.0040, up(0), HOOD, edge=0.0016)
-    # Wipers, both at the same side of their panes, as outside.
-    for x in (-0.300, 0.830):
+    # Wipers, both at the same side of their panes, as outside; the near one stands upright beside the pillar in the older photograph.
+    for x in (-0.236, 0.894):
         w = lambda a, y, z: SCREEN.move((x + a, y, z))
-        for off in (0, 0.022):
-            tube(kit, "beyond", [w(off, -0.05, -0.050), w(0.050 + off, 0.16, -0.060), w(0.112 + off * 0.3, 0.40, -0.044)], 0.0050, BLACK, 6, 3)
-        tube(kit, "beyond", [w(0.070 + 0.085 * t, 0.06 + 0.64 * t, -0.016) for t in np.linspace(0, 1, 6)], 0.0055, RUBBER, 6, 0)
-        tube(kit, "beyond", [w(0.070 + 0.085 * t, 0.06 + 0.64 * t, -0.022 - 0.022 * math.sin(math.pi * t)) for t in np.linspace(0, 1, 7)], 0.0040, BLACK, 6, 0)
-        fit.rod(tuple(map(float, w(0.070, 0.06, -0.016))), tuple(map(float, w(0.155, 0.70, -0.016))), 0.0065)
+        tube(kit, "beyond", [w(-0.004, -0.05, -0.052), w(0.006, 0.16, -0.060), w(0.026, 0.40, -0.044)], 0.0052, BLACK, 6, 3)
+        tube(kit, "beyond", [w(0.016 + 0.026 * t, 0.05 + 0.64 * t, -0.016) for t in np.linspace(0, 1, 6)], 0.0050, RUBBER, 6, 0)
+        tube(kit, "beyond", [w(0.016 + 0.026 * t, 0.05 + 0.64 * t, -0.022 - 0.022 * math.sin(math.pi * t)) for t in np.linspace(0, 1, 7)], 0.0036, BLACK, 6, 0)
+        fit.rod(tuple(map(float, w(0.016, 0.05, -0.016))), tuple(map(float, w(0.042, 0.69, -0.016))), 0.0065)
 
 
 def corners(kit):
     """From the windscreen round to the side windows: a light panel beside the glass, then a hollow, all as slanting as the glass."""
-    y0, half = CREST - 0.060, [(-1.15, 0), (0.0, 0.0)]
     for s in (1, -1):
         m = (lambda x: x) if s > 0 else other
         with DESK.on(kit) as k:
@@ -731,7 +721,7 @@ def side(kit, fit, s):
         plate(k, FAR, grown(r1, 0.010), 0.010, up(-deep - 0.010), RUBBERY.but(colour="#26282a"), [turned(quarter), turned(door)], edge=0.002, back=True)
         # Windows as the light has them: the slanting one as a rectangle of its middle.
         q0, q1 = sorted((s * 0.3790, s * 0.4760))
-        fit.window(f, q0, 0.1240, q1, 0.3650, 0.012, -deep)
+        fit.window(f, q0, 0.1450, q1, 0.3650, 0.012, -deep)
         q0, q1 = sorted((s * (a + 0.008), s * (b - 0.008)))
         fit.window(f, q0, c + 0.004, q1, d - 0.004, 0.036, -deep)
         # The door's joints, its handle, and the catch at the small window's foot.
@@ -741,9 +731,8 @@ def side(kit, fit, s):
         sweep(k, SMALL, [(s * -0.2550, -0.0150, 0.010), (s * -0.2550, -0.0150, 0.046), (s * -0.2350, -0.0150, 0.054), (s * -0.1450, -0.0170, 0.054)], [(0.018, 0.018), (0.016, 0.016), (0.018, 0.013), (0.020, 0.012)], (0, 1, 0), DULL, 0.4)
         block(k, SMALL, (s * 0.4000, 0.1100, -0.028), (0.052, 0.014, 0.018), BLACK, 0.004)
         block(k, SMALL, (s * 0.4300, 0.1240, -0.022), (0.014, 0.034, 0.014), BLACK, 0.004)
-        # A rail the cab's length under the windows; the wall stands out below it.
-        for y in (0.9900,):
-            bar(k, FAR, (s * -REAR, y, 0.001), (s * 0.30, y, 0.001), 0.010, 0.004, SEAM, 0.0015)
+        # A joint the cab's length over the windows.
+        bar(k, FAR, (s * -REAR, 0.9900, 0.001), (s * 0.30, 0.9900, 0.001), 0.010, 0.004, SEAM, 0.0015)
 
 
 def overhead(kit, fit):
@@ -754,7 +743,7 @@ def overhead(kit, fit):
     f = Frame(DESK.move((0.0270, 0.9000, -0.7400)), (1, 0, 0), (0, 1, 0)).within(tilt=0.42)
     with f.on(kit) as k:
         box(k, MID, -0.150, 0.150, -0.092, 0.098, -0.190, 0, beam, 0.006)
-        plate(k, FIXED, round_rect(-0.1380, -0.0820, 0.1380, 0.0820, 0.0030), 0.0030, up(0), FACE.but(rough=0.36), edge=0.0008)
+        plate(k, SMALL, round_rect(-0.1380, -0.0820, 0.1380, 0.0820, 0.0030), 0.0030, up(0), FACE.but(rough=0.36), edge=0.0008)
         for x in (-0.131, 0.131):
             for y in (-0.075, 0.075):
                 screw(k, x, y, 0.0030, 0.0028)
@@ -806,7 +795,7 @@ def below(kit):
     dark = CONSOLE.but(colour="#313236", rough=0.45)
     box(kit, MID, LEFT - 0.02, RIGHT - 0.004, GROUND, -0.03, -0.92, -0.80, dark, 0.003)
     box(kit, MID, -0.420, -0.330, GROUND, -0.060, -0.86, -0.395, dark, 0.010)
-    box(kit, MID, 0.300, RIGHT - 0.006, GROUND, -0.050, -0.88, -0.372, dark, 0.012)
+    box(kit, MID, 0.300, RIGHT - 0.001, GROUND, -0.050, -0.88, -0.350, dark, 0.006)
     with Frame((-0.02, GROUND + 0.05, -0.56), (1, 0, 0), (0, 0.42, -1)).on(kit) as k:      # a rest for the feet
         block(k, MID, (0, 0, 0), (0.56, 0.26, 0.012), DULL.but(metal=0.1, rough=0.5), 0.003)
         for y in np.arange(-0.115, 0.12, 0.014):
