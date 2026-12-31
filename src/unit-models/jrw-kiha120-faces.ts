@@ -4,6 +4,7 @@
 import * as THREE from "three";
 
 import { angleOf } from "./cab-kit.ts";
+import { fillText, measureText } from "./lettering.ts";
 
 import type { Print } from "./baked-cab.ts";
 import type { DialFace, Paint } from "./cab-kit.ts";
@@ -21,11 +22,11 @@ const face = (to: number, start: number, sweep: number): DialFace => ({ from: 0,
 export const SPEED = face(120, 148, 244), SUPPLY = face(1500, 135, 270), BRAKE = face(1000, 135, 270);
 
 const text = (c: C, words: string, x: number, y: number, size: number, ink = INK, wide = 0) => {
-  c.fillStyle = ink; c.font = `400 ${size * 100}px ${SIGNS}`; c.textAlign = "center"; c.textBaseline = "middle";
+  c.fillStyle = ink; const font = `400 ${size * 100}px ${SIGNS}`; c.textAlign = "center"; c.textBaseline = "middle";
   c.save(); c.translate(x, y); c.scale(0.01, 0.01);
-  const long = c.measureText(words).width;
+  const long = measureText(c, font, words).width;
   if (wide) c.scale(Math.min(1, (wide * 100) / long), 1);
-  c.fillText(words, 0, size * 5);
+  fillText(c, font, words, 0, size * 5);
   c.restore();
 };
 /** A circle of 1 about the pivot, y down. */

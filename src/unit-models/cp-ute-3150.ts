@@ -13,6 +13,7 @@
 import * as THREE from "three";
 
 import { burning } from "./lamps.ts";
+import { fillText } from "./lettering.ts";
 import { foldingMirror } from "./mirrors.ts";
 import { litSaloon } from "./saloon.ts";
 import {
@@ -131,8 +132,7 @@ function paintFront(ctx: CanvasRenderingContext2D, layer: Layer, number: string,
   cpMark(ctx, -1.0, Y(2.99), 0.46);
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
   ctx.fillStyle = "#f4f4f2";
-  ctx.font = "700 0.23px Helvetica, Arial, sans-serif";
-  ctx.fillText(number, 0.98, Y(2.98));
+  fillText(ctx, "700 0.23px Helvetica, Arial, sans-serif", number, 0.98, Y(2.98));
 }
 
 /** Where a car gets dirty, painted in metres from the sill to the roof. These carry decades of it. */

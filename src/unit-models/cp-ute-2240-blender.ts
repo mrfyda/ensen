@@ -13,6 +13,7 @@ import { doorLamps } from "./doors.ts";
 import { loadShapes, painted } from "./gltf.ts";
 import { join } from "./joining.ts";
 import { burning } from "./lamps.ts";
+import { fillText, measureText } from "./lettering.ts";
 import { COATED, litSaloon } from "./saloon.ts";
 import { canvasTexture } from "./shapes.ts";
 import { perText, SMALL, stationSign, writeDots } from "./signs.ts";
@@ -55,15 +56,14 @@ function paintMarks(ctx: CanvasRenderingContext2D, number: string): void {
   within(ctx, MARKS.logo, 0.438, () => cpRibbon(ctx, 0.012, 0.030, 0.414));
   within(ctx, MARKS.door, 0.66, () => cpRibbon(ctx, 0.008, 0.010, 0.644));
   within(ctx, MARKS.number, 0.445, () => {
-    ctx.font = "700 0.196px Helvetica, Arial, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(number, 0.2225, 0.098, 0.43);
+    fillText(ctx, "700 0.19px Helvetica, Arial, sans-serif", number, 0.2225, 0.1006, 0.43);
   });
   ctx.textAlign = "left";
   uicNumbers(number).forEach(([before, own, check], i) => within(ctx, MARKS[`uic${i}` as "uic0"], 0.88, () => {
-    ctx.font = "500 0.098px Helvetica, Arial, sans-serif";
-    const [a, b, c] = [before, own, check].map((t) => ctx.measureText(t).width), left = 0.44 - (a + b + c) / 2;
-    ctx.fillText(before, left, 0.060); ctx.fillText(own, left + a, 0.060); ctx.fillText(check, left + a + b, 0.060);
+    const font = "500 0.09px Helvetica, Arial, sans-serif";
+    const [a, b, c] = [before, own, check].map((t) => measureText(ctx, font, t).width), left = 0.44 - (a + b + c) / 2;
+    fillText(ctx, font, before, left, 0.063); fillText(ctx, font, own, left + a, 0.063); fillText(ctx, font, check, left + a + b, 0.063);
     ctx.fillRect(left + a, 0.104, b, 0.006);
   }));
   // The sun and the flake of snow, and three lines on it in three tongues.
@@ -79,8 +79,7 @@ function paintMarks(ctx: CanvasRenderingContext2D, number: string): void {
       line(0.225, 0.07, ...at(0.058));
       for (const off of [-0.38, 0.38]) line(...at(0.034), ...at(0.052, off));
     }
-    ctx.font = "500 0.021px Helvetica, Arial, sans-serif";
-    ["Veículo Climatizado", "Véhicule Climatisé", "Air-Conditioned Vehicle"].forEach((t, i) => { ctx.fillText(t, 0.31, 0.028 + i * 0.042); if (i) ctx.fillRect(0.31, 0.007 + i * 0.042, 0.25, 0.0025); });
+    ["Veículo Climatizado", "Véhicule Climatisé", "Air-Conditioned Vehicle"].forEach((t, i) => { fillText(ctx, "500 0.02px Helvetica, Arial, sans-serif", t, 0.31, 0.028 + i * 0.042); if (i) ctx.fillRect(0.31, 0.007 + i * 0.042, 0.25, 0.0025); });
   });
   for (const side of ["right", "left"] as const) within(ctx, MARKS[`steel-${side}`], STEEL_M, () => paintSteel(ctx));
   within(ctx, MARKS.plate, 0.458, () => paintWorn(ctx, 0.458, 0.292, 1, "rgba(196,190,174,0.8)"));

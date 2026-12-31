@@ -66,6 +66,7 @@ In a cab that has a `VARNISH` (`jrw-kiha120/cab.py`) paint so marked is varnishe
 `src/route/cab-light.ts` tells it what gets to the windows. Where the dials, labels and screens go, and about what the hands
 and levers turn, comes as numbers in the file; what they show is drawn by the game. A lamp, a bar of light or a stroke of a figure is such a drawing too, of little `matt`:
 the game says how much light it gives itself (`shine` in `baked-cab.ts`).
+All letters, on trains and in cabs, are written by `src/unit-models/lettering.ts`, so that every browser puts them in the same place.
 
 ## Cabs made in code, with their light worked out here
 

@@ -5,6 +5,7 @@
 
 import * as THREE from "three";
 
+import { fillText } from "../unit-models/lettering.ts";
 import { FLAT, surfacePicture } from "./surface-pictures.ts";
 import { coversSky, mirrored, throwsShadow } from "./layers.ts";
 import { liningLook } from "./lining-look.ts";
@@ -338,15 +339,14 @@ export class Mesher {
           ctx.fillStyle = "#f1f0ec"; ctx.fillRect(0, 0, w, h);
           ctx.strokeStyle = ctx.fillStyle = "#1d2126"; ctx.lineWidth = 6;
           if (bandM) ctx.strokeRect(9, 9, w - 18, h - 18);
-          ctx.font = bandM ? BAND_FONT : "500 112px Helvetica, Arial, sans-serif";
           ctx.textAlign = "center"; ctx.textBaseline = "middle";
           if (two) {
-            ctx.font = "700 100px Zen, sans-serif"; ctx.fillText(scripts[0], w / 2, 110, w - 60);
-            ctx.font = "500 50px Helvetica, Arial, sans-serif"; ctx.fillText(scripts[1], w / 2, 220, w - 60);
+            fillText(ctx, "700 100px Zen, sans-serif", scripts[0], w / 2, 110, w - 60);
+            fillText(ctx, "500 50px Helvetica, Arial, sans-serif", scripts[1], w / 2, 220, w - 60);
             ctx.fillStyle = "#0072ba"; ctx.fillRect(0, 290, w, h - 290);
             return;
           }
-          ctx.fillText(bandM ? text.toUpperCase() : text, w / 2, h / 2 + 6, w - 60);
+          fillText(ctx, bandM ? BAND_FONT : "500 112px Helvetica, Arial, sans-serif", bandM ? text.toUpperCase() : text, w / 2, h / 2 + 6, w - 60);
         }), roughness: 0.5,
       }) });
       if (lamp) { name.face.emissiveMap = name.face.map; name.face.emissive.set(0xffffff); }

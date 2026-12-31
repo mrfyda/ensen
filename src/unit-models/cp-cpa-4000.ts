@@ -25,6 +25,7 @@
 import * as THREE from "three";
 
 import { burning } from "./lamps.ts";
+import { fillText, measureText } from "./lettering.ts";
 import { foldingMirror } from "./mirrors.ts";
 import { litSaloon } from "./saloon.ts";
 import {
@@ -241,17 +242,16 @@ function paintSheet(ctx: CanvasRenderingContext2D) {
     ctx.translate(x + w / 2, y + h / 2);
     ctx.scale(squeeze, 1);
     ctx.fillStyle = colour; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
-    ctx.font = `${font} ${size}px "DIN Condensed", "Bahnschrift Condensed", "Arial Narrow", Helvetica, sans-serif`;
-    const m = ctx.measureText(t);
-    ctx.fillText(t, 0, (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2);
+    const sized = `${font} ${size}px "DIN Condensed", "Bahnschrift Condensed", "Arial Narrow", Helvetica, sans-serif`, m = measureText(ctx, sized, t);
+    fillText(ctx, sized, t, 0, (m.above - m.below) / 2);
     ctx.restore();
   };
   for (const n of [1, 2, 3, 4, 5, 6] as const) text(n, String(n), 400, SILVER, "700", 1.12);
   for (const [cell, word] of [["conforto", "CONFORTO"], ["turistica", "TURISTICA"]] as const) {
     const [x, y, w] = SHEET[cell];
     ctx.save(); ctx.translate(x, y); cpMark(ctx, w / 2, 120, w * 0.9); ctx.restore();
-    ctx.fillStyle = "#e9ebea"; ctx.textAlign = "center"; ctx.font = "700 62px Helvetica, Arial, sans-serif";
-    ctx.fillText(word, x + w / 2, y + 340, w * 0.94);
+    ctx.fillStyle = "#e9ebea"; ctx.textAlign = "center";
+    fillText(ctx, "700 62px Helvetica, Arial, sans-serif", word, x + w / 2, y + 340, w * 0.94);
   }
   for (const [cell, flagFirst] of [["nameLeft", true], ["nameRight", false]] as const) {
     const [x, y, w, h] = SHEET[cell], f = flagFirst ? x + 10 : x + w - 170;
@@ -261,14 +261,14 @@ function paintSheet(ctx: CanvasRenderingContext2D) {
       if (!a) ctx.quadraticCurveTo(f - 6, y + h / 2, f + 14, y + 14);
       ctx.fill();
     }
-    ctx.fillStyle = "#26272b"; ctx.textAlign = flagFirst ? "left" : "right"; ctx.textBaseline = "middle"; ctx.font = '500 104px "DIN Condensed", "Bahnschrift Condensed", "Arial Narrow", Helvetica, sans-serif';
-    ctx.fillText("COMBOIOS DE PORTUGAL", flagFirst ? f + 200 : f - 40, y + h / 2 + 6, w - 230);
+    ctx.fillStyle = "#26272b"; ctx.textAlign = flagFirst ? "left" : "right"; ctx.textBaseline = "middle";
+    fillText(ctx, '500 104px "DIN Condensed", "Bahnschrift Condensed", "Arial Narrow", Helvetica, sans-serif', "COMBOIOS DE PORTUGAL", flagFirst ? f + 200 : f - 40, y + h / 2 + 6, w - 230);
   }
   {
     const [x, y, w, h] = SHEET.sticker;
     ctx.fillStyle = LIMEY; ctx.fillRect(x, y, w, h);
-    ctx.fillStyle = "#2b2d20"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.font = "600 44px Helvetica, Arial, sans-serif";
-    ["Passagem", "interdita a pessoal", "não autorizado"].forEach((t, i) => ctx.fillText(t, x + w / 2, y + 66 + i * 58, w * 0.9));
+    ctx.fillStyle = "#2b2d20"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ["Passagem", "interdita a pessoal", "não autorizado"].forEach((t, i) => fillText(ctx, "600 44px Helvetica, Arial, sans-serif", t, x + w / 2, y + 66 + i * 58, w * 0.9));
   }
   text("door1", "1", 260, "#26272b"); text("door2", "2", 260, "#26272b");
   for (const n of [4001, 4002] as const) text(n, String(n), 150, "#d9dcdd", "italic 600", 1.25);

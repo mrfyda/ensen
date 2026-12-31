@@ -1,6 +1,8 @@
 // TIMETABLE CARD: the booked times of the whole working, with the times it really was. The same rows go on the paper in a cab
 // that has a place for it, and on the screen. They are the runner's own, so card and debrief cannot disagree.
 
+import { fillText } from "../unit-models/lettering.ts";
+
 import type { CardForm } from "../content/trains.ts";
 import type { Scorecard, ServiceView } from "../engine/service-runner.ts";
 import type { Rect } from "./hud-layout.ts";
@@ -53,7 +55,7 @@ export function onPaper({ name, from, to, reconstructed, rows }: Card, { wide, h
   const head = Math.floor(clear + HEAD * k), row = Math.floor(ROW * k), page = Math.floor((high - head - FOOT) / row), now = Math.floor(Math.max(0, rows.findIndex((r) => r.here)) / page), pages = Math.ceil(rows.length / page);
   const left = 74, right = wide - left, dep = right - 258 * k, arr = dep - 137 * k, km = arr - 145 * k, names = km - 92 * k - left;
 
-  const say = (c: CanvasRenderingContext2D, text: string, x: number, y: number, font: string, colour: string, align: CanvasTextAlign = "left", most?: number) => { c.font = font; c.fillStyle = colour; c.textAlign = align; c.fillText(text, x, y, most); };
+  const say = (c: CanvasRenderingContext2D, text: string, x: number, y: number, font: string, colour: string, align: CanvasTextAlign = "left", most?: number) => { c.fillStyle = colour; c.textAlign = align; fillText(c, font, text, x, y, most); };
   const px = (size: number) => `${Math.round(size * k)}px`;
   const title = (c: CanvasRenderingContext2D) => {
     const y = (v: number) => clear + v * k, small = `600 ${px(40)} ${SANS}`;

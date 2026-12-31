@@ -27,6 +27,7 @@ import * as THREE from "three";
 import { createInstruments } from "../hud-skins/cp-cpa-4000.ts";
 import { angleOf, cabKit, grainMap, painted, printed, SANS, say, tile, wearMap } from "./cab-kit.ts";
 import { bent, CAB_PANES, END_M, fromFront, fromSide, NOSE_BACK, onNose, SCREEN } from "./cp-cpa-4000.ts";
+import { fillText } from "./lettering.ts";
 import { cpMark, surface } from "./shapes.ts";
 
 import type { TrainProfile } from "../../schemas/types.js";
@@ -59,9 +60,8 @@ const write = (c: Ctx, text: string, x: number, y: number, h: number, align: Can
   c.save();
   c.translate(x, y);
   c.scale(h / 72, h / 72);
-  c.font = `${weight} 100px ${SANS}`;
   c.textAlign = align; c.textBaseline = "alphabetic";
-  c.fillText(text, 0, 36);
+  fillText(c, `${weight} 100px ${SANS}`, text, 0, 36);
   c.restore();
 };
 const path = (c: Ctx, ...pts: Pair[]) => { c.beginPath(); for (const [x, y] of pts) c.lineTo(x, y); };

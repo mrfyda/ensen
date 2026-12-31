@@ -6,6 +6,7 @@
 
 import * as THREE from "three";
 
+import { fillText } from "../unit-models/lettering.ts";
 import { createSigns, sheet } from "./limit-boards.ts";
 import { painted } from "./world-surfaces.ts";
 
@@ -52,17 +53,17 @@ const POSTS = { km: [0.15, 1.2], half: [0.15, 0.9], slope: [0.12, 1.05] } as con
 const ARM = [0.6, 0.14] as const, LEAN = Math.PI / 6, FOOT_M = 0.15;
 
 type Paint = (c: CanvasRenderingContext2D) => void;
-const letters = (c: CanvasRenderingContext2D, size: number) => { c.fillStyle = INK; c.font = `600 ${size}px ${FONT}`; c.textAlign = "center"; c.textBaseline = "middle"; };
+const say = (c: CanvasRenderingContext2D, size: number, text: string, x: number, y: number, most?: number) => { c.fillStyle = INK; c.textAlign = "center"; c.textBaseline = "middle"; fillText(c, `600 ${size}px ${FONT}`, text, x, y, most); };
 
 const PICTURES: Record<keyof typeof PLATES, (says: number[]) => Paint> = {
   limit: ([kmh]) => (c) => {
     c.fillStyle = INK; c.fillRect(0, 0, 256, 256); c.fillStyle = WHITE; c.fillRect(4, 5, 248, 246);
-    letters(c, 178); c.fillText(String(kmh), 128, 140, 226);
+    say(c, 178, String(kmh), 128, 140, 226);
   },
   stop: ([cars]) => (c) => {
     c.fillStyle = INK; c.fillRect(0, 0, 256, 256); c.fillStyle = WHITE;
     c.beginPath(); for (const [x, y] of [[128, 14], [242, 128], [128, 242], [14, 128]]) c.lineTo(x, y); c.fill();
-    letters(c, 118); c.fillText(String(cars), 128, 136);
+    say(c, 118, String(cars), 128, 136);
   },
 };
 
@@ -70,12 +71,12 @@ const PICTURES: Record<keyof typeof PLATES, (says: number[]) => Paint> = {
 const milestone = (kind: "km" | "half", [km]: number[]): Paint => (c) => {
   const foot = (512 * FOOT_M) / POSTS[kind][1];
   c.fillStyle = WHITE; c.fillRect(0, 0, 64, 512); c.fillStyle = INK; c.fillRect(0, 512 - foot, 64, foot);
-  if (kind === "km") { letters(c, 84); [...String(km)].forEach((n, i) => c.fillText(n, 32, 120 + 100 * i, 58)); return; }
-  letters(c, 78); c.fillText("1", 32, 96); c.fillRect(8, 142, 48, 7); c.fillText("2", 32, 196);
-  letters(c, 46); c.fillText(String(km), 32, 330, 56);
+  if (kind === "km") { [...String(km)].forEach((n, i) => say(c, 84, n, 32, 120 + 100 * i, 58)); return; }
+  say(c, 78, "1", 32, 96); c.fillRect(8, 142, 48, 7); say(c, 78, "2", 32, 196);
+  say(c, 46, String(km), 32, 330, 56);
 };
 /** L is for level. */
-const figure = (slope: number): Paint => (c) => { c.fillStyle = WHITE; c.fillRect(0, 0, 256, 60); letters(c, 54); c.fillText(slope ? String(Math.abs(slope)) : "L", 140, 34); };
+const figure = (slope: number): Paint => (c) => { c.fillStyle = WHITE; c.fillRect(0, 0, 256, 60); say(c, 54, slope ? String(Math.abs(slope)) : "L", 140, 34); };
 
 export function createLineSigns(signs: LineSign[], track: SectionTrack): Signs {
   const pole = new THREE.CylinderGeometry(0.03, 0.03, 1, 8).translate(0, 0.5, 0), block = new THREE.BoxGeometry(1, 1, 1).translate(0, 0.5, 0), cap = new THREE.ConeGeometry(Math.SQRT1_2, 1, 4).rotateY(Math.PI / 4).translate(0, 0.5, 0);

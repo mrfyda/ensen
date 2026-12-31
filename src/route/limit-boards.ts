@@ -10,6 +10,7 @@
 
 import * as THREE from "three";
 
+import { fillText } from "../unit-models/lettering.ts";
 import { footOf } from "./signal-posts.ts";
 import { painted } from "./world-surfaces.ts";
 
@@ -94,8 +95,8 @@ const ARROW = "←", EDGE = "#000", WHITE = "#f4f4f0", FONT = "Helvetica, Arial,
 const paper = (text: string) => painted(200, 80, (ctx) => {
   ctx.fillStyle = EDGE; ctx.fillRect(0, 0, 200, 80);
   ctx.fillStyle = WHITE; ctx.fillRect(5, 5, 190, 70);
-  ctx.fillStyle = EDGE; ctx.font = `600 60px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  if (text !== ARROW) { ctx.fillText(text, 100, 44, 180); return; }
+  ctx.fillStyle = EDGE; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  if (text !== ARROW) { fillText(ctx, `600 60px ${FONT}`, text, 100, 44, 180); return; }
   ctx.beginPath();
   for (const [x, y] of [[30, 40], [80, 14], [80, 31], [170, 31], [170, 49], [80, 49], [80, 66]]) ctx.lineTo(x, y);
   ctx.fill();
@@ -108,8 +109,8 @@ const face = (kind: LimitBoard["kind"], says: string) => painted(256, 256, (ctx)
   ctx.beginPath();
   for (const [x, y] of kind === "warning" ? [[30, 18], [226, 18], [128, 212]] : [[128, 22], [234, 128], [128, 234], [22, 128]]) ctx.lineTo(x, y);
   ctx.fill();
-  ctx.fillStyle = EDGE; ctx.font = `700 ${says.length > 2 ? 76 : 104}px ${FONT}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  ctx.fillText(says, 128, kind === "warning" ? 78 : 133);
+  ctx.fillStyle = EDGE; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  fillText(ctx, `700 ${says.length > 2 ? 76 : 104}px ${FONT}`, says, 128, kind === "warning" ? 78 : 133);
 });
 
 /** A flat shape set up to face a train that comes, its picture over the whole of it. */

@@ -11,6 +11,7 @@ import { doorLamps } from "./doors.ts";
 import { loadShapes, painted } from "./gltf.ts";
 import { join } from "./joining.ts";
 import { burning } from "./lamps.ts";
+import { fillText } from "./lettering.ts";
 import { litSaloon } from "./saloon.ts";
 import { canvasTexture } from "./shapes.ts";
 import { perText } from "./signs.ts";
@@ -85,12 +86,12 @@ function oneMan(ctx: Ctx, x: number, y: number, w: number, h: number): void {
   draw(3, ...n);
 }
 
-/** Words round a place, so high (m), narrower than they are by nature by so much. Letters less than a pixel high are not to be trusted, before they are scaled. */
+/** Words round a place, so high (m), narrower than they are by nature by so much. */
 function say(ctx: Ctx, text: string, x: number, y: number, high: number, colour: string, narrow = 1): void {
   ctx.save();
-  ctx.translate(x, y); ctx.scale((narrow * high) / 100, high / 100);
-  ctx.font = "700 100px KiHa, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = colour;
-  ctx.fillText(text, 0, 0);
+  ctx.translate(x, y); ctx.scale(narrow, 1);
+  ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = colour;
+  fillText(ctx, `700 ${high}px KiHa, sans-serif`, text, 0, 0);
   ctx.restore();
 }
 

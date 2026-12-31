@@ -10,6 +10,7 @@ import { checkDigit, looseOf, meshOf, onSheet, within } from "./blender-unit.ts"
 import { cpRibbon } from "./cp-logo.ts";
 import { loadShapes, painted } from "./gltf.ts";
 import { burning } from "./lamps.ts";
+import { fillText } from "./lettering.ts";
 import { litSaloon } from "./saloon.ts";
 import { canvasTexture } from "./shapes.ts";
 import { perText, SMALL, stationSign, writeDots } from "./signs.ts";
@@ -42,20 +43,17 @@ function paintMarks(ctx: CanvasRenderingContext2D, number: string): void {
   ctx.textBaseline = "middle";
   within(ctx, MARKS.name, 2.7, () => {
     cpRibbon(ctx, 0.02, 0.055, 0.64);
-    ctx.font = "600 0.185px Helvetica, Arial, sans-serif";
-    ctx.fillText("COMBOIOS DE PORTUGAL", 0.8, 0.225, 1.8);
+    fillText(ctx, "600 0.18px Helvetica, Arial, sans-serif", "COMBOIOS DE PORTUGAL", 0.8, 0.216, 1.8);
   });
   within(ctx, MARKS.logo, 0.46, () => cpRibbon(ctx, 0.045, 0.026, 0.37));
   if (!number) return;
   within(ctx, MARKS.number, 0.60, () => {
-    ctx.font = "italic 700 0.185px Helvetica, Arial, sans-serif";
     ctx.textAlign = "center";
-    ctx.fillText(number, 0.30, 0.114);
+    fillText(ctx, "italic 700 0.18px Helvetica, Arial, sans-serif", number, 0.30, 0.104);
   });
   ctx.textAlign = "left";
   within(ctx, MARKS.uic, 1.1, () => {
-    ctx.font = "500 0.104px Helvetica, Arial, sans-serif";
-    ctx.fillText(uicNumber(number), 0.05, 0.068, 1.0);
+    fillText(ctx, "500 0.1px Helvetica, Arial, sans-serif", uicNumber(number), 0.05, 0.068, 1.0);
   });
 }
 

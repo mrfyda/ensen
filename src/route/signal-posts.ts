@@ -11,6 +11,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 import { isCascais } from "../engine/interlocking.ts";
+import { fillText } from "../unit-models/lettering.ts";
 import { formsOf, litOf } from "./signal-forms.ts";
 import { painted } from "./world-surfaces.ts";
 
@@ -210,8 +211,8 @@ export function createSignalPosts(plan: NetworkSignals, track: SectionTrack, mat
     if (!it) {
       const map = text === "←" ? null : painted(256, 80, (ctx) => {
         ctx.fillStyle = "#0c0d0e"; ctx.fillRect(0, 0, 256, 80);
-        ctx.fillStyle = "#f0f0ec"; ctx.font = "600 60px Helvetica, Arial, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-        ctx.fillText(text, 128, 44, 240);
+        ctx.fillStyle = "#f0f0ec"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        fillText(ctx, "600 60px Helvetica, Arial, sans-serif", text, 128, 44, 240);
       });
       it = new THREE.Mesh(map ? plateShape : arrow, new THREE.MeshStandardMaterial(map ? { map, roughness: 0.6 } : { color: WHITE, roughness: 0.6, side: THREE.DoubleSide }));
       plates.set(key, it);

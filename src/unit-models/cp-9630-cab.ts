@@ -23,6 +23,7 @@ import * as THREE from "three";
 
 import { createInstruments } from "../hud-skins/cp-9630.ts";
 import { angleOf, cabKit, grainMap, painted, printed, SANS, say, tile, wearMap } from "./cab-kit.ts";
+import { fillText } from "./lettering.ts";
 
 import type { TrainProfile } from "../../schemas/types.js";
 import type { CabModel } from "../content/trains.ts";
@@ -158,8 +159,7 @@ export default (P: TrainProfile): CabModel => {
       c.fillStyle = "#17171a"; c.fillRect(9, 9, W - 18, H - 18);
       c.fillStyle = "#e3e1d6"; c.textAlign = "center"; c.textBaseline = "middle";
       const size = Math.min(44, (H * 0.5) / Math.max(1, lines.length));
-      c.font = `600 ${size}px ${SANS}`;
-      lines.forEach((t, i) => c.fillText(t, W / 2, H / 2 + (i - (lines.length - 1) / 2) * size * 1.25, W * 0.86));
+      lines.forEach((t, i) => fillText(c, `600 ${size}px ${SANS}`, t, W / 2, H / 2 + (i - (lines.length - 1) / 2) * size * 1.25, W * 0.86));
     }), 0.1), [x, y, 0.0012], parent);
 
   /** A round instrument in a thick black ring: its hands turn about the middle. */
@@ -301,13 +301,12 @@ export default (P: TrainProfile): CabModel => {
     mesh(plate(0.161, 0.2056), printed(painted(1610, 2056, (c) => {
       const X = (x: number) => (x + 0.0805) * 10000, Y = (y: number) => (0.1028 - y) * 10000;
       c.strokeStyle = "rgba(190,200,205,0.5)"; c.lineWidth = 7; c.strokeRect(8, 8, 1594, 2040);
-      c.fillStyle = "#e6e8e6"; c.textAlign = "center"; c.textBaseline = "middle"; c.font = `600 56px ${SANS}`;
-      const say2 = (t: string, x: number, z: number, w: number) => c.fillText(t, X(x + 0.2747), Y(0.2928 - z), w * 10000);
+      c.fillStyle = "#e6e8e6"; c.textAlign = "center"; c.textBaseline = "middle";
+      const say2 = (t: string, x: number, z: number, w: number, size = 56) => fillText(c, `600 ${size}px ${SANS}`, t, X(x + 0.2747), Y(0.2928 - z), w * 10000);
       say2("F.MANUAL", -0.326, 0.2815, 0.035); say2("AQUEC VIDRO", -0.2865, 0.2815, 0.037); say2("ILUM. SALÃO", -0.2465, 0.2815, 0.037);
       say2("RED. FAROIS", -0.33, 0.3665, 0.037); say2("FAROIS", -0.2945, 0.3665, 0.024); say2("COMP. DIRECTO", -0.259, 0.3665, 0.043); say2("ILUM. CAB.", -0.2175, 0.3665, 0.034);
-      c.font = `600 44px ${SANS}`;
-      for (const [x, marks] of [[-0.3285, [["0", 0.248], ["2", 0.255]]], [-0.2912, [["1", 0.249], ["0", 0.256], ["2", 0.263]]], [-0.255, [["1", 0.252], ["0", 0.264]]]] as [number, [string, number][]][]) for (const [t, z] of marks) say2(`${t}-`, x - 0.0125, z, 0.01);
-      for (const x of [-0.3283, -0.2925, -0.256, -0.2199]) { say2("1-", x - 0.0125, 0.334, 0.01); say2("0-", x - 0.0125, 0.341, 0.01); }
+      for (const [x, marks] of [[-0.3285, [["0", 0.248], ["2", 0.255]]], [-0.2912, [["1", 0.249], ["0", 0.256], ["2", 0.263]]], [-0.255, [["1", 0.252], ["0", 0.264]]]] as [number, [string, number][]][]) for (const [t, z] of marks) say2(`${t}-`, x - 0.0125, z, 0.01, 44);
+      for (const x of [-0.3283, -0.2925, -0.256, -0.2199]) { say2("1-", x - 0.0125, 0.334, 0.01, 44); say2("0-", x - 0.0125, 0.341, 0.01, 44); }
     }), 0.1, true), [0, 0, 0.0019], g);
     const rockers: Pair[] = [[-0.3285, 0.249], [-0.2912, 0.2505], [-0.255, 0.2515], [-0.3283, 0.3365], [-0.2925, 0.3365], [-0.256, 0.337], [-0.2199, 0.3375]];
     for (const [x, z] of rockers) {
@@ -337,7 +336,7 @@ export default (P: TrainProfile): CabModel => {
   mesh(plate(0.0248, 0.0783), printed(painted(248, 783, (c) => {
     c.fillStyle = "#e3dfcd"; c.fillRect(0, 0, 248, 783); c.fillStyle = "#17171a"; c.fillRect(10, 10, 228, 763);
     c.fillStyle = "#e3e1d6"; c.beginPath(); c.moveTo(66, 235); c.quadraticCurveTo(80, 120, 186, 105); c.lineTo(186, 178); c.quadraticCurveTo(110, 170, 66, 235); c.fill();
-    c.textAlign = "center"; c.textBaseline = "middle"; c.font = `600 58px ${SANS}`; c.fillText("LUZ", 124, 325);
+    c.textAlign = "center"; c.textBaseline = "middle"; fillText(c, `600 58px ${SANS}`, "LUZ", 124, 325);
   }), 0.12), [-0.4256, 0.0667, 0.0012], main);
   const speedo = round(main, -0.299, 0.0819, 0.0425, 0.0368, paintSpeed, [{ m: M.needle, from: 0.28, to: 0.9, w: 0.026 }]);
   boss(speedo, 0.0112);
@@ -389,7 +388,7 @@ export default (P: TrainProfile): CabModel => {
   const supply = round(gauges, 0.0882, 0.1525, 0.0425, 0.0355, paintAir(SUPPLY), [{ ...hand, m: M.white }, { ...hand, m: M.red }]);
   const cylinders = round(gauges, 0.0784, 0.0495, 0.0425, 0.0355, paintAir(CYLINDER), [{ ...hand, m: M.red }]);
   mesh(disc(0.0045, 0.002), M.red, [0, 0, 0.0045], supply.group); mesh(disc(0.0045, 0.002), M.red, [0, 0, 0.0045], cylinders.group);
-  mesh(plate(0.028, 0.0055), printed(painted(560, 110, (c) => { c.fillStyle = "#d9dcd6"; c.textAlign = "center"; c.textBaseline = "middle"; c.font = `600 92px ${SANS}`; c.fillText("CILINDROS", 280, 58, 550); }), 0.15, true), [0.133, 0.0838, 0.0012], gauges).rotation.z = 0.05;
+  mesh(plate(0.028, 0.0055), printed(painted(560, 110, (c) => { c.fillStyle = "#d9dcd6"; c.textAlign = "center"; c.textBaseline = "middle"; fillText(c, `600 92px ${SANS}`, "CILINDROS", 280, 58, 550); }), 0.15, true), [0.133, 0.0838, 0.0012], gauges).rotation.z = 0.05;
   for (const [x, y] of [[0.0335, 0.192], [0.1435, 0.192], [0.0145, 0.0105], [0.141, 0.0145]]) { mesh(disc(0.0042, 0.0012), M.worn, [x, y, 0.0006], gauges); screw(gauges, x, y, 0.0012); }
   {
     const P0: Vec = [-1.1335, 0, 0.0937], P1: Vec = [-1.174, 0.172, -0.015], P2: Vec = [-1.056, 0.17, -0.084], P3: Vec = [-1.02, 0, 0.026], back1: Vec = [-1.185, 0.2, -0.08], back2: Vec = [-1.05, 0.2, -0.15];
