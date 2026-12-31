@@ -134,7 +134,7 @@ const FADES_MS = 750;
 // ── What comes in behind ─────────────────────────────────────────────────
 show();
 const ticking = setInterval(tick, TICK_MS);
-afterwards(() => void behind());
+afterwards(() => { Music.prepare(); void behind(); });
 
 async function behind() {
   try {

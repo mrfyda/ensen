@@ -71,11 +71,13 @@ async function play() {
 }
 
 /** The first sound of a page makes it wait for the system's sound service, half a second and more. A silent clip starts that service beside the page. */
-let awake: Promise<void> | null = null;
+let awake: Promise<void> | null = null, clip: HTMLAudioElement | null = null;
+/** Has the clip read before the first key: that alone can hold a page for 60 ms. */
+export function prepare(): void { clip ??= Object.assign(new Audio(), { preload: "auto", src: URL.createObjectURL(silence()) }); }
 function wakeSound(): Promise<void> {
   return awake ??= (async () => {
-    const clip = new Audio(URL.createObjectURL(silence()));
-    await clip.play().catch(() => {});
+    prepare();
+    await clip!.play().catch(() => {});
     await new Promise((r) => setTimeout(r, 1000));
   })();
 }
@@ -90,12 +92,12 @@ function silence(): Blob {
 async function roomEcho(): Promise<Float32Array<ArrayBuffer>[]> {
   const sides = [0, 1].map(() => new Float32Array(Math.floor(RATE * ROOM_S)));
   for (const side of sides) for (let i = 0, low = 0; i < side.length;) {
+    await new Promise((r) => setTimeout(r));
     for (const end = Math.min(side.length, i + PIECE); i < end; i++) {
       const t = i / RATE;
       low += (Math.random() * 2 - 1 - low) * (0.05 + 0.5 * Math.exp(-1.5 * t));
       side[i] = low * Math.exp(-1.25 * t) * Math.min(1, t * 60);
     }
-    await new Promise((r) => setTimeout(r));
   }
   return sides;
 }
