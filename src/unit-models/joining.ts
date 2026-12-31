@@ -16,8 +16,8 @@ export interface Piece { geometry: THREE.BufferGeometry; material: THREE.Materia
 
 /** So many corners in one mesh, and no array of it is more than Firefox takes in a frame without a wait (train-forms.ts). */
 const MOST = 58_000;
-/** Pictures of its own colours, and of dirt, that one material can have: a shader reads 16 in all. */
-const MAPS = 6, SOILINGS = 2;
+/** Pictures of its own colours, and of dirt, that one material can have. One with more than one reads as many as it could: fewer shaders have to be made. */
+const MAPS = 3, SOILINGS = 2;
 /** What has more corners than this is not joined again: trains put together in different ways would each have a copy of it. */
 const SMALL = 15_000;
 const SHADES = 65535;
@@ -89,13 +89,13 @@ function joint(kin: string, skins: Skin[], { moved, coloured }: Has): THREE.Mate
   const [like] = skins, m = like.clone(), { maps, soilings } = picturesOf(skins), { patch, key } = first(skins.find(wearOf) ?? like);
   const table = new THREE.DataTexture(Float32Array.from(skins.flatMap((s) => rowOf(s, maps, soilings))), WIDE, skins.length, THREE.RGBAFormat, THREE.FloatType);
   table.needsUpdate = true;
-  // Those after the first are named here too, for whoever goes through the pictures of a material.
-  const more = maps.slice(1).map((t, i) => [`map${i + 1}`, t] as const);
-  Object.assign(m, { map: maps[0] ?? null, vertexColors: coloured }, Object.fromEntries(more));
+  // The others are named on it too, for whoever goes through the pictures of a material.
+  const own = Object.fromEntries(Array.from({ length: maps.length > 1 ? MAPS : maps.length }, (_, i) => [`map${i || ""}`, maps[i] ?? maps[0]])), names = Object.keys(own);
+  Object.assign(m, { map: null, vertexColors: coloured }, own);
   if (ofSaloon(m) === "lamp") m.userData.saloon = "lit";
   m.onBeforeCompile = (shader, renderer) => {
     patch.call(like, shader, renderer);
-    Object.assign(shader.uniforms, { skins: { value: table }, uSoiling1: { value: soilings[1] } }, Object.fromEntries(more.map(([name, value]) => [name, { value }])));
+    Object.assign(shader.uniforms, { skins: { value: table }, uSoiling1: { value: soilings[1] ?? soilings[0] } }, Object.fromEntries(names.map((name) => [name, { value: own[name] }])));
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>\nattribute vec2 skin;\nvarying vec2 vSkin;${moved ? "\nattribute vec3 ownPlace;\nattribute vec3 ownNormal;" : ""}`)
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvSkin = skin;");
@@ -103,13 +103,13 @@ function joint(kin: string, skins: Skin[], { moved, coloured }: Has): THREE.Mate
     const read: string[] = [];
     for (const [type, all] of Object.entries(TOLD)) for (const [name, at] of Object.entries(all)) shader.fragmentShader = shader.fragmentShader.replace(new RegExp(`(?:uniform|const) ${type} ${name}( = [^;]*)?;`), () => { read.push(`${name} = ${at};`); return `${type} ${name};`; });
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", `#include <common>\nvarying vec2 vSkin;\nuniform highp sampler2D skins;\nvec4 told[${WIDE}];${more.map(([name]) => `\nuniform sampler2D ${name};`).join("")}${soilings[1] ? "\nuniform sampler2D uSoiling1;" : ""}`)
+      .replace("#include <common>", `#include <common>\nvarying vec2 vSkin;\nuniform highp sampler2D skins;\nvec4 told[${WIDE}];${names.slice(1).map((name) => `\nuniform sampler2D ${name};`).join("")}${soilings.length ? "\nuniform sampler2D uSoiling1;" : ""}`)
       .replace("void main() {", `void main() {\nfor (int i = 0; i < ${WIDE}; i++) told[i] = texelFetch(skins, ivec2(i, int(vSkin.x + 0.5)), 0);\n${read.join(" ")}`)
-      .replace("#include <map_fragment>", maps.map((_, i) => `diffuseColor *= mix(vec4(1.0), texture2D(map${i || ""}, vMapUv), float(int(told[2].w + 0.5) == ${i + 1}));`).join("\n"))
-      .replace("#include <color_fragment>", `diffuseColor.rgb *= vSkin.y / ${SHADES}.0;\n#include <color_fragment>`);
-    if (soilings[1]) shader.fragmentShader = shader.fragmentShader.replace(/texture2D\(uSoiling, (.*)\)\.rg;/, "mix(texture2D(uSoiling, $1).rg, texture2D(uSoiling1, $1).rg, step(1.5, told[3].w));");
+      .replace("#include <map_fragment>", names.map((name, i) => `diffuseColor *= mix(vec4(1.0), texture2D(${name}, vMapUv), float(int(told[2].w + 0.5) == ${i + 1}));`).join("\n"))
+      .replace("#include <color_fragment>", `diffuseColor.rgb *= vSkin.y / ${SHADES}.0;\n#include <color_fragment>`)
+      .replace(/texture2D\(uSoiling, (.*)\)\.rg;/, "mix(texture2D(uSoiling, $1).rg, texture2D(uSoiling1, $1).rg, step(1.5, told[3].w));");
   };
-  m.customProgramCacheKey = () => `${key} joined ${maps.length} ${soilings.length} ${moved}`;
+  m.customProgramCacheKey = () => `${key} joined ${names.length} ${moved}`;
   joints.set(m, skins);
   seen.set(m, { kin, patch: m.onBeforeCompile, key: m.customProgramCacheKey() });
   return m;
