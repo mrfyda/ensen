@@ -10,6 +10,9 @@ export const GLOW = 2;
 /** The geometries that make up one mesh; more than one where it has too many corners for short indices. */
 export type Shapes = Map<string, THREE.BufferGeometry[]> & { /** What else its maker wrote into the file. */ more?: Record<string, unknown> };
 
+/** Of a mesh that turns about an upright pin, as a mirror does: where that is, and its angles about y folded in and out. In `userData.hinge` of its geometry. */
+export interface Hinge { x: number; z: number; inDeg: number; outDeg: number }
+
 const loaded = new Map<string, Promise<Shapes>>();
 
 /** The meshes of a file, fetched once. */
@@ -37,7 +40,9 @@ export async function readShapes(file: ArrayBuffer): Promise<Shapes> {
     if (!(it instanceof THREE.Mesh)) return;
     // A mesh of several pieces comes as a group that has its name.
     const name = it.parent === scene ? it.userData.name ?? it.name : it.parent!.userData.name ?? it.parent!.name;
-    shapes.set(name, [...(shapes.get(name) ?? []), unpacked(it, paints)]);
+    const geometry = unpacked(it, paints), hinge: Hinge | undefined = it.userData.hinge ?? it.parent!.userData.hinge;
+    if (hinge) geometry.userData.hinge = hinge;
+    shapes.set(name, [...(shapes.get(name) ?? []), geometry]);
   });
   return shapes;
 }
@@ -66,11 +71,23 @@ function unpacked(mesh: THREE.Mesh, paints: Paint[]): THREE.BufferGeometry {
   return out;
 }
 
+/** How wide a pixel is across the ribs, in ribs. The normal comes smooth; near by it is that of each little face. */
+const RIBBED = (pitchM: number) => `
+  float ribs = 0.0;
+  {
+    vec3 across = normalize(cross(vec3(1.0, 0.0, 0.0), vCarNormal));
+    float wide = (abs(dot(dFdx(vCar), across)) + abs(dot(dFdy(vCar), across))) / ${pitchM};
+    facet = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
+    ribs = vFinish.w * (1.0 - smoothstep(0.16, 0.55, wide));
+    smoothed = vFinish.w - ribs;
+  }`;
+
 /**
  * Has a material take its roughness, metal and dirt from each corner's paint, and let in only as much of the sky as
- * was worked out to reach that corner. Goes on after `weather`, whose dirt it scales.
+ * was worked out to reach that corner. Goes on after `weather`, whose dirt it scales. `ribM` is how far apart the ribs
+ * of a train are that has some (blender/lib/ribs.py).
  */
-export function painted<M extends THREE.MeshStandardMaterial>(material: M): M {
+export function painted<M extends THREE.MeshStandardMaterial>(material: M, ribM?: number): M {
   const before = material.onBeforeCompile, key = material.customProgramCacheKey();
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
@@ -87,7 +104,11 @@ export function painted<M extends THREE.MeshStandardMaterial>(material: M): M {
         reflectedLight.indirectDiffuse *= vColor.a;
         reflectedLight.indirectSpecular *= clamp(vColor.a * vColor.a * 1.3, 0.0, 1.0);
         reflectedLight.directDiffuse *= mix(1.0, vColor.a, 0.35);`);
+    if (ribM) shader.fragmentShader = shader.fragmentShader
+      .replace("void main() {", `void main() {\nvec3 facet;\nfloat smoothed;${RIBBED(ribM)}`)
+      .replace("roughnessFactor = vFinish.x;", "roughnessFactor = mix(vFinish.x, max(vFinish.x, 0.52), smoothed);")
+      .replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\nnormal = normalize(mix(normal, facet, ribs));");
   };
-  material.customProgramCacheKey = () => `${key} painted`;
+  material.customProgramCacheKey = () => `${key} painted${ribM ?? ""}`;
   return material;
 }

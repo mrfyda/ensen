@@ -108,7 +108,7 @@ def main(source, target, more=None):
                     attributes["TEXCOORD_0"] = put(np.round(np.clip(accessor(doc, blob, at["TEXCOORD_0"])[old], 0, 1) * MOST).astype(np.uint16), "VEC2", True)
                 prims.append(dict(attributes=attributes, indices=put(faces.astype(np.uint16).reshape(-1, 1), "SCALAR", target=34963)))
         out["meshes"].append(dict(name=node["name"], primitives=prims))
-        out["nodes"].append(dict(name=node["name"], mesh=len(out["meshes"]) - 1, translation=[float(v) for v in mid], scale=[float(step)] * 3))
+        out["nodes"].append(dict(name=node["name"], mesh=len(out["meshes"]) - 1, translation=[float(v) for v in mid], scale=[float(step)] * 3, **({"extras": node["extras"]} if "hinge" in node.get("extras", {}) else {})))
     assert len(paints) <= 256, f"{len(paints)} paints do not fit a byte"
     out["scenes"], out["scene"] = [dict(nodes=list(range(len(out["nodes"]))), extras=dict(paints=paints, **(json.loads(Path(more).read_text()) if more else {})))], 0
     out["buffers"] = [dict(byteLength=len(body))]
