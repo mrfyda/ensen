@@ -146,6 +146,8 @@ function cabMaterial(kind: "room" | "corners" | "moving" | "cloth" | "prints" | 
   m.defines = { ...m.defines, ...rays };
   if (kind === "room") m.defines = { ...m.defines, LIGHT_MAP: "" };
   if (parts) m.defines = { ...m.defines, PARTS: parts };
+  const wears = kind !== "prints" && kind !== "glass";
+  if (!wears) delete m.defines!.VARNISH;
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     const moving = parts > 0;
@@ -173,7 +175,6 @@ function cabMaterial(kind: "room" | "corners" | "moving" | "cloth" | "prints" | 
         #endif
         ${moving ? "transformed = (parts[int(part)] * vec4(transformed, 1.0)).xyz;" : ""}
         vAt = transformed;`);
-    const wears = kind !== "prints" && kind !== "glass";
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>\n${FRAGMENT}`)
       .replace("#include <color_fragment>", `#include <color_fragment>
@@ -204,7 +205,10 @@ function cabMaterial(kind: "room" | "corners" | "moving" | "cloth" | "prints" | 
         diffuseColor.rgb *= mix(0.93 + 0.12 * worn.b, 0.66 + 0.48 * worn.b, bare);
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.5 + vec3(0.20), chip * 0.85);` : ""}`)
       .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>\nroughnessFactor = ${kind === "glass" ? "0.05" : "vFinish.x"}${wears ? " * mix(0.80 + 0.42 * worn.b, 0.55 + 1.15 * worn.b, bare)" : ""};`)
-      .replace("#include <metalnessmap_fragment>", `#include <metalnessmap_fragment>\nmetalnessFactor = ${kind === "glass" ? "0.0" : "vFinish.y"};`)
+      .replace("#include <metalnessmap_fragment>", `#include <metalnessmap_fragment>\nmetalnessFactor = ${kind === "glass" ? "0.0" : "vFinish.y"};
+        #ifdef VARNISH
+        if (abs(vFinish.y - VARNISH) < 0.01) metalnessFactor = 0.0;
+        #endif`)
       .replace("#include <emissivemap_fragment>", `totalEmissiveRadiance += diffuseColor.rgb * vFinish.w * ${kind === "prints" ? "1.0" : GLOW.toFixed(1)};\n#include <emissivemap_fragment>`)
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
         ${wears ? `{

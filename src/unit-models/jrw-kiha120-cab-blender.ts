@@ -23,7 +23,7 @@ const NOSE_M = 0.25;
 /** The profile's five notches of power; the game has four. */
 const POWER_NOTCHES = 5;
 /** How far the power handle turns with each, as the drum behind its window is written (blender/jrw-kiha120/cab.py), and where the brake's handle is laid, to the right of pointing at the Driver. ASSUMED. */
-const NOTCH = deg(13), LAID: Record<Valve, number> = { release: deg(-62), hold: deg(-42), lap: deg(-24), service: deg(4), emergency: deg(52) };
+const NOTCH = deg(13), LAID: Record<Valve, number> = { release: deg(-38), hold: deg(-20), lap: deg(-4), service: deg(22), emergency: deg(64) };
 /** How fast a hand moves them, as the share of the way left that is gone after a second. */
 const POWER_PACE = 9, BRAKE_PACE = 8;
 

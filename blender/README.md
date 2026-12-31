@@ -53,6 +53,7 @@ A cab is in the metres of its own desk, or of its car. Its large faces (`room`) 
 so that the game (`src/unit-models/baked-cab.ts`) draws it in six calls and without a shadow map. That is the light of the sky; the sun, lamps outside and what metal and glass
 mirror are worked out for every point by `src/unit-models/cab-rays.ts`, from the windows and what stands before them, which `lib/cab.py` writes into the file.
 Small things whose paint has a little metal in it, such as rims of gauges, knobs, toggles and thin levers, mirror a made-up room of bright windows (`src/route/cab-view.ts`) in place of that.
+In a cab that has a `VARNISH` (`jrw-kiha120/cab.py`) paint so marked is varnished: it mirrors the cab's own windows more brightly and keeps its colour in the sun, and so does brushed steel.
 `src/route/cab-light.ts` tells it what gets to the windows. Where the dials, labels and screens go, and about what the hands
 and levers turn, comes as numbers in the file; what they show is drawn by the game.
 

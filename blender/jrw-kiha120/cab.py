@@ -18,8 +18,8 @@ from lib.cab import FIXED, SMALL
 from lib.kit import Kit, Paint, box, cut, frame_of, grid, grown, lathe, plate, rod, round_rect, rounded, smooth_path, tube
 
 FAR, MID = "far", "mid"
-# Gloss paint: with some metal in it the windows are seen in it as clearly as in the photographs.
-BROWN, WORN = Paint("#745944", 0.21, 0.22, 0.06), Paint("#745944", 0.24, 0.22, 0.6)
+VARNISH = 0.22                                             # the share of metal that tells the game a paint is varnished
+BROWN, WORN = Paint("#674a35", 0.21, VARNISH, 0.06), Paint("#674a35", 0.24, VARNISH, 0.6)
 PANEL = Paint("#3b3d3e", 0.5, 0, 0.1)                     # round the gauges
 FLOORBOX = Paint("#554133", 0.45, 0, 0.06)
 SEAM = Paint("#1b120e", 0.9, 0, 0)
@@ -273,7 +273,7 @@ def column(kit, fit):
     a, b = f.move((0, 0.247, 0)), f.move((0, -0.1135, 0))
     folded(kit, MID, [(x1, a[1], a[2] - 0.002), (x1, 1.83, b[2]), (x1, 1.83, 0.02), (x1, a[1], 0.02)], BROWN)
     folded(kit, MID, [(x0, a[1], a[2]), (x1, a[1], a[2]), (x1, a[1], 0.02), (x0, a[1], 0.02)], BROWN)
-    folded(kit, MID, [(x0, a[1], a[2]), (x0, a[1], 0.02), (x0, 1.98, 0.02), (x0, 1.98, 0.25)], BROWN.but(colour="#a98d74"))
+    folded(kit, MID, [(x0, a[1], a[2]), (x0, a[1], 0.02), (x0, 1.98, 0.02), (x0, 1.98, 0.25)], BROWN)
     c = f.move((0, 0.020, 0))
     folded(kit, MID, [(x2, c[1], c[2]), (x2, b[1], b[2]), (x2, b[1], 0.02), (x2, c[1], 0.02)], BROWN)
     folded(kit, MID, [(x1, c[1], c[2]), (x2, c[1], c[2]), (x2, c[1], 0.02), (x1, c[1], 0.02)], BROWN)
@@ -345,7 +345,7 @@ def power(kit, fit):
         grid(lever, "lever", rows, PALE.but(glow=0.16), out=(0, 1, 0.3), crease=60)
         on = Frame((0.0285, (r + 0.0003) * math.cos(a0), (r + 0.0003) * math.sin(a0)), (1, 0, 0), (0, math.sin(a0), -math.cos(a0)))
         with on.on(lever) as k:
-            written(k, "lever", sign, 0.0150, BLACK)
+            written(k, "lever", sign, 0.0200, BLACK, 0.0002)
     fit.moving["lever-power"] = (lever, Frame(HUB * (0, 1, 1) + (x, 0, 0)))
     fit.rod((0, 0.09, 0.03), (0, 0.125, -0.008), 0.0105, "lever-power")
     fit.rod((0, 0.133, -0.02), (0, 0.158, -0.052), 0.026, "lever-power")
@@ -354,13 +354,14 @@ def power(kit, fit):
 NOTCH = math.radians(13)                                   # what the handle turns by from one notch to the next: ASSUMED
 
 
-def written(k, mesh, text, high, paint):
-    """Letters as flat shapes, in the free font that comes with Blender (Noto Sans CJK, OFL)."""
+def written(k, mesh, text, high, paint, bold=0.0):
+    """Letters as flat shapes, in the free font that comes with Blender (Noto Sans CJK, OFL), their strokes `bold` wider to each side."""
     import bpy
     from pathlib import Path
     fonts = Path(bpy.utils.resource_path("LOCAL")) / "datafiles" / "fonts"
     curve = bpy.data.curves.new("letters", "FONT")
     curve.body, curve.size, curve.align_x, curve.align_y, curve.resolution_u = text, high * 1.15, "CENTER", "CENTER", 3
+    curve.offset = bold
     curve.font = bpy.data.fonts.load(str(next(fonts.glob("Noto Sans CJK*"))), check_existing=True)
     ob = bpy.data.objects.new("letters", curve)
     mesh_ = ob.to_mesh()
@@ -523,9 +524,11 @@ def stand(k, fit, f):
     side = np.vstack([smooth_path(np.c_[STAND, np.zeros(len(STAND))], 3)[:, :2]])
     foot = np.vstack([[(0.165, 0.0390)], side, [(0.3985, 0.0390)]])
     head = foot
-    n, top = len(foot), grown(head, -0.0016)
-    k.add(FIXED, np.vstack([np.c_[foot, np.zeros(n)], np.c_[head, np.full(n, high - 0.0016)], np.c_[top, np.full(n, high)]]),
-          [(r * n + i, r * n + (i + 1) % n, (r + 1) * n + (i + 1) % n, (r + 1) * n + i) for r in range(2) for i in range(n)], BROWN, crease=40)
+    r = 0.0035                                             # its edge is round
+    rings = [(foot, 0.0)] + [(grown(head, r * (math.cos(a) - 1)), high - r + r * math.sin(a)) for a in np.linspace(0, math.pi / 2, 4)]
+    n, top = len(foot), rings[-1][0]
+    k.add(FIXED, np.vstack([np.c_[line, np.full(n, h)] for line, h in rings]),
+          [(r * n + i, r * n + (i + 1) % n, (r + 1) * n + (i + 1) % n, (r + 1) * n + i) for r in range(4) for i in range(n)], BROWN, crease=40)
     v, t = cut(top)
     p = np.c_[v, np.full(len(v), high)]
     k.add(FIXED, p, [tuple(q) if np.cross(p[q[1]] - p[q[0]], p[q[2]] - p[q[0]])[2] > 0 else tuple(q[::-1]) for q in t], BROWN)
@@ -742,6 +745,12 @@ def right_side(kit, fit):
         for x, y in ((-0.1360, 0.2730), (-0.1400, 0.2160), (-0.1330, 0.1610), (-0.1480, 0.0920), (-0.1290, 0.0490)):
             lathe(k, SMALL, (x, y, 0.005), (0, 0, 1), [(0.0088, 0), (0.0088, 0.0014), (0.0066, 0.0018), (0.0066, 0.0050), (0, 0.0056)], BRONZE.but(colour="#8d8468"), 14, crease=30)
         hook(k, -0.1180, -0.0290)
+        # Rust along the post's edge, most of it at the height of the desk, as in [1].
+        rng, rust = np.random.default_rng(3), Paint("#3b1a14", 0.85, 0, 0)
+        for y, size in [*zip(rng.normal(0.02, 0.075, 90), rng.uniform(0.0012, 0.0046, 90)), *zip(rng.uniform(-0.25, 0.55, 26), rng.uniform(0.0008, 0.0022, 26))]:
+            x, t = -0.0655 - abs(rng.normal(0, 0.0045)), np.linspace(0, 2 * math.pi, 7, endpoint=False)
+            r = size * rng.uniform(0.5, 1.1, 7)
+            k.add(SMALL, np.c_[np.minimum(x + r * np.cos(t), -0.0648), y + 1.5 * r * np.sin(t), np.full(7, 0.0053)], [(0, i, i + 1) for i in range(1, 6)], rust)
 
 
 def hook(k, x, y, way=1):
@@ -1018,7 +1027,10 @@ def make():
     foot_space(kit)
     seat(kit)
     fit.ledge(2.152, [(LEFT, 0.222), (-1.125, 0.222), (-1.116, 0.330), (-0.573, 0.330), (-0.563, 0.180), (-0.376, 0.180), (-0.366, 0.0), (RIGHT, 0.0)])
-    fit.ledge(1.835, [(LEFT, 0.600), (-0.350, 0.600), (-0.340, 0.0), (RIGHT, 0.0)])
+    # Where the desk's sloping top is lowest, or it would lie in its own shade.
+    y = 1.812
+    nose = HUB[2] + math.sqrt(ROUND ** 2 - (y - HUB[1]) ** 2)
+    fit.ledge(y, [(LEFT, nose), (-1.013, nose), (-1.009, 0.600), (-0.350, 0.600), (-0.340, 0.0), (RIGHT, 0.0)])
     fit.screen(BOX, -0.105, -0.095, 0.176, 0.780)
     fit.screen(PAPER_AT, -0.100, -0.146, 0.100, 0.488)
     return kit, fit

@@ -66,7 +66,7 @@ def make(name, cab, out, samples=256):
         one["light"] = [round(float(max(v, 0.6 * np.median(light))), 4) for v in light]      # a key may stand on the place looked at
     bpy.data.objects.remove(prints)
     daylight.add("glass", welded(kit.meshes["glass"]), collection)
-    save(fit, out / f"{name}-cab.json", eye=cab.EYE)
+    save(fit, out / f"{name}-cab.json", eye=cab.EYE, **({"varnish": cab.VARNISH} if hasattr(cab, "VARNISH") else {}))
     daylight.save_picture(picture, out / f"{name}-cab.webp")
     np.save(out / "light.npy", picture[:, :, :3].astype(np.float16))
     bpy.ops.wm.save_as_mainfile(filepath=str(out / f"{name}-cab.blend"), compress=True)
