@@ -203,6 +203,7 @@ const UNIT_MODELS: Record<string, () => Promise<{ default: (profile: TrainProfil
 const BLENDER_MODELS: Record<string, () => Promise<{ default: (profile: TrainProfile) => Promise<UnitModel> }>> = {
   "cp-uqe-3500": () => import("../unit-models/cp-uqe-3500-blender.ts"),
   "cp-ute-2240": () => import("../unit-models/cp-ute-2240-blender.ts"),
+  "cp-ute-3150": () => import("../unit-models/cp-ute-3150-blender.ts"),
   "jrw-kiha120": () => import("../unit-models/jrw-kiha120-blender.ts"),
 };
 export const UNIT_MODEL_IDS = new Set([UNIT_MODELS, BLENDER_MODELS].flatMap(Object.keys));
