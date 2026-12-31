@@ -462,7 +462,7 @@ export default (P: TrainProfile): CabModel => {
       if (r === 0 && (k === 1 || k === 2)) return;
       key(x, h, 0.0125, 0.0135, r === 0 && k === 3 ? M.cream : r === 1 && k < 3 ? keyRed : keyYellow, 0.0022);
     }));
-    sheet(radio, 0.0125, -0.0035, 0.052, 0.074, (c) => {
+    sheet(radio, 0.0125, -0.0035, 0.052, 0.078, (c) => {
       c.fillStyle = "#4a3c08";
       "123456789 0 ".split("").forEach((t, i) => write(c, t, KEY_X[4 + (i % 3)] - 0.1835, 0.1235 - KEY_Y[Math.floor(i / 3)], 0.0055, 600));
     }, 0.0114, 0.05);

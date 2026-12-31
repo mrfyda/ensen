@@ -258,7 +258,7 @@ export const PRINTS: Record<string, Print> = {
   "sign-pantograph": drawn(0.0740, 0.0620, 5600, (c) => { carFromAbove(c, -0.0290, -0.0150, [-1]); carFromAbove(c, 0.0290, -0.0150, [1]); carFromAbove(c, 0, 0.0195, [-1, 1]); }),
   "sign-couple": drawn(0.0230, 0.0140, 6000, (c) => { c.fillRect(-0.0110, 0.0008, 0.0220, 0.0012); coach(c, -0.0045, 0); coach(c, 0.0045, 0); }),
   "sign-uncouple": drawn(0.0300, 0.0140, 6000, (c) => { for (const s of [-1, 1]) { c.fillRect(s * 0.0125 - 0.0022, 0.0008, 0.0044, 0.0012); coach(c, s * 0.0090, 0); } }),
-  "sign-nought": word(0.0080, 0.0060, "0", 0.0042, "#4a4d52"), "sign-braking": word(0.0270, 0.0070, "Frenagem", 0.0038, "#6b4a22"), "sign-emergency": word(0.0290, 0.0070, "Emergência", 0.0038, "#4d0f14"),
+  "sign-nought": word(0.0080, 0.0060, "0", 0.0042, "#4a4d52"), "sign-braking": word(0.0270, 0.0070, "Frenagem", 0.0038, "#6b4a22"), "sign-emergency": word(0.0290, 0.0070, "Emergência", 0.0036, "#4d0f14"),
   pictures: drawn(0.3130, 0.0245, 4600, pictures), radio: drawn(0.2700, 0.1060, 4400, radio, { glow: 0.12 }), notice: drawn(0.2015, 0.1110, 3600, notice, { glow: 0.03, rough: 0.7 }),
   ...Object.fromEntries(Object.entries(BARS).flatMap(([name, n]) => Array.from({ length: n }, (_, i) => [`bar-${name}-${i}`, bar(colourOf[name as keyof typeof BARS](i))]))),
   ...Object.fromEntries([0, 1, 2].flatMap((n) => [0, 1, 2, 3, 4, 5, 6].map((s) => [`figure-${n}-${s}`, figure]))),
