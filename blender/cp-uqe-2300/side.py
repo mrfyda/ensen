@@ -27,12 +27,12 @@ class Side(Skin):
     def __init__(self, side):
         super().__init__(side, half)
 
-    def bent(self, path, closed=True, off=1.6e-3):
+    def bent(self, path, closed=True, off=2.6e-3):
         return super().bent(path, closed, off)
 
 
 # What stands upright on a side is cut at the same heights as what it stands beside, so that no slit opens between them.
-LEVELS = [1.10, 1.25, 1.40, 1.53, 1.65, 1.77, 1.89, 2.05, 2.35, 2.70, 3.02]
+LEVELS = [1.10, 1.25, 1.41, 1.57, 1.76, 1.95, 2.30, 2.70, 3.02]
 
 
 def cut_at(path):
@@ -106,7 +106,7 @@ def red_between(kit, skin, x, way):
         far = x + way * (0.30 + rng.uniform(-0.03, 0.03))
         a, b = sorted((x + way * 0.021, far))
         r = (y1 - y0) * 0.49
-        path = rounded([(a, y0), (b, y0), (b, y1), (a, y1)], [0, r, r, 0] if way > 0 else [r, 0, 0, r], 2)
+        path = rounded([(a, y0), (b, y0), (b, y1), (a, y1)], [0, r, r, 0] if way > 0 else [r, 0, 0, r], 1)
         skin.panel(kit, "body", path, SIDE_RED, h=0.0012, step=(9, 9))
 
 
@@ -145,15 +145,15 @@ def foot(kit, skin, a, b, front, first, last):
         points = [(x, y, skin.side * (float(half(y)) - 0.014)) for x, y in tri]
         kit.add("body", points, [(0, i, i + 1)[::-skin.side] for i in range(1, len(points) - 1)], UNDER)
     if kit.fine > 0.5:
-        for x in np.arange(a + 0.06, b - 0.03, 0.155):
+        for x in np.arange(a + 0.06, b - 0.03, 0.18):
             stud(kit, skin, x, 1.158, 0.0075)
         for x in np.arange(a + 0.12, b - 0.05, 0.79):
             stud(kit, skin, x, 1.028, 0.012)
 
 
 def framed(kit, skin, pane, wide, proud, paint):
-    """The frame round a pane. Returns the hole it needs, whose edge lies just clear of its foot, or what bakes the shade would find it dark."""
-    skin.sweep(kit, "body", pane, [(0, -0.030), (0, proud), (wide - 0.004, proud), (wide + 0.0008, 0.0003), (wide + 0.010, -0.004)], paint)
+    """The frame round a pane, on from the rubber at its edge. Returns the hole it needs, whose edge lies just clear of its foot, or what bakes the shade would find it dark."""
+    skin.sweep(kit, "body", pane, [(0.001, proud), (wide - 0.004, proud), (wide + 0.0008, 0.0003), (wide + 0.010, -0.004)], paint)
     return grown(pane, wide + 0.0015)
 
 
@@ -164,7 +164,7 @@ def glazed(kit, skin, x):
     pane = round_rect(a, c, b, d, r - 0.075, 4)
     hole = framed(kit, skin, pane, wide, 0.011, FRAME)
     waving(kit, skin, pane, -0.010, x)
-    skin.sweep(kit, "body", pane, [(-0.010, -0.009), (0.004, 0.0108)], RUBBER)
+    skin.sweep(kit, "body", pane, [(-0.010, -0.009), (0.003, 0.0108)], RUBBER)
     if kit.fine > 0.5:
         s = wide / 2
         for u, v in [*((x + k * 0.24, q) for k in (-1, 1) for q in (y0 + s, y1 - s)), *((q, y0 + 0.22 + k * 0.30) for k in range(3) for q in (x - w + s, x + w - s))]:
@@ -307,7 +307,7 @@ def cab_side(kit, skin):
         pane = round_rect(a, c, b, d, 0.05, 4)
         holes.append(framed(kit, skin, pane, 0.032, 0.010, PLAIN))
         skin.panel(kit, "glass", pane, None, h=-0.012, step=(3, 0.4))
-        skin.sweep(kit, "body", pane, [(-0.012, -0.010), (-0.010, 0.0), (0.0, 0.004)], RUBBER)
+        skin.sweep(kit, "body", pane, [(-0.012, -0.010), (-0.010, 0.0), (0.003, 0.0098)], RUBBER)
         skin.sweep(kit, "body", [(a + 0.235, c), (a + 0.235, d)], [(-0.008, -0.012), (-0.007, -0.006), (0.007, -0.006), (0.008, -0.012)], RUBBER, closed=False)
         reveal(kit, skin, pane)
         # What is left of two makers' badges.
@@ -319,7 +319,7 @@ def cab_side(kit, skin):
         pane = round_rect(21.172, 2.532, 21.487, 3.170, 0.05, 4)
         holes.append(framed(kit, skin, pane, 0.028, 0.008, PLAIN))
         skin.panel(kit, "glass", pane, None, h=-0.012, step=(3, 0.4))
-        skin.sweep(kit, "body", pane, [(-0.012, -0.010), (-0.010, 0.0), (0.0, 0.004)], RUBBER)
+        skin.sweep(kit, "body", pane, [(-0.012, -0.010), (-0.010, 0.0), (0.003, 0.0078 if skin.side > 0 else 0.0098)], RUBBER)
         reveal(kit, skin, pane)
         ink = GAP.but(grime=0.3)
         up = rounded([(x0, RIBS[1]), (x0, y1), (x1, y1), (x1, RIBS[1])], [0, 0.05, 0.05, 0], 4)

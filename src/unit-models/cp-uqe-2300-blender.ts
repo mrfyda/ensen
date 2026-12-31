@@ -30,7 +30,7 @@ const AFAR_M = 34;
 const RIB_M = 0.0853, ROOF_RIB_M = 0.043;
 const LOW_M = 0.88, ROOF_M = 3.9, CONTACT_WIRE_M = 5.5;
 /** What its windows mirror: grey glass that is darkened, not coated. By eye, after 2340 and 2354. */
-const COAT: Coat = [0.12, 0.135, 0.135];
+const COAT: Coat = [0.10, 0.11, 0.11];
 const BOGIE_GAP_M = 16.82, GAP_M = 0.65 / 2;
 /** From the inner end to the middle of a car's bogies, on either type; and between the coupling planes of a car how long it is. */
 const MID_M = 11.47;
@@ -160,7 +160,7 @@ export default async (): Promise<UnitModel> => {
   }), RIB_M, ROOF_RIB_M);
   const M = {
     body: { motor: paint("motor"), trailer: paint("trailer") },
-    glass: glass(0x050505, 0.80, { coat: COAT }), screen: glass(0x05080b, 0.45, { coat: COAT, specularIntensity: 0.6 }),
+    glass: glass(0x050505, 0.90, { coat: COAT }), screen: glass(0x05080b, 0.58, { coat: COAT, specularIntensity: 0.6 }),
     inside: lit(0xffffff, { vertexColors: true }), lamps,
     head: burning(0xfff2d6, 4), tail: burning(0xff1e10, 2.2), door: burning(0xff7a12, 3),
   };
@@ -172,7 +172,7 @@ export default async (): Promise<UnitModel> => {
   /** All that is written on a motor car, by its number and what its sign says, which gives its own light. */
   const letters = perText((both) => {
     const [number, says] = both.split("|"), sheet = (draw: (c: CanvasRenderingContext2D) => void) => canvasTexture(SHEET.wide, SHEET.high, draw, true);
-    const told = says ? { emissive: 0xffffff, emissiveIntensity: 0.9, emissiveMap: sheet((c) => { c.fillStyle = "#000"; c.fillRect(0, 0, SHEET.wide, SHEET.high); paintSign(c, says, "#e6d24a"); }) } : {};
+    const told = says ? { emissive: 0xffffff, emissiveIntensity: 1.5, emissiveMap: sheet((c) => { c.fillStyle = "#000"; c.fillRect(0, 0, SHEET.wide, SHEET.high); paintSign(c, says, "#e6d24a"); }) } : {};
     return new THREE.MeshStandardMaterial({ map: sheet((c) => { paintMarks(c, number); if (says) paintSign(c, says, "#3a3520"); }), ...told, transparent: true, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
   });
 

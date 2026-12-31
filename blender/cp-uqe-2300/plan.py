@@ -85,9 +85,9 @@ BENDS = [1.10, 1.25]                                        # heights at which t
 # ── Paint ─────────────────────────────────────────────────────────────────
 RED = Paint("#a60c13", 0.27, 0, 0.30)
 SIDE_RED = Paint("#a8151c", 0.42, 0, 0.55)
-STAINLESS = Paint("#9b9c9c", 0.30, 0.94, 0.60)
-PLAIN = Paint("#979796", 0.37, 0.92, 0.55)
-LEAF = Paint("#99958d", 0.35, 0.9, 0.5)
+STAINLESS = Paint("#9b9c9c", 0.31, 0.82, 0.60)
+PLAIN = Paint("#979796", 0.38, 0.80, 0.55)
+LEAF = Paint("#9b978f", 0.36, 0.78, 0.5)
 ROOFING = Paint("#5d5852", 0.55, 0.4, 0.4)
 FRAME = Paint("#5d6163", 0.55, 0.25, 0.6)                   # round the windows
 GREY = Paint("#343c44", 0.36, 0.05, 0.3)                   # round the windscreen

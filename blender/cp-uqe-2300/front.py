@@ -293,8 +293,8 @@ def windscreen(kit, rest):
     for s in (-1, 1):
         pane = round_rect(*(sorted((s * a, s * b))[:1]), c, sorted((s * a, s * b))[1], d, 0.028, 3)
         panes.append(pane)
-        holes.append(pane)
-        skin.sweep(kit, "body", pane, [(0, -0.030), (0, 0.006), (0.005, 0.014), (0.040, 0.014), (0.047, 0.010), (0.047, -0.002)], GREY.but(rough=0.45), crease=40)
+        holes.append(grown(pane, 0.0485))                   # just clear of the frame's foot, or its edge would be baked dark
+        skin.sweep(kit, "body", pane, [(0, -0.030), (0, 0.006), (0.005, 0.014), (0.040, 0.014), (0.0478, 0.0003), (0.056, -0.004)], GREY.but(rough=0.45), crease=40)
         skin.sweep(kit, "body", pane, [(-0.010, -0.006), (-0.008, 0.002), (0.002, 0.008)], RUBBER)
         skin.panel(kit, "screen", pane, None, h=-0.004, step=(3, 3))
         if kit.fine > 0.5:
@@ -304,9 +304,9 @@ def windscreen(kit, rest):
                 lathe(kit, "body", skin.at(u, v, 0.014), skin.normal(u, v), [(0.007, 0), (0, 0.003)], STEEL.but(rough=0.5), 5, crease=180)
     w, y1, y2 = SIGN
     sign = round_rect(-w, y1, w, y2, 0.014, 3)
-    holes.append(sign)
+    holes.append(grown(sign, 0.0375))
     black = Paint("#15181b", 0.45, 0.05, 0.3)
-    skin.sweep(kit, "body", sign, [(0, -0.045), (0, 0.012), (0.004, 0.018), (0.030, 0.018), (0.036, 0.013), (0.036, -0.002)], black, crease=40)
+    skin.sweep(kit, "body", sign, [(0, -0.045), (0, 0.012), (0.004, 0.018), (0.030, 0.018), (0.0368, 0.0003), (0.045, -0.004)], black, crease=40)
     skin.panel(kit, "body", grown(sign, 0.003), Paint("#101416", 0.10, 0, 0.15), h=-0.035, step=(3, 3))
     skin.panel(kit, "mark-sign", round_rect(-w + 0.004, y1 + 0.004, w - 0.004, y2 - 0.004, 0.016, 2), None, h=-0.032, step=(3, 3))
     skin.panel(kit, "body", outline, GREY, holes, step=(0.6, 0.6))
@@ -322,7 +322,7 @@ def windscreen(kit, rest):
 
 def rubber(kit):
     """The ribbed strip between the front and the steel, over the roof from side to side."""
-    n = 22 if kit.fine > 0.5 else 16
+    n = 20 if kit.fine > 0.5 else 16
     ys = np.linspace(1.368, TOP_Y, n // 2)
     shell = Shell()
     front_ = np.vstack([shell.base(np.full(len(ys), -shell.end), ys), seam_arch(n)[1:]])
@@ -484,7 +484,7 @@ def coupler(kit):
     for path, r in (([(0.10, 0.90), (0.13, 0.76), (0.15, 0.60), (0.09, 0.51), (0.02, 0.54), (0.0, 0.68), (-0.02, 0.90)], 0.024), ([(-0.12, 0.90), (-0.13, 0.72), (-0.17, 0.56), (-0.24, 0.52), (-0.29, 0.62), (-0.30, 0.88)], 0.022),
                     ([(0.22, 0.92), (0.24, 0.72), (0.27, 0.56), (0.33, 0.55), (0.36, 0.68), (0.35, 0.90)], 0.024), ([(0.05, 0.90), (0.07, 0.66), (-0.02, 0.50), (-0.13, 0.50), (-0.20, 0.64), (-0.18, 0.90)], 0.020), ([(-0.22, 0.92), (-0.30, 0.74), (-0.40, 0.64), (-0.46, 0.72), (-0.45, 0.92)], 0.022)):
         n = len(path)
-        tube(kit, "body", [(face - 0.20 - 0.42 * i / (n - 1), v, z) for i, (z, v) in enumerate(path)], r, RUBBER.but(colour="#29292a", grime=0.4), 7, 4)
+        tube(kit, "body", [(face - 0.20 - 0.42 * i / (n - 1), v, z) for i, (z, v) in enumerate(path)], r, RUBBER.but(colour="#29292a", grime=0.4), 6, 3)
         z, v = path[1]
         rod(kit, "body", (face - 0.20 - 0.42 / (n - 1), v - 0.02, z), (face - 0.20 - 0.42 / (n - 1), v + 0.05, z), r * 1.35, Paint("#6d6862", 0.6, 0.1, 0.8), 6)
 

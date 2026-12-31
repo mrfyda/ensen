@@ -211,7 +211,7 @@ def ends(kit, car):
         plane = x + out * GAP_M
         for i, z in enumerate((-1.10, -0.95, -0.45, 0.45, 0.95, 1.10)):
             low = 0.46 + 0.12 * (i % 3)
-            tube(kit, "body", [(x - out * 0.05, 0.88, z), (x + out * 0.06, 0.80, z), (x + out * 0.18, low + 0.08, z), (plane, low, z)], 0.024 if i % 2 else 0.017, RUBBER.but(grime=0.9), 7, 4)
+            tube(kit, "body", [(x - out * 0.05, 0.88, z), (x + out * 0.06, 0.80, z), (x + out * 0.18, low + 0.08, z), (plane, low, z)], 0.024 if i % 2 else 0.017, RUBBER.but(grime=0.9), 5, 3)
         rod(kit, "body", (x - out * 0.9, 0.80, 0), (plane, 0.80, 0), 0.080, IRON, 12)
 
 
@@ -231,9 +231,10 @@ def under(kit, car):
         box(kit, "body", a, b, low, 0.985, -out, out, brown, 0.015)
         for s in (-1, 1):
             if k == 0 or car == "trailer" and k == 1:      # folded sheet
-                n = int((b - a) / 0.15)
-                for x in np.linspace(a + 0.08, b - 0.08, n if kit.fine > 0.5 else n // 3):
-                    box(kit, "body", x - 0.018, x + 0.018, low + 0.03, 0.965, s * (out - 0.002), s * (out + 0.020), brown, 0)
+                n = int((b - a) / 0.15) // (1 if kit.fine > 0.5 else 3)
+                xs = np.linspace(a + 0.08, b - 0.08, n)[:, None] + [-0.018, -0.018, 0.018, 0.018]
+                zs = np.tile([out - 0.002, out + 0.020, out + 0.020, out - 0.002], n)
+                grid(kit, "body", [[(x, y, s * z) for x, z in zip(xs.ravel(), zs)] for y in (low + 0.03, 0.965)], brown, out=(0, 0, s), whole=True)
                 continue
             n = max(2, round((b - a) / 0.75))
             for i in range(n):
@@ -244,7 +245,7 @@ def under(kit, car):
                         box(kit, "body", x0 + 0.05, x1 - 0.05, y, y + 0.036, s * (out + 0.016), s * (out + 0.032), brown.but(colour="#3a3128"), 0)
     for x, r, w in ((12.25, 0.27, 0.62), (11.75, 0.20, 0.62)) if car == "motor" else ((14.35, 0.24, 0.6), (9.6, 0.24, 0.6)):
         for s in (-1, 1):                                  # air tanks across
-            rod(kit, "body", (x, 0.68, s * (1.22 - w)), (x, 0.68, s * 1.22), r, brown, 18, edge=0.06)
+            rod(kit, "body", (x, 0.68, s * (1.22 - w)), (x, 0.68, s * 1.22), r, brown, 16, edge=0.06)
             for q in (0.55,):
                 z = s * (1.22 - w * q)
                 lathe(kit, "body", (x, 0.68, z - 0.02), (0, 0, 1), [(r + 0.004, 0), (r + 0.012, 0.004), (r + 0.012, 0.036), (r + 0.004, 0.04)], IRON, 20)
