@@ -35,7 +35,7 @@ async function apart(picture: string): Promise<number[]> {
   const rings: { x: number; y: number }[] = [], ROUND = Array.from({ length: 16 }, (_, k) => [3, 4, 5, 6].map((r) => Math.round(r * Math.sin((k * Math.PI) / 8)) * w + Math.round(r * Math.cos((k * Math.PI) / 8))));
   for (let y = FAR; y < h - FAR; y++) for (let x = FAR; x < w - FAR; x++) {
     const i = y * w + x;
-    if ([0, 1, -1, w, -w].some((d) => light[i + d] > 60) || ROUND.some((ray) => ray.every((d) => light[i + d] < 150)) || rings.some((p) => Math.hypot(p.x - x, p.y - y) < 8)) continue;
+    if ([0, 1, -1, w, -w].some((d) => light[i + d] > 60) || ROUND.some((ray) => ray.every((d) => light[i + d] < 180)) || rings.some((p) => Math.hypot(p.x - x, p.y - y) < 8)) continue;
     let n = 0, sx = 0, sy = 0;
     for (let v = -4; v <= 4; v++) for (let u = -4; u <= 4; u++) if (Math.hypot(u, v) < 4.5 && light[i + v * w + u] < 70) { n++; sx += u; sy += v; }
     rings.push({ x: x + sx / n, y: y + sy / n });

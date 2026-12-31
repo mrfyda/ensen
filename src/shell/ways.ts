@@ -54,9 +54,9 @@ export class Ways {
 }
 
 /** The part of a way from one metre of it on. */
-export function from({ lon, lat, m }: Way, at: number): Line {
-  const i = Math.max(0, m.findIndex((v) => v >= at));
-  return { lon: lon.slice(i), lat: lat.slice(i) };
+export function from(way: Way, at: number): Line {
+  const { lon, lat, m } = way, begins = placeOn(way, at), after = m.filter((v) => v <= at).length;
+  return { lon: [begins.lon, ...lon.slice(after)], lat: [begins.lat, ...lat.slice(after)] };
 }
 
 /** Where one is on a way so many metres along it. */

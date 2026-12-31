@@ -16,7 +16,7 @@ import { deedOf, SAID, SAID_IN } from "../src/shell/keys.ts";
 import { Trains } from "../src/shell/map-trains.ts";
 import { countOver, doing, isOut, KINDS, nextOut, outAt, takenUpAt, whereIs } from "../src/shell/out.ts";
 import { rideOf } from "../src/shell/rides.ts";
-import { placeOn, unstepped, Ways } from "../src/shell/ways.ts";
+import { from, placeOn, unstepped, Ways } from "../src/shell/ways.ts";
 
 import type { NetworkPaths, Timetable } from "../schemas/types.js";
 import type { Track } from "../src/shell/ways.ts";
@@ -63,6 +63,7 @@ test.skipIf(!HAS)("every train of a day has a way on the map, and is on it where
 test("a place on a way, and what is before and after it", () => {
   const way = { lon: [0, 1, 1], lat: [0, 0, 2], m: [0, 100, 300], at: [0, 300] };
   assert.deepEqual([-5, 50, 100, 200, 900].map((m) => placeOn(way, m)), [{ lon: 0, lat: 0 }, { lon: 0.5, lat: 0 }, { lon: 1, lat: 0 }, { lon: 1, lat: 1 }, { lon: 1, lat: 2 }]);
+  assert.deepEqual([50, 100, 300].map((m) => from(way, m)), [{ lon: [0.5, 1, 1], lat: [0, 0, 2] }, { lon: [1, 1], lat: [0, 2] }, { lon: [1], lat: [2] }]);
 });
 
 test("the whole earth fills what the words leave of a window, however it is shaped", () => {
