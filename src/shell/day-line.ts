@@ -1,21 +1,20 @@
 // DAY LINE — the day as a line, by how many trains are on their way over it, to be at another
 // hour of it.
 
-import { lisbonDate, lisbonTime } from "../content/timetable.ts";
-import { lisbonClock } from "./board.ts";
+import { clockAt } from "./board.ts";
 import { need } from "./dom.ts";
 import { countOver } from "./out.ts";
 import { made } from "./screen.ts";
 
-import type { TrainWithCalls } from "./board.ts";
+import type { Railway, Train } from "./railway.ts";
 
 const MINUTE = 60_000, STEP_MIN = 10, MINUTES = 1440, HOURS = [6, 12, 18];
 
 export interface DayLine { root: HTMLElement; tick(): void }
 
 /** `real`: now. `at`: the moment that is looked at. `goes`: to another. */
-export function dayLine(trains: TrainWithCalls[], { real, at, goes }: { real(): number; at(): number; goes(ms: number): void }): DayLine {
-  const begins = lisbonTime(lisbonDate(new Date(real())), "00:00").getTime(), counts = countOver(trains, begins, STEP_MIN * MINUTE, MINUTES / STEP_MIN), most = Math.max(1, ...counts);
+export function dayLine({ clocks }: Railway, trains: Train[], { real, at, goes }: { real(): number; at(): number; goes(ms: number): void }): DayLine {
+  const begins = clocks.moment(clocks.date(new Date(real())), "00:00").getTime(), counts = countOver(trains, begins, STEP_MIN * MINUTE, MINUTES / STEP_MIN), most = Math.max(1, ...counts);
   const root = made(`<div class="day-line">
     <p><label for="hour">Another hour of the day</label> <button hidden>Back to now</button></p>
     <div class="over">
@@ -30,7 +29,7 @@ export function dayLine(trains: TrainWithCalls[], { real, at, goes }: { real(): 
   now.onclick = () => goes(real());
   function tick() {
     input.value = String(minute(at()));
-    input.setAttribute("aria-valuetext", lisbonClock(new Date(at())));
+    input.setAttribute("aria-valuetext", clockAt(clocks, new Date(at())));
     mark.style.left = `${(minute(real()) / (MINUTES - 1)) * 100}%`;
     now.hidden = Math.abs(at() - real()) < MINUTE;
   }

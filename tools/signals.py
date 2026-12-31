@@ -46,8 +46,8 @@ CHOICES, ENDS = 3, 12   # ways round, and other platforms to end at, kept for on
 PLATFORM = 35.0     # m of platform beside a track, for a train to call there: the shortest IP lists
 UNPOSTED = 30       # km/h where the map has no limit, as src/content/timetabled-service.ts
 
-AUTOMATIC, WITH_DISTANTS, INTERPOSED, TELEPHONE, SIMPLIFIED = "automatic", "automatic-distants", "interposed", "telephone", "simplified"
-CONVEL, BRAKE = "convel", "brake"
+AUTOMATIC, WITH_DISTANTS, INTERPOSED, TELEPHONE, SIMPLIFIED, SPECIAL, UNSIGNED = "automatic", "automatic-distants", "interposed", "telephone", "simplified", "special-automatic", "unsigned"
+CONVEL, BRAKE, ATS_SW = "convel", "brake", "ats-sw"
 
 # IP's Network Statement 2027, 1st addendum: block systems from Annex 2.3.10 and train protection from Annex 2.3.13, between two places.
 # The map draws the Minho line from km 90 to Caminha as interposed; Annex 2.1 gives it 14.7 km of automatic block with distants, which is that.
@@ -257,8 +257,9 @@ def chains(t, ways):
 
 
 # ── The signals ───────────────────────────────────────────────────────────
-def systems(t, ways):
-    """The block system and train protection of every section trains run over."""
+def systems(t, ways, lines=None, places=None):
+    """The block system and train protection of every section trains run over. `lines` and `places` are as SYSTEMS and PLACES, which they are if left out."""
+    lines, places = SYSTEMS if lines is None else lines, PLACES if places is None else places
     got, seen = {}, set()
     for r in t.runs:
         at, m = collections.defaultdict(list), 0.0
@@ -268,20 +269,20 @@ def systems(t, ways):
             for a, b, stop in t.platforms(i):
                 at[t.net.names[stop]].append(m + (a + b) / 2)
             p = t.s[abs(i)]["p"]
-            for name, q in PLACES.items():
+            for name, q in places.items():
                 d = np.hypot(*(p - q).T)
                 if d.min() < 100:
                     v = float(t.s[abs(i)]["s"][int(d.argmin())])
                     at[name].append(m + (v if i > 0 else t.length(i) - v))
             m += t.length(i)
-        for n, (a, b, block, protection) in enumerate(SYSTEMS):
+        for n, (a, b, block, protection) in enumerate(lines):
             if at[a] and at[b]:
                 seen.add(n)
                 lo, hi = sorted((float(np.mean(at[a])), float(np.mean(at[b]))))
                 for i, m in zip(r["sections"], begins):
                     if lo - 1 <= m + t.length(i) / 2 <= hi + 1:
                         got.setdefault(abs(i), (block, protection))
-    return spread(t, ways, got), [SYSTEMS[n][:2] for n in range(len(SYSTEMS)) if n not in seen]
+    return spread(t, ways, got), [lines[n][:2] for n in range(len(lines)) if n not in seen]
 
 
 def spread(t, ways, got):
@@ -312,8 +313,20 @@ def braking(kmh):
     return (kmh / 3.6) ** 2 / (2 * BRAKING)
 
 
-def place(t, chain_list, system):
-    """Every signal, and what happened to the map's."""
+def leads(t, spot):
+    """The stops that trains past a place come to next."""
+    i, at, out = spot["section"] * spot["facing"], spot["at"], set()
+    for r in t.runs:
+        if i in r["sections"]:
+            k = r["sections"].index(i)
+            m = sum(map(t.length, r["sections"][:k])) + (at if i > 0 else t.length(i) - at)
+            out.update([c["stop"] for c in r["calls"] if c["at"] > m][:1])
+    return out
+
+
+def place(t, chain_list, system, halts=(), home=HOME, bays=(), sees=None):
+    """Every signal, and what happened to the map's. At the stops in `halts` the line is divided though it has no switch there; at those in `bays` the track ends.
+    `sees(sections, m, kmh)` tells whether one m metres along some track is seen soon enough at that speed to need no distant; without it, none is."""
     at = collections.defaultdict(list)
     for g in t.mapped:
         if g["facing"]:
@@ -346,7 +359,7 @@ def place(t, chain_list, system):
                 guard = near[-1][0]
                 put.append((guard, kind, near[-1][2]))
             else:
-                guard = max(ends) + PAST if ends else c.length - (START if kind == "starting" else HOME)
+                guard = max(ends) + PAST if ends else c.length - (START if kind == "starting" else home)
                 guard = min(max(guard, c.length / 2), c.length - CLEAR)
                 put.append((guard, kind, None))
         reach = guard if guard is not None else c.length
@@ -371,22 +384,26 @@ def place(t, chain_list, system):
                         m = halt + PAST
                     if m < b - 150 and all(abs(m - v[0]) > 100 for v in put):
                         put.append((m, "block", None))
+        for a, b, stop in c.platforms:
+            if stop in halts and a > home and b + PAST < reach:
+                put += [(a - home, "home", None), (b + PAST, "starting", None)]
         # A distant on open line, where no main signal stands to say what the next one shows.
         put.sort(key=lambda v: v[0])
         # On the simplified ones the board at the station never changes, so there is nothing to tell.
-        if block not in (AUTOMATIC, SIMPLIFIED) and c.length >= LINE:
+        if block not in (AUTOMATIC, SIMPLIFIED, UNSIGNED) and c.length >= LINE:
             before = -START
             for m, _, _ in list(put):
-                far = m - braking(posted(max(m - 600, 0)))
+                kmh = posted(max(m - 600, 0))
+                far = m - braking(kmh)
                 own = [v for v in mine if v[1] == "distant" and before + 100 < v[0] < m - 200]
                 if own:
                     put.append((own[-1][0], "distant", own[-1][2]))
-                elif far > max(before, 0) + 200:
+                elif far > max(before, 0) + 200 and not (sees and sees(c.sections, m, kmh)):
                     put.append((far, "distant", None))
                 before = m
         for m, what, g in sorted(put, key=lambda v: v[0]):
             spot = c.spot(t, m) if g is None else {k: g[k] for k in ("section", "at", "facing")}
-            out.append({**spot, "kind": what, "system": (block, protection),
+            out.append({**spot, "kind": what, "system": (block, protection), **({"bay": True} if what == "home" and leads(t, spot) & set(bays) else {}),
                         **({"name": g["ref"]} if g and g.get("ref") else {}), **({"assumed": True} if g is None else {})})
     faces = set(at) - {i for c in chain_list for i in c.sections}
     dropped["on track, or facing a way, that no train here takes"] = sum(len(at[i]) for i in faces)
@@ -400,13 +417,17 @@ def main():
     ap.add_argument("--network", type=Path, default=Path(__file__).resolve().parent.parent / "network")
     ap.add_argument("--out", type=Path, help="where to write, if not beside the network")
     a = ap.parse_args()
-    out = a.out or a.network
-    t = Track(a.network)
+    build(a.network, a.out or a.network)
+
+
+def build(network, out, lines=None, places=None, rules=None, signs=(), source="Infraestruturas de Portugal, Diretório da Rede 2027, 1.ª Adenda, Anexos 2.3.10 e 2.3.13", tool="tools/signals.py", who="CP"):
+    """Both files. `lines` and `places` are as `systems` has them, `rules` as `place`, `signs` stand beside the track besides the signals, and `source` is where the lines come from."""
+    t = Track(network)
     ways = ways_round(t)
     add_platforms(t, ways)
     chain_list, switch = chains(t, ways)
-    system, missing = systems(t, ways)
-    signals, dropped = place(t, chain_list, system)
+    system, missing = systems(t, ways, lines, places)
+    signals, dropped = place(t, chain_list, system, **(rules or {}))
     over = sorted({abs(i) for c in chain_list for i in c.sections})
     loops = []
     for w in ways:
@@ -416,17 +437,17 @@ def main():
         loops.append({**({"after": w[0]} if w[0] else {}), "over": list(way), **({"before": w[-1]} if w[-1] else {}), **({"platforms": sorted(halts, key=lambda h: h["stop"])} if halts else {})})
     kinds = sorted({g["system"] for g in signals}, key=str)
     data = {
-        "source": {"map": "© OpenStreetMap contributors, ODbL 1.0", "asOf": t.net.index["source"]["asOf"], "tool": "tools/signals.py",
-                   "systems": "Infraestruturas de Portugal, Diretório da Rede 2027, 1.ª Adenda, Anexos 2.3.10 e 2.3.13"},
+        "source": {"map": "© OpenStreetMap contributors, ODbL 1.0", "asOf": t.net.index["source"]["asOf"], "tool": tool, "systems": source},
         "sections": [{"id": i, "lengthM": round(t.length(i), 3), "joints": t.s[i]["joints"], "ends": np.round(t.s[i]["p"][[0, -1]]).astype(int).ravel().tolist(), **({"limits": t.s[i]["limits"]} if "limits" in t.s[i] else {})} for i in over],
         "switches": sorted(switch),
         "systems": [{"block": b, **({"protection": p} if p else {})} for b, p in kinds],
         "signals": [{**g, "system": kinds.index(g["system"])} for g in signals],
         "loops": loops,
+        **({"signs": list(signs)} if signs else {}),
     }
     (out / "signals.json").write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n")
-    lines = {i: t.s[i]["name"].split(" - ")[0] for i in sorted(abs(v) for v in t.taken) if t.s[i]["name"]}
-    text = report(t, signals, dropped, loops, system, missing, spread(t, ways, lines))
+    names = {i: t.s[i]["name"].split(" - ")[0] for i in sorted(abs(v) for v in t.taken) if t.s[i]["name"]}
+    text = report(t, signals, dropped, loops, system, missing, spread(t, ways, names), who)
     (out / "signals.txt").write_text(text + "\n")
     print(text)
 
@@ -445,11 +466,11 @@ def stands(t, sections):
     return out
 
 
-def report(t, signals, dropped, loops, system, missing, lines):
+def report(t, signals, dropped, loops, system, missing, lines, who):
     line = lines.__getitem__
     say = []
     real = sum(not g.get("assumed") for g in signals)
-    say.append(f"{len(signals)} signals for the trains of CP's timetable: {real} where the map has them, {len(signals) - real} ASSUMED by rule")
+    say.append(f"{len(signals)} signals for the trains of {who}'s timetable: {real} where the map has them, {len(signals) - real} ASSUMED by rule")
     say.append("")
     kinds = ("home", "starting", "block", "distant")
     say.append(f"{'line':34}{'km':>6}{'mapped':>8}{'assumed':>9}   " + "".join(f"{k:>10}" for k in kinds))
@@ -470,7 +491,7 @@ def report(t, signals, dropped, loops, system, missing, lines):
         if n:
             say.append(f"  {n:4}  {why}")
     say.append("")
-    say.append("km of track by block system (IP, Network Statement 2027):")
+    say.append("km of track by block system" + (" (IP, Network Statement 2027):" if who == "CP" else ":"))
     by = collections.Counter()
     for i in t.taken:
         if i > 0 or -i not in t.taken:

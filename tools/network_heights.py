@@ -35,13 +35,18 @@ MOUTH = 12.0        # m past the end of a bridge or tunnel where the survey is s
 FIRM = 500.0        # how strongly a change of gradient is resisted: detail shorter than about 250 m goes
 VAGUE = 0.02        # what a point of the coarse model counts for
 STIFF = 4e4         # ... and FIRM there: only what is longer than about 2 km is believed
-STEEP = {"1668": 0.024, "1000": 0.035}      # the steepest to expect over 100 m. Broad gauge: IP's Network Statement 2028, Annex 2.3.6, gives 22 per
+STEEP = {"1668": 0.024, "1000": 0.035, "1067": 0.025}       # the steepest to expect over 100 m. Broad gauge: IP's Network Statement 2028, Annex 2.3.6, gives 22 per
                     # thousand, rounded down, as the network's steepest ramp. Metre gauge: INF TSI (EU 1299/2014) 4.2.3.3, for want of a table
+                    # Gauge 1067: Japan's MLIT, interpretation of the technical standards for railways, III-7 (article 18), where locomotives draw goods
 PORTAL = 120.0      # m inside a tunnel or bridge where its gradient settles; between them it is even
 
 
 class Ground:
-    """Ground heights by place, from tiles kept in `cache`. A tile the server does not have leaves an empty .none file."""
+    """Ground heights by place, from tiles kept in `cache`. A tile the server does not have leaves an empty .none file.
+
+    For another survey: `size` of a tile, its `levels`, the `rank` of one (COARSE or less where it is no laser survey), and whether tiles are `filled` out from a coarser one."""
+    size, levels, filled = TILE, LEVELS, True
+    rank = staticmethod(lambda zoom: zoom)
 
     def __init__(self, cache, latlon):
         self.cache, self.latlon = Path(cache), latlon
@@ -68,17 +73,17 @@ class Ground:
         rgb = np.asarray(Image.open(f).convert("RGB"), np.float32)
         return rgb[..., 0] * 256 + rgb[..., 1] + rgb[..., 2] / 256 - 32768
 
-    def at(self, p, levels=LEVELS):
+    def at(self, p, levels=None):
         """Heights under points on the grid, and the zoom level each came from: 0 where the tile was only filled in."""
-        lat, lon = self.latlon(p)
+        lat, lon = self.latlon(p); size = self.size
         x, y = (lon + 180) / 360, (1 - np.arcsinh(np.tan(np.radians(lat))) / math.pi) / 2
         z, level = np.full(len(p), np.nan), np.zeros(len(p), int)
-        for zoom in levels:
+        for zoom in levels or self.levels:
             left = np.flatnonzero(np.isnan(z))
             if not len(left):
                 break
-            u, v = x[left] * 2 ** zoom * TILE - 0.5, y[left] * 2 ** zoom * TILE - 0.5
-            key = np.stack([(u + 0.5) // TILE, (v + 0.5) // TILE], 1).astype(int)
+            u, v = x[left] * 2 ** zoom * size - 0.5, y[left] * 2 ** zoom * size - 0.5
+            key = np.stack([(u + 0.5) // size, (v + 0.5) // size], 1).astype(int)
             order = np.lexsort(key.T)
             cuts = np.flatnonzero(np.any(np.diff(key[order], axis=0), 1)) + 1
 
@@ -87,14 +92,14 @@ class Ground:
                 t = self.tile((zoom, a, b))
                 if t is None:
                     return
-                c, r = np.clip(u[i] - a * TILE, 0, TILE - 1.001), np.clip(v[i] - b * TILE, 0, TILE - 1.001)
+                c, r = np.clip(u[i] - a * size, 0, size - 1.001), np.clip(v[i] - b * size, 0, size - 1.001)
                 j, k = c.astype(int), r.astype(int); c, r = c - j, r - k
                 z[left[i]] = (t[k, j] * (1 - c) + t[k, j + 1] * c) * (1 - r) + (t[k + 1, j] * (1 - c) + t[k + 1, j + 1] * c) * r
-                level[left[i]] = zoom
-                if zoom > COARSE:
+                level[left[i]] = self.rank(zoom)
+                if self.filled and zoom > COARSE:
                     d = np.abs(t[1:-1, 2:] + t[1:-1, :-2] + t[2:, 1:-1] + t[:-2, 1:-1] - 4 * t[1:-1, 1:-1]) > 4.5 / 2 ** (zoom - 11)      # heights come in steps of this
-                    n = np.zeros((TILE + 1, TILE + 1), np.int32); n[2:-1, 2:-1] = d.cumsum(0).cumsum(1); n[-1], n[:, -1] = n[-2], n[:, -2]
-                    a, b, e, g = np.maximum(j - WINDOW, 0), np.minimum(j + WINDOW, TILE), np.maximum(k - WINDOW, 0), np.minimum(k + WINDOW, TILE)
+                    n = np.zeros((size + 1, size + 1), np.int32); n[2:-1, 2:-1] = d.cumsum(0).cumsum(1); n[-1], n[:, -1] = n[-2], n[:, -2]
+                    a, b, e, g = np.maximum(j - WINDOW, 0), np.minimum(j + WINDOW, size), np.maximum(k - WINDOW, 0), np.minimum(k + WINDOW, size)
                     level[left[i[(n[g, b] - n[e, b] - n[g, a] + n[e, a]) < SMOOTH * (b - a) * (g - e)]]] = 0
 
             with ThreadPoolExecutor(4) as pool:
@@ -151,7 +156,8 @@ def hidden(net, run, at, kind):
 
 def gauge(net, run):
     t = net.ways[net.of[run.nodes[0], run.nodes[1]][0]]["tags"]
-    return "1000" if t.get("gauge", "1000" if t["railway"] == "narrow_gauge" else "") == "1000" else "1668"
+    g = t.get("gauge", "1000" if t["railway"] == "narrow_gauge" else "1668")
+    return g if g in STEEP else "1668"
 
 
 def settle(length, s, y, w, rough, unseen, steep, pins):

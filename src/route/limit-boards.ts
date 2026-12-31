@@ -113,7 +113,7 @@ const face = (kind: LimitBoard["kind"], says: string) => painted(256, 256, (ctx)
 });
 
 /** A flat shape set up to face a train that comes, its picture over the whole of it. */
-function sheet(points: [z: number, y: number][]): THREE.BufferGeometry {
+export function sheet(points: [z: number, y: number][]): THREE.BufferGeometry {
   const g = new THREE.ShapeGeometry(new THREE.Shape(points.map(([z, y]) => new THREE.Vector2(z, y)))), p = g.getAttribute("position"), uv = g.getAttribute("uv");
   g.computeBoundingBox();
   const { min, max } = g.boundingBox!;
@@ -121,43 +121,43 @@ function sheet(points: [z: number, y: number][]): THREE.BufferGeometry {
   return g.rotateY(-Math.PI / 2);
 }
 
-export interface LimitBoards {
+export interface Signs {
   readonly root: THREE.Group;
   /** Puts up what is near, and hangs all of it where it is as seen from the train's nose. `night` is 0 by day and 1 when it is dark. */
   place(nose: Place, night: number): void;
   dispose(): void;
 }
 
-export function createLimitBoards(boards: LimitBoard[], track: SectionTrack): LimitBoards {
-  const root = new THREE.Group(), up = new Map<LimitBoard, { it: THREE.Group; foot: Place; faces: THREE.MeshLambertMaterial[] }>(), pictures = new Map<string, THREE.Texture>();
+/** What one sign is made with. */
+export interface Making {
+  it: THREE.Group;
+  /** On the left of its track. */
+  left: boolean;
+  grey: THREE.Material;
+  /** A material with a picture that throws the headlights' light back, `key` telling it from every other. */
+  face(key: string, paint: () => THREE.Texture): THREE.MeshLambertMaterial;
+}
+
+/** Signs that never change, each put up when the train comes near and there is room for it. `shapes` go with them. */
+export function createSigns<T extends Pick<LimitBoard, "spot" | "signals" | "about">>(signs: T[], track: SectionTrack, shapes: THREE.BufferGeometry[], make: (sign: T, on: Making) => void): Signs {
+  const root = new THREE.Group(), up = new Map<T, { it: THREE.Group; foot: Place; faces: THREE.MeshLambertMaterial[] }>(), pictures = new Map<string, THREE.Texture>();
   const grey = new THREE.MeshStandardMaterial({ color: 0x8d9396, roughness: 0.6, side: THREE.DoubleSide });
-  const [wide, high] = PLATE.map((v) => v / 2), shapes = {
-    post: new THREE.CylinderGeometry(0.035, 0.035, 1, 8).translate(0, 0.5, 0),
-    warning: sheet([[0, 0], [HALF_M, TALL_M], [-HALF_M, TALL_M]]), start: sheet([[0, 0], [HALF_M, HALF_M], [0, 2 * HALF_M], [-HALF_M, HALF_M]]),
-    plate: sheet([[-wide, -high], [wide, -high], [wide, high], [-wide, high]]),
-  };
   let anchor: Place = { x: Infinity, y: 0, z: 0 }, wanting = false, againMs = 0;
 
-  function build(b: LimitBoard): { it: THREE.Group; foot: Place; faces: THREE.MeshLambertMaterial[] } | null {
+  function build(b: T): { it: THREE.Group; foot: Place; faces: THREE.MeshLambertMaterial[] } | null {
     const foot = standOf(track, b);
     if (!foot) return null;
     const it = new THREE.Group(), faces: THREE.MeshLambertMaterial[] = [];
     if (!foot.room) return { it, foot, faces };
-    const top = LOW_M + (b.kind === "warning" ? TALL_M : 2 * HALF_M);
-    /** A sheet with its picture, and its grey back just behind it. */
-    const hang = (shape: THREE.BufferGeometry, y: number, key: string, paint: () => THREE.Texture) => {
-      if (!pictures.has(key)) pictures.set(key, paint());
-      const map = pictures.get(key)!, front = new THREE.Mesh(shape, new THREE.MeshLambertMaterial({ map, emissive: 0xffffff, emissiveMap: map })), back = new THREE.Mesh(shape, grey);
-      front.position.set(-0.06, y, 0); back.position.set(-0.05, y, 0);
-      faces.push(front.material);
-      it.add(front, back);
-    };
-    const post = new THREE.Mesh(shapes.post, grey);
-    post.position.y = -0.75; post.scale.y = 0.75 + top + (b.distance ? 0.2 : -0.1);
-    it.add(post);
-    hang(shapes[b.kind], LOW_M, `${b.kind} ${b.says}`, () => face(b.kind, b.says));
-    if (b.distance) hang(shapes.plate, top + 0.12, b.distance, () => paper(b.distance!));
-    if (foot.left < 0) hang(shapes.plate, LOW_M - 0.14, ARROW, () => paper(ARROW));
+    make(b, {
+      it, grey, left: foot.left > 0,
+      face(key, paint) {
+        if (!pictures.has(key)) pictures.set(key, paint());
+        const map = pictures.get(key)!, front = new THREE.MeshLambertMaterial({ map, emissive: 0xffffff, emissiveMap: map });
+        faces.push(front);
+        return front;
+      },
+    });
     it.rotation.y = foot.heading;
     return { it, foot, faces };
   }
@@ -165,7 +165,7 @@ export function createLimitBoards(boards: LimitBoard[], track: SectionTrack): Li
   function putUp(nose: Place): void {
     anchor = { ...nose };
     wanting = false;
-    for (const b of boards) {
+    for (const b of signs) {
       const near = Math.hypot(b.about[0] - nose.x, b.about[1] - nose.y) < REACH_M, one = up.get(b) ?? (near ? build(b) : null);
       if (near && !one) { wanting = true; continue; }
       if (!one) continue;
@@ -174,7 +174,7 @@ export function createLimitBoards(boards: LimitBoard[], track: SectionTrack): Li
       if (!up.has(b)) { up.set(b, one); root.add(one.it); }
     }
   }
-  function takeDown(b: LimitBoard): void {
+  function takeDown(b: T): void {
     const { it, faces } = up.get(b)!;
     root.remove(it);
     for (const m of faces) m.dispose();
@@ -194,8 +194,31 @@ export function createLimitBoards(boards: LimitBoard[], track: SectionTrack): Li
     dispose() {
       for (const b of [...up.keys()]) takeDown(b);
       for (const map of pictures.values()) map.dispose();
-      for (const shape of Object.values(shapes)) shape.dispose();
+      for (const shape of shapes) shape.dispose();
       grey.dispose();
     },
   };
+}
+
+export function createLimitBoards(boards: LimitBoard[], track: SectionTrack): Signs {
+  const [wide, high] = PLATE.map((v) => v / 2), shapes = {
+    post: new THREE.CylinderGeometry(0.035, 0.035, 1, 8).translate(0, 0.5, 0),
+    warning: sheet([[0, 0], [HALF_M, TALL_M], [-HALF_M, TALL_M]]), start: sheet([[0, 0], [HALF_M, HALF_M], [0, 2 * HALF_M], [-HALF_M, HALF_M]]),
+    plate: sheet([[-wide, -high], [wide, -high], [wide, high], [-wide, high]]),
+  };
+  return createSigns(boards, track, Object.values(shapes), (b, { it, left, grey, face: painted }) => {
+    const top = LOW_M + (b.kind === "warning" ? TALL_M : 2 * HALF_M);
+    /** A sheet with its picture, and its grey back just behind it. */
+    const hang = (shape: THREE.BufferGeometry, y: number, key: string, paint: () => THREE.Texture) => {
+      const front = new THREE.Mesh(shape, painted(key, paint)), back = new THREE.Mesh(shape, grey);
+      front.position.set(-0.06, y, 0); back.position.set(-0.05, y, 0);
+      it.add(front, back);
+    };
+    const post = new THREE.Mesh(shapes.post, grey);
+    post.position.y = -0.75; post.scale.y = 0.75 + top + (b.distance ? 0.2 : -0.1);
+    it.add(post);
+    hang(shapes[b.kind], LOW_M, `${b.kind} ${b.says}`, () => face(b.kind, b.says));
+    if (b.distance) hang(shapes.plate, top + 0.12, b.distance, () => paper(b.distance!));
+    if (!left) hang(shapes.plate, LOW_M - 0.14, ARROW, () => paper(ARROW));
+  });
 }

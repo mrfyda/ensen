@@ -1,0 +1,22 @@
+21 signals for the trains of JR West's timetable: 0 where the map has them, 21 ASSUMED by rule
+
+line                                  km  mapped  assumed         home  starting     block   distant
+JR大糸線                                 35       0       20            6        11         0         3
+日本海ひすいライン                              0       0        1            0         1         0         0
+
+the map's signals that are not used:
+
+km of track by block system:
+  special-automatic       36
+
+ways round in stations: 4; other platforms to start from: 4; to end at: 4
+  ASSUMED: that a loop beside a platform has one too, where the map shows none (IP's Annex 2.3.3 has one on both tracks of a crossing station): at 0 stops
+stops with one track each way, and no other to send a train over: 6
+
+home signals, and from how far the Driver sees them (docs/signalling-japan.md):
+  Hiraiwa       for trains to Itoigawa      seen from 100 m, needed at 85 km/h 428 m: a distant signal
+  Nechi         for trains to Itoigawa      seen from 375 m, needed at 65 km/h 271 m: no distant signal
+  Hiraiwa       for trains to Minami-Otari  seen from 445 m, needed at 85 km/h 428 m: no distant signal
+  Minami-Otari  for trains to Minami-Otari  seen from 235 m, needed at 65 km/h 271 m: a distant signal
+  Itoigawa      for trains to Itoigawa      seen from 570 m, needed at 65 km/h 271 m: no distant signal
+  Nechi         for trains to Minami-Otari  seen from 260 m, needed at 65 km/h 271 m: a distant signal

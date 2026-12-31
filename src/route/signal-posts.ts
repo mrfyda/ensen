@@ -4,7 +4,8 @@
 // from dated photographs on Wikimedia Commons, all named in docs/signalling.md: a black
 // board with round ends and a white edge, its lowest lamp 4.20 m above the rail; the name
 // on a black plate; on the left of the track, or on the right with an arrow to it.
-// ASSUMED: every other height and distance.
+// Japan's have no edge and no arrow, a white back, and a square board for a distant
+// (docs/signalling-japan.md). ASSUMED: every other height and distance.
 
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
@@ -17,7 +18,7 @@ import type { Traffic } from "../engine/traffic.ts";
 import type { Lamp } from "./glow.ts";
 import type { Place } from "./ribbon.ts";
 import type { SectionTrack } from "./section-track.ts";
-import type { Form, Lens } from "./signal-forms.ts";
+import type { Form, Head, Lens } from "./signal-forms.ts";
 import type { NetworkSignals } from "../../schemas/types.js";
 
 type Aspect = ReturnType<Traffic["aspect"]>;
@@ -63,20 +64,31 @@ const rounded = (halfWide: number, tall: number) => {
   return s;
 };
 
+const hooded = (at: number): THREE.BufferGeometry[] => [
+  tint(new THREE.CircleGeometry(LENS_M / 2, 16).rotateY(-Math.PI / 2).translate(FACE_X - 0.008, at, 0), LENS),
+  tint(new THREE.CylinderGeometry(LENS_M / 2 + 0.015, LENS_M / 2 + 0.02, HOOD_M, 14, 1, true, 0, Math.PI * 1.25).rotateX(-Math.PI * 0.625).rotateZ(Math.PI / 2).translate(FACE_X - HOOD_M / 2, at, 0), BLACK),
+];
+
+/** Japan's: black to the edge, white behind, with a grating to stand on under it. */
+function japanese({ lenses, japan }: Head, tall: number, y: number): THREE.BufferGeometry[] {
+  const [w, h] = [0.31, tall / 2], outline = japan === "main" ? rounded(w, tall) : new THREE.Shape([[-w, -h], [w, -h], [w, h], [-w, h]].map(([u, v]) => new THREE.Vector2(u, v)));
+  return [
+    pole(y + h + 0.3), box(0.8, 0.04, 0.7, [0.1, FOOT_M - 0.45, 0], GREY), facing(outline, FACE_X, y, BLACK), tint(new THREE.ShapeGeometry(outline, 14).rotateY(Math.PI / 2).translate(FACE_X + 0.01, y, 0), WHITE),
+    ...lenses.flatMap((lens, i) => (lens ? hooded(lampY(lenses, i)) : [])),
+  ];
+}
+
 /** A board for lamps with its middle at `y`: the edge, the face, and a hooded lens in each of the places from the lowest. */
 function board(halfWide: number, tall: number, y: number, lenses: number[]): THREE.BufferGeometry[] {
   const back = tint(new THREE.ExtrudeGeometry(rounded(halfWide, tall), { depth: 0.09, bevelEnabled: false, curveSegments: 14 }).rotateY(-Math.PI / 2).translate(-0.03, y, 0), BLACK);
   return [
     back, facing(rounded(halfWide, tall), FACE_X, y, WHITE), facing(rounded(halfWide - 0.04, tall - 0.08), FACE_X - 0.004, y, BLACK),
-    ...lenses.flatMap((at) => [
-      tint(new THREE.CircleGeometry(LENS_M / 2, 16).rotateY(-Math.PI / 2).translate(FACE_X - 0.008, at, 0), LENS),
-      tint(new THREE.CylinderGeometry(LENS_M / 2 + 0.015, LENS_M / 2 + 0.02, HOOD_M, 14, 1, true, 0, Math.PI * 1.25).rotateX(-Math.PI * 0.625).rotateZ(Math.PI / 2).translate(FACE_X - HOOD_M / 2, at, 0), BLACK),
-    ]),
+    ...lenses.flatMap(hooded),
   ];
 }
 
 /** Where a lens of a head is above the rail, by its place from the top. */
-const lampY = (lenses: Lens[], place: number) => FOOT_M + 0.36 + (lenses.length - 1 - place) * PITCH_M;
+const lampY = ({ length }: Head["lenses"], place: number) => FOOT_M + 0.36 + (length - 1 - place) * PITCH_M;
 
 const pole = (toM: number) => tint(new THREE.CylinderGeometry(0.07, 0.07, toM + 0.75, 10, 1, true).translate(0, (toM - 0.75) / 2, 0), GREY);
 
@@ -91,6 +103,7 @@ function shapeOf({ head, board: figure, bandM, shunts, plate }: Form): THREE.Buf
       box(0.3, 0.62, 0.62, [-0.02, BOX_M, 0], BLACK), box(0.22, 0.03, 0.66, [-0.27, BOX_M + 0.32, 0], BLACK)]);
   }
   const { lenses, round } = head, tall = lenses.length * PITCH_M + 0.36, y = FOOT_M + tall / 2, belowM = FOOT_M - (shunts ? 0.75 : 0.32);
+  if (head.japan) return mergeGeometries(japanese(head, tall, y));
   return mergeGeometries([
     ...(bandM ? post(FOOT_M + 0.1, bandM) : [pole(FOOT_M + 0.1)]), ...board(round ? tall / 2 - 0.0001 : 0.31, tall, y, lenses.map((_, i) => lampY(lenses, i))),
     ...(shunts ? board(0.2, 0.4001, FOOT_M - 0.24, [FOOT_M - 0.24]) : []),
@@ -168,7 +181,7 @@ export function createSignalPosts(plan: NetworkSignals, track: SectionTrack, mat
       mesh.instanceMatrix.needsUpdate = dark.needsUpdate = true;
     }
     const signs = new Set<string>();
-    for (const p of up) for (const text of [p.name, p.right ? "←" : undefined]) if (text) { signs.add(`${p.id} ${text}`); sign(p, text); }
+    for (const p of up) for (const text of [p.name, p.right && !p.form.head?.japan ? "←" : undefined]) if (text) { signs.add(`${p.id} ${text}`); sign(p, text); }
     for (const [key, it] of plates) if (!signs.has(key)) { root.remove(it); drop(it); plates.delete(key); }
   }
 
@@ -225,7 +238,7 @@ export function createSignalPosts(plan: NetworkSignals, track: SectionTrack, mat
         const shine = (high: number, color: number, sizeM: number, shape?: Lamp["shape"], out = 0.36) => into.push({ x: x + dx * out, y: y + high, z: z + dz * out, dx, dz, color, sizeM, shape });
         const { head, board: figure, plate } = p.form;
         if (figure === "order") shine(BOX_M, aspect === "red" ? LIGHT.red : LIGHT.white, 0.5, aspect === "red" ? "level" : "upright", 0.2);
-        if (head) for (const place of litOf(head, aspect, { cascais: cascais[p.id], passable: plate === "blue" }, performance.now())) shine(lampY(head.lenses, place), LIGHT[cascais[p.id] && head.lenses[place] === "yellow" ? "orange" : head.lenses[place]], LENS_M);
+        if (head) for (const place of litOf(head, aspect, { cascais: cascais[p.id], passable: plate === "blue" }, performance.now())) shine(lampY(head.lenses, place), LIGHT[cascais[p.id] && head.lenses[place] === "yellow" ? "orange" : head.lenses[place]!], LENS_M);
       }
     },
     dispose() {

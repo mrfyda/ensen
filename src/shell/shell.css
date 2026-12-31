@@ -179,6 +179,8 @@ label.from small { grid-column: 2; font-size: 0.86em; color: var(--dim); }
 .list.short { mask: none; }
 .list small { margin-left: 0.7em; font-size: 0.66em; font-weight: 400; color: var(--dim); }
 .list i, .kinds i { display: inline-block; width: 0.5em; height: 0.5em; margin-right: 0.6em; border-radius: 50%; vertical-align: 0.12em; }
+/* No longer than what is dark behind it. */
+:is(.live, .lacks) { max-width: 25em; }
 .kinds { display: flex; flex-wrap: wrap; gap: 0 1.2em; }
 .second { padding: 0.62em 0; font-weight: 700; border-bottom: 1.5px solid var(--rule); }
 .second:hover, .views button:hover, .day-line button:hover { border-color: var(--ink); }

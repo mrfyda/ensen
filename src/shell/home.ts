@@ -1,19 +1,18 @@
 // HOME — four words beside a train that stands at its platform at this hour, somewhere in the
 // country; when it has left, beside another.
 
-import { trainOn } from "../content/timetable.ts";
-import { lisbonClock, until } from "./board.ts";
+import { clockAt, until } from "./board.ts";
 import { now as clockNow } from "./clock.ts";
 import { $$, attr, need, said } from "./dom.ts";
 import { homeTrain, markOf, SOON_MS } from "./home-train.ts";
 import { drawingOf } from "./drawings.ts";
-import { keyOf, trainsAbout } from "./railway.ts";
+import { keyOf, trainIn, trainsAbout } from "./railway.ts";
 import { made } from "./screen.ts";
 import { worldWait } from "./world-wait.ts";
 
 import type { Station } from "../content/timetable.ts";
 import type { ScreenName } from "./addresses.ts";
-import type { TrainWithCalls } from "./board.ts";
+import type { Train } from "./railway.ts";
 import type { Menu, Screen } from "./screen.ts";
 
 type Word = Exclude<ScreenName, "home">;
@@ -28,7 +27,7 @@ export const WORDS: { screen: Word; word: string; says: string }[] = [
 const GONE_MS = 16_000, FADES_MS = 700, KEPT = "ensen-home";
 /** In development `?home=180/2026-12-30` sets the first of them. */
 const ASKED = import.meta.env.DEV ? new URLSearchParams(location.search).get("home")?.split("/") : undefined;
-let chosen = 0, train: TrainWithCalls | null = null;
+let chosen = 0, train: Train | null = null;
 /** Where the train of the first screen stands. */
 export const homeStation = (): Station | undefined => train?.calls[0].station;
 
@@ -41,9 +40,9 @@ export function home(menu: Menu): Screen {
   let comes: HTMLElement | null = null;
 
   /** The train in the picture; another once it has gone. */
-  function current(ms: number): TrainWithCalls | null {
+  function current(ms: number): Train | null {
     if (!menu.rail || (train && train.calls[0].dep!.getTime() > ms - GONE_MS)) return train;
-    train = (!train && ASKED && trainOn(menu.rail.timetable, Number(ASKED[0]), ASKED[1])) || homeTrain(trainsAbout(menu.rail, ms + SOON_MS).filter((t) => drawingOf(t.train)), ms, localStorage.getItem(KEPT), Math.random);
+    train = (!train && ASKED && trainIn(menu.rail, Number(ASKED[0]), ASKED[1])) || homeTrain(trainsAbout(menu.rail, ms + SOON_MS).filter((t) => drawingOf(t.train)), ms, localStorage.getItem(KEPT), Math.random);
     if (train) localStorage.setItem(KEPT, markOf(train));
     return train;
   }
@@ -90,7 +89,7 @@ export function home(menu: Menu): Screen {
       if (!t) return;
       if (was && t !== was) show();
       const { dep, station } = t.calls[0];
-      said(next, `<kbd>space</kbd> drives the ${menu.behind.has(t) ? "train in the picture:" : ""} <b>${lisbonClock(dep!)}</b> ${menu.behind.has(t) ? "" : `from ${attr(station.name)} `}to ${attr(t.calls.at(-1)!.station.name)}, ${until(dep!, now)}`);
+      said(next, `<kbd>space</kbd> drives the ${menu.behind.has(t) ? "train in the picture:" : ""} <b>${clockAt(t.rail.clocks, dep!)}</b> ${menu.behind.has(t) ? "" : `from ${attr(station.name)} `}to ${attr(t.calls.at(-1)!.station.name)}, ${until(dep!, now)}`);
     },
   };
 }

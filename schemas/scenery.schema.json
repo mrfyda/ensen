@@ -75,7 +75,7 @@
         },
         "buildings": {
           "type": "array",
-          "description": "Who found the buildings that the map lacks.",
+          "description": "Who found the buildings that the map lacks: nobody where the land is bare.",
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -94,8 +94,7 @@
                 "type": "string"
               }
             }
-          },
-          "minItems": 1
+          }
         },
         "cover": {
           "type": "array",
@@ -118,14 +117,14 @@
                 "type": "string"
               }
             }
-          },
-          "minItems": 1
+          }
         }
       }
     },
     "grid": {
-      "const": "EPSG:3763",
-      "description": "ETRS89 / Portugal TM06: metres east and north, true to scale."
+      "type": "string",
+      "pattern": "^EPSG:\\d+$",
+      "description": "The network's own grid."
     },
     "cellM": {
       "type": "integer",

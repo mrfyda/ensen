@@ -24,7 +24,7 @@ import type { Frame, Look, LookName, Step, Stroll, WayIn } from "./looks.ts";
 import type { Where } from "./vantage.ts";
 
 /** A train, and when it comes and goes at each of its calls (ms). */
-export interface Shown { number: number; date: string; times: Pick<TimedCall, "arr" | "dep">[] }
+export interface Shown { country: string; number: number; date: string; times: Pick<TimedCall, "arr" | "dep">[] }
 /** The window, and what of it is free of words, in shares from its left and top. */
 export interface Window { size: [width: number, height: number, ratio: number]; free: Frame["free"] }
 export type ToBackdrop =
@@ -209,7 +209,12 @@ function standAside() {
   (view.stands.camera as PerspectiveCamera).setViewOffset(w, h, ((1 - left - right) / 2) * w, ((1 - top - bottom) / 2) * h, w, h);
 }
 
+/** The letters of a country's own names, which a page has by its style sheet (type.css). */
+const OWN_TYPE = import.meta.glob<string>("../../assets/fonts/zen-*-700.ttf", { query: "?url&no-inline", import: "default", eager: true });
+
 async function open({ open: shown, look: first, canvas, cab: forCab, ...o }: Extract<ToBackdrop, { open: Shown }>) {
+  const letters = OWN_TYPE[`../../assets/fonts/zen-${shown.country}-700.ttf`];
+  if (letters) document.fonts?.add(new FontFace("Zen", `url(${letters})`, { weight: "700" }));
   Object.assign(page, { base: o.base, still: o.still });
   shift = o.shift;
   cabCanvas = forCab;
@@ -217,7 +222,7 @@ async function open({ open: shown, look: first, canvas, cab: forCab, ...o }: Ext
   fit(o.window);
   startsAs(first ? "platform" : "beside");
   hear(({ share, said }) => post({ share, said }));
-  drive = await timetabledDrive(new URLSearchParams({ service: String(shown.number), date: shown.date }));
+  drive = await timetabledDrive(new URLSearchParams({ country: shown.country, service: String(shown.number), date: shown.date }));
   // To make it holds the graphics up, and a train that goes would stand still meanwhile.
   const hasCab = along && makeCab().catch(() => {});
   // A train that changes ends is there on the half of its way that it is on.

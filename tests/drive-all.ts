@@ -4,6 +4,7 @@
 //
 //    pnpm drive:all                      all of them, on 4 processes
 //    pnpm drive:all beja-evora ...       only these paths, by their id in network/paths.json
+//    --country japan                     another country's trains
 //    --network DIR   --trains DIR        other files than the repo's, to see the check fail
 //    --traffic                           one train of each, on a Wednesday, among all the others and their signals
 //    --screen                            by a Player who has the speed limits off the screen alone: fails if the system ever brakes
@@ -26,7 +27,7 @@ import { teFactor } from "../src/engine/train-physics.ts";
 import { drive } from "./drive.ts";
 import { createScreenDriver } from "./screen-driver.ts";
 import { parseClock } from "../src/engine/service-runner.ts";
-import { FILES, openSignals, openSources, readJson, trafficFor } from "./sources.ts";
+import { filesOf, openSignals, openSources, readJson, trafficFor } from "./sources.ts";
 
 import type { ServiceRun, ServiceSources, TimetabledService } from "../src/content/timetabled-service.ts";
 import type { TrainPhysics } from "../src/engine/train-physics.ts";
@@ -41,10 +42,12 @@ const STEEPEST = { broad: 0.026, metre: 0.036 };
 /** Change of slope from one 5 m step to the next: a crest of about 400 m radius, tighter than any the network is built with. */
 const KINK = 0.0125;
 
-const { values: opts, positionals: only } = parseArgs({
+const { values: { country, ...given }, positionals: only } = parseArgs({
   allowPositionals: true,
-  options: { network: { type: "string", default: FILES.network }, trains: { type: "string", default: FILES.trains }, traffic: { type: "boolean", default: false }, screen: { type: "boolean", default: false } },
+  options: { country: { type: "string", default: "portugal" }, network: { type: "string" }, trains: { type: "string" }, traffic: { type: "boolean", default: false }, screen: { type: "boolean", default: false } },
 });
+
+const own = filesOf(country), opts = { ...own, ...given, network: given.network ?? own.network, trains: given.trains ?? own.trains };
 
 interface Leg { from: string; to: string; unit: string; km: number; cpS: number; bestS: number; why: string }
 interface Result {

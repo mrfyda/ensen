@@ -15,8 +15,10 @@ __pycache__/
 # from the gitignored Recordings, regenerate with `spot_check.py refs`
 .spot-check/
 
-# CP's timetable: the feed, the station names and what tools/cp_timetable.py makes of them
-timetable/
+# CP's timetable: the feed, the station names and what tools/cp_timetable.py makes of them.
+/timetable/
+# Times off JR West's pages, which say that they may not be passed on. Nothing reads them.
+/countries/japan/timetable/times.yaml
 
 # Build tooling
 node_modules/
@@ -30,6 +32,7 @@ dist/
 
 # The land and everything on it along the network (tools/scenery.py): too large to commit, and one command rebuilds it
 /scenery/
+/countries/*/scenery/
 
 # Lines exported from network/ to drive today (tools/network_line.py); any of them is rebuilt in a minute
 prototype-lines/line-net-*/

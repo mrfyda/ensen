@@ -4,8 +4,9 @@ import { byHand } from "./by-hand.ts";
 import { SHIFT } from "./clock.ts";
 import { wantsStill } from "./dom.ts";
 
-import type { Chosen, FromMap, MapSize, MapStation, Shows, ToMap } from "./map-worker.ts";
+import type { Chosen, FromMap, MapSize, Shows, ToMap } from "./map-worker.ts";
 import type { Moving } from "./map-trains.ts";
+import type { Railway } from "./railway.ts";
 
 export class EarthMap {
   readonly root = Object.assign(document.createElement("div"), { className: "earth" });
@@ -14,6 +15,7 @@ export class EarthMap {
   onPick: (id: string) => void = () => {};
   private readonly room: () => Pick<MapSize, "free" | "words">;
   private readonly worker = new Worker(new URL("./map-worker.ts", import.meta.url), { type: "module", name: "map" });
+  private readonly known = new Set<Railway>();
   private moves = false;
   private next: { does: () => void; ms: number } | null = null;
   private due = 0;
@@ -43,9 +45,15 @@ export class EarthMap {
 
   show(shows: Shows): void { this.send({ shows }); }
   /** Shows a train's way from one of its calls on, or a station alone. */
-  choose(drive: Chosen | null, here: string): void { this.show({ drive, here }); }
-  stations(stations: MapStation[]): void { this.send({ stations }); }
-  trains(trains: Moving[]): void { this.send({ trains }); }
+  choose(country: string, drive: Chosen | null, here: string): void { this.show({ country, drive, here }); }
+  /** Tells it of a country, once. */
+  knows(rail: Railway): void {
+    if (this.known.has(rail)) return;
+    this.known.add(rail);
+    const { country: { id, folder }, timetable, board } = rail;
+    this.send({ country: id, paths: new URL(`${folder}network/paths.json`, document.baseURI).href, stations: timetable.stations.map(({ id, name, local, lat, lon }) => ({ id, name, local, lat, lon, weight: board.weight(id) })) });
+  }
+  trains({ country }: Railway, trains: Moving[]): void { this.send({ trains, of: country.id }); }
   /** So far is the clock it goes by from the real one (ms). */
   clock(shift: number): void { this.send({ shift }); }
   rest(rest: boolean): void { this.send({ rest }); }

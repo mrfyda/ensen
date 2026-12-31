@@ -1,5 +1,6 @@
-// The national network as a browser fetches it: what a timetabled Service is built from.
+// A country's network as a browser fetches it: what a timetabled Service is built from.
 
+import { PORTUGAL } from "./countries.ts";
 import { assertContent, networkFilmsProblems, networkPathsProblems, networkPieceProblems, networkProblems, networkSignalsProblems } from "./content-invariants.ts";
 import { MissingFile, fetchJson } from "./fetch-json.ts";
 import { loadTrain } from "./trains.ts";
@@ -15,26 +16,26 @@ async function load<T>(url: string, problems: (data: T) => string[]): Promise<T>
 }
 
 /** What the other trains and the signals run on: src/engine/traffic.ts. */
-export const loadSignals = () => load<NetworkSignals>("network/signals.json", networkSignalsProblems);
+export const loadSignals = ({ folder } = PORTUGAL) => load<NetworkSignals>(`${folder}network/signals.json`, networkSignalsProblems);
 
 /** Where the filmed Routes lie on it: none in a copy of the game without the network. */
-export const loadFilms = () => load<NetworkFilms>("network/films.json", networkFilmsProblems).then((f) => f.films, (err: unknown) => { if (err instanceof MissingFile) return []; throw err; });
+export const loadFilms = ({ folder } = PORTUGAL) => load<NetworkFilms>(`${folder}network/films.json`, networkFilmsProblems).then((f) => f.films, (err: unknown) => { if (err instanceof MissingFile) return []; throw err; });
 
 /** Its track, each piece as it is asked for. */
-export async function networkTrack(): Promise<Pick<ServiceSources<Train>, "index" | "piece">> {
-  const index = await load<RailwayNetwork>("network/index.json", networkProblems);
+export async function networkTrack({ folder } = PORTUGAL): Promise<Pick<ServiceSources<Train>, "index" | "piece">> {
+  const index = await load<RailwayNetwork>(`${folder}network/index.json`, networkProblems);
   const pieces = new Map<string, Promise<NetworkPiece>>();
   return {
     index,
     piece(id) {
       let piece = pieces.get(id);
-      if (!piece) pieces.set(id, piece = load<NetworkPiece>(`network/pieces/${encodeURIComponent(id)}.json`, (p) => networkPieceProblems(p, { id })));
+      if (!piece) pieces.set(id, piece = load<NetworkPiece>(`${folder}network/pieces/${encodeURIComponent(id)}.json`, (p) => networkPieceProblems(p, { id })));
       return piece;
     },
   };
 }
 
-export async function networkSources(timetable: Timetable): Promise<ServiceSources<Train>> {
-  const [track, paths] = await Promise.all([networkTrack(), load<NetworkPaths>("network/paths.json", networkPathsProblems)]);
+export async function networkSources(timetable: Timetable, country = PORTUGAL): Promise<ServiceSources<Train>> {
+  const [track, paths] = await Promise.all([networkTrack(country), load<NetworkPaths>(`${country.folder}network/paths.json`, networkPathsProblems)]);
   return { ...track, timetable, paths, unit: loadTrain };
 }

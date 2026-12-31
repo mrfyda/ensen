@@ -71,13 +71,15 @@ export interface SignalInput {
   /** What its plate says, where that is known. */
   name: string | null;
   kind: "home" | "starting" | "block" | "distant";
-  aspect: "red" | "sight" | "yellow" | "double-yellow" | "green";
+  aspect: "red" | "sight" | "yellow" | "double-yellow" | "yellow-green" | "green";
   /** Metres to it; negative where the train has run past it at danger. */
   distanceM: number;
   /** Metres to the signal at danger that this one, or Convel, tells of; null while there is none. */
   stopM: number | null;
   /** It stands for a person's order to go. */
   order?: boolean;
+  /** Metres before a signal at danger where the train itself rings, and the Driver has to brake and answer. */
+  ringsM?: number | null;
   /** Past one at danger, or at sight: metres to the next train on the way, if any. */
   roomM?: number | null;
 }
@@ -154,9 +156,10 @@ export type ServiceEventType =
 /**
  * What is being confirmed. The first two are operational ritual — the Driver's
  * point-and-call, which the Service asks for; the third is the Unit's own
- * equipment asking (G3, stories 28 and 29).
+ * equipment asking (G3, stories 28 and 29), and the last ATS-SW before a signal
+ * at danger (docs/signalling-japan.md): it takes the answer only with the brake on.
  */
-export type ConfirmKind = "departure-check" | "approach" | "device";
+export type ConfirmKind = "departure-check" | "approach" | "device" | "ats";
 
 // The event payload is deliberately permissive: this is a message bus with a
 // dozen shapes on it, read by the in-cab toast, the debrief and the test suite.
@@ -332,6 +335,7 @@ const RULES = {
   // The ritual (G3). One key answers everything; the window is the same
   // whoever is asking, so the reflex is one reflex.
   confirmWindowS: 5,       // answer inside this or it counts as missed
+  atsWindowS: 5,           // ATS-SW: seconds from its bell to the emergency brake
   approachConfirmM: 600,   // the approach confirm, at the real board distance
   confirmMissEb: 2,        // this many missed IN A ROW and the system brakes
 
@@ -758,6 +762,7 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
 
   let signal: SignalInput | null = null;
   let passedId: number | null = null;          // the signal run past at danger, until the train is back before it
+  let dangerM: number | null = null;           // how far the signal at danger ahead was a tick ago
   const signalled = { seen: false, passed: 0, heldS: 0 };
 
   const limitAt = (posM: number, among = scored) => {
@@ -1097,7 +1102,7 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
   function tickConfirms(input: TickInput) {
     const p = confirmActive;
     if (!p) return;
-    if (input.confirm) {
+    if (input.confirm && (p.kind !== "ats" || input.notch < 0)) {
       confirmActive = null;
       missStreak = 0;
       if (p.kind === "device") settleDevice();
@@ -1112,7 +1117,7 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
       emit("confirm", { kind: p.kind, label: p.label, ok: false });
       penalise("missed-confirm", rules.penMissedConfirm);
       if (p.ebOnMiss || missStreak >= rules.confirmMissEb) {
-        engageEb("system", p.kind === "device" ? "device" : "confirm");
+        engageEb("system", p.kind === "device" || p.kind === "ats" ? p.kind : "confirm");
       }
       showQueued();
     }
@@ -1245,6 +1250,10 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
     if (!signal) return;
     signalled.seen = true;
     const atRest = input.vel <= rules.restSpeedMps;
+    // It rings as the train runs over a place, and not when a signal further on becomes the one at danger.
+    const { stopM, ringsM } = signal, wasM = dangerM;
+    dangerM = stopM;
+    if (ringsM && stopM !== null && wasM !== null && wasM > ringsM && stopM <= ringsM && wasM - stopM < 2 * input.vel * input.dt + 1) ask("ats", "Red signal ahead, brake first", rules.atsWindowS, true);
     if (signal.distanceM >= 0) {
       passedId = null;
       const waiting = phase === "running" || (phase === "hold" && departWindowOpen && signal.kind === "starting");
