@@ -245,15 +245,8 @@ export function loadTrain(id: string): Promise<Train> {
 export async function loadUnit(id: string): Promise<Train> {
   const train = await loadTrain(id);
   if (!train.standIn || train.model) return train;
-  const { hud, model, name, cars } = await loadTrain(train.standIn), n = train.cars.length;
-  return {
-    ...train, hud, borrowed: name,
-    // As many of its cars as this one has.
-    model: model && (async () => {
-      const it = await model();
-      return { ...it, lengthM: cars.slice(0, n).reduce((sum, c) => sum + c.lengthM, 0), build: (index, count, trip) => it.build(index, count, trip).slice(0, n) };
-    }),
-  };
+  const { hud, model, name } = await loadTrain(train.standIn);
+  return { ...train, hud, model, borrowed: name };
 }
 
 async function fetchTrain(id: string): Promise<Train> {

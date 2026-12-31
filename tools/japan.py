@@ -91,7 +91,7 @@ class Survey(Ground):
 project, unproject = network.grid(36.0, 138.5, 0.9999)
 line = yaml.safe_load((HOME / "line.yaml").read_text())
 JAPAN = network.Country(
-    who="JR West", timetable="JR West, stations and distances of the Ōito Line", epsg="EPSG:6676", project=project, unproject=unproject, query=QUERY, operator=OPERATOR,
+    who="JR West", timetable="JR West, line timetable at timetable.jr-odekake.net, from the JR Timetable (Kotsu Shimbunsha)", epsg="EPSG:6676", project=project, unproject=unproject, query=QUERY, operator=OPERATOR,
     tool="tools/japan.py", gauge="1067", ground=Survey, heights=CREDIT, above=line["platformM"], astray=ASTRAY, limits=line["limits"]["source"])
 STATIONS = {s["id"]: s for s in line["stations"]}
 
