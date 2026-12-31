@@ -7,7 +7,7 @@ import * as THREE from "three";
 import { parse as parseYaml } from "yaml";
 
 import { joinCar } from "../src/unit-models/joining.ts";
-import { isMirror, TrainMirrors } from "../src/unit-models/mirrors.ts";
+import { foldMirrors, isMirror, TrainMirrors } from "../src/unit-models/mirrors.ts";
 import { paintNothing } from "./helpers.ts";
 
 import type { UnitCar } from "../src/content/trains.ts";
@@ -22,6 +22,7 @@ const UNDER_WAY = { velMs: 25, stopM: 4000, doorsOpen: false }, COMING = { velMs
 async function made(id: string) {
   const model = await (await import(`../src/unit-models/${id}.ts`)).default(parseYaml(fs.readFileSync(`trains/${id}/profile.yaml`, "utf8"))), cars: UnitCar[] = model.build(0, 1, { origin: "Porto Campanhã", destination: "Aveiro", everyStation: true });
   for (const [k, { object, leans }] of cars.entries()) joinCar(object, (it) => it === leans || (!k && isMirror(it)));
+  foldMirrors(cars[0].object);
   const [{ object }] = cars, mirrors: THREE.Object3D[] = [], train = new TrainMirrors(land);
   object.traverse((it) => { if (isMirror(it)) mirrors.push(it); });
   train.on(object);
@@ -31,12 +32,15 @@ async function made(id: string) {
     return { right: Math.max(...boxes.map((b) => b.max.z)), left: -Math.min(...boxes.map((b) => b.min.z)) };
   };
   const after = (seconds: number, does: typeof STANDING) => { for (let s = 0; s < seconds - 1e-9; s += 0.05) train.pass(0.05, does); return reach(); };
-  return { cars, mirrors, after };
+  /** In how many meshes its mirrors are drawn. */
+  const drawn = () => { let n = 0; for (const name of ["mirrors-folded", "mirrors-out"]) object.getObjectByName(name)!.traverseVisible((it) => { n += Number(it instanceof THREE.Mesh); }); return n; };
+  return { cars, mirrors, after, drawn };
 }
 
 describe("mirrors that fold", () => {
   for (const id of ["cp-ume-3400", "cp-cpa-4000", "cp-le-5600"]) it(`the ${id} has them out from before a stop until it is under way again`, async () => {
-    const { cars, mirrors, after } = await made(id), shut = after(2, UNDER_WAY);
+    const { cars, mirrors, after, drawn } = await made(id), shut = after(2, UNDER_WAY);
+    assert.equal(drawn(), 1, "as one while they are in");
     assert.deepEqual(mirrors.map((m) => m.name).sort(), ["mirror-left", "mirror-right"]);
     for (const { object } of cars.slice(1)) object.traverse((m) => assert.ok(!isMirror(m), "those of the other cabs are part of their cars"));
     const soon = after(0.3, COMING), out = after(2, COMING);
@@ -44,9 +48,11 @@ describe("mirrors that fold", () => {
       assert.ok(shut[side] < soon[side] - 0.01 && soon[side] < out[side] - 0.05, `${side}: ${shut[side]}, ${soon[side]}, ${out[side]}`);
       assert.ok(out[side] > shut[side] + 0.12 && out[side] < 1.95, `${side}: ${out[side]}`);
     }
+    assert.equal(drawn(), 2);
     assert.deepEqual(after(2, STANDING), out);
     assert.deepEqual(after(2, LEAVING), out);
     const again = after(2, UNDER_WAY);
+    assert.equal(drawn(), 1);
     assert.ok(Math.abs(again.right - shut.right) < 1e-6 && Math.abs(again.left - shut.left) < 1e-6);
   });
 

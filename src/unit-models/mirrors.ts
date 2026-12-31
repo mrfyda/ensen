@@ -10,7 +10,7 @@
 import * as THREE from "three";
 
 import { PlatformSearch } from "./doors.ts";
-import { join } from "./joining.ts";
+import { join, joinCar } from "./joining.ts";
 
 import type { BySide } from "./doors.ts";
 import type { Hinge } from "./gltf.ts";
@@ -37,8 +37,21 @@ export function foldingMirror(side: keyof BySide, hinge: MirrorHinge, pieces: Pi
   return Object.assign(new THREE.Mesh(geometry, material), { name: `mirror-${side}`, castShadow: true, receiveShadow: true });
 }
 
+const FOLDED = "mirrors-folded", OUT = "mirrors-out";
+/** Has the mirrors of a car that fold drawn as one while all are in. */
+export function foldMirrors(car: THREE.Object3D): void {
+  const all: THREE.Object3D[] = [];
+  car.traverse((it) => { if (isMirror(it)) all.push(it); });
+  if (!all.length) return;
+  const on = all[0].parent!, folded = Object.assign(new THREE.Group().add(...all.map((it) => Object.assign(it.clone(), { name: "" }))), { name: FOLDED });
+  joinCar(folded, () => false);
+  on.add(folded, Object.assign(new THREE.Group().add(...all), { name: OUT, visible: false }));
+}
+
 export class TrainMirrors {
   private readonly ground: THREE.Object3D;
+  private folded: THREE.Object3D | undefined;
+  private out: THREE.Object3D | undefined;
   private all: { mesh: THREE.Object3D; hinge: MirrorHinge; side: keyof BySide; /** How far, 0 to 1. Not a number until it is first known. */ out: number }[] = [];
   private calls = false;
   private isOpen = false;
@@ -52,6 +65,8 @@ export class TrainMirrors {
   on(car: THREE.Object3D): void {
     this.all = [];
     this.isOpen = false;
+    this.folded = car.getObjectByName(FOLDED);
+    this.out = car.getObjectByName(OUT);
     car.traverse((mesh) => {
       const hinge = hingeOf(mesh);
       if (hinge) this.all.push({ mesh, hinge, side: mesh.name.endsWith("right") ? "right" : "left", out: NaN });
@@ -74,5 +89,6 @@ export class TrainMirrors {
       it.mesh.rotation.y = turn;
       it.mesh.position.set(x - x * cos - z * sin, 0, z + x * sin - z * cos);
     }
+    if (this.folded && this.out) this.folded.visible = !(this.out.visible = this.all.some(({ out }) => out > 0));
   }
 }
