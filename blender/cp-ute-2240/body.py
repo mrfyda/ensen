@@ -99,7 +99,7 @@ def roof(kit, car):
     for s in (-1, 1):
         # Two ducts run the length of the roof beside the walkway.
         for a, b in ((0.35 if car == "cab" else 1.0, back), (end, ahead)):
-            box(kit, "body", a, b, on_roof(0.76) - 0.01, on_roof(0.76) + 0.075, s * 0.71, s * 0.80, POD.but(colour="#5b5e60"), 0.010)
+            box(kit, "body", a, b, on_roof(0.76) - 0.01, on_roof(0.76) + 0.075, s * 0.71, s * 0.80, POD.but(colour="#73777a"), 0.010)
     if car == "cab":
         # Behind the air conditioning the walkway is dark, with an aerial and a vent on it.
         for z in np.linspace(-0.62, 0.62, 12):
@@ -141,7 +141,7 @@ def front_unit(kit):
     low = np.array([(20.875, 0.46), (22.60, 0.44)])
     high = np.array([(20.905, 0.345), (22.27, 0.325)])
     c = lambda q, y, i, s: (q[i][0], y, s * q[i][1])
-    skin_ = POD.but(colour="#8b8c88")
+    skin_ = POD.but(colour="#75777a")
     for s in (-1, 1):
         a, b, d, e = c(low, y0, 0, s), c(low, y0, 1, s), c(high, y1 - 0.012, 0, s), c(high, y1 - 0.012, 1, s)
         grid(kit, "body", [[a, b], [d, e]], skin_, out=(0, 0, s), whole=True)

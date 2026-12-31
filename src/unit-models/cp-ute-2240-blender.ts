@@ -158,7 +158,7 @@ export default async (): Promise<UnitModel> => {
   const saloons = Object.fromEntries((["cab", "motor"] as const).map((car) => [car, join([
     ...flat.get(`${car}.lit`)!.map((geometry) => ({ geometry, material: M.inside })), ...flat.get(`${car}.lamp`)!.map((geometry) => ({ geometry, material: M.lamps })),
   ])])) as Record<Car, ReturnType<typeof join>>;
-  const letters = perText((number) => new THREE.MeshStandardMaterial({ map: canvasTexture(SHEET.wide, SHEET.high, (c) => paintMarks(c, number), true), transparent: true, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
+  const letters = perText((number) => new THREE.MeshStandardMaterial({ map: canvasTexture(SHEET.wide, SHEET.high, (c) => paintMarks(c, number), true), transparent: true, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
   /** In small letters of light a little above the middle, as on 2244 and 2289. */
   const sign = perText((says) => new THREE.MeshBasicMaterial({
     map: canvasTexture(1520, 242, (c) => {

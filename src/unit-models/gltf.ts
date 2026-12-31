@@ -78,7 +78,7 @@ const RIBBED = (pitchM: number) => `
     vec3 across = normalize(cross(vec3(1.0, 0.0, 0.0), vCarNormal));
     float wide = (abs(dot(dFdx(vCar), across)) + abs(dot(dFdy(vCar), across))) / ${pitchM};
     facet = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
-    ribs = vFinish.w * (1.0 - smoothstep(0.16, 0.55, wide));
+    ribs = vFinish.w * (1.0 - smoothstep(0.22, 0.65, wide));
     smoothed = vFinish.w - ribs;
   }`;
 
@@ -107,7 +107,9 @@ export function painted<M extends THREE.MeshStandardMaterial>(material: M, ribM?
     if (ribM) shader.fragmentShader = shader.fragmentShader
       .replace("void main() {", `void main() {\nvec3 facet;\nfloat smoothed;${RIBBED(ribM)}`)
       .replace("roughnessFactor = vFinish.x;", "roughnessFactor = mix(vFinish.x, max(vFinish.x, 0.52), smoothed);")
-      .replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\nnormal = normalize(mix(normal, facet, ribs));");
+      .replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\nnormal = normalize(mix(normal, facet, ribs));")
+      // Half of what ribs mirror is each other and the ground, which a plain side does not.
+      .replace("#include <aomap_fragment>", "#include <aomap_fragment>\nreflectedLight.indirectSpecular *= 1.0 - 0.3 * smoothed;");
   };
   material.customProgramCacheKey = () => `${key} painted${ribM ?? ""}`;
   return material;

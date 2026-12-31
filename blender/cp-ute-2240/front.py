@@ -442,7 +442,7 @@ class Apron(Surface):
 def apron(kit):
     skin = Apron()
     e, low = skin.end, 0.682
-    metal = PLAIN.but(colour="#b0b0ac", rough=0.38, grime=0.35)
+    metal = PLAIN.but(colour="#98968f", rough=0.40, grime=0.5)
     for s in (-1, 1):
         half_ = [(0.47, 1.243), (0.47, 0.935), (0.455, 0.895), (0.40, 0.862), (0.335, 0.845), (0.302, 0.81), (0.297, 0.76), (0.32, 0.725), (0.40, 0.712), (0.70, 0.70), (1.2, low), (e, low), (e, 1.243)]
         outline = np.array([(s * u, y) for u, y in half_])
