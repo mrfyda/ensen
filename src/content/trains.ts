@@ -204,7 +204,7 @@ const BLENDER_CABS: Record<string, () => Promise<{ default: (profile: TrainProfi
   "cp-uqe-3500": () => import("../unit-models/cp-uqe-3500-cab-blender.ts"),
 };
 /** Made in code, and drawn with their light worked out beforehand (tools/cab-shapes.ts, blender/from_code.py). */
-export const LIT_CABS = new Set(["cp-le-5600", "cp-ute-3150"]);
+export const LIT_CABS = new Set(["cp-0350", "cp-le-5600", "cp-ute-3150"]);
 const asked = (model: "code" | "shine") => import.meta.env?.DEV && typeof location !== "undefined" && new URLSearchParams(location.search).get("model") === model;
 
 async function makeModel(id: string, profile: TrainProfile): Promise<UnitModel> {
