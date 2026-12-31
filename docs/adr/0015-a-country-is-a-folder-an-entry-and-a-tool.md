@@ -51,8 +51,9 @@ Portugal's, `track-<id>.json`, the lands, and if the line is to be seen from clo
   order to go comes on the screen, which says so. Forms and rules of a country are code
   (`signal-forms.ts`, `limit-boards.ts`, `standFor` in `interlocking.ts`): those files are where the
   next one's go.
-- **A Unit may borrow.** `standIn` in a profile names the Unit whose body and cab are shown until its
-  own are built. How it runs, sounds and brakes is its own, and the game says what is borrowed.
+- **A Unit may borrow.** `standIn` in a profile names the Unit whose cab is shown until its own is
+  built, and whose body if it has none either. How it runs, sounds and brakes is its own, and the game
+  says that the cab is borrowed.
   A filmed Route does not look at it.
 - **What may not be passed on stays out of the repo**, as CP's feed and the Recordings do. JR West's
   timetable pages forbid copies of their times, so none is used: Japan's are our own reading of a train

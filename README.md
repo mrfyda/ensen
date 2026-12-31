@@ -174,7 +174,7 @@ seen. Wherever it is shown it needs the credit in `network/plants.json`.
 
 A trial: JR West's Ōito Line in Japan, Minami-Otari to Itoigawa. In the menu it is in **Watch**, and in
 **Drive** by typing one of its stations, as Itoigawa or 糸魚川. The land is bare, no signals or boards
-are drawn, and the train wears a borrowed body and cab. `docs/adr/0015` says how a country is added.
+are drawn, and the train has a borrowed cab. `docs/adr/0015` says how a country is added.
 
 ```bash
 python3 tools/japan.py network --osm /tmp/oito.json --tiles /tmp/gsi     # two minutes the first time, for 35 MB of elevation tiles

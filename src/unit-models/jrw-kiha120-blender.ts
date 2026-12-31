@@ -201,9 +201,9 @@ export default async (): Promise<UnitModel> => {
   soiling.wrapS = THREE.RepeatWrapping;
   const body = painted(weather(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 }), { soiling, lengthM: UNIT_M, low: LOW_M, high: ROOF_M, grime: 1, dust: 0.5, wave: 0.02, dirt: 0x5a4c3c }), RIB_M);
   const M = {
-    glass: glass(0x07100d, 0.56, { coat: [0.11, 0.14, 0.13] }), screen: glass(0x07100f, 0.54, { coat: [0.13, 0.17, 0.17] }),
+    glass: glass(0x07100d, 0.56, { coat: [0.07, 0.085, 0.08] }), screen: glass(0x07100f, 0.54, { coat: [0.08, 0.10, 0.10] }),
     inside: lit(0x868686, { vertexColors: true, side: THREE.DoubleSide }), lamps,
-    head: burning(0xfff6e2, 4), fog: burning(0xff5a04, 1.25), tail: burning(0xff1a0c, 2.4), door: burning(0xff1a10, 3),
+    head: burning(0xfff6e2, 4), fog: burning(0xff5a04, 1.25), tail: burning(0xff0a05, 1.7), door: burning(0xff0a05, 1.7),
   };
   /** What stands in the saloon and its lamps, drawn as one. */
   const saloon = join([...flat.get("car.lit")!.map((geometry) => ({ geometry, material: M.inside })), ...flat.get("car.lamp")!.map((geometry) => ({ geometry, material: M.lamps }))]);

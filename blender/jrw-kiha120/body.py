@@ -26,11 +26,11 @@ class Flank(Surface):
 
 def roof(kit):
     air(kit)
-    # Beside it a duct to a box with an open end, on the left [2], [6].
+    # Beside it a duct to a box with a slot at its end, on the left [2], [6].
     lid = AIR.but(colour="#9aa2a7")
     box(kit, "body", -3.06, -2.42, 3.62, 3.866, -0.86, -0.34, lid, 0.012)
     box(kit, "body", -3.38, -3.05, 3.61, 3.890, -0.90, -0.30, lid, 0.012)
-    box(kit, "body", -3.383, -3.377, 3.70, 3.86, -0.84, -0.36, DARK, 0)
+    box(kit, "body", -3.383, -3.377, 3.695, 3.735, -0.86, -0.34, DARK, 0)
     for x, way in ((5.12, 1), (-5.12, -1)):
         fan = [(0.300, -0.05), (0.300, 0.035), (0.362, 0.040), (0.370, 0.058), (0.352, 0.082), (0.28, 0.104), (0.15, 0.116), (0, 0.118)]
         lathe(kit, "body", (x, ROOF_M, 0), (0, 1, 0), fan, AIR.but(colour="#aeb6bc"), 36, crease=30)
@@ -76,7 +76,8 @@ def air(kit):
         grid(kit, "body", rows, AIR, out=out, whole=True)
     # Lids on top, their catches, and the edge that stands over the sides.
     for a, b in ((x0 + 0.10, -1.32), (-1.29, -0.88), (-0.84, 0.07), (0.12, x1 - slope - 0.02)):
-        box(kit, "body", a, b, y1 - 0.002, y1 + 0.012, -w1 + 0.012, w1 - 0.012, AIR.but(colour="#cfd3d5"), 0.004)
+        # Without an underside, whose shadow would come through so thin a sheet.
+        plate(kit, "body", [(a, -w1 + 0.012), (b, -w1 + 0.012), (b, w1 - 0.012), (a, w1 - 0.012)], 0.012, lambda u, v, h: np.stack([u, y1 + np.asarray(h, float), v], -1), AIR.but(colour="#c4c8ca"), edge=0.004)
     for x in (0.27, 0.62) if kit.fine > 0.5 else ():
         for z in (-0.33, 0.33):
             tube(kit, "body", [(x, y1 + 0.010, z - 0.09), (x, y1 + 0.045, z - 0.08), (x, y1 + 0.045, z + 0.08), (x, y1 + 0.010, z + 0.09)], 0.008, Paint("#6f7274", 0.4, 0.5, 0.5), 5, 0)
@@ -111,7 +112,7 @@ def under(kit):
     for z in (-0.42, 0.42):
         box(kit, "body", -7.7, 7.7, 0.93, 1.07, z - 0.05, z + 0.05, UNDER, 0)
     for x in (BOGIE_GAP / 2, -BOGIE_GAP / 2):
-        box(kit, "body", x - 0.30, x + 0.30, 0.955, 1.07, -1.18, 1.18, UNDER, 0.01)
+        box(kit, "body", x - 0.30, x + 0.30, 0.955, 1.07, -0.82, 0.82, UNDER, 0.01)
     left(kit)
     right(kit)
     middle(kit)
@@ -128,7 +129,7 @@ def under(kit):
             for y in (0.885, 0.675):
                 for k in range(3):
                     box(kit, "body", e * (7.225 + 0.065 * k), e * (7.275 + 0.065 * k), y - 0.018, y + 0.018, s * 1.17, s * 1.23, Paint("#7c2a22", 0.6, 0, 0.8), 0.004)
-            box(kit, "body", e * 6.98, e * 7.35, 1.00, 1.07, s * 0.9, s * 1.15, UNDER, 0)
+            box(kit, "body", e * 7.24, e * 7.38, 1.00, 1.07, s * 0.9, s * 1.15, UNDER, 0)
 
 
 def case(kit, side, x0, x1, y0, y1, z0, z1, paint=BOX, doors=1, r=0.012):
