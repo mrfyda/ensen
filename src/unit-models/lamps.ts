@@ -42,7 +42,6 @@ const glare = new THREE.ShaderMaterial({
     }`,
   uniforms: { eyeInDark }, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
 });
-glare.userData.glare = true;
 const TINT = { white: new THREE.Color(0xffe6c0), red: new THREE.Color(0xff2a14) };
 const CORNERS = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]];
 
