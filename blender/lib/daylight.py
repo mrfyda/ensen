@@ -112,6 +112,33 @@ def to_picture(ob, size):
     return out.reshape(size, size, 4)
 
 
+def smooth(light, folder):
+    """The same without the grain that a bake leaves, by Blender's own denoiser, which works on what is rendered: so the picture is rendered."""
+    size, scene = len(light), bpy.data.scenes.new("smooth")
+    image = bpy.data.images.new("grainy", size, size, float_buffer=True)
+    image.pixels.foreach_set(light.astype(np.float32).ravel())
+    tree = scene.compositing_node_group = bpy.data.node_groups.new("smooth", "CompositorNodeTree")
+    tree.interface.new_socket("Image", in_out="OUTPUT", socket_type="NodeSocketColor")
+    source, clean, out = (tree.nodes.new(n) for n in ("CompositorNodeImage", "CompositorNodeDenoise", "NodeGroupOutput"))
+    source.image = image
+    tree.links.new(source.outputs["Image"], clean.inputs["Image"])
+    tree.links.new(clean.outputs[0], out.inputs[0])
+    eye = bpy.data.objects.new("eye", bpy.data.cameras.new("eye"))
+    scene.collection.objects.link(eye)
+    render, path = scene.render, folder / "smooth.exr"
+    scene.camera, render.engine, scene.cycles.samples = eye, "CYCLES", 1
+    render.resolution_x = render.resolution_y = size
+    render.resolution_percentage, render.filepath = 100, str(path)
+    render.image_settings.file_format, render.image_settings.color_depth = "OPEN_EXR", "32"
+    bpy.ops.render.render(write_still=True, scene=scene.name)
+    done = bpy.data.images.load(str(path))
+    out = np.empty(size * size * 4, np.float32)
+    done.pixels.foreach_get(out)
+    path.unlink()
+    bpy.data.scenes.remove(scene)
+    return out.reshape(size, size, 4)
+
+
 def to_corners(objects):
     """The light at every corner of each object, as one number."""
     seen = {}

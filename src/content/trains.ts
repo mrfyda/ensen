@@ -201,6 +201,8 @@ const BLENDER_MODELS: Record<string, () => Promise<{ default: (profile: TrainPro
 const BLENDER_CABS: Record<string, () => Promise<{ default: (profile: TrainProfile) => Promise<CabModel> }>> = {
   "cp-uqe-3500": () => import("../unit-models/cp-uqe-3500-cab-blender.ts"),
 };
+/** Made in code, and drawn with their light worked out beforehand (tools/cab-shapes.ts, blender/from_code.py). */
+export const LIT_CABS = new Set(["cp-ute-3150"]);
 const inCode = () => import.meta.env?.DEV && typeof location !== "undefined" && new URLSearchParams(location.search).get("model") === "code";
 
 async function makeModel(id: string, profile: TrainProfile): Promise<UnitModel> {
@@ -213,7 +215,9 @@ async function makeModel(id: string, profile: TrainProfile): Promise<UnitModel> 
 /** The skin with the cab made in Blender in place of its own, where there is one. */
 function makeSkin(id: string, profile: TrainProfile): HudSkin {
   const skin = HUD_SKINS[id](profile), own = skin.cab, made = BLENDER_CABS[id];
-  if (!own || !made || inCode()) return skin;
+  if (!own || inCode()) return skin;
+  if (LIT_CABS.has(id)) return { ...skin, cab: async (trip) => (await import("../unit-models/baked-cab.ts")).litCab(id, () => own(trip)) };
+  if (!made) return skin;
   return {
     ...skin,
     async cab(trip) {

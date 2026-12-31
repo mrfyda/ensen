@@ -23,6 +23,7 @@ cp /tmp/3500/cp-uqe-3500-cab.webp assets/models/
 | `cp-uqe-3500/{front,side,body}.py` | the shapes of that train |
 | `lib/cab.py` | what cabs are fitted with, for any train: gauges, buttons, keys, toggles, levers, screens, a telephone |
 | `lib/daylight.py` | how the light from the windows spreads through a cab, baked by Cycles |
+| `lib/sight.py`, `from_code.py` | where light gets into a cab that is made in code, and its file |
 | `cp-uqe-3500/cab.py` | the cab of that train, with its sources |
 | `pack.py` | the small file the game loads |
 
@@ -36,6 +37,24 @@ so that the game (`src/unit-models/baked-cab.ts`) draws it in six calls and with
 mirror are worked out for every point by `src/unit-models/cab-rays.ts`, from the windows and what stands before them, which `lib/cab.py` writes into the file.
 `src/route/cab-light.ts` tells it what gets to the windows. Where the dials, labels and screens go, and about what the hands
 and levers turn, comes as numbers in the file; what they show is drawn by the game.
+
+## Cabs made in code, with their light worked out here
+
+The other cabs keep the shapes that `src/unit-models/<id>-cab.ts` gives them. Blender only works out the light:
+
+```sh
+node tools/cab-shapes.ts cp-ute-3150 /tmp/cab               # takes the cab out of the game's code; no browser
+python -I blender/from_code.py /tmp/cab cp-ute-3150 1024     # the light in it; 16 in place of 1024 for a quick look
+python -I blender/pack.py /tmp/cab/cp-ute-3150-cab.raw.glb assets/models/cp-ute-3150-cab.glbz /tmp/cab/cp-ute-3150-cab.json
+cp /tmp/cab/cp-ute-3150-cab.webp assets/models/
+```
+
+and the train's id goes into `LIT_CABS` (`src/content/trains.ts`). No cab has to say anything about itself: `cab-shapes.ts` drives it through every notch, speed and
+warning to see what moves, lights up or is written anew, and `lib/sight.py` finds its windows, the edges of its hood and desk, and its levers by lines of sight.
+In the game (`litCab` in `src/unit-models/baked-cab.ts`) the cab is made as ever, but it is not drawn: it goes on moving its parts and writing on its displays, and the file's shapes follow.
+
+After a change to the shapes or paints of such a cab all this has to be done again, for the game draws what is in the file. `tests/unit-lit-cabs.test.ts` tells of shapes
+that no longer agree, but not of paints. Letterings, dials and how things move are taken from the code each time.
 
 Where the file does not come, the model made in code is shown; `&model=code` in `pnpm dev` shows it for comparison.
 

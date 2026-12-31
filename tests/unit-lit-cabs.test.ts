@@ -1,0 +1,85 @@
+// The cabs made in code whose light was worked out beforehand: that the file of each is of the cab as the code makes it now, and moves as it does.
+
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import { gunzipSync } from "node:zlib";
+import * as THREE from "three";
+import { beforeAll, describe, it } from "vitest";
+
+import { LIT_CABS } from "../src/content/trains.ts";
+import { readShapes } from "../src/unit-models/gltf.ts";
+import { loadProfile, paintNothing } from "./helpers.ts";
+
+import type { CabModel } from "../src/content/trains.ts";
+import type { Shapes } from "../src/unit-models/gltf.ts";
+
+type Vec = THREE.Vector3Tuple;
+interface Made {
+  nodes: number; corners: number; moves: number[]; moving: Record<string, number[]>; bears: [node: number, triangles: number, part: number, kind: string][];
+  windows: { at: Vec; x: Vec; y: Vec }[]; ledges: { y: number; line: Vec[] }[]; rods: { part?: string }[];
+}
+const REST = { kmh: 0, notch: 0, atEnd: false, vigilance: false, doorsOpen: false };
+const AGAIN = "its shapes have changed: run tools/cab-shapes.ts and blender/from_code.py again";
+
+paintNothing();
+describe.each([...LIT_CABS])("the cab of the %s", (id) => {
+  const file = `assets/models/${id}-cab.glbz`, light = `assets/models/${id}-cab.webp`;
+  let shapes: Shapes, more: Made, cab: CabModel, nodes: THREE.Object3D[], all: THREE.Mesh;
+  beforeAll(async () => {
+    const raw = gunzipSync(fs.readFileSync(file));
+    shapes = await readShapes(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length) as ArrayBuffer);
+    more = shapes.more as unknown as Made;
+    cab = await (await import(`../src/hud-skins/${id}.ts`)).default(loadProfile(id)).cab();
+    for (let i = 0; i < 400; i++) cab.update(REST, 0.05);
+    nodes = [];
+    cab.group.traverse((n) => nodes.push(n));
+    cab.group.updateMatrixWorld(true);
+    // All the file has that stands still, to look at.
+    const at = [...shapes].flatMap(([name, some]) => (name === "room" || name === "parts" ? some : [])).flatMap((g) => Array.from(g.index!.array, (k) => [0, 1, 2].map((j) => g.getAttribute("position").getComponent(k, j))).flat());
+    all = new THREE.Mesh(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(at, 3)), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
+  });
+
+  it("is small, with its light map", () => assert.ok(fs.statSync(file).size + fs.statSync(light).size < 2.5e6));
+
+  it("is the cab that the code makes", () => {
+    const corners = nodes.reduce((sum, n) => sum + (n instanceof THREE.Mesh ? (n.geometry.index?.count ?? n.geometry.getAttribute("position").count) * (n instanceof THREE.InstancedMesh ? n.count : 1) : 0), 0);
+    assert.equal(nodes.length, more.nodes, AGAIN);
+    assert.equal(corners, more.corners, AGAIN);
+    Object.values(more.moving).forEach((frame, i) => [0, 4, 8, 12].flatMap((k) => nodes[more.moves[i]].matrixWorld.elements.slice(k, k + 3)).forEach((v, k) => assert.ok(Math.abs(v - frame[k]) < 1e-4, AGAIN)));
+  });
+
+  it("has all that is printed where the code puts it", () => {
+    const [prints] = shapes.get("prints")!, at = prints.getAttribute("position"), p = new THREE.Vector3();
+    let first = 0;
+    for (const [node, triangles] of more.bears) {
+      const own = new THREE.Box3().setFromObject(nodes[node], true), found = new THREE.Box3();
+      for (let i = first; i < first + 3 * triangles; i++) found.expandByPoint(p.fromBufferAttribute(at, prints.index!.getX(i)));
+      assert.ok(own.min.distanceTo(found.min) < 3e-4 && own.max.distanceTo(found.max) < 3e-4, `object ${node}`);
+      first += 3 * triangles;
+    }
+    assert.equal(first, prints.index!.count);
+  });
+
+  it("knows all that moves", () => {
+    const known = new Set(more.moves.map((i) => nodes[i])), stood = nodes.map((n) => n.matrix.clone());
+    for (const notch of [-5, -3, 4]) for (let i = 0; i < 60; i++) cab.update({ ...REST, kmh: 70, notch, vigilance: true }, 0.05);
+    nodes.forEach((n, i) => { n.updateMatrix(); if (!n.matrix.equals(stood[i])) assert.ok(known.has(n), `object ${i}`); });
+    for (const { part } of more.rods) if (part) assert.ok(shapes.has(part), part);
+  });
+
+  it("has its windows where light can come in: open right through, and facing the Driver", () => {
+    const ray = new THREE.Raycaster(), v = (p: Vec) => new THREE.Vector3(...p);
+    assert.ok(more.windows.length > 1);
+    for (const { at, x, y } of more.windows) {
+      const inwards = v(x).cross(v(y)).normalize(), eye = v(at).negate();
+      assert.ok(inwards.dot(eye) > 0, `${at} faces away`);
+      for (const [a, b] of [[0, 0], [0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9]]) {
+        const from = v(at).addScaledVector(v(x), a).addScaledVector(v(y), b).addScaledVector(inwards, 0.3);
+        ray.set(from, inwards.clone().negate()); ray.far = 1;
+        // Wipers may be in the way.
+        const met = ray.intersectObject(all).filter(({ distance }) => distance < 0.29);
+        assert.equal(met.length, 0, `${at} is shut at ${a}, ${b}`);
+      }
+    }
+  });
+});

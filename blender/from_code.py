@@ -81,6 +81,22 @@ def seen(P, two, eyes, tree, first):
     return before, behind
 
 
+def evened(light, P, N, owner):
+    """The light on each flat print as it changes evenly across it: on something white the grain of a few corners would be seen as clouds."""
+    out = light.copy()
+    for k in range(owner.max() + 1):
+        mine = np.flatnonzero(owner == k)
+        if len(mine) < 9 or np.ptp(N[mine], axis=0).max() > 0.05:
+            continue
+        p = P[mine] - P[mine].mean(0)
+        _, _, axes = np.linalg.svd(p, full_matrices=False)
+        u, v = (p @ axes[:2].T / max(np.abs(p).max(), 1e-6)).T
+        terms = np.stack([np.ones_like(u), u, v, u * u, u * v, v * v], 1)
+        fit = terms @ np.linalg.lstsq(terms, light[mine], rcond=None)[0]
+        out[mine] = np.clip(fit, light[mine].min(), light[mine].max())
+    return out
+
+
 def portals(windows):
     """Tells Cycles where the sky comes in, so that it looks for it there."""
     for i, (at, x, y, _) in enumerate(windows):
@@ -212,11 +228,13 @@ def main():
     moving = corners[1:]
     for ob in (prints, *moving):
         ob.hide_render = True
-    picture = daylight.to_picture(room, SIZE)
+    picture = daylight.smooth(daylight.to_picture(room, SIZE), folder)
     told("light map")
     for ob in (prints, *moving):
         ob.hide_render = False
     falls = daylight.to_corners([*corners, prints])
+    owner = key[0][:, -1]
+    falls["prints"] = evened(falls["prints"], P.reshape(-1, 3)[one], N.reshape(-1, 3)[one], owner)
     used = USUAL / np.median(falls["prints"])
     picture[:, :, :3] *= used
     told(f"corners: all is made {used:.2f} times as bright")
@@ -239,7 +257,7 @@ def main():
         eye=[0, 0, 0], nodes=made["nodes"], corners=int(sum(m["count"] for m in made["meshes"])), bears=bearing, moves=[p["node"] for p in made["parts"]],
         moving={ob.name: frames[int(ob.name[5:])].twelve for ob in moving}, frames=[f.twelve for f in frames],
         windows=[dict(at=place(at), x=place(x), y=place(y), round=round(r, 4)) for at, x, y, r in windows], screens=[], rods=rods, ledges=ledges, pale=[round(min(1, v / PALE), 3) for v in pale])))
-    daylight.save_picture(picture, folder / f"{name}-cab.webp")
+    daylight.save_picture(picture, folder / f"{name}-cab.webp", 97)
     bpy.ops.wm.save_as_mainfile(filepath=str(folder / f"{name}-cab.blend"), compress=True)
     bpy.ops.export_scene.gltf(
         filepath=str(folder / f"{name}-cab.raw.glb"), export_format="GLB", export_yup=True, export_normals=True, export_texcoords=True, export_materials="NONE",

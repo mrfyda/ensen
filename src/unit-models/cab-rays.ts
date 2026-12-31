@@ -14,6 +14,8 @@ interface Rect { at: THREE.Vector3Tuple; x: THREE.Vector3Tuple; y: THREE.Vector3
 export interface CabShape {
   eye: THREE.Vector3Tuple; windows: (Rect & { round: number })[]; screens: Rect[]; ledges: { y: number; line: [number, number][] }[];
   rods: { a: THREE.Vector3Tuple; b: THREE.Vector3Tuple; r: number; part?: string }[];
+  /** How pale it is below what mirrors it, and above, by the 3500's. */
+  pale?: [below: number, above: number];
 }
 /** A face that lights what is round it: its middle, which way it looks, and how much it gives, by its size. */
 export interface Emitter { at: THREE.Vector3; out: THREE.Vector3; color: THREE.Color }
@@ -29,7 +31,10 @@ const CALM = 0.6;
 export const CAB_RAYS = `
   #define WINDOWS ${OPENINGS}
   #define DULL 0.43
-  uniform vec4 winAt[WINDOWS], winX[WINDOWS], winY[WINDOWS]; uniform vec4 winIn[WINDOWS]; uniform vec4 shutAt[SCREENS], shutX[SCREENS], shutY[SCREENS], rodA[RODS]; uniform vec3 rodB[RODS];
+  uniform vec4 winAt[WINDOWS], winX[WINDOWS], winY[WINDOWS]; uniform vec4 winIn[WINDOWS]; uniform vec4 rodA[RODS]; uniform vec3 rodB[RODS];
+  #if SCREENS > 0
+  uniform vec4 shutAt[SCREENS], shutX[SCREENS], shutY[SCREENS];
+  #endif
   uniform sampler2D ledgeLines, sunSeen; uniform vec2 ledgeY, ledgeX;
   uniform vec3 mirrorTop, mirrorLow, mirrorLand; uniform float sunOn;
   uniform int lightCount; uniform vec4 lightAt[${LAMPS + 1}]; uniform vec3 lightColor[${LAMPS + 1}];
@@ -37,14 +42,18 @@ export const CAB_RAYS = `
 
   /**
    * How much of a light that far off, \`soft\` broad as a tangent, is seen from p along w; and where the way goes out: from 0 to 1 across the
-   * window and up it, and which. Nothing in a cab's walls stands out, so it goes out at the first wall it comes to, or not at all.
+   * window and up it, and which. Nothing in a cab's walls stands out, so it goes out at the first wall it comes to, or not at all; of several
+   * windows in one wall, at the one it comes nearest to.
    */
   float wayOut(vec3 p, vec3 w, float soft, float upTo, float fine, out vec3 where) {
-    float far = upTo, by = -1.0;
+    float far = upTo, by = -1.0, beside = 0.0;
     vec4 middle = vec4(0.0), along = middle, up = middle;
     for (int i = 0; i < WINDOWS; i++) {                      // counted, never looked up: a graphics card is slow to find what it could not foresee
       float down = dot(w, winIn[i].xyz), t = (winIn[i].w - dot(p, winIn[i].xyz)) / down;
-      if (down < -0.004 && t > 0.0 && t < far) { far = t; by = float(i); middle = winAt[i]; along = winX[i]; up = winY[i]; }
+      if (down >= -0.004 || t <= 0.0 || t > far + 0.001) continue;
+      vec3 at = p + w * t - winAt[i].xyz;
+      float past = max(abs(dot(at, winX[i].xyz)) - winX[i].w, abs(dot(at, winY[i].xyz)) - winY[i].w);
+      if (t < far - 0.001 || past < beside) { far = t; by = float(i); beside = past; middle = winAt[i]; along = winX[i]; up = winY[i]; }
     }
     where = vec3(0.0);
     if (by < 0.0) return 0.0;
@@ -60,6 +69,7 @@ export const CAB_RAYS = `
       float blur = t * soft + fine;
       open *= smoothstep(-blur, blur, on.y - textureLod(ledgeLines, vec2((on.x - ledgeX.x) / (ledgeX.y - ledgeX.x), (float(k) + 0.5) * 0.5), 0.0).r);
     }
+    #if SCREENS > 0
     for (int i = 0; i < SCREENS; i++) {
       vec3 n = cross(shutX[i].xyz, shutY[i].xyz), off = shutAt[i].xyz - p;
       float t = dot(off, n) / dot(w, n);
@@ -69,6 +79,7 @@ export const CAB_RAYS = `
       float blur = t * soft + fine;
       open *= smoothstep(-blur, blur, max(e.x, e.y));
     }
+    #endif
     return open;
   }
   /** How much of it is left by levers and the like. */
@@ -129,7 +140,7 @@ export const CAB_LIT = `
     }
     float rim = 0.03 + dullSoft;
     vec3 beyond = mix(mirrorLand, mix(mirrorLow, mirrorTop, smoothstep(0.05, 0.9, mirrored.y)), smoothstep(-rim, rim, mirrored.y));
-    radiance += mix((cabSky * 0.05 + cabRest * 0.35) * (0.25 + 0.75 * smoothstep(0.0, 0.16, seen)), beyond, barred);
+    radiance += mix((cabSky * 0.05 + cabRest * 0.35) * (0.25 + 0.75 * smoothstep(0.0, 0.16, seen)) * mix(PALE_BELOW, PALE_ABOVE, smoothstep(-0.3, 0.3, mirrored.y)), beyond, barred);
   }`;
 
 const pad = <T>(list: T[], size: number, blank: T): T[] => Array.from({ length: size }, (_, i) => list[i] ?? blank);
@@ -161,7 +172,7 @@ export class CabRays {
     for (const t of [half, this.seen]) { t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; }
     this.openings = windows.map(({ at, x, y }) => ({ at: v(at).sub(this.eye), x: v(x), y: v(y) }));
     this.moving = rods.flatMap(({ a, b, part }, i) => (part ? [{ i, part, a: v(a), b: v(b) }] : []));
-    this.defines = { SCREENS: screens.length, RODS: rods.length, RODS_TOP: ledges[0].y.toFixed(3) };
+    this.defines = { SCREENS: screens.length, RODS: rods.length, RODS_TOP: ledges[0].y.toFixed(3), PALE_BELOW: (shape.pale?.[0] ?? 1).toFixed(3), PALE_ABOVE: (shape.pale?.[1] ?? 1).toFixed(3) };
     const nothing = { at: new THREE.Vector3(), out: new THREE.Vector3(0, 1, 0), color: new THREE.Color(0) }, lit = pad(emitters, EMITTERS, nothing);
     this.uniforms = {
       winAt: { value: windows.map(({ at, round }) => new THREE.Vector4(...at, round)) }, winX: { value: windows.map(({ x }) => axis(x)) }, winY: { value: windows.map(({ y }) => axis(y)) }, winIn: { value: windows.map(({ at, x, y }) => { const n = v(x).cross(v(y)).normalize(); return new THREE.Vector4(n.x, n.y, n.z, n.dot(v(at))); }) },
