@@ -158,7 +158,7 @@ function notes(service: TimetabledService<Train>, land: Land): string[] {
     named(service, land),
     ...instead(service, land).map((line) => `${line} You drive the train that runs here when the line is open.`),
     ...(service.runs.length > 1 ? [`Changes ends at ${service.runs[0].calls.at(-1)!.station.name}.`] : []),
-    `Assumed: ${[...guesses(service), "the clouds, chosen by the date and not the day's weather", "the look of everything beside the line"].join("; ")}.`,
+    `Assumed: ${[...guesses(service), ...land.country.assumed, "the clouds, chosen by the date and not the day's weather", "the look of everything beside the line"].join("; ")}.`,
   ];
 }
 
@@ -170,13 +170,13 @@ function signalsMet({ runs }: TimetabledService<Train>, { signals: plan }: AllTr
 }
 
 const over = (met: AllTrains["signals"]["signals"], { signals: plan }: AllTrains, block: string) => met.some((g) => plan.systems[g.system].block === block);
-const UNSIGNED = "This country's signals and boards are not in the game yet, and none is drawn. A train goes on when the line to the next station where trains can pass is free: the order comes on the screen. Where trains wait for it is assumed.";
+const UNSIGNED = "This country's signals are not in the game yet. A train goes on when the line to the next station that divides it is free: the order comes on the screen. Where trains wait for it is assumed.";
 
 function inShort(service: TimetabledService<Train>, all: AllTrains, land: Land): string[] {
   const { all: every, met, placed } = signalsMet(service, all);
   return [
     ...instead(service, land),
-    `Assumed: ${[...guesses(service), "the sky and the look of everything beside the line"].join("; ")}.`,
+    `Assumed: ${[...guesses(service), ...land.country.assumed, "the sky and the look of everything beside the line"].join("; ")}.`,
     ...(placed ? [`${placed === met.length ? "All" : `${placed} of`} ${met.length} signals are placed by rule.`] : []),
     ...(over(every, all, "unsigned") ? [UNSIGNED] : []),
   ];

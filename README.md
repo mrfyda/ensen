@@ -51,7 +51,7 @@ browser, then run `pnpm timetable ~/Downloads/gtfs.zip`. It is kept in `timetabl
 Python 3 with `pyyaml` and `jsonschema`. Drive, Watch and the Depot's platforms go by it.
 Without it they say so, and the cab rides work.
 
-A drive has an address of its own: `route.html?service=<number>&date=<date>`, or
+A drive has an address of its own: `route.html?service=<number>&date=<date>` (with `country=japan` before it for a train there), or
 `route.html?route=<id>` for a cab ride, with `&from=` and `&to=`, names of stations, for a stretch of it. The track comes from `network/`. The land,
 houses and woods come from `scenery/`, which is not committed (see The national network for
 how to make it): without it the train still drives, over bare ground level with the track. A built copy of the game can do all this if
@@ -170,6 +170,39 @@ python3 tools/plants.py /tmp/cos
 It is changed in that it is cut into cells of 25 m near the track and 50 m as far as hills are
 seen. Wherever it is shown it needs the credit in `network/plants.json`.
 
+### Another country
+
+A trial: JR West's Ōito Line in Japan, Minami-Otari to Itoigawa, by its address only and not in the
+menu: `route.html?country=japan&service=427&date=2027-01-12`. The land is bare, no signals or boards
+are drawn, and the train wears a borrowed body and cab. `docs/adr/0015` says how a country is added.
+
+```bash
+python3 tools/japan.py network --osm /tmp/oito.json --tiles /tmp/gsi     # two minutes the first time, for 35 MB of elevation tiles
+/tmp/scenery/bin/python tools/japan.py ground --tiles /tmp/gsi --keep /tmp/keep     # some minutes the first time, for more of them
+python3 tools/japan.py timetable
+```
+
+`countries/japan/network/` is committed (0.1 MB); it is derived from OpenStreetMap and available under
+the ODbL 1.0. `countries/japan/scenery/` is not (5 MB), and without it the train drives over bare
+ground level with the track. Heights are from the elevation tiles of the
+[Geospatial Information Authority of Japan](https://maps.gsi.go.jp/development/ichiran.html) (Public
+Data License 1.0), worked on. What the map lacks is in `countries/japan/line.yaml`, by hand, with its sources.
+
+The times are not in the repo, because JR West's pages do not allow them to be copied. Without them
+the drive says what is missing. To drive, write what the line's two pages say
+([down](https://timetable.jr-odekake.net/line-timetable/2845), [up](https://timetable.jr-odekake.net/line-timetable/2846))
+into `countries/japan/timetable/times.yaml`, one entry a train, and run the third command:
+
+```yaml
+source: [https://timetable.jr-odekake.net/line-timetable/2845]
+credits: "Timetable: JR West"
+read: 2026-12-31
+from: 2026-12-31
+to: 2027-03-12
+trains:       # made up: a time for every station from the first to the last
+  - { number: 1, from: hiraiwa, to: itoigawa, times: ["08:00", "08:15", "08:25", "08:35", "08:40", "08:50"] }
+```
+
 ## Test
 
 ```bash
@@ -185,6 +218,8 @@ pnpm menu:views      # how much is seen of the trains behind the menu's words, a
 pnpm world:all       # builds the world along every path, and looks for anything in a train's way
 pnpm stations:all    # looks at every station's platforms, roofs and track for what cannot be so
 ```
+
+`pnpm drive:all --country japan` and `pnpm traffic:day --country japan` do the same for Japan's trains.
 
 The test of the scenery's builder needs `shapely`. Where `python3` lacks it, that test is
 skipped: name a Python that has it in `SCENERY_PYTHON`.
@@ -265,6 +300,7 @@ cab or beside the track, and is on the dev server only.
 | Route packages | `routes/<id>/` (ADR-0004) |
 | A Route's real track plan, for the outside view: authored hints → generated plan | `routes/<id>/track.yaml` → `tools/track_osm.py` → `track.json` (tracks © OpenStreetMap contributors, ODbL; heights Direção-Geral do Território via Mapterhorn, CC BY 4.0) |
 | The national network: every CP stopping pattern as a path over real track, in 10 km squares | `tools/network.py` → `network/` (`report.txt` says what is guessed or coarse); one path as a line to drive today: `tools/network_line.py` |
+| What the game is told of a country, and the others' files; Japan's network | `src/content/countries.ts`, `countries/<id>/`; `tools/japan.py` → `countries/japan/` (ADR-0015) |
 | Speed limits that the map has wrong, with sources | `network/limit-corrections.yaml` |
 | Where on that network a film was shot, moment by moment: which trains can show it, and which frame | `tools/film_lineup.py`, then `tools/film_way.py` → `network/films.json`; read by `src/content/film-way.ts`, changed to and from in `src/route/windscreen.ts` |
 | The signals of that network, and the other trains between them | `tools/signals.py` → `network/signals.json` (`signals.txt` counts what is mapped and assumed); `src/engine/interlocking.ts`, `src/engine/traffic.ts`; drawn by `src/route/living.ts`; the rules, the looks and their sources: `docs/signalling.md` |

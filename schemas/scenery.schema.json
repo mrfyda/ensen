@@ -75,7 +75,7 @@
         },
         "buildings": {
           "type": "array",
-          "description": "Who found the buildings that the map lacks.",
+          "description": "Who found the buildings that the map lacks: nobody where the land is bare.",
           "items": {
             "type": "object",
             "additionalProperties": false,
@@ -94,8 +94,7 @@
                 "type": "string"
               }
             }
-          },
-          "minItems": 1
+          }
         },
         "cover": {
           "type": "array",
@@ -118,8 +117,7 @@
                 "type": "string"
               }
             }
-          },
-          "minItems": 1
+          }
         }
       }
     },

@@ -1894,9 +1894,7 @@ export interface Scenery {
       url?: string;
     }[];
     /**
-     * Who found the buildings that the map lacks.
-     *
-     * @minItems 1
+     * Who found the buildings that the map lacks: nobody where the land is bare.
      */
     buildings: {
       credit: string;
@@ -1905,8 +1903,6 @@ export interface Scenery {
     }[];
     /**
      * Who saw what covers the ground where the map is blank.
-     *
-     * @minItems 1
      */
     cover: {
       credit: string;
