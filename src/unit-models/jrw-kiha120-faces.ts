@@ -47,23 +47,23 @@ const paintSpeed = onDial((c) => {
   for (const x of [-0.3, 0.3]) { c.fillStyle = "#6d6f70"; c.beginPath(); c.arc(x, 0.65, 0.05, 0, 7); c.fill(); mark(c, 0.5, -0.03, 0.03, 0.012); }
 });
 /** Two hands' names, and the bands that say how much air there should be. */
-const pressure = (f: DialFace, step: number, major: number, names: [string, string], bands: [from: number, to: number, ink: string][], figures: number[]): Paint => onDial((c) => {
+const pressure = (f: DialFace, step: number, major: number, names: [name: string, x: number, wide: number][], bands: [from: number, to: number, ink: string][], figures: [value: number, x: number, y: number][]): Paint => onDial((c) => {
   c.lineWidth = 0.075;
   for (const [a, b, ink] of bands) { c.strokeStyle = ink; c.beginPath(); c.arc(0, 0, 0.855, angleOf(f, a), angleOf(f, b)); c.stroke(); }
   c.strokeStyle = INK; c.lineWidth = 0.006;
   for (const r of [0.815, 0.895]) { c.beginPath(); c.arc(0, 0, r, angleOf(f, 0), angleOf(f, f.to)); c.stroke(); }
   for (let v = 0; v <= f.to; v += step) mark(c, angleOf(f, v), v % major ? 0.815 : 0.78, v % major ? 0.895 : 0.97, v % major ? 0.007 : 0.024);
   mark(c, angleOf(f, 490), 0.8, 0.96, 0.02, "#b4232c");
-  for (const v of figures) text(c, String(v), Math.cos(angleOf(f, v)) * (v % f.to ? 0.62 : 0.68), Math.sin(angleOf(f, v)) * (v % f.to ? 0.62 : 0.68), 0.17);
-  text(c, "圧　力　計", 0.01, -0.42, 0.13);
-  text(c, `赤針　${names[0]}`, -0.02, -0.29, 0.07, RED); text(c, `黒針　${names[1]}`, 0.0, -0.2, 0.07);
+  for (const [v, x, y] of figures) text(c, String(v), x, y, 0.21, INK, 0.083 * String(v).length);
+  text(c, "圧　力　計", -0.02, -0.43, 0.102);
+  names.forEach(([name, x, wide], i) => text(c, `${i ? "黒針" : "赤針"}　${name}`, x, -0.31 + 0.095 * i, 0.06, i ? INK : RED, wide));
   text(c, "kPa", 0.02, 0.47, 0.13);
   c.strokeStyle = "#55585c"; c.lineWidth = 0.012; c.beginPath(); c.arc(0, 0.62, 0.18, 0, 7); c.stroke();      // a tester's stamp, which cannot be read
   for (const y of [0.56, 0.68]) { c.beginPath(); c.moveTo(-0.17, y); c.lineTo(0.17, y); c.stroke(); }
 });
 const GREEN_TO_BLUE: [number, number, string][] = [[360, 400, "#2f8f6b"], [400, 430, "#e0b52e"], [430, 485, "#2f74c8"]];
-const paintSupply = pressure(SUPPLY, 25, 500, ["元空気ダメ", "ツリアイ空気ダメ"], [...GREEN_TO_BLUE, [690, 780, RED]], [0, 500, 1000, 1500]);
-const paintBrake = pressure(BRAKE, 20, 200, ["ブレーキシリンダ", "ブレーキ管"], GREEN_TO_BLUE, [0, 200, 400, 600, 800, 1000]);
+const paintSupply = pressure(SUPPLY, 25, 500, [["元空気ダメ", -0.02, 0.48], ["ツリアイ空気ダメ", -0.02, 0.49]], [...GREEN_TO_BLUE, [690, 780, RED]], [[0, -0.51, 0.46], [500, -0.49, -0.445], [1000, 0.43, -0.45], [1500, 0.395, 0.51]]);
+const paintBrake = pressure(BRAKE, 20, 200, [["ブレーキシリンダ", -0.02, 0.64], ["ブレーキ管", -0.1, 0.48]], GREEN_TO_BLUE, [[0, -0.527, 0.487], [200, -0.63, -0.1], [400, -0.31, -0.58], [600, 0.27, -0.57], [800, 0.594, -0.093], [1000, 0.38, 0.487]]);
 /** A railway watch, as drivers lay in the place for it: figures all round, a mark for every second. */
 const paintWatch = onDial((c) => {
   for (let i = 0; i < 60; i++) mark(c, deg(6 * i), i % 5 ? 0.88 : 0.82, 0.95, i % 5 ? 0.012 : 0.034);
@@ -73,7 +73,7 @@ const paintWatch = onDial((c) => {
 // ── Signs ────────────────────────────────────────────────────────────────
 /** A face of so many millimetres, drawn in them from its upper left corner. */
 const print = (wide: number, high: number, draw: Paint, more: Partial<Print> = {}): Print => ({
-  wide: Math.round(wide * FINE), high: Math.round(high * FINE), glow: 0.03, rough: 0.5,
+  wide: Math.round(wide * FINE), high: Math.round(high * FINE), glow: 0.03, rough: 0.7,
   paint(c) { c.scale(FINE, FINE); draw(c); }, ...more,
 });
 /** A little plate with words in one line, or in several, or down it. */
