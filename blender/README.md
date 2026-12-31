@@ -20,6 +20,9 @@ python -I blender/pack.py /tmp/3150/cp-ute-3150.raw.glb assets/models/cp-ute-315
 python -I blender/jrw-kiha120/build.py /tmp/kiha          # the KiHa 120, a single car, 13 s
 python -I blender/pack.py /tmp/kiha/jrw-kiha120.raw.glb assets/models/jrw-kiha120.glbz
 
+python -I blender/cp-uqe-2300/build.py /tmp/2300          # the UQE 2300, 2 min
+python -I blender/pack.py /tmp/2300/cp-uqe-2300.raw.glb assets/models/cp-uqe-2300.glbz
+
 python -I blender/cp-uqe-3500/build_cab.py /tmp/3500 1024  # its cab and the light in it; 2 min on a graphics card, 16 in place of 1024 for a quick look
 python -I blender/pack.py /tmp/3500/cp-uqe-3500-cab.raw.glb assets/models/cp-uqe-3500-cab.glbz /tmp/3500/cp-uqe-3500-cab.json
 cp /tmp/3500/cp-uqe-3500-cab.webp assets/models/
@@ -31,6 +34,10 @@ cp /tmp/2240/cp-ute-2240-cab.webp assets/models/
 python -I blender/jrw-kiha120/build_cab.py /tmp/120 1024    # the same for the cab of the KiHa 120, 2 min
 python -I blender/pack.py /tmp/120/jrw-kiha120-cab.raw.glb assets/models/jrw-kiha120-cab.glbz /tmp/120/jrw-kiha120-cab.json
 cp /tmp/120/jrw-kiha120-cab.webp assets/models/
+
+python -I blender/cp-uqe-2300/build_cab.py /tmp/2300 1024   # and for the cab of the 2300, 2 min; `cp-uqe-2300-cab` is its cab made in code, see below
+python -I blender/pack.py /tmp/2300/cp-uqe-2300-blender-cab.raw.glb assets/models/cp-uqe-2300-blender-cab.glbz /tmp/2300/cp-uqe-2300-blender-cab.json
+cp /tmp/2300/cp-uqe-2300-blender-cab.webp assets/models/
 ```
 
 | | |
@@ -42,13 +49,13 @@ cp /tmp/120/jrw-kiha120-cab.webp assets/models/
 | `lib/bake.py`, `lib/making.py` | normals, shade, Blender meshes; and from the shapes of a train's cars to its file |
 | `cp-uqe-3500/plan.py` | every dimension with its source, the paints and the livery |
 | `cp-uqe-3500/{front,side,body}.py` | the shapes of that train |
-| `cp-ute-2240/`, `cp-ute-3150/` | the same for those, and `running.py`, their bogies |
+| `cp-ute-2240/`, `cp-ute-3150/`, `cp-uqe-2300/` | the same for those, and `running.py`, their bogies |
 | `cp-ume-3400/` | the same for that one; `nose.py` is the surfaces its moulded front lies on, `writing.py` the lettering that is made as shapes |
 | `jrw-kiha120/` | the same for that one; `front.py` makes one end, and `build.py` puts it on twice |
-| `lib/cab.py` | what cabs are fitted with, for any train: gauges, buttons, keys, toggles, levers, screens, a telephone |
+| `lib/cab.py` | what cabs are fitted with, for any train: gauges, buttons, keys, toggles, levers, screens, a telephone, the train protection panel |
 | `lib/daylight.py`, `lib/baking.py` | how the light from the windows spreads through a cab, baked by Cycles; and from the shapes of a cab to its file |
 | `lib/sight.py`, `from_code.py` | where light gets into a cab that is made in code, and its file |
-| `cp-uqe-3500/cab.py`, `cp-ute-2240/cab.py`, `jrw-kiha120/cab.py` | the cabs of those trains, with their sources |
+| `cp-uqe-3500/cab.py`, `cp-ute-2240/cab.py`, `cp-uqe-2300/cab.py`, `jrw-kiha120/cab.py` | the cabs of those trains, with their sources |
 | `letters.py` | a font cut down to the letters of a cab's signs |
 | `pack.py` | the small file the game loads |
 
@@ -76,7 +83,7 @@ Small things whose paint has a little metal in it, such as rims of gauges, knobs
 In a cab that has a `VARNISH` (`jrw-kiha120/cab.py`) paint so marked is varnished: it mirrors the cab's own windows more brightly and keeps its colour in the sun, and so does brushed steel.
 `src/route/cab-light.ts` tells it what gets to the windows. Where the dials, labels and screens go, and about what the hands
 and levers turn, comes as numbers in the file; what they show is drawn by the game. A lamp, a bar of light or a stroke of a figure is such a drawing too, of little `matt`:
-the game says how much light it gives itself (`shine` in `baked-cab.ts`).
+the game says how much light it gives itself (`shine` in `baked-cab.ts`). A `live` one, such as a screen with writing, has a sheet of its own, which `redraw` paints anew.
 All letters, on trains and in cabs, are written by `src/unit-models/lettering.ts`, so that every browser puts them in the same place.
 
 ## Cabs made in code, with their light worked out here
@@ -103,11 +110,12 @@ In the game (`litCab` in `src/unit-models/baked-cab.ts`) the cab is made as ever
 After a change to the shapes or paints of such a cab all this has to be done again, for the game draws what is in the file. `tests/unit-lit-cabs.test.ts` tells of shapes
 that no longer agree, but not of paints. Letterings, dials and how things move are taken from the code each time.
 
-Where the file does not come, the model made in code is shown; `&model=code` in `pnpm dev` shows it for comparison.
+Where the file does not come, the model made in code is shown, that of the 2300's cab with its own light worked out; `&model=code` in `pnpm dev` shows it for comparison.
 
-`tests/unit-cp-uqe-3500-blender.test.ts` and the same for the 2240, the 3150, the 3400 and the KiHa 120 look at the packed files from 26 sides: no face may be seen from behind, nothing of the inside may show but through
+`tests/unit-cp-uqe-3500-blender.test.ts` and the same for the 2240, the 2300, the 3150, the 3400 and the KiHa 120 look at the packed files from 26 sides: no face may be seen from behind, nothing of the inside may show but through
 a window, and all lettering has to lie 1 to 8 mm before what it stands on. `tests/shell.ts` does the looking, for any car.
-`tests/unit-cp-uqe-3500-cab-blender.test.ts` and the same for the 2240 and the KiHa 120 look out of the Driver's eye all over the cab in the same way (`tests/cab-sight.ts`).
+`tests/unit-cp-uqe-3500-cab-blender.test.ts` and the same for the 2240, the 2300 and the KiHa 120 look out of the Driver's eye all over the cab in the same way (`tests/cab-sight.ts`),
+from every place that the game lets the head be: the outside may show through the windows only, not in the narrowest slit. `tests/unit-lit-cabs.test.ts` does that for the cabs made in code too, but for those it names.
 
 # Plants made in Blender
 

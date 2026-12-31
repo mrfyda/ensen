@@ -73,7 +73,7 @@ function unpacked(mesh: THREE.Mesh, paints: Paint[]): THREE.BufferGeometry {
 }
 
 /** How wide a pixel is across the ribs, in ribs. The normal comes smooth; near by it is that of each little face. */
-const RIBBED = (pitchM: number) => `
+const RIBBED = (pitchM: number | string) => `
   float ribs = 0.0;
   {
     vec3 across = normalize(cross(vec3(1.0, 0.0, 0.0), vCarNormal));
@@ -86,9 +86,9 @@ const RIBBED = (pitchM: number) => `
 /**
  * Has a material take its roughness, metal and dirt from each corner's paint, and let in only as much of the sky as
  * was worked out to reach that corner. Goes on after `weather`, whose dirt it scales. `ribM` is how far apart the ribs
- * of a train are that has some (blender/lib/ribs.py).
+ * of a train are that has some (blender/lib/ribs.py), and `roofRibM` those of its roof where they are not the same.
  */
-export function painted<M extends THREE.MeshStandardMaterial>(material: M, ribM?: number): M {
+export function painted<M extends THREE.MeshStandardMaterial>(material: M, ribM?: number, roofRibM = ribM): M {
   const before = material.onBeforeCompile, key = material.customProgramCacheKey();
   material.onBeforeCompile = (shader, renderer) => {
     before.call(material, shader, renderer);
@@ -106,12 +106,12 @@ export function painted<M extends THREE.MeshStandardMaterial>(material: M, ribM?
         reflectedLight.indirectSpecular *= clamp(vColor.a * vColor.a * 1.3, 0.0, 1.0);
         reflectedLight.directDiffuse *= mix(1.0, vColor.a, 0.35);`);
     if (ribM) shader.fragmentShader = shader.fragmentShader
-      .replace("void main() {", `void main() {\nvec3 facet;\nfloat smoothed;${RIBBED(ribM)}`)
+      .replace("void main() {", `void main() {\nvec3 facet;\nfloat smoothed;${RIBBED(roofRibM === ribM ? ribM : `(vCarNormal.y > 0.35 ? ${roofRibM} : ${ribM})`)}`)
       .replace("roughnessFactor = vFinish.x;", "roughnessFactor = mix(vFinish.x, max(vFinish.x, 0.52), smoothed);")
       .replace("#include <normal_fragment_begin>", "#include <normal_fragment_begin>\nnormal = normalize(mix(normal, facet, ribs));")
       // Half of what ribs mirror is each other and the ground, which a plain side does not.
       .replace("#include <aomap_fragment>", "#include <aomap_fragment>\nreflectedLight.indirectSpecular *= 1.0 - 0.3 * smoothed;");
   };
-  material.customProgramCacheKey = () => `${key} painted${ribM ?? ""}`;
+  material.customProgramCacheKey = () => `${key} painted${ribM ?? ""}${roofRibM === ribM ? "" : ` ${roofRibM}`}`;
   return material;
 }

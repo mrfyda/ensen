@@ -18,17 +18,17 @@ export const SPEED = scale(0, 150, 151, 235);
 /** To 12 bar, as the hands then stand at 5 and 10 in the older photograph; its numerals are not legible. */
 export const AIR = scale(0, 12, 118, 264);
 
-const write = (c: Ctx, text: string, x: number, y: number, h: number, weight = 600) => {
+export const write = (c: Ctx, text: string, x: number, y: number, h: number, weight = 600, font = SANS) => {
   c.save();
   c.translate(x, y); c.scale(h / 72, h / 72);
   c.textAlign = "center"; c.textBaseline = "alphabetic";
-  fillText(c, `${weight} 100px ${SANS}`, text, 0, 36);
+  fillText(c, `${weight} 100px ${font}`, text, 0, 36);
   c.restore();
 };
-const stroke = (c: Ctx, ...pts: Pt[]) => { c.beginPath(); for (const [x, y] of pts) c.lineTo(x, y); c.stroke(); };
-const round = (c: Ctx, x: number, y: number, r: number) => { c.beginPath(); c.arc(x, y, r, 0, 7); };
+export const stroke = (c: Ctx, ...pts: Pt[]) => { c.beginPath(); for (const [x, y] of pts) c.lineTo(x, y); c.stroke(); };
+export const round = (c: Ctx, x: number, y: number, r: number) => { c.beginPath(); c.arc(x, y, r, 0, 7); };
 /** Something of so many metres, painted about its middle, `fine` points to a metre. */
-const drawn = (w: number, h: number, fine: number, paint: Paint, more: Partial<Print> = {}): Print => ({
+export const drawn = (w: number, h: number, fine: number, paint: Paint, more: Partial<Print> = {}): Print => ({
   wide: Math.round(w * fine), high: Math.round(h * fine), glow: 0.05, rough: 0.5, ...more,
   paint(c) {
     c.setTransform(fine, 0, 0, fine, (w * fine) / 2, (h * fine) / 2);
@@ -165,7 +165,8 @@ const lamps: Paint = (c) => {
     c.lineWidth = 0.0010; stroke(c, [x(2), y - 0.0080], [x(2), y - 0.0030]); stroke(c, [x(2), y + 0.0080], [x(2), y + 0.0030], [x(2) + 0.0030, y - 0.0026]);
   }
 };
-const strip: Paint = (c) => {
+/** Over the train protection panel. */
+export const strip: Paint = (c) => {
   c.lineWidth = 0.0009;
   const at = (px: number) => px / 2700 - 0.3185, y = 0.0008;
   const link = (x: number) => { c.strokeRect(x - 0.0022, y - 0.0020, 0.0044, 0.0040); stroke(c, [x - 0.0062, y], [x - 0.0022, y]); stroke(c, [x + 0.0022, y], [x + 0.0062, y]); };
@@ -182,8 +183,8 @@ const strip: Paint = (c) => {
   stroke(c, [at(1027) - 0.0045, y], [at(1027), y]); stroke(c, [at(1027), y - 0.0026], [at(1027), y + 0.0026]);
   write(c, "T", at(1120), y, 0.0050, 700);
 };
-/** Thumbwheels, at the figures of the older photograph; the last cannot be read. */
-const wheels: Paint = (c) => { for (const [x, t] of [[0.3988, "1"], [0.4113, "2"], [0.4370, "1"], [0.4605, "0"], [0.4745, "8"], [0.4980, "0"], [0.5110, "8"], [0.5240, "5"]] as [number, string][]) write(c, t, x - 0.4735, 0, 0.0052, 600); };
+/** The thumbwheels of that panel, at these figures. */
+export const wheels = (figures: string): Paint => (c) => { [0.3988, 0.4113, 0.4370, 0.4605, 0.4745, 0.4980, 0.5110, 0.5240, 0.5480].forEach((x, i) => write(c, figures[i] ?? "", x - 0.4735, 0, 0.0052, 600)); };
 
 const menu: Paint = (c) => {
   const g = c.createLinearGradient(-0.11, 0, 0.11, 0);
@@ -235,7 +236,8 @@ export const PRINTS: Record<string, Print> = {
   "lamp-convel": { ...lamp("#00f028", (c) => { c.fillStyle = "#06501a"; write(c, "Convel em", 0, -0.0026, 0.0028); write(c, "serviço", 0, 0.0030, 0.0028); }), lights: [0.05, 0.5, 0.12] },
   "push-alert": drawn(0.0235, 0.0235, 5000, (c) => { const g = c.createRadialGradient(0, 0, 0, 0, 0, 0.0118); g.addColorStop(0, "#ffb52a"); g.addColorStop(1, "#c8700c"); c.fillStyle = g; c.fillRect(-1, -1, 2, 2); }, { ...UNLIT, matt: 0.2 }),
   menu: drawn(0.219, 0.1605, 3900, menu, { glow: 0.42, matt: 0.4, rough: 0.2, lights: [0.10, 0.24, 0.52] }), maker: drawn(0.0625, 0.0170, 5600, maker, { glow: 0.10 }),
-  strip: drawn(0.595, 0.0090, 3400, strip, { glow: 0.08 }), wheels: drawn(0.166, 0.0110, 6000, wheels, { glow: 0.12 }),
+  // At the figures of the older photograph; the last cannot be read.
+  strip: drawn(0.595, 0.0090, 3400, strip, { glow: 0.08 }), wheels: drawn(0.166, 0.0110, 6000, wheels("12108085"), { glow: 0.12 }),
   "sign-pipes": label(0.0640, 0.0200), "sign-cylinder": label(0.0340, 0.0190), "sign-alert": label(0.0530, 0.0190), "sign-brake": label(0.0415, 0.0175), "sign-turner": label(0.0400, 0.0165), "sign-stop": label(0.0440, 0.0180),
   "sign-key": label(0.0450, 0.0175, "Ocupação", "Cabina"), "sign-mirrors": label(0.0560, 0.0225, "Regulação", "Retrovisores"), "sign-forward": label(0.0300, 0.0160, "Marcha", "à Frente"), "sign-back": label(0.0300, 0.0160, "Marcha", "Atrás"),
   "sign-start": drawn(0.1090, 0.0700, 5600, (c) => {

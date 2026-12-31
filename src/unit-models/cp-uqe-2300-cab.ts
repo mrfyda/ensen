@@ -159,8 +159,8 @@ export default (P: TrainProfile): CabModel => {
 
   const main = panel([-0.385, TOP - 0.02, -1.112], [0.335, TOP - 0.02, -1.112], [-0.385, LEDGE_Y - 0.004, -0.932], [0.335, LEDGE_Y - 0.004, -0.932], M.face);
   const left = panel([-0.94, -0.425, -0.683], [-0.455, -0.425, -1.025], [-0.8, -0.562, -0.506], [-0.4, -0.578, -0.757], M.face);
-  panel([-0.455, -0.425, -1.025], [-0.385, TOP - 0.02, -1.112], [-0.4, -0.578, -0.757], [-0.385, -0.6, -0.932], M.face);
-  panel([0.335, TOP - 0.02, -1.112], [0.403, TOP, -0.972], [0.335, LEDGE_Y, -0.932], [0.323, LEDGE_Y, -0.853], M.face);
+  panel([-0.455, -0.425, -1.025], [-0.385, TOP - 0.02, -1.112], [-0.4, -0.578, -0.757], [-0.385, LEDGE_Y - 0.004, -0.932], M.face);
+  panel([0.335, TOP - 0.02, -1.112], [0.403, TOP, -0.972], [0.335, LEDGE_Y - 0.004, -0.932], [0.323, LEDGE_Y, -0.853], M.face);
   const destination = panel([0.403, TOP, -0.972], [0.66, TOP, -0.814], [0.323, LEDGE_Y, -0.853], [0.526, LEDGE_Y, -0.728], M.face);
   const radio = panel([0.66, TOP, -0.814], [0.837, TOP, -0.473], [0.526, LEDGE_Y, -0.728], [0.696, LEDGE_Y, -0.4], M.face);
   panel([0.837, TOP, -0.473], [0.88, TOP, 0.1], [0.696, LEDGE_Y, -0.4], [0.74, LEDGE_Y, 0.1], M.face);
@@ -489,8 +489,8 @@ export default (P: TrainProfile): CabModel => {
     panel(m(inner.tl), m(pane.tl), m(inner.bl), m(pane.bl), M.reveal);
     panel(m(pane.tr), m(inner.tr), m(pane.br), m(inner.br), M.reveal);
     for (const [a, b] of [[pane.bl, pane.tl], [pane.br, pane.tr], [pane.bl, pane.br], [pane.tl, pane.tr]] as const) bar(m(a), m(b), 0.016, 0.02, M.rubber);
-    // The big sculpted wall panel running back to the side of the cab.
-    panel(m([-1.0, 0.42, -0.24]), m(inner.tl), m([-1.0, LIP_Y - 0.02, -0.55]), m(inner.bl), M.wall);
+    // The big sculpted wall panel running back to the side of the cab, from under the hood to over the ceiling.
+    panel(m([-1.0, 0.716, -0.132]), m([-0.536, 0.617, -0.886]), m([-1.0, -0.552, -0.597]), m([-0.618, -0.569, -1.291]), M.wall);
     const wiper = (a: Vec, b: Vec, r: number) => rod(m(a), m(b), r, M.rubber);
     wiper([0.345, -0.53, -1.43], [0.412, -0.14, -1.3], 0.003);
     wiper([0.368, -0.3, -1.35], [0.466, 0.25, -1.16], 0.0026);

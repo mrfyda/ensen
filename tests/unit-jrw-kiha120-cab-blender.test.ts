@@ -30,7 +30,7 @@ describe("the KiHa 120's cab made in Blender", () => {
     }
   });
 
-  it("shows no hole, wherever the Driver looks", () => assert.deepEqual(gaps(shapes, more.eye, byWindows(more.windows)).slice(0, 8), []), 120_000);
+  it("shows no hole, wherever the Driver looks", () => assert.deepEqual(gaps(shapes, more.eye, more.windows, { lean: PAPER.lean, open: byWindows(more.windows) }).slice(0, 8), []), 120_000);
 
   // Knobs stand on some faces, and cords hang before two signs, as in the photographs.
   it("has everything printed just before what it stands on, and nothing over it but knobs and cords", () => assert.deepEqual(amiss(shapes, more.prints, ["cab-change", "way", "gears", "lamps-switch", "door-way", "speakers", "radio", "spare-brake", "keypad", "ats-switch", "breaker-0", "breaker-1", "interphone", "heater", "contact", "for-the-lock"]), []));

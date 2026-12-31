@@ -20,6 +20,8 @@ from plan import CARS
 
 def make(car, **detail):
     kit = Kit(**detail)
+    # The leaves lie deep in their frames, and yet are as bright as the sides on all photographs.
+    kit.least_sky = lambda mesh, p, c: 0.68 if mesh.startswith("door") else 0
     for s in (1, -1):
         side.car_side(kit, car, s)
     if car != "motor":
@@ -34,5 +36,4 @@ def make(car, **detail):
     return kit
 
 
-# The leaves lie deep in their frames, and yet are as bright as the sides on all photographs.
-making("cp-ute-3150", CARS, make, lambda mesh: 0.68 if mesh.startswith("door") else 0.0)
+making("cp-ute-3150", CARS, make)
