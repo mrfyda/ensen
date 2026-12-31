@@ -15,7 +15,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 
 import { isLeaf, TrainDoors } from "../unit-models/doors.ts";
 import { joinCar } from "../unit-models/joining.ts";
-import { isMirror, TrainMirrors } from "../unit-models/mirrors.ts";
+import { foldMirrors, isMirror, TrainMirrors } from "../unit-models/mirrors.ts";
 import { addGlare, eyeInDark } from "../unit-models/lamps.ts";
 import { ofSaloon, saloonNight } from "../unit-models/saloon.ts";
 import { canvasTexture } from "../unit-models/shapes.ts";
@@ -159,6 +159,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
   for (const { object, leans, lengthM = 0, centreM = 0 } of cars) {
     addGlare(object, leans);
     joinCar(object, (it) => it === leans || isLeaf(it) || (object === cars[0].object && isMirror(it)));
+    if (object === cars[0].object) foldMirrors(object);
     scene.add(object);
     if (!lengthM) continue;
     object.add(shade(lengthM, centreM));

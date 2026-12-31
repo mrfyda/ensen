@@ -248,6 +248,17 @@ def under(kit, car):
         bogie(kit, "body", b, AXLE_GAP[car], WHEEL_R[car], 1 if i == 0 else -1, car == "motor")
 
 
+class Upright(Surface):
+    """What stands square across the line, over (-z, y)."""
+
+    def __init__(self, x):
+        self.x = x
+
+    def base(self, u, v):
+        u, v = np.broadcast_arrays(np.asarray(u, float), np.asarray(v, float))
+        return np.stack([np.full(u.shape, self.x), v, -u], -1)
+
+
 def coupler(kit):
     """The automatic coupler in its hood: cone and funnel in one plate, a box of contacts on either side, hoses and cables under it."""
     X, y = COUPLING_M, 1.033
@@ -260,6 +271,7 @@ def coupler(kit):
     plate_ = rounded([(-0.226, 0.872), (0.248, 0.872), (0.248, 1.180), (-0.226, 1.180)], 0.012, 2)
     ahead = lambda u, v, h: np.stack([h, v, -u], -1)
     plate(kit, "body", plate_, 0.20, lambda u, v, h: ahead(u, v, face - 0.20 + h), iron, holes=[hole], edge=0.008, back=True)
+    Upright(face).panel(kit, "mark-plate", grown(plate_, -0.008), None, [grown(hole, 0.009)], h=0.0025, step=(1, 1))
     lathe(kit, "body", (face, y, -0.119), (-1, 0, 0), [(0.0, 0.17), (0.05, 0.165), (0.07, 0.11), (0.093, 0.0), (0.104, 0.0005)], greased, 20)
     box(kit, "body", face - 0.12, face - 0.03, y - 0.018, y + 0.018, -0.19, -0.05, iron, 0.006)
     lathe(kit, "body", (face - 0.004, y, 0.103), (1, 0, 0), [(0.092, 0), (0.088, 0.02), (0.078, 0.055), (0.058, 0.080), (0.040, 0.088), (0, 0.090)], Paint("#8d877c", 0.35, 0.7, 0.6), 20)
@@ -274,6 +286,8 @@ def coupler(kit):
         a, b = 0.262 * s, 0.405 * s
         box(kit, "body", face - 0.36, face - 0.075, 0.905, 1.205, a, b, HOOD, 0.012)
         box(kit, "body", face - 0.076, face - 0.060, 0.925, 1.185, a + s * 0.012, b - s * 0.012, HOOD.but(colour="#3e464c"), 0.004)
+        u0, u1 = sorted((-(a + s * 0.016), -(b - s * 0.016)))
+        Upright(face - 0.060).panel(kit, f"mark-box{'01'[s > 0]}", round_rect(u0, 0.929, u1, 1.181, 0), None, [round_rect(-s * 0.334 - 0.034, 1.019, -s * 0.334 + 0.034, 1.093, 0)], h=0.0025, step=(1, 1))
         plate(kit, "body", [(-0.033, 0), (0.033, 0), (0.033, 0.072), (-0.033, 0.072)], 0.002, lambda u, v, h, s=s: np.stack([face - 0.060 + h, 1.02 + v, s * 0.334 - u], -1), Paint("#d9b21c", 0.5, 0, 0.6), edge=0)
         plate(kit, "body", [(-0.020, 0), (0.020, 0), (0.0, 0.036)], 0.001, lambda u, v, h, s=s: np.stack([face - 0.0575 + h, 1.036 + v, s * 0.334 - u], -1), GAP, edge=0)
         for v in (0.95, 1.03, 1.11, 1.18):
@@ -281,19 +295,20 @@ def coupler(kit):
     top = [(22.90, 1.247), (face - 0.13, 1.247), (face - 0.095, 1.238), (face - 0.075, 1.205)]
     grid(kit, "body", [[(x, v, -0.43), (x, v, 0.43)] for x, v in top], HOOD, out=(0.2, 1, 0), crease=50, whole=True)
     grid(kit, "body", [[(x - 0.006, v - 0.010, -0.43), (x - 0.006, v - 0.010, 0.43)] for x, v in top], HOOD.but(grime=1), out=(-0.2, -1, 0), crease=50, whole=True)
+    grid(kit, "mark-hood", [[(x + 0.004, v + 0.0025, -0.415), (x + 0.004, v + 0.0025, 0.415)] for x, v in [(23.15, 1.247), *top[1:]]], None, out=(0.2, 1, 0), crease=50, whole=True)
     for s in (-1, 1):
         edge = [[(x, v, s * 0.43), (x - 0.006, v - 0.010, s * 0.43)] for x, v in top]
         grid(kit, "body", edge, HOOD, out=(0, 0, s), whole=True)
         box(kit, "body", 22.93, face - 0.10, 1.185, 1.243, s * 0.424, s * 0.438, HOOD, 0.003)
     grid(kit, "body", [[(face - 0.075, 1.205, z) for z in (-0.43, 0.43)], [(face - 0.081, 1.195, z) for z in (-0.43, 0.43)]], HOOD, out=(1, -0.5, 0), whole=True)
     for z in (-0.154, 0.146):
-        lathe(kit, "body", (face - 0.084, 1.222, z), (1, 0.35, 0), [(0.012, 0.002), (0, 0.0022)], GAP, 8)
+        lathe(kit, "body", (face - 0.084, 1.222, z), (1, 0.35, 0), [(0.012, 0), (0, 0.0002)], GAP, 8)
     # The lever that lets go, hoses for air and cables, in loops.
     tube(kit, "body", [(face - 0.12, 0.89, -0.03), (face - 0.02, 0.83, -0.10), (face + 0.05, 0.75, -0.19), (face + 0.10, 0.70, -0.26)], 0.021, STEEL.but(rough=0.45, grime=0.6), 8, 3)
     for path, r in (([(0.02, 0.88), (0.035, 0.80), (0.05, 0.62), (0.13, 0.36), (0.06, 0.27), (-0.02, 0.33), (0.02, 0.60), (0.06, 0.86)], 0.024), ([(-0.17, 0.90), (-0.16, 0.70), (-0.19, 0.42), (-0.25, 0.34), (-0.31, 0.45), (-0.30, 0.72), (-0.28, 0.90)], 0.022),
                     ([(0.36, 0.92), (0.37, 0.72), (0.33, 0.60), (0.27, 0.58), (0.23, 0.68), (0.22, 0.86)], 0.024), ([(-0.40, 0.90), (-0.42, 0.72), (-0.47, 0.60), (-0.53, 0.60), (-0.55, 0.74), (-0.50, 0.95)], 0.022)):
         n = len(path)
-        tube(kit, "body", [(face - 0.16 - 0.16 * abs(i / (n - 1) - 0.4), v, z) for i, (z, v) in enumerate(path)], r, RUBBER.but(colour="#2a2a2b", grime=0.8), 7, 4)
+        tube(kit, "body", [(face - 0.16 - 0.16 * abs(i / (n - 1) - 0.4), v, z) for i, (z, v) in enumerate(path)], r, RUBBER.but(colour="#2a2a2b", grime=0.3), 7, 4)
         z, v = path[1]
         rod(kit, "body", (face - 0.17, v - 0.02, z), (face - 0.17, v + 0.06, z), r * 1.35, HOSE, 6)
     box(kit, "body", face - 0.20, face - 0.17, 0.72, 0.90, -0.462, -0.440, Paint("#b3261f", 0.5, 0, 0.4), 0.006)

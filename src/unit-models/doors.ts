@@ -1,10 +1,11 @@
 // DOORS — the leaves of a car's doors, as meshes named `door-<side>-<way>…` in a group that
 // says in `leafM` how far one goes: each moves out of its opening and then along the side.
-// While all of a car's are shut they are drawn as one.
+// While all of a car's are shut they are drawn as one. A group `door-<side>-lamps` is shown while those there are open.
 
 import * as THREE from "three";
 
 import { joinCar } from "./joining.ts";
+import { addGlare } from "./lamps.ts";
 
 /** How far a leaf comes out (m), by how much of its way, and how long all of it takes (s). ASSUMED. */
 const OUT_M = 0.075, OUT_BY = 0.25, TAKES_S = 2.4;
@@ -14,13 +15,23 @@ const BESIDE_M = 2.1, HIGH_M = [0.3, 1.5];
 const LOOK_MS = 1.5;
 
 type Side = "right" | "left";
+const SIDES = ["right", "left"] as const;
 export type BySide = Record<Side, boolean>;
-interface Leaves { group: THREE.Object3D; /** All of them shut, and each by itself. */ shut: THREE.Object3D; ajar: THREE.Object3D; leaves: { mesh: THREE.Object3D; side: Side; way: number }[]; open: Record<Side, number>; platform: BySide }
+interface Leaves { group: THREE.Object3D; /** All of them shut, and each by itself. */ shut: THREE.Object3D; ajar: THREE.Object3D; leaves: { mesh: THREE.Object3D; side: Side; way: number }[]; lamps: (THREE.Object3D | undefined)[]; open: Record<Side, number>; platform: BySide }
 interface Spot { at: THREE.Vector3; found(): void }
 
 const LEAF = /^door-(right|left)-(ahead|behind)/;
 /** Whether something is part of a door that opens. */
 export const isLeaf = (it: THREE.Object3D): boolean => LEAF.test(it.name);
+
+/** The lamps beside a car's doors on one side, which burn while those are open. */
+export function doorLamps(side: Side, lenses: THREE.Mesh[]): THREE.Group {
+  const lamps = Object.assign(new THREE.Group().add(...lenses), { name: `door-${side}-lamps` });
+  addGlare(lamps);
+  joinCar(lamps, () => false);
+  lamps.visible = false;
+  return lamps;
+}
 
 /** Whether something level enough to stand on is at these places, tried on every triangle of a mesh that is no higher or lower than it could be. */
 function under(mesh: THREE.Mesh, spots: Spot[]): void {
@@ -52,7 +63,7 @@ export class PlatformSearch {
 
   /** Each place is so many metres along what stands on the rails there, and is told on which sides there is one. */
   constructor(places: { on: THREE.Object3D; x: number; platform: BySide }[], ground: THREE.Object3D) {
-    this.spots = places.flatMap(({ on, x, platform }) => (["right", "left"] as const).map((side) => {
+    this.spots = places.flatMap(({ on, x, platform }) => SIDES.map((side) => {
       on.updateWorldMatrix(true, false);
       platform[side] = false;
       return { at: on.localToWorld(new THREE.Vector3(x, 0, side === "right" ? BESIDE_M : -BESIDE_M)), found: () => { platform[side] = true; } };
@@ -86,7 +97,8 @@ export class TrainDoors {
       joinCar(shut, () => false);
       group.add(shut, ajar);
       ajar.visible = false;
-      this.cars.push({ group, shut, ajar, leaves, open: { right: 0, left: 0 }, platform: { right: false, left: false } });
+      const lamps = SIDES.map((side) => group.children.find(({ name }) => name === `door-${side}-lamps`));
+      this.cars.push({ group, shut, ajar, leaves, lamps, open: { right: 0, left: 0 }, platform: { right: false, left: false } });
     });
   }
 
@@ -99,13 +111,14 @@ export class TrainDoors {
 
   pass(seconds: number): void {
     if (this.search?.pass()) this.search = null;
-    for (const { group, shut, ajar, leaves, open, platform } of this.cars) for (const side of ["right", "left"] as const) {
+    for (const { group, shut, ajar, leaves, lamps, open, platform } of this.cars) for (const [i, side] of SIDES.entries()) {
       const to = this.isOpen && !this.search && platform[side] ? 1 : 0;
       if (open[side] === to) continue;
       open[side] = THREE.MathUtils.clamp(open[side] + (Math.sign(to - open[side]) * seconds) / TAKES_S, 0, 1);
       const eased = THREE.MathUtils.smoothstep(open[side], 0, 1), out = Math.min(1, eased / OUT_BY), along = Math.max(0, (eased - OUT_BY) / (1 - OUT_BY));
       ajar.visible = open.right + open.left > 0;
       shut.visible = !ajar.visible;
+      if (lamps[i]) lamps[i].visible = open[side] > 0;
       for (const leaf of leaves) if (leaf.side === side) leaf.mesh.position.set(leaf.way * along * group.userData.leafM, 0, (side === "right" ? 1 : -1) * OUT_M * out);
     }
   }

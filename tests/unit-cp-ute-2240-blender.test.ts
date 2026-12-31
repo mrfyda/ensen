@@ -32,16 +32,16 @@ describe("the 2240 made in Blender", () => {
     return all.slice(1).reduce((a, b) => a.union(b), all[0].clone());
   };
   /** A car as one form of it is shown, with its doors shut and its mirrors folded in. */
-  const whole = (car: string, form: string, more = /^$/) => skinOf(shapes, (n) => n.startsWith(`${car}.`) && !n.includes("mark") && (n === `${car}.${form}` || /\.(door|lens|screen|glass|mirror)/.test(n) || more.test(n)));
+  const whole = (car: string, form: string, more = /^$/) => skinOf(shapes, (n) => n.startsWith(`${car}.`) && !/mark|lens-door/.test(n) && (n === `${car}.${form}` || /\.(door|lens|screen|glass|mirror)/.test(n) || more.test(n)));
 
   it("is small enough to download and to keep", () => assert.ok(packed.length < 2.5e6, `${packed.length} bytes`));
 
   it("has every mesh the game looks for, each car's body in one piece", () => {
     for (const car of CARS) {
-      for (const part of ["body", "body-afar", "glass", "lit", "lamp", "mark-uic-right", "mark-uic-left", ...["right", "left"].flatMap((s) => [`door-${s}-behind`, `door-${s}-behind-glass`, `door-${s}-behind-mark0`])]) assert.ok(shapes.has(`${car}.${part}`), `${car}.${part}`);
+      for (const part of ["body", "body-afar", "glass", "lit", "lamp", "mark-uic-right", "mark-uic-left", ...["right", "left"].flatMap((s) => [`door-${s}-behind`, `door-${s}-behind-glass`, `door-${s}-behind-mark0`, `lens-door-${s}0`])]) assert.ok(shapes.has(`${car}.${part}`), `${car}.${part}`);
       assert.equal(shapes.get(`${car}.body`)!.length, 1, car);
     }
-    for (const part of ["screen", "mark-number", "mark-logo", "mark-sign", "mark-air-left", "mark-signs-right", "mark-signs-left", "door-right-behind-mark1", "mirror-right", "mirror-left", ...["head", "tail"].flatMap((l) => [`lens-${l}-left`, `lens-${l}-right`])]) assert.ok(shapes.has(`cab.${part}`), part);
+    for (const part of ["screen", "mark-number", "mark-logo", "mark-sign", "mark-air-left", "mark-signs-right", "mark-signs-left", "mark-steel-right", "mark-steel-left", "mark-plate", "mark-hood", "mark-box0", "mark-box1", "door-right-behind-mark1", "mirror-right", "mirror-left", ...["head", "tail"].flatMap((l) => [`lens-${l}-left`, `lens-${l}-right`])]) assert.ok(shapes.has(`cab.${part}`), part);
   });
 
   it("is as long as the drawing says, as far as its couplers", () => {
@@ -78,7 +78,8 @@ describe("the 2240 made in Blender", () => {
   it("has all its lettering just before what it stands on, to its very edges", () => {
     for (const car of CARS) for (const form of Object.keys(FORMS)) {
       const skin = skinOf(shapes, (n) => n === `${car}.${form}` || (/\.door-\w+-behind$/.test(n) && n.startsWith(car)));
-      for (const [name, [geometry]] of shapes) if (name.startsWith(`${car}.`) && name.includes("mark")) {
+      // The coupler and its bolts stand before what is worn there.
+      for (const [name, [geometry]] of shapes) if (name.startsWith(`${car}.`) && name.includes("mark") && !/mark-(plate|steel)/.test(name)) {
         const { least, most, at } = under(skin, geometry, 0.02);
         assert.ok(least > 0.001 && most < 0.008, `${name} on ${form}: ${(least * 1000).toFixed(1)} to ${(most * 1000).toFixed(1)} mm, at ${at.map((v) => v.toFixed(2))}`);
       }

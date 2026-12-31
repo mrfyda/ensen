@@ -35,7 +35,7 @@ cp /tmp/3500/cp-uqe-3500-cab.webp assets/models/
 Shapes are in car metres: x ahead, y up from the rail head, z right. Changes made by hand in the `.blend` are lost with the next build.
 
 The game puts on materials, dirt, lettering, lamps and the light of the saloons itself (`src/unit-models/cp-uqe-3500-blender.ts`), by the names of the meshes:
-`motor.` or `trailer.` (`cab.` or `motor.` on the 2240), then `body`, `body-afar` (further off), `glass`, `screen`, `lit`, `lamp`, `door-<side>-<way>`, `mirror-<side>`, `lens-…`, `mark-…`.
+`motor.` or `trailer.` (`cab.` or `motor.` on the 2240), then `body`, `body-afar` (further off), `glass`, `screen`, `lit`, `lamp`, `door-<side>-<way>`, `mirror-<side>`, `lens-…`, `mark-…`. `lens-door-<side>…` are lamps that burn while the doors there are open.
 What two trains have in common in that is in `src/unit-models/blender-unit.ts`.
 What turns about an upright pin says where that is, and how far it turns (`Kit.hinges`): the game has the mirrors out at stations (`src/unit-models/mirrors.ts`),
 those with `withDoors` only while the doors are open, and only where the platform is.

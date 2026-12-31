@@ -1,17 +1,19 @@
 // UNIT MODEL — CP UTE 2240, exterior, as modelled in Blender: blender/cp-ute-2240/ makes the
 // shapes, with their sources; here they get their materials, their lettering and their lamps.
 //
-// Lettering and wear are drawn after photographs of 2250, 2253, 2286 and 2288 on Wikimedia Commons.
+// Lettering and wear are drawn after photographs of 2250, 2253, 2286 and 2288 on Wikimedia Commons,
+// and the lamps by its doors are lit as on one of 2279.
 
 import * as THREE from "three";
 
 import { checkDigit, looseOf, meshOf, onSheet, within } from "./blender-unit.ts";
 import { cpRibbon } from "./cp-logo.ts";
 import { BODY_M, UNIT_M } from "./cp-ute-2240.ts";
+import { doorLamps } from "./doors.ts";
 import { loadShapes, painted } from "./gltf.ts";
 import { join } from "./joining.ts";
 import { burning } from "./lamps.ts";
-import { litSaloon } from "./saloon.ts";
+import { COATED, litSaloon } from "./saloon.ts";
 import { canvasTexture } from "./shapes.ts";
 import { perText, SMALL, stationSign, writeDots } from "./signs.ts";
 import { weather } from "./weathering.ts";
@@ -34,10 +36,11 @@ const MID: Record<Car, number> = { cab: 2.97 + BOGIE_GAP_M / 2, motor: BODY_M.mo
 const LEAF_M = 1.16;
 
 /** Where each piece of lettering is on its sheet; the three cars of a Unit have a number each. */
-const SHEET = { wide: 1792, high: 832 };
+const SHEET = { wide: 1792, high: 1080 };
 const MARKS = {
   number: [0, 0, 672, 280], logo: [688, 0, 400, 251], door: [0, 290, 640, 339],
   uic0: [650, 300, 880, 124], uic1: [650, 430, 880, 124], uic2: [650, 560, 880, 124], air: [650, 690, 580, 140], signs: [1600, 0, 175, 606],
+  "steel-right": [0, 838, 740, 236], "steel-left": [746, 838, 740, 236], plate: [1494, 838, 294, 188], hood: [1104, 0, 480, 170], box0: [1104, 176, 72, 144], box1: [1182, 176, 72, 144],
 } satisfies Record<string, At>;
 const INK = "#232222";
 
@@ -79,6 +82,10 @@ function paintMarks(ctx: CanvasRenderingContext2D, number: string): void {
     ctx.font = "500 0.021px Helvetica, Arial, sans-serif";
     ["Veículo Climatizado", "Véhicule Climatisé", "Air-Conditioned Vehicle"].forEach((t, i) => { ctx.fillText(t, 0.31, 0.028 + i * 0.042); if (i) ctx.fillRect(0.31, 0.007 + i * 0.042, 0.25, 0.0025); });
   });
+  for (const side of ["right", "left"] as const) within(ctx, MARKS[`steel-${side}`], STEEL_M, () => paintSteel(ctx));
+  within(ctx, MARKS.plate, 0.458, () => paintWorn(ctx, 0.458, 0.292, 1, "rgba(196,190,174,0.8)"));
+  within(ctx, MARKS.hood, 0.85, () => paintWorn(ctx, 0.85, 0.3, 0.15, "rgba(150,104,84,0.85)"));
+  for (const box of ["box0", "box1"] as const) within(ctx, MARKS[box], 0.111, () => paintWorn(ctx, 0.111, 0.222, 0.3, "rgba(190,188,180,0.85)"));
   // What may be brought in here: a wheelchair, a pram and a bicycle.
   within(ctx, MARKS.signs, 0.2167, () => {
     ctx.fillStyle = ctx.strokeStyle = "#e9e8e3";
@@ -99,6 +106,61 @@ function paintMarks(ctx: CanvasRenderingContext2D, number: string): void {
   });
 }
 
+/** The bare steel under the front, from its middle out to the corner and from its foot up: metres along it, near enough. */
+const STEEL_M = 1.76, STEEL_Y = [0.682, 1.243];
+const alongSteel = (x: number, _: number, z: number) => Math.abs(z) - x;
+
+const rnd = (a: number, b: number) => a + Math.random() * (b - a);
+
+/** A soft spot so wide and high (m, from its middle), its colour as "r,g,b". */
+function blot(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, colour: string, strength: number, turn = 0): void {
+  ctx.save(); ctx.translate(x, y); ctx.rotate(turn); ctx.scale(w, h);
+  const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+  g.addColorStop(0, `rgba(${colour},${strength})`); g.addColorStop(0.6, `rgba(${colour},${strength * 0.55})`); g.addColorStop(1, `rgba(${colour},0)`);
+  ctx.fillStyle = g; ctx.fillRect(-1, -1, 2, 2);
+  ctx.restore();
+}
+
+/** As on 2286: ground by hand between the four discs its bolts are under, knocked and stained all over, and brown where it turns under. */
+function paintSteel(ctx: CanvasRenderingContext2D): void {
+  const Y = (y: number) => STEEL_Y[1] - y, high = Y(STEEL_Y[0]), tint = (v: number, a: number, brown = 0) => `rgba(${v},${v - brown * 0.4},${v - brown},${a})`;
+  /** How far along it a place is that is so far from the middle. */
+  const X = (z: number) => z - 0.3 + 0.18 * (z / 1.36) ** 2.6;
+  const stroke = (wide: number, colour: string, x: number, y: number, dx: number, dy: number) => { ctx.lineWidth = wide; ctx.strokeStyle = colour; ctx.beginPath(); ctx.moveTo(x, y); ctx.quadraticCurveTo(x + dx / 2 + rnd(-0.01, 0.01), y + dy / 2 + rnd(-0.006, 0.006), x + dx, y + dy); ctx.stroke(); };
+  const ring = (r: number, wide: number, colour: string, x: number, y: number, to = 7) => { ctx.lineWidth = wide; ctx.strokeStyle = colour; ctx.beginPath(); ctx.arc(x, y, r, 0.4, to); ctx.stroke(); };
+  const dot = (r: number, colour: string, x: number, y: number) => { ctx.fillStyle = colour; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); };
+  ctx.lineCap = "round";
+  ctx.fillStyle = tint(178, 0.28); ctx.fillRect(0, 0, STEEL_M, high);
+  for (let i = 0; i < 130; i++) { const v = rnd(70, 215); blot(ctx, rnd(0, STEEL_M), rnd(0, high), rnd(0.03, 0.2), rnd(0.02, 0.09), `${v},${v - 4},${v - 10}`, rnd(0.05, 0.2), rnd(-0.3, 0.3)); }
+  const under = ctx.createLinearGradient(0, Y(0.90), 0, high);
+  under.addColorStop(0, tint(84, 0, 26)); under.addColorStop(0.25, tint(84, 0.34, 26)); under.addColorStop(1, tint(58, 0.62, 22));
+  ctx.fillStyle = under; ctx.fillRect(0, Y(0.90), STEEL_M, high);
+  for (let i = 0; i < 520; i++) { const long = rnd(0.03, 0.13), dark = Math.random() < 0.7; stroke(rnd(0.002, 0.007), tint(dark ? rnd(56, 96) : rnd(180, 220), rnd(0.12, 0.4), 12), rnd(X(0.76), X(1.31) - long), rnd(Y(1.18), Y(0.82)), long, rnd(-0.004, 0.004)); }
+  for (const [z, y] of [[0.86, 1.10], [1.22, 1.12], [0.93, 0.87], [1.18, 0.86]]) {
+    blot(ctx, X(z), Y(y), 0.075, 0.06, "58,52,44", rnd(0.25, 0.5));
+    ring(0.046, 0.004, tint(52, 0.6, 10), X(z), Y(y)); ring(0.049, 0.003, tint(215, 0.4), X(z), Y(y) + 0.003, 2.6);
+  }
+  // The end of a sheet beside the coupler, small holes, and what runs down from the rivets.
+  stroke(0.004, tint(60, 0.5), X(0.56), 0, 0, 0.36); stroke(0.005, tint(222, 0.45), X(0.56) + 0.006, 0, 0, 0.36);
+  for (const [z, y] of [[0.52, 1.18], [0.52, 1.02], [0.52, 0.90], [0.64, 1.17], [1.33, 0.90], [1.33, 1.16], [0.70, 0.90], [1.0, 1.185]]) dot(0.005, tint(34, 0.85), X(z), Y(y));
+  for (let i = 0; i < 46; i++) stroke(rnd(0.002, 0.012), tint(rnd(60, 96), rnd(0.05, 0.2), 30), rnd(0, STEEL_M), rnd(0.03, 0.06), rnd(-0.006, 0.006), rnd(0.05, 0.3));
+  for (let i = 0; i < 90; i++) { const long = rnd(0.02, 0.22), turn = rnd(-0.5, 0.5); stroke(rnd(0.0015, 0.003), tint(Math.random() < 0.4 ? 226 : 48, rnd(0.15, 0.45)), rnd(0, STEEL_M), rnd(0.02, 0.5), long * Math.cos(turn), long * Math.sin(turn)); }
+  for (let i = 0; i < 260; i++) dot(rnd(0.001, 0.004), tint(rnd(36, 70), rnd(0.2, 0.6), 14), rnd(0, STEEL_M), rnd(0, high));
+}
+
+/** What years of coupling leave on something so wide and high (m): dust, so much grease in the middle, and chips and scratches down to what is `bare`, most along its edges. */
+function paintWorn(ctx: CanvasRenderingContext2D, wide: number, high: number, greasy: number, bare: string): void {
+  const amid = () => 0.5 + (rnd(-1, 1) + rnd(-1, 1)) * 0.3, chip = (x: number, y: number) => { ctx.beginPath(); ctx.ellipse(x, y, rnd(0.001, 0.004), rnd(0.0008, 0.0025), rnd(0, 3), 0, 7); ctx.fill(); };
+  for (let i = 0; i < 120 * wide; i++) blot(ctx, rnd(0, wide), rnd(0, high), rnd(0.01, 0.07), rnd(0.008, 0.04), "112,100,82", rnd(0.04, 0.16), rnd(0, 3));
+  for (let i = 0; i < 420 * wide * greasy; i++) blot(ctx, amid() * wide, amid() * high, rnd(0.008, 0.06), rnd(0.006, 0.04), "24,20,15", rnd(0.15, 0.5), rnd(0, 3));
+  ctx.fillStyle = ctx.strokeStyle = bare;
+  for (let i = 0; i < 110 * (wide + high); i++) {
+    const off = Math.random() ** 4 * 0.03, far = Math.random() < 0.6;
+    if (Math.random() < wide / (wide + high)) chip(rnd(0, wide), far ? high - off : off); else chip(far ? wide - off : off, rnd(0, high));
+  }
+  for (let i = 0; i < 16 * wide; i++) { const x = rnd(0, wide), y = rnd(0, high); ctx.lineWidth = rnd(0.0008, 0.002); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + rnd(-0.05, 0.05), y + rnd(-0.03, 0.03)); ctx.stroke(); }
+}
+
 /** Where a car's sides have doors, windows, bogies and joints: metres from its inner end. The front of the cab lies past the end of the steel. */
 const WEAR: Record<Car, { doors: number[]; glass: [number, number][]; bogies: number[]; joints: number[] }> = {
   cab: { doors: [7.748, 15.076], glass: [[0.16, 6.43], [9.05, 13.76], [16.37, 22.5]], bogies: [2.97, 19.79], joints: [22.2, 20.04, 19.58, 17.46] },
@@ -113,7 +175,7 @@ function paintWear(ctx: CanvasRenderingContext2D, car: Car): void {
   ctx.fillRect(0, 0, width, height);
   ctx.setTransform(width / length, 0, 0, height / tall, 0, 0);
   ctx.globalCompositeOperation = "lighter";
-  const Y = (y: number) => ROOF_M - y, rnd = (a: number, b: number) => a + Math.random() * (b - a);
+  const Y = (y: number) => ROOF_M - y;
   const run = (x: number, w: number, from: number, to: number, strength: number) => {
     const g = ctx.createLinearGradient(0, Y(from), 0, Y(to));
     g.addColorStop(0, `rgba(255,0,0,${strength})`); g.addColorStop(1, "rgba(255,0,0,0)");
@@ -150,9 +212,9 @@ export default async (): Promise<UnitModel> => {
   }), RIB_M);
   const M = {
     body: { cab: paint("cab"), motor: paint("motor") },
-    glass: glass(0x030605, 0.9), screen: glass(0x04070a, 0.62),
+    glass: glass(0x030605, 0.9, { coat: COATED }), screen: glass(0x04070a, 0.62, { coat: COATED, specularIntensity: 0.2 }),
     inside: lit(0xffffff, { vertexColors: true }), lamps,
-    head: burning(0xfff0d8, 4), tail: burning(0xff1e10, 2.2),
+    head: burning(0xfff0d8, 4), tail: burning(0xff1e10, 2.2), door: burning(0xff7a12, 3),
   };
   /** What stands in a saloon and its lamps, drawn as one. */
   const saloons = Object.fromEntries((["cab", "motor"] as const).map((car) => [car, join([
@@ -175,13 +237,16 @@ export default async (): Promise<UnitModel> => {
     const key = `${name} ${index}`;
     if (!marks.has(key)) {
       const [, side] = /(right|left)/.exec(name) ?? [], what = /mark-(\w+)/.exec(name)?.[1] ?? "door", along = side === "right" ? "x" : side === "left" ? "-x" : "-z", geometry = shapes.get(name)![0].clone();
-      marks.set(key, what === "sign" ? onSheet(geometry, along, [0, 0, 1, 1], 1, 1) : onSheet(geometry, along, MARKS[(what === "uic" ? `uic${index}` : what) as keyof typeof MARKS], SHEET.wide, SHEET.high));
+      if (what === "steel") marks.set(key, onSheet(geometry, alongSteel, MARKS[`steel-${side}` as "steel-left"], SHEET.wide, SHEET.high));
+      // The plate over the coupler goes back from its bent edge.
+      else if (what === "hood") marks.set(key, onSheet(geometry, along, MARKS.hood, SHEET.wide, SHEET.high, (x, y) => y - x));
+      else marks.set(key, what === "sign" ? onSheet(geometry, along, [0, 0, 1, 1], 1, 1) : onSheet(geometry, along, MARKS[(what === "uic" ? `uic${index}` : what) as keyof typeof MARKS], SHEET.wide, SHEET.high));
     }
     return marks.get(key)!;
   };
 
   function build(index: number, number: string, state: "head" | "tail" | null, says: string): THREE.Group {
-    const car: Car = index === 1 ? "motor" : "cab", group = new THREE.Group(), body = new THREE.LOD(), own = M.body[car];
+    const car: Car = index === 1 ? "motor" : "cab", group = new THREE.Group(), body = new THREE.LOD(), own = M.body[car], lenses: Record<"right" | "left", THREE.Mesh[]> = { right: [], left: [] };
     for (const [form, from] of [["body", 0], ["body-afar", AFAR_M]] as const) body.addLevel(new THREE.Group().add(...shapes.get(`${car}.${form}`)!.map((g) => meshOf(form, g, own))), from, 0.06);
     group.add(body);
     Object.assign(group.userData, { leafM: LEAF_M, middleM: BODY_M[car] / 2 });
@@ -193,12 +258,14 @@ export default async (): Promise<UnitModel> => {
       else if (name.includes("mark")) add(letters(number), [patch(full, index)]);
       else if (name.startsWith("lens-head")) add(state === "head" ? M.head : own);
       else if (name.startsWith("lens-tail")) add(state === "tail" ? M.tail : own);
+      else if (name.startsWith("lens-door")) lenses[name.includes("right") ? "right" : "left"].push(...geometry.map((g) => meshOf(name, g, M.door)));
       else if (name === "screen") add(M.screen, flat.get(full));
       else if (name.endsWith("glass")) add(M.glass, flat.get(full));
       else if (name === "lit") for (const { geometry: g, material } of saloons[car]) group.add(meshOf(name, g, material));
       else if (name === "lamp") continue;
       else add(own);
     }
+    group.add(doorLamps("right", lenses.right), doorLamps("left", lenses.left));
     return group;
   }
 

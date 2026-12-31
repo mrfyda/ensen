@@ -419,19 +419,23 @@ class Apron(Surface):
     def base(self, u, v):
         u, v = np.broadcast_arrays(np.asarray(u, float), np.asarray(v, float))
         g = lambda t: np.interp(-u, self.s, t)
-        tuck = HALF_M - half(v) + 0.045 * np.clip((0.86 - v) / 0.18, 0, 1.2) ** 2 * np.clip((1.45 - np.abs(g(self.plan[:, 1]))) / 0.2, 0, 1)
+        # Knocked about: hollows a hand or two across, a few millimetres deep.
+        dent = 0.0022 * np.sin(9.1 * u + 2 * np.sin(6.3 * v + u)) * np.sin(11.3 * v + 2.3 * u) * np.clip((1.45 - np.abs(g(self.plan[:, 1]))) / 0.2, 0, 1)
+        tuck = dent + HALF_M - half(v) + 0.045 * np.clip((0.86 - v) / 0.18, 0, 1.2) ** 2 * np.clip((1.45 - np.abs(g(self.plan[:, 1]))) / 0.2, 0, 1)
         return np.stack([g(self.plan[:, 0]) - g(self.out[:, 0]) * tuck, v, g(self.plan[:, 1]) - g(self.out[:, 1]) * tuck], -1)
 
 
 def apron(kit):
     skin = Apron()
     e, low = skin.end, 0.682
-    metal = PLAIN.but(colour="#98968f", rough=0.40, grime=0.5)
+    same = min(1, 1.2 * kit.fine)                           # as fine in every form, or it would come through what is painted on it
+    metal = PLAIN.but(colour="#a6a6a3", rough=0.42, metal=0.75, grime=0.4)
     for s in (-1, 1):
         half_ = [(0.47, 1.243), (0.47, 0.935), (0.455, 0.895), (0.40, 0.862), (0.335, 0.845), (0.302, 0.81), (0.297, 0.76), (0.32, 0.725), (0.40, 0.712), (0.70, 0.70), (1.2, low), (e, low), (e, 1.243)]
         outline = np.array([(s * u, y) for u, y in half_])
         a = outline if area(outline) > 0 else outline[::-1]
-        skin.panel(kit, "body", a, metal, step=(0.11, 0.10))
+        skin.panel(kit, "body", a, metal, step=(0.11 * same, 0.10 * same))
+        skin.panel(kit, f"mark-steel-{'left' if s > 0 else 'right'}", a, None, h=0.0030, step=(0.11, 0.10))
         inner = Apron()
         inner.turn = -1
         inner.panel(kit, "body", a, metal.but(grime=1), h=0.034, step=(0.2, 0.4))
@@ -442,8 +446,6 @@ def apron(kit):
         if kit.fine > 0.5:
             for u in np.arange(0.52, e - 0.02, 0.085):
                 lathe(kit, "body", skin.at(s * u, 1.212), skin.normal(s * u, 1.212), [(0.0065, 0), (0, 0.004)], metal, 5, crease=180)
-            for u, y in ((0.86, 1.10), (1.22, 1.12), (0.93, 0.87), (1.18, 0.86)):
-                skin.panel(kit, "body", round_rect(s * u - 0.045, y - 0.045, s * u + 0.045, y + 0.045, 9, 4), metal.but(rough=0.5, grime=0.8), h=0.0012, step=(1, 1))
     # Behind it, and behind the gap over it, all is dark.
     u = np.linspace(-e, e, 40)
     q = skin.base(u, np.full(40, 1.27))
