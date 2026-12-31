@@ -1,8 +1,9 @@
-"""Works out the light in a cab that the game makes in code: python from_code.py <folder> <train id> [samples]
+"""Works out the light in a cab that the game makes in code: python from_code.py <folder> <train id> [samples] [<an earlier -cab.json>]
 
 Takes <train id>.json and .bin, which tools/cab-shapes.ts writes, and leaves beside them <train id>-cab.raw.glb and -cab.json, which
 pack.py makes the game's file of, the light map as -cab.webp, and -cab.blend to look into. The shapes stay as they are: what no eye
-in the Driver's seat can see is left out, and large faces are cut up as far as the light on them needs.
+in the Driver's seat can see is left out, and large faces are cut up as far as the light on them needs. With an earlier -cab.json its windows are kept, and so the patches of sun
+as they fell; else they are looked for.
 """
 import json
 import math
@@ -351,6 +352,8 @@ def main():
     boards = [p["P"] for p in large + linings]
     slabs, shut = np.concatenate(boards), [placed(p) for p in pieces if p["kind"] in ("print", "screen", "paper") and not p["clear"] and not any(p["node"] == one["node"] for one in linings)]
     windows, gaps, seen_walls = sight.windows(sight.tree_of(slabs), sight.tree_of(np.concatenate([everything, *shut])), places)
+    if len(sys.argv) > 4:
+        windows = [(*(np.array(w[k]) for k in ("at", "x", "y")), w["round"]) for w in json.loads(Path(sys.argv[4]).read_text())["windows"]]
     for at, x, y, r in windows:
         print(f"  window {2 * np.linalg.norm(x):.2f} x {2 * np.linalg.norm(y):.2f} m at {at.round(2)}, round by {r:.3f}")
     for n, at in gaps:
