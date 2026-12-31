@@ -32,7 +32,7 @@ SECTIONS = [
 RUN = [1, 2, 4]
 
 
-def build(signals=(), system=S.INTERPOSED, folder=None, platforms=()):
+def build(signals=(), system=S.INTERPOSED, folder=None, platforms=(), **rules):
     """The files tools/network.py would write, and what tools/signals.py makes of them."""
     folder = Path(folder or tempfile.mkdtemp())
     (folder / "pieces").mkdir(exist_ok=True)
@@ -51,7 +51,7 @@ def build(signals=(), system=S.INTERPOSED, folder=None, platforms=()):
     S.add_platforms(t, ways)
     chains, switches = S.chains(t, ways)
     got, missing = S.systems(t, ways)
-    placed, dropped = S.place(t, chains, got)
+    placed, dropped = S.place(t, chains, got, **rules)
     return t, ways, switches, placed, dropped
 
 
@@ -86,6 +86,13 @@ class Placing(unittest.TestCase):
         self.assertEqual(len(blocks), 11)
         self.assertTrue(all(500 < b - a < 700 for a, b in zip(blocks, blocks[1:])), blocks)
         self.assertEqual(len([g for g in placed if g["kind"] == "distant"]), 0)
+
+    def test_a_country_says_how_far_off_home_signals_stand_which_have_a_distant_and_which_lead_to_a_bay(self):
+        *_, placed, _ = build(system=S.SPECIAL, home=100, distants=[("a", "b")], bays=["b"])
+        homes = [g for g in placed if g["kind"] == "home"]
+        self.assertEqual([(g["section"], g["at"], g.get("bay")) for g in homes], [(1, 6200, True), (4, 100, True)])
+        self.assertEqual([(g["section"], g["facing"], g["at"]) for g in placed if g["kind"] == "distant"], [(1, 1, round(6200 - S.braking(100), 1))])
+        self.assertEqual([g for g in placed if g["kind"] == "block"], [])
 
     def test_a_line_worked_by_orders_has_nothing_between_its_stations(self):
         mapped = [{"section": 1, "at": 3000, "facing": 1, "ref": "X1"}, {"section": 1, "at": 340, "facing": 1}]

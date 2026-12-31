@@ -40,6 +40,14 @@ class Map(unittest.TestCase):
         self.assertEqual([(w["nodes"], w["tags"]["maxspeed"], w["tags"]["tunnel"]) for w in ways], [([a["at"], b["at"]], "65", "covered"), ([b["at"], c["at"]], "85", "covered")])
 
 
+class Slopes(unittest.TestCase):
+    def test_a_gradient_post_stands_where_the_slope_changes_and_not_at_every_bump(self):
+        at = np.arange(0, 1000, 10.0)
+        z = np.where(at < 400, 0.02 * at, 8.0) + 0.05 * np.sin(at)
+        self.assertEqual([g for _, g in J.slopes(at, z)], [20, 0])
+        self.assertAlmostEqual(J.slopes(at, z)[1][0], 400, delta=40)
+
+
 class Times(unittest.TestCase):
     def test_a_train_goes_at_one_pace_and_stops_on_the_way(self):
         self.assertEqual(J.run([60, 120], 1000, 1390, 30), [(1120, 1150), (1390, 1390)])

@@ -37,6 +37,7 @@ import type { TrafficService } from "../engine/traffic.ts";
 import type { Train, Trip } from "../content/trains.ts";
 import type { DriveTraffic } from "./drive-traffic.ts";
 import type { Drive, Leg } from "./drive.ts";
+import type { Signs } from "./limit-boards.ts";
 import type { OutsideView } from "./outside-view.ts";
 import type { Maker } from "./world-makers.ts";
 import type { RailwayNetwork, Scenery } from "../../schemas/types.js";
@@ -107,6 +108,8 @@ function drive(service: TimetabledService<Train>, all: AllTrains, films: FilmAtH
   for (const [name, at] of [[from, first], [to, last]] as const) if (at < 0) throw new Error(`Train ${service.number} does not call at ${name} on the way. It calls at ${calls.map((c) => c.station.name).join(", ")}.`);
   if (last < first || (first === last && from && to && names(runs[first]).indexOf(to) <= names(runs[first]).indexOf(from))) throw new Error(`Train ${service.number} calls at ${to} before ${from}.`);
   const taken = calls.find((c) => c.station.name === from) ?? calls[0], leaves = taken.dep!;
+  const inKanji = calls.map((c) => c.station.local ?? "").join("");
+  if (inKanji) void document.fonts.load("700 100px Zen", inKanji);           // for the boards on the platforms
   const { source } = index, traffic = createDriveTraffic(all, runs.slice(first, last + 1).map((r, i) => ({ run: first + i, originM: r.originM })));
   const { country, clocks } = land, world: Surroundings = { index, all, traffic, track: new SectionTrack(index, piece), ...land };
   let scenery: Scenery["source"] | null = null;
@@ -189,6 +192,7 @@ function ofTheLine(service: TimetabledService<Train>, trains: AllTrains, country
     ...[30, 5].filter((s) => stands.has(s)).map((s) => `A signal with a blue plate can be passed at red${s === 5 ? " on the Cascais line" : ""}: stand ${s} s before it, then go on at sight. All others are a stop until they clear.`),
     ...(on("telephone") ? ["On part of this line the order to go is a person's, by telephone. No signal stands for it: it comes on the screen. Assumed: which of its stations have which signals."] : []),
     ...(on("simplified") ? ["On the Vouga line the order to go comes to the train, and the box at the end of the station shows it. The white board with a red chevron before a station means: go in at sight."] : []),
+    ...(on("special-automatic") ? ["One train at a time from one station that divides the line to the next. Past a yellow home signal it is 45 km/h to where you stand; green and yellow at once is a distant signal that tells of one. 500 m before a red signal ATS rings: brake, then press Enter within 5 s, or it brakes for you. Assumed: where the signals stand, which of them have a distant one, and those 500 m."] : []),
     ...(on("unsigned") ? [UNSIGNED] : []),
     country.others,
   ];
@@ -214,7 +218,7 @@ function leg(service: TimetabledService<Train>, run: ServiceRun, { index, all, t
   const clock0 = parseClock(run.runner.anchor.wallClock), since = service.runs[0].calls[0].dep!.getTime(), runner = { ...run.runner, ...stretch };
   const surroundings = {
     run, index, sleeperSpacingM: SLEEPERS_M, day: clocks.date(leavesFirst(service)), working: all.signals.signals.filter((g) => !g.assumed),
-    names: Object.fromEntries(service.runs.flatMap((r) => r.calls.map((c) => [c.station.id, c.station.name]))),
+    names: Object.fromEntries(service.runs.flatMap((r) => r.calls.map(({ station: { id, name, local } }) => [id, local ? `${local}\n${name}` : name]))),
   };
   const momentAt = (clockS: number, posM: number): Parameters<OutsideView["at"]> => {
     const near = run.calls.reduce((a, b) => (Math.abs(b.posM - posM) < Math.abs(a.posM - posM) ? b : a)).station;
@@ -233,13 +237,26 @@ function leg(service: TimetabledService<Train>, run: ServiceRun, { index, all, t
     async outside(surface, startM, clockS, canvas, stands = false) {
       const world = begun;
       begun = undefined;
-      const [{ createLiving }, { boardsOn }] = await Promise.all([import("./living.ts"), import("./limit-boards.ts")]);
+      const [{ createLiving }, signs] = await Promise.all([import("./living.ts"), signsAlong(country, run, unit.cars.length * coupledUnits, all.signals)]);
       return openBuiltWorld(surface, startM, {
         ...surroundings, world, canvas, moment: momentAt(clockS, startM), unit, coupledUnits, trip: tripOf(service), learnt,
-        living: (stage, light) => createLiving(stage, light, { signals: all.signals, boards: country.boards ? boardsOn(run, all.signals) : [], traffic: traffic.now, track, unit: loadUnit, services: all.services, expected: met(run, all), stands }),
+        living: (stage, light) => createLiving(stage, light, { signals: all.signals, signs: signs(track), traffic: traffic.now, track, unit: loadUnit, services: all.services, expected: met(run, all), stands }),
       });
     },
   };
+}
+
+/** Puts up the country's boards and signs along a run. */
+async function signsAlong({ boards }: Country, run: ServiceRun, cars: number, plan: AllTrains["signals"]): Promise<(track: SectionTrack) => Signs | null> {
+  if (boards === "portugal") {
+    const { boardsOn, createLimitBoards } = await import("./limit-boards.ts"), those = boardsOn(run, plan);
+    return (track) => createLimitBoards(those, track);
+  }
+  if (boards === "japan") {
+    const { signsOn, createLineSigns } = await import("./line-signs.ts"), those = signsOn(run, cars, plan);
+    return (track) => createLineSigns(those, track);
+  }
+  return () => null;
 }
 
 function filmedPart({ way, cfg }: FilmAtHand, run: ServiceRun, { startAt, endAt }: Pick<Leg["runner"], "startAt" | "endAt">): NonNullable<Leg["filmed"]>[] {

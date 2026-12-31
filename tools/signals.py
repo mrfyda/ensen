@@ -46,8 +46,8 @@ CHOICES, ENDS = 3, 12   # ways round, and other platforms to end at, kept for on
 PLATFORM = 35.0     # m of platform beside a track, for a train to call there: the shortest IP lists
 UNPOSTED = 30       # km/h where the map has no limit, as src/content/timetabled-service.ts
 
-AUTOMATIC, WITH_DISTANTS, INTERPOSED, TELEPHONE, SIMPLIFIED, UNSIGNED = "automatic", "automatic-distants", "interposed", "telephone", "simplified", "unsigned"
-CONVEL, BRAKE = "convel", "brake"
+AUTOMATIC, WITH_DISTANTS, INTERPOSED, TELEPHONE, SIMPLIFIED, SPECIAL, UNSIGNED = "automatic", "automatic-distants", "interposed", "telephone", "simplified", "special-automatic", "unsigned"
+CONVEL, BRAKE, ATS_SW = "convel", "brake", "ats-sw"
 
 # IP's Network Statement 2027, 1st addendum: block systems from Annex 2.3.10 and train protection from Annex 2.3.13, between two places.
 # The map draws the Minho line from km 90 to Caminha as interposed; Annex 2.1 gives it 14.7 km of automatic block with distants, which is that.
@@ -313,8 +313,22 @@ def braking(kmh):
     return (kmh / 3.6) ** 2 / (2 * BRAKING)
 
 
-def place(t, chain_list, system, halts=()):
-    """Every signal, and what happened to the map's. At the stops in `halts` the line is divided though it has no switch there."""
+def leads(t, spot):
+    """The stops that trains past a place left last and come to next, as (from, to)."""
+    i, at, out = spot["section"] * spot["facing"], spot["at"], set()
+    for r in t.runs:
+        if i in r["sections"]:
+            k = r["sections"].index(i)
+            m = sum(map(t.length, r["sections"][:k])) + (at if i > 0 else t.length(i) - at)
+            before, after = [c for c in r["calls"] if c["at"] <= m], [c for c in r["calls"] if c["at"] > m]
+            if before and after:
+                out.add((before[-1]["stop"], after[0]["stop"]))
+    return out
+
+
+def place(t, chain_list, system, halts=(), home=HOME, distants=(), bays=()):
+    """Every signal, and what happened to the map's. At the stops in `halts` the line is divided though it has no switch there, and on special
+    automatic lines only the home signals between the pairs of stops in `distants` have one. At the stops in `bays` the track ends."""
     at = collections.defaultdict(list)
     for g in t.mapped:
         if g["facing"]:
@@ -347,7 +361,7 @@ def place(t, chain_list, system, halts=()):
                 guard = near[-1][0]
                 put.append((guard, kind, near[-1][2]))
             else:
-                guard = max(ends) + PAST if ends else c.length - (START if kind == "starting" else HOME)
+                guard = max(ends) + PAST if ends else c.length - (START if kind == "starting" else home)
                 guard = min(max(guard, c.length / 2), c.length - CLEAR)
                 put.append((guard, kind, None))
         reach = guard if guard is not None else c.length
@@ -373,14 +387,17 @@ def place(t, chain_list, system, halts=()):
                     if m < b - 150 and all(abs(m - v[0]) > 100 for v in put):
                         put.append((m, "block", None))
         for a, b, stop in c.platforms:
-            if stop in halts and a > HOME and b + PAST < reach:
-                put += [(a - HOME, "home", None), (b + PAST, "starting", None)]
+            if stop in halts and a > home and b + PAST < reach:
+                put += [(a - home, "home", None), (b + PAST, "starting", None)]
         # A distant on open line, where no main signal stands to say what the next one shows.
         put.sort(key=lambda v: v[0])
         # On the simplified ones the board at the station never changes, so there is nothing to tell.
         if block not in (AUTOMATIC, SIMPLIFIED, UNSIGNED) and c.length >= LINE:
             before = -START
-            for m, _, _ in list(put):
+            for m, what, _ in list(put):
+                if block == SPECIAL and not (what == "home" and leads(t, c.spot(t, m)) & set(distants)):
+                    before = m
+                    continue
                 far = m - braking(posted(max(m - 600, 0)))
                 own = [v for v in mine if v[1] == "distant" and before + 100 < v[0] < m - 200]
                 if own:
@@ -390,7 +407,7 @@ def place(t, chain_list, system, halts=()):
                 before = m
         for m, what, g in sorted(put, key=lambda v: v[0]):
             spot = c.spot(t, m) if g is None else {k: g[k] for k in ("section", "at", "facing")}
-            out.append({**spot, "kind": what, "system": (block, protection),
+            out.append({**spot, "kind": what, "system": (block, protection), **({"bay": True} if what == "home" and {b for _, b in leads(t, spot)} & set(bays) else {}),
                         **({"name": g["ref"]} if g and g.get("ref") else {}), **({"assumed": True} if g is None else {})})
     faces = set(at) - {i for c in chain_list for i in c.sections}
     dropped["on track, or facing a way, that no train here takes"] = sum(len(at[i]) for i in faces)
@@ -407,14 +424,14 @@ def main():
     build(a.network, a.out or a.network)
 
 
-def build(network, out, lines=None, places=None, halts=(), source="Infraestruturas de Portugal, Diretório da Rede 2027, 1.ª Adenda, Anexos 2.3.10 e 2.3.13", tool="tools/signals.py", who="CP"):
-    """Both files. `lines` and `places` are as `systems` has them, `halts` as `place`, and `source` is where the lines come from."""
+def build(network, out, lines=None, places=None, rules=None, signs=(), source="Infraestruturas de Portugal, Diretório da Rede 2027, 1.ª Adenda, Anexos 2.3.10 e 2.3.13", tool="tools/signals.py", who="CP"):
+    """Both files. `lines` and `places` are as `systems` has them, `rules` as `place`, `signs` stand beside the track besides the signals, and `source` is where the lines come from."""
     t = Track(network)
     ways = ways_round(t)
     add_platforms(t, ways)
     chain_list, switch = chains(t, ways)
     system, missing = systems(t, ways, lines, places)
-    signals, dropped = place(t, chain_list, system, halts)
+    signals, dropped = place(t, chain_list, system, **(rules or {}))
     over = sorted({abs(i) for c in chain_list for i in c.sections})
     loops = []
     for w in ways:
@@ -430,6 +447,7 @@ def build(network, out, lines=None, places=None, halts=(), source="Infraestrutur
         "systems": [{"block": b, **({"protection": p} if p else {})} for b, p in kinds],
         "signals": [{**g, "system": kinds.index(g["system"])} for g in signals],
         "loops": loops,
+        **({"signs": list(signs)} if signs else {}),
     }
     (out / "signals.json").write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n")
     names = {i: t.s[i]["name"].split(" - ")[0] for i in sorted(abs(v) for v in t.taken) if t.s[i]["name"]}

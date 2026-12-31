@@ -1035,6 +1035,25 @@ test("a train that comes near another past a signal at danger is put back at onc
   assert.deepEqual(at(29).map((c) => c.posM), [590]);
 });
 
+/** Runs at 20 m/s from 700 m before a signal at danger, where ATS-SW rings 500 m before it, and does with the handle and the key what it is told. */
+function ringing(hands: (metres: number, asked: boolean) => { notch: number; confirm?: boolean }) {
+  const r = mkRunner(), events: ServiceEvent[] = [], signalM = 1500;
+  for (let pos = 800; pos < 1120; pos += 2) {
+    const { confirm: due } = r.view(), out = r.tick({ dt: 0.1, pos, vel: 20, ...hands(signalM - pos, due?.kind === "ats"), signal: { ...RED, distanceM: signalM - pos, stopM: signalM - pos, ringsM: 500 } });
+    events.push(...out.events.filter((e) => e.kind === "ats" || e.type === "eb"));
+  }
+  return events.map((e) => (e.type === "eb" ? `eb ${e.cause}` : e.type === "confirm" ? `answered ${e.ok}` : `rings at ${signalM - e.posM}`));
+}
+test("ATS-SW rings once, 500 m before a signal at danger, and takes an answer only with the brake on", () => {
+  assert.deepEqual(ringing((_, asked) => ({ notch: asked ? -2 : 0, confirm: asked })), ["rings at 500", "answered true"]);
+  assert.deepEqual(ringing((_, asked) => ({ notch: 1, confirm: asked })), ["rings at 500", "answered false", "eb ats"], "no brake, no answer");
+  assert.deepEqual(ringing(() => ({ notch: -2 })), ["rings at 500", "answered false", "eb ats"], "five seconds, and it brakes");
+});
+test("ATS-SW does not ring for a signal that becomes the one at danger nearer than that", () => {
+  const r = mkRunner(), tick = (pos: number, stopM: number | null) => r.tick({ dt: 0.1, pos, vel: 20, notch: 0, signal: { ...RED, aspect: "yellow", distanceM: 100, stopM, ringsM: 500 } }).events.filter((e) => e.kind === "ats");
+  assert.deepEqual([tick(700, 900), tick(702, 420), tick(704, 418), tick(706, null), tick(708, 414)].flat(), []);
+});
+
 test("a starting signal at danger keeps the train at its platform, and the debrief says for how long", () => {
   const r = mkRunner();
   cab(r).standUntil((v) => v.departWindowOpen);

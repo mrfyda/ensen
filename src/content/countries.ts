@@ -28,8 +28,8 @@ export interface Country {
   others: string;
   /** What is assumed on every drive there, to go with "Assumed:". */
   assumed: string[];
-  /** Whose limit boards stand beside the track. Null: the game does not have that country's yet, and shows none. Signals say so for themselves, by their block system. */
-  boards: "portugal" | null;
+  /** Whose boards and signs stand beside the track. Null: the game does not have that country's yet, and shows none. Signals say so for themselves, by their block system. */
+  boards: "portugal" | "japan" | null;
   /** Of books in its folder that do not carry their credits to the screen themselves. */
   credits: string[];
 }
@@ -52,10 +52,10 @@ export const PORTUGAL: Country = {
 const JAPAN: Country = {
   id: "japan", name: "Japan", folder: "countries/japan/", lat: 36.9, lon: 137.9,
   categories: { Local: { name: "Local", colour: "#9be28f" } },
-  lang: "ja", clock: "JST", times: "times read off a train diagram, to a few minutes", part: "One line so far, JR West's Ōito Line from Minami-Otari to Itoigawa", lacks: ["scenery", "signals and signs"],
+  lang: "ja", clock: "JST", times: "times read off a train diagram, to a few minutes", part: "One line so far, JR West's Ōito Line from Minami-Otari to Itoigawa", lacks: ["scenery"],
   others: "The other trains are JR West's on this line, by the same diagram. Those of JR East at Minami-Otari and of the other lines at Itoigawa are left out.",
-  assumed: ["that no curve and no points have a lower limit than the whole section, as none was found", "the times, read off a train diagram at Minami-Otari, Hiraiwa and Itoigawa, to a few minutes, and worked out between them", "which signals and boards there are: none is drawn"],
-  boards: null,
+  assumed: ["that no curve and no points have a lower limit than the whole section, as none was found", "the times, read off a train diagram at Minami-Otari, Hiraiwa and Itoigawa, to a few minutes, and worked out between them", "where just the posts and signs beside the track stand, and what the gradient posts say, which is the slope of the surveyed track"],
+  boards: "japan",
   credits: [],
 };
 

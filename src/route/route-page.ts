@@ -562,7 +562,7 @@ function serviceTick(dt: number) {
     // The device has a buzzer; the Service's own ritual calls are asked for quietly, on
     // screen only. A confirm answered needs no sound at all — the prompt
     // clearing IS the feedback.
-    else if (e.type === "confirm-due" && e.kind === "device") audio.serviceSound("device");
+    else if (e.type === "confirm-due" && (e.kind === "device" || e.kind === "ats")) audio.serviceSound(e.kind);
     else if (e.type === "finished") {
       home.push(e.scorecard);
       if (legAt < DRIVE.legs.length - 1) { void changeEnds(legAt + 1, SERVICE.view().clockS); return; }

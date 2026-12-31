@@ -187,6 +187,8 @@ function alwaysLit(m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
 
 /** A station's name board, and the height of the band with its name on a wall (m). */
 const PLATE_M = [3.2, 0.6] as const;
+/** One with a name in two scripts. ASSUMED. */
+const TWO_M = [1.3, 0.95] as const;
 const BAND_M = 0.5;
 const BAND_FONT = "600 76px Helvetica, Arial, sans-serif";
 
@@ -324,12 +326,13 @@ export class Mesher {
   /**
    * White with dark letters, on platforms as on photos of Loulé, Tunes, Entroncamento, Agualva-Cacém and Campanhã
    * (2009 to 2022); in capitals and a frame on a building, as at Covelinhas, Mosteirô, Penafiel and Caminha.
+   * A name in two scripts, on two lines, is on a board of JR West's (docs/signalling-japan.md).
    */
   board({ text, x, y, z, turn, lamp, bandM }: Board, centre: { x: number; y: number; z: number }): THREE.Group {
-    const key = bandM ? `${text}, ${bandM.toFixed(1)} m` : text;
+    const key = bandM ? `${text}, ${bandM.toFixed(1)} m` : text, scripts = bandM ? [] : text.split("\n"), two = scripts.length > 1;
     let name = this.names.get(key);
     if (!name) {
-      const [w, h] = bandM ? [Math.round((128 * bandM) / BAND_M), 128] : [1024, 192];
+      const [w, h] = bandM ? [Math.round((128 * bandM) / BAND_M), 128] : two ? [512, 384] : [1024, 192];
       this.names.set(key, name = { used: 0, face: new THREE.MeshStandardMaterial({
         map: painted(w, h, (ctx) => {
           ctx.fillStyle = "#f1f0ec"; ctx.fillRect(0, 0, w, h);
@@ -337,6 +340,12 @@ export class Mesher {
           if (bandM) ctx.strokeRect(9, 9, w - 18, h - 18);
           ctx.font = bandM ? BAND_FONT : "500 112px Helvetica, Arial, sans-serif";
           ctx.textAlign = "center"; ctx.textBaseline = "middle";
+          if (two) {
+            ctx.font = "700 100px Zen, sans-serif"; ctx.fillText(scripts[0], w / 2, 110, w - 60);
+            ctx.font = "500 50px Helvetica, Arial, sans-serif"; ctx.fillText(scripts[1], w / 2, 220, w - 60);
+            ctx.fillStyle = "#0072ba"; ctx.fillRect(0, 290, w, h - 290);
+            return;
+          }
           ctx.fillText(bandM ? text.toUpperCase() : text, w / 2, h / 2 + 6, w - 60);
         }), roughness: 0.5,
       }) });
@@ -357,10 +366,11 @@ export class Mesher {
     for (const way of [0, Math.PI]) {
       const it = new THREE.Mesh(this.plate, name.face);
       it.rotation.y = way;
-      it.position.set(0, 2.5, way ? -0.03 : 0.03);
+      it.position.set(0, two ? 2.2 : 2.5, way ? -0.03 : 0.03);
+      if (two) it.scale.set(TWO_M[0] / PLATE_M[0], TWO_M[1] / PLATE_M[1], 1);
       board.add(it);
     }
-    for (const px of [-1.4, 1.4]) {
+    for (const px of two ? [-0.6, 0.6] : [-1.4, 1.4]) {
       const post = new THREE.Mesh(this.post, this.surfaces.steel);
       post.position.set(px, 1.4, 0);
       board.add(post);

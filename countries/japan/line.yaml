@@ -41,10 +41,35 @@ limits:
 
 # Special automatic block (特殊自動閉そく方式), one train between two stations, which pass only at Nechi: the prefecture's paper, page 2.
 # `divided`: stations with one track that divide the block all the same. ASSUMED, as the timetable cannot be kept without:
-# of a morning a train leaves Hiraiwa for Minami-Otari while another comes from Nechi to turn back there.
+# of a morning a train leaves Hiraiwa for Minami-Otari while another comes from Nechi to turn back there. On the ride of 2021 a home
+# and a starting signal stand there.
 block:
   divided: [hiraiwa]
   source: "Nagano Prefecture, 大糸線の現状について, 28 April 2026, p. 2: special automatic block, trains pass at Nechi only"
+
+# Where its signals stand, by the interpretation of the ministry's technical standards for railways
+# (https://www.mlit.go.jp/common/001968198.pdf), on article 55, points 26 to 39. ASSUMED: that each stands just there.
+signals:
+  # m from a home signal to the first points, or to where trains stop: that far at the least (36). Nearer is let pass where there is no room (37).
+  homeM: 100
+  # Home signals that have a distant one, by the stations a train leaves and comes to. A distant stands where the home is not seen from as far
+  # as a train needs to stop (26, 27). No document says which ones: on the ride of 2021 these three have one, and those at Hiraiwa
+  # and at Nechi for trains to Itoigawa have none. For trains to Minami-Otari none was seen at Nechi.
+  distants: [[himekawa, itoigawa], [nakatsuchi, minami-otari], [kotaki, hiraiwa]]
+  # Where the track that trains are let onto ends: the map has a buffer stop at the end of platform 4.
+  bays: [itoigawa]
+
+# What stands beside the track besides, for its Driver. Distance and gradient posts have to stand (the same paper, on article 33).
+signs:
+  # Kilometres are counted from Matsumoto: the route table of https://ja.wikipedia.org/wiki/大糸線. ASSUMED: that posts stand where the
+  # built line has those kilometres, spread between its stations.
+  fromKm: 70.1
+  # Level crossings with no bell and no barrier, as nodes of the map, which have a whistle post (on article 119, point 1.2.12). The map does not
+  # say which these are: on the ride of 2021 a post stands before this one, south of Nechi, and no other. ASSUMED: how far off. Whether one
+  # stands on the other side, where trains have just left Nechi, is not known.
+  whistles:
+    - { at: 5991826328, lat: 36.96570, lon: 137.86657 }
+  whistleM: 200
 
 # Platforms that the map does not have, as [latitude, longitude] of their corners, read off the aerial photographs of the
 # Geospatial Information Authority of Japan (https://maps.gsi.go.jp/development/ichiran.html#seamlessphoto) to about a metre.
