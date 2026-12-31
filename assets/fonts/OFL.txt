@@ -1,4 +1,5 @@
 Copyright 2022 The Zen Kaku Gothic Project Authors (https://github.com/googlefonts/zen-kakugothic)
+noto-cab.woff: Copyright 2014-2021 Adobe (http://www.adobe.com/), Noto Sans CJK
 
 This Font Software is licensed under the SIL Open Font License, Version 1.1.
 This license is copied below, and is also available with a FAQ at:

@@ -45,6 +45,7 @@ import makeCpUqe3500Hud from "../hud-skins/cp-uqe-3500.ts";
 import makeCpUtd592Hud from "../hud-skins/cp-utd-592.ts";
 import makeCpUte2240Hud from "../hud-skins/cp-ute-2240.ts";
 import makeCpUte3150Hud from "../hud-skins/cp-ute-3150.ts";
+import makeJrwKiha120Hud from "../hud-skins/jrw-kiha120.ts";
 import makeRhbAbe812Hud from "../hud-skins/rhb-abe812.ts";
 
 import type { Color, Group, Object3D, Texture } from "three";
@@ -74,6 +75,8 @@ export interface CabState extends HudState {
   /** The Unit's safety device is asking for the Driver. */
   vigilance: boolean;
   doorsOpen: boolean;
+  /** The time of day (s), for a cab with a watch in it. */
+  clockS?: number;
 }
 
 /** A sheet of paper in points: across, down, and at its top what a clip hides. */
@@ -152,7 +155,7 @@ export interface UnitCar {
 
 /** A Unit as the engine holds it: its profile data, with its skin built. */
 export type Train = Omit<TrainProfile, "hud" | "model"> & {
-  /** The name of the Unit whose body and cab it goes about in. */
+  /** The name of the Unit whose body it goes about in, and its cab too if it has none of its own. */
   borrowed?: string;
   hud: HudSkin | null;
   /** Loads the exterior model on demand — it brings three.js with it. */
@@ -173,6 +176,7 @@ const HUD_SKINS: Record<string, (profile: TrainProfile) => HudSkin> = {
   "cp-utd-592": makeCpUtd592Hud,
   "cp-ute-2240": makeCpUte2240Hud,
   "cp-ute-3150": makeCpUte3150Hud,
+  "jrw-kiha120": makeJrwKiha120Hud,
   "rhb-abe812": makeRhbAbe812Hud,
 };
 
@@ -248,12 +252,12 @@ export function loadTrain(id: string): Promise<Train> {
   return train;
 }
 
-/** A Unit as a drive over a Network shows it: one with no body and cab of its own in those of its stand-in. */
+/** A Unit as a drive over a Network shows it: one with no body of its own in that of its stand-in, whose cab it has too where its own is not made or does not come. */
 export async function loadUnit(id: string): Promise<Train> {
   const train = await loadTrain(id);
   if (!train.standIn || train.model) return train;
-  const { hud, model, name } = await loadTrain(train.standIn);
-  return { ...train, hud, model, borrowed: name };
+  const { hud, model, name } = await loadTrain(train.standIn), own = train.hud?.cab, lent = hud?.cab;
+  return { ...train, hud: !own ? hud : !lent ? train.hud : { ...train.hud, cab: (trip) => own(trip).catch((err: unknown) => { console.warn(`${id}: its cab did not come`, err); return lent(trip); }) }, model, borrowed: name };
 }
 
 async function fetchTrain(id: string): Promise<Train> {
