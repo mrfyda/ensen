@@ -8,7 +8,7 @@
 # Audio is a GENERIC DIESEL-DMU voicing — NOT sample-matched (this source
 # declares its own speedo "approximate" and prohibits reuse; no clean match
 # attempted). This is a DIESEL unit, so the electric-traction "whine" family is
-# suppressed and the engine rumble carries the voice. hud:null → text HUD.
+# suppressed and the engine rumble carries the voice.
 #
 # Split out of trains/jrw-kiha120/profile.js, 2026-08-04.
 
