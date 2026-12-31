@@ -14,15 +14,16 @@ const BESIDE_M = 2.1, HIGH_M = [0.3, 1.5];
 const LOOK_MS = 1.5;
 
 type Side = "right" | "left";
-interface Leaves { group: THREE.Object3D; /** All of them shut, and each by itself. */ shut: THREE.Object3D; ajar: THREE.Object3D; leaves: { mesh: THREE.Object3D; side: Side; way: number }[]; open: Record<Side, number>; platform: Record<Side, boolean> }
-interface Search { spots: { at: THREE.Vector3; found(): void }[]; left: THREE.Mesh[] }
+export type BySide = Record<Side, boolean>;
+interface Leaves { group: THREE.Object3D; /** All of them shut, and each by itself. */ shut: THREE.Object3D; ajar: THREE.Object3D; leaves: { mesh: THREE.Object3D; side: Side; way: number }[]; open: Record<Side, number>; platform: BySide }
+interface Spot { at: THREE.Vector3; found(): void }
 
 const LEAF = /^door-(right|left)-(ahead|behind)/;
 /** Whether something is part of a door that opens. */
 export const isLeaf = (it: THREE.Object3D): boolean => LEAF.test(it.name);
 
 /** Whether something level enough to stand on is at these places, tried on every triangle of a mesh that is no higher or lower than it could be. */
-function under(mesh: THREE.Mesh, spots: Search["spots"]): void {
+function under(mesh: THREE.Mesh, spots: Spot[]): void {
   const { geometry } = mesh, p = geometry.getAttribute("position");
   if (!(p instanceof THREE.BufferAttribute) || p.normalized) return;
   mesh.updateWorldMatrix(true, false);
@@ -44,11 +45,33 @@ function under(mesh: THREE.Mesh, spots: Search["spots"]): void {
   }
 }
 
+/** Looks for platforms on either side of places along a train, in a little of the ground each frame. */
+export class PlatformSearch {
+  private readonly spots: Spot[];
+  private readonly left: THREE.Mesh[] = [];
+
+  /** Each place is so many metres along what stands on the rails there, and is told on which sides there is one. */
+  constructor(places: { on: THREE.Object3D; x: number; platform: BySide }[], ground: THREE.Object3D) {
+    this.spots = places.flatMap(({ on, x, platform }) => (["right", "left"] as const).map((side) => {
+      on.updateWorldMatrix(true, false);
+      platform[side] = false;
+      return { at: on.localToWorld(new THREE.Vector3(x, 0, side === "right" ? BESIDE_M : -BESIDE_M)), found: () => { platform[side] = true; } };
+    }));
+    ground.traverse((it) => { if (it instanceof THREE.Mesh && !(it instanceof THREE.InstancedMesh)) this.left.push(it); });
+  }
+
+  /** Goes on with it, and says whether that was all. */
+  pass(): boolean {
+    for (const from = performance.now(); this.left.length && performance.now() - from < LOOK_MS;) under(this.left.pop()!, this.spots);
+    return !this.left.length;
+  }
+}
+
 export class TrainDoors {
   private readonly cars: Leaves[] = [];
   private readonly ground: THREE.Object3D;
   private isOpen = false;
-  private search: Search | null = null;
+  private search: PlatformSearch | null = null;
 
   /** `ground` is what platforms are found in. */
   constructor(cars: readonly { object: THREE.Object3D }[], ground: THREE.Object3D) {
@@ -71,23 +94,11 @@ export class TrainDoors {
   set(open: boolean): void {
     if (open === this.isOpen || !this.cars.length) return;
     this.isOpen = open;
-    this.search = null;
-    if (!open) return;
-    const left: THREE.Mesh[] = [], spots = this.cars.flatMap(({ group, platform }) => (["right", "left"] as const).map((side) => {
-      group.updateWorldMatrix(true, false);
-      platform[side] = false;
-      return { at: group.localToWorld(new THREE.Vector3(group.userData.middleM, 0, side === "right" ? BESIDE_M : -BESIDE_M)), found: () => { platform[side] = true; } };
-    }));
-    this.ground.traverse((it) => { if (it instanceof THREE.Mesh && !(it instanceof THREE.InstancedMesh)) left.push(it); });
-    this.search = { spots, left };
+    this.search = open ? new PlatformSearch(this.cars.map(({ group, platform }) => ({ on: group, x: group.userData.middleM, platform })), this.ground) : null;
   }
 
   pass(seconds: number): void {
-    if (this.search) {
-      const { left, spots } = this.search;
-      for (const from = performance.now(); left.length && performance.now() - from < LOOK_MS;) under(left.pop()!, spots);
-      if (!left.length) this.search = null;
-    }
+    if (this.search?.pass()) this.search = null;
     for (const { group, shut, ajar, leaves, open, platform } of this.cars) for (const side of ["right", "left"] as const) {
       const to = this.isOpen && !this.search && platform[side] ? 1 : 0;
       if (open[side] === to) continue;

@@ -25,6 +25,7 @@
 import * as THREE from "three";
 
 import { burning } from "./lamps.ts";
+import { foldingMirror } from "./mirrors.ts";
 import { litSaloon } from "./saloon.ts";
 import {
   box, canvasTexture, cpMark, flank, lerpTable, merge, pantograph, rod, roundRect, surface, toGroup,
@@ -348,7 +349,7 @@ export default (P: TrainProfile): UnitModel => {
     under: worn(standard(0x3f3c39, 0.8, 0.2, shaded), 0.75, 0.5, 0, 0x57493c),
     wheel: worn(standard(0x59524d, 0.55, 0.5, shaded), 0.55, 0.4, 0, 0x4f4137),
     steel: worn(standard(0xb4b6b8, 0.28, 0.9), 0.3, 0.2),
-    black: standard(0x141517, 0.32, 0.1),
+    black: standard(0x141517, 0.32, 0.1), mirror: standard(0x9aa0a4, 0.06, 1),
     dark2: standard(0x0b0b0c, 0.95, 0, both),
     pan: standard(0x3c3e41, 0.5, 0.6), insulator: standard(0x4a2a20, 0.3), blue: standard(0x3f5878, 0.35), bus: standard(0x9c2f28, 0.4),
     wall: lit(0x57686a), ceiling: lit(0x667877, both), floor: lit(0x23292d), seat: lit(0x3b4450),
@@ -644,10 +645,6 @@ export default (P: TrainProfile): UnitModel => {
       // The cab window's frame stands a little proud.
       add(parts, M.rubber, seamLine([...CAB_FRAME, CAB_FRAME[0]].map(([b, y]) => sidePoint(s, b, y)), 0.018));
       for (const p of CAB_PANES) add(parts, M.frame, seamLine([...p, p[0]].map(([b, y]) => sidePoint(s, b, y)), 0.012));
-      // The mirror: a housing that tapers down to its foot on the flank.
-      const housing = new THREE.ExtrudeGeometry(soft(([[1.74, 2.585, 0.06], [1.58, 2.575, 0.08], [1.35, 2.265, 0.05], [1.29, 2.09, 0.04], [1.46, 2.09, 0.05], [1.74, 2.15, 0.05]] as Corner[]).map(([z, y, r]): Corner => [-s * z, y, r])), { depth: 0.2, bevelEnabled: true, bevelSize: 0.035, bevelThickness: 0.06, bevelSegments: 5 });
-      add(parts, M.black, housing.rotateY(Math.PI / 2).translate(END_M - 1.75, 0, 0));
-      add(parts, M.dark2, box(END_M - 1.828, END_M - 1.812, 2.19, 2.545, s * 1.47, s * 1.73));
       // Wipers, parked upright at either side.
       const pivot = nosePoint(2.072, s * 0.43, 0.025), wrist = nosePoint(2.595, s * 0.83, 0.05);
       add(parts, M.black, new THREE.CylinderGeometry(0.045, 0.055, 0.05, 20).translate(...pivot));
@@ -688,6 +685,18 @@ export default (P: TrainProfile): UnitModel => {
   const finish = noseTexture("finish", 1024, 512);
   const skin = worn(new THREE.MeshPhysicalMaterial({ map: noseTexture("colour", 4096, 1536), roughnessMap: finish, metalnessMap: finish, roughness: 1, metalness: 1 }), 0.3, 0.3, 0.012);
 
+  // The mirrors: a housing that tapers down to its foot on the flank, on which it turns. Out it stands square to the side, and in
+  // it lies back along the cab's window, no further out than the widest of the front.
+  const MIRROR_PIN = { b: 1.66, z: 1.3 }, MIRROR_OUT = 80;
+  const mirrors = ([1, -1] as const).map((s) => {
+    const x = END_M - MIRROR_PIN.b, z = s * MIRROR_PIN.z, shut = (g: THREE.BufferGeometry) => g.translate(-x, 0, -z).rotateY(-s * THREE.MathUtils.degToRad(MIRROR_OUT)).translate(x, 0, z);
+    const outline = (corners: Corner[]) => soft(corners.map(([z, y, r]): Corner => [-s * z, y, r])), set = (g: THREE.BufferGeometry, b: number) => shut(g.rotateY(Math.PI / 2).translate(END_M - b, 0, 0));
+    const housing = new THREE.ExtrudeGeometry(outline([[1.74, 2.585, 0.06], [1.58, 2.575, 0.08], [1.35, 2.265, 0.05], [1.29, 2.09, 0.04], [1.46, 2.09, 0.05], [1.74, 2.15, 0.05]]), { depth: 0.2, bevelEnabled: true, bevelSize: 0.035, bevelThickness: 0.06, bevelSegments: 5 });
+    const glass = new THREE.ExtrudeGeometry(outline([[1.72, 2.56, 0.05], [1.59, 2.55, 0.06], [1.42, 2.32, 0.04], [1.42, 2.17, 0.04], [1.72, 2.19, 0.04]]), { depth: 0.01, bevelEnabled: false });
+    return foldingMirror(s > 0 ? "right" : "left", { x, z, inDeg: 0, outDeg: s * MIRROR_OUT }, [
+      { material: M.black, geometry: set(housing, 1.75) }, { material: M.mirror, geometry: set(glass, 1.815) },
+    ]);
+  });
   const shared = perKind((k): { body: Built; upright: Built } => {
     const { parts, upright } = carParts(k);
     if (k === "end") frontParts(parts, upright);
@@ -700,7 +709,7 @@ export default (P: TrainProfile): UnitModel => {
   function cab(n: 1 | 6, unit: Cell, state: "head" | "tail" | null): THREE.Group {
     const car = toGroup(shared.end.body), face = new THREE.Mesh(nose, skin);
     face.castShadow = face.receiveShadow = true;
-    car.add(face, lettering("end", n));
+    car.add(face, lettering("end", n), ...mirrors.map((it) => it.clone()));
     const lens = (y: number, z: number, r: number, m: THREE.Material) => {
       const at = new THREE.Vector3(...nosePoint(y, z, 0.004)), out = new THREE.Vector3(...nosePoint(y, z, 1)), disc = new THREE.Mesh(new THREE.CircleGeometry(r, 32), m), edge = new THREE.Mesh(new THREE.TorusGeometry(r, 0.007, 8, 36), M.steel);
       for (const it of [disc, edge]) { it.position.copy(at); it.lookAt(out); car.add(it); }

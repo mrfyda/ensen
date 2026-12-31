@@ -54,16 +54,19 @@ def main():
         bpy.context.scene.collection.children.link(collection)
         total = 0
         for form, detail in FORMS.items():
-            meshes = {name: bake.weld(*bake.flat(parts)) for name, parts in make(car, **detail).meshes.items()}
+            kit = make(car, **detail)
+            meshes = {name: bake.weld(*bake.flat(parts)) for name, parts in kit.meshes.items()}
             clear = lambda n: n.endswith(SHAPE_ONLY) or n in UNSHADED or n.startswith(("lens", MARKS))
             solid = bake.tree([p[f] for n, (p, _, _, f) in meshes.items() if not clear(n)], ground=0.0)
             for name, (p, n, c, f) in sorted(meshes.items()):
                 # From further off only the painted shapes are lighter; the rest is the same.
-                if form and (clear(name) or name.startswith("door")):
+                if form and (clear(name) or name.startswith(("door", "mirror"))):
                     continue
                 shaded = not name.endswith(SHAPE_ONLY) and not name.startswith(MARKS)
                 seen = (np.ones(len(p)) if name in UNSHADED or quick else bake.sky_seen(p, n, f, [solid], 40)) if shaded else None
-                bake.to_object(f"{car}.{name}{form}", p, n, c, f, seen, collection)
+                made = bake.to_object(f"{car}.{name}{form}", p, n, c, f, seen, collection)
+                if name in kit.hinges:
+                    made["hinge"] = kit.hinges[name]
                 total += len(f)
                 print(f"  {car}.{name}{form}: {len(f)} triangles, {len(p)} corners")
         print(f"{car}: {total} triangles, {time.time() - t:.0f} s")

@@ -10,6 +10,9 @@ export const GLOW = 2;
 /** The geometries that make up one mesh; more than one where it has too many corners for short indices. */
 export type Shapes = Map<string, THREE.BufferGeometry[]> & { /** What else its maker wrote into the file. */ more?: Record<string, unknown> };
 
+/** Of a mesh that turns about an upright pin, as a mirror does: where that is, and its angles about y folded in and out. In `userData.hinge` of its geometry. */
+export interface Hinge { x: number; z: number; inDeg: number; outDeg: number }
+
 const loaded = new Map<string, Promise<Shapes>>();
 
 /** The meshes of a file, fetched once. */
@@ -37,7 +40,9 @@ export async function readShapes(file: ArrayBuffer): Promise<Shapes> {
     if (!(it instanceof THREE.Mesh)) return;
     // A mesh of several pieces comes as a group that has its name.
     const name = it.parent === scene ? it.userData.name ?? it.name : it.parent!.userData.name ?? it.parent!.name;
-    shapes.set(name, [...(shapes.get(name) ?? []), unpacked(it, paints)]);
+    const geometry = unpacked(it, paints), hinge: Hinge | undefined = it.userData.hinge ?? it.parent!.userData.hinge;
+    if (hinge) geometry.userData.hinge = hinge;
+    shapes.set(name, [...(shapes.get(name) ?? []), geometry]);
   });
   return shapes;
 }

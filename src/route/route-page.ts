@@ -618,7 +618,8 @@ function frame(now: number) {
   lookAhead();
   const world = ahead.shows === "world", due = now - toldMs > 500;
   outside?.pass(live ? dt : 0);
-  outside?.doors(SERVICE.view().doorsOpen);
+  const { doorsOpen, nextStop } = SERVICE.view();
+  outside?.calls({ doorsOpen, stopM: nextStop?.distanceM ?? 0, velMs: vel });
   if (outside && due) { toldMs = now; LEG.tellTime?.(outside, SERVICE.view().clockS, pos); }
   if (outsideOn && outside) {
     wipe();

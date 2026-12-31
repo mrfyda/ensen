@@ -29,7 +29,8 @@ cp /tmp/3500/cp-uqe-3500-cab.webp assets/models/
 Shapes are in car metres: x ahead, y up from the rail head, z right. Changes made by hand in the `.blend` are lost with the next build.
 
 The game puts on materials, dirt, lettering, lamps and the light of the saloons itself (`src/unit-models/cp-uqe-3500-blender.ts`), by the names of the meshes:
-`motor.` or `trailer.`, then `body`, `body-afar` (further off), `glass`, `screen`, `lit`, `lamp`, `door-<side>-<way>`, `lens-…`, `mark-…`.
+`motor.` or `trailer.`, then `body`, `body-afar` (further off), `glass`, `screen`, `lit`, `lamp`, `door-<side>-<way>`, `mirror-<side>`, `lens-…`, `mark-…`.
+What turns about an upright pin says where that is, and how far it turns (`Kit.hinges`): the game has the mirrors out at stations (`src/unit-models/mirrors.ts`).
 
 A cab is in the metres of its own desk. Its large faces (`room`) have their light in a picture, all else (`parts`, `cloth`, `hand-…`, `lever-…`) at its corners,
 so that the game (`src/unit-models/baked-cab.ts`) draws it in six calls and without a shadow map. That is the light of the sky; the sun, lamps outside and what metal and glass

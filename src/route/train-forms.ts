@@ -12,6 +12,7 @@ import * as THREE from "three";
 
 import { joinCar } from "../unit-models/joining.ts";
 import { addGlare, lampsOf } from "../unit-models/lamps.ts";
+import { isMirror } from "../unit-models/mirrors.ts";
 import { EYES, ofSaloon, saloonNight } from "../unit-models/saloon.ts";
 import { haze } from "./haze.ts";
 import { told } from "./start-steps.ts";
@@ -206,7 +207,7 @@ export class TrainForms {
     for (const { object, leans } of cars) {
       if (leans) leans.name = LEANS;
       addGlare(object, leans);
-      joinCar(object, (it) => it === leans);
+      joinCar(object, (it) => it === leans || (object === cars[0].object && isMirror(it)));
       bench.add(object);
       object.traverse((it) => {
         if (!(it instanceof THREE.Mesh)) return;

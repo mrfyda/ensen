@@ -15,6 +15,7 @@ PROFILE = [(0.60, 0.40), (0.625, 0.352), (0.66, 0.318), (0.71, 0.294), (0.78, 0.
 BOW = [(0.6, 0.03), (1.9, 0.04), (2.4, 0.05), (3.2, 0.085), (3.8, 0.10)]
 LAMP_Y, LAMP_Z = 1.70, 0.695
 SCREEN = (-1.085, 2.305, 1.085, 3.185)
+MIRROR_OUT = 38                                            # how far the mirrors turn (degrees): from ahead 0.32 m of their 0.45 is seen, on 3529 at Oriente
 
 
 def _smooth(table):
@@ -217,6 +218,26 @@ def wipers(kit, mid):
         tube(kit, "body", [mid.at(u + 0.02 + 0.045 * math.sin(a), 2.285 - 0.045 * math.cos(a), 0.03) for a in np.linspace(0, 6, 9)], 0.0035, RUBBER, 5, 2)
 
 
+def mirror(kit, side):
+    """The mirror's lid, CP's arrow on it pointing back along the train; before a platform it stands out, turned about its front edge (3529 at Vila Nova da Rainha and Oriente).
+    Returns the hole it leaves. ASSUMED: the hollow behind it, and what its back is like."""
+    skin, back, name = Cheek(side), Cheek(side), f"mirror-{'right' if side > 0 else 'left'}"
+    back.turn = -side
+    m0, m1, n0, n1 = 0.05, 0.50, 2.415, 2.885
+    lid, thick = round_rect(m0, n0, m1, n1, 0.012), 0.016
+    arrow = np.array([(m0 + 0.035, (n0 + n1) / 2), (m1 - 0.012, n0 + 0.018), (m1 - 0.012, n1 - 0.018)])
+    skin.panel(kit, name, grown(lid, -0.005), RED, zones=[(arrow, WHITE)], step=(0.075, 0.12))
+    skin.sweep(kit, name, lid, [(-0.005, 0), (-0.005, -thick)], RED)
+    back.panel(kit, name, grown(lid, -0.005), MASK, h=thick, step=(0.075, 0.12))
+    back.panel(kit, name, round_rect(m0 + 0.03, n0 + 0.03, m1 - 0.05, n1 - 0.03, 0.03), Paint("#c9cdd0", 0.04, 1.0, 0.1), h=thick + 0.002, step=(0.075, 0.12))
+    x, _, z = skin.at(m1, (n0 + n1) / 2, -thick / 2)
+    kit.hinges[name] = dict(x=float(x), z=float(z), inDeg=0, outDeg=side * MIRROR_OUT)
+    hole = grown(lid, 0.005)
+    skin.sweep(kit, "body", lid, [(0.005, -0.05), (0.005, 0)], GAP)
+    skin.panel(kit, "body", hole, GAP, h=-0.05, step=(0.15, 0.24))
+    return hole
+
+
 def cheek(kit, side):
     skin = Cheek(side)
     holes, s = [], side                                    # near its rear seam it is almost straight, so that metres along it are metres ahead
@@ -228,17 +249,13 @@ def cheek(kit, side):
         skin.sweep(kit, "body", ring, [(-r * 0.32, -0.085), (-r * 0.24, -0.075), (-0.010, -0.012), (-0.003, -0.002), (0, 0)], RED, crease=60)
         o, a = skin.at(c, 1.0, -0.085), skin.normal(c, 1.0)
         lathe(kit, "body", o, a, [(r * 0.75, 0), (r * 0.52, 0.004), (r * 0.52, 0.03), (r * 0.44, 0.034), (r * 0.40, 0.02), (r * 0.16, 0.02), (r * 0.13, 0.036), (0, 0.038)], RED.but(colour="#8f1115", grime=0.7), 20)
-    # The mirror's lid, CP's arrow on it pointing back along the train.
-    m0, m1, n0, n1 = 0.05, 0.50, 2.415, 2.885
-    lid = round_rect(m0, n0, m1, n1, 0.012)
-    holes.append(skin.groove(kit, "body", lid, GAP, wide=0.010))
-    arrow = np.array([(m0 + 0.035, (n0 + n1) / 2), (m1 - 0.012, n0 + 0.018), (m1 - 0.012, n1 - 0.018)])
+    holes.append(mirror(kit, side))
     ys = np.r_[0.612, 0.63, 0.66, 0.70, np.arange(0.76, CANT, 0.11)]
     # Its foot steps up behind the lower corner, and its top is the ear.
     long = skin.length(ys)
     edge = [(long[i], y) for i, y in enumerate(ys)]
     foot = [(0.0, 0.70), (0.235, 0.70), (0.245, 0.612)]
-    skin.panel(kit, "body", [*foot, *edge, (float(skin.length(CANT - 0.006)[0]), CANT - 0.006), (0, CANT - 0.006)], RED, holes, [(arrow, WHITE)], step=(0.075, 0.12), levels=[y for y, _ in PROFILE])
+    skin.panel(kit, "body", [*foot, *edge, (float(skin.length(CANT - 0.006)[0]), CANT - 0.006), (0, CANT - 0.006)], RED, holes, step=(0.075, 0.12), levels=[y for y, _ in PROFILE])
     up = np.r_[CANT + 0.006, np.linspace(CANT + 0.05, EAR - 0.09, 8), EAR - 0.07, EAR - 0.045, EAR - 0.022, EAR - 0.008, EAR - 0.001]
     # Its front corner is rounded off.
     long = skin.length(up) - 0.06 * (1 - np.sqrt(1 - np.clip((up - EAR + 0.06) / 0.06, 0, 1) ** 2))

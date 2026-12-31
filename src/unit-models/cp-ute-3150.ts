@@ -13,6 +13,7 @@
 import * as THREE from "three";
 
 import { burning } from "./lamps.ts";
+import { foldingMirror } from "./mirrors.ts";
 import { litSaloon } from "./saloon.ts";
 import {
   acUnit, bogie, box, brushedTexture, canvasTexture, cpMark, equipment, flank, lerpTable, merge, noseLoft, pantograph, rod, roundRect, surface, toGroup,
@@ -199,7 +200,7 @@ export default (P: TrainProfile): UnitModel => {
     skirt: worn(standard(0x17181a, 0.7, 0, { side: THREE.DoubleSide }), 0.7, 0.5),
     under: worn(standard(0x34302c, 0.85, 0.25, shaded), 0.85, 0.6, 0, 0x3d342b),
     wheel: worn(standard(0x5d5854, 0.45, 0.85, shaded), 0.6, 0.4, 0, 0x3a2d24),
-    dark: standard(0x111213, 0.95),
+    dark: standard(0x111213, 0.95), mirror: standard(0x9aa0a4, 0.06, 1),
     pads: worn(standard(0xb9b5aa, 0.7), 0.7, 0.4),
     insulator: standard(0x54281c, 0.28),
     pan: standard(0x3a3c3e, 0.5, 0.6),
@@ -340,9 +341,8 @@ export default (P: TrainProfile): UnitModel => {
     }));
     for (const side of [1, -1] as const) {
       add(parts, M.skirt, onSide(new THREE.Shape([[BODY_M, 0.74], [BODY_M, SOLE], [BODY_M - 1.35, SOLE], [BODY_M - 0.55, 0.78]].map(([x, y]) => new THREE.Vector2(x, y))), side, 0.004));
-      // Mirror pod beside the cab window, and the antenna.
+      // The antenna.
       const z = side * halfWidth(2.6);
-      add(parts, M.pan, box(18.72, 18.98, 2.36, 2.86, z + side * 0.02, z + side * 0.17));
       add(parts, M.frame, rod([18.12, 1.5, z + side * 0.05], [18.12, 2.3, z + side * 0.05], 0.014));
     }
     const face = BODY_M + NOSE_M;
@@ -376,6 +376,14 @@ export default (P: TrainProfile): UnitModel => {
     low: NOSE_LOW, high: ROOF_TOP, rows: 170, cols: 201, roundness: NOSE_ROUNDNESS,
     back: () => BODY_M - 0.12, front: noseX, half: (y) => halfWidth(y) + 0.014, inset: noseInset, v: (y) => (y - NOSE_LOW) / (ROOF_TOP - NOSE_LOW),
   });
+  // Pods beside the cab window, with the mirror on their inner side; the pin is at the edge towards the front.
+  const mirrors = ([1, -1] as const).map((side) => {
+    const z = side * halfWidth(2.6);
+    return foldingMirror(side > 0 ? "right" : "left", { x: 18.98, z: z + side * 0.095, inDeg: 0, outDeg: side * 82, withDoors: true }, [
+      { material: M.pan, geometry: box(18.72, 18.98, 2.36, 2.86, z + side * 0.02, z + side * 0.17) },
+      { material: M.mirror, geometry: box(18.74, 18.96, 2.38, 2.84, z + side * 0.016, z + side * 0.021) },
+    ]);
+  });
   const shared = { cab: cabCar(), motor: motorCar() };
 
   const LENS = { white: burning(0xfff4e2, 4), top: burning(0xffdf9e, 3), red: burning(0xff1e10, 2.2), offWhite: standard(0x9aa1a6, 0.12, 0.5), offRed: standard(0x4a1214, 0.15) };
@@ -383,7 +391,7 @@ export default (P: TrainProfile): UnitModel => {
   const finish = front("finish", 1024), glow = perText((sign) => front("glow", 2048, "", sign));
 
   function cab(number: string, state: "head" | "tail" | null, says: string): THREE.Group {
-    const car = toGroup(shared.cab), sign = state ? says : "";
+    const car = toGroup(shared.cab).add(...mirrors.map((it) => it.clone())), sign = state ? says : "";
     const face = new THREE.Mesh(mask, worn(new THREE.MeshPhysicalMaterial({
       map: front("colour", 2048, number, sign), roughnessMap: finish, metalnessMap: finish, roughness: 1, metalness: 1,
       emissive: 0xffffff, emissiveMap: glow(sign), emissiveIntensity: state === "head" ? 1.5 : 0,
