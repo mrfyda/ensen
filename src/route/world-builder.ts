@@ -275,7 +275,7 @@ export class WorldBuilder {
     if (ours.length) {
       const { line } = this.track, first = Math.floor(line.along[ours[0]] / STRETCH_M), last = Math.floor(line.along[ours[ours.length - 1]] / STRETCH_M);
       const near = await Promise.all([...new Set(ours.map((i) => Math.floor(line.along[i] / STRETCH_M)))].slice(0, last - first > 3 ? 2 : 4).map((n) => this.stretch(n)));
-      platforms = [...new Map(near.flatMap((n) => n.stretch.platforms).map((p) => [p.outline.slice(0, 2).join(), p])).values()];
+      platforms = [...new Map(near.flatMap((n) => n.stretch.platforms.filter((p) => !n.tunnels.hall(p))).map((p) => [p.outline.slice(0, 2).join(), p])).values()];
       const bores = [...new Map(near.flatMap((n) => n.stretch.tunnels).map((b) => [boreId(b), b])).values()];
       const tunnels = new Tunnels(line, bores);
       rails = railsIn(near.flatMap((n) => n.stretch.laid).filter((t) => t.x > x - LONG_M && t.x < x + TILE_M + LONG_M && t.y > y - LONG_M && t.y < y + TILE_M + LONG_M));

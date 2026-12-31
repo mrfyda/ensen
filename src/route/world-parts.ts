@@ -14,8 +14,9 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { BED_M } from "./alignment.ts";
 import { BridgeBook } from "./bridge-book.ts";
 import { masses, ON_STEEL, raise, roomUnder, spansOf } from "./bridges.ts";
+import { Faces } from "./faces.ts";
 import { Frame } from "./ribbon.ts";
-import { inside, lyingIn, platformParts } from "./platform-forms.ts";
+import { inside, lyingIn, platformParts, sideOf } from "./platform-forms.ts";
 import { stones } from "./track-stones.ts";
 import { BALLAST_TILE_M, beds, patches, PLAIN_BED, sleepers, soiledFloor } from "./track-bed.ts";
 import { TunnelBook } from "./tunnel-book.ts";
@@ -44,6 +45,10 @@ const MEADOW = [0.16, 0.165, 0.085] as const;
 /** How far a platform's lamps reach, and how far apart they stand. */
 const LAMP_REACH_M = 14, LAMP_APART_M = 24, LAMP_HIGH_M = 4.2, LAMP_BACK_M = 2.2;
 const BENCH_M = 1.8, BENCH_APART_M = 36;
+/** Under the ground lamps hang in a row along each edge, so far in from it and so high over the platform; and columns hold the roof along the middle of a platform that is wide enough (m). ASSUMED, after photos of Espinho. */
+const ROW_IN_M = 1.6, ROW_HIGH_M = 3.1, COLUMN = { apartM: 16, thickM: 1.1, wideM: 7 };
+/** What one lamp of such a row gives, as a share of what one on a post does. */
+const ROW_GIVES = 0.3;
 /** Nothing stands on a platform nearer than this to the middle of a track (m). */
 const STANDS_M = 2.3;
 
@@ -168,11 +173,11 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
   };
   const lit = (x: number, y: number) => (o.lamps ? lampLight(x, y, plan.platforms) * pool(x, y) : 0);
   /** Lamps stand apart, and it is lighter under each: about 1 over the length between them. */
-  let lampsAt: { x: number; y: number }[] | null = null;
+  let lampsAt: { x: number; y: number; gives?: number }[] | null = null;
   function pool(x: number, y: number): number {
-    lampsAt ??= plan.platforms.flatMap((p) => along(p, LAMP_APART_M, LAMP_BACK_M));
+    lampsAt ??= plan.platforms.flatMap((p) => (tunnels.hall(p) ? rowsOver(p) : along(p, LAMP_APART_M, LAMP_BACK_M)));
     let near = 0;
-    for (const l of lampsAt) { const d = (l.x - x) ** 2 + (l.y - y) ** 2; if (d < 900) near += (1 + d / LAMP_HIGH_M ** 2) ** -1.5; }
+    for (const l of lampsAt) { const d = (l.x - x) ** 2 + (l.y - y) ** 2; if (d < 900) near += (l.gives ?? 1) * (1 + d / LAMP_HIGH_M ** 2) ** -1.5; }
     return Math.min(1.5, 0.45 + 1.25 * near);
   }
   const looks = new Map<Bore, TunnelLook>(), linings = o.linings ?? new TunnelBook();
@@ -364,6 +369,7 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
         for (const p of stops) {
           for (const it of platformParts(p, slabs, line, rebuilt(p), centre)) out.parts.push({ ...it, geometry: it.geometry && shade(it.geometry, key, centre) });
           out.boards.push(...nameBoards(p));
+          if (o.lamps && tunnels.hall(p)) out.parts.push(...hall(p, key, centre));
           if (o.lamps) for (const it of [...lampPosts(p, centre), ...benches(p, centre)]) out.parts.push({ ...it, geometry: it.geometry && shade(it.geometry, key, centre) });
         }
         return out;
@@ -418,6 +424,35 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
 
   const nameBoards = (p: Platform): Board[] => along(p, 56, 2.6).map((at) => ({ text: p.station, ...at, lamp: o.lamps ? 1 : 0 }));
 
+  /** The lamps over an underground platform, one to each step of its edges. */
+  function rowsOver(p: Platform): { x: number; y: number; z: number; turn: number; long: number; gives: number }[] {
+    return p.edges.flatMap(({ points: e, z }) => {
+      const right = sideOf(e, p.outline);
+      return z.slice(1).map((h, i) => { const [x, y, u, v] = e.slice(2 * i, 2 * i + 4), long = Math.hypot(u - x, v - y) || 1; return { x: (x + u) / 2 + (right * ROW_IN_M * (v - y)) / long, y: (y + v) / 2 - (right * ROW_IN_M * (u - x)) / long, z: (z[i] + h) / 2, turn: Math.atan2(v - y, u - x), long, gives: ROW_GIVES }; });
+    });
+  }
+
+  /** What hangs from the roof of an underground station, and what holds it up. */
+  function hall(p: Platform, key: number, centre: Place): Part[] {
+    const rods = new Frame(), glass: THREE.BufferGeometry[] = [], columns = new Faces(), STEEL: Tint = [0.3, 0.3, 0.29];
+    const roof = (x: number, y: number, z: number) => tunnels.vault(x, y, z + 1, line.indexAt(line.locate(x, y).s), 12) ?? z + ROW_HIGH_M;
+    for (const { x, y, z, turn, long } of rowsOver(p)) {
+      const [px, py, pz] = [x - centre.x, z + ROW_HIGH_M - centre.z, -(y - centre.y)], [ux, uz] = [Math.cos(turn), -Math.sin(turn)], half = long / 2 - 0.12;
+      glass.push(new THREE.BoxGeometry(2 * half, 0.07, 0.16).rotateY(turn).translate(px, py, pz));
+      rods.beam([px - ux * half, py + 0.07, pz - uz * half], [px + ux * half, py + 0.07, pz + uz * half], [-uz * 0.11, 0, ux * 0.11], [0, 0.035, 0], STEEL);
+      rods.bar([px, py + 0.1, pz], [px, roof(x, y, z) - centre.z, pz], 0.012, STEEL, 4);
+    }
+    for (const { x, y, z, turn } of along(p, COLUMN.apartM, 1)) {
+      const way = inside(x + Math.sin(turn) * 1.5, y - Math.cos(turn) * 1.5, p.outline) ? 1 : -1, on = (d: number): [number, number] => [x + Math.sin(turn) * way * d, y - Math.cos(turn) * way * d];
+      let wide = 0;
+      while (wide < 40 && inside(...on(wide), p.outline)) wide += 0.25;
+      if (wide + 1 < COLUMN.wideM) continue;
+      const [u, v] = on((wide - 1) / 2), [foot, head] = [z, roof(u, v, z)].map((h) => Array.from({ length: 24 }, (_, i): Vec => [u - centre.x + (COLUMN.thickM / 2) * Math.cos((i * Math.PI) / 12), h - centre.z, centre.y - v + (COLUMN.thickM / 2) * Math.sin((i * Math.PI) / 12)]));
+      columns.prism(foot, head, [1, 1]);
+    }
+    return [{ surface: "mast", geometry: shade(rods.geometry(), key, centre) }, { surface: "lampglass", geometry: alight(mergeGeometries(glass)) }, ...(columns.empty ? [] : [{ surface: "formwork" as const, geometry: shade(columns.geometry()!, key, centre) }])];
+  }
+
   function lampPosts(p: Platform, centre: Place): Part[] {
     const posts = new Frame(), glass: THREE.BufferGeometry[] = [], STEEL: Tint = [0.3, 0.3, 0.29], PLINTH: Tint = [0.4, 0.38, 0.34, 0];
     for (const { x, y, z, turn } of along(p, LAMP_APART_M, LAMP_BACK_M)) {
@@ -438,8 +473,8 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
   function benches(p: Platform, centre: Place): Part[] {
     const f = new Frame(), SLATS: Tint = [0.2, 0.205, 0.2, 0.3], LEGS: Tint = [0.05, 0.052, 0.055, 0.3], half = BENCH_M / 2;
     for (const { x, y, z, turn } of along(p, BENCH_APART_M, 3.1, 12)) {
-      const { s, off } = line.locate(x, y), side = Math.sign(off - line.locate(x + Math.sin(turn), y - Math.cos(turn)).off) || 1;
-      if (tunnels.at(s, off, z - 1)) continue;
+      const { s, off } = line.locate(x, y), side = Math.sign(off - line.locate(x + Math.sin(turn), y - Math.cos(turn)).off) || 1, bore = tunnels.at(s, off, z - 1);
+      if (bore && !bore.stop) continue;
       // `a` along the platform, `b` away from the track.
       const at = (a: number, b: number, h: number): Vec => [x - centre.x + Math.cos(turn) * a + Math.sin(turn) * b * side, z - centre.z + h, -(y - centre.y) - Math.sin(turn) * a + Math.cos(turn) * b * side], back: Vec = [Math.sin(turn) * side, 0, Math.cos(turn) * side];
       const by = (v: Vec, d: number): Vec => [v[0] * d, v[1] * d, v[2] * d];
@@ -515,16 +550,23 @@ export function createPartsBuilder(o: PartsOpts): PartsBuilder {
   }
 
   /** Glass that shines by day too: 1 white, 2 the yellow of sodium. */
-  function alight(g: THREE.BufferGeometry, { lamps }: TunnelLook): THREE.BufferGeometry {
+  function alight(g: THREE.BufferGeometry, { lamps }: Pick<TunnelLook, "lamps"> = {}): THREE.BufferGeometry {
     const n = g.getAttribute("position").count;
     return g.setAttribute("lamp", new THREE.BufferAttribute(new Float32Array(n).fill(lamps === "sodium" ? 2 : 1), 1)).setAttribute("dark", new THREE.BufferAttribute(new Float32Array(n).fill(1), 1));
+  }
+
+  /** The lamps over its platforms light a tunnel's walls and roof as well. */
+  function lighten(g: THREE.BufferGeometry, bore: Bore, centre: Place): THREE.BufferGeometry {
+    if (!bore.stop) return g;
+    const [from, to] = bore.stop, at = g.getAttribute("position"), first = line.indexAt(bore.from), reach = line.indexAt(bore.to) - first + 2;
+    return g.setAttribute("lamp", new THREE.BufferAttribute(Float32Array.from({ length: at.count }, (_, k) => { const { s } = line.locate(at.getX(k) + centre.x, centre.y - at.getZ(k), first, reach); return Math.max(0, 1 - Math.max(from - s, s - to, 0) / LAMP_REACH_M) ** 1.5; }), 1));
   }
 
   function hollow(bore: Bore, centre: Place): Part[] {
     const look = lookOf(bore), { linings: made, floor, glass } = lineTunnel(tunnels, bore, look, centre, look.slab ? 1 : BALLAST_TILE_M);
     const outside = { ground: below.ground, free: below.free };
     return [
-      ...[...made].map(([of, geometry]): Part => ({ surface: `${of} lining`, geometry })), look.slab ? { surface: "concrete lining", geometry: floor } : { surface: "ballast", geometry: soiledFloor(floor) },
+      ...[...made].map(([of, geometry]): Part => ({ surface: `${of} lining`, geometry: lighten(geometry, bore, centre) })), look.slab ? { surface: "concrete lining", geometry: lighten(floor, bore, centre) } : { surface: "ballast", geometry: lighten(soiledFloor(floor), bore, centre) },
       ...(glass.length ? [{ surface: "lampglass" as const, geometry: alight(mergeGeometries(glass), look) }] : []),
       ...tunnels.mouths.filter((m) => m.bore === bore).flatMap((m): Part[] => { const { wall, trim } = frontOf(line, m, look, centre, outside, tunnels.mouths); return [{ surface: look.front === "stone" ? "ashlar" : "formwork", geometry: wall.geometry() }, ...(trim.empty ? [] : [{ surface: "dressed" as const, geometry: trim.geometry() }])]; }),
     ];

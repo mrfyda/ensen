@@ -7,9 +7,10 @@
 //          road or a building across a cutting
 //   box    under the land, but nowhere deep, or wider than an arch is built
 //   arch   anything else: a tunnel through a hill
-// A bore may end in another, where tracks from two mouths come together. ASSUMED: every size.
+// A bore may end in another, where tracks from two mouths come together. At a station it goes
+// round the platforms. ASSUMED: every size.
 
-import type { Alignment } from "./alignment.ts";
+import type { Alignment, TrackPlan } from "./alignment.ts";
 import type { Bore } from "./tunnels.ts";
 
 /** A track, and what is over each of its points: a tunnel, a bridge under it, and wires from each point to the next. */
@@ -36,6 +37,8 @@ const SPAN_M = 16;
 const LEVEL_M = 1.5;
 /** So much closer to a track than usual a wall can stand; and further off than anything beside it. */
 const NARROW_M = 0.5, FAR_M = 1e4;
+/** A platform that reaches no further into a tunnel than a coach is long ends at its mouth. */
+const REACHES_M = 25;
 const SIDE_M = 2.6, SPRING_M = 2.2, WIRE_M = 5.5;
 /** The most by which two of them reach into each other for that. */
 const OVERLAP_M = 15;
@@ -43,14 +46,16 @@ const OVERLAP_M = 15;
 const EVEN = 3;
 
 interface Met { off: number; z: number; dark: boolean; wired: boolean }
-interface Group { left: number; right: number; z: number; wired: boolean; up: number; least: number; most: number }
+interface Group { left: number; right: number; z: number; wired: boolean; up: number; least: number; most: number; stop?: boolean }
 type Found = Map<number, Group>;
+/** A platform across our path. */
+interface Across { left: number; right: number; z: number }
 
 /** The bores between two distances. */
-export function findBores(line: Alignment, tracks: Laid[], from: number, to: number): Bore[] {
+export function findBores(line: Alignment, tracks: Laid[], from: number, to: number, platforms: Pick<TrackPlan["platforms"][number], "outline" | "z">[] = []): Bore[] {
   const rows = crossings(line, tracks, from, to);
   const met = new Map([...rows].flatMap(([k, row]): [number, Met[][]][] => (row.some((m) => m.dark) ? [[k, floors(row.filter((m) => m.dark))]] : [])));
-  const places = [...met.keys()].sort((a, b) => a - b), walls = wallsBetween(met, places), found: Found[] = [];
+  const places = [...met.keys()].sort((a, b) => a - b), stops = platformsAcross(line, platforms, met), walls = wallsBetween(met, places, stops), found: Found[] = [];
   const row = (k: number) => rows.get(k) ?? [];
   const mine = (k: number, g: Group) => row(k).filter((m) => m.dark && Math.abs(m.z - g.z) < LEVEL_M && g.left - 1 < m.off && m.off < g.right + 1);
   const outAt = (k: number, tracks: Met[]) => tracks.some((m) => row(k).some((o) => !o.dark && Math.abs(o.z - m.z) < LEVEL_M && Math.abs(o.off - m.off) < 1.5));
@@ -70,6 +75,8 @@ export function findBores(line: Alignment, tracks: Laid[], from: number, to: num
         else if (dark && Math.abs(z - g.z) < 9) { if (off < g.left - OVER_M) g.least = Math.max(g.least, (off + g.left) / 2 + SIDE_M); else if (off > g.right + OVER_M) g.most = Math.min(g.most, (off + g.right) / 2 - SIDE_M); }
         else if (z > g.z && z < g.z + 9) { if (off < g.left) g.least = Math.max(g.least, off + BY_WALL_M); else g.most = Math.min(g.most, off - BY_WALL_M); }
       }
+      // Its walls stand behind the platforms.
+      for (const p of stops.get(k) ?? []) if (besides(p, g)) { g.left = Math.min(g.left, p.left + SIDE_M); g.right = Math.max(g.right, p.right - SIDE_M); g.stop = true; }
     }
     /** Whether a track of `now` passes a mouth on the way to place `j`, where the bore is `was`. */
     const mouthBetween = (j: number, k: number, now: Group, was: Group) =>
@@ -106,10 +113,11 @@ export function findBores(line: Alignment, tracks: Laid[], from: number, to: num
     const kind = end - start <= SHORT_M || median(over) < SHALLOW_M ? "slab" : Math.max(...over) < DEEP_M || median(wide) > SPAN_M ? "box" : "arch";
     const held = (v: number[], pick: (...v: number[]) => number) => (v.some(Number.isFinite) ? ease(v.map((n) => (Number.isFinite(n) ? n : n < 0 ? -FAR_M : FAR_M)), pick) : null), least = held(g.map((v) => v.least), Math.max), most = held(g.map((v) => v.most), Math.min);
     const left = ease(g.map((v) => v.left), Math.min).map((v, i) => Math.max(v, Math.min(least?.[i] ?? v, g[i].left + NARROW_M))), right = ease(g.map((v) => v.right), Math.max).map((v, i) => Math.min(v, Math.max(most?.[i] ?? v, g[i].right - NARROW_M))), wired = g.some((v) => v.wired);
-    const low = ease(g.map((v) => (v.up < Infinity ? v.up - 1.1 : 99)), Math.min);
+    const low = ease(g.map((v) => (v.up < Infinity ? v.up - 1.1 : 99)), Math.min), stop = at.filter((k) => b.get(k)!.stop);
     return {
       kind, from: start, to: end, opens: [outAt(a - 1, mine(a, g[0])), outAt(z + 1, mine(z, g[g.length - 1]))], wired,
       left, right, z: g.map((v) => v.z), roof: left.map((v, i) => Math.min(roofOver(kind, (right[i] - v) / 2, wired), low[i])),
+      ...(stop.length && { stop: [stop[0] * STEP_M, stop[stop.length - 1] * STEP_M] }),
     };
   })).sort((p, q) => p.from - q.from || p.left[0] - q.left[0]);
 }
@@ -153,25 +161,43 @@ function floors(met: Met[]): Met[][] {
   return out.map((v) => v.sort((a, b) => a.off - b.off));
 }
 
-/** Which gaps between neighbours have a wall in them, as "place,floor,gap". */
-function wallsBetween(met: Map<number, Met[][]>, places: number[]): Set<string> {
-  interface Chain { k: number; middle: number; z: number; at: { key: string; wide: boolean }[] }
+/** Whether a platform is where the wall beside these tracks would be. */
+const besides = (p: Across, g: Across) => Math.abs(p.z - g.z) < LEVEL_M && p.left < g.right + SIDE_M && p.right > g.left - SIDE_M;
+
+/** Where platforms beside covered tracks lie across each STEP_M of the line. */
+function platformsAcross(line: Alignment, platforms: Pick<TrackPlan["platforms"][number], "outline" | "z">[], met: Map<number, Met[][]>): Map<number, Across[]> {
+  const out = new Map<number, Across[]>();
+  for (const { outline: p, z } of platforms) {
+    const { s, off } = line.trace([...p, p[0], p[1]]), across = new Map<number, Across>();
+    for (let i = 0; i + 1 < s.length; i++) for (let k = Math.ceil(Math.min(s[i], s[i + 1]) / STEP_M); k <= Math.floor(Math.max(s[i], s[i + 1]) / STEP_M); k++) {
+      const at = off[i] + ((k * STEP_M - s[i]) / (s[i + 1] - s[i] || 1)) * (off[i + 1] - off[i]), was = across.get(k);
+      across.set(k, { left: Math.min(at, was?.left ?? at), right: Math.max(at, was?.right ?? at), z: z[i] });
+    }
+    const covered = [...across].filter(([k, a]) => met.get(k)?.some((row) => row.some((m) => besides(a, { left: m.off, right: m.off, z: m.z }))));
+    if (covered.length * STEP_M > REACHES_M) for (const [k, a] of covered) out.set(k, [...(out.get(k) ?? []), a]);
+  }
+  return out;
+}
+
+/** Which gaps between neighbours have a wall in them, as "place,floor,gap". Tracks that part to go round a platform have none until they meet again. */
+function wallsBetween(met: Map<number, Met[][]>, places: number[], stops: Map<number, Across[]>): Set<string> {
+  interface Chain { k: number; middle: number; z: number; at: { key: string; wide: boolean; round: boolean }[] }
   const chains: Chain[] = [];
   let last: Chain[] = [];
   for (const k of places) {
     const now: Chain[] = [];
     met.get(k)!.forEach((row, n) => row.slice(1).forEach((v, i) => {
-      const u = row[i], gap = v.off - u.off, middle = (u.off + v.off) / 2;
+      const u = row[i], gap = v.off - u.off, middle = (u.off + v.off) / 2, between = (stops.get(k) ?? []).filter((p) => Math.abs(p.z - u.z) < LEVEL_M && p.left > u.off && p.right < v.off);
       if (gap < THIN_M) return;
       let chain = last.find((c) => c.k === k - 1 && Math.abs(c.middle - middle) < 2 && Math.abs(c.z - u.z) < LEVEL_M && !now.includes(c));
       if (!chain) chains.push(chain = { k, middle, z: u.z, at: [] });
       Object.assign(chain, { k, middle, z: u.z });
-      chain.at.push({ key: `${k},${n},${i}`, wide: gap >= WIDE_M });
+      chain.at.push({ key: `${k},${n},${i}`, wide: gap >= WIDE_M, round: between.length > 0 && between.reduce((left, p) => left - (p.right - p.left), gap) < THIN_M });
       now.push(chain);
     }));
     last = now;
   }
-  return new Set(chains.flatMap((c) => c.at.filter((a) => a.wide || c.at.length * STEP_M >= LASTS_M).map((a) => a.key)));
+  return new Set(chains.filter((c) => !c.at.some((a) => a.round)).flatMap((c) => c.at.filter((a) => a.wide || c.at.length * STEP_M >= LASTS_M).map((a) => a.key)));
 }
 
 /** Values that change no faster than they have to, and never the wrong side of the ones given. */
