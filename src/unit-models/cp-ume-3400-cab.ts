@@ -425,7 +425,7 @@ export default (_: TrainProfile): CabModel => {
   sheet(rightStrip, [[-0.0465, 0.0651], [-0.004, 0], [0.3585, 0], [0.4291, 0.1081], [0.4154, 0.1268]], M.plate, 0.006, 0.0012, -0.0018);
   sheet(tray, [[-0.349, 0.068], [-0.31, 0.0005], [0.31, 0.0005], [0.338, 0.0785]], M.plate, 0.003, 0.0012, -0.0018);
   /** Paint rubbed through to its cream primer, as photographed about these places. */
-  const worn = (parent: THREE.Object3D, w: number, h: number, x: number, y: number, spots: [x: number, y: number, r: number][]) => print(parent, x, y, w, h, 0.0004, (c) => {
+  const worn = (parent: THREE.Object3D, w: number, h: number, x: number, y: number, spots: [x: number, y: number, r: number][]) => { print(parent, x, y, w, h, 0.0004, (c) => {
     let s = 11;
     const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
     c.fillStyle = "#c4bf93";
@@ -434,7 +434,7 @@ export default (_: TrainProfile): CabModel => {
       const turn = rnd() * 7, far = rnd() ** 0.6 * 1.35, size = r * (far < 0.85 ? 0.22 : 0.05 * rnd() + 0.01);
       c.beginPath(); c.arc((px - x) * 1000 + Math.cos(turn) * far * r * 1.2, (y - py) * 1000 + Math.sin(turn) * far * r * 0.75, size, 0, 7); c.fill();
     }
-  }, 0.02, 5);
+  }, 0.02, 5).material.userData.paint = true; };
   worn(rightStrip, 0.26, 0.08, 0.1, 0.04, [[0.057, 0.03, 26], [0.004, 0.047, 5], [0.168, 0.044, 8], [0.166, 0.071, 7], [0.19, 0.0085, 11]]);
   worn(tray, 0.68, 0.075, 0, 0.0375, [[-0.317, 0.045, 7], [-0.312, 0.012, 5], [0.314, 0.071, 6]]);
 
@@ -610,12 +610,13 @@ export default (_: TrainProfile): CabModel => {
   const HEAD = 0.258;
   fillet([on("left", 0, 0, -0.001), on("left", 0.0625, HEAD, -0.001)], [on("middle", -0.3406, 0.003, -0.001), on("middle", -0.394, HEAD, -0.001)], [0.004, 0.006, 0.008]);
   fillet([on("right", 0, 0, -0.001), on("right", -0.0595, HEAD, -0.001)], [on("middle", 0.3404, 0, -0.001), on("middle", 0.394, HEAD, -0.001)], [-0.004, 0.006, 0.008]);
-  fillet([-0.35, 0.35].map((x) => on("middle", x, 0.001, -0.001)), [on("tray", -0.352, 0.067), on("tray", 0.342, 0.078)], [0, 0.005, 0.004]);
-  fillet([on("left", 0.004, 0.001, -0.001), on("left", -0.2, 0.001, -0.001), on("left", -0.5, 0.001, -0.001)], [on("leftStrip", 0.03, 0.074), on("leftStrip", -0.17, 0.0843), on("leftStrip", -0.42, 0.098)], [0.002, 0.007, 0.004]);
-  fillet([on("right", -0.004, 0.001, -0.001), on("right", 0.21, 0.001, -0.001), on("right", 0.5, 0.001, -0.001)], [on("rightStrip", -0.046, 0.065), on("rightStrip", 0.18, 0.0953), on("rightStrip", 0.422, 0.122)], [-0.002, 0.007, 0.004]);
+  fillet([-0.35, 0.35].map((x) => on("middle", x, 0.008, -0.001)), [on("tray", -0.352, 0.067), on("tray", 0.342, 0.078)], [0, 0.005, 0.004]);
+  fillet([on("left", 0.004, 0.008, -0.001), on("left", -0.2, 0.008, -0.001), on("left", -0.5, 0.008, -0.001)], [on("leftStrip", 0.03, 0.074), on("leftStrip", -0.17, 0.0843), on("leftStrip", -0.42, 0.098)], [0.002, 0.007, 0.004]);
+  fillet([on("right", -0.004, 0.008, -0.001), on("right", 0.21, 0.008, -0.001), on("right", 0.5, 0.008, -0.001)], [on("rightStrip", -0.046, 0.065), on("rightStrip", 0.18, 0.0953), on("rightStrip", 0.422, 0.122)], [-0.002, 0.007, 0.004]);
   // Where four of them meet.
-  skin([[on("left", 0.004, 0, -0.002), on("middle", -0.342, 0, -0.002)], [on("leftStrip", 0.03, 0.074, -0.001), on("tray", -0.351, 0.067, -0.001)]], M.blue);
-  skin([[on("right", -0.004, 0, -0.002), on("middle", 0.342, 0, -0.002)], [on("rightStrip", -0.046, 0.065, -0.001), on("tray", 0.341, 0.078, -0.001)]], M.blue);
+  skin([[on("left", 0.004, 0.010, -0.002), on("middle", -0.342, 0.010, -0.002)], [on("leftStrip", 0.03, 0.074, -0.001), on("tray", -0.351, 0.067, -0.001)]], M.blue);
+  skin([[on("right", -0.004, 0.010, -0.002), on("middle", 0.342, 0.010, -0.002)], [on("rightStrip", -0.046, 0.065, -0.001), on("tray", 0.341, 0.078, -0.001)]], M.blue);
+  for (const s of [-1, 1]) mesh(new THREE.BoxGeometry(0.1, 0.06, 0.004), M.blue, [s * 0.358, 0.021, -0.102]).rotation.x = -deg(35);      // behind their joints
   // The strips' outer ends drop to the desk's arms.
   for (const end of [
     [on("leftStrip", -0.3622, -0.0182, -0.001), on("leftStrip", -0.427, 0.088, -0.001), on("leftStrip", -0.413, 0.1035, -0.001), on("left", -0.5, 0, -0.001)],
@@ -695,7 +696,7 @@ export default (_: TrainProfile): CabModel => {
     // From the side wall forward to the windscreen's edge.
     skin([[[s * SIDE, 1.32, FRONT_WALL], [s * SIDE, -0.79, FRONT_WALL]], [[s * 1.36, 1.2, 0.12], [s * 1.33, -0.8, -0.1]], [pane(s, 1.03), pane(s, -0.06)]], M.wall);
   }
-  skin([[pane(-1, 1.01), pane(1, 1.01)], [[-1.2, 1.24, 0.1], [1.2, 1.24, 0.1]], [[-SIDE, 1.32, FRONT_WALL], [SIDE, 1.32, FRONT_WALL]]], M.trim);
+  skin([[pane(-1, 1.03), pane(1, 1.03)], [[-1.36, 1.2, 0.12], [1.36, 1.2, 0.12]], [[-SIDE, 1.32, FRONT_WALL], [SIDE, 1.32, FRONT_WALL]]], M.trim);
   mesh(new THREE.PlaneGeometry(2 * SIDE, REAR - FRONT_WALL + 0.02).rotateX(Math.PI / 2), M.ceiling, [0, 1.32, (REAR + FRONT_WALL) / 2]);
   mesh(new THREE.PlaneGeometry(2 * SIDE, 2.4).rotateX(-Math.PI / 2), M.under, [0, -0.787, 0.95]);
   // The door to the saloon, in the bulkhead.
@@ -706,6 +707,9 @@ export default (_: TrainProfile): CabModel => {
   const FULL_POWER = -0.12, FULL_SERVICE = -0.2125, EMERGENCY = -0.2235;
   let leverAt = ZERO;
   leverTo(leverAt);
+  // Between the windscreen's rubber and the lining over it.
+  bar(pane(-1.02, 1.03, 0.004), pane(1.02, 1.03, 0.004), 0.03, 0.006, M.rubber, 0.002);
+
   return {
     group: cab,
     seat: { behind: DESK.behind + EYE[2], up: DESK.up + EYE[1], right: DESK.right + EYE[0] },
