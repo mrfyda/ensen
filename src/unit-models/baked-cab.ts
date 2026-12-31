@@ -45,6 +45,7 @@ export interface BakedCab {
   turn(part: string, axis: "x" | "z", angle: number): void;
   /** What the sky sends in at the windows, what little light there is besides, and what else there is outside. */
   light(sky: THREE.Color, rest: number, into: CabLight | null): void;
+  mirrorsRoom: boolean;
   openings: Opening[];
   card?: CabCard;
 }
@@ -104,11 +105,11 @@ varying vec2 vLit; uniform sampler2D lightPicture;
 #else
 varying float vFalls;
 #endif
-#ifdef BEAM
+#ifdef AS_CODE
 varying float vBeam;
 #endif
 vec3 falls() {
-#if defined(LIGHT_MAP) && defined(BEAM)
+#if defined(LIGHT_MAP) && defined(AS_CODE)
   float f = texture2D(lightPicture, vec2(vLit.x * 0.5, vLit.y)).r;
   return vec3(f * f);
 #elif defined(LIGHT_MAP)
@@ -117,7 +118,7 @@ vec3 falls() {
   return vec3(vFalls * vFalls);
 #endif
 }
-#ifdef BEAM
+#ifdef AS_CODE
 /** How much of the window lights reaches a place, with how squarely they fall on it. */
 float beams() {
 #ifdef LIGHT_MAP
@@ -148,7 +149,7 @@ function cabMaterial(kind: "room" | "corners" | "moving" | "cloth" | "prints" | 
         #else
         attribute float falls; varying float vFalls;
         #endif
-        #ifdef BEAM
+        #ifdef AS_CODE
         attribute float beam; varying float vBeam;
         #endif
         ${moving ? "attribute float part; uniform mat4 parts[PARTS];" : ""}`)
@@ -159,7 +160,7 @@ function cabMaterial(kind: "room" | "corners" | "moving" | "cloth" | "prints" | 
         #else
         vFalls = falls;
         #endif
-        #ifdef BEAM
+        #ifdef AS_CODE
         vBeam = beam;
         #endif
         ${moving ? "transformed = (parts[int(part)] * vec4(transformed, 1.0)).xyz;" : ""}
@@ -180,7 +181,7 @@ function cabMaterial(kind: "room" | "corners" | "moving" | "cloth" | "prints" | 
         vec2 spot = spotOn(vFace);
         // Bare metal shows every scratch, and is duller where hands have been.
         float bare = smoothstep(0.3, 0.8, vFinish.y);
-        #ifdef ROOM
+        #ifdef AS_CODE
         // As the paints of a cab made in code are worn by themselves (wearMap in cab-kit.ts): in broad patches, only some of them, and hardly on metal. None is chipped.
         vec4 worn = texture2D(wearMap, spot * 1.7);
         worn.b = mix(0.5, worn.b, 0.75 * min(1.0, 2.0 * vFinish.z) * (1.0 - 0.8 * bare));
@@ -196,7 +197,7 @@ function cabMaterial(kind: "room" | "corners" | "moving" | "cloth" | "prints" | 
       .replace("#include <emissivemap_fragment>", `totalEmissiveRadiance += diffuseColor.rgb * vFinish.w * ${kind === "prints" ? "1.0" : GLOW.toFixed(1)};\n#include <emissivemap_fragment>`)
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
         ${wears ? `{
-          #ifdef ROOM
+          #ifdef AS_CODE
           vec2 g = (texture2D(wearMap, spot * 7.0).rg - 0.498) * 0.05 * step(0.7, vFinish.z);
           #else
           vec2 g = (texture2D(wearMap, spot * 5.0).rg - 0.498) * 0.03;
@@ -206,7 +207,7 @@ function cabMaterial(kind: "room" | "corners" | "moving" | "cloth" | "prints" | 
         }` : ""}`)
       .replace("#include <lights_fragment_maps>", `
         // An eye that has got used to a cab sees more in its dark corners than there is.
-        #ifdef ROOM
+        #ifdef AS_CODE
         irradiance = PI * (cabSky * 0.72 * pow(fell, vec3(0.55)) + cabRest * sqrt(fell));
         #else
         irradiance = PI * (cabSky * pow(fell, vec3(0.72)) + cabRest * sqrt(fell));
@@ -273,20 +274,21 @@ const SHEET: THREE.MeshStandardMaterialParameters = { transparent: true, depthWr
 /** How a part stands: its axes, x, y and z, and its place. */
 const standing = (twelve: number[]) => new THREE.Matrix4().fromArray(twelve.flatMap((v, i) => (i % 3 === 2 ? [v, i === 11 ? 1 : 0] : [v])));
 
-/** Loads the file and its light map, and builds all of the cab but what is drawn by the game. */
-async function shapesOf<M extends CabShape & Pick<More, "moving">>(file: string, lightMap: string, emittersOf: (more: M) => Emitter[] = () => [], mirrorsRoom = false) {
+/** Loads the file and its light map, and builds all of the cab but what is drawn by the game. `look`: with the shine that cabs lit live have, or in all as those made in code. */
+async function shapesOf<M extends CabShape & Pick<More, "moving">>(file: string, lightMap: string, look: "own" | "shine" | "code", emittersOf: (more: M) => Emitter[] = () => []) {
   const [shapes, light] = await Promise.all([loadShapes(file), new THREE.TextureLoader().loadAsync(lightMap)]);
   const more = shapes.more as unknown as M, { eye, moving } = more, group = new THREE.Group(), root = new THREE.Group(), names = Object.keys(moving);
   root.position.fromArray(eye).negate();
   group.add(root);
   light.flipY = false; light.generateMipmaps = false; light.minFilter = THREE.LinearFilter;
   // Two lights without colour side by side, or one with it.
-  if (mirrorsRoom) light.format = THREE.RedFormat; else light.colorSpace = THREE.SRGBColorSpace;
+  if (look === "code") light.format = THREE.RedFormat; else light.colorSpace = THREE.SRGBColorSpace;
   const wear = wearTile(), chips = chipTile();
   for (const t of [wear, chips]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 8; t.needsUpdate = true; }
   // After the parts one more, which never moves.
   const rest = names.map((n) => standing(moving[n])), stand = [...rest.map((m) => m.clone()), new THREE.Matrix4()], sky = new THREE.Color(), cabRest = { value: 0 }, straight = new THREE.Matrix3();
-  const rays = new CabRays(more, emittersOf(more), mirrorsRoom);
+  const rays = new CabRays(more, emittersOf(more), look !== "own");
+  if (look === "code") rays.defines.AS_CODE = "";
   const uniforms: Record<string, THREE.IUniform> = { ...rays.uniforms, wearMap: { value: wear }, chipMap: { value: chips }, lightPicture: { value: light }, cabSky: { value: sky }, cabRest, parts: { value: stand }, normalMatrix_: { value: straight } };
 
   const add = (name: string, geometry: THREE.BufferGeometry, material: THREE.Material, order = 0) => {
@@ -331,8 +333,8 @@ function shine(geometry: THREE.BufferGeometry, on: boolean, matt = PAPER_MATT): 
 }
 
 /** A cab made in Blender, with its prints, and its paper if it has a place for one. */
-export async function bakedCab(file: string, lightMap: string, prints: Record<string, Print>, paper?: Paper): Promise<BakedCab> {
-  const cab = await shapesOf<More>(file, lightMap, ({ prints: places }) => Object.entries(prints).flatMap(([name, { lights }]) => {
+export async function bakedCab(file: string, lightMap: string, prints: Record<string, Print>, paper?: Paper, shines = false): Promise<BakedCab> {
+  const cab = await shapesOf<More>(file, lightMap, shines ? "shine" : "own", ({ prints: places }) => Object.entries(prints).flatMap(([name, { lights }]) => {
     const place = places[name];
     if (!lights || !place) return [];
     const x = new THREE.Vector3(...place.x), y = new THREE.Vector3(...place.y), area = 4 * x.length() * y.length() * (place.round ? Math.PI / 4 : 1);
@@ -349,7 +351,7 @@ export async function bakedCab(file: string, lightMap: string, prints: Record<st
   }
   const turned = new THREE.Matrix4();
   return {
-    group, eye, card, openings: cab.openings, light: cab.light,
+    group, eye, card, openings: cab.openings, light: cab.light, mirrorsRoom: shines,
     turn(part, axis, angle) {
       const i = names.indexOf(part);
       stand[i].copy(rest[i]).multiply(axis === "x" ? turned.makeRotationX(angle) : turned.makeRotationZ(angle));
@@ -396,7 +398,7 @@ function onOneSheet(all: Map<THREE.Texture | null, number>): { sheet: THREE.Text
 
 /** A cab made in code as the file has it with its light: assets/models/<id>-cab.glbz. Where that does not come, or is of another cab, as `make` makes it. */
 export async function litCab(id: string, make: () => Promise<CabModel>): Promise<CabModel> {
-  const coming = shapesOf<Made & Pick<More, "moving">>(`assets/models/${id}-cab.glbz`, `assets/models/${id}-cab.webp`, undefined, true).catch((err: unknown) => { console.warn(`${id}: the light of its cab did not come`, err); return null; });
+  const coming = shapesOf<Made & Pick<More, "moving">>(`assets/models/${id}-cab.glbz`, `assets/models/${id}-cab.webp`, "code").catch((err: unknown) => { console.warn(`${id}: the light of its cab did not come`, err); return null; });
   const made = await undrawn(make).catch(make), cab = await coming;
   if (!cab) return make();
   const nodes: THREE.Object3D[] = [], { more, group, rest, stand } = cab;

@@ -111,12 +111,20 @@ const glintOf = ([x, y, z, share]: (typeof WINDOW_LIGHTS)[number]) => { const l 
 const GLINTS = `
   #ifdef BEAM
   {
-    float reach = beams() * ${BEAMS_WHOLE.toFixed(3)}, wide = a * a + 1e-4, square, nh, lh, d, on = 1e-4;
+    #ifdef AS_CODE
+    float reach = beams();
+    #else
+    float reach = 0.55 * max(0.0, seen - 0.05);          // by eye, from how the two go together in the cabs that have both
+    #endif
+    reach *= ${BEAMS_WHOLE.toFixed(3)};
+    float wide = a * a + 1e-4, square, nh, lh, d, on = 1e-4;
     vec3 way, half_; vec2 gleam = vec2(0.0);        // and how much of it is seen at a flat angle, where all shines${BEAMS.map(glintOf).join("")}
     gleam *= reach / on; on = 0.0;${BEHIND.map(glintOf).join("")}
     vec3 daylight = cabSky * ${BEAMS_IN.toFixed(4)};
     reflectedLight.directSpecular += daylight * (glint * gleam.x + (1.0 - glint) * gleam.y) * ${(1 / Math.PI).toFixed(4)};
+    #ifdef AS_CODE
     reflectedLight.directDiffuse += daylight * (reach + on) * BRDF_Lambert(diffuseColor.rgb * (1.0 - metalnessFactor));
+    #endif
   }
   #endif`;
 
@@ -181,8 +189,8 @@ export class CabRays {
   private readonly seen = new THREE.DataTexture(new Uint8Array(ALONG * OPENINGS * 4), ALONG, OPENINGS);
   private readonly moving: { i: number; part: string; a: THREE.Vector3; b: THREE.Vector3 }[];
 
-  /** `room`: what is polished mirrors the room of bright windows that cab-view.ts makes up, and not what is outside. */
-  constructor(shape: CabShape, emitters: Emitter[], room = false) {
+  /** `shine`: what is polished mirrors the room of bright windows that cab-view.ts makes up, and not what is outside, and has the glint of the window lights. */
+  constructor(shape: CabShape, emitters: Emitter[], shine = false) {
     this.shape = shape;
     this.eye = new THREE.Vector3().fromArray(shape.eye);
     const v = (p: THREE.Vector3Tuple) => new THREE.Vector3(...p), axis = (p: THREE.Vector3Tuple) => { const a = v(p), long = a.length(); return new THREE.Vector4(a.x / long, a.y / long, a.z / long, long); };
@@ -199,7 +207,7 @@ export class CabRays {
     for (const t of [half, this.seen]) { t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; }
     this.openings = windows.map(({ at, x, y }) => ({ at: v(at).sub(this.eye), x: v(x), y: v(y) }));
     this.moving = rods.flatMap(({ a, b, part }, i) => (part ? [{ i, part, a: v(a), b: v(b) }] : []));
-    this.defines = { SCREENS: screens.length, RODS: rods.length, RODS_TOP: ledges[0].y.toFixed(3), ...(room ? { ROOM: "", BEAM: "" } : {}) };
+    this.defines = { SCREENS: screens.length, RODS: rods.length, RODS_TOP: ledges[0].y.toFixed(3), ...(shine ? { ROOM: "", BEAM: "" } : {}) };
     const nothing = { at: new THREE.Vector3(), out: new THREE.Vector3(0, 1, 0), color: new THREE.Color(0) }, lit = pad(emitters, EMITTERS, nothing);
     this.uniforms = {
       winAt: { value: windows.map(({ at, round }) => new THREE.Vector4(...at, round)) }, winX: { value: windows.map(({ x }) => axis(x)) }, winY: { value: windows.map(({ y }) => axis(y)) }, winIn: { value: windows.map(({ at, x, y }) => { const n = v(x).cross(v(y)).normalize(); return new THREE.Vector4(n.x, n.y, n.z, n.dot(v(at))); }) },

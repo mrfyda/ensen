@@ -196,19 +196,19 @@ const UNIT_MODELS: Record<string, () => Promise<{ default: (profile: TrainProfil
 };
 export const UNIT_MODEL_IDS = new Set(Object.keys(UNIT_MODELS));
 
-/** Made in Blender, in place of those above, which stand in where the file does not come; `&model=code` shows them, dev only. */
+/** Made in Blender, in place of those above, which stand in where the file does not come; `&model=code` shows them, and `&model=shine` the cabs with the shine of those made in code, dev only. */
 const BLENDER_MODELS: Record<string, () => Promise<{ default: (profile: TrainProfile) => Promise<UnitModel> }>> = {
   "cp-uqe-3500": () => import("../unit-models/cp-uqe-3500-blender.ts"),
 };
-const BLENDER_CABS: Record<string, () => Promise<{ default: (profile: TrainProfile) => Promise<CabModel> }>> = {
+const BLENDER_CABS: Record<string, () => Promise<{ default: (profile: TrainProfile, shines?: boolean) => Promise<CabModel> }>> = {
   "cp-uqe-3500": () => import("../unit-models/cp-uqe-3500-cab-blender.ts"),
 };
 /** Made in code, and drawn with their light worked out beforehand (tools/cab-shapes.ts, blender/from_code.py). */
 export const LIT_CABS = new Set(["cp-ute-3150"]);
-const inCode = () => import.meta.env?.DEV && typeof location !== "undefined" && new URLSearchParams(location.search).get("model") === "code";
+const asked = (model: "code" | "shine") => import.meta.env?.DEV && typeof location !== "undefined" && new URLSearchParams(location.search).get("model") === model;
 
 async function makeModel(id: string, profile: TrainProfile): Promise<UnitModel> {
-  if (!inCode() && BLENDER_MODELS[id]) {
+  if (!asked("code") && BLENDER_MODELS[id]) {
     try { return await (await BLENDER_MODELS[id]()).default(profile); } catch (err) { console.warn(`${id}: the model made in Blender did not come`, err); }
   }
   return (await UNIT_MODELS[id]()).default(profile);
@@ -217,13 +217,13 @@ async function makeModel(id: string, profile: TrainProfile): Promise<UnitModel> 
 /** The skin with the cab made in Blender in place of its own, where there is one. */
 function makeSkin(id: string, profile: TrainProfile): HudSkin {
   const skin = HUD_SKINS[id](profile), own = skin.cab, made = BLENDER_CABS[id];
-  if (!own || inCode()) return skin;
+  if (!own || asked("code")) return skin;
   if (LIT_CABS.has(id)) return { ...skin, cab: async (trip) => (await import("../unit-models/baked-cab.ts")).litCab(id, () => own(trip)) };
   if (!made) return skin;
   return {
     ...skin,
     async cab(trip) {
-      try { return await (await made()).default(profile); } catch (err) { console.warn(`${id}: the cab made in Blender did not come`, err); }
+      try { return await (await made()).default(profile, asked("shine")); } catch (err) { console.warn(`${id}: the cab made in Blender did not come`, err); }
       return own(trip);
     },
   };

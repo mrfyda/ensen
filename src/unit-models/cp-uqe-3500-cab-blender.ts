@@ -58,14 +58,15 @@ const PRINTS: Record<string, Print> = {
   },
 };
 
-export default async (P: TrainProfile): Promise<CabModel> => {
-  const cab = await bakedCab(FILE, LIGHT, PRINTS, CARD), read = createInstruments(P), levers = leversAt(), [x, y, z] = cab.eye;
+export default async (P: TrainProfile, shines = false): Promise<CabModel> => {
+  const cab = await bakedCab(FILE, LIGHT, PRINTS, CARD, shines), read = createInstruments(P), levers = leversAt(), [x, y, z] = cab.eye;
   const hand = (name: string, angle: number, i = 0) => cab.turn(`hand-${name}-${i}`, "z", -angle);
   hand("blind", (150 * Math.PI) / 180);
   return {
     group: cab.group,
     seat: { behind: DESK.behind + z, up: DESK.up + y, right: DESK.right + x },
     light: cab.light,
+    mirrorsRoom: cab.mirrorsRoom,
     openings: cab.openings,
     card: cab.card,
     update(s, dt) {
