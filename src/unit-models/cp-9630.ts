@@ -21,6 +21,7 @@
 import * as THREE from "three";
 
 import { burning } from "./lamps.ts";
+import { fillText } from "./lettering.ts";
 import { litSaloon } from "./saloon.ts";
 import { box, brushedTexture, canvasTexture, cpMark, flank, lerpTable, merge, rod, roundRect, surface, toGroup } from "./shapes.ts";
 import { weather } from "./weathering.ts";
@@ -594,8 +595,7 @@ export default (P: TrainProfile): UnitModel => {
   const numberplate = (text: string, colour: string, w: number, h: number) => new THREE.MeshStandardMaterial({
     transparent: true, roughness: 0.7, map: canvasTexture(512, Math.round((512 * h) / w), (c) => {
       c.fillStyle = colour; c.textAlign = "center"; c.textBaseline = "middle";
-      c.font = `700 ${c.canvas.height * 0.99}px ${DIGITS}`;
-      c.fillText(text, 256, c.canvas.height * 0.54, 508);
+      fillText(c, `700 ${c.canvas.height * 0.99}px ${DIGITS}`, text, 256, c.canvas.height * 0.54, 508);
     }, true),
   });
 

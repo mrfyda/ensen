@@ -240,6 +240,7 @@ async function loadCab() {
     showView();
   } catch (err) {
     console.error("3D cab unavailable, keeping the flat HUD:", err);
+    if (!TRAIN.hud?.draw) tell("The cab of this train did not come. The box at the right says how fast it goes and what is ahead", READ_MS, true);
   } finally {
     told("cab");
   }
@@ -562,7 +563,7 @@ function serviceTick(dt: number) {
     // The device has a buzzer; the Service's own ritual calls are asked for quietly, on
     // screen only. A confirm answered needs no sound at all — the prompt
     // clearing IS the feedback.
-    else if (e.type === "confirm-due" && e.kind === "device") audio.serviceSound("device");
+    else if (e.type === "confirm-due" && (e.kind === "device" || e.kind === "ats")) audio.serviceSound(e.kind);
     else if (e.type === "finished") {
       home.push(e.scorecard);
       if (legAt < DRIVE.legs.length - 1) { void changeEnds(legAt + 1, SERVICE.view().clockS); return; }
@@ -659,6 +660,7 @@ function drawCab(cab: CabView, fr: VideoFrame | null, world: boolean, dt: number
     kmh: vel * KMH, notch, atEnd: pos >= LEG.totalM,
     vigilance: SERVICE.view().confirm?.kind === "device",
     doorsOpen: SERVICE.view().doorsOpen,
+    clockS: SERVICE.view().clockS,
   }, dt, rests);
 }
 

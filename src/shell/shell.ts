@@ -7,8 +7,9 @@
 
 import { addressOf, hashOf } from "./addresses.ts";
 import { Behind } from "./behind.ts";
-import { lisbonTimeOf } from "./board.ts";
 import { cabRides } from "./cab-rides.ts";
+import { PORTUGAL } from "../content/countries.ts";
+import { clocksOf } from "../content/timetable.ts";
 import { now } from "./clock.ts";
 import { $, $$, need } from "./dom.ts";
 import { depot } from "./depot.ts";
@@ -16,7 +17,7 @@ import { driveFrom } from "./drive-from.ts";
 import { home, WORDS } from "./home.ts";
 import { deedOf, SAID } from "./keys.ts";
 import * as Music from "./music.ts";
-import { loadRailway, whyNone } from "./railway.ts";
+import { loadRailway, railways, whyNone } from "./railway.ts";
 import { toTheCab, wayTo } from "./to-the-cab.ts";
 import { watch } from "./watch.ts";
 
@@ -80,12 +81,13 @@ function present(handsOver = false) {
   });
 }
 const MAP_FADES_MS = 450;
+const HERE = { country: PORTUGAL, clocks: clocksOf({}) };
 const afterwards = (f: () => void) => requestAnimationFrame(() => setTimeout(f));
 
 function tick() {
   if (document.hidden || leaving) return;
-  const moment = new Date(screen!.moment?.() ?? now());
-  where.innerHTML = `<b>${lisbonTimeOf(moment)}</b> ${screen!.where}`;
+  const moment = new Date(screen!.moment?.() ?? now()), { country, clocks } = screen!.rail ?? HERE;
+  where.innerHTML = `<b>${clocks.time(moment)}</b> ${country.clock ? `${country.clock}, ` : ""}${screen!.where}`;
   screen!.tick?.(moment);
 }
 
@@ -105,7 +107,7 @@ function pressed(e: KeyboardEvent) {
   else screen!.does(deed, e.key);
 }
 function goUp() { menu.go(...screen!.up ?? ["home"] as const); }
-async function tellAbout() { (await import("./about.ts")).about(menu.rail?.timetable.credits ?? null); }
+async function tellAbout() { (await import("./about.ts")).about(); }
 function mute() { sound.textContent = Music.toggle() ? "Music on" : "Music off"; }
 addEventListener("keydown", pressed);
 addEventListener("pointerup", Music.touch);
@@ -147,7 +149,7 @@ async function behind() {
     menu.none = whyNone(err);
   }
   if (leaving) return;
-  putStations();
+  tellMap();
   show();
   setTimeout(() => void openMap(), MAP_LATER_MS);
 }
@@ -174,12 +176,10 @@ async function openMap() {
   mapOpened = true;
   const { EarthMap } = await import("./map.ts"), map = menu.map = new EarthMap(() => ({ free: free(), words: written() }));
   mapHost.append(map.root);
-  putStations();
-  if (screen!.mapped) screen!.behindReady?.(); else map.choose(null, "");
+  tellMap();
+  if (screen!.mapped) screen!.behindReady?.(); else map.choose(PORTUGAL.id, null, "");
   await map.ready;
   map.root.classList.add("there");
   map.rest(!screen!.mapped);
 }
-function putStations() {
-  if (menu.map && menu.rail) menu.map.stations(menu.rail.timetable.stations.map(({ id, name, lat, lon }) => ({ id, name, lat, lon, weight: menu.rail!.board.weight(id) })));
-}
+function tellMap() { for (const rail of railways()) menu.map?.knows(rail); }

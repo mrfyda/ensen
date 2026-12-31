@@ -18,6 +18,7 @@
 import * as THREE from "three";
 
 import { burning } from "./lamps.ts";
+import { fillText } from "./lettering.ts";
 import { litSaloon } from "./saloon.ts";
 import { box, canvasTexture, cpMark, flank, merge, rod, roundRect, surface, toGroup } from "./shapes.ts";
 import { weather } from "./weathering.ts";
@@ -147,17 +148,17 @@ function paintSigns(ctx: CanvasRenderingContext2D) {
   ctx.setTransform(k, 0, 0, k, 0, 0);
   ctx.fillStyle = ctx.strokeStyle = "#f1f2ee";
   ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
-  const say = (text: string, x: number, y: number, h: number, font = "700", most = 9) => { ctx.font = `${font} ${h / 0.72}px Helvetica, Arial, sans-serif`; ctx.fillText(text, x, y, most); };
+  const say = (text: string, x: number, y: number, h: number, font = "700", most = 9) => { fillText(ctx, `${font} ${h / 0.72}px Helvetica, Arial, sans-serif`, text, x, y, most); };
   for (const [key, digit] of [["second", "2"], ["first", "1"]] as const) {
     const [x, y, w] = SIGN[key];
-    say(digit, x + w / 2, y + 0.45, 0.43); say("Classe", x + w / 2, y + 0.575, 0.088, "italic 400");
+    say(digit, x + w / 2, y + 0.45, 0.4248); say("Classe", x + w / 2, y + 0.575, 0.0864, "italic 400");
   }
   {
     const [x, y] = SIGN.wifi, [cx, cy] = [x + 0.1, y + 0.4];
     ctx.lineWidth = 0.055; ctx.lineCap = "round";
     ctx.beginPath(); ctx.arc(cx, cy, 0.075, 0, 7); ctx.fill();
     for (const r of [0.2, 0.34]) { ctx.beginPath(); ctx.arc(cx, cy, r, -Math.PI / 2, -0.12); ctx.stroke(); }
-    say("FREE WI-FI", x + 0.42, y + 0.47, 0.05, "italic 700");
+    say("FREE WI-FI", x + 0.42, y + 0.47, 0.0432, "italic 700");
   }
   {
     const [x, y] = SIGN.bike, at = (a: number, b: number): Pair => [x + a, y + b];
@@ -174,10 +175,10 @@ function paintSigns(ctx: CanvasRenderingContext2D) {
     const [x, y] = SIGN[key];
     ctx.lineWidth = 0.02; ctx.beginPath(); ctx.moveTo(x + 0.05, y + 0.05); ctx.lineTo(x + 0.055, y + 0.09); ctx.lineTo(x + 0.09, y + 0.09); ctx.lineTo(x + 0.095, y + 0.12); ctx.stroke();
     ctx.beginPath(); ctx.arc(x + 0.045, y + 0.025, 0.013, 0, 7); ctx.fill();
-    say(text, x + 0.36, y + 0.12, 0.09, "italic 700", 0.48);
+    say(text, x + 0.36, y + 0.12, 0.0864, "italic 700", 0.48);
   }
-  say("BAR", SIGN.bar[0] + 0.4, SIGN.bar[1] + 0.27, 0.23);
-  ctx.fillStyle = "#d9a51c"; say("ÁGUA", SIGN.water[0] + 0.08, SIGN.water[1] + 0.13, 0.04);
+  say("BAR", SIGN.bar[0] + 0.4, SIGN.bar[1] + 0.27, 0.2232);
+  ctx.fillStyle = "#d9a51c"; say("ÁGUA", SIGN.water[0] + 0.08, SIGN.water[1] + 0.13, 0.036);
   // The operator's mark in other colours than its own white.
   const tint = ([x, y, w, h]: readonly number[], colour: string, size: number, dx: number) => {
     const c = document.createElement("canvas");
@@ -530,8 +531,8 @@ export function corailCoaches(gaugeM: number): (coach: Corail, leads: Side, last
       map: canvasTexture(1024, 128, (c) => {
         c.fillStyle = "#1d3f7d"; c.fillRect(0, 0, 1024, 128);
         c.fillStyle = "#eef0ec"; c.textAlign = "center"; c.textBaseline = "middle";
-        c.font = "700 86px Helvetica, Arial, sans-serif"; c.fillText(String(number).padStart(3, "0"), 96, 68, 170);
-        c.font = "500 72px Helvetica, Arial, sans-serif"; c.fillText(uic, 608, 68, 800);
+        fillText(c, "700 86px Helvetica, Arial, sans-serif", String(number).padStart(3, "0"), 96, 68, 170);
+        fillText(c, "500 72px Helvetica, Arial, sans-serif", uic, 608, 68, 800);
       }, true), roughness: 0.5,
     });
     for (const side of [1, -1] as const) for (const [u, y, w, h, u0, u1] of [[10.1, 1.68, 0.22, 0.147, 0, 0.1875], [-10.1, 1.68, 0.22, 0.147, 0, 0.1875], [-side * 3.6, 1.28, 0.8, 0.123, 0.1875, 1]]) {

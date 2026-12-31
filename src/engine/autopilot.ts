@@ -147,6 +147,7 @@ export function createAutopilot(phys: TrainPhysics, boards: Board[]): (see: Sigh
       const exact = (4 * (a - coasting)) / full;
       to = exact < notch - 0.1 || exact > notch + 1.2 ? Math.max(-4, Math.min(4, Math.floor(exact))) : notch;      // rather too slow than too fast
     }
+    if (view.confirm?.kind === "ats") to = Math.min(to, -1);     // it takes no answer without the brake
     return { notch: notch + Math.sign(to - notch), confirm: view.confirm != null };
   };
 }

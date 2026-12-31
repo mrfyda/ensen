@@ -29,6 +29,7 @@ import * as THREE from "three";
 
 import { createInstruments, TAPS } from "../hud-skins/cp-le-2600.ts";
 import { angleOf, cabKit, grainMap, painted, printed, SANS, say, tile, wearMap } from "./cab-kit.ts";
+import { fillText } from "./lettering.ts";
 
 import type { TrainProfile } from "../../schemas/types.js";
 import type { Wheel } from "../hud-skins/cp-le-2600.ts";
@@ -179,8 +180,7 @@ export default (P: TrainProfile): CabModel => {
         c.fillStyle = "#5b4a22";
         for (const sx of [0.055, 0.945]) { c.beginPath(); c.arc(W * sx, H * 0.55, H * 0.12, 0, 7); c.fill(); }
         c.fillStyle = "#1f1808"; c.textAlign = "center"; c.textBaseline = "middle";
-        c.font = `700 ${H * 0.34}px ${SANS}`;
-        lines.forEach((t, i) => c.fillText(t, W / 2, H * (lines.length > 1 ? 0.3 + i * 0.42 : 0.7), W * 0.8));
+        lines.forEach((t, i) => fillText(c, `700 ${H * 0.34}px ${SANS}`, t, W / 2, H * (lines.length > 1 ? 0.3 + i * 0.42 : 0.7), W * 0.8));
       }), 0.1);
       LABELS.set(key, m);
     }
@@ -275,10 +275,10 @@ export default (P: TrainProfile): CabModel => {
       const U = 360 / W, Y = (a: number) => (0.5 - a / (2 * DRUM.half)) * c.canvas.height;
       c.fillStyle = "#171614"; c.fillRect(0, 0, 360, c.canvas.height);
       c.fillStyle = "#cdb58a"; c.fillRect(0.0085 * U, Y(DRUM.full), 0.0045 * U, Y(DRUM.zero) - Y(DRUM.full));
-      c.fillStyle = INK; c.textAlign = "center"; c.textBaseline = "middle"; c.font = `700 ${0.0052 * U}px ${SANS}`;
+      c.fillStyle = INK; c.textAlign = "center"; c.textBaseline = "middle";
       for (let k = 0; k * m.fine <= m.top + 1e-6; k++) c.fillRect(0.0135 * U, Y(at(m, k * m.fine)) - 1.5, 0.0028 * U, 3);
-      for (const n of m.marks) { c.fillRect(0.0135 * U, Y(at(m, n)) - 2.5, 0.0048 * U, 5); c.fillText(String(n), 0.0245 * U, Y(at(m, n))); }
-      c.font = `700 ${0.0075 * U}px ${SANS}`; c.fillText(m.unit, 0.0305 * U, Y(DRUM.zero) - 0.0072 * U);
+      for (const n of m.marks) { c.fillRect(0.0135 * U, Y(at(m, n)) - 2.5, 0.0048 * U, 5); fillText(c, `700 ${0.0052 * U}px ${SANS}`, String(n), 0.0245 * U, Y(at(m, n))); }
+      fillText(c, `700 ${0.0075 * U}px ${SANS}`, m.unit, 0.0305 * U, Y(DRUM.zero) - 0.0072 * U);
     }), 0.24), [0, 0, 0], g);
     // Cheeks either side, following the bulge.
     const cheek = new THREE.Shape();
@@ -317,8 +317,8 @@ export default (P: TrainProfile): CabModel => {
     if (tap === shownTap) return;
     shownTap = tap;
     tapCtx.fillStyle = "#d6d8ee"; tapCtx.fillRect(0, 0, 256, 224);
-    tapCtx.fillStyle = "#1c1c2a"; tapCtx.font = `700 84px ${SANS}`; tapCtx.textAlign = "center"; tapCtx.textBaseline = "middle";
-    tapCtx.fillText(String(tap), 150, 122);
+    tapCtx.fillStyle = "#1c1c2a"; tapCtx.textAlign = "center"; tapCtx.textBaseline = "middle";
+    fillText(tapCtx, `700 84px ${SANS}`, String(tap), 150, 122);
     tapMap.needsUpdate = true;
   };
 
@@ -341,8 +341,8 @@ export default (P: TrainProfile): CabModel => {
   mesh(new THREE.SphereGeometry(0.0055, 20, 12).scale(0.8, 1.75, 0.5), M.amberKnob, [0.2613, 0.0978, 0.0028], recorder);
   mesh(plate(0.05, 0.0245), printed(painted(600, 294, (c) => {
     c.fillStyle = "#151417"; c.fillRect(0, 0, 600, 294);
-    c.fillStyle = "#d9d7cf"; c.textAlign = "center"; c.textBaseline = "middle"; c.font = `600 50px ${SANS}`;
-    c.fillText("Hasler-Bern", 300, 34);
+    c.fillStyle = "#d9d7cf"; c.textAlign = "center"; c.textBaseline = "middle";
+    fillText(c, `600 50px ${SANS}`, "Hasler-Bern", 300, 34);
     // Its type and serial numbers are too small to read.
     c.fillStyle = "#8d8a86";
     for (const [y, x0, x1, x2, x3] of [[78, 95, 215, 330, 560], [146, 95, 290, 330, 560], [214, 95, 215, 330, 470]]) { c.fillRect(x0, y, x1 - x0, 54); c.fillRect(x2, y, x3 - x2, 54); }
@@ -392,7 +392,7 @@ export default (P: TrainProfile): CabModel => {
     mesh(block(0.1145, 0.05, 0.1, 0.0015), M.cream, [0.0573, 0.025, -0.05], lampBox); mesh(block(0.1145, 0.012, 0.1, 0.0015), standard(0x59706c, 0.6), [0.0573, 0.0555, -0.049], lampBox);
     for (const [x, lit] of [[0.0145, 0], [0.0325, 1], [0.0505, 0]]) { mesh(disc(0.0072, 0.003), M.black, [x, 0.0245, 0.001], lampBox); mesh(new THREE.SphereGeometry(0.0052, 24, 12).scale(1, 1, 0.5), lit ? standard(0x9bd81a, 0.3, 0, { emissive: 0xa6e61e, emissiveIntensity: 1.1 }) : standard(0x3a2a2c, 0.2), [x, 0.0245, 0.0024], lampBox); }
     lathe([[0, 0.0105], [0.0115, 0.0102], [0.013, 0.0085], [0.013, 0.004], [0.0148, 0.0035], [0.0148, 0]], M.red, lampBox, [0.081, 0.0325, 0]);
-    mesh(plate(0.021, 0.006), new THREE.MeshStandardMaterial({ transparent: true, roughness: 0.7, map: painted(420, 120, (c) => { c.fillStyle = "#4b4740"; c.font = `600 92px ${SANS}`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("CONVEL", 210, 64); }) }), [0.0215, 0.0395, 0.0004], lampBox);
+    mesh(plate(0.021, 0.006), new THREE.MeshStandardMaterial({ transparent: true, roughness: 0.7, map: painted(420, 120, (c) => { c.fillStyle = "#4b4740"; c.textAlign = "center"; c.textBaseline = "middle"; fillText(c, `600 92px ${SANS}`, "CONVEL", 210, 64); }) }), [0.0215, 0.0395, 0.0004], lampBox);
 
     const display = new THREE.Group();
     display.position.set(0.3345, SHELF + 0.0065, Z);
@@ -534,7 +534,7 @@ export default (P: TrainProfile): CabModel => {
   mesh(plate(0.095, 0.0205).rotateX(-Math.PI / 2), printed(painted(1140, 246, (c) => {
     c.fillStyle = "#e8dfc8"; c.fillRect(0, 0, 1140, 246);
     c.fillStyle = "#8b7a55"; for (const x of [32, 1108]) { c.beginPath(); c.arc(x, 123, 15, 0, 7); c.fill(); }
-    c.fillStyle = "#c33148"; c.font = `800 122px ${SANS}`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("ALSTHOM", 560, 128, 790);
+    c.fillStyle = "#c33148"; c.textAlign = "center"; c.textBaseline = "middle"; fillText(c, `800 122px ${SANS}`, "ALSTHOM", 560, 128, 790);
   }), 0.1), [-0.0025, 0.0047, 0.0975], hub);
 
   /** The two half-round dials at the hub's right, each with a pointer turned by its own lever. */

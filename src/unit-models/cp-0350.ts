@@ -21,6 +21,7 @@
 import * as THREE from "three";
 
 import { burning } from "./lamps.ts";
+import { fillText } from "./lettering.ts";
 import { litSaloon } from "./saloon.ts";
 import { box, canvasTexture, cpMark, flank, lerpTable, merge, noseLoft, rod, roundRect, surface, toGroup } from "./shapes.ts";
 import { weather } from "./weathering.ts";
@@ -155,9 +156,8 @@ function paintFront(ctx: CanvasRenderingContext2D, layer: Layer, number: string)
   if (layer !== "colour") return;
   darkMark(ctx, -1.02, Y(3.085), 0.55);
   ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillStyle = "#1d2521";
-  ctx.font = "500 0.19px Helvetica, Arial, sans-serif";
   if ("letterSpacing" in ctx) ctx.letterSpacing = "0.01px";
-  ctx.fillText(number, 0.99, Y(3.105));
+  fillText(ctx, "500 0.19px Helvetica, Arial, sans-serif", number, 0.99, Y(3.105));
 }
 
 /** The operator's mark in one flat colour. */

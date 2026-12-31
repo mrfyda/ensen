@@ -23,6 +23,7 @@ import * as THREE from "three";
 
 import { createInstruments } from "../hud-skins/cp-udd-450.ts";
 import { angleOf, cabKit, DIN, grainMap, painted, printed, SANS, tile, wearMap } from "./cab-kit.ts";
+import { fillText } from "./lettering.ts";
 
 import type { TrainProfile } from "../../schemas/types.js";
 import type { CabModel } from "../content/trains.ts";
@@ -48,8 +49,8 @@ const WHITE = "#e9ecec";
 const write = (c: Ctx, text: string, x: number, y: number, h: number, weight = 600, font = SANS) => {
   c.save();
   c.translate(x, y); c.scale(h / 72, h / 72);
-  c.font = `${weight} 100px ${font}`; c.textAlign = "center"; c.textBaseline = "alphabetic";
-  c.fillText(text, 0, 36);
+  c.textAlign = "center"; c.textBaseline = "alphabetic";
+  fillText(c, `${weight} 100px ${font}`, text, 0, 36);
   c.restore();
 };
 const stroke = (c: Ctx, ...pts: Pt[]) => { c.beginPath(); pts.forEach(([x, y]) => c.lineTo(x, y)); c.stroke(); };
@@ -194,8 +195,8 @@ export default (P: TrainProfile): CabModel => {
     c.fillStyle = "#b9bab4";
     for (const x of [34, 446]) { c.beginPath(); c.arc(x, chevron ? 120 : 99, 13, 0, 7); c.fill(); }
     if (!text) return;
-    c.fillStyle = c.strokeStyle = "#e9e9e2"; c.textAlign = "center"; c.textBaseline = "middle"; c.font = `600 50px ${DIN}`;
-    c.fillText(text, 240, chevron ? 58 : 101, 370);
+    c.fillStyle = c.strokeStyle = "#e9e9e2"; c.textAlign = "center"; c.textBaseline = "middle";
+    fillText(c, `600 50px ${DIN}`, text, 240, chevron ? 58 : 101, 370);
     if (chevron) { c.lineWidth = 9; stroke(c, [180, 98], [240, 146], [300, 98]); }
   }
   const tag = (parent: THREE.Object3D, x: number, y: number, turn = 0, text = "", chevron = false) => {
@@ -296,7 +297,7 @@ export default (P: TrainProfile): CabModel => {
     box(45.6, 73.4, 25.4, 8, "#8b8c90"); box(47.6, 75, 21.4, 4.8, "#c79a5a");
     [["#26282c", 108], ["#2f5a68", 126.2], ["#b88f3c", 144.4]].forEach(([fill, x]) => { c.fillStyle = fill as string; c.beginPath(); c.arc(x as number, 77.2, 1.7, 0, 7); c.fill(); });
     box(181, 73, 24.6, 8.4, "#f1eeee");
-    c.fillStyle = "#c73043"; c.font = `700 7.4px ${DIN}`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("EMEF", 193.3, 77.6);
+    c.fillStyle = "#c73043"; c.textAlign = "center"; c.textBaseline = "middle"; fillText(c, `700 7.4px ${DIN}`, "EMEF", 193.3, 77.6);
     const X = (i: number) => 34.6 + i * 18.27, key = (i: number, y: number, fill: string, h = 14) => box(X(i) - 6.9, y, 13.8, h, fill);
     const YELLOW = "#e9c23a", BLUE = "#2e74cf", CYAN = "#a4ecd9", DARK = "#1c2130", PALE = "#f2efef", GREY = "#bcbfc6";
     for (let i = 0; i < 11; i++) for (const y of [92.8, 115.6]) {
@@ -310,12 +311,12 @@ export default (P: TrainProfile): CabModel => {
     c.strokeStyle = "#26282c"; c.lineWidth = 1.6; c.beginPath(); c.arc(X(5), 103.8, 4.1, 0, 7); c.stroke();
     const rows = [138, 155.3, 172.6];
     key(0, rows[0], GREY); key(1, rows[0], GREY);
-    c.fillStyle = "#2a2c30"; c.font = `500 7.4px ${SANS}`; c.fillText("A1", X(0) + 0.6, rows[0] + 7.6); c.fillText("A2", X(1) + 0.6, rows[0] + 7.6);
+    c.fillStyle = "#2a2c30"; const font = `500 7.4px ${SANS}`; fillText(c, font, "A1", X(0) + 0.6, rows[0] + 7.6); fillText(c, font, "A2", X(1) + 0.6, rows[0] + 7.6);
     for (const r of [1, 2]) for (const i of [0, 1]) { key(i, rows[r], YELLOW); box(X(i) - 4, rows[r] + 6.4, 8, 1.4, "#8a6d1c"); }
     [["", "7", "8", "9"], ["", "4", "5", "6"], ["0", "1", "2", "3"]].forEach((line, r) => line.forEach((t, i) => {
       key(3 + i, rows[r], CYAN);
       if (!(r === 1 && i === 0)) { c.fillStyle = "#ecca58"; c.beginPath(); c.moveTo(X(3 + i) + 6.9, rows[r]); c.lineTo(X(3 + i) + 6.9, rows[r] + 14); c.lineTo(X(3 + i) - 2.4, rows[r] + 14); c.lineTo(X(3 + i) + 3, rows[r]); c.fill(); }
-      c.fillStyle = "#6a5316"; c.fillText(t, X(3 + i) + 3.2, rows[r] + 7.6);
+      c.fillStyle = "#6a5316"; fillText(c, font, t, X(3 + i) + 3.2, rows[r] + 7.6);
     }));
     for (const [r, i, fill] of [[0, 8, YELLOW], [0, 9, BLUE], [0, 10, BLUE], [1, 8, BLUE], [1, 9, YELLOW], [1, 10, BLUE], [2, 8, YELLOW], [2, 9, BLUE], [2, 10, BLUE]] as [number, number, string][]) key(i, rows[r], fill);
     c.fillStyle = "#10234a";
@@ -332,8 +333,8 @@ export default (P: TrainProfile): CabModel => {
     if (text === shown) return;
     shown = text;
     lcdCtx.fillStyle = text === "|" ? "#0b4a30" : "#3f9a5c"; lcdCtx.fillRect(0, 0, 1176, 234);
-    lcdCtx.fillStyle = "#04130c"; lcdCtx.font = "700 74px ui-monospace, Menlo, monospace"; lcdCtx.textBaseline = "middle";
-    text.split("|").forEach((line, i) => lcdCtx.fillText(line, 48, 70 + i * 96));
+    lcdCtx.fillStyle = "#04130c"; lcdCtx.textBaseline = "middle";
+    text.split("|").forEach((line, i) => fillText(lcdCtx, "700 74px ui-monospace, Menlo, monospace", line, 48, 70 + i * 96));
     lcd.needsUpdate = true;
   };
 

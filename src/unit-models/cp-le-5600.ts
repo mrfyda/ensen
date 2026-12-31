@@ -21,6 +21,7 @@
 import * as THREE from "three";
 
 import { burning } from "./lamps.ts";
+import { fillText } from "./lettering.ts";
 import { foldingMirror } from "./mirrors.ts";
 import { box, canvasTexture, cpMark, lerpTable, merge, noseLoft, pantograph, rod, roundRect, surface, toGroup } from "./shapes.ts";
 import { COACH_BOGIE_GAP_M, COACH_M, coil, corailCoaches, drawgear, wheel } from "./coach-corail.ts";
@@ -140,8 +141,8 @@ function paintFront(ctx: CanvasRenderingContext2D, layer: Layer) {
     for (let i = 0; i < 6; i++) rect(pick("#3d0508", MATT), s * 0.355, 1.59 + i * 0.037, s * 0.505, 1.607 + i * 0.037);
   }
   if (layer !== "colour") return;
-  ctx.fillStyle = "#e9e9e5"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.font = "700 0.142px Helvetica, Arial, sans-serif";
-  ctx.fillText(NUMBER, 0.795, Y(1.5), 0.43);
+  ctx.fillStyle = "#e9e9e5"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  fillText(ctx, "700 0.14px Helvetica, Arial, sans-serif", NUMBER, 0.795, Y(1.504), 0.43);
 }
 
 function paintSoiling(ctx: CanvasRenderingContext2D) {
@@ -172,12 +173,12 @@ function paintSigns(ctx: CanvasRenderingContext2D) {
   const k = ctx.canvas.width / SHEET.w;
   ctx.setTransform(k, 0, 0, k, 0, 0);
   cpMark(ctx, SIGN.mark[0] + 0.37, SIGN.mark[1] + 0.21, 0.72);
-  const say = (text: string, x: number, y: number, h: number, font = "700", most = 9) => { ctx.font = `${font} ${h / 0.72}px Helvetica, Arial, sans-serif`; ctx.fillText(text, x, y, most); };
+  const say = (text: string, x: number, y: number, h: number, font = "700", most = 9) => { fillText(ctx, `${font} ${h / 0.72}px Helvetica, Arial, sans-serif`, text, x, y, most); };
   ctx.fillStyle = "#e6e3d8"; ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
-  say("SIEMENS", 1.0, 0.075, 0.045, "700", 0.3); say("KRAUSS MAFFEI", 0.99, 0.145, 0.04, "italic 700", 0.36); say("SOREFAME", 1.03, 0.21, 0.04, "700", 0.26);
-  say("1", 1.3, 0.13, 0.095); say("2", 1.46, 0.13, 0.095);
-  say("20.44m", 1.78, 0.09, 0.05); say("10.50m", 1.78, 0.165, 0.05);
-  say(`90 94 075 ${NUMBER}`, 0.62, 0.6, 0.075, "600", 1.16);
+  say("SIEMENS", 1.0, 0.075, 0.0432, "700", 0.3); say("KRAUSS MAFFEI", 0.99, 0.145, 0.036, "italic 700", 0.36); say("SOREFAME", 1.03, 0.21, 0.036, "700", 0.26);
+  say("1", 1.3, 0.13, 0.0936); say("2", 1.46, 0.13, 0.0936);
+  say("20.44m", 1.78, 0.09, 0.0432); say("10.50m", 1.78, 0.165, 0.0432);
+  say(`90 94 075 ${NUMBER}`, 0.62, 0.6, 0.072, "600", 1.16);
   ctx.fillStyle = "#d9a51c"; ctx.beginPath();
   for (const [a, b] of [[0.08, 0], [0.02, 0.09], [0.07, 0.08], [0.05, 0.16], [0.12, 0.06], [0.07, 0.07]]) ctx.lineTo(2.04 + a, 0.03 + b);
   ctx.fill();

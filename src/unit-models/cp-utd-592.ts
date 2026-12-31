@@ -19,6 +19,7 @@
 import * as THREE from "three";
 
 import { burning } from "./lamps.ts";
+import { fillText, measureText } from "./lettering.ts";
 import { litSaloon } from "./saloon.ts";
 import { box, canvasTexture, cpMark, equipment, flank, lerpTable, merge, rod, roundRect, surface, toGroup } from "./shapes.ts";
 import { weather } from "./weathering.ts";
@@ -160,8 +161,7 @@ function paintFront(ctx: Ctx, layer: Layer, number: string) {
   darkMark(ctx, 0.74, Y(1.9), 0.62);
   ctx.fillStyle = "#2b2622";
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
-  ctx.font = "700 0.205px Helvetica, Arial, sans-serif";
-  ctx.fillText(number, 0.585, Y(3.425), 0.5);
+  fillText(ctx, "700 0.2px Helvetica, Arial, sans-serif", number, 0.585, Y(3.433), 0.5);
 }
 
 /** What is lettered on a car: [x, y, height, text], from the inner end. */
@@ -195,12 +195,12 @@ function paintSide(ctx: Ctx, car: Car, side: Side, plate: string) {
     ctx.translate(x, Y(y));
     ctx.scale(side * h / 72, h / 72);
     ctx.fillStyle = colour;
-    ctx.font = `${weight} 100px Helvetica, Arial, sans-serif`;
+    const font = `${weight} 100px Helvetica, Arial, sans-serif`;
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
-    ctx.fillText(text, 0, 0);
+    fillText(ctx, font, text, 0, 0);
     if (under) {
-      const from = ctx.measureText(under[0]).width - ctx.measureText(text).width / 2;
-      ctx.fillRect(from, 46, ctx.measureText(under[1]).width, 7);
+      const from = measureText(ctx, font, under[0]).width - measureText(ctx, font, text).width / 2;
+      ctx.fillRect(from, 46, measureText(ctx, font, under[1]).width, 7);
     }
     ctx.restore();
   };

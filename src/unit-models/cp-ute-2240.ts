@@ -16,6 +16,7 @@
 import * as THREE from "three";
 
 import { burning } from "./lamps.ts";
+import { fillText } from "./lettering.ts";
 import { litSaloon } from "./saloon.ts";
 import {
   acUnit, bogie, box, brushedTexture, canvasTexture, cpMark, equipment, flank, lerpTable, merge, noseLoft, pantograph, rod, roundRect, surface, toGroup,
@@ -138,8 +139,7 @@ function paintFront(ctx: CanvasRenderingContext2D, layer: Layer, number: string)
   darkMark(ctx, -1.125, Y(3.265), 0.42);
   ctx.textAlign = "center"; ctx.textBaseline = "middle";
   ctx.fillStyle = "#1b1b1c";
-  ctx.font = "700 0.205px Helvetica, Arial, sans-serif";
-  ctx.fillText(number, 1.09, Y(3.27), 0.45);
+  fillText(ctx, "700 0.2px Helvetica, Arial, sans-serif", number, 1.09, Y(3.279), 0.45);
 }
 
 /** The operator's mark in black, as this livery has it. */

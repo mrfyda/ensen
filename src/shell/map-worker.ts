@@ -11,6 +11,8 @@ import { LineSegmentsGeometry } from "three/examples/jsm/lines/LineSegmentsGeome
 
 import zen500 from "../../assets/fonts/zen-latin-500.woff2?url";
 import zen700 from "../../assets/fonts/zen-latin-700.woff2?url";
+import ext500 from "../../assets/fonts/zen-latin-ext-500.woff2?url&no-inline";
+import ext700 from "../../assets/fonts/zen-latin-ext-700.woff2?url&no-inline";
 import { eased, mix, RAD } from "../route/camera-views.ts";
 import { goneAt } from "../route/glide.ts";
 import { eastAt, FOV, flown, framing, grown, hourAt, northAt, onGround, R, raisedAt, inBox, sum, sunFrom, upAt, whole } from "./earth.ts";
@@ -28,7 +30,7 @@ import type { Dot, Mark, Placed } from "./map-names.ts";
 import type { Moving } from "./map-trains.ts";
 import type { Track } from "./ways.ts";
 
-export interface MapStation extends Place { id: string; name: string; /** How much of a main station it is. */ weight: number }
+export interface MapStation extends Place { id: string; name: string; /** As it is written there, if that is otherwise. */ local?: string; /** How much of a main station it is. */ weight: number }
 /** The window (px), what of it is free of words, and where those stand (px). */
 export interface MapSize { width: number; height: number; ratio: number; free: Frame["free"]; words: [left: number, top: number, right: number, bottom: number][] }
 /** The calls of a train, by their stations' ids, and the one it is taken up at. */
@@ -36,21 +38,22 @@ export interface Chosen { calls: string[]; at: number }
 /** What the map is there for. */
 export type Shows =
   /** The stations, the one that is asked from, and the way of a train from there. */
-  | { drive: Chosen | null; here: string }
+  | { country: string; drive: Chosen | null; here: string }
   /** The trains of the country, by their keys the one that is chosen, and whether one goes along with that from close by. */
-  | { train: string | null; along: boolean }
+  | { country: string; train: string | null; along: boolean }
   /** The whole earth with these places on it, turned to one of them. */
   | { places: (Place & { id: string; name: string })[]; on: string }
   /** The line of a filmed Route and the stations of it. */
   | { film: string; stops: (Place & { name: string; end: boolean })[] };
 export type ToMap =
-  /** Comes first. Nothing is fetched of the land before it is told what to show. */
+  /** Comes first, with where the ways over Portugal's network are. Nothing is fetched of the land before it is told what to show. */
   | { open: OffscreenCanvas; paths: string; size: MapSize; /** Goes nowhere by a flight. */ calm: boolean; shift: number }
   | { size: MapSize }
-  | { stations: MapStation[] }
+  /** A country that can be shown, and where the ways over its network are. */
+  | { country: string; paths: string; stations: MapStation[] }
   | { shows: Shows }
-  /** All that run on the days about the one that is looked at. */
-  | { trains: Moving[] }
+  /** All that run in a country on the days about the one that is looked at. */
+  | { trains: Moving[]; of: string }
   /** How far the menu's clock is from the real one (ms). */
   | { shift: number }
   | { drag: [dx: number, dy: number]; turning: boolean }
@@ -72,30 +75,39 @@ const FLIGHT_MS = 1300, FAR_FLIGHT_MS = 2600, SUN_MS = 30_000, FADES_MS = 500, F
 const NEAREST_KM = 12, FURTHEST_KM = 40_000, TO_POINT_PX = 20;
 /** On the way into a cab it comes as near as the pictures of the land are sharp, and to a train beside it nearer, for it begins there from near by (km). */
 const ENTER_KM = 26, BESIDE_KM = 15;
-/** The whole country, and how a line is looked at: from the south, and from so near at most (km). */
-const COUNTRY = { lat: 39.5, lon: -8.25, tilt: 28, turn: 0, wideKm: 300, tallKm: 450 }, TILT = 36, NEAR_KM = 34;
+/** The whole of Portugal, and how a line is looked at: from the south, and from so near at most (km). Of another country it is seen as far as its stations go. */
+const HOME = "portugal", COUNTRY = { lat: 39.5, lon: -8.25, tilt: 28, turn: 0, wideKm: 300, tallKm: 450 }, TILT = 36, NEAR_KM = 34;
 /** Beside a train: from how near and how far, and from how low; and so for the line of a film. */
 const ALONG = { range: [34, 70], tilt: 52 }, FILM = { tilt: 54, further: 1.12, nearest: 40, hour: 11 };
 /** So many of the main stations are named from afar, and more from nearer (km). */
 const NAMED: [number, number][] = [[14, Infinity], [50, 330], [150, 130], [Infinity, 60]];
+/** From so near there is room for a station's other name as well (km). */
+const BOTH_KM = 140;
+/** The type of the names that are not in Latin letters, by country, and which letters that with the long marks has. */
+const OWN_TYPE = import.meta.glob<string>("../../assets/fonts/zen-*.ttf", { query: "?url&no-inline", import: "default", eager: true }), LONG_MARKS = "U+0100-02FF";
 /** A train goes on by no more than this from one picture to the next (px), nor does it wait longer for one (ms). */
 const STEP_PX = 0.25, MOST_WAIT_MS = 500, TRAIL_PX = 30;
 
 interface Spot { mark: Mark; at: THREE.Vector3; /** Named from no further than this (km). */ within: number; /** How much larger it is to a pointer (px). */ eases: number }
 type Piece = LandName | "globe";
+/** A country: the pieces of the earth that have all its stations, the smallest first; and once it has been shown its ways and the line of all its track. */
+interface Own { id: string; paths: string; stations: MapStation[]; lands: LandName[]; asked: boolean; ways: Ways | null; net: LineMaterial | null }
 
-let renderer: THREE.WebGLRenderer, names: Names, near: Near, size: MapSize, calm = false, shift = 0, resting = false, looping = false, until = 0, last = 0, due = 0;
+let renderer: THREE.WebGLRenderer, names: Names, nears: Map<string, Near>, size: MapSize, calm = false, shift = 0, resting = false, looping = false, until = 0, last = 0, due = 0;
 const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(FOV, 1, 1, 50_000);
-let stations: MapStation[] = [], byId = new Map<string, MapStation>(), ways: Ways | null = null, moving: Moving[] = [], trains: Trains | null = null, films: Record<string, [lon: number[], lat: number[]]> | null = null;
+const countries = new Map<string, Own>(), byId = new Map<string, MapStation>();
+let moving: Moving[] = [], movesIn = HOME, trains: Trains | null = null, films: Record<string, [lon: number[], lat: number[]]> | null = null;
 const pieces = new Map<Piece, Land | null>(), since = new Map<Land, number>(), lines: LineMaterial[] = [];
-let net: LineMaterial | null = null, way: LineSegments2 | null = null, spots: Spot[] = [], shows: Shows = { drive: null, here: "" }, seen: Placed[] = [], over: string | null = null, ready = false, bringing = false;
+let way: LineSegments2 | null = null, spots: Spot[] = [], shows: Shows = { country: HOME, drive: null, here: "" }, seen: Placed[] = [], over: string | null = null, ready = false, bringing = false;
 let aim: Aim = { ...COUNTRY, range: 1500 }, level = 0, flight: { a: Aim; b: Aim; levelA: number; sunA: THREE.Vector3; began: number; ms: number } | null = null, looksAt = "";
 /** Whether the camera is on its way, and what waits until it is not. */
 let onTheMove = false, waiting: (() => void)[] = [];
 let entering: { usualMs: number; since: number; from: Aim; to: Aim; level: number; beside: boolean } | null = null, gone = 0, fastest = 0, moved = false;
 
 const now = () => Date.now() + shift;
-const country = () => pieces.get("portugal") ?? null;
+/** The country that is shown, and the ground of it. */
+const own = () => countries.get("country" in shows ? shows.country : HOME)!;
+const landOf = ({ lands }: Own) => pieces.get(lands[0]) ?? null, country = () => landOf(own());
 /** The ground of a place, in the finest piece of country there is. */
 const groundOf = (p: Place): Land | null => {
   let best: Land | null = null;
@@ -145,20 +157,35 @@ function open({ open: canvas, paths, ...o }: Extract<ToMap, { open: OffscreenCan
   renderer.setClearColor(0x04060a);
   names = new Names(renderer);
   scene.add(names.mesh);
-  near = new Near(renderer, still, poke);
+  nears = new Map(Near.all.map((of) => [of, new Near(of, renderer, still, poke)]));
   fit(size);
-  for (const [weight, url] of [["500", zen500], ["700", zen700]]) {
-    void new FontFace("Zen", `url(${url})`, { weight }).load().then((face) => { (self as unknown as { fonts: FontFaceSet }).fonts.add(face); names.forget(); poke(); });
-  }
-  void openNetwork(paths).catch(failed);
+  type("500", zen500);
+  type("700", zen700);
+  countries.set(HOME, { id: HOME, paths, stations: [], lands: ["portugal", "iberia"], asked: false, ways: null, net: null });
+  ask(own());
   void fileOf("films.json").then((r) => r.json()).then((lines) => { films = lines; arrived(); }).catch(failed);
 }
-async function openNetwork(paths: string) {
-  const [network, track] = await Promise.all([fetch(paths).then((r) => r.json() as Promise<NetworkPaths>), fileOf("track.json").then((r) => r.json() as Promise<Track>)]);
-  ways = new Ways(network, track);
-  trains = new Trains(moving, ways);
-  arrived();
+function type(weight: string, url: string, unicodeRange?: string) {
+  void new FontFace("Zen", `url(${url})`, { weight, ...(unicodeRange && { unicodeRange }) }).load().then((face) => { (self as unknown as { fonts: FontFaceSet }).fonts.add(face); names.forget(); poke(); });
 }
+/** Has the network of a country fetched, and the letters of its names, when it is first shown. */
+function ask(it: Own) {
+  if (it.asked) return;
+  it.asked = true;
+  const letters = [...new Set(it.stations.flatMap(({ local }) => [...local ?? ""]))].map((c) => `U+${c.codePointAt(0)!.toString(16)}`).join();
+  if (letters) for (const [weight, ext] of [["500", ext500], ["700", ext700]]) { type(weight, ext, LONG_MARKS); type(weight, OWN_TYPE[`../../assets/fonts/zen-${it.id}-${weight}.ttf`], letters); }
+  void openNetwork(it).catch(failed);
+}
+async function openNetwork(it: Own) {
+  const [network, track] = await Promise.all([fetch(it.paths).then((r) => r.json() as Promise<NetworkPaths>), fileOf(it.id === HOME ? "track.json" : `track-${it.id}.json`).then((r) => r.json() as Promise<Track>)]);
+  it.ways = new Ways(network, track);
+  setOut();
+  arrived();
+  // A train of it could not be found before.
+  if (it === own() && !moved) { looksAt = ""; go(); }
+}
+/** The trains go by the ways of their country, once those are there. */
+function setOut() { const ways = countries.get(movesIn)?.ways; trains = ways ? new Trains(moving, ways) : null; }
 
 const lineOf = (film: string): Line | null => (films?.[film] ? { lon: unstepped(films[film][0], 1e-5), lat: unstepped(films[film][1], 1e-5) } : null);
 const placesOf = ({ lon, lat }: Line): Place[] => Array.from(lon, (v, i) => ({ lon: v, lat: lat[i] }));
@@ -166,7 +193,7 @@ const placesOf = ({ lon, lat }: Line): Place[] => Array.from(lon, (v, i) => ({ l
 function wanted(): Piece[] {
   if ("film" in shows) return [...landsOf(shows.stops), "globe"];
   if ("places" in shows) { const { places, on } = shows; return ["globe", ...landsOf(places.filter(({ id }) => id === on)).reverse()]; }
-  return ["portugal", "iberia", "globe"];
+  return [...own().lands, "globe"];
 }
 async function bring() {
   if (bringing) return;
@@ -176,7 +203,7 @@ async function bring() {
       if (name === "globe") { scene.add(...await makeGlobe()); pieces.set(name, null); }
       else {
         await still(LAND_WAITS_MS);
-        const land = await makeLand(name, name === Near.of ? near : null);
+        const land = await makeLand(name, nears.get(name));
         await still(LAND_WAITS_MS);
         pieces.set(name, land);
         since.set(land, ready ? performance.now() : -Infinity);
@@ -189,7 +216,7 @@ async function bring() {
 
 /** Something that was on its way is there. */
 function arrived() {
-  if (!net && ways && country()) net = line(linesOn(country()!, ways.all()), country()!.about, "#ffe9c9", 1.2, 0.55, 5).material;
+  for (const it of countries.values()) { const land = landOf(it); if (!it.net && it.ways && land) it.net = line(linesOn(land, it.ways.all()), land.about, "#ffe9c9", 1.2, 0.55, 5).material; }
   light();
   if (!ready && canBeSeen()) {
     ready = true;
@@ -201,7 +228,7 @@ function arrived() {
 }
 function canBeSeen(): boolean {
   if ("film" in shows) return films !== null && wanted().slice(0, -1).every((name) => pieces.has(name));
-  return "places" in shows ? pieces.has("globe") : ways !== null && country() !== null && stations.length > 0;
+  return "places" in shows ? pieces.has("globe") : own().ways !== null && country() !== null && own().stations.length > 0;
 }
 
 function fit(to: MapSize) {
@@ -239,15 +266,18 @@ function light() {
     if (it && land) lit(land, it);
     spots = shows.stops.map((p, i) => spot({ id: String(i), name: p.name, rank: p.end ? 1 : 0, sure: p.end, bold: p.end, ring: p.end ? 11 : 8, type: p.end ? 17 : 13.5 }, p)).sort((a, b) => b.mark.rank - a.mark.rank);
   } else {
-    if (!country() || !ways) return;
+    const here = own(), ground = country();
+    if (!ground || !here.ways) return;
     const stops = "drive" in shows ? shows.drive?.calls.slice(shows.drive.at) ?? [] : moving.find(({ key }) => key === chosen())?.stops.split(",") ?? [];
-    const whole = "drive" in shows ? shows.drive && ways.of(shows.drive.calls) : trains?.way(chosen() ?? "");
-    if (whole) lit(country()!, from(whole, "drive" in shows ? whole.at[shows.drive!.at] : 0));
-    const called = new Set(stops), ends = [stops[0] ?? ("drive" in shows ? shows.here : ""), stops.at(-1)], many = stations.length, plain = "drive" in shows ? 4 : 2.6;
-    spots = stations.map((s) => {
+    const whole = "drive" in shows ? shows.drive && here.ways.of(shows.drive.calls) : trains?.way(chosen() ?? "");
+    if (whole) lit(ground, from(whole, "drive" in shows ? whole.at[shows.drive!.at] : 0));
+    const called = new Set(stops), ends = [stops[0] ?? ("drive" in shows ? shows.here : ""), stops.at(-1)], plain = "drive" in shows ? 4 : 2.6;
+    const marked = (it: Own) => it.stations.map((s) => {
       const end = ends.includes(s.id), call = called.has(s.id);
-      return { s, mark: { id: s.id, name: s.name, rank: end ? Infinity : call ? s.weight + many * 1e9 : s.weight, sure: end, bold: end, ring: end ? 11 : call ? 8 : plain, type: end ? 17 : call || !stops.length ? 13.5 : along() ? 12.5 : 0 }, call };
+      return { s, mark: { id: s.id, name: s.name, local: s.local, rank: end ? Infinity : call ? s.weight + it.stations.length * 1e9 : s.weight, sure: end, bold: end, ring: end ? 11 : call ? 8 : plain, type: end ? 17 : call || !stops.length || it !== here ? 13.5 : along() ? 12.5 : 0 }, call };
     }).sort((a, b) => b.mark.rank - a.mark.rank).map(({ s, mark, call }, nth) => spot(mark, s, call || mark.sure ? Infinity : NAMED.find(([most]) => nth < most)![1], Math.min(6, s.weight / 2000)));
+    // To drive from there one may point at a station of any country.
+    spots = [here, ...("drive" in shows ? [...countries.values()].filter((it) => it !== here) : [])].flatMap(marked);
   }
   poke();
 }
@@ -269,18 +299,21 @@ function best(): Aim {
   if (at) return { ...at, range: Math.min(ALONG.range[1], Math.max(ALONG.range[0], (trains!.way(chosen()!)!.at.at(-1)! / 4000))) / Math.min(1, aspect), tilt: ALONG.tilt, turn: 0 };
   const calls = "drive" in shows ? shows.drive?.calls.slice(shows.drive.at) ?? [] : [];
   if (calls.length) return { ...framing(calls.map((id) => byId.get(id)!), aspect, room(), NEAR_KM), tilt: TILT, turn: 0 };
+  if (own().id !== HOME) return { ...framing(own().stations, aspect, room(), NEAR_KM), tilt: COUNTRY.tilt, turn: 0 };
   const [wide, high] = room(), one = 2 * Math.tan((FOV / 2) * RAD);
   return { ...COUNTRY, range: Math.max(COUNTRY.tallKm / one / high, COUNTRY.wideKm / one / aspect / wide) };
 }
 
+/** So far to the east or west it is another country (degrees). */
+const ABROAD_DEG = 30;
 /** Brings what is shown into the picture, unless the camera is there for the same already and has perhaps been moved. */
 function go(atOnce = false) {
-  const looks = "drive" in shows ? JSON.stringify(shows) : "places" in shows ? `earth ${shows.on}` : "film" in shows ? shows.film : along() ? shows.train! : "country";
+  const looks = "drive" in shows ? JSON.stringify(shows) : "places" in shows ? `earth ${shows.on}` : "film" in shows ? shows.film : along() ? shows.train! : `country ${shows.country}`;
   if ((looks === looksAt && !atOnce) || !ready) return;
   looksAt = looks;
   moved = false;
   nearing = null;
-  const b = best(), far = Math.abs(Math.log(b.range / aim.range)) > 1.5;
+  const b = best(), far = Math.abs(Math.log(b.range / aim.range)) > 1.5 || ("country" in shows && Math.abs(b.lon - aim.lon) > ABROAD_DEG);
   if (atOnce || calm) { aim = b; flight = null; } else flight = { a: { ...aim }, b, levelA: level, sunA: sun.value.clone(), began: performance.now(), ms: far ? FAR_FLIGHT_MS : FLIGHT_MS };
   if (flight) moves(true);
   poke(flight ? flight.ms + 60 : 60);
@@ -334,16 +367,18 @@ function draw(t = performance.now()) {
     sun.value.copy(goal);
   }
   place();
-  if (!entering && country()) near.want(flight ? flight.b : aim);
-  if (near.tick(t, !onTheMove)) poke();
+  for (const [of, near] of nears) {
+    if (!entering && pieces.has(of as LandName)) near.want(flight ? flight.b : aim);
+    if (near.tick(t, !onTheMove)) poke();
+  }
   const sky = THREE.MathUtils.smoothstep(aim.tilt, 25, 60) * (1 - THREE.MathUtils.smoothstep(aim.range, 300, 1200)), close = 1 - THREE.MathUtils.smoothstep(aim.range, 30, 220);
   const dim = "places" in shows || "film" in shows ? 0 : way ? 0.45 : "train" in shows ? 0.3 : 0.2;
   for (const [land, began] of since) {
-    const { sky: s, far, dim: d, close: c, there } = land.uniforms;
-    [s.value, far.value, d.value, c.value, there.value] = [sky, aim.range, dim, close, Math.min(1, (t - began) / FADES_MS)];
+    const { sky: s, far, dim: d, close: c, there, white } = land.uniforms;
+    [s.value, far.value, d.value, c.value, there.value, white.value] = [sky, aim.range, dim, close, Math.min(1, (t - began) / FADES_MS), land.snow && dim ? 0 : 1];
     if (there.value < 1) poke();
   }
-  if (net) net.linewidth = THREE.MathUtils.clamp(1.9 - Math.log10(aim.range / 30) * 0.75, 0.8, 2.4);
+  for (const { net } of countries.values()) if (net) net.linewidth = THREE.MathUtils.clamp(1.9 - Math.log10(aim.range / 30) * 0.75, 0.8, 2.4);
   const dots = "train" in shows ? going() : [];
   seen = look(dots);
   if (names.draw(seen, dots, onTheMove, t)) poke();
@@ -383,8 +418,8 @@ function look(dots: Dot[]): Placed[] {
   for (const { mark, at, within, eases } of spots) {
     const to = shown(at);
     if (!to) continue;
-    const [x, y] = to, pointed = mark.id === over, fixed = mark.sure || !stations.length || "places" in shows || "film" in shows;
-    const it = { x, y, eases, mark: { ...mark, sure: pointed, ring: pointed ? Math.max(11, mark.ring) : mark.ring * (fixed ? 1 : near), type: pointed ? Math.max(17, mark.type) : aim.range < within && !underWords(x, y) ? mark.type : 0 } };
+    const [x, y] = to, pointed = mark.id === over, fixed = mark.sure || !byId.size || "places" in shows || "film" in shows;
+    const it = { x, y, eases, mark: { ...mark, name: mark.local && (fixed || pointed || aim.range < BOTH_KM) ? `${mark.name} ${mark.local}` : mark.name, sure: pointed, ring: pointed ? Math.max(11, mark.ring) : mark.ring * (fixed ? 1 : near), type: pointed ? Math.max(17, mark.type) : aim.range < within && !underWords(x, y) ? mark.type : 0 } };
     if (pointed) out.unshift(it); else out.push(it);
   }
   for (const { key, says, x, y, on } of dots) if (key === over || (on && !along() && !underWords(x, y))) out.unshift({ x, y, eases: 0, mark: { id: key, name: says, rank: Infinity, ring: 0, type: 16, bold: true, sure: true } });
@@ -464,7 +499,7 @@ function enter(usualMs: number, beside: boolean) {
   if (!ready || calm || entering) return;
   const { lat, lon } = start();
   // From here on all that is fetched is for the drive, or for the world beside the train.
-  near.stop();
+  for (const near of nears.values()) near.stop();
   entering = { usualMs, since: performance.now(), from: { ...aim }, to: { lat, lon, range: beside ? BESIDE_KM : ENTER_KM, tilt: 58, turn: aim.turn }, level, beside };
   moves(true);
   poke();
@@ -475,13 +510,19 @@ self.addEventListener("unhandledrejection", (e) => failed(e.reason));
 self.onmessage = ({ data }: MessageEvent<ToMap>) => {
   if ("open" in data) open(data);
   else if ("size" in data) fit(data.size);
-  else if ("stations" in data) { stations = data.stations; byId = new Map(stations.map((s) => [s.id, s])); arrived(); }
-  else if ("trains" in data) { moving = data.trains; if (ways) trains = new Trains(moving, ways); light(); }
+  else if ("stations" in data) {
+    const { country: id, paths, stations } = data, lands = landsOf(stations);
+    countries.set(id, Object.assign(countries.get(id) ?? { id, asked: false, ways: null, net: null }, { paths, stations, lands }));
+    for (const s of stations) byId.set(s.id, s);
+    arrived();
+  }
+  else if ("trains" in data) { moving = data.trains; movesIn = data.of; setOut(); light(); }
   else if ("shift" in data) { shift = data.shift; poke(); }
   else if ("shows" in data) {
     shows = data.shows;
     // Up again from a train that was gone along with.
     if (entering?.beside) { entering = null; looksAt = ""; }
+    if ("country" in shows) ask(own());
     if (over) post({ over: over = null }); arrived(); go(); void bring().catch(failed);
   }
   else if ("drag" in data) drag(data.drag, data.turning);

@@ -5,6 +5,8 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
+import { fillText } from "./lettering.ts";
+
 import type { CabCard, CardForm } from "../content/trains.ts";
 
 export type Vec = THREE.Vector3Tuple;
@@ -98,12 +100,7 @@ export const angleOf = (f: DialFace, v: number) =>
 const multiple = (v: number, of: number) => Math.abs(v / of - Math.round(v / of)) < 1e-6;
 
 export const say = (c: CanvasRenderingContext2D, text: string, x: number, y: number, size: number, weight = 400, font = DIN) => {
-  c.font = `${weight} ${size * 100}px ${font}`;
-  c.save();
-  c.translate(x, y);
-  c.scale(0.01, 0.01);
-  c.fillText(text, 0, 0);
-  c.restore();
+  fillText(c, `${weight} ${size}px ${font}`, text, x, y);
 };
 
 /** Lettering bent round the dial centre; `mid` is where its middle sits, clockwise from twelve. */
@@ -275,8 +272,7 @@ export function cabKit(root: THREE.Object3D, M: Record<"steel" | "rubber" | "glo
     const it = mesh(plate(w, h * 1.4), printed(painted(Math.round((w / h) * 64), 90, (c) => {
       c.fillStyle = "#dddcd5";
       c.textAlign = "center"; c.textBaseline = "middle";
-      c.font = `500 62px ${SANS}`;
-      c.fillText(text, c.canvas.width / 2, 47, c.canvas.width * 0.98);
+      fillText(c, `500 62px ${SANS}`, text, c.canvas.width / 2, 47, c.canvas.width * 0.98);
     }), 0.22, true), [x, y, 0.0012], parent);
     it.rotation.z = turn;
   };

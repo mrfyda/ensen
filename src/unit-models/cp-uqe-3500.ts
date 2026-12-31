@@ -15,6 +15,7 @@
 import * as THREE from "three";
 
 import { burning } from "./lamps.ts";
+import { fillText } from "./lettering.ts";
 import { litSaloon } from "./saloon.ts";
 import {
   box, canvasTexture, cpMark, flank, lerpTable, merge, noseLoft, pantograph, rod, roundRect, surface, toGroup,
@@ -165,8 +166,7 @@ function paintFront(ctx: CanvasRenderingContext2D, layer: Layer, number: string,
   if (layer !== "colour") return;
   cpMark(ctx, -0.8, Y(3.595), 0.42);
   ctx.fillStyle = "#f4f4f2";
-  ctx.font = "italic 700 0.205px Helvetica, Arial, sans-serif";
-  ctx.fillText(number, 0.77, Y(3.585));
+  fillText(ctx, "italic 700 0.2px Helvetica, Arial, sans-serif", number, 0.77, Y(3.593));
 }
 
 /** One car side in metres: grey, with red ends joined by a band between the decks. */
@@ -265,8 +265,8 @@ export default (P: TrainProfile): UnitModel => {
       map: canvasTexture(1536, 256, (c) => {
         c.scale(1536 / 2.7, 1536 / 2.7);
         cpMark(c, 0.35, 0.225, 0.68);
-        c.fillStyle = "#f4f4f2"; c.textBaseline = "middle"; c.font = "600 0.185px Helvetica, Arial, sans-serif";
-        c.fillText("COMBOIOS DE PORTUGAL", 0.8, 0.235, 1.8);
+        c.fillStyle = "#f4f4f2"; c.textBaseline = "middle";
+        fillText(c, "600 0.18px Helvetica, Arial, sans-serif", "COMBOIOS DE PORTUGAL", 0.8, 0.225, 1.8);
       }, true),
       transparent: true, roughness: 0.5,
     }),

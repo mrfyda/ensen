@@ -16,7 +16,7 @@ import { promisify } from "node:util";
 
 import YAML from "yaml";
 
-import { departures, lisbonDate, lisbonTime, trainOn } from "../src/content/timetable.ts";
+import { clocksOf, departures, lisbonDate, lisbonTime, trainOn } from "../src/content/timetable.ts";
 import { validate } from "../tools/schema-validate.ts";
 import { must, PY, hasPython, ROOT } from "./helpers.ts";
 
@@ -127,6 +127,11 @@ test("Lisbon time holds through the year and on the days the clocks change", () 
   assert.equal(at(lisbonTime("2027-10-31", "01:30")), "2027-10-31T00:30:00.000Z", "the repeated hour reads as the first");
   assert.equal(at(lisbonTime("2027-10-31", "02:00")), "2027-10-31T02:00:00.000Z");
   assert.equal(lisbonDate(new Date("2027-07-13T23:30:00Z")), "2027-07-14");
+
+  const tokyo = clocksOf({ timeZone: "Asia/Tokyo" });
+  assert.equal(at(tokyo.moment("2027-01-13", "07:35")), "2027-01-12T22:35:00.000Z");
+  assert.equal(tokyo.date(new Date("2027-01-12T15:00:00Z")), "2027-01-13");
+  assert.equal(tokyo.time(new Date("2027-01-12T22:35:20Z")), "07:35:20");
 });
 
 describe.skipIf(!hasDeps)("a made-up feed", () => {

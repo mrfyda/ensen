@@ -172,10 +172,10 @@ export class WorldBuilder {
     }
   }
 
-  /** A station's name as the timetable spells it. */
+  /** A station's name as the timetable spells it, in Latin letters. */
   private nameOf(name: string): string {
     const stop = this.sources.index.stops.find((s) => s.name === name);
-    return (stop && this.run.names[stop.id]) ?? name;
+    return (stop && this.run.names[stop.id]?.split("\n").at(-1)) ?? name;
   }
 
   /** The driven path, from end to end. */

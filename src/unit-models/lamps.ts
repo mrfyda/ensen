@@ -9,7 +9,7 @@ export const eyeInDark = { value: 0 };
 /** Of the lens of a lamp that is lit. */
 export function burning(color: THREE.ColorRepresentation, power: number): THREE.MeshBasicMaterial {
   const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(power) });
-  m.userData.burning = m.color.b > m.color.r / 4 ? "white" : m.color.g > m.color.r / 8 ? "orange" : "red";
+  m.userData.burning = m.color.b > m.color.r / 4 ? "white" : m.color.g > m.color.r / 16 ? "orange" : "red";
   return m;
 }
 

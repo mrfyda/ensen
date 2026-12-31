@@ -20,6 +20,7 @@
 import * as THREE from "three";
 
 import { burning } from "./lamps.ts";
+import { fillText, measureText } from "./lettering.ts";
 import { box, canvasTexture, lerpTable, merge, rod, roundRect, surface, toGroup } from "./shapes.ts";
 import { BODY_M as SCHINDLER_BODY_M, LENGTH_M as SCHINDLER_M, makeSchindler, PIVOTS_M as SCHINDLER_PIVOTS_M } from "./coach-schindler.ts";
 import { LENGTH_M as SOREFAME_M, makeSorefame, PIVOTS_M as SOREFAME_PIVOTS_M } from "./coach-sorefame.ts";
@@ -184,14 +185,14 @@ export default (P: TrainProfile): UnitModel => {
     mark: decal(1024, 520, (c) => { c.fillStyle = "#171514"; cpRibbon(c, 4, 2, 1016); }),
     number: decal(512, 200, (c) => {
       c.fillStyle = "#0d0d0e"; c.beginPath(); c.roundRect(4, 4, 504, 192, 60); c.fill(); c.strokeStyle = "#8d8f8e"; c.lineWidth = 6; c.stroke();
-      c.fillStyle = "#e9e9e4"; c.font = "700 176px 'DIN Condensed', 'Arial Narrow', Helvetica, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(NUMBER, 256, 110, 380);
+      c.fillStyle = "#e9e9e4"; c.textAlign = "center"; c.textBaseline = "middle"; fillText(c, "700 176px 'DIN Condensed', 'Arial Narrow', Helvetica, sans-serif", NUMBER, 256, 110, 380);
     }),
-    beamText: decal(1024, 160, (c) => { c.fillStyle = "#4a2a1a"; c.font = "700 170px 'DIN Condensed', 'Arial Narrow', Helvetica, sans-serif"; c.textBaseline = "middle"; c.fillText("C.P.", 40, 92, 260); c.textAlign = "right"; c.fillText(NUMBER, 1000, 92, 400); }),
-    uic: decal(1024, 176, (c) => { c.fillStyle = "#d8bd3a"; c.font = "600 150px 'DIN Condensed', 'Arial Narrow', Helvetica, sans-serif"; c.textBaseline = "middle"; c.fillText(`110 ${NUMBER}-0`, 20, 84, 980); const a = c.measureText("110 ").width, w = c.measureText(NUMBER).width, k = Math.min(1, 980 / c.measureText(`110 ${NUMBER}-0`).width); c.fillRect(20 + a * k, 158, w * k, 9); }),
-    depot: decal(512, 96, (c) => { c.fillStyle = "#d8bd3a"; c.font = "600 90px 'DIN Condensed', 'Arial Narrow', Helvetica, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("BR-05-09", 256, 52, 490); }),
+    beamText: decal(1024, 160, (c) => { c.fillStyle = "#4a2a1a"; const font = "700 170px 'DIN Condensed', 'Arial Narrow', Helvetica, sans-serif"; c.textBaseline = "middle"; fillText(c, font, "C.P.", 40, 92, 260); c.textAlign = "right"; fillText(c, font, NUMBER, 1000, 92, 400); }),
+    uic: decal(1024, 176, (c) => { c.fillStyle = "#d8bd3a"; const font = "600 150px 'DIN Condensed', 'Arial Narrow', Helvetica, sans-serif"; c.textBaseline = "middle"; fillText(c, font, `110 ${NUMBER}-0`, 20, 84, 980); const a = measureText(c, font, "110 ").width, w = measureText(c, font, NUMBER).width, k = Math.min(1, 980 / measureText(c, font, `110 ${NUMBER}-0`).width); c.fillRect(20 + a * k, 158, w * k, 9); }),
+    depot: decal(512, 96, (c) => { c.fillStyle = "#d8bd3a"; c.textAlign = "center"; c.textBaseline = "middle"; fillText(c, "600 90px 'DIN Condensed', 'Arial Narrow', Helvetica, sans-serif", "BR-05-09", 256, 52, 490); }),
     sign: standard(0xffffff, 0.6, 0, { map: canvasTexture(320, 320, (c) => {
       c.fillStyle = "#e6e6e2"; c.fillRect(0, 0, 320, 320); c.fillStyle = "#1a1a1a"; c.textAlign = "center"; c.textBaseline = "middle";
-      ([["ATENÇÃO", 46, 60], ["ÀS CATENÁRIAS", 112, 34], ["PERIGO", 184, 60], ["DE MORTE", 262, 56]] as const).forEach(([t, y, h]) => { c.font = `600 ${h}px 'Arial Narrow', Helvetica, sans-serif`; c.fillText(t, 160, y, 296); });
+      ([["ATENÇÃO", 46, 60], ["ÀS CATENÁRIAS", 112, 34], ["PERIGO", 184, 60], ["DE MORTE", 262, 56]] as const).forEach(([t, y, h]) => { fillText(c, `600 ${h}px 'Arial Narrow', Helvetica, sans-serif`, t, 160, y, 296); });
       c.strokeStyle = "#c0201c"; c.lineWidth = 11; c.beginPath(); c.moveTo(196, 78); c.lineTo(142, 158); c.lineTo(178, 150); c.lineTo(128, 236); c.stroke();
     }, true) }),
   };

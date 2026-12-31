@@ -75,10 +75,10 @@ function head(g: SignalAhead, nowMs: number): string {
   const given = g.aspect !== "red";
   if (g.order && g.block === "simplified") return `<svg viewBox="0 0 34 34"><rect x="1" y="1" width="32" height="32" fill="${DARK}" stroke="${INK}" stroke-width="2"/><rect fill="${given ? "#fff4e0" : LAMP.red}" ${given ? `x="14" y="5" width="6" height="24"` : `x="5" y="14" width="24" height="6"`}/></svg>`;
   if (g.order) return `<svg viewBox="0 0 34 50"><path d="M8 20a9 9 0 0118 0" fill="none" stroke="${INK}" stroke-width="3"/><rect x="4" y="20" width="26" height="28" rx="5" fill="${DARK}" stroke="${INK}" stroke-width="2"/><circle cx="17" cy="34" r="8" fill="${given ? LAMP.green : UNLIT}"/></svg>`;
-  const passable = g.standS !== null, form = headOf(g.kind, g.block, g.cascais), n = form.lenses.length, lit = litOf(form, g.aspect, { cascais: g.cascais, passable: g.cascais && passable }, nowMs), tall = 10 + 16 * n, wide = form.round ? tall : 28;
-  const lamps = form.lenses.map((lens, i) => `<circle cx="${wide / 2}" cy="${13 + 16 * i}" r="6.5" fill="${!lit.includes(i) ? UNLIT : g.cascais && lens === "yellow" ? ORANGE : LAMP[lens]}"/>`).join("");
+  const passable = g.standS !== null, form = headOf(g.kind, g.block, g.cascais, g.bay), n = form.lenses.length, lit = litOf(form, g.aspect, { cascais: g.cascais, passable: g.cascais && passable }, nowMs), tall = 10 + 16 * n, wide = form.round ? tall : 28;
+  const lamps = form.lenses.map((lens, i) => lens && `<circle cx="${wide / 2}" cy="${13 + 16 * i}" r="6.5" fill="${!lit.includes(i) ? UNLIT : g.cascais && lens === "yellow" ? ORANGE : LAMP[lens]}"/>`).filter(Boolean).join("");
   const plate = passable ? `<rect x="${wide + 3}" y="${tall - 21}" width="20" height="20" fill="#2a62c4"/>${g.cascais ? "" : `<text x="${wide + 13}" y="${tall - 5}" text-anchor="middle" font-size="17" fill="#fff">P</text>`}` : "";
-  return `<svg viewBox="0 0 ${wide + (passable ? 24 : 0)} ${tall}"><rect x="1" y="1" width="${wide - 2}" height="${tall - 2}" rx="${wide / 2 - 1}" fill="${DARK}" stroke="${INK}" stroke-width="2"/>${lamps}${plate}</svg>`;
+  return `<svg viewBox="0 0 ${wide + (passable ? 24 : 0)} ${tall}"><rect x="1" y="1" width="${wide - 2}" height="${tall - 2}" rx="${form.japan === "distant" ? 1 : wide / 2 - 1}" fill="${DARK}" stroke="${INK}" stroke-width="2"/>${lamps}${plate}</svg>`;
 }
 
 // ── The parts ──────────────────────────────────────────────────────────────

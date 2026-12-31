@@ -27,7 +27,7 @@ export function loadShapes(url: string): Promise<Shapes> {
 
 async function open(url: string): Promise<Shapes> {
   const answer = await fetch(url);
-  if (!answer.ok) throw new Error(`${url}: HTTP ${answer.status}`);
+  if (!answer.ok) throw new Error(`${url} did not come: HTTP ${answer.status}`);
   // Not called .gz: some servers would say of such a file that it is only packed for the journey.
   return readShapes(await new Response(answer.body!.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer());
 }

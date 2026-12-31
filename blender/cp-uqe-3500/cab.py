@@ -54,17 +54,6 @@ def edge(x, slant, foot=0.0):
     return [(x + slant * foot, foot), (x + slant * TOP, TOP)]
 
 
-def sheet(k, outline, paint, mesh=FIXED, z=0.0):
-    v, f = cut(np.asarray(outline, float) if _turns(np.asarray(outline, float)) > 0 else np.asarray(outline, float)[::-1])
-    p = np.c_[v, np.full(len(v), z)]
-    n = np.cross(p[f[:, 1]] - p[f[:, 0]], p[f[:, 2]] - p[f[:, 0]])[:, 2]
-    k.add(mesh, p, [tuple(t) if s > 0 else tuple(t[::-1]) for t, s in zip(f, n)], paint)
-
-
-def sheet4(k, tl, tr, bl, br, paint, mesh=FIXED):
-    k.add(mesh, [bl, br, tr, tl], [(0, 1, 2, 3)], paint)
-
-
 def desk(kit, fit):
     gauges(kit, fit)
     display(kit, fit)

@@ -18,3 +18,8 @@ test.skipIf(!ready)("the network builder works on made-up track", () => {
   const r = spawnSync("python3", ["-m", "unittest", "tests/test_network.py"], { cwd: ROOT, encoding: "utf8" });
   assert.equal(r.status, 0, r.stderr);
 });
+
+test.skipIf(!ready)("Japan's survey is read right, and its map made ready", () => {
+  const r = spawnSync("python3", ["-m", "unittest", "tests/test_japan.py"], { cwd: ROOT, encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+});

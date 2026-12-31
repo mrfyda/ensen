@@ -28,6 +28,7 @@ import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.j
 import { createInstruments } from "../hud-skins/cp-ld-1400.ts";
 import { angleOf, cabKit, grainMap, painted, printed, SANS, tile, wearMap } from "./cab-kit.ts";
 import { CAB_MID, CAB_WIDTH_M, HOOD_FACE_M, LOCO_M, longHood, longHoodLeads, longHoodTop, shortHood, WINDSCREEN, windscreenAt } from "./cp-ld-1400.ts";
+import { fillText } from "./lettering.ts";
 
 import type { TrainProfile } from "../../schemas/types.js";
 import type { CabModel, Trip } from "../content/trains.ts";
@@ -52,7 +53,7 @@ const VACUUM = scale(0, 76, 98, 152);                        // the left hand's;
 const INK = "#e4e2d8";
 const say = (c: Ctx, text: string, x: number, y: number, h: number, weight = 500, font = SANS) => {
   c.save(); c.translate(x, y); c.scale(h / 72, h / 72);
-  c.font = `${weight} 100px ${font}`; c.textAlign = "center"; c.textBaseline = "alphabetic"; c.fillText(text, 0, 36); c.restore();
+  c.textAlign = "center"; c.textBaseline = "alphabetic"; fillText(c, `${weight} 100px ${font}`, text, 0, 36); c.restore();
 };
 /** Lettering too small to read in the photograph: its place and length, not its words. */
 const unread = (c: Ctx, x: number, y: number, w: number, h: number) => { c.save(); c.globalAlpha *= 0.4; for (let i = -w / 2; i < w / 2; i += h * 0.95) c.fillRect(x + i, y - h / 2, h * 0.62, h); c.restore(); };

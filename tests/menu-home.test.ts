@@ -4,15 +4,16 @@ import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
 import { test } from "vitest";
 
+import { PORTUGAL } from "../src/content/countries.ts";
 import { lisbonTime, trainsOn } from "../src/content/timetable.ts";
 import { homeTrain, markOf, SOON_MS } from "../src/shell/home-train.ts";
-import { shownOf, trainsAbout } from "../src/shell/railway.ts";
+import { openRailway, shownOf, trainsAbout } from "../src/shell/railway.ts";
 
 import type { Timetable } from "../schemas/types.js";
-import type { Board, TrainWithCalls } from "../src/shell/board.ts";
+import type { TrainWithCalls } from "../src/shell/board.ts";
 
 const FILE = new URL("../timetable/timetable.json", import.meta.url), HAS = existsSync(FILE), DAY = "2026-12-30";
-const open = () => ({ timetable: JSON.parse(readFileSync(FILE, "utf8")) as Timetable, board: {} as Board });
+const open = () => openRailway(PORTUGAL, JSON.parse(readFileSync(FILE, "utf8")) as Timetable);
 /** Numbers from 0 to 1, the same ones every time. */
 function chances(): () => number { let a = 7; return () => (a = (a * 16_807) % 2_147_483_647) / 2_147_483_647; }
 

@@ -24,6 +24,7 @@ import * as THREE from "three";
 
 import { arcoCoaches, COACH_M, COACH_PIVOT_M } from "./coach-arco.ts";
 import { burning } from "./lamps.ts";
+import { fillText } from "./lettering.ts";
 import { box, canvasTexture, flank, lerpTable, merge, pantograph, rod, roundRect, surface, toGroup } from "./shapes.ts";
 import { weather } from "./weathering.ts";
 
@@ -450,12 +451,12 @@ export default (P: TrainProfile): UnitModel => {
     c.beginPath(); c.moveTo(308, 755); c.lineTo(330, 755); c.lineTo(290, 830); c.lineTo(268, 830); c.fill();
     c.beginPath(); c.rect(250, 1019, 250, 60); c.fill();
   });
-  const lettered = (w: number, h: number, back: string | null) => sheet(w, h, 512, (c) => {
+  const lettered = (w: number, h: number, size: number, y: number, back: string | null) => sheet(w, h, 512, (c) => {
     if (back) { c.fillStyle = back; c.fillRect(0, 0, w, h); }
-    c.fillStyle = YELLOW; c.textAlign = "center"; c.textBaseline = "middle"; c.font = `600 ${h * 0.78}px 'DIN Condensed', 'Arial Narrow', Helvetica, sans-serif`;
-    c.fillText(NUMBER, w / 2, h * 0.53, w * 0.92); c.fillRect(w * 0.27, h * 0.86, w * 0.6, h * 0.05);
+    c.fillStyle = YELLOW; c.textAlign = "center"; c.textBaseline = "middle";
+    fillText(c, `600 ${size}px 'DIN Condensed', 'Arial Narrow', Helvetica, sans-serif`, NUMBER, w / 2, y, w * 0.92); c.fillRect(w * 0.27, h * 0.86, w * 0.6, h * 0.05);
   });
-  const number = lettered(0.56, 0.15, ORANGE), small = lettered(0.72, 0.105, null);
+  const number = lettered(0.56, 0.15, 0.11, 0.0795, ORANGE), small = lettered(0.72, 0.105, 0.08, 0.062, null);
 
   const built = locomotive();
   const LENS = { white: burning(0xfff0d2, 4), offWhite: standard(0xb9bfc2, 0.1, 0.55), offRed: standard(0x8c1622, 0.12) };

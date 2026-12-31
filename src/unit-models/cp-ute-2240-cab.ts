@@ -22,6 +22,7 @@ import * as THREE from "three";
 
 import { createInstruments } from "../hud-skins/cp-ute-2240.ts";
 import { angleOf, cabKit, grainMap, painted, printed, SANS, tile, wearMap } from "./cab-kit.ts";
+import { fillText } from "./lettering.ts";
 import { cpMark } from "./shapes.ts";
 
 import type { TrainProfile } from "../../schemas/types.js";
@@ -52,9 +53,8 @@ const write = (c: Ctx, text: string, x: number, y: number, h: number, weight = 6
   c.save();
   c.translate(x, y);
   c.scale(h / 72, h / 72);
-  c.font = `${weight} 100px ${SANS}`;
   c.textAlign = "center"; c.textBaseline = "alphabetic";
-  c.fillText(text, 0, 36);
+  fillText(c, `${weight} 100px ${SANS}`, text, 0, 36);
   c.restore();
 };
 /** The outlined label under a control, with its two lines where they can be read. */
@@ -288,8 +288,8 @@ export default (P: TrainProfile): CabModel => {
     if (kmh === shownKmh) return;
     shownKmh = kmh;
     digitsCtx.fillStyle = "#220406"; digitsCtx.fillRect(0, 0, 192, 80);
-    digitsCtx.fillStyle = "#ff2a30"; digitsCtx.font = "700 66px ui-monospace, Menlo, monospace"; digitsCtx.textAlign = "center"; digitsCtx.textBaseline = "middle";
-    digitsCtx.fillText(String(kmh).padStart(3, "0"), 96, 44);
+    digitsCtx.fillStyle = "#ff2a30"; digitsCtx.textAlign = "center"; digitsCtx.textBaseline = "middle";
+    fillText(digitsCtx, "700 66px ui-monospace, Menlo, monospace", String(kmh).padStart(3, "0"), 96, 44);
     digits.needsUpdate = true;
   };
 
@@ -365,8 +365,8 @@ export default (P: TrainProfile): CabModel => {
   }), 0.42), [-0.2182, 0.1445, 0.0063], left);
   mesh(plate(0.061, 0.0175), printed(painted(610, 175, (c) => {
     c.fillStyle = "#e9ebee"; c.fillRect(0, 0, 610, 175);
-    c.fillStyle = "#1d2a55"; c.font = `700 124px ${SANS}`; c.textAlign = "center"; c.textBaseline = "middle";
-    ["A", "L", "S", "T", "", "M"].forEach((t, i) => c.fillText(t, [92, 172, 252, 330, 420, 520][i], 92));
+    c.fillStyle = "#1d2a55"; c.textAlign = "center"; c.textBaseline = "middle";
+    ["A", "L", "S", "T", "", "M"].forEach((t, i) => fillText(c, `700 124px ${SANS}`, t, [92, 172, 252, 330, 420, 520][i], 92));
     c.strokeStyle = "#c8452e"; c.lineWidth = 15; c.beginPath(); c.arc(424, 88, 40, 0, 7); c.stroke();
   }), 0.15), [-0.22, 0.247, 0.0064], left);
   mesh(block(0.078, 0.012, 0.0015, 0.0005), M.black, [-0.219, 0.038, 0.0065], left);
@@ -462,7 +462,7 @@ export default (P: TrainProfile): CabModel => {
       if (r === 0 && (k === 1 || k === 2)) return;
       key(x, h, 0.0125, 0.0135, r === 0 && k === 3 ? M.cream : r === 1 && k < 3 ? keyRed : keyYellow, 0.0022);
     }));
-    sheet(radio, 0.0125, -0.0035, 0.052, 0.074, (c) => {
+    sheet(radio, 0.0125, -0.0035, 0.052, 0.078, (c) => {
       c.fillStyle = "#4a3c08";
       "123456789 0 ".split("").forEach((t, i) => write(c, t, KEY_X[4 + (i % 3)] - 0.1835, 0.1235 - KEY_Y[Math.floor(i / 3)], 0.0055, 600));
     }, 0.0114, 0.05);
@@ -718,7 +718,7 @@ export default (P: TrainProfile): CabModel => {
     mesh(block(W, H, D, 0.004), M.blue, [-W / 2 + 0.003, H / 2, -0.012 - D / 2], box);
     mesh(plate(0.182, 0.143), standard(0x08090b, 0.4), [-0.107, 0.1535, -0.0085], box);
     mesh(new THREE.BoxGeometry(W * 0.86, 0.02, D * 0.8), M.black, [-W / 2, -0.009, -D / 2 - 0.02], box);
-    mesh(plate(0.056, 0.0125), printed(painted(560, 125, (c) => { c.fillStyle = "#0c1c2c"; c.font = `italic 700 108px ${SANS}`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText("Petards", 280, 68, 540); }), 0, true), [-0.1885, 0.0255, 0.0018], box);
+    mesh(plate(0.056, 0.0125), printed(painted(560, 125, (c) => { c.fillStyle = "#0c1c2c"; c.textAlign = "center"; c.textBaseline = "middle"; fillText(c, `italic 700 108px ${SANS}`, "Petards", 280, 68, 540); }), 0, true), [-0.1885, 0.0255, 0.0018], box);
   }
 
   // ── Side walls with their windows, bulkhead, ceiling and floor ─────────
