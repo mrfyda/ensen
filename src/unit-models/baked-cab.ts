@@ -150,6 +150,7 @@ function cabMaterial(kind: "room" | "corners" | "moving" | "cloth" | "prints" | 
   if (parts) m.defines = { ...m.defines, PARTS: parts };
   const wears = kind !== "prints" && kind !== "glass";
   if (!wears) delete m.defines!.VARNISH;
+  if (kind === "prints" && !("AS_CODE" in rays)) m.defines.PRINTED = "";
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     const moving = parts > 0;
