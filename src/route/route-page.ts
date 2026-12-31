@@ -659,6 +659,7 @@ function drawCab(cab: CabView, fr: VideoFrame | null, world: boolean, dt: number
     kmh: vel * KMH, notch, atEnd: pos >= LEG.totalM,
     vigilance: SERVICE.view().confirm?.kind === "device",
     doorsOpen: SERVICE.view().doorsOpen,
+    clockS: SERVICE.view().clockS,
   }, dt, rests);
 }
 

@@ -110,12 +110,10 @@ safety:
     "点灯してから指定時間（5秒前後）までに…操作するか、リセットスイッチ…を操作しない場合、
     非常ブレーキがかかる". All three numbers are the sourced ones.
 
-# No cab HUD skin yet (engine falls back to the text HUD). Reference IS
-# sourced: two Commons cab photos of the -300 subseries — キハ120系300番台の
-# 運転台.JPG (public domain) and JRW_Kiha120-330_Cab.jpg (CC BY-SA 4.0,
-# MaedaAkihiko). Tracked as ensen#16.
-hud: null
-# A drive over the Network borrows a body and a cab until its own are built. The game says so. This one is a single car with
+# Its cab: blender/jrw-kiha120/cab.py, measured off two Commons photos of the -300 subseries — JRW_Kiha120-330_Cab.jpg (CC BY-SA 4.0,
+# MaedaAkihiko) and キハ120系300番台の運転台.JPG (public domain) — and one of a car of this line.
+hud: jrw-kiha120
+# A drive over the Network borrows a body until its own is built. The game says so. This one is a single car with
 # a cab at both ends too; it is 7 m longer, and its wheels are 1668 mm apart, so they stand outside these rails.
 standIn: cp-0350
 

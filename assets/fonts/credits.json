@@ -6,5 +6,13 @@
     "licence": "OFL 1.1",
     "link": "https://fonts.google.com/specimen/Zen+Kaku+Gothic+New",
     "used": "the letters of the menu and of the loading screen"
+  },
+  {
+    "title": "Noto Sans CJK",
+    "by": ["Adobe", "Google"],
+    "site": "Blender, which brings it along",
+    "licence": "OFL 1.1",
+    "link": "https://github.com/notofonts/noto-cjk",
+    "used": "the signs in the cab of the KiHa 120"
   }
 ]

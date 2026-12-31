@@ -2,6 +2,7 @@
 
 import { describe, test } from "vitest";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 
 import { reading } from "../src/route/cab-view.ts";
 import { layOut } from "../src/route/hud-layout.ts";
@@ -9,12 +10,17 @@ import { cardOf, onPaper, render } from "../src/route/timetable-card.ts";
 import make2600 from "../src/unit-models/cp-le-2600-cab.ts";
 import make3500, { PAPER } from "../src/unit-models/cp-uqe-3500-cab.ts";
 import make3150 from "../src/unit-models/cp-ute-3150-cab.ts";
+import { PAPER as PAPER_120 } from "../src/unit-models/jrw-kiha120-cab-blender.ts";
+import { readCab } from "./cab-sight.ts";
 import { cab, loadProfile, mkRunner, paintNothing } from "./helpers.ts";
 
+import type { CabCard } from "../src/content/trains.ts";
 import type { Card } from "../src/route/timetable-card.ts";
 
 paintNothing();
-const CARDS = ([["3500", "cp-uqe-3500", make3500], ["3150", "cp-ute-3150", make3150], ["2600", "cp-le-2600", make2600]] as const).map(([name, id, make]) => [name, make(loadProfile(id)).card!] as const);
+const { more: { eye } } = await readCab(fs.readFileSync("assets/models/jrw-kiha120-cab.glbz"));
+const stood = PAPER_120.at.map((v, i) => v - eye[i]) as [number, number, number], card120: Pick<CabCard, "form" | "at" | "right" | "up" | "lean"> = { form: PAPER_120.form, lean: PAPER_120.lean, at: stood, right: PAPER_120.x, up: PAPER_120.y };
+const CARDS = [...([["3500", "cp-uqe-3500", make3500], ["3150", "cp-ute-3150", make3150], ["2600", "cp-le-2600", make2600]] as const).map(([name, id, make]) => [name, make(loadProfile(id)).card!] as const), ["KiHa 120", card120] as const];
 const length = (v: number[]) => Math.hypot(...v), dot = (a: number[], b: number[]) => a.reduce((sum, v, i) => sum + v * b[i], 0);
 
 describe.each(CARDS)("the %s", (_, card) => {
