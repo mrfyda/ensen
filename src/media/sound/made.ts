@@ -170,6 +170,17 @@ export function tune(rate: number, notes: [number, number, number, number?][]): 
   return out;
 }
 
+/** Of ATS-SW, a bell and a chime at once (docs/signalling-japan.md). ASSUMED: how each sounds, and that they ring for three seconds. */
+export function bellAndChime(rate: number): Float32Array {
+  const out = new Float32Array(3 * rate);
+  for (let i = 0; i < out.length; i++) {
+    const t = i / rate, struck = t % 0.05, rung = t % 1.2, low = rung >= 0.5;
+    out[i] = Math.min(1, (3 - t) / 0.05) * (Math.exp(-struck * 30) * (0.16 * Math.sin(TAU * 2150 * t) + 0.09 * Math.sin(TAU * 3470 * t))
+      + 0.24 * Math.exp(-(low ? rung - 0.5 : rung) * 4) * Math.sin(TAU * (low ? 523 : 659) * t));
+  }
+  return out;
+}
+
 /** Of the device that watches the Driver. ASSUMED: hoarse, twice, and most of it from 1 to 2 kHz; UIC 641 only asks for a buzzer, horn or bell. */
 export const buzzer = (rate: number): Float32Array => peaked(tune(rate, [0, 0.5].flatMap((at) =>
   Array.from({ length: 24 }, (_, k): [number, number, number, number] => [155 * (k + 1), at, 0.38, 1 / (1 + (Math.abs(k - 9) / 4) ** 2)]))), 0.6);

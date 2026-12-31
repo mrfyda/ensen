@@ -4,6 +4,7 @@
 import * as THREE from "three";
 
 import { angleOf, SANS } from "./cab-kit.ts";
+import { fillText } from "./lettering.ts";
 
 import type { Print } from "./baked-cab.ts";
 import type { DialFace, Paint } from "./cab-kit.ts";
@@ -20,8 +21,8 @@ export const AIR = scale(0, 12, 118, 264);
 export const write = (c: Ctx, text: string, x: number, y: number, h: number, weight = 600, font = SANS) => {
   c.save();
   c.translate(x, y); c.scale(h / 72, h / 72);
-  c.font = `${weight} 100px ${font}`; c.textAlign = "center"; c.textBaseline = "alphabetic";
-  c.fillText(text, 0, 36);
+  c.textAlign = "center"; c.textBaseline = "alphabetic";
+  fillText(c, `${weight} 100px ${font}`, text, 0, 36);
   c.restore();
 };
 export const stroke = (c: Ctx, ...pts: Pt[]) => { c.beginPath(); for (const [x, y] of pts) c.lineTo(x, y); c.stroke(); };

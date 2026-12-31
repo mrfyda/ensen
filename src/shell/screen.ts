@@ -2,14 +2,13 @@
 
 import type { ScreenName } from "./addresses.ts";
 import type { Behind } from "./behind.ts";
-import type { TrainWithCalls } from "./board.ts";
 import type { EarthMap } from "./map.ts";
 import type { Deed } from "./keys.ts";
-import type { Railway } from "./railway.ts";
+import type { Railway, Train } from "./railway.ts";
 import type { Way } from "./to-the-cab.ts";
 
 export interface Menu {
-  /** Null until the timetable is read, and where there is none. */
+  /** Portugal's, where the first screen and the Depot are. Null until the timetable is read, and where there is none. */
   rail: Railway | null;
   /** Why there is none. */
   none: string | null;
@@ -20,7 +19,7 @@ export interface Menu {
   /** The same screen by another address, which is where a drive comes back to. */
   stay(screen: ScreenName, ...parts: (string | number)[]): void;
   /** Into the cab of a train, at one of its calls. `back`: the address in the menu to come back to, if it is not the one in Drive. */
-  drive(train: TrainWithCalls, at: number, back?: string): void;
+  drive(train: Train, at: number, back?: string): void;
   /** Into the cab of a filmed ride. */
   ride(way: Omit<Way, "goes" | "arrived">): void;
   /** The screen that is on has something else behind it now; or the address is another, and is to be shown. */
@@ -40,8 +39,9 @@ export interface Screen {
   where: string;
   /** Where Escape leads, if not to the first screen. */
   up?: [ScreenName, ...string[]];
-  /** The moment it shows (ms), if not this one. */
+  /** The moment it shows (ms), if not this one; and by whose clocks, if not Portugal's. */
   moment?(): number;
+  rail?: Railway;
   /** Does what a key means here (keys.ts). */
   does(deed: Deed, key: string): void;
   /** The map or the train behind has come, or this screen is shown to one that is there. */

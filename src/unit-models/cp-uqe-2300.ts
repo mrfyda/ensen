@@ -15,6 +15,7 @@
 import * as THREE from "three";
 
 import { burning } from "./lamps.ts";
+import { fillText } from "./lettering.ts";
 import { litSaloon } from "./saloon.ts";
 import {
   acUnit, bogie, box, brushedTexture, canvasTexture, cpMark, equipment, flank, lerpTable, merge, noseLoft, pantograph, rod, roundRect, surface, toGroup,
@@ -165,8 +166,7 @@ function paintFront(ctx: CanvasRenderingContext2D, layer: Layer, number: string,
   if (layer !== "colour") return;
   cpMark(ctx, -0.76, Y(2.16), 0.46);
   ctx.fillStyle = "#f4f4f2";
-  ctx.font = "italic 700 0.185px Helvetica, Arial, sans-serif";
-  ctx.fillText(number, 0.72, Y(2.17));
+  fillText(ctx, "italic 700 0.18px Helvetica, Arial, sans-serif", number, 0.72, Y(2.179));
 }
 
 /** Where one car gets dirty, painted in metres from the solebar to the roof. */

@@ -13,6 +13,7 @@
 import * as THREE from "three";
 
 import { burning } from "./lamps.ts";
+import { fillText } from "./lettering.ts";
 import { litSaloon } from "./saloon.ts";
 import { box, canvasTexture, flank, lerpTable, merge, rod, roundRect, surface, toGroup } from "./shapes.ts";
 import { cpRibbon } from "./cp-logo.ts";
@@ -88,12 +89,12 @@ export function makeSorefame(gaugeM: number) {
     wall: lit(0x77766c), ceiling: lit(0x8a8a80, { side: THREE.DoubleSide }), floor: lit(0x26282a), tubes: lamps, seat: lit(0x40241b), curtain: lit(0x7d1f14),
     mark: standard(0xffffff, 0.5, 0, { transparent: true, map: canvasTexture(512, 260, (c) => { c.fillStyle = "#17191b"; cpRibbon(c, 2, 1, 508); }, true) }),
     number: standard(0xffffff, 0.5, 0, { map: canvasTexture(1024, 184, (c) => {
-      c.fillStyle = "#12509a"; c.fillRect(0, 0, 1024, 184); c.fillStyle = "#e9ecd8"; c.font = "700 128px 'DIN Condensed', 'Arial Narrow', Helvetica, sans-serif"; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(NUMBER, 512, 100, 940);
+      c.fillStyle = "#12509a"; c.fillRect(0, 0, 1024, 184); c.fillStyle = "#e9ecd8"; c.textAlign = "center"; c.textBaseline = "middle"; fillText(c, "700 128px 'DIN Condensed', 'Arial Narrow', Helvetica, sans-serif", NUMBER, 512, 100, 940);
     }, true) }),
     // What could be read on this coach and a sister of the same size; the rest is left as empty boxes.
     panel: standard(0xffffff, 0.5, 0, { map: canvasTexture(2048, 90, (c) => {
       c.fillStyle = "#12509a"; c.fillRect(0, 0, 2048, 90); c.strokeStyle = c.fillStyle = "#dfe3c6"; c.lineWidth = 3; c.textBaseline = "middle";
-      const say = (t: string, x: number, y: number, h: number) => { c.font = `600 ${h}px 'Arial Narrow', Helvetica, sans-serif`; c.fillText(t, x, y); };
+      const say = (t: string, x: number, y: number, h: number) => { fillText(c, `600 ${h}px 'Arial Narrow', Helvetica, sans-serif`, t, x, y); };
       for (const [x, w] of [[14, 74], [92, 62], [158, 150], [312, 90], [406, 34], [720, 108], [1340, 150], [1496, 140], [1640, 74], [1718, 130]]) c.strokeRect(x, 10, w, 70);
       say("140", 20, 47, 44); say("CP", 212, 28, 28); say("RENFE", 172, 62, 28); say("Freio  KE-P", 866, 47, 40); say("26.62 m", 1362, 28, 28); say("19.00 m", 1362, 62, 28);
     }, true) }),

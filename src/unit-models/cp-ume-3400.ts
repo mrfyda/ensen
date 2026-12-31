@@ -17,6 +17,7 @@
 import * as THREE from "three";
 
 import { burning } from "./lamps.ts";
+import { fillText } from "./lettering.ts";
 import { foldingMirror } from "./mirrors.ts";
 import { litSaloon } from "./saloon.ts";
 import {
@@ -218,8 +219,7 @@ function paintFront(ctx: CanvasRenderingContext2D, layer: Layer, number: string,
   if (layer !== "colour") return;
   ctx.save(); ctx.translate(-0.583, Y(2.045)); mark(ctx, 0.34, "#f4f4f2"); ctx.restore();
   ctx.fillStyle = "#f4f4f2";
-  ctx.font = "italic 700 0.165px Helvetica, Arial, sans-serif";
-  ctx.fillText(number, 0.52, Y(2.035));
+  fillText(ctx, "italic 700 0.16px Helvetica, Arial, sans-serif", number, 0.52, Y(2.035));
 }
 
 /** One car side in metres, along the car's x. */
@@ -261,8 +261,8 @@ function paintSide(ctx: CanvasRenderingContext2D, car: Car, side: Side, layer: "
   const start = side > 0 ? END_M - 5.0 : END_M - 3.105;
   from(start + side * 0.248, 3.385, () => mark(ctx, 0.495, INK));
   from(start + side * 0.59, 3.375, () => {
-    ctx.fillStyle = INK; ctx.textAlign = "left"; ctx.font = "600 0.112px Helvetica, Arial, sans-serif";
-    ctx.fillText("COMBOIOS DE PORTUGAL", 0, 0, 1.285);
+    ctx.fillStyle = INK; ctx.textAlign = "left";
+    fillText(ctx, "600 0.11px Helvetica, Arial, sans-serif", "COMBOIOS DE PORTUGAL", 0, 0, 1.285);
   });
   // Who the first doors are for: a wheelchair, a pram, a surfboard.
   const person = (x: number, h: number) => {

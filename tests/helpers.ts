@@ -23,6 +23,7 @@ import type {
   MetaStation, ServiceCommand, ServiceEvent, ServiceRunner, ServiceRunnerOpts, ServiceView,
 } from "../src/engine/service-runner.ts";
 import type { LinesCatalogue, RouteMeta, RouteTelemetry, RouteConfig, TrainProfile } from "../schemas/types.js";
+import type { UnitModel } from "../src/content/trains.ts";
 import type { CoordinateInput } from "../src/engine/engine-coordinate.ts";
 
 /** One scripted move's own output — the events and commands it alone produced. */
@@ -390,6 +391,13 @@ export {
 /** Node has no canvas for the Unit models to paint their textures on, so one that paints nothing stands in. */
 export function paintNothing(): void {
   (globalThis as { document?: unknown }).document = { createElement: blankCanvas };
+}
+/** The model of a Unit as it is made in code; or as made in Blender, where there is no other. Wants `paintNothing` first. */
+export async function modelOf(id: string): Promise<UnitModel> {
+  const profile = YAML.parse(readRepo(`trains/${id}/profile.yaml`)) as TrainProfile;
+  if (fs.existsSync(path.join(ROOT, `src/unit-models/${id}.ts`))) return (await import(`../src/unit-models/${id}.ts`)).default(profile);
+  globalThis.fetch = async (url) => new Response(fs.readFileSync(path.join(ROOT, String(url))));
+  return (await import(`../src/unit-models/${id}-blender.ts`)).default(profile);
 }
 function blankCanvas() {
   const canvas = { width: 1, height: 1, getContext: () => ctx };

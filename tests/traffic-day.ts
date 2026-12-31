@@ -6,6 +6,7 @@
 //    pnpm traffic:day                     a Wednesday, 03:00 to 04:00 the next day
 //    pnpm traffic:day 2027-01-17          another date
 //    --from 6 --to 10                     only these hours
+//    --country japan                      another country's trains
 //    --blind N                            train N sees no signals, to see the check fail
 //
 //  Trains that wait for one another although all are on time are listed: each
@@ -17,9 +18,9 @@
 import { parseArgs } from "node:util";
 
 import { trafficServices } from "../src/content/traffic-services.ts";
-import { lisbonTime } from "../src/content/timetable.ts";
+import { clocksOf } from "../src/content/timetable.ts";
 import { createTraffic } from "../src/engine/traffic.ts";
-import { openSignals, openSources } from "./sources.ts";
+import { filesOf, openSignals, openSources } from "./sources.ts";
 import { watch } from "./traffic-check.ts";
 
 import type { Fault } from "./traffic-check.ts";
@@ -27,14 +28,14 @@ import type { Train } from "../src/engine/traffic.ts";
 
 const { values: opts, positionals: [date = "2027-01-13"] } = parseArgs({
   allowPositionals: true,
-  options: { from: { type: "string", default: "3" }, to: { type: "string", default: "28" }, blind: { type: "string" } },
+  options: { from: { type: "string", default: "3" }, to: { type: "string", default: "28" }, blind: { type: "string" }, country: { type: "string", default: "portugal" } },
 });
 const HOUR = 3600;
 /** A wait worth listing (s), and the longest that anything in the rules explains. */
 const NOTED_S = 30, TOO_LONG_S = 1800;
 
 const began = performance.now(), startS = Number(opts.from) * HOUR, endS = Number(opts.to) * HOUR;
-const sources = openSources(), signals = openSignals(), midnight = lisbonTime(date, "00:00");
+const files = filesOf(opts.country), sources = openSources(files), signals = openSignals(files), midnight = clocksOf(sources.timetable).moment(date, "00:00");
 const at = (s: number) => new Date(midnight.getTime() + s * 1000);
 const services = await trafficServices(sources, at(startS), at(endS - 2 * HOUR), midnight);
 const traffic = createTraffic({ signals, services, startS }), look = watch(signals);

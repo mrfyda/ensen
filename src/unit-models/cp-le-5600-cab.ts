@@ -25,6 +25,7 @@ import * as THREE from "three";
 
 import { createInstruments } from "../hud-skins/cp-le-5600.ts";
 import { angleOf, cabKit, DIN, grainMap, hourglass, painted, printed, SANS, tile, wearMap } from "./cab-kit.ts";
+import { fillText } from "./lettering.ts";
 import { cpMark, surface } from "./shapes.ts";
 
 import type { TrainProfile } from "../../schemas/types.js";
@@ -50,8 +51,8 @@ const effortAngle = (kn: number) => (kn < 0 ? angleOf(BRAKE, -kn) : angleOf(PULL
 const INK = "#ecebe4";
 const write = (c: Ctx, text: string, x: number, y: number, h: number, weight = 600, font = SANS) => {
   c.save(); c.translate(x, y); c.scale(h / 72, h / 72);
-  c.font = `${weight} 100px ${font}`; c.textAlign = "center"; c.textBaseline = "alphabetic";
-  c.fillText(text, 0, 36); c.restore();
+  c.textAlign = "center"; c.textBaseline = "alphabetic";
+  fillText(c, `${weight} 100px ${font}`, text, 0, 36); c.restore();
 };
 const line = (c: Ctx, ...pts: Pt[]) => { c.beginPath(); pts.forEach(([x, y]) => c.lineTo(x, y)); c.stroke(); };
 
@@ -200,8 +201,8 @@ export default (P: TrainProfile): CabModel => {
     if (kmh === shownKmh) return;
     shownKmh = kmh;
     digitsCtx.fillStyle = "#5c0a12"; digitsCtx.fillRect(0, 0, 200, 88);
-    digitsCtx.fillStyle = "#ff8f8a"; digitsCtx.font = "700 74px ui-monospace, Menlo, monospace"; digitsCtx.textAlign = "center"; digitsCtx.textBaseline = "middle";
-    digitsCtx.fillText(String(kmh).padStart(3, "0"), 100, 48);
+    digitsCtx.fillStyle = "#ff8f8a"; digitsCtx.textAlign = "center"; digitsCtx.textBaseline = "middle";
+    fillText(digitsCtx, "700 74px ui-monospace, Menlo, monospace", String(kmh).padStart(3, "0"), 100, 48);
     digits.needsUpdate = true;
   };
 

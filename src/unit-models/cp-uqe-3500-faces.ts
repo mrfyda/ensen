@@ -4,6 +4,7 @@
 import * as THREE from "three";
 
 import { angleOf, SANS, say } from "./cab-kit.ts";
+import { fillText } from "./lettering.ts";
 
 import type { DialFace, Paint } from "./cab-kit.ts";
 
@@ -71,19 +72,19 @@ export const paintMenu: Paint = (c) => {
   g.addColorStop(0, "#a9b487"); g.addColorStop(0.5, "#cbd6a0"); g.addColorStop(1, "#c2cd8d");
   c.fillStyle = g; c.fillRect(0, 0, 1056, 792);
   c.fillStyle = "#3c4636"; c.textBaseline = "middle";
-  c.font = `500 29px ${SANS}`; c.textAlign = "center"; c.fillText("MENU DE CONTROLO", 535, 42);
-  c.textAlign = "left"; c.font = `400 26px ${SANS}`;
+  c.textAlign = "center"; fillText(c, `500 29px ${SANS}`, "MENU DE CONTROLO", 535, 42);
+  c.textAlign = "left";
   ["Sistema centralizado de avarias", "Dados sobre o comboio", "Menu de informação do comboio"].forEach((t, i) => {
     const y = 282 + i * 131;
-    c.fillStyle = "#3c4636"; c.fillText(t, 98, y);
+    c.fillStyle = "#3c4636"; fillText(c, `400 26px ${SANS}`, t, 98, y);
     c.fillStyle = "#7d7424"; c.fillRect(790, y - 24, 106, 52);
     c.fillStyle = "#c9b52c"; c.fillRect(796, y - 18, 94, 40);
   });
-  c.fillStyle = "#4d4712"; c.font = `600 25px ${SANS}`; c.textAlign = "center"; c.fillText("MENU", 843, 546);
+  c.fillStyle = "#4d4712"; c.textAlign = "center"; fillText(c, `600 25px ${SANS}`, "MENU", 843, 546);
 };
 export const paintMaker: Paint = (c) => {
   c.fillStyle = "#c9ccd0"; c.textAlign = "center"; c.textBaseline = "middle";
-  c.font = `700 74px ${SANS}`; c.letterSpacing = "9px"; c.fillText("GEC ALSTHOM", 416, 104, 800);
+  c.letterSpacing = "9px"; fillText(c, `700 74px ${SANS}`, "GEC ALSTHOM", 416, 104, 800);
   c.fillRect(8, 160, 816, 26);
   c.fillStyle = "#d4552a"; c.beginPath(); c.moveTo(392, 14); c.lineTo(440, 14); c.lineTo(416, 54); c.fill();
 };

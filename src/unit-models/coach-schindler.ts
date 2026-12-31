@@ -13,6 +13,7 @@
 import * as THREE from "three";
 
 import { burning } from "./lamps.ts";
+import { fillText } from "./lettering.ts";
 import { litSaloon } from "./saloon.ts";
 import { box, canvasTexture, flank, lerpTable, merge, rod, roundRect, surface, toGroup } from "./shapes.ts";
 import { cpRibbon } from "./cp-logo.ts";
@@ -85,10 +86,10 @@ export function makeSchindler(gaugeM: number) {
     mark: standard(0xffffff, 0.5, 0, { transparent: true, map: canvasTexture(1536, 320, (c) => {
       c.scale(1536 / 2.95, 1536 / 2.95);
       c.fillStyle = "#f0f0ec"; cpRibbon(c, 0.02, 0.13, 0.68);
-      c.textBaseline = "middle"; c.font = "500 0.24px 'DIN Condensed', 'Arial Narrow', Helvetica, sans-serif";
-      c.fillText("COMBOIOS DE PORTUGAL", 0.8, 0.3, 2.05);
+      c.textBaseline = "middle";
+      fillText(c, "500 0.24px 'DIN Condensed', 'Arial Narrow', Helvetica, sans-serif", "COMBOIOS DE PORTUGAL", 0.8, 0.3, 2.05);
     }, true) }),
-    two: standard(0xffffff, 0.6, 0, { transparent: true, map: canvasTexture(64, 96, (c) => { c.fillStyle = "#151515"; c.font = "500 92px Helvetica, Arial, sans-serif"; c.textAlign = "center"; c.fillText("2", 32, 80); }, true) }),
+    two: standard(0xffffff, 0.6, 0, { transparent: true, map: canvasTexture(64, 96, (c) => { c.fillStyle = "#151515"; c.textAlign = "center"; fillText(c, "500 92px Helvetica, Arial, sans-serif", "2", 32, 80); }, true) }),
   };
 
   const add = (parts: Parts, m: THREE.Material, ...g: THREE.BufferGeometry[]) => { parts.set(m, [...(parts.get(m) ?? []), ...g]); };

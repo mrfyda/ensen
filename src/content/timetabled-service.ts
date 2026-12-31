@@ -1,8 +1,8 @@
 // ─────────────────────────────────────────────────────────────────────────
-//  TIMETABLED SERVICE — one of CP's trains on one date, as something to drive.
+//  TIMETABLED SERVICE — one train of a timetable on one date, as something to drive.
 //
 //  Joins the three things that each know a part of it: the timetable (which
-//  stations, when, and in which Unit), the national network (which track, how
+//  stations, when, and in which Unit), the country's network (which track, how
 //  high, how fast) and the Unit's profile (how long). What comes out is what a
 //  Route package would have given: `runner` goes to the Service runner as it is,
 //  and `track` has the shape of a Route's.
@@ -14,10 +14,10 @@
 
 import { noseAt } from "../engine/traffic.ts";
 import { unpack } from "./packed.ts";
-import { trainOn } from "./timetable.ts";
+import { clocksOf, trainOn } from "./timetable.ts";
 
 import type { FilmWay } from "./film-way.ts";
-import type { Call, TimetabledTrain } from "./timetable.ts";
+import type { Call, Clocks, TimetabledTrain } from "./timetable.ts";
 import type { MetaStation, ServiceRunnerOpts } from "../engine/service-runner.ts";
 import type { NetworkPaths, NetworkPiece, RailwayNetwork, RouteTrack, Timetable, TrainProfile } from "../../schemas/types.js";
 
@@ -29,7 +29,14 @@ export interface ServiceSources<U extends UnitFacts> {
   unit(id: string): Promise<U>;
 }
 
-export type UnitFacts = Pick<TrainProfile, "name" | "spec" | "physics" | "safety">;
+export type UnitFacts = Pick<TrainProfile, "name" | "spec" | "physics" | "safety"> & Partial<Pick<TrainProfile, "cars">>;
+
+/** How long a Unit is over its couplers (m). */
+export function unitM({ name, spec, cars }: UnitFacts): number {
+  const lengthM = spec.lengthM ?? cars?.reduce((sum, c) => sum + c.lengthM, 0);
+  if (!lengthM) throw new Error(`${name} gives no length, so it has no place along a platform`);
+  return lengthM;
+}
 
 /** Metres along a run, from where the nose stands at its first call. */
 export interface Stretch { fromM: number; toM: number }
@@ -110,8 +117,7 @@ export async function timetabledService<U extends UnitFacts>(
   if (!found) return null;
   const { calls, ...train } = found;
   const unit = await sources.unit(train.train);
-  if (!unit.spec.lengthM) throw new Error(`${train.train} gives no length, so it has no place along a platform`);
-  const coupledUnits = train.units ?? 1, lengthM = unit.spec.lengthM * coupledUnits;
+  const coupledUnits = train.units ?? 1, lengthM = unitM(unit) * coupledUnits;
 
   const stops = calls.map((c) => c.station.id).join();
   const path = sources.paths.paths.find((p) => p.runs.flatMap((r, i) => r.calls.slice(i && 1)).map((c) => c.stop).join() === stops);
@@ -121,15 +127,15 @@ export async function timetabledService<U extends UnitFacts>(
   const service = { name: `${train.category} ${number}`, from: calls[0].station.name, to: calls.at(-1)!.station.name };
   let first = 0;
   for (const run of path.runs) {
-    runs.push(await layRun(net, run, calls.slice(first, first + run.calls.length), { unit, lengthM, service, startsAt: calls[0].dep! }));
+    runs.push(await layRun(net, run, calls.slice(first, first + run.calls.length), { unit, lengthM, service, startsAt: calls[0].dep!, clocks: clocksOf(sources.timetable) }));
     first += run.calls.length - 1;
   }
   return { ...train, unit, coupledUnits, couplingAssumed: train.units == null, lengthM, path: path.id, runs };
 }
 
-interface Train { unit: UnitFacts; lengthM: number; service: ServiceRunnerOpts["service"]; startsAt: Date }
+interface Train { unit: UnitFacts; lengthM: number; service: ServiceRunnerOpts["service"]; startsAt: Date; clocks: Clocks }
 
-async function layRun(net: Tracks, run: Run, calls: Call[], { unit, lengthM, service, startsAt }: Train): Promise<ServiceRun> {
+async function layRun(net: Tracks, run: Run, calls: Call[], { unit, lengthM, service, startsAt, clocks }: Train): Promise<ServiceRun> {
   await net.load(run.sections.map((i) => net.pieceOf(i)));
   const before = (await net.straightOn(-run.sections[0], BEHIND_M)).reverse().map((i) => -i);
   const sections = [...before, ...run.sections, ...await net.straightOn(run.sections.at(-1)!, BEYOND_M)];
@@ -186,10 +192,10 @@ async function layRun(net: Tracks, run: Run, calls: Call[], { unit, lengthM, ser
   return {
     runner: {
       stations,
-      anchor: { wallClock: startsAt.toLocaleTimeString("en-GB", { timeZone: "Europe/Lisbon" }), sourceT: 0, synthetic: false },
+      anchor: { wallClock: clocks.time(startsAt), sourceT: 0, synthetic: false },
       posAtSourceT: placeAt(stands.flatMap((c, i) => [times[i].arr, times[i].dep].flatMap((t) => (t == null ? [] : [[t, c.posM]])))),
       limits: limits.filter((l) => l.toM > -lengthM && l.fromM < end)
-        .map((l) => ({ fromKm: Math.max(-lengthM, l.fromM) / 1000, toKm: Math.min(end, l.toM) / 1000, kmh: l.kmh, source: l.assumed ? NO_SOURCE : LIMIT_SOURCE, ...(l.assumed ? { assumed: true } : {}) })),
+        .map((l) => ({ fromKm: Math.max(-lengthM, l.fromM) / 1000, toKm: Math.min(end, l.toM) / 1000, kmh: l.kmh, source: l.assumed ? NO_SOURCE : net.limitSource, ...(l.assumed ? { assumed: true } : {}) })),
       service,
       totalM: Math.min(s.at(-1)! - start, end + BEYOND_M),
       unitMaxKmh: unit.physics.maxSpeed,
@@ -353,6 +359,8 @@ class Tracks {
     if (!section) throw new Error(`track ${Math.abs(i)} is not in piece ${this.pieceOf(i)}`);
     return section;
   }
+
+  get limitSource(): string { return this.from.index.source.limits ?? LIMIT_SOURCE; }
 
   platformsAt(i: number) { return this.platforms.get(Math.abs(i)) ?? []; }
 

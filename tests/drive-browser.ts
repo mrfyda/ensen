@@ -9,6 +9,7 @@
 //
 //    --url URL        where the game is served   (http://localhost:5173/)
 //    --chrome FILE    the browser to use         ($CHROME, or the Chrome that is installed)
+//    --country japan  another country's trains
 //    --speed N        steps of 50 ms a frame, 0 for real time        (20)
 //    --change S       drive each twice, the second time with F pressed every so many seconds: the film,
 //                     the built world, and back. The two scorecards must be the same to the last figure.
@@ -27,7 +28,7 @@ import { timetabledService } from "../src/content/timetabled-service.ts";
 import { trafficAt, trainsAround } from "../src/content/traffic-services.ts";
 import { createServiceRunner } from "../src/engine/service-runner.ts";
 import { drive } from "./drive.ts";
-import { openSignals, openSources } from "./sources.ts";
+import { filesOf, openSignals, openSources } from "./sources.ts";
 
 import type { Scorecard } from "../src/engine/service-runner.ts";
 import type { Traffic } from "../src/engine/traffic.ts";
@@ -47,11 +48,11 @@ const { values: o, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     url: { type: "string", default: "http://localhost:5173/" }, chrome: { type: "string", default: process.env.CHROME }, speed: { type: "string", default: "20" },
-    metres: { type: "string" }, shots: { type: "string" }, every: { type: "string", default: "0" }, outside: { type: "boolean", default: false }, change: { type: "string" },
+    metres: { type: "string" }, shots: { type: "string" }, every: { type: "string", default: "0" }, outside: { type: "boolean", default: false }, change: { type: "string" }, country: { type: "string" },
   },
 });
 
-const sources = openSources(), signals = openSignals();
+const files = filesOf(o.country ?? null), sources = openSources(files), signals = openSignals(files);
 
 /** Each leg's scorecard, as the same autopilot among the same trains makes it with no page. */
 async function withoutScreen(number: number, date: string, from?: string, to?: string): Promise<Scorecard[]> {
@@ -80,7 +81,7 @@ for (const train of positionals.length ? positionals : DEFAULT) for (const chang
   page.on("console", (m) => { if (["error", "warning"].includes(m.type()) && !/GPU stall|status of 404/.test(m.text())) problems.push(`${m.type()}: ${m.text().slice(0, 300)}`); });
   const shot = async (what: string) => { if (o.shots) await page.screenshot({ path: path.join(o.shots, `${number}-${what}.jpg`), type: "jpeg", quality: 85 }); };
   try {
-    const query = new URLSearchParams({ ...(filmed ? { route: number } : { service: number, date }), ...(from ? { from } : {}), ...(to ? { to } : {}) });
+    const query = new URLSearchParams({ ...(o.country ? { country: o.country } : {}), ...(filmed ? { route: number } : { service: number, date }), ...(from ? { from } : {}), ...(to ? { to } : {}) });
     await page.goto(new URL(`route.html?${query}`, o.url).href);
     await page.waitForFunction(() => "__ensen" in window || document.querySelector(".not-yet"), null, { timeout: 60_000 });
     if (await page.$(".not-yet")) throw new Error((await page.innerText(".not-yet")).replaceAll("\n", " "));

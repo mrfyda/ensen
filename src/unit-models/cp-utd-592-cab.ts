@@ -33,6 +33,7 @@ import * as THREE from "three";
 
 import { createInstruments } from "../hud-skins/cp-utd-592.ts";
 import { angleOf, cabKit, grainMap, painted, printed, SANS, tile, wearMap } from "./cab-kit.ts";
+import { fillText } from "./lettering.ts";
 import { cpMark } from "./shapes.ts";
 
 import type { TrainProfile } from "../../schemas/types.js";
@@ -62,9 +63,8 @@ const write = (c: Ctx, text: string, x: number, y: number, h: number, weight = 6
   c.save();
   c.translate(x, y);
   c.scale(h / 72, h / 72);
-  c.font = `${weight} 100px ${font}`;
   c.textAlign = "center"; c.textBaseline = "alphabetic";
-  c.fillText(text, 0, 36);
+  fillText(c, `${weight} 100px ${font}`, text, 0, 36);
   c.restore();
 };
 const stroke = (c: Ctx, ...pts: Pt[]) => { c.beginPath(); pts.forEach(([x, y]) => c.lineTo(x, y)); c.stroke(); };
@@ -554,8 +554,8 @@ export default (P: TrainProfile): CabModel => {
       if (text === shown) return;
       shown = text;
       ctx.fillStyle = "#200406"; ctx.fillRect(0, 0, 192, 80);
-      ctx.fillStyle = "#ff2a30"; ctx.font = "700 66px ui-monospace, Menlo, monospace"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-      ctx.fillText(text, 96, 44);
+      ctx.fillStyle = "#ff2a30"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      fillText(ctx, "700 66px ui-monospace, Menlo, monospace", text, 96, 44);
       digits.needsUpdate = true;
     };
     mesh(new THREE.CircleGeometry(0.0536, 64), M.glass, [0, 0, 0.0085], d);
@@ -643,7 +643,7 @@ export default (P: TrainProfile): CabModel => {
     sheet(side, 0.07, -0.2545, 0.13, 0.081, (c) => {
       c.fillStyle = "#c9cbcb"; c.fillRect(0.071, -0.2535, 0.127, 0.0785);
       c.fillStyle = "#33353a"; c.textAlign = "left"; c.textBaseline = "alphabetic";
-      const line = (t: string, x: number, y: number, h: number) => { c.save(); c.translate(x, y); c.scale(h / 72, h / 72); c.font = `600 100px ${SANS}`; c.fillText(t, 0, 0); c.restore(); };
+      const line = (t: string, x: number, y: number, h: number) => { c.save(); c.translate(x, y); c.scale(h / 72, h / 72); fillText(c, `600 100px ${SANS}`, t, 0, 0); c.restore(); };
       line("CONVEL AUTORIZADO", 0.0745, -0.2455, 0.0042); line("Códigos de Erro do Sistema - Categoria A", 0.0745, -0.238, 0.0042);
       // The codes themselves are not legible.
       c.strokeStyle = "rgba(70,74,80,0.55)"; c.lineWidth = 0.0003;

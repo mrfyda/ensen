@@ -18,6 +18,7 @@ import * as THREE from "three";
 
 import { createInstruments } from "../hud-skins/cp-ute-3150.ts";
 import { angleOf, cabKit, DIN, grainMap, painted, printed, SANS, say, tile, wearMap } from "./cab-kit.ts";
+import { fillText } from "./lettering.ts";
 
 import type { TrainProfile } from "../../schemas/types.js";
 import type { CabModel, CabState } from "../content/trains.ts";
@@ -155,8 +156,8 @@ export default (P: TrainProfile): CabModel => {
   const etched = (parent: THREE.Object3D, text: string, x: number, y: number, h: number) => {
     const w = h * (text.length * 0.5 + 0.5);
     mesh(plate(w, h * 1.4), printed(painted(Math.round((w / h) * 90), 126, (c) => {
-      c.fillStyle = "#1b1d1f"; c.textAlign = "center"; c.textBaseline = "middle"; c.font = `600 88px ${DIN}`;
-      c.fillText(text, c.canvas.width / 2, 66, c.canvas.width * 0.98);
+      c.fillStyle = "#1b1d1f"; c.textAlign = "center"; c.textBaseline = "middle";
+      fillText(c, `600 88px ${DIN}`, text, c.canvas.width / 2, 66, c.canvas.width * 0.98);
     }), 0.02, true), [x, y, 0.0009], parent);
   };
 
@@ -206,8 +207,8 @@ export default (P: TrainProfile): CabModel => {
   // Reads 0.0 in the photograph, standing: taken to be the speed.
   const digits = display(speedo.group, [-0.002, -0.057, 0.0147], 0.036, 0.012, 288, 1.6, (c, text) => {
     c.fillStyle = "#1c0404"; c.fillRect(0, 0, 288, 96);
-    c.fillStyle = "#ff3322"; c.font = "700 74px ui-monospace, Menlo, monospace"; c.textAlign = "right"; c.textBaseline = "middle";
-    c.fillText(text, 270, 52);
+    c.fillStyle = "#ff3322"; c.textAlign = "right"; c.textBaseline = "middle";
+    fillText(c, "700 74px ui-monospace, Menlo, monospace", text, 270, 52);
   });
 
   const tileFace = (l: Lamp) => printed(painted(256, 256, (c) => {
@@ -253,7 +254,7 @@ export default (P: TrainProfile): CabModel => {
     mesh(plate(w * 0.97, h * 0.94), printed(painted(Math.round(w * 8000), Math.round(h * 8000), (c) => {
       c.fillStyle = "#cbc9bd"; c.fillRect(0, 0, c.canvas.width, c.canvas.height);
       c.fillStyle = "#23262a"; c.textAlign = "center"; c.textBaseline = "middle";
-      for (const [text, dy, size] of rows) { c.font = `600 ${size * 8000}px ${DIN}`; c.fillText(text, c.canvas.width / 2, c.canvas.height / 2 - dy * 8000); }
+      for (const [text, dy, size] of rows) { fillText(c, `600 ${size * 8000}px ${DIN}`, text, c.canvas.width / 2, c.canvas.height / 2 - dy * 8000); }
     }), 0.1), [x, y, z + 0.0002], parent);
   };
   engraved(left.frame, left.put(0.266, 0.221), 0.044, 0.01, [["PRESSÃO CF", 0, 0.007]]);
@@ -289,10 +290,10 @@ export default (P: TrainProfile): CabModel => {
       c.beginPath(); c.roundRect(X(0.07), Y(0.232), X(0.35) - X(0.07), Y(0.018) - Y(0.232), 34); c.stroke();
       c.fillStyle = "#07080a"; c.fillRect(X(0.094), Y(0.246), X(0.142) - X(0.094), 110);
       c.fillStyle = "#2f8fd8"; c.textAlign = "center"; c.textBaseline = "middle";
-      c.font = `800 74px ${SANS}`; c.fillText("TMI", X(0.118), Y(0.236)); c.font = `600 30px ${SANS}`; c.fillText("TEMOINSA", X(0.118), Y(0.224));
+      fillText(c, `800 74px ${SANS}`, "TMI", X(0.118), Y(0.236)); fillText(c, `600 30px ${SANS}`, "TEMOINSA", X(0.118), Y(0.224));
       c.lineWidth = 10;
       line(c, [X(0.078), Y(0.176)], [X(0.108), Y(0.176)], [X(0.108), Y(0.156)], [X(0.126), Y(0.156)]); line(c, [X(0.084), Y(0.134)], [X(0.096), Y(0.134)], [X(0.096), Y(0.164)], [X(0.108), Y(0.164)]);
-      c.font = "700 58px ui-monospace, Menlo, monospace"; c.fillText("INK", X(0.142), Y(0.149));
+      fillText(c, "700 58px ui-monospace, Menlo, monospace", "INK", X(0.142), Y(0.149));
       c.fillStyle = "#dfe6ea"; c.fillRect(X(0.128), Y(0.212), X(0.318) - X(0.128), Y(0.163) - Y(0.212)); c.fillRect(X(0.08), Y(0.092), X(0.335) - X(0.08), Y(0.03) - Y(0.092));
       // Its keys: a block of three columns, then the rest.
       for (let r = 0; r < 2; r++) for (let k = 0; k < 15; k++) {
@@ -383,8 +384,8 @@ export default (P: TrainProfile): CabModel => {
     c.clearRect(0, 0, 900, 252);
     c.strokeStyle = c.fillStyle = "#1d1f21"; c.lineWidth = 9;
     c.beginPath(); c.roundRect(20, 20, 860, 212, 100); c.stroke();
-    c.font = `500 150px ${SANS}`; c.textAlign = "center"; c.textBaseline = "middle";
-    ["•", "3", "2", "1", "0"].forEach((t, i) => c.fillText(t, 120 + i * 165, 132));
+    c.textAlign = "center"; c.textBaseline = "middle";
+    ["•", "3", "2", "1", "0"].forEach((t, i) => fillText(c, `500 150px ${SANS}`, t, 120 + i * 165, 132));
   }), 0.02, true), [0, 0, 0], figures);
   mesh(new THREE.CylinderGeometry(0.058, 0.058, 0.003, 64), M.rubber, [AXIS[0], 0.0035, AXIS[2]]);
   const controller = new THREE.Group();

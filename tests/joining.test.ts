@@ -3,16 +3,14 @@
 
 import { beforeAll, test } from "vitest";
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import * as THREE from "three";
-import { parse as parseYaml } from "yaml";
 
 import { UNIT_MODEL_IDS } from "../src/content/trains.ts";
 import { join, joinCar } from "../src/unit-models/joining.ts";
 import { addGlare } from "../src/unit-models/lamps.ts";
 import { COATED, litSaloon } from "../src/unit-models/saloon.ts";
 import { weather } from "../src/unit-models/weathering.ts";
-import { paintNothing } from "./helpers.ts";
+import { modelOf, paintNothing } from "./helpers.ts";
 
 import type { UnitCar } from "../src/content/trains.ts";
 
@@ -75,7 +73,7 @@ test("a car of any train takes few draws, and nothing of it is lost", () => {
     return { draws, corners, box: new THREE.Box3().setFromObject(car.object) };
   };
   const all: Promise<void>[] = [...UNIT_MODEL_IDS].map(async (id) => {
-    const model = (await import(`../src/unit-models/${id}.ts`)).default(parseYaml(fs.readFileSync(`trains/${id}/profile.yaml`, "utf8")));
+    const model = await modelOf(id);
     for (const [k, car] of (model.build(0, 1, { origin: "Porto Campanhã", destination: "Aveiro", everyStation: true }) as UnitCar[]).entries()) {
       addGlare(car.object, car.leans);
       const before = count(car);

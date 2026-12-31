@@ -14,8 +14,9 @@ export interface DepotUnit {
   lengthM: number;
   /** Whether there is a picture of it, and it can be walked round. */
   modelled: boolean;
-  /** Without a model: its cars (m), and the ride that was filmed from it. */
+  /** Its cars (m), where it has no model. */
   cars?: number[];
+  /** The ride that was filmed from it. */
   film?: string;
 }
 

@@ -19,6 +19,7 @@ import * as THREE from "three";
 
 import { createInstruments } from "../hud-skins/cp-uqe-2300.ts";
 import { arcText, cabKit, grainMap, hourglass, painted, printed, SANS, say, tile, wearMap } from "./cab-kit.ts";
+import { fillText } from "./lettering.ts";
 
 import type { TrainProfile } from "../../schemas/types.js";
 import type { CabModel, CabState } from "../content/trains.ts";
@@ -230,8 +231,7 @@ export default (P: TrainProfile): CabModel => {
     c.shadowColor = "#ff1408";
     c.shadowBlur = 16;
     c.textAlign = "center"; c.textBaseline = "middle";
-    c.font = "italic 700 104px ui-monospace, Menlo, monospace";
-    c.fillText(text.padStart(3, "0"), 126, 66, 220);
+    fillText(c, "italic 700 104px ui-monospace, Menlo, monospace", text.padStart(3, "0"), 126, 66, 220);
     c.shadowBlur = 0;
   });
 
@@ -289,10 +289,10 @@ export default (P: TrainProfile): CabModel => {
   onStrip(0.151, 0.162, M.black, 0.022, 0.003);
   mesh(plate(0.156, 0.017), printed(painted(1248, 136, (c) => {
     c.fillStyle = "#0b0b0c"; c.fillRect(0, 0, 1248, 136);
-    c.fillStyle = "#dcdad2"; c.font = `400 58px ${SANS}`; c.textAlign = "center"; c.textBaseline = "middle";
+    c.fillStyle = "#dcdad2"; c.textAlign = "center"; c.textBaseline = "middle";
     for (const [x, t] of [[90, "1"], [178, "2"], [360, "1"], [540, "0"], [626, "8"], [806, "1"], [892, "1"], [978, "0"], [1150, "9"]] as const) {
       c.fillStyle = "#1c1c1e"; c.fillRect(x - 30, 14, 60, 108);
-      c.fillStyle = "#dcdad2"; c.fillText(t, x, 72);
+      c.fillStyle = "#dcdad2"; fillText(c, `400 58px ${SANS}`, t, x, 72);
     }
   }), 0.12), [0.179, -0.001, 0.0073], strip);
   mesh(disc(0.005, 0.003), M.steel, [0.272, -0.001, 0.005], strip);
@@ -313,8 +313,7 @@ export default (P: TrainProfile): CabModel => {
       c.beginPath(); c.arc(232, 150, 10, 0, 7); c.fill();
       c.lineWidth = 5; c.strokeStyle = "#3a3a38"; c.beginPath(); c.arc(232, 290, 10, 0, 7); c.stroke();
       const lines = SWITCHES[i].split("|");
-      c.font = `400 44px ${SANS}`;
-      if (lines[0]) lines.forEach((t, k) => c.fillText(t, 142, 420 + k * 52, 264));
+      if (lines[0]) lines.forEach((t, k) => fillText(c, `400 44px ${SANS}`, t, 142, 420 + k * 52, 264));
       else for (let k = 0; k < 2; k++) c.fillRect(62 + k * 18, 412 + k * 46, 160 - k * 36, 9);
     }), 0.03), [0, 0, 0.0006], g);
     screw(g, 0, -0.0305, 0.0006);
@@ -347,11 +346,10 @@ export default (P: TrainProfile): CabModel => {
     c.fillStyle = "#93a69c"; c.fillRect(0, 0, 896, 512);
     c.strokeStyle = c.fillStyle = "#2a3833";
     c.lineWidth = 4; c.strokeRect(14, 14, 120, 150);
-    c.font = "500 50px ui-monospace, Menlo, monospace"; c.textAlign = "left"; c.textBaseline = "middle";
-    text.split("\n").forEach((line, i) => c.fillText(line, 170, 66 + i * 84));
+    c.textAlign = "left"; c.textBaseline = "middle";
+    text.split("\n").forEach((line, i) => fillText(c, "500 50px ui-monospace, Menlo, monospace", line, 170, 66 + i * 84));
     c.fillRect(0, 456, 896, 4);
-    c.font = "500 36px ui-monospace, Menlo, monospace";
-    c.fillText("Motora:", 20, 486);
+    fillText(c, "500 36px ui-monospace, Menlo, monospace", "Motora:", 20, 486);
   });
 
   // ── Right: destination indicator, then the ground-to-train radio ───────
@@ -360,7 +358,7 @@ export default (P: TrainProfile): CabModel => {
     if (!text) return;
     mesh(plate(w * 0.62, h * 0.62), printed(painted(96, 96, (c) => {
       c.fillStyle = colour === 0x3a4044 ? "#c9cbc8" : "#2a2014";
-      c.font = `600 60px ${SANS}`; c.textAlign = "center"; c.textBaseline = "middle"; c.fillText(text, 48, 52);
+      c.textAlign = "center"; c.textBaseline = "middle"; fillText(c, `600 60px ${SANS}`, text, 48, 52);
     }), 0.05, true), [x, y, 0.0073], parent);
   };
   const dest = new THREE.Group(), [dx, dy] = destination.at([0.4674, -0.5143, -0.8425]);
@@ -434,7 +432,7 @@ export default (P: TrainProfile): CabModel => {
   mesh(plate(0.15, 0.1), printed(painted(900, 600, (c) => {
     c.fillStyle = "#d3d6c9"; c.fillRect(0, 0, 900, 600);
     c.fillStyle = "#3c7843"; c.fillRect(60, 40, 800, 58);
-    c.fillStyle = "#eef0e6"; c.font = `700 44px ${SANS}`; c.textAlign = "center"; c.fillText("INFORMAÇÃO", 450, 84);
+    c.fillStyle = "#eef0e6"; c.textAlign = "center"; fillText(c, `700 44px ${SANS}`, "INFORMAÇÃO", 450, 84);
     c.fillStyle = "#6d2a26"; c.fillRect(70, 150, 170, 120);
     c.fillStyle = "#79b77d"; for (const [x, y] of [[70, 300], [260, 230], [250, 400]]) c.fillRect(x, y, 130, 60);
     c.fillStyle = "#7d8078"; for (let i = 0; i < 13; i++) c.fillRect(440, 150 + i * 31, 330 + ((i * 97) % 90), 7);

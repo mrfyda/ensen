@@ -12,7 +12,7 @@ import { CAB_MID, LOCO_M, longHoodLeads } from "../src/unit-models/cp-ld-1400.ts
 import make1400Cab from "../src/unit-models/cp-ld-1400-cab.ts";
 import { addGlare, lampsOf } from "../src/unit-models/lamps.ts";
 import { printOf } from "../src/route/window-light.ts";
-import { paintNothing } from "./helpers.ts";
+import { modelOf, paintNothing } from "./helpers.ts";
 
 import type { Trip, UnitCar, UnitModel } from "../src/content/trains.ts";
 
@@ -27,7 +27,7 @@ const TRIPS: Record<string, Trip[]> = {
 const models = new Map<string, UnitModel>();
 beforeAll(async () => {
   paintNothing();
-  for (const id of UNIT_MODEL_IDS) models.set(id, (await import(`../src/unit-models/${id}.ts`)).default(profileOf(id)));
+  for (const id of UNIT_MODEL_IDS) models.set(id, await modelOf(id));
 }, 60_000);
 const eachTrain = (check: (cars: UnitCar[], id: string, model: UnitModel) => void) => {
   for (const [id, model] of models) for (const t of TRIPS[id] ?? [trip("Lisboa Rossio", "Sintra")]) check(model.build(0, 1, t), `${id} to ${t.destination}`, model);
@@ -91,11 +91,11 @@ test("every train shows white lamps ahead and red ones behind, however many Unit
   for (const [id, model] of models) for (const count of [1, 2]) {
     const cars = Array.from({ length: count }, (_, i) => model.build(i, count, (TRIPS[id] ?? [trip("Lisboa Rossio", "Sintra")])[0])).flat(), way = new THREE.Vector3();
     cars.forEach(({ object, leans }, k) => {
-      const lamps: Record<string, boolean[]> = { white: [], red: [] };
+      const lamps: Record<string, boolean[]> = { white: [], orange: [], red: [] };
       addGlare(object, leans);
       object.updateMatrixWorld(true);
-      object.traverse((it) => { for (const { name, faces } of lampsOf(it) ?? []) lamps[name].push(way.set(...faces).transformDirection(it.matrixWorld).x > 0.7); });
-      assert.ok(lamps.white.every((ahead) => ahead) && (lamps.white.length > 1) === !k, `${id}: white lamps on car ${k} of ${count} coupled`);
+      object.traverseVisible((it) => { for (const { name, faces } of lampsOf(it) ?? []) lamps[name].push(way.set(...faces).transformDirection(it.matrixWorld).x > 0.7); });
+      assert.ok([...lamps.white, ...lamps.orange].every((ahead) => ahead) && (lamps.white.length > 1) === !k, `${id}: white lamps on car ${k} of ${count} coupled`);
       assert.ok(!lamps.red.some((ahead) => ahead) && (lamps.red.length > 1) === (k === cars.length - 1), `${id}: red lamps on car ${k} of ${count} coupled`);
     });
   }

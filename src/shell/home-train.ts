@@ -15,10 +15,10 @@ const leaves = (t: TrainWithCalls) => t.calls[0].dep!.getTime();
 export const markOf = ({ train, calls }: TrainWithCalls) => `${train}/${calls[0].station.id}`;
 
 /** One of `trains`; when none leaves soon it is the first that does. `chance` gives a number from 0 to 1, like Math.random. */
-export function homeTrain(trains: readonly TrainWithCalls[], now: number, last: string | null, chance: () => number): TrainWithCalls | null {
-  const any = <T>(of: T[]) => of[Math.floor(chance() * of.length)], stationOf = (t: TrainWithCalls) => t.calls[0].station.id, [unit, station] = last?.split("/") ?? [];
+export function homeTrain<T extends TrainWithCalls>(trains: readonly T[], now: number, last: string | null, chance: () => number): T | null {
+  const any = <U>(of: U[]) => of[Math.floor(chance() * of.length)], stationOf = (t: TrainWithCalls) => t.calls[0].station.id, [unit, station] = last?.split("/") ?? [];
   const toCome = trains.filter((t) => leaves(t) >= now + LEAST_MS && !DARK.includes(t.calls[0].station.name)), soon = toCome.filter((t) => leaves(t) <= now + SOON_MS), others = soon.filter((t) => t.train !== unit && stationOf(t) !== station), some = others.length ? others : soon;
-  if (!some.length) return toCome.reduce<TrainWithCalls | null>((first, t) => (first && leaves(first) <= leaves(t) ? first : t), null);
+  if (!some.length) return toCome.reduce<T | null>((first, t) => (first && leaves(first) <= leaves(t) ? first : t), null);
   const one = any([...new Set(some.map((t) => t.train))]), own = some.filter((t) => t.train === one), from = any([...new Set(own.map(stationOf))]);
   return any(own.filter((t) => stationOf(t) === from));
 }

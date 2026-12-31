@@ -7,14 +7,16 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { parse } from "yaml";
 import { test } from "vitest";
 
-import { trainOn, trainsOn } from "../src/content/timetable.ts";
+import { PORTUGAL } from "../src/content/countries.ts";
+import { trainsOn } from "../src/content/timetable.ts";
 import { indexEnd } from "../src/media/film-index.ts";
 import { leftOf } from "../src/route/glide.ts";
 import { howFar, startsAs, told } from "../src/route/start-steps.ts";
 import { framing, hourAt, inBox, R, sunFrom, upAt, whole } from "../src/shell/earth.ts";
 import { deedOf, SAID, SAID_IN } from "../src/shell/keys.ts";
 import { Trains } from "../src/shell/map-trains.ts";
-import { countOver, doing, isOut, KINDS, nextOut, outAt, takenUpAt, whereIs } from "../src/shell/out.ts";
+import { countOver, doing, isOut, nextOut, outAt, takenUpAt, whereIs } from "../src/shell/out.ts";
+import { openRailway, trainIn } from "../src/shell/railway.ts";
 import { rideOf } from "../src/shell/rides.ts";
 import { from, placeOn, unstepped, Ways } from "../src/shell/ways.ts";
 
@@ -23,13 +25,15 @@ import type { Track } from "../src/shell/ways.ts";
 
 const near = (a: number, b: number, off: number, what = "") => assert.ok(Math.abs(a - b) <= off, `${what} ${a} is not ${b} to within ${off}`);
 const text = (file: string) => readFileSync(new URL(`../${file}`, import.meta.url), "utf8"), read = <T>(file: string) => JSON.parse(text(file)) as T;
+/** Portugal's trains of a day. */
+const portugal = () => openRailway(PORTUGAL, read<Timetable>("timetable/timetable.json")), ofDay = (rail = portugal()) => trainsOn(rail.timetable, DAY).flatMap((t) => (t.bus ? [] : { ...t, rail }));
 const HAS = existsSync(new URL("../timetable/timetable.json", import.meta.url)), DAY = "2026-12-30", at = (time: string) => Date.parse(`${DAY}T${time}Z`);
 
 test.skipIf(!HAS)("the trains that are out: the last that left first, none that has not left or has arrived", () => {
-  const tt = read<Timetable>("timetable/timetable.json"), all = trainsOn(tt, DAY).filter((t) => !t.bus), out = outAt(all, at("10:15"));
+  const all = ofDay(), out = outAt(all, at("10:15"));
   assert.ok(out.length > 50 && out.every((t) => isOut(t, at("10:15"))));
   assert.ok(out.every((t, i) => !i || t.calls[0].dep! <= out[i - 1].calls[0].dep!));
-  assert.deepEqual(new Set(out.map((t) => t.category)), new Set(Object.keys(KINDS)));
+  assert.deepEqual(new Set(out.map((t) => t.category)), new Set(Object.keys(PORTUGAL.categories)));
   const counts = countOver(all, at("00:00"), 600_000, 144);
   for (const i of [0, 30, 60, 61, 120, 143]) assert.equal(counts[i], all.filter((t) => isOut(t, at("00:00") + i * 600_000)).length, `at ${i * 10} min`);
   const first = nextOut(all, at("04:00"))!;
@@ -38,7 +42,7 @@ test.skipIf(!HAS)("the trains that are out: the last that left first, none that 
 });
 
 test.skipIf(!HAS)("what is said of a train, and where one can still get in", () => {
-  const t = trainOn(read<Timetable>("timetable/timetable.json"), 123, DAY)!, last = t.calls.length - 1, leaves = t.calls[0].dep!.getTime(), ends = t.calls[last].arr!.getTime();
+  const t = trainIn(portugal(), 123, DAY)!, last = t.calls.length - 1, leaves = t.calls[0].dep!.getTime(), ends = t.calls[last].arr!.getTime();
   assert.match(doing(t, leaves - 60_000), /^Leaves Lisboa Santa Apolónia at \d\d:\d\d\.$/);
   assert.match(doing(t, leaves + 60_000), /^Next Lisboa Oriente at \d\d:\d\d\. \d+\skm\/\u2060h\.$/);
   assert.match(doing(t, t.calls[1].arr!.getTime() + 1000), /^Stands at Lisboa Oriente until/);
@@ -48,7 +52,7 @@ test.skipIf(!HAS)("what is said of a train, and where one can still get in", () 
 });
 
 test.skipIf(!HAS)("every train of a day has a way on the map, and is on it where it calls", () => {
-  const tt = read<Timetable>("timetable/timetable.json"), ways = new Ways(read<NetworkPaths>("network/paths.json"), read<Track>("assets/map/track.json")), all = trainsOn(tt, DAY).filter((t) => !t.bus);
+  const ways = new Ways(read<NetworkPaths>("network/paths.json"), read<Track>("assets/map/track.json")), all = ofDay();
   const trains = new Trains(all.map((t) => ({ key: String(t.number), says: "", colour: "", stops: t.calls.map((c) => c.station.id).join(), times: Float64Array.from(t.calls.flatMap(({ arr, dep }) => [arr?.getTime() ?? NaN, dep?.getTime() ?? NaN])) })), ways);
   for (const t of all) for (const c of [t.calls[0], t.calls[t.calls.length >> 1], t.calls.at(-1)!]) {
     const { at: p } = trains.one(String(t.number), (c.dep ?? c.arr)!.getTime())!;
