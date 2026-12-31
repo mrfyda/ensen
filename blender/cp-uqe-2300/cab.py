@@ -7,8 +7,8 @@ left of the brake, a black radio, the camera monitor. The handset, the grooves f
 The scale is that of the train protection panel, 0.601 m long as in the UTE 2240: keys then stand 19.0 to 19.2 mm apart, which is 3/4 inch, a sheet of
 A6 comes out 2 per cent too large, and the left-hand pane of the windscreen reaches as far from the car's middle as it does outside.
 Off the outside model (src/unit-models/cp-uqe-2300.ts): the windscreen's head, the door beside the Driver, the car's middle.
-ASSUMED: the panel over the windscreen, which stills of a sister Unit show roughly, seat, blinds, ceiling, back wall, floor, the right-hand side, how
-far the levers travel, and what stands right of the radio but for three of its keys. Labels that neither photograph shows clearly are blank.
+ASSUMED: the panel over the windscreen, which stills of a sister Unit show roughly, seat, blinds, ceiling, back wall, floor, the right-hand side with all
+that stands and hangs about it, how far the levers travel, and what stands right of the radio but for three of its keys. Labels that neither photograph shows clearly are blank.
 """
 import math
 
@@ -16,11 +16,13 @@ import numpy as np
 
 from lib.cab import *  # noqa: F403
 from lib.cab import FIXED, SMALL
+from lib.furniture import cupboard, extinguisher, heater, hooks, rail, tipped_seat
 from lib.kit import Kit, Paint, box, cut, grid, grown, lathe, plate, rod, round_rect, rounded, smooth_path, tube
 
 FAR, MID = "far", "mid"
 CONSOLE, HOOD = Paint("#2f2e2c", 0.36, 0, 0), Paint("#33322f", 0.31, 0, 0)
 FACE = Paint("#2b2a29", 0.42, 0, 0)
+WRITING = CONSOLE.but(rough=0.425)                         # where hands and papers lie: the windscreen shows in it only as a broad sheen
 WALL, REVEAL, POST, RUBBERY = Paint("#434649", 0.40, 0, 0), Paint("#626467", 0.42, 0, 0), Paint("#595b5e", 0.40, 0, 0), Paint("#1b1c1e", 0.6, 0, 0)
 CEILING, FLOOR = Paint("#9d9a91", 0.8, 0, 0), Paint("#1d1e20", 0.7, 0, 0.1)
 SEAM = Paint("#0b0b0c", 0.9, 0, 0)
@@ -33,7 +35,7 @@ YELLOW, HAND, RED = Paint("#d9a63c", 0.45, 0, 0, 0.2), Paint("#eeece2", 0.6, 0, 
 SEAT = Paint("#2f7363", 0.95, 0, 0)
 
 EYE = (0.0, 0.6104, -0.0587)
-LOOKS = dict(gloss=3.5)                                    # by eye, beside the photograph of 2025
+LOOKS = dict(gloss=3.5, calm=0.85)                         # by eye, beside the photographs
 SLOPE = math.radians(2.0)                                  # the desktop falls towards the Driver: 2.2 by the rails outside, 1.1 to 2.1 by upright edges
 DESK = Frame((0, 0, 0), (1, 0, 0), (0, math.cos(SLOPE), math.sin(SLOPE)))
 TOP = Frame((0, 0, 0), DESK.turn((1, 0, 0)), DESK.turn((0, 0, -1)))      # lying on it: x right, y away from the Driver, z up
@@ -336,7 +338,7 @@ def corners_round(line, reach=0.012, steps=4):
 def desktop(kit, fit):
     line = corners_round(NOSE_LINE)
     with DESK.on(kit) as k:
-        inner = nose(k, line, 0, 0.0130, 0.056, CONSOLE)
+        inner = nose(k, line, 0, 0.0130, 0.056, WRITING)
         # The writing desk lies in the console: a groove goes round it, open at the front.
         slot = [(x, -z) for x, z in round_rect(-0.2860, 0.5480, -0.2740, 0.6340, 0.0059, 4)]
         drum = [(0.1745, -0.6520), (0.1990, -0.6520), (0.2010, -0.5260), (0.1765, -0.5260)]
@@ -344,7 +346,7 @@ def desktop(kit, fit):
         v, f = cut(outline, [np.array(slot), np.array(drum)])
         p = np.c_[v[:, 0], np.zeros(len(v)), v[:, 1]]
         n = np.cross(p[f[:, 1]] - p[f[:, 0]], p[f[:, 2]] - p[f[:, 0]])[:, 1]
-        k.add(FIXED, p, [tuple(t) if s > 0 else tuple(t[::-1]) for t, s in zip(f, n)], CONSOLE)
+        k.add(FIXED, p, [tuple(t) if s > 0 else tuple(t[::-1]) for t, s in zip(f, n)], WRITING)
         k.add(MID, p - (0, 0.0560, 0), [tuple(t[::-1]) if s > 0 else tuple(t) for t, s in zip(f, n)], SEAM)      # its under side
         groove = corners_round([(-0.3722, -0.3460), (-0.3722, -0.7950), (0.3300, -0.7950), (0.3400, -0.4900), (0.3420, -0.3300)], 0.007, 5)
         tube(k, SMALL, [(x, -0.0004, z) for x, z in groove], 0.0013, SEAM, 4, 0)
@@ -623,6 +625,7 @@ def room(kit, fit):
     ceiling(kit)
     below(kit)
     beside(kit)
+    far_side(kit, fit)
     seat(kit)
 
 
@@ -713,9 +716,10 @@ def side(kit, fit, s):
     door = round_rect(a, c, b, d, 0.040, 6)
     around = [(a, 0.1050), (0.5620, 0.1050), (0.3750, 0.4950), (b, 0.6200), (b, d), (a, d)]
     inner, outer = rounded(around, [0.045, 0.040, 0.05, 0.05, 0.045, 0.045], 8), rounded(grown(around, 0.036), [0.075, 0.075, 0.05, 0.05, 0.075, 0.075], 8)
+    lining = WALL if s > 0 else WALL.but(colour="#565a5d")      # that of the right-hand one ASSUMED
     with f.on(kit) as k:
         wall = turned([(-REAR - PAST, GROUND - PAST), (1.42, GROUND - PAST), (1.42, 0.18), (0.72, 0.18), (0.72, ROOF + PAST), (-REAR - PAST, ROOF + PAST)])
-        plate(k, FAR, wall, 0.006, up(-0.006), WALL, [turned(outer)], edge=0.004)
+        plate(k, FAR, wall, 0.006, up(-0.006), lining, [turned(outer)], edge=0.004)
         # A splayed reveal from the lining to the glass, and the frame there.
         r0, r1 = turned(outer), turned(inner)
         grid(k, FAR, [np.c_[np.vstack([r, r[:1]]), np.full(len(r) + 1, z)] for r, z in ((r0, -0.004), (r1, -deep))], REVEAL, crease=60)
@@ -808,21 +812,30 @@ def below(kit):
 
 def beside(kit):
     """At the Driver's left, seen in 2025: a fire extinguisher, and a cream tube for flags with a strap round it."""
-    red, x, z = Paint("#9e1712", 0.46, 0, 0.03), -0.660, -0.245
-    r, top = 0.088, -0.300
-    lathe(kit, SMALL, (x, GROUND, z), (0, 1, 0), [(0, 0.004), (r - 0.012, 0.004), (r, 0.016), (r, top - GROUND - 0.055), (r * 0.94, top - GROUND - 0.028), (r * 0.74, top - GROUND - 0.008), (r * 0.36, top - GROUND + 0.004), (0.020, top - GROUND + 0.008), (0.020, top - GROUND + 0.030), (0, top - GROUND + 0.030)], red, 44, crease=60)
-    block(kit, SMALL, (x, top + 0.050, z), (0.040, 0.050, 0.040), BLACK, 0.006)
-    bar(kit, SMALL, (x - 0.01, top + 0.082, z), (x + 0.105, top + 0.112, z - 0.050), 0.020, 0.010, RED.but(rough=0.3), 0.003)
-    bar(kit, SMALL, (x - 0.01, top + 0.066, z), (x + 0.095, top + 0.060, z - 0.045), 0.018, 0.008, BLACK, 0.003)
-    tube(kit, SMALL, [(x - 0.016, top + 0.050, z + 0.016), (x - 0.070, top + 0.040, z + 0.050), (x - 0.094, top - 0.040, z + 0.052), (x - 0.080, top - 0.200, z + 0.070), (x - 0.050, top - 0.330, z + 0.085)], 0.0085, RUBBER.but(rough=0.5), 10, 6)
-    # Its paper, blank: the words cannot be read.
-    t = np.linspace(-0.75, 0.75, 13) + 0.95
-    grid(kit, SMALL, [[(x + (r + 0.0006) * math.sin(a), y, z + (r + 0.0006) * math.cos(a)) for a in t] for y in (top - 0.250, top - 0.085)], Paint("#b9b5a8", 0.4, 0, 0.05), out=(0.8, 0, 0.6))
-    for y0, y1 in ((top - 0.120, top - 0.100), (top - 0.150, top - 0.142), (top - 0.172, top - 0.164), (top - 0.194, top - 0.186)):
-        grid(kit, SMALL, [[(x + (r + 0.0014) * math.sin(a), y, z + (r + 0.0014) * math.cos(a)) for a in t[1:-1]] for y in (y0, y1)], Paint("#4a2320", 0.45, 0, 0), out=(0.8, 0, 0.6))
+    extinguisher(kit, -0.660, GROUND, -0.245)              # its paper is blank: the words cannot be read
     cream, x, z, r, top = Paint("#cdbf8d", 0.6, 0, 0.05), -0.765, -0.080, 0.056, -0.135
     lathe(kit, SMALL, (x, GROUND, z), (0, 1, 0), [(0, 0.002), (r, 0.002), (r, top - GROUND - 0.150), (r * 1.06, top - GROUND - 0.148), (r * 1.06, top - GROUND - 0.004), (r * 1.02, top - GROUND), (0, top - GROUND)], cream, 40, crease=40)
     lathe(kit, SMALL, (x, top - 0.165, z), (0, 1, 0), [(r * 1.015, 0), (r * 1.05, 0.002), (r * 1.05, 0.013), (r * 1.015, 0.015)], BLACK, 40)
+
+
+def far_side(kit, fit):
+    """What the cab's other half is fitted with, about its door. All ASSUMED: no photograph shows it."""
+    right = other(LEFT)
+    wall, rear = Frame((right, 0, 0), (0, 0, 1), (0, 1, 0)), Frame((right, 0, REAR), (-1, 0, 0), (0, 1, 0))      # their x: back from the desk, and left from the corner
+    metal = Paint("#7c8083", 0.42, 0, 0.05)
+    with wall.on(kit) as k:
+        plate(k, FAR, round_rect(-0.318, GROUND + 0.055, 0.276, GROUND + 0.260, 0.006), 0.0016, up(0), DULL.but(colour="#8b8d8c", rough=0.36, metal=0.3), edge=0.0006)
+        for x in (-0.300, -0.021, 0.258):
+            for y in (GROUND + 0.073, GROUND + 0.242):
+                screw(k, x, y, 0.0016, 0.0038, DULL)
+        rail(k, 0.410, -0.120, 0.720)
+        heater(k, 0.500, 1.180, -0.670, -0.400, 0.085, metal)
+        tipped_seat(k, 0.790, -0.330, 0.360)
+        hooks(k, 0.860, 0.760)
+    with rear.on(kit) as k:
+        cupboard(k, 0.130, 0.720, -0.640, 1.020, Paint("#686c6f", 0.40, 0, 0.03))
+        hooks(k, 0.905, 0.760, 1)
+    fit.print(rear, "sign-danger", (0.425, 0.300, 0.0152), 0.110, 0.0960)
 
 
 def seat(kit):
