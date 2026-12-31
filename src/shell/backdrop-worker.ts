@@ -209,7 +209,12 @@ function standAside() {
   (view.stands.camera as PerspectiveCamera).setViewOffset(w, h, ((1 - left - right) / 2) * w, ((1 - top - bottom) / 2) * h, w, h);
 }
 
+/** The letters of a country's own names, which a page has by its style sheet (type.css). */
+const OWN_TYPE = import.meta.glob<string>("../../assets/fonts/zen-*-700.ttf", { query: "?url&no-inline", import: "default", eager: true });
+
 async function open({ open: shown, look: first, canvas, cab: forCab, ...o }: Extract<ToBackdrop, { open: Shown }>) {
+  const letters = OWN_TYPE[`../../assets/fonts/zen-${shown.country}-700.ttf`];
+  if (letters) document.fonts?.add(new FontFace("Zen", `url(${letters})`, { weight: "700" }));
   Object.assign(page, { base: o.base, still: o.still });
   shift = o.shift;
   cabCanvas = forCab;

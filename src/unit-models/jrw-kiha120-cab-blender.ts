@@ -20,6 +20,8 @@ const deg = THREE.MathUtils.degToRad;
 export const PAPER: Paper = { at: [-0.4831, 2.35, 0.3188], x: [0.06325, 0, 0.04031], y: [0, 0.10641, 0], light: [0.1, 0.1, 0.1, 0.1], form: { wide: 1280, high: 1816, clear: 60 }, lean: [0.15, -0.08, -0.33] };
 /** The front of the car is so far behind its coupler (m): 16.3 over the couplers, 15.8 over the body. */
 const NOSE_M = 0.25;
+/** So much higher than its file has it, the windscreen, the wiper and the window of its door are where the body has them, whose heights are the surer ones (blender/jrw-kiha120/plan.py). */
+const HIGHER_M = 0.145;
 /** The profile's five notches of power; the game has four. */
 const POWER_NOTCHES = 5;
 /** How far the power handle turns with each, as the drum behind its window is written (blender/jrw-kiha120/cab.py), and where the brake's handle is laid, to the right of pointing at the Driver. ASSUMED. */
@@ -28,7 +30,7 @@ const NOTCH = deg(13), LAID: Record<Valve, number> = { release: deg(-38), hold: 
 const POWER_PACE = 9, BRAKE_PACE = 8;
 
 export default async (P: TrainProfile): Promise<CabModel> => {
-  const letters = new FontFace("Noto Cab", `url(${LETTERS})`).load().then((it) => { document.fonts.add(it); }).catch((err: unknown) => { console.warn(`${P.id}: the letters of its cab did not come`, err); });
+  const letters = new FontFace("Noto Cab", `url(${new URL(LETTERS, document.baseURI)})`).load().then((it) => { document.fonts.add(it); }).catch((err: unknown) => { console.warn(`${P.id}: the letters of its cab did not come`, err); });
   await letters;
   const cab = await bakedCab(FILE, LIGHT, PRINTS, PAPER), read = createInstruments(P), [x, y, z] = cab.eye;
   const hand = (name: string, angle: number, i = 0) => cab.turn(`hand-${name}-${i}`, "z", -angle);
@@ -36,7 +38,7 @@ export default async (P: TrainProfile): Promise<CabModel> => {
   let power = 0, brake = LAID.release;
   return {
     group: cab.group,
-    seat: { behind: NOSE_M + z, up: y, right: x },
+    seat: { behind: NOSE_M + z, up: y + HIGHER_M, right: x },
     light: cab.light,
     openings: cab.openings,
     card: cab.card,

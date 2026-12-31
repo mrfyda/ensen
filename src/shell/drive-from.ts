@@ -1,7 +1,7 @@
 // DRIVE — a train of the timetable, from the station one is at: what leaves next, and on the
 // map behind it where the chosen one goes.
 
-import { COUNTRIES, placeIn, PORTUGAL } from "../content/countries.ts";
+import { COUNTRIES, notThere, placeIn, PORTUGAL } from "../content/countries.ts";
 import { departures, nextDeparture } from "../content/timetable.ts";
 import { clockAt, dayName, isDate, until, wayFrom } from "./board.ts";
 import { sooner, stepped } from "./choice.ts";
@@ -9,7 +9,6 @@ import { now } from "./clock.ts";
 import { $$, attr, need } from "./dom.ts";
 import { homeStation } from "./home.ts";
 import { List } from "./list.ts";
-import { missing } from "./missing.ts";
 import { nameOf } from "./out.ts";
 import { countryNamed, found as foundIn, keyOf, loadRailway, railwayOf, railways, trainIn } from "./railway.ts";
 import { made } from "./screen.ts";
@@ -34,7 +33,7 @@ const split = (parts: string[]): [Country, string[]] => { const country = countr
 
 export function driveFrom(menu: Menu, parts: string[]): Screen {
   if (!menu.rail) return without(menu);
-  const before = split((last ?? localStorage.getItem(KEPT) ?? "").split("/")), [country, [stationId, number, date]] = parts.length ? split(parts) : before, rail = railwayOf(country);
+  const before = split((last ?? localStorage.getItem(KEPT) ?? "").split("/")), [country, [stationId, number, date]] = parts.length ? split(parts) : before, rail = railwayOf(country), lacks = notThere(country);
   if (!rail) return without(menu, country);
   const { timetable, board, clocks } = rail, place = placeIn(country);
   const here = board.station(stationId) ?? originOf(Number(number), date) ?? (country === before[0] ? board.station(before[1][0]) : null) ?? (country === PORTUGAL ? homeStation() : null) ?? board.find("")[0], callHere = ({ calls }: Train) => calls.findIndex((c) => c.station.id === here.id);
@@ -46,7 +45,7 @@ export function driveFrom(menu: Menu, parts: string[]): Screen {
       <small id="how">${HOW}</small></label>
     <ul class="list found" id="found" role="listbox" aria-label="Stations" hidden></ul>
     <p class="facts" aria-live="polite"></p>
-    <p class="small"></p>${country === PORTUGAL ? "" : '<p class="small lacks"></p>'}
+    <p class="small"></p>${lacks && `<p class="small lacks">${lacks}</p>`}
     <p class="go"><button class="start">Start driving</button> <span></span></p>
   </section>`), list = new List(`What leaves ${here.name} next`, tell, begin, "list trains"), facts = need(".facts", root), small = need(".small", root);
   need(".found", root).after(list.root);
@@ -77,8 +76,6 @@ export function driveFrom(menu: Menu, parts: string[]): Screen {
     const assumed = [...(t.assumed ? ["the type of train"] : []), ...(t.units === null ? ["that one unit runs it"] : [])];
     small.textContent = `${country === PORTUGAL ? "" : `${country.times[0].toUpperCase()}${country.times.slice(1)}. `}${t.bus ? "A bus runs instead of it that day. " : ""}${assumed.length ? `Assumed: ${assumed.join(" and ")}.` : ""}`;
     void nameUnit(t.train, t.units ?? 1);
-    const lacks = root.querySelector(".lacks");
-    if (lacks && !lacks.textContent) void missing(country, t.train, (said) => { lacks.textContent = said; });
     tick();
     clearTimeout(mapDue);
     mapDue = window.setTimeout(light, MAP_MS);

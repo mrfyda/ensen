@@ -97,7 +97,7 @@ async function filmedDrive(params: URLSearchParams): Promise<Drive> {
         return createOutsideView({
           surface, startM, model, coupledUnits: cfg.coupledUnits ?? 1,
           world: (trainM, contactWireM) => (world = createRouteWorld({
-            track: track ?? straightTrack(coord.totalM), gaugeM: gaugeMm / 1000, sleeperSpacingM: cfg.sleeperSpacingM, trainM, contactWireM, volts: Number(/^(\d+) V/.exec(supply ?? "")?.[1] ?? 0),
+            track: track ?? { ...straightTrack(coord.totalM), pathWires: /^none/.test(supply ?? "") ? [] : undefined }, gaugeM: gaugeMm / 1000, sleeperSpacingM: cfg.sleeperSpacingM, trainM, contactWireM, volts: Number(/^(\d+) V/.exec(supply ?? "")?.[1] ?? 0),
           })),
           light: (stage, { horizon }) => createRouteLight(stage, horizon),
         });

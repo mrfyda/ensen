@@ -1,6 +1,6 @@
 """tools/japan.py: how it reads the survey's tiles, what it does to the map, and the times it works out. Run by tests/network.test.ts."""
 
-import io, sys, tempfile, unittest, urllib.error
+import io, math, sys, tempfile, types, unittest, urllib.error
 from pathlib import Path
 from unittest import mock
 
@@ -38,6 +38,35 @@ class Map(unittest.TestCase):
         out = J.prepare([*nodes, way, way])
         ways = [e for e in out if e["type"] == "way" and e["tags"].get("railway") == "rail"]
         self.assertEqual([(w["nodes"], w["tags"]["maxspeed"], w["tags"]["tunnel"]) for w in ways], [([a["at"], b["at"]], "65", "covered"), ([b["at"], c["at"]], "85", "covered")])
+
+
+class Slopes(unittest.TestCase):
+    def test_a_gradient_post_stands_where_the_slope_changes_and_not_at_every_bump(self):
+        at = np.arange(0, 1000, 10.0)
+        z = np.where(at < 400, 0.02 * at, 8.0) + 0.05 * np.sin(at)
+        self.assertEqual([g for _, g in J.slopes(at, z)], [20, 0])
+        self.assertAlmostEqual(J.slopes(at, z)[1][0], 400, delta=40)
+
+
+class Sight(unittest.TestCase):
+    def way(self, radius, tunnels=()):
+        """1000 m of level track, which turns to the left from 500 m on."""
+        s = np.arange(0, 1001, 5.0)
+        a = np.maximum(s - 500, 0) / radius
+        track = types.SimpleNamespace(s=s, p=np.stack([np.minimum(s, 500) + radius * np.sin(a), radius * (1 - np.cos(a))], 1), h=np.zeros(len(s)), tunnels=list(tunnels))
+        track.at = lambda m: J.Along.at(track, m)
+        return track
+
+    def test_a_signal_is_seen_until_the_land_or_a_tunnel_comes_between(self):
+        flat, bend = self.way(1e9), self.way(300)
+        level, bank = (lambda q: np.full(len(q), -0.5)), (lambda q: np.where(np.abs(np.hypot(q[:, 0] - 500, q[:, 1] - 300) - 300) < 7, -0.5, 9.0))
+        self.assertEqual(J.seen_from(flat, 900, level), 900)
+        self.assertEqual(J.seen_from(bend, 900, level), 900)
+        # The line of sight just touches the bank, 293 m from the middle of the bend: the eye is 300 m from there, the lamp 297.65 m.
+        self.assertAlmostEqual(J.seen_from(bend, 900, bank), 300 * (math.acos(293 / 300) + math.acos(293 / 297.65)), delta=J.LOOK)
+        # 18 m inside the tunnel the line of sight leaves the track by the 2.6 m there are to the wall.
+        self.assertAlmostEqual(J.seen_from(self.way(300, [(500, 800)]), 900, level), 118, delta=J.LOOK)
+        self.assertEqual(J.seen_from(self.way(1e9, [(300, 600)]), 900, level), 900)
 
 
 class Times(unittest.TestCase):

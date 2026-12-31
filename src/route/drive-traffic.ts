@@ -51,7 +51,7 @@ export function reason({ train, first, how, standsAt, to }: Wait, { order }: Pic
 /** What a signal shows, in words: none of it is told by colour alone. */
 export function shows({ aspect, cascais, standS }: Pick<SignalAhead, "aspect" | "cascais" | "standS">): string {
   if (cascais && aspect !== "green") return aspect === "yellow" ? "Orange" : aspect === "double-yellow" ? "Flashing orange" : standS === null ? "Red" : "Flashing red";
-  return { red: "Red", sight: "Go in at sight", yellow: "Yellow", "double-yellow": "Double yellow", green: "Green" }[aspect];
+  return { red: "Red", sight: "Go in at sight", yellow: "Yellow", "double-yellow": "Double yellow", "yellow-green": "Yellow and green", green: "Green" }[aspect];
 }
 
 /** What there is to do about a signal at danger that can be passed at sight, and while the train runs at sight. */

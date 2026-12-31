@@ -20,8 +20,8 @@
 
 import type { NetworkSignals } from "../../schemas/types.js";
 
-/** From most to least restrictive. A distant signal shows only yellow or green. `sight` is the home board of a simplified line, which never changes. */
-export type Aspect = "red" | "sight" | "yellow" | "double-yellow" | "green";
+/** From most to least restrictive. A distant signal shows only yellow or green, and in Japan both at once before a home signal at caution. `sight` is the home board of a simplified line, which never changes. */
+export type Aspect = "red" | "sight" | "yellow" | "double-yellow" | "yellow-green" | "green";
 
 export interface WaySignal {
   /** Its place in `NetworkSignals.signals`. */
@@ -567,6 +567,8 @@ export function createInterlocking(plan: NetworkSignals, booked: Iterable<number
     return ((row?.[g.facing > 0 ? 1 : 2] ?? UNPOSTED_KMH) / 3.6) ** 2 / (2 * BRAKING);
   });
   const automatic = (id: number) => blockOn(id) === "automatic";
+  /** On Japan's special automatic lines a starting signal has two positions, and tells nothing of the next. */
+  const tellsNothing = (id: number) => blockOn(id) === "special-automatic" && signals[id].kind === "starting";
   /** Whether caution shows two blocks ahead: where the last one is short; and always on the Cascais line, where the flashing orange tells what the next signal shows. */
   const shows2 = (id: number, lastM: number) => automatic(id) && (lastM < braking[id] || isCascais(plan, signals[id]));
   /** The siding that a train turns off to between a signal and the next, from end to end (m): track whose speed is posted nowhere. */
@@ -599,9 +601,11 @@ export function createInterlocking(plan: NetworkSignals, booked: Iterable<number
     if (isBoard(id)) return "sight";
     if (signals[id].kind === "distant") {
       const { main } = blockOf(id);
-      return main !== null && !isRed(main) ? "green" : "yellow";
+      if (main === null || isRed(main)) return "yellow";
+      return blockOn(id) === "special-automatic" && aspect(main) === "yellow" ? "yellow-green" : "green";
     }
     if (isRed(id)) return "red";
+    if (tellsNothing(id)) return "green";
     const m = cleared[id];
     if (!m) {
       const { main } = blockOf(id);
@@ -621,6 +625,7 @@ export function createInterlocking(plan: NetworkSignals, booked: Iterable<number
     if (!last) return endM;
     const by = distant.find((d) => d.atM > last.atM && d.atM < endM);
     if (by) return by.atM;
+    if (tellsNothing(last.id)) return endM;
     return before && shows2(before.id, endM - last.atM) ? before.atM : last.atM;
   }
 

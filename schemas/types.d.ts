@@ -756,10 +756,6 @@ export interface TrainProfile {
    */
   model?: string | null;
   /**
-   * Another Unit, by its id, whose body and cab a drive over a Network shows for as long as this one has none of its own. The game says so. A filmed Route does not look at it.
-   */
-  standIn?: string;
-  /**
    * Where the spec came from. Per-unit research is an ingestion STEP, not a download.
    *
    * @minItems 1
@@ -1374,14 +1370,20 @@ export interface NetworkSignals {
    */
   systems: {
     /**
-     * automatic: signals divide the line and each shows the next. automatic-distants: at least two blocks from station to station, with distant signals. interposed: one block from station to station, electrically locked. telephone: the same, by telephone. simplified: the same, by orders to the train. unsigned: the same, on a railway whose signals the game does not know: none is drawn, and every order to go comes on the screen.
+     * automatic: signals divide the line and each shows the next. automatic-distants: at least two blocks from station to station, with distant signals. interposed: one block from station to station, electrically locked. telephone: the same, by telephone. simplified: the same, by orders to the train. special-automatic: the same in Japan, by track circuits in the stations alone, with Japanese signals. unsigned: the same, on a railway whose signals the game does not know: none is drawn, and every order to go comes on the screen.
      */
     block:
-      "automatic" | "automatic-distants" | "interposed" | "telephone" | "simplified" | "unsigned";
+      | "automatic"
+      | "automatic-distants"
+      | "interposed"
+      | "telephone"
+      | "simplified"
+      | "special-automatic"
+      | "unsigned";
     /**
-     * convel: Convel (Ebicab 700). brake: the Cascais line's automatic braking. Absent: none.
+     * convel: Convel (Ebicab 700). brake: the Cascais line's automatic braking. ats-sw: JR West's, which rings before a signal at danger. Absent: none.
      */
-    protection?: "convel" | "brake";
+    protection?: "convel" | "brake" | "ats-sw";
   }[];
   signals: {
     section: number;
@@ -1409,6 +1411,32 @@ export interface NetworkSignals {
      * True where no source has a signal here and it is placed by rule.
      */
     assumed?: boolean;
+    /**
+     * True for a home signal to a track that ends at the platform: caution is the most it shows.
+     */
+    bay?: boolean;
+  }[];
+  /**
+   * What stands beside the track for a Driver besides signals and speed limits. Absent: the game does not know.
+   */
+  signs?: {
+    /**
+     * km: a post at a full kilometre. half: one half-way to the next. slope: where the slope changes.
+     */
+    kind: "km" | "half" | "slope";
+    section: number;
+    /**
+     * Metres from the start of the section.
+     */
+    at: number;
+    /**
+     * Which way along the section the trains go on whose left it stands. It is read from both sides.
+     */
+    facing: -1 | 1;
+    /**
+     * km and half: the full kilometres. slope: the slope (per thousand, up is more than 0) that those trains come to, and the one that trains the other way come to.
+     */
+    says: number[];
   }[];
   /**
    * Other ways through a station: from the section `after`, over these and on to the section `before`. Negative: run from its end to its start. Without `before` it ends at a platform; without `after` it starts from one.

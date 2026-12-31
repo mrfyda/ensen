@@ -36,7 +36,10 @@ On the dev server `?at=2026-12-30T18:35:00Z` sets the menu's clock.
 
 ## Run
 
-Needs Node 24+, pnpm and Chrome. WebCodecs playback needs `fetch` and a
+Needs Node 24+, pnpm and Chrome. The Python tools (`pnpm timetable`, `pnpm
+telemetry:check`, `pnpm route:gate`) also need [uv](https://docs.astral.sh/uv/)
+(`brew install uv`) — they run in the project env it makes from `pyproject.toml`.
+WebCodecs playback needs `fetch` and a
 Range-capable server for instant seeks; Vite's dev server serves true byte ranges
 (probed against a 2.3 GB Recording — ADR-0010 D1), so this is all of it:
 
@@ -47,8 +50,9 @@ pnpm dev                               # http://localhost:5173
 
 CP's timetable is downloaded by hand: open <https://publico.cp.pt/gtfs/gtfs.zip> in a
 browser, then run `pnpm timetable ~/Downloads/gtfs.zip`. It is kept in `timetable/`
-(not committed), and the command says which train runs each Service. It needs
-Python 3 with `pyyaml` and `jsonschema`. Drive, Watch and the Depot's platforms go by it.
+(not committed), and the command says which train runs each Service. Its Python deps
+(`pyyaml`, `jsonschema`) are declared in `pyproject.toml` and `uv.lock`: `uv run` makes
+the env on first use, so there is nothing to install by hand. Drive, Watch and the Depot's platforms go by it.
 Without it they say so, and the cab rides work.
 
 A drive has an address of its own: `route.html?service=<number>&date=<date>` (with `country=japan` before it for a train there), or
@@ -173,13 +177,15 @@ seen. Wherever it is shown it needs the credit in `network/plants.json`.
 ### Another country
 
 A trial: JR West's Ōito Line in Japan, Minami-Otari to Itoigawa. In the menu it is in **Watch**, and in
-**Drive** by typing one of its stations, as Itoigawa or 糸魚川. The land is bare, no signals or boards
-are drawn, and the train wears a borrowed body. `docs/adr/0015` says how a country is added.
+**Drive** by typing one of its stations, as Itoigawa or 糸魚川, and its train, the KiHa 120, stands in the
+**Depot**. The land is bare. Its signals and signs are Japan's: `docs/signalling-japan.md`. `docs/adr/0015`
+says how a country is added.
 
 ```bash
-python3 tools/japan.py network --osm /tmp/oito.json --tiles /tmp/gsi     # two minutes the first time, for 35 MB of elevation tiles
-/tmp/scenery/bin/python tools/japan.py ground --tiles /tmp/gsi --keep /tmp/keep     # some minutes the first time, for more of them
-python3 tools/japan.py timetable
+uv run --group japan python tools/japan.py network --osm /tmp/oito.json --tiles /tmp/gsi     # two minutes the first time, for 35 MB of elevation tiles
+uv run --group japan python tools/japan.py ground --tiles /tmp/gsi --keep /tmp/keep     # some minutes the first time, for more of them
+uv run --group japan python tools/japan.py signals --tiles /tmp/gsi     # the signals and signs alone, after a change in line.yaml
+uv run --group japan python tools/japan.py timetable
 ```
 
 `countries/japan/network/` is committed (0.1 MB); it is derived from OpenStreetMap and available under
@@ -190,7 +196,7 @@ Data License 1.0), worked on. What the map lacks is in `countries/japan/line.yam
 
 The times are our own reading of a train diagram that Nagano Prefecture published in April 2026
 ([page 8](https://www.pref.nagano.lg.jp/kotsu/oitosen/documents/03siryou1.pdf)): `countries/japan/diagram.yaml`.
-It has every train at three stations, to a few minutes; the third command works out the others and writes
+It has every train at three stations, to a few minutes; the last command works out the others and writes
 `countries/japan/timetable/timetable.json`, which is committed. JR West's own pages forbid copying their
 times, and nothing of them is used.
 
@@ -231,7 +237,7 @@ pattern fails. Name paths from `network/paths.json` to drive only those. With `-
 drives one train of each among all the others and their signals, which takes about three
 minutes. With `--screen` the driver has the speed limits off the screen alone, and the system
 must never brake. The other two commands need `timetable/` as well. What the signals mean and where
-they stand is in `docs/signalling.md`.
+they stand is in `docs/signalling.md`, and for Japan in `docs/signalling-japan.md`.
 
 `pnpm drive:browser` needs `pnpm dev` running, Chrome, and `timetable/`. It drives five
 trains of different kinds from end to end among the others, many times faster than real time; name others as
@@ -294,7 +300,7 @@ cab or beside the track, and is on the dev server only.
 | What the game is told of a country, and the others' files; Japan's network | `src/content/countries.ts`, `countries/<id>/`; `tools/japan.py` → `countries/japan/` (ADR-0015) |
 | Speed limits that the map has wrong, with sources | `network/limit-corrections.yaml` |
 | Where on that network a film was shot, moment by moment: which trains can show it, and which frame | `tools/film_lineup.py`, then `tools/film_way.py` → `network/films.json`; read by `src/content/film-way.ts`, changed to and from in `src/route/windscreen.ts` |
-| The signals of that network, and the other trains between them | `tools/signals.py` → `network/signals.json` (`signals.txt` counts what is mapped and assumed); `src/engine/interlocking.ts`, `src/engine/traffic.ts`; drawn by `src/route/living.ts`; the rules, the looks and their sources: `docs/signalling.md` |
+| The signals of that network, and the other trains between them | `tools/signals.py` → `network/signals.json` (`signals.txt` counts what is mapped and assumed); `src/engine/interlocking.ts`, `src/engine/traffic.ts`; drawn by `src/route/living.ts`; the rules, the looks and their sources: `docs/signalling.md`, and for Japan `docs/signalling-japan.md` |
 | What track, platforms, houses, walls, earth and rock are made of | `tools/surfaces.py` (needs numpy and Pillow) → `assets/surfaces/`: made from photographs free of rights, named in its `credits.json`; laid out in metres after photos of Portuguese stations |
 | What rock the line runs through, which decides how its cuttings and walls look | `tools/rock.py` → `network/rock.json`, from geological maps that [Macrostrat](https://macrostrat.org) serves (CC BY 4.0); where they know of none it is taken for earth |
 | What each bridge of the railway is built of | `tools/bridges.ts` → `network/bridges.json`: by photographs for the great ones (`network/bridges.yaml`, by hand, each with its source), by the map's tags for a few, and assumed by age, length and height for the rest; the file says which |

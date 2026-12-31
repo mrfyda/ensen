@@ -12,11 +12,11 @@ from: 2026-04-28
 to: 2027-12-31          # ASSUMED: that they go on like this, every day of the week. The paper names no days on which one does not run
 
 # What the times at the other stations are worked out from (s): the quickest that the KiHa 120 of trains/jrw-kiha120 can do it from
-# one station to the next, within every limit. ASSUMED: that a train is as much slower than that on all of its way, and stops for
+# one station to the next, within every limit and past yellow home signals at Nechi and at both ends. ASSUMED: that a train is as much slower than that on all of its way, and stops for
 # half a minute; and where two of them are between Hiraiwa and Itoigawa at once, that they pass at Nechi, the only place for it.
 quickest:
-  down: [245, 222, 317, 326, 228, 297, 137, 210]
-  up: [212, 139, 304, 238, 359, 363, 247, 247]
+  down: [245, 222, 317, 326, 232, 297, 137, 211]
+  up: [212, 139, 305, 238, 359, 363, 247, 251]
 stopS: 30
 
 # At Hiraiwa when it comes and when it leaves, if it goes on.

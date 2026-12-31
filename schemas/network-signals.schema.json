@@ -126,16 +126,18 @@
               "interposed",
               "telephone",
               "simplified",
+              "special-automatic",
               "unsigned"
             ],
-            "description": "automatic: signals divide the line and each shows the next. automatic-distants: at least two blocks from station to station, with distant signals. interposed: one block from station to station, electrically locked. telephone: the same, by telephone. simplified: the same, by orders to the train. unsigned: the same, on a railway whose signals the game does not know: none is drawn, and every order to go comes on the screen."
+            "description": "automatic: signals divide the line and each shows the next. automatic-distants: at least two blocks from station to station, with distant signals. interposed: one block from station to station, electrically locked. telephone: the same, by telephone. simplified: the same, by orders to the train. special-automatic: the same in Japan, by track circuits in the stations alone, with Japanese signals. unsigned: the same, on a railway whose signals the game does not know: none is drawn, and every order to go comes on the screen."
           },
           "protection": {
             "enum": [
               "convel",
-              "brake"
+              "brake",
+              "ats-sw"
             ],
-            "description": "convel: Convel (Ebicab 700). brake: the Cascais line's automatic braking. Absent: none."
+            "description": "convel: Convel (Ebicab 700). brake: the Cascais line's automatic braking. ats-sw: JR West's, which rings before a signal at danger. Absent: none."
           }
         }
       }
@@ -190,6 +192,58 @@
           "assumed": {
             "type": "boolean",
             "description": "True where no source has a signal here and it is placed by rule."
+          },
+          "bay": {
+            "type": "boolean",
+            "description": "True for a home signal to a track that ends at the platform: caution is the most it shows."
+          }
+        }
+      }
+    },
+    "signs": {
+      "type": "array",
+      "description": "What stands beside the track for a Driver besides signals and speed limits. Absent: the game does not know.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "section",
+          "at",
+          "facing",
+          "says"
+        ],
+        "properties": {
+          "kind": {
+            "enum": [
+              "km",
+              "half",
+              "slope"
+            ],
+            "description": "km: a post at a full kilometre. half: one half-way to the next. slope: where the slope changes."
+          },
+          "section": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "at": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Metres from the start of the section."
+          },
+          "facing": {
+            "enum": [
+              -1,
+              1
+            ],
+            "description": "Which way along the section the trains go on whose left it stands. It is read from both sides."
+          },
+          "says": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            },
+            "description": "km and half: the full kilometres. slope: the slope (per thousand, up is more than 0) that those trains come to, and the one that trains the other way come to."
           }
         }
       }

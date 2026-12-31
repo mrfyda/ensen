@@ -3,7 +3,7 @@
 # frame-by-frame from ffmpeg (no on-disk frame explosion). Same calibration as
 # the segment (0.6 m sleeper spacing; band tuned in 640x360 space) — the camera
 # is fixed to the train so the ground scale is invariant across the whole route.
-#   usage:  venv/bin/python route_telemetry.py route.mp4
+#   usage:  uv run python tools/route_telemetry.py route.mp4
 #   writes: speed_route.npy + speed_route.csv
 #
 # MEASURES only. It used to write keyframes_route.txt — `{ t: …, v: … }` JS
@@ -56,4 +56,4 @@ with open("speed_route.csv", "w") as fo:
 print(f"frames={n}  seconds={int(n / FPS) + 1}  max={sm.max():.0f}  "
       f"cruise(median moving)={np.median(sm[sm > 10]):.0f} km/h")
 print("wrote speed_route.csv — next: cp to routes/<id>/speed-ocr.csv, then"
-      " venv/bin/python tools/telemetry_emit.py write <id>")
+      " uv run python tools/telemetry_emit.py write <id>")

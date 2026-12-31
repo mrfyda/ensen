@@ -3,7 +3,7 @@
 import { PORTUGAL } from "./countries.ts";
 import { assertContent, networkFilmsProblems, networkPathsProblems, networkPieceProblems, networkProblems, networkSignalsProblems } from "./content-invariants.ts";
 import { MissingFile, fetchJson } from "./fetch-json.ts";
-import { loadUnit } from "./trains.ts";
+import { loadTrain } from "./trains.ts";
 
 import type { ServiceSources } from "./timetabled-service.ts";
 import type { Train } from "./trains.ts";
@@ -37,5 +37,5 @@ export async function networkTrack({ folder } = PORTUGAL): Promise<Pick<ServiceS
 
 export async function networkSources(timetable: Timetable, country = PORTUGAL): Promise<ServiceSources<Train>> {
   const [track, paths] = await Promise.all([networkTrack(country), load<NetworkPaths>(`${country.folder}network/paths.json`, networkPathsProblems)]);
-  return { ...track, timetable, paths, unit: loadUnit };
+  return { ...track, timetable, paths, unit: loadTrain };
 }

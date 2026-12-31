@@ -9,7 +9,7 @@ import { cardOf, render } from "../src/route/timetable-card.ts";
 import { atSight, reason } from "../src/route/drive-traffic.ts";
 import { formsOf, litOf } from "../src/route/signal-forms.ts";
 import { mkRunner, cab } from "./helpers.ts";
-import { openSignals } from "./sources.ts";
+import { filesOf, openSignals } from "./sources.ts";
 
 import type { Aspect } from "../src/engine/interlocking.ts";
 import type { ServiceRunner } from "../src/engine/service-runner.ts";
@@ -117,6 +117,15 @@ test("each kind of line has its own signals, and its own lamps lit", () => {
   assert.deepEqual([lit("double-yellow", {}, 0), lit("double-yellow", {}, 500)], [[0, 3], [0, 3]]);
   assert.deepEqual([lit("double-yellow", { cascais: true }, 0), lit("double-yellow", { cascais: true }, 500), lit("yellow", { cascais: true }, 500)], [[2], [], [2]]);
   assert.deepEqual([lit("red", { cascais: true, passable: true }, 500), lit("red", { cascais: true }, 500), lit("red", { passable: true }, 500)], [[], [1], [2]]);
+});
+
+test("Japan's signals have green on top, a square board for a distant, and yellow at the most for a track that ends", () => {
+  const plan = openSignals(filesOf("japan")), form = formsOf(plan), at = (kind: string, bay?: true) => form(plan.signals.findIndex((g) => g.kind === kind && g.bay === bay))!;
+  const lit = (kind: string, aspect: Aspect, bay?: true) => { const { head } = at(kind, bay); return litOf(head!, aspect, { cascais: false, passable: false }, 0).map((i) => `${i} ${head!.lenses[i]}`); };
+  assert.deepEqual([at("home").head, at("starting").head!.lenses, at("home", true).head!.lenses, at("distant").head], [{ lenses: ["green", "yellow", "red"], round: false, japan: "main" }, ["green", "red"], ["yellow", "red"], { lenses: ["yellow", null, "yellow", "green"], round: false, japan: "distant" }]);
+  assert.deepEqual([lit("home", "green"), lit("home", "yellow"), lit("starting", "red"), lit("home", "yellow", true), lit("home", "red", true)], [["0 green"], ["1 yellow"], ["1 red"], ["0 yellow"], ["1 red"]]);
+  assert.deepEqual([lit("distant", "green"), lit("distant", "yellow"), lit("distant", "yellow-green")], [["3 green"], ["2 yellow"], ["0 yellow", "3 green"]]);
+  assert.ok(plan.signals.every((_, id) => { const f = form(id)!; return !f.board && !f.plate && !f.bandM && !f.shunts; }), "a board of Portugal's");
 });
 
 test("the reason at a signal names the train and what it does there", () => {

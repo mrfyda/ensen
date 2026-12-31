@@ -24,8 +24,8 @@ which would move every distance on the Route and break the ADR-0009 scoring
 against marks that no longer mean anything.
 
 Usage:
-  venv/bin/python tools/telemetry_emit.py check [<id> ...]   # regenerate in memory, compare bytes
-  venv/bin/python tools/telemetry_emit.py write <id>         # regenerate on disk
+  uv run python tools/telemetry_emit.py check [<id> ...]   # regenerate in memory, compare bytes
+  uv run python tools/telemetry_emit.py write <id>         # regenerate on disk
 """
 import csv
 import json

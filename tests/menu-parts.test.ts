@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { test } from "vitest";
 
-import { PORTUGAL } from "../src/content/countries.ts";
+import { COUNTRIES } from "../src/content/countries.ts";
 import { departures, trainOn } from "../src/content/timetable.ts";
 import { glideAt, goneAt, keyframes, leftOf, secondsOf } from "../src/route/glide.ts";
 import { addressOf, hashOf, SCREENS } from "../src/shell/addresses.ts";
@@ -249,10 +249,10 @@ test.skipIf(!HAS)("the ways of the timetable: every train has one, with each cal
 });
 
 test.skipIf(!HAS)("every train of the Depot that has a model stands somewhere in the days to come", () => {
-  const timetable = read<Timetable>("timetable/timetable.json"), rail = openRailway(PORTUGAL, timetable), now = new Date("2026-12-30T10:15Z");
-  for (const { id, modelled } of read<DepotUnit[]>("assets/menu/depot/depot.json")) {
+  const rails = new Map(COUNTRIES.map((c) => [c.name, openRailway(c, read<Timetable>(`${c.folder}timetable/timetable.json`))])), now = new Date("2026-12-30T10:15Z");
+  for (const { id, country, modelled } of read<DepotUnit[]>("assets/menu/depot/depot.json")) {
     if (!modelled) continue;
-    const it = trainOf(rail, id, now);
+    const it = trainOf(rails.get(country)!, id, now);
     assert.ok(it && it.train === id && it.calls[0].dep! > now, id);
   }
 });

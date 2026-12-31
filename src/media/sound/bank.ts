@@ -3,7 +3,7 @@
 //
 // It takes a second or so, and is made out of the page's way (bank-worker.ts).
 
-import { bangs, buzzer, compressor, flange, hiss, horn, lurch, squeals, strikes, tune } from "./made.ts";
+import { bangs, bellAndChime, buzzer, compressor, flange, hiss, horn, lurch, squeals, strikes, tune } from "./made.ts";
 import { noise, rollingInside, rollingOutside, thirds } from "./noise.ts";
 import { between, db } from "./parts.ts";
 
@@ -72,7 +72,7 @@ export function makeBank(train: SoundTrain, rate: number): Bank {
     alerts: {
       warn: tune(rate, [[880, 0, 0.14]]), over: tune(rate, [[990, 0, 0.12], [990, 0.17, 0.12]]),
       brake: tune(rate, [[1175, 0, 0.16], [784, 0.18, 0.3]]), emergency: tune(rate, [[660, 0, 0.22], [1980, 0, 0.22, 0.3], [495, 0.24, 0.4], [1485, 0.24, 0.4, 0.3]]),
-      chime: tune(rate, [[784, 0, 0.5], [1047, 0.2, 0.6]]), buzzer: buzzer(rate),
+      chime: tune(rate, [[784, 0, 0.5], [1047, 0.2, 0.6]]), buzzer: buzzer(rate), ats: bellAndChime(rate),
     },
   };
 }

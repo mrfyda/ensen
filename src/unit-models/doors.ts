@@ -1,5 +1,6 @@
 // DOORS — the leaves of a car's doors, as meshes named `door-<side>-<way>…` in a group that
 // says in `leafM` how far one goes: each moves out of its opening and then along the side.
+// One that folds instead has a pin in its geometry's `userData.hinge`, as mirrors do, and turns about that.
 // While all of a car's are shut they are drawn as one. A group `door-<side>-lamps` is shown while those there are open.
 
 import * as THREE from "three";
@@ -7,12 +8,29 @@ import * as THREE from "three";
 import { joinCar } from "./joining.ts";
 import { addGlare } from "./lamps.ts";
 
+import type { Hinge } from "./gltf.ts";
+
 /** How far a leaf comes out (m), by how much of its way, and how long all of it takes (s). ASSUMED. */
 const OUT_M = 0.075, OUT_BY = 0.25, TAKES_S = 2.4;
 /** Where a platform is looked for: metres right and left of the middle of the track, and how high above the rail it can be. */
 const BESIDE_M = 2.1, HIGH_M = [0.3, 1.5];
 /** So much of a frame may go into looking (ms). */
 const LOOK_MS = 1.5;
+
+/** Of a leaf that folds: the pin it turns about, and, if that is on another leaf, the pin of that one, which turns the other way. */
+type LeafHinge = Hinge & { onX?: number; onZ?: number };
+
+/** Turns something so far (radians) about an upright pin at a place, which has gone `to` another. */
+export function turnAbout(it: THREE.Object3D, { x, z }: { x: number; z: number }, turn: number, to = { x, z }): void {
+  const sin = Math.sin(turn), cos = Math.cos(turn);
+  it.rotation.y = turn;
+  it.position.set(to.x - x * cos - z * sin, 0, to.z + x * sin - z * cos);
+}
+
+function fold(leaf: THREE.Object3D, pin: LeafHinge, by: number): void {
+  const { x, z, inDeg, outDeg, onX, onZ = z } = pin, turn = THREE.MathUtils.degToRad(THREE.MathUtils.lerp(inDeg, outDeg, by)), sin = Math.sin(turn), cos = Math.cos(turn);
+  turnAbout(leaf, pin, turn, onX === undefined ? undefined : { x: onX + (x - onX) * cos - (z - onZ) * sin, z: onZ + (x - onX) * sin + (z - onZ) * cos });
+}
 
 type Side = "right" | "left";
 const SIDES = ["right", "left"] as const;
@@ -119,7 +137,10 @@ export class TrainDoors {
       ajar.visible = open.right + open.left > 0;
       shut.visible = !ajar.visible;
       if (lamps[i]) lamps[i].visible = open[side] > 0;
-      for (const leaf of leaves) if (leaf.side === side) leaf.mesh.position.set(leaf.way * along * group.userData.leafM, 0, (side === "right" ? 1 : -1) * OUT_M * out);
+      for (const { mesh, side: its, way } of leaves) if (its === side) {
+        const pin: LeafHinge | undefined = (mesh as THREE.Mesh).geometry?.userData.hinge;
+        if (pin) fold(mesh, pin, eased); else mesh.position.set(way * along * group.userData.leafM, 0, (side === "right" ? 1 : -1) * OUT_M * out);
+      }
     }
   }
 }

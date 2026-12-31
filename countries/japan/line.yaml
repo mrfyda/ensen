@@ -46,6 +46,22 @@ block:
   divided: [hiraiwa]
   source: "Nagano Prefecture, 大糸線の現状について, 28 April 2026, p. 2: special automatic block, trains pass at Nechi only"
 
+# Where its signals stand, by the interpretation of the ministry's technical standards for railways
+# (https://www.mlit.go.jp/common/001968198.pdf), on article 55, points 25 to 39. ASSUMED: that each stands just there. A home
+# signal has a distant one where the Driver sees it later than the train needs to stop before it (25, 26): tools/japan.py works that out.
+signals:
+  # m from a home signal to the first points, or to where trains stop: that far at the least (36).
+  homeM: 100
+  # s from seeing a signal to braking. ASSUMED: as long as ATS-SW leaves the Driver (docs/signalling-japan.md, A).
+  reactS: 5
+  # Where the track that trains are let onto ends: the map has a buffer stop at the end of platform 4.
+  bays: [itoigawa]
+
+# Distance and gradient posts have to stand (the same paper, on article 33). Kilometres are counted from Matsumoto: the route table of
+# https://ja.wikipedia.org/wiki/大糸線. ASSUMED: a post at every kilometre and every half, where the built line has it between two stations.
+signs:
+  fromKm: 70.1
+
 # Platforms that the map does not have, as [latitude, longitude] of their corners, read off the aerial photographs of the
 # Geospatial Information Authority of Japan (https://maps.gsi.go.jp/development/ichiran.html#seamlessphoto) to about a metre.
 # At Kubiki-Ōno and Himekawa only the part that was raised, where trains stand.

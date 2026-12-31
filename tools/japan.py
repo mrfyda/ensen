@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """Japan's railway as the game takes it in: the Ōito Line of JR West from Minami-Otari to Itoigawa.
 
-  python3 tools/japan.py network --osm /tmp/oito.json --tiles /tmp/gsi      countries/japan/network/, a minute
-  python3 tools/japan.py ground --tiles /tmp/gsi --keep /tmp/keep           countries/japan/scenery/, the bare land
-  python3 tools/japan.py timetable                                          countries/japan/timetable/timetable.json
+  uv run --group japan python tools/japan.py network --osm /tmp/oito.json --tiles /tmp/gsi      countries/japan/network/, a minute
+  uv run --group japan python tools/japan.py signals --tiles /tmp/gsi                           its signals and signs alone, over the network as it is
+  uv run --group japan python tools/japan.py ground --tiles /tmp/gsi --keep /tmp/keep           countries/japan/scenery/, the bare land
+  uv run --group japan python tools/japan.py timetable                                          countries/japan/timetable/timetable.json
 
 What it says of the country goes to the same build as Portugal's (network.py, signals.py, scenery.py), and the same kinds
 of files come out. --osm is a cached Overpass reply and --tiles a folder of elevation tiles; what is missing is downloaded
-there, one request at a time. Needs numpy, pillow and pyyaml, and for the ground shapely.
+there, one request at a time. What it imports is the group `japan` in pyproject.toml.
 
 What the map does not have is in countries/japan/line.yaml. Before the build
   - galleries against snow and stones, which the map has as covered track, become tunnels: the game knows no others;
@@ -48,6 +49,10 @@ CREDIT = [{"credit": "Terrain: made by working on elevation tiles of the Geospat
 KINDS = {17: ("dem1a_png",), 15: ("dem5a_png", "dem5b_png", "dem5c_png")}     # laser surveys of 1 m and 5 m; the rest is the 10 m model, off contour lines
 LAND = (13,), (15, 14, 13)      # zoom levels for the land far off, of 15 m, and near the track
 PAUSE = 0.05            # s between two requests
+STRAIGHT = 0.5          # m from the track that a slope between two gradient posts may be. ASSUMED: no document has the line's own
+EYE, LAMP, LEFT = 2.6, 4.2, 2.35        # m above the rail: the Driver's eye, and a signal's lowest lamp, a home signal's red; and from the middle of the track to its post (src/route/signal-posts.ts)
+SIDE, SPRING, ROOF = 2.6, 2.2, 4.9      # m from the track to a tunnel's wall, and above the rail to where its arch begins and to its top (src/route/bores.ts)
+LOOK = 5.0              # m between two places that a signal is looked for from
 ASTRAY = 6.0            # m: in tunnels the map is a guess, with bends no train could take. 95% of the track stays within a metre of it
 
 
@@ -140,6 +145,10 @@ def prepare(elements):
         middle = w["geometry"][len(w["geometry"]) // 2]["lat"] if len(w["geometry"]) > 2 else (w["geometry"][0]["lat"] + w["geometry"][1]["lat"]) / 2
         w["tags"]["maxspeed"] = str(line["limits"]["kmh"][sum(middle > s["lat"] for s in cuts)]["kmh"])
 
+    for e in out:                                               # at Itoigawa its trains run in over tracks of another railway, whose 110 km/h is not theirs
+        if e["type"] == "way" and e["tags"].get("maxspeed") and e not in ways:
+            e["tags"]["maxspeed"] = str(line["limits"]["kmh"][-1]["kmh"])
+
     # Both ways over the line's track, and the loop at the one station that has it: by where a train stops, `choose` knows which it takes.
     mine = [e["id"] for e in out if e["type"] == "way" and (t := e["tags"]).get("railway") == "rail" and (t.get("name") == LINE or t.get("electrified") == "no" and t.get("usage") == "main")]
     for n, up in enumerate((False, True)):
@@ -163,12 +172,115 @@ def feed():
     return stops, patterns, {}
 
 
+def slopes(at, z):
+    """The places where a line's slope changes, and each slope up to the next (per thousand): as few as keep within STRAIGHT of the track."""
+    cuts, out = [0, len(at) - 1], []
+    for a in cuts:                                              # it grows as it goes: a piece is parted where the track is furthest from it
+        while (b := min(c for c in [*cuts, math.inf] if c > a)) < math.inf:
+            off = np.abs(z[a:b + 1] - np.interp(at[a:b + 1], [at[a], at[b]], [z[a], z[b]]))
+            if off.max() <= STRAIGHT:
+                break
+            cuts.append(a + int(off.argmax()))
+    cuts.sort()
+    for a, b in zip(cuts, cuts[1:]):
+        g = round(1000 * (z[b] - z[a]) / (at[b] - at[a])) + 0
+        if not out or out[-1][1] != g:
+            out.append((at[a], g))
+    return out
+
+
+def line_signs(t):
+    """Posts of kilometres and of slopes, where the built line has them on the way to Itoigawa."""
+    run = t.net.paths[f"{list(STATIONS)[0]}-{list(STATIONS)[-1]}"]["runs"][0]
+    down, calls = Along(t, run["sections"]), [c["at"] for c in run["calls"]]
+    km = [line["signs"]["fromKm"] + s["km"] for s in STATIONS.values()]
+    out = [down.stand("half" if n % 2 else "km", np.interp(n / 2, km, calls), says=[n // 2]) for n in range(math.ceil(2 * km[0]), int(2 * km[-1]) + 1)]
+    at = np.arange(0, down.length, 10.0)
+    steps = slopes(at, np.interp(at, down.s, down.h))
+    out += [down.stand("slope", m, says=[int(g), int(-before)]) for (_, before), (m, g) in zip(steps, steps[1:])]
+    return out
+
+
+class Along(signals.Chain):
+    """Some track from end to end: its places, its heights, and where it is in tunnels."""
+
+    def __init__(self, t, sections):
+        super().__init__(t, sections, False)
+        self.t = t
+        way = lambda key: np.concatenate([t.s[abs(i)][key][::1 if i > 0 else -1] for i in sections])
+        self.p, self.h = way("p"), way("h")
+        self.s = np.concatenate([b + (t.s[i]["s"] if i > 0 else t.length(i) - t.s[-i]["s"][::-1]) for i, b in zip(sections, self.begins)])
+        self.tunnels = [(b + v, b + w) if i > 0 else (b + t.length(i) - w, b + t.length(i) - v) for i, b in zip(sections, self.begins) for v, w in t.s[abs(i)].get("tunnels", ())]
+
+    def at(self, m):
+        """Places and rail heights m metres along."""
+        return np.stack([np.interp(m, self.s, self.p[:, k]) for k in (0, 1)], -1), np.interp(m, self.s, self.h)
+
+    def stand(self, kind, m, **more):
+        return {"kind": kind, **self.spot(self.t, float(m)), **more}
+
+
+def seen_from(way, m, ground):
+    """How many metres before a signal the Driver has it in sight and keeps it until there. `ground(places)` is the height of the land, below which nothing is seen."""
+    (behind, foot), rail = way.at(np.array([m - 1, m]))
+    u = (foot - behind) / np.hypot(*(foot - behind))
+    lamp, high = foot + LEFT * np.array([-u[1], u[0]]), rail[1] + LAMP
+
+    def hidden(back):
+        eye, z = way.at(m - back)
+        far = np.hypot(*(lamp - eye)); v = (lamp - eye) / far
+        f = np.arange(LOOK / 2, far, LOOK / 2) / far
+        height = lambda f: z + EYE + f * (high - z - EYE)
+        inside = [np.arange(max(a, m - back), min(b, m), LOOK / 2) for a, b in way.tunnels if a < m and b > m - back]
+        p, rails = way.at(np.concatenate([[], *inside]))
+        d = p - eye; up = height(d @ v / far) - rails
+        room = SIDE * np.sqrt(np.clip(1 - np.maximum((up - SPRING) / (ROOF - SPRING), 0) ** 2, 0, None))
+        return (np.abs(d[:, 0] * v[1] - d[:, 1] * v[0]) > room).any() or (ground(eye + f[:, None] * (lamp - eye)) > height(f)).any()
+
+    return next((back - LOOK for back in np.arange(LOOK, m, LOOK) if hidden(back)), m)
+
+
+def beside(t, survey):
+    """The land beside the track as it is built from the survey (scenery_ground.py): level with the track's bed, and no steeper in a cutting than there. None over a tunnel's track."""
+    import scenery_ground as G
+    track = G.Track(t.net)
+
+    def ground(q):
+        p, rail, kind = track.within(q.min(0), q.max(0), G.REACH)
+        d = np.hypot(*(q[:, None] - p).transpose(2, 0, 1)); by = d.argmin(1)
+        bed = rail - G.BED
+        most = np.where(kind < 2, bed + np.maximum(d - G.CLEAR, 0) * G.STEEP, np.inf).min(1)
+        z = np.minimum(survey.at(q, LAND[1])[0], most)
+        return np.select([kind[by] == 2, (kind[by] == 0) & (d.min(1) < G.FORMATION)], [-np.inf, bed[by]], z)
+    return ground
+
+
+def make_signals(out, tiles):
+    t, told = signals.Track(out), []
+    ground, brake = beside(t, Survey(tiles, unproject)), yaml.safe_load((network.ROOT / "trains" / line["train"]["train"] / "profile.yaml").read_text())["physics"]["maxBrake"]
+
+    def sees(sections, m, kmh):
+        way, v = Along(t, sections), kmh / 3.6
+        seen, needs = seen_from(way, m, ground), v * line["signals"]["reactS"] + v ** 2 / (2 * brake)
+        spot = way.spot(t, m); [stop] = signals.leads(t, spot)
+        told.append(f"  {t.net.names[stop]:13} for trains to {'Itoigawa' if spot['facing'] > 0 else 'Minami-Otari':13} seen from {seen:3.0f} m, needed at {kmh:.0f} km/h {needs:.0f} m: {'no' if seen >= needs else 'a'} distant signal")
+        return seen >= needs
+
+    rules = {"halts": line["block"]["divided"], "home": line["signals"]["homeM"], "bays": line["signals"]["bays"], "sees": sees}
+    ends = STATIONS["minami-otari"]["name"], STATIONS["itoigawa"]["name"]
+    signals.build(out, out, [(*ends, signals.SPECIAL, signals.ATS_SW)], {}, rules, line_signs(t), line["block"]["source"], "tools/japan.py", "JR West")
+    text = "\n".join(["", "home signals, and from how far the Driver sees them (docs/signalling-japan.md):", *told, ""])
+    with (out / "signals.txt").open("a") as f:
+        f.write(text)
+    print(text)
+
+
 def make_network(osm, tiles, out):
     if not osm.exists():
         network.download(osm, QUERY)
     got = json.loads(osm.read_text())
     network.build(JAPAN, prepare(got["elements"]), got["osm3s"]["timestamp_osm_base"], feed(), tiles, out)
-    signals.build(out, out, [(STATIONS["minami-otari"]["name"], STATIONS["itoigawa"]["name"], signals.UNSIGNED, None)], {}, line["block"]["divided"], line["block"]["source"], "tools/japan.py", "JR West")
+    make_signals(out, tiles)
 
 
 def make_ground(tiles, keep, folder, out):
@@ -287,11 +399,14 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     do = ap.add_subparsers(dest="do", required=True)
     n = do.add_parser("network"); n.add_argument("--osm", type=Path, required=True); n.add_argument("--tiles", type=Path, required=True); n.add_argument("--out", type=Path, default=HOME / "network")
+    s = do.add_parser("signals"); s.add_argument("--tiles", type=Path, required=True); s.add_argument("--network", type=Path, default=HOME / "network")
     g = do.add_parser("ground"); g.add_argument("--tiles", type=Path, required=True); g.add_argument("--keep", type=Path, required=True); g.add_argument("--network", type=Path, default=HOME / "network"); g.add_argument("--out", type=Path, default=HOME / "scenery")
     t = do.add_parser("timetable"); t.add_argument("--dir", type=Path, default=HOME / "timetable")
     a = ap.parse_args()
     if a.do == "network":
         make_network(a.osm, a.tiles, a.out)
+    elif a.do == "signals":
+        make_signals(a.network, a.tiles)
     elif a.do == "ground":
         make_ground(a.tiles, a.keep, a.network, a.out)
     elif a.do == "timetable":

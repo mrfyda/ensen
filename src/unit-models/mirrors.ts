@@ -9,7 +9,7 @@
 
 import * as THREE from "three";
 
-import { PlatformSearch } from "./doors.ts";
+import { PlatformSearch, turnAbout } from "./doors.ts";
 import { join, joinCar } from "./joining.ts";
 
 import type { BySide } from "./doors.ts";
@@ -85,9 +85,8 @@ export class TrainMirrors {
       const to = Number(it.hinge.withDoors ? doorsOpen && this.platform[it.side] : this.calls);
       if (it.out === to) continue;
       it.out = Number.isNaN(it.out) ? to : THREE.MathUtils.clamp(it.out + (Math.sign(to - it.out) * seconds) / TAKES_S, 0, 1);
-      const { x, z, inDeg, outDeg } = it.hinge, turn = THREE.MathUtils.degToRad(THREE.MathUtils.lerp(inDeg, outDeg, THREE.MathUtils.smoothstep(it.out, 0, 1))), sin = Math.sin(turn), cos = Math.cos(turn);
-      it.mesh.rotation.y = turn;
-      it.mesh.position.set(x - x * cos - z * sin, 0, z + x * sin - z * cos);
+      const { inDeg, outDeg } = it.hinge;
+      turnAbout(it.mesh, it.hinge, THREE.MathUtils.degToRad(THREE.MathUtils.lerp(inDeg, outDeg, THREE.MathUtils.smoothstep(it.out, 0, 1))));
     }
     if (this.folded && this.out) this.folded.visible = !(this.out.visible = this.all.some(({ out }) => out > 0));
   }
