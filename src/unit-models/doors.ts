@@ -1,5 +1,5 @@
 // DOORS — the leaves of a car's doors, as meshes named `door-<side>-<way>…` in a group that
-// says in `leafM` how far one goes: each moves out of its opening and then along the side.
+// says in `leafM` how far one goes: each moves out of its opening, by `outM` where that is not as usual, and then along the side.
 // One that folds instead has a pin in its geometry's `userData.hinge`, as mirrors do, and turns about that.
 // While all of a car's are shut they are drawn as one. A group `door-<side>-lamps` is shown while those there are open.
 
@@ -142,7 +142,7 @@ export class TrainDoors {
       if (lamps[i]) lamps[i].visible = open[side] > 0;
       for (const { mesh, side: its, way } of leaves) if (its === side) {
         const pin: LeafHinge | undefined = (mesh as THREE.Mesh).geometry?.userData.hinge;
-        if (pin) fold(mesh, pin, eased); else mesh.position.set(way * along * group.userData.leafM, 0, (side === "right" ? 1 : -1) * OUT_M * out);
+        if (pin) fold(mesh, pin, eased); else mesh.position.set(way * along * group.userData.leafM, 0, (side === "right" ? 1 : -1) * (group.userData.outM ?? OUT_M) * out);
       }
     }
   }
