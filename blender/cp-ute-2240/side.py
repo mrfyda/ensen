@@ -237,7 +237,7 @@ def mirror(kit, side):
     y0, y1, dark = 2.440, 2.884, Paint("#34302f", 0.5, 0.1, 0.5)
     box(kit, name, 22.390, HINGE[0], y0, y1, z(-0.022), z(0.052), dark, 0.008)
     box(kit, name, 22.408, HINGE[0] - 0.018, y0 + 0.018, y1 - 0.018, z(-0.0235), z(-0.021), Paint("#c9cdd0", 0.04, 1.0, 0.1), 0)
-    kit.hinges[name] = dict(x=HINGE[0], z=side * HINGE[1], inDeg=0, outDeg=side * MIRROR_OUT)
+    kit.hinges[name] = dict(x=HINGE[0], z=side * HINGE[1], inDeg=0, outDeg=side * MIRROR_OUT, withDoors=True)
     # It turns on a pin between lugs, on the left before a plate.
     if side < 0:
         box(kit, "body", 22.612, 22.704, 2.455, 2.900, side * 1.60, z(-0.030), dark, 0.006)

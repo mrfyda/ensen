@@ -21,6 +21,7 @@
 import * as THREE from "three";
 
 import { burning } from "./lamps.ts";
+import { foldingMirror } from "./mirrors.ts";
 import { box, canvasTexture, cpMark, lerpTable, merge, noseLoft, pantograph, rod, roundRect, surface, toGroup } from "./shapes.ts";
 import { COACH_BOGIE_GAP_M, COACH_M, coil, corailCoaches, drawgear, wheel } from "./coach-corail.ts";
 import { weather } from "./weathering.ts";
@@ -28,6 +29,7 @@ import { weather } from "./weathering.ts";
 import type { TrainProfile } from "../../schemas/types.js";
 import type { UnitModel } from "../content/trains.ts";
 import type { Corail } from "./coach-corail.ts";
+import type { Piece } from "./joining.ts";
 import type { Built, Pair, Parts, Put, Side, Vec } from "./shapes.ts";
 
 export const LOCO_M = 20.44, LOCO_HALF_WIDTH = 1.5, OVER_PANTOGRAPHS_M = 4.3, LOCO_WHEEL_R = 0.625, LOCO_BOGIE_IN = 4.97;
@@ -70,10 +72,21 @@ function frontB(y: number, z: number): number {
   const k = (1 - Math.min(1, Math.abs(z) / (half(y) * PINCH)) ** ROUNDNESS) ** (1 / ROUNDNESS);
   return nose(y) + depth(y) * (1 - k) + DISH * z * z;
 }
+/** The same, asked for the other way about: how far out it is, `b` behind the buffers. */
+function frontZ(y: number, b: number): number {
+  let z = half(y) * PINCH;
+  for (let i = 0; i < 4; i++) z = half(y) * PINCH * (1 - THREE.MathUtils.clamp(1 - (b - nose(y) - DISH * z * z) / depth(y), 0, 1) ** ROUNDNESS) ** (1 / ROUNDNESS);
+  return z;
+}
 
 const smooth = THREE.MathUtils.smoothstep;
 const LAMPS = { z0: 0.525, z1: 0.994, y0: 1.567, y1: 1.81, head: 0.66, tail: 0.875, y: 1.69 }, TOP = { z: 0.245, y0: 3.384, y1: 3.685, lamp: 0.117, y: 3.535 };
 const SCREEN: Pair[] = [[1.03, 2.554], [1.036, 3.15], [0.93, 3.336]];
+/** The mirror's cover, folded in: its two edges, each as (y, b). */
+const MIRROR = { ahead: [[2.705, 1.21], [3.05, 1.2], [3.1, 1.24]] as Pair[], behind: [[2.705, 1.36], [2.76, 1.4], [3.1, 1.42]] as Pair[] };
+const MIRROR_EDGE = [...MIRROR.ahead, ...MIRROR.behind.toReversed()];
+/** The pin it turns on, and how far it does (degrees): 0.16 m past the side of the front, on 5618 at Entroncamento. */
+const MIRROR_PIN = { b: 1.1, z: 1.29 }, MIRROR_OUT = 47;
 const screenHalf = (y: number) => (y <= 3.15 ? 1.033 : 1.036 - 0.57 * (y - 3.15));
 
 /** Windscreen and lamps are let into the front. */
@@ -119,11 +132,11 @@ function paintFront(ctx: CanvasRenderingContext2D, layer: Layer) {
   for (const s of [-1, 1]) {
     rect(pick("#0d0e0f", MATT), s * LAMPS.z0, LAMPS.y0, s * LAMPS.z1, LAMPS.y1, 0.01);
     rect(pick("#3a3a36", GLASS), s * (LAMPS.z0 + 0.03), LAMPS.y0 + 0.03, s * (LAMPS.z1 - 0.03), LAMPS.y1 - 0.03, 0.01);
-    // The mirror folds away behind this cover.
-    ctx.strokeStyle = pick("#5e0a0e", MATT); ctx.lineWidth = 0.009;
+    // The hollow that the mirror's cover shuts.
+    ctx.fillStyle = pick("#120506", MATT); ctx.strokeStyle = pick("#5e0a0e", MATT); ctx.lineWidth = 0.016;
     ctx.beginPath();
-    for (const [b, y] of [[1.24, 3.1], [1.42, 3.1], [1.4, 2.76], [1.36, 2.705], [1.21, 2.705], [1.2, 3.05]]) ctx.lineTo(s * (half(y) * PINCH + b - frontB(y, SEAM)), Y(y));
-    ctx.closePath(); ctx.stroke();
+    for (const [y, b] of MIRROR_EDGE) ctx.lineTo(s * (half(y) * PINCH + b - frontB(y, SEAM)), Y(y));
+    ctx.closePath(); ctx.stroke(); ctx.fill();
     for (let i = 0; i < 6; i++) rect(pick("#3d0508", MATT), s * 0.355, 1.59 + i * 0.037, s * 0.505, 1.607 + i * 0.037);
   }
   if (layer !== "colour") return;
@@ -213,7 +226,7 @@ export default (P: TrainProfile): UnitModel => {
     front: worn(new THREE.MeshPhysicalMaterial({
       map: canvasTexture(3072, 2011, (c) => paintFront(c, "colour"), true), ...(() => { const t = canvasTexture(1024, 670, (c) => paintFront(c, "finish"), false); return { roughnessMap: t, metalnessMap: t }; })(), roughness: 1, metalness: 1,
     }), 0.3, 0.25, 0.015),
-    glass: standard(0x12181b, 0.06, 0.35), rubber: standard(0x111214, 0.85, 0, both), dark: standard(0x0f1011, 0.95, 0, both),
+    glass: standard(0x12181b, 0.06, 0.35), mirror: standard(0x9aa0a4, 0.06, 1, both), rubber: standard(0x111214, 0.85, 0, both), dark: standard(0x0f1011, 0.95, 0, both),
     steel: worn(standard(0x9b9c9a, 0.4, 0.75, both), 0.5, 0.3), under: worn(standard(0x40382f, 0.85, 0.2, { vertexColors: true }), 0.85, 0.6, 0, 0x544433),
     beam: worn(standard(0x33363a, 0.7, 0.2, both), 0.65, 0.5), wheel: worn(standard(0x5a4b3f, 0.6, 0.5, { vertexColors: true }), 0.6, 0.4, 0, 0x4a3a2c),
     buffer: worn(standard(0x2a2c2f, 0.55, 0.4), 0.5, 0.5), iron: worn(standard(0x6b6964, 0.5, 0.6), 0.6, 0.4), cock: standard(0xb8931f, 0.5), redCock: standard(0xa52a20, 0.5),
@@ -245,6 +258,20 @@ export default (P: TrainProfile): UnitModel => {
     put(M.signs, g);
   }
 
+  /** A cover with the mirror on its back, and the arms it turns on, all inside the front but its face. */
+  function mirror(side: Side): Piece[] {
+    const at = (b: number, y: number, off: number) => [X(b), y, side * (frontZ(y, b) + off), 0, 0], [low, high] = [MIRROR_EDGE[0][0], MIRROR_EDGE[2][0]];
+    const sheet = (off: number, inwards: number) => surface(9, 5, (r, c) => {
+      const y = low + inwards + (high - low - 2 * inwards) * (r / 8), [b0, b1] = [lerpTable(MIRROR.ahead, y) + inwards, lerpTable(MIRROR.behind, y) - inwards];
+      return at(b0 + (b1 - b0) * (c / 4), y, off);
+    });
+    const rim = surface(2, MIRROR_EDGE.length + 1, (r, c) => { const [y, b] = MIRROR_EDGE[c % MIRROR_EDGE.length]; return at(b, y, r ? 0.005 : -0.014); });
+    return [
+      { material: M.red, geometry: sheet(0.005, 0) }, { material: M.red, geometry: sheet(-0.014, 0) }, { material: M.red, geometry: rim }, { material: M.mirror, geometry: sheet(-0.016, 0.015) },
+      ...[2.93, 3.0].map((y) => ({ material: M.red, geometry: rod([X(MIRROR_PIN.b), y, side * MIRROR_PIN.z], [X(1.3), y, side * 1.385], 0.012) })),
+    ];
+  }
+
   /** One cab, built as the leading one. Both are alike, bar their number and what hangs on the hook. */
   function cabEnd(put: Put, cab: "one" | "two", coupling: "held" | "free") {
     const at = (y: number, z: number, off = 0): Vec => [X(frontB(y, z)) + off, y, z];
@@ -260,6 +287,8 @@ export default (P: TrainProfile): UnitModel => {
     put(M.front, face);
 
     for (const side of [1, -1] as const) {
+      // Those of the cab that leads can turn, and are not put on here.
+      if (cab === "two") for (const { material, geometry } of mirror(side)) put(material, geometry);
       // The cheek behind the front, with the window, and the wall with the door.
       put(M.red, surface(80, 6, (r, c) => {
         const y = BAND - 0.01 + (SHOULDER - BAND + 0.01) * (r / 79), from = cheekFrom(y), b = from + (CHEEK_TO + 0.005 - from) * (c / 5);
@@ -437,7 +466,7 @@ export default (P: TrainProfile): UnitModel => {
   // Lenses, lit at the front only.
   const on = burning(0xfff0d2, 4), offWhite = standard(0xb4b8b6, 0.12, 0.4), offRed = standard(0x8a4a12, 0.18);
 
-  const made = new Map<boolean, Built>();
+  const made = new Map<boolean, Built>(), mirrors = ([1, -1] as const).map((side) => foldingMirror(side > 0 ? "right" : "left", { x: X(MIRROR_PIN.b), z: side * MIRROR_PIN.z, inDeg: 0, outDeg: side * MIRROR_OUT }, mirror(side)));
   function body(leads: boolean): Built {
     const parts: Parts = new Map(), put: Put = (m, ...g) => { parts.set(m, [...(parts.get(m) ?? []), ...g]); };
     const about: Put = (m, ...g) => put(m, ...g.map((it) => it.rotateY(Math.PI).translate(LOCO_M, 0, 0)));
@@ -450,7 +479,7 @@ export default (P: TrainProfile): UnitModel => {
 
   function locomotive(leads: boolean): THREE.Group {
     if (!made.has(leads)) made.set(leads, body(leads));
-    const loco = toGroup(made.get(leads)!);
+    const loco = toGroup(made.get(leads)!).add(...mirrors.map((it) => it.clone()));
     for (const leading of [true, false]) for (const s of [-1, 1]) for (const [z, y, r, kind] of [[LAMPS.head, LAMPS.y, 0.085, "head"], [LAMPS.tail, LAMPS.y, 0.075, "tail"], [TOP.lamp, TOP.y, 0.078, "head"]] as const) {
       const b = frontB(y, z), lens = new THREE.Mesh(new THREE.CircleGeometry(r, 28).rotateY(Math.PI / 2), kind === "tail" ? offRed : leading && leads ? on : offWhite);
       const lean = Math.atan2(frontB(y + 0.05, z) - frontB(y - 0.05, z), 0.1);

@@ -54,8 +54,9 @@ describe("the 2240 made in Blender", () => {
 
   it("carries the hinges of its mirrors, which turn out away from the side they lie against", () => {
     for (const [side, s] of [["right", 1], ["left", -1]] as const) {
-      const [g] = shapes.get(`cab.mirror-${side}`)!, { x, z, inDeg, outDeg }: Hinge = g.userData.hinge, p = g.getAttribute("position");
+      const [g] = shapes.get(`cab.mirror-${side}`)!, { x, z, inDeg, outDeg, withDoors }: Hinge & { withDoors?: boolean } = g.userData.hinge, p = g.getAttribute("position");
       assert.equal(inDeg, 0);
+      assert.ok(withDoors, "out only with the doors open, as on 2279");
       const reach = (deg: number) => { const a = (deg * Math.PI) / 180; let most = 0; for (let i = 0; i < p.count; i++) most = Math.max(most, s * (z - (p.getX(i) - x) * Math.sin(a) + (p.getZ(i) - z) * Math.cos(a))); return most; };
       assert.ok(reach(inDeg) < 1.76 && reach(outDeg) > 1.88 && reach(outDeg) < 1.95, `${side}: ${reach(inDeg)}, ${reach(outDeg)}`);
     }

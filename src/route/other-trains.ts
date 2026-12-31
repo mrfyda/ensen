@@ -7,6 +7,7 @@
 
 import * as THREE from "three";
 
+import { TrainMirrors } from "../unit-models/mirrors.ts";
 import { saloonNight } from "../unit-models/saloon.ts";
 import { ofOtherTrain } from "./layers.ts";
 import { leanAt, leanOver } from "./tilting.ts";
@@ -29,7 +30,7 @@ const READY_M = 1500;
 const HEAD = 0xfff1d6, TAIL = 0xff2010, LAMP_M = 0.24;
 
 interface Car { far: THREE.Mesh | null; near: THREE.Object3D | null; leans: THREE.Object3D | null; close: boolean }
-interface Body { kind: Kind; cars: Car[]; afar: Afar | null; look: Look | null; seen: number; awayM: number; vel: number }
+interface Body { kind: Kind; cars: Car[]; afar: Afar | null; look: Look | null; mirrors: TrainMirrors; seen: number; awayM: number; vel: number }
 
 /** Tells the kind of each train. It calls at every station if none between the same two calls at more. */
 export function kindsOf(services: TrafficService[]): (s: TrafficService) => Kind {
@@ -56,7 +57,8 @@ export interface OtherTrains {
   readonly lit: LitCar[];
 }
 
-export function createOtherTrains(track: SectionTrack, forms: TrainForms, kindOf: ReturnType<typeof kindsOf>, drawn: Set<TrafficService>): OtherTrains {
+/** `ground` is what platforms are found in. */
+export function createOtherTrains(track: SectionTrack, forms: TrainForms, kindOf: ReturnType<typeof kindsOf>, drawn: Set<TrafficService>, ground: THREE.Object3D): OtherTrains {
   const root = new THREE.Group(), bodies = new Map<TrafficService, Body>(), shade = trackShade(), lit: LitCar[] = [];
   let frame = 0, lastS = NaN;
 
@@ -97,7 +99,7 @@ export function createOtherTrains(track: SectionTrack, forms: TrainForms, kindOf
       for (const o of traffic.near(nose.x, nose.y, SEEN_M)) {
         if (!drawn.has(o.service)) continue;
         let body = bodies.get(o.service);
-        if (!body) bodies.set(o.service, body = { kind: kindOf(o.service), cars: [], afar: null, look: null, seen: 0, awayM: Infinity, vel: 0 });
+        if (!body) bodies.set(o.service, body = { kind: kindOf(o.service), cars: [], afar: null, look: null, mirrors: new TrainMirrors(ground), seen: 0, awayM: Infinity, vel: 0 });
         body.seen = frame;
         body.afar ??= forms.afar(body.kind);
         const front = pose(o, 0, 0.5);
@@ -105,7 +107,7 @@ export function createOtherTrains(track: SectionTrack, forms: TrainForms, kindOf
         const awayM = body.awayM = Math.hypot(front.x - nose.x, front.y - nose.y);
         body.vel = o.vel;
         if (awayM < READY_M + o.service.lengthM || !body.afar) body.look = forms.look(body.kind);
-        const { afar, look, cars } = body;
+        const { afar, look, cars, mirrors } = body;
         if (afar && !cars.length) {
           for (let i = 0; i < body.kind.coupledUnits; i++) for (const { geometry } of afar.cars) {
             const far = ofOtherTrain(new THREE.Mesh(geometry, afar.material));
@@ -127,6 +129,7 @@ export function createOtherTrains(track: SectionTrack, forms: TrainForms, kindOf
             if (lengthM) car.near.add(shade(lengthM, centreM));
             car.near.traverse(ofOtherTrain);
             root.add(car.near);
+            if (!k) mirrors.on(car.near);
           }
           if (!car.close && car.near) { drop(car.near); car.near = car.leans = null; }
           car.far!.visible = !car.close;
@@ -138,6 +141,7 @@ export function createOtherTrains(track: SectionTrack, forms: TrainForms, kindOf
             car.leans.rotation.x = leanOver(car.leans.rotation.x, leanAt(line, -behind, o.vel, look!.tilt), fresh ? Infinity : passed);
           }
         });
+        mirrors.pass(passed, { velMs: o.vel, stopM: o.stopM, doorsOpen: !o.stopM });
         // Lamps: by themselves where no model with its own is there.
         if (!cars[0]?.close) shine(front, afar, true, nose, lamps);
         if (!cars.at(-1)?.close) { const back = pose(o, o.service.lengthM, 0.5); if (back) shine(back, afar, false, nose, lamps); }
