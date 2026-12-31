@@ -227,8 +227,30 @@ const notice: Paint = (c) => {
 };
 const word = (w: number, h: number, text: string, size: number, ink: string): Print => drawn(w, h, 7000, (c) => { c.fillStyle = ink; write(c, text, 0, 0, size, 600); }, { glow: 0.02 });
 
+/** Signs that hang in any cab: where the fire extinguisher is, and high voltage. */
+export const SIGNS: Record<string, Print> = {
+  "sign-extinguisher": drawn(0.120, 0.120, 2600, (c) => {
+    c.fillStyle = "#b3201a"; c.beginPath(); c.roundRect(-0.060, -0.060, 0.120, 0.120, 0.004); c.fill();
+    c.fillStyle = c.strokeStyle = "#efece4"; c.lineWidth = 0.0015; c.beginPath(); c.roundRect(-0.0565, -0.0565, 0.113, 0.113, 0.003); c.stroke();
+    c.beginPath(); c.roundRect(-0.0140, -0.0160, 0.0290, 0.0600, [0.0110, 0.0110, 0.003, 0.003]); c.fill();
+    c.fillRect(-0.0040, -0.0260, 0.0090, 0.0110);
+    c.lineWidth = 0.0040; stroke(c, [0.0180, -0.0330], [-0.0060, -0.0270]); stroke(c, [0.0190, -0.0230], [0.0000, -0.0240]);
+    c.lineWidth = 0.0034; c.beginPath(); c.moveTo(-0.0050, -0.0240); c.bezierCurveTo(-0.0300, -0.0260, -0.0270, 0.0000, -0.0270, 0.0180); c.stroke();
+    c.lineWidth = 0.0060; stroke(c, [-0.0270, 0.0160], [-0.0270, 0.0260]);
+  }, { glow: 0.02 }),
+  "sign-danger": drawn(0.110, 0.096, 3000, (c) => {
+    const side = (r: number) => { c.beginPath(); for (const a of [-90, 30, 150]) c.lineTo(r * Math.cos(deg(a)), 0.0150 + r * Math.sin(deg(a))); c.closePath(); };
+    c.fillStyle = c.strokeStyle = "#15140f"; c.lineWidth = 0.0070; side(0.0550); c.fill(); c.stroke();
+    c.fillStyle = "#dcae12"; side(0.0450); c.fill();
+    c.fillStyle = "#15140f"; c.beginPath();
+    for (const [x, y] of [[0.0050, -0.0210], [-0.0110, 0.0100], [-0.0015, 0.0085], [-0.0065, 0.0290], [0.0125, 0.0010], [0.0025, 0.0025], [0.0110, -0.0185]]) c.lineTo(x, y);
+    c.closePath(); c.fill();
+  }, { glow: 0.02 }),
+};
+
 const DIAL_LIGHT: Partial<Print> = { lights: [0.14, 0.12, 0.10] };
 export const PRINTS: Record<string, Print> = {
+  ...SIGNS,
   "dial-speed": { ...dial(640, speed), ...DIAL_LIGHT }, "dial-pipes": dial(400, air), "dial-cylinder": dial(400, air),
   "ring-effort": drawn(0.156, 0.156, 5000, ringEffort, { glow: 0.16 }), "ring-volts": drawn(0.124, 0.150, 5000, ringVolts, { glow: 0.16 }),
   "lamp-doors": lamp("#ff1420", (c) => { c.fillRect(-0.0062, -0.0048, 0.0042, 0.0054); c.fillRect(0.0030, -0.0048, 0.0042, 0.0054); }),

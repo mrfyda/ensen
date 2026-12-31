@@ -43,6 +43,7 @@ cp /tmp/2300/cp-uqe-2300-blender-cab.webp assets/models/
 | `cp-ute-2240/` | the same for that one, and `running.py`, its bogies |
 | `jrw-kiha120/` | the same for that one; `front.py` makes one end, and `build.py` puts it on twice |
 | `lib/cab.py` | what cabs are fitted with, for any train: gauges, buttons, keys, toggles, levers, screens, a telephone, the train protection panel |
+| `lib/furniture.py` | what stands and hangs about a cab, away from its desk: a heater, a cupboard, a seat that tips up, a rail, hooks, a fire extinguisher |
 | `lib/daylight.py`, `lib/baking.py` | how the light from the windows spreads through a cab, baked by Cycles; and from the shapes of a cab to its file |
 | `lib/sight.py`, `from_code.py` | where light gets into a cab that is made in code, and its file |
 | `cp-uqe-3500/cab.py`, `cp-ute-2240/cab.py`, `cp-uqe-2300/cab.py`, `jrw-kiha120/cab.py` | the cabs of those trains, with their sources |

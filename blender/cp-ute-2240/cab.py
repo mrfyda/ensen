@@ -8,7 +8,8 @@ one Unit: the radio with a screen, its row of buttons, the red button beside the
 The scale is that of the older cab model, from a sheet of A5: indicators of 22 mm and a screen of 10.4 inches come out right, the left-hand
 pane of the windscreen 2 to 3 per cent narrower than it is outside.
 From outside (plan.py, front.py): the heads and the right-hand pane of the windscreen, where the side windows part, the car's middle.
-ASSUMED: seat, side windows' heads, blinds, ceiling, back wall, floor, right-hand wall, the dash right of the monitor, how far the lever travels.
+ASSUMED: seat, side windows' heads, blinds, ceiling, back wall, floor, right-hand wall and all that stands and hangs about it, the dash right of the monitor,
+how far the lever travels.
 Labels that neither photograph shows clearly are blank.
 """
 import math
@@ -17,6 +18,7 @@ import numpy as np
 
 from lib.cab import *  # noqa: F403
 from lib.cab import FIXED, SMALL
+from lib.furniture import bracket, cupboard, extinguisher, heater, hooks, rail, tipped_seat
 from lib.kit import Kit, Paint, box, cut, grid, grown, lathe, plate, rod, round_rect, rounded, smooth_path, tube
 
 FAR, MID, CLOTH = "far", "mid", "cloth"
@@ -542,7 +544,26 @@ def room(kit, fit):
     back(kit, fit)
     ceiling(kit)
     below(kit)
+    beside(kit, fit)
     seat(kit)
+
+
+def beside(kit, fit):
+    """What the cab's other half is fitted with. All ASSUMED: no photograph shows it."""
+    right, rear = Frame((RIGHT, 0, 0), (0, 0, 1), (0, 1, 0)), Frame((RIGHT, 0, REAR), (-1, 0, 0), (0, 1, 0))      # their x: back from the desk, and left from the corner
+    with right.on(kit) as k:
+        heater(k, 0.100, 1.020, -0.640, -0.360, 0.085, Paint("#a9b0b2", 0.42, 0, 0.05))
+        bracket(k, 1.330, -0.560)
+        extinguisher(k, 1.330, -0.560, 0.100, face=0.2, way=(-0.100, 0.055), hose=(0.075, 0.045))
+        block(k, FAR, (REAR / 2, GROUND + 0.035, 0.004), (REAR, 0.070, 0.008), TRIM, 0.002)
+    with rear.on(kit) as k:
+        cupboard(k, 0.110, 0.670, -0.600, 1.020, WALL.but(colour="#8ba3b5"))
+        tipped_seat(k, 0.880, -0.300, 0.320)
+        hooks(k, 0.880, 0.720)
+        rail(k, 1.090, -0.080, 0.640)
+        block(k, FAR, (0.58, GROUND + 0.035, 0.004), (1.16, 0.070, 0.008), TRIM, 0.002)
+    fit.print(right, "sign-extinguisher", (1.330, 0.130, 0.0012), 0.120, 0.120)
+    fit.print(rear, "sign-danger", (0.390, 0.330, 0.0152), 0.110, 0.0960)
 
 
 def blind(k, s0, s1, y, out):
