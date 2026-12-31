@@ -113,8 +113,8 @@ safety:
 # Its cab: blender/jrw-kiha120/cab.py, measured off two Commons photos of the -300 subseries — JRW_Kiha120-330_Cab.jpg (CC BY-SA 4.0,
 # MaedaAkihiko) and キハ120系300番台の運転台.JPG (public domain) — and one of a car of this line.
 hud: jrw-kiha120
-# A drive over the Network borrows a body until its own is built. The game says so. This one is a single car with
-# a cab at both ends too; it is 7 m longer, and its wheels are 1668 mm apart, so they stand outside these rails.
+# Made in Blender from photographs (blender/jrw-kiha120), as 329 is on the Ōito Line since its renewal.
+model: jrw-kiha120
 standIn: cp-0350
 
 # ── Sources ────────────────────────────────────────────────────────────────

@@ -11,6 +11,9 @@ python -I blender/pack.py /tmp/3500/cp-uqe-3500.raw.glb assets/models/cp-uqe-350
 python -I blender/cp-ute-2240/build.py /tmp/2240          # the same for the UTE 2240, 25 s; --only=cab or --only=motor makes one of its cars
 python -I blender/pack.py /tmp/2240/cp-ute-2240.raw.glb assets/models/cp-ute-2240.glbz
 
+python -I blender/jrw-kiha120/build.py /tmp/kiha          # the KiHa 120, a single car, 13 s
+python -I blender/pack.py /tmp/kiha/jrw-kiha120.raw.glb assets/models/jrw-kiha120.glbz
+
 python -I blender/cp-uqe-3500/build_cab.py /tmp/3500 1024  # its cab and the light in it; 2 min on a graphics card, 16 in place of 1024 for a quick look
 python -I blender/pack.py /tmp/3500/cp-uqe-3500-cab.raw.glb assets/models/cp-uqe-3500-cab.glbz /tmp/3500/cp-uqe-3500-cab.json
 cp /tmp/3500/cp-uqe-3500-cab.webp assets/models/
@@ -30,6 +33,7 @@ cp /tmp/120/jrw-kiha120-cab.webp assets/models/
 | `cp-uqe-3500/plan.py` | every dimension with its source, the paints and the livery |
 | `cp-uqe-3500/{front,side,body}.py` | the shapes of that train |
 | `cp-ute-2240/` | the same for that one, and `running.py`, its bogies |
+| `jrw-kiha120/` | the same for that one; `front.py` makes one end, and `build.py` puts it on twice |
 | `lib/cab.py` | what cabs are fitted with, for any train: gauges, buttons, keys, toggles, levers, screens, a telephone |
 | `lib/daylight.py`, `lib/baking.py` | how the light from the windows spreads through a cab, baked by Cycles; and from the shapes of a cab to its file |
 | `lib/sight.py`, `from_code.py` | where light gets into a cab that is made in code, and its file |
@@ -43,7 +47,8 @@ The game puts on materials, dirt, lettering, lamps and the light of the saloons 
 `motor.` or `trailer.` (`cab.` or `motor.` on the 2240), then `body`, `body-afar` (further off), `glass`, `screen`, `lit`, `lamp`, `door-<side>-<way>`, `mirror-<side>`, `lens-…`, `mark-…`. `lens-door-<side>…` are lamps that burn while the doors there are open.
 What two trains have in common in that is in `src/unit-models/blender-unit.ts`.
 What turns about an upright pin says where that is, and how far it turns (`Kit.hinges`): the game has the mirrors out at stations (`src/unit-models/mirrors.ts`),
-those with `withDoors` only while the doors are open, and only where the platform is.
+those with `withDoors` only while the doors are open, and only where the platform is. A leaf of a door that has such a pin folds (`src/unit-models/doors.ts`):
+the second of two hangs on the first, whose pin is its `onX` and `onZ`.
 
 Ribs (`lib/ribs.py`) are real, but their corners have the normal of the plain body, and `painted(material, ribM)` in `src/unit-models/gltf.ts` takes that
 of each little face near by. As the ribs get narrower than pixels it goes over to the plain one, so that they do not flicker, and the far form needs none.
@@ -82,7 +87,7 @@ that no longer agree, but not of paints. Letterings, dials and how things move a
 
 Where the file does not come, the model made in code is shown; `&model=code` in `pnpm dev` shows it for comparison.
 
-`tests/unit-cp-uqe-3500-blender.test.ts` and `tests/unit-cp-ute-2240-blender.test.ts` look at the packed files from 26 sides: no face may be seen from behind, nothing of the inside may show but through
+`tests/unit-cp-uqe-3500-blender.test.ts` and the same for the 2240 and the KiHa 120 look at the packed files from 26 sides: no face may be seen from behind, nothing of the inside may show but through
 a window, and all lettering has to lie 1 to 8 mm before what it stands on. `tests/shell.ts` does the looking, for any car.
 `tests/unit-cp-uqe-3500-cab-blender.test.ts` and `tests/unit-jrw-kiha120-cab-blender.test.ts` look out of the Driver's eye all over the cab in the same way (`tests/cab-sight.ts`).
 

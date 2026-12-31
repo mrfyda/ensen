@@ -50,9 +50,6 @@ Portugal's, `track-<id>.json`, the lands, and if the line is to be seen from clo
   does not know a country's signs. Then none is drawn, trains are kept apart all the same, and the
   order to go comes on the screen, which says so.
 - **Where signals stand is data, what they look like and order is code.** See below.
-- **A Unit may borrow.** `standIn` in a profile names the Unit whose body and cab are shown until its
-  own are built. How it runs, sounds and brakes is its own, and the game says what is borrowed.
-  A filmed Route does not look at it.
 - **What may not be passed on stays out of the repo**, as CP's feed and the Recordings do. JR West's
   timetable pages forbid copies of their times, so none is used: Japan's are our own reading of a train
   diagram that Nagano Prefecture published (`countries/japan/diagram.yaml`). It is off by up to six and

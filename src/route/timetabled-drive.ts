@@ -144,7 +144,6 @@ function guesses(service: TimetabledService<Train>): string[] {
   const metres = (parts: { fromM: number; toM: number }[]) => parts.reduce((sum, p) => sum + p.toM - p.fromM, 0);
   const guessed = metres(service.runs.flatMap((r) => r.trackAssumed)), unposted = metres(service.runs.flatMap((r) => r.limits.filter((l) => l.assumed && l.fromM > 0 && l.toM < r.calls.at(-1)!.posM)));
   return [
-    ...(service.unit.borrowed ? [`the train's body, which is borrowed from a ${service.unit.borrowed}: only its cab, how it runs and how it sounds are its own`] : []),
     ...(service.assumed ? ["the type of train"] : []), ...(service.couplingAssumed ? ["that a single Unit runs it"] : []),
     ...(guessed ? [`which track it takes, for ${km(guessed)} km`] : []), ...(unposted > 50 ? [`a limit, not scored, for the ${km(unposted)} km where the map has none`] : []),
   ];

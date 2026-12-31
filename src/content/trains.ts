@@ -155,7 +155,6 @@ export interface UnitCar {
 
 /** A Unit as the engine holds it: its profile data, with its skin built. */
 export type Train = Omit<TrainProfile, "hud" | "model"> & {
-  /** The name of the Unit whose body it goes about in, and its cab too if it has none of its own. */
   borrowed?: string;
   hud: HudSkin | null;
   /** Loads the exterior model on demand — it brings three.js with it. */
@@ -199,6 +198,7 @@ const UNIT_MODELS: Record<string, () => Promise<{ default: (profile: TrainProfil
   "cp-utd-592": () => import("../unit-models/cp-utd-592.ts"),
   "cp-ute-2240": () => import("../unit-models/cp-ute-2240.ts"),
   "cp-ute-3150": () => import("../unit-models/cp-ute-3150.ts"),
+  "jrw-kiha120": () => import("../unit-models/jrw-kiha120.ts"),
 };
 export const UNIT_MODEL_IDS = new Set(Object.keys(UNIT_MODELS));
 
@@ -206,6 +206,7 @@ export const UNIT_MODEL_IDS = new Set(Object.keys(UNIT_MODELS));
 const BLENDER_MODELS: Record<string, () => Promise<{ default: (profile: TrainProfile) => Promise<UnitModel> }>> = {
   "cp-uqe-3500": () => import("../unit-models/cp-uqe-3500-blender.ts"),
   "cp-ute-2240": () => import("../unit-models/cp-ute-2240-blender.ts"),
+  "jrw-kiha120": () => import("../unit-models/jrw-kiha120-blender.ts"),
 };
 const BLENDER_CABS: Record<string, () => Promise<{ default: (profile: TrainProfile) => Promise<CabModel> }>> = {
   "cp-uqe-3500": () => import("../unit-models/cp-uqe-3500-cab-blender.ts"),
