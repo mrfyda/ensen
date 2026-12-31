@@ -24,6 +24,7 @@ FINE = 100_000                                             # places are kept to 
 LARGE = 0.02                                               # square metres from which a mesh has its light in the picture
 CUT, CUT_PRINT = 0.05, 0.04                                # how long an edge may be where the light is kept at corners (m)
 UNEVEN = (0.035, 0.006)                                    # how far, by its own square root and besides, the light may be from even between two corners without a cut there
+UNEVEN_IN = {"cp-9630": (0.10, 0.02)}                      # in cabs whose small parts are many, and look the same with fewer cuts
 PRINTED = (0.3, 0.3, 0.3)                                  # what is printed throws back as much light as grey does
 RODS = 10
 AS_LIVE = 1.03                                             # how bright what the Driver has before them is, by what it is when the game lights it live
@@ -55,8 +56,8 @@ def in_ids(rows):
     return np.unique(rows, axis=0, return_inverse=True)[1].ravel()
 
 
-def thinned(uncut, mesh, lights):
-    """A mesh again, whose triangles `uncut` were cut up, with only those cuts that the lights at its corners need: its new faces, and which corners they use."""
+def thinned(uncut, mesh, lights, uneven):
+    """A mesh again, whose triangles `uncut` were cut up, with only those cuts that the lights at its corners need, being further than `uneven` from even: its new faces, and which corners they use."""
     p, n, c, _ = mesh
     own = lambda P, N, C: np.c_[np.round(P * FINE), np.round(N * 100), np.round(C * 250)].astype(np.int64)
     P, N, C = (np.concatenate(v) for v in zip(*uncut))
@@ -80,7 +81,7 @@ def thinned(uncut, mesh, lights):
     # Each cut by its middle, which two triangles side by side have in common; and whether the light there is other than between its ends.
     at = [f[::2, 1] for f in faces[1:]]
     middle = np.split(in_ids(np.round(p[np.concatenate(at)] * FINE).astype(np.int64)), np.cumsum([len(a) for a in at])[:-1]) if at else []
-    needed = [np.any([np.abs(v[a] - (v[f[::2, 0]] + v[f[1::2, 1]]) / 2) > UNEVEN[0] * v[a] + UNEVEN[1] for v in lights], 0) for a, f in zip(at, faces[1:])]
+    needed = [np.any([np.abs(v[a] - (v[f[::2, 0]] + v[f[1::2, 1]]) / 2) > uneven[0] * v[a] + uneven[1] for v in lights], 0) for a, f in zip(at, faces[1:])]
     taken = np.zeros(max((m.max() for m in middle), default=0) + 1, bool)
     while True:
         before = taken.sum()
@@ -487,7 +488,7 @@ def main():
     # The cuts have served to ask for the light.
     corners, before = [], sum(len(mesh[3]) for mesh, _ in meshes)
     for name_, some, (mesh, frame) in zip(["parts", *(ob.name for ob in moving)], uncut, meshes):
-        mesh, kept = thinned(some, mesh, [np.sqrt(np.clip(v, 0, 1)) for v in (used * falls[name_], beams[name_])])
+        mesh, kept = thinned(some, mesh, [np.sqrt(np.clip(v, 0, 1)) for v in (used * falls[name_], beams[name_])], UNEVEN_IN.get(name, UNEVEN))
         bpy.data.objects.remove(bpy.data.objects[name_])
         falls[name_], beams[name_] = falls[name_][kept], beams[name_][kept]
         corners.append(daylight.add(name_, mesh, collection, frame))
