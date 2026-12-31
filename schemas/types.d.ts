@@ -1425,22 +1425,22 @@ export interface NetworkSignals {
    */
   signs?: {
     /**
-     * km: a post at a full kilometre. half: one half-way to the next. slope: where the slope changes. whistle: where a train has to sound its horn.
+     * km: a post at a full kilometre. half: one half-way to the next. slope: where the slope changes.
      */
-    kind: "km" | "half" | "slope" | "whistle";
+    kind: "km" | "half" | "slope";
     section: number;
     /**
      * Metres from the start of the section.
      */
     at: number;
     /**
-     * Which way along the section the trains go on whose left it stands. Posts are read from both sides.
+     * Which way along the section the trains go on whose left it stands. It is read from both sides.
      */
     facing: -1 | 1;
     /**
      * km and half: the full kilometres. slope: the slope (per thousand, up is more than 0) that those trains come to, and the one that trains the other way come to.
      */
-    says?: number[];
+    says: number[];
   }[];
   /**
    * Other ways through a station: from the section `after`, over these and on to the section `before`. Negative: run from its end to its start. Without `before` it ends at a platform; without `after` it starts from one.

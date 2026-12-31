@@ -87,11 +87,11 @@ class Placing(unittest.TestCase):
         self.assertTrue(all(500 < b - a < 700 for a, b in zip(blocks, blocks[1:])), blocks)
         self.assertEqual(len([g for g in placed if g["kind"] == "distant"]), 0)
 
-    def test_a_country_says_how_far_off_home_signals_stand_which_have_a_distant_and_which_lead_to_a_bay(self):
-        *_, placed, _ = build(system=S.SPECIAL, home=100, distants=[("a", "b")], bays=["b"])
+    def test_a_country_says_how_far_off_home_signals_stand_and_which_lead_to_a_bay(self):
+        *_, placed, _ = build(system=S.SPECIAL, home=100, bays=["b"])
         homes = [g for g in placed if g["kind"] == "home"]
         self.assertEqual([(g["section"], g["at"], g.get("bay")) for g in homes], [(1, 6200, True), (4, 100, True)])
-        self.assertEqual([(g["section"], g["facing"], g["at"]) for g in placed if g["kind"] == "distant"], [(1, 1, round(6200 - S.braking(100), 1))])
+        self.assertEqual([(g["section"], g["facing"], g["at"]) for g in placed if g["kind"] == "distant"], [(1, 1, round(6200 - S.braking(100), 1)), (4, -1, round(100 + S.braking(100), 1))])
         self.assertEqual([g for g in placed if g["kind"] == "block"], [])
 
     def test_a_line_worked_by_orders_has_nothing_between_its_stations(self):

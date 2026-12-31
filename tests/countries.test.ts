@@ -114,8 +114,10 @@ describe("Japan", () => {
     const [run] = must(await timetabledService(sources, 1, DAY), "the train").runs, signs = signsOn(run, 1, signals), of = (kind: string) => signs.filter((g) => g.kind === kind);
     assert.deepEqual(of("limit").map((g) => g.says), [[85], [65]]);
     assert.deepEqual(of("stop").map((g) => [g.says[0], g.posM]), run.calls.map((c) => [1, c.posM]));
-    assert.deepEqual([of("km").map((g) => g.says[0]), of("whistle").length], [Array.from({ length: 35 }, (_, i) => 71 + i), 1]);
+    assert.deepEqual(of("km").map((g) => g.says[0]), Array.from({ length: 35 }, (_, i) => 71 + i));
     assert.ok(of("slope").every((g) => g.says.every((v) => Math.abs(v) <= 26)), "steeper than the line");
-    assert.ok(signals.signals.every((g) => g.assumed && g.kind !== "block"), "a signal between stations");
+    const count = (kind: string) => signals.signals.filter((g) => g.kind === kind).length;
+    assert.ok(signals.signals.every((g) => g.assumed), "no source places one");
+    assert.deepEqual([count("block"), count("home"), count("distant")], [0, 6, 6], "a distant for every home signal, and none between stations");
   });
 });

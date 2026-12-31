@@ -63,7 +63,7 @@ Portugal's, `track-<id>.json`, the lands, and if the line is to be seen from clo
 | | Where | Japan's |
 |---|---|---|
 | What keeps trains apart, and what the train itself does before a red signal | `block` and `protection` of a system in `network/signals.json`; a new kind is a word in its schema | `special-automatic`, `ats-sw` |
-| How far off signals stand, which have a distant one, which lead to a track that ends | `rules` that its tool gives to `tools/signals.py`, from a file by hand with the sources | `signals` in `countries/japan/line.yaml` |
+| How far off signals stand, and which lead to a track that ends | `rules` that its tool gives to `tools/signals.py`, from a file by hand with the sources | `signals` in `countries/japan/line.yaml` |
 | What else stands beside the track | `signs` in `network/signals.json`, made by its tool; the game adds limits and stopping places from the run | `signs` in `line.yaml` |
 | What the signals look like, and which lamps are lit | `headOf` and `litOf` in `signal-forms.ts`, `signal-posts.ts` | as in the ministry's standard |
 | What they order | `aspect` in `interlocking.ts`, `speeds` in `traffic.ts` | 45 km/h past yellow |

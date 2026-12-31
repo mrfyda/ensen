@@ -24,7 +24,7 @@ export interface Head {
 
 /** A line's block signals and all others of automatic lines can show two yellows; a distant where the track between is not watched is a pure one. */
 export function headOf(kind: Signal["kind"], block: Block, cascais: boolean, bay = false): Head {
-  if (block === "special-automatic") return kind === "distant" ? { lenses: ["yellow", null, "yellow", "green"], round: false, japan: "distant" } : { lenses: bay ? ["yellow", "red"] : ["green", "yellow", "red"], round: false, japan: "main" };
+  if (block === "special-automatic") return kind === "distant" ? { lenses: ["yellow", null, "yellow", "green"], round: false, japan: "distant" } : { lenses: bay ? ["yellow", "red"] : kind === "starting" ? ["green", "red"] : ["green", "yellow", "red"], round: false, japan: "main" };
   if (kind === "distant" && block !== "automatic-distants") return { lenses: ["green", "yellow"], round: true };
   return { lenses: block === "automatic" && !cascais ? ["yellow", "green", "red", "yellow"] : ["green", "red", "yellow"], round: false };
 }

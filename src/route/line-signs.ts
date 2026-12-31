@@ -1,6 +1,5 @@
 // LINE SIGNS — what stands beside the track in Japan for a Driver, besides the signals: where
-// a speed limit begins, where to stand at a platform, posts of kilometres and of slopes,
-// and where to sound the horn.
+// a speed limit begins, where to stand at a platform, and posts of kilometres and of slopes.
 //
 // Which there are, their looks and where from: docs/signalling-japan.md.
 // ASSUMED: every size but the gradient post's, and that they throw the headlights' light back.
@@ -40,13 +39,13 @@ export function signsOn({ limits, sections, calls }: Pick<ServiceRun, "limits" |
   return [
     ...limits.filter((l) => !l.assumed).flatMap((l, i, all) => (i && l.kmh !== all[i - 1].kmh ? along("limit", l.kmh, l.fromM) : [])),
     ...calls.flatMap((c) => along("stop", cars, c.posM)),
-    ...(plan.signs ?? []).filter((g) => ours.has(g.section)).map(({ kind, says = [], section, at, facing }) => sign(kind, says, { section, at, facing }, null)),
+    ...(plan.signs ?? []).filter((g) => ours.has(g.section)).map(({ kind, says, section, at, facing }) => sign(kind, says, { section, at, facing }, null)),
   ];
 }
 
-const FONT = "Helvetica, Arial, sans-serif", INK = "#111", WHITE = "#f4f4f0", YELLOW = "#f2b600";
+const FONT = "Helvetica, Arial, sans-serif", INK = "#111", WHITE = "#f4f4f0";
 /** Plates, wide and high, and how high their lower edge is above the rail (m). */
-const PLATES = { limit: [0.55, 0.45, 1.9], stop: [0.42, 0.42, 1.7], whistle: [0.42, 0.42, 1.7] } as const;
+const PLATES = { limit: [0.55, 0.45, 1.9], stop: [0.42, 0.42, 1.7] } as const;
 /** Posts, thick and high (m). */
 const POSTS = { km: [0.15, 1.2], half: [0.15, 0.9], slope: [0.12, 1.05] } as const;
 /** An arm of a gradient post, long and high, how far it leans (rad), and how high the foot of a post is black (m). */
@@ -64,10 +63,6 @@ const PICTURES: Record<keyof typeof PLATES, (says: number[]) => Paint> = {
     c.fillStyle = INK; c.fillRect(0, 0, 256, 256); c.fillStyle = WHITE;
     c.beginPath(); for (const [x, y] of [[128, 14], [242, 128], [128, 242], [14, 128]]) c.lineTo(x, y); c.fill();
     letters(c, 118); c.fillText(String(cars), 128, 136);
-  },
-  whistle: () => (c) => {
-    c.fillStyle = YELLOW; c.fillRect(0, 0, 256, 256); c.strokeStyle = INK; c.lineWidth = 30;
-    c.beginPath(); c.moveTo(22, 22); c.lineTo(234, 234); c.moveTo(234, 22); c.lineTo(22, 234); c.stroke();
   },
 };
 
@@ -127,5 +122,5 @@ export function createLineSigns(signs: LineSign[], track: SectionTrack): Signs {
     }
   }
 
-  return createSigns(signs, track, [pole, block, cap, plate, toRight, toLeft], ({ kind, says }, on) => (kind === "km" || kind === "half" || kind === "slope" ? stand(on, kind, says) : hang(on, kind, says)));
+  return createSigns(signs, track, [pole, block, cap, plate, toRight, toLeft], ({ kind, says }, on) => (kind === "limit" || kind === "stop" ? hang(on, kind, says) : stand(on, kind, says)));
 }

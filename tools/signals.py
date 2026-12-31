@@ -314,21 +314,18 @@ def braking(kmh):
 
 
 def leads(t, spot):
-    """The stops that trains past a place left last and come to next, as (from, to)."""
+    """The stops that trains past a place come to next."""
     i, at, out = spot["section"] * spot["facing"], spot["at"], set()
     for r in t.runs:
         if i in r["sections"]:
             k = r["sections"].index(i)
             m = sum(map(t.length, r["sections"][:k])) + (at if i > 0 else t.length(i) - at)
-            before, after = [c for c in r["calls"] if c["at"] <= m], [c for c in r["calls"] if c["at"] > m]
-            if before and after:
-                out.add((before[-1]["stop"], after[0]["stop"]))
+            out.update([c["stop"] for c in r["calls"] if c["at"] > m][:1])
     return out
 
 
-def place(t, chain_list, system, halts=(), home=HOME, distants=(), bays=()):
-    """Every signal, and what happened to the map's. At the stops in `halts` the line is divided though it has no switch there, and on special
-    automatic lines only the home signals between the pairs of stops in `distants` have one. At the stops in `bays` the track ends."""
+def place(t, chain_list, system, halts=(), home=HOME, bays=()):
+    """Every signal, and what happened to the map's. At the stops in `halts` the line is divided though it has no switch there; at those in `bays` the track ends."""
     at = collections.defaultdict(list)
     for g in t.mapped:
         if g["facing"]:
@@ -394,10 +391,7 @@ def place(t, chain_list, system, halts=(), home=HOME, distants=(), bays=()):
         # On the simplified ones the board at the station never changes, so there is nothing to tell.
         if block not in (AUTOMATIC, SIMPLIFIED, UNSIGNED) and c.length >= LINE:
             before = -START
-            for m, what, _ in list(put):
-                if block == SPECIAL and not (what == "home" and leads(t, c.spot(t, m)) & set(distants)):
-                    before = m
-                    continue
+            for m, _, _ in list(put):
                 far = m - braking(posted(max(m - 600, 0)))
                 own = [v for v in mine if v[1] == "distant" and before + 100 < v[0] < m - 200]
                 if own:
@@ -407,7 +401,7 @@ def place(t, chain_list, system, halts=(), home=HOME, distants=(), bays=()):
                 before = m
         for m, what, g in sorted(put, key=lambda v: v[0]):
             spot = c.spot(t, m) if g is None else {k: g[k] for k in ("section", "at", "facing")}
-            out.append({**spot, "kind": what, "system": (block, protection), **({"bay": True} if what == "home" and {b for _, b in leads(t, spot)} & set(bays) else {}),
+            out.append({**spot, "kind": what, "system": (block, protection), **({"bay": True} if what == "home" and leads(t, spot) & set(bays) else {}),
                         **({"name": g["ref"]} if g and g.get("ref") else {}), **({"assumed": True} if g is None else {})})
     faces = set(at) - {i for c in chain_list for i in c.sections}
     dropped["on track, or facing a way, that no train here takes"] = sum(len(at[i]) for i in faces)

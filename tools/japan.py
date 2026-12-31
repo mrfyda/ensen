@@ -187,14 +187,14 @@ def slopes(at, z):
 
 
 def line_signs(t):
-    """The posts and signs of line.yaml's `signs`, where the built line has them on the way to Itoigawa."""
+    """Posts of kilometres and of slopes, where the built line has them on the way to Itoigawa."""
     down = Along(t, t.net.paths[f"{list(STATIONS)[0]}-{list(STATIONS)[-1]}"]["runs"][0])
     km = [line["signs"]["fromKm"] + s["km"] for s in STATIONS.values()]
     out = [down.stand("half" if n % 2 else "km", np.interp(n / 2, km, down.calls), says=[n // 2]) for n in range(math.ceil(2 * km[0]), int(2 * km[-1]) + 1)]
     at = np.arange(0, down.length, 10.0)
     steps = slopes(at, np.interp(at, down.s, down.h))
     out += [down.stand("slope", m, says=[int(g), int(-before)]) for (_, before), (m, g) in zip(steps, steps[1:])]
-    return out + [down.stand("whistle", down.nearest(project(w["lat"], w["lon"])) - line["signs"]["whistleM"]) for w in line["signs"]["whistles"]]
+    return out
 
 
 class Along(signals.Chain):
@@ -204,18 +204,15 @@ class Along(signals.Chain):
         super().__init__(t, run["sections"], False)
         self.t, self.calls = t, [c["at"] for c in run["calls"]]
         way = lambda key: np.concatenate([t.s[abs(i)][key][::1 if i > 0 else -1] for i in run["sections"]])
-        self.p, self.h = way("p"), way("h")
+        self.h = way("h")
         self.s = np.concatenate([b + (t.s[i]["s"] if i > 0 else t.length(i) - t.s[-i]["s"][::-1]) for i, b in zip(run["sections"], self.begins)])
-
-    def nearest(self, q):
-        return float(self.s[np.hypot(*(self.p - q).T).argmin()])
 
     def stand(self, kind, m, **more):
         return {"kind": kind, **self.spot(self.t, float(m)), **more}
 
 
 def make_signals(out):
-    rules = {"halts": line["block"]["divided"], "home": line["signals"]["homeM"], "distants": [tuple(v) for v in line["signals"]["distants"]], "bays": line["signals"]["bays"]}
+    rules = {"halts": line["block"]["divided"], "home": line["signals"]["homeM"], "bays": line["signals"]["bays"]}
     ends = STATIONS["minami-otari"]["name"], STATIONS["itoigawa"]["name"]
     signals.build(out, out, [(*ends, signals.SPECIAL, signals.ATS_SW)], {}, rules, line_signs(signals.Track(out)), line["block"]["source"], "tools/japan.py", "JR West")
 

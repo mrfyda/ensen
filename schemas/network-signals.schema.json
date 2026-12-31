@@ -210,17 +210,17 @@
           "kind",
           "section",
           "at",
-          "facing"
+          "facing",
+          "says"
         ],
         "properties": {
           "kind": {
             "enum": [
               "km",
               "half",
-              "slope",
-              "whistle"
+              "slope"
             ],
-            "description": "km: a post at a full kilometre. half: one half-way to the next. slope: where the slope changes. whistle: where a train has to sound its horn."
+            "description": "km: a post at a full kilometre. half: one half-way to the next. slope: where the slope changes."
           },
           "section": {
             "type": "integer",
@@ -236,7 +236,7 @@
               -1,
               1
             ],
-            "description": "Which way along the section the trains go on whose left it stands. Posts are read from both sides."
+            "description": "Which way along the section the trains go on whose left it stands. It is read from both sides."
           },
           "says": {
             "type": "array",

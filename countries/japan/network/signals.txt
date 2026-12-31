@@ -1,7 +1,7 @@
-21 signals for the trains of JR West's timetable: 0 where the map has them, 21 ASSUMED by rule
+24 signals for the trains of JR West's timetable: 0 where the map has them, 24 ASSUMED by rule
 
 line                                  km  mapped  assumed         home  starting     block   distant
-JR大糸線                                 35       0       20            6        11         0         3
+JR大糸線                                 35       0       23            6        11         0         6
 日本海ひすいライン                              0       0        1            0         1         0         0
 
 the map's signals that are not used:

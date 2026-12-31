@@ -122,8 +122,8 @@ test("each kind of line has its own signals, and its own lamps lit", () => {
 test("Japan's signals have green on top, a square board for a distant, and yellow at the most for a track that ends", () => {
   const plan = openSignals(filesOf("japan")), form = formsOf(plan), at = (kind: string, bay?: true) => form(plan.signals.findIndex((g) => g.kind === kind && g.bay === bay))!;
   const lit = (kind: string, aspect: Aspect, bay?: true) => { const { head } = at(kind, bay); return litOf(head!, aspect, { cascais: false, passable: false }, 0).map((i) => `${i} ${head!.lenses[i]}`); };
-  assert.deepEqual([at("home").head, at("home", true).head!.lenses, at("distant").head], [{ lenses: ["green", "yellow", "red"], round: false, japan: "main" }, ["yellow", "red"], { lenses: ["yellow", null, "yellow", "green"], round: false, japan: "distant" }]);
-  assert.deepEqual([lit("home", "green"), lit("home", "yellow"), lit("starting", "red"), lit("home", "yellow", true), lit("home", "red", true)], [["0 green"], ["1 yellow"], ["2 red"], ["0 yellow"], ["1 red"]]);
+  assert.deepEqual([at("home").head, at("starting").head!.lenses, at("home", true).head!.lenses, at("distant").head], [{ lenses: ["green", "yellow", "red"], round: false, japan: "main" }, ["green", "red"], ["yellow", "red"], { lenses: ["yellow", null, "yellow", "green"], round: false, japan: "distant" }]);
+  assert.deepEqual([lit("home", "green"), lit("home", "yellow"), lit("starting", "red"), lit("home", "yellow", true), lit("home", "red", true)], [["0 green"], ["1 yellow"], ["1 red"], ["0 yellow"], ["1 red"]]);
   assert.deepEqual([lit("distant", "green"), lit("distant", "yellow"), lit("distant", "yellow-green")], [["3 green"], ["2 yellow"], ["0 yellow", "3 green"]]);
   assert.ok(plan.signals.every((_, id) => { const f = form(id)!; return !f.board && !f.plate && !f.bandM && !f.shunts; }), "a board of Portugal's");
 });
