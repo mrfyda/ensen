@@ -188,10 +188,11 @@ ground level with the track. Heights are from the elevation tiles of the
 [Geospatial Information Authority of Japan](https://maps.gsi.go.jp/development/ichiran.html) (Public
 Data License 1.0), worked on. What the map lacks is in `countries/japan/line.yaml`, by hand, with its sources.
 
-The times are not in the repo, because JR West's pages do not allow them to be copied. Without them
-the drive says what is missing. To drive, write what the line's two pages say
-([down](https://timetable.jr-odekake.net/line-timetable/2845), [up](https://timetable.jr-odekake.net/line-timetable/2846))
-into `countries/japan/timetable/times.yaml`, one entry a train, and run the third command:
+The times are not in the repo. JR West publishes them on two pages
+([down](https://timetable.jr-odekake.net/line-timetable/2845), [up](https://timetable.jr-odekake.net/line-timetable/2846)),
+which forbid copying them without leave: whoever keeps a file of them has to see to that, and must
+not pass it on. The third command reads them from `countries/japan/timetable/times.yaml`, one entry a
+train. Without it the drive says what is missing:
 
 ```yaml
 source: [https://timetable.jr-odekake.net/line-timetable/2845]

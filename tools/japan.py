@@ -42,7 +42,8 @@ node(w.w)[railway];out body qt;
 node["railway"~"^(station|halt|stop)$"];out body qt;
 (way["railway"~"^platform"];way["public_transport"="platform"]["train"="yes"];);out body geom qt;
 relation["railway"="platform"];out body geom qt;"""
-CREDIT = [{"credit": "Terrain: elevation tiles of the Geospatial Information Authority of Japan (GSI), worked on for this game", "licence": "Public Data License 1.0"}]
+# In the words GSI asks for: https://www.gsi.go.jp/kikakuchousei/kikakuchousei40182.html
+CREDIT = [{"credit": "Terrain: made by working on elevation tiles of the Geospatial Information Authority of Japan (地理院タイル（標高タイル（基盤地図情報数値標高モデル））を加工して作成)", "licence": "Public Data License 1.0"}]
 KINDS = {17: ("dem1a_png",), 15: ("dem5a_png", "dem5b_png", "dem5c_png")}     # laser surveys of 1 m and 5 m; the rest is the 10 m model, off contour lines
 LAND = (13,), (15, 14, 13)      # zoom levels for the land far off, of 15 m, and near the track
 PAUSE = 0.05            # s between two requests
