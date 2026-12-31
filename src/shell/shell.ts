@@ -105,7 +105,7 @@ function goUp() { menu.go(...screen!.up ?? ["home"] as const); }
 async function tellAbout() { (await import("./about.ts")).about(menu.rail?.timetable.credits ?? null); }
 function mute() { sound.textContent = Music.toggle() ? "Music on" : "Music off"; }
 addEventListener("keydown", pressed);
-addEventListener("pointerdown", Music.touch);
+addEventListener("pointerup", Music.touch);
 back.onclick = goUp;
 about.onclick = () => void tellAbout();
 sound.onclick = mute;

@@ -25,7 +25,7 @@ export function toggle(): boolean {
   return wanted;
 }
 
-/** To be called on a key or a click: before one a page may not sound. */
+/** To be called on every key and click, for not each of them is one after which a page may sound. */
 export function touch(): void {
   if (touched) return;
   touched = true;
@@ -46,7 +46,8 @@ function fadeOut(seconds = 1.2): void {
 
 async function play() {
   if (!wanted || !timetable || playing) return;
-  const [echo] = await Promise.all([roomEcho(), wakeSound()]);
+  if (!(await wakeSound())) { touched = false; return; }
+  const echo = await roomEcho();
   if (!wanted || playing) return;
   const ctx = new AudioContext({ sampleRate: RATE }), out = ctx.createGain(), from = ctx.currentTime + 0.3, wall = now() - ctx.currentTime * 1000;
   out.gain.value = 0;
@@ -71,14 +72,16 @@ async function play() {
 }
 
 /** The first sound of a page makes it wait for the system's sound service, half a second and more. A silent clip starts that service beside the page. */
-let awake: Promise<void> | null = null, clip: HTMLAudioElement | null = null;
+let awake: Promise<boolean> | null = null, clip: HTMLAudioElement | null = null;
 /** Has the clip read before the first key: that alone can hold a page for 60 ms. */
 export function prepare(): void { clip ??= Object.assign(new Audio(), { preload: "auto", src: URL.createObjectURL(silence()) }); }
-function wakeSound(): Promise<void> {
+/** Whether the browser lets the page sound. */
+function wakeSound(): Promise<boolean> {
   return awake ??= (async () => {
     prepare();
-    await clip!.play().catch(() => {});
+    try { await clip!.play(); } catch (err) { if ((err as Error).name === "NotAllowedError") { awake = null; return false; } }
     await new Promise((r) => setTimeout(r, 1000));
+    return true;
   })();
 }
 function silence(): Blob {
