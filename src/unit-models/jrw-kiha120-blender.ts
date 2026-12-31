@@ -112,9 +112,10 @@ function paintMarks(ctx: Ctx, number: string): void {
   // Where the coupled car's plate rubs on this one.
   within(ctx, MARKS.worn, 0.43, () => {
     for (let i = 0; i < 90; i++) { ctx.fillStyle = `rgba(44,46,44,${rnd(0.05, 0.22)})`; ctx.beginPath(); ctx.ellipse(rnd(0.05, 0.38), 0.05 + rnd(-0.022, 0.018), rnd(0.03, 0.09), rnd(0.003, 0.011), rnd(-0.12, 0.12), 0, 7); ctx.fill(); }
-    for (const [x, w] of [[0.13, 0.058], [0.31, 0.036]]) {
-      ctx.fillStyle = "#cbaea2"; ctx.beginPath(); ctx.ellipse(x, 0.052, w, 0.0105, rnd(-0.06, 0.02), 0, 7); ctx.fill();
-      ctx.fillStyle = "#4b3a33"; ctx.beginPath(); ctx.ellipse(x - w * 0.25, 0.054, w * 0.36, 0.0062, 0, 0, 7); ctx.fill();
+    // Down to the primer in two places, and to the metal in those.
+    for (const [x, y, w, h, dark] of [[0.135, 0.058, 0.072, 0.0085, -0.45], [0.315, 0.044, 0.038, 0.0110, 0.15]]) {
+      ctx.fillStyle = "#c3a598"; ctx.beginPath(); for (let i = 0; i <= 24; i++) { const a = (i / 24) * 2 * Math.PI, r = 1 + rnd(-0.16, 0.16); ctx.lineTo(x + Math.cos(a) * w * r, y + Math.sin(a) * h * r - Math.cos(a) * w * 0.05); } ctx.fill();
+      ctx.fillStyle = "#463630"; ctx.beginPath(); for (let i = 0; i <= 16; i++) { const a = (i / 16) * 2 * Math.PI, r = 1 + rnd(-0.25, 0.25); ctx.lineTo(x + w * dark + Math.cos(a) * w * 0.42 * r, y + 0.002 + Math.sin(a) * h * 0.55 * r); } ctx.fill();
     }
   });
   const lines = (all: [text: string, high: number, colour: string, y: number][], x: number) => { for (const [text, high, colour, y] of all) say(ctx, text, x, y, high, colour); };
@@ -195,14 +196,14 @@ async function lettersThere(): Promise<void> {
 }
 
 export default async (): Promise<UnitModel> => {
-  const [shapes] = await Promise.all([loadShapes(FILE), lettersThere()]), { lit, lamps, glass } = litSaloon(0xfff4dc, 1.6, 4), flat = looseOf(shapes);
+  const [shapes] = await Promise.all([loadShapes(FILE), lettersThere()]), { lit, lamps, glass } = litSaloon(0xfff4dc, 1.3, 3.4), flat = looseOf(shapes);
   const soiling = canvasTexture(2048, 512, paintWear, false);
   soiling.wrapS = THREE.RepeatWrapping;
   const body = painted(weather(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 }), { soiling, lengthM: UNIT_M, low: LOW_M, high: ROOF_M, grime: 1, dust: 0.5, wave: 0.02, dirt: 0x5a4c3c }), RIB_M);
   const M = {
-    glass: glass(0x07100d, 0.50, { coat: [0.11, 0.14, 0.13] }), screen: glass(0x07100f, 0.48, { coat: [0.13, 0.17, 0.17] }),
-    inside: lit(0x9c9c9c, { vertexColors: true, side: THREE.DoubleSide }), lamps,
-    head: burning(0xfff6e2, 4), fog: burning(0xff6a0a, 2.4), tail: burning(0xff1a0c, 2.4), door: burning(0xff1a10, 3),
+    glass: glass(0x07100d, 0.56, { coat: [0.11, 0.14, 0.13] }), screen: glass(0x07100f, 0.54, { coat: [0.13, 0.17, 0.17] }),
+    inside: lit(0x868686, { vertexColors: true, side: THREE.DoubleSide }), lamps,
+    head: burning(0xfff6e2, 4), fog: burning(0xff5a04, 1.25), tail: burning(0xff1a0c, 2.4), door: burning(0xff1a10, 3),
   };
   /** What stands in the saloon and its lamps, drawn as one. */
   const saloon = join([...flat.get("car.lit")!.map((geometry) => ({ geometry, material: M.inside })), ...flat.get("car.lamp")!.map((geometry) => ({ geometry, material: M.lamps }))]);

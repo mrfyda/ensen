@@ -84,13 +84,11 @@ def panel(kit, face, s, n, side_name):
     hole = opening()
     z0, z1, y0, y1 = LAMP_BOX
     lamps_ = round_rect(-z1 if s > 0 else z0, y0, -z0 if s > 0 else z1, y1, 0.045, 4)
-    # Under the screen and up beside it.
-    k = int(np.argmax(hole[:, 1] > 3.30))
-    ring = hole[:k + 6][hole[:k + 6, 0] > 0.496]
-    outline = [(PORTAL_Z, FRONT_HEM), (CORNER_Z, FRONT_HEM), (CORNER_Z, 3.352), (1.262, 3.330), *[p for p in ring[::-1] if p[1] < 3.329], (PORTAL_Z, SCREEN_Y)]
+    # Under the screen and up beside it, round both of its outer corners.
+    outline = [(PORTAL_Z, FRONT_HEM), (CORNER_Z, FRONT_HEM), (CORNER_Z, 3.352), (1.262, 3.330), *hole[1:-1][::-1], (PORTAL_Z, SCREEN_Y)]
     zones = [(poly(s, [(PORTAL_Z, a), (CORNER_Z, a), (CORNER_Z, b), (PORTAL_Z, b)]), c) for (a, b), c in ((ORANGE_Y, ORANGE), (RED_Y, RED))]
     face.panel(kit, "body", poly(s, outline), GREY, [grown(lamps_, -0.012)], zones, step=(0.4, 0.3), levels=[SCREEN_Y])
-    face.sweep(kit, "body", poly(s, [(PORTAL_Z, FRONT_HEM), (CORNER_Z, FRONT_HEM)])[:2], [(0, -0.10), (0, 0)], GREY.but(grime=1), closed=False)
+    face.sweep(kit, "body", [(u, FRONT_HEM) for u in sorted((-s * PORTAL_Z, -s * CORNER_Z))], [(0, 0), (0, -0.10)], GREY.but(grime=1), closed=False)
     lamps(kit, face, s, n, side_name, lamps_)
 
 
@@ -116,7 +114,8 @@ def lamps(kit, face, s, n, side_name, frame):
 
 
 def corner(kit, s):
-    skin = Corner(s)
+    skin, least = Corner(s), kit.least
+    kit.least = 0.0                                         # further off too all its stripes are there
     top = [(u, y) for u, y in CORNER_TOP]
     ring = np.array([(0, FRONT_HEM), (1, FRONT_HEM), *top[::-1]])
     zones = [(np.array([(0, a), (1, a), (1, b), (0, b)]), c) for (a, b), c in ((ORANGE_Y, ORANGE), (RED_Y, RED))]
@@ -130,6 +129,7 @@ def corner(kit, s):
     grid(kit, "body", [[(float(side_x(3.25)), 3.25, z), (STEEL_END - 0.004, 3.25, z)], [(7.46, 3.318, z), (STEEL_END - 0.004, 3.318, z)]], GREY, out=(0, 0, s), whole=True)
     foot = [(7.90, FRONT_HEM, s * CORNER_Z), (SIDE_X, FRONT_HEM, z), (STEEL_END - 0.05, FRONT_HEM, z)]
     grid(kit, "body", [foot, [(x - 0.03, y, q * 0.95) for x, y, q in foot]], GREY.but(grime=1), out=(0, -1, 0), whole=True)
+    kit.least = least
     # The seam between plastic and steel.
     box(kit, "body", STEEL_END - 0.006, STEEL_END + 0.003, FRONT_HEM, 3.33, z - s * 0.02, z + s * 0.0015, GAP.but(colour="#3b3a37"), 0)
 
@@ -139,7 +139,7 @@ def screen(kit, s, n):
     face, hole = Face(), poly(s, opening())
     w = 0.050
     pane = grown(hole, -w)
-    face.sweep(kit, "body", pane, [(-0.004, -0.030), (0, -0.012), (0.010, 0.004), (w - 0.014, 0.006), (w - 0.003, 0.003), (w, -0.004)], OLD_RUBBER)
+    face.sweep(kit, "body", pane, [(-0.004, -0.030), (0, -0.012), (0.010, 0.004), (w - 0.014, 0.006), (w - 0.003, 0.003), (w + 0.005, -0.006)], OLD_RUBBER)
     face.panel(kit, "screen", grown(pane, 0.004), None, h=-0.012, step=(3, 3))
     inner = Face(0.045)
     lo, hi = 0.535, 1.232
@@ -148,7 +148,7 @@ def screen(kit, s, n):
     if kit.fine > 0.5:
         box(kit, "cab", 7.50, 7.70, 3.084, 3.090, s * lo, s * hi, Paint("#191c22", 0.6, 0, 0.1), 0)
     if s > 0:                                               # on the right where the train goes, and under it that its driver is alone
-        inner.panel(kit, f"mark-way-{n}", round_rect(-1.174, 3.137, -0.616, 3.301, 0), None, h=0.0030, step=(3, 3))
+        inner.panel(kit, f"mark-way-{n}", round_rect(-1.140, 3.126, -0.590, 3.286, 0), None, h=0.0030, step=(3, 3))
         hung = Face(0.060)
         frame = round_rect(-1.112, 2.918, -0.708, 3.040, 0.010, 2)
         plate(kit, "cab", frame, 0.012, lambda u, v, h: hung.at(u, v, h), Paint("#d9ddda", 0.4, 0, 0.1), edge=0.002, back=True)
@@ -174,18 +174,18 @@ def portal(kit):
     """The upright middle: its cheeks before the leaning screens, the plate over the door, and the frame that meets another car's."""
     # Cheeks: dark inside, a light edge ahead.
     for s in (1, -1):
-        shape = [(7.60, 1.090), (7.898, 1.090), (7.898, 3.222), (7.722, 3.466), (7.60, 3.466)]
+        shape = [(7.60, 1.090), (7.898, 1.090), (7.898, 3.222), (7.716, 3.478), (7.60, 3.478)]
         plate(kit, "body", shape, 0.012, lambda x, y, h, s=s: np.stack([x, y, s * (0.4825 + h)], -1), CHEEK, edge=0.001, back=True)
         box(kit, "body", 7.897, 7.901, 1.085, 3.222, s * 0.4815, s * 0.4950, GREY.but(colour="#8f9294"), 0)
     # The plate over it slopes back to the brow, whose edge is round.
     zs = np.linspace(-0.496, 0.496, 9)
-    top = 3.466 + 0.040 * (1 - (zs / 0.496) ** 2)
+    top = 3.470 + 0.046 * (1 - (zs / 0.496) ** 2)
     low = np.c_[np.full(9, 7.902), np.full(9, 3.222), zs]
     grid(kit, "body", np.stack([low, np.c_[screen_x(top) + 0.004, top, zs]]), HOOD, out=(1, 0.5, 0), whole=True)
     grid(kit, "body", np.stack([low, low - [0.004, 0.014, 0]]), HOOD, out=(1, 0, 0), whole=True)
-    grid(kit, "body", np.stack([low - [0.004, 0.014, 0], low - [0.25, 0.014, 0]]), CHEEK, out=(0, -1, 0), whole=True)
+    grid(kit, "body", np.stack([low - [0.004, 0.014, 0], low - [0.25, 0.014, 0]]) * [1, 1, 0.968], CHEEK, out=(0, -1, 0), whole=True)
     for s in (1, -1):
-        grid(kit, "body", [[(7.902, 3.222, s * 0.496), (7.722, 3.467, s * 0.496)], [(7.898, 3.200, s * 0.496), (7.70, 3.440, s * 0.496)]], HOOD, out=(0, 0, s), whole=True)
+        grid(kit, "body", [[(7.902, 3.222, s * 0.496), (float(screen_x(top[0])) + 0.004, top[0], s * 0.496)], [(7.898, 3.200, s * 0.496), (7.70, 3.440, s * 0.496)]], HOOD, out=(0, 0, s), whole=True)
     # Behind the frame all is dark; the sill under it is bare.
     ahead = lambda u, v, h: np.stack([h, v, -u], -1)
     back = Upright(7.845)
@@ -217,7 +217,7 @@ def door(kit):
     plate(kit, "body", leaf, 0.034, lambda u, v, h: ahead(u, v, 7.846 + h), dark, holes=[rim], edge=0.001)
     skin_ = grown(leaf, -0.001)
     f.panel(kit, "body", skin_, dark, [rim], [(np.array([(-0.32, 1.17), (0.32, 1.17), (0.32, 2.129), (-0.32, 2.129)]), GREY)], step=(3, 3))
-    f.sweep(kit, "body", skin_, [(0, -0.010), (0, 0)], GREY.but(grime=1), crease=60)
+    f.sweep(kit, "body", skin_, [(0, 0), (0, -0.010)], GREY.but(grime=1), crease=60)
     f.sweep(kit, "body", glass, [(-0.002, -0.030), (0, -0.012), (0.008, 0.004), (0.036, 0.005), (0.042, -0.002)], OLD_RUBBER)
     f.panel(kit, "screen", grown(glass, 0.003), None, h=-0.012, step=(3, 3))
     # The shade.
@@ -226,6 +226,7 @@ def door(kit):
     rows = [[(x, y, z) for z in (-0.285, 0.326)] for x, y in ((7.953, 2.826), (7.953, 2.914), (7.946, 2.921), (7.890, 2.958))]
     grid(kit, "body", rows, sheet, out=(1, 0.3, 0), crease=40, whole=True)
     grid(kit, "body", [[(x - 0.003, y - 0.001, z) for x, y, z in r] for r in rows], sheet.but(grime=1), out=(-1, -0.3, 0), whole=True)
+    box(kit, "body", 7.950, 7.953, 2.8255, 2.829, -0.285, 0.326, sheet, 0)
     for z, out in ((-0.285, -1), (0.326, 1)):
         side = [(7.889, 2.826), (7.953, 2.826), (7.953, 2.914), (7.946, 2.921), (7.889, 2.958)]
         plate(kit, "body", side, 0.003, lambda x, y, h, z=z, out=out: np.stack([x, y, z + out * (h - 0.003)], -1), sheet, edge=0, back=True)
@@ -249,8 +250,8 @@ def gangway(kit, n):
             u, v = np.broadcast_arrays(np.asarray(u, float), np.asarray(v, float))
             return place(u, v, np.full(u.shape, 0.007))
     skin = Flat()
-    skin.panel(kit, f"mark-end-{n}", round_rect(-0.165, 1.228, 0.165, 1.372, 0), None, h=0.0025, step=(3, 3))
-    skin.panel(kit, "mark-worn", round_rect(-0.215, 1.376, 0.215, 1.470, 0), None, h=0.0020, step=(3, 3))
+    skin.panel(kit, f"mark-end-{n}", [(-0.165, 1.232), (-0.018, 1.232), (-0.018, 1.276), (0.018, 1.276), (0.018, 1.232), (0.165, 1.232), (0.165, 1.372), (-0.165, 1.372)], None, h=0.0025, step=(3, 3))
+    skin.panel(kit, "mark-worn", round_rect(-0.195, 1.374, 0.195, 1.455, 0), None, h=0.0020, step=(3, 3))
     box(kit, "body", 7.888, 7.925, 1.186, 1.212, -0.322, 0.322, GREY.but(grime=1), 0.003)
     metal = Paint("#8f8a80", 0.4, 0.5, 0.8)
     for z in (0.205, -0.205):
@@ -267,8 +268,8 @@ def brow(kit):
     """The moulding over the front, from its lip over the screens back on to the roof, and round to the sides."""
     fine = kit.fine > 0.5
     # Its front edge: from the side over the top of the corner to the lip, and so across. Its rear edge lies on the roof.
-    lip = [(HALF_M, 3.25), (1.386, 3.318), (1.365, 3.362), (1.340, 3.378), (1.315, 3.372), (CORNER_Z, 3.352), (1.262, 3.330), (1.12, 3.357), (0.95, 3.389), (0.72, 3.430), (0.495, 3.466), (0.30, 3.490), (0.14, 3.502), (0.0, 3.506)]
-    rear = [(1.402, 3.318), (1.402, 3.345), (1.390, 3.372), (1.360, 3.405), (1.310, 3.440), (1.255, 3.468), (1.190, 3.496), (1.060, 3.552), (0.90, 3.622), (0.70, 3.672), (0.48, 3.712), (0.30, 3.735), (0.14, 3.746), (0.0, 3.750)]
+    lip = [(1.4008, 3.225), (1.386, 3.318), (1.365, 3.362), (1.340, 3.378), (1.315, 3.372), (CORNER_Z, 3.352), (1.262, 3.330), (1.12, 3.357), (0.95, 3.389), (0.72, 3.430), (0.495, 3.466), (0.30, 3.490), (0.14, 3.502), (0.0, 3.506)]
+    rear = [(1.402, 3.275), (1.402, 3.345), (1.390, 3.372), (1.360, 3.405), (1.310, 3.440), (1.255, 3.468), (1.190, 3.496), (1.060, 3.552), (0.90, 3.632), (0.70, 3.681), (0.48, 3.720), (0.30, 3.742), (0.14, 3.753), (0.0, 3.757)]
     back_x = [7.460, 7.460, 7.458, 7.452, 7.440, 7.425, 7.410, 7.385, 7.360, 7.335, 7.318, 7.306, 7.301, 7.300]
     up = [0.0, 0.10, 0.30, 0.55, 0.75, 0.90, 1, 1, 1, 1, 1, 1, 1, 1]      # how far it sets out upwards, and not back along the side
     swell = [0, 0.03, 0.05, 0.07, 0.075, 0.075, 0.07, 0.055, 0.035, 0.022, 0.014, 0.012, 0.012, 0.012]     # and how much rounder it is there than the roof
@@ -344,6 +345,9 @@ def mirrors(kit):
 def below(kit, plates):
     """Under the front: posts and a beam, closed with plates on one side; on the other sockets and hoses."""
     x, foot, top = 7.850, 0.455, FRONT_HEM + 0.01
+    box(kit, "body", 7.40, 7.745, 1.094, 1.150, -1.396, 1.396, UNDER, 0)
+    box(kit, "body", 7.42, 7.47, 1.057, 1.100, -1.396, 1.396, UNDER, 0)
+    box(kit, "body", 7.74, 7.885, 1.094, 1.150, -1.292, 1.292, UNDER, 0)
     for s in (1, -1):
         # The corner goes back along the side, and is lettered there.
         box(kit, "body", 7.49, x, foot, top, s * 1.232, s * 1.240, SKIRT, 0.002)
@@ -372,9 +376,12 @@ def below(kit, plates):
     s = -plates
     box(kit, "body", x - 0.20, x - 0.03, 0.520, top, s * 0.86, s * 1.115, SKIRT.but(colour="#7c8181"), 0.004)
     lid = (x + 0.005, 0.925, s * 1.00)
-    lathe(kit, "body", lid, (1, -0.12, 0), [(0.0, 0), (0.090, 0), (0.092, 0.020), (0.082, 0.032), (0.070, 0.030), (0.066, 0.036), (0, 0.038)], Paint("#666b6a", 0.5, 0.2, 0.9), 22)
-    box(kit, "body", x - 0.06, x + 0.010, 0.985, 1.060, s * 0.955, s * 1.045, SKIRT.but(colour="#6f7473"), 0.006)
-    white, black = Paint("#b5bcbd", 0.4, 0.4, 0.5), Paint("#33312f", 0.5, 0.2, 0.8)
+    lathe(kit, "body", lid, (1, -0.12, 0), [(0.0, 0), (0.090, 0), (0.092, 0.020), (0.082, 0.032), (0.070, 0.030), (0.066, 0.036), (0, 0.038)], Paint("#4f5453", 0.5, 0.2, 0.7), 22)
+    box(kit, "body", x - 0.06, x + 0.010, 0.985, 1.060, s * 0.955, s * 1.045, SKIRT.but(colour="#5f6463"), 0.006)
+    box(kit, "body", x + 0.042, x + 0.046, 0.905, 0.945, s * 0.970, s * 1.030, Paint("#8b8063", 0.4, 0.5, 0.6), 0)
+    for z in (0.905, 1.095):                                # the bow that holds the lid
+        tube(kit, "body", [(x - 0.02, 0.99, s * z), (x + 0.015, 0.93, s * z), (x + 0.018, 0.83, s * (z + (1.0 - z) * 0.55)), (x + 0.015, 0.800, s * 1.0)], 0.009, SKIRT.but(colour="#5f6463"), 5, 3)
+    white, black = Paint("#8f9696", 0.45, 0.4, 0.8), Paint("#33312f", 0.5, 0.2, 0.8)
     rod(kit, "body", (x - 0.02, 0.985, s * 0.685), (x + 0.012, 0.985, s * 0.685), 0.036, white.but(colour="#8d918e"), 12)
     hose = lambda points, r=0.021: tube(kit, "body", points, r, HOSE, 9, 4)
     for z0, end, paint, sink in ((0.625, (0.16, 0.285), white, 0.225), (0.420, (-0.20, 0.330), black, 0.245)):
@@ -395,25 +402,31 @@ def coupler(kit):
     y, X = 0.885, COUPLING_M
     box(kit, "body", 7.30, X - 0.24, y - 0.075, y + 0.075, -0.075, 0.075, CASTING, 0.02)
     for z in (0.315, -0.315):                               # the hangers and the bar they carry
-        rows = [[(7.70 + dx * w, yy, z + dz * w) for dx, dz in ((-1, -1), (1, -1), (1, 1), (-1, 1), (-1, -1))] for yy, w in ((1.06, 0.075), (1.00, 0.072), (0.835, 0.045))]
+        rows = [[(7.70 + dx * w, yy, z + dz * w) for dx, dz in ((-1, -1), (1, -1), (1, 1), (-1, 1), (-1, -1))] for yy, w in ((1.095, 0.075), (1.00, 0.072), (0.835, 0.045))]
         grid(kit, "body", rows, SKIRT.but(colour="#7a766c"), out=None, crease=30, whole=True)
     box(kit, "body", 7.66, 7.775, 0.735, 0.832, -0.375, 0.375, IRON, 0.006)
     box(kit, "body", 7.66, 7.80, 0.800, 0.835, -0.13, 0.13, IRON.but(colour="#4b4640"), 0.006)
     seen = lambda low: lambda u, v, h: np.stack([u, y + low + np.asarray(h, float), v], -1)       # shapes seen from above, over (x, z)
-    cast = lambda shape, low, high, paint=CASTING, r=0.014: plate(kit, "body", rounded([(X + a, b) for a, b in shape][::-1], r, 3), high - low, seen(low), paint, edge=0.010, back=True)
-    worn = CASTING.but(colour="#75614f", metal=0.45)
+    cast = lambda shape, low, high, paint=CASTING, r=0.007: plate(kit, "body", rounded([(X + a, b) for a, b in shape][::-1], r, 2), high - low, seen(low), paint, edge=0.005, back=True)
+    worn, bare = CASTING.but(colour="#57443a", metal=0.35, grime=0.6), CASTING.but(colour="#8b867c", metal=0.7, rough=0.4, grime=0.5)
     # The body with its open jaw, two lugs that hold the pin, the knuckle in them, and the horn that leads another's in.
     cast([(-0.36, -0.10), (-0.21, -0.125), (-0.165, -0.04), (-0.175, 0.05), (-0.135, 0.135), (-0.065, 0.165), (-0.060, 0.215), (-0.145, 0.228), (-0.36, 0.10)], -0.115, 0.095)
     for low in (0.070, -0.130):
         cast([(-0.19, 0.03), (-0.135, 0.030), (-0.040, 0.062), (-0.032, 0.145), (-0.060, 0.200), (-0.16, 0.205)], low, low + 0.050)
-    lathe(kit, "body", (X - 0.085, y - 0.085, 0.112), (0, 1, 0), [(0.046, 0), (0.046, 0.158)], worn, 14)
+    lathe(kit, "body", (X - 0.085, y - 0.085, 0.112), (0, 1, 0), [(0.046, 0), (0.046, 0.158)], bare, 16)
     lathe(kit, "body", (X - 0.085, y + 0.118, 0.112), (0, 1, 0), [(0.032, 0), (0.032, 0.014), (0.026, 0.019), (0, 0.020)], Paint("#4f4a45", 0.4, 0.6, 0.6), 14)
-    cast([(-0.115, 0.082), (-0.052, 0.062), (-0.040, -0.058), (0.004, -0.066), (0.018, -0.040), (0.018, 0.040), (-0.002, 0.082), (-0.075, 0.108)], -0.125, 0.112, worn, 0.012)
-    box(kit, "body", X + 0.0175, X + 0.0195, y - 0.10, y + 0.02, -0.030, 0.012, CASTING.but(colour="#5b3029", grime=0.6), 0)
+    cast([(-0.115, 0.082), (-0.052, 0.062), (-0.040, -0.058), (0.004, -0.066), (0.018, -0.040), (0.018, 0.040), (-0.002, 0.082), (-0.075, 0.108)], -0.125, 0.112, worn, 0.009)
+    for z0, z1, y0, y1, c in ((-0.050, -0.012, -0.095, 0.085, "#7b6a5c"), (0.022, 0.038, -0.110, 0.010, "#83766a"), (-0.012, 0.022, 0.060, 0.104, "#4a2b24"), (-0.050, 0.010, -0.122, -0.098, "#5f3623")):
+        box(kit, "body", X + 0.0175, X + 0.0192, y + y0, y + y1, z0, z1, CASTING.but(colour=c, grime=0.5), 0)
+    lathe(kit, "body", (X - 0.012, y + 0.1125, 0.035), (0, 1, 0), [(0.014, 0), (0, 0.0004)], DARK, 10)
     horn = [(-0.36, -0.085), (-0.215, -0.120), (-0.135, -0.135), (-0.035, -0.265), (-0.010, -0.325), (-0.045, -0.345), (-0.10, -0.300), (-0.215, -0.205), (-0.36, -0.150)]
-    cast(horn, -0.075, 0.075, r=0.008)
-    box(kit, "body", X - 0.125, X - 0.05, y - 0.045, y + 0.045, -0.225, -0.165, DARK, 0.004)
-    box(kit, "body", X - 0.30, X - 0.15, y + 0.080, y + 0.178, -0.060, 0.050, CASTING, 0.022)
+    cast(horn, -0.070, 0.060, r=0.005)
+    # A rib runs along the top of the horn, whose tip is worn; over the body stands the box of the lock.
+    cast([(-0.215, -0.130), (-0.135, -0.145), (-0.050, -0.246), (-0.040, -0.262), (-0.130, -0.160), (-0.215, -0.145)], 0.055, 0.085, r=0.002)
+    cast([(-0.034, -0.268), (-0.0095, -0.324), (-0.030, -0.334), (-0.060, -0.292)], -0.0715, 0.0615, CASTING.but(colour="#7a5a4e", metal=0.4, grime=0.5), 0.003)
+    cast([(-0.30, -0.055), (-0.165, -0.055), (-0.150, -0.030), (-0.150, 0.020), (-0.165, 0.045), (-0.30, 0.045)], 0.085, 0.172, r=0.012)
+    cast([(-0.34, -0.030), (-0.18, -0.030), (-0.18, 0.020), (-0.34, 0.020)], -0.150, -0.105)
+    box(kit, "body", X - 0.175, X - 0.115, y - 0.105, y + 0.088, -0.030, 0.055, DARK, 0)
     tube(kit, "body", [(X - 0.12, y - 0.12, 0.06), (X - 0.09, y - 0.19, 0.02), (X - 0.12, y - 0.22, -0.12), (7.93, 0.640, -0.28), (7.87, 0.625, -0.42)], 0.010, IRON, 6, 3)
     for z in (0.17, -0.13):                                 # chains that hold up what hangs
         links = [(7.79, 0.79, z), (7.87, 0.74, z + 0.01), (7.90, 0.60, z + 0.02), (7.905, 0.44, z + 0.03)]
@@ -427,7 +440,7 @@ def coupler(kit):
 
 def inside_cab(kit):
     """What the screens and the door's window show of the cab, on the left only: desk, seat, the walls behind and beside them. Colours off [3], [4]."""
-    wall, desk, dark = Paint("#6d726b", 0.7, 0, 0.1), Paint("#3b433f", 0.6, 0, 0.1), Paint("#1d1f21", 0.8, 0, 0.1)
+    wall, desk, dark = Paint("#64736a", 0.7, 0, 0.1), Paint("#3b433f", 0.6, 0, 0.1), Paint("#1d1f21", 0.8, 0, 0.1)
     back = 6.45
     box(kit, "cab", back, back + 0.03, FLOOR_M, 3.30, -1.28, -0.36, wall, 0)
     box(kit, "cab", back - 0.002, back + 0.032, 2.10, 2.95, -1.05, -0.55, dark, 0)

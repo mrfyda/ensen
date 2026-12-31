@@ -55,9 +55,9 @@ def car_side(kit, side):
     # The edge of the sheet along the foot.
     line = np.array(foot) * [skin.m, 1]
     line = line if skin.m > 0 else line[::-1]
-    skin.sweep(kit, "body", line, [(0, -0.05), (0, 0)], STEEL_SIDE.but(grime=1), closed=False)
+    skin.sweep(kit, "body", line, [(0, 0), (0, -0.05)], STEEL_SIDE.but(grime=1), closed=False)
     for x0, x1 in ((-7.43, -6.04), (5.23, 6.63)):           # its back at the doors, where it hangs lowest
-        back = skin.path([(x0, 1.10), (x0 + 0.13 * (x0 > 0) + 0.10 * (x0 < 0), HEM_LOW + 0.002), (x1 - 0.13, HEM_LOW + 0.002), (x1, 1.10)])
+        back = skin.path([(x0, 1.10), *[(x0, 1.02)] * (x0 < 0), (x0 + 0.13 * (x0 > 0) + 0.10 * (x0 < 0), HEM_LOW + 0.002), (x1 - 0.13, HEM_LOW + 0.002), (x1, 1.10)])
         inner = Side(side)
         inner.turn = -side
         inner.panel(kit, "body", back, UNDER, ways, h=0.004, step=(3, 3))
@@ -90,14 +90,15 @@ def runs(kit, skin):
             bead(kit, "body", skin, *skin.X(a, b), y0, y1, BRIGHT, 0.007 if i < 5 else 0.004)
     for a, b in ends:
         skin.line(kit, "body", [(x, 1.127) for x in skin.X(a - 0.03, b + 0.03)], GAP.but(colour="#4a4640"), wide=0.004)
-    bead(kit, "body", skin, *skin.X(-STEEL_END - 0.01, STEEL_END + 0.01), *GUTTER, STEEL_SIDE.but(grime=1), 0.024)
+    (a, b), mid = skin.X(-STEEL_END - 0.01, STEEL_END + 0.01), sum(GUTTER) / 2
+    skin.sweep(kit, "body", [(a, mid), (b, mid)], [(-0.023, -0.016), (-0.019, 0.013), (-0.012, 0.024), (0.012, 0.024), (0.019, 0.013), (0.021, 0)], STEEL_SIDE.but(grime=1), closed=False, crease=40, capped=True)
 
 
 def window(kit, skin, outer, sash=False):
     """A pane in black rubber; the one beside a door has a bright sash that lets down."""
     pane = grown(outer, -RUBBER_WIDE)
     w, h = RUBBER_WIDE, -0.014
-    skin.sweep(kit, "body", pane, [(0, -0.10), (0, h + 0.008), (0.008, 0.005), (w - 0.012, 0.007), (w - 0.002, 0.003), (w, -0.002)], RUBBER)
+    skin.sweep(kit, "body", pane, [(0, -0.10), (0, h + 0.008), (0.008, 0.005), (w - 0.012, 0.007), (w - 0.002, 0.003), (w + 0.005, -0.003)], RUBBER)
     if sash:
         skin.sweep(kit, "body", grown(pane, -0.030), [(-0.004, h - 0.012), (0, h + 0.006), (0.024, h + 0.006), (0.031, h - 0.006)], BRIGHT)
     skin.panel(kit, "glass", grown(pane, 0.003), None, h=h, step=(3, 3))
@@ -155,6 +156,7 @@ def doorway(kit, skin, k, way):
     lit([[(x, y, side * 0.86) for x in (mid, skin.X(jamb))] for y in (SILL, FLOOR_M)], dull, (0, 0, side))
     for x, out in ((x0, 1), (x1, -1)):
         lit([[(x, y, q) for q in (near + side * 0.02, side * 0.86)] for y in (SILL, FLOOR_M)], LEAF.but(grime=0.2), (out, 0, 0))
+        lit([[(x - out * 0.004, y, q) for q in (z, side * 0.84)] for y in (HEM_LOW + 0.004, 1.12)], UNDER, (-out, 0, 0))
         lit([[(x, y, q) for q in (near + side * 0.02, side * 1.29)] for y in (FLOOR_M, DOOR_Y[1])], LEAF.but(grime=0.2), (out, 0, 0))
     lit([[(x, DOOR_Y[1], q) for q in (near + side * 0.02, side * 1.29)] for x in (x0, x1)], LEAF.but(grime=0.2), (0, -1, 0))
     # Behind the hem, from below: a box round the well.
@@ -277,6 +279,6 @@ def roof_side(kit, side):
     uu, vv = np.meshgrid(xs, vs)
     grid(kit, "body", roof.at(uu, vv), SHOULDERS, out=(0, 1, side), normals=roof.normal(uu, vv), whole=True)
     # The ribbed sheet lies on the shoulders with an edge of its own.
-    e = roof.at(np.clip(xs, -end, end), np.full(9, roof.crown))
-    grid(kit, "body", np.stack([e, e + [0, 0.012, 0]]), ROOFING, out=(0, 0, side), whole=True)
-    ribbed(kit, "body", roof, -end, end, roof.crown, roof.top, ROOFING, RIB, high=0.012)
+    e, up = np.clip(xs, -end, end), 0.012 + 0.0045 * (kit.fine < 0.5)
+    grid(kit, "body", np.stack([roof.at(e, np.full(9, roof.crown), h) for h in (0.0, up)]), ROOFING, out=(0, 0, side), whole=True)
+    ribbed(kit, "body", roof, -end, end, roof.crown, roof.top, ROOFING, RIB, high=0.010, h=0.012)

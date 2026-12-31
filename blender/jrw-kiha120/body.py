@@ -72,7 +72,7 @@ def air(kit):
             skin.line(kit, "body", [(q, 3.70), (q, y1)], GAP.but(colour="#6d7376"), wide=0.008)
     w0, w1 = AIR_Z
     for rows, out in (([[(x0 + 0.04, y0, -w0), (x0 + 0.04, y0, w0)], [(x0 + 0.075, y1, -w1), (x0 + 0.075, y1, w1)]], (-1, 0, 0)), ([[(x1, y0, -w0), (x1, y0, w0)], [(x1 - slope, y1, -w1), (x1 - slope, y1, w1)]], (1, 0.5, 0)),
-                      ([[(x0 + 0.075, y1, -w1), (x0 + 0.075, y1, w1)], [(x1 - slope, y1, -w1), (x1 - slope, y1, w1)]], (0, 1, 0))):
+                      ([[(x0 + 0.075, y1, -w1), (x0 + 0.075, y1, w1)], [(x1 - slope, y1, -w1), (x1 - slope, y1, w1)]], (0, 1, 0)), ([[(x0 + 0.04, y0, -w0), (x0 + 0.04, y0, w0)], [(x1, y0, -w0), (x1, y0, w0)]], (0, -1, 0))):
         grid(kit, "body", rows, AIR, out=out, whole=True)
     # Lids on top, their catches, and the edge that stands over the sides.
     for a, b in ((x0 + 0.10, -1.32), (-1.29, -0.88), (-0.84, 0.07), (0.12, x1 - slope - 0.02)):
@@ -101,11 +101,13 @@ def aerial(kit, x, way):
 # ── Under the floor ───────────────────────────────────────────────────────
 
 def under(kit):
-    box(kit, "body", -7.43, 7.43, 1.062, 1.150, -0.85, 0.85, UNDER, 0)
+    box(kit, "body", -7.46, 7.46, 1.062, 1.150, -0.85, 0.85, UNDER, 0)
     for s in (1, -1):                                       # beside that the floor stops at the wells of the doors
-        ends = [-7.43, DOORS[1][0] - 0.06, DOORS[1][1] + 0.06, DOORS[0][0] - 0.06, DOORS[0][1] + 0.06, 7.43]
+        ends = [-7.46, DOORS[1][0] - 0.06, DOORS[1][1] + 0.06, DOORS[0][0] - 0.06, DOORS[0][1] + 0.06, 7.46]
         for a, b in zip(ends[::2], ends[1::2]):
-            box(kit, "body", *sorted((-s * a, -s * b)), 1.062, 1.150, s * 0.85, s * 1.388, UNDER, 0)
+            box(kit, "body", *sorted((-s * a, -s * b)), 1.062, 1.150, s * 0.85, s * 1.398, UNDER, 0)
+        for a, b in DOORS:                                  # and behind those it goes down
+            box(kit, "body", *sorted((-s * (a - 0.07), -s * (b + 0.07))), HEM_LOW + 0.004, 1.075, s * 0.832, s * 0.852, UNDER, 0)
     for z in (-0.42, 0.42):
         box(kit, "body", -7.7, 7.7, 0.93, 1.07, z - 0.05, z + 0.05, UNDER, 0)
     for x in (BOGIE_GAP / 2, -BOGIE_GAP / 2):
@@ -134,14 +136,21 @@ def case(kit, side, x0, x1, y0, y1, z0, z1, paint=BOX, doors=1, r=0.012):
     box(kit, "body", x0, x1, y0, y1, side * z0, side * z1, paint, r)
     for x in (x0 + 0.05, x1 - 0.05):
         box(kit, "body", x - 0.02, x + 0.02, y1 - 0.01, 1.07, side * (z1 - 0.10), side * (z1 - 0.03), paint.but(grime=1), 0)
-    if kit.fine < 0.5:
-        return
     wide = (x1 - x0) / doors
     for i in range(doors):
         a, b = x0 + wide * i + 0.018, x0 + wide * (i + 1) - 0.018
-        box(kit, "body", a, b, y0 + 0.02, y1 - 0.03, side * z1, side * (z1 + 0.010), paint, 0.003)
-        for x in (a + 0.04, b - 0.04):
-            box(kit, "body", x - 0.012, x + 0.012, y1 - 0.075, y1 - 0.015, side * z1, side * (z1 + 0.022), paint.but(colour="#7e8586", metal=0.3), 0.003)
+        box(kit, "body", a - 0.006, b + 0.006, y0 + 0.014, y1 - 0.024, side * z1, side * (z1 + 0.002), GAP, 0)
+        box(kit, "body", a, b, y0 + 0.02, y1 - 0.03, side * z1, side * (z1 + 0.012), paint, 0.004)
+        if kit.fine < 0.5:
+            continue
+        bare = paint.but(colour="#6e716c", metal=0.35)
+        for x in (a + 0.05, b - 0.05):                      # catches at the top, hinges at the foot
+            box(kit, "body", x - 0.012, x + 0.012, y1 - 0.075, y1 - 0.012, side * z1, side * (z1 + 0.024), bare, 0.003)
+            rod(kit, "body", (x - 0.030, y0 + 0.020, side * (z1 + 0.012)), (x + 0.030, y0 + 0.020, side * (z1 + 0.012)), 0.009, bare, 7)
+        if b - a > 0.30:
+            for x in (a + 0.022, (a + b) / 2, b - 0.022):
+                for y in (y0 + 0.055, y1 - 0.065):
+                    lathe(kit, "body", (x, y, side * (z1 + 0.012)), (0, 0, side), [(0.009, 0), (0, 0.006)], bare, 6, crease=180)
 
 
 def left(kit):
@@ -154,7 +163,7 @@ def left(kit):
         box(kit, "body", x - 0.028, x + 0.028, 0.875, 0.905, s * 0.58, s * 1.24, BOX, 0.002)
     box(kit, "body", 2.18, 3.69, 0.215, 0.290, s * 0.60, s * 1.20, BOX.but(colour="#7f8686"), 0.008)
     case(kit, s, 1.69, 2.06, 0.48, 0.90, 0.75, 1.20)
-    flat = Skin(s, lambda y: np.full(np.shape(y), 1.210))
+    flat = Skin(s, lambda y: np.full(np.shape(y), 1.212))
     flat.panel(kit, "mark-valves", round_rect(1.755, 0.70, 1.995, 0.79, 0), None, h=0.0025, step=(3, 3))
     case(kit, s, 0.50, 1.02, 0.56, 0.98, 0.70, 1.18)
     for x in (0.49, 1.13):
@@ -212,6 +221,12 @@ def right(kit):
     case(kit, s, 2.75, 3.45, 0.42, 0.98, 0.62, 1.18, soot.but(colour="#7a7267"), doors=2)
     for y, a, b in ((0.985, -3.9, -1.0), (0.985, 1.5, 3.9)):
         tube(kit, "body", [(a, y, 1.27), (b, y, 1.27)], 0.016, IRON, 6, 0)
+    for x, low in ((-3.30, 0.52), (-3.05, 0.60), (-1.95, 0.55), (-1.12, 0.48), (1.85, 0.40), (2.65, 0.48), (3.62, 0.44)):       # pipes and cables down to them
+        tube(kit, "body", [(x, 1.06, 1.12), (x + 0.01, 0.90, 1.14), (x - 0.05, low + 0.15, 1.10), (x - 0.12, low, 0.90)], 0.018, HOSE if x < 0 else IRON, 6, 4)
+        rod(kit, "body", (x - 0.02, 0.965, 1.13), (x + 0.03, 0.965, 1.13), 0.030, soot, 8)
+    for x in (-3.28, -1.70, 2.65):
+        box(kit, "body", x - 0.05, x + 0.05, 0.70, 0.90, 0.95, 1.10, soot.but(colour="#6b6259"), 0.008)
+        rod(kit, "body", (x, 0.66, 1.02), (x, 0.70, 1.02), 0.035, IRON, 10)
 
 
 def middle(kit):
@@ -304,7 +319,7 @@ def saloon(kit):
     lamps, top, inner = 3.27, 3.36, 1.295
     L = lamps / LAMP_SCALE
     C = lambda c: Paint(c, grime=L)
-    wall, ceiling, ground, seat, dark, pole, cloth, steel = (C(c) for c in ("#d9d8cd", "#d5d6d0", "#837c6d", "#2c6b4c", "#2e3a35", "#d79a1c", "#a9b98a", "#a5a8a6"))
+    wall, ceiling, ground, seat, dark, pole, cloth, steel = (C(c) for c in ("#d3d1c4", "#cdcdc6", "#7a7263", "#2a6347", "#2e3a35", "#d79a1c", "#aeb491", "#a5a8a6"))
     lit = lambda rows, paint, out: grid(kit, "lit", rows, paint, out=out, whole=True)
     for s in (1, -1):
         X = lambda *xs, m=-s: (lambda o: o[0] if len(o) == 1 else o)(sorted(x * m for x in xs))
