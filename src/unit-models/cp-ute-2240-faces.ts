@@ -232,7 +232,7 @@ export const PRINTS: Record<string, Print> = {
   "lamp-doors": lamp("#ff1420", (c) => { c.fillRect(-0.0062, -0.0048, 0.0042, 0.0054); c.fillRect(0.0030, -0.0048, 0.0042, 0.0054); }),
   "lamp-brake": lamp("#ff1420", (c) => { c.beginPath(); c.ellipse(0, 0, 0.0058, 0.0036, 0, 0, 7); c.fill(); c.fillStyle = "#ff9aa0"; round(c, 0, 0, 0.0010); c.fill(); }),
   "lamp-convel": { ...lamp("#00f028", (c) => { c.fillStyle = "#06501a"; write(c, "Convel em", 0, -0.0026, 0.0028); write(c, "serviço", 0, 0.0030, 0.0028); }), lights: [0.05, 0.5, 0.12] },
-  "push-alert": drawn(0.0235, 0.0235, 5000, (c) => { const g = c.createRadialGradient(0, 0, 0, 0, 0, 0.0118); g.addColorStop(0, "#ffb52a"); g.addColorStop(1, "#c8700c"); c.fillStyle = g; c.fillRect(-1, -1, 2, 2); }, { ...UNLIT, matt: 0.42 }),
+  "push-alert": drawn(0.0235, 0.0235, 5000, (c) => { const g = c.createRadialGradient(0, 0, 0, 0, 0, 0.0118); g.addColorStop(0, "#ffb52a"); g.addColorStop(1, "#c8700c"); c.fillStyle = g; c.fillRect(-1, -1, 2, 2); }, { ...UNLIT, matt: 0.2 }),
   menu: drawn(0.219, 0.1605, 3900, menu, { glow: 0.42, matt: 0.4, rough: 0.2, lights: [0.10, 0.24, 0.52] }), maker: drawn(0.0625, 0.0170, 5600, maker, { glow: 0.10 }),
   strip: drawn(0.595, 0.0090, 3400, strip, { glow: 0.08 }), wheels: drawn(0.166, 0.0110, 6000, wheels, { glow: 0.12 }),
   "sign-pipes": label(0.0640, 0.0200), "sign-cylinder": label(0.0340, 0.0190), "sign-alert": label(0.0530, 0.0190), "sign-brake": label(0.0415, 0.0175), "sign-turner": label(0.0400, 0.0165), "sign-stop": label(0.0440, 0.0180),

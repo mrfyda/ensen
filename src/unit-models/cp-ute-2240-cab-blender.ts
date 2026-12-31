@@ -18,7 +18,7 @@ const CAR = { middle: 1.04, desk: 2.077, ahead: 1.145 };
 /** Under the clip on the plate in the middle of the desk, which slopes by 2.02 degrees. */
 const W = 0.150, H = 0.212, SLOPE = deg(2.02);
 export const PAPER: Paper = {
-  form: { wide: 1280, high: 1809, clear: 150 }, lean: [0, -0.05, -0.24], at: [0.1625, 0.0016 - 0.2310 * Math.sin(SLOPE), 0.2310],
+  form: { wide: 1280, high: 1809, clear: 215 }, lean: [0, -0.05, -0.24], at: [0.1625, 0.0016 - 0.2310 * Math.sin(SLOPE), 0.2310],
   x: [W / 2, 0, 0], y: [0, (H / 2) * Math.sin(SLOPE), (-H / 2) * Math.cos(SLOPE)], light: [0.11, 0.11, 0.11, 0.11],
 };
 /** How the handle leans for each notch (degrees, towards the Driver). At 0 as both photographs have it; braking, by the bands of the drum beside it; ahead, ASSUMED. */
