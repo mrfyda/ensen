@@ -3,7 +3,7 @@
 
 import type { Shot } from "./scene.ts";
 
-const SHOTS: Record<string, Shot> = { doors_open: "doorsOpen", doors_close: "doorsClose", limit_warn: "warn", limit_over: "over", limit_brake: "brake", eb: "emergency", device: "buzzer" };
+const SHOTS: Record<string, Shot> = { doors_open: "doorsOpen", doors_close: "doorsClose", limit_warn: "warn", limit_over: "over", limit_brake: "brake", eb: "emergency", device: "buzzer", ats: "ats" };
 /** The least between two tones of a limit (ms). */
 const PACE: Record<string, number> = { limit_warn: 1400, limit_over: 700 };
 

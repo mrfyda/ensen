@@ -75,9 +75,13 @@ export interface SignalAhead {
   standS: number | null;
   /** How much of that is still to come; 0 once the train may go on. */
   leftS: number;
+  /** Metres before a signal at danger where the train itself rings, and the Driver has to brake and answer. Null where it does not. */
+  ringsM: number | null;
   /** What keeps trains apart there; and whether that is the Cascais line, which has a code of its own. */
   block: NetworkSignals["systems"][number]["block"];
   cascais: boolean;
+  /** A home signal to a track that ends. */
+  bay?: boolean;
 }
 
 /** A speed that signals order, from place to place in metres from the train's nose. */
@@ -119,8 +123,8 @@ export interface OtherTrain {
 const KMH = 3.6;
 /** Seconds that an empty train stands at its first platform before it leaves, and at its last after it arrives. ASSUMED. */
 export const READY_S = 300, GONE_S = 180;
-/** Seconds before a train leaves that its starting signal is asked for. ASSUMED. */
-const ROUTE_S = 45;
+/** Seconds before a train leaves that its starting signal is asked for; and in Japan, where it is to be green before the train is at the home signal, if the line is free. ASSUMED. */
+const ROUTE_S = 45, SPECIAL_ROUTE_S = 120;
 /** Seconds of running, beyond what it needs to stop, for which a train asks for clear signals. ASSUMED. */
 const SIGHT_S = 30;
 /** However slowly it goes, it asks for a signal this near (m). */
@@ -165,6 +169,8 @@ const SINGLE_M = 800;
 const NEAR_M = 60, BEHIND_M = 30;
 /** km/h at sight, RGS II, 4 and 1.2 of Annex 1. After caution where there is no Convel: at the signal after a yellow distant, and beyond a yellow home signal. 23.3.2 and 23.4. */
 const SIGHT_KMH = 30, SIGHT_CASCAIS_KMH = 40, DISTANT_KMH = 45, HOME_KMH = 30;
+/** km/h past a home signal at caution in Japan, and metres before a signal at danger where ATS-SW rings for it: docs/signalling-japan.md. */
+const CAUTION_KMH = 45, RINGS_M = 500;
 /** That a speed holds *at* a signal is taken as over the last metres before it. ASSUMED. */
 const GATE_M = 20;
 /** How far ahead of the train the speeds are told that signals order (m). */
@@ -583,6 +589,8 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
   /** Whether a signal is the starting signal of the station a train stands at, and not of a later one. */
   const isStarting = (t: Train, g: WaySignal): boolean => plan.signals[g.id].kind === "starting" && t.way.main.find((v) => v.atM > t.noseM) === g;
 
+  const isSpecial = ({ id }: Pick<WaySignal, "id">): boolean => plan.systems[plan.signals[id].system].block === "special-automatic";
+
   /** Whether it is time to ask for the signal a train may run up to. */
   function asks(t: Train, nowS: number): boolean {
     const g = t.way.main[t.stopAt];
@@ -594,7 +602,7 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
     for (let c = t.standing ? t.call : t.call + 1; c < t.noses.length && t.noses[c] <= g.atM; c++) {
       if (c === t.noses.length - 1) return false;
       const leavesS = c === t.call ? t.leavesS : t.calls[c].depS!;
-      if ((!t.driven || plan.signals[g.id].kind === "starting") && nowS < leavesS - ROUTE_S) return false;
+      if ((!t.driven || plan.signals[g.id].kind === "starting") && nowS < leavesS - (isSpecial(g) ? SPECIAL_ROUTE_S : ROUTE_S)) return false;
     }
     return true;
   }
@@ -840,6 +848,8 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
   let sight: { fromM: number; toM: number; kmh: number } | null = null;
   /** The distant signal it passed at caution last, and the main signal that one spoke of (m). */
   let warnedAtM = -1;
+  /** From a home signal that it passed at caution in Japan to where it stands next (m). */
+  let slowed: { fromM: number; toM: number } | null = null;
 
   function standsAt(t: Train, g: WaySignal, dt: number): void {
     if (waited.signal !== g.id) waited = { signal: g.id, s: 0, goes: false };
@@ -865,10 +875,11 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
     if (run !== t.run) {
       t.noseM = t.noses.at(-1)!;
       if (!turns(t, clockS)) { turning = { run, noseM, vel }; return; }
-      sight = null; warnedAtM = -1;
+      sight = null; warnedAtM = -1; slowed = null;
     }
     const back = noseM < t.noseM - 0.5;
     for (const d of t.way.distant) if (d.atM >= t.noseM && d.atM < noseM && isCaution(d)) warnedAtM = nextMain(t, d.atM);
+    for (const v of t.way.main) if (v.atM >= t.noseM && v.atM < noseM && slowsPast(v)) slowed = slowFrom(t, v);
     t.noseM = noseM;
     t.vel = vel;
     if (back) lock.setBack(t, t.tailM);
@@ -891,6 +902,10 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
   /** Whether a distant signal orders a speed: where Convel does not. */
   const isCaution = ({ id }: WaySignal): boolean => plan.signals[id].kind === "distant" && !plan.systems[plan.signals[id].system].protection && lock.aspect(id) === "yellow";
 
+  /** Whether a home signal orders a speed by itself, as Japan's do at caution; and from where to where. */
+  const slowsPast = (v: WaySignal): boolean => isSpecial(v) && plan.signals[v.id].kind === "home" && lock.aspect(v.id) === "yellow";
+  const slowFrom = (t: Train, { atM }: WaySignal) => ({ fromM: atM, toM: t.noses.find((n) => n > atM) ?? nextMain(t, atM) });
+
   /** The speeds that signals order of the Player's train, here and ahead, as far as its Driver knows of them. */
   function speeds(): OrderedSpeed[] {
     const t = mine, out: OrderedSpeed[] = [];
@@ -902,6 +917,8 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
     const ahead = distant.find((d) => d.atM >= t.noseM), warnedM = ahead && isCaution(ahead) ? nextMain(t, ahead.atM) : warnedAtM;
     if (warnedM > t.noseM) add(warnedM - GATE_M, warnedM, DISTANT_KMH, "caution");
     for (const { fromM, toM } of boardsOn(t.way, t.noses)) add(fromM, toM, SIGHT_KMH, "sight");
+    const next = main.find((v) => v.atM >= t.noseM);
+    for (const v of [slowed, next && slowsPast(next) ? slowFrom(t, next) : null]) if (v) add(v.fromM, v.toM, CAUTION_KMH, "caution");
     main.forEach((v, k) => {
       const { kind, system } = plan.signals[v.id], side = k < t.stopAt && kind === "home" && plan.systems[system].block === "telephone" ? lock.sidingAfter(t.way, k) : null;
       if (!side) return;
@@ -943,10 +960,10 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
   }
 
   function told(id: number, aspect: Aspect, distanceM: number, stopM: number | null): SignalAhead {
-    const { name = null, kind, assumed = false, system } = plan.signals[id], { block } = plan.systems[system];
+    const { name = null, kind, assumed = false, system, bay } = plan.signals[id], { block, protection } = plan.systems[system];
     const standS = standNow({ id }), stood = waited.signal === id ? waited : null;
-    return { id, name, kind, assumed, order: kind === "starting" && (block === "telephone" || block === "simplified"), aspect, distanceM, stopM,
-      standS, leftS: standS === null || stood?.goes ? 0 : Math.max(1, standS - (stood?.s ?? 0)), block, cascais: isCascais(plan, plan.signals[id]) };
+    return { id, name, kind, assumed, order: block === "unsigned" || (kind === "starting" && (block === "telephone" || block === "simplified")), aspect, distanceM, stopM,
+      standS, leftS: standS === null || stood?.goes ? 0 : Math.max(1, standS - (stood?.s ?? 0)), ringsM: protection === "ats-sw" ? RINGS_M : null, block, cascais: isCascais(plan, plan.signals[id]), bay };
   }
 
   /** Why the Player has to stop at the next signal at danger. Null if it need not. */

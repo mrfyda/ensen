@@ -141,15 +141,15 @@ def sink(p, z, far, water, region):
     return z
 
 
-def read(survey, track, cell, water=(), region=None):
-    """The survey over one square on the finest grid, which parts of it were read close up, and which owe their height to the coarse model."""
+def read(survey, track, cell, water=(), region=None, zooms=(LAND, CLOSE)):
+    """The survey over one square on the finest grid, read at the first of these zoom levels and close to the track at the second, which parts of it were read close up, and which owe their height to the coarse model."""
     lo = np.array(cell) * float(CELL)
     part, k = CELL / TILES, N // TILES
     mid = lattice(lo - part / 2, lo + CELL + part / 2, part)
     close = (track.distance(mid.reshape(-1, 2)).reshape(TILES + 2, TILES + 2) - part * 0.71) < NEAR        # the parts just outside too: an edge belongs to both
     far = spread(track.distance(lattice(lo, lo + CELL, part).reshape(-1, 2)).reshape(TILES + 1, -1).astype(np.float32), k)
     q = lattice(lo, lo + CELL, part / 8).reshape(-1, 2)
-    z = sink(q, np.nan_to_num(survey.at(q, LAND)[0], nan=0.0), far[::k // 8, ::k // 8].reshape(-1), water, region)
+    z = sink(q, np.nan_to_num(survey.at(q, zooms[0])[0], nan=0.0), far[::k // 8, ::k // 8].reshape(-1), water, region)
     z = spread(z.reshape(TILES * 8 + 1, -1).astype(np.float32), k // 8)
     vague = np.zeros((TILES, TILES), bool)
     want = np.zeros((N + 1, N + 1), bool)
@@ -158,7 +158,7 @@ def read(survey, track, cell, water=(), region=None):
     if want.any():
         i = np.argwhere(want)
         q = lo + i[:, ::-1] * FINE
-        near, _ = survey.at(q, CLOSE)
+        near, _ = survey.at(q, zooms[1])
         z[want] = sink(q, np.where(np.isnan(near), z[want], near), far[want], water, region)
         i = np.flatnonzero(((track.p > lo - BESIDE) & (track.p < lo + CELL + BESIDE)).all(1))[::8]
         if track.vague[i].any():

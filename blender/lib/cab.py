@@ -8,7 +8,7 @@ import math
 
 import numpy as np
 
-from .kit import Kit, Paint, box, frame_of, grown, lathe, plate, rod, round_rect, smooth_path, tube
+from .kit import Kit, Paint, box, cut, frame_of, grown, lathe, plate, rod, round_rect, smooth_path, tube
 
 BLACK = Paint("#101113", 0.42, 0, 0)
 SATIN = Paint("#0c0c0e", 0.34, 0.1, 0)
@@ -197,6 +197,17 @@ def worn_plate(k, mesh, outline, thick, paint, rim, wide=0.0045, z=0.0, holes=()
 def _turns(p):
     q = np.roll(p, -1, 0)
     return (p[:, 0] * q[:, 1] - q[:, 0] * p[:, 1]).sum()
+
+
+def sheet(k, outline, paint, mesh=FIXED, z=0.0):
+    v, f = cut(np.asarray(outline, float) if _turns(np.asarray(outline, float)) > 0 else np.asarray(outline, float)[::-1])
+    p = np.c_[v, np.full(len(v), z)]
+    n = np.cross(p[f[:, 1]] - p[f[:, 0]], p[f[:, 2]] - p[f[:, 0]])[:, 2]
+    k.add(mesh, p, [tuple(t) if s > 0 else tuple(t[::-1]) for t, s in zip(f, n)], paint)
+
+
+def sheet4(k, tl, tr, bl, br, paint, mesh=FIXED):
+    k.add(mesh, [bl, br, tr, tl], [(0, 1, 2, 3)], paint)
 
 
 def sweep(k, mesh, path, sizes, side, paint, r=0.35, steps=4, smooth=6):

@@ -19,6 +19,10 @@ export interface CabShape {
   reach?: "highest";
   /** How much of the sun's light counts, for an eye that so much light of the sky has made used to more; left out, all. */
   sun?: number;
+  /** How many times as bright as elsewhere what is outside is seen in polished paint and glass; left out, once. */
+  gloss?: number;
+  /** By which share of metal a varnished paint is told from others; left out, none is. */
+  varnish?: number;
 }
 /** A face that lights what is round it: its middle, which way it looks, and how much it gives, by its size. */
 export interface Emitter { at: THREE.Vector3; out: THREE.Vector3; color: THREE.Color }
@@ -28,6 +32,8 @@ const EMITTERS = 3, LINE_PX = 256;
 const SUN_M = 1000;
 /** By eye: how much brighter than outside the eye takes what comes into a cab, which has got used to less light there. The sky has its own (cab-view.ts). */
 const SUN_IN = 2.8, LAMPS_IN = 2.4, MIRRORED = 2.6;
+/** By eye: how much of the sun's light varnished paint and brushed steel take, so that they keep their colour, and how much brighter still they mirror the windows. */
+const SUN_ON_VARNISH = 0.45, VARNISH_SHINES = 8;
 /** How much of its colour the sky loses to an eye that is used to it, as elsewhere (daylight.ts). */
 const CALM = 0.6;
 
@@ -149,6 +155,9 @@ export const CAB_LIT = `
     vec3 faces = inverseTransformDirection(normal, viewMatrix), eyes = inverseTransformDirection(geometryViewDir, viewMatrix), where;
     float fine = 0.0008 + 0.0006 * length(vViewPosition), a = material.roughness * material.roughness, dullSoft = 0.012 + 0.9 * a;
     vec3 mirrored = reflect(-eyes, faces), glint = mix(vec3(0.04), diffuseColor.rgb, metalnessFactor), shone = vec3(0.0), sparkled = vec3(0.0);
+    #ifdef VARNISH
+    bool varnished = abs(vFinish.y - VARNISH) < 0.01, brushed = vFinish.y > 0.3 && vFinish.y < 0.5;
+    #endif
     float seen = dot(fell, vec3(0.333)), barred = seen;     // what is dull mirrors as much of the windows as shines on it
     // Where no light of the sky comes no window is to be seen, and nothing comes in there.
     int asked = seen < 0.0015 ? 0 : lightCount;
@@ -164,6 +173,9 @@ export const CAB_LIT = `
       if (i == 0 && sunOn > 0.0) open *= sunAtWindow(where);
       if (vAt.y < RODS_TOP) open *= pastRods(vAt, way, soft, fine);
       vec3 half_ = normalize(way + eyes), light = lightColor[i] * (open * square / (far * far));
+      #ifdef VARNISH
+      if ((varnished || brushed) && i == 0 && sunOn > 0.0) light *= ${SUN_ON_VARNISH.toFixed(2)};
+      #endif
       float nh = max(dot(faces, half_), 0.0), lh = max(dot(way, half_), 0.0), wide = a * a + 1e-4, d = nh * nh * (wide - 1.0) + 1.0;
       shone += light;
       sparkled += light * (wide / (d * d * (0.4 + 4.0 * lh * lh * (material.roughness + 0.5))));
@@ -175,6 +187,16 @@ export const CAB_LIT = `
     float shines = step(0.05, vFinish.y);
     #else
     const float shines = 0.0;
+    #endif
+    #ifdef VARNISH
+    if (varnished || brushed) {
+      // Seen in it are the windows, clear where it is clean and spread where it is rubbed or scratched, and less of them towards the skyline.
+      vec2 spot = spotOn(vFace) * 2.3;
+      float rubbed = textureLod(wearMap, spot, 4.0).b, scratched = clamp(6.0 * (texture2D(wearMap, spot).b - rubbed), 0.0, 1.0);
+      float spread = wayOut(vAt, mirrored, 0.4, 60.0, fine, where), clear = brushed ? spread : wayOut(vAt, mirrored, 0.07, 60.0, fine, where);
+      barred = mix(mix(0.85, 0.2, smoothstep(0.32, 0.56, rubbed)) * (clear - 0.5 * spread) + 0.5 * spread, 0.75 * spread, 0.5 * scratched);
+      barred *= ${VARNISH_SHINES.toFixed(1)} * mix(0.3, 1.0, smoothstep(0.1, 0.9, mirrored.y));
+    } else
     #endif
     #ifndef AS_CODE
     if (shines < 0.5 && vFinish.x < DULL && seen > 0.0015) barred = wayOut(vAt, mirrored, dullSoft, 60.0, fine, where);
@@ -198,6 +220,12 @@ export const CAB_LIT = `
     #ifndef AS_CODE
     float rim = 0.03 + dullSoft;
     vec3 beyond = mix(mirrorLand, mix(mirrorLow, mirrorTop, smoothstep(0.05, 0.9, mirrored.y)), smoothstep(-rim, rim, mirrored.y));
+    #ifdef VARNISH
+    beyond = mix(vec3(dot(beyond, vec3(0.2126, 0.7152, 0.0722))), beyond, 0.4);      // a blue sky would take the red out of the paint
+    if (brushed) radiance += 0.35 * barred * beyond;
+    if (varnished) reflectedLight.directSpecular += (0.04 + 0.96 * pow5(1.0 - max(dot(faces, eyes), 0.0))) * (beyond * barred + (cabSky * 0.05 + cabRest * 0.35) * (0.25 + 0.75 * smoothstep(0.0, 0.16, seen)));
+    else
+    #endif
     if (shines < 0.5) radiance += mix((cabSky * 0.05 + cabRest * 0.35) * (0.25 + 0.75 * smoothstep(0.0, 0.16, seen)), beyond, barred);
     #endif
   }`;
@@ -231,7 +259,7 @@ export class CabRays {
     for (const t of [half, this.seen]) { t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; }
     this.openings = windows.map(({ at, x, y }) => ({ at: v(at).sub(this.eye), x: v(x), y: v(y) }));
     this.moving = rods.flatMap(({ a, b, part }, i) => (part ? [{ i, part, a: v(a), b: v(b) }] : []));
-    this.defines = { WINDOWS: windows.length, SCREENS: screens.length, RODS: rods.length, RODS_TOP: ledges[0].y.toFixed(3), ...(shape.reach ? { HIGHEST: "" } : {}) };
+    this.defines = { WINDOWS: windows.length, SCREENS: screens.length, RODS: rods.length, RODS_TOP: ledges[0].y.toFixed(3), ...(shape.reach ? { HIGHEST: "" } : {}), ...(shape.varnish ? { VARNISH: shape.varnish.toFixed(3) } : {}) };
     const nothing = { at: new THREE.Vector3(), out: new THREE.Vector3(0, 1, 0), color: new THREE.Color(0) }, lit = pad(emitters, EMITTERS, nothing);
     this.uniforms = {
       winAt: { value: windows.map(({ at, round }) => new THREE.Vector4(...at, round)) }, winX: { value: windows.map(({ x }) => axis(x)) }, winY: { value: windows.map(({ y }) => axis(y)) }, winIn: { value: windows.map(({ at, x, y }) => { const n = v(x).cross(v(y)).normalize(); return new THREE.Vector4(n.x, n.y, n.z, n.dot(v(at))); }) },
@@ -267,7 +295,7 @@ export class CabRays {
     const { sun, seen, lamps, mirrors } = into;
     for (const [name, color] of [["mirrorTop", mirrors.top], ["mirrorLow", mirrors.low], ["mirrorLand", mirrors.land]] as const) {
       const grey = 0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b;
-      u[name].value.setRGB(grey, grey, grey).lerp(color, 1 - CALM).multiplyScalar(MIRRORED);
+      u[name].value.setRGB(grey, grey, grey).lerp(color, 1 - CALM).multiplyScalar(MIRRORED * (this.shape.gloss ?? 1));
     }
     this.seen.image.data!.set(seen);
     this.seen.needsUpdate = true;

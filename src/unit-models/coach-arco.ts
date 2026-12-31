@@ -18,6 +18,7 @@
 import * as THREE from "three";
 
 import { burning } from "./lamps.ts";
+import { fillText } from "./lettering.ts";
 import { litSaloon } from "./saloon.ts";
 import { bogie, box, canvasTexture, cpMark, equipment, flank, merge, rod, roundRect, surface, toGroup } from "./shapes.ts";
 import { weather } from "./weathering.ts";
@@ -272,19 +273,19 @@ export function arcoCoaches(gaugeM: number): (kind: Arco, tail: Side | null) => 
   const name = decal(canvasTexture(1792, 320, (ctx) => black(ctx, (c) => {
     c.scale(512, 512);
     cpMark(c, 0.46, 0.312, 0.88);
-    c.fillStyle = "#fff"; c.textBaseline = "middle"; c.font = "500 0.21px 'Avenir Next Condensed', 'Arial Narrow', Helvetica, sans-serif"; c.fillText("COMBOIOS DE PORTUGAL", 1.02, 0.31, 2.44);
+    c.fillStyle = "#fff"; c.textBaseline = "middle"; fillText(c, "500 0.21px 'Avenir Next Condensed', 'Arial Narrow', Helvetica, sans-serif", "COMBOIOS DE PORTUGAL", 1.02, 0.316, 2.44);
   }), true));
   const label = (kind: Arco) => decal(canvasTexture(512, 768, (c) => {
     c.setTransform(1024, 0, 0, 1024, 0, 0);
     c.fillStyle = "#f3f2ec"; c.textAlign = "center"; c.textBaseline = "alphabetic";
     c.beginPath(); c.roundRect(0.19, 0.02, 0.055, 0.135, 0.027); c.fill();
     c.fillRect(0.035, 0.172, 0.43, 0.011);
-    c.font = "700 0.31px Helvetica, Arial, sans-serif"; c.fillText(kind === "first" ? "1" : "2", 0.255, 0.435);
-    c.font = "700 0.068px Helvetica, Arial, sans-serif"; c.fillText("Classe", 0.25, 0.51);
+    fillText(c, "700 0.31px Helvetica, Arial, sans-serif", kind === "first" ? "1" : "2", 0.255, 0.435);
+    fillText(c, "700 0.06px Helvetica, Arial, sans-serif", "Classe", 0.25, 0.51);
     const seats = SEATS[kind];
     if (!seats) return;
     c.fillRect(0.035, 0.545, 0.43, 0.011); c.fillRect(0.035, 0.665, 0.43, 0.011);
-    c.font = "700 0.082px Helvetica, Arial, sans-serif"; c.fillText(seats, 0.3, 0.64);
+    fillText(c, "700 0.08px Helvetica, Arial, sans-serif", seats, 0.3, 0.64);
     c.strokeStyle = "#f3f2ec"; c.lineWidth = 0.014; c.beginPath(); c.moveTo(0.05, 0.575); c.lineTo(0.068, 0.637); c.lineTo(0.12, 0.637); c.moveTo(0.075, 0.612); c.lineTo(0.112, 0.612); c.stroke();
   }, true));
 

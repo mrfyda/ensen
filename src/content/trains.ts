@@ -45,6 +45,7 @@ import makeCpUqe3500Hud from "../hud-skins/cp-uqe-3500.ts";
 import makeCpUtd592Hud from "../hud-skins/cp-utd-592.ts";
 import makeCpUte2240Hud from "../hud-skins/cp-ute-2240.ts";
 import makeCpUte3150Hud from "../hud-skins/cp-ute-3150.ts";
+import makeJrwKiha120Hud from "../hud-skins/jrw-kiha120.ts";
 import makeRhbAbe812Hud from "../hud-skins/rhb-abe812.ts";
 
 import type { Color, Group, Object3D, Texture } from "three";
@@ -74,6 +75,8 @@ export interface CabState extends HudState {
   /** The Unit's safety device is asking for the Driver. */
   vigilance: boolean;
   doorsOpen: boolean;
+  /** The time of day (s), for a cab with a watch in it. */
+  clockS?: number;
 }
 
 /** A sheet of paper in points: across, down, and at its top what a clip hides. */
@@ -171,6 +174,7 @@ const HUD_SKINS: Record<string, (profile: TrainProfile) => HudSkin> = {
   "cp-utd-592": makeCpUtd592Hud,
   "cp-ute-2240": makeCpUte2240Hud,
   "cp-ute-3150": makeCpUte3150Hud,
+  "jrw-kiha120": makeJrwKiha120Hud,
   "rhb-abe812": makeRhbAbe812Hud,
 };
 
@@ -194,26 +198,30 @@ const UNIT_MODELS: Record<string, () => Promise<{ default: (profile: TrainProfil
   "cp-ute-2240": () => import("../unit-models/cp-ute-2240.ts"),
   "cp-ute-3150": () => import("../unit-models/cp-ute-3150.ts"),
 };
-export const UNIT_MODEL_IDS = new Set(Object.keys(UNIT_MODELS));
 
-/** Made in Blender, in place of those above, which stand in where the file does not come; `&model=code` shows them, dev only. */
+/** Made in Blender, in place of those above, which stand in where the file does not come; `&model=code` shows them, dev only. One that is not above has nothing to stand in for it. */
 const BLENDER_MODELS: Record<string, () => Promise<{ default: (profile: TrainProfile) => Promise<UnitModel> }>> = {
   "cp-ume-3400": () => import("../unit-models/cp-ume-3400-blender.ts"),
   "cp-uqe-3500": () => import("../unit-models/cp-uqe-3500-blender.ts"),
   "cp-ute-2240": () => import("../unit-models/cp-ute-2240-blender.ts"),
+  "jrw-kiha120": () => import("../unit-models/jrw-kiha120-blender.ts"),
 };
+export const UNIT_MODEL_IDS = new Set([UNIT_MODELS, BLENDER_MODELS].flatMap(Object.keys));
 const BLENDER_CABS: Record<string, () => Promise<{ default: (profile: TrainProfile) => Promise<CabModel> }>> = {
   "cp-uqe-3500": () => import("../unit-models/cp-uqe-3500-cab-blender.ts"),
+  "cp-ute-2240": () => import("../unit-models/cp-ute-2240-cab-blender.ts"),
 };
 /** Made in code, and drawn with their light worked out beforehand (tools/cab-shapes.ts, blender/from_code.py). */
 export const LIT_CABS = new Set(["cp-0350", "cp-9630", "cp-cpa-4000", "cp-ld-1400", "cp-le-2600", "cp-le-5600", "cp-udd-450", "cp-ume-3400", "cp-uqe-2300", "cp-utd-592", "cp-ute-3150"]);
 const inCode = () => import.meta.env?.DEV && typeof location !== "undefined" && new URLSearchParams(location.search).get("model") === "code";
 
 async function makeModel(id: string, profile: TrainProfile): Promise<UnitModel> {
-  if (!inCode() && BLENDER_MODELS[id]) {
-    try { return await (await BLENDER_MODELS[id]()).default(profile); } catch (err) { console.warn(`${id}: the model made in Blender did not come`, err); }
+  const made = BLENDER_MODELS[id], coded = UNIT_MODELS[id];
+  if (!coded) return (await made()).default(profile);
+  if (made && !inCode()) {
+    try { return await (await made()).default(profile); } catch (err) { console.warn(`${id}: the model made in Blender did not come`, err); }
   }
-  return (await UNIT_MODELS[id]()).default(profile);
+  return (await coded()).default(profile);
 }
 
 /** The skin with the cab made in Blender in place of its own, where there is one. */

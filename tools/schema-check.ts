@@ -31,6 +31,8 @@ const dirsIn = (rel: string): string[] => {
   return fs.readdirSync(p, { withFileTypes: true }).filter((d) => d.isDirectory()).map((d) => d.name).sort();
 };
 
+const filesIn = (rel: string): string[] => (fs.existsSync(path.join(ROOT, rel)) ? fs.readdirSync(path.join(ROOT, rel)).sort() : []);
+
 let failed = 0;
 let checked = 0;
 const pending: string[] = [];
@@ -81,11 +83,22 @@ check("limit-corrections", "network/limit-corrections.yaml");
 for (const f of fs.existsSync(path.join(ROOT, "network/pieces")) ? fs.readdirSync(path.join(ROOT, "network/pieces")).sort() : []) {
   check("network-piece", `network/pieces/${f}`, { id: path.basename(f, ".json") });
 }
-if (fs.existsSync(path.join(ROOT, "scenery/index.json"))) {      // generated, not committed
-  check("scenery", "scenery/index.json");
+function checkScenery(folder: string): void {                    // generated, not committed
+  if (!fs.existsSync(path.join(ROOT, folder, "index.json"))) return;
+  check("scenery", `${folder}/index.json`);
   for (const kind of ["ground", "things"] as const) {
-    for (const f of fs.readdirSync(path.join(ROOT, "scenery", kind)).sort()) check(`scenery-${kind}`, `scenery/${kind}/${f}`, { id: path.basename(f, ".json") });
+    for (const f of filesIn(`${folder}/${kind}`)) check(`scenery-${kind}`, `${folder}/${kind}/${f}`, { id: path.basename(f, ".json") });
   }
+}
+checkScenery("scenery");
+for (const id of dirsIn("countries")) {                          // the other countries: what they have of the same
+  const dir = `countries/${id}`;
+  check("network", `${dir}/network/index.json`);
+  check("network-paths", `${dir}/network/paths.json`);
+  check("network-signals", `${dir}/network/signals.json`);
+  for (const f of filesIn(`${dir}/network/pieces`)) check("network-piece", `${dir}/network/pieces/${f}`, { id: path.basename(f, ".json") });
+  checkScenery(`${dir}/scenery`);
+  if (fs.existsSync(path.join(ROOT, dir, "timetable/timetable.json"))) check("timetable", `${dir}/timetable/timetable.json`);
 }
 check("assignments", "trains/assignments.yaml");
 const { rules } = readData(path.join(ROOT, "trains/assignments.yaml")) as TrainAssignments;

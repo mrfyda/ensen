@@ -22,6 +22,7 @@ import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.j
 
 import { createInstruments } from "../hud-skins/cp-0350.ts";
 import { angleOf, cabKit, grainMap, painted, printed, SANS, tile, wearMap } from "./cab-kit.ts";
+import { fillText } from "./lettering.ts";
 
 import type { TrainProfile } from "../../schemas/types.js";
 import type { CabModel } from "../content/trains.ts";
@@ -51,9 +52,8 @@ const write = (c: Ctx, text: string, x: number, y: number, h: number, weight = 6
   c.save();
   c.translate(x, y);
   c.scale(h / 72, h / 72);
-  c.font = `${weight} 100px "Arial Narrow", ${SANS}`;
   c.textAlign = "center"; c.textBaseline = "alphabetic";
-  c.fillText(text, 0, 36);
+  fillText(c, `${weight} 100px "Arial Narrow", ${SANS}`, text, 0, 36);
   c.restore();
 };
 const stroke = (c: Ctx, ...pts: Pt[]) => { c.beginPath(); pts.forEach(([x, y]) => c.lineTo(x, y)); c.stroke(); };

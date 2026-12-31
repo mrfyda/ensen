@@ -19,6 +19,7 @@
 import * as THREE from "three";
 
 import { burning } from "./lamps.ts";
+import { fillText } from "./lettering.ts";
 import { litSaloon } from "./saloon.ts";
 import { box, canvasTexture, cpMark, flank, lerpTable, merge, rod, roundRect, surface, toGroup } from "./shapes.ts";
 import { perText, SMALL, stationSign, writeDots } from "./signs.ts";
@@ -172,8 +173,8 @@ function paintFront(ctx: CanvasRenderingContext2D, layer: Layer, number: string,
   }
   if (layer !== "colour") return;
   mark(ctx, -0.955, Y(3.355), 0.56, "#26292b");
-  ctx.fillStyle = "#17191a"; ctx.font = "700 0.165px Helvetica, Arial, sans-serif";
-  ctx.fillText(number, 0.665, Y(3.498));
+  ctx.fillStyle = "#17191a";
+  fillText(ctx, "700 0.16px Helvetica, Arial, sans-serif", number, 0.665, Y(3.498));
 }
 
 /** Where a car gets dirty, painted in metres from the rail to the roof; green marks panel joints. */
@@ -271,8 +272,8 @@ export default (P: TrainProfile): UnitModel => {
     // The motor car's plate, read off a photo of 0467; the trailer's was not legible.
     plate: new THREE.MeshStandardMaterial({ map: canvasTexture(1024, 48, (c) => {
       c.fillStyle = "#101112"; c.fillRect(0, 0, 1024, 48);
-      c.fillStyle = "#e6e6e2"; c.font = "600 34px Helvetica, Arial, sans-serif"; c.textBaseline = "middle";
-      c.fillText("Tara 54,3t", 18, 26, 230); c.fillText("Carga 15,6t", 330, 26, 240); c.fillText("\u279C18,12m", 680, 26, 200);
+      c.fillStyle = "#e6e6e2"; const font = "600 34px Helvetica, Arial, sans-serif"; c.textBaseline = "middle";
+      fillText(c, font, "Tara 54,3t", 18, 26, 230); fillText(c, font, "Carga 15,6t", 330, 26, 240); fillText(c, font, "\u279C18,12m", 680, 26, 200);
     }, true), roughness: 0.6 }),
     blankPlate: standard(0x121314, 0.6),
     destination: standard(0x0a0d0b, 0.2),

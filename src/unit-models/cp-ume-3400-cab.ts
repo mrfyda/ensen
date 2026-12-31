@@ -25,6 +25,7 @@ import * as THREE from "three";
 
 import { createInstruments } from "../hud-skins/cp-ume-3400.ts";
 import { angleOf, cabKit, grainMap, painted, printed, SANS, say, tile, wearMap } from "./cab-kit.ts";
+import { fillText } from "./lettering.ts";
 import { cpMark, surface } from "./shapes.ts";
 
 import type { TrainProfile } from "../../schemas/types.js";
@@ -169,8 +170,7 @@ export default (_: TrainProfile): CabModel => {
       paint(c);
     }), glow, true), [x, y, z], parent);
   const lines = (c: CanvasRenderingContext2D, text: string[], size: number, x = 0, y = 0, max?: number) => {
-    c.font = `600 ${size}px ${SANS}`;
-    text.forEach((t, i) => c.fillText(t, x, y + (i - (text.length - 1) / 2) * size * 1.12, max));
+    text.forEach((t, i) => fillText(c, `600 ${size}px ${SANS}`, t, x, y + (i - (text.length - 1) / 2) * size * 1.12, max));
   };
   /** An engraved label; with no text, one the photo does not show clearly. */
   const plaque = (parent: THREE.Object3D, x: number, y: number, w: number, h: number, text: string[] = [], turn = 0, bg = "#4d5355") => {
@@ -234,7 +234,7 @@ export default (_: TrainProfile): CabModel => {
   };
   const badge = (parent: THREE.Object3D, x: number, y: number, w: number, h: number, z: number) => print(parent, x, y, w, h, z, (c) => {
     c.fillStyle = "#1f8f86"; c.fillRect(-w * 500, -h * 500, w * 1000, h * 1000);
-    c.fillStyle = "#eef2ef"; c.font = `800 ${h * 1000 * 0.82}px ${SANS}`; c.fillText("SIEMENS", 0, h * 60, w * 940);
+    c.fillStyle = "#eef2ef"; fillText(c, `800 ${h * 1000 * 0.82}px ${SANS}`, "SIEMENS", 0, h * 60, w * 940);
   }, 0.16, 16);
 
   // ── The middle facet: lamps, speedometer, display ──────────────────────
@@ -276,7 +276,7 @@ export default (_: TrainProfile): CabModel => {
       const W = 1408, line = (y: number) => { c.fillStyle = "#2c5a60"; c.fillRect(0, y, W, 3); };
       c.fillStyle = "#0b1012"; c.fillRect(0, 0, W, 1056);
       c.textBaseline = "middle"; c.fillStyle = "#cfd6d4";
-      const put = (t: string, x: number, y: number, size = 32, colour = "#d8dedb", weight = 500) => { c.fillStyle = colour; c.font = `${weight} ${size}px ${SANS}`; c.fillText(t, x, y); };
+      const put = (t: string, x: number, y: number, size = 32, colour = "#d8dedb", weight = 500) => { c.fillStyle = colour; fillText(c, `${weight} ${size}px ${SANS}`, t, x, y); };
       line(8); line(74); c.fillRect(962, 8, 3, 66);
       put("Comboio nº", 12, 42); put("Identificação", 330, 42); put("SIEMENS", 1150, 106, 34, "#29c4bb", 800);
       ["Nº do Maquinista", "Nº do Comboio", "Nº do Revisor"].forEach((t, i) => {
@@ -302,13 +302,13 @@ export default (_: TrainProfile): CabModel => {
   // The page's one live figure.
   const pageSpeed = display(middle, [0.2395, 0.2036, 0.0086], 0.0465, 0.0086, 310, 0.85, (c, text) => {
     c.fillStyle = "#0b1012"; c.fillRect(0, 0, c.canvas.width, c.canvas.height);
-    c.fillStyle = "#d8dedb"; c.textBaseline = "middle"; c.font = `500 32px ${SANS}`; c.fillText(text, 12, 30);
+    c.fillStyle = "#d8dedb"; c.textBaseline = "middle"; fillText(c, `500 32px ${SANS}`, text, 12, 30);
   });
   badge(middle, 0.0343, 0.2216, 0.041, 0.0105, 0.0084);
   print(middle, 0.163, 0.1303, 0.333, 0.2425, 0.0083, (c) => {
     const X = (x: number) => (x - 0.163) * 1000, Y = (y: number) => (0.1303 - y) * 1000;
     c.lineWidth = 1.5;
-    const ring = (x: number, y: number, t = "", s = 7.5) => { c.beginPath(); c.arc(X(x), Y(y), 7.4, 0, 7); c.stroke(); c.font = `700 ${s}px ${SANS}`; c.fillText(t, X(x), Y(y) + 0.4); };
+    const ring = (x: number, y: number, t = "", s = 7.5) => { c.beginPath(); c.arc(X(x), Y(y), 7.4, 0, 7); c.stroke(); fillText(c, `700 ${s}px ${SANS}`, t, X(x), Y(y) + 0.4); };
     ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0"].forEach((t, i) => ring(0.0632 + i * 0.02156, 0.0352, t));
     ring(0.2877, 0.1841, "C", 6.5); ring(0.2876, 0.0771, "E", 6.5);
     c.strokeStyle = c.fillStyle = "#b9bcb8";
@@ -349,7 +349,7 @@ export default (_: TrainProfile): CabModel => {
   sheet(left, rect(-0.196, 0.1465, 0.16, 0.0455), M.keyplate, 0.004, 0.0008, 0.0092);
   sheet(left, [[-0.273, 0.0445], [-0.111, 0.0445], [-0.111, 0.1185], [-0.273, 0.1185]], M.keyplate, 0.006, 0.0008, 0.0092);
   sheet(left, rect(-0.1953, 0.1475, 0.1148, 0.039), M.lcd, 0.001, 0.0006, 0.0102);
-  print(left, -0.265, 0.1797, 0.034, 0.008, 0.0106, (c) => { c.fillStyle = "#aebcbd"; c.font = `600 5.6px ${SANS}`; c.fillText("FOCON", 0, 0.3); }, 0.05);
+  print(left, -0.265, 0.1797, 0.034, 0.008, 0.0106, (c) => { c.fillStyle = "#aebcbd"; fillText(c, `600 5.6px ${SANS}`, "FOCON", 0, 0.3); }, 0.05);
   for (const [x, y] of [[-0.0912, 0.1961], [-0.0901, 0.0241], [-0.2999, 0.0229], [-0.303, 0.1955]]) screw(left, x, y, 0.0085);
   {
     const rows = [0.1086, 0.092, 0.0752, 0.0584], z = 0.0108, dark = M.black;
@@ -397,8 +397,8 @@ export default (_: TrainProfile): CabModel => {
     c.beginPath(); c.arc(X(0.3188), Y(0.0967), 2.2, 0, 7); c.fill();
     // The dark ground under the brake keys.
     c.beginPath(); for (const [x, y] of [[0.2523, 0.0862], [0.3095, 0.0862], [0.3095, 0.0492], [0.2902, 0.0492], [0.2902, 0.0302], [0.2523, 0.0302]]) c.lineTo(X(x), Y(y)); c.fill();
-    c.font = `600 4px ${SANS}`; c.fillText("ALARME", X(0.2615), Y(0.1637));
-    c.textAlign = "left"; c.font = `700 9px ${SANS}`; c.fillText("BG 550 C", X(0.3478), Y(0.1305), 44);
+    fillText(c, `600 4px ${SANS}`, "ALARME", X(0.2615), Y(0.1637));
+    c.textAlign = "left"; fillText(c, `700 9px ${SANS}`, "BG 550 C", X(0.3478), Y(0.1305), 44);
   }, 0.02);
   mesh(plate(0.024, 0.015), new THREE.MeshStandardMaterial({ map: painted(256, 160, (c) => { c.scale(256, 256); cpMark(c, 0.5, 0.31, 0.9); }), color: 0x101418, transparent: true, roughness: 0.6 }), [0.3745, 0.1452, 0.0059], right);
   mesh(block(0.027, 0.0245, 0.014, 0.0015), M.black, [0.2602, 0.1807, 0.0115], right);
@@ -504,7 +504,7 @@ export default (_: TrainProfile): CabModel => {
     for (const [x, m] of [[-0.0955, M.yellow], [-0.0699, M.keyplate], [0.0625, M.red]] as const) mesh(disc(0.0026, 0.0014), m, [x, 0.0468, face + 0.0012], tray);
     for (const [x, m] of [[-0.2061, M.red], [-0.1878, M.dull], [-0.1705, M.dull]] as const) { mesh(disc(0.0046, 0.0022), M.steel, [x, 0.0356, face + 0.0008], tray); mesh(new THREE.SphereGeometry(0.0032, 16, 12), m, [x, 0.0356, face + 0.0018], tray); }
     // Three green figures as photographed; what they stand for is not known.
-    print(tray, -0.131, 0.0356, 0.0345, 0.019, face + 0.0011, (c) => { c.fillStyle = "#8df03c"; c.font = `italic 700 19px ui-monospace, Menlo, monospace`; c.fillText("404", 0.6, 0.8, 34); }, 0.9);
+    print(tray, -0.131, 0.0356, 0.0345, 0.019, face + 0.0011, (c) => { c.fillStyle = "#8df03c"; fillText(c, `italic 700 19px ui-monospace, Menlo, monospace`, "404", 0.6, 0.8, 34); }, 0.9);
     mesh(block(0.0118, 0.012, 0.004, 0.001), M.flat, [-0.0431, 0.035, face + 0.0016], tray);
     mesh(block(0.0168, 0.0175, 0.0065, 0.0015), own(0xb71c22, 0.18), [-0.0154, 0.0347, face + 0.003], tray);
     for (const x of [0.0098, 0.0358]) { mesh(disc(0.0128, 0.005, 0.012), M.satin, [x, 0.038, face + 0.0025], tray); mesh(disc(0.0066, 0.012, 0.0056), M.flat, [x, 0.038, face + 0.0105], tray); }
@@ -533,9 +533,9 @@ export default (_: TrainProfile): CabModel => {
       c.fillStyle = a > -0.123 ? "#27b36a" : a > -0.134 ? "#e8e02a" : a > -0.184 ? "#f0d489" : a > -0.206 ? "#f2a91f" : a > -0.217 ? "#ee7a45" : "#dc4a50";
       c.beginPath(); c.moveTo(X(0.2115), Y(a)); c.lineTo(reach(a), Y(a)); c.lineTo(reach(b), Y(b + 0.0007)); c.lineTo(X(0.2115), Y(b + 0.0007)); c.fill();
     }
-    c.fillStyle = INK; c.textAlign = "right"; c.font = `600 4.6px ${SANS}`;
-    c.fillText("Tracção", X(0.1745), Y(-0.137)); c.fillText("0", X(0.1745), Y(-0.1605)); c.fillText("Frenagem", X(0.1755), Y(-0.1995));
-    c.font = `700 4.6px ${SANS}`; c.fillText("EMERGÊNCIA", X(0.1768), Y(-0.2235), 32);
+    c.fillStyle = INK; c.textAlign = "right"; const font = `600 4.6px ${SANS}`;
+    fillText(c, font, "Tracção", X(0.1745), Y(-0.137)); fillText(c, font, "0", X(0.1745), Y(-0.1605)); fillText(c, font, "Frenagem", X(0.1755), Y(-0.1995));
+    fillText(c, `700 4.6px ${SANS}`, "EMERGÊNCIA", X(0.1768), Y(-0.2235), 32);
   }, 0.12, 10);
   blanks(top, M.rubber, [[0.1912, -0.1745, 0.0262, 0.1125]], 0.0014, 0.0016);
   for (const s of [-1, 1]) blanks(top, M.steel, [[0.1912 + s * 0.0128, -0.1745, 0.0011, 0.11]], 0.0026, 0.0016);

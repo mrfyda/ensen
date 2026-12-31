@@ -19,6 +19,6 @@ export function inDepot(read: (path: string) => string, list: (dir: string) => s
     if (!model && !film) return [];
     if (!whose) throw new Error(`trains/${id}: whose train is it? RAILWAYS in tools/depot-units.ts does not say`);
     const [railway, country] = whose, lengthM = spec.lengthM ?? (cars ?? []).reduce((sum, c) => sum + c.lengthM, 0);
-    return [{ id, name, what: unitClass, railway, country, builder: spec.builder, since: spec.introduced, kw: spec.powerKW, kmh: spec.maxSpeedKmh, lengthM, modelled: !!model, ...(model ? {} : { cars: (cars ?? []).map((c) => c.lengthM), film }) }];
+    return [{ id, name, what: unitClass, railway, country, builder: spec.builder, since: spec.introduced, kw: spec.powerKW, kmh: spec.maxSpeedKmh, lengthM, modelled: !!model, ...(model ? {} : { cars: (cars ?? []).map((c) => c.lengthM) }), film }];
   });
 }

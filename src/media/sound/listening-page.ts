@@ -15,7 +15,7 @@ const TRAINS = Object.keys(import.meta.glob("/trains/*/profile.yaml", { query: "
 const PLACES = [["cab", "In the cab"], ["riding", "Outside, riding along"], ["side", "Outside, from the side"], ["lineside", "Beside the track, as it passes"]] as const;
 type Place = (typeof PLACES)[number][0];
 const SHOTS: [Shot | "tunnel", string][] = [["horn", "Horn (hold)"], ["air", "Brake air on"], ["release", "Brake air off"], ["dump", "Emergency brake"], ["squeal", "Squeal"], ["stop", "The last jerk"], ["switch", "Over a switch"], ["joint", "Over a joint"], ["doorsOpen", "Doors open"], ["doorsClose", "Doors close"], ["compressor", "Compressor"], ["tunnel", "Tunnel all the way"],
-  ["warn", "Game: near the limit"], ["over", "Game: over the limit"], ["brake", "Game: brake for a limit"], ["emergency", "Game: emergency"], ["buzzer", "Game: the device that watches the Driver"], ["chime", "Game: departure chime"]];
+  ["warn", "Game: near the limit"], ["over", "Game: over the limit"], ["brake", "Game: brake for a limit"], ["emergency", "Game: emergency"], ["buzzer", "Game: the device that watches the Driver"], ["ats", "Game: ATS-SW, before a red signal"], ["chime", "Game: departure chime"]];
 
 let train = new URLSearchParams(location.search).get("train") ?? TRAINS[0], place: Place = "cab", playing = false, byHand = false, atS = 0, tunnel = false, turn = 0;
 let ctx: AudioContext | null = null, out: GainNode;

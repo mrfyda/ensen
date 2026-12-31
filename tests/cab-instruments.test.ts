@@ -10,6 +10,7 @@ import { createInstruments } from "../src/hud-skins/cp-uqe-2300.ts";
 import { BRAKE_KN, createInstruments as makeUqe3500Instruments, MOTOR_BOGIES } from "../src/hud-skins/cp-uqe-3500.ts";
 import { createInstruments as make2240Instruments } from "../src/hud-skins/cp-ute-2240.ts";
 import { createInstruments as makeUteInstruments } from "../src/hud-skins/cp-ute-3150.ts";
+import { createInstruments as makeKihaInstruments, FULL_REDUCTION_KPA, PIPE_KPA } from "../src/hud-skins/jrw-kiha120.ts";
 
 const profile = parseYaml(fs.readFileSync("trains/cp-uqe-2300/profile.yaml", "utf8"));
 
@@ -187,4 +188,35 @@ test("the 3400's main reservoir stays on its gauge, however long the shift", () 
   }
   assert.ok(low > 7.5 && high < 9.6, `${low.toFixed(1)} to ${high.toFixed(1)} bar`);
   assert.ok(high - low > 1, "and it does move");
+});
+
+// ── JR West KiHa 120: an automatic air brake, whose handle is laid over again when the pipe is where it is wanted ──
+const kiha = parseYaml(fs.readFileSync("trains/jrw-kiha120/profile.yaml", "utf8"));
+/** Plays notches one after the other, each for so many seconds, and says what is read at the end and where the handle was laid. */
+function plays(notches: [notch: number, seconds: number][], kmh = 50) {
+  const read = makeKihaInstruments(kiha), laid: string[] = [];
+  let r = read({ kmh, notch: 0, atEnd: false });
+  for (const [notch, seconds] of notches) for (let i = 0; i < seconds * 60; i++) { r = read({ kmh, notch, atEnd: false }); if (laid.at(-1) !== r.valve) laid.push(r.valve); }
+  return { ...r, laid };
+}
+
+test("the KiHa 120 brakes by letting air out of its pipe: service, lap, and release again", () => {
+  const full = plays([[-4, 8]]), eased = plays([[-4, 8], [-2, 8]]), off = plays([[-4, 8], [0, 12]]);
+  assert.deepEqual(full.laid, ["service", "lap"]);
+  assert.ok(Math.abs(full.pipe - (PIPE_KPA - FULL_REDUCTION_KPA)) < 5 && Math.abs(full.cylinder - 350) < 10);
+  assert.deepEqual(eased.laid, ["service", "lap", "hold", "lap"]);
+  assert.ok(eased.cylinder > 100 && eased.cylinder < full.cylinder - 100);
+  assert.equal(off.valve, "release");
+  assert.ok(off.cylinder < 5 && off.pipe > PIPE_KPA - 3);
+  assert.ok(off.reservoir < full.reservoir, "filling the pipe takes its air from the reservoir");
+});
+
+test("the KiHa 120's emergency brake empties the pipe", () => {
+  const { valve, pipe, cylinder } = plays([[-5, 6]]);
+  assert.deepEqual([valve, Math.round(pipe)], ["emergency", 0]);
+  assert.ok(cylinder > 430);
+});
+
+test("the KiHa 120's gearbox is in its converter when it starts, and in direct drive when it runs", () => {
+  assert.deepEqual([plays([[2, 1]], 5).stage, plays([[2, 1]], 45).stage, plays([[0, 1]], 45).stage], ["converter", "direct", "neutral"]);
 });

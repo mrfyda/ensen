@@ -23,7 +23,7 @@ const before = (leftS: number, station = NEXT, booked = AT): Partial<ServiceView
 const stop = (distanceM: number, name = NEXT): Partial<ServiceView> => ({ nextStop: { name, distanceM, fine: distanceM <= 100, metres: distanceM <= 10, bandM: 3, inBand: Math.abs(distanceM) <= 3, errorM: -distanceM } });
 const limit = (kmh: number, more: Partial<NonNullable<ServiceView["limit"]>> = {}): Partial<ServiceView> => ({ limit: { kmh, sourcedKmh: kmh, clampedByUnit: false, source: "", assumed: false, over: false, warn: false, tailM: null, brakesInS: null, why: null, ...more } });
 const ahead = (kmh: number, distanceM: number, brake: "now" | "harder" | null = null, assumed = false): Partial<ServiceView> => ({ limitAhead: { kmh, distanceM, brake, assumed } });
-export const signal = (aspect: SignalAhead["aspect"], distanceM: number, more: Partial<SignalAhead> = {}): SignalAhead => ({ id: 0, name: null, kind: "block", assumed: false, order: false, aspect, distanceM, stopM: null, standS: null, leftS: 0, block: "automatic", cascais: false, ...more });
+export const signal = (aspect: SignalAhead["aspect"], distanceM: number, more: Partial<SignalAhead> = {}): SignalAhead => ({ id: 0, name: null, kind: "block", assumed: false, order: false, aspect, distanceM, stopM: null, standS: null, leftS: 0, ringsM: null, block: "automatic", cascais: false, ...more });
 
 export const RUNNING: ServiceView = {
   phase: "running", objective: "", station: "Campolide", clock: "", clockS: 0, scheduledClock: null, countdownS: null, departWindowOpen: false, serviceLabel: "U 16420", syntheticAnchor: false, bandM: 3, doorsOpen: false, nextStop: null,

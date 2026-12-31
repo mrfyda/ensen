@@ -2,6 +2,7 @@
 // train of the timetable is driven through, and what a filmed Route can show instead of
 // its film.
 
+import { PORTUGAL } from "../content/countries.ts";
 import { SURFACE_CREDIT } from "./surface-credits.ts";
 
 import type { ServiceRun } from "../content/timetabled-service.ts";
@@ -13,8 +14,6 @@ import type { NetworkWorld } from "./network-world.ts";
 import type { OutsideView, OutsideViewOpts } from "./outside-view.ts";
 import type { Maker } from "./world-makers.ts";
 
-/** Of network/rock.json, and of network/plants.json. */
-const ROCK_CREDIT = "Rock: EuroGeoSurveys, BGR and IGME, by Macrostrat.org (CC BY 4.0)", PLANTS_CREDIT = "What grows: Carta de Uso e Ocupação do Solo 2023, Direção-Geral do Território (CC BY 4.0), in cells of 25 and 50 m";
 export const BARE = "This copy of the game came without the land beside the line. The ground is drawn bare, and level with the track.";
 
 /** How high the wires hang (m): what the pantograph of every Unit's model reaches. */
@@ -67,7 +66,7 @@ export async function openBuiltWorld(surface: HTMLCanvasElement, startM: number,
 }
 
 /** Whose data is seen in it. */
-export function builtCredits({ source }: RailwayNetwork, scenery: Scenery["source"] | null): string[] {
+export function builtCredits({ source }: RailwayNetwork, scenery: Scenery["source"] | null, { credits } = PORTUGAL): string[] {
   const { heights = [], buildings = [], cover = [] } = scenery ?? {}, all = [...source.heights, ...heights, ...buildings, ...cover];
-  return [...new Set([`Track and map: ${source.data}, ${source.licence}`, ...all.map((v) => `${v.credit} (${v.licence})`), ROCK_CREDIT, PLANTS_CREDIT, SURFACE_CREDIT])];
+  return [...new Set([`Track and map: ${source.data}, ${source.licence}`, ...all.map((v) => `${v.credit} (${v.licence})`), ...credits, SURFACE_CREDIT])];
 }
