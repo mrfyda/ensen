@@ -12,7 +12,8 @@ there, one request at a time. Needs numpy, pillow and pyyaml, and for the ground
 What the map does not have is in countries/japan/line.yaml. Before the build
   - galleries against snow and stones, which the map has as covered track, become tunnels: the game knows no others;
   - the speed limits of that file are put on the line's own track, cut at the stations where they change;
-  - its platforms are added, and the way its trains take, as a route of the map each way.
+  - its platforms are added, and the way its trains take, as a route of the map each way;
+  - the Shinkansen goes: at Itoigawa it passes over the line on viaducts, whose height neither the map nor the survey has.
 
 The timetable is made from countries/japan/timetable/times.yaml, which is kept by hand and not committed (README.md).
 
@@ -106,7 +107,7 @@ def prepare(elements):
     """The map with what it lacks. Everything is found once, though the reply can have it twice."""
     seen, out = set(), []
     for e in elements:
-        if (e["type"], e["id"]) not in seen:
+        if (e["type"], e["id"]) not in seen and e.get("tags", {}).get("gauge") != "1435":
             seen.add((e["type"], e["id"])); out.append(e)
     nodes = {e["id"]: e for e in out if e["type"] == "node"}
     for s in STATIONS.values():

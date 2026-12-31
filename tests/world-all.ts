@@ -7,6 +7,7 @@
 //
 //    pnpm world:all                      every path, on all but three cores
 //    pnpm world:all beja-evora ...       only these paths, by their id in network/paths.json
+//    --country japan                     another country's
 //
 //  Track that two paths share is looked at once. Says every quarter of a minute how far it is. Needs scenery/ and
 //  timetable/, neither of which is committed. No browser: colours, plants and light are
@@ -17,9 +18,11 @@ import { fork } from "node:child_process";
 import fs from "node:fs";
 import { availableParallelism } from "node:os";
 import path from "node:path";
+import { parseArgs } from "node:util";
 
 import YAML from "yaml";
 
+import { countryOf } from "../src/content/countries.ts";
 import { timetabledService } from "../src/content/timetabled-service.ts";
 import { runTrack } from "../src/route/near-track.ts";
 import { boreId, railsIn, TILE_M, WorldBuilder } from "../src/route/world-builder.ts";
@@ -55,9 +58,13 @@ const CROSSES = 0.25;
 /** How closely a surface is looked at (m), and how many places have to be in the way before it counts: fewer is a corner. */
 const FINE = 1.2, SOME = 10;
 
-const readJson = (file: string) => JSON.parse(fs.readFileSync(path.join(ROOT, file), "utf8"));
+const { values: { country }, positionals: only } = parseArgs({ allowPositionals: true, options: { country: { type: "string", default: "portugal" } } });
+const HOME = path.join(ROOT, countryOf(country).folder);
+const readJson = (file: string) => JSON.parse(fs.readFileSync(path.join(HOME, file), "utf8"));
+/** What a country may not have. */
+const book = (name: string) => (fs.existsSync(path.join(HOME, `network/${name}.json`)) ? readJson(`network/${name}.json`) : undefined);
 
-const BRIDGES = readJson("network/bridges.json");
+const BRIDGES = book("bridges");
 
 interface Found { path: string; posM: number; what: string; at?: [number, number]; note?: string }
 /** One thing to build and look at, on the way along one run of a path, and the places on the way there, in cells of CELL_M. */
@@ -94,7 +101,7 @@ async function assemble(sources: ServiceSources<TrainProfile>, id: string): Prom
   const date = new Date(Date.parse(tt.feed.from) + tt.calendars[trip.calendar].indexOf("1") * 86_400_000).toISOString().slice(0, 10);
   return (await timetabledService(sources, trip.number, date))!.runs.map((run) => ({ run, builder: new WorldBuilder({
     index: sources.index, piece: sources.piece, scenery: readJson("scenery/index.json"), ground: async (q) => square(`scenery/ground/${q}.json`), things: async (q) => square(`scenery/things/${q}.json`),
-    rock: readJson("network/rock.json"), bridges: readJson("network/bridges.json"), tunnels: readJson("network/tunnels.json"), canopies: readJson("network/canopies.json"), roads: { index: readJson("network/roads.json"), square: async (id: string) => readJson(`network/roads/${id}.json`) },
+    rock: book("rock"), bridges: BRIDGES, tunnels: book("tunnels"), canopies: book("canopies"), roads: book("roads") && { index: book("roads"), square: async (id: string) => readJson(`network/roads/${id}.json`) },
   }, { track: runTrack(run), names: {}, sleeperSpacingM: 0.6, wireM: 5.5 }, null) }));
 }
 
@@ -290,10 +297,10 @@ if (process.send) {
     process.send!((looks ? { path, run, found: await look(runs[run], looks, path) } : { path, run, runs: runs.length, looks: wanted(runs[run]) }) satisfies Done);
   });
 } else {
-  for (const needed of ["scenery/index.json", "timetable/timetable.json"]) if (!fs.existsSync(path.join(ROOT, needed))) throw new Error(`no ${needed}: see README.md`);
-  const all = (readJson("network/paths.json") as ServiceSources<TrainProfile>["paths"]).paths, only = process.argv.slice(2), length = (id: string) => all.find((p) => p.id === id)!.runs.reduce((n, r) => n + r.lengthM, 0);
+  for (const needed of ["scenery/index.json", "timetable/timetable.json"]) if (!fs.existsSync(path.join(HOME, needed))) throw new Error(`no ${needed}: see README.md`);
+  const all = (readJson("network/paths.json") as ServiceSources<TrainProfile>["paths"]).paths, length = (id: string) => all.find((p) => p.id === id)!.runs.reduce((n, r) => n + r.lengthM, 0);
   const ids = (only.length ? only : all.map((p) => p.id)).sort((a, b) => length(b) - length(a)), began = performance.now();
-  const children = Array.from({ length: PROCESSES }, () => fork(import.meta.filename));
+  const children = Array.from({ length: PROCESSES }, () => fork(import.meta.filename, process.argv.slice(2)));
   /** Hands the jobs out, the first ones first, to whichever process is free. */
   const share = (jobs: Job[], done: (it: Done, job: Job) => Job[] | void) => Promise.all(children.map((child) => new Promise<void>((ended, broken) => {
     const next = () => {
