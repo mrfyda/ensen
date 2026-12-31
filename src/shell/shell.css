@@ -42,8 +42,10 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0e11; }
 #map .earth.there { opacity: 1; }
 #map .earth:active { cursor: grabbing; }
 #map canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* The map has a shade of its own, that goes with it. */
+#map::after { content: ""; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, #05080ce6 0%, #05080ca6 26%, #05080c00 52%), linear-gradient(#05080ca0, #05080c00 14%), linear-gradient(0deg, #05080ce0, #05080c00 15%); transition: opacity 0.7s; }
 #shade { pointer-events: none; background: radial-gradient(120% 95% at 0% 100%, #05080cd9 0%, #05080c8c 34%, #05080c00 68%), linear-gradient(#05080cb0, #05080c00 20%); transition: opacity 0.7s; }
-.mapped #shade { background: linear-gradient(90deg, #05080ce6 0%, #05080ca6 26%, #05080c00 52%), linear-gradient(#05080ca0, #05080c00 14%), linear-gradient(0deg, #05080ce0, #05080c00 15%); }
+.mapped #shade { opacity: 0; transition-duration: 0.12s; }
 
 /* ── The frame ────────────────────────────────────────────────────────── */
 #menu header { position: absolute; z-index: 1; inset: clamp(18px, 3.2vh, 40px) var(--edge) auto; display: flex; justify-content: space-between; align-items: baseline; gap: 1em; pointer-events: none; text-shadow: 0 1px 10px #000b; }
@@ -59,7 +61,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0e11; }
 #words > * { position: absolute; left: var(--edge); bottom: var(--foot); }
 #words :is(button, label, input, li, ol, ul) { pointer-events: auto; }
 .leaving :is(#words, header, footer) { opacity: 0; pointer-events: none; transition: opacity 0.25s; }
-.leaving #shade { opacity: 0; }
+.leaving #shade, .leaving #map::after { opacity: 0; }
 
 /* ── Home ─────────────────────────────────────────────────────────────── */
 .home { display: grid; gap: 0.35em; width: min(33em, 44vw); }
@@ -181,7 +183,7 @@ label.from small { grid-column: 2; font-size: 0.86em; color: var(--dim); }
 .second { padding: 0.62em 0; font-weight: 700; border-bottom: 1.5px solid var(--rule); }
 .second:hover, .views button:hover, .day-line button:hover { border-color: var(--ink); }
 .column a { color: inherit; pointer-events: auto; }
-[data-screen="watch"]:not(.mapped) #shade { background: radial-gradient(90% 90% at 0% 100%, #05080cd9 0%, #05080c8c 34%, #05080c00 68%), linear-gradient(0deg, #05080cc0, #05080c00 14%), linear-gradient(#05080cb0, #05080c00 20%); }
+[data-screen="watch"] #shade { background: radial-gradient(90% 90% at 0% 100%, #05080cd9 0%, #05080c8c 34%, #05080c00 68%), linear-gradient(0deg, #05080cc0, #05080c00 14%), linear-gradient(#05080cb0, #05080c00 20%); }
 .beside .from b { font-size: 1.15em; }
 /* The wait for it, and after that why it is seen from elsewhere: the words above stay where they are. */
 .meanwhile { display: grid; }
@@ -207,7 +209,7 @@ label.from small { grid-column: 2; font-size: 0.86em; color: var(--dim); }
 @media (max-aspect-ratio: 1/1) {
   #menu { --foot: clamp(60px, 9vh, 90px); }
   :is(.home, .column, .depot .column) { width: calc(100vw - 2 * var(--edge)); }
-  .mapped #shade { background: linear-gradient(0deg, #05080cf2 0%, #05080cd0 46%, #05080c00 66%), linear-gradient(#05080ca0, #05080c00 14%); }
+  #map::after { background: linear-gradient(0deg, #05080cf2 0%, #05080cd0 46%, #05080c00 66%), linear-gradient(#05080ca0, #05080c00 14%); }
   #keys, #where .wide { display: none; }
   #shade { background: linear-gradient(0deg, #05080cd9 0%, #05080c99 38%, #05080c00 62%), linear-gradient(#05080cb0, #05080c00 16%); }
   .lineup { --name: 3.6em; --told: 23em; }

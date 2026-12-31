@@ -2,7 +2,7 @@
 
 **Status: accepted** (ensen#30). It amends ADR-0010: the shell is no longer a list of lines.
 
-The menu is four words (Drive, Watch, Depot, Cab rides) over what they are about: a train in the
+The menu is four words (Drive, Watch, Cab rides, Depot) over what they are about: a train in the
 game's own world, or a map from the globe down to a train. Both cost seconds to make and a good
 part of a picture's time to draw. Two decisions keep them out of the Player's way.
 

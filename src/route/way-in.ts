@@ -2,7 +2,7 @@
 // loading has come and how long it still takes. Whoever opens the drive begins it: the
 // drive's own page, or before that the menu, which has more to show behind it.
 
-import { hear } from "./start-steps.ts";
+import { hear, startsAs } from "./start-steps.ts";
 import { Waiting } from "./waiting.ts";
 
 /** What is said of the drive to come: "10:20 Azambuja", and under it which train that is. */
@@ -34,6 +34,7 @@ export function begin(opts: WayInOpts = {}): void {
   document.body.append(box);
   if (o.coming) tell(o.coming);
   addEventListener("keydown", leave);
+  if (o.film) startsAs("film");
   hear(({ share, said }) => waiting.tell(share, said));
   o.goes?.(waiting.usualMs);
 }

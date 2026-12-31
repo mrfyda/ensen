@@ -10,6 +10,8 @@ const WORLD = { kept: "ensen-world-ms", usualMs: 3500 }, FOLDS_MS = 350;
 
 export interface WorldWait {
   root: HTMLElement;
+  /** What it usually takes (ms). */
+  usualMs: number;
   /** The train that is waited for: it may have been on its way for a while. Says whether it has come. */
   follow(it: Backdrop): Promise<boolean>;
 }
@@ -19,7 +21,7 @@ export function worldWait(cannot: string): WorldWait {
   const waiting = new Waiting(WORLD), { root } = waiting;
   waiting.tell(0, "Looking up the train…");
   return {
-    root,
+    root, usualMs: waiting.usualMs,
     async follow(it) {
       it.onShare = () => waiting.tell(it.far.share, it.far.said, it.began);
       it.onShare();

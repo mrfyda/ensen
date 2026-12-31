@@ -168,14 +168,14 @@ The trains of a railway where its timetable has them at a moment, on the map or 
 one of them. The game knows no live positions, and says so.
 _Avoid_: live map, tracking
 
+**Cab ride**:
+A Route, as the menu offers it.
+_Avoid_: film, video
+
 **Depot**:
 Every Unit side by side, to one scale; and one of them where its next Service begins, to
 walk round and to sit in.
 _Avoid_: garage, collection; it is no train picker (Authentic pairing)
-
-**Cab ride**:
-A Route, as the menu offers it.
-_Avoid_: film, video
 
 **Way in**:
 What is seen between the choice in the menu and the cab, while the drive loads: the camera

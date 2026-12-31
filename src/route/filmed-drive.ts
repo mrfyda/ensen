@@ -12,7 +12,7 @@ import { loadTrain } from "../content/trains.ts";
 import { dayName } from "../shell/board.ts";
 import { BARE, builtCredits, openBuiltWorld } from "./built-world.ts";
 import { filmCredit } from "./credit-links.ts";
-import { told, waitsFor } from "./start-steps.ts";
+import { told } from "./start-steps.ts";
 import { SURFACE_CREDIT } from "./surface-credits.ts";
 import { refuse } from "./way-in.ts";
 
@@ -39,7 +39,6 @@ async function laidOnNetwork(way: FilmWay, coord: EngineCoordinate) {
 
 /** The drive an address asks for; or null, and the page says why there is none. */
 export async function openFilmed(params: URLSearchParams, status: HTMLElement): Promise<Drive | null> {
-  waitsFor("service", "cab", "film");
   try {
     const drive = await filmedDrive(params);
     told("service");

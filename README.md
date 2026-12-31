@@ -23,9 +23,9 @@ each visit, in the light of the hour:
   way of the chosen train lights up.
 - **Watch**: the trains of the country where the timetable has them now, or at another hour of the
   day. Follow one on the map, go along beside it, or get in. There are no live positions.
+- **Cab rides**: the filmed Routes.
 - **Depot**: all trains side by side, to one scale. Walk round one at its platform, by day and by
   night, and sit in its cab.
-- **Cab rides**: the filmed Routes.
 
 `↑` `↓` choose, `Enter` goes on, `Esc` goes back; the foot of each screen names its other keys, and
 a pointer does all of it as well. `Space` on the first screen drives the train in the picture. The

@@ -20,8 +20,8 @@ type Word = Exclude<ScreenName, "home">;
 export const WORDS: { screen: Word; word: string; says: string }[] = [
   { screen: "drive", word: "Drive", says: "Any train of the timetable, from the station you choose" },
   { screen: "watch", word: "Watch", says: "Every train where the timetable has it now" },
-  { screen: "depot", word: "Depot", says: "The trains side by side. Walk round one, and sit in its cab" },
   { screen: "cab-rides", word: "Cab rides", says: "Real rides, filmed from the cab. The film goes as fast as you drive" },
+  { screen: "depot", word: "Depot", says: "The trains side by side. Walk round one, and sit in its cab" },
 ];
 
 /** A train is still the one in the picture for so long after it has left (ms). */
