@@ -8,10 +8,10 @@
 
 import * as THREE from "three";
 
-import { checkDigit, formsOf, looseOf, meshOf, onSheet, within } from "./blender-unit.ts";
+import { bodyForms, bodyOf, checkDigit, looseOf, meshOf, onSheet, within } from "./blender-unit.ts";
 import { cpRibbon } from "./cp-logo.ts";
 import { END_M, MIDDLE_M, PLACES } from "./cp-ume-3400.ts";
-import { doorLamps } from "./doors.ts";
+import { doorLamps, opensAs } from "./doors.ts";
 import { loadShapes, painted } from "./gltf.ts";
 import { fillText, measureText } from "./lettering.ts";
 import { join } from "./joining.ts";
@@ -23,7 +23,6 @@ import { weather } from "./weathering.ts";
 
 import type { UnitModel } from "../content/trains.ts";
 import type { At } from "./blender-unit.ts";
-import type { OwnDoors } from "./doors.ts";
 import type { Coat } from "./saloon.ts";
 
 const FILE = "assets/models/cp-ume-3400.glbz";
@@ -179,10 +178,7 @@ export default async (): Promise<UnitModel> => {
     ...flat.get(`${car}.lit`)!.map((geometry) => ({ geometry, material: M.inside })), ...flat.get(`${car}.lamp`)!.map((geometry) => ({ geometry, material: M.lamps })),
   ])])) as Record<Car, ReturnType<typeof join>>;
   /** A car's painted shapes in its two forms, with what of them may be left out: leaves, lenses, mirrors, and the numbers of other Units. */
-  const solid = Object.fromEntries(CARS.map((car) => [car, ["body", "body-afar"].map((form) => formsOf(new Map([...shapes].flatMap(([full, all]) => {
-    const [of, name] = full.split(".");
-    return of === car && (name === form || /^(door-\w+-(ahead|behind)|lens-(head|tail)-\w+|mirror-\w+|number-\d+)$/.test(name)) ? [[name, all] as const] : [];
-  }))))])) as Record<Car, ReturnType<typeof formsOf>[]>;
+  const solid = Object.fromEntries(CARS.map((car) => [car, bodyForms(shapes, car, /^(door-\w+-(ahead|behind)|lens-(head|tail)-\w+|mirror-\w+|number-\d+)$/)])) as Record<Car, ReturnType<typeof bodyForms>>;
 
   const letters = perText((number) => new THREE.MeshPhysicalMaterial({ map: canvasTexture(SHEET.wide, SHEET.high, (c) => paintMarks(c, number), true), transparent: true, roughness: 0.9, specularIntensity: 0.25, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
   const sign = perText((says) => new THREE.MeshBasicMaterial({
@@ -210,13 +206,9 @@ export default async (): Promise<UnitModel> => {
     const car: Car = index === 1 ? "pantograph" : index === 2 ? "plain" : "end", group = new THREE.Group(), own = M.body[car], shut = new THREE.Group(), ajar = new THREE.Group(), lenses: Record<"right" | "left", THREE.Mesh[]> = { right: [], left: [] };
     // Mirrors fold on the cab in use alone. Lamps that burn have materials of their own.
     const apart = (name: string) => (state === "head" && /^(lens-head|mirror)/.test(name)) || (state === "tail" && name.startsWith("lens-tail"));
-    const bodyOf = (without: (name: string) => boolean) => {
-      const body = new THREE.LOD();
-      solid[car].forEach((form, i) => body.addLevel(meshOf("body", form((name) => without(name) || (name.startsWith("number") && name !== `number-${number}`)), own), i * AFAR_M, 0.06));
-      return body;
-    };
-    shut.add(bodyOf(apart));
-    ajar.add(bodyOf((name) => apart(name) || name.startsWith("door")));
+    const left = (name: string) => apart(name) || (name.startsWith("number") && name !== `number-${number}`);
+    shut.add(bodyOf(solid[car], left, own, AFAR_M));
+    ajar.add(bodyOf(solid[car], (name) => left(name) || name.startsWith("door"), own, AFAR_M));
     for (const [full, geometry] of shapes) {
       const [of, name] = full.split(".");
       if (of !== car || /^(body|number)/.test(name)) continue;
@@ -231,9 +223,8 @@ export default async (): Promise<UnitModel> => {
       else if (/glass$|screen$/.test(name)) for (const to of [shut, ajar]) add(to, name === "screen" ? M.screen : name === "cover-glass" ? M.cover : M.glass, flat.get(full));
       else add(ajar, own);
     }
-    const doors: OwnDoors = { shut, ajar };
-    Object.assign(group.userData, { leafM: LEAF_M, middleM: MIDDLE_M / 2, doors });
-    group.add(shut, doorLamps("right", lenses.right), doorLamps("left", lenses.left));
+    Object.assign(group.userData, { leafM: LEAF_M, middleM: MIDDLE_M / 2 });
+    group.add(opensAs(shut, ajar), doorLamps("right", lenses.right), doorLamps("left", lenses.left));
     return group;
   }
 
