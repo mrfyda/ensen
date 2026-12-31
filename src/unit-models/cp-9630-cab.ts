@@ -529,6 +529,15 @@ export default (P: TrainProfile): CabModel => {
   // Pushed away to pull harder, drawn back to brake harder.
   const LEAN_PER_NOTCH = deg(5);
   let brakeAt = 0, powerAt = 0;
+  // What closes the last chinks to the outside: in the box's upper edge, beside and over each blind, and in the corner of the sill at the right.
+  bar([-0.294, 0.185, 0.082], [-0.394, 0.132, -0.043], 0.013, 0.013, M.hood);
+  for (const [x0, x1] of [[-1.13, -0.1], [0.1, 1.13]]) {
+    const strip = (a: number, b: number, low: number, high: number, off: number, m: THREE.Material) => quad(m, pane(a, low, off), pane(b, low, off), pane(b, high, off), pane(a, high, off));
+    strip(x0 - 0.022, x0 + 0.036, 0.82, GLASS_TOP + 0.01, -0.036, M.black); strip(x1 - 0.036, x1 + 0.022, 0.82, GLASS_TOP + 0.01, -0.036, M.black);
+    strip(x0, x1, GLASS_TOP - 0.02, GLASS_TOP + 0.01, -0.034, M.under);
+  }
+  mesh(new THREE.BoxGeometry(0.06, 0.05, 0.004), M.under, [1.16, 0.097, -0.262]);
+
   return {
     group: cab,
     seat: { behind: DESK.behind + EYE[2], up: DESK.up + EYE[1], right: EYE[0] },

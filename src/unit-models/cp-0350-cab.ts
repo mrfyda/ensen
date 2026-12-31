@@ -549,6 +549,9 @@ export default (P: TrainProfile): CabModel => {
   /** Degrees from upright, positive towards the Driver: pushed to pull away, drawn back to brake. */
   const POWER_DEG = 8, BRAKE_DEG = 8;
   let power = 0, brake = 0, blink = 0;
+  // Behind the joint under the cabinet's edge.
+  mesh(new THREE.BoxGeometry(WALL[1] - DESK_RIGHT, 0.03, 0.004), M.rubber, [(DESK_RIGHT + WALL[1]) / 2, 0.172, -0.177]);
+
   return {
     group: cab,
     seat: { behind: 2.08, up: 2.37, right: EYE[0] - MIDDLE_X },
