@@ -35,6 +35,8 @@ const TOLD = {
   float: { roughness: "told[0].a", metalness: "told[1].a", worn: "min(told[3].w, 1.0)", opacity: "told[4].a", nightly: "told[5].x" },
   bool: { burns: "told[5].y > 0.5", twoSided: "told[5].z > 0.5" },
 };
+/** The same, of those materials only whose shader has them. */
+const PHYSICAL = { float: { specularIntensity: "told[5].w" } };
 const WIDE = 6;
 
 function rowOf(m: Skin, maps: THREE.Texture[], soilings: THREE.Texture[]): number[] {
@@ -45,11 +47,11 @@ function rowOf(m: Skin, maps: THREE.Texture[], soilings: THREE.Texture[]): numbe
     ...(wear?.uSpan.value.toArray() ?? [1, 0, 1]), map ? maps.indexOf(map) + 1 : 0,
     ...(wear?.uWear.value.toArray() ?? black), wear ? soilings.indexOf(wear.uSoiling.value) + 1 : 0,
     ...(wear?.uDirt.value.toArray() ?? black), m.opacity,
-    inside?.nightly.value ?? 1, Number(inside?.burns.value ?? false), Number(inside?.twoSided.value ?? true), 0,
+    inside?.nightly.value ?? 1, Number(inside?.burns.value ?? false), Number(inside?.twoSided.value ?? true), m instanceof THREE.MeshPhysicalMaterial ? m.specularIntensity : 1,
   ];
 }
 
-const OWN = new Set(["uuid", "name", "version", "userData", "color", "roughness", "metalness", "emissive", "emissiveIntensity", "opacity", "map", "vertexColors", "onBeforeCompile", "customProgramCacheKey"]);
+const OWN = new Set(["uuid", "name", "version", "userData", "color", "roughness", "metalness", "emissive", "emissiveIntensity", "specularIntensity", "opacity", "map", "vertexColors", "onBeforeCompile", "customProgramCacheKey"]);
 interface Seen { kin: string | null; patch: THREE.Material["onBeforeCompile"]; key: string }
 const seen = new WeakMap<THREE.Material, Seen>();
 /**
@@ -102,7 +104,7 @@ function joint(kin: string, skins: Skin[], { moved, coloured }: Has): THREE.Mate
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvSkin = skin;");
     if (moved) shader.vertexShader = shader.vertexShader.replace("vCar = position;", "vCar = ownPlace;").replace("vCarNormal = normal;", "vCarNormal = ownNormal;");
     const read: string[] = [];
-    for (const [type, all] of Object.entries(TOLD)) for (const [name, at] of Object.entries(all)) shader.fragmentShader = shader.fragmentShader.replace(new RegExp(`(?:uniform|const) ${type} ${name}( = [^;]*)?;`), () => { read.push(`${name} = ${at};`); return `${type} ${name};`; });
+    for (const [type, all] of [...Object.entries(TOLD), ...(m instanceof THREE.MeshPhysicalMaterial ? Object.entries(PHYSICAL) : [])]) for (const [name, at] of Object.entries(all)) shader.fragmentShader = shader.fragmentShader.replace(new RegExp(`(?:uniform|const) ${type} ${name}( = [^;]*)?;`), () => { read.push(`${name} = ${at};`); return `${type} ${name};`; });
     shader.fragmentShader = shader.fragmentShader
       .replace("#include <common>", `#include <common>\nvarying vec2 vSkin;\nuniform highp sampler2D skins;\nvec4 told[${WIDE}];${names.slice(1).map((name) => `\nuniform sampler2D ${name};`).join("")}${soilings.length ? "\nuniform sampler2D uSoiling1;" : ""}`)
       .replace("void main() {", `void main() {\nfor (int i = 0; i < ${WIDE}; i++) told[i] = texelFetch(skins, ivec2(i, int(vSkin.x + 0.5)), 0);\n${read.join(" ")}`)
@@ -230,12 +232,13 @@ interface Space { on: THREE.Object3D; loose: (Piece & { it: THREE.Mesh })[]; /**
 
 /**
  * Joins what is still loose on a car: lenses and their rings, the ends of a coach, lettering. What `moves` by itself is
- * left alone, with all that is on it.
+ * left alone, with all that is on it, and so is what is not shown.
  */
 export function joinCar(car: THREE.Object3D, moves: (it: THREE.Object3D) => boolean): void {
   const spaces: Space[] = [];
   const walk = (on: THREE.Object3D, space: Space) => {
     for (const it of on.children) {
+      if (!it.visible) continue;
       it.updateMatrix();
       const still = it.matrix.equals(HERE), at = it.matrix;
       if (!(it instanceof THREE.Mesh)) {

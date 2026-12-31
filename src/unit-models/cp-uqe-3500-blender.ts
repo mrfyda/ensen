@@ -24,6 +24,8 @@ const FILE = "assets/models/cp-uqe-3500.glbz";
 const AFAR_M = 34;
 const LOW_M = 0.26, ROOF_M = 4.3, CONTACT_WIRE_M = 5.5;
 const BOGIE_IN = { motor: 3.45, trailer: 3.2 };
+/** Dark glass that mirrors a little more than plain, as at Oriente on a photograph of 2012. */
+const COAT = [0.14, 0.15, 0.15] as const;
 const AS_PHOTOGRAPHED = { "Alcântara - Terra": "ALCANTARA-TERRA", "Castanheira do Ribatejo": "CAST.DO RIBATEJO" };
 
 type Car = "motor" | "trailer";
@@ -102,7 +104,7 @@ export default async (P: TrainProfile): Promise<UnitModel> => {
   }));
   const M = {
     body: { motor: paint("motor"), trailer: paint("trailer") },
-    glass: glass(0x030405, 0.84, { coat: [0.14, 0.15, 0.15] }), screen: glass(0x04070a, 0.5),
+    glass: glass(0x030405, 0.84, { coat: COAT }), screen: glass(0x04070a, 0.5, { coat: COAT, specularIntensity: 0.65 }),
     inside: lit(0xffffff, { vertexColors: true }), lamps,
     head: burning(0xfff0d2, 4), tail: burning(0xff1408, 1.5),
   };

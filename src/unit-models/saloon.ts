@@ -87,8 +87,8 @@ export interface Interior {
   glass(color: THREE.ColorRepresentation, opacity: number, more?: THREE.MeshPhysicalMaterialParameters & { coat?: Coat }): THREE.MeshPhysicalMaterial;
 }
 
-/** The share of red, green and blue that a window mirrors to who stands square before it. */
-export type Coat = THREE.Vector3Tuple;
+/** The share of red, green and blue that a window mirrors to who stands square before it; `specularIntensity` lessens it for panes that are drawn with others. */
+export type Coat = readonly [red: number, green: number, blue: number];
 /** Of windows coated against the sun, which mirror what stands beside the line as well as the sky. By eye. */
 export const COATED: Coat = [0.25, 0.34, 0.325];
 
@@ -104,7 +104,7 @@ export function litSaloon(lampColor: THREE.ColorRepresentation, power = 2, night
         side: THREE.DoubleSide, forceSinglePass: true, ...more,
       });
       Object.assign(m.userData, { saloon: "glass", tint: tint.getHex() });
-      if (coat) { m.specularColor.fromArray(coat).multiplyScalar(((m.ior + 1) / (m.ior - 1)) ** 2); m.defines!.COATED = ""; }
+      if (coat) { m.specularColor.setRGB(...coat).multiplyScalar(((m.ior + 1) / (m.ior - 1)) ** 2); m.defines!.COATED = ""; }
       // What is behind it has lost its brightest by then: the glass is made clearer, not the lamps brighter.
       m.onBeforeCompile = (shader) => {
         Object.assign(shader.uniforms, { tint: { value: tint }, saloonNight });

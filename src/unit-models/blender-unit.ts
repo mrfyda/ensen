@@ -37,10 +37,12 @@ export function within(ctx: CanvasRenderingContext2D, [x, y, w, h]: At, metres: 
   ctx.restore();
 }
 
+/** How far along something bent a place is. */
+type Bent = (x: number, y: number, z: number) => number;
 /** Spreads a place on a sheet of so many pixels over a patch, from the left and the foot as it is read; on a side one reads along x or against it, on a front against z. */
-export function onSheet(g: THREE.BufferGeometry, along: "x" | "-x" | "-z", [x, y, w, h]: At, wide: number, high: number): THREE.BufferGeometry {
-  const p = g.getAttribute("position"), uv = new Float32Array(p.count * 2), way = along === "x" ? 1 : -1;
-  const u = (i: number) => way * (along === "-z" ? p.getZ(i) : p.getX(i)), all = Array.from({ length: p.count }, (_, i) => [u(i), p.getY(i)]);
+export function onSheet(g: THREE.BufferGeometry, along: "x" | "-x" | "-z" | Bent, [x, y, w, h]: At, wide: number, high: number, up: Bent = (_, y) => y): THREE.BufferGeometry {
+  const p = g.getAttribute("position"), uv = new Float32Array(p.count * 2), right: Bent = typeof along === "function" ? along : (x, _, z) => (along === "-z" ? -z : along === "x" ? x : -x);
+  const all = Array.from({ length: p.count }, (_, i) => [right(p.getX(i), p.getY(i), p.getZ(i)), up(p.getX(i), p.getY(i), p.getZ(i))]);
   const [u0, u1, v0, v1] = [Math.min(...all.map((a) => a[0])), Math.max(...all.map((a) => a[0])), Math.min(...all.map((a) => a[1])), Math.max(...all.map((a) => a[1]))];
   all.forEach(([a, b], i) => { uv[2 * i] = (x + ((a - u0) / (u1 - u0)) * w) / wide; uv[2 * i + 1] = 1 - (y + (1 - (b - v0) / (v1 - v0)) * h) / high; });
   g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));

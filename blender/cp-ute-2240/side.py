@@ -163,6 +163,7 @@ def windows(kit, skin, car, side):
             if s != side:                                   # the lamps on the left as one looks at the door
                 for y in (3.085, 3.155):
                     box(kit, "body", x - 0.055, x + 0.055, y - 0.028, y + 0.028, z, z + skin.side * 0.035, Paint("#c9c6bd", 0.2, 0.1, 0.4), 0.010)
+                    skin.panel(kit, f"lens-door-{'right' if side > 0 else 'left'}{p['doors'].index(d)}", round_rect(x - 0.048, y - 0.021, x + 0.048, y + 0.021, 0.008, 2), Paint("#d9a45c", 0.2, 0, 0.2), h=0.0425, step=(1, 1))
             else:
                 box(kit, "body", x - 0.05, x + 0.05, 3.045, 3.2, z, z + skin.side * 0.022, DARK, 0.004)
                 for i in range(4):

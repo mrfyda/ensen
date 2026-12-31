@@ -9,12 +9,12 @@ export const eyeInDark = { value: 0 };
 /** Of the lens of a lamp that is lit. */
 export function burning(color: THREE.ColorRepresentation, power: number): THREE.MeshBasicMaterial {
   const m = new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(power) });
-  m.userData.burning = m.color.b > m.color.r / 4 ? "white" : "red";
+  m.userData.burning = m.color.b > m.color.r / 4 ? "white" : m.color.g > m.color.r / 8 ? "orange" : "red";
   return m;
 }
 
 /** A lamp that is lit: where it is on whatever carries the glare. */
-interface Lit { name: "white" | "red"; at: THREE.Vector3Tuple; faces: THREE.Vector3Tuple }
+interface Lit { name: "white" | "orange" | "red"; at: THREE.Vector3Tuple; faces: THREE.Vector3Tuple }
 /** Those that a glare is of, if it is one. */
 export const lampsOf = (it: THREE.Object3D): Lit[] | undefined => it.userData.lamps;
 
@@ -42,21 +42,21 @@ const glare = new THREE.ShaderMaterial({
     }`,
   uniforms: { eyeInDark }, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true,
 });
-const TINT = { white: new THREE.Color(0xffe6c0), red: new THREE.Color(0xff2a14) };
+const TINT = { white: new THREE.Color(0xffe6c0), orange: new THREE.Color(0xff8a1e), red: new THREE.Color(0xff2a14) };
 const CORNERS = [[-0.5, -0.5], [0.5, -0.5], [0.5, 0.5], [-0.5, 0.5]];
 
-/** Puts the glare on whatever lamps of a car are lit, each turned the way its lens faces, but for how far that leans back. `on` is what they all stand on. */
+/** Puts the glare on whatever lamps of a car are lit and shown, each turned the way its lens faces, but for how far that leans back. `on` is what they all stand on. */
 export function addGlare(car: THREE.Object3D, on = car): void {
   const lamps: Lit[] = [], attributes: Record<string, number[]> = { position: [], faces: [], tint: [], corner: [] }, index: number[] = [], box = new THREE.Box3(), one = new THREE.Vector3(), own = new THREE.Matrix4();
   on.updateWorldMatrix(true, true);
   const back = on.matrixWorld.clone().invert();
-  on.traverse((lens) => {
+  on.traverseVisible((lens) => {
     const name = lens instanceof THREE.Mesh && !Array.isArray(lens.material) && lens.material.userData.burning;
     if (!name) return;
     const { geometry } = lens as THREE.Mesh, normal = geometry.getAttribute("normal"), faces = new THREE.Vector3();
     for (let i = 0; i < normal.count; i++) faces.add(one.fromBufferAttribute(normal, i));
     geometry.computeBoundingSphere();
-    const { center, radius } = geometry.boundingSphere!, size = name === "white" ? 0.5 + 6 * radius : 0.35 + 4 * radius, at = center.clone().applyMatrix4(own.multiplyMatrices(back, lens.matrixWorld));
+    const { center, radius } = geometry.boundingSphere!, size = name === "red" ? 0.35 + 4 * radius : 0.5 + 6 * radius, at = center.clone().applyMatrix4(own.multiplyMatrices(back, lens.matrixWorld));
     faces.applyQuaternion(lens.quaternion).setY(0).normalize().transformDirection(own.multiplyMatrices(back, lens.parent!.matrixWorld));
     lamps.push({ name, at: at.toArray(), faces: faces.toArray() });
     for (const [x, y] of CORNERS) {
