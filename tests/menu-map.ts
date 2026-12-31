@@ -14,8 +14,8 @@ import { parseArgs } from "node:util";
 import { browse } from "./game-page.ts";
 
 const { values: o, positionals: [url = "http://localhost:5173/"] } = parseArgs({ allowPositionals: true, options: { firefox: { type: "string" }, busy: { type: "string", default: "0" }, pictures: { type: "string" } } });
-/** By night, for the land is dark then and the line is not. */
-const AT = "2026-12-30T21:16:00Z", TRAINS = 5, FLIGHT_MS = 1500, MOST_PX = 3;
+/** By night, for the land is dark then and the line is not. A bend of the line at a ring is measured as up to 3 px. */
+const AT = "2026-12-30T21:16:00Z", TRAINS = 5, FLIGHT_MS = 1500, MOST_PX = 4;
 
 /** Put in the page before its own scripts: the stations have no names, for their letters look like rings. */
 const NAMELESS = `{

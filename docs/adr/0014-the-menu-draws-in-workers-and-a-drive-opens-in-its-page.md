@@ -13,7 +13,7 @@ as a drive. The page has only the words, the keys and two or three canvases that
 
 - **No key waits longer than 50 ms for its answer.** `tests/menu.ts` walks through every screen by
   its keys and fails where one does. With the world on the page's own thread a key waited up to 1 s;
-  with it in workers the longest took 14 to 28 ms, in Chrome and in Firefox.
+  with it in workers the longest took 39 to 41 ms, in Chrome and in Firefox.
 - **To let go of a train is to end its worker.** Nothing of its world has to be taken apart, and
   nothing of it stays.
 - **`src/route` does not know that it runs in a worker.** `src/shell/page-stand-in.ts` gives it the
@@ -59,7 +59,7 @@ seen.
 
 - While a drive loads two worlds are drawn on one graphics card. The menu's is drawn with fewer
   pictures then, and hardly at all from inside the cab. From Home a drive can be seen as soon as
-  from its own address in Chrome (3.0 to 3.3 s), and about 0.3 s later in Firefox (4.5 s).
+  from its own address in Chrome (3.0 to 3.2 s), and up to 0.3 s later in Firefox (4.0 to 5.0 s).
 - What `src/route` uses of a page has to be in `page-stand-in.ts` too. No type tells of it: the
   browser check does.
 - Firefox decodes `createImageBitmap(blob)` of a worker on the page's thread, which held the keys
