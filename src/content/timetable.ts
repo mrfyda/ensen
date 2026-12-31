@@ -73,7 +73,9 @@ export interface Clocks {
 
 function clocksIn(timeZone: string): Clocks {
   const zone = new Intl.DateTimeFormat("en", { timeZone, timeZoneName: "longOffset" }), day = new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", second: "2-digit" });
-  const offset = (ms: number) => { const v = /([+-])(\d\d):(\d\d)$/.exec(zone.format(ms)); return v ? (v[1] === "-" ? -1 : 1) * (Number(v[2]) * HOUR + Number(v[3]) * 60_000) : 0; };
+  /** Milliseconds ahead of UTC, by how it is written: GMT, or as GMT+09:00. */
+  const read = (text: string) => { const v = /([+-])(\d\d):(\d\d)$/.exec(text); return v ? (v[1] === "-" ? -1 : 1) * (Number(v[2]) * HOUR + Number(v[3]) * 60_000) : 0; }, known = new Map<string, number>();
+  const offset = (ms: number) => { const said = zone.format(ms), text = said.slice(said.indexOf("G")); let ahead = known.get(text); if (ahead === undefined) known.set(text, ahead = read(text)); return ahead; };
   // The furthest ahead they ever are: in summer on one side of the equator, in winter on the other.
   const most = Math.max(offset(Date.UTC(2027, 0)), offset(Date.UTC(2027, 6))), fromWall = (wall: number) => wall - offset(wall - most);
   return {
