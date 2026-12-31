@@ -8,7 +8,7 @@ from lib.skin import Skin
 from plan import *  # noqa: F403
 
 # One rib over its pitch: how far up, and how much of its height. A level strip stands between a steep edge below and a sloping one above.
-RIB = [(0.0, 0.0), (0.435, 0.0), (0.51, 1.0), (0.855, 1.0)]
+RIB = [(0.0, 0.0), (0.37, 0.0), (0.435, 0.0), (0.51, 1.0), (0.855, 1.0)]
 RIB_HIGH = 0.012
 SUNK = 0.010                                                # how far plates on the ribs go down between them
 
@@ -71,10 +71,10 @@ def ribs_end(side):
 
 def window(kit, skin, x0, x1, y0, y1, hopper, pane=None):
     """A window in its metal frame and its rubber. `pane` is the paint of one that is papered over. Returns the hole it needs."""
-    clear = round_rect(x0, y0, x1, y1, 0.095, 6)
+    clear = round_rect(x0, y0, x1, y1, 0.095, 5)
     a, b = FRAME, FRAME + RUBBER_W
-    skin.sweep(kit, "body", clear, [(0, -0.030), (0, 0.010), (0.004, 0.015), (a - 0.006, 0.013), (a, 0.006), (a, -0.002)], FRAME_INK)
-    skin.sweep(kit, "body", clear, [(a - 0.001, 0.002), (a + 0.004, 0.009), (b - 0.005, 0.009), (b, 0.001), (b, -0.004)], RUBBER)
+    skin.sweep(kit, "body", clear, [(0, -0.030), (0, 0.012), (0.004, 0.015), (a - 0.004, 0.013), (a, -0.002)], FRAME_INK)
+    skin.sweep(kit, "body", clear, [(a - 0.001, 0.002), (a + 0.006, 0.010), (b + 0.002, -0.002)], RUBBER)
     if pane:
         skin.panel(kit, "body", clear, pane, h=-0.012, step=(3, 0.3))
     else:
@@ -82,8 +82,8 @@ def window(kit, skin, x0, x1, y0, y1, hopper, pane=None):
     if hopper:                                              # the bar under the part that opens
         lo, hi = HOPPER_Y
         for y, e in ((lo, 0.018), (lo + 0.024, 0.028)):
-            skin.plate(kit, "body", rect(x0 - 0.003, x1 + 0.003, y, y + e), 0.016, FRAME_INK, -0.014, edge=0.003)
-    return grown(clear, b - 0.001)
+            skin.plate(kit, "body", rect(x0 - 0.003, x1 + 0.003, y, y + e), 0.016, FRAME_INK, -0.014, edge=0)
+    return grown(clear, b - 0.003)
 
 
 def glazed(kind):
@@ -91,16 +91,11 @@ def glazed(kind):
     return [(i, x) for i, x in enumerate(WINDOW_AT) if kind != "bar" or i > 1]
 
 
-def split(s):
-    """On the bar coach the class's colour ends in the middle of a large mark, along the slant of its letters: where that is at a height."""
-    return lambda y: BAR_MARK[0] + s * 0.4836 * (y - BAR_MARK[1])
-
-
 def coach_side(kit, kind, s):
     skin, roof, name = Skin(s, half), Roof(s), "right" if s > 0 else "left"
     middle(kit, kind, skin)
     roof_end = ribs_end(s)
-    ribbed(kit, "body", roof, lambda v: -roof_end(v), roof_end, 0.0, roof.top, ROOFING, ROOF_PITCH)
+    ribbed(kit, "body", roof, lambda v: -roof_end(v), roof_end, 0.0, roof.top, ROOFING, ROOF_PITCH, long=9.0)
     skin.panel(kit, "body", rect(-RIBBED_TO[0], RIBBED_TO[0], GUTTER[0], GUTTER[1] + 0.006), PLAIN, h=0.002, step=(4, 0.03))
     for e in (-1, 1):
         end_panel(kit, skin, e)
@@ -116,7 +111,7 @@ def middle(kit, kind, skin):
     dark = 9.05
     zones = [(rect(e * dark, e * DOOR_FROM, y0, y1), GREEN) for e in (-1, 1)] + [(rect(-dark, dark, y0, y0 + LINES[1]), GREEN), (rect(-dark, dark, y1 - LINES[0], y1), GREEN)]
     if kind == "bar":
-        at = split(skin.side)
+        at = lambda y: BAR_EDGE[0] + BAR_EDGE[2] * (y - BAR_EDGE[1])
         zones[0] = (np.array([(-DOOR_FROM, y0), (at(y0), y0), (at(y1), y1), (-DOOR_FROM, y1)]), GREEN)
     skin.panel(kit, "body", rect(-DOOR_FROM, DOOR_FROM, y0, y1), BAND_INK, holes, zones, step=(1.3, 0.4))
     skin.panel(kit, "body", rect(-DOOR_FROM - 0.016, DOOR_FROM + 0.016, *FLASHING), GREY, h=0.003, step=(4, 1))
@@ -126,7 +121,7 @@ def middle(kit, kind, skin):
     for e in (-1, 1):                                       # the ends of the sole, beside the steps
         grid(kit, "body", [[skin.at(e * DOOR_FROM, y, h) for h in (0.0, -0.04)] for y in (SOLE[0], RIBS[0])], SOLE_INK, out=(e, 0, 0), whole=True)
     last = RIBS_END - 0.020
-    ribbed(kit, "body", skin, -last, last, *RIBS, STAINLESS, PITCH, RIB_HIGH, long=4.2, form=RIB, wide=True)
+    ribbed(kit, "body", skin, -last, last, *RIBS, STAINLESS, PITCH, RIB_HIGH, long=9.0, form=RIB, wide=True, dirt=STAINLESS.but(colour="#4a3f35", rough=0.75, metal=0.2))
     for e in (-1, 1):
         strip(kit, "body", skin, e * (RIBS_END - 0.013), *RIBS, PLAIN, high=0.014, wide=0.026)
         skin.panel(kit, "body", rect(e * (RIBS_END - 0.002), e * DOOR_FROM, *RIBS), GREY, step=(3, 1))
@@ -148,6 +143,7 @@ def end_panel(kit, skin, e):
     skin.panel(kit, "body", rect(e * x0, e * x1, *FLASHING), GREY, h=0.003, step=(3, 1))
     for y, out in zip(FLASHING, (-1, 1)):
         grid(kit, "body", [[skin.at(e * x, y, h) for x in (x0, x1)] for h in (0.003, -0.004)], GREY, out=(0, out, 0), whole=True)
+    grid(kit, "body", [[skin.at(e * x1, y, h) for h in (0.003, -0.004)] for y in FLASHING], GREY, out=(e, 0, 0), whole=True)
     for x in (12.437,):                                     # a seam
         skin.line(kit, "body", [(e * x, 1.17), (e * x, top - 0.01)], GREEN.but(colour="#3d6d28"), 0.004, 0.0008)
     apron = turn([(x0, APRON[0]), (12.736, APRON[0]), (nx, 0.800), (nx, RAIL[0] + 0.005), (x0, RAIL[0] + 0.005)])
@@ -196,15 +192,15 @@ def doorway(kit, skin, e):
     X = lambda d: e * d
     inner = [(DOOR_FROM, 1.36), (DOOR_FROM, HALF_M), (10.322, 1.430), (10.345, 1.437), (10.410, 1.437), (10.442, 1.425), (10.464, 1.397), (10.474, 1.350), (10.474, 1.190)]
     outer = [(DOOR_TO, 1.36), (DOOR_TO, HALF_M), (11.543, 1.430), (11.522, 1.439), (11.488, 1.436), (11.462, 1.420), (11.448, 1.393), (11.444, 1.350), (11.444, 1.190)]
-    post(kit, e, s, inner, 1.077, FLASHING[1], GREY)
-    post(kit, e, s, outer, 0.705, FLASHING[1], GREY)
+    post(kit, e, s, inner, 1.077, FLASHING[1], POST)
+    post(kit, e, s, outer, 0.705, FLASHING[1], POST)
     # Over it a gutter that keeps the rain off, and the plate behind that.
     moulding(kit, Upright(s, HALF_M), X(10.331), X(11.559), 3.143, [(-0.016, -0.03), (-0.016, 0.052), (-0.010, 0.060), (0.004, 0.060), (0.016, 0.040), (0.018, -0.03)], PLAIN)
-    Upright(s, 1.272).panel(kit, "body", rect(X(10.474), X(11.444), y1 + 0.010, 3.130), GREY.but(colour="#6f7074"), step=(3, 3))
-    grid(kit, "body", [[(X(d), 3.127, s * z) for d in (10.46, 11.46)] for z in (1.26, 1.45)], GREY.but(colour="#55565a"), out=(0, -1, 0), whole=True)
+    Upright(s, 1.272).panel(kit, "body", rect(X(10.474), X(11.444), y1 + 0.010, 3.130), POST, step=(3, 3))
+    grid(kit, "body", [[(X(d), 3.127, s * z) for d in (10.46, 11.46)] for z in (1.26, 1.45)], POST.but(grime=1), out=(0, -1, 0), whole=True)
     grid(kit, "body", [[(X(d), y1 + 0.010, s * z) for d in (10.474, 11.444)] for z in (1.19, 1.272)], GAP, out=(0, -1, 0), whole=True)
     # The frame the leaves shut against.
-    Upright(s, LEAF_Z - 0.052).panel(kit, "body", rect(X(10.470), X(11.446), 1.095, y1 + 0.02), GAP, [rect(X(d0 + 0.045), X(d1 - 0.045), 1.153, y1 - 0.035)], step=(3, 3))
+    Upright(s, LEAF_Z - 0.052).panel(kit, "body", rect(X(10.470), X(11.446), 1.095, y1 + 0.02), POST.but(colour="#7e7b76"), [rect(X(d0 + 0.045), X(d1 - 0.045), 1.153, y1 - 0.035)], step=(3, 3))
     sill = GREY.but(metal=0.5)
     box(kit, "body", X(10.474), X(11.444), 1.098, 1.128, s * 1.15, s * (LEAF_Z + 0.012), sill, 0.004)
     box(kit, "body", X(10.474), X(11.444), 1.040, 1.100, s * 1.10, s * 1.165, GREY, 0)
@@ -212,9 +208,9 @@ def doorway(kit, skin, e):
     steps(kit, e, s)
     # The rail one pulls oneself up by, on the outer pillar.
     x, bow = X(11.377), 1.405
-    tube(kit, "body", [(X(11.450), 2.200, s * 1.412), (X(11.432), 2.197, s * bow), (X(11.395), 2.180, s * bow), (x, 2.130, s * bow), (x, 1.750, s * bow), (x, 1.370, s * bow), (X(11.395), 1.318, s * bow), (X(11.432), 1.299, s * bow), (X(11.450), 1.296, s * 1.412)], 0.0125, STEEL, 8, 3)
+    tube(kit, "body", [(X(11.450), 2.200, s * 1.412), (X(11.432), 2.197, s * bow), (X(11.395), 2.180, s * bow), (x, 2.130, s * bow), (x, 1.750, s * bow), (x, 1.370, s * bow), (X(11.395), 1.318, s * bow), (X(11.432), 1.299, s * bow), (X(11.450), 1.296, s * 1.412)], 0.0125, STEEL, 6, 2)
     for y in (2.205, 1.292):
-        box(kit, "body", X(11.436), X(11.468), y - 0.026, y + 0.026, s * 1.385, s * 1.424, STEEL, 0.004)
+        box(kit, "body", X(11.436), X(11.468), y - 0.026, y + 0.026, s * 1.385, s * 1.424, STEEL, 0)
 
 
 def leaves(kit, e, s, name):
@@ -228,12 +224,12 @@ def leaves(kit, e, s, name):
     out.plate(kit, thin, rect(X(fold - 0.012), X(fold + 0.012), y0 + 0.004, y1 - 0.004), 0.003, RUBBER, -t - 0.006, edge=0.001, back=True)
     turned.panel(kit, thin, rect(X(d0 + 0.004), X(fold - 0.006), y0 + 0.004, y1 - 0.004), RED, step=(3, 3))
     w0, w1, v0, v1 = DOOR_WINDOW
-    pane = round_rect(min(X(w0), X(w1)), v0, max(X(w0), X(w1)), v1, 0.125, 6)
+    pane = round_rect(min(X(w0), X(w1)), v0, max(X(w0), X(w1)), v1, 0.125, 4)
     rim = grown(pane, 0.030)
     edge = d1 - 0.070
     out.plate(kit, wide, rect(X(fold + 0.0015), X(edge), y0, y1), t, DOOR_GREEN, -t, holes=[rim], edge=0.003, back=True)
     turned.panel(kit, wide, rect(X(fold + 0.006), X(edge - 0.004), y0 + 0.004, y1 - 0.004), RED, [rim], step=(3, 3))
-    out.sweep(kit, wide, pane, [(0.036, -t - 0.004), (0, -t - 0.004), (0, 0.004), (0.006, 0.010), (0.026, 0.010), (0.036, 0.002)], RUBBER)
+    out.sweep(kit, wide, pane, [(0.036, -t - 0.004), (0, -t - 0.004), (0, 0.007), (0.028, 0.010), (0.036, 0.001)], RUBBER)
     out.panel(kit, f"{wide}-glass", pane, None, h=-0.014, step=(3, 0.4))
     out.plate(kit, wide, rect(X(edge), X(d1), y0, y1), t - 0.004, RUBBER, -t + 0.001, edge=0.008, back=True)
     turned.panel(kit, wide, round_rect(min(X(edge - 0.16), X(edge - 0.006)), y0 + 0.006, max(X(edge - 0.16), X(edge - 0.006)), y0 + 0.20, 0.05), RUBBER, h=0.0015, step=(3, 3))
@@ -245,22 +241,22 @@ def leaves(kit, e, s, name):
     for y in (1.242, 2.895):                                # hinges on the outside, and the knobs of the pins
         rod(kit, thin, (X(fold - 0.002), y - 0.052, s * (LEAF_Z + 0.002)), (X(fold - 0.002), y + 0.052, s * (LEAF_Z + 0.002)), 0.0085, RUBBER, 8)
     for y in (1.186, 2.941):
-        lathe(kit, thin, (X(10.523), y, s * LEAF_Z), (0, 0, s), [(0.009, 0), (0.008, 0.005), (0, 0.006)], RUBBER, 10)
+        lathe(kit, thin, (X(10.523), y, s * LEAF_Z), (0, 0, s), [(0.009, 0), (0, 0.006)], RUBBER, 8)
     # The lock and its lever.
     out.plate(kit, wide, rect(X(11.215), X(11.273), 1.690, 1.847), 0.009, STEEL, 0.0, edge=0.003)
-    rod(kit, wide, (X(11.245), 1.792, s * (LEAF_Z + 0.006)), (X(11.245), 1.792, s * (LEAF_Z + 0.034)), 0.012, STEEL, 12)
-    tube(kit, wide, [(X(11.245), 1.792, s * (LEAF_Z + 0.030)), (X(11.215), 1.806, s * (LEAF_Z + 0.032)), (X(11.158), 1.852, s * (LEAF_Z + 0.036))], 0.0075, STEEL, 8, 3)
-    lathe(kit, wide, (X(11.245), 1.737, s * (LEAF_Z + 0.009)), (0, 0, s), [(0.012, 0), (0.011, 0.004), (0.006, 0.001), (0, 0.001)], IRON, 10)
-    rod(kit, wide, (X(11.24), 1.79, s * (LEAF_Z - t)), (X(11.24), 1.79, s * (LEAF_Z - t - 0.04)), 0.012, STEEL, 10)
-    box(kit, wide, X(11.13), X(11.25), 1.780, 1.800, s * (LEAF_Z - t - 0.048), s * (LEAF_Z - t - 0.034), STEEL, 0.004)
+    rod(kit, wide, (X(11.245), 1.792, s * (LEAF_Z + 0.006)), (X(11.245), 1.792, s * (LEAF_Z + 0.034)), 0.012, STEEL, 8)
+    tube(kit, wide, [(X(11.245), 1.792, s * (LEAF_Z + 0.030)), (X(11.215), 1.806, s * (LEAF_Z + 0.032)), (X(11.158), 1.852, s * (LEAF_Z + 0.036))], 0.0075, STEEL, 6, 2)
+    lathe(kit, wide, (X(11.245), 1.737, s * (LEAF_Z + 0.009)), (0, 0, s), [(0.012, 0), (0.011, 0.004), (0, 0.001)], IRON, 8)
+    rod(kit, wide, (X(11.24), 1.79, s * (LEAF_Z - t)), (X(11.24), 1.79, s * (LEAF_Z - t - 0.04)), 0.012, STEEL, 6)
+    box(kit, wide, X(11.13), X(11.25), 1.780, 1.800, s * (LEAF_Z - t - 0.048), s * (LEAF_Z - t - 0.034), STEEL, 0)
 
 
 def steps(kit, e, s):
     """Two steps between casings under a door, and the one that swings out over the gap to a platform."""
     X, sheet, g = lambda d: e * d, GREY.but(colour="#9a9893", grime=0.8), s
-    def slab(shape, z0, z1, paint, edge=0.006):
+    def slab(shape, z0, z1, paint, edge=0):
         plate(kit, "body", np.array(shape), z1 - z0, lambda x, y, h: np.stack([e * x, y, g * (z0 + h)], -1), paint, edge=edge, back=True)
-    slab([(10.225, 0.983), (10.360, 0.756), (10.620, 0.756), (10.620, 1.062), (10.225, 1.062)], 1.16, 1.402, sheet, 0.012)
+    slab([(10.225, 0.983), (10.360, 0.756), (10.620, 0.756), (10.620, 1.062), (10.225, 1.062)], 1.16, 1.402, sheet)
     y0, y1 = 0.756, 1.062
     ring = [(10.619, 1.402), (10.755, 1.215), (10.755, 1.16), (10.619, 1.16)]
     p = np.array([(X(d), y, g * z) for y in (y0, y1) for d, z in ring])
@@ -302,8 +298,8 @@ def fairing(kit, s):
     if kit.fine > 0.5:
         skin = f
         for x in (6.45, 4.75, -4.75, -6.45):                  # the catches along the upper edge
-            skin.plate(kit, "body", rect(x - 0.13, x + 0.13, 0.918, 0.932), 0.008, FAIRING_INK.but(colour="#a59a8c"), 0.0, edge=0.002)
-            skin.plate(kit, "body", rect(x + 0.22, x + 0.28, 0.905, 0.925), 0.010, IRON, 0.0, edge=0.002)
+            skin.plate(kit, "body", rect(x - 0.13, x + 0.13, 0.918, 0.932), 0.008, FAIRING_INK.but(colour="#a59a8c"), 0.0, edge=0)
+            skin.plate(kit, "body", rect(x + 0.22, x + 0.28, 0.905, 0.925), 0.010, IRON, 0.0, edge=0)
 
 
 def mark_shape():
@@ -312,7 +308,7 @@ def mark_shape():
     def line(x, y): out.append((x, y)); at[:] = [x, y]
     def bend(*c):
         p = np.array([at, *zip(c[::2], c[1::2])], float)
-        for t in np.linspace(0, 1, 6 if len(p) == 4 else 4)[1:]:
+        for t in np.linspace(0, 1, 5 if len(p) == 4 else 3)[1:]:
             q = p
             while len(q) > 1:
                 q = q[:-1] * (1 - t) + q[1:] * t
@@ -342,9 +338,8 @@ def fittings(kit, kind, skin, name):
     patch("uic", u, 1.301, 0.98, 0.140, 0.0065, top)
     vent(kit, top)
     if kind == "bar":
-        x, y, w, h = BAR_MARK
-        patch("logo", x, y, w + 0.06, h + 0.04, 0.003)
-        patch("bar", -7.35, 2.45, 1.10, 0.44, 0.003)
+        patch("logo", *BAR_MARK, 0.003)
+        patch("bar", -7.50, 2.470, 1.10, 0.44, 0.003)
     # The plate that says where the train goes, on its two hooks.
     x0, x1 = M(8.463), M(9.228)
     away = 0.020
@@ -352,10 +347,10 @@ def fittings(kit, kind, skin, name):
     patch("route", (x0 + x1) / 2, 1.537, 0.745, 0.280, away + 0.0065, top, [rect(M(x) - 0.030, M(x) + 0.030, 1.655, 1.690) for x in (8.542, 9.171)] + [rect(M(8.852) - 0.030, M(8.852) + 0.030, 1.380, 1.418)])
     if kit.fine > 0.5:
         for x in (8.542, 9.171):
-            box(kit, "body", M(x) - 0.026, M(x) + 0.026, 1.640, 1.750, s * (HALF_M + 0.008), s * (HALF_M + 0.018), PLAIN, 0.002)
-            box(kit, "body", M(x) - 0.010, M(x) + 0.010, 1.668, 1.722, s * (HALF_M + 0.016), s * (HALF_M + 0.044), IRON, 0.003)
-        box(kit, "body", M(8.852) - 0.028, M(8.852) + 0.028, 1.360, 1.392, s * (HALF_M + 0.008), s * (HALF_M + 0.018), PLAIN, 0.002)
-        box(kit, "body", M(8.852) - 0.012, M(8.852) + 0.012, 1.370, 1.415, s * (HALF_M + 0.018), s * (HALF_M + 0.046), IRON, 0.003)
+            box(kit, "body", M(x) - 0.026, M(x) + 0.026, 1.640, 1.750, s * (HALF_M + 0.008), s * (HALF_M + 0.018), PLAIN, 0)
+            box(kit, "body", M(x) - 0.010, M(x) + 0.010, 1.668, 1.722, s * (HALF_M + 0.016), s * (HALF_M + 0.044), IRON, 0)
+        box(kit, "body", M(8.852) - 0.028, M(8.852) + 0.028, 1.360, 1.392, s * (HALF_M + 0.008), s * (HALF_M + 0.018), PLAIN, 0)
+        box(kit, "body", M(8.852) - 0.012, M(8.852) + 0.012, 1.370, 1.415, s * (HALF_M + 0.018), s * (HALF_M + 0.046), IRON, 0)
     for e in (-1, 1):
         here = "ahead" if e > 0 else "behind"
         x = e * 9.970

@@ -26,7 +26,7 @@ class End(Surface):
         return np.stack([np.full(u.shape, float(self.e * self.x)), v, -self.e * u], -1)
 
 
-def outline(y0, rows=26):
+def outline(y0, rows=20):
     """The body's outline over a height, from there to the crown: height, half-width and the way it faces."""
     y = np.r_[np.linspace(y0, 3.026, 3)[:-1], 3.026 + (ROOF_M - 3.026) * np.sin(np.linspace(0, np.pi / 2, rows))]
     z = half(y)
@@ -48,7 +48,7 @@ def cap(kit, e):
     grown_ = lambda h: (y + n[:, 0] * h, z + n[:, 1] * h)
     for s in (-1, 1):
         cols = []
-        for k in np.linspace(0, 1, 7):
+        for k in np.linspace(0, 1, 5):
             cols.append(np.c_[start + (PANEL_TO - start) * k, y - CROWN_DROP * share * k ** 1.6, s * z])
         grid(kit, "body", np.stack(cols, 1) * [e, 1, 1], DOME, out=(0, 1, s * 0.5), whole=True)
         # The edge the ribs run in under.
@@ -65,7 +65,7 @@ def corner(kit, e):
     y, z, n = outline(NOTCH[1])
     share = np.clip((y - 3.129) / (ROOF_M - 3.129), 0, 1)
     y = y - CROWN_DROP * share
-    turns = np.radians(np.linspace(0, 90, 7))
+    turns = np.radians(np.linspace(0, 90, 6))
     for s in (-1, 1):
         cols = [np.c_[np.full(len(y), PANEL_TO), y, z]]
         for a in turns:
@@ -89,7 +89,7 @@ def wall(kit, e, crease):
     doorway(kit, e, foot, w, d1)
     for s in (-1, 1):                                       # a lamp in its ring; the game makes the glass of the last coach's burn
         x, z = e * END_X, s * 1.0
-        lathe(kit, "body", (x, 2.03, z), (e, 0, 0), [(0.118, 0), (0.116, 0.012), (0.106, 0.018), (0.098, 0.012), (0.094, -0.030)], IRON.but(colour="#3a3735"), 28)
+        lathe(kit, "body", (x, 2.03, z), (e, 0, 0), [(0.118, 0), (0.116, 0.012), (0.106, 0.018), (0.098, 0.012), (0.094, -0.030)], IRON.but(colour="#3a3735"), 24)
         lathe(kit, "body", (x, 2.03, z), (e, 0, 0), [(0.1, -0.032), (0, -0.032)], GAP, 20)
         side = "right" if s > 0 else "left"
         lathe(kit, f"lens-tail-{'ahead' if e > 0 else 'behind'}-{side}", (x, 2.03, z), (e, 0, 0), [(0.0935, -0.016), (0.078, -0.004), (0.045, 0.005), (0, 0.008)], Paint("#5a1210", 0.18, 0, 0.3), 24)
@@ -110,16 +110,16 @@ def doorway(kit, e, foot, w, top):
     back.panel(kit, "body", rect(-w, w, foot, top), GAP, h=-0.012, step=(3, 3))
     for s in (-1, 1):
         leaf = rect(s * 0.004, s * (w - 0.006), 1.700, top - 0.012)
-        pane = round_rect(min(s * 0.115, s * 0.425), 1.840, max(s * 0.115, s * 0.425), 2.950, 0.150, 6)
+        pane = round_rect(min(s * 0.115, s * 0.425), 1.840, max(s * 0.115, s * 0.425), 2.950, 0.150, 4)
         back.plate(kit, "body", leaf, 0.018, RED, 0.0, holes=[grown(pane, 0.018)], edge=0.003)
-        back.sweep(kit, "body", pane, [(-0.004, 0.004), (0, 0.020), (0.006, 0.026), (0.018, 0.026), (0.024, 0.016)], RUBBER)
+        back.sweep(kit, "body", pane, [(-0.004, 0.004), (0, 0.024), (0.018, 0.026), (0.024, 0.016)], RUBBER)
         back.panel(kit, "body", grown(pane, 0.004), GAP.but(rough=0.12), h=0.006, step=(3, 3))
         if kit.fine > 0.5:
             for y in (2.22, 2.42):
                 box(kit, "body", deep + e * 0.016, deep + e * 0.046, y - 0.010, y + 0.010, -e * s * 0.055 - 0.008, -e * s * 0.055 + 0.008, STEEL, 0)
             box(kit, "body", deep + e * 0.040, deep + e * 0.052, 2.20, 2.44, -e * s * 0.055 - 0.009, -e * s * 0.055 + 0.009, STEEL, 0.003)
     bridge = End(e, END_X - 0.10)                           # the plate one walks over, folded up, and its sill
-    bridge.plate(kit, "body", rect(-w + 0.02, w - 0.02, foot - 0.05, 1.712), 0.022, END_DARK.but(colour="#3f3a35", rough=0.6, metal=0.4), 0.0, edge=0.004)
+    bridge.plate(kit, "body", rect(-w + 0.02, w - 0.02, foot - 0.05, 1.712), 0.022, END_DARK.but(colour="#5d564b", rough=0.6, metal=0.3), 0.0, edge=0.004)
     box(kit, "body", x - e * 0.10, x + e * 0.075, 1.205, 1.240, -0.56, 0.56, END_DARK.but(colour="#4b4a45", metal=0.4), 0.005)
     tubes(kit, e)
 
@@ -127,7 +127,7 @@ def doorway(kit, e, foot, w, top):
 def tubes(kit, e):
     deep = (HALF_LONG - END_X) / 2                          # as they are pressed flat against the next ones
     x = e * (END_X + deep)
-    ring = np.radians(np.linspace(0, 360, 21))[:-1]
+    ring = np.radians(np.linspace(0, 360, 17))[:-1]
     if kit.fine < 0.5:
         ring = ring[::2]
     a, b = deep * np.cos(ring), TUBE_R * np.sin(ring)
@@ -159,12 +159,13 @@ def buffers(kit, e):
     x, y = e * HALF_LONG, 1.030
     for s in (-1, 1):
         z = s * 0.925
-        shape = rounded([(-0.240, -0.140), (-0.110, -0.172), (0.270, -0.172), (0.300, -0.150), (0.300, 0.150), (0.270, 0.172), (-0.170, 0.172), (-0.280, 0.0)], 0.03, 2)
+        shape = rounded([(-0.240, -0.140), (-0.110, -0.172), (0.270, -0.172), (0.300, -0.150), (0.300, 0.150), (0.270, 0.172), (-0.170, 0.172), (-0.280, 0.0)], 0.03, 1)
         put = lambda u, v, h: np.stack([x - e * 0.040 + e * h * (1 - 0.35 * (u / 0.3) ** 2 * (h > 0.03)), y + v, z + s * u], -1)
         plate(kit, "body", shape, 0.038, put, IRON, edge=0.008, back=True)
-        lathe(kit, "body", (e * (END_X - 0.02), y, z), (e, 0, 0), [(0.190, 0), (0.190, 0.024), (0.135, 0.026), (0.130, 0.075), (0.105, 0.078), (0.105, 0.150)], IRON, 24)
+        lathe(kit, "body", (e * (END_X - 0.02), y, z), (e, 0, 0), [(0.190, 0), (0.190, 0.024), (0.135, 0.026), (0.130, 0.075), (0.105, 0.078), (0.105, 0.150)], IRON, 16)
         for t in np.radians([45, 135, 225, 315]) if kit.fine > 0.5 else ():
-            lathe(kit, "body", (e * (END_X + 0.003), y + 0.163 * np.sin(t), z + 0.163 * np.cos(t)), (e, 0, 0), [(0.018, 0), (0.016, 0.014), (0, 0.016)], IRON, 6, crease=60)
+            v, w = y + 0.163 * np.sin(t), z + 0.163 * np.cos(t)
+            box(kit, "body", e * END_X, e * (END_X + 0.018), v - 0.015, v + 0.015, w - 0.015, w + 0.015, IRON, 0)
 
 
 def hook(kit, e):
@@ -199,16 +200,16 @@ def hoses(kit, mesh, e, hangs):
             box(kit, mesh, e * (x + 0.005), e * (x + 0.065), 0.865, 0.945, z - 0.028, z + 0.028, IRON.but(colour=colour, metal=0.1), 0.010)
             way = [P(x + 0.040, 0.87, z), P(x + 0.080, 0.74, z), P(x + 0.095, 0.55, z - s * 0.02), P(x + 0.060, 0.40, z - s * 0.05), P(x + 0.005, 0.44, z - s * 0.08), P(x - 0.015, 0.55, z - s * 0.09)] if hangs else \
                 [P(x + 0.040, 0.87, z), P(x + 0.075, 0.74, z), P(x + 0.110, 0.60, z), P(plane, 0.545, z)]
-            tube(kit, mesh, way, 0.021, RUBBER, 8, 4)
+            tube(kit, mesh, way, 0.021, RUBBER, 6, 3 if hangs else 2)
             if not hangs:
                 rod(kit, mesh, P(plane - 0.05, 0.560, z), P(plane + 0.002, 0.545, z), 0.032, IRON, 8)
         z = s * 0.62
         box(kit, mesh, e * (x - 0.01), e * (x + 0.05), 0.80, 0.90, z - 0.05, z + 0.05, IRON, 0.010)
         way = [P(x + 0.03, 0.80, z), P(x + 0.10, 0.60, z), P(x + 0.10, 0.44, z + s * 0.08), P(x + 0.05, 0.40, z + s * 0.22), P(x + 0.02, 0.58, z + s * 0.32), P(x - 0.02, 0.74, z + s * 0.32)] if hangs else \
             [P(x + 0.03, 0.80, z), P(x + 0.08, 0.62, z), P(plane, 0.50 if s > 0 else 0.46, z)]
-        tube(kit, mesh, way, 0.026, RUBBER, 8, 4)
+        tube(kit, mesh, way, 0.026, RUBBER, 6, 3 if hangs else 2)
     for z in (-0.12, 0.17):                                 # what hangs under the beam
-        tube(kit, mesh, [P(x + 0.02, 0.86, z), P(x + 0.05, 0.62, z), P(x + 0.03, 0.42, z + 0.04)], 0.017, RUBBER, 6, 3)
+        tube(kit, mesh, [P(x + 0.02, 0.86, z), P(x + 0.05, 0.62, z), P(x + 0.03, 0.42, z + 0.04)], 0.017, RUBBER, 5, 2)
 
 
 def ends(kit):

@@ -9,7 +9,6 @@ import * as THREE from "three";
 
 import { formsOf, looseOf, meshOf, onSheet, within } from "./blender-unit.ts";
 import { COACH_M } from "./coach-corail.ts";
-import { cpRibbon } from "./cp-logo.ts";
 import { loadShapes, painted } from "./gltf.ts";
 import { join } from "./joining.ts";
 import { burning } from "./lamps.ts";
@@ -43,7 +42,7 @@ const MARKS = {
   class2: [0, 0, 276, 360], class1: [284, 0, 276, 360], wifi: [560, 0, 384, 282], bike: [948, 0, 450, 360], brakes: [1406, 0, 372, 240],
   seats0: [0, 372, 512, 96], seats1: [520, 372, 512, 96], seats2: [1040, 372, 512, 96],
   speed: [520, 476, 504, 90], notes: [0, 580, 1260, 90], brake: [1032, 476, 300, 90], label: [1340, 476, 216, 90], lift: [1564, 372, 190, 120], water: [1762, 372, 160, 160],
-  laptop: [1590, 560, 450, 360], logoright: [400, 790, 410, 210], logoleft: [820, 790, 410, 210], bar: [1240, 790, 330, 132],
+  laptop: [1590, 560, 450, 360], logo: [400, 790, 420, 224], bar: [1240, 790, 330, 132],
 } satisfies Record<string, At>;
 /** The numbers of a train's coaches, a row each: on the plate in the middle, and on the cards by the doors. */
 const uicAt = (i: number): At => [0, 682 + 56 * i, 392, 54], cardAt = (i: number): At => [400 + 116 * i, 682, 108, 90];
@@ -100,17 +99,14 @@ function paintMarks(ctx: CanvasRenderingContext2D, coaches: readonly Corail[]): 
     trace(ctx, [0.375, 0.330], [0.375, 0.250], [0.375, 0.215, 0.410, 0.215], [0.440, 0.215, 0.440, 0.185], [0.440, 0.150]); ctx.stroke();
     ctx.fillRect(0.345, 0.300, 0.060, 0.045);
   });
-  // The mark in two halves, each in the colour the other stands on.
-  for (const [at, dark] of [[MARKS.logoright, true], [MARKS.logoleft, false]] as const) within(ctx, at, 1.72, () => {
-    const w = 1.66, h = 0.837, [x, y] = [0.86, h / 2 + 0.02], purple = PURPLE["#68a246"], ink = "#2b313c";
-    for (const [half, colour] of [[-1, dark ? ink : purple], [1, dark ? purple : ink]] as const) {
-      ctx.save();
-      trace(ctx, [x + 0.4836, y - 1], [x + half * 3, y - 1], [x + half * 3, y + 1], [x - 0.4836, y + 1]); ctx.clip();
-      ctx.fillStyle = colour; cpRibbon(ctx, x - w / 2, y - h / 2, w);
-      ctx.restore();
-    }
+  // Half of a large mark, dark, and the hollow of its other half in the band, which is as dark; heights are over the rail, lengths from the middle of the coach.
+  within(ctx, MARKS.logo, 1.70, () => {
+    const at = (...p: number[]) => p.map((v, i) => (i % 2 ? 3.005 - v : v + 10.12)), ink = "#2b313c", purple = PURPLE["#68a246"];
+    ctx.fillStyle = ink; trace(ctx, at(-9.24, 3.005), at(-9.70, 3.005), at(-10.07, 3.0, -10.07, 2.60), at(-10.07, 2.13, -9.62, 2.13), at(-9.43, 2.13, -9.39, 2.30)); ctx.fill();
+    ctx.fillStyle = purple; trace(ctx, at(-9.36, 2.745), at(-9.66, 2.745), at(-9.86, 2.745, -9.86, 2.58), at(-9.86, 2.415, -9.66, 2.415), at(-9.52, 2.415), at(-9.44, 2.415, -9.42, 2.49)); ctx.fill();
+    trace(ctx, at(-9.06, 2.73), at(-8.66, 2.73), at(-8.46, 2.73, -8.46, 2.56), at(-8.46, 2.39, -8.66, 2.39), at(-9.00, 2.39), at(-9.08, 2.39, -9.12, 2.32)); ctx.fill();
   });
-  within(ctx, MARKS.bar, 1.10, () => { ctx.fillStyle = WHITE; fitted(ctx, `700 0.47px ${FONT}`, "BAR", 0.05, 0.39, 1.0); });
+  within(ctx, MARKS.bar, 1.10, () => { ctx.fillStyle = WHITE; fitted(ctx, `700 0.475px ${FONT}`, "BAR", 0.05, 0.39, 1.0); });
   within(ctx, MARKS.brakes, 0.31, () => {
     ctx.strokeStyle = ctx.fillStyle = "#c9c6c0"; ctx.lineWidth = 0.004;
     for (let i = 0; i < 3; i++) {
@@ -159,7 +155,7 @@ function paintMarks(ctx: CanvasRenderingContext2D, coaches: readonly Corail[]): 
 /** What hangs on the hooks: where the train runs, there and back. */
 function paintRoute(ctx: CanvasRenderingContext2D, route: string): void {
   within(ctx, [0, 0, 768, 296], 0.745, () => {
-    ctx.fillStyle = "#1d3fa6"; ctx.fillRect(0, 0, 0.745, 0.288);
+    ctx.fillStyle = "#1c43c0"; ctx.fillRect(0, 0, 0.745, 0.288);
     ctx.fillStyle = WHITE; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
     fitted(ctx, `italic 600 0.034px ${FONT}`, "Intercidades", 0.235, 0.054, 0.185);
     trace(ctx, [0.436, 0.054], [0.447, 0.018], [0.458, 0.018], [0.447, 0.054]); ctx.fill();
@@ -246,12 +242,11 @@ export async function blenderCoaches(coaches: readonly Corail[]): Promise<MakeCo
   const routes = perText((route) => new THREE.MeshStandardMaterial({ map: canvasTexture(768, 296, (c) => paintRoute(c, route), true), ...over }));
 
   /** Where on the sheet a piece of lettering of a coach is. */
-  const placeOf = (what: string, end: string | undefined, side: string | undefined, kind: CorailKind, index: number): At => {
+  const placeOf = (what: string, end: string | undefined, kind: CorailKind, index: number): At => {
     if (what === "uic") return uicAt(index);
     if (what === "card") return cardAt(index);
     if (what === "class") return kind === "second" ? MARKS.class2 : MARKS.class1;
     if (what === "under") return end === "ahead" || kind === "first" ? MARKS.wifi : kind === "bar" ? MARKS.laptop : MARKS.bike;
-    if (what === "logo") return MARKS[`logo${side as "right"}`];
     if (what === "seats") return kind === "second" ? (end === "ahead" ? MARKS.seats0 : MARKS.seats1) : MARKS.seats2;
     return MARKS[what as "speed"];
   };
@@ -262,9 +257,9 @@ export async function blenderCoaches(coaches: readonly Corail[]): Promise<MakeCo
     if (!marks.has(key)) marks.set(key, [...shapes].flatMap(([full, [geometry]]) => {
       const [of, name] = full.split("."), [, what, end, side] = /^mark-([a-z]+)(?:-(ahead|behind))?(?:-(right|left))?$/.exec(name) ?? [];
       if (of !== SHELL[kind] || !what || (what === "route") !== route) return [];
-      // The bicycle rides out of the coach on either side.
-      const g = geometry.clone(), along = side ? (side === "right" || (what === "under" && end === "behind" && kind === "second") ? "x" : "-x") : end === "ahead" ? "-z" : (_x: number, _y: number, z: number) => z;
-      return [route ? onSheet(g, along, [0, 0, 1, 1], 1, 1) : onSheet(g, along, placeOf(what, end, side, kind, index), SHEET.wide, SHEET.high)];
+      // The bicycle rides out of the coach on either side, and the bar's mark is turned about as well.
+      const g = geometry.clone(), along = side ? (side === "right" || (what === "under" && end === "behind" && kind === "second") || what === "logo" ? "x" : "-x") : end === "ahead" ? "-z" : (_x: number, _y: number, z: number) => z;
+      return [route ? onSheet(g, along, [0, 0, 1, 1], 1, 1) : onSheet(g, along, placeOf(what, end, kind, index), SHEET.wide, SHEET.high)];
     }));
     return marks.get(key)!;
   };

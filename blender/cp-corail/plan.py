@@ -21,9 +21,10 @@ LINES = (0.022, 0.044)                                      # the coloured lines
 # Windows: the clear glass, the metal frame round it and the rubber round that.
 WINDOW_AT = [(i - 4.5) * 1.966 for i in range(10)]
 GLASS, FRAME, RUBBER_W = (0.700, 2.032, 2.968), 0.034, 0.018
-HOPPERS, HOPPER_Y = (0, 4, 5, 9), (2.721, 2.773)
+HOPPERS, HOPPER_Y = (0, 4, 5, 9), (2.731, 2.785)
 LAVATORY = (11.622, 12.360, 2.030, 2.966)                   # its window, papered over: from, to, foot, top
-BAR_HOPPERS, BAR_MARK = (2, 4, 5, 9), (-9.12, 2.490, 1.66, 0.837)      # of the bar coach: a large mark where it has no windows, its middle and size. ASSUMED of its left side
+BAR_HOPPERS, BAR_MARK, BAR_EDGE = (2, 4, 5, 9), (-9.27, 2.5525, 1.70, 0.905), (-9.20, 1.94, 0.204)
+# Of the bar coach: where a large mark is and how large, and where the class's colour ends beside it: x at a height, and how much that leans. ASSUMED of its left side
 RIBS_END, DOOR_FROM, DOOR_TO, PANEL_TO = 10.295, 10.315, 11.549, 12.917
 APRON, RAIL = (0.699, 0.994), (0.959, 0.994)
 NOTCH = (12.833, 1.574, 1.250)                              # cut out for the buffers: from here, up to here, and in to here
@@ -49,6 +50,7 @@ def half(y):
 STAINLESS = Paint("#a3a19b", 0.30, 0.92, 0.85)
 PLAIN = Paint("#94928c", 0.42, 0.75, 0.9)                  # bare sheet, dull
 GREY = Paint("#8a8986", 0.55, 0.25, 0.8)                    # the riveted strip over the windows, the pillars of the doors
+POST = Paint("#aba79f", 0.55, 0.12, 0.7)                    # the pillars and the frames of the doors
 ROOFING = Paint("#635a51", 0.52, 0.45, 0.8)
 DOME = Paint("#857a6d", 0.46, 0.5, 1.0)
 SOLE_INK = Paint("#5b5751", 0.6, 0.2, 0.9)
@@ -64,9 +66,9 @@ MARK_INK = Paint("#30343a", 0.5, 0.05, 0.4)
 TREAD_YELLOW = Paint("#d8ac12", 0.6, 0, 0.55)
 END_INK = Paint("#6a625b", 0.62, 0.3, 1.0)
 END_DARK = Paint("#2a2826", 0.75, 0.1, 0.8)
-RED = Paint("#9c2417", 0.45, 0, 0.4)                       # the doors inside, and between coaches
+RED = Paint("#a5301a", 0.45, 0, 0.4)                       # the doors inside, and between coaches
 IRON = Paint("#2b2927", 0.55, 0.5, 0.9)
-BOGIE = Paint("#7a6a57", 0.82, 0.05, 0.6)
+BOGIE = Paint("#8b7a65", 0.82, 0.05, 0.6)
 WHEEL = Paint("#4a423b", 0.72, 0.1, 0.7)
 TREAD = Paint("#6f6b65", 0.42, 0.75, 0.4)
 UNDER = Paint("#3a332c", 0.85, 0, 1.0)
