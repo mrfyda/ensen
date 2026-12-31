@@ -5,10 +5,10 @@
 //  that two versions of the game can be laid side by side.
 //
 //  A place can also be any other one, looking ahead from the seat: 19221/2026-12-30@9000, in metres from the start,
-//  or from another place there: 19221/2026-12-30@9000,left (VIEWS).
+//  or from another place there: 19221/2026-12-30@9000,left (VIEWS). In another country: "country=japan&service=427&date=2027-01-12@9000".
 //
 //    --url URL     where the game is served                          (http://localhost:5173/)
-//    --times a,b   of day, late, dusk, night                          (day)
+//    --times a,b   of day, late, dusk, night, or any moment as 2027-01-12T03:10:00Z      (day)
 //    --ratio N     pixels of the screen to one of the page           (1)
 //    --firefox F   in this browser instead of Chrome
 //    --run N       instead: N pictures from the seat, each --step metres on (0.4), at --speed m/s (25), to look for flicker, as on a screen of 120 a second
@@ -173,7 +173,7 @@ await Promise.all([0, 1, 2].map(async () => {
     for (const time of o.times.split(",")) {
       const { page, said } = await open(browser, o.url, look.drive, { ratio: Number(o.ratio) });
       await page.addStyleTag({ content: "body *:not(:has(canvas)):not(canvas), #view { visibility: hidden !important }" });
-      await stand(page, look, TIMES[time]).catch((e) => said.push(String(e).slice(0, 200)));
+      await stand(page, look, TIMES[time] ?? time).catch((e) => said.push(String(e).slice(0, 200)));
       if (o.run) {
         const shots = await page.evaluate(({ n, step, speed }) => {
           const e = (window as any).__ensen, view = e.outside, eye = { seat: { behind: 1.6, up: 2.6, right: 0 }, position: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: -0.2, fov: 58 };
@@ -184,7 +184,7 @@ await Promise.all([0, 1, 2].map(async () => {
           return Array.from({ length: n }, (_, i) => { view.renderFrom(e.pos + i * step, speed, eye); return view.canvas.toDataURL("image/png").split(",")[1]; });
         }, { n: Number(o.run), step: Number(o.step), speed: Number(o.speed) });
         shots.forEach((s, i) => fs.writeFileSync(path.join(out, `${name}-${time}-run${String(i).padStart(2, "0")}.png`), Buffer.from(s, "base64")));
-      } else await page.screenshot({ path: path.join(out, `${name}-${time}.png`) });
+      } else await page.screenshot({ path: path.join(out, `${name}-${time.replaceAll(":", "")}.png`) });
       if (said.length) console.log(name, time, [...new Set(said)].slice(0, 2).join(" | ").slice(0, 400));
       await page.close();
     }

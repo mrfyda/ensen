@@ -66,12 +66,17 @@
         "timetable": {
           "type": "string",
           "description": "Whose stopping patterns the paths are."
+        },
+        "limits": {
+          "type": "string",
+          "description": "Where the posted speed limits come from, where that is not the map."
         }
       }
     },
     "grid": {
-      "const": "EPSG:3763",
-      "description": "ETRS89 / Portugal TM06: metres east and north, true to scale."
+      "type": "string",
+      "pattern": "^EPSG:\\d+$",
+      "description": "The country's own: metres east and north, true to scale. Portugal's is EPSG:3763, ETRS89 / Portugal TM06."
     },
     "cellM": {
       "type": "integer",

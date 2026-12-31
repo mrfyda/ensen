@@ -5,12 +5,11 @@ import * as THREE from "three";
 
 import LANDS from "../../assets/map/lands.json";
 import { eastAt, inBox, laid, northAt, onGround, R, upAt } from "./earth.ts";
-import { NEARER } from "./map-near.ts";
 
 import type { Heights, Line, Place, Vec } from "./earth.ts";
 import type { Near } from "./map-near.ts";
 
-const FILES = import.meta.glob<string>(["../../assets/map/*.webp", "../../assets/map/track.json", "../../assets/map/films.json"], { query: "?url", import: "default", eager: true });
+const FILES = import.meta.glob<string>(["../../assets/map/*.webp", "../../assets/map/track*.json", "../../assets/map/films.json"], { query: "?url&no-inline", import: "default", eager: true });
 export type LandName = keyof typeof LANDS;
 
 /** Shared by all that is lit. */
@@ -97,28 +96,32 @@ export async function makeGlobe(): Promise<THREE.Object3D[]> {
 /** So many squares of a piece of country from west to east. */
 const SQUARES = 300;
 
-export interface Land { mesh: THREE.Mesh; heights: Heights; about: Vec; uniforms: Record<"dim" | "sky" | "far" | "close" | "there", { value: number }> }
+export interface Land { mesh: THREE.Mesh; heights: Heights; about: Vec; /** Whether much of it is white. */ snow: boolean; uniforms: Record<"dim" | "sky" | "far" | "close" | "there" | "white", { value: number }> }
 
 /** `near`: the finer pictures there are of it. */
 export async function makeLand(name: LandName, near: Near | null = null): Promise<Land> {
-  const { box, night } = LANDS[name], [west, south, east, north] = box, lat = (south + north) / 2, lon = (west + east) / 2, about = onGround(null, lat, lon);
+  const { box, night, snow } = { snow: false, ...LANDS[name] }, [west, south, east, north] = box, lat = (south + north) / 2, lon = (west + east) / 2, about = onGround(null, lat, lon);
   const [high, day, slope, town] = await Promise.all([bitmap(`${name}-height`, false), picture(name, true), picture(`${name}-slope`), night ? picture(`${name}-night`) : null]);
   const read = new OffscreenCanvas(high.width, high.height).getContext("2d")!;
   read.drawImage(high, 0, 0);
   const { data } = read.getImageData(0, 0, high.width, high.height), heights: Heights = { box, w: high.width, h: high.height, z: Float32Array.from({ length: high.width * high.height }, (_, i) => (data[4 * i] * 256 + data[4 * i + 1]) / 1000) };
-  const uniforms = { dim: { value: 0 }, sky: { value: 0 }, far: { value: 1 }, close: { value: 0 }, there: { value: 1 } };
+  const uniforms = { dim: { value: 0 }, sky: { value: 0 }, far: { value: 1 }, close: { value: 0 }, there: { value: 1 }, white: { value: 1 } };
   const mesh = new THREE.Mesh(
     sheet(SQUARES, Math.round((SQUARES * heights.h) / heights.w), (x, y) => { const p = onGround(heights, north + (south - north) * y, west + (east - west) * x); return p.map((v, i) => v - about[i]) as Vec; }),
     new THREE.ShaderMaterial({
       transparent: true, depthWrite: finer(name),
       uniforms: { ...uniforms, ...near?.uniforms, sun, day: { value: day }, slope: { value: slope }, town: { value: town }, towns: { value: town ? 1 : 0 }, east: { value: vec(eastAt(lon)) }, north: { value: vec(northAt(lat, lon)) }, up: { value: vec(upAt(lat, lon)) } },
       vertexShader: "varying vec2 vUv; varying float vFar; void main() { vUv = uv; vec4 v = modelViewMatrix * vec4(position, 1.0); vFar = length(v.xyz); gl_Position = projectionMatrix * v; }",
-      fragmentShader: `varying vec2 vUv; varying float vFar; uniform sampler2D day, slope, town; uniform float towns, dim, sky, far, close, there; uniform vec3 east, north, up; ${LIT} ${near ? NEARER : ""}
+      fragmentShader: `varying vec2 vUv; varying float vFar; uniform sampler2D day, slope, town; uniform float towns, dim, sky, far, close, there, white; uniform vec3 east, north, up; ${LIT} ${near?.shader ?? ""}
         void main() {
           // The rise to the east is in the upper half of its picture, and the rise to the north in the lower.
           vec2 rise = vec2(texture2D(slope, vec2(vUv.x, 0.5 + 0.5 * vUv.y)).r, texture2D(slope, vec2(vUv.x, 0.5 * vUv.y)).r) * 2.0 - 1.0;
           rise *= abs(rise) * 3.0;
-          vec3 l = vec3(dot(sun, east), dot(sun, north), dot(sun, up)), c = ${near ? "nearer(texture2D(day, vUv).rgb, vUv)" : "texture2D(day, vUv).rgb"}, col = lit(c, normalize(vec3(-rise, 1.0)), l, abs(rise.x) + abs(rise.y), towns * texture2D(town, vUv).r * (1.0 - 0.43 * close));
+          vec3 l = vec3(dot(sun, east), dot(sun, north), dot(sun, up)), c = ${near ? "nearer(texture2D(day, vUv).rgb, vUv)" : "texture2D(day, vUv).rgb"};
+          // Snow is grey behind words and names, or they could not be read.
+          float bright = dot(c, vec3(0.3, 0.5, 0.2));
+          c *= mix(min(1.0, (0.13 + 0.09 * bright) / max(bright, 0.01)), 1.0, white);
+          vec3 col = lit(c, normalize(vec3(-rise, 1.0)), l, abs(rise.x) + abs(rise.y), towns * texture2D(town, vUv).r * (1.0 - 0.43 * close));
           // From close by at night one goes by the land too, for the lights are only a blur.
           col += c * vec3(0.10, 0.13, 0.19) * close * (1.0 - smoothstep(-0.10, 0.10, l.z)) * (0.5 + 0.8 * max(0.0, dot(normalize(vec3(-rise, 1.0)), MOON)));
           col = mix(col, dot(col, vec3(0.3, 0.5, 0.2)) * vec3(0.42, 0.47, 0.55), dim);
@@ -132,7 +135,7 @@ export async function makeLand(name: LandName, near: Near | null = null): Promis
   mesh.renderOrder = finer(name) ? 3 : 2;
   mesh.frustumCulled = false;
   high.close();
-  return { mesh, heights, about, uniforms };
+  return { mesh, heights, about, snow, uniforms };
 }
 
 /** Lines laid on a piece of country, about where it is about. */

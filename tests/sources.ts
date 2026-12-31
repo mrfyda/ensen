@@ -5,6 +5,7 @@ import path from "node:path";
 
 import YAML from "yaml";
 
+import { countryOf } from "../src/content/countries.ts";
 import { trainsAround } from "../src/content/traffic-services.ts";
 import { createTraffic } from "../src/engine/traffic.ts";
 
@@ -15,12 +16,13 @@ import type { NetworkSignals, TrainProfile } from "../schemas/types.js";
 export const ROOT = path.join(import.meta.dirname, "..");
 export const readJson = (file: string) => JSON.parse(fs.readFileSync(file, "utf8"));
 
-export interface Files { network: string; trains: string }
-export const FILES: Files = { network: path.join(ROOT, "network"), trains: path.join(ROOT, "trains") };
+export interface Files { network: string; trains: string; timetable: string }
+/** A country's, by its name in an address. */
+export const filesOf = (country: string | null): Files => { const { folder } = countryOf(country); return { network: path.join(ROOT, folder, "network"), trains: path.join(ROOT, "trains"), timetable: path.join(ROOT, folder, "timetable/timetable.json") }; };
+export const FILES = filesOf(null);
 
-export function openSources({ network, trains }: Files = FILES): ServiceSources<TrainProfile> {
-  const file = path.join(ROOT, "timetable/timetable.json");
-  if (!fs.existsSync(file)) throw new Error("no timetable/timetable.json: run `pnpm timetable` to make it");
+export function openSources({ network, trains, timetable: file }: Files = FILES): ServiceSources<TrainProfile> {
+  if (!fs.existsSync(file)) throw new Error(`no ${path.relative(ROOT, file)}: README.md says how to make it`);
   const pieces = new Map<string, Promise<ReturnType<typeof readJson>>>(), units = new Map<string, TrainProfile>();
   return {
     timetable: readJson(file),
@@ -37,7 +39,7 @@ export function openSources({ network, trains }: Files = FILES): ServiceSources<
   };
 }
 
-export const openSignals = ({ network }: Files = FILES): NetworkSignals => readJson(path.join(network, "signals.json"));
+export const openSignals = ({ network }: Pick<Files, "network"> = FILES): NetworkSignals => readJson(path.join(network, "signals.json"));
 
 /** The other trains around one that the Player drives. `midnight` is the moment both clocks count from. */
 export async function trafficFor(

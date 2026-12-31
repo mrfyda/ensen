@@ -5,17 +5,18 @@ import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { test } from "vitest";
 
+import { PORTUGAL } from "../src/content/countries.ts";
 import { departures, trainOn } from "../src/content/timetable.ts";
 import { glideAt, goneAt, keyframes, leftOf, secondsOf } from "../src/route/glide.ts";
 import { addressOf, hashOf, SCREENS } from "../src/shell/addresses.ts";
-import { openBoard, until } from "../src/shell/board.ts";
+import { until } from "../src/shell/board.ts";
 import { runningAt } from "../src/shell/by-the-clock.ts";
 import { sooner, stepped } from "../src/shell/choice.ts";
 import { inOrder, named, rowM } from "../src/shell/depot-line.ts";
 import { flown, framing, heightAt, laid, onGround, R, sunFrom, upAt } from "../src/shell/earth.ts";
 import { deedOf, SAID } from "../src/shell/keys.ts";
 import { between, costOf, lengthIn, LOOKS, onWayIn, placesOf, poseOf, seenIn, sideOf, strolled, strollLook, yielding } from "../src/shell/looks.ts";
-import { trainOf } from "../src/shell/railway.ts";
+import { openRailway, trainOf } from "../src/shell/railway.ts";
 import { beat, leaving, strung } from "../src/shell/tune.ts";
 import { from, Ways } from "../src/shell/ways.ts";
 import { inDepot } from "../tools/depot-units.ts";
@@ -248,7 +249,7 @@ test.skipIf(!HAS)("the ways of the timetable: every train has one, with each cal
 });
 
 test.skipIf(!HAS)("every train of the Depot that has a model stands somewhere in the days to come", () => {
-  const timetable = read<Timetable>("timetable/timetable.json"), rail = { timetable, board: openBoard(timetable) }, now = new Date("2026-12-30T10:15Z");
+  const timetable = read<Timetable>("timetable/timetable.json"), rail = openRailway(PORTUGAL, timetable), now = new Date("2026-12-30T10:15Z");
   for (const { id, modelled } of read<DepotUnit[]>("assets/menu/depot/depot.json")) {
     if (!modelled) continue;
     const it = trainOf(rail, id, now);

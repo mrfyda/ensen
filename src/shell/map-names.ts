@@ -7,6 +7,8 @@ import * as THREE from "three";
 export interface Mark {
   id: string;
   name: string;
+  /** Its name as it is written there. */
+  local?: string;
   /** Of two that are in each other's way the higher one is named. */
   rank: number;
   /** How large its ring is (px), and its name; 0 leaves the name out. */

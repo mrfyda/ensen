@@ -6,8 +6,8 @@ import assert from "node:assert/strict";
 
 import { MissingFile } from "../src/content/fetch-json.ts";
 import { serviceHref } from "../src/content/hrefs.ts";
-import { departures, lisbonDate, lisbonTime, loadTimetable, nextDeparture, trainOn } from "../src/content/timetable.ts";
-import { duration, isDate, lisbonClock, openBoard, until, wayFrom } from "../src/shell/board.ts";
+import { clocksOf, departures, lisbonDate, lisbonTime, loadTimetable, nextDeparture, trainOn } from "../src/content/timetable.ts";
+import { clockAt, duration, isDate, openBoard, until, wayFrom } from "../src/shell/board.ts";
 import { validate } from "../tools/schema-validate.ts";
 
 import type { Timetable } from "../schemas/types.js";
@@ -42,7 +42,7 @@ const ALL_DAY: Trip[] = [
   { number: 4, leaves: "23:50", stations: [ORIENTE, SBENTO, CAMPANHA] },
   { number: 5, leaves: "12:00", stations: [EVORA, SANTOS], days: "1001" },
 ];
-const DAY = 86_400_000;
+const DAY = 86_400_000, lisbonClock = (at: Date) => clockAt(clocksOf({}), at);
 /** What leaves in the day from a moment on, as Drive lists it. */
 const leaving = (tt: Timetable, station: number, from: Date) => departures(tt, id(station), from, new Date(from.getTime() + DAY));
 

@@ -5,7 +5,7 @@
   paths.json          for every stopping pattern: the sections it runs over, and where along them it calls
 
 Shapes are in schemas/network*.schema.json. Places are whole millimetres on Portugal's
-national grid (EPSG:3763), each list stored as its first value, its first step, and
+national grid (EPSG:3763), or another country's on its own, each list stored as its first value, its first step, and
 then how much every step differs from the one before: small numbers, and exact.
 """
 
@@ -64,9 +64,10 @@ def number(v):
 class Pack:
     """Sections numbered square by square, and everything the map has beside them."""
 
-    def __init__(self, sections, vague, ids, stops, at, elements, project, corrections=()):
+    def __init__(self, sections, vague, ids, stops, at, elements, project, corrections=(), epsg="EPSG:3763", gauge="1668", above=ABOVE):
         self.s, self.net, self.vague = sections, sections.net, vague
         self.ids, self.at = ids, at
+        self.epsg, self.gauge, self.above = epsg, gauge, above
         parts = sections.parts
         middle = [tuple((p.p[len(p.p) // 2] // (CELL * SCALE)).tolist()) for p in parts]
         order = sorted(range(len(parts)), key=lambda k: (middle[k], k))
@@ -110,7 +111,7 @@ class Pack:
             out["unused"] = True
         if (named := [t["name"] for t in tags if t.get("name")]):
             out["line"] = max(set(named), key=lambda v: (named.count(v), v))
-        gauge = tags[0].get("gauge") or ("1000" if tags[0]["railway"] == "narrow_gauge" else "1668")
+        gauge = tags[0].get("gauge") or ("1000" if tags[0]["railway"] == "narrow_gauge" else self.gauge)
         if gauge != "1668":
             out["gaugeMm"] = int(number(gauge.split(";")[0]) or 1668)
         limits = []
@@ -226,11 +227,11 @@ class Pack:
                 rail = np.concatenate([[x[2] for x in v] for k, v in near.items()]).astype(int)
                 high = number(t.get("height", "")) or 0
                 known = 0.2 <= high <= 1.3
-                top = [z[rail[np.hypot(*(q[rail] - v).T).argmin()]] + (high if known else ABOVE) for v in p]
+                top = [z[rail[np.hypot(*(q[rail] - v).T).argmin()]] + (high if known else self.above) for v in p]
                 x, y = np.round(p * SCALE).astype(np.int64).T
                 self.pieces[tuple((p.mean(0) // CELL).astype(int).tolist())]["platforms"].append({
                     "stop": self.ids[stop], **({"ref": r} if (r := t.get("ref") or t.get("local_ref")) else {}), "x": pack(x), "y": pack(y), "z": pack(np.round(np.array(top) * SCALE)),
-                    "aboveRailM": high if known else ABOVE, **({} if known else {"heightAssumed": True}), "edges": edges})
+                    "aboveRailM": high if known else self.above, **({} if known else {"heightAssumed": True}), "edges": edges})
 
     def path(self, name, o):
         """One stopping pattern, with every platform it stops at as far as it reaches along the run."""
@@ -288,7 +289,7 @@ class Pack:
             paths.append(self.path(slug if names[slug] == 1 else f"{slug}-{names[slug]}", o))
         dump(folder / "paths.json", {"paths": paths})
         used = sorted({c for o in out for c in o["calls"]})
-        dump(folder / "index.json", {"source": source, "grid": "EPSG:3763", "cellM": CELL, "pieces": index, "stops": [{"id": i, "name": self.names[i]} for i in used]})
+        dump(folder / "index.json", {"source": source, "grid": self.epsg, "cellM": CELL, "pieces": index, "stops": [{"id": i, "name": self.names[i]} for i in used]})
         return paths
 
 

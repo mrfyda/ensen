@@ -6,7 +6,7 @@ import UNITS from "../../assets/menu/depot/depot.json";
 import { lisbonDate, lisbonTime } from "../content/timetable.ts";
 import { sunAt } from "../route/sun.ts";
 import { hashOf } from "./addresses.ts";
-import { lisbonClock } from "./board.ts";
+import { clockAt } from "./board.ts";
 import { byHand } from "./by-hand.ts";
 import { stepped } from "./choice.ts";
 import { now } from "./clock.ts";
@@ -140,7 +140,7 @@ function walk(menu: Menu, unit: DepotUnit): Screen {
   return {
     root, mapped: false, keys: SAID_IN.walk,
     get up(): Screen["up"] { return sitting ? ["depot", unit.id] : ["depot"]; },
-    where: from ? `${from.station.name}<span class="wide">, ${lisbonClock(from.dep!)} to ${train!.calls.at(-1)!.station.name}</span>` : "",
+    where: from ? `${from.station.name}<span class="wide">, ${clockAt(train!.rail.clocks, from.dep!)} to ${train!.calls.at(-1)!.station.name}</span>` : "",
     does(deed) {
       if (deed === "later") step(1, 0);
       if (deed === "earlier") step(-1, 0);

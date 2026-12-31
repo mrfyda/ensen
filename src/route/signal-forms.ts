@@ -70,6 +70,7 @@ export function formsOf(plan: NetworkSignals): (id: number) => Form | null {
   return (id) => {
     const g = signals[id], { kind } = g, { block } = plan.systems[g.system], cascais = isCascais(plan, g), passable = standFor(plan, g) !== null;
     if (block === "simplified") return { head: null, board: kind === "home" ? "chevron" : "order", bandM: 0, shunts: false, plate: null };
+    if (block === "unsigned") return null;                                       // what stands there is another railway's, and not known yet
     if (block === "telephone" && kind === "starting") return null;               // the order to go is a person's: 90.4
     const bandM = cascais || kind === "starting" ? 0 : kind === "distant" ? 0.3 : !passable ? 0.75 : block === "automatic" && precedesHome(g) ? 0.3 : 0;
     return { head: headOf(kind, block, cascais), board: null, bandM, shunts: kind === "home" || kind === "starting", plate: !passable ? null : cascais ? "blue" : "P" };

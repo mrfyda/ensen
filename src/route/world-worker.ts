@@ -1,6 +1,6 @@
 // WORLD WORKER — world-builder.ts at work beside the page, so that no frame waits for it.
 //
-// First comes the page's address to find the files from, and then one `WorldRun`. After
+// First comes the address of the country's folder, and then one `WorldRun`. After
 // that requests, each answered in turn with what was made, its arrays handed over whole.
 
 import * as THREE from "three";
@@ -55,10 +55,14 @@ async function answer(request: Request): Promise<void> {
         assertContent(file, problems(data));
         return data;
       };
-      const scenery = await load<Scenery>("scenery/index.json", sceneryProblems).catch((err: unknown) => { if (err instanceof MissingFile) return null; throw err; });
-      const [index, rock, bridges, tunnels, canopies, plants, roads] = await Promise.all([load<RailwayNetwork>("network/index.json", networkProblems), load<NetworkRock>("network/rock.json", () => []), load<NetworkBridges>("network/bridges.json", () => []), load<NetworkTunnels>("network/tunnels.json", () => []), load<NetworkCanopies>("network/canopies.json", () => []), load<NetworkPlants>("network/plants.json", () => []), load<NetworkRoads>("network/roads.json", () => [])]);
+      const without = (err: unknown) => { if (err instanceof MissingFile) return undefined; throw err; };
+      /** What a country may not have: the world is made without it. */
+      const book = <T>(name: string) => load<T>(`network/${name}.json`, () => []).catch(without);
+      const scenery = await load<Scenery>("scenery/index.json", sceneryProblems).catch(without) ?? null;
+      const [index, rock, bridges, tunnels, canopies, plants, roads] = await Promise.all([load<RailwayNetwork>("network/index.json", networkProblems), book<NetworkRock>("rock"), book<NetworkBridges>("bridges"), book<NetworkTunnels>("tunnels"), book<NetworkCanopies>("canopies"), book<NetworkPlants>("plants"), book<NetworkRoads>("roads")]);
       sources = {
-        index, scenery, rock, bridges, tunnels, canopies, plants: { index: plants, square: (id) => load<NetworkPlantsSquare>(`network/plants/${id}.json`, () => []) }, roads: { index: roads, square: (id) => load<NetworkRoadsSquare>(`network/roads/${id}.json`, () => []) },
+        index, scenery, rock, bridges, tunnels, canopies,
+        plants: plants && { index: plants, square: (id) => load<NetworkPlantsSquare>(`network/plants/${id}.json`, () => []) }, roads: roads && { index: roads, square: (id) => load<NetworkRoadsSquare>(`network/roads/${id}.json`, () => []) },
         piece: (id) => load<NetworkPiece>(`network/pieces/${id}.json`, (p) => networkPieceProblems(p, { id })),
         ground: (id) => load<SceneryGround>(`scenery/ground/${id}.json`, (p) => sceneryGroundProblems(p, { id })),
         things: (id) => load<SceneryThings>(`scenery/things/${id}.json`, (p) => sceneryThingsProblems(p, { id })),

@@ -1,0 +1,14 @@
+18 signals for the trains of JR West's timetable: 0 where the map has them, 18 ASSUMED by rule
+
+line                                  km  mapped  assumed         home  starting     block   distant
+JR大糸線                                 35       0       17            6        11         0         0
+日本海ひすいライン                              0       0        1            0         1         0         0
+
+the map's signals that are not used:
+
+km of track by block system:
+  unsigned                36
+
+ways round in stations: 4; other platforms to start from: 4; to end at: 4
+  ASSUMED: that a loop beside a platform has one too, where the map shows none (IP's Annex 2.3.3 has one on both tracks of a crossing station): at 0 stops
+stops with one track each way, and no other to send a train over: 6

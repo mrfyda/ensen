@@ -258,6 +258,11 @@ The country's railway as one set of real track, from open map and survey data, i
 pieces. Every Service of the timetable is a path over it.
 _Avoid_: map, graph
 
+**Country**:
+Whose trains, timetable, clocks and signs a drive goes by. Each has a Network and a Scenery of its own;
+Portugal's are the game's first, and an address that names no country means it.
+_Avoid_: region, map, world
+
 **Scenery**:
 The land along the Network and what stands on it: ground, water, houses, woods, roads.
 Where things are is sourced; what they look like is generic.
