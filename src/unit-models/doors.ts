@@ -1,6 +1,8 @@
 // DOORS — the leaves of a car's doors, as meshes named `door-<side>-<way>…` in a group that
-// says in `leafM` how far one goes: each moves out of its opening and then along the side.
-// While all of a car's are shut they are drawn as one. A group `door-<side>-lamps` is shown while those there are open.
+// says in `leafM` how far one goes: each moves out of its opening, by `outM` where that is not as usual, and then along the side.
+// While all of a car's are shut they are drawn as one, or with its body: leaves that are not shown are in that already,
+// and `userData.doors` on it says which mesh is the one with its doors "shut" in it, and which has none and stands in while they move.
+// A group `door-<side>-lamps` is shown while those there are open.
 
 import * as THREE from "three";
 
@@ -17,7 +19,7 @@ const LOOK_MS = 1.5;
 type Side = "right" | "left";
 const SIDES = ["right", "left"] as const;
 export type BySide = Record<Side, boolean>;
-interface Leaves { group: THREE.Object3D; /** All of them shut, and each by itself. */ shut: THREE.Object3D; ajar: THREE.Object3D; leaves: { mesh: THREE.Object3D; side: Side; way: number }[]; lamps: (THREE.Object3D | undefined)[]; open: Record<Side, number>; platform: BySide }
+interface Leaves { group: THREE.Object3D; /** All of them shut, and each by itself. */ shut: THREE.Object3D; ajar: THREE.Object3D; bodies: THREE.Object3D[]; leaves: { mesh: THREE.Object3D; side: Side; way: number }[]; lamps: (THREE.Object3D | undefined)[]; open: Record<Side, number>; platform: BySide }
 interface Spot { at: THREE.Vector3; found(): void }
 
 const LEAF = /^door-(right|left)-(ahead|behind)/;
@@ -93,12 +95,15 @@ export class TrainDoors {
         const [, side, way] = LEAF.exec(mesh.name) ?? [];
         return side ? [{ mesh, side: side as Side, way: way === "ahead" ? 1 : -1 }] : [];
       });
-      const shut = new THREE.Group().add(...leaves.map(({ mesh }) => mesh.clone())), ajar = new THREE.Group().add(...leaves.map(({ mesh }) => mesh));
+      const bodies: THREE.Object3D[] = [];
+      group.traverse((it) => { if (it.userData.doors) bodies.push(it); });
+      const shut = new THREE.Group().add(...leaves.filter(({ mesh }) => mesh.visible).map(({ mesh }) => mesh.clone())), ajar = new THREE.Group().add(...leaves.map(({ mesh }) => mesh));
+      for (const { mesh } of leaves) mesh.visible = true;
       joinCar(shut, () => false);
       group.add(shut, ajar);
       ajar.visible = false;
       const lamps = SIDES.map((side) => group.children.find(({ name }) => name === `door-${side}-lamps`));
-      this.cars.push({ group, shut, ajar, leaves, lamps, open: { right: 0, left: 0 }, platform: { right: false, left: false } });
+      this.cars.push({ group, shut, ajar, bodies, leaves, lamps, open: { right: 0, left: 0 }, platform: { right: false, left: false } });
     });
   }
 
@@ -111,15 +116,16 @@ export class TrainDoors {
 
   pass(seconds: number): void {
     if (this.search?.pass()) this.search = null;
-    for (const { group, shut, ajar, leaves, lamps, open, platform } of this.cars) for (const [i, side] of SIDES.entries()) {
+    for (const { group, shut, ajar, bodies, leaves, lamps, open, platform } of this.cars) for (const [i, side] of SIDES.entries()) {
       const to = this.isOpen && !this.search && platform[side] ? 1 : 0;
       if (open[side] === to) continue;
       open[side] = THREE.MathUtils.clamp(open[side] + (Math.sign(to - open[side]) * seconds) / TAKES_S, 0, 1);
       const eased = THREE.MathUtils.smoothstep(open[side], 0, 1), out = Math.min(1, eased / OUT_BY), along = Math.max(0, (eased - OUT_BY) / (1 - OUT_BY));
       ajar.visible = open.right + open.left > 0;
       shut.visible = !ajar.visible;
+      for (const body of bodies) body.visible = (body.userData.doors === "shut") === shut.visible;
       if (lamps[i]) lamps[i].visible = open[side] > 0;
-      for (const leaf of leaves) if (leaf.side === side) leaf.mesh.position.set(leaf.way * along * group.userData.leafM, 0, (side === "right" ? 1 : -1) * OUT_M * out);
+      for (const leaf of leaves) if (leaf.side === side) leaf.mesh.position.set(leaf.way * along * group.userData.leafM, 0, (side === "right" ? 1 : -1) * (group.userData.outM ?? OUT_M) * out);
     }
   }
 }

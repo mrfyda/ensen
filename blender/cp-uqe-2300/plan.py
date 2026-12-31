@@ -83,15 +83,15 @@ def on_roof(z):
 BENDS = [1.10, 1.25]                                        # heights at which the foot of the side bends
 
 # ── Paint ─────────────────────────────────────────────────────────────────
-RED = Paint("#b51117", 0.30, 0, 0.35)
+RED = Paint("#a60c13", 0.27, 0, 0.30)
 SIDE_RED = Paint("#a8151c", 0.42, 0, 0.55)
-STAINLESS = Paint("#a7a7a4", 0.32, 0.92, 0.75)
-PLAIN = Paint("#a3a3a0", 0.38, 0.9, 0.7)
-LEAF = Paint("#a29f99", 0.36, 0.88, 0.6)
+STAINLESS = Paint("#9b9c9c", 0.30, 0.94, 0.60)
+PLAIN = Paint("#979796", 0.37, 0.92, 0.55)
+LEAF = Paint("#99958d", 0.35, 0.9, 0.5)
 ROOFING = Paint("#837a70", 0.55, 0.45, 0.6)
 FRAME = Paint("#5d6163", 0.55, 0.25, 0.6)                   # round the windows
 GREY = Paint("#343c44", 0.36, 0.05, 0.3)                   # round the windscreen
-APRON = Paint("#2f373e", 0.45, 0.05, 0.75)                  # bumpers and plough
+APRON = Paint("#2b3238", 0.42, 0.05, 0.14)                  # bumpers and plough
 STRIP = Paint("#8b9196", 0.34, 0.6, 0.45)                   # the rubber of the seam, which shines
 RUBBER = Paint("#131415", 0.75, 0, 0.35)
 GAP = Paint("#0b0b0c", 0.9, 0, 0.2)

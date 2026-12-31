@@ -9,8 +9,8 @@ from lib.skin import Skin
 from plan import *  # noqa: F403
 
 # One of the wide ribs of the side over their pitch: a flat bead whose upper edge is a slope and catches the light, and the flat between two.
-FORM = [(0.0, 0.0), (0.02, 0.0), (0.05, 1.0), (0.44, 1.0), (0.54, 0.0)]
-HIGH = 0.012
+FORM = [(0.0, 0.0), (0.02, 0.0), (0.055, 1.0), (0.41, 1.0), (0.54, 0.0)]
+HIGH = 0.014
 GRATED = Paint("#8f8f8b", 0.45, 0.6, 0.8)
 SWITCH = Paint("#b9c9ae", 0.4, 0.1, 0.3)
 
@@ -22,8 +22,31 @@ def fine_ribs(kit, *a, **k):
     kit.fine = whole
 
 
+class Side(Skin):
+    """A side of a car. What runs up along it keeps to its bend by a millimetre."""
+
+    def __init__(self, side):
+        super().__init__(side, half)
+
+    def bent(self, path, closed=True, off=1.6e-3):
+        return super().bent(path, closed, off)
+
+
+# What stands upright on a side is cut at the same heights as what it stands beside, so that no slit opens between them.
+LEVELS = [1.10, 1.25, 1.40, 1.53, 1.65, 1.77, 1.89, 2.05, 2.35, 2.70, 3.02]
+
+
+def cut_at(path):
+    """An outline with a corner more wherever it goes past one of these heights."""
+    p, out = np.asarray(path, float), []
+    for a, b in zip(p, np.roll(p, -1, 0)):
+        t = sorted((y - a[1]) / (b[1] - a[1]) for y in LEVELS if min(a[1], b[1]) + 1e-4 < y < max(a[1], b[1]) - 1e-4)
+        out += [a, *(a + (b - a) * q for q in t)]
+    return np.array(out)
+
+
 def car_side(kit, car, side):
-    skin, length = Skin(side, half), LENGTH[car]
+    skin, length = Side(side), LENGTH[car]
     motor = car == "motor"
     runs = list(zip([0.0, *(d + FRAME_HALF for d in DOORS)], [*(d - FRAME_HALF for d in DOORS), length]))
     for i, (a, b) in enumerate(runs):
@@ -31,7 +54,7 @@ def car_side(kit, car, side):
         foot(kit, skin, a, b, motor and last, first=i == 0, last=last)
         # Behind the bumper the ribs end upright, over it along the seam.
         end = (lambda y: np.where(y < 1.39, 22.78, steel_end(y) + 0.004)) if motor and last else b
-        fine_ribs(kit, "body", skin, a, end, *RIBS, STAINLESS, PITCH, HIGH, form=FORM, taper=0.02, long=7)
+        fine_ribs(kit, "body", skin, a, end, *RIBS, STAINLESS, PITCH, HIGH, form=FORM, taper=0.02, long=9)
         belts(kit, skin, a, float(steel_end(3.15)) if motor and last else b)
         for d in DOORS:
             for e in (-1, 1):
@@ -61,7 +84,7 @@ def wall(kit, skin, car, holes):
     # The sheets meet on a lap with rivets below the roof, and at a seam between two windows.
     skin.sweep(kit, "body", [(0.0, CANT - 0.012), (ends[1][0], CANT - 0.012)], [(-0.012, 0.0), (-0.011, 0.003), (0.012, 0.003)], STAINLESS, closed=False)
     if kit.fine > 0.5:
-        for x in np.arange(0.08, ends[1][0] - 0.05, 0.24):
+        for x in np.arange(1.05, ends[1][0] - (0.05 if car == "motor" else 1.0), 0.42):
             if min(abs(x - d) for d in DOORS) > RED_HALF:
                 stud(kit, skin, x, 3.505, 0.006)
 
@@ -84,17 +107,17 @@ def red_between(kit, skin, x, way):
         far = x + way * (0.30 + rng.uniform(-0.03, 0.03))
         a, b = sorted((x + way * 0.021, far))
         r = (y1 - y0) * 0.49
-        path = rounded([(a, y0), (b, y0), (b, y1), (a, y1)], [0, r, r, 0] if way > 0 else [r, 0, 0, r], 4)
+        path = rounded([(a, y0), (b, y0), (b, y1), (a, y1)], [0, r, r, 0] if way > 0 else [r, 0, 0, r], 2)
         skin.panel(kit, "body", path, SIDE_RED, h=0.0012, step=(9, 9))
 
 
 def stud(kit, skin, x, y, r, h=0.003, paint=STEEL.but(rough=0.45)):
-    """The head of a rivet or a bolt, as four little faces that shine like a round one."""
+    """The head of a rivet or a bolt, as three little faces that shine like a round one."""
     n = skin.normal(x, y)
-    round_ = [(x - r, y), (x, y - r), (x + r, y), (x, y + r)]
+    round_ = [(x - r, y - 0.6 * r), (x + r, y - 0.6 * r), (x, y + 1.1 * r)]
     points = [*(skin.at(u, v, h) for u, v in round_), skin.at(x, y, h + r * 0.6)]
-    lean = [n + (p - points[4]) * 0.7 / r for p in points[:4]]
-    kit.add("body", points, skin._way([(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4)]), paint, [*(q / np.linalg.norm(q) for q in lean), n])
+    lean = [n + (p - points[3]) * 0.7 / r for p in points[:3]]
+    kit.add("body", points, skin._way([(0, 1, 3), (1, 2, 3), (2, 0, 3)]), paint, [*(q / np.linalg.norm(q) for q in lean), n])
 
 
 def foot(kit, skin, a, b, front, first, last):
@@ -113,7 +136,7 @@ def foot(kit, skin, a, b, front, first, last):
     else:
         low += [(b, HEM)]
     skin.panel(kit, "body", low + [(b, LAP), (a, LAP)], metal, step=(2.9, 1), levels=BENDS)
-    skin.panel(kit, "body", [*top(LAP - 0.004), (b, RIBS[0]), (a, RIBS[0])], metal.but(rough=0.42), h=0.003, step=(2.9, 1), levels=BENDS)
+    skin.panel(kit, "body", [*top(LAP - 0.004), (b, RIBS[0] + 0.0015), (a, RIBS[0] + 0.0015)], metal.but(rough=0.42), h=0.003, step=(2.9, 1), levels=BENDS)
     skin.sweep(kit, "body", top(LAP - 0.004), [(0.0, 0.003), (0.0, -0.002)] if skin.side > 0 else [(0.0, 0.003), (0.0, -0.002)], metal, closed=False)
     skin.sweep(kit, "body", low, [(0.0, 0.0), (0.001, -0.002), (0.001, -0.06)], metal, closed=False, crease=60)
     inner = [[(x, y, skin.side * (float(half(1.0)) - 0.06)) for x in (a, 22.60 if front else b)] for y in (HEM, 1.21)]
@@ -124,9 +147,10 @@ def foot(kit, skin, a, b, front, first, last):
         points = [(x, y, skin.side * (float(half(y)) - 0.014)) for x, y in tri]
         kit.add("body", points, [(0, i, i + 1)[::-skin.side] for i in range(1, len(points) - 1)], UNDER)
     if kit.fine > 0.5:
-        for x in np.arange(a + 0.06, b - 0.03, 0.13):
+        for x in np.arange(a + 0.06, b - 0.03, 0.155):
             stud(kit, skin, x, 1.158, 0.0075)
-            stud(kit, skin, x + 0.01, 1.095, 0.0075)
+        for x in np.arange(a + 0.07, b - 0.03, 0.31):
+            stud(kit, skin, x, 1.095, 0.0075)
         for x in np.arange(a + 0.12, b - 0.05, 0.79):
             stud(kit, skin, x, 1.028, 0.012)
 
@@ -135,14 +159,14 @@ def glazed(kit, skin, x):
     """A window in its bolted frame, some with a bar where they open."""
     w, (y0, y1), r, wide = WINDOW["half"], WINDOW["y"], WINDOW["r"], WINDOW["wide"]
     a, b, c, d = x - w + wide, x + w - wide, y0 + wide, y1 - wide
-    pane = round_rect(a, c, b, d, r - 0.075, 3)
+    pane = round_rect(a, c, b, d, r - 0.075, 2)
     skin.sweep(kit, "body", pane, [(0, -0.030), (0, 0.011), (wide - 0.004, 0.011), (wide, -0.004)], FRAME)
     waving(kit, skin, pane, -0.010, x)
     hole = grown(pane, wide - 0.001)
-    skin.sweep(kit, "body", pane, [(-0.010, -0.009), (0.004, 0.0125)], RUBBER)
+    skin.sweep(kit, "body", pane, [(-0.010, -0.009), (0.004, 0.0108)], RUBBER)
     if kit.fine > 0.5:
         s = wide / 2
-        for u, v in [*((x + k * 0.235, q) for k in (-1, 0, 1) for q in (y0 + s, y1 - s)), *((q, y0 + 0.2 + k * 0.215) for k in range(4) for q in (x - w + s, x + w - s))]:
+        for u, v in [*((x + k * 0.24, q) for k in (-1, 1) for q in (y0 + s, y1 - s)), *((q, y0 + 0.22 + k * 0.30) for k in range(3) for q in (x - w + s, x + w - s))]:
             stud(kit, skin, u, v, 0.010, 0.011)
     reveal(kit, skin, pane)
     if x in HOPPERS:
@@ -175,9 +199,9 @@ def vent(kit, skin, x):
     skin.panel(kit, "body", grown(hole, 0.002), DARK, h=-0.048, step=(3, 3))
     for k in range(6):
         y = y0 + 0.018 + (y1 - y0 - 0.036) * (k + 0.5) / 6
-        z = [skin.at(x, y + dy, h) for dy, h in ((-0.013, 0.004), (0.004, -0.010), (0.007, -0.010), (-0.010, 0.006))]
+        z = [skin.at(x, y + dy, h) for dy, h in ((-0.013, 0.004), (0.006, -0.010), (-0.010, 0.006))]
         a, b = x - w + 0.018, x + w - 0.018
-        grid(kit, "body", [[(q, p[1], p[2]) for q in (a, b)] for p in (*z, z[0])], GRATED, out=(0, 0, skin.side) if kit.fine < 0.5 else None, flip=skin.side > 0, crease=30, whole=True)
+        grid(kit, "body", [[(q, p[1], p[2]) for q in (a, b)] for p in (*z, z[0])], GRATED, flip=skin.side > 0, crease=30, whole=True)
     return hole
 
 
@@ -194,33 +218,40 @@ def doorway(kit, skin, d, i):
     """The frame of a door with its two leaves, that go into the wall; the lamp and the step."""
     name, (y0, y1) = "right" if skin.side > 0 else "left", OPENING_Y
     outer = np.array([(d - FRAME_HALF, FRAME_Y[0]), (d + FRAME_HALF, FRAME_Y[0]), (d + FRAME_HALF, FRAME_Y[1]), (d - FRAME_HALF, FRAME_Y[1])])
-    opening = rounded([(d - OPENING, y0), (d + OPENING, y0), (d + OPENING, y1), (d - OPENING, y1)], [0.09, 0.09, 0.045, 0.045], 5)
-    skin.panel(kit, "body", outer, PLAIN, [grown(opening, 0.006)], h=0.013, step=(3, 0.2), levels=BENDS)
+    outer = cut_at(outer)
+    opening = cut_at(rounded([(d - OPENING, y0), (d + OPENING, y0), (d + OPENING, y1), (d - OPENING, y1)], [0.09, 0.09, 0.045, 0.045], 2))
+    skin.panel(kit, "body", outer, PLAIN, [grown(opening, 0.006)], h=0.013, step=(3, 9), levels=LEVELS)
     skin.sweep(kit, "body", outer, [(-0.0005, 0.013), (0.0, 0.0115), (0.0, -0.004)], PLAIN, crease=60)
-    skin.sweep(kit, "body", opening, [(-0.004, -0.085), (-0.004, -0.030), (0.0, -0.030), (0.0, 0.008), (0.006, 0.013)], PLAIN.but(grime=1), crease=50)
-    skin.sweep(kit, "body", opening, [(-0.010, -0.070), (-0.010, -0.018), (0.0, -0.016)], RUBBER, crease=60)
+    skin.sweep(kit, "body", opening, [(-0.006, -0.085), (-0.006, -0.012), (0.0, 0.008), (0.006, 0.013)], PLAIN.but(grime=1), crease=50)
+    skin.sweep(kit, "body", [(d - FRAME_HALF, HEM), (d + FRAME_HALF, HEM)], [(0.0, 0.010), (0.001, -0.002), (0.001, -0.06)], PLAIN.but(grime=1), closed=False, crease=60)
     # Below the sill a lap goes on from the one beside the door.
-    skin.sweep(kit, "body", [(d - FRAME_HALF, 1.145), (d + FRAME_HALF, 1.145)], [(-0.004, 0.0132), (0.0, 0.017), (0.022, 0.017), (0.026, 0.0132)], PLAIN, closed=False, crease=30)
+    skin.sweep(kit, "body", [(d - FRAME_HALF, 1.145), (d + FRAME_HALF, 1.145)], [(-0.003, 0.010), (0.0, 0.017), (0.022, 0.017), (0.025, 0.010)], PLAIN, closed=False, crease=30)
     grid(kit, "body", [[(x, y, skin.side * (float(half(1.0)) - 0.06)) for x in (d - FRAME_HALF, d + FRAME_HALF)] for y in (HEM, 1.18)], UNDER, out=(0, 0, -skin.side), whole=True)
-    back, thick = -0.066, 0.036
+    back, face = -0.066, -0.030
+    within = Side(skin.side)                          # the same from inside the car
+    within.turn = -skin.side
     for s in (-1, 1):
         mesh = f"door-{name}-{'ahead' if s > 0 else 'behind'}"
         a, b = sorted((d + s * 0.012, d + s * (OPENING + 0.018)))
-        leaf = round_rect(a, y0 - 0.012, b, y1 + 0.016, 0.004, 1)
+        leaf = cut_at(round_rect(a, y0 - 0.012, b, y1 + 0.016, 0))
         p, q = sorted((d + s * PANE[0], d + s * PANE[1]))
-        light = round_rect(p, PANE[2], q, PANE[3], 0.095, 4)
+        light = cut_at(round_rect(p, PANE[2], q, PANE[3], 0.095, 3))
         rim = grown(light, 0.024)
-        skin.plate(kit, mesh, leaf, thick, LEAF, back, holes=[rim], edge=0.004, back=True)
-        skin.sweep(kit, mesh, light, [(0.030, back - 0.002), (0, back - 0.002), (0, back + thick + 0.003), (0.020, back + thick + 0.005), (0.028, back + thick - 0.002)], RUBBER)
-        skin.panel(kit, f"{mesh}-glass", light, None, h=back + 0.022, step=(3, 0.4))
-        edge = sorted((d + s * 0.001, d + s * 0.012))
-        skin.plate(kit, mesh, round_rect(edge[0], y0 - 0.010, edge[1], y1 + 0.014, 0), 0.033, RUBBER, back, edge=0.003)
+        skin.panel(kit, mesh, leaf, LEAF, [rim], h=face, step=(3, 9), levels=LEVELS)
+        within.panel(kit, mesh, leaf, LEAF.but(grime=0.1), [rim], h=-back, step=(3, 9), levels=LEVELS)
+        skin.sweep(kit, mesh, leaf, [(0, face), (0, back)], LEAF)
+        skin.sweep(kit, mesh, light, [(0.026, back - 0.001), (0, back - 0.001), (0, face + 0.004), (0.025, face + 0.003), (0.026, face - 0.002)], RUBBER)
+        skin.panel(kit, f"{mesh}-glass", light, None, h=back + 0.022, step=(3, 0.5))
+        edge = sorted((d, d + s * 0.012))
+        pad(kit, mesh, skin, round_rect(edge[0], y0 - 0.010, edge[1], y1 + 0.014, 0), back, face - 0.003, RUBBER)
         if s > 0:                                          # and a tongue behind the other's, so that no light comes between them
-            skin.plate(kit, mesh, round_rect(d - 0.014, y0 - 0.010, d + 0.014, y1 + 0.014, 0), 0.004, RUBBER, back - 0.005, edge=0.001, back=True)
+            tongue = round_rect(d - 0.014, y0 - 0.010, d + 0.014, y1 + 0.014, 0)
+            pad(kit, mesh, skin, tongue, back - 0.005, back - 0.001, RUBBER)
+            within.panel(kit, mesh, tongue, RUBBER, h=0.005 - back, step=(3, 9), levels=LEVELS)
         # The two small grips one pulls it by.
         for y in (2.30, 2.44) if kit.fine > 0.5 else ():
             g = d + s * 0.085
-            skin.plate(kit, mesh, round_rect(g - 0.016, y - 0.045, g + 0.016, y + 0.045, 0.012, 3), 0.012, IRON, back + thick - 0.001, edge=0.004)
+            pad(kit, mesh, skin, round_rect(g - 0.016, y - 0.045, g + 0.016, y + 0.045, 0.012, 1), face, face + 0.010, IRON)
         # The button beside the door.
         k = d + s * 0.845
         lathe(kit, "body", skin.at(k, 2.125, 0.002), skin.normal(k, 2.125), [(0.040, 0), (0.038, 0.012), (0.024, 0.014)], STEEL.but(rough=0.4), 12)
@@ -242,19 +273,26 @@ def doorway(kit, skin, d, i):
         box(kit, "body", x - 0.03, x + 0.03, 0.89, 0.93, skin.side * 1.18, skin.side * 1.56, UNDER, 0)
 
 
+def pad(kit, mesh, skin, outline, h0, h1, paint):
+    """A flat thing on a surface, or a strip of it in front of what is behind."""
+    outline = cut_at(outline)
+    skin.panel(kit, mesh, outline, paint, h=h1, step=(3, 9), levels=LEVELS)
+    skin.sweep(kit, mesh, outline, [(0, h1), (0, h0)], paint)
+
+
 def lettering(kit, skin, car):
     """Where the game writes: CP's mark by each door, the car's number, what it weighs, and how far apart its bogies are."""
     name, s = "right" if skin.side > 0 else "left", skin.side
     patch = lambda what, x, y, w, h, up=0.0030: skin.panel(kit, f"mark-{what}-{name}", round_rect(x - w / 2, y - h / 2, x + w / 2, y + h / 2, 0), None, h=up, step=(3, 0.12))
     for i, d in enumerate(DOORS):
         patch(f"cp{i}", d + s * 0.62, 3.365, 0.46, 0.264)
-    patch("uic", 8.21, 3.462, 0.80, 0.082)
     if car == "motor":
-        patch("tara", 0.50, 3.4865, 0.86, 0.075, 0.0032)
+        patch("uic", 8.21, 3.462, 0.80, 0.082)
+        patch("tara", 0.50, 3.4995, 0.86, 0.050, 0.0055)
         if s > 0:
             patch("span", 14.45, 3.462, 0.52, 0.056)
     else:
-        patch("tara", LENGTH[car] - 0.50, 3.4865, 0.86, 0.075, 0.0032)
+        patch("tara", LENGTH[car] - 0.50, 3.4995, 0.86, 0.050, 0.0055)
 
 
 def cab_side(kit, skin):

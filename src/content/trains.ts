@@ -200,6 +200,7 @@ export const UNIT_MODEL_IDS = new Set(Object.keys(UNIT_MODELS));
 const BLENDER_MODELS: Record<string, () => Promise<{ default: (profile: TrainProfile) => Promise<UnitModel> }>> = {
   "cp-uqe-3500": () => import("../unit-models/cp-uqe-3500-blender.ts"),
   "cp-ute-2240": () => import("../unit-models/cp-ute-2240-blender.ts"),
+  "cp-uqe-2300": () => import("../unit-models/cp-uqe-2300-blender.ts"),
 };
 const BLENDER_CABS: Record<string, () => Promise<{ default: (profile: TrainProfile) => Promise<CabModel> }>> = {
   "cp-uqe-3500": () => import("../unit-models/cp-uqe-3500-cab-blender.ts"),

@@ -47,23 +47,27 @@ def roof(kit, car):
     for side in (-1, 1):
         skin = Roof(side)
         # Back to under the rubber, which leans with the seam and lies a little further ahead in the middle.
-        end = (lambda v: np.interp(np.interp(v, skin.along, skin.y), [3.53, 3.6, 3.90], [21.648, 21.655, 21.715])) if car == "motor" else (lambda v: np.full(np.shape(v), length))
+        end = (lambda v: np.interp(np.interp(v, skin.along, skin.y), [3.53, 3.6, 3.90], [21.660, 21.675, 21.740])) if car == "motor" else (lambda v: np.full(np.shape(v), length))
         edge = skin.out(RIBS_FROM)
-        vs = np.linspace(0.0, edge, 9)
+        vs = np.linspace(0.0, edge, 8)
         xs = np.linspace(0, 1, 6)
         rows = np.array([[(x * float(end(v)), v) for x in xs] for v in vs])
         grid(kit, "body", skin.at(rows[..., 0], rows[..., 1]), STAINLESS.but(rough=0.42, grime=0.8), flip=side < 0, normals=skin.normal(rows[..., 0], rows[..., 1]), whole=True)
-        ribbed(kit, "body", skin, 0.0, end, edge, skin.top, ROOFING, ROOF_PITCH, 0.009)
+        ribbed(kit, "body", skin, 0.0, end, edge, skin.top, ROOFING, ROOF_PITCH, 0.009, long=6)
+        if kit.fine < 0.5:                                 # further off the ribs are one sheet that lies a little higher
+            u = np.linspace(0, 1, 6)[None] * float(end(edge))
+            lip = skin.at(np.repeat(u, 2, 0), np.repeat([[edge], [edge + 0.003]], 6, 1), np.array([[-0.004], [0.0036]]))
+            grid(kit, "body", lip, ROOFING, out=(0, -0.2, side), whole=True)
         curbs(kit, side, ((0.30, 4.78), (9.70, 12.60)) if car == "motor" else ((9.50, 12.40),))
     casing(kit, CASING[car], 1.38, 1.02, (0.83, 0.55), 4.425, (-0.60, 0.60), 2)
     fan(kit, CASING[car] + 0.15, 4.425, 0.37)
     if car == "motor":
         # The cab's own, whose front is one plain slope.
-        casing(kit, 21.00, 0.60, 0.545, (0.50, 0.365), 4.245, (-0.535, 0.02), 1, ahead=(0.65, 0.36))
+        casing(kit, 21.00, 0.60, 0.545, (0.50, 0.365), 4.245, (-0.43, 0.02), 1, ahead=(0.65, 0.36))
         mushroom(kit, 20.66, 4.24, 0.17)
         aerial(kit)
         horns(kit)
-        whole, kit.fine = kit.fine, kit.fine * 0.7
+        whole, kit.fine = kit.fine, kit.fine * 0.52
         pantograph(kit, "body", 2.92, on_roof(0.55) + 0.01, CONTACT_WIRE_M, 1, ON_ROOF)
         breaker(kit, "body", 1.10, ROOF_M - 0.02, 0.85, ON_ROOF)
         for z in (-0.62, 0.62):
@@ -144,8 +148,8 @@ class Flank(Surface):
 def fan(kit, x, y, r):
     lathe(kit, "body", (x, y - 0.004, 0), (0, 1, 0), [(r + 0.05, 0.0), (r + 0.045, 0.020), (r, 0.022), (r - 0.01, 0.006)], POD, 32)
     lathe(kit, "body", (x, y + 0.004, 0), (0, 1, 0), [(r, 0), (0, 0.0002)], DARK, 28)
-    for q in (0.10, 0.17, 0.24, 0.31) if kit.fine > 0.5 else ():
-        lathe(kit, "body", (x, y + 0.012, 0), (0, 1, 0), [(q + 0.007, 0), (q + 0.007, 0.005), (q - 0.007, 0.005), (q - 0.007, 0)], IRON, 24)
+    for q in (0.12, 0.22, 0.31) if kit.fine > 0.5 else ():
+        lathe(kit, "body", (x, y + 0.012, 0), (0, 1, 0), [(q + 0.007, 0), (q + 0.007, 0.005), (q - 0.007, 0.005), (q - 0.007, 0)], IRON, 18)
     for t in np.arange(4) * np.pi / 4 if kit.fine > 0.5 else ():
         d = np.array([np.cos(t), 0, np.sin(t)]) * r
         rod(kit, "body", np.array([x, y + 0.014, 0]) - d, np.array([x, y + 0.014, 0]) + d, 0.007, IRON, 4)
@@ -169,10 +173,14 @@ def horns(kit):
     """The horn under its hood and a short mast, right behind the seam."""
     dark = Paint("#5b5e5e", 0.5, 0.3, 0.7)
     y = on_roof(0.92)
-    lathe(kit, "body", (20.46, y + 0.085, 0.92), (1, -0.02, 0), [(0.020, 0.0), (0.024, 0.12), (0.038, 0.24), (0.075, 0.33), (0.105, 0.36), (0.098, 0.362), (0.03, 0.27), (0, 0.26)], dark, 16)
-    rows = [[(x, y + h - 0.012 * abs(k) ** 2 * 6, 0.92 + 0.14 * k) for k in np.linspace(-1, 1, 7)] for x, h in ((20.50, 0.02), (20.60, 0.17), (20.90, 0.23))]
+    rows = np.array([[(x, y + h - 0.07 * k * k, 0.92 + 0.14 * k) for k in np.linspace(-1, 1, 7)] for x, h in ((20.48, 0.02), (20.60, 0.17), (20.88, 0.22))])
     grid(kit, "body", rows, dark, out=(0, 1, 0), crease=40, whole=True)
-    grid(kit, "body", np.array(rows) - [0, 0.008, 0], dark, out=(0, -1, 0), crease=40, whole=True)
+    down = lambda q: q * [1, 0, 1] + [0, y - 0.10, 0]
+    for k, out in ((0, (0, 0, -1)), (-1, (0, 0, 1))):
+        grid(kit, "body", np.stack([down(rows[:, k]), rows[:, k]]), dark, out=out, whole=True)
+    grid(kit, "body", np.stack([down(rows[-1]), rows[-1]]), DARK, out=(1, 0, 0), whole=True)
+    grid(kit, "body", np.stack([down(rows[0]), rows[0]]), dark, out=(-1, 0, 0), whole=True)
+    lathe(kit, "body", (20.80, y + 0.085, 0.92), (1, 0.05, 0), [(0.045, 0.0), (0.075, 0.07), (0.105, 0.12), (0.098, 0.122), (0.03, 0.06), (0, 0.05)], dark, 16)
     x, z = 20.42, 1.17
     box(kit, "body", x - 0.02, x + 0.02, on_roof(z) - 0.02, on_roof(z) + 0.17, z - 0.02, z + 0.02, dark, 0.005)
     rod(kit, "body", (x - 0.06, on_roof(z) + 0.17, z), (x + 0.10, on_roof(z) + 0.17, z), 0.024, Paint("#a88a50", 0.4, 0.6, 0.5), 8)
@@ -181,19 +189,24 @@ def horns(kit):
 def ends(kit, car):
     """The end walls, the black fairing that fills the gap as wide as the cars are, plates that buff, and hoses under them."""
     length = LENGTH[car]
-    heights = np.r_[HEM - 0.05, 1.10, 1.25, 1.45, 1.75, 2.05, 2.6, 3.16, CANT]
-    rim = [(float(half(y)), y) for y in heights] + [tuple(p) for p in ARCH[2:]]
+    heights = np.r_[HEM - 0.062, 1.10, 1.25, 1.45, 1.75, 2.05, 2.6, 3.16, CANT]
+    rim = [(float(half(y)), y) for y in heights] + [tuple(p) for p in ARCH[2:-1]] + [(0.07, ROOF_M)]
     rim = np.array(rim)
     for x, out in [(0.0, -1)] + ([(length, 1)] if car == "trailer" else []):
-        around = np.vstack([rim, rim[:-1][::-1] * [-1, 1]])
-        ring = lambda dx, less: np.array([(x + out * dx, max(y, HEM - 0.05) + (0 if y < 1.0 else -less * np.clip((y - 2.4) / 1.2, 0, 1)), z * (1 - less / HALF_M)) for z, y in around])
+        around = np.vstack([rim, rim[::-1] * [-1, 1]])
+        ring = lambda dx, less: np.array([(x + out * dx, y + (0 if y < 1.0 else -less * np.clip((y - 2.4) / 1.2, 0, 1)), z * (1 - less / HALF_M)) for z, y in around])
         # A steel rim, then folds of black rubber that go to the coupling plane.
-        steel = [ring(-0.03, -0.002), ring(0.0, -0.004), ring(0.006, 0.0), ring(0.006, 0.075)]
+        steel = [ring(-0.03, 0.002), ring(-0.03, -0.0115), ring(0.003, -0.0115), ring(0.006, -0.008), ring(0.006, 0.075)]
         grid(kit, "body", steel, PLAIN.but(grime=1), flip=out > 0, crease=40, whole=True)
         folds = [(0.004, 0.055), (0.05, 0.050), (0.085, 0.066), (0.12, 0.050), (0.19, 0.050), (0.225, 0.066), (0.26, 0.050), (GAP_M, 0.050)]
         grid(kit, "body", [ring(a, b) for a, b in folds], RUBBER.but(colour="#1b1c1d", rough=0.7, grime=0.8), flip=out > 0, crease=20, whole=True)
-        grid(kit, "body", [[(x + out * 0.02, y, z) for z in (-1.40, 1.40)] for y in (HEM - 0.05, 3.62)], DARK, out=(out, 0, 0), whole=True)
-        grid(kit, "body", [[(q, HEM - 0.05, z) for z in (-1.38, 1.38)] for q in (x, x + out * GAP_M)], UNDER, out=(0, -1, 0), whole=True)
+        grid(kit, "body", [ring(0.02, 0.080), ring(GAP_M, 0.080), ring(GAP_M, 0.050)], RUBBER.but(colour="#121313", grime=0.6), flip=out < 0, crease=20, whole=True)
+        q = ring(0.03, 0.078)
+        v, f = cut(q[:, [2, 1]])
+        wall = np.c_[np.full(len(v), x + out * 0.03), v[:, 1], v[:, 0]]
+        way = np.cross(wall[f[0, 1]] - wall[f[0, 0]], wall[f[0, 2]] - wall[f[0, 0]])[0] * out > 0
+        kit.add("body", wall, [tuple(t)[::1 if way else -1] for t in f], DARK)
+        grid(kit, "body", [[(q, HEM - 0.062, z) for z in (-1.38, 1.38)] for q in (x, x + out * GAP_M)], UNDER, out=(0, -1, 0), whole=True)
         plane = x + out * GAP_M
         for i, z in enumerate((-1.10, -0.95, -0.45, 0.45, 0.95, 1.10)):
             low = 0.46 + 0.12 * (i % 3)
@@ -205,10 +218,10 @@ def under(kit, car):
     """The floor, what hangs under it, and the bogies. The long case with folded sides beside the leading bogie is that of 2354; the rest is ASSUMED."""
     length = LENGTH[car]
     b0, b1 = BOGIE_IN, BOGIE_IN + BOGIE_GAP
-    last = 22.0 if car == "motor" else length - 0.03
+    last = 22.62 if car == "motor" else length - 0.03
     box(kit, "body", 0.03, last, 0.985, 1.15, -1.40, 1.40, UNDER, 0)
     for z in (-0.95, 0.95):
-        box(kit, "body", 0.1, last - 0.1, 0.90, 1.0, z - 0.06, z + 0.06, UNDER, 0)
+        box(kit, "body", 0.1, min(last, 22.0) - 0.1, 0.90, 1.0, z - 0.06, z + 0.06, UNDER, 0)
     for b in (b0, b1):
         box(kit, "body", b - 0.40, b + 0.40, 0.93, 1.0, -1.25, 1.25, UNDER, 0.02)
     brown = Paint("#574a3a", 0.8, 0.05, 0.9)
@@ -217,9 +230,9 @@ def under(kit, car):
         box(kit, "body", a, b, low, 0.985, -out, out, brown, 0.015)
         for s in (-1, 1):
             if k == 0 or car == "trailer" and k == 1:      # folded sheet
-                n = int((b - a) / 0.115)
+                n = int((b - a) / 0.15)
                 for x in np.linspace(a + 0.08, b - 0.08, n if kit.fine > 0.5 else n // 3):
-                    box(kit, "body", x - 0.018, x + 0.018, low + 0.03, 0.965, s * (out - 0.002), s * (out + 0.020), brown, 0 if kit.fine < 0.5 else 0.006)
+                    box(kit, "body", x - 0.018, x + 0.018, low + 0.03, 0.965, s * (out - 0.002), s * (out + 0.020), brown, 0)
                 continue
             n = max(2, round((b - a) / 0.75))
             for i in range(n):
@@ -230,8 +243,8 @@ def under(kit, car):
                         box(kit, "body", x0 + 0.05, x1 - 0.05, y, y + 0.036, s * (out + 0.016), s * (out + 0.032), brown.but(colour="#3a3128"), 0)
     for x, r, w in ((12.25, 0.27, 0.62), (11.75, 0.20, 0.62)) if car == "motor" else ((14.35, 0.24, 0.6), (9.6, 0.24, 0.6)):
         for s in (-1, 1):                                  # air tanks across
-            rod(kit, "body", (x, 0.68, s * (1.22 - w)), (x, 0.68, s * 1.22), r, brown, 22, edge=0.06)
-            for q in (0.35, 0.95):
+            rod(kit, "body", (x, 0.68, s * (1.22 - w)), (x, 0.68, s * 1.22), r, brown, 18, edge=0.06)
+            for q in (0.55,):
                 z = s * (1.22 - w * q)
                 lathe(kit, "body", (x, 0.68, z - 0.02), (0, 0, 1), [(r + 0.004, 0), (r + 0.012, 0.004), (r + 0.012, 0.036), (r + 0.004, 0.04)], IRON, 20)
     for z in (-1.30, 1.30):
@@ -292,7 +305,7 @@ def saloon(kit, car):
             x, way = c + (d - c - n * 0.86) / 2 + 0.86 * i + 0.20, 1 if i % 2 else -1
             back = x + (0.0 if way > 0 else 0.45)
             for z in (-1.10, -0.65, 0.65, 1.10):
-                shape = rounded([(z - 0.205, floor + 0.42), (z + 0.205, floor + 0.42), (z + 0.20, floor + 0.98), (z + 0.13, floor + 1.16), (z - 0.13, floor + 1.16), (z - 0.20, floor + 0.98)], 0.05, 2)
+                shape = rounded([(z - 0.205, floor + 0.42), (z + 0.205, floor + 0.42), (z + 0.20, floor + 0.98), (z + 0.13, floor + 1.16), (z - 0.13, floor + 1.16), (z - 0.20, floor + 0.98)], 0.05, 1)
                 lean = lambda u, v, h, back=back, way=way: np.stack([back - way * (0.05 + 0.10 * (v - floor - 0.42)) + way * h, v, u], -1)
                 plate(kit, "lit", shape, 0.055, lean, seat, edge=0.0, back=True)
                 box(kit, "lit", min(back, back + way * 0.44), max(back, back + way * 0.44), floor + 0.36, floor + 0.46, z - 0.205, z + 0.205, seat, 0)

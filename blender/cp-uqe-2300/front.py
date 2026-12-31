@@ -193,7 +193,8 @@ def front(kit):
     same = min(1, 1.2 * kit.fine)
     shell.panel(kit, "body", _apart(outline), RED, lamp_holes, step=(0.085 * same, 0.10 * same))
     for s in (-1, 1):
-        rim = [(corner, CHIN_Y), *[(u, y) for u, y in where if y > 1.956], (_at(where, TOP_Y), TOP_Y), (shell.end, TOP_Y), (shell.end, CHIN_Y)]
+        over = _at(where, TOP_Y)
+        rim = [(corner, CHIN_Y), *[(u, y) for u, y in where if y > 1.956], *((u, TOP_Y) for u in np.linspace(over, shell.end, 7)), (shell.end, CHIN_Y)]
         rim = np.array([(-s * u, y) for u, y in _apart(rim)])
         shell.panel(kit, "body", rim if s < 0 else rim[::-1], RED, step=(0.10 * same, 0.12 * same))
         over_roof(kit, shell, edge, _at(where, TOP_Y), s)
@@ -206,7 +207,7 @@ def front(kit):
     # The shell turns in at its foot, over the dark that is behind the bumpers.
     u = np.linspace(-shell.end, shell.end, 61)
     q = shell.base(u, np.full(61, FOOT_Y))
-    grid(kit, "body", np.stack([q * [1, 1, 0.80] - [0.45, -0.02, 0], q - [0.008, 0.004, 0], q]), RED.but(grime=1, colour="#5e0a0e"), out=(0, -1, 0), crease=50, whole=True)
+    grid(kit, "body", np.stack([q * [0, 1, 0.93] + [22.84, 0.02, 0], q - [0.008, 0.004, 0], q]), RED.but(grime=1, colour="#5e0a0e"), out=(0, -1, 0), crease=50, whole=True)
     bumpers(kit)
     plough(kit)
 
@@ -249,6 +250,10 @@ def over_roof(kit, shell, edge, u, s):
     way /= np.linalg.norm(way, axis=2, keepdims=True)
     way *= np.sign(way[:, -1:, 1:2])
     rows = rows + way * 0.010 * (4 * mix * (1 - mix))
+    # It begins on the shell's own bend.
+    first = shell.base(np.full(7, 0.0) - (u + (shell.end - u) * mix[:, 0, 0]), np.full(7, TOP_Y))
+    k = np.arange(rows.shape[1])
+    rows += (first - rows[:, 0])[:, None] * np.clip(1 - k / 5, 0, 1)[None, :, None]
     m = np.array([1, 1, s])
     grid(kit, "body", rows * m, RED, flip=s < 0, crease=60, normals=way * m, whole=True)
 
@@ -260,7 +265,9 @@ def chin(kit, low):
     x, y = flap_foot(z)
     way = [(-p[2], p[1]) for p in low[::-1]] + [(p[2], p[1]) for p in low[1:]]
     outline = _apart([*way, *zip(z[::-1], y[::-1])])
-    skin.panel(kit, "body", outline, RED, step=(0.14, 0.09))
+    same = min(1, 1.2 * kit.fine)
+    skin.panel(kit, "body", outline, RED, step=(0.10 * same, 0.06 * same))
+    z = z * 1.012                                           # on into the sides of the recess
     head = np.c_[np.full(33, PANE_AT[0] + 0.012), np.full(33, PANE_AT[1] - 0.012), z * 0.988]
     foot_ = np.c_[x, y, z]
     grid(kit, "body", np.stack([foot_ - [0.004, 0.012, 0], foot_ + [0, 0.004, 0], foot_ * 0.94 + head * 0.06 + [0, 0.005, 0], foot_ * 0.5 + head * 0.5 + [0.0, 0.010, 0], head]), RED, out=(0.3, 1, 0), crease=50, whole=True)
@@ -270,8 +277,8 @@ def chin(kit, low):
             a, b = flap_foot(q)
             lathe(kit, "body", (a - 0.03, b + 0.021, q), (0.55, 1, 0), [(0.013, 0), (0.011, 0.004), (0, 0.005)], IRON, 8, crease=60)
     grid(kit, "body", np.stack([np.c_[np.full(33, PANE_AT[0] - 0.02), np.full(33, PANE_AT[1] - 0.012), z * 0.995], head]), GREY, out=(0, 1, 0), whole=True)
-    skin.panel(kit, "mark-logo", round_rect(-0.930, 2.066, -0.420, 2.283, 0), None, h=0.0035, step=(0.10, 0.06))
-    skin.panel(kit, "mark-number", round_rect(0.425, 2.110, 0.905, 2.262, 0), None, h=0.0035, step=(0.10, 0.06))
+    skin.panel(kit, "mark-logo", round_rect(-0.930, 2.088, -0.420, 2.300, 0), None, h=0.0035, step=(0.07, 0.045))
+    skin.panel(kit, "mark-number", round_rect(0.425, 2.110, 0.905, 2.262, 0), None, h=0.0035, step=(0.07, 0.045))
 
 
 def windscreen(kit, rest):
@@ -301,7 +308,7 @@ def windscreen(kit, rest):
     black = Paint("#15181b", 0.45, 0.05, 0.3)
     skin.sweep(kit, "body", sign, [(0, -0.045), (0, 0.012), (0.004, 0.018), (0.030, 0.018), (0.036, 0.013), (0.036, -0.002)], black, crease=40)
     skin.panel(kit, "body", grown(sign, 0.003), Paint("#101416", 0.10, 0, 0.15), h=-0.035, step=(3, 3))
-    skin.panel(kit, "mark-sign", round_rect(-w + 0.004, y1 + 0.004, w - 0.004, y2 - 0.004, 0), None, h=-0.032, step=(3, 3))
+    skin.panel(kit, "mark-sign", round_rect(-w + 0.004, y1 + 0.004, w - 0.004, y2 - 0.004, 0.016, 2), None, h=-0.032, step=(3, 3))
     skin.panel(kit, "body", outline, GREY, holes, step=(0.6, 0.6))
     # Arms of bright steel from under the panes, their blades upright on the glass.
     for z in (0.234, -0.224):
@@ -315,15 +322,15 @@ def windscreen(kit, rest):
 
 def rubber(kit):
     """The ribbed strip between the front and the steel, over the roof from side to side."""
-    n = 44 if kit.fine > 0.5 else 20
-    ys = np.linspace(1.388, TOP_Y, n // 2)
+    n = 22 if kit.fine > 0.5 else 16
+    ys = np.linspace(1.368, TOP_Y, n // 2)
     shell = Shell()
     front_ = np.vstack([shell.base(np.full(len(ys), -shell.end), ys), seam_arch(n)[1:]])
     back = np.vstack([np.c_[steel_end(ys), ys, half(ys)], seam_arch(n)[1:] - [RUBBER_WIDE, 0, 0]])
     # On the roof its rear edge lies on the steel, which is lower there than the front is.
     over = back[:, 1] > 3.5
     back[over, 1] -= 0.034 * step_(np.clip((back[over, 1] - 3.5) / 0.15, 0, 1))
-    across = [(0.0, -0.004), (0.02, 0.010), *(q for k in range(4) for q in ((0.10 + k * 0.215, 0.011), (0.155 + k * 0.215, 0.017), (0.21 + k * 0.215, 0.011))), (0.98, 0.010), (1.0, -0.008)]
+    across = [(-0.06, -0.012), (0.0, 0.006), (0.02, 0.010), *(q for k in range(4) for q in ((0.10 + k * 0.215, 0.010), (0.155 + k * 0.215, 0.018), (0.21 + k * 0.215, 0.010))), (0.98, 0.010), (1.0, -0.008)]
     along = np.gradient(front_, axis=0)
     out = np.cross(along, [1.0, 0, 0])
     out /= np.linalg.norm(out, axis=1, keepdims=True)
@@ -357,12 +364,15 @@ def lamps(kit, shell, s):
     grid(kit, "body", [[(face, y, s * z) for z in (0.30, 1.08)] for y in (1.46, 1.80)], DARK.but(colour="#141414", rough=0.6), out=(1, 0, 0), whole=True)
     for z, y, r, what in LAMPS:
         o = (face, y, s * z)
-        lathe(kit, "body", o, (1, 0, 0), [(r, 0), (r, 0.030), (r * 0.97, 0.036), (r * 0.84, 0.036), (r * 0.80, 0.026)], STEEL.but(rough=0.25, grime=0.3), 24)
+        lathe(kit, "body", o, (1, 0, 0), [(r, 0), (r, 0.030), (r * 0.97, 0.036), (r * 0.84, 0.036), (r * 0.80, 0.026)], STEEL.but(rough=0.25, grime=0.3), 18)
         lens = [(r * 0.82, 0.024), (r * 0.66, 0.031), (r * 0.35, 0.037), (0, 0.039)]
         if what == "amber":
-            lathe(kit, "body", o, (1, 0, 0), lens, Paint("#a86a08", 0.14, 0.1, 0.2), 22)
+            lathe(kit, "body", o, (1, 0, 0), lens, Paint("#a86a08", 0.14, 0.1, 0.2), 16)
         else:
-            lathe(kit, f"lens-{what}-{side_}", o, (1, 0, 0), lens, Paint("#a4a9a8", 0.10, 0.5, 0.2) if what == "head" else Paint("#7c1015", 0.16, 0, 0.2), 22)
+            # As it is unlit, and before it what is shown while it burns.
+            glassy = Paint("#a4a9a8", 0.10, 0.5, 0.2) if what == "head" else Paint("#7c1015", 0.16, 0, 0.2)
+            lathe(kit, "body", o, (1, 0, 0), lens, glassy, 18)
+            lathe(kit, f"lens-{what}-{side_}", (face + 0.012, y, s * z), (1, 0, 0), lens, glassy, 18)
     kit.least = least
     return [grown(hole, 0.002)]
 
@@ -378,7 +388,7 @@ def bumpers(kit):
     n *= np.where(n[:, 1:2] < 0, -1, 1)
     n[0] = [1, 0]
     for s in (-1, 1):
-        rows = [np.c_[p[:, 0] - n[:, 0] * h, np.full(len(p), y), s * (p[:, 1] - n[:, 1] * h)] for h, y in ((0.16, 1.194), (0.008, 1.194), (0, 1.202), (0, 1.374), (0.008, 1.383), (0.16, 1.383))]
+        rows = [np.c_[p[:, 0] - n[:, 0] * h, np.full(len(p), y), s * (p[:, 1] - n[:, 1] * h)] for h, y in ((0.16, 1.194), (0.008, 1.194), (0, 1.202), (0, 1.374), (0.008, 1.383), (0.16, 1.383), (0.16, 1.194))]
         grid(kit, "body", rows, APRON, out=None, flip=s > 0, crease=30, whole=True)
         for i, out in ((0, (0, 0, -s)), (-1, (-1, 0, 0))):
             q = np.array([r[i] for r in rows])
@@ -403,11 +413,11 @@ def sheet(kit, corners, paint, thick=0.014, back=UNDER):
 def plough(kit):
     """The plate under the bumpers and the plough of flat sheets under that, with its mouth for the coupler."""
     A, F, I, O, C = (23.139, 0.893, 1.250), (23.150, 0.897, 0.667), (23.300, 0.462, 0.393), (23.163, 0.396, 1.1745), (23.440, 0.252, 0.0)
-    M, R = (23.385, 0.455, 0.0), (22.872, 0.893, 1.479)
+    M, R = (23.385, 0.455, 0.0), (22.838, 0.893, 1.455)
     for s in (-1, 1):
         m = lambda *ps: [np.array(p) * [1, 1, s] for p in ps]
         sheet(kit, m((23.15, 1.24, 0.49), (23.15, 0.897, 0.49), F, A, (23.139, 1.24, 1.250)), APRON)
-        sheet(kit, m((23.139, 1.24, 1.250), A, R, (22.872, 1.24, 1.479)), APRON)
+        sheet(kit, m((23.139, 1.24, 1.250), A, R, (22.838, 1.24, 1.468)), APRON)
         sheet(kit, m(A, F, I), APRON.but(colour="#414a53"))
         sheet(kit, m(A, I, O), APRON)
         sheet(kit, m(I, M, C), APRON)
@@ -416,9 +426,9 @@ def plough(kit):
         for z in (0.882, 1.169):
             lathe(kit, "body", (23.1505, 1.022, s * z), (1, 0, 0), [(0.013, 0), (0.012, 0.0008), (0, 0.0008)], GAP, 8)
     # The dark behind: a wall across, its floor, and the beam the coupler hangs under.
-    grid(kit, "body", [[(22.90, y, z) for z in (-1.40, 1.40)] for y in (0.90, 1.41)], DARK, out=(1, 0, 0), whole=True)
-    grid(kit, "body", [[(x, 0.90, z) for z in (-1.40, 1.40)] for x in (21.6, 22.90)], UNDER, out=(0, -1, 0), whole=True)
-    box(kit, "body", 22.90, 23.14, 0.872, 0.900, -0.62, 0.62, APRON.but(grime=1), 0.006)
+    grid(kit, "body", [[(22.845, y, z) for z in (-1.434, 1.434)] for y in (0.90, 1.41)], DARK, out=(1, 0, 0), whole=True)
+    grid(kit, "body", [[(x, 0.90, z) for z in (-1.43, 1.43)] for x in (22.0, 22.845)], UNDER, out=(0, -1, 0), whole=True)
+    box(kit, "body", 22.84, 23.14, 0.872, 0.900, -0.62, 0.62, APRON.but(grime=1), 0.006)
     box(kit, "body", 22.92, 23.02, 1.30, 1.37, -0.48, 0.48, IRON, 0.01)
 
 
@@ -433,14 +443,14 @@ class Upright(Surface):
         return np.stack([np.full(u.shape, self.x), v, -u], -1)
 
 
-HOOD = Paint("#4a5054", 0.5, 0.25, 0.8)
+HOOD = Paint("#3a4044", 0.5, 0.25, 0.35)
 
 
 def coupler(kit):
     """The automatic coupler: cone and funnel in one plate, a lid with cut corners over it, a box of contacts on either side, its lever and hoses."""
     X, y = COUPLING_M, COUPLER_Y
     face = X
-    iron, greased = Paint("#6a6862", 0.42, 0.6, 0.8), Paint("#22201e", 0.25, 0.7, 0.3)
+    iron, greased = Paint("#55534e", 0.42, 0.6, 0.35), Paint("#22201e", 0.25, 0.7, 0.3)
     rod(kit, "body", (22.6, y, 0), (face - 0.24, y, 0), 0.095, IRON, 16)
     rod(kit, "body", (23.05, y, 0), (23.40, y, 0), 0.14, IRON, 18, edge=0.02)
     ahead = lambda u, v, h: np.stack([h, v, -u], -1)
@@ -465,7 +475,7 @@ def coupler(kit):
     box(kit, "body", face - 0.30, face - 0.02, 0.905, 0.930, 0.245, 0.395, iron, 0.004)
     lid = rounded([(face - 0.36, -0.44), (face - 0.09, -0.445), (face + 0.004, -0.33), (face + 0.004, 0.33), (face - 0.09, 0.445), (face - 0.36, 0.44)], 0.012, 2)
     put = lambda u, v, h: np.stack([u, 1.222 + h, v], -1)
-    plate(kit, "body", lid, 0.026, put, HOOD.but(colour="#565a5a"), edge=0.004, back=True)
+    plate(kit, "body", lid, 0.026, put, HOOD.but(colour="#4a4c4a"), edge=0.004, back=True)
     for z in (-0.405, 0.405):
         lathe(kit, "body", (face - 0.12, 1.248, z), (0, 1, 0), [(0.011, 0), (0.009, 0.006), (0, 0.007)], IRON, 6)
     # The lever that lets go, hoses for air and cables, in loops.
