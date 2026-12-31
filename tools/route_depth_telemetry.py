@@ -41,5 +41,5 @@ with open("speed_depth.csv","w") as fh:
 print("DEPTH TELEMETRY: total %.1f km  median-moving %.0f  max %.0f km/h"
       %(26.0, np.median(kmh[kmh>10]), kmh.max()))
 print("wrote speed_depth.csv — next: cp to routes/<id>/speed-ocr.csv, then"
-      " venv/bin/python tools/telemetry_emit.py write <id>")
+      " uv run python tools/telemetry_emit.py write <id>")
 print("DONE-ROUTE-DEPTH")

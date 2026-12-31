@@ -18,13 +18,11 @@ import YAML from "yaml";
 
 import { departures, lisbonDate, lisbonTime, trainOn } from "../src/content/timetable.ts";
 import { validate } from "../tools/schema-validate.ts";
-import { must, ROOT } from "./helpers.ts";
+import { must, PY, hasPython, ROOT } from "./helpers.ts";
 
 import type { Timetable, TrainAssignments } from "../schemas/types.js";
 
-const VENV_PY = path.join(ROOT, "venv/bin/python");
-const PY = fs.existsSync(VENV_PY) ? VENV_PY : "python3";
-const hasPython = spawnSync(PY, ["-c", "import jsonschema, yaml"]).status === 0;
+const hasDeps = hasPython(["jsonschema", "yaml"]);
 const run = promisify(execFile);
 
 const TRAINS = new Set([
@@ -131,7 +129,7 @@ test("Lisbon time holds through the year and on the days the clocks change", () 
   assert.equal(lisbonDate(new Date("2027-07-13T23:30:00Z")), "2027-07-14");
 });
 
-describe.skipIf(!hasPython)("a made-up feed", () => {
+describe.skipIf(!hasDeps)("a made-up feed", () => {
   const dir = temp();
   let tt: Timetable, printed: string;
   beforeAll(async () => {
@@ -229,7 +227,7 @@ describe.skipIf(!hasPython)("a made-up feed", () => {
   });
 });
 
-test.skipIf(!hasPython)("a trip that no rule fits is left out and named", async () => {
+test.skipIf(!hasDeps)("a trip that no rule fits is left out and named", async () => {
   const dir = temp();
   writeFeed(dir, [...TRIPS, { number: 5, category: "U", week: DAILY, stops: [["far", "09:00", "09:00"], ["olh", "09:09", "09:09"]] }]);
   await assert.rejects(importFeed(dir), (e: { code: number; stdout: string }) =>
@@ -238,7 +236,7 @@ test.skipIf(!hasPython)("a trip that no rule fits is left out and named", async 
   fs.rmSync(dir, { recursive: true });
 });
 
-test.skipIf(!hasPython)("a downloaded feed replaces the copy, unless it is broken, and is asked for when there is none", async () => {
+test.skipIf(!hasDeps)("a downloaded feed replaces the copy, unless it is broken, and is asked for when there is none", async () => {
   const dir = temp();
   writeFeed(dir, TRIPS);
   const copy = path.join(dir, "gtfs.zip"), given = path.join(dir, "download.zip"), broken = path.join(dir, "broken.zip");

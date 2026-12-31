@@ -23,13 +23,12 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
-import { loadTelemetry, must, ROOT } from "./helpers.ts";
+import { loadTelemetry, must, PY, hasPython, ROOT } from "./helpers.ts";
 
 const ROUTE_IDS = fs.readdirSync(path.join(ROOT, "routes"), { withFileTypes: true })
   .filter((d) => d.isDirectory()).map((d) => d.name).sort();
 
-const VENV_PY = path.join(ROOT, "venv/bin/python");
-const hasVenv = fs.existsSync(VENV_PY);
+const hasVenv = hasPython(["jsonschema"]);
 
 for (const id of ROUTE_IDS) {
   test(`${id}: the generated series says how it was produced`, () => {
@@ -58,7 +57,7 @@ test.skipIf(!hasVenv)("every regenerable Route reproduces its committed telemetr
   // Tesseract), so this shells out rather than reimplementing the transform —
   // a second implementation here would pass while the real writer drifted, which
   // is the exact failure ensen#9 step 1 deleted from the suite.
-  const out = execFileSync(VENV_PY, ["tools/telemetry_emit.py", "check"], {
+  const out = execFileSync(PY, ["tools/telemetry_emit.py", "check"], {
     cwd: ROOT, encoding: "utf8",
   });
   assert.match(out, /0 differ$/m, out);
@@ -76,7 +75,7 @@ test.skipIf(!hasVenv)("every regenerable Route reproduces its committed telemetr
 test.skipIf(!hasVenv)("the writer refuses a Route whose input is not in the repo", () => {
   let refused = null;
   try {
-    execFileSync(VENV_PY, ["tools/telemetry_emit.py", "write", "campolide-alverca"], {
+    execFileSync(PY, ["tools/telemetry_emit.py", "write", "campolide-alverca"], {
       cwd: ROOT, encoding: "utf8", stdio: "pipe",
     });
   } catch (e) {

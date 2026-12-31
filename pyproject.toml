@@ -1,0 +1,18 @@
+# The Python half of the repo's tooling — the scripts in tools/ that pnpm runs.
+# Not a package: uv only builds an environment for them (see uv.lock).
+#
+# Heavy R&D deps (numpy, opencv, torch, shapely…) stay out on purpose: they are
+# only needed by the media/scenery recipes in docs/media-reconstitution.md and
+# the README, which install them ad hoc.
+
+[project]
+name = "ensen-tools"
+version = "0"
+requires-python = ">=3.11"
+dependencies = [
+  "jsonschema>=4",
+  "pyyaml>=6",
+]
+
+[tool.uv]
+package = false

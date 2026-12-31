@@ -45,5 +45,5 @@ print("VO ROUTE: total %.1fkm median-moving %.0f max %.0f dep t12-18:%s"%(
   np.sum((kmh[1:]/3.6+kmh[:-1]/3.6)/2*dt)/1000, np.median(kmh[kmh>10]), kmh.max(),
   [int(round(kmh[j])) for j in (120,140,160,180)]))
 print("wrote speed_vo.csv — next: cp to routes/<id>/speed-ocr.csv, then"
-      " venv/bin/python tools/telemetry_emit.py write <id>")
+      " uv run python tools/telemetry_emit.py write <id>")
 print("DONE-VO-ROUTE")

@@ -28,7 +28,7 @@ Usage:
   python tools/ocr_overlay.py VIDEO --crop X,Y,W,H --workdir WD \
       --mode distance --line-km 61
   cp WD/series.csv routes/<id>/speed-ocr.csv
-  venv/bin/python tools/telemetry_emit.py write <id>     # needs `source` in telemetry.json
+  uv run python tools/telemetry_emit.py write <id>     # needs `source` in telemetry.json
 
   # crops can be pre-populated in WD/crops (e.g. from a disk-light streaming extract:
   #   URL=$(yt-dlp -f 299 -g URL); ffmpeg -i "$URL" -vf crop=W:H:X:Y,fps=2 WD/crops/%07d.png )
@@ -194,7 +194,7 @@ def main():
     print(f'      route.yaml   fps: {a.playback_fps}  frameCount: {dur * a.playback_fps}'
           '   (verify against ffprobe — a wrong value warps every distance)')
     print('      telemetry.json  author the `source` block, then'
-          ' venv/bin/python tools/telemetry_emit.py write <id>')
+          ' uv run python tools/telemetry_emit.py write <id>')
 
 
 if __name__ == '__main__':

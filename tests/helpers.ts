@@ -11,6 +11,7 @@
 //  driving measured Telemetry through the physics without a browser.
 // ─────────────────────────────────────────────────────────────────────────
 
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -76,6 +77,21 @@ export interface Cab {
 
 const ROOT = path.join(import.meta.dirname, "..");
 const readRepo = (rel: string) => fs.readFileSync(path.join(ROOT, rel), "utf8");
+
+// The Python the repo's tooling runs in: uv's project env (pyproject.toml) when it
+// has been synced, and the system python3 otherwise — a test whose deps are absent
+// checks that itself and skips, rather than failing on a machine that never synced.
+const PY = [path.join(ROOT, ".venv/bin/python"), path.join(ROOT, "venv/bin/python")]
+  .find((p) => fs.existsSync(p)) ?? "python3";
+/** True when that Python can import every module the tools need. */
+const hasPython = (modules: string[]): boolean => {
+  try {
+    execFileSync(PY, ["-c", `import ${modules.join(", ")}`], { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 // ── Loading a real Route package ─────────────────────────────────────────
 // Assembles a Route the same way route-package.ts does in the browser: the
@@ -368,7 +384,7 @@ export {
   STATIONS, posAtSourceT, mkRunner, mkNonStopRunner,
   DT, cab, kinds, firstOf, allOf, cmdsOf, penalty, must,
   ROOT, readRepo, loadRouteConfig, loadMeta, loadTelemetry, loadRouteYaml,
-  loadProfile, loadLines,
+  loadProfile, loadLines, PY, hasPython,
 };
 
 /** Node has no canvas for the Unit models to paint their textures on, so one that paints nothing stands in. */

@@ -30,4 +30,4 @@ d = sum(0.5 * (sm[i] + sm[i - 1]) / 3.6 * dt for i in range(1, n))
 print(f"wrote speed_kmh.csv — {int(n / FPS) + 1} rows, total {d:.0f} m, "
       f"end-speed {sm[-1]:.0f} km/h")
 print("next: cp speed_kmh.csv routes/<id>/speed-ocr.csv, then"
-      " venv/bin/python tools/telemetry_emit.py write <id>")
+      " uv run python tools/telemetry_emit.py write <id>")

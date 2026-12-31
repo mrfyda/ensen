@@ -17,7 +17,7 @@ URL=$(yt-dlp -f 299 -g <id>)
 ffmpeg -i "$URL" -vf crop=W:H:X:Y,fps=2 crops/%07d.png   # streams — stores only crops
 tools/ocr_overlay.py …                                   # writes WD/series.csv
 cp WD/series.csv routes/<id>/speed-ocr.csv
-venv/bin/python tools/telemetry_emit.py write <id>       # the ONE writer of telemetry.json
+uv run python tools/telemetry_emit.py write <id>       # the ONE writer of telemetry.json
 ```
 
 The measurement tools write a CSV and nothing else; `telemetry_emit.py` is the
@@ -25,7 +25,8 @@ only thing that writes `routes/<id>/telemetry.json`, from the `source` recipe in
 that file (ADR-0010 D9). `--emit` is gone — it wrote a JS format nothing reads.
 
 Env: `uv venv v && uv pip install opencv-python-headless numpy` + `tesseract`
-(brew). Re-encode invariants for recording.mp4 are in ADR-0004 (`+faststart`,
+(brew) for the OCR step (`tools/ocr_overlay.py`); the emitters themselves run in
+the project env (`uv run python …`, deps in `pyproject.toml`). Re-encode invariants for recording.mp4 are in ADR-0004 (`+faststart`,
 `-bf 0`, exact ffmpeg command).
 
 ## Campolide→Alverca (routes/campolide-alverca, route.mp4)
@@ -34,11 +35,13 @@ Env: `uv venv v && uv pip install opencv-python-headless numpy` + `tesseract`
 - Trim/re-encode:
   `ffmpeg -i cabview1080.mp4 -ss 68 -t 1450 -c:v libx264 -preset veryfast -g 30 -keyint_min 30 -sc_threshold 0 -bf 0 -crf 23 -an -movflags +faststart route_trim.mp4`
   then copy to the repo as `route.mp4` for playback.
-- R&D venv (telemetry tooling): `uv venv venv && uv pip install --python
-  venv/bin/python3 numpy opencv-python-headless jsonschema pyyaml` (add
-  `torch torchvision transformers` for the depth/RAFT experiments). `jsonschema`
-  + `pyyaml` are what let the emitters validate their own output against
-  `schemas/` before writing it (ensen#9 D9).
+- R&D venv (telemetry tooling): the project env `uv run python …` already has
+  `jsonschema` and `pyyaml`, which is what lets the emitters validate their own
+  output against `schemas/` before writing it (ensen#9 D9). The measurement
+  scripts need OpenCV and friends: `uv venv /tmp/rnd && VIRTUAL_ENV=/tmp/rnd uv
+  pip install numpy opencv-python-headless` (add `torch torchvision
+  transformers` for the depth/RAFT experiments), or `uv pip install --python
+  .venv/bin/python …` to widen the project env locally.
 - R&D scripts live in `tools/` (route_depth_telemetry.py, route_telemetry.py,
   absflow.py, calib.py, mkkeys.py, depth_test.py, raft_test2.py,
   gauge_calib.py, route_gauge.py).

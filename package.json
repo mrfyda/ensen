@@ -26,9 +26,9 @@
     "sound:check": "node tools/sound-check.ts",
     "schema:types": "node tools/schema-types.ts",
     "schema:check": "node tools/schema-check.ts",
-    "timetable": "python3 tools/cp_timetable.py",
-    "telemetry:check": "venv/bin/python tools/telemetry_emit.py check",
-    "route:gate": "python3 tools/route_gate.py"
+    "timetable": "uv run python tools/cp_timetable.py",
+    "telemetry:check": "uv run python tools/telemetry_emit.py check",
+    "route:gate": "uv run python tools/route_gate.py"
   },
   "dependencies": {
     "mp4box": "2.4.1",
