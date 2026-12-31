@@ -131,7 +131,7 @@ export function driveFrom(menu: Menu, parts: string[]): Screen {
   let stations: ReturnType<typeof foundIn> = [], sel = 0;
   const go = ({ rail, station }: (typeof stations)[number]) => menu.go("drive", ...placeIn(rail.country), station.id);
   /** Its name as it is written there, and its country where that is another. */
-  const more = ({ rail: its, station: { local } }: (typeof stations)[number]) => { const said = [...(local ? [`<span lang="ja">${local}</span>`] : []), ...(its === rail ? [] : [its.country.name])].join(", "); return said && `<small>${said}</small>`; };
+  const more = ({ rail: its, station: { local } }: (typeof stations)[number]) => { const said = [...(local ? [`<span lang="${its.country.lang}">${local}</span>`] : []), ...(its === rail ? [] : [its.country.name])].join(", "); return said && `<small>${said}</small>`; };
   function seek() {
     stations = foundIn(rail!, field.value);
     sel = stepped(stations.length, sel, 0);
