@@ -13,7 +13,7 @@ import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 import { LAMPLIT_GLOW, painted, PAPER_GLOW, undrawn } from "./cab-kit.ts";
-import { CAB_LIT, CAB_RAYS, CabRays } from "./cab-rays.ts";
+import { CAB_LIT, CAB_RAYS, CabRays, SHINE } from "./cab-rays.ts";
 import { GLOW, loadShapes } from "./gltf.ts";
 
 import type { CabCard, CabModel, CabState, CardForm } from "../content/trains.ts";
@@ -45,7 +45,6 @@ export interface BakedCab {
   turn(part: string, axis: "x" | "z", angle: number): void;
   /** What the sky sends in at the windows, what little light there is besides, and what else there is outside. */
   light(sky: THREE.Color, rest: number, into: CabLight | null): void;
-  mirrorsRoom: boolean;
   openings: Opening[];
   card?: CabCard;
 }
@@ -274,21 +273,21 @@ const SHEET: THREE.MeshStandardMaterialParameters = { transparent: true, depthWr
 /** How a part stands: its axes, x, y and z, and its place. */
 const standing = (twelve: number[]) => new THREE.Matrix4().fromArray(twelve.flatMap((v, i) => (i % 3 === 2 ? [v, i === 11 ? 1 : 0] : [v])));
 
-/** Loads the file and its light map, and builds all of the cab but what is drawn by the game. `look`: with the shine that cabs lit live have, or in all as those made in code. */
-async function shapesOf<M extends CabShape & Pick<More, "moving">>(file: string, lightMap: string, look: "own" | "shine" | "code", emittersOf: (more: M) => Emitter[] = () => []) {
+/** Loads the file and its light map, and builds all of the cab but what is drawn by the game. `asCode`: to look as those lit live, which shine all over; else only small things do. */
+async function shapesOf<M extends CabShape & Pick<More, "moving">>(file: string, lightMap: string, asCode: boolean, emittersOf: (more: M) => Emitter[] = () => []) {
   const [shapes, light] = await Promise.all([loadShapes(file), new THREE.TextureLoader().loadAsync(lightMap)]);
   const more = shapes.more as unknown as M, { eye, moving } = more, group = new THREE.Group(), root = new THREE.Group(), names = Object.keys(moving);
   root.position.fromArray(eye).negate();
   group.add(root);
   light.flipY = false; light.generateMipmaps = false; light.minFilter = THREE.LinearFilter;
   // Two lights without colour side by side, or one with it.
-  if (look === "code") light.format = THREE.RedFormat; else light.colorSpace = THREE.SRGBColorSpace;
+  if (asCode) light.format = THREE.RedFormat; else light.colorSpace = THREE.SRGBColorSpace;
   const wear = wearTile(), chips = chipTile();
   for (const t of [wear, chips]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 8; t.needsUpdate = true; }
   // After the parts one more, which never moves.
   const rest = names.map((n) => standing(moving[n])), stand = [...rest.map((m) => m.clone()), new THREE.Matrix4()], sky = new THREE.Color(), cabRest = { value: 0 }, straight = new THREE.Matrix3();
-  const rays = new CabRays(more, emittersOf(more), look !== "own");
-  if (look === "code") rays.defines.AS_CODE = "";
+  const rays = new CabRays(more, emittersOf(more)), code = { ...SHINE, AS_CODE: "" };
+  const large = asCode ? { ...rays.defines, ...code } : rays.defines, small = asCode ? large : { ...rays.defines, ...SHINE };
   const uniforms: Record<string, THREE.IUniform> = { ...rays.uniforms, wearMap: { value: wear }, chipMap: { value: chips }, lightPicture: { value: light }, cabSky: { value: sky }, cabRest, parts: { value: stand }, normalMatrix_: { value: straight } };
 
   const add = (name: string, geometry: THREE.BufferGeometry, material: THREE.Material, order = 0) => {
@@ -300,13 +299,13 @@ async function shapesOf<M extends CabShape & Pick<More, "moving">>(file: string,
   const once = (name: string) => (shapes.get(name) ?? []).map((g) => g.clone());
   const some = (name: string, all: THREE.BufferGeometry[], material: () => THREE.Material, order = 0) => (all.length ? add(name, joined(all), material(), order) : null);
   const room = once("room").map((it) => { it.setAttribute("lit", it.getAttribute("uv")); it.deleteAttribute("uv"); return it; });
-  const roomPaint = cabMaterial("room", rays.defines, uniforms);
+  const roomPaint = cabMaterial("room", large, uniforms);
   const all = room.map((g) => add("room", g, roomPaint, 0.5));      // after the small things that stand before it
-  some("parts", [...once("parts"), ...once("beyond")].map(apart), () => cabMaterial("corners", rays.defines, uniforms));
-  some("cloth", once("cloth").map(apart), () => cabMaterial("cloth", rays.defines, uniforms));
+  some("parts", [...once("parts"), ...once("beyond")].map(apart), () => cabMaterial("corners", small, uniforms));
+  some("cloth", once("cloth").map(apart), () => cabMaterial("cloth", large, uniforms));
   const pieces = names.flatMap((n, i) => once(n).map((g) => numbered(apart(g), i)));
-  if (pieces.length) add("moving", joined(pieces), cabMaterial("moving", rays.defines, uniforms, stand.length)).frustumCulled = false;
-  some("glass", once("glass").map(apart), () => cabMaterial("glass", rays.defines, uniforms, 0, {
+  if (pieces.length) add("moving", joined(pieces), cabMaterial("moving", small, uniforms, stand.length)).frustumCulled = false;
+  some("glass", once("glass").map(apart), () => cabMaterial("glass", large, uniforms, 0, {
     color: 0x000000, transparent: true, opacity: 0.05, depthWrite: false,
     blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
   }), 2);
@@ -316,7 +315,7 @@ async function shapesOf<M extends CabShape & Pick<More, "moving">>(file: string,
   return {
     more, group, names, rest, stand, once, add, openings: rays.openings,
     /** For what is drawn by the game. `parts`: whether some of it moves. */
-    sheet: (map: THREE.Texture, o: THREE.MeshStandardMaterialParameters, parts = false) => cabMaterial("prints", rays.defines, uniforms, parts ? stand.length : 0, { map, ...o }),
+    sheet: (map: THREE.Texture, o: THREE.MeshStandardMaterialParameters, parts = false) => cabMaterial("prints", large, uniforms, parts ? stand.length : 0, { map, ...o }),
     light(open: THREE.Color, little: number, into: CabLight | null) {
       sky.copy(open);
       cabRest.value = little + rays.take(open, into);
@@ -333,8 +332,8 @@ function shine(geometry: THREE.BufferGeometry, on: boolean, matt = PAPER_MATT): 
 }
 
 /** A cab made in Blender, with its prints, and its paper if it has a place for one. */
-export async function bakedCab(file: string, lightMap: string, prints: Record<string, Print>, paper?: Paper, shines = false): Promise<BakedCab> {
-  const cab = await shapesOf<More>(file, lightMap, shines ? "shine" : "own", ({ prints: places }) => Object.entries(prints).flatMap(([name, { lights }]) => {
+export async function bakedCab(file: string, lightMap: string, prints: Record<string, Print>, paper?: Paper): Promise<BakedCab> {
+  const cab = await shapesOf<More>(file, lightMap, false, ({ prints: places }) => Object.entries(prints).flatMap(([name, { lights }]) => {
     const place = places[name];
     if (!lights || !place) return [];
     const x = new THREE.Vector3(...place.x), y = new THREE.Vector3(...place.y), area = 4 * x.length() * y.length() * (place.round ? Math.PI / 4 : 1);
@@ -351,7 +350,7 @@ export async function bakedCab(file: string, lightMap: string, prints: Record<st
   }
   const turned = new THREE.Matrix4();
   return {
-    group, eye, card, openings: cab.openings, light: cab.light, mirrorsRoom: shines,
+    group, eye, card, openings: cab.openings, light: cab.light,
     turn(part, axis, angle) {
       const i = names.indexOf(part);
       stand[i].copy(rest[i]).multiply(axis === "x" ? turned.makeRotationX(angle) : turned.makeRotationZ(angle));
@@ -398,7 +397,7 @@ function onOneSheet(all: Map<THREE.Texture | null, number>): { sheet: THREE.Text
 
 /** A cab made in code as the file has it with its light: assets/models/<id>-cab.glbz. Where that does not come, or is of another cab, as `make` makes it. */
 export async function litCab(id: string, make: () => Promise<CabModel>): Promise<CabModel> {
-  const coming = shapesOf<Made & Pick<More, "moving">>(`assets/models/${id}-cab.glbz`, `assets/models/${id}-cab.webp`, "code").catch((err: unknown) => { console.warn(`${id}: the light of its cab did not come`, err); return null; });
+  const coming = shapesOf<Made & Pick<More, "moving">>(`assets/models/${id}-cab.glbz`, `assets/models/${id}-cab.webp`, true).catch((err: unknown) => { console.warn(`${id}: the light of its cab did not come`, err); return null; });
   const made = await undrawn(make).catch(make), cab = await coming;
   if (!cab) return make();
   const nodes: THREE.Object3D[] = [], { more, group, rest, stand } = cab;
@@ -479,7 +478,7 @@ export async function litCab(id: string, make: () => Promise<CabModel>): Promise
   }
   const movers = more.moves.map((node) => nodes[node]);
   return {
-    group, seat: made.seat, openings: cab.openings, light: cab.light, card, mirrorsRoom: true,
+    group, seat: made.seat, openings: cab.openings, light: cab.light, card,
     update(s: CabState, dt: number) {
       const moving = made.update(s, dt);
       movers.forEach((it, i) => { it.updateWorldMatrix(true, false); stand[i].copy(it.matrixWorld); });

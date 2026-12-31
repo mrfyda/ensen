@@ -112,6 +112,8 @@ const glintOf = ([x, y, z, share]: (typeof WINDOW_LIGHTS)[number]) => { const l 
     d *= clamp(rest / max(square, 1e-4), 0.0, 1.0); rest = max(0.0, rest - square);
     #endif` : ""}
     gleam += d * vec2(1.0, pow5(1.0 - lh));`; };
+/** For a material in which what is polished mirrors the room of bright windows that cab-view.ts makes up, and not what is outside, and has the glint of the window lights. */
+export const SHINE = { ROOM: "", BEAM: "" };
 /** What they give and their glint, all told: a few fixed terms, for they stand still. */
 const GLINTS = `
   #ifdef BEAM
@@ -128,7 +130,7 @@ const GLINTS = `
     gleam *= reach / on;
     #endif
     on = 0.0;${BEHIND.map(glintOf).join("")}
-    vec3 daylight = cabSky * ${BEAMS_IN.toFixed(4)};
+    vec3 daylight = cabSky * (shines * ${BEAMS_IN.toFixed(4)});
     reflectedLight.directSpecular += daylight * (glint * gleam.x + (1.0 - glint) * gleam.y) * ${(1 / Math.PI).toFixed(4)};
     #ifdef AS_CODE
     reflectedLight.directDiffuse += daylight * (reach + on) * BRDF_Lambert(diffuseColor.rgb * (1.0 - metalnessFactor));
@@ -164,8 +166,16 @@ export const CAB_LIT = `
       shone += light;
       sparkled += light * (wide / (d * d * (0.4 + 4.0 * lh * lh * (material.roughness + 0.5))));
     }
-    #ifndef ROOM
-    if (vFinish.x < DULL && seen > 0.0015) barred = wayOut(vAt, mirrored, dullSoft, 60.0, fine, where);
+    #ifdef AS_CODE
+    const float shines = 1.0;
+    #elif defined(ROOM)
+    // Rims, toggles and small levers have a little metal in their paint, black housings and keys none.
+    float shines = step(0.05, vFinish.y);
+    #else
+    const float shines = 0.0;
+    #endif
+    #ifndef AS_CODE
+    if (shines < 0.5 && vFinish.x < DULL && seen > 0.0015) barred = wayOut(vAt, mirrored, dullSoft, 60.0, fine, where);
     #endif
     reflectedLight.directDiffuse += shone * BRDF_Lambert(diffuseColor.rgb * (1.0 - metalnessFactor));
     reflectedLight.directSpecular += sparkled * glint * ${(1 / Math.PI).toFixed(4)};
@@ -177,11 +187,12 @@ export const CAB_LIT = `
     }
     ${GLINTS}
     #ifdef ROOM
-    radiance += getIBLRadiance(geometryViewDir, normal, material.roughness);
-    #else
+    if (shines > 0.5) radiance += getIBLRadiance(geometryViewDir, normal, material.roughness);
+    #endif
+    #ifndef AS_CODE
     float rim = 0.03 + dullSoft;
     vec3 beyond = mix(mirrorLand, mix(mirrorLow, mirrorTop, smoothstep(0.05, 0.9, mirrored.y)), smoothstep(-rim, rim, mirrored.y));
-    radiance += mix((cabSky * 0.05 + cabRest * 0.35) * (0.25 + 0.75 * smoothstep(0.0, 0.16, seen)), beyond, barred);
+    if (shines < 0.5) radiance += mix((cabSky * 0.05 + cabRest * 0.35) * (0.25 + 0.75 * smoothstep(0.0, 0.16, seen)), beyond, barred);
     #endif
   }`;
 
@@ -197,8 +208,7 @@ export class CabRays {
   private readonly seen = new THREE.DataTexture(new Uint8Array(ALONG * OPENINGS * 4), ALONG, OPENINGS);
   private readonly moving: { i: number; part: string; a: THREE.Vector3; b: THREE.Vector3 }[];
 
-  /** `shine`: what is polished mirrors the room of bright windows that cab-view.ts makes up, and not what is outside, and has the glint of the window lights. */
-  constructor(shape: CabShape, emitters: Emitter[], shine = false) {
+  constructor(shape: CabShape, emitters: Emitter[]) {
     this.shape = shape;
     this.eye = new THREE.Vector3().fromArray(shape.eye);
     const v = (p: THREE.Vector3Tuple) => new THREE.Vector3(...p), axis = (p: THREE.Vector3Tuple) => { const a = v(p), long = a.length(); return new THREE.Vector4(a.x / long, a.y / long, a.z / long, long); };
@@ -215,7 +225,7 @@ export class CabRays {
     for (const t of [half, this.seen]) { t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; }
     this.openings = windows.map(({ at, x, y }) => ({ at: v(at).sub(this.eye), x: v(x), y: v(y) }));
     this.moving = rods.flatMap(({ a, b, part }, i) => (part ? [{ i, part, a: v(a), b: v(b) }] : []));
-    this.defines = { WINDOWS: windows.length, SCREENS: screens.length, RODS: rods.length, RODS_TOP: ledges[0].y.toFixed(3), ...(shine ? { ROOM: "", BEAM: "" } : {}), ...(shape.reach ? { HIGHEST: "" } : {}) };
+    this.defines = { WINDOWS: windows.length, SCREENS: screens.length, RODS: rods.length, RODS_TOP: ledges[0].y.toFixed(3), ...(shape.reach ? { HIGHEST: "" } : {}) };
     const nothing = { at: new THREE.Vector3(), out: new THREE.Vector3(0, 1, 0), color: new THREE.Color(0) }, lit = pad(emitters, EMITTERS, nothing);
     this.uniforms = {
       winAt: { value: windows.map(({ at, round }) => new THREE.Vector4(...at, round)) }, winX: { value: windows.map(({ x }) => axis(x)) }, winY: { value: windows.map(({ y }) => axis(y)) }, winIn: { value: windows.map(({ at, x, y }) => { const n = v(x).cross(v(y)).normalize(); return new THREE.Vector4(n.x, n.y, n.z, n.dot(v(at))); }) },
