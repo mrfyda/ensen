@@ -27,6 +27,7 @@ UNEVEN = (0.035, 0.006)                                    # how far, by its own
 PRINTED = (0.3, 0.3, 0.3)                                  # what is printed throws back as much light as grey does
 RODS = 10
 AS_LIVE = 1.03                                             # how bright what the Driver has before them is, by what it is when the game lights it live
+LESS_SUN = {"cp-ld-1400": 0.25, "cp-ld-1400-turned": 0.25}  # by eye: the share of the sun's light that counts in a cab all cream with windows all round, whose paint would lose its colour
 LINING = 0.5                                               # square metres from which what bears a picture is a wall: it stands in the light's way, and has the light asked at its own corners
 BESIDE = 0.0002                                            # walls nearer to each other than that lie in one plane (m)
 OUTSIDE = 0.3                                              # the most light of the sky on what is seen through a window, such as a locomotive's own hood: with all of it that would be paler than when lit live
@@ -510,7 +511,7 @@ def main():
     (folder / f"{name}-cab.json").write_text(json.dumps(dict(
         eye=[0, 0, 0], nodes=made["nodes"], corners=int(sum(m["count"] for m in made["meshes"])), bears=bearing, moves=[p["node"] for p in made["parts"]],
         moving={ob.name: frames[int(ob.name[5:])].twelve for ob in moving}, frames=[f.twelve for f in frames],
-        windows=[dict(at=place(at), x=place(x), y=place(y), round=round(r, 4)) for at, x, y, r in windows], screens=[dict(at=place(at), x=place(x), y=place(y)) for _, _, at, x, y in screens], rods=rods, ledges=ledges, reach="highest", sun=round(min(1.0, used), 2), **({"stains": made["stains"]} if made.get("stains") else {}))))
+        windows=[dict(at=place(at), x=place(x), y=place(y), round=round(r, 4)) for at, x, y, r in windows], screens=[dict(at=place(at), x=place(x), y=place(y)) for _, _, at, x, y in screens], rods=rods, ledges=ledges, reach="highest", sun=LESS_SUN.get(name, round(min(1.0, used), 2)), **({"stains": made["stains"]} if made.get("stains") else {}))))
     daylight.save_greys([picture[:, :, :3] @ (0.2126, 0.7152, 0.0722), beam[:, :, 0]], folder / f"{name}-cab.webp")
     bpy.ops.wm.save_as_mainfile(filepath=str(folder / f"{name}-cab.blend"), compress=True)
     bpy.ops.export_scene.gltf(
