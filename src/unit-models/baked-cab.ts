@@ -22,7 +22,7 @@ import type { Paint } from "./cab-kit.ts";
 import type { CabShape, Emitter } from "./cab-rays.ts";
 
 /** A printed face: how it is drawn, how many points wide and high, how much of its light it gives itself, and how much of what falls on it. */
-export interface Print { wide: number; high: number; paint: Paint; glow: number; matt?: number; rough?: number; /** What it gives in the dark, on average, where that lights what is round it. */ lights?: THREE.Vector3Tuple }
+export interface Print { wide: number; high: number; paint: Paint; glow: number; matt?: number; rough?: number; /** What it gives in the dark, on average, where that lights what is round it. */ lights?: THREE.Vector3Tuple; /** Has a sheet of its own, on which `redraw` paints it anew. */ live?: true }
 /** Where a print is: its middle, and from there to its right-hand and its upper edge; and the light at its corners. */
 interface Placed { at: THREE.Vector3Tuple; x: THREE.Vector3Tuple; y: THREE.Vector3Tuple; round?: true; light: [number, number, number, number] }
 /** Paper for the timetable, and how far the Driver bends over it. */
@@ -47,6 +47,8 @@ export interface BakedCab {
   turn(part: string, axis: "x" | "z", angle: number): void;
   /** How much of its light a print gives itself from now on: a lamp behind it. */
   shine(print: string, glow: number): void;
+  /** Paints a live print again. */
+  redraw(print: string): void;
   /** What the sky sends in at the windows, what little light there is besides, and what else there is outside. */
   light(sky: THREE.Color, rest: number, into: CabLight | null): void;
   openings: Opening[];
@@ -354,8 +356,9 @@ export async function bakedCab(file: string, lightMap: string, prints: Record<st
   }));
   const { more: { eye, prints: places }, group, names, rest, stand } = cab;
   const print = (name: string, { sheet, geometry }: Pick<ReturnType<typeof printed>, "sheet" | "geometry">) => cab.add(name, geometry, cab.sheet(sheet, SHEET), 1);
-  const all = printed(prints, places);
+  const some = (live: boolean) => Object.fromEntries(Object.entries(prints).filter(([, p]) => Boolean(p.live) === live)), all = printed(some(false), places);
   print("prints", all);
+  const live = new Map(Object.entries(some(true)).map(([name, p]) => { const own = printed({ [name]: p }, places, p.wide); print(name, own); return [name, own.sheet]; }));
   let card: CabCard | undefined;
   if (paper) {
     const { form, lean, at, x, y } = paper, { sheet, geometry } = printed({ card: { ...form, paint: () => {}, glow: PAPER_GLOW, matt: PAPER_MATT, rough: 0.95 } }, { card: paper }, form.wide);
@@ -374,6 +377,11 @@ export async function bakedCab(file: string, lightMap: string, prints: Record<st
       if (finish.getW(from) === own) return;
       for (let i = from; i < to; i++) finish.setW(i, own);
       finish.needsUpdate = true;
+    },
+    redraw(name) {
+      const sheet = live.get(name)!, c = (sheet.image as HTMLCanvasElement).getContext("2d")!;
+      c.save(); prints[name].paint(c); c.restore();
+      sheet.needsUpdate = true;
     },
   };
 }
