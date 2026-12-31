@@ -7,5 +7,5 @@ const rest = ({ from, to, back }: Part) => Object.entries({ from, to, back }).ma
 
 /** A filmed Route. */
 export const routeHref = (id: string, part: Part = {}) => `route.html?route=${encodeURIComponent(id)}${rest(part)}`;
-/** A train of the timetable. The date is the one CP runs it under. */
+/** A train of Portugal's timetable. The date is the one CP runs it under. Another country's has `&country=` too (countries.ts). */
 export const serviceHref = (number: number, date: string, part: Part = {}) => `route.html?service=${number}&date=${date}${rest(part)}`;

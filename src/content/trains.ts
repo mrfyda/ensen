@@ -150,6 +150,8 @@ export interface UnitCar {
 
 /** A Unit as the engine holds it: its profile data, with its skin built. */
 export type Train = Omit<TrainProfile, "hud" | "model"> & {
+  /** The name of the Unit whose body and cab it goes about in. */
+  borrowed?: string;
   hud: HudSkin | null;
   /** Loads the exterior model on demand — it brings three.js with it. */
   model: (() => Promise<UnitModel>) | null;
@@ -237,6 +239,14 @@ export function loadTrain(id: string): Promise<Train> {
   let train = loaded.get(id);
   if (!train) loaded.set(id, train = fetchTrain(id));
   return train;
+}
+
+/** A Unit as a drive over a Network shows it: one with no body and cab of its own in those of its stand-in. */
+export async function loadUnit(id: string): Promise<Train> {
+  const train = await loadTrain(id);
+  if (!train.standIn || train.model) return train;
+  const { hud, model, name } = await loadTrain(train.standIn);
+  return { ...train, hud, model, borrowed: name };
 }
 
 async function fetchTrain(id: string): Promise<Train> {

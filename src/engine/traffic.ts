@@ -943,7 +943,7 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
   function told(id: number, aspect: Aspect, distanceM: number, stopM: number | null): SignalAhead {
     const { name = null, kind, assumed = false, system } = plan.signals[id], { block } = plan.systems[system];
     const standS = standNow({ id }), stood = waited.signal === id ? waited : null;
-    return { id, name, kind, assumed, order: kind === "starting" && (block === "telephone" || block === "simplified"), aspect, distanceM, stopM,
+    return { id, name, kind, assumed, order: block === "unsigned" || (kind === "starting" && (block === "telephone" || block === "simplified")), aspect, distanceM, stopM,
       standS, leftS: standS === null || stood?.goes ? 0 : Math.max(1, standS - (stood?.s ?? 0)), block, cascais: isCascais(plan, plan.signals[id]) };
   }
 

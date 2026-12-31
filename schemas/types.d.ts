@@ -756,6 +756,10 @@ export interface TrainProfile {
    */
   model?: string | null;
   /**
+   * Another Unit, by its id, whose body and cab a drive over a Network shows for as long as this one has none of its own. The game says so. A filmed Route does not look at it.
+   */
+  standIn?: string;
+  /**
    * Where the spec came from. Per-unit research is an ingestion STEP, not a download.
    *
    * @minItems 1
@@ -1017,11 +1021,15 @@ export interface RailwayNetwork {
      * Whose stopping patterns the paths are.
      */
     timetable: string;
+    /**
+     * Where the posted speed limits come from, where that is not the map.
+     */
+    limits?: string;
   };
   /**
-   * ETRS89 / Portugal TM06: metres east and north, true to scale.
+   * The country's own: metres east and north, true to scale. Portugal's is EPSG:3763, ETRS89 / Portugal TM06.
    */
-  grid: "EPSG:3763";
+  grid: string;
   /**
    * Side of a square, m. Piece `<x>_<y>` covers x·cellM to (x+1)·cellM east, and the same north.
    */
@@ -1366,9 +1374,10 @@ export interface NetworkSignals {
    */
   systems: {
     /**
-     * automatic: signals divide the line and each shows the next. automatic-distants: at least two blocks from station to station, with distant signals. interposed: one block from station to station, electrically locked. telephone: the same, by telephone. simplified: the same, by orders to the train.
+     * automatic: signals divide the line and each shows the next. automatic-distants: at least two blocks from station to station, with distant signals. interposed: one block from station to station, electrically locked. telephone: the same, by telephone. simplified: the same, by orders to the train. unsigned: the same, on a railway whose signals the game does not know: none is drawn, and every order to go comes on the screen.
      */
-    block: "automatic" | "automatic-distants" | "interposed" | "telephone" | "simplified";
+    block:
+      "automatic" | "automatic-distants" | "interposed" | "telephone" | "simplified" | "unsigned";
     /**
      * convel: Convel (Ebicab 700). brake: the Cascais line's automatic braking. Absent: none.
      */
@@ -1906,9 +1915,9 @@ export interface Scenery {
     }[];
   };
   /**
-   * ETRS89 / Portugal TM06: metres east and north, true to scale.
+   * The network's own grid.
    */
-  grid: "EPSG:3763";
+  grid: string;
   /**
    * Side of a square, m. Piece `<x>_<y>` covers x·cellM to (x+1)·cellM east, and the same north.
    */
@@ -2258,6 +2267,10 @@ export interface Timetable {
     to: string;
   };
   credits: string;
+  /**
+   * Whose clocks its times are read on, by its name in the IANA database. Absent: Europe/Lisbon.
+   */
+  timeZone?: string;
   /**
    * @minItems 1
    */

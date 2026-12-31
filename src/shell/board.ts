@@ -3,6 +3,9 @@
 //  words for times, days and distances. Every clock reading here is Lisbon's.
 // ─────────────────────────────────────────────────────────────────────────
 
+import { PORTUGAL } from "../content/countries.ts";
+import { clocksOf } from "../content/timetable.ts";
+
 import type { Call, Station, TimetabledTrain } from "../content/timetable.ts";
 import type { Timetable } from "../../schemas/types.js";
 
@@ -16,10 +19,7 @@ export interface Board {
   weight(id: string): number;
 }
 
-/** CP's own names for its categories. */
-export const CATEGORIES: Record<string, string> = {
-  AP: "Alfa Pendular", IC: "Intercidades", IR: "InterRegional", R: "Regional", U: "Urbano",
-};
+export const CATEGORIES = PORTUGAL.categories;
 
 const MINUTE = 60_000, DAY = 86_400_000, FOUND = 10;
 
@@ -60,13 +60,11 @@ export function openBoard(tt: Timetable): Board {
 }
 
 // ── Words for times, days and distances ───────────────────────────────────
-const LISBON = new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Lisbon", hour: "2-digit", minute: "2-digit", second: "2-digit" });
-
 /** Lisbon's clock at a moment, in hours and minutes. */
 export const lisbonClock = (at: Date) => lisbonTimeOf(at).slice(0, 5);
 
 /** The same with seconds. */
-export const lisbonTimeOf = (at: Date) => LISBON.format(at);
+export const lisbonTimeOf = clocksOf({}).time;
 
 const DATE = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" });
 const DATE_YEAR = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long", year: "numeric" });

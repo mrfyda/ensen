@@ -1,5 +1,6 @@
 // ─────────────────────────────────────────────────────────────────────────
-//  TIMETABLE — every train CP runs, from the file `pnpm timetable` writes.
+//  TIMETABLE — every train CP runs, from the file `pnpm timetable` writes; or those
+//  of another country, from a file of the same shape.
 //
 //  Two questions: what leaves a station between two moments, and where and when
 //  one train calls. Moments are `Date`s, so nothing outside this module has to
@@ -8,6 +9,7 @@
 // ─────────────────────────────────────────────────────────────────────────
 
 import { assertContent, timetableProblems } from "./content-invariants.ts";
+import { PORTUGAL } from "./countries.ts";
 import { fetchJson } from "./fetch-json.ts";
 
 import type { Timetable } from "../../schemas/types.js";
@@ -51,27 +53,47 @@ const TIMETABLE = "timetable/timetable.json";
 const HALF_MINUTE = 30_000, HOUR = 3_600_000, DAY = 24 * HOUR;
 
 /** Throws MissingFile where `pnpm timetable` has not made it. */
-export async function loadTimetable(): Promise<Timetable> {
-  const data = await fetchJson<Timetable>(TIMETABLE);
-  assertContent(TIMETABLE, timetableProblems(data));
+export async function loadTimetable({ folder } = PORTUGAL): Promise<Timetable> {
+  const file = folder + TIMETABLE, data = await fetchJson<Timetable>(file);
+  assertContent(file, timetableProblems(data));
   return data;
 }
 
-// ── Lisbon's clock ────────────────────────────────────────────────────────
-const zone = new Intl.DateTimeFormat("en", { timeZone: "Europe/Lisbon", timeZoneName: "longOffset" });
-const offset = (ms: number) => (zone.format(ms).endsWith("+01:00") ? HOUR : 0);
-
-/** `wall` is a Lisbon clock reading written as if it were UTC. The hour the clocks skip in March reads as the hour after; the one they repeat in October, as the first. */
-const fromWall = (wall: number) => wall - offset(wall - HOUR);
-
-/** The moment Lisbon's clocks read `time` ("HH:MM") on `date` ("YYYY-MM-DD"). */
-export function lisbonTime(date: string, time: string): Date {
-  return new Date(fromWall(Date.parse(`${date}T${time}Z`)));
+// ── Clocks ────────────────────────────────────────────────────────────────
+/** The clocks of one time zone. */
+export interface Clocks {
+  /** The moment they read `time` ("HH:MM") on `date` ("YYYY-MM-DD"). */
+  moment(date: string, time: string): Date;
+  date(at: Date): string;
+  /** What they read, as "HH:MM:SS". */
+  time(at: Date): string;
+  /** `wall` is a reading of theirs written as if it were UTC. An hour they skip reads as the hour after; one they repeat, as the first. */
+  fromWall(wall: number): number;
 }
 
-export function lisbonDate(at: Date): string {
-  return new Date(at.getTime() + offset(at.getTime())).toISOString().slice(0, 10);
+function clocksIn(timeZone: string): Clocks {
+  const zone = new Intl.DateTimeFormat("en", { timeZone, timeZoneName: "longOffset" }), day = new Intl.DateTimeFormat("en-GB", { timeZone, hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  const offset = (ms: number) => { const v = /([+-])(\d\d):(\d\d)$/.exec(zone.format(ms)); return v ? (v[1] === "-" ? -1 : 1) * (Number(v[2]) * HOUR + Number(v[3]) * 60_000) : 0; };
+  // The furthest ahead they ever are: in summer on one side of the equator, in winter on the other.
+  const most = Math.max(offset(Date.UTC(2027, 0)), offset(Date.UTC(2027, 6))), fromWall = (wall: number) => wall - offset(wall - most);
+  return {
+    fromWall,
+    moment: (date, time) => new Date(fromWall(Date.parse(`${date}T${time}Z`))),
+    date: (at) => new Date(at.getTime() + offset(at.getTime())).toISOString().slice(0, 10),
+    time: (at) => day.format(at),
+  };
 }
+
+const LISBON = "Europe/Lisbon", clocks = new Map<string, Clocks>();
+/** The clocks a timetable's times are read on. */
+export function clocksOf({ timeZone = LISBON }: Pick<Timetable, "timeZone">): Clocks {
+  let found = clocks.get(timeZone);
+  if (!found) clocks.set(timeZone, found = clocksIn(timeZone));
+  return found;
+}
+
+export const lisbonTime = (date: string, time: string): Date => clocksOf({}).moment(date, time);
+export const lisbonDate = (at: Date): string => clocksOf({}).date(at);
 
 // ── The two questions ─────────────────────────────────────────────────────
 function runsOn(tt: Timetable, trip: Trip, date: string): boolean {
@@ -81,8 +103,8 @@ function runsOn(tt: Timetable, trip: Trip, date: string): boolean {
 // GTFS counts from twelve hours before noon, which would shift the small hours of a
 // clock-change day by one. CP lists those trains unshifted, so only the first departure
 // is a clock reading and the rest is time elapsed since.
-function firstDeparture(trip: Trip, date: string): number {
-  return fromWall(Date.parse(date) + trip.start * HALF_MINUTE);
+function firstDeparture(tt: Timetable, trip: Trip, date: string): number {
+  return clocksOf(tt).fromWall(Date.parse(date) + trip.start * HALF_MINUTE);
 }
 
 function describe(tt: Timetable, trip: Trip, date: string): TimetabledTrain {
@@ -94,16 +116,16 @@ function describe(tt: Timetable, trip: Trip, date: string): TimetabledTrain {
 export function departures(tt: Timetable, stationId: string, from: Date, to: Date): Departure[] {
   const station = tt.stations.findIndex((s) => s.id === stationId);
   if (station < 0) throw new Error(`no station "${stationId}" in the timetable`);
-  const found: Departure[] = [];
-  const lastDay = Date.parse(lisbonDate(to));
-  for (let day = Date.parse(lisbonDate(from)) - DAY; day <= lastDay; day += DAY) {
+  const found: Departure[] = [], dateOf = clocksOf(tt).date;
+  const lastDay = Date.parse(dateOf(to));
+  for (let day = Date.parse(dateOf(from)) - DAY; day <= lastDay; day += DAY) {
     const date = new Date(day).toISOString().slice(0, 10);
     for (const trip of tt.trips) {
       const { pattern, dep } = tt.timings[trip.timing];
       const { stations } = tt.patterns[pattern];
       const call = stations.indexOf(station);
       if (call < 0 || call === stations.length - 1 || !runsOn(tt, trip, date)) continue;
-      const at = new Date(firstDeparture(trip, date) + dep[call] * HALF_MINUTE);
+      const at = new Date(firstDeparture(tt, trip, date) + dep[call] * HALF_MINUTE);
       if (at >= from && at < to) found.push({ ...describe(tt, trip, date), at, to: tt.stations[stations[stations.length - 1]] });
     }
   }
@@ -133,7 +155,7 @@ export function trainsOn(tt: Timetable, date: string): (TimetabledTrain & { call
 function withCalls(tt: Timetable, trip: Trip, date: string): TimetabledTrain & { calls: Call[] } {
   const { pattern, arr, dep } = tt.timings[trip.timing];
   const { stations, m } = tt.patterns[pattern];
-  const start = firstDeparture(trip, date), last = stations.length - 1;
+  const start = firstDeparture(tt, trip, date), last = stations.length - 1;
   return {
     ...describe(tt, trip, date),
     calls: stations.map((s, i) => ({

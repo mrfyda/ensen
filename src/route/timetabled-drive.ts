@@ -1,22 +1,23 @@
 // route.html?service=<number>&date=<date>: a train of the timetable, over the national
-// network. `from` and `to` choose a stretch of it, and `back` is the address in the menu
-// to go back to.
+// network. `country` names one other than Portugal, `from` and `to` choose a stretch of the
+// way, and `back` is the address in the menu to go back to.
 
+import { countryOf, PORTUGAL } from "../content/countries.ts";
 import { MissingFile } from "../content/fetch-json.ts";
 import { filmedStretch } from "../content/film-way.ts";
 import { loadFilms, loadSignals, networkSources } from "../content/network-files.ts";
 import { loadRoutePackage } from "../content/route-package.ts";
-import { lisbonDate, loadTimetable } from "../content/timetable.ts";
+import { clocksOf, loadTimetable } from "../content/timetable.ts";
 import { timetabledService } from "../content/timetabled-service.ts";
 import { trainsAround } from "../content/traffic-services.ts";
-import { loadTrain } from "../content/trains.ts";
+import { loadUnit } from "../content/trains.ts";
 import { createEngineCoordinate } from "../engine/engine-coordinate.ts";
 import { feltBy } from "../engine/limits-ahead.ts";
 import { standFor } from "../engine/interlocking.ts";
 import { createServiceRunner, parseClock } from "../engine/service-runner.ts";
 import { networkWorld } from "../media/sound/world.ts";
 import { VideoSource } from "../media/webcodec-source.ts";
-import { CATEGORIES, dayName, isDate, km, lisbonClock } from "../shell/board.ts";
+import { dayName, isDate, km } from "../shell/board.ts";
 import { BARE, builtCredits, openBuiltWorld, openNetworkWorld } from "./built-world.ts";
 import { filmCredit } from "./credit-links.ts";
 import { createDriveTraffic } from "./drive-traffic.ts";
@@ -26,9 +27,11 @@ import { refuse } from "./way-in.ts";
 import { CAUTION } from "./windscreen.ts";
 import { openMakers } from "./world-makers.ts";
 
+import type { Country } from "../content/countries.ts";
 import type { FilmWay } from "../content/film-way.ts";
 import type { RoutePackage } from "../content/route-package.ts";
 import type { ServiceSources, TimetabledService, ServiceRun } from "../content/timetabled-service.ts";
+import type { Clocks } from "../content/timetable.ts";
 import type { AllTrains } from "../content/traffic-services.ts";
 import type { TrafficService } from "../engine/traffic.ts";
 import type { Train, Trip } from "../content/trains.ts";
@@ -57,17 +60,17 @@ export async function openTimetabled(params: URLSearchParams, status: HTMLElemen
 }
 
 export async function timetabledDrive(params: URLSearchParams): Promise<Drive> {
-  const number = Number(params.get("service")), date = params.get("date") ?? "";
+  const number = Number(params.get("service")), date = params.get("date") ?? "", country = countryOf(params.get("country"));
   // The world is what takes longest, so it is begun as soon as the run is known, and what it needs is fetched before that.
-  const makers = openMakers(), modules = Promise.all([import("./network-world.ts"), import("./near-track.ts")]);
+  const makers = openMakers(country), modules = Promise.all([import("./network-world.ts"), import("./near-track.ts")]);
   try {
     if (!Number.isInteger(number) || !number || !isDate(date)) throw new Error("The address needs a train and a date, as in route.html?service=19229&date=2026-12-28.");
-    const signals = loadSignals(), sources = await networkSources(await loadTimetable()), service = await timetabledService(sources, number, date);
+    const signals = loadSignals(country), sources = await networkSources(await loadTimetable(country), country), service = await timetabledService(sources, number, date);
     if (!service) throw new Error(`The timetable has no train ${number} on ${dayName(date, true)}.`);
     told("service");
-    const films = filmsOf(service), all = await trainsAround(sources, await signals, service);
+    const films = filmsOf(service, country), all = await trainsAround(sources, await signals, service);
     await modules;
-    return drive(service, all, await films, makers, sources, params.get("from"), params.get("to"), params.get("back"));
+    return drive(service, all, await films, makers, sources, { country, clocks: clocksOf(sources.timetable) }, params.get("from"), params.get("to"), params.get("back"));
   } catch (err) {
     for (const { worker } of makers) worker.terminate();
     throw err;
@@ -78,9 +81,9 @@ export async function timetabledDrive(params: URLSearchParams): Promise<Drive> {
 type FilmAtHand = RoutePackage & { way: FilmWay };
 
 /** The films shot on the track this train runs over, of those that this copy of the game has. */
-async function filmsOf({ runs }: TimetabledService<Train>): Promise<FilmAtHand[]> {
+async function filmsOf({ runs }: TimetabledService<Train>, country: Country): Promise<FilmAtHand[]> {
   try {
-    const ways = (await loadFilms()).filter((way) => runs.some((run) => filmedStretch(way, run)));
+    const ways = (await loadFilms(country)).filter((way) => runs.some((run) => filmedStretch(way, run)));
     const films = await Promise.all(ways.map(async (way) => {
       const route = await loadRoutePackage(way.route), { ok, headers } = await fetch(route.cfg.video, { method: "HEAD" });
       // Vite answers a missing file with index.html and a 200, not a 404.
@@ -93,7 +96,10 @@ async function filmsOf({ runs }: TimetabledService<Train>): Promise<FilmAtHand[]
   }
 }
 
-function drive(service: TimetabledService<Train>, all: AllTrains, films: FilmAtHand[], makers: Maker[], { index, piece }: Pick<ServiceSources<Train>, "index" | "piece">, from: string | null, to: string | null, back: string | null): Drive {
+/** The country a drive is in, and its clocks. */
+interface Land { country: Country; clocks: Clocks }
+
+function drive(service: TimetabledService<Train>, all: AllTrains, films: FilmAtHand[], makers: Maker[], { index, piece }: Pick<ServiceSources<Train>, "index" | "piece">, land: Land, from: string | null, to: string | null, back: string | null): Drive {
   const { unit, runs } = service, names = (r: ServiceRun) => r.calls.map((c) => c.station.name);
   // The station a train changes ends at is in both runs: it is taken up there in the second, and finished in the first.
   const first = from ? runs.findIndex((r) => names(r).slice(0, -1).includes(from)) : 0, last = to ? runs.findIndex((r) => names(r).slice(1).includes(to)) : runs.length - 1;
@@ -102,7 +108,7 @@ function drive(service: TimetabledService<Train>, all: AllTrains, films: FilmAtH
   if (last < first || (first === last && from && to && names(runs[first]).indexOf(to) <= names(runs[first]).indexOf(from))) throw new Error(`Train ${service.number} calls at ${to} before ${from}.`);
   const taken = calls.find((c) => c.station.name === from) ?? calls[0], leaves = taken.dep!;
   const { source } = index, traffic = createDriveTraffic(all, runs.slice(first, last + 1).map((r, i) => ({ run: first + i, originM: r.originM })));
-  const world: Surroundings = { index, all, traffic, track: new SectionTrack(index, piece) };
+  const { country, clocks } = land, world: Surroundings = { index, all, traffic, track: new SectionTrack(index, piece), ...land };
   let scenery: Scenery["source"] | null = null;
   const legs = runs.slice(first, last + 1).map((run, i, all) =>
     leg(service, run, world, { startAt: (i === 0 && from) || undefined, endAt: (i === all.length - 1 && to) || undefined }, films, (source) => {
@@ -110,18 +116,19 @@ function drive(service: TimetabledService<Train>, all: AllTrains, films: FilmAtH
       if (!source && !told.includes(BARE)) told.push(BARE);
     }, i ? undefined : makers));
   const filmed = legs.some((l) => l.filmed);
-  const told = [...notes(service), ...ofTheLine(service, all), ...(filmed ? [`On part of the way the windscreen can show a film that was shot on the same track. The game says when, and F shows it. ${CAUTION.film}`] : [])];
-  const label = `${service.category} ${service.number}`, short = inShort(service, all);
+  const told = [...notes(service, land), ...ofTheLine(service, all, country), ...(filmed ? [`On part of the way the windscreen can show a film that was shot on the same track. The game says when, and F shows it. ${CAUTION.film}`] : [])];
+  const label = `${service.category} ${service.number}`, short = inShort(service, all, land);
   return {
     title: `${label} — ${from ?? calls[0].station.name} → ${to ?? calls.at(-1)!.station.name}`,
     train: unit, units: service.coupledUnits, legs, trip: tripOf(service), film: null, prototype: null,
     traffic,
-    back: { href: `index.html#${back ?? `drive/${encodeURIComponent(taken.station.id)}/${service.number}/${dayOf(service)}`}`, label: "Back to the menu" },
-    coming: { title: `${lisbonClock(leaves)} ${to ?? calls.at(-1)!.station.name}`, under: `${CATEGORIES[service.category]} ${service.number} from ${taken.station.name} with ${withUnits(service.coupledUnits, unit.name)}` },
+    // The menu knows Portugal's trains alone.
+    back: { href: `index.html${back ? `#${back}` : country === PORTUGAL ? `#drive/${encodeURIComponent(taken.station.id)}/${service.number}/${clocks.date(leavesFirst(service))}` : ""}`, label: "Back to the menu" },
+    coming: { title: `${clocks.time(leaves).slice(0, 5)} ${to ?? calls.at(-1)!.station.name}`, under: `${country.categories[service.category]} ${service.number} from ${taken.station.name} with ${withUnits(service.coupledUnits, unit.name)}` },
     notes: told,
-    about: named(service),
+    about: named(service, land),
     assumed: () => [...short, ...told.filter((line) => line === BARE)],
-    credits: () => [...builtCredits(index, scenery), `Timetable: ${source.timetable}`, ...(filmed ? films.map((f) => filmCredit(f.meta)) : [])],
+    credits: () => [...builtCredits(index, scenery, country), `Timetable: ${source.timetable}`, ...(filmed ? films.map((f) => filmCredit(f.meta)) : [])],
   };
 }
 
@@ -135,20 +142,21 @@ function guesses(service: TimetabledService<Train>): string[] {
   const metres = (parts: { fromM: number; toM: number }[]) => parts.reduce((sum, p) => sum + p.toM - p.fromM, 0);
   const guessed = metres(service.runs.flatMap((r) => r.trackAssumed)), unposted = metres(service.runs.flatMap((r) => r.limits.filter((l) => l.assumed && l.fromM > 0 && l.toM < r.calls.at(-1)!.posM)));
   return [
+    ...(service.unit.borrowed ? [`the train's body and cab, which are borrowed from a ${service.unit.borrowed}: only how it runs and sounds is its own`] : []),
     ...(service.assumed ? ["the type of train"] : []), ...(service.couplingAssumed ? ["that a single Unit runs it"] : []),
     ...(guessed ? [`which track it takes, for ${km(guessed)} km`] : []), ...(unposted > 50 ? [`a limit, not scored, for the ${km(unposted)} km where the map has none`] : []),
   ];
 }
 
 const withUnits = (n: number, name: string) => `${n === 1 ? "a" : n} ${name}`;
-const dayOf = (service: TimetabledService<Train>) => lisbonDate(service.runs[0].calls[0].dep!);
-const named = (service: TimetabledService<Train>) => `${CATEGORIES[service.category]} ${service.number}, ${dayName(dayOf(service), true)}, with ${withUnits(service.coupledUnits, service.unit.name)}.`;
-const instead = (service: TimetabledService<Train>) => (service.bus ? [`CP runs a bus instead of this train ${dayOf(service) === lisbonDate(new Date()) ? "today" : "that day"}.`] : []);
+const leavesFirst = (service: TimetabledService<Train>) => service.runs[0].calls[0].dep!;
+const named = (service: TimetabledService<Train>, { country, clocks }: Land) => `${country.categories[service.category]} ${service.number}, ${dayName(clocks.date(leavesFirst(service)), true)}, with ${withUnits(service.coupledUnits, service.unit.name)}.`;
+const instead = (service: TimetabledService<Train>, { country, clocks }: Land) => (service.bus ? [`${country.bus} instead of this train ${clocks.date(leavesFirst(service)) === clocks.date(new Date()) ? "today" : "that day"}.`] : []);
 
-function notes(service: TimetabledService<Train>): string[] {
+function notes(service: TimetabledService<Train>, land: Land): string[] {
   return [
-    named(service),
-    ...instead(service).map((line) => `${line} You drive the train that runs here when the line is open.`),
+    named(service, land),
+    ...instead(service, land).map((line) => `${line} You drive the train that runs here when the line is open.`),
     ...(service.runs.length > 1 ? [`Changes ends at ${service.runs[0].calls.at(-1)!.station.name}.`] : []),
     `Assumed: ${[...guesses(service), "the clouds, chosen by the date and not the day's weather", "the look of everything beside the line"].join("; ")}.`,
   ];
@@ -157,33 +165,38 @@ function notes(service: TimetabledService<Train>): string[] {
 /** The signals that the train meets, and how many of them no source has. */
 function signalsMet({ runs }: TimetabledService<Train>, { signals: plan }: AllTrains) {
   const faced = new Set(runs.flatMap((r) => r.sections.map((s) => s.id))), all = plan.signals.filter((g) => faced.has(g.section * g.facing));
-  const met = all.filter((g) => g.kind !== "starting" || plan.systems[g.system].block !== "telephone");
+  const met = all.filter((g) => plan.systems[g.system].block !== "unsigned" && (g.kind !== "starting" || plan.systems[g.system].block !== "telephone"));
   return { all, met, placed: met.filter((g) => g.assumed).length };
 }
 
-function inShort(service: TimetabledService<Train>, all: AllTrains): string[] {
-  const { met, placed } = signalsMet(service, all);
+const over = (met: AllTrains["signals"]["signals"], { signals: plan }: AllTrains, block: string) => met.some((g) => plan.systems[g.system].block === block);
+const UNSIGNED = "This country's signals and boards are not in the game yet, and none is drawn. A train goes on when the line to the next station where trains can pass is free: the order comes on the screen. Where trains wait for it is assumed.";
+
+function inShort(service: TimetabledService<Train>, all: AllTrains, land: Land): string[] {
+  const { all: every, met, placed } = signalsMet(service, all);
   return [
-    ...instead(service),
+    ...instead(service, land),
     `Assumed: ${[...guesses(service), "the sky and the look of everything beside the line"].join("; ")}.`,
     ...(placed ? [`${placed === met.length ? "All" : `${placed} of`} ${met.length} signals are placed by rule.`] : []),
+    ...(over(every, all, "unsigned") ? [UNSIGNED] : []),
   ];
 }
 
 /** What is known of the signals and of the other trains, and what is assumed. */
-function ofTheLine(service: TimetabledService<Train>, trains: AllTrains): string[] {
-  const { signals: plan } = trains, { all, met, placed } = signalsMet(service, trains), over = (block: string) => all.some((g) => plan.systems[g.system].block === block), stands = new Set(met.map((g) => standFor(plan, g)));
+function ofTheLine(service: TimetabledService<Train>, trains: AllTrains, country: Country): string[] {
+  const { signals: plan } = trains, { all, met, placed } = signalsMet(service, trains), on = (block: string) => over(all, trains, block), stands = new Set(met.map((g) => standFor(plan, g)));
   return [
     ...(met.length ? [`Of the ${met.length} signals on the way, ${placed === met.length ? "every one is" : `${placed} are`} placed by rule: no source has ${placed === met.length ? "them" : "those"}.`] : []),
     ...[30, 5].filter((s) => stands.has(s)).map((s) => `A signal with a blue plate can be passed at red${s === 5 ? " on the Cascais line" : ""}: stand ${s} s before it, then go on at sight. All others are a stop until they clear.`),
-    ...(over("telephone") ? ["On part of this line the order to go is a person's, by telephone. No signal stands for it: it comes on the screen. Assumed: which of its stations have which signals."] : []),
-    ...(over("simplified") ? ["On the Vouga line the order to go comes to the train, and the box at the end of the station shows it. The white board with a red chevron before a station means: go in at sight."] : []),
-    "The other trains are CP's, by its timetable. Freight and Fertagus trains are left out: the timetable does not have them.",
+    ...(on("telephone") ? ["On part of this line the order to go is a person's, by telephone. No signal stands for it: it comes on the screen. Assumed: which of its stations have which signals."] : []),
+    ...(on("simplified") ? ["On the Vouga line the order to go comes to the train, and the box at the end of the station shows it. The white board with a red chevron before a station means: go in at sight."] : []),
+    ...(on("unsigned") ? [UNSIGNED] : []),
+    country.others,
   ];
 }
 
 /** What every leg has around it. */
-interface Surroundings { index: RailwayNetwork; all: AllTrains; traffic: DriveTraffic; track: SectionTrack }
+interface Surroundings extends Land { index: RailwayNetwork; all: AllTrains; traffic: DriveTraffic; track: SectionTrack }
 
 /** The trains that come anywhere near a run, by when they leave: those that share its track, or run beside it or across. */
 function met(run: ServiceRun, { signals: { sections }, services, player }: AllTrains): TrafficService[] {
@@ -196,12 +209,12 @@ function met(run: ServiceRun, { signals: { sections }, services, player }: AllTr
   return services.filter((s) => s !== player && s.runs.some((r) => r.sections.some((i) => near.get(Math.abs(i))))).sort((a, b) => a.runs[0].calls[0].depS! - b.runs[0].calls[0].depS!);
 }
 
-function leg(service: TimetabledService<Train>, run: ServiceRun, { index, all, traffic, track }: Surroundings, stretch: Pick<Leg["runner"], "startAt" | "endAt">, films: FilmAtHand[], learnt: (scenery: Scenery["source"] | null) => void, makers?: Maker[]): Leg {
+function leg(service: TimetabledService<Train>, run: ServiceRun, { index, all, traffic, track, country, clocks }: Surroundings, stretch: Pick<Leg["runner"], "startAt" | "endAt">, films: FilmAtHand[], learnt: (scenery: Scenery["source"] | null) => void, makers?: Maker[]): Leg {
   const { unit, coupledUnits } = service;
   // Every run's clock counts from the train's first departure of all.
   const clock0 = parseClock(run.runner.anchor.wallClock), since = service.runs[0].calls[0].dep!.getTime(), runner = { ...run.runner, ...stretch };
   const surroundings = {
-    run, index, sleeperSpacingM: SLEEPERS_M, day: lisbonDate(service.runs[0].calls[0].dep!), working: all.signals.signals.filter((g) => !g.assumed),
+    run, index, sleeperSpacingM: SLEEPERS_M, day: clocks.date(leavesFirst(service)), working: all.signals.signals.filter((g) => !g.assumed),
     names: Object.fromEntries(service.runs.flatMap((r) => r.calls.map((c) => [c.station.id, c.station.name]))),
   };
   const momentAt = (clockS: number, posM: number): Parameters<OutsideView["at"]> => {
@@ -224,7 +237,7 @@ function leg(service: TimetabledService<Train>, run: ServiceRun, { index, all, t
       const [{ createLiving }, { boardsOn }] = await Promise.all([import("./living.ts"), import("./limit-boards.ts")]);
       return openBuiltWorld(surface, startM, {
         ...surroundings, world, canvas, moment: momentAt(clockS, startM), unit, coupledUnits, trip: tripOf(service), learnt,
-        living: (stage, light) => createLiving(stage, light, { signals: all.signals, boards: boardsOn(run, all.signals), traffic: traffic.now, track, unit: loadTrain, services: all.services, expected: met(run, all), stands }),
+        living: (stage, light) => createLiving(stage, light, { signals: all.signals, boards: country.boards ? boardsOn(run, all.signals) : [], traffic: traffic.now, track, unit: loadUnit, services: all.services, expected: met(run, all), stands }),
       });
     },
   };

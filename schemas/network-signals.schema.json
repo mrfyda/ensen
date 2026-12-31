@@ -125,9 +125,10 @@
               "automatic-distants",
               "interposed",
               "telephone",
-              "simplified"
+              "simplified",
+              "unsigned"
             ],
-            "description": "automatic: signals divide the line and each shows the next. automatic-distants: at least two blocks from station to station, with distant signals. interposed: one block from station to station, electrically locked. telephone: the same, by telephone. simplified: the same, by orders to the train."
+            "description": "automatic: signals divide the line and each shows the next. automatic-distants: at least two blocks from station to station, with distant signals. interposed: one block from station to station, electrically locked. telephone: the same, by telephone. simplified: the same, by orders to the train. unsigned: the same, on a railway whose signals the game does not know: none is drawn, and every order to go comes on the screen."
           },
           "protection": {
             "enum": [

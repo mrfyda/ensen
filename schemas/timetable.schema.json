@@ -50,6 +50,10 @@
       "type": "string",
       "minLength": 1
     },
+    "timeZone": {
+      "type": "string",
+      "description": "Whose clocks its times are read on, by its name in the IANA database. Absent: Europe/Lisbon."
+    },
     "stations": {
       "type": "array",
       "minItems": 1,
