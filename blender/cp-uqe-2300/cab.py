@@ -606,6 +606,7 @@ def microphone(kit):
 
 # ── The room, level and square to the car ──────────────────────────────────
 LEFT, SIDE, REAR, ROOF, GROUND = -0.830, -0.870, 1.300, 1.270, -0.780      # the lining of the left-hand wall, the glass in it, the back wall, ceiling and floor
+PAST = 0.0045                                              # how far these reach past each other: over a plate's broken edge, and no further, or light from outside lines the joints
 slant = lambda x, y, z, up_: (x, y + up_, z + up_ * math.tan(RAKE))          # up along the windscreen's slope, on the desk
 TALL = 1.35
 # What goes round from the windscreen's left edge to the side window, at the height of the hood (x, z).
@@ -713,7 +714,7 @@ def side(kit, fit, s):
     around = [(a, 0.1050), (0.5620, 0.1050), (0.3750, 0.4950), (b, 0.6200), (b, d), (a, d)]
     inner, outer = rounded(around, [0.045, 0.040, 0.05, 0.05, 0.045, 0.045], 8), rounded(grown(around, 0.036), [0.075, 0.075, 0.05, 0.05, 0.075, 0.075], 8)
     with f.on(kit) as k:
-        wall = turned([(-REAR - 0.02, GROUND - 0.02), (1.42, GROUND - 0.02), (1.42, 0.18), (0.72, 0.18), (0.72, ROOF + 0.02), (-REAR - 0.02, ROOF + 0.02)])
+        wall = turned([(-REAR - PAST, GROUND - PAST), (1.42, GROUND - PAST), (1.42, 0.18), (0.72, 0.18), (0.72, ROOF + PAST), (-REAR - PAST, ROOF + PAST)])
         plate(k, FAR, wall, 0.006, up(-0.006), WALL, [turned(outer)], edge=0.004)
         # A splayed reveal from the lining to the glass, and the frame there.
         r0, r1 = turned(outer), turned(inner)
@@ -765,7 +766,7 @@ def back(kit):
     with Frame((right, 0, REAR), (-1, 0, 0), (0, 1, 0)).on(kit) as k:
         long, mid = right - LEFT, right - MIDDLE
         leaf = round_rect(mid - 0.34, GROUND + 0.02, mid + 0.34, 1.13, 0.03, 4)
-        plate(k, FAR, [(-0.06, GROUND - 0.02), (long + 0.06, GROUND - 0.02), (long + 0.06, ROOF + 0.02), (-0.06, ROOF + 0.02)], 0.03, up(-0.03), WALL.but(colour="#55585b"), [leaf], edge=0.005)
+        plate(k, FAR, [(-PAST, GROUND - PAST), (long + PAST, GROUND - PAST), (long + PAST, ROOF + PAST), (-PAST, ROOF + PAST)], 0.03, up(-0.03), WALL.but(colour="#55585b"), [leaf], edge=0.005)
         plate(k, FAR, grown(leaf, -0.006), 0.012, up(-0.026), WALL.but(colour="#5f6265"), edge=0.004)
         sheet_of(k, grown(leaf, 0.002), (), SEAM, FAR, -0.024)
         plate(k, FAR, round_rect(mid - 0.21, 0.28, mid + 0.21, 0.94, 0.05), 0.004, up(-0.015), RUBBERY, edge=0.0015)
@@ -775,10 +776,10 @@ def back(kit):
 
 
 def ceiling(kit):
-    left_, right = LEFT - 0.06, other(LEFT) + 0.06
+    left_, right = LEFT - PAST, other(LEFT) + PAST
     with Frame((0, ROOF, 0), (1, 0, 0), (0, 0, 1)).on(kit) as k:      # x right, y back, z down
         lamp, vent = round_rect(-0.25, 0.30, 0.25, 0.46, 0.03), round_rect(0.90, 0.24, 1.30, 0.48, 0.02)
-        plate(k, FAR, [(left_, -0.90), (right, -0.90), (right, REAR + 0.02), (left_, REAR + 0.02)], 0.02, up(-0.02), CEILING, [lamp, vent], edge=0.002)
+        plate(k, FAR, [(left_, -0.90), (right, -0.90), (right, REAR + PAST), (left_, REAR + PAST)], 0.02, up(-0.02), CEILING, [lamp, vent], edge=0.002)
         for o in (lamp, vent):
             plate(k, FAR, grown(o, 0.012), 0.004, up(0), REVEAL, [grown(o, -0.005)], edge=0.0015)
         sheet_of(k, lamp, (), WHITE.but(rough=0.4), FAR, -0.006)
@@ -791,7 +792,7 @@ def ceiling(kit):
 def below(kit):
     """Footwell, the box under the counter, the desk's leg at the right, and the wall under the right-hand pane."""
     right = other(LEFT)
-    sheet4(kit, (LEFT - 0.06, GROUND, -1.45), (right + 0.06, GROUND, -1.45), (LEFT - 0.06, GROUND, REAR + 0.02), (right + 0.06, GROUND, REAR + 0.02), FLOOR, FAR)
+    sheet4(kit, (LEFT - PAST, GROUND, -1.45), (right + PAST, GROUND, -1.45), (LEFT - PAST, GROUND, REAR + PAST), (right + PAST, GROUND, REAR + PAST), FLOOR, FAR)
     dark = CONSOLE.but(colour="#313236", rough=0.45)
     box(kit, MID, LEFT - 0.02, RIGHT - 0.004, GROUND, -0.03, -0.92, -0.80, dark, 0.003)
     box(kit, MID, -0.420, -0.330, GROUND, -0.060, -0.86, -0.395, dark, 0.010)
