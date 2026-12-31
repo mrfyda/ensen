@@ -207,6 +207,7 @@ const BLENDER_MODELS: Record<string, () => Promise<{ default: (profile: TrainPro
 };
 export const UNIT_MODEL_IDS = new Set([UNIT_MODELS, BLENDER_MODELS].flatMap(Object.keys));
 const BLENDER_CABS: Record<string, () => Promise<{ default: (profile: TrainProfile) => Promise<CabModel> }>> = {
+  "cp-uqe-2300": () => import("../unit-models/cp-uqe-2300-cab-blender.ts"),
   "cp-uqe-3500": () => import("../unit-models/cp-uqe-3500-cab-blender.ts"),
   "cp-ute-2240": () => import("../unit-models/cp-ute-2240-cab-blender.ts"),
 };
@@ -227,13 +228,13 @@ async function makeModel(id: string, profile: TrainProfile): Promise<UnitModel> 
 function makeSkin(id: string, profile: TrainProfile): HudSkin {
   const skin = HUD_SKINS[id](profile), own = skin.cab, made = BLENDER_CABS[id];
   if (!own || inCode()) return skin;
-  if (LIT_CABS.has(id)) return { ...skin, cab: async (trip) => (await import("../unit-models/baked-cab.ts")).litCab(id + (await skin.cabKind?.(trip) ?? ""), () => own(trip)) };
-  if (!made) return skin;
+  const coded = LIT_CABS.has(id) ? async (trip?: Trip) => (await import("../unit-models/baked-cab.ts")).litCab(id + (await skin.cabKind?.(trip) ?? ""), () => own(trip)) : own;
+  if (!made) return { ...skin, cab: coded };
   return {
     ...skin,
     async cab(trip) {
       try { return await (await made()).default(profile); } catch (err) { console.warn(`${id}: the cab made in Blender did not come`, err); }
-      return own(trip);
+      return coded(trip);
     },
   };
 }
