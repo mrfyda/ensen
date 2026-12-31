@@ -29,7 +29,7 @@ const make = (tag: string) => (tag === "img" ? image() : asElement(new Offscreen
 /** What the page has: its address, and whether its Player wants less to move. */
 export const page = { base: "", still: false };
 
-here.document = { createElement: make, createElementNS: (_: string, tag: string) => make(tag), get baseURI() { return page.base; }, title: "" };
+here.document = { createElement: make, createElementNS: (_: string, tag: string) => make(tag), get baseURI() { return page.base; }, title: "", fonts: here.fonts };
 here.window = self;
 here.HTMLCanvasElement = OffscreenCanvas;
 here.devicePixelRatio = 1;

@@ -191,8 +191,7 @@ function paintWear(ctx: Ctx): void {
 
 /** The letters of its signs, which no system is sure to have. */
 async function lettersThere(): Promise<void> {
-  if (typeof FontFace === "undefined") return;
-  const fonts = (globalThis.document as Document | undefined)?.fonts ?? (globalThis as unknown as { fonts?: FontFaceSet }).fonts;
+  const { fonts } = document;
   if (!fonts || [...fonts].some(({ family }) => family === "KiHa")) return;
   try { fonts.add(await new FontFace("KiHa", await (await fetch(TYPE)).arrayBuffer(), { weight: "700" }).load()); } catch (err) { console.warn(`${TYPE} did not come`, err); }
 }

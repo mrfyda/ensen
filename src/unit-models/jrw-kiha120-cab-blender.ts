@@ -28,7 +28,7 @@ const NOTCH = deg(13), LAID: Record<Valve, number> = { release: deg(-62), hold: 
 const POWER_PACE = 9, BRAKE_PACE = 8;
 
 export default async (P: TrainProfile): Promise<CabModel> => {
-  const letters = new FontFace("Noto Cab", `url(${LETTERS})`).load().then((it) => { document.fonts.add(it); }).catch((err: unknown) => { console.warn(`${P.id}: the letters of its cab did not come`, err); });
+  const letters = new FontFace("Noto Cab", `url(${new URL(LETTERS, document.baseURI)})`).load().then((it) => { document.fonts.add(it); }).catch((err: unknown) => { console.warn(`${P.id}: the letters of its cab did not come`, err); });
   await letters;
   const cab = await bakedCab(FILE, LIGHT, PRINTS, PAPER), read = createInstruments(P), [x, y, z] = cab.eye;
   const hand = (name: string, angle: number, i = 0) => cab.turn(`hand-${name}-${i}`, "z", -angle);
