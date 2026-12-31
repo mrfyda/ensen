@@ -55,5 +55,5 @@ with open("speed_gauge.csv","w") as fh:
 print("GAUGE ROUTE: total %.1fkm median-moving %.0f max %.0f km/h"%(
   np.sum((m[1:]+m[:-1])/2/3.6*dt)/1000, np.median(m[m>10]), m.max()))
 print("wrote speed_gauge.csv — next: cp to routes/<id>/speed-ocr.csv, then"
-      " venv/bin/python tools/telemetry_emit.py write <id>")
+      " uv run python tools/telemetry_emit.py write <id>")
 print("DONE-GAUGE-ROUTE")

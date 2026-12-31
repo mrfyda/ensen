@@ -36,7 +36,10 @@ On the dev server `?at=2026-12-30T18:35:00Z` sets the menu's clock.
 
 ## Run
 
-Needs Node 24+, pnpm and Chrome. WebCodecs playback needs `fetch` and a
+Needs Node 24+, pnpm and Chrome. The Python tools (`pnpm timetable`, `pnpm
+telemetry:check`, `pnpm route:gate`) also need [uv](https://docs.astral.sh/uv/)
+(`brew install uv`) — they run in the project env it makes from `pyproject.toml`.
+WebCodecs playback needs `fetch` and a
 Range-capable server for instant seeks; Vite's dev server serves true byte ranges
 (probed against a 2.3 GB Recording — ADR-0010 D1), so this is all of it:
 
@@ -47,8 +50,9 @@ pnpm dev                               # http://localhost:5173
 
 CP's timetable is downloaded by hand: open <https://publico.cp.pt/gtfs/gtfs.zip> in a
 browser, then run `pnpm timetable ~/Downloads/gtfs.zip`. It is kept in `timetable/`
-(not committed), and the command says which train runs each Service. It needs
-Python 3 with `pyyaml` and `jsonschema`. Drive, Watch and the Depot's platforms go by it.
+(not committed), and the command says which train runs each Service. Its Python deps
+(`pyyaml`, `jsonschema`) are declared in `pyproject.toml` and `uv.lock`: `uv run` makes
+the env on first use, so there is nothing to install by hand. Drive, Watch and the Depot's platforms go by it.
 Without it they say so, and the cab rides work.
 
 A drive has an address of its own: `route.html?service=<number>&date=<date>`, or

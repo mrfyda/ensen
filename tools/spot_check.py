@@ -18,7 +18,7 @@ The spot points live in tests/spot-checks.baseline.json (captured pre-migration)
 so this tool keeps working across the migration: it reads the media path and
 frame index from there rather than hardcoding either.
 
-`compare` needs numpy — run it as venv/bin/python3. Everything else is stdlib.
+`compare` needs numpy — run it as `uv run python`. Everything else is stdlib.
 
 TWO TRAPS this encodes, both measured on the real Recordings (2026-08-04):
   • Reference frames MUST be extracted by frame number / exact pts, never by
