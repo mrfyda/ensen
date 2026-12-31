@@ -76,7 +76,8 @@ def car_side(kit, car, side):
         e0, e1 = (x0, q0) if x0 == 0 else (q1, x1)
         skin.panel(kit, "body", [(e0, BAND[0] - 0.005), (e1, BAND[0] - 0.005), (e1, BAND[1]), (e0, BAND[1])], PLAIN, h=0.002, step=(3, 3))
     lettering(kit, skin, car)
-    sign_box(kit, skin, car, side)
+    if car != "motor":
+        sign_box(kit, side)
 
 
 def belt(kit, skin, a, b, y):
@@ -105,8 +106,9 @@ def lower(kit, skin, a, b, first, last):
 
 def foot(kit, skin, a, b):
     """The lowest edge of a side, and its underside on to the floor."""
-    skin.panel(kit, "body", [(a, SOLE_Y[1]), (b, SOLE_Y[1]), (b, RIBS[0]), (a, RIBS[0])], PLAIN.but(grime=1), step=(4, 1))
-    grid(kit, "body", [[(x, SOLE_Y[1] + 0.003, skin.side * z) for x in (a, b)] for z in (HALF_M - 0.0005, 1.45)], UNDER, out=(0, -1, 0), whole=True)
+    skin.panel(kit, "body", [(a, SOLE_Y[1]), (b, SOLE_Y[1]), (b, RIBS[0] + 0.001), (a, RIBS[0] + 0.001)], PLAIN.but(grime=1), h=0.0045, step=(4, 1))
+    grid(kit, "body", [[(x, SOLE_Y[1] + 0.003, skin.side * z) for x in (a, b)] for z in (HALF_M + 0.004, 1.45)], UNDER, out=(0, -1, 0), whole=True)
+    grid(kit, "body", [[(x, RIBS[0] + 0.001, skin.side * (HALF_M + h)) for x in (a, b)] for h in (0.0045, -0.004)], PLAIN.but(grime=1), out=(0, 1, 0), whole=True)
 
 
 def glazing(kit, skin, car, g0, g1, at):
@@ -125,8 +127,8 @@ def glazing(kit, skin, car, g0, g1, at):
         grid(kit, "body", [[skin.at(x, y, h) for x in (a - 0.004, b + 0.004)] for h in (0.004, -0.010)], PLAIN, out=(0, out, 0), whole=True)
     for x, way in ((a, 1), (b, -1)):                        # a black bar at either end
         skin.panel(kit, "body", sorted_rect(x, x + way * 0.045, lo, hi), FRAME_INK, h=0.002, step=(3, 3))
-        rows = [[skin.at(x + way * 0.045, y, h) for h in (0.002, -0.010)] for y in (lo, hi)]
-        grid(kit, "body", rows, FRAME_INK, out=(way, 0, 0), whole=True)
+        for q, out in ((x + way * 0.045, way), (x, -way)):
+            grid(kit, "body", [[skin.at(q, y, h) for h in (0.002, -0.010)] for y in (lo, hi)], FRAME_INK, out=(out, 0, 0), whole=True)
     if kit.fine > 0.5:
         for x in np.arange(a + 0.12, b - 0.05, 0.43):
             for y in (BAND[0] + 0.011, BAND[1] - 0.010):
@@ -165,7 +167,7 @@ def doorway(kit, skin, car, d, i):
     post = Post(side)
     outer, inner = arch(d, FRAME, *FRAME_Y, ARCH), arch(d, OPENING, *OPENING_Y, 0.135)
     thick = 0.026
-    post.panel(kit, "body", outer, PLAIN, [inner], h=thick, step=(3, 3))
+    post.panel(kit, "body", grown(outer, -0.004), PLAIN, [inner], h=thick, step=(3, 3))
     post.sweep(kit, "body", outer, [(-0.004, thick), (0, thick - 0.005), (0, -0.09)], PLAIN, crease=40)
     post.sweep(kit, "body", inner, [(0, -0.115), (0, thick - 0.006), (0.006, thick), (0.007, thick)], PLAIN.but(grime=1), crease=40)
     # The lip that keeps rain off it, over the arch from shoulder to shoulder.
@@ -268,12 +270,14 @@ def lettering(kit, skin, car):
     uic, tare = {"cab": (13.66, 6.6), "truss": (5.12, 12.4), "motor": (5.3, 12.5)}[car]
     patch("uic", uic, 3.142, 1.076, 0.152, FRAME_INK)
     patch("tare", tare, 3.142, 2.05, 0.100, FRAME_INK)
+    for x in (1.30, BODY_M - 1.30) if car == "motor" else (1.30,):       # on the glass: who and what may come in here
+        skin.panel(kit, f"mark-bring{int(x > 2)}-{name}", round_rect(x - 0.10, 2.555, x + 0.10, 2.855, 0), None, h=-0.0005, step=(3, 3))
     if car == "motor":
         patch("logo", 12.6 if right else 12.3, 1.62, 0.44, 0.40, PLAIN)
 
 
-def sign_box(kit, skin, car, side):
-    """The box at the inner end of a car, high on the shoulder, that shows where the train goes."""
+def sign_box(kit, side):
+    """The box at the inner end of a car with a cab, high on the shoulder, that shows where the train goes."""
     x0, x1, y0, y1, z = 0.27, 1.15, 3.43, 3.70, side
     p = PLAIN.but(rough=0.45, grime=0.6)
     box(kit, "body", x0, x1, 3.40, y0 + 0.03, z * 0.98, z * 1.435, p, 0.004)
@@ -281,6 +285,7 @@ def sign_box(kit, skin, car, side):
     face = Post(side, 1.40)
     face.panel(kit, "body", round_rect(x0 + 0.045, y0 + 0.062, x1 - 0.045, y1 - 0.040, 0.01, 1), Paint("#0b0c0d", 0.10, 0, 0.3), h=0.002, step=(3, 3))
     face.sweep(kit, "body", round_rect(x0 + 0.045, y0 + 0.062, x1 - 0.045, y1 - 0.040, 0.01, 1), [(0, 0.0015), (0, 0.006), (0.010, 0.006), (0.012, 0)], p)
+    face.panel(kit, f"mark-side-{'right' if side > 0 else 'left'}", round_rect((x0 + x1) / 2 - 0.385, 3.529, (x0 + x1) / 2 + 0.385, 3.627, 0), None, h=0.0050, step=(3, 3))
 
 
 def cab_side(kit, skin, side):

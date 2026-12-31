@@ -10,6 +10,9 @@ from plan import *  # noqa: F403
 
 
 def coil(kit, mesh, x, z, y0, y1, r, bar, turns, paint):
+    if kit.fine < 0.3:                                      # from further off one sees no more than a drum
+        lathe(kit, mesh, (x, y0, z), (0, 1, 0), [(r, 0), (r, y1 - y0)], paint, 6)
+        return
     n = 8
     t = np.linspace(0, turns * 2 * np.pi, int(turns * n) + 1)
     tube(kit, mesh, np.c_[x + r * np.cos(t), y0 + (y1 - y0) * t / t[-1], z + r * np.sin(t)], bar, paint, 4, 0)

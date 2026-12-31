@@ -32,7 +32,7 @@ const BODY_M = 19, COUPLER_M = 0.64, GANGWAY_M = 0.53, BOGIE_GAP_M = 12.5;
 /** How far a leaf goes into its pocket (m): ASSUMED to be all of it, as the open doors of a 3250 show. */
 const LEAF_M = 0.56;
 /** Dark and grey, and they mirror a good deal: by eye, after 3255 and a car near by at Alcântara. */
-const COAT: Coat = [0.25, 0.29, 0.30];
+const COAT: Coat = [0.17, 0.19, 0.20];
 
 /** `cab` and `truss` have a cab each, the one with cases under its floor and the short bay in front, the other with trusses and the long one. */
 type Car = "cab" | "motor" | "truss";
@@ -42,7 +42,7 @@ const CARS = ["cab", "motor", "truss"] as const;
 const SHEET = { wide: 1792, high: 760 };
 const MARKS = {
   number: [0, 0, 760, 312], logo: [772, 0, 640, 326], uic0: [0, 330, 880, 122], uic1: [0, 460, 880, 122], uic2: [0, 590, 880, 122],
-  tare: [890, 340, 896, 44], motor: [1424, 0, 360, 326], sign: [890, 400, 360, 180],
+  tare: [890, 340, 896, 44], motor: [1424, 0, 360, 326], sign: [890, 400, 360, 180], bring: [1270, 400, 240, 360],
 } satisfies Record<string, At>;
 const FONT = "Helvetica, Arial, sans-serif";
 
@@ -69,11 +69,25 @@ function paintMarks(ctx: CanvasRenderingContext2D, number: string): void {
     const font = `600 0.062px ${FONT}`, say = (text: string, x: number) => { fillText(ctx, font, text, x, 0.05); return x + measureText(ctx, font, text).width; };
     const head = (x: number, way: number, wide = 0.028) => { ctx.beginPath(); ctx.moveTo(x + way * wide, 0.05); ctx.lineTo(x, 0.028); ctx.lineTo(x, 0.072); ctx.fill(); ctx.fillRect(Math.min(x, x - way * 0.03), 0.045, 0.03, 0.010); };
     say("Tara 34t", 0.05); say("Carga 13t", 0.47);
-    head(0.98, 1); const a = say("12,50m", 1.03); head(a + 0.055, -1);
+    head(0.98, 1); const a = say("12,30m", 1.03); head(a + 0.055, -1);
     ctx.fillRect(1.46, 0.024, 0.009, 0.052); const b = say("59,34m", 1.50); ctx.fillRect(b + 0.03, 0.024, 0.009, 0.052);
   });
   ctx.fillStyle = "#050605";
   ctx.fillRect(...MARKS.sign);
+  // White on blue: a wheelchair over a pram.
+  within(ctx, MARKS.bring, 0.2, () => {
+    ctx.fillStyle = "#1f56a8"; ctx.fillRect(0, 0, 0.2, 0.3);
+    ctx.fillStyle = ctx.strokeStyle = "#f1f1ee";
+    ctx.lineCap = ctx.lineJoin = "round";
+    const path = (wide: number, ...pts: number[][]) => { ctx.lineWidth = wide; ctx.beginPath(); pts.forEach(([x, y]) => ctx.lineTo(x, y)); ctx.stroke(); };
+    const ring = (x: number, y: number, r: number, wide: number, from = 0, to = 7) => { ctx.lineWidth = wide; ctx.beginPath(); ctx.arc(x, y, r, from, to); ctx.stroke(); };
+    ctx.beginPath(); ctx.arc(0.084, 0.034, 0.012, 0, 7); ctx.fill();
+    path(0.013, [0.085, 0.056], [0.088, 0.096], [0.120, 0.096], [0.134, 0.130], [0.146, 0.126]); path(0.009, [0.088, 0.075], [0.114, 0.075]);
+    ring(0.088, 0.116, 0.034, 0.009, 0.35, 4.25);
+    ctx.beginPath(); ctx.moveTo(0.052, 0.215); ctx.lineTo(0.136, 0.215); ctx.quadraticCurveTo(0.136, 0.252, 0.112, 0.254); ctx.lineTo(0.076, 0.254); ctx.quadraticCurveTo(0.052, 0.250, 0.052, 0.215); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(0.052, 0.208); ctx.lineTo(0.098, 0.208); ctx.lineTo(0.080, 0.168); ctx.quadraticCurveTo(0.052, 0.178, 0.052, 0.208); ctx.fill();
+    path(0.007, [0.136, 0.215], [0.150, 0.186], [0.160, 0.186]); ring(0.074, 0.272, 0.010, 0.007); ring(0.114, 0.272, 0.010, 0.007);
+  });
   ctx.fillStyle = "#232222";
   within(ctx, MARKS.motor, 0.434, () => cpRibbon(ctx, 0.030, 0.10, 0.374));
 }
@@ -87,16 +101,18 @@ const LONG_M: Record<Car, number> = { cab: 19.65, motor: BODY_M, truss: 19.65 };
 /** How dirty a car's sides are, from the sole to the roof: brake dust low down, soot off the roof, runs under belts and lamps, stains all over the steel, hands and feet at the doors, and flies on the front. */
 function paintWear(ctx: CanvasRenderingContext2D, car: Car): void {
   const { width, height } = ctx.canvas, length = LONG_M[car], tall = ROOF_M - LOW_M;
-  ctx.fillStyle = "rgb(26,0,0)";
+  ctx.fillStyle = "rgb(40,0,0)";
   ctx.fillRect(0, 0, width, height);
   ctx.setTransform(width / length, 0, 0, height / tall, 0, 0);
   ctx.globalCompositeOperation = "lighter";
   const Y = (y: number) => ROOF_M - y;
+  /** From one height to another, less and less; what is not as wide as a door has soft sides. */
   const run = (x: number, w: number, from: number, to: number, strength: number) => {
-    const g = ctx.createLinearGradient(0, Y(from), 0, Y(to));
-    g.addColorStop(0, `rgba(255,0,0,${strength})`); g.addColorStop(1, "rgba(255,0,0,0)");
-    ctx.fillStyle = g;
-    ctx.fillRect(x - w / 2, Math.min(Y(from), Y(to)), w, Math.abs(from - to));
+    const soft = w < 1.5, g = soft ? ctx.createRadialGradient(0, 0, 0, 0, 0, 1) : ctx.createLinearGradient(0, 0, 0, 1);
+    g.addColorStop(0, `rgba(255,0,0,${strength})`); if (soft) g.addColorStop(0.5, `rgba(255,0,0,${strength * 0.6})`); g.addColorStop(1, "rgba(255,0,0,0)");
+    ctx.save(); ctx.translate(x, Y(from)); ctx.scale(w / (soft ? 1.5 : 2), from - to);
+    ctx.fillStyle = g; ctx.fillRect(-1, 0, 2, 1);
+    ctx.restore();
   };
   const spot = (x: number, y: number, w: number, h: number, strength: number) => {
     ctx.save(); ctx.translate(x, Y(y)); ctx.scale(w, h);
@@ -131,7 +147,7 @@ export default async (): Promise<UnitModel> => {
   }), RIB_M);
   const M = {
     body: { cab: paint("cab"), motor: paint("motor"), truss: paint("truss") },
-    glass: glass(0x040505, 0.9, { coat: COAT }), screen: glass(0x05070a, 0.55, { coat: COAT, specularIntensity: 0.35 }),
+    glass: glass(0x040505, 0.92, { coat: COAT }), screen: glass(0x05070a, 0.55, { coat: COAT, specularIntensity: 0.35 }),
     inside: lit(0xffffff, { vertexColors: true }), lamps,
     head: burning(0xf4f8ff, 4), top: burning(0xffcf98, 2.4), tail: burning(0xff1e10, 2.4), door: burning(0xff7a12, 3),
   };
@@ -150,26 +166,22 @@ export default async (): Promise<UnitModel> => {
       c.fillStyle = "#d3dc34"; writeDots(c, letter, SMALL, x, 96, [19, 24], 1);
     });
   }, true), { channel: 1 }));
-  /** The lettering of a car, and what its sign says, which is so bright: one paint. */
-  const letters = (() => {
-    const known = new Map<string, THREE.Material>();
-    return (number: string, says: string, bright: number) => {
-      const key = [number, says, bright].join("/");
-      if (!known.has(key)) known.set(key, new THREE.MeshStandardMaterial({
-        map: sheet(number), ...(bright && { emissive: 0xffffff, emissiveMap: sign(says), emissiveIntensity: bright }), transparent: true, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
-      }));
-      return known.get(key)!;
-    };
-  })();
+  /** The lettering of a car, with what its signs say: one paint. A motor car has no signs. */
+  const letters = perText((both) => {
+    const [number, says] = both.split("/");
+    return new THREE.MeshStandardMaterial({
+      map: sheet(number), ...(says && { emissive: 0xffffff, emissiveMap: sign(says) }), transparent: true, roughness: 0.7, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+    });
+  });
 
   const marks = new Map<string, THREE.BufferGeometry>();
-  /** The patch of a piece of lettering over its place on the sheet; the number is that of the car, first, second or third. */
-  const patch = (name: string, index: number): THREE.BufferGeometry => {
-    const key = `${name} ${index}`;
+  /** The patch of a piece of lettering over its place on the sheet; the number is that of the car, first, second or third. The sign on a front that does not lead is dark. */
+  const patch = (name: string, index: number, leads: boolean): THREE.BufferGeometry => {
+    const key = `${name} ${index} ${leads}`;
     if (!marks.has(key)) {
-      const [, side] = /-(right|left)$/.exec(name) ?? [], what = /mark-(\w+)/.exec(name)![1], along = side === "right" ? "x" : side === "left" ? "-x" : "-z", geometry = shapes.get(name)![0].clone();
-      const at = what === "uic" ? MARKS[`uic${index}` as "uic0"] : what === "logo" && index === 1 ? MARKS.motor : MARKS[what as "tare"];
-      const lit = what === "sign" ? onSheet(geometry, along, [0, 0, 1, 1], 1, 1).getAttribute("uv").clone() : new THREE.BufferAttribute(new Float32Array(geometry.getAttribute("position").count * 2), 2);
+      const [, side] = /-(right|left)$/.exec(name) ?? [], what = /mark-([a-z]+)/.exec(name)![1], along = side === "right" ? "x" : side === "left" ? "-x" : "-z", geometry = shapes.get(name)![0].clone();
+      const at = what === "uic" ? MARKS[`uic${index}` as "uic0"] : what === "logo" && index === 1 ? MARKS.motor : MARKS[(what === "side" ? "sign" : what) as "tare"];
+      const lit = what === "side" || (what === "sign" && leads) ? onSheet(geometry, along, [0, 0, 1, 1], 1, 1).getAttribute("uv").clone() : new THREE.BufferAttribute(new Float32Array(geometry.getAttribute("position").count * 2), 2);
       marks.set(key, onSheet(geometry, along, at, SHEET.wide, SHEET.high).setAttribute("uv1", lit));
     }
     return marks.get(key)!;
@@ -177,8 +189,7 @@ export default async (): Promise<UnitModel> => {
 
   function build(index: number, number: string, state: "head" | "tail" | null, says: string): THREE.Group {
     const car = CARS[index], group = new THREE.Group(), body = new THREE.LOD(), own = M.body[car], lenses: Record<"right" | "left", THREE.Mesh[]> = { right: [], left: [] };
-    // At the end of a train the sign is not lit, but can still be read.
-    const marked = letters(number, says, car === "motor" ? 0 : state === "head" ? 1 : state ? 0.12 : 0.02);
+    const marked = letters(car === "motor" ? number : `${number}/${says}`);
     for (const [form, from] of [["body", 0], ["body-afar", AFAR_M]] as const) body.addLevel(new THREE.Group().add(...shapes.get(`${car}.${form}`)!.map((g) => meshOf(form, g, own))), from, 0.06);
     group.add(body);
     Object.assign(group.userData, { leafM: LEAF_M, outM: 0, middleM: BODY_M / 2 });
@@ -186,7 +197,7 @@ export default async (): Promise<UnitModel> => {
       const [of, name] = full.split(".");
       if (of !== car || name.startsWith("body")) continue;
       const add = (material: THREE.Material, from = geometry) => { for (const g of from) group.add(meshOf(name, g, material)); };
-      if (name.includes("mark")) add(marked, [patch(full, index)]);
+      if (name.includes("mark")) add(marked, [patch(full, index, state === "head")]);
       else if (name.startsWith("lens-door")) lenses[name.includes("right") ? "right" : "left"].push(...geometry.map((g) => meshOf(name, g, M.door)));
       else if (name.startsWith("lens-head")) add(state === "head" ? M.head : own);
       else if (name.startsWith("lens-top")) add(state === "head" ? M.top : own);

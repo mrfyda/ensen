@@ -335,7 +335,7 @@ def saloon(kit, car):
     a, b = 0.10, (17.60 if car != "motor" else BODY_M - 0.10)
     doors = CARS[car]["doors"]
     L = lamps / LAMP_SCALE
-    wall, ceiling, ground, seat, shell, blue, yellow = (Paint(c, grime=L) for c in ("#c4c3b6", "#c9cac2", "#565b59", "#3a7f86", "#b3b5ad", "#2a5296", "#c9a23a"))
+    wall, ceiling, ground, seat, shell, blue, yellow = (Paint(c, grime=L) for c in ("#cdc9b0", "#c9cac2", "#565b59", "#4f8486", "#cfcab0", "#2a5296", "#cdbb7c"))
     post = Paint("#17181a", grime=L)                        # the backs of its walls, seen from outside
     low, high = BAND[0] - 0.02, BAND[1] + 0.02
     lit = lambda rows, paint, out: grid(kit, "lit", rows, paint, out=out, whole=True)
@@ -374,7 +374,7 @@ def saloon(kit, car):
             way = 1 if i < len(row) / 2 else -1
             for z in (-1.17, -0.69, 0.69, 1.17):
                 back = x + (0.0 if way > 0 else 0.45)
-                shape = rounded([(z - 0.21, floor + 0.42), (z + 0.21, floor + 0.42), (z + 0.20, floor + 0.92), (z + 0.13, floor + 1.12), (z - 0.13, floor + 1.12), (z - 0.20, floor + 0.92)], 0.05, 2)
+                shape = rounded([(z - 0.21, floor + 0.42), (z + 0.21, floor + 0.42), (z + 0.20, floor + 0.92), (z + 0.13, floor + 1.12), (z - 0.13, floor + 1.12), (z - 0.20, floor + 0.92)], 0.05, 1)
                 lean = lambda u, v, h, back=back, way=way: np.stack([back - way * (0.05 + 0.10 * (v - floor - 0.42)) + way * h, v, u], -1)
                 plate(kit, "lit", shape, 0.055, lean, seat, edge=0.0, back=True)
                 box(kit, "lit", min(back, back + way * 0.44), max(back, back + way * 0.44), floor + 0.36, floor + 0.46, z - 0.21, z + 0.21, seat, 0)
@@ -382,3 +382,4 @@ def saloon(kit, car):
                 q = x + (0.0 if way > 0 else 0.45) - way * 0.10
                 tube(kit, "lit", [(q, floor + 0.72, s * 0.46), (q, floor + 1.14, s * 0.45), (q, floor + 1.18, s * 0.56)], 0.018, blue, 5, 2)
                 box(kit, "lit", q - 0.05, q + 0.05, floor, floor + 0.36, s * 0.72, s * 1.14, shell, 0)
+                box(kit, "lit", q - way * 0.035 - 0.012, q - way * 0.035 + 0.012, floor + 0.36, floor + 1.04, s * 0.50, s * 1.36, shell, 0)

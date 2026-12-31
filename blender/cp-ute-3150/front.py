@@ -229,7 +229,8 @@ def band(kit):
     face = Band()
     w, y0, y1 = SIGN
     m, lo, hi = MOUTH - 0.004, 2.80, BROW - 0.006
-    hole = round_rect(-w, y0, w, y1, 0.006, 1)
+    across = np.linspace(-w, w, 15)
+    hole = np.array([*((t, y0) for t in across), *((w, y) for y in (3.0, 3.07)), *((t, y1) for t in across[::-1]), *((-w, y) for y in (3.07, 3.0))])
     u = np.linspace(-m, m, 31)
     bends = (3.0, 3.07, 3.14)
     outline = np.array([*((t, lo) for t in u), *((m, y) for y in bends), *((t, hi) for t in u[::-1]), *((-m, y) for y in bends[::-1])])
@@ -245,9 +246,9 @@ def band(kit):
         rows = [[face.at(s * m, y), face.at(s * m, y) - [0.25, 0, 0]] for y in (lo, *bends, hi)]
         grid(kit, "body", rows, BAND_INK, out=(0, 0, -s), whole=True)
     # The sign stands back in its opening, behind glass.
-    face.sweep(kit, "body", hole, [(0, -0.052), (0, -0.0005)], BAND_INK.but(rough=0.5), crease=50)
-    face.panel(kit, "body", grown(hole, 0.002), Paint("#0a0b0c", 0.08, 0, 0.2), h=-0.050, step=(0.12, 0.2))
-    face.panel(kit, "mark-sign", round_rect(-w + 0.004, y0 + 0.004, w - 0.004, y1 - 0.004, 0), None, h=-0.047, step=(0.12, 0.2))
+    face.sweep(kit, "body", hole, [(0, -0.052), (0, 0.0)], BAND_INK.but(rough=0.5), crease=50)
+    face.panel(kit, "body", grown(hole, 0.002), Paint("#0a0b0c", 0.08, 0, 0.2), h=-0.050, step=(0.06, 0.2))
+    face.panel(kit, "mark-sign", grown(hole, -0.004), None, h=-0.0465, step=(0.06, 0.2))
     if kit.fine > 0.5:
         for x in (-1.0, -0.33, 0.33, 1.0):
             lathe(kit, "body", face.at(x, 3.172), face.normal(x, 3.172), [(0.007, 0), (0, 0.003)], STEEL.but(rough=0.5), 5, crease=180)
@@ -341,9 +342,8 @@ def skirt(kit):
     # A bar joins its halves behind the coupler, and over all that is dark.
     box(kit, "body", 19.00, 19.075, 0.632, 0.720, -0.50, 0.50, SKIRT, 0.006)
     q = np.linspace(-1.46, 1.46, 25)
-    x = 19.05 - 0.10 * np.abs(q) ** 2.2
-    for x0, y0_, y1_, out in ((-0.02, 0.72, 1.10, 1),):
-        grid(kit, "body", np.stack([np.c_[x + x0 - 0.12, np.full(25, y0_), q], np.c_[x + x0 - 0.12, np.full(25, y1_ + 0.05), q]]), GAP, out=(out, 0, 0), whole=True)
+    x = 18.91 - 0.10 * np.abs(q) ** 2.2
+    grid(kit, "body", np.stack([np.c_[x, low(np.abs(q)) + 0.06, q], np.c_[x, np.full(25, 1.15), q]]), GAP, out=(1, 0, 0), whole=True)
 
 
 def coupler(kit):

@@ -34,4 +34,5 @@ def make(car, **detail):
     return kit
 
 
-making("cp-ute-3150", CARS, make)
+# The leaves lie deep in their frames, and yet are as bright as the sides on all photographs.
+making("cp-ute-3150", CARS, make, lambda mesh: 0.68 if mesh.startswith("door") else 0.0)

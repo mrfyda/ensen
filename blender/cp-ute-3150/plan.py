@@ -60,11 +60,11 @@ def half(y):
 
 
 # ── Paint ─────────────────────────────────────────────────────────────────
-YELLOW = Paint("#e29000", 0.42, 0, 0.25)
+YELLOW = Paint("#e49d04", 0.42, 0, 0.25)
 STAINLESS = Paint("#9b9992", 0.30, 0.92, 0.95)
-PLAIN = Paint("#9f9d97", 0.34, 0.9, 0.8)
+PLAIN = Paint("#97958e", 0.36, 0.9, 0.95)
 ROOFING = Paint("#6f6a61", 0.45, 0.7, 0.75)
-LEAF = Paint("#a5a29a", 0.32, 0.88, 0.65)
+LEAF = Paint("#97948c", 0.34, 0.88, 0.95)
 BLUE = Paint("#545b69", 0.5, 0.3, 0.9)                     # what is left of the blue lines
 GOLD = Paint("#b48a2c", 0.55, 0.1, 0.9)
 FRAME_INK = Paint("#1a1b1c", 0.5, 0, 0.45)
