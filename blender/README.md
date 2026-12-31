@@ -44,7 +44,7 @@ The other cabs keep the shapes that `src/unit-models/<id>-cab.ts` gives them. Bl
 
 ```sh
 node tools/cab-shapes.ts cp-ute-3150 /tmp/cab               # takes the cab out of the game's code; no browser
-python -I blender/from_code.py /tmp/cab cp-ute-3150 1024     # the light in it; 16 in place of 1024 for a quick look
+python -I blender/from_code.py /tmp/cab cp-ute-3150 512      # the light in it, 75 s; 32 in place of 512 for a quick look
 python -I blender/pack.py /tmp/cab/cp-ute-3150-cab.raw.glb assets/models/cp-ute-3150-cab.glbz /tmp/cab/cp-ute-3150-cab.json
 cp /tmp/cab/cp-ute-3150-cab.webp assets/models/
 ```
