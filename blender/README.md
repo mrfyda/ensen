@@ -51,6 +51,8 @@ cp /tmp/cab/cp-ute-3150-cab.webp assets/models/
 
 and the train's id goes into `LIT_CABS` (`src/content/trains.ts`). No cab has to say anything about itself: `cab-shapes.ts` drives it through every notch, speed and
 warning to see what moves, lights up or is written anew, and `lib/sight.py` finds its windows, the edges of its hood and desk, and its levers by lines of sight.
+They are meant to look as they do when the game lights them live. So the picture has two lights beside each other: that of the sky, and how far the game's own lights in place
+of the windows reach (`src/route/window-lights.ts`), from which `cab-rays.ts` works out their glint; and what is polished mirrors the same made-up room as in the cabs lit live.
 In the game (`litCab` in `src/unit-models/baked-cab.ts`) the cab is made as ever, but it is not drawn: it goes on moving its parts and writing on its displays, and the file's shapes follow.
 
 After a change to the shapes or paints of such a cab all this has to be done again, for the game draws what is in the file. `tests/unit-lit-cabs.test.ts` tells of shapes

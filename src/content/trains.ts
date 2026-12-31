@@ -100,6 +100,8 @@ export interface CabModel {
   update(s: CabState, dt: number): boolean;
   /** For a cab that brings how light falls in it, and so casts no shadows: what the sky sends in at its windows, what there is besides, and, with the world outside, the sun and the lamps. */
   light?(sky: Color, rest: number, into: CabLight | null): void;
+  /** With `light`: whether what is polished in it mirrors a room of bright windows all the same. */
+  mirrorsRoom?: boolean;
   /** Its windows, for whoever finds out what comes in at them. */
   openings?: Opening[];
   /** Left out where the cab has no place for one. */

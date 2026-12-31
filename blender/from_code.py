@@ -26,7 +26,6 @@ CUT, CUT_PRINT = 0.05, 0.04                                # how long an edge ma
 PRINTED = (0.3, 0.3, 0.3)                                  # what is printed throws back as much light as grey does
 RODS = 10
 USUAL = 0.045                                              # of the sky's light falls on instruments, as on those of the 3500: an eye gets used to a darker cab
-PALE = 0.4                                                 # how much light the 3500's cab throws back, by which the game's mirrors are set
 LIFTED = 0.0004                                            # how far before what it lies on a print looks at the light (m)
 
 
@@ -165,8 +164,6 @@ def main():
             rods.append((r * (np.linalg.norm(b - a) + r) * (3 if p["part"] >= 0 else 0.2 if outside else 1), dict(a=a.round(5).tolist(), b=b.round(5).tolist(), r=round(r, 5), **(dict(part=f"move-{p['part']}") if p["part"] >= 0 else {}))))
     rods = [one for _, one in sorted(rods, key=lambda v: -v[0])[:RODS]]
     print(f"  {len(rods)} rods, {sum('part' in one for one in rods)} of them moving")
-    pale = sight.paleness(sight.tree_of(slabs), np.concatenate([np.tile(p["paint"][:3], (len(p["P"]), 1)) for p in large]), (0, ledges[1]["y"] + 0.15, -0.5))
-    print(f"  throws back {pale[0]:.2f} of the light below, {pale[1]:.2f} above")
     told("looked round")
 
     # ── The shapes, by how their light is kept ──
@@ -238,6 +235,20 @@ def main():
     used = USUAL / np.median(falls["prints"])
     picture[:, :, :3] *= used
     told(f"corners: all is made {used:.2f} times as bright")
+    # Where the game's own lights in place of the windows reach: for the sheen, which the game works out from it.
+    for ob in [ob for ob in collection.objects if ob.type == "LIGHT"]:
+        bpy.data.objects.remove(ob)
+    daylight.suns([one for one in made["lights"] if one[2] < 0.5])
+    bpy.context.scene.cycles.samples = min(samples, 96)
+    for ob in (prints, *moving):
+        ob.hide_render = True
+    beam = daylight.smooth(daylight.to_picture(room, SIZE), folder)
+    for ob in (prints, *moving):
+        ob.hide_render = False
+    beams = daylight.to_corners([*corners, prints])
+    for ob in (*corners, prints):
+        ob.data.attributes.new("_BEAM", "FLOAT", "POINT").data.foreach_set("value", np.sqrt(np.clip(beams[ob.name], 0, 1)).astype(np.float32))
+    told("window lights")
     for ob in (*corners, prints):
         colour = ob.data.color_attributes["Color"]
         c = np.empty(len(ob.data.vertices) * 4, np.float32); colour.data.foreach_get("color", c)
@@ -256,8 +267,8 @@ def main():
     (folder / f"{name}-cab.json").write_text(json.dumps(dict(
         eye=[0, 0, 0], nodes=made["nodes"], corners=int(sum(m["count"] for m in made["meshes"])), bears=bearing, moves=[p["node"] for p in made["parts"]],
         moving={ob.name: frames[int(ob.name[5:])].twelve for ob in moving}, frames=[f.twelve for f in frames],
-        windows=[dict(at=place(at), x=place(x), y=place(y), round=round(r, 4)) for at, x, y, r in windows], screens=[], rods=rods, ledges=ledges, pale=[round(min(1, v / PALE), 3) for v in pale])))
-    daylight.save_picture(picture, folder / f"{name}-cab.webp", 97)
+        windows=[dict(at=place(at), x=place(x), y=place(y), round=round(r, 4)) for at, x, y, r in windows], screens=[], rods=rods, ledges=ledges)))
+    daylight.save_greys([picture[:, :, :3] @ (0.2126, 0.7152, 0.0722), beam[:, :, 0]], folder / f"{name}-cab.webp")
     bpy.ops.wm.save_as_mainfile(filepath=str(folder / f"{name}-cab.blend"), compress=True)
     bpy.ops.export_scene.gltf(
         filepath=str(folder / f"{name}-cab.raw.glb"), export_format="GLB", export_yup=True, export_normals=True, export_texcoords=True, export_materials="NONE",

@@ -234,16 +234,6 @@ def ledges(tree, box):
     return out
 
 
-def paleness(tree, colours, at, n=600):
-    """How much light the surfaces below a place throw back, and those above it, on average over all that is not a window. `colours`: of each triangle."""
-    k = np.arange(n) + 0.5
-    y, a = 1 - 2 * k / n, k * 2.399963
-    r = np.sqrt(1 - y * y)
-    hits = [(way[1], tree.ray_cast(Vector(at), Vector(way), 30.0)[2]) for way in np.stack([r * np.cos(a), y, r * np.sin(a)], 1)]
-    grey = colours @ (0.2126, 0.7152, 0.0722)
-    return [float(np.mean([grey[i] for up, i in hits if i is not None and (up > 0) == above])) for above in (False, True)]
-
-
 def rod(points):
     """A mesh as a rod with round ends, and how well it does for one: its ends, its radius, and how far its corners are from it on average, by its radius."""
     middle = (points.max(0) + points.min(0)) / 2

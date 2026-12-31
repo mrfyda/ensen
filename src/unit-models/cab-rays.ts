@@ -6,6 +6,7 @@
 import * as THREE from "three";
 
 import { ALONG, LAMPS, OPENINGS } from "../route/cab-light.ts";
+import { WINDOW_LIGHTS } from "../route/window-lights.ts";
 
 import type { CabLight, Opening } from "../route/cab-light.ts";
 
@@ -14,8 +15,6 @@ interface Rect { at: THREE.Vector3Tuple; x: THREE.Vector3Tuple; y: THREE.Vector3
 export interface CabShape {
   eye: THREE.Vector3Tuple; windows: (Rect & { round: number })[]; screens: Rect[]; ledges: { y: number; line: [number, number][] }[];
   rods: { a: THREE.Vector3Tuple; b: THREE.Vector3Tuple; r: number; part?: string }[];
-  /** How pale it is below what mirrors it, and above, by the 3500's. */
-  pale?: [below: number, above: number];
 }
 /** A face that lights what is round it: its middle, which way it looks, and how much it gives, by its size. */
 export interface Emitter { at: THREE.Vector3; out: THREE.Vector3; color: THREE.Color }
@@ -82,6 +81,7 @@ export const CAB_RAYS = `
     #endif
     return open;
   }
+  float pow5(float x) { float y = x * x; return y * y * x; }
   /** How much of it is left by levers and the like. */
   float pastRods(vec3 p, vec3 w, float soft, float fine) {
     float open = 1.0;
@@ -100,6 +100,25 @@ export const CAB_RAYS = `
     float v = clamp(where.y * 4.0 - 0.5, 0.0, 3.0);
     return v < 1.0 ? mix(s.x, s.y, v) : v < 2.0 ? mix(s.y, s.z, v - 1.0) : mix(s.z, s.w, v - 2.0);
   }`;
+
+/** The window lights, first those that throw shadows, by the light of the sky here, as cab-view.ts has them in the cabs that are lit live. */
+const BEAMS = WINDOW_LIGHTS.filter(([, , z]) => z < 0.5), BEHIND = WINDOW_LIGHTS.filter(([, , z]) => z >= 0.5), BEAMS_WHOLE = BEAMS.reduce((sum, [, , , share]) => sum + share, 0), BEAMS_IN = 1.9 / 6.6;
+const glintOf = ([x, y, z, share]: (typeof WINDOW_LIGHTS)[number]) => { const l = Math.hypot(x, y, z); return `
+    way = vec3(${[x, y, z].map((v) => (v / l).toFixed(4)).join(", ")}); square = ${share.toFixed(2)} * max(dot(faces, way), 0.0); half_ = normalize(way + eyes);
+    nh = max(dot(faces, half_), 0.0); lh = max(dot(way, half_), 0.0); d = nh * nh * (wide - 1.0) + 1.0;
+    on += square; d = square * wide / (d * d * (0.4 + 4.0 * lh * lh * (material.roughness + 0.5))); gleam += d * vec2(1.0, pow5(1.0 - lh));`; };
+/** What they give and their glint, all told: a few fixed terms, for they stand still. */
+const GLINTS = `
+  #ifdef BEAM
+  {
+    float reach = beams() * ${BEAMS_WHOLE.toFixed(3)}, wide = a * a + 1e-4, square, nh, lh, d, on = 1e-4;
+    vec3 way, half_; vec2 gleam = vec2(0.0);        // and how much of it is seen at a flat angle, where all shines${BEAMS.map(glintOf).join("")}
+    gleam *= reach / on; on = 0.0;${BEHIND.map(glintOf).join("")}
+    vec3 daylight = cabSky * ${BEAMS_IN.toFixed(4)};
+    reflectedLight.directSpecular += daylight * (glint * gleam.x + (1.0 - glint) * gleam.y) * ${(1 / Math.PI).toFixed(4)};
+    reflectedLight.directDiffuse += daylight * (reach + on) * BRDF_Lambert(diffuseColor.rgb * (1.0 - metalnessFactor));
+  }
+  #endif`;
 
 /**
  * In place of three.js' own lights that move, and of what it mirrors. `vAt` is the place in the cab, `fell` the light of the sky there.
@@ -129,7 +148,9 @@ export const CAB_LIT = `
       shone += light;
       sparkled += light * (wide / (d * d * (0.4 + 4.0 * lh * lh * (material.roughness + 0.5))));
     }
+    #ifndef ROOM
     if (vFinish.x < DULL && seen > 0.0015) barred = wayOut(vAt, mirrored, dullSoft, 60.0, fine, where);
+    #endif
     reflectedLight.directDiffuse += shone * BRDF_Lambert(diffuseColor.rgb * (1.0 - metalnessFactor));
     reflectedLight.directSpecular += sparkled * glint * ${(1 / Math.PI).toFixed(4)};
     for (int i = 0; i < ${EMITTERS}; i++) {
@@ -138,9 +159,14 @@ export const CAB_LIT = `
       way *= inversesqrt(far);
       irradiance += emitLight[i] * (max(dot(faces, way), 0.0) * max(-dot(way, emitOut[i]), 0.0) / far);
     }
+    ${GLINTS}
+    #ifdef ROOM
+    radiance += getIBLRadiance(geometryViewDir, normal, material.roughness);
+    #else
     float rim = 0.03 + dullSoft;
     vec3 beyond = mix(mirrorLand, mix(mirrorLow, mirrorTop, smoothstep(0.05, 0.9, mirrored.y)), smoothstep(-rim, rim, mirrored.y));
-    radiance += mix((cabSky * 0.05 + cabRest * 0.35) * (0.25 + 0.75 * smoothstep(0.0, 0.16, seen)) * mix(PALE_BELOW, PALE_ABOVE, smoothstep(-0.3, 0.3, mirrored.y)), beyond, barred);
+    radiance += mix((cabSky * 0.05 + cabRest * 0.35) * (0.25 + 0.75 * smoothstep(0.0, 0.16, seen)), beyond, barred);
+    #endif
   }`;
 
 const pad = <T>(list: T[], size: number, blank: T): T[] => Array.from({ length: size }, (_, i) => list[i] ?? blank);
@@ -155,7 +181,8 @@ export class CabRays {
   private readonly seen = new THREE.DataTexture(new Uint8Array(ALONG * OPENINGS * 4), ALONG, OPENINGS);
   private readonly moving: { i: number; part: string; a: THREE.Vector3; b: THREE.Vector3 }[];
 
-  constructor(shape: CabShape, emitters: Emitter[]) {
+  /** `room`: what is polished mirrors the room of bright windows that cab-view.ts makes up, and not what is outside. */
+  constructor(shape: CabShape, emitters: Emitter[], room = false) {
     this.shape = shape;
     this.eye = new THREE.Vector3().fromArray(shape.eye);
     const v = (p: THREE.Vector3Tuple) => new THREE.Vector3(...p), axis = (p: THREE.Vector3Tuple) => { const a = v(p), long = a.length(); return new THREE.Vector4(a.x / long, a.y / long, a.z / long, long); };
@@ -172,7 +199,7 @@ export class CabRays {
     for (const t of [half, this.seen]) { t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; }
     this.openings = windows.map(({ at, x, y }) => ({ at: v(at).sub(this.eye), x: v(x), y: v(y) }));
     this.moving = rods.flatMap(({ a, b, part }, i) => (part ? [{ i, part, a: v(a), b: v(b) }] : []));
-    this.defines = { SCREENS: screens.length, RODS: rods.length, RODS_TOP: ledges[0].y.toFixed(3), PALE_BELOW: (shape.pale?.[0] ?? 1).toFixed(3), PALE_ABOVE: (shape.pale?.[1] ?? 1).toFixed(3) };
+    this.defines = { SCREENS: screens.length, RODS: rods.length, RODS_TOP: ledges[0].y.toFixed(3), ...(room ? { ROOM: "", BEAM: "" } : {}) };
     const nothing = { at: new THREE.Vector3(), out: new THREE.Vector3(0, 1, 0), color: new THREE.Color(0) }, lit = pad(emitters, EMITTERS, nothing);
     this.uniforms = {
       winAt: { value: windows.map(({ at, round }) => new THREE.Vector4(...at, round)) }, winX: { value: windows.map(({ x }) => axis(x)) }, winY: { value: windows.map(({ y }) => axis(y)) }, winIn: { value: windows.map(({ at, x, y }) => { const n = v(x).cross(v(y)).normalize(); return new THREE.Vector4(n.x, n.y, n.z, n.dot(v(at))); }) },

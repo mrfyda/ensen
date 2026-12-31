@@ -15,6 +15,7 @@ import path from "node:path";
 
 import * as THREE from "three";
 
+import { WINDOW_LIGHTS } from "../src/route/window-lights.ts";
 import { loadProfile, paintNothing } from "../tests/helpers.ts";
 
 import type { CabModel, CabState } from "../src/content/trains.ts";
@@ -104,7 +105,7 @@ for (const [node, it] of nodes.entries()) {
 fs.mkdirSync(out, { recursive: true });
 fs.writeFileSync(path.join(out, `${id}.bin`), Float32Array.from(corners));
 fs.writeFileSync(path.join(out, `${id}.json`), JSON.stringify({
-  nodes: nodes.length, lean: cab.card?.lean ?? null,
+  nodes: nodes.length, lights: WINDOW_LIGHTS, lean: cab.card?.lean ?? null,
   parts: parts.map((it) => ({ node: nodes.indexOf(it), frame: [0, 4, 8, 12].flatMap((k) => it.matrixWorld.elements.slice(k, k + 3)) })),
   meshes,
 }));
