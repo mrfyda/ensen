@@ -43,6 +43,7 @@ node["railway"~"^(station|halt|stop)$"];out body qt;
 relation["railway"="platform"];out body geom qt;"""
 CREDIT = [{"credit": "Terrain: elevation tiles of the Geospatial Information Authority of Japan (GSI), worked on for this game", "licence": "Public Data License 1.0"}]
 KINDS = {17: ("dem1a_png",), 15: ("dem5a_png", "dem5b_png", "dem5c_png")}     # laser surveys of 1 m and 5 m; the rest is the 10 m model, off contour lines
+LAND = (13,), (15, 14, 13)      # zoom levels for the land far off, of 15 m, and near the track
 PAUSE = 0.05            # s between two requests
 ASTRAY = 6.0            # m: in tunnels the map is a guess, with bends no train could take. 95% of the track stays within a metre of it
 
@@ -167,6 +168,36 @@ def make_network(osm, tiles, out):
     signals.build(out, out, [(STATIONS["minami-otari"]["name"], STATIONS["itoigawa"]["name"], signals.UNSIGNED, None)], {}, line["block"]["divided"], line["block"]["source"], "tools/japan.py", "JR West")
 
 
+def make_ground(tiles, keep, folder, out):
+    """The bare lie of the land around the network, by the same steps as Portugal's, with nothing on it: no water but the sea, no plants, no houses."""
+    import shapely
+    import scenery
+    from scenery_pack import dump
+
+    net = scenery.Network(folder); track = scenery.G.Track(net); cells = scenery.G.squares(track)
+    laid = keep / "laid"
+    for f in (laid, out / "ground"):
+        f.mkdir(parents=True, exist_ok=True)
+    scenery.W.update(survey=Survey(tiles, unproject), zooms=LAND, track=track, region=None, water=[], wet=shapely.STRtree([]), platforms=scenery.platforms(net), laid=laid)
+    began, edges = time.time(), {}
+    for n, cell in enumerate(cells):                            # one after the other: what is missing is downloaded on the way
+        edges[cell] = scenery.lay(cell)
+        print(f"{time.time() - began:4.0f} s  square {n + 1} of {len(cells)}", flush=True)
+    scenery.W["edges"] = edges
+    for old in (out / "ground").glob("*.json"):
+        old.unlink()
+    for cell in cells:
+        scenery.write_ground(cell)
+        name = "%d_%d.json" % cell
+        (laid / name).replace(out / "ground" / name)
+    dump(out / "index.json", {
+        "source": {**{k: net.index["source"][k] for k in ("data", "licence", "url", "asOf")}, "tool": "tools/japan.py", "heights": CREDIT, "buildings": [], "cover": []},
+        "grid": JAPAN.epsg, "cellM": scenery.CELL, "ground": {"cells": scenery.G.SIDE, "depth": scenery.G.DEPTH, "seaM": 0},
+        "buildingKinds": scenery.T.KINDS, "coverKinds": scenery.COVERS, "roadKinds": scenery.ROADS, "wallKinds": scenery.WALLS, "leafKinds": scenery.LEAVES,
+        "pieces": [{"id": "%d_%d" % c, "things": False} for c in cells]})
+    print(f"{len(cells)} squares, {sum(f.stat().st_size for f in out.rglob('*.json')) / 1e6:.1f} MB")
+
+
 def half_minutes(clock):
     h, m = map(int, clock.split(":"))
     return 120 * h + 2 * m
@@ -201,10 +232,13 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     do = ap.add_subparsers(dest="do", required=True)
     n = do.add_parser("network"); n.add_argument("--osm", type=Path, required=True); n.add_argument("--tiles", type=Path, required=True); n.add_argument("--out", type=Path, default=HOME / "network")
+    g = do.add_parser("ground"); g.add_argument("--tiles", type=Path, required=True); g.add_argument("--keep", type=Path, required=True); g.add_argument("--network", type=Path, default=HOME / "network"); g.add_argument("--out", type=Path, default=HOME / "scenery")
     t = do.add_parser("timetable"); t.add_argument("--dir", type=Path, default=HOME / "timetable")
     a = ap.parse_args()
     if a.do == "network":
         make_network(a.osm, a.tiles, a.out)
+    elif a.do == "ground":
+        make_ground(a.tiles, a.keep, a.network, a.out)
     elif a.do == "timetable":
         make_timetable(a.dir)
 
