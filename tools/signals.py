@@ -324,8 +324,9 @@ def leads(t, spot):
     return out
 
 
-def place(t, chain_list, system, halts=(), home=HOME, bays=()):
-    """Every signal, and what happened to the map's. At the stops in `halts` the line is divided though it has no switch there; at those in `bays` the track ends."""
+def place(t, chain_list, system, halts=(), home=HOME, bays=(), sees=None):
+    """Every signal, and what happened to the map's. At the stops in `halts` the line is divided though it has no switch there; at those in `bays` the track ends.
+    `sees(sections, m, kmh)` tells whether one m metres along some track is seen soon enough at that speed to need no distant; without it, none is."""
     at = collections.defaultdict(list)
     for g in t.mapped:
         if g["facing"]:
@@ -392,11 +393,12 @@ def place(t, chain_list, system, halts=(), home=HOME, bays=()):
         if block not in (AUTOMATIC, SIMPLIFIED, UNSIGNED) and c.length >= LINE:
             before = -START
             for m, _, _ in list(put):
-                far = m - braking(posted(max(m - 600, 0)))
+                kmh = posted(max(m - 600, 0))
+                far = m - braking(kmh)
                 own = [v for v in mine if v[1] == "distant" and before + 100 < v[0] < m - 200]
                 if own:
                     put.append((own[-1][0], "distant", own[-1][2]))
-                elif far > max(before, 0) + 200:
+                elif far > max(before, 0) + 200 and not (sees and sees(c.sections, m, kmh)):
                     put.append((far, "distant", None))
                 before = m
         for m, what, g in sorted(put, key=lambda v: v[0]):

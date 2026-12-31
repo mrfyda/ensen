@@ -184,7 +184,7 @@ says how a country is added.
 ```bash
 uv run --group japan python tools/japan.py network --osm /tmp/oito.json --tiles /tmp/gsi     # two minutes the first time, for 35 MB of elevation tiles
 uv run --group japan python tools/japan.py ground --tiles /tmp/gsi --keep /tmp/keep     # some minutes the first time, for more of them
-uv run --group japan python tools/japan.py signals        # the signals and signs alone, after a change in line.yaml
+uv run --group japan python tools/japan.py signals --tiles /tmp/gsi     # the signals and signs alone, after a change in line.yaml
 uv run --group japan python tools/japan.py timetable
 ```
 

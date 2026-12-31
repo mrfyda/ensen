@@ -68,7 +68,7 @@ A coil in the track before a signal rings in the cab when that signal is red (A,
 | What | Looks | Stands |
 |---|---|---|
 | Home, starting signal | A black board with round ends. Home: green, yellow, red from the top, and yellow over red for the bay. Starting: green over red (S 55, 1, p. 63). White behind ([Kutani, on another line of JR West](https://commons.wikimedia.org/wiki/File:Kutani_to_Hamasaka.JPG)) | Home: 100 m before the points, or before where trains stop; S 55, 36 asks for that much at the least. Starting: 20 m past the platform, as S 55, 39 only asks for a place ahead of the train. Both ASSUMED |
-| Distant signal | A square black board: yellow, a gap, yellow, green (S 55, 6, p. 65; [photograph](https://commons.wikimedia.org/wiki/File:Distance%E2%80%90signal.jpg)) | Where a train that brakes at 0.5 m/s² has to begin. S 55, 27 asks for no more than what the emergency brake needs, which is less. ASSUMED: every home signal has one. It needs one where it is not seen from far enough (S 55, 26), and no document says where that is |
+| Distant signal | A square black board: yellow, a gap, yellow, green (S 55, 6, p. 65; [photograph](https://commons.wikimedia.org/wiki/File:Distance%E2%80%90signal.jpg)) | Where a train that brakes at 0.5 m/s² has to begin. S 55, 27 asks for no more than what the emergency brake needs, which is less. Only before a home signal that is seen too late: see below |
 | Speed limit (速度制限標識) | A white plate, the figure in black (A, figure 10) | Where a limit of `line.yaml` begins. Those are JR West's by section, 65, 85 and 65 km/h |
 | Stopping place (列車停止位置目標) | A black square with a white diamond and the number of cars (A, figure 10) | Where the front of the train is to stand. ASSUMED: one at every platform |
 | Kilometre and half-kilometre post (距離標) | A white post with a black foot, a corner to the track ([97 km on the Kansai Line](https://commons.wikimedia.org/wiki/File:Kansai_line_97km_post.jpg), [a half](https://commons.wikimedia.org/wiki/File:Kilopost-b.jpg)) | They have to stand (S 33). Counted from Matsumoto. ASSUMED: one at each kilometre and each half, spread between the stations by the line's official distances |
@@ -80,6 +80,24 @@ A coil in the track before a signal rings in the cab when that signal is red (A,
   and every height, size and distance not named above.
 - ASSUMED: a name board has neither JR West's mark nor its name in kana, nor the next stations. The one
   at Minami-Otari is really JR East's.
+
+### Which home signals have a distant signal
+
+- A home signal has none if the Driver sees it from as far off as the train needs to stop before it. S 55, 25 and
+  S 117, 1 (13) want every main signal seen from so far, or a signal before it that depends on it.
+- S 55, 26 names distant signals for this, and only what the emergency brake needs, which is less far. It holds on
+  special automatic block where the signal before has two positions, as the starting signals here are
+  ASSUMED to. With three it would be a repeating signal (S 55, 29).
+- What the train needs: 5 s at the limit there, and then its service brake, 0.9 m/s² (an estimate, in
+  `trains/jrw-kiha120/`), as on level track. **271 m at 65 km/h, 428 m at 85 km/h.** ASSUMED: the 5 s, which is
+  what ATS-SW leaves the Driver (A). The only figure in S is 600 m, the most that any emergency brake may need
+  (S 106, 5).
+- What the Driver sees: from 2.6 m above the middle of the track to the lowest lamp, the red one, 4.2 m up
+  and 2.35 m to the left. The land beside the track hides it, as the elevation tiles have it and the game builds
+  it, and so do the walls and mouths of tunnels. Where it is lost again on the way, it counts from where
+  it stays in sight.
+- ASSUMED: nothing else hides one. Trees, houses, masts and bridges are not reckoned with.
+- `tools/japan.py signals` works it out. What it found for each is at the end of `countries/japan/network/signals.txt`.
 
 ## Left out
 

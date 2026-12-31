@@ -118,6 +118,6 @@ describe("Japan", () => {
     assert.ok(of("slope").every((g) => g.says.every((v) => Math.abs(v) <= 26)), "steeper than the line");
     const count = (kind: string) => signals.signals.filter((g) => g.kind === kind).length;
     assert.ok(signals.signals.every((g) => g.assumed), "no source places one");
-    assert.deepEqual([count("block"), count("home"), count("distant")], [0, 6, 6], "a distant for every home signal, and none between stations");
+    assert.deepEqual([count("block"), count("home"), count("distant")], [0, 6, 3], "a distant only for the home signals that are seen too late");
   });
 });

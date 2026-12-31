@@ -192,7 +192,7 @@ function ofTheLine(service: TimetabledService<Train>, trains: AllTrains, country
     ...[30, 5].filter((s) => stands.has(s)).map((s) => `A signal with a blue plate can be passed at red${s === 5 ? " on the Cascais line" : ""}: stand ${s} s before it, then go on at sight. All others are a stop until they clear.`),
     ...(on("telephone") ? ["On part of this line the order to go is a person's, by telephone. No signal stands for it: it comes on the screen. Assumed: which of its stations have which signals."] : []),
     ...(on("simplified") ? ["On the Vouga line the order to go comes to the train, and the box at the end of the station shows it. The white board with a red chevron before a station means: go in at sight."] : []),
-    ...(on("special-automatic") ? ["One train at a time from one station that divides the line to the next. Past a yellow home signal it is 45 km/h to where you stand; green and yellow at once is a distant signal that tells of one. 500 m before a red signal ATS rings: brake, then press Enter within 5 s, or it brakes for you. Assumed: just where the signals stand, that each home signal has a distant one, and those 500 m."] : []),
+    ...(on("special-automatic") ? ["One train at a time from one station that divides the line to the next. Past a yellow home signal it is 45 km/h to where you stand; green and yellow at once is a distant signal that tells of one. 500 m before a red signal ATS rings: brake, then press Enter within 5 s, or it brakes for you. A home signal has a distant one only where you would see it too late. Assumed: just where the signals stand, that no tree or house hides one, and those 500 m."] : []),
     ...(on("unsigned") ? [UNSIGNED] : []),
     country.others,
   ];

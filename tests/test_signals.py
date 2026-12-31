@@ -94,6 +94,12 @@ class Placing(unittest.TestCase):
         self.assertEqual([(g["section"], g["facing"], g["at"]) for g in placed if g["kind"] == "distant"], [(1, 1, round(6200 - S.braking(100), 1)), (4, -1, round(100 + S.braking(100), 1))])
         self.assertEqual([g for g in placed if g["kind"] == "block"], [])
 
+    def test_a_home_signal_that_is_seen_soon_enough_has_no_distant(self):
+        asked = []
+        *_, placed, _ = build(system=S.SPECIAL, home=100, sees=lambda sections, m, kmh: asked.append((sections, m, kmh)) or sections == [1])
+        self.assertEqual(asked, [([1], 6200, 100), ([-4], 6200, 100)])
+        self.assertEqual([(g["section"], g["kind"]) for g in placed if g["kind"] in ("home", "distant")], [(1, "home"), (4, "home"), (4, "distant")])
+
     def test_a_line_worked_by_orders_has_nothing_between_its_stations(self):
         mapped = [{"section": 1, "at": 3000, "facing": 1, "ref": "X1"}, {"section": 1, "at": 340, "facing": 1}]
         for system in (S.SIMPLIFIED, S.TELEPHONE):
