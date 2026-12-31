@@ -39,7 +39,7 @@ async function laidOnNetwork(way: FilmWay, coord: EngineCoordinate) {
   }
 }
 
-const SLOPES = "The slopes are worked out from the land survey. On this ride the train does not feel them: it runs as on the level.";
+const SLOPES = "The slopes are worked out from the land survey, on the track that the film was shot on. The train feels them.";
 
 /** The drive an address asks for; or null, and the page says why there is none. */
 export async function openFilmed(params: URLSearchParams, status: HTMLElement): Promise<Drive | null> {
@@ -68,6 +68,7 @@ async function filmedDrive(params: URLSearchParams): Promise<Drive> {
   const coord = createEngineCoordinate(cfg);                 // shared with the test suite, so that it drives the same arithmetic
   const way = (await loadFilms()).find((f) => f.route === id), day = meta.source.uploaded ?? lisbonDate(new Date()), midnight = lisbonTime(day, "00:00").getTime();
   const onNetwork = way && await laidOnNetwork(way, coord), lengthM = (train.spec.lengthM ?? 0) * (cfg.coupledUnits ?? 1);
+  const gradient = onNetwork ? slopeOn(onNetwork.run.track, lengthM || 1) : () => 0;   // off the network the train drives as on the level
   const notes: string[] = onNetwork ? [SLOPES] : [], short = [...(meta.anchor.synthetic ? ["The times are reconstructed: no public path is published."] : []), ...notes];
   let world: RouteWorld | null = null, credits: string[] = [], built: OutsideView | null = null;
 
@@ -90,11 +91,11 @@ async function filmedDrive(params: URLSearchParams): Promise<Drive> {
         startAt: params.get("from") ?? undefined, endAt: params.get("to") ?? undefined,
         stations: meta.stations, anchor: meta.anchor, limits: meta.limits, service: meta.service,
         totalM: coord.totalM, unitMaxKmh: train.physics.maxSpeed, safety: train.safety, posAtSourceT: coord.posAtSourceT,
-        lengthM, physics: train.physics,
+        lengthM, physics: train.physics, gradient,
       },
       totalM: coord.totalM,
-      gradient: () => 0,                                     // the film was shot on real ones; the train drives as if on the level
-      slopes: onNetwork ? evenSlopes(slopeOn(onNetwork.run.track, lengthM || 1), coord.posAtSourceT(meta.stations.at(-1)!.t!)) : null,
+      gradient,
+      slopes: onNetwork ? evenSlopes(gradient, coord.posAtSourceT(meta.stations.at(-1)!.t!)) : null,
       // The dwell ritual owns the departure chime, so the Route's authored ones are left out:
       // otherwise the platform would chime twice, once for the Driver's schedule and once for the Player's.
       sounds: filmedWorld(cfg.environment ?? {}, coord.posAtSourceT, coord.totalM, onNetwork?.heard ?? null),

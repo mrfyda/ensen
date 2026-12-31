@@ -99,7 +99,8 @@ on the real tracks, switches and platforms, at their real heights, over the real
 the land. Rail heights across bridges and through tunnels are carried over from either
 side. Grass, masts, station furniture and the look of the bridges are generic; buildings,
 signals and roads are not there. Without one, the train runs on plain, straight, level
-track. Gradients are for the eye only: the train drives as if on the level.
+track. The train feels the gradients where the film lies on the national network
+(Campolide → Alverca so far). On every other Route it drives as if on the level.
 
 On a train of the timetable gradients are felt, and shown with a line of the next 2 km;
 posted limits are scored, and where the map has no limit an assumed one is shown and not scored. The next lower limit is shown ahead, with
