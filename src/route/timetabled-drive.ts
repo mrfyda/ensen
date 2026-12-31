@@ -15,6 +15,7 @@ import { createEngineCoordinate } from "../engine/engine-coordinate.ts";
 import { feltBy } from "../engine/limits-ahead.ts";
 import { standFor } from "../engine/interlocking.ts";
 import { createServiceRunner, parseClock } from "../engine/service-runner.ts";
+import { evenSlopes } from "../engine/slopes.ts";
 import { networkWorld } from "../media/sound/world.ts";
 import { VideoSource } from "../media/webcodec-source.ts";
 import { dayName, isDate, km } from "../shell/board.ts";
@@ -149,6 +150,12 @@ function guesses(service: TimetabledService<Train>): string[] {
   ];
 }
 
+/** Where the slopes on the screen are from. */
+function slopesFrom({ runs }: TimetabledService<Train>): string {
+  const rough = runs.reduce((sum, r) => sum + r.coarse.reduce((m, c) => m + Math.max(0, Math.min(c.toM, r.calls.at(-1)!.posM) - Math.max(c.fromM, 0)), 0), 0);
+  return `The slopes are worked out from the land survey${rough > 500 ? `, and for ${km(rough)} km from a coarser one that is out by a few metres` : ""}.`;
+}
+
 const withUnits = (n: number, name: string) => `${n === 1 ? "a" : n} ${name}`;
 const leavesFirst = (service: TimetabledService<Train>) => service.runs[0].calls[0].dep!;
 const named = (service: TimetabledService<Train>, { country, clocks }: Land) => `${country.categories[service.category].name} ${service.number}, ${dayName(clocks.date(leavesFirst(service)), true)}, with ${withUnits(service.coupledUnits, service.unit.name)}.`;
@@ -160,6 +167,7 @@ function notes(service: TimetabledService<Train>, land: Land): string[] {
     ...instead(service, land).map((line) => `${line} You drive the train that runs here when the line is open.`),
     ...(service.runs.length > 1 ? [`Changes ends at ${service.runs[0].calls.at(-1)!.station.name}.`] : []),
     `Assumed: ${[...guesses(service), ...land.country.assumed, "the clouds, chosen by the date and not the day's weather", "the look of everything beside the line"].join("; ")}.`,
+    slopesFrom(service),
   ];
 }
 
@@ -178,6 +186,7 @@ function inShort(service: TimetabledService<Train>, all: AllTrains, land: Land):
   return [
     ...instead(service, land),
     `Assumed: ${[...guesses(service), ...land.country.assumed, "the sky and the look of everything beside the line"].join("; ")}.`,
+    slopesFrom(service),
     ...(placed ? [`${placed === met.length ? "All" : `${placed} of`} ${met.length} signals are placed by rule.`] : []),
     ...(over(every, all, "unsigned") ? [UNSIGNED] : []),
   ];
@@ -229,6 +238,7 @@ function leg(service: TimetabledService<Train>, run: ServiceRun, { index, all, t
     runner,
     totalM: run.runner.totalM!,
     gradient: run.gradient,
+    slopes: evenSlopes(run.gradient, run.calls.at(-1)!.posM),
     sounds: networkWorld(run.heard),
     boards: feltBy(run.limits, run.runner.lengthM!),
     tellTime: (view, clockS, posM) => view.at(...momentAt(clockS, posM)),

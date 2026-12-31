@@ -5,6 +5,7 @@
 import type { EngineCoordinate } from "../engine/engine-coordinate.ts";
 import type { Board } from "../engine/autopilot.ts";
 import type { ServiceRunnerOpts } from "../engine/service-runner.ts";
+import type { Slope } from "../engine/slopes.ts";
 import type { Train, Trip } from "../content/trains.ts";
 import type { SoundWorld } from "../media/sound/scene.ts";
 import type { VideoSource } from "../media/webcodec-source.ts";
@@ -21,6 +22,8 @@ export interface Leg {
   totalM: number;
   /** Rise per metre under the train. */
   gradient(posM: number): number;
+  /** How steep the track is, for the display; null where no height is known. */
+  slopes: Slope[] | null;
   /** What it sounds like along the way. */
   sounds: SoundWorld;
   /** The speed limits as the autopilot wants them told, in order along the line. */

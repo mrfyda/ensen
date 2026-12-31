@@ -9,10 +9,20 @@ picture ahead.
 
 ## Rules
 
-- **Five rows that never move**, top right: the clock and the time left; the next stop; the next
-  lower limit; the next signal; the limit, speed and notch now. A row with nothing to say is blank.
+- **Six rows that never move**, top right: the clock and the time left; the next stop; the next
+  lower limit; the next signal; the limit, speed and notch now; the slope. A row with nothing to say
+  is blank.
 - **What comes first is bright.** Stop, limit and signal have a bar as long as they are far, and the
   nearest of them stands out.
+- **The slope stands still.** Read off the survey metre by metre it would never be the same twice. The
+  way is cut beforehand into stretches of even slope, as few as keep within half a metre of the heights
+  under the whole train (`src/engine/slopes.ts`), and the figure changes only where one ends. Under
+  2 per thousand is told as level, by a flat dash and no figure. No height known: blank.
+- **The way ahead is a line** at the right of that row: the next 2000 m, or as far as the last stop,
+  made of the same stretches, so that figure and line cannot disagree. The train is a dot that stands
+  still, and the line slides through it, once every 5 m. Its scale never moves: half of the row is 24 m
+  of climb, and what goes beyond is cut off by the row, not bent along its edge, which would read as
+  level.
 - **One message at a time**, top left: what brakes the train, then what asks for an answer, then what
   went wrong, then why a signal is red, then the rest (`message` in `src/route/hud-words.ts`).
 - **One sheet at a time**: timetable, about this drive, keys, pause, or the debug readout.
@@ -39,5 +49,8 @@ timetable book with a lamp over it. In the dark a lamp lights the card while it 
 - **One strip along the top.** Rejected: one has to look all over the picture.
 - **The line ahead as a ribbon**, with stops, signals and limits where they come. Rejected: it covers
   too much of the picture. Its use, seeing what comes first, is in the bars of the rows.
+- **The slope small under the notch**, with no row of its own. Rejected: there is no room for what comes
+  next, and beside a long note it touches it. **The next change in words**, as "18 ‰ in 400 m".
+  Rejected: three figures in one thin row, and they say only one change.
 - **The display drawn on the canvas**, as before. Rejected: the whole canvas was wiped, drawn and
   sent again for every picture, and no screen reader could read it.

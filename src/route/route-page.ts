@@ -29,6 +29,7 @@
 import { createTrainSound } from "../media/sound/train-sound.ts";
 import { loadTrain } from "../content/trains.ts";
 import { createServiceRunner, joinScorecards, formatClock } from "../engine/service-runner.ts";
+import { slopeAt } from "../engine/slopes.ts";
 import { EB_NOTCH, HOLD_NOTCH, step } from "../engine/train-physics.ts";
 import { CALLED, NO_ROOM, viewAfter, VIEWS } from "./camera-views.ts";
 import { createScoreWatch, NO_LIMIT, together } from "./hud-words.ts";
@@ -497,7 +498,7 @@ function display(frameIdx: number) {
   card?.read(reads);
   const brings = other();
   hud.show({
-    view: clockShown(v), signal: TRAFFIC?.signal ?? null, wait: TRAFFIC?.wait(nowMs, v) ?? [], news, scored: scored && nowMs < scored.until ? scored : null,
+    view: clockShown(v), signal: TRAFFIC?.signal ?? null, slope: LEG.slopes && slopeAt(LEG.slopes, pos), wait: TRAFFIC?.wait(nowMs, v) ?? [], news, scored: scored && nowMs < scored.until ? scored : null,
     kmh: vel * KMH, notch, nowMs, paused, restart: confirmRestart, other: brings && { sight: brings, coming: ahead.coming !== null },
   }, {
     panel: instruments?.panel ?? null, paper: card && reads ? card.place : null, views: { names: VIEW_NAMES, now: VIEWS.indexOf(viewOn()) }, outside: outsideOn || (!BUILT && ahead.shows === "world"),
