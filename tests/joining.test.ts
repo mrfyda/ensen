@@ -10,6 +10,7 @@ import { parse as parseYaml } from "yaml";
 import { UNIT_MODEL_IDS } from "../src/content/trains.ts";
 import { join, joinCar } from "../src/unit-models/joining.ts";
 import { addGlare } from "../src/unit-models/lamps.ts";
+import { COATED, litSaloon } from "../src/unit-models/saloon.ts";
 import { weather } from "../src/unit-models/weathering.ts";
 import { paintNothing } from "./helpers.ts";
 
@@ -87,3 +88,11 @@ test("a car of any train takes few draws, and nothing of it is lost", () => {
   });
   return Promise.all(all);
 }, 60_000);
+
+test("panes that mirror more and less are drawn as one, and keep their coat", () => {
+  const { glass } = litSaloon(0xffffff), pane = () => new THREE.PlaneGeometry(1, 1).toNonIndexed();
+  const built = join([glass(0x030605, 0.9, { coat: COATED }), glass(0x04070a, 0.6, { coat: COATED, specularIntensity: 0.2 })].map((material) => ({ geometry: pane(), material })));
+  assert.equal(built.length, 1);
+  assert.ok("COATED" in built[0].material.defines!);
+  assert.equal(join([glass(0x030605, 0.9, { coat: COATED }), glass(0x04070a, 0.6)].map((material) => ({ geometry: pane(), material }))).length, 2);
+});

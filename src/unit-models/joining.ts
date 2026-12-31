@@ -94,7 +94,8 @@ function joint(kin: string, skins: Skin[], { moved, coloured }: Has): THREE.Mate
   table.needsUpdate = true;
   // The others are named on it too, for whoever goes through the pictures of a material.
   const own = Object.fromEntries(Array.from({ length: maps.length > 1 ? MAPS : maps.length }, (_, i) => [`map${i || ""}`, maps[i] ?? maps[0]])), names = Object.keys(own);
-  Object.assign(m, { map: null, vertexColors: coloured }, own);
+  // A copy of a material goes without what was added to its defines.
+  Object.assign(m, { map: null, vertexColors: coloured, defines: like.defines }, own);
   if (ofSaloon(m) === "lamp") m.userData.saloon = "lit";
   m.onBeforeCompile = (shader, renderer) => {
     patch.call(like, shader, renderer);

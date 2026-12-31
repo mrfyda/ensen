@@ -90,7 +90,7 @@ export interface Interior {
 /** The share of red, green and blue that a window mirrors to who stands square before it; `specularIntensity` lessens it for panes that are drawn with others. */
 export type Coat = readonly [red: number, green: number, blue: number];
 /** Of windows coated against the sun, which mirror what stands beside the line as well as the sky. By eye. */
-export const COATED: Coat = [0.25, 0.34, 0.325];
+export const COATED: Coat = [0.2, 0.31, 0.3];
 
 /** What one type of car has inside, whose lamps are of a colour and so bright by day. `night` is for one with dark walls. */
 export function litSaloon(lampColor: THREE.ColorRepresentation, power = 2, night = NIGHT): Interior {

@@ -204,7 +204,7 @@ const MIRRORS = `
     // Pale beside the track, and darker and greener whatever stands up further off.
     vec4 met = gone < 1.0 ? skyMet(vHere, reflect(normalize(vHere - cameraPosition), faces)) : vec4(vHere, 0.0);
     float metM = distance(met.xyz, vHere), wild = smoothstep(4.0, 14.0, metM) * smoothstep(-1.5, 1.5, met.y - vHere.y + 2.6 * skyPatches(met.xyz, 5.0) - 1.0);
-    float light = sunlight(met.xyz + vec3(0.0, 0.3, 0.0), vec3(0.0, 1.0, 0.0)) * 1.6 + 0.4, uneven = 0.55 + 0.6 * skyPatches(met.xyz, 2.3) + 0.3 * mix(skyPatches(met.xyz, 0.5), 0.5, smoothstep(8.0, 40.0, metM));
+    float light = sunlight(met.xyz + vec3(0.0, 0.3, 0.0), vec3(0.0, 1.0, 0.0)) * 1.4 + 0.5, uneven = 0.55 + 0.6 * skyPatches(met.xyz, 2.3) + 0.3 * mix(skyPatches(met.xyz, 0.5), 0.5, smoothstep(6.0, 25.0, metM));
     kept = vec3((1.0 - met.w) * (1.0 - gone));
     land = landLight * mix(vec3(1.2), vec3(0.65, 0.72, 0.6), wild) * (light * uneven * met.w * (1.0 - gone));
   #else

@@ -216,7 +216,7 @@ export const SKYLIGHT = `
   float skyUnder(vec3 at) { return skyLevel + skySeen(skyWithin(at.xz, skyMid[0], skySizeM[0]) > 0.5 ? 0 : 1, at.xz).r - at.y; }
   /** What a mirror shows that way: the place it meets, and how surely that is not the sky. */
   vec4 skyMet(vec3 here, vec3 way) {
-    float rise = -1.0, far = 0.8, was = 0.0;
+    float rise = -1.0, far = 0.8, was = 0.0, over = 1.0;
     vec3 met = here;
     for (int i = 0; i < 24; i++, far *= 1.24) {
       vec3 at = here + way * far;
@@ -224,13 +224,13 @@ export const SKYLIGHT = `
       float under = skyUnder(at);
       if (under < -500.0) continue;                          // a crack between two pieces of ground
       if (under > 0.0) {
-        for (int k = 0; k < 5; k++) { float mid = 0.5 * (was + far); if (skyUnder(here + way * mid) > 0.0) far = mid; else was = mid; }
-        met = here + way * was;
+        for (int k = 0; k < 5; k++) { float mid = 0.5 * (was + far), then = skyUnder(here + way * mid); if (then > 0.0) { far = mid; under = then; } else { was = mid; over = -then; } }
+        met = here + way * mix(was, far, over / (over + under));
         rise = 0.0;
         break;
       }
       if (under / far > rise) { rise = under / far; met = at; }
-      was = far;
+      was = far; over = -under;
     }
     return vec4(met, smoothstep(-0.006, 0.0, rise));
   }`;
