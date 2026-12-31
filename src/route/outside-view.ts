@@ -155,7 +155,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
   }
   const shade = trackShade();
   for (const { object, leans, lengthM = 0, centreM = 0 } of cars) {
-    addGlare(object);
+    addGlare(object, leans);
     joinCar(object, (it) => it === leans || isLeaf(it));
     scene.add(object);
     if (!lengthM) continue;
