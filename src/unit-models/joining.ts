@@ -19,7 +19,7 @@ const MOST = 58_000;
 /** Pictures of its own colours, and of dirt, that one material can have: a shader reads 16 in all. */
 const MAPS = 6, SOILINGS = 2;
 /** What has more corners than this is not joined again: trains put together in different ways would each have a copy of it. */
-const SMALL = 9000;
+const SMALL = 15_000;
 const SHADES = 65535;
 
 type Skin = THREE.MeshStandardMaterial | THREE.MeshBasicMaterial;

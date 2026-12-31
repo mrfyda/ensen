@@ -174,9 +174,8 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
   beam.position.set(cars[0].behind + 0.3, 1.7, 0);
   beam.target.position.set(cars[0].behind + 24, -0.6, 0);
   cars[0].object.add(mirrored(beam), beam.target);
-  for (const { object } of cars) object.traverse(mirrored);
-
   const doors = new TrainDoors(cars, world.root);
+  for (const { object } of cars) object.traverse(mirrored);
 
   // ── Camera ─────────────────────────────────────────────────────────────
   const camera = new THREE.PerspectiveCamera(36, 16 / 9, 0.2, world.horizon ? 14_000 : 1700);

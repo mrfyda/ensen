@@ -1,7 +1,10 @@
 // DOORS — the leaves of a car's doors, as meshes named `door-<side>-<way>…` in a group that
 // says in `leafM` how far one goes: each moves out of its opening and then along the side.
+// While all of a car's are shut they are drawn as one.
 
 import * as THREE from "three";
+
+import { joinCar } from "./joining.ts";
 
 /** How far a leaf comes out (m), by how much of its way, and how long all of it takes (s). ASSUMED. */
 const OUT_M = 0.075, OUT_BY = 0.25, TAKES_S = 2.4;
@@ -11,7 +14,7 @@ const BESIDE_M = 2.1, HIGH_M = [0.3, 1.5];
 const LOOK_MS = 1.5;
 
 type Side = "right" | "left";
-interface Leaves { group: THREE.Object3D; leaves: { mesh: THREE.Object3D; side: Side; way: number }[]; open: Record<Side, number>; platform: Record<Side, boolean> }
+interface Leaves { group: THREE.Object3D; /** All of them shut, and each by itself. */ shut: THREE.Object3D; ajar: THREE.Object3D; leaves: { mesh: THREE.Object3D; side: Side; way: number }[]; open: Record<Side, number>; platform: Record<Side, boolean> }
 interface Search { spots: { at: THREE.Vector3; found(): void }[]; left: THREE.Mesh[] }
 
 const LEAF = /^door-(right|left)-(ahead|behind)/;
@@ -56,7 +59,11 @@ export class TrainDoors {
         const [, side, way] = LEAF.exec(mesh.name) ?? [];
         return side ? [{ mesh, side: side as Side, way: way === "ahead" ? 1 : -1 }] : [];
       });
-      this.cars.push({ group, leaves, open: { right: 0, left: 0 }, platform: { right: false, left: false } });
+      const shut = new THREE.Group().add(...leaves.map(({ mesh }) => mesh.clone())), ajar = new THREE.Group().add(...leaves.map(({ mesh }) => mesh));
+      joinCar(shut, () => false);
+      group.add(shut, ajar);
+      ajar.visible = false;
+      this.cars.push({ group, shut, ajar, leaves, open: { right: 0, left: 0 }, platform: { right: false, left: false } });
     });
   }
 
@@ -81,11 +88,13 @@ export class TrainDoors {
       for (const from = performance.now(); left.length && performance.now() - from < LOOK_MS;) under(left.pop()!, spots);
       if (!left.length) this.search = null;
     }
-    for (const { group, leaves, open, platform } of this.cars) for (const side of ["right", "left"] as const) {
+    for (const { group, shut, ajar, leaves, open, platform } of this.cars) for (const side of ["right", "left"] as const) {
       const to = this.isOpen && !this.search && platform[side] ? 1 : 0;
       if (open[side] === to) continue;
       open[side] = THREE.MathUtils.clamp(open[side] + (Math.sign(to - open[side]) * seconds) / TAKES_S, 0, 1);
       const eased = THREE.MathUtils.smoothstep(open[side], 0, 1), out = Math.min(1, eased / OUT_BY), along = Math.max(0, (eased - OUT_BY) / (1 - OUT_BY));
+      ajar.visible = open.right + open.left > 0;
+      shut.visible = !ajar.visible;
       for (const leaf of leaves) if (leaf.side === side) leaf.mesh.position.set(leaf.way * along * group.userData.leafM, 0, (side === "right" ? 1 : -1) * OUT_M * out);
     }
   }
