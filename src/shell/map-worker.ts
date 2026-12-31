@@ -15,7 +15,7 @@ import { eased, mix, RAD } from "../route/camera-views.ts";
 import { goneAt } from "../route/glide.ts";
 import { eastAt, FOV, flown, framing, grown, hourAt, northAt, onGround, R, raisedAt, inBox, sum, sunFrom, upAt, whole } from "./earth.ts";
 import { fileOf, landsOf, linesOn, makeGlobe, makeLand, sun } from "./map-land.ts";
-import { Names } from "./map-names.ts";
+import { BESIDE, Names } from "./map-names.ts";
 import { Near } from "./map-near.ts";
 import { Trains } from "./map-trains.ts";
 import { from, unstepped, Ways } from "./ways.ts";
@@ -373,7 +373,7 @@ function going(): Dot[] {
 }
 
 /** A name there would run through the words of the page. */
-const underWords = (x: number, y: number) => size.words.some(([left, top, right, bottom]) => x > left && x < right && y > top - LINE_PX / 2 && y < bottom + LINE_PX / 2), LINE_PX = 20;
+const underWords = (x: number, y: number) => size.words.some(([left, top, right, bottom]) => x > left && x + BESIDE.x < right && Math.abs(y + BESIDE.y - (top + bottom) / 2) < (bottom - top + LINE_PX) / 2), LINE_PX = 20;
 
 /** What is named or ringed in the picture, the first of it before the rest. */
 function look(dots: Dot[]): Placed[] {
@@ -382,7 +382,7 @@ function look(dots: Dot[]): Placed[] {
     const to = shown(at);
     if (!to) continue;
     const [x, y] = to, pointed = mark.id === over, fixed = mark.sure || !stations.length || "places" in shows || "film" in shows;
-    const it = { x, y, eases, mark: { ...mark, sure: mark.sure || pointed, ring: pointed ? Math.max(11, mark.ring) : mark.ring * (fixed ? 1 : near), type: pointed ? Math.max(17, mark.type) : aim.range < within && !underWords(x, y) ? mark.type : 0 } };
+    const it = { x, y, eases, mark: { ...mark, sure: pointed, ring: pointed ? Math.max(11, mark.ring) : mark.ring * (fixed ? 1 : near), type: pointed ? Math.max(17, mark.type) : aim.range < within && !underWords(x, y) ? mark.type : 0 } };
     if (pointed) out.unshift(it); else out.push(it);
   }
   for (const { key, says, x, y, on } of dots) if (key === over || (on && !along() && !underWords(x, y))) out.unshift({ x, y, eases: 0, mark: { id: key, name: says, rank: Infinity, ring: 0, type: 16, bold: true, sure: true } });

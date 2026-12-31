@@ -21,7 +21,9 @@ export interface Placed { mark: Mark; x: number; y: number; eases: number }
 /** A train, and the way it has just come, from the nearest on (px). `on`: the one that is chosen. */
 export interface Dot { key: string; says: string; colour: string; x: number; y: number; trail: [number, number][]; on: boolean }
 
-const INK = "#ecf2f7", DARK = "#05080c", BESIDE = { x: 9, y: -3 }, ROOM = 4, TRAIL = { wide: 2.4, dense: 0.75 };
+/** Where a name begins, from the middle of its ring, and its middle (px). */
+export const BESIDE = { x: 9, y: -3 };
+const INK = "#ecf2f7", DARK = "#05080c", ROOM = 4, TRAIL = { wide: 2.4, dense: 0.75 };
 /** The sheet that names are written on, each of them once (pixels of the screen). */
 const SHEET_PX = 2048, EDGE_PX = 5;
 /** What a piece is told by, all in pixels of the screen: from where to where it goes; its colour, or where on the sheet it is written; and how thick it is about that, or for a name how much it lacks of being all there, 0 to -1. */

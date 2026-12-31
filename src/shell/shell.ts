@@ -160,7 +160,7 @@ const HEADER = 0.07, MARGIN = 0.03;
 /** Where those words are (px), each as wide as it is written. */
 function written(): MapSize["words"] {
   const range = new Range();
-  return $$(".column > *, .day-line", words).map((it) => {
+  return $$(".column > *, .day-line > *", words).map((it) => {
     range.selectNodeContents(it);
     const { left, top, right, bottom } = range.getBoundingClientRect();
     return [left, top, right, bottom];
