@@ -110,10 +110,11 @@ const howMany = (n: number) => (n === 1 ? "1 train is out" : `${n || "No"} train
 
 function country(menu: Menu, rail: Railway): Screen {
   const root = made(`<div class="watching"><section class="column" aria-label="Watch">
-    <h2></h2><p class="small kinds"></p><p class="facts"></p><p class="go"><button class="start">Follow it</button> <span class="small">or pick any train on the map</span></p><p class="small live">${live()}</p>
+    <h2></h2><p class="facts"></p><p class="go"><button class="start">Follow it</button> <span class="small">or pick any train on the map</span></p><p class="small kinds"></p><p class="small live">${live()}</p>
   </section></div>`), head = need("h2", root), kinds = need(".kinds", root), facts = need(".facts", root), go = need(".go", root), list = new List("Trains that are on their way", choose, open);
-  kinds.after(list.root);
+  head.after(list.root);
   let out: TrainWithCalls[] = [], line: DayLine | null = null, about: TrainWithCalls[] = [];
+  const kind = (k: string) => `<i style="background:${KINDS[k]}"></i>${CATEGORIES[k]}`;
 
   function fill() {
     const trains = trainsAbout(rail, clock()), found = outAt(trains, clock());
@@ -127,9 +128,12 @@ function country(menu: Menu, rail: Railway): Screen {
     const was = list.on;
     out = found;
     const i = out.findIndex((t) => keyOf(t) === chosen);
-    list.fill(out.map((t) => ({ row: `<i style="background:${KINDS[t.category]}"></i>${attr(t.calls.at(-1)!.station.name)}<small>from ${attr(t.calls[0].station.name)}</small>` })), i < 0 ? Math.min(was, Math.max(0, out.length - 1)) : i);
+    list.fill(out.map((t, n) => ({
+      key: keyOf(t), head: t.category === out[n - 1]?.category ? undefined : kind(t.category),
+      row: `${attr(t.calls.at(-1)!.station.name)}<small>from ${attr(t.calls[0].station.name)}</small>`,
+    })), i < 0 ? Math.min(was, Math.max(0, out.length - 1)) : i);
     head.textContent = howMany(out.length);
-    kinds.innerHTML = Object.keys(KINDS).filter((k) => out.some((t) => t.category === k)).map((k) => `<span><i style="background:${KINDS[k]}"></i>${CATEGORIES[k]}</span>`).join("");
+    kinds.innerHTML = Object.keys(KINDS).filter((k) => out.some((t) => t.category === k)).map((k) => `<span>${kind(k)}</span>`).join("");
     go.hidden = !out.length;
     if (i < 0) choose();
   }
