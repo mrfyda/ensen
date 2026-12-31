@@ -36,7 +36,10 @@ On the dev server `?at=2026-12-30T18:35:00Z` sets the menu's clock.
 
 ## Run
 
-Needs Node 24+, pnpm and Chrome. WebCodecs playback needs `fetch` and a
+Needs Node 24+, pnpm and Chrome. The Python tools (`pnpm timetable`, `pnpm
+telemetry:check`, `pnpm route:gate`) also need [uv](https://docs.astral.sh/uv/)
+(`brew install uv`) — they run in the project env it makes from `pyproject.toml`.
+WebCodecs playback needs `fetch` and a
 Range-capable server for instant seeks; Vite's dev server serves true byte ranges
 (probed against a 2.3 GB Recording — ADR-0010 D1), so this is all of it:
 
@@ -47,8 +50,9 @@ pnpm dev                               # http://localhost:5173
 
 CP's timetable is downloaded by hand: open <https://publico.cp.pt/gtfs/gtfs.zip> in a
 browser, then run `pnpm timetable ~/Downloads/gtfs.zip`. It is kept in `timetable/`
-(not committed), and the command says which train runs each Service. It needs
-Python 3 with `pyyaml` and `jsonschema`. Drive, Watch and the Depot's platforms go by it.
+(not committed), and the command says which train runs each Service. Its Python deps
+(`pyyaml`, `jsonschema`) are declared in `pyproject.toml` and `uv.lock`: `uv run` makes
+the env on first use, so there is nothing to install by hand. Drive, Watch and the Depot's platforms go by it.
 Without it they say so, and the cab rides work.
 
 A drive has an address of its own: `route.html?service=<number>&date=<date>` (with `country=japan` before it for a train there), or
@@ -178,10 +182,10 @@ borrowed body and cab. Its signals and signs are Japan's: `docs/signalling-japan
 says how a country is added.
 
 ```bash
-python3 tools/japan.py network --osm /tmp/oito.json --tiles /tmp/gsi     # two minutes the first time, for 35 MB of elevation tiles
-/tmp/scenery/bin/python tools/japan.py ground --tiles /tmp/gsi --keep /tmp/keep     # some minutes the first time, for more of them
-python3 tools/japan.py signals        # the signals and signs alone, after a change in line.yaml
-python3 tools/japan.py timetable
+uv run --group japan python tools/japan.py network --osm /tmp/oito.json --tiles /tmp/gsi     # two minutes the first time, for 35 MB of elevation tiles
+uv run --group japan python tools/japan.py ground --tiles /tmp/gsi --keep /tmp/keep     # some minutes the first time, for more of them
+uv run --group japan python tools/japan.py signals        # the signals and signs alone, after a change in line.yaml
+uv run --group japan python tools/japan.py timetable
 ```
 
 `countries/japan/network/` is committed (0.1 MB); it is derived from OpenStreetMap and available under

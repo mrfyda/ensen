@@ -27,6 +27,15 @@ export function painted(w: number, h: number, paint: Paint, srgb = true): THREE.
   return t;
 }
 
+let drawn = true;
+/** Nothing, in place of a shape that takes long to make. */
+const UNSEEN = new THREE.BufferGeometry();
+/** Makes a cab that is only to move and to write, and is not drawn itself. */
+export async function undrawn<T>(make: () => Promise<T>): Promise<T> {
+  drawn = false;
+  try { return await make(); } finally { drawn = true; }
+}
+
 export const tile = (t: THREE.Texture, perMetre: number) => {
   const own = t.clone();
   own.wrapS = own.wrapT = THREE.RepeatWrapping;
@@ -35,7 +44,8 @@ export const tile = (t: THREE.Texture, perMetre: number) => {
 };
 
 /** The fine moulded grain of the console plastic. */
-export const grainMap = () => painted(512, 512, (ctx) => {
+export const grainMap = () => (drawn ? grained() : painted(1, 1, () => {}, false));
+const grained = () => painted(512, 512, (ctx) => {
   const d = ctx.createImageData(512, 512);
   for (let i = 0; i < d.data.length; i += 4) {
     const v = 90 + Math.random() * 110;
@@ -48,7 +58,8 @@ export const grainMap = () => painted(512, 512, (ctx) => {
 }, false);
 
 /** Thirty years of hands and sleeves: polished patches, dust, fine scratches. */
-export const wearMap = () => painted(1024, 1024, (ctx) => {
+export const wearMap = () => (drawn ? worn() : painted(1, 1, () => {}, false));
+const worn = () => painted(1024, 1024, (ctx) => {
   ctx.fillStyle = "rgb(205,205,205)";
   ctx.fillRect(0, 0, 1024, 1024);
   for (let i = 0; i < 90; i++) {
@@ -160,7 +171,7 @@ export function cabKit(root: THREE.Object3D, M: Record<"steel" | "rubber" | "glo
     return it;
   };
   const block = (w: number, h: number, d: number, r = 0.003) =>
-    new RoundedBoxGeometry(w, h, d, r > 0.01 ? 8 : 3, Math.min(r, w / 2.1, h / 2.1, d / 2.1));
+    (drawn ? new RoundedBoxGeometry(w, h, d, r > 0.01 ? 8 : 3, Math.min(r, w / 2.1, h / 2.1, d / 2.1)) : UNSEEN);
   const plate = (w: number, h: number) => new THREE.PlaneGeometry(w, h);
   const disc = (r: number, d: number, r2 = r) => new THREE.CylinderGeometry(r2, r, d, 40).rotateX(Math.PI / 2);
 
@@ -229,6 +240,7 @@ export function cabKit(root: THREE.Object3D, M: Record<"steel" | "rubber" | "glo
   }
   /** A moulded slab cut to a plan outline, its top at `top` and every edge rounded over. */
   function slab(outline: Plan, top: number, thick: number, round: number, m: THREE.Material, height?: (z: number) => number, corner = round) {
+    if (!drawn) return mesh(UNSEEN, m);
     const raw = new THREE.ExtrudeGeometry(turned(outline, corner), {
       depth: thick - round * 2, bevelEnabled: true, bevelSize: round, bevelThickness: round, bevelOffset: -round, bevelSegments: 9, curveSegments: 8,
     }).rotateX(-Math.PI / 2).translate(0, top - thick + round, 0);

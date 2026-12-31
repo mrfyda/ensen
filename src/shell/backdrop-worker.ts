@@ -339,9 +339,9 @@ function put(on: boolean) {
 }
 
 function draw(dt: number) {
-  const { m, vel, standing } = train(), share = entering ? goneAt(performance.now() - entering.since, entering.usualMs) : 0;
+  const { m, vel, call, standing } = train(), share = entering ? goneAt(performance.now() - entering.since, entering.usualMs) : 0;
   view.pass(dt);
-  view.doors(standing);
+  view.calls({ doorsOpen: standing, stopM: standing ? 0 : calls[call + 1].m - m, velMs: vel });
   settle--;
   if (inside && cab) {
     const left = sitting ? 0 : (1 - Math.max(0, share - OUTSIDE) / (1 - OUTSIDE)) ** 2.4, f = 1 - Math.exp(-REACHES * dt);

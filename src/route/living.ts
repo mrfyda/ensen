@@ -49,9 +49,9 @@ export interface LivingOpts {
   stands: boolean;
 }
 
-export function createLiving({ renderer, scene, surfaces }: Stage, light: Light, o: LivingOpts): Living {
+export function createLiving({ renderer, scene, surfaces, ground }: Stage, light: Light, o: LivingOpts): Living {
   const root = new THREE.Group(), posts = createSignalPosts(o.signals, o.track, surfaces.painted), boards = o.signs, forms = new TrainForms(renderer, scene, o.unit);
-  const kindOf = kindsOf(o.services), others = createOtherTrains(o.track, forms, kindOf, new Set(o.expected)), glow = new Glow(), size = new THREE.Vector2(), lamps: Lamp[] = [];
+  const kindOf = kindsOf(o.services), others = createOtherTrains(o.track, forms, kindOf, new Set(o.expected), ground), glow = new Glow(), size = new THREE.Vector2(), lamps: Lamp[] = [];
   root.add(posts.root, ...(boards ? [boards.root] : []), others.root, glow.points);
   return {
     root,

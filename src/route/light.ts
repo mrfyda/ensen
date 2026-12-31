@@ -1,7 +1,7 @@
 // What lights the world outside: the same dawn always (route-light.ts), or the sun and
 // the night of a date and time (daylight.ts).
 
-import type { Color, DirectionalLight, Scene, Vector3, WebGLRenderer } from "three";
+import type { Color, DirectionalLight, Object3D, Scene, Vector3, WebGLRenderer } from "three";
 import type { Surfaces } from "./world-surfaces.ts";
 
 export interface Stage {
@@ -9,6 +9,8 @@ export interface Stage {
   scene: Scene;
   sun: DirectionalLight;
   surfaces: Surfaces;
+  /** The land, the track and what is built on it. */
+  ground: Object3D;
 }
 
 export interface Light {

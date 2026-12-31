@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Japan's railway as the game takes it in: the Ōito Line of JR West from Minami-Otari to Itoigawa.
 
-  python3 tools/japan.py network --osm /tmp/oito.json --tiles /tmp/gsi      countries/japan/network/, a minute
-  python3 tools/japan.py signals                                            its signals and signs alone, over the network as it is
-  python3 tools/japan.py ground --tiles /tmp/gsi --keep /tmp/keep           countries/japan/scenery/, the bare land
-  python3 tools/japan.py timetable                                          countries/japan/timetable/timetable.json
+  uv run --group japan python tools/japan.py network --osm /tmp/oito.json --tiles /tmp/gsi      countries/japan/network/, a minute
+  uv run --group japan python tools/japan.py signals                                            its signals and signs alone, over the network as it is
+  uv run --group japan python tools/japan.py ground --tiles /tmp/gsi --keep /tmp/keep           countries/japan/scenery/, the bare land
+  uv run --group japan python tools/japan.py timetable                                          countries/japan/timetable/timetable.json
 
 What it says of the country goes to the same build as Portugal's (network.py, signals.py, scenery.py), and the same kinds
 of files come out. --osm is a cached Overpass reply and --tiles a folder of elevation tiles; what is missing is downloaded
-there, one request at a time. Needs numpy, pillow and pyyaml, and for the ground shapely.
+there, one request at a time. What it imports is the group `japan` in pyproject.toml.
 
 What the map does not have is in countries/japan/line.yaml. Before the build
   - galleries against snow and stones, which the map has as covered track, become tunnels: the game knows no others;

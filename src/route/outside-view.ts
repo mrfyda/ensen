@@ -13,7 +13,9 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 
-import { TrainDoors } from "../unit-models/doors.ts";
+import { isLeaf, TrainDoors } from "../unit-models/doors.ts";
+import { joinCar } from "../unit-models/joining.ts";
+import { foldMirrors, isMirror, TrainMirrors } from "../unit-models/mirrors.ts";
 import { addGlare, eyeInDark } from "../unit-models/lamps.ts";
 import { ofSaloon, saloonNight } from "../unit-models/saloon.ts";
 import { canvasTexture } from "../unit-models/shapes.ts";
@@ -32,6 +34,7 @@ import { lampsHere, openAirM, shutOut, trainInDark } from "./tunnels.ts";
 import { printOf, WindowLight } from "./window-light.ts";
 
 import type { Trip, UnitCar, UnitModel } from "../content/trains.ts";
+import type { Calling } from "../unit-models/mirrors.ts";
 import type { CabLight } from "./cab-light.ts";
 import type { Pose, Sighting, ViewName } from "./camera-views.ts";
 import type { Light, Stage } from "./light.ts";
@@ -70,8 +73,8 @@ export interface OutsideView extends View3D {
   readyAt(posM: number): boolean;
   /** So many seconds have gone by out there since the last picture: none while the game is paused. */
   pass(seconds: number): void;
-  /** Whether the train's doors are open, on whatever side has a platform. */
-  doors(open: boolean): void;
+  /** What the train does about stations: its doors open on whatever side has a platform, and its mirrors come out. */
+  calls(at: Calling): void;
   /** The date and time it is out there, and where on earth: told now and then, so nothing may move by it that is seen to move. */
   at(moment: Date, lat: number, lon: number): void;
   /** The signals and other trains in it. */
@@ -139,7 +142,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
 
   const scene = new THREE.Scene();
   const sun = new THREE.DirectionalLight();
-  const stage: Stage = { renderer, scene, sun, surfaces: world.mesher.surfaces }, light = o.light(stage, world);
+  const stage: Stage = { renderer, scene, sun, surfaces: world.mesher.surfaces, ground: world.root }, light = o.light(stage, world);
   if (o.moment) light.at(...o.moment);
   const living = o.living?.(stage, light) ?? null;
   const shadows = new SunShadows(renderer, scene, sun, (map) => world.casts?.(map)), skyShade = new SkyShade(renderer, scene), mirror = new WaterMirror(renderer, scene), windowLight = new WindowLight(renderer), cabMask = new CabMask();
@@ -153,8 +156,10 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
     for (const car of model.build(i, o.coupledUnits, o.trip)) cars.push({ ...car, behind: car.behind + i * model.lengthM });
   }
   const shade = trackShade();
-  for (const { object, lengthM = 0, centreM = 0 } of cars) {
-    addGlare(object);
+  for (const { object, leans, lengthM = 0, centreM = 0 } of cars) {
+    addGlare(object, leans);
+    joinCar(object, (it) => it === leans || isLeaf(it) || (object === cars[0].object && isMirror(it)));
+    if (object === cars[0].object) foldMirrors(object);
     scene.add(object);
     if (!lengthM) continue;
     object.add(shade(lengthM, centreM));
@@ -172,9 +177,10 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
   beam.position.set(cars[0].behind + 0.3, 1.7, 0);
   beam.target.position.set(cars[0].behind + 24, -0.6, 0);
   cars[0].object.add(mirrored(beam), beam.target);
+  const doors = new TrainDoors(cars, world.root), mirrors = new TrainMirrors(world.root);
+  mirrors.on(cars[0].object);
+  let calling: Calling | null = null;
   for (const { object } of cars) object.traverse(mirrored);
-
-  const doors = new TrainDoors(cars, world.root);
 
   // ── Camera ─────────────────────────────────────────────────────────────
   const camera = new THREE.PerspectiveCamera(36, 16 / 9, 0.2, world.horizon ? 14_000 : 1700);
@@ -352,9 +358,13 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
     pass(seconds) {
       passedS += seconds;
       doors.pass(seconds);
+      if (calling) mirrors.pass(seconds, calling);
       light.tick();
     },
-    doors(open) { doors.set(open && world.readyAt(lastS)); },
+    calls(at) {
+      calling = { ...at, doorsOpen: at.doorsOpen && world.readyAt(lastS) };
+      doors.set(calling.doorsOpen);
+    },
     at(moment, lat, lon) { light.at(moment, lat, lon); },
     inCab(on) {
       cab = on;

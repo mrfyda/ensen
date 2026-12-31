@@ -63,6 +63,11 @@ function noiseTexture(): THREE.DataTexture {
 
 let noise: THREE.DataTexture | null = null;
 
+type Wear = Record<"uNoise" | "uSoiling", { value: THREE.Texture }> & Record<"uSpan" | "uWear", { value: THREE.Vector3 }> & { uDirt: { value: THREE.Color }; patch: THREE.Material["onBeforeCompile"] };
+const wears = new WeakMap<THREE.Material, Wear>();
+/** What the dirt on a material goes by, if it has any, and what puts it into its shader. */
+export const wearOf = (m: THREE.Material): Wear | undefined => wears.get(m);
+
 export function weather<M extends THREE.MeshStandardMaterial>(material: M, w: Weathering): M {
   noise ??= noiseTexture();
   const uniforms = {
@@ -83,7 +88,10 @@ export function weather<M extends THREE.MeshStandardMaterial>(material: M, w: We
         varying vec3 vCarNormal;
         uniform mat3 normalMatrix;
         uniform sampler2D uNoise, uSoiling;
-        uniform vec3 uSpan, uWear, uDirt;`)
+        uniform vec3 uSpan;
+        uniform vec3 uWear;
+        uniform vec3 uDirt;
+        const float worn = 1.0;`)
       .replace("#include <color_fragment>", `#include <color_fragment>
         vec2 flank = vec2(vCar.x + vCar.z * 0.7, vCar.y + vCar.z * 0.3);
         vec4 broad = texture2D(uNoise, flank * 0.17);
@@ -93,11 +101,11 @@ export function weather<M extends THREE.MeshStandardMaterial>(material: M, w: We
         float grime = soiled.r * (0.25 + 0.9 * runs.g + 0.55 * broad.r) * uWear.x;
         grime += uWear.y * smoothstep(0.3, 0.95, vCarNormal.y) * (0.35 + 0.9 * fine.g);
         grime = clamp(grime, 0.0, 0.94);
-        diffuseColor.rgb *= 0.84 + 0.2 * broad.g + 0.12 * fine.b;
+        diffuseColor.rgb *= mix(1.0, 0.84 + 0.2 * broad.g + 0.12 * fine.b, worn);
         diffuseColor.rgb = mix(diffuseColor.rgb, uDirt * (0.7 + 0.6 * fine.r), grime);
-        diffuseColor.rgb *= 1.0 - 0.75 * soiled.g;`)
+        diffuseColor.rgb *= 1.0 - 0.75 * soiled.g * worn;`)
       .replace("#include <roughnessmap_fragment>", `#include <roughnessmap_fragment>
-        roughnessFactor = mix(roughnessFactor * (0.72 + 0.4 * broad.r + 0.25 * fine.r), 0.95, grime);`)
+        roughnessFactor = mix(roughnessFactor * mix(1.0, 0.72 + 0.4 * broad.r + 0.25 * fine.r, worn), 0.95, grime);`)
       .replace("#include <metalnessmap_fragment>", `#include <metalnessmap_fragment>
         metalnessFactor *= 1.0 - grime;`)
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
@@ -106,5 +114,6 @@ export function weather<M extends THREE.MeshStandardMaterial>(material: M, w: We
           normal = normalize(normal + normalMatrix * vec3(bow * uWear.z, 0.0));
         }`);
   };
+  wears.set(material, { ...uniforms, patch: material.onBeforeCompile });
   return material;
 }

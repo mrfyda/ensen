@@ -10,7 +10,9 @@
 
 import * as THREE from "three";
 
-import { addGlare } from "../unit-models/lamps.ts";
+import { joinCar } from "../unit-models/joining.ts";
+import { addGlare, lampsOf } from "../unit-models/lamps.ts";
+import { foldMirrors, isMirror } from "../unit-models/mirrors.ts";
 import { EYES, ofSaloon, saloonNight } from "../unit-models/saloon.ts";
 import { haze } from "./haze.ts";
 import { told } from "./start-steps.ts";
@@ -129,7 +131,7 @@ export class TrainForms {
     this.looks.set(key, null);
     const built = { ...await this.assemble(key, kind, type), kept: true }, { bench, cars, parts } = built;
     if (this.gone) return null;
-    for (const { geometry } of parts) { geometry.computeBoundingSphere(); geometry.computeBoundingBox(); }
+    for (const { geometry: g } of parts) { g.boundingSphere ?? g.computeBoundingSphere(); g.boundingBox ?? g.computeBoundingBox(); }
     for (const { object } of cars.slice(0, cars.length / kind.coupledUnits)) printOf(object);
     renderer.compile(bench, this.camera, this.scene);
     renderer.setRenderTarget(this.daylight);
@@ -204,7 +206,9 @@ export class TrainForms {
     const parts = new Map<THREE.BufferGeometry, THREE.Mesh>(), uses = new Set<Made["uses"][number]>();
     for (const { object, leans } of cars) {
       if (leans) leans.name = LEANS;
-      addGlare(object);
+      addGlare(object, leans);
+      joinCar(object, (it) => it === leans || (object === cars[0].object && isMirror(it)));
+      if (object === cars[0].object) foldMirrors(object);
       bench.add(object);
       object.traverse((it) => {
         if (!(it instanceof THREE.Mesh)) return;
@@ -316,10 +320,14 @@ export class TrainForms {
     const seen = type.target = target(), glow = type.glow = target(), hidden: THREE.Object3D[] = [];
     const heads: THREE.Vector3Tuple[] = [], tails: THREE.Vector3Tuple[] = [], at = new THREE.Vector3();
     cars.forEach(({ object }, k) => object.traverse((it) => {
-      if (!(it instanceof THREE.Sprite)) return;
-      it.getWorldPosition(at);
-      if (!k && at.x > 0 && it.name === "white") heads.push([at.x, at.y, at.z]);
-      if (k === cars.length - 1 && it.name === "red") tails.push([at.x, at.y, at.z]);
+      const lamps = lampsOf(it);
+      if (!lamps) return;
+      it.updateWorldMatrix(true, false);
+      for (const { name, at: from } of lamps) {
+        it.localToWorld(at.set(...from));
+        if (!k && at.x > 0 && name === "white") heads.push([at.x, at.y, at.z]);
+        if (k === cars.length - 1 && name === "red") tails.push([at.x, at.y, at.z]);
+      }
       it.visible = false;
       hidden.push(it);
     }));

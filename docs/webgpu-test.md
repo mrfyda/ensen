@@ -199,7 +199,7 @@ and keep patches to shaders in the files that have them now.
 Its light needed more than that. To port as well: what every surface reads through `shutOut` in `tunnels.ts` (the
 sun's shadows from `sun-shadows.ts`, the open sky from `sky-shade.ts`, the haze from `haze.ts`, the light of trains
 from `window-light.ts`), the sky in `daylight.ts` and `skies.ts`, all of `water.ts`, `cab-mask.ts`, and of the trains
-their saloons (`saloon.ts`) and the glare of their lamps (`lamps.ts`).
+their saloons (`saloon.ts`), the glare of their lamps (`lamps.ts`) and the table that joined parts look their looks up in (`joining.ts`).
 
 ## What would change the answer
 

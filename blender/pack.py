@@ -98,17 +98,19 @@ def main(source, target, more=None):
                         known[tuple(row)] = len(paints)
                         paints.append([round(float(v), 4) for v in row])
                 paint = np.c_[np.array([known[tuple(r)] for r in kinds])[which.ravel()], np.round(c[:, 3] * 255)].astype(np.uint8)
+                if "_BEAM" in at:
+                    paint = np.c_[paint, np.round(accessor(doc, blob, at["_BEAM"]) * 255).astype(np.uint8)]
             for some in pieces(f):
                 faces, old = in_order(some)
                 q = np.round((p[old] - mid) / step).astype(np.int16)
                 attributes = dict(POSITION=put(q, "VEC3", pad=1, min=q.min(0).tolist(), max=q.max(0).tolist()), NORMAL=put(np.round(np.clip(n[old], -1, 1) * 127).astype(np.int8), "VEC3", True, pad=1))
                 if paint is not None:
-                    attributes["_PAINT"] = put(paint[old], "VEC2", pad=2)
+                    attributes["_PAINT"] = put(paint[old], f"VEC{paint.shape[1]}", pad=4 - paint.shape[1])
                 if "TEXCOORD_0" in at:
                     attributes["TEXCOORD_0"] = put(np.round(np.clip(accessor(doc, blob, at["TEXCOORD_0"])[old], 0, 1) * MOST).astype(np.uint16), "VEC2", True)
                 prims.append(dict(attributes=attributes, indices=put(faces.astype(np.uint16).reshape(-1, 1), "SCALAR", target=34963)))
         out["meshes"].append(dict(name=node["name"], primitives=prims))
-        out["nodes"].append(dict(name=node["name"], mesh=len(out["meshes"]) - 1, translation=[float(v) for v in mid], scale=[float(step)] * 3))
+        out["nodes"].append(dict(name=node["name"], mesh=len(out["meshes"]) - 1, translation=[float(v) for v in mid], scale=[float(step)] * 3, **({"extras": node["extras"]} if "hinge" in node.get("extras", {}) else {})))
     assert len(paints) <= 256, f"{len(paints)} paints do not fit a byte"
     out["scenes"], out["scene"] = [dict(nodes=list(range(len(out["nodes"]))), extras=dict(paints=paints, **(json.loads(Path(more).read_text()) if more else {})))], 0
     out["buffers"] = [dict(byteLength=len(body))]

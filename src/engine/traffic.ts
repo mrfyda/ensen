@@ -114,6 +114,8 @@ export interface OtherTrain {
   service: TrafficService;
   /** m/s */
   vel: number;
+  /** Metres to where it stops at a station next, and nought while it stands at one. */
+  stopM: number;
   /** The track `backM` metres behind its nose. Off the end of its section where its path begins under it. */
   spot(backM: number): Spot;
 }
@@ -1050,7 +1052,7 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
         if (t.driven) return false;
         const [px, py] = place(spot(t, t.service.lengthM / 2));
         return Math.hypot(px - x, py - y) < withinM;
-      }).map((t) => ({ service: t.service, vel: t.vel, spot: (backM) => spot(t, backM) }));
+      }).map((t) => ({ service: t.service, vel: t.vel, stopM: t.standing ? 0 : t.noses[t.call + 1] - t.noseM, spot: (backM) => spot(t, backM) }));
     },
     clockS: () => clockS,
     /** For whoever checks it: every train on the track, and those that have not found room. */

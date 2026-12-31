@@ -99,6 +99,20 @@ def cycles(samples):
     bake.margin, bake.margin_type = 6, "EXTEND"
 
 
+def suns(lights, angle=4.0):
+    """In place of the sky: lights far off, each as the way it stands (x, y, z) and its strength. What they give a face that looks straight at all of them comes to 1."""
+    from mathutils import Vector
+    scene, whole = bpy.context.scene, sum(share for *_, share in lights)
+    scene.world = None
+    for i, (x, y, z, share) in enumerate(lights):
+        light = bpy.data.lights.new(f"far-{i}", "SUN")
+        light.energy, light.angle = math.pi * share / whole, math.radians(angle)
+        ob = bpy.data.objects.new(light.name, light)
+        ob.rotation_euler = Vector((TO_BLENDER @ np.array((x, y, z), float)).tolist()).to_track_quat("Z", "Y").to_euler()
+        scene.collection.objects.link(ob)
+    scene.render.bake.use_pass_indirect = False
+
+
 def to_picture(ob, size):
     """The light on an object, as an array of rows from its foot up."""
     image = bpy.data.images.new("light", size, size, float_buffer=True)
@@ -109,6 +123,33 @@ def to_picture(ob, size):
     bpy.ops.object.bake(type="DIFFUSE")
     out = np.empty(size * size * 4, np.float32)
     image.pixels.foreach_get(out)
+    return out.reshape(size, size, 4)
+
+
+def smooth(light, folder):
+    """The same without the grain that a bake leaves, by Blender's own denoiser, which works on what is rendered: so the picture is rendered."""
+    size, scene = len(light), bpy.data.scenes.new("smooth")
+    image = bpy.data.images.new("grainy", size, size, float_buffer=True)
+    image.pixels.foreach_set(light.astype(np.float32).ravel())
+    tree = scene.compositing_node_group = bpy.data.node_groups.new("smooth", "CompositorNodeTree")
+    tree.interface.new_socket("Image", in_out="OUTPUT", socket_type="NodeSocketColor")
+    source, clean, out = (tree.nodes.new(n) for n in ("CompositorNodeImage", "CompositorNodeDenoise", "NodeGroupOutput"))
+    source.image = image
+    tree.links.new(source.outputs["Image"], clean.inputs["Image"])
+    tree.links.new(clean.outputs[0], out.inputs[0])
+    eye = bpy.data.objects.new("eye", bpy.data.cameras.new("eye"))
+    scene.collection.objects.link(eye)
+    render, path = scene.render, folder / "smooth.exr"
+    scene.camera, render.engine, scene.cycles.samples = eye, "CYCLES", 1
+    render.resolution_x = render.resolution_y = size
+    render.resolution_percentage, render.filepath = 100, str(path)
+    render.image_settings.file_format, render.image_settings.color_depth = "OPEN_EXR", "32"
+    bpy.ops.render.render(write_still=True, scene=scene.name)
+    done = bpy.data.images.load(str(path))
+    out = np.empty(size * size * 4, np.float32)
+    done.pixels.foreach_get(out)
+    path.unlink()
+    bpy.data.scenes.remove(scene)
     return out.reshape(size, size, 4)
 
 
@@ -151,5 +192,14 @@ def save_picture(light, path, quality=88):
     size = len(light)
     image = bpy.data.images.new("saved", size, size)
     image.pixels.foreach_set(np.dstack([coded, np.ones((size, size))]).astype(np.float32).ravel())
+    image.filepath_raw, image.file_format = str(path), "WEBP"
+    image.save(quality=quality)
+
+
+def save_greys(lights, path, quality=95):
+    """Several lights without colour beside each other in one picture, as their square roots."""
+    grey = np.sqrt(np.clip(np.concatenate(lights, 1), 0, 1))
+    image = bpy.data.images.new("saved", grey.shape[1], grey.shape[0])
+    image.pixels.foreach_set(np.dstack([grey, grey, grey, np.ones_like(grey)]).astype(np.float32).ravel())
     image.filepath_raw, image.file_format = str(path), "WEBP"
     image.save(quality=quality)

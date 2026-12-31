@@ -66,6 +66,8 @@ export interface HudSkin {
   draw?(ctx: CanvasRenderingContext2D, s: HudState): void;
   /** The cab in 3D that leads on this `trip`, where one is modelled. Without WebGL, `draw` or the text HUD stands in. */
   cab?: (trip?: Trip) => Promise<CabModel>;
+  /** Of a train with several cabs, which of them that is: what the file of its light has after the train's name. */
+  cabKind?: (trip?: Trip) => Promise<string>;
 }
 
 export interface CabState extends HudState {
@@ -199,10 +201,13 @@ export const UNIT_MODEL_IDS = new Set(Object.keys(UNIT_MODELS));
 /** Made in Blender, in place of those above, which stand in where the file does not come; `&model=code` shows them, dev only. */
 const BLENDER_MODELS: Record<string, () => Promise<{ default: (profile: TrainProfile) => Promise<UnitModel> }>> = {
   "cp-uqe-3500": () => import("../unit-models/cp-uqe-3500-blender.ts"),
+  "cp-ute-2240": () => import("../unit-models/cp-ute-2240-blender.ts"),
 };
 const BLENDER_CABS: Record<string, () => Promise<{ default: (profile: TrainProfile) => Promise<CabModel> }>> = {
   "cp-uqe-3500": () => import("../unit-models/cp-uqe-3500-cab-blender.ts"),
 };
+/** Made in code, and drawn with their light worked out beforehand (tools/cab-shapes.ts, blender/from_code.py). */
+export const LIT_CABS = new Set(["cp-0350", "cp-9630", "cp-cpa-4000", "cp-ld-1400", "cp-le-2600", "cp-le-5600", "cp-udd-450", "cp-ume-3400", "cp-uqe-2300", "cp-utd-592", "cp-ute-3150"]);
 const inCode = () => import.meta.env?.DEV && typeof location !== "undefined" && new URLSearchParams(location.search).get("model") === "code";
 
 async function makeModel(id: string, profile: TrainProfile): Promise<UnitModel> {
@@ -215,7 +220,9 @@ async function makeModel(id: string, profile: TrainProfile): Promise<UnitModel> 
 /** The skin with the cab made in Blender in place of its own, where there is one. */
 function makeSkin(id: string, profile: TrainProfile): HudSkin {
   const skin = HUD_SKINS[id](profile), own = skin.cab, made = BLENDER_CABS[id];
-  if (!own || !made || inCode()) return skin;
+  if (!own || inCode()) return skin;
+  if (LIT_CABS.has(id)) return { ...skin, cab: async (trip) => (await import("../unit-models/baked-cab.ts")).litCab(id + (await skin.cabKind?.(trip) ?? ""), () => own(trip)) };
+  if (!made) return skin;
   return {
     ...skin,
     async cab(trip) {

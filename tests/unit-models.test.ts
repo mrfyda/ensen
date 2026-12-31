@@ -10,7 +10,7 @@ import { parse as parseYaml } from "yaml";
 import { UNIT_MODEL_IDS } from "../src/content/trains.ts";
 import { CAB_MID, LOCO_M, longHoodLeads } from "../src/unit-models/cp-ld-1400.ts";
 import make1400Cab from "../src/unit-models/cp-ld-1400-cab.ts";
-import { addGlare } from "../src/unit-models/lamps.ts";
+import { addGlare, lampsOf } from "../src/unit-models/lamps.ts";
 import { printOf } from "../src/route/window-light.ts";
 import { paintNothing } from "./helpers.ts";
 
@@ -90,11 +90,11 @@ test("towards Porto the 1400's Driver sits at the other desk, as far left, with 
 test("every train shows white lamps ahead and red ones behind, however many Units are coupled, with their glare that way", () => {
   for (const [id, model] of models) for (const count of [1, 2]) {
     const cars = Array.from({ length: count }, (_, i) => model.build(i, count, (TRIPS[id] ?? [trip("Lisboa Rossio", "Sintra")])[0])).flat(), way = new THREE.Vector3();
-    cars.forEach(({ object }, k) => {
+    cars.forEach(({ object, leans }, k) => {
       const lamps: Record<string, boolean[]> = { white: [], red: [] };
-      addGlare(object);
+      addGlare(object, leans);
       object.updateMatrixWorld(true);
-      object.traverse((it) => { if (it instanceof THREE.Sprite) lamps[it.name].push(way.setFromMatrixColumn(it.matrixWorld, 0).normalize().x > 0.7); });
+      object.traverse((it) => { for (const { name, faces } of lampsOf(it) ?? []) lamps[name].push(way.set(...faces).transformDirection(it.matrixWorld).x > 0.7); });
       assert.ok(lamps.white.every((ahead) => ahead) && (lamps.white.length > 1) === !k, `${id}: white lamps on car ${k} of ${count} coupled`);
       assert.ok(!lamps.red.some((ahead) => ahead) && (lamps.red.length > 1) === (k === cars.length - 1), `${id}: red lamps on car ${k} of ${count} coupled`);
     });

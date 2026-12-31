@@ -17,6 +17,7 @@
 import * as THREE from "three";
 
 import { burning } from "./lamps.ts";
+import { foldingMirror } from "./mirrors.ts";
 import { litSaloon } from "./saloon.ts";
 import {
   acUnit, box, canvasTexture, equipment, flank, lerpTable, merge, noseLoft, rod, roundRect, surface, toGroup,
@@ -369,7 +370,7 @@ export default (P: TrainProfile): UnitModel => {
     wheel: worn(standard(0x55493f, 0.6, 0.5, shaded), 0.6, 0.4, 0, 0x4a3a2c),
     steel: worn(standard(0x8d8f8e, 0.35, 0.85), 0.4, 0.3),
     damper: worn(standard(0x6b7680, 0.45, 0.4), 0.6, 0.5),
-    dark: standard(0x101112, 0.95, 0, { side: THREE.DoubleSide }),
+    dark: standard(0x101112, 0.95, 0, { side: THREE.DoubleSide }), mirror: standard(0x9aa0a4, 0.06, 1, { side: THREE.DoubleSide }),
     amber: standard(0xc8641a, 0.3, 0, { emissive: 0x6a2c06, emissiveIntensity: 0.6 }),
     insulator: standard(0x54281c, 0.28),
     arrester: standard(0x3a5c86, 0.35),
@@ -606,7 +607,7 @@ export default (P: TrainProfile): UnitModel => {
     add(parts, M.pod, box(14.25, 14.75, DECK, DECK + 0.13, -0.42, 0.42), rod([14.5, DECK + 0.13, 0.05], [14.5, DECK + 0.21, 0.05], 0.13, 24, 0.11));
     for (const z of [-0.68, 0.68]) add(parts, M.pan, rod([14.55, DECK, z], [14.55, DECK + 0.12, z], 0.05, 12, 0.03), rod([14.55, DECK + 0.1, z], [14.55, DECK + 0.3, z], 0.018, 8));
 
-    // ── On the black panel at each side: a sliding window, and the mirror folded back ──
+    // ── On the black panel at each side: a sliding window ──
     const shell = flank((y) => shellAt(1.85, y));
     for (const side of [1, -1] as const) {
       const [x0, x1] = [END_M - 2.1, END_M - 1.63], ring = roundRect(x0, 2.105, x1, 3.11, 0.13), pane = roundRect(x0 + 0.055, 2.16, x1 - 0.055, 3.055, 0.09);
@@ -615,8 +616,6 @@ export default (P: TrainProfile): UnitModel => {
       add(parts, M.dark, shell.onSide(pane, side, 0.004));
       add(parts, M.glass, shell.onSide(pane, side, 0.007));
       add(parts, M.pan, box(x0 + 0.05, x1 - 0.05, 2.55, 2.57, side * (shellAt(1.85, 2.56) + 0.004), side * (shellAt(1.85, 2.56) + 0.016)));
-      const mirror = new THREE.ExtrudeGeometry(roundRect(-0.18, -0.245, 0.18, 0.245, 0.07), { depth: 0.07, bevelEnabled: true, bevelSize: 0.02, bevelThickness: 0.02, bevelSegments: 3 });
-      add(parts, M.dark, mirror.rotateY(side > 0 ? 0.1 : Math.PI - 0.1).translate(END_M - 1.318, 2.54, side * (shellAt(1.318, 2.54) - 0.03)));
     }
 
     // ── Behind the front: the coupler in its pocket ──
@@ -668,6 +667,15 @@ export default (P: TrainProfile): UnitModel => {
       uv.setXY(i, 0.5 - across / FRONT_W, (y - LOFT_LOW) / FRONT_H);
     }
   }
+  // Folded forward against the black panel, their glass outwards, they turn about their rear edge until they look back at the cab's
+  // window: 0.3 m of their 0.4 is seen from ahead, on a pair of Units at Rio Tinto.
+  const mirrors = ([1, -1] as const).map((side) => {
+    const z = side * (shellAt(1.318, 2.54) - 0.03), laid = (g: THREE.BufferGeometry) => g.rotateY(side > 0 ? 0.1 : Math.PI - 0.1).translate(END_M - 1.318, 2.54, z);
+    return foldingMirror(side > 0 ? "right" : "left", { x: END_M - 1.51, z, inDeg: 0, outDeg: side * -130 }, [
+      { material: M.dark, geometry: laid(new THREE.ExtrudeGeometry(roundRect(-0.18, -0.245, 0.18, 0.245, 0.07), { depth: 0.07, bevelEnabled: true, bevelSize: 0.02, bevelThickness: 0.02, bevelSegments: 3 })) },
+      { material: M.mirror, geometry: laid(new THREE.ShapeGeometry(roundRect(-0.155, -0.22, 0.155, 0.22, 0.05)).translate(0, 0, 0.092)) },
+    ]);
+  });
   const shared = { end: endCar(), pantograph: pantographCar(), plain: plainMiddle() };
 
   const LENS = { white: burning(0xfff0d2, 4), red: burning(0xff1408, 1.5), offWhite: standard(0xa4abb0, 0.12, 0.5), offRed: standard(0x5a2a2c, 0.15), amber: standard(0xb45a24, 0.2) };
@@ -675,7 +683,7 @@ export default (P: TrainProfile): UnitModel => {
   const finish = front("finish", 1536), glow = perText((sign) => front("glow", 2048, "", sign));
 
   function cab(number: string, state: "head" | "tail" | null, says: string): THREE.Group {
-    const car = toGroup(shared.end), sign = state ? says : "";
+    const car = toGroup(shared.end).add(...mirrors.map((it) => it.clone())), sign = state ? says : "";
     const paint = worn(new THREE.MeshStandardMaterial({
       map: front("colour", 4096, number, sign), roughnessMap: finish, metalnessMap: finish, roughness: 1, metalness: 1,
       emissive: 0xffffff, emissiveMap: glow(sign), emissiveIntensity: state === "head" ? 0.9 : 0,

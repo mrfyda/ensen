@@ -9,6 +9,7 @@ import * as THREE from "three";
 
 import { CabOutliner } from "./cab-mask.ts";
 import { CANVAS } from "./hud-layout.ts";
+import { WINDOW_LIGHTS } from "./window-lights.ts";
 
 import type { CabCard, CabModel, CabState, CardForm } from "../content/trains.ts";
 import type { CabLight } from "./cab-light.ts";
@@ -118,21 +119,16 @@ export function createCabView(surface: HTMLCanvasElement, cab: CabModel, canvas?
   pane(1.0, 0.8, 6, [1.25, -0.05, -1.2]);
   pane(0.9, 0.8, 4, [-1.1, -0.1, 0]);
   pane(2.4, 1.4, 0.7, [0.4, 0.1, 1.2]);     // the pale bulkhead behind the Driver
-  if (!cab.light) {
-    const pmrem = new THREE.PMREMGenerator(renderer);
-    scene.environment = pmrem.fromScene(room, 0.015).texture;
-    pmrem.dispose();
-  }
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(room, 0.015).texture;
+  pmrem.dispose();
 
   // The windows are large soft lights. Several shadowed directions across them
   // stand in for that: what sees less window, under the hood or behind a lever,
   // is darker, with no hard edge to say where it starts.
   const fill = new THREE.HemisphereLight(0xffffff, 0x5a5c5e, 1);
   if (!cab.light) scene.add(fill);
-  const windows = cab.light ? [] : ([
-    // x, y, z and share of the daylight; the last comes in off the bulkhead behind.
-    [-0.5, 0.5, -1, 1.1], [-0.1, 0.9, -1, 1.5], [0.3, 0.45, -1, 1.1], [1.1, 0.6, -0.9, 0.9], [-1, 0.45, -0.15, 0.8], [0.5, 0.25, 1, 0.45],
-  ] as const).map(([x, y, z, share]) => {
+  const windows = cab.light ? [] : WINDOW_LIGHTS.map(([x, y, z, share]) => {
     const light = new THREE.DirectionalLight(0xffffff, 1);
     light.target.position.set(0, -0.6, -0.62);
     light.position.set(x, y, z).setLength(2.4).add(light.target.position);

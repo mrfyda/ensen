@@ -38,7 +38,7 @@ let printed = 0;
 export function printOf(car: THREE.Object3D): Print | null {
   car.updateWorldMatrix(true, true);
   const back = car.matrixWorld.clone().invert(), found = { lamp: [] as THREE.Mesh[], glass: [] as THREE.Mesh[] };
-  car.traverse((it) => { const is = it instanceof THREE.Mesh && ofSaloon(it.material as THREE.Material); if (is === "lamp" || is === "glass") found[is].push(it as THREE.Mesh); });
+  car.traverse((it) => { const is = it instanceof THREE.Mesh && (it.geometry.userData.lamps ? "lamp" : ofSaloon(it.material as THREE.Material)); if (is === "lamp" || is === "glass") found[is].push(it as THREE.Mesh); });
   if (!found.lamp.length) return null;
   const key = found.glass.map((it) => `${it.geometry.uuid} ${Math.sign(back.clone().multiply(it.matrixWorld).elements[0])}`).join();
   if (!prints.has(key)) prints.set(key, work(found, back));
@@ -50,7 +50,7 @@ function work(found: Record<"lamp" | "glass", THREE.Mesh[]>, back: THREE.Matrix4
   const each = (meshes: THREE.Mesh[], take: (x0: number, x1: number) => void) => meshes.forEach((it) => {
     const p = it.geometry.getAttribute("position");
     own.multiplyMatrices(back, it.matrixWorld);
-    for (let i = 0; i < p.count; i += 3) { [a, b, c].forEach((v, k) => v.fromBufferAttribute(p, i + k).applyMatrix4(own)); take(Math.min(a.x, b.x, c.x), Math.max(a.x, b.x, c.x)); }
+    for (const [from, count] of (it.geometry.userData.lamps as [number, number][] | undefined) ?? [[0, p.count]]) for (let i = from; i < from + count; i += 3) { [a, b, c].forEach((v, k) => v.fromBufferAttribute(p, i + k).applyMatrix4(own)); take(Math.min(a.x, b.x, c.x), Math.max(a.x, b.x, c.x)); }
   });
   const rows: [number, number][] = [], lit = new THREE.Box3();
   each(found.lamp, (x0, x1) => { rows.push([x0, x1]); lit.expandByPoint(a).expandByPoint(b).expandByPoint(c); });

@@ -25,14 +25,14 @@ describe("the 3500 made in Blender", () => {
     return Math.max(...all.map((b) => b.max.x)) - Math.min(...all.map((b) => b.min.x));
   };
   /** A car as one form of it is shown, with its doors shut. */
-  const whole = (car: string, form: string, more = /^$/) => skinOf(shapes, (n) => n.startsWith(`${car}.`) && (n === `${car}.${form}` || /\.(door|lens|screen|glass)/.test(n) || more.test(n)));
+  const whole = (car: string, form: string, more = /^$/) => skinOf(shapes, (n) => n.startsWith(`${car}.`) && (n === `${car}.${form}` || /\.(door|lens|mirror|screen|glass)/.test(n) || more.test(n)));
 
   it("is small enough to download and to keep", () => assert.ok(packed.length < 4e6, `${packed.length} bytes`));
 
   it("has every mesh the game looks for", () => {
     for (const car of CARS) for (const part of ["body", "body-afar", "glass", "lit", "lamp", "mark-name-right", "mark-name-left", ...["right", "left"].flatMap((s) => ["ahead", "behind"].flatMap((w) => [`door-${s}-${w}`, `door-${s}-${w}-glass`]))])
       assert.ok(shapes.has(`${car}.${part}`), `${car}.${part}`);
-    for (const part of ["screen", "mark-number", "mark-logo", "mark-sign", "mark-uic-right", "mark-uic-left", ...["head", "tail"].flatMap((l) => [`lens-${l}-left`, `lens-${l}-right`])]) assert.ok(shapes.has(`motor.${part}`), part);
+    for (const part of ["mirror-right", "mirror-left", "screen", "mark-number", "mark-logo", "mark-sign", "mark-uic-right", "mark-uic-left", ...["head", "tail"].flatMap((l) => [`lens-${l}-left`, `lens-${l}-right`])]) assert.ok(shapes.has(`motor.${part}`), part);
   });
 
   it("is as long as the drawing says", () => {
