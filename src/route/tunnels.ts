@@ -262,7 +262,7 @@ export function shutOut<M extends THREE.Material>(material: M, kind: "inside" | 
         float open = (1.0 - gone) * ${kind === "leaves" ? "mix(0.55, 1.0, skylight(vHere, faces))" : "skylight(vHere, faces)"};
         ${train || other ? "open *= mix(mix(0.25, 0.65, length(faces.xz)), 1.0, smoothstep(0.2, 1.3, skyOver(vHere)));          // under its floor" : ""}
         vec3 dim = open + (1.0 - gone - open) * ${THROWN_BACK};
-        irradiance *= dim; iblIrradiance *= dim;
+        irradiance *= dim;
         ${mirrors ? MIRRORS : "radiance *= dim;"}
         // Lamps hang over what they light: walls get less of it, and what faces down only what the platform throws back.
         irradiance += abs(vLamp) * (vLamp < 0.0 ? vec3(2.2, 0.98, 0.17) : mix(lampOutside, lampInside, vDark)) * mix(${kind === "leaves" ? "0.6" : "0.5 + 0.5 * faces.y + 0.28 * length(faces.xz) + 0.16 * max(-faces.y, 0.0)"}, 1.0, 0.6 * vDark);
