@@ -172,8 +172,8 @@ seen. Wherever it is shown it needs the credit in `network/plants.json`.
 
 ### Another country
 
-A trial: JR West's Ōito Line in Japan, Minami-Otari to Itoigawa, by its address only and not in the
-menu: `route.html?country=japan&service=427&date=2027-01-12`. The land is bare, no signals or boards
+A trial: JR West's Ōito Line in Japan, Minami-Otari to Itoigawa. In the menu it is in **Watch**, and in
+**Drive** by typing one of its stations, as Itoigawa or 糸魚川. The land is bare, no signals or boards
 are drawn, and the train wears a borrowed body and cab. `docs/adr/0015` says how a country is added.
 
 ```bash
@@ -188,21 +188,11 @@ ground level with the track. Heights are from the elevation tiles of the
 [Geospatial Information Authority of Japan](https://maps.gsi.go.jp/development/ichiran.html) (Public
 Data License 1.0), worked on. What the map lacks is in `countries/japan/line.yaml`, by hand, with its sources.
 
-The times are not in the repo. JR West publishes them on two pages
-([down](https://timetable.jr-odekake.net/line-timetable/2845), [up](https://timetable.jr-odekake.net/line-timetable/2846)),
-which forbid copying them without leave: whoever keeps a file of them has to see to that, and must
-not pass it on. The third command reads them from `countries/japan/timetable/times.yaml`, one entry a
-train. Without it the drive says what is missing:
-
-```yaml
-source: [https://timetable.jr-odekake.net/line-timetable/2845]
-credits: "Timetable: JR West"
-read: 2026-12-31
-from: 2026-12-31
-to: 2027-03-12
-trains:       # made up: a time for every station from the first to the last
-  - { number: 1, from: hiraiwa, to: itoigawa, times: ["08:00", "08:15", "08:25", "08:35", "08:40", "08:50"] }
-```
+The times are our own reading of a train diagram that Nagano Prefecture published in April 2026
+([page 8](https://www.pref.nagano.lg.jp/kotsu/oitosen/documents/03siryou1.pdf)): `countries/japan/diagram.yaml`.
+It has every train at three stations, to a few minutes; the third command works out the others and writes
+`countries/japan/timetable/timetable.json`, which is committed. JR West's own pages forbid copying their
+times, and nothing of them is used.
 
 ## Test
 

@@ -1,4 +1,4 @@
-"""tools/japan.py: how it reads the survey's tiles, and what it does to the map. Run by tests/network.test.ts."""
+"""tools/japan.py: how it reads the survey's tiles, what it does to the map, and the times it works out. Run by tests/network.test.ts."""
 
 import io, sys, tempfile, unittest, urllib.error
 from pathlib import Path
@@ -38,6 +38,24 @@ class Map(unittest.TestCase):
         out = J.prepare([*nodes, way, way])
         ways = [e for e in out if e["type"] == "way" and e["tags"].get("railway") == "rail"]
         self.assertEqual([(w["nodes"], w["tags"]["maxspeed"], w["tags"]["tunnel"]) for w in ways], [([a["at"], b["at"]], "65", "covered"), ([b["at"], c["at"]], "85", "covered")])
+
+
+class Times(unittest.TestCase):
+    def test_a_train_goes_at_one_pace_and_stops_on_the_way(self):
+        self.assertEqual(J.run([60, 120], 1000, 1390, 30), [(1120, 1150), (1390, 1390)])
+
+    def test_two_trains_pass_where_there_are_two_tracks_and_the_first_there_waits(self):
+        a, b = ([100, 200], 0, 900), ([200, 100], 300, 1000)       # from either end; the station is one leg from where both begin
+        at = J.meeting([(1, *a), (1, *b)], 30)
+        one, other = (J.by_way_of(1, at, *way, 30) for way in (a, b))
+        self.assertTrue(max(one[0][0], other[0][0]) <= at and min(one[0][1], other[0][1]) >= at + 30, (one, at, other))
+        self.assertGreater(one[0][1] - one[0][0], 100)
+        for times, (legs, leaves, comes) in ((one, a), (other, b)):
+            self.assertGreaterEqual(times[0][0] - leaves, legs[0]); self.assertEqual(times[-1], (comes, comes)); self.assertGreaterEqual(comes - times[0][1], legs[1])
+
+    def test_no_train_is_made_to_go_faster_than_it_can(self):
+        with self.assertRaises(SystemExit):
+            J.meeting([(1, [100, 100], 0, 240), (1, [100, 100], 200, 440)], 30)
 
 
 if __name__ == "__main__":

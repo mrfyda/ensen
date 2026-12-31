@@ -15,8 +15,9 @@ __pycache__/
 .spot-check/
 
 # CP's timetable: the feed, the station names and what tools/cp_timetable.py makes of them.
-# Another country's too: JR West's pages say that their times may not be passed on.
-timetable/
+/timetable/
+# Times off JR West's pages, which say that they may not be passed on. Nothing reads them.
+/countries/japan/timetable/times.yaml
 
 # Build tooling
 node_modules/

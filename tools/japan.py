@@ -15,7 +15,7 @@ What the map does not have is in countries/japan/line.yaml. Before the build
   - its platforms are added, and the way its trains take, as a route of the map each way;
   - the Shinkansen goes: at Itoigawa it passes over the line on viaducts, whose height neither the map nor the survey has.
 
-The timetable is made from countries/japan/timetable/times.yaml, which is kept by hand and not committed (README.md).
+The timetable is made from countries/japan/diagram.yaml, which was read off a train diagram by hand.
 
 Map data (c) OpenStreetMap contributors, ODbL 1.0. Heights: elevation tiles of the Geospatial Information Authority of
 Japan (GSI), Public Data License 1.0, worked on: https://maps.gsi.go.jp/development/ichiran.html
@@ -34,6 +34,7 @@ from network_heights import COARSE, Ground
 HOME = network.ROOT / "countries/japan"
 OPERATOR = "西日本旅客鉄道"
 LINE = "JR大糸線"
+MEET = "nechi"
 BOX = "36.740,137.800,37.070,137.960"
 QUERY = f"""[out:json][timeout:170][bbox:{BOX}];
 way["railway"~"^(rail|narrow_gauge)$"]->.w;
@@ -93,7 +94,7 @@ class Survey(Ground):
 project, unproject = network.grid(36.0, 138.5, 0.9999)
 line = yaml.safe_load((HOME / "line.yaml").read_text())
 JAPAN = network.Country(
-    who="JR West", timetable="JR West, line timetable at timetable.jr-odekake.net, from the JR Timetable (Kotsu Shimbunsha)", epsg="EPSG:6676", project=project, unproject=unproject, query=QUERY, operator=OPERATOR,
+    who="JR West", timetable="Nagano Prefecture, 大糸線の現状について, 28 April 2026, page 8, a train diagram", epsg="EPSG:6676", project=project, unproject=unproject, query=QUERY, operator=OPERATOR,
     tool="tools/japan.py", gauge="1067", ground=Survey, heights=CREDIT, above=line["platformM"], astray=ASTRAY, limits=line["limits"]["source"])
 STATIONS = {s["id"]: s for s in line["stations"]}
 
@@ -200,32 +201,84 @@ def make_ground(tiles, keep, folder, out):
     print(f"{len(cells)} squares, {sum(f.stat().st_size for f in out.rglob('*.json')) / 1e6:.1f} MB")
 
 
-def half_minutes(clock):
-    h, m = map(int, clock.split(":"))
-    return 120 * h + 2 * m
+def seconds(clock):
+    h, m, s = map(int, (clock + ":0").split(":")[:3])
+    return 60 * (60 * h + m) + s
+
+
+def pace(legs, leaves, comes, stop):
+    """How many times as long as its quickest a train takes that stops for so long at every station between."""
+    return (comes - leaves - stop * (len(legs) - 1)) / sum(legs)
+
+
+def run(legs, leaves, comes, stop):
+    """When it comes to each station and leaves it, all at one pace."""
+    slow, at, out = pace(legs, leaves, comes, stop), leaves, []
+    for leg in legs:
+        out.append((at + slow * leg, at + slow * leg + stop)); at = out[-1][1]
+    return [*out[:-1], (comes, comes)]
+
+
+def by_way_of(k, at, legs, leaves, comes, stop):
+    """The same for one that is at its k-th station from here with another train, at a moment: there it waits, rather than creep before or after."""
+    slow = pace(legs, leaves, comes, stop)
+    here = min(at, leaves + slow * sum(legs[:k]) + stop * (k - 1)), max(at + stop, comes - slow * sum(legs[k:]) - stop * (len(legs) - k - 1))
+    return [*run(legs[:k], leaves, here[0], stop)[:-1], here, *run(legs[k:], here[1], comes, stop)]
+
+
+def meeting(ways, stop):
+    """When two trains are at one station together, so that neither has to hurry more than it must. Each: how many legs it is from where it begins, its legs, and when it leaves and comes."""
+    def hurry(at):
+        return min(min(pace(legs[:k], leaves, at, stop), pace(legs[k:], at + stop, comes, stop)) for k, legs, leaves, comes in ways)
+    at = max(range(max(w[2] for w in ways), min(w[3] for w in ways), 30), key=hurry)
+    if hurry(at) < 1:
+        raise SystemExit(f"two trains cannot pass each other: no moment is right for both, the best would be {at // 3600:02d}:{at // 60 % 60:02d}")
+    return at
 
 
 def make_timetable(folder):
-    """The hand-kept times in the shape that src/content/timetable.ts reads. Only departures are published: a train is taken to arrive half a minute before."""
-    kept = yaml.safe_load((folder / "times.yaml").read_text())
-    ids = list(STATIONS)
-    first, last = (datetime.date.fromisoformat(str(kept[k])) for k in ("from", "to"))
+    """The trains of diagram.yaml in the shape that src/content/timetable.ts reads, to the half minute; how the times between are made is written there."""
+    read = yaml.safe_load((HOME / "diagram.yaml").read_text())
+    ids, stop, ways = list(STATIONS), read["stopS"], []
+    first, last = (datetime.date.fromisoformat(str(read[k])) for k in ("from", "to"))
+    for t in read["trains"]:
+        ends, before = [k for k in t if k in STATIONS], None
+        for a, b in zip(ends, ends[1:]):
+            stops, leaves, comes = calls(a, b), seconds(t[a].split()[-1]), seconds(t[b].split()[0])
+            if before:
+                leaves = max(leaves, before + stop)
+            quickest = read["quickest"]["down"] if ids.index(a) < ids.index(b) else read["quickest"]["up"][::-1]
+            i = min(ids.index(a), ids.index(b))
+            legs = quickest[i:i + len(stops) - 1]
+            ways.append((t["number"], stops, legs if ids.index(a) < ids.index(b) else legs[::-1], leaves, comes))
+            before = comes
+    trains = {}
+    for number, stops, legs, leaves, comes in ways:
+        other = next((w for w in ways if MEET in stops and w[1] == stops[::-1] and w[3] < comes and leaves < w[4]), None)
+        if other:
+            k = stops.index(MEET)
+            at = meeting([(k, legs, leaves, comes), (len(legs) - k, *other[2:])], stop)
+            times = by_way_of(k, at, legs, leaves, comes, stop)
+        else:
+            times = run(legs, leaves, comes, stop)
+        way, before = trains.get(number, (stops[:1], [(leaves, leaves)]))
+        trains[number] = way + stops[1:], [*before[:-1], (before[-1][0], leaves), *times]
+
     patterns, timings, trips = [], [], []
-    for t in sorted(kept["trains"], key=lambda t: t["times"][0]):
-        way = calls(t["from"], t["to"])
-        if len(way) != len(t["times"]):
-            raise SystemExit(f"train {t['number']}: {len(t['times'])} times for {len(way)} stations")
+    for number, (way, times) in sorted(trains.items(), key=lambda it: it[1][1][0]):
         pattern = {"stations": [ids.index(i) for i in way], "m": [round(1000 * abs(STATIONS[i]["km"] - STATIONS[way[0]]["km"])) for i in way]}
         if pattern not in patterns:
             patterns.append(pattern)
-        at = [half_minutes(v) for v in t["times"]]; at = [v - at[0] for v in at]
-        timings.append({"pattern": patterns.index(pattern), "arr": [0, *(v - 1 for v in at[1:-1]), at[-1]], "dep": at})
-        trips.append({"number": t["number"], "category": "Local", "start": half_minutes(t["times"][0]), "timing": len(timings) - 1, "calendar": 0, "assignment": 0})
+        start = round(times[0][1] / 30)
+        arr, dep = ([round(v / 30) - start for v in vs] for vs in zip(*times))
+        timings.append({"pattern": patterns.index(pattern), "arr": arr, "dep": dep})
+        trips.append({"number": number, "category": "Local", "start": start, "timing": len(timings) - 1, "calendar": 0, "assignment": 0})
     data = {
-        "feed": {"date": str(kept["read"]), "url": kept["source"][0], "from": str(first), "to": str(last)}, "timeZone": "Asia/Tokyo", "credits": kept["credits"],
-        "stations": [{"id": i, "name": STATIONS[i]["name"], "lat": STATIONS[i]["lat"], "lon": STATIONS[i]["lon"]} for i in ids],
+        "feed": {"date": str(read["read"]), "url": read["source"], "from": str(first), "to": str(last)}, "timeZone": "Asia/Tokyo", "credits": read["credits"],
+        "stations": [{"id": i, "name": s["name"], "local": s["local"], "lat": s["lat"], "lon": s["lon"]} for i, s in STATIONS.items()],
         "patterns": patterns, "timings": timings, "calendars": ["1" * ((last - first).days + 1)],
         "assignments": [{"id": "oito", **line["train"], "assumed": False, "bus": False}], "trips": trips}
+    folder.mkdir(exist_ok=True)
     (folder / "timetable.json").write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n")
     print(f"{len(trips)} trains a day, {first} to {last}, over {len(patterns)} stopping patterns")
 
