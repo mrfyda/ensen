@@ -135,6 +135,9 @@ def lines(shell):
     up = step_(np.clip((np.arange(n) - counts[0] + 8) / 8, 0, 1))[:, None]
     over = step_(np.clip((edge[:, 1:2] - 3.40) / 0.22, 0, 1)) * step_(np.clip((1.42 - edge[:, 2:3]) / 0.12, 0, 1))
     foot = foot * (1 - up) + up * (edge + np.hstack([-0.028 + 0.004 * over, -0.042 * over, -0.048 * (1 - over) - 0.03 * over * np.clip(edge[:, 2:3], 0, 1)]))
+    # Under the flap it is hardly a centimetre deep: on four photographs no shade lies in it there.
+    flush = 1 - step_(np.clip((foot[:, 1:2] - 1.985) / 0.10, 0, 1))
+    foot[:, :1] += flush * np.maximum(0, np.minimum(edge[:, :1], out[:, :1]) - 0.010 - foot[:, :1])
     chin = Chin()
     low = inn[:, 1] < flap_foot(1.2)[1]
     inn[low, 0] = chin.base(inn[low, 2], inn[low, 1])[:, 0]
@@ -184,6 +187,8 @@ def strips(kit, rows, r, s, paint):
 def front(kit):
     shell = Shell()
     edge, foot, out, inn, rest, low, where = lines(shell)
+    # Its red faces light each other, and in the step of the frame it is only a deeper red. By eye, after 2363 and 2370.
+    kit.least_sky = lambda p, c: np.where((p[:, 0] > 21.2) & (p[:, 1] > 1.9) & (np.abs(c[:, :3] - RED.linear) < 1e-6).all(1), 0.6, 0)
     lamp_holes = [h for s in (-1, 1) for h in lamps(kit, shell, s)]
     # The chest and both corners in one, then the flanks beside the frame, then what lies on the roof.
     chest = [(u, y) for u, y in where if y < 1.956 and u < shell.along(z=1.153, y=CHIN_Y)]

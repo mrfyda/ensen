@@ -43,6 +43,7 @@ def making(name, cars, make):
                 seen = (np.ones(len(p)) if mesh in UNSHADED or quick else bake.sky_seen(p, n, f, [solid], 40)) if shaded else None
                 if seen is not None:                       # the shade in the corner where ribs end would run along them for metres
                     seen = np.where(c[:, 6] == RIBBED, np.maximum(seen, 0.6), seen)
+                    seen = np.maximum(seen, kit.least_sky(p, c))
                 made = bake.to_object(f"{car}.{mesh}{form}", p, n, c, f, seen, collection)
                 if mesh in kit.hinges:
                     made["hinge"] = kit.hinges[mesh]
