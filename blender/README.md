@@ -28,6 +28,7 @@ cp /tmp/3500/cp-uqe-3500-cab.webp assets/models/
 | `cp-ute-2240/` | the same for that one, and `running.py`, its bogies |
 | `lib/cab.py` | what cabs are fitted with, for any train: gauges, buttons, keys, toggles, levers, screens, a telephone |
 | `lib/daylight.py` | how the light from the windows spreads through a cab, baked by Cycles |
+| `lib/sight.py`, `from_code.py` | where light gets into a cab that is made in code, and its file |
 | `cp-uqe-3500/cab.py` | the cab of that train, with its sources |
 | `pack.py` | the small file the game loads |
 
@@ -46,8 +47,33 @@ A train with ribs says there how far apart they are.
 A cab is in the metres of its own desk. Its large faces (`room`) have their light in a picture, all else (`parts`, `cloth`, `hand-…`, `lever-…`) at its corners,
 so that the game (`src/unit-models/baked-cab.ts`) draws it in six calls and without a shadow map. That is the light of the sky; the sun, lamps outside and what metal and glass
 mirror are worked out for every point by `src/unit-models/cab-rays.ts`, from the windows and what stands before them, which `lib/cab.py` writes into the file.
+Small things whose paint has a little metal in it, such as rims of gauges, knobs, toggles and thin levers, mirror a made-up room of bright windows (`src/route/cab-view.ts`) in place of that.
 `src/route/cab-light.ts` tells it what gets to the windows. Where the dials, labels and screens go, and about what the hands
 and levers turn, comes as numbers in the file; what they show is drawn by the game.
+
+## Cabs made in code, with their light worked out here
+
+The other cabs keep the shapes that `src/unit-models/<id>-cab.ts` gives them. Blender only works out the light:
+
+```sh
+node tools/cab-shapes.ts cp-ute-3150 /tmp/cab               # takes the cab out of the game's code; no browser
+python -I blender/from_code.py /tmp/cab cp-ute-3150 512      # the light in it, 2 min; 32 in place of 512 for a quick look
+python -I blender/pack.py /tmp/cab/cp-ute-3150-cab.raw.glb assets/models/cp-ute-3150-cab.glbz /tmp/cab/cp-ute-3150-cab.json
+cp /tmp/cab/cp-ute-3150-cab.webp assets/models/
+```
+
+and the train's id goes into `LIT_CABS` (`src/content/trains.ts`). The 1400 has two cabs, one with its long hood ahead; `Pocinho` as a third word after the folder makes the shapes of that, `cp-ld-1400-turned`. No cab has to say anything about itself: `cab-shapes.ts` drives it through every notch, speed and
+warning to see what moves, lights up or is written anew, and `lib/sight.py` finds its windows (up to eight), the edges of its hood and desk, its levers, and what
+stands before the windows, by lines of sight. It shifts, leans and sizes each window until the sky seen from all places round the Driver's eye is in them and the walls are not,
+and prints how much is amiss: one or two hundredths are usual. A lining whose windows are cut out of its picture counts as a wall with those holes; a tiled picture, such as
+stains, is laid over its paints by the game, one for each cab. Where the light on a face changes evenly it is not cut up.
+They are meant to look as they do when the game lights them live, and `from_code.py` takes so much of the sky's light that they are as bright; where that is little,
+for much of it comes in, the sun counts for less by as much. So the picture has two lights beside each other: that of the sky, and how far the game's own lights in place
+of the windows reach (`src/route/window-lights.ts`), from which `cab-rays.ts` works out their glint; and what is polished mirrors the same made-up room as in the cabs lit live.
+In the game (`litCab` in `src/unit-models/baked-cab.ts`) the cab is made as ever, but it is not drawn: it goes on moving its parts and writing on its displays, and the file's shapes follow.
+
+After a change to the shapes or paints of such a cab all this has to be done again, for the game draws what is in the file. `tests/unit-lit-cabs.test.ts` tells of shapes
+that no longer agree, but not of paints. Letterings, dials and how things move are taken from the code each time.
 
 Where the file does not come, the model made in code is shown; `&model=code` in `pnpm dev` shows it for comparison.
 

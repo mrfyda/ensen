@@ -62,4 +62,5 @@ export function createInstruments(P: TrainProfile): (s: HudState, dt?: number) =
 
 export default (P: TrainProfile): HudSkin => ({
   cab: async (trip) => (await import("../unit-models/cp-ld-1400-cab.ts")).default(P, trip),
+  cabKind: async (trip) => ((await import("../unit-models/cp-ld-1400.ts")).longHoodLeads(trip) ? "-turned" : ""),
 });

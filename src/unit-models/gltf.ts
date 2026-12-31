@@ -64,6 +64,7 @@ function unpacked(mesh: THREE.Mesh, paints: Paint[]): THREE.BufferGeometry {
       colour.set([whole(r, 65535), whole(g, 65535), whole(b, 65535), paint.getY(i) * 257], i * 4);
       finish.set([whole(rough, 255), whole(metal, 255), whole(grime, 255), whole(glow / GLOW, 255)], i * 4);
     }
+    if (paint.itemSize > 2) out.setAttribute("beam", new THREE.BufferAttribute(Uint8Array.from({ length: count }, (_, i) => paint.getZ(i)), 1, true));
     out.setAttribute("color", new THREE.BufferAttribute(colour, 4, true));
     out.setAttribute("finish", new THREE.BufferAttribute(finish, 4, true));
   }

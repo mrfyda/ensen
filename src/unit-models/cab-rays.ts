@@ -6,6 +6,7 @@
 import * as THREE from "three";
 
 import { ALONG, LAMPS, OPENINGS } from "../route/cab-light.ts";
+import { WINDOW_LIGHTS } from "../route/window-lights.ts";
 
 import type { CabLight, Opening } from "../route/cab-light.ts";
 
@@ -14,6 +15,10 @@ interface Rect { at: THREE.Vector3Tuple; x: THREE.Vector3Tuple; y: THREE.Vector3
 export interface CabShape {
   eye: THREE.Vector3Tuple; windows: (Rect & { round: number })[]; screens: Rect[]; ledges: { y: number; line: [number, number][] }[];
   rods: { a: THREE.Vector3Tuple; b: THREE.Vector3Tuple; r: number; part?: string }[];
+  /** Whose light it is where little of the window lights reaches a place: of the highest, which come in over a hood, or, left out, of all alike. */
+  reach?: "highest";
+  /** How much of the sun's light counts, for an eye that so much light of the sky has made used to more; left out, all. */
+  sun?: number;
 }
 /** A face that lights what is round it: its middle, which way it looks, and how much it gives, by its size. */
 export interface Emitter { at: THREE.Vector3; out: THREE.Vector3; color: THREE.Color }
@@ -27,9 +32,11 @@ const SUN_IN = 2.8, LAMPS_IN = 2.4, MIRRORED = 2.6;
 const CALM = 0.6;
 
 export const CAB_RAYS = `
-  #define WINDOWS ${OPENINGS}
   #define DULL 0.43
-  uniform vec4 winAt[WINDOWS], winX[WINDOWS], winY[WINDOWS]; uniform vec4 winIn[WINDOWS]; uniform vec4 shutAt[SCREENS], shutX[SCREENS], shutY[SCREENS], rodA[RODS]; uniform vec3 rodB[RODS];
+  uniform vec4 winAt[WINDOWS], winX[WINDOWS], winY[WINDOWS]; uniform vec4 winIn[WINDOWS]; uniform vec4 rodA[RODS]; uniform vec3 rodB[RODS];
+  #if SCREENS > 0
+  uniform vec4 shutAt[SCREENS], shutX[SCREENS], shutY[SCREENS];
+  #endif
   uniform sampler2D ledgeLines, sunSeen; uniform vec2 ledgeY, ledgeX;
   uniform vec3 mirrorTop, mirrorLow, mirrorLand; uniform float sunOn;
   uniform int lightCount; uniform vec4 lightAt[${LAMPS + 1}]; uniform vec3 lightColor[${LAMPS + 1}];
@@ -37,14 +44,18 @@ export const CAB_RAYS = `
 
   /**
    * How much of a light that far off, \`soft\` broad as a tangent, is seen from p along w; and where the way goes out: from 0 to 1 across the
-   * window and up it, and which. Nothing in a cab's walls stands out, so it goes out at the first wall it comes to, or not at all.
+   * window and up it, and which. Nothing in a cab's walls stands out, so it goes out at the first wall it comes to, or not at all; of several
+   * windows in one wall, at the one it comes nearest to.
    */
   float wayOut(vec3 p, vec3 w, float soft, float upTo, float fine, out vec3 where) {
-    float far = upTo, by = -1.0;
+    float far = upTo, by = -1.0, beside = 0.0;
     vec4 middle = vec4(0.0), along = middle, up = middle;
     for (int i = 0; i < WINDOWS; i++) {                      // counted, never looked up: a graphics card is slow to find what it could not foresee
       float down = dot(w, winIn[i].xyz), t = (winIn[i].w - dot(p, winIn[i].xyz)) / down;
-      if (down < -0.004 && t > 0.0 && t < far) { far = t; by = float(i); middle = winAt[i]; along = winX[i]; up = winY[i]; }
+      if (down >= -0.004 || t <= 0.0 || t > far + 0.001) continue;
+      vec3 at = p + w * t - winAt[i].xyz;
+      float past = max(abs(dot(at, winX[i].xyz)) - winX[i].w, abs(dot(at, winY[i].xyz)) - winY[i].w);
+      if (t < far - 0.001 || past < beside) { far = t; by = float(i); beside = past; middle = winAt[i]; along = winX[i]; up = winY[i]; }
     }
     where = vec3(0.0);
     if (by < 0.0) return 0.0;
@@ -60,6 +71,7 @@ export const CAB_RAYS = `
       float blur = t * soft + fine;
       open *= smoothstep(-blur, blur, on.y - textureLod(ledgeLines, vec2((on.x - ledgeX.x) / (ledgeX.y - ledgeX.x), (float(k) + 0.5) * 0.5), 0.0).r);
     }
+    #if SCREENS > 0
     for (int i = 0; i < SCREENS; i++) {
       vec3 n = cross(shutX[i].xyz, shutY[i].xyz), off = shutAt[i].xyz - p;
       float t = dot(off, n) / dot(w, n);
@@ -69,8 +81,10 @@ export const CAB_RAYS = `
       float blur = t * soft + fine;
       open *= smoothstep(-blur, blur, max(e.x, e.y));
     }
+    #endif
     return open;
   }
+  float pow5(float x) { float y = x * x; return y * y * x; }
   /** How much of it is left by levers and the like. */
   float pastRods(vec3 p, vec3 w, float soft, float fine) {
     float open = 1.0;
@@ -85,10 +99,46 @@ export const CAB_RAYS = `
   }
   /** How much of the sun gets to that place of a window. */
   float sunAtWindow(vec3 where) {
-    vec4 s = texture2D(sunSeen, vec2(clamp(where.x, ${(0.5 / ALONG).toFixed(4)}, ${(1 - 0.5 / ALONG).toFixed(4)}), (where.z + 0.5) / float(WINDOWS)));
+    vec4 s = texture2D(sunSeen, vec2(clamp(where.x, ${(0.5 / ALONG).toFixed(4)}, ${(1 - 0.5 / ALONG).toFixed(4)}), (where.z + 0.5) / ${OPENINGS}.0));
     float v = clamp(where.y * 4.0 - 0.5, 0.0, 3.0);
     return v < 1.0 ? mix(s.x, s.y, v) : v < 2.0 ? mix(s.y, s.z, v - 1.0) : mix(s.z, s.w, v - 2.0);
   }`;
+
+/** The window lights, first those that throw shadows, by the light of the sky here, as cab-view.ts has them in the cabs that are lit live. */
+const HEIGHT = ([x, y, z]: readonly number[]) => y / Math.hypot(x, y, z), BEAMS = WINDOW_LIGHTS.filter(([, , z]) => z < 0.5).sort((a, b) => HEIGHT(b) - HEIGHT(a)), BEHIND = WINDOW_LIGHTS.filter(([, , z]) => z >= 0.5), BEAMS_WHOLE = BEAMS.reduce((sum, [, , , share]) => sum + share, 0), BEAMS_IN = 1.9 / 6.6;
+const glintOf = ([x, y, z, share]: (typeof WINDOW_LIGHTS)[number]) => { const l = Math.hypot(x, y, z); return `
+    way = vec3(${[x, y, z].map((v) => (v / l).toFixed(4)).join(", ")}); square = ${share.toFixed(2)} * max(dot(faces, way), 0.0); half_ = normalize(way + eyes);
+    nh = max(dot(faces, half_), 0.0); lh = max(dot(way, half_), 0.0); d = nh * nh * (wide - 1.0) + 1.0;
+    on += square; d = square * wide / (d * d * (0.4 + 4.0 * lh * lh * (material.roughness + 0.5)));${z < 0.5 ? `
+    #ifdef HIGHEST
+    d *= clamp(rest / max(square, 1e-4), 0.0, 1.0); rest = max(0.0, rest - square);
+    #endif` : ""}
+    gleam += d * vec2(1.0, pow5(1.0 - lh));`; };
+/** For a material in which what is polished mirrors the room of bright windows that cab-view.ts makes up, and not what is outside, and has the glint of the window lights. */
+export const SHINE = { ROOM: "", BEAM: "" };
+/** What they give and their glint, all told: a few fixed terms, for they stand still. */
+const GLINTS = `
+  #ifdef BEAM
+  {
+    #ifdef AS_CODE
+    float reach = beams();
+    #else
+    float reach = 0.55 * max(0.0, seen - 0.05);          // by eye, from how the two go together in the cabs that have both
+    #endif
+    reach *= ${BEAMS_WHOLE.toFixed(3)};
+    float wide = a * a + 1e-4, square, nh, lh, d, on = 1e-4, rest = reach;
+    vec3 way, half_; vec2 gleam = vec2(0.0);        // and how much of it is seen at a flat angle, where all shines${BEAMS.map(glintOf).join("")}
+    #ifndef HIGHEST
+    gleam *= reach / on;
+    #endif
+    on = 0.0;${BEHIND.map(glintOf).join("")}
+    vec3 daylight = cabSky * (shines * ${BEAMS_IN.toFixed(4)});
+    reflectedLight.directSpecular += daylight * (glint * gleam.x + (1.0 - glint) * gleam.y) * ${(1 / Math.PI).toFixed(4)};
+    #ifdef AS_CODE
+    reflectedLight.directDiffuse += daylight * (reach + on) * BRDF_Lambert(diffuseColor.rgb * (1.0 - metalnessFactor));
+    #endif
+  }
+  #endif`;
 
 /**
  * In place of three.js' own lights that move, and of what it mirrors. `vAt` is the place in the cab, `fell` the light of the sky there.
@@ -118,7 +168,17 @@ export const CAB_LIT = `
       shone += light;
       sparkled += light * (wide / (d * d * (0.4 + 4.0 * lh * lh * (material.roughness + 0.5))));
     }
-    if (vFinish.x < DULL && seen > 0.0015) barred = wayOut(vAt, mirrored, dullSoft, 60.0, fine, where);
+    #ifdef AS_CODE
+    float shines = 1.0;
+    #elif defined(ROOM)
+    // Rims, toggles and small levers have a little metal in their paint, black housings and keys none.
+    float shines = step(0.05, vFinish.y);
+    #else
+    const float shines = 0.0;
+    #endif
+    #ifndef AS_CODE
+    if (shines < 0.5 && vFinish.x < DULL && seen > 0.0015) barred = wayOut(vAt, mirrored, dullSoft, 60.0, fine, where);
+    #endif
     reflectedLight.directDiffuse += shone * BRDF_Lambert(diffuseColor.rgb * (1.0 - metalnessFactor));
     reflectedLight.directSpecular += sparkled * glint * ${(1 / Math.PI).toFixed(4)};
     for (int i = 0; i < ${EMITTERS}; i++) {
@@ -127,9 +187,19 @@ export const CAB_LIT = `
       way *= inversesqrt(far);
       irradiance += emitLight[i] * (max(dot(faces, way), 0.0) * max(-dot(way, emitOut[i]), 0.0) / far);
     }
+    ${GLINTS}
+    #ifdef AS_CODE
+    // What mirrors nothing (MATT in tools/cab-shapes.ts).
+    if (abs(vFinish.z - 0.2) < 0.05) { shines = 0.0; reflectedLight.directSpecular = vec3(0.0); }
+    #endif
+    #ifdef ROOM
+    if (shines > 0.5) radiance += getIBLRadiance(geometryViewDir, normal, material.roughness);
+    #endif
+    #ifndef AS_CODE
     float rim = 0.03 + dullSoft;
     vec3 beyond = mix(mirrorLand, mix(mirrorLow, mirrorTop, smoothstep(0.05, 0.9, mirrored.y)), smoothstep(-rim, rim, mirrored.y));
-    radiance += mix((cabSky * 0.05 + cabRest * 0.35) * (0.25 + 0.75 * smoothstep(0.0, 0.16, seen)), beyond, barred);
+    if (shines < 0.5) radiance += mix((cabSky * 0.05 + cabRest * 0.35) * (0.25 + 0.75 * smoothstep(0.0, 0.16, seen)), beyond, barred);
+    #endif
   }`;
 
 const pad = <T>(list: T[], size: number, blank: T): T[] => Array.from({ length: size }, (_, i) => list[i] ?? blank);
@@ -149,7 +219,7 @@ export class CabRays {
     this.eye = new THREE.Vector3().fromArray(shape.eye);
     const v = (p: THREE.Vector3Tuple) => new THREE.Vector3(...p), axis = (p: THREE.Vector3Tuple) => { const a = v(p), long = a.length(); return new THREE.Vector4(a.x / long, a.y / long, a.z / long, long); };
     const { windows, screens, ledges, rods } = shape, [x0, x1] = [ledges[0].line[0][0], ledges[0].line.at(-1)![0]];
-    if (windows.length !== OPENINGS || ledges.length !== 2) throw new Error("a baked cab has five windows and two ledges");
+    if (!windows.length || windows.length > OPENINGS || ledges.length !== 2) throw new Error(`a baked cab has up to ${OPENINGS} windows, and two ledges`);
     const lines = new Float32Array(LINE_PX * 2);
     ledges.forEach(({ line }, k) => {
       for (let i = 0; i < LINE_PX; i++) {
@@ -161,7 +231,7 @@ export class CabRays {
     for (const t of [half, this.seen]) { t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; }
     this.openings = windows.map(({ at, x, y }) => ({ at: v(at).sub(this.eye), x: v(x), y: v(y) }));
     this.moving = rods.flatMap(({ a, b, part }, i) => (part ? [{ i, part, a: v(a), b: v(b) }] : []));
-    this.defines = { SCREENS: screens.length, RODS: rods.length, RODS_TOP: ledges[0].y.toFixed(3) };
+    this.defines = { WINDOWS: windows.length, SCREENS: screens.length, RODS: rods.length, RODS_TOP: ledges[0].y.toFixed(3), ...(shape.reach ? { HIGHEST: "" } : {}) };
     const nothing = { at: new THREE.Vector3(), out: new THREE.Vector3(0, 1, 0), color: new THREE.Color(0) }, lit = pad(emitters, EMITTERS, nothing);
     this.uniforms = {
       winAt: { value: windows.map(({ at, round }) => new THREE.Vector4(...at, round)) }, winX: { value: windows.map(({ x }) => axis(x)) }, winY: { value: windows.map(({ y }) => axis(y)) }, winIn: { value: windows.map(({ at, x, y }) => { const n = v(x).cross(v(y)).normalize(); return new THREE.Vector4(n.x, n.y, n.z, n.dot(v(at))); }) },
@@ -201,12 +271,12 @@ export class CabRays {
     }
     this.seen.image.data!.set(seen);
     this.seen.needsUpdate = true;
-    const shines = sun.color.r > 0 && seen.some((v) => v > 2);
+    const dimmed = this.shape.sun ?? 1, shines = sun.color.r > 0 && seen.some((v) => v > 2);
     let n = 0;
     const add = (at: THREE.Vector3, sizeM: number, color: THREE.Color, times: number) => {
       u.lightAt.value[n].set(at.x + this.eye.x, at.y + this.eye.y, at.z + this.eye.z, sizeM); u.lightColor.value[n++].copy(color).multiplyScalar(times);
     };
-    if (shines) add(sun.way.clone().multiplyScalar(SUN_M), sun.softness * SUN_M, sun.color, SUN_IN * SUN_M ** 2);
+    if (shines) add(sun.way.clone().multiplyScalar(SUN_M), sun.softness * SUN_M, sun.color, SUN_IN * dimmed * SUN_M ** 2);
     for (const { at, color, sizeM } of lamps) add(at, sizeM, color, LAMPS_IN);
     u.sunOn.value = shines ? 1 : 0; u.lightCount.value = n;
     if (!shines) return 0;
@@ -216,6 +286,6 @@ export class CabRays {
       for (let i = 0; i < ALONG * 4; i++) mean += seen[row * ALONG * 4 + i] / (255 * ALONG * 4);
       enters += mean * 4 * Math.max(0, -new THREE.Vector3().crossVectors(x, y).dot(sun.way));
     });
-    return enters * 0.0042 * SUN_IN * (0.3 * sun.color.r + 0.6 * sun.color.g + 0.1 * sun.color.b);
+    return enters * 0.0042 * SUN_IN * dimmed * (0.3 * sun.color.r + 0.6 * sun.color.g + 0.1 * sun.color.b);
   }
 }
