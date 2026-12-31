@@ -23,8 +23,9 @@ def car_side(kit, car, side):
         wide = lambda w: (a + (w - BAY) * (i > 0), b - (w - BAY) * (i < last))
         ribbed(kit, "body", skin, a, b, *RIBS, STAINLESS)
         bead(kit, "body", skin, a, b, *SILL, PLAIN, 0.016)
-        bead(kit, "body", skin, a, b, BELT[0], BELT[1], PLAIN, 0.018)
-        skin.panel(kit, "body", [(a, SKIRT), (b, SKIRT), (b, BELT[0]), (a, BELT[0])], PLAIN.but(grime=1.0), step=(2.9, 1))
+        e = b + 0.036 * (b == STEEL_END)                       # on to the apron
+        bead(kit, "body", skin, a, e, BELT[0], BELT[1], PLAIN, 0.018)
+        skin.panel(kit, "body", [(a, SKIRT), (e, SKIRT), (e, BELT[0]), (a, BELT[0])], PLAIN.but(grime=1.0), step=(2.9, 1))
         c, d = wide(BAY_WIDE)
         skin.panel(kit, "body", [(c, YELLOW_Y[0]), (d, YELLOW_Y[0]), (d, YELLOW_Y[1]), (c, YELLOW_Y[1])], YELLOW, h=0.006, step=(1.4, 1))
         bead(kit, "body", skin, c, d, *HEAD, PLAIN, 0.018)
@@ -38,7 +39,7 @@ def car_side(kit, car, side):
     if car == "cab":
         cab_side(kit, skin, side)
     # The roof: a bead for a gutter, then ribs all the way up.
-    bead(kit, "body", skin, x0, x1, YELLOW_Y[1], GUTTER, PLAIN, 0.022)
+    bead(kit, "body", skin, x0, x1, YELLOW_Y[1] - 0.006, GUTTER + 0.002, PLAIN, 0.022)
     roof_side(kit, side, x0, x1)
 
 
@@ -96,7 +97,7 @@ def skirt(kit, skin, car, a, b, bogies):
     """The skirt between two doors, cut away over the bogies."""
     p, over = CARS[car], OVER_BOGIE[car]
     if car == "cab" and b == STEEL_END:
-        b = STEEL_END + 0.02
+        b = STEEL_END + 0.034
     marks = sorted({a, b, *(x for q in bogies for x in (max(a, q - p["cut"]), min(b, q + p["cut"])) if a < x < b)})
     strips = []
     for c, d in zip(marks, marks[1:]):
@@ -108,7 +109,11 @@ def skirt(kit, skin, car, a, b, bogies):
         skin.sweep(kit, "body", [(c, foot), (d, foot)], [(-0.012, -0.05), (-0.012, 0.010), (-0.010, 0.012), (0.008, 0.012), (0.010, 0.010), (0.010, -0.05), (-0.012, -0.05)], PLAIN.but(grime=1), closed=False, capped=True)
         strips += [(c, foot), (d, foot)]
         inner = [y for y in (foot, *FOOT, 1.06) if y >= foot]
-        grid(kit, "body", [[(x, y, skin.side * (float(half(y)) - 0.05)) for x in (c, d)] for y in inner], UNDER, out=(0, 0, -skin.side), whole=True)
+        grid(kit, "body", [[(x, y, skin.side * (float(half(y)) - 0.05)) for x in (c, d)] for y in inner] + [[(x, 1.06, skin.side * 1.48) for x in (c, d)]], UNDER, out=(0, 0, -skin.side), whole=True)
+    for (x, f), (_, g) in zip(strips[1::2], strips[2::2]):          # where it is cut, the edge of the sheet and what is behind it
+        rows = [[(x, y, skin.side * (float(half(y)) + h)) for h in (0.008, -0.05)] for y in sorted((f, g))]
+        for out in (-1, 1):
+            grid(kit, "body", rows, PLAIN.but(grime=1), out=(out, 0, 0), whole=True)
     for x in {round(x, 4) for x, _ in strips}:
         foot = min(f for y, f in strips if abs(y - x) < 1e-3)
         strip(kit, "body", skin, x + (0.013 if x == round(a, 4) else -0.013 if x == round(b, 4) else 0), foot - 0.012, SKIRT, PLAIN, levels=FOOT)
@@ -129,31 +134,33 @@ def windows(kit, skin, car, side):
         outer = np.array([(a, BAND[0]), (b, BAND[0]), (b, BAND[1]), (a, BAND[1])])
         skin.panel(kit, "body", outer, FRAME, [grown(pane, 0.004)], h=0.004, step=(9, 1))
         skin.sweep(kit, "body", pane, [(0, -0.045), (0, 0.002), (0.005, 0.004)], RUBBER)
-        panes(kit, skin, g0, g1, *GLASS, joints, RUBBER, 11 + 5 * k + side, h=-0.004, gap=0.009)
+        panes(kit, skin, g0 - 0.008, g1 + 0.008, GLASS[0] - 0.008, GLASS[1] + 0.008, joints, RUBBER, 11 + 5 * k + side, h=-0.004, gap=0.009)
         if kit.fine > 0.5:                                  # the screws that hold it
             for x in np.arange(g0 + 0.14, g1 - 0.05, 0.291):
                 for y in ((BAND[0] + GLASS[0]) / 2, (BAND[1] + GLASS[1]) / 2):
-                    lathe(kit, "body", skin.at(x, y, 0.004), skin.normal(0, y), [(0.0075, 0), (0.005, 0.0022), (0, 0.0022)], STEEL.but(rough=0.5), 5)
+                    lathe(kit, "body", skin.at(x, y, 0.004), skin.normal(0, y), [(0.0075, 0), (0, 0.003)], STEEL.but(rough=0.5), 5, crease=180)
         # On to the door, where the film ends on a slant, or to the end of the car.
         for x, way in ((a, -1), (b, 1)):
             near = [d for d in p["doors"] if 0 < (d - x) * way < 2]
             if near:
                 d = near[0]
                 e, t = d - way * (BAY - 0.0), d - way * (BAY_WIDE - 0.02)
-                film = np.array([(x, BAND[0]), (e, BAND[0]), (e, BAY_TURN[0]), (t, BAND[1]), (x, BAND[1])])
+                q = x - way * 0.006
+                film = np.array([(q, BAND[0]), (e, BAND[0]), (e, BAY_TURN[0]), (t, BAND[1]), (q, BAND[1])])
                 skin.panel(kit, "body", film if way > 0 else film[::-1], FILM, h=0.003, step=(3, 3))
             else:
                 e = p["ends"][0 if way < 0 else 1]
                 if abs(e - x) > 0.02:
-                    skin.panel(kit, "body", [(min(e, x), BAND[0]), (max(e, x), BAND[0]), (max(e, x), BAND[1]), (min(e, x), BAND[1])], PLAIN, h=0.002, step=(3, 3))
+                    q0, q1 = sorted((e, x - way * 0.006))
+                    skin.panel(kit, "body", [(q0, BAND[0]), (q1, BAND[0]), (q1, BAND[1]), (q0, BAND[1])], PLAIN, h=0.002, step=(3, 3))
     if car == "motor" or side < 0:
         for x in ((17.68, 18.615),) if car == "motor" else ((18.24, 19.15),):
             hopper(kit, skin, *x, 2.553, 2.784, FRAME, wide=0.028, h=-0.004, r=0.02)
     # The lamps and the vent in the yellow at each door, and the grille.
     for d in p["doors"]:
         for s in (-1, 1):
-            x, z = d + s * 1.30, skin.side * (HALF_M + 0.006)
-            if s * (1 if d < p["length"] / 2 else -1) > 0:
+            x, z = d + s * (1.28 if side > 0 else 1.10), skin.side * (HALF_M + 0.006)
+            if s != side:                                   # the lamps on the left as one looks at the door
                 for y in (3.085, 3.155):
                     box(kit, "body", x - 0.055, x + 0.055, y - 0.028, y + 0.028, z, z + skin.side * 0.035, Paint("#c9c6bd", 0.2, 0.1, 0.4), 0.010)
             else:
@@ -171,7 +178,7 @@ def doorway(kit, skin, car, d):
     """The bay of plain steel, the opening in it, the leaf that hangs before that, and the step."""
     side = skin.side
     a, b = BAY + 0.004, BAY_WIDE + 0.004                    # a little over what ends at it
-    edge = [(d - a, HEM - 0.03), (d + a, HEM - 0.03), (d + a, BAY_TURN[0]), (d + b, BAY_TURN[1]), (d + b, GUTTER - 0.03), (d - b, GUTTER - 0.03), (d - b, BAY_TURN[1]), (d - a, BAY_TURN[0])]
+    edge = [(d - a, HEM - 0.03), (d + a, HEM - 0.03), (d + a, BAY_TURN[0]), (d + b, BAY_TURN[1]), (d + b, GUTTER - 0.016), (d - b, GUTTER - 0.016), (d - b, BAY_TURN[1]), (d - a, BAY_TURN[0])]
     post = Post(side)
     way_in = round_rect(d - OPENING, LEAF_Y[0] + 0.02, d + OPENING, LEAF_Y[1] - 0.05, 0.02)
     well = round_rect(d - OPENING, HEM + 0.01, d + OPENING, LEAF_Y[0] - 0.03, 0.01)
@@ -189,8 +196,9 @@ def doorway(kit, skin, car, d):
     post.sweep(kit, "body", well, [(0, -0.28), (0, 0.012)], UNDER)
     post.panel(kit, "body", grown(well, 0.004), UNDER.but(colour="#4a443c"), h=-0.28, step=(3, 3))
     z = side * HALF_M
-    box(kit, "body", d - OPENING - 0.01, d + OPENING + 0.01, HEM - 0.005, LEAF_Y[0], z - side * 0.30, z - side * 0.282, UNDER, 0)
+    box(kit, "body", d - BAY, d + BAY, HEM - 0.005, 1.05, z - side * 0.30, z - side * 0.282, UNDER, 0)
     box(kit, "body", d - BAY, d + BAY, HEM - 0.03, HEM + 0.008, z - side * 0.30, z - side * 0.002, UNDER, 0)
+    box(kit, "body", d - BAY, d + BAY, 1.04, 1.06, side * 1.45, z + side * 0.0118, UNDER, 0)
     box(kit, "body", d - 0.60, d + 0.60, 0.598, 0.632, z - side * 0.22, z + side * 0.055, STEP, 0.008)
     box(kit, "body", d - 0.56, d + 0.56, 0.632, 0.637, z - side * 0.20, z + side * 0.045, STEP.but(colour="#b98d18", grime=1), 0)
     # The rail the leaf runs in, over it.
@@ -200,7 +208,7 @@ def doorway(kit, skin, car, d):
     mesh, out = f"door-{name}-behind", LEAF_OUT
     leaf, field = round_rect(d - LEAF, LEAF_Y[0], d + LEAF, LEAF_Y[1], 0.012), round_rect(d - FIELD, LEAF_Y[0] + 0.045, d + FIELD, LEAF_Y[1] - 0.06, 0.004, 1)
     w, y0, y1 = PANE
-    light = round_rect(d - w, y0, d + w, y1, 0.13, 7)
+    light = round_rect(d - w, y0, d + w, y1, 0.13, 5)
     rim = grown(light, 0.03)
     thick = 0.034
     post.plate(kit, mesh, leaf, thick, PLAIN, out - thick, holes=[rim], edge=0.004, back=True)
@@ -210,7 +218,7 @@ def doorway(kit, skin, car, d):
     # Soft rubber all round, on to the bay.
     post.sweep(kit, mesh, grown(leaf, -0.008), [(0.004, out - thick + 0.001), (0.004, 0.013)], RUBBER)
     hw, a, b = MARK
-    post.panel(kit, f"{mesh}-mark", round_rect(d - hw, a, d + hw, b, 0), None, h=out + 0.0028, step=(3, 3))
+    post.panel(kit, f"{mesh}-mark{CARS[car]['doors'].index(d)}", round_rect(d - hw, a, d + hw, b, 0), None, h=out + 0.0028, step=(3, 3))
     # The button beside it.
     k = d + 0.794 * (1 if side < 0 else -1)
     lathe(kit, "body", post.at(k, 2.136, 0.003), post.normal(0, 2.136), [(0.040, 0), (0.040, 0.010), (0.034, 0.014), (0.020, 0.014), (0.018, 0.018), (0, 0.019)], Paint("#d9a413", 0.4, 0, 0.3), 16)
@@ -244,6 +252,8 @@ def cab_side(kit, skin, side):
     for q0, q1 in ((y0, y1), (y0, 2.453)):
         skin.sweep(kit, "body", round_rect(x0 + 0.018, q0 + 0.018, x1 - 0.018, q1 - 0.018, 0.006, 1), [(0, -0.006), (0, 0.010), (0.003, 0.012), (0.017, 0.012), (0.018, 0.010), (0.018, -0.006)], FRAME)
     mirror(kit, side)
+    box(kit, "body", 22.50, 22.70, 1.06, 1.10, side * 1.30, side * 1.585, UNDER, 0)
+    box(kit, "body", 22.585, 22.603, 1.15, 1.32, side * 1.48, side * 1.6085, GAP, 0)
     if side < 0:
         # A hatch in the ribs under the window, and the button for who needs the ramp.
         for x in (21.905, 21.943, 21.302, 21.340):

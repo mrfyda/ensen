@@ -8,7 +8,7 @@ import numpy as np
 
 RIBBED = 2.0                                               # what a ribbed paint has for its glow
 # One rib over its pitch: how far across, and how much of its height. Half is level, with the welds in it.
-FORM = [(0.0, 0.0), (0.47, 0.0), (0.56, 0.78), (0.65, 1.0), (0.82, 1.0), (0.91, 0.78)]
+FORM = [(0.0, 0.0), (0.47, 0.0), (0.565, 0.85), (0.735, 1.0), (0.905, 0.85)]
 
 
 def rows(y0, y1, pitch, high):
@@ -18,7 +18,7 @@ def rows(y0, y1, pitch, high):
     return np.array([(y0 + (k + t) * step, h * high) for k in range(n) for t, h in FORM] + [(y1, 0.0)])
 
 
-def ribbed(kit, mesh, skin, x0, x1, y0, y1, paint, pitch=0.0378, high=0.009, long=2.9, h=0.0):
+def ribbed(kit, mesh, skin, x0, x1, y0, y1, paint, pitch=0.0378, high=0.009, long=3.8, h=0.0):
     """Ribs along u from x0 to x1, side by side between y0 and y1 on a surface. Their ends stay open: something has to stand before them.
     `x1` can be a function of the height across them."""
     paint = paint.but(glow=RIBBED)
@@ -42,7 +42,7 @@ def strip(kit, mesh, skin, x, y0, y1, paint, wide=0.026, high=0.012, levels=()):
     """The bar in which ribs end, up along v."""
     ys = [y0, *(y for y in levels if y0 + 1e-3 < y < y1 - 1e-3), y1]
     w = wide / 2
-    skin.sweep(kit, mesh, [(x, y) for y in ys], [(-w, -0.004), (-w, high - 0.002), (-w + 0.002, high), (w - 0.002, high), (w, high - 0.002), (w, -0.004)], paint, closed=False, crease=60, capped=True)
+    skin.sweep(kit, mesh, [(x, y) for y in ys], [(-w, -0.004), (-w + 0.001, high), (w - 0.001, high), (w, -0.004)], paint, closed=False, crease=60, capped=True)
 
 
 def bead(kit, mesh, skin, x0, x1, y0, y1, paint, high=0.014):

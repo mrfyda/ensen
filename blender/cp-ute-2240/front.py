@@ -4,7 +4,7 @@ import math
 
 import numpy as np
 
-from lib.kit import box, grid, grown, lathe, rod, round_rect, rounded, tube
+from lib.kit import box, cut, grid, grown, lathe, rod, round_rect, rounded, tube
 from lib.skin import Surface
 
 from plan import *  # noqa: F403
@@ -18,8 +18,8 @@ UNDER_COWL = np.array([(23.075, 3.135), (23.052, 3.25), (23.025, 3.38), (22.978,
 COWL_HALF = 0.852
 # The cowl itself, in the middle and at its edges.
 COWL_BOW, COWL_DROP, COWL_ROLL = 0.062, 0.030, 0.062         # what its face falls back and down towards the sides, and the width of its rolled edge
-COWL_MID = np.array([(23.10, 3.128), (23.160, 3.132), (23.178, 3.155), (23.182, 3.25), (23.181, 3.36), (23.170, 3.47), (23.142, 3.58), (23.090, 3.69), (23.010, 3.785), (22.905, 3.86), (22.79, 3.902), (22.66, 3.918), (22.52, 3.918), (22.42, 3.912)])
-COWL_EDGE = np.array([(23.03, 3.128), (23.098, 3.132), (23.110, 3.150), (23.092, 3.25), (23.066, 3.36), (23.034, 3.47), (22.985, 3.58), (22.923, 3.70), (22.850, 3.795), (22.765, 3.852), (22.68, 3.874), (22.58, 3.878), (22.48, 3.866), (22.40, 3.852)])
+COWL_MID = np.array([(23.05, 3.133), (23.160, 3.132), (23.178, 3.155), (23.182, 3.25), (23.181, 3.36), (23.170, 3.47), (23.142, 3.58), (23.090, 3.69), (23.010, 3.785), (22.905, 3.86), (22.79, 3.902), (22.66, 3.918), (22.52, 3.918), (22.42, 3.912)])
+COWL_EDGE = np.array([(22.97, 3.133), (23.098, 3.132), (23.110, 3.150), (23.092, 3.25), (23.066, 3.36), (23.034, 3.47), (22.985, 3.58), (22.923, 3.70), (22.850, 3.795), (22.765, 3.852), (22.68, 3.874), (22.58, 3.878), (22.48, 3.866), (22.40, 3.852)])
 SIGN = (0.812, 3.182, 3.506)
 GLASS_AT = (1.213, 2.0745, 3.014)
 DEEP = 0.125                                               # how far behind the front the windscreen is
@@ -78,7 +78,8 @@ class Hood(Surface):
 
     def __init__(self, side):
         self.side = self.turn = side
-        self.line = smoothed(SEAM_LINE, 6)
+        ys = np.linspace(FOOT_Y, 3.30, 30)                 # up to there the very line of the middle's edge
+        self.line = np.vstack([np.c_[seam_x(ys), ys], smoothed(SEAM_LINE[8:], 5)[1:]])
 
     def inward(self, u, v):
         p, q = self.line[:-1], self.line[1:]
@@ -110,20 +111,20 @@ class Hood(Surface):
 
 
 # The hood's other edge: up the steel side, round the corner, and back under the ear to its tip.
-HOOD_EDGE = np.vstack([[(22.580, FOOT_Y), (22.572, 2.0), (22.565, 2.94)], rounded([(22.56, 3.05), (22.54, 3.208), (22.40, 3.208)], [0, 0.055, 0], 5)[1:-1], [(22.2, 3.208), (21.90, 3.208)],
+HOOD_EDGE = np.vstack([[(22.580, FOOT_Y), (22.572, 2.0), (22.565, 2.94)], rounded([(22.56, 3.05), (22.54, 3.208), (22.40, 3.208)], [0, 0.055, 0], 5)[1:-1], [(x, 3.208) for x in np.linspace(22.35, 21.90, 6)],
                        smoothed([(21.857, 3.209), (21.750, 3.228), (21.670, 3.278), (21.605, 3.375), (21.566, 3.475), (21.553, 3.58), (21.532, 3.66), (21.49, 3.722)], 3)])
 
 
 def hood(kit, side):
     skin = Hood(side)
     seam = skin.line
-    outline = np.vstack([seam, HOOD_EDGE[::-1][1:]])          # anticlockwise as x runs right: up the front, back over the top, down the rear
-    steps = [0.05, 0.10, 0.15, 0.20, 0.26, 0.33, 0.42]
+    under = np.c_[np.linspace(HOOD_EDGE[0, 0], seam[0, 0], 15), np.full(15, FOOT_Y)]
+    outline = np.vstack([seam, HOOD_EDGE[::-1][1:], under[1:-1]])          # anticlockwise as x runs right: up the front, back over the top, down the rear
+    steps = [0.06, 0.12, 0.19, 0.28, 0.40]
     lines = []
     for d in steps if kit.fine > 0.5 else steps[1::2]:
         ring = skin.ring(d)
         lines.append(ring[inside(ring, outline)])
-    from lib.kit import cut
     chains = [q for q in lines if len(q) > 1] + [[(22.2, y), (22.57, y)] for y in ()]
     (x0, y0), (x1, y1) = outline.min(0), outline.max(0)
     grid_lines = [np.array([(x, y0), (x, y1)]) for x in (21.8, 22.1, 22.4, 22.7)] + [np.array([(x0, y), (x1, y)]) for y in (1.6, 1.9, 2.2, 2.5, 2.8, 3.1, 3.16, 3.22, 3.28, 3.4)]
@@ -131,14 +132,16 @@ def hood(kit, side):
     points, normals = skin.at(v[:, 0], v[:, 1]), skin.normal(v[:, 0], v[:, 1])
     kit.add("body", points, skin._way(f), YELLOW, normals)
     # Its edges, back to the steel and down under the seam.
-    skin.sweep(kit, "body", HOOD_EDGE, [(-0.002, -0.034), (-0.002, -0.003), (0, 0)], YELLOW, closed=False, crease=60)
+    skin.sweep(kit, "body", HOOD_EDGE, [(-0.002, -0.050), (-0.002, -0.003), (0, 0)], YELLOW, closed=False, crease=60)
     lip = skin.base(seam[:, 0], seam[:, 1])
     n = skin.ring(1.0) - skin.ring(0.0)
     inwards = np.c_[n[:, 0], n[:, 1], np.zeros(len(n))]
     grid(kit, "body", np.stack([lip, lip + inwards * 0.004 + [0, 0, -side * 0.004], lip + inwards * 0.03 + [0, 0, -side * 0.006]], 1), YELLOW.but(grime=1), out=None, flip=side < 0, crease=60, whole=True)
+    foot = skin.base(under[:, 0], under[:, 1])
+    grid(kit, "body", np.stack([foot, foot * [1, 1, 0.985], foot * [1, 1, 0.94] - [0.02, 0, 0]]), YELLOW.but(grime=1), out=(0, -1, 0), crease=60, whole=True)
     if kit.fine > 0.5:
         for x, y in ((22.545, 3.07), (22.60, 2.40), (22.603, 2.24), (22.606, 1.98), (22.606, 1.72), (22.606, 1.42), (22.18, 3.262), (21.92, 3.262)):
-            lathe(kit, "body", skin.at(x, y), skin.normal(x, y), [(0.011, 0), (0.010, 0.0025), (0.006, 0.003), (0.004, 0.0005), (0, 0.0005)], IRON, 8)
+            lathe(kit, "body", skin.at(x, y), skin.normal(x, y), [(0.011, 0), (0.010, 0.0025), (0.006, 0.003), (0.004, 0.0005), (0, 0.0005)], IRON, 6, crease=180)
 
 
 def cap(kit, side):
@@ -146,7 +149,7 @@ def cap(kit, side):
     outer, inner = smoothed(SEAM_LINE[7:], 6), smoothed(UNDER_COWL, 6)
     outer = np.vstack([[(float(seam_x(JOINT_Y)), JOINT_Y)], outer[outer[:, 1] > JOINT_Y + 0.004] if False else outer[(outer[:, 1] > JOINT_Y + 0.004) | (outer[:, 0] < 22.9)]])
     ends = np.interp(np.linspace(0, 1, 9), [0, 0.28, 0.5, 0.72, 0.88, 1], [22.42, 22.30, 22.12, 21.86, 21.66, 21.49])
-    rows, m = [], 34 if kit.fine > 0.5 else 12
+    rows, m = [], 34 if kit.fine > 0.5 else 20
     a, b = along(inner, 90), along(np.vstack([outer]), 90)
     # Along both lines points answer to each other by how far round the bend they are.
     turn = lambda p: np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]
@@ -187,7 +190,7 @@ def roof_y(z):
 
 def cowl(kit):
     """The dark hood over the sign."""
-    n, m = (40, 25) if kit.fine > 0.5 else (12, 9)
+    n, m = (30, 19) if kit.fine > 0.5 else (12, 9)
     mid, edge = along(smoothed(COWL_MID, 6), n), along(smoothed(COWL_EDGE, 6), n)
     ys = np.linspace(-1, 1, m)
     ys = np.sign(ys) * (1 - (1 - np.abs(ys)) ** 1.8)
@@ -240,7 +243,7 @@ def sign(kit, q, ys, foot, head):
     if kit.fine > 0.5:
         for x in np.linspace(-w + 0.08, w - 0.08, 7):
             for y in (y0 + 0.018, y1 - 0.020):
-                lathe(kit, "body", face.at(x, y, 0.007), face.normal(x, y), [(0.006, 0), (0.004, 0.002), (0, 0.002)], STEEL.but(rough=0.5), 5)
+                lathe(kit, "body", face.at(x, y, 0.007), face.normal(x, y), [(0.006, 0), (0, 0.002)], STEEL.but(rough=0.5), 5, crease=180)
     face.panel(kit, "mark-sign", round_rect(-0.76, 3.222, 0.76, 3.464, 0), None, h=-0.019, step=(0.15, 0.2))
     # Round the frame the cowl turns in to it.
     for line, y in ((foot, y0 + 0.004), (head, y1 - 0.004)):
@@ -278,11 +281,11 @@ def front(kit):
     glass(kit, pane)
     # The yellow jambs slant in to the glass, the head overhangs it, and the sill falls away to the front.
     mouth = np.array(rounded([(-1.292, 2.034), (1.292, 2.034), (1.292, 3.024), (-1.292, 3.024)], 0.05, 5))
-    holes.append(mouth)
     deep = Middle(DEEP)
-    a, b = even(mouth, 88 if kit.fine > 0.5 else 40), even(grown(pane, 0.004), 88 if kit.fine > 0.5 else 40)
+    a, b = even(mouth, 92), even(grown(pane, 0.004), 92)
+    holes.append(a)
     ring = lambda s, p, h: s.at(p[:, 0], p[:, 1], h)
-    lip = [ring(mid, a, 0.0), ring(mid, a * 0.92 + b * 0.08, -0.004), ring(mid, a * 0.80 + b * 0.20, -0.016), ring(deep, b, 0.004), ring(deep, b, -0.03)]
+    lip = [ring(mid, grown(a, 0.006), -0.004), ring(mid, a, 0.0), ring(mid, a * 0.92 + b * 0.08, -0.004), ring(mid, a * 0.80 + b * 0.20, -0.016), ring(deep, b, 0.004), ring(deep, b, -0.03)]
     q = np.array([np.vstack([r, r[:1]]) for r in lip])
     grid(kit, "body", q, YELLOW.but(grime=0.8), crease=50, whole=True)
 
@@ -297,8 +300,9 @@ def front(kit):
         zones.append((clipped(stripe, panel), Paint("#17171a", 0.42, 0, 0.5)))
     for s in (-1, 1):
         holes += lamps(kit, mid, s)
-    outline = [(-SEAM, FOOT_Y), (SEAM, FOOT_Y), (SEAM, JOINT_Y - 0.004), (-SEAM, JOINT_Y - 0.004)]
-    mid.panel(kit, "body", outline, YELLOW, holes, zones, step=(0.10, 0.09), levels=[1.45, 1.65, 1.945, 2.2, 2.6, 3.0])
+    across = np.linspace(-SEAM, SEAM, 41)
+    outline = [*((u, FOOT_Y) for u in across), *((u, JOINT_Y - 0.004) for u in across[::-1])]
+    mid.panel(kit, "body", outline, YELLOW, holes, zones, step=(0.15, 0.15), levels=[1.45, 1.65, 1.945, 2.2, 2.6, 3.0])
     # Seams and joints: dark lines between the mouldings.
     line = lambda path, wide=0.009: mid.sweep(kit, "body", path, [(-wide / 2, 0.0008), (0, 0.0016), (wide / 2, 0.0008)], SEAM_INK, closed=False)
     line(chin)
@@ -306,12 +310,11 @@ def front(kit):
         line([(s * 0.427, FOOT_Y), (s * 0.427, 1.6395)])
         line([(s * (SEAM - 0.002), y) for y in np.r_[np.arange(FOOT_Y, JOINT_Y, 0.12), JOINT_Y]], 0.012)
         for z_, y in SCREWS:
-            lathe(kit, "body", mid.at(s * z_, y), mid.normal(s * z_, y), [(0.021, 0), (0.021, 0.002), (0.015, 0.0025), (0.013, 0.0005), (0.008, 0.0005), (0.006, 0.003), (0, 0.003)], Paint("#8a6a2a", 0.4, 0.3, 0.6), 14)
-    grid(kit, "body", mid.base(np.linspace(-SEAM, SEAM, 25)[None], np.array([JOINT_Y - 0.004, JOINT_Y + 0.001])[:, None]) - np.array([[[0, 0, 0]], [[0.012, 0, 0]]]), YELLOW.but(colour="#8a5a0c"), out=(1, 0.5, 0), whole=True)
+            lathe(kit, "body", mid.at(s * z_, y), mid.normal(s * z_, y), [(0.021, 0), (0.021, 0.002), (0.015, 0.0025), (0.013, 0.0005), (0.008, 0.0005), (0.006, 0.003), (0, 0.003)], Paint("#8a6a2a", 0.4, 0.3, 0.6), 10)
+    grid(kit, "body", mid.base(across[None], np.array([JOINT_Y - 0.004, JOINT_Y + 0.001])[:, None]) - np.array([[[0, 0, 0]], [[0.05, 0, 0]]]), YELLOW.but(colour="#8a5a0c"), out=(1, 0.5, 0), whole=True)
     # The foot of the yellow turns in, and there is a dark gap over the apron.
-    u = np.linspace(-SEAM, SEAM, 25)
-    foot = mid.base(u, np.full(25, FOOT_Y))
-    grid(kit, "body", np.stack([foot - [0.10, 0.0, 0], foot - [0.006, 0.003, 0], foot]), YELLOW.but(grime=1), out=(0, -1, 0), crease=60, whole=True)
+    foot = mid.base(across, np.full(41, FOOT_Y))
+    grid(kit, "body", np.stack([foot - [0.10, 0.0, 0], foot - [0.006, 0.003, 0], foot, foot + [-0.004, 0.008, 0]]), YELLOW.but(grime=1), out=(0, -1, 0), crease=60, whole=True)
     for s in (1, -1):
         hood(kit, s)
         cap(kit, s)
@@ -356,23 +359,26 @@ def clipped(shape, by):
 
 def lamps(kit, mid, s):
     """Headlamp, a marker that is not used and the tail lamp, each in a hollow of the moulding. Lenses that light are meshes of their own."""
-    holes = []
+    holes, least = [], kit.least
+    kit.least = 0.0                                         # nor are they left out further off, or one would look through the hollows
     for z, y, r, name in LAMPS:
         u = -s * z
-        hole = round_rect(u - r * 1.28, y - r * 1.28, u + r * 1.28, y + r * 1.28, 9, 7)
+        hole = round_rect(u - r * 1.28, y - r * 1.28, u + r * 1.28, y + r * 1.28, 9, 6)
         holes.append(hole)
-        flat = [(-r * 0.28, -0.075), (-r * 0.28, -0.034), (-r * 0.24, -0.026), (-r * 0.06, -0.004), (0, 0)]
+        flat = [(-r * 0.28, -0.075), (-r * 0.28, -0.034), (-r * 0.24, -0.026), (-r * 0.06, -0.004), (0, 0), (0.006, -0.004)]
         mid.sweep(kit, "body", hole, flat, YELLOW, crease=60)
+        mid.panel(kit, "body", hole, GAP, h=-0.074, step=(1, 1))
         o, a = mid.at(u, y, -0.055), np.array([1.0, 0, 0]) * 0.75 + mid.normal(u, y) * 0.25
         side = "right" if s > 0 else "left"
         if name == "head":
-            lathe(kit, "body", o, a, [(r * 1.02, -0.01), (r * 1.02, 0.026), (r * 0.98, 0.031), (r * 0.92, 0.029), (r * 0.90, 0.018)], STEEL.but(rough=0.18, grime=0.2), 28)
+            lathe(kit, "body", o, a, [(r * 1.02, -0.01), (r * 1.02, 0.026), (r * 0.98, 0.031), (r * 0.92, 0.029), (r * 0.90, 0.018)], STEEL.but(rough=0.18, grime=0.2), 22)
             lens = [(r * 0.93, 0.018), (r * 0.80, 0.026), (r * 0.5, 0.034), (r * 0.2, 0.038), (0, 0.0385)]
-            lathe(kit, f"lens-head-{side}", o, a, lens, Paint("#a9adad", 0.10, 0.55, 0.2), 26)
+            lathe(kit, f"lens-head-{side}", o, a, lens, Paint("#a9adad", 0.10, 0.55, 0.2), 22)
         elif name == "tail":
             lathe(kit, f"lens-tail-{side}", o, a, [(r * 1.02, 0.0), (r * 0.99, 0.022), (r * 0.8, 0.031), (r * 0.4, 0.036), (0, 0.037)], Paint("#74131a", 0.18, 0, 0.3), 24)
         else:
             lathe(kit, "body", o, a, [(r * 1.02, 0.004), (r * 0.9, 0.012), (0, 0.013)], YELLOW.but(colour="#b26a10", grime=0.9), 22)
+    kit.least = least
     return holes
 
 
@@ -381,9 +387,16 @@ def glass(kit, pane):
     deep = Middle(DEEP)
     clear = [round_rect(-1.071, 2.158, -0.474, 2.928, 0.03, 3), round_rect(-0.175, 2.158, 0.147, 2.879, 0.03, 3), round_rect(0.451, 2.158, 1.077, 2.928, 0.03, 3)]
     ink = Paint("#070809", 0.06, 0, 0.15)
-    deep.panel(kit, "body", grown(pane, 0.002), ink, clear, step=(0.12, 0.2))
-    for c in clear:
-        deep.panel(kit, "screen", c, None, step=(0.12, 0.2))
+    outline = grown(pane, 0.002)                            # cut in one go, so that black and clear share their corners
+    (x0, y0), (x1, y1) = outline.min(0), outline.max(0)
+    v, f = cut(outline, (), clear, [[(x, y0), (x, y1)] for x in np.arange(x0 + 0.12, x1 - 0.05, 0.12)] + [[(x0, y), (x1, y)] for y in (2.35, 2.55, 2.75)])
+    at, normals, mid = deep.at(v[:, 0], v[:, 1]), deep.normal(v[:, 0], v[:, 1]), v[f].mean(1)
+    seen = np.any([inside(mid, c) for c in clear], 0)
+    for mesh, paint, some in (("body", ink, f[~seen]), ("screen", None, f[seen])):
+        used, own = np.unique(some, return_inverse=True)
+        kit.add(mesh, at[used], own.reshape(-1, 3).tolist(), paint, normals[used])
+    for c in clear:                                         # each mesh is packed in steps of its own, so a thin bead lies over the join
+        deep.sweep(kit, "body", c, [(-0.003, -0.002), (-0.002, 0.0008), (0.002, 0.0008), (0.003, -0.002)], ink)
     for u in (-0.409, 0.383):                               # where the panes meet
         deep.line(kit, "body", [(u, 2.08), (u, 3.01)], Paint("#3a3b3b", 0.6, 0, 0.3), wide=0.012, h=0.002)
     deep.sweep(kit, "body", grown(pane, -0.004), [(-0.012, 0.001), (-0.010, 0.006), (0.004, 0.007), (0.012, 0.002)], RUBBER)
@@ -429,7 +442,7 @@ class Apron(Surface):
 def apron(kit):
     skin = Apron()
     e, low = skin.end, 0.682
-    metal = PLAIN.but(colour="#a29f97", rough=0.42, grime=0.55)
+    metal = PLAIN.but(colour="#b0b0ac", rough=0.38, grime=0.35)
     for s in (-1, 1):
         half_ = [(0.47, 1.243), (0.47, 0.935), (0.455, 0.895), (0.40, 0.862), (0.335, 0.845), (0.302, 0.81), (0.297, 0.76), (0.32, 0.725), (0.40, 0.712), (0.70, 0.70), (1.2, low), (e, low), (e, 1.243)]
         outline = np.array([(s * u, y) for u, y in half_])
@@ -437,25 +450,27 @@ def apron(kit):
         if s < 0:
             outline = outline[::1]
         a = outline if area(outline) > 0 else outline[::-1]
-        skin.panel(kit, "body", a, metal, step=(0.085, 0.075))
+        skin.panel(kit, "body", a, metal, step=(0.11, 0.10))
         inner = Apron()
         inner.turn = -1
-        inner.panel(kit, "body", a, metal.but(grime=1), h=0.034, step=(0.17, 0.15))
+        inner.panel(kit, "body", a, metal.but(grime=1), h=0.034, step=(0.2, 0.4))
         skin.sweep(kit, "body", a, [(0, 0), (0.002, -0.002), (0.002, -0.035)], metal.but(grime=1), crease=60)
         # Its rolled top edge, and rivets along it.
-        path = [(s * u, 1.262) for u in np.linspace(0.47, e, 60)]
-        skin.sweep(kit, "body", path if s > 0 else path[::-1], [(-0.022, -0.02), (-0.022, 0.010), (-0.018, 0.017), (0.014, 0.017), (0.020, 0.010), (0.022, -0.05)], PLAIN, closed=False, crease=50, capped=True)
+        path = [(s * u, 1.262) for u in np.linspace(0.47, e, 34)]
+        skin.sweep(kit, "body", path if s > 0 else path[::-1], [(-0.022, -0.05), (-0.022, 0.010), (-0.018, 0.017), (0.014, 0.017), (0.020, 0.010), (0.022, -0.05), (-0.022, -0.05)], PLAIN, closed=False, crease=50, capped=True)
         if kit.fine > 0.5:
             for u in np.arange(0.52, e - 0.02, 0.085):
-                lathe(kit, "body", skin.at(s * u, 1.212), skin.normal(s * u, 1.212), [(0.0065, 0), (0.0045, 0.003), (0, 0.0035)], metal, 5)
+                lathe(kit, "body", skin.at(s * u, 1.212), skin.normal(s * u, 1.212), [(0.0065, 0), (0, 0.004)], metal, 5, crease=180)
             for u, y in ((0.86, 1.10), (1.22, 1.12), (0.93, 0.87), (1.18, 0.86)):
                 skin.panel(kit, "body", round_rect(s * u - 0.045, y - 0.045, s * u + 0.045, y + 0.045, 9, 4), metal.but(rough=0.5, grime=0.8), h=0.0012, step=(1, 1))
     # Behind it, and behind the gap over it, all is dark.
     dark = GAP
     u = np.linspace(-e, e, 40)
     q = skin.base(u, np.full(40, 1.27))
-    grid(kit, "body", np.stack([q * [1, 0, 0.985] + [-0.035, 1.24, 0], q * [1, 0, 0.985] + [-0.035, 1.34, 0]]), dark, flip=False, out=(1, 0, 0), whole=True)
-    box(kit, "body", STEEL_END - 0.2, 22.97, 1.238, 1.25, -1.45, 1.45, UNDER, 0)
+    grid(kit, "body", np.stack([q * [1, 0, 0.972] + [-0.045, 1.243, 0], q * [1, 0, 0.972] + [-0.045, 1.3045, 0]]), dark, flip=False, out=(1, 0, 0), whole=True)
+    edge = q * [1, 0, 0.972] + [-0.044, 1.244, 0]
+    for out in (-1, 1):
+        grid(kit, "body", np.stack([edge * [0, 1, 1] + [STEEL_END - 0.2, 0, 0], edge]), UNDER, out=(0, out, 0), whole=True)
 
 
 def area(p):
@@ -484,11 +499,11 @@ def marks(kit, mid):
 
 def inside_cab(kit):
     """What is seen through the windscreen: the blue desk under it, the wall behind with its door, and the seat."""
-    wall, blue, dark = Paint("#a5a59c", 0.7, 0, 0.1), Paint("#3f7fae", 0.55, 0, 0.1), Paint("#202224", 0.8, 0, 0.1)
+    wall, blue, dark = Paint("#5c666b", 0.7, 0, 0.1), Paint("#3f7fae", 0.55, 0, 0.1), Paint("#202224", 0.8, 0, 0.1)
     back, floor, ahead = 20.96, 1.33, STEEL_END
     x = 22.80
     box(kit, "cab", back, back + 0.03, floor, 3.42, -1.43, 1.43, wall, 0.004)
-    box(kit, "cab", back + 0.03, back + 0.045, floor, 3.2, -0.36, 0.36, wall.but(colour="#8f8f88"), 0.004)
+    box(kit, "cab", back + 0.03, back + 0.045, floor, 3.2, -0.36, 0.36, wall.but(colour="#4d565b"), 0.004)
     box(kit, "cab", back + 0.045, back + 0.05, 2.25, 3.0, -0.2, 0.2, dark, 0)
     box(kit, "cab", back, x, 3.38, 3.42, -1.43, 1.43, wall, 0.004)
     for z in (-1.43, 1.43):

@@ -9,6 +9,7 @@ import { checkDigit, looseOf, meshOf, onSheet, within } from "./blender-unit.ts"
 import { cpRibbon } from "./cp-logo.ts";
 import { BODY_M, UNIT_M } from "./cp-ute-2240.ts";
 import { loadShapes, painted } from "./gltf.ts";
+import { join } from "./joining.ts";
 import { burning } from "./lamps.ts";
 import { litSaloon } from "./saloon.ts";
 import { canvasTexture } from "./shapes.ts";
@@ -108,7 +109,7 @@ const LONG_M: Record<Car, number> = { cab: 23.2, motor: BODY_M.motor };
 /** How dirty a car's sides are, from the hem to the roof: brake dust low down, soot off the roof, runs under the windows and gutters, dark patches where the skirt's sheets meet, hands and feet at the doors. */
 function paintWear(ctx: CanvasRenderingContext2D, car: Car): void {
   const { width, height } = ctx.canvas, length = LONG_M[car], { doors, glass, bogies, joints } = WEAR[car], tall = ROOF_M - LOW_M;
-  ctx.fillStyle = "rgb(34,0,0)";
+  ctx.fillStyle = "rgb(20,0,0)";
   ctx.fillRect(0, 0, width, height);
   ctx.setTransform(width / length, 0, 0, height / tall, 0, 0);
   ctx.globalCompositeOperation = "lighter";
@@ -149,10 +150,14 @@ export default async (): Promise<UnitModel> => {
   }), RIB_M);
   const M = {
     body: { cab: paint("cab"), motor: paint("motor") },
-    glass: glass(0x030605, 0.9), screen: glass(0x04070a, 0.55),
+    glass: glass(0x030605, 0.9), screen: glass(0x04070a, 0.62),
     inside: lit(0xffffff, { vertexColors: true }), lamps,
     head: burning(0xfff0d8, 4), tail: burning(0xff1e10, 2.2),
   };
+  /** What stands in a saloon and its lamps, drawn as one. */
+  const saloons = Object.fromEntries((["cab", "motor"] as const).map((car) => [car, join([
+    ...flat.get(`${car}.lit`)!.map((geometry) => ({ geometry, material: M.inside })), ...flat.get(`${car}.lamp`)!.map((geometry) => ({ geometry, material: M.lamps })),
+  ])])) as Record<Car, ReturnType<typeof join>>;
   const letters = perText((number) => new THREE.MeshStandardMaterial({ map: canvasTexture(SHEET.wide, SHEET.high, (c) => paintMarks(c, number), true), transparent: true, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
   /** In small letters of light a little above the middle, as on 2244 and 2289. */
   const sign = perText((says) => new THREE.MeshBasicMaterial({
@@ -190,8 +195,8 @@ export default async (): Promise<UnitModel> => {
       else if (name.startsWith("lens-tail")) add(state === "tail" ? M.tail : own);
       else if (name === "screen") add(M.screen, flat.get(full));
       else if (name.endsWith("glass")) add(M.glass, flat.get(full));
-      else if (name === "lit") add(M.inside, flat.get(full));
-      else if (name === "lamp") add(M.lamps, flat.get(full));
+      else if (name === "lit") for (const { geometry: g, material } of saloons[car]) group.add(meshOf(name, g, material));
+      else if (name === "lamp") continue;
       else add(own);
     }
     return group;

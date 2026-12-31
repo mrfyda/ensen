@@ -10,14 +10,14 @@ from plan import *  # noqa: F403
 
 
 def coil(kit, mesh, x, z, y0, y1, r, bar, turns, paint):
-    n = max(5, round(9 * kit.fine))
+    n = max(6, round(9 * kit.fine))
     t = np.linspace(0, turns * 2 * np.pi, int(turns * n) + 1)
     tube(kit, mesh, np.c_[x + r * np.cos(t), y0 + (y1 - y0) * t / t[-1], z + r * np.sin(t)], bar, paint, 5, 0)
 
 
 def bogie(kit, mesh, at, gap, r, inward, driven):
     whole, z0, half_ = kit.fine, 1.03, gap / 2
-    kit.fine *= 0.75
+    kit.fine *= 0.58
     F, near = BOGIE, whole > 0.5
     up = r - 0.46                                           # its parts by the axle go by the size of the wheel
     out = half_ + 0.70
@@ -32,15 +32,15 @@ def bogie(kit, mesh, at, gap, r, inward, driven):
             x = e * half_
             box_ = lambda *a, **k: box(kit, mesh, *a, **k)
             for dx in (-0.255, 0.265):                      # a column, its flange, and the cone of rubber under it
-                lathe(kit, mesh, P(x + dx, 0.575 + up, 0.085), (0, 1, 0), [(0.10, 0), (0.12, 0.004), (0.12, 0.028), (0.092, 0.034), (0.092, 0.17 - up)], F, 14)
+                lathe(kit, mesh, P(x + dx, 0.575 + up, 0.085), (0, 1, 0), [(0.10, 0), (0.12, 0.004), (0.12, 0.028), (0.092, 0.034), (0.092, 0.17 - up)], F, 14, crease=60)
                 lathe(kit, mesh, P(x + dx, 0.475 + up, 0.085), (0, 1, 0), [(0.045, 0), (0.078, 0.03), (0.088, 0.07), (0.088, 0.10)], p_rubber, 12)
             arm = [(x - 0.35, 0.385 + up), (x + 0.35, 0.385 + up), (x + 0.35, 0.47 + up), (x + 0.17, 0.475 + up), (x + 0.13, 0.53 + up), (x - 0.13, 0.53 + up), (x - 0.17, 0.475 + up), (x - 0.35, 0.47 + up)]
             plate(kit, mesh, rounded(arm, 0.02, 2), 0.13, lambda u, v, h: put(u, v, h + 0.03), F, edge=0.010, back=True)
-            lathe(kit, mesh, P(x, r, 0.10), (0, 0, s), [(0.155, 0), (0.155, 0.075), (0.135, 0.09), (0.09, 0.092), (0.085, 0.112), (0.075, 0.12), (0, 0.122)], F, 18)
+            lathe(kit, mesh, P(x, r, 0.10), (0, 0, s), [(0.155, 0), (0.155, 0.075), (0.135, 0.09), (0.09, 0.092), (0.085, 0.115), (0, 0.122)], F, 18, crease=50)
             if near:
                 for k in range(5):
                     t = 2 * np.pi / 5 * k + 0.4
-                    lathe(kit, mesh, P(x + 0.118 * np.cos(t), r + 0.118 * np.sin(t), 0.188), (0, 0, s), [(0.017, 0), (0.017, 0.013), (0, 0.014)], F, 6)
+                    lathe(kit, mesh, P(x + 0.118 * np.cos(t), r + 0.118 * np.sin(t), 0.188), (0, 0, s), [(0.018, 0), (0, 0.014)], F, 6, crease=180)
                 # The hoop that keeps the box from dropping.
                 tube(kit, mesh, [P(x - 0.062, 0.60 + up, 0.20), P(x - 0.050, 0.78, 0.20), P(x - 0.028, 0.815, 0.20), P(x + 0.028, 0.815, 0.20), P(x + 0.050, 0.78, 0.20), P(x + 0.062, 0.60 + up, 0.20)], 0.017, F, 5, 0)
             # At its outer end the yoke of the rod that guides the axle.
@@ -84,7 +84,7 @@ def bogie(kit, mesh, at, gap, r, inward, driven):
             tube(kit, mesh, [P(k * half_, r + 0.06, 0.24), P(k * (half_ - 0.16), 0.62, 0.28), P(k * (half_ - 0.26), 0.76, 0.26), P(k * (half_ - 0.22), 0.94, 0.20)], 0.009, HOSE, 5, 4)
     for e in (-1, 1):
         x = at + e * half_
-        wheelset(kit, mesh, x, r, GAUGE_M, WHEEL, TREAD, None if driven else IRON)
+        wheelset(kit, mesh, x, r, GAUGE_M, WHEEL, TREAD, sides=30)
         if near:                                            # the bright ring with its bolts on the wheel's face
             for s in (-1, 1):
                 o = (x, r, s * (GAUGE_M / 2 + 0.078))
@@ -92,7 +92,7 @@ def bogie(kit, mesh, at, gap, r, inward, driven):
                 for t in np.arange(12) * np.pi / 6:
                     c, d = (r - 0.14) * np.cos(t), (r - 0.14) * np.sin(t)
                     if d < 0.02:
-                        lathe(kit, mesh, (x + c, r + d, o[2] + s * 0.0125), (0, 0, s), [(0.016, 0), (0, 0.0002)], DARK, 6)
+                        lathe(kit, mesh, (x + c, r + d, o[2] + s * 0.0125), (0, 0, s), [(0.016, 0), (0, 0.0002)], DARK, 5)
         if driven:
             rod(kit, mesh, (x - e * 0.52, 0.52, -0.42), (x - e * 0.52, 0.52, 0.42), 0.29, F, 20)
             box(kit, mesh, x - 0.26, x + 0.26, 0.24, 0.74, 0.46 * e, 0.62 * e, F, 0.06)

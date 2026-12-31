@@ -7,6 +7,7 @@ import bpy
 import numpy as np
 
 from . import bake
+from .ribs import RIBBED
 
 # Meshes the game has materials of its own for; and what is lit by its own lamps, so that no shade is baked on it.
 SHAPE_ONLY = ("glass", "screen")
@@ -31,7 +32,7 @@ def making(name, cars, make):
         for form, detail in FORMS.items():
             kit = make(car, **detail)
             meshes = {name: bake.weld(*bake.flat(parts)) for name, parts in kit.meshes.items()}
-            shape_only = lambda n: n.endswith(SHAPE_ONLY) or n.split("-")[0] == MARKS or n.endswith("-" + MARKS)
+            shape_only = lambda n: n.endswith(SHAPE_ONLY) or n.split("-")[0] == MARKS or f"-{MARKS}" in n
             clear = lambda n: shape_only(n) or n in UNSHADED or n.startswith("lens")
             solid = bake.tree([p[f] for n, (p, _, _, f) in meshes.items() if not clear(n)], ground=0.0)
             for mesh, (p, n, c, f) in sorted(meshes.items()):
@@ -40,6 +41,8 @@ def making(name, cars, make):
                     continue
                 shaded = not shape_only(mesh)
                 seen = (np.ones(len(p)) if mesh in UNSHADED or quick else bake.sky_seen(p, n, f, [solid], 40)) if shaded else None
+                if seen is not None:                       # the shade in the corner where ribs end would run along them for metres
+                    seen = np.where(c[:, 6] == RIBBED, np.maximum(seen, 0.6), seen)
                 made = bake.to_object(f"{car}.{mesh}{form}", p, n, c, f, seen, collection)
                 if mesh in kit.hinges:
                     made["hinge"] = kit.hinges[mesh]

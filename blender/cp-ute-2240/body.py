@@ -81,10 +81,12 @@ def air_conditioning(kit, mid):
                 z0 = k * (a["low"] + (a["wide"] - a["low"]) * v)
                 z1 = k * a["low"]
                 reach = a["end"] * 1.12 * ((1 - 0.30 * abs(k) ** 2.5) if abs(k) < 1 or v == 1 else 0.70 * v ** 0.8)
-                y1 = on_roof(z1) - 0.02
+                y1 = on_roof(z1) - 0.05
                 row.append((mid + e * (x + reach * f), y1 + (a["base"] + tall * v - y1) * g if v else y1, z0 + (z1 - z0) * f))
             rows.append(row)
         grid(kit, "body", rows, FAIRING, out=(e, 1.0, 0), crease=50, whole=True)
+        first = np.array(rows[0])                           # and the inside of its rim over the casing's rounded edges
+        grid(kit, "body", np.stack([first * [1, 0, 1] + [0, a["base"], 0], first]), FAIRING.but(grime=1), out=(-e, 0, 0), whole=True)
 
 
 def roof(kit, car):
@@ -97,7 +99,7 @@ def roof(kit, car):
     for s in (-1, 1):
         # Two ducts run the length of the roof beside the walkway.
         for a, b in ((0.35 if car == "cab" else 1.0, back), (end, ahead)):
-            box(kit, "body", a, b, on_roof(0.76) - 0.01, on_roof(0.76) + 0.075, s * 0.71, s * 0.80, POD.but(colour="#84857f"), 0.010)
+            box(kit, "body", a, b, on_roof(0.76) - 0.01, on_roof(0.76) + 0.075, s * 0.71, s * 0.80, POD.but(colour="#5b5e60"), 0.010)
     if car == "cab":
         # Behind the air conditioning the walkway is dark, with an aerial and a vent on it.
         for z in np.linspace(-0.62, 0.62, 12):
@@ -176,18 +178,25 @@ class Quad(Surface):
 def ends(kit, car):
     """The end walls with their flutes, the black bellows as far as the coupling plane, buffing plates, cables and hoses between cars."""
     p = CARS[car]
-    over = lambda ys: [(y, float(half(y))) for y in ys]
-    heights = [HEM - 0.03, 0.75, 0.85, 0.95, 1.05, SKIRT, 2.0, 3.0, CANT, *(CANT + (ROOF_M - CANT) * np.sin(np.linspace(0, np.pi / 2, 12))[1:-1]), ROOF_M - 0.001]
+
+    def outside(y, h=0.013):
+        """A point of the body's outline, `h` out from it: over the ribs."""
+        lo, hi = max(y - 1e-3, 0.3), min(y + 1e-3, ROOF_M)
+        dy, dz = hi - lo, float(half(hi) - half(lo))
+        long = np.hypot(dy, dz)
+        return y - dz / long * h, float(half(y)) + dy / long * h
+    heights = [HEM - 0.03, 0.75, 0.85, 0.95, 1.05, SKIRT, 2.0, 3.0, CANT, *(CANT + (ROOF_M - CANT) * np.sin(np.linspace(0, np.pi / 2, 18))[1:-1])]
+    rim = [outside(y) for y in heights] + [(ROOF_M + 0.013, 0.15)]
     for x, plane, out in [(0.0, -GAP_M, -1)] + ([(p["length"], p["length"] + GAP_M, 1)] if car == "motor" else []):
-        rows = [[(x, y, s * (z + 0.012) * out) for s in (1, -1)] for y, z in over(heights)]
+        rows = [[(x, y, s * z * out) for s in (1, -1)] for y, z in rim]
         grid(kit, "body", rows, PLAIN.but(grime=1, rough=0.55), out=(out, 0, 0), whole=True)
         grid(kit, "body", [[(x - out * 0.01, y, z) for _, y, z in row] for row in rows[:6]], UNDER, out=(-out, 0, 0), whole=True)
         # The rim of the body, a little proud of its sides, and flutes beside the bellows.
         for s in (-1, 1):
-            band = [[(x - out * 0.055, y, s * (z + 0.015)), (x + out * 0.004, y, s * (z + 0.015))] for y, z in over(heights[:-1])]
-            grid(kit, "body", band, PLAIN.but(grime=1), out=(0, 0.2, s), crease=40, whole=True)
+            band = [[(x - out * 0.055, y, s * z), (x + out * 0.004, y, s * z)] for y, z in rim]
+            grid(kit, "body", band, RIM, out=(0, 0.2, s), crease=40, whole=True)
             grid(kit, "body", [[(q[0][0], q[0][1], q[0][2]), (q[0][0], q[0][1], q[0][2] - s * 0.03)] for q in band], PLAIN.but(grime=1), out=(-out, 0, 0), whole=True)
-            grid(kit, "body", [[(q[1][0], q[1][1], q[1][2]), (q[1][0], q[1][1], q[1][2] - s * 0.05)] for q in band], PLAIN.but(grime=1), out=(out, 0, 0), whole=True)
+            grid(kit, "body", [[(q[1][0], q[1][1], q[1][2]), (q[1][0], q[1][1], q[1][2] - s * 0.05)] for q in band], RIM, out=(out, 0, 0), whole=True)
             for z in np.arange(1.08, 1.46, 0.048) if kit.fine > 0.5 else ():
                 box(kit, "body", x, x + out * 0.010, 1.0, 3.3, s * z - 0.011, s * z + 0.011, PLAIN.but(grime=1), 0)
             # The box that carries the bellows.
@@ -196,6 +205,7 @@ def ends(kit, car):
         ring = round_rect(-0.70, 1.02, 0.70, 3.30, 0.14, 4)
         path = [(x + out * 0.150, v, u) for u, v in np.vstack([ring, ring[:1]])]
         tube(kit, "body", path, 0.115, RUBBER.but(grime=0.8), 12, 0)
+        box(kit, "body", x, x + out * 0.12, 0.985, 1.0, -0.80, 0.80, DARK, 0)
         # Behind the bellows a dark way through.
         grid(kit, "body", [[(x + out * 0.10, y, z) for z in (-0.7, 0.7)] for y in (1.0, 3.3)], DARK, out=(out, 0, 0), whole=True)
         for z in (-1.05, 1.05):                             # plates that slide on those of the next car
@@ -228,8 +238,8 @@ def under(kit, car):
                 x0, x1 = mid + a + (b - a) * i / n + 0.03, mid + a + (b - a) * (i + 1) / n - 0.03
                 box(kit, "body", x0, x1, low + 0.05, 0.94, z1, z1 + s * 0.018, UNDER.but(colour="#38322c"), 0.006)
                 if (i + k) % 3 == 1:
-                    for y in np.arange(low + 0.11, 0.90, 0.055):
-                        box(kit, "body", x0 + 0.05, x1 - 0.05, y, y + 0.026, z1 + s * 0.016, z1 + s * 0.034, UNDER.but(colour="#241f1b"), 0)
+                    for y in np.arange(low + 0.11, 0.88, 0.09):
+                        box(kit, "body", x0 + 0.05, x1 - 0.05, y, y + 0.045, z1 + s * 0.016, z1 + s * 0.034, UNDER.but(colour="#241f1b"), 0)
     rod(kit, "body", (mid - 3.0, 0.72, 0.75), (mid - 1.8, 0.72, 0.75), 0.18, IRON, 16)
     rod(kit, "body", (mid + 1.5, 0.72, -0.75), (mid + 2.1, 0.72, -0.75), 0.18, IRON, 16)
     for z in (-1.36, 1.36):
@@ -250,9 +260,9 @@ def coupler(kit):
     plate_ = rounded([(-0.226, 0.872), (0.248, 0.872), (0.248, 1.180), (-0.226, 1.180)], 0.012, 2)
     ahead = lambda u, v, h: np.stack([h, v, -u], -1)
     plate(kit, "body", plate_, 0.20, lambda u, v, h: ahead(u, v, face - 0.20 + h), iron, holes=[hole], edge=0.008, back=True)
-    lathe(kit, "body", (face, y, -0.119), (-1, 0, 0), [(0.0, 0.17), (0.05, 0.165), (0.07, 0.11), (0.093, 0.0), (0.104, 0.0005)], greased, 26)
+    lathe(kit, "body", (face, y, -0.119), (-1, 0, 0), [(0.0, 0.17), (0.05, 0.165), (0.07, 0.11), (0.093, 0.0), (0.104, 0.0005)], greased, 20)
     box(kit, "body", face - 0.12, face - 0.03, y - 0.018, y + 0.018, -0.19, -0.05, iron, 0.006)
-    lathe(kit, "body", (face - 0.004, y, 0.103), (1, 0, 0), [(0.092, 0), (0.088, 0.02), (0.078, 0.055), (0.058, 0.080), (0.040, 0.088), (0, 0.090)], Paint("#8d877c", 0.35, 0.7, 0.6), 26)
+    lathe(kit, "body", (face - 0.004, y, 0.103), (1, 0, 0), [(0.092, 0), (0.088, 0.02), (0.078, 0.055), (0.058, 0.080), (0.040, 0.088), (0, 0.090)], Paint("#8d877c", 0.35, 0.7, 0.6), 20)
     box(kit, "body", face + 0.05, face + 0.115, y - 0.030, y + 0.040, 0.045, 0.105, greased.but(colour="#57524b"), 0.010)
     for v in (1.142, 0.916):
         lathe(kit, "body", (face, v, -0.008), (1, 0, 0), [(0.026, 0), (0.026, 0.008), (0.015, 0.009), (0.013, 0.002), (0, 0.002)], Paint("#a5803a", 0.35, 0.6, 0.5), 14)
@@ -275,7 +285,7 @@ def coupler(kit):
         edge = [[(x, v, s * 0.43), (x - 0.006, v - 0.010, s * 0.43)] for x, v in top]
         grid(kit, "body", edge, HOOD, out=(0, 0, s), whole=True)
         box(kit, "body", 22.93, face - 0.10, 1.185, 1.243, s * 0.424, s * 0.438, HOOD, 0.003)
-    grid(kit, "body", [[(face - 0.0745, 1.206, z) for z in (-0.43, 0.43)], [(face - 0.0805, 1.196, z) for z in (-0.43, 0.43)]], HOOD, out=(1, -0.5, 0), whole=True)
+    grid(kit, "body", [[(face - 0.075, 1.205, z) for z in (-0.43, 0.43)], [(face - 0.081, 1.195, z) for z in (-0.43, 0.43)]], HOOD, out=(1, -0.5, 0), whole=True)
     for z in (-0.154, 0.146):
         lathe(kit, "body", (face - 0.084, 1.222, z), (1, 0.35, 0), [(0.012, 0.002), (0, 0.0022)], GAP, 8)
     # The lever that lets go, hoses for air and cables, in loops.
@@ -320,7 +330,7 @@ def saloon(kit, car):
         for d in p["doors"]:
             y1 = LEAF_Y[1] - 0.05
             for e in (-1, 1):
-                lit([[(d + e * OPENING, y, s * z) for z in (inner, HALF_M - 0.09)] for y in (LEAF_Y[0] + 0.02, y1)], wall, (-e, 0, 0))
+                lit([[(d + e * OPENING, y, s * z) for z in (inner, HALF_M - 0.09)] for y in (1.065, y1)], wall, (-e, 0, 0))
                 rod(kit, "lit", (d + e * (OPENING + 0.10), floor, s * 1.05), (d + e * (OPENING + 0.10), 3.2, s * 1.05), 0.018, red, 8)
                 box(kit, "lit", d + e * (OPENING + 0.13), d + e * (OPENING + 0.17), floor, 3.1, s * 0.55, s * inner, blue, 0)
             lit([[(d - OPENING, y1, s * z), (d + OPENING, y1, s * z)] for z in (inner, HALF_M - 0.09)], wall, (0, -1, 0))
@@ -328,7 +338,7 @@ def saloon(kit, car):
             for i, (y, z) in enumerate(((floor, inner - 0.30), (1.14, inner - 0.02))):         # two steps down to the door
                 q = inner - 0.02 if i == 0 else HALF_M - 0.09
                 lit([[(d - OPENING, y, s * z_), (d + OPENING, y, s * z_)] for z_ in (z, q)], Paint("#b9a21f", grime=L) if i else ground, (0, 1, 0))
-                lit([[(d - OPENING, v, s * q), (d + OPENING, v, s * q)] for v in (y - 0.19, y)], ground, (0, 0, s))
+                lit([[(d - OPENING, v, s * q), (d + OPENING, v, s * q)] for v in (max(y - 0.19, 1.065), y)], ground, (0, 0, s))
         box(kit, "lamp", a + 0.1, b - 0.1, lamps, lamps + 0.04, s * 0.53, s * 0.67, wall, 0)
         box(kit, "lit", a, b, 3.30, top, s * 0.75, s * 0.83, red, 0)
     lit([[(x, top, -inner), (x, top, inner)] for x in (a, b)], ceiling, (0, -1, 0))
