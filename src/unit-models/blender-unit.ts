@@ -2,6 +2,7 @@
 // their meshes are put on, and where on a painted sheet each piece of lettering finds its own.
 
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 import type { Shapes } from "./gltf.ts";
 
@@ -16,6 +17,30 @@ export function meshOf(name: string, geometry: THREE.BufferGeometry, material: T
   it.name = name;
   it.castShadow = it.receiveShadow = material instanceof THREE.MeshStandardMaterial && !material.transparent;
   return it;
+}
+
+/**
+ * Meshes of one paint as one, any of which can be left out: every form has all their corners, sent to the graphics card once,
+ * and differs from the others only in which it draws.
+ */
+export function formsOf(parts: Map<string, THREE.BufferGeometry[]>): (without: (name: string) => boolean) => THREE.BufferGeometry {
+  const all = [...parts].flatMap(([name, some]) => some.map((g) => ({ name, g }))), whole = mergeGeometries(all.map(({ g }) => g)), index = whole.index!.array, forms = new Map<string, THREE.BufferGeometry>();
+  return (without) => {
+    const kept: number[][] = [];
+    let from = 0;
+    for (const { name, g } of all) { const n = g.index!.count; if (!without(name)) kept.push([from, from + n]); from += n; }
+    const key = kept.join();
+    if (!forms.has(key)) {
+      const form = new THREE.BufferGeometry();
+      for (const [name, a] of Object.entries(whole.attributes)) form.setAttribute(name, a);
+      const own = new (whole.getAttribute("position").count > 65_535 ? Uint32Array : Uint16Array)(kept.reduce((n, [a, b]) => n + b - a, 0));
+      let at = 0;
+      for (const [a, b] of kept) { own.set(index.subarray(a, b), at); at += b - a; }
+      form.setIndex(new THREE.BufferAttribute(own, 1));
+      forms.set(key, form);
+    }
+    return forms.get(key)!;
+  };
 }
 
 /** Whoever works out what the windows light goes through their corners three by three. */

@@ -201,6 +201,7 @@ const UNIT_MODELS: Record<string, () => Promise<{ default: (profile: TrainProfil
 
 /** Made in Blender, in place of those above, which stand in where the file does not come; `&model=code` shows them, dev only. One that is not above has nothing to stand in for it. */
 const BLENDER_MODELS: Record<string, () => Promise<{ default: (profile: TrainProfile) => Promise<UnitModel> }>> = {
+  "cp-ume-3400": () => import("../unit-models/cp-ume-3400-blender.ts"),
   "cp-uqe-3500": () => import("../unit-models/cp-uqe-3500-blender.ts"),
   "cp-ute-2240": () => import("../unit-models/cp-ute-2240-blender.ts"),
   "jrw-kiha120": () => import("../unit-models/jrw-kiha120-blender.ts"),
