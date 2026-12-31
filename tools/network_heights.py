@@ -35,8 +35,9 @@ MOUTH = 12.0        # m past the end of a bridge or tunnel where the survey is s
 FIRM = 500.0        # how strongly a change of gradient is resisted: detail shorter than about 250 m goes
 VAGUE = 0.02        # what a point of the coarse model counts for
 STIFF = 4e4         # ... and FIRM there: only what is longer than about 2 km is believed
-STEEP = {"1668": 0.024, "1000": 0.035}      # the steepest to expect over 100 m. Broad gauge: IP's Network Statement 2028, Annex 2.3.6, gives 22 per
+STEEP = {"1668": 0.024, "1000": 0.035, "1067": 0.025}       # the steepest to expect over 100 m. Broad gauge: IP's Network Statement 2028, Annex 2.3.6, gives 22 per
                     # thousand, rounded down, as the network's steepest ramp. Metre gauge: INF TSI (EU 1299/2014) 4.2.3.3, for want of a table
+                    # Gauge 1067: Japan's MLIT, interpretation of the technical standards for railways, III-7 (article 18), where locomotives draw goods
 PORTAL = 120.0      # m inside a tunnel or bridge where its gradient settles; between them it is even
 
 
@@ -151,7 +152,8 @@ def hidden(net, run, at, kind):
 
 def gauge(net, run):
     t = net.ways[net.of[run.nodes[0], run.nodes[1]][0]]["tags"]
-    return "1000" if t.get("gauge", "1000" if t["railway"] == "narrow_gauge" else "") == "1000" else "1668"
+    g = t.get("gauge", "1000" if t["railway"] == "narrow_gauge" else "1668")
+    return g if g in STEEP else "1668"
 
 
 def settle(length, s, y, w, rough, unseen, steep, pins):

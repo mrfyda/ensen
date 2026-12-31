@@ -16,7 +16,8 @@ NEAR = 75.0         # track further than this from any path is left out
 FIRM = 90.0         # how strongly a change of bend is resisted: detail shorter than about 150 m goes
 ASIDE = 0.6         # m the curve may leave the mapped line before it is let bend more
 ASTRAY = 2.0        # ... and the most it may, to keep a bend within what a train can take
-TIGHTEST = {"1668": 150.0, "1000": 75.0}    # m. Broad gauge: INF TSI (EU 1299/2014) 4.2.3.4. Metre gauge: the Vouga line's sharpest, ASSUMED
+TIGHTEST = {"1668": 150.0, "1000": 75.0, "1067": 160.0}     # m. Broad gauge: INF TSI (EU 1299/2014) 4.2.3.4. Metre gauge: the Vouga line's sharpest, ASSUMED.
+                    # Gauge 1067: Japan's MLIT, interpretation of the technical standards for railways, III-3 (article 14)
 SWAY = 9.81 * (160 + 153) / 1500            # m/s2 round a curve at the posted speed: INF TSI's largest cant and cant deficiency (4.2.4.2, 4.2.4.3)
 HOLD = 1e8          # weight that makes a track pass through a switch
 FIRMEST = 1e4       # ... and must stay far above this, the most that `firm` grows to

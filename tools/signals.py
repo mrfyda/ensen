@@ -46,7 +46,7 @@ CHOICES, ENDS = 3, 12   # ways round, and other platforms to end at, kept for on
 PLATFORM = 35.0     # m of platform beside a track, for a train to call there: the shortest IP lists
 UNPOSTED = 30       # km/h where the map has no limit, as src/content/timetabled-service.ts
 
-AUTOMATIC, WITH_DISTANTS, INTERPOSED, TELEPHONE, SIMPLIFIED = "automatic", "automatic-distants", "interposed", "telephone", "simplified"
+AUTOMATIC, WITH_DISTANTS, INTERPOSED, TELEPHONE, SIMPLIFIED, UNSIGNED = "automatic", "automatic-distants", "interposed", "telephone", "simplified", "unsigned"
 CONVEL, BRAKE = "convel", "brake"
 
 # IP's Network Statement 2027, 1st addendum: block systems from Annex 2.3.10 and train protection from Annex 2.3.13, between two places.
@@ -257,8 +257,9 @@ def chains(t, ways):
 
 
 # ── The signals ───────────────────────────────────────────────────────────
-def systems(t, ways):
-    """The block system and train protection of every section trains run over."""
+def systems(t, ways, lines=None, places=None):
+    """The block system and train protection of every section trains run over. `lines` and `places` are as SYSTEMS and PLACES, which they are if left out."""
+    lines, places = SYSTEMS if lines is None else lines, PLACES if places is None else places
     got, seen = {}, set()
     for r in t.runs:
         at, m = collections.defaultdict(list), 0.0
@@ -268,20 +269,20 @@ def systems(t, ways):
             for a, b, stop in t.platforms(i):
                 at[t.net.names[stop]].append(m + (a + b) / 2)
             p = t.s[abs(i)]["p"]
-            for name, q in PLACES.items():
+            for name, q in places.items():
                 d = np.hypot(*(p - q).T)
                 if d.min() < 100:
                     v = float(t.s[abs(i)]["s"][int(d.argmin())])
                     at[name].append(m + (v if i > 0 else t.length(i) - v))
             m += t.length(i)
-        for n, (a, b, block, protection) in enumerate(SYSTEMS):
+        for n, (a, b, block, protection) in enumerate(lines):
             if at[a] and at[b]:
                 seen.add(n)
                 lo, hi = sorted((float(np.mean(at[a])), float(np.mean(at[b]))))
                 for i, m in zip(r["sections"], begins):
                     if lo - 1 <= m + t.length(i) / 2 <= hi + 1:
                         got.setdefault(abs(i), (block, protection))
-    return spread(t, ways, got), [SYSTEMS[n][:2] for n in range(len(SYSTEMS)) if n not in seen]
+    return spread(t, ways, got), [lines[n][:2] for n in range(len(lines)) if n not in seen]
 
 
 def spread(t, ways, got):
@@ -374,7 +375,7 @@ def place(t, chain_list, system):
         # A distant on open line, where no main signal stands to say what the next one shows.
         put.sort(key=lambda v: v[0])
         # On the simplified ones the board at the station never changes, so there is nothing to tell.
-        if block not in (AUTOMATIC, SIMPLIFIED) and c.length >= LINE:
+        if block not in (AUTOMATIC, SIMPLIFIED, UNSIGNED) and c.length >= LINE:
             before = -START
             for m, _, _ in list(put):
                 far = m - braking(posted(max(m - 600, 0)))
@@ -400,12 +401,16 @@ def main():
     ap.add_argument("--network", type=Path, default=Path(__file__).resolve().parent.parent / "network")
     ap.add_argument("--out", type=Path, help="where to write, if not beside the network")
     a = ap.parse_args()
-    out = a.out or a.network
-    t = Track(a.network)
+    build(a.network, a.out or a.network)
+
+
+def build(network, out, lines=None, places=None, source="Infraestruturas de Portugal, Diretório da Rede 2027, 1.ª Adenda, Anexos 2.3.10 e 2.3.13", tool="tools/signals.py", who="CP"):
+    """Both files. `lines` and `places` are as `systems` has them, and `source` is where they come from."""
+    t = Track(network)
     ways = ways_round(t)
     add_platforms(t, ways)
     chain_list, switch = chains(t, ways)
-    system, missing = systems(t, ways)
+    system, missing = systems(t, ways, lines, places)
     signals, dropped = place(t, chain_list, system)
     over = sorted({abs(i) for c in chain_list for i in c.sections})
     loops = []
@@ -416,8 +421,7 @@ def main():
         loops.append({**({"after": w[0]} if w[0] else {}), "over": list(way), **({"before": w[-1]} if w[-1] else {}), **({"platforms": sorted(halts, key=lambda h: h["stop"])} if halts else {})})
     kinds = sorted({g["system"] for g in signals}, key=str)
     data = {
-        "source": {"map": "© OpenStreetMap contributors, ODbL 1.0", "asOf": t.net.index["source"]["asOf"], "tool": "tools/signals.py",
-                   "systems": "Infraestruturas de Portugal, Diretório da Rede 2027, 1.ª Adenda, Anexos 2.3.10 e 2.3.13"},
+        "source": {"map": "© OpenStreetMap contributors, ODbL 1.0", "asOf": t.net.index["source"]["asOf"], "tool": tool, "systems": source},
         "sections": [{"id": i, "lengthM": round(t.length(i), 3), "joints": t.s[i]["joints"], "ends": np.round(t.s[i]["p"][[0, -1]]).astype(int).ravel().tolist(), **({"limits": t.s[i]["limits"]} if "limits" in t.s[i] else {})} for i in over],
         "switches": sorted(switch),
         "systems": [{"block": b, **({"protection": p} if p else {})} for b, p in kinds],
@@ -425,8 +429,8 @@ def main():
         "loops": loops,
     }
     (out / "signals.json").write_text(json.dumps(data, ensure_ascii=False, separators=(",", ":")) + "\n")
-    lines = {i: t.s[i]["name"].split(" - ")[0] for i in sorted(abs(v) for v in t.taken) if t.s[i]["name"]}
-    text = report(t, signals, dropped, loops, system, missing, spread(t, ways, lines))
+    names = {i: t.s[i]["name"].split(" - ")[0] for i in sorted(abs(v) for v in t.taken) if t.s[i]["name"]}
+    text = report(t, signals, dropped, loops, system, missing, spread(t, ways, names), who)
     (out / "signals.txt").write_text(text + "\n")
     print(text)
 
@@ -445,11 +449,11 @@ def stands(t, sections):
     return out
 
 
-def report(t, signals, dropped, loops, system, missing, lines):
+def report(t, signals, dropped, loops, system, missing, lines, who):
     line = lines.__getitem__
     say = []
     real = sum(not g.get("assumed") for g in signals)
-    say.append(f"{len(signals)} signals for the trains of CP's timetable: {real} where the map has them, {len(signals) - real} ASSUMED by rule")
+    say.append(f"{len(signals)} signals for the trains of {who}'s timetable: {real} where the map has them, {len(signals) - real} ASSUMED by rule")
     say.append("")
     kinds = ("home", "starting", "block", "distant")
     say.append(f"{'line':34}{'km':>6}{'mapped':>8}{'assumed':>9}   " + "".join(f"{k:>10}" for k in kinds))
