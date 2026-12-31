@@ -756,7 +756,7 @@ export interface TrainProfile {
    */
   model?: string | null;
   /**
-   * Another Unit, by its id, whose body and cab a drive over a Network shows for as long as this one has none of its own. The game says so. A filmed Route does not look at it.
+   * Another Unit, by its id, whose cab, and whose body, a drive over a Network shows for as long as this one has none of its own. The game says so of the cab. A filmed Route does not look at it.
    */
   standIn?: string;
   /**

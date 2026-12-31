@@ -152,7 +152,7 @@ export interface UnitCar {
 
 /** A Unit as the engine holds it: its profile data, with its skin built. */
 export type Train = Omit<TrainProfile, "hud" | "model"> & {
-  /** The name of the Unit whose body and cab it goes about in. */
+  /** The name of the Unit whose cab its Driver sits in. */
   borrowed?: string;
   hud: HudSkin | null;
   /** Loads the exterior model on demand — it brings three.js with it. */
@@ -195,6 +195,7 @@ const UNIT_MODELS: Record<string, () => Promise<{ default: (profile: TrainProfil
   "cp-utd-592": () => import("../unit-models/cp-utd-592.ts"),
   "cp-ute-2240": () => import("../unit-models/cp-ute-2240.ts"),
   "cp-ute-3150": () => import("../unit-models/cp-ute-3150.ts"),
+  "jrw-kiha120": () => import("../unit-models/jrw-kiha120.ts"),
 };
 export const UNIT_MODEL_IDS = new Set(Object.keys(UNIT_MODELS));
 
@@ -202,6 +203,7 @@ export const UNIT_MODEL_IDS = new Set(Object.keys(UNIT_MODELS));
 const BLENDER_MODELS: Record<string, () => Promise<{ default: (profile: TrainProfile) => Promise<UnitModel> }>> = {
   "cp-uqe-3500": () => import("../unit-models/cp-uqe-3500-blender.ts"),
   "cp-ute-2240": () => import("../unit-models/cp-ute-2240-blender.ts"),
+  "jrw-kiha120": () => import("../unit-models/jrw-kiha120-blender.ts"),
 };
 const BLENDER_CABS: Record<string, () => Promise<{ default: (profile: TrainProfile) => Promise<CabModel> }>> = {
   "cp-uqe-3500": () => import("../unit-models/cp-uqe-3500-cab-blender.ts"),
@@ -248,12 +250,12 @@ export function loadTrain(id: string): Promise<Train> {
   return train;
 }
 
-/** A Unit as a drive over a Network shows it: one with no body and cab of its own in those of its stand-in. */
+/** A Unit as a drive over a Network shows it: one with no cab of its own has that of its stand-in, and its body too if it lacks that. */
 export async function loadUnit(id: string): Promise<Train> {
   const train = await loadTrain(id);
-  if (!train.standIn || train.model) return train;
+  if (!train.standIn || train.hud) return train;
   const { hud, model, name } = await loadTrain(train.standIn);
-  return { ...train, hud, model, borrowed: name };
+  return { ...train, hud, model: train.model ?? model, borrowed: name };
 }
 
 async function fetchTrain(id: string): Promise<Train> {

@@ -7,6 +7,6 @@ import type { Country } from "../content/countries.ts";
 export async function missing({ lacks }: Country, train: string, tell: (said: string) => void): Promise<void> {
   const say = (all: string[]) => tell(all.length ? `Not there yet: ${all.join(", ")}.` : "");
   say(lacks);
-  const { loadTrain } = await import("../content/trains.ts"), { standIn, model } = await loadTrain(train);
-  if (standIn && !model) say([...lacks, "the train's own body and cab, for which it borrows another's"]);
+  const { loadTrain } = await import("../content/trains.ts"), { standIn, hud } = await loadTrain(train);
+  if (standIn && !hud) say([...lacks, "the train's own cab, for which it borrows another's"]);
 }
