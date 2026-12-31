@@ -18,6 +18,7 @@ STEEL = Paint("#b9bab6", 0.32, 0.45, 0)
 DULL = Paint("#75716c", 0.42, 0.4, 0)
 BRASS = Paint("#c4b987", 0.36, 0.35, 0)
 WHITE = Paint("#eeece2", 0.6, 0, 0)
+CREAM, KNOB = Paint("#d3cfc1", 0.5, 0, 0.02), BLACK.but(metal=0.1)
 FIXED, SMALL = "room", "parts"
 
 
@@ -160,6 +161,19 @@ def gauge(k, fit, frame, name, x, y, r, face, hands, hub=BLACK, bezel=SATIN):
     return made
 
 
+def instrument(k, fit, frame, name, x, y, r, face, hands, deep=0.0135, start=0.0):
+    """A dial set back in a black bezel, with no hub: what it says in its middle can be read."""
+    rim = [(r, 0), (r, deep * 0.45), (r * 0.978, deep * 0.8), (r * 0.93, deep), (r * 0.875, deep * 0.94), (r * 0.83, deep * 0.68), (face, deep * 0.6), (face, 0.0008)]
+    lathe(k, SMALL, (x, y, start), (0, 0, 1), rim, SATIN.but(rough=0.24), 84, crease=30)
+    fit.print(frame, f"dial-{name}", (x, y, start + 0.0014), 2.01 * face, 2.01 * face, True)
+    sheet_of(k, round_rect(x - face * 1.02, y - face * 1.02, x + face * 1.02, y + face * 1.02, face, 10), (), BLACK, SMALL, start + 0.0006)
+    lathe(k, "glass", (x, y, start + deep * 0.62), (0, 0, 1), [(face * 1.02, 0), (0, 0.0002)], SATIN, 48, crease=180)
+    for i, (paint, shape, z) in enumerate(hands):
+        own = Kit()
+        plate(own, "hand", shape, 0.0005, up(0), paint, edge=0.0001)
+        fit.moving[f"hand-{name}-{i}"] = (own, frame.within((x, y, start + z)))
+
+
 def button(k, x, y, paint, r=0.0178):
     """A domed lens in a black bezel."""
     lathe(k, SMALL, (x, y, 0), (0, 0, 1), [(r, 0), (r, 0.0016), (r * 0.96, 0.0032), (r * 0.8, 0.0036), (r * 0.75, 0.0014)], SATIN, 40)
@@ -208,6 +222,16 @@ def sheet(k, outline, paint, mesh=FIXED, z=0.0):
 
 def sheet4(k, tl, tr, bl, br, paint, mesh=FIXED):
     k.add(mesh, [bl, br, tr, tl], [(0, 1, 2, 3)], paint)
+
+
+def sheet_of(k, outline, holes, paint, mesh, z):
+    v, f = cut(np.asarray(outline, float), holes)
+    p = np.c_[v, np.full(len(v), z)]
+    n = np.cross(p[f[:, 1]] - p[f[:, 0]], p[f[:, 2]] - p[f[:, 0]])[:, 2]
+    k.add(mesh, p, [tuple(t) if s > 0 else tuple(t[::-1]) for t, s in zip(f, n)], paint)
+
+
+up = lambda z0: lambda u, v, h: np.c_[u, v, h + z0]            # where `plate` puts an outline, lying `z0` over its frame
 
 
 def sweep(k, mesh, path, sizes, side, paint, r=0.35, steps=4, smooth=6):
@@ -276,6 +300,45 @@ def screen(k, fit, frame, name, at, w, h, bezel, paint, deep=0.05, below=0.0, z=
     plate(k, FIXED, round_rect(x - w / 2 - l, y - h / 2 - b, x + w / 2 + r, y + h / 2 + t, 0.006), deep, put, paint, [round_rect(x - w / 2 - 0.004, y - h / 2 - 0.004, x + w / 2 + 0.004, y + h / 2 + 0.004, 0.002)], edge=0.004, back=True)
     k.add(FIXED, [(x + s * (w / 2 + 0.005), y + t_ * (h / 2 + 0.005), z - 0.007) for s, t_ in ((-1, -1), (1, -1), (1, 1), (-1, 1))], [(0, 1, 2, 3)], GLOSS.but(colour="#0b0d12", rough=0.2))
     k.add("glass", [(x + s * w / 2, y + t_ * h / 2, z - 0.0055) for s, t_ in ((-1, -1), (1, -1), (1, 1), (-1, 1))], [(0, 1, 2, 3)], SATIN)
+
+
+def protection_panel(kit, fit, own):
+    """The unit that watches the speed (Convel), the same in every cab: 0.601 m long, from its strip's left end 2 mm left of 0, between 0.2185 and 0.2530 up; its pictures, `strip`, over it.
+    MEASURED on the UTE 2240 off "Cabine das CP 2240.jpg" on Wikimedia Commons."""
+    with own.on(kit) as k:
+        block(k, FIXED, (0.2985, 0.2578, 0.0045), (0.6015, 0.0105, 0.009), BLACK, 0.0008)
+        holes = [(0.0171, 0.0333, 0.2263, 0.2515), (0.0494, 0.0794, 0.2293, 0.2490), (0.1552, 0.1911, 0.2293, 0.2490), (0.2022, 0.2185, 0.2255, 0.2520), (0.2274, 0.2441, 0.2255, 0.2520), (0.3589, 0.3744, 0.2255, 0.2515)]
+        cream = round_rect(-0.002, 0.2185, 0.5990, 0.2530, 0.001)
+        plate(k, FIXED, cream, 0.0075, up(0), CREAM, [round_rect(a, c, b, d, 0.0008, 2) for a, b, c, d in holes], edge=0.0006)
+        sheet_of(k, cream, (), RUBBER, FIXED, 0.003)
+        for i, (a, b, c, d) in enumerate(holes):
+            x, y = (a + b) / 2, (c + d) / 2
+            if i in (1, 2):
+                block(k, SMALL, (x, y, 0.0056), (b - a - 0.001, d - c - 0.001, 0.0024), GLOSS if i == 1 else Paint("#0c2620", 0.16, 0, 0), 0.0004)
+            else:
+                with Frame((x, y - 0.0045, 0.0055)).within(tilt=0.16).on(k) as s:
+                    block(s, SMALL, (0, 0, 0), (b - a - 0.0022, 0.0125, 0.006), BLACK, 0.0012)
+        for x in (0.0997, 0.1175, 0.1353):
+            lathe(k, SMALL, (x, 0.2393, 0.0074), (0, 0, 1), [(0.0052, 0), (0.0052, 0.0012), (0.0043, 0.0020), (0.0022, 0.0018), (0.0018, 0.0006), (0, 0.0006)], DULL, 22)
+        block(k, SMALL, (0.2621, 0.2370, 0.0095), (0.0165, 0.0178, 0.0056), BLACK, 0.0008)
+        block(k, SMALL, (0.2882, 0.2370, 0.0095), (0.0168, 0.0180, 0.0056), Paint("#8c2a26", 0.36, 0, 0), 0.0008)
+        for x, turn in ((0.3126, 0.6), (0.3393, -0.5)):
+            lathe(k, SMALL, (x, 0.2367, 0.0074), (0, 0, 1), [(0.0116, 0), (0.0116, 0.0050), (0.0109, 0.0078), (0.0098, 0.0086), (0, 0.0086)], KNOB, 36)
+            with Frame((x, 0.2367, 0.0160)).within(turn=turn).on(k) as s:
+                block(s, SMALL, (0, 0, 0.0022), (0.0046, 0.0205, 0.0052), KNOB, 0.0014)
+                block(s, SMALL, (0, 0.0066, 0.0050), (0.0010, 0.0060, 0.0004), WHITE, 0.0001)
+        # Wheels to set the train's figures by, behind windows in a black strip.
+        windows = [(0.3925, 0.4175), (0.4295, 0.4445), (0.4535, 0.4815), (0.4915, 0.5305), (0.5415, 0.5545)]
+        plate(k, FIXED, round_rect(0.3845, 0.2238, 0.5590, 0.2485, 0.0008), 0.0028, up(0.0072), BLACK, [round_rect(a, 0.2292, b, 0.2432, 0.0005, 2) for a, b in windows], edge=0.0004)
+        for a, b in windows:
+            n = max(1, round((b - a) / 0.0125))
+            for i in range(n):
+                x0, x1 = a + (b - a) * i / n, a + (b - a) * (i + 1) / n
+                lathe(k, SMALL, (x0 + 0.0004, 0.2362, 0.0005), (1, 0, 0), [(0, 0), (0.0080, 0), (0.0084, 0.0006), (0.0084, x1 - x0 - 0.0014), (0.0080, x1 - x0 - 0.0008), (0, x1 - x0 - 0.0008)], BLACK, 20, crease=20)
+        fit.print(own, "wheels", (0.4735, 0.2362, 0.0094), 0.166, 0.0110)
+        fit.print(own, "strip", (0.2985, 0.2578, 0.0093), 0.595, 0.0090)
+        for x, y in ((0.5763, 0.2363), (0.3795, 0.2455), (0.3795, 0.2265)):
+            screw(k, x, y, 0.0074, 0.0030)
 
 
 def save(fit, path, **more):
