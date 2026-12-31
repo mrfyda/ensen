@@ -21,8 +21,11 @@ interface Leaves { group: THREE.Object3D; /** All of them shut, and each by itse
 interface Spot { at: THREE.Vector3; found(): void }
 
 const LEAF = /^door-(right|left)-(ahead|behind)/;
+/** What a car whose shut doors are drawn with its body brings, in `userData.doors` of the group with `leafM`: `shut` stands in that group, `ajar`, its leaves among it, only here takes its place. */
+export interface OwnDoors { shut: THREE.Object3D; ajar: THREE.Object3D }
+const ownDoors = (it: THREE.Object3D): OwnDoors | undefined => it.userData.doors;
 /** Whether something is part of a door that opens. */
-export const isLeaf = (it: THREE.Object3D): boolean => LEAF.test(it.name);
+export const isLeaf = (it: THREE.Object3D): boolean => LEAF.test(it.name) || (!!it.parent && ownDoors(it.parent)?.shut === it);
 
 /** The lamps beside a car's doors on one side, which burn while those are open. */
 export function doorLamps(side: Side, lenses: THREE.Mesh[]): THREE.Group {
@@ -89,12 +92,12 @@ export class TrainDoors {
     this.ground = ground;
     for (const { object } of cars) object.traverse((group) => {
       if (!group.userData.leafM) return;
-      const leaves = group.children.flatMap((mesh) => {
+      const own = ownDoors(group), leaves = (own?.ajar ?? group).children.flatMap((mesh) => {
         const [, side, way] = LEAF.exec(mesh.name) ?? [];
         return side ? [{ mesh, side: side as Side, way: way === "ahead" ? 1 : -1 }] : [];
       });
-      const shut = new THREE.Group().add(...leaves.map(({ mesh }) => mesh.clone())), ajar = new THREE.Group().add(...leaves.map(({ mesh }) => mesh));
-      joinCar(shut, () => false);
+      const shut = own?.shut ?? new THREE.Group().add(...leaves.map(({ mesh }) => mesh.clone())), ajar = own?.ajar ?? new THREE.Group().add(...leaves.map(({ mesh }) => mesh));
+      if (own) joinCar(ajar, isLeaf); else joinCar(shut, () => false);
       group.add(shut, ajar);
       ajar.visible = false;
       const lamps = SIDES.map((side) => group.children.find(({ name }) => name === `door-${side}-lamps`));

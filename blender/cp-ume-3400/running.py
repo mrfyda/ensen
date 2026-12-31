@@ -14,7 +14,7 @@ ROCKER = 1.16                                               # the middle of the 
 
 
 def spring(kit, x, y0, y1, z, r=0.092, wire=0.0165, turns=4.6):
-    n = 42 if kit.fine > 0.5 else 0
+    n = 34 if kit.fine > 0.5 else 0
     if not n:
         rod(kit, "body", (x, y0, z), (x, y1, z), r, BOGIE.but(colour="#4d4137"), 8)
         return
@@ -28,7 +28,7 @@ def spring(kit, x, y0, y1, z, r=0.092, wire=0.0165, turns=4.6):
 def bogie(kit, at, shared):
     """`at` is its middle. The body of the car it is under lies behind it, or to both sides."""
     F, whole = BOGIE, kit.fine
-    kit.fine *= 0.6
+    kit.fine *= 0.52
     gap = AXLE_GAP["shared" if shared else "end"]
     a, near = gap / 2, whole > 0.5
     for s in (-1, 1):
@@ -93,7 +93,7 @@ def bogie(kit, at, shared):
             rod(kit, "body", P(a + 0.56, 0.34, 0.90), P(a + 0.56, 0.34, 1.04), 0.10, F, 14)
     for e in (-1, 1):
         x = at + e * a
-        wheelset(kit, "body", x, WHEEL_R, GAUGE_M, WHEEL, TREAD, None if shared else IRON, 30)
+        wheelset(kit, "body", x, WHEEL_R, GAUGE_M, WHEEL, TREAD, None if shared else IRON, 36)
         if shared:                                          # its motors lie between the wheels
             rod(kit, "body", (x - e * 0.52, 0.48, -0.46), (x - e * 0.52, 0.48, 0.46), 0.27, F, 20)
             box(kit, "body", x - 0.20, x + 0.20, 0.24, 0.62, 0.48 * e, 0.63 * e, F, 0.05)

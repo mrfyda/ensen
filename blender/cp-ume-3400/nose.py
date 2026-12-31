@@ -27,7 +27,7 @@ EDGE = np.array([(1.6, 17.800, 1.6, .760), (1.65, 17.784, 1.65, .794), (1.7, 17.
                  (2.5, 17.503, 2.5, 1.106), (2.7, 17.405, 2.7, 1.133), (2.9, 17.303, 2.9, 1.159), (3.1, 17.202, 3.1, 1.185), (3.2, 17.148, 3.2, 1.195), (3.3, 17.087, 3.3, 1.197), (3.4, 17.030, 3.4, 1.171), (3.5, 16.985, 3.5, 1.085), (3.6, 16.985, 3.54, 1.0),
                  (3.7, 16.995, 3.566, .88), (3.85, 17.018, 3.583, .73), (4.0, 17.04, 3.591, .55), (4.2, 17.055, 3.596, .35), (4.55, 17.06, 3.597, 0.0)])
 # The joint behind the shell, in the same way: over the shoulder and across the roof.
-JOINT = np.array([(3.2, SHELL, 3.2, 1.553), (3.3, SHELL, 3.30, 1.542), (3.4, SHELL, 3.40, 1.525), (3.5, SHELL, 3.50, 1.499), (3.6, SHELL, 3.585, 1.467), (3.7, 16.477, 3.65, 1.426), (3.76, 16.484, 3.690, 1.380), (3.85, 16.50, 3.714, 1.26), (4.0, 16.52, 3.735, .97), (4.2, 16.54, 3.758, .62), (4.55, 16.55, 3.768, 0.0)])
+JOINT = np.array([(3.2, SHELL, 3.2, 1.553), (3.3, SHELL, 3.30, 1.542), (3.4, SHELL, 3.40, 1.525), (3.5, SHELL, 3.50, 1.499), (3.6, SHELL, 3.585, 1.467), (3.7, SHELL, 3.65, 1.426), (3.76, 16.476, 3.690, 1.380), (3.85, 16.50, 3.714, 1.26), (4.0, 16.52, 3.735, .97), (4.2, 16.54, 3.758, .62), (4.55, 16.55, 3.768, 0.0)])
 # How the surface leaves the mask's edge (radians back from straight out), and how long it keeps to the way it has at either end (m, from the joint and from the edge): fitted to the outlines.
 BEND = np.array([(2.0, .777, 1.462, .413), (2.25, .45, 1.05, .33), (2.7, .078, .572, .253), (3.2, .044, .25, .24), (3.55, .305, .339, .141), (3.9, .63, .15, .187), (4.55, .893, .207, .251)])
 # Beside the lamps, and the bumper under them: a height, the front's x and where across it the bend begins, the joint's half-width; and the same three.
@@ -113,7 +113,7 @@ class Shell(Surface):
                 q = _at(_brow(np.maximum(w, 1.98)), share[low])
                 p = p * (1 - k) + q * k
             out[low] = p
-        lip = 0.011 * np.where(v > BROW_Y, np.exp(-np.maximum(v - BROW_Y, 0) / 0.06), 0) * ease((v - BROW_Y + 0.012) / 0.012) * ease((out[:, 0] - 16.75) / 0.45) * ease((share - 0.04) / 0.1)
+        lip = 0.011 * np.where(v > BROW_Y, np.exp(-np.maximum(v - BROW_Y, 0) / 0.06), 0) * ease((v - BROW_Y + 0.012) / 0.012) * ease((out[:, 0] - 16.75) / 0.45) * ease((share - 0.03) / 0.28)
         out[:, 2] += lip
         out[:, 0] += lip * ease((out[:, 0] - 17.45) / 0.1)
         # Under 0.6 m off the middle there is only the strip between mask and coupler.
@@ -174,9 +174,8 @@ class Mask(Surface):
         x = curve(FLAT, v)[..., 0]
         if not self.flat:
             rim = curve(EDGE[:17, [0, 1]], np.clip(v, 1.6, 3.5))[..., 0] - 0.012
-            wide = 0.02 + 0.17 * ease((2.27 - v) / 0.2)
-            t = np.clip((z - edge_z(v) + wide) / wide, 0, 1.02)
-            x = x + np.maximum(rim - x, 0) * t * t * (v > 1.9)
+            t = np.clip((z - edge_z(v)) / 0.19 + 1, 0, 1.02)
+            x = x + np.maximum(rim - x, 0) * t * t * ease((2.27 - v) / 0.17) * (v > 1.9)
             chin = curve(CHIN, v)[..., 0] - 0.105 * z * z * ease((v - 1.45) / 0.35)
             k = 0.010                                       # how soft the fold between the two is
             d = np.clip((x - chin) / k / 4 + 0.5, 0, 1)

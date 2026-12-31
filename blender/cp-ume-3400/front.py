@@ -8,7 +8,7 @@ from nose import APRON as APRON_TABLE, BROW_Y, EDGE, FRAME, REACH, Apron, Mask, 
 from plan import *  # noqa: F403
 
 FOLD = np.array([(0, 1.845), (.15, 1.847), (.32, 1.855), (.53, 1.877), (.65, 1.890), (.75, 1.917), (.85, 1.952), (.91, 1.985), (.96, 2.030), (1.02, 2.08)])      # where the mask turns down, from its middle out: z, y
-CLUSTER = np.vstack([smooth_path([(1.403, 1.978), (1.32, 1.973), (1.225, 1.953), (1.14, 1.915), (1.06, 1.858), (.99, 1.785), (.942, 1.710), (.910, 1.633), (.895, 1.570)], 3), rounded([(.8925, 1.545), (.890, 1.487), (1.10, 1.487)], [0, 0.055, 0], 6)[1:-1], [(1.10, 1.487), (1.22, 1.487), (1.35, 1.485), (1.400, 1.483)]])
+CLUSTER = np.vstack([smooth_path([(1.403, 1.978), (1.32, 1.973), (1.225, 1.953), (1.14, 1.915), (1.06, 1.858), (.99, 1.785), (.942, 1.710), (.913, 1.640)], 3), rounded([(.913, 1.640), (.884, 1.487), (1.10, 1.487)], [0, 0.075, 0], 7)[1:-1], [(1.10, 1.487), (1.22, 1.487), (1.35, 1.485), (1.400, 1.483)]])
 HEAD_AT, AMBER_AT, TAIL_AT = (17.672, 1.647, 1.100), (17.592, 1.801, 1.225), (.645, 1.662)
 ARCH = [(0, 1.466), (.25, 1.466), (.44, 1.463), (.53, 1.452), (.59, 1.428), (.635, 1.390), (.668, 1.335), (.693, 1.262)]            # the yellow over the coupler, from the middle down
 SCOOP = [(.693, .885), (.692, .70), (.682, .60), (.650, .535), (.595, .500), (.52, .487), (0, .487)]
@@ -98,14 +98,14 @@ def shell(kit, side):
     foot = np.array([(u, 0.925 - 0.008 * np.clip((u - 1.0) / 0.6, 0, 1)) for u in np.linspace(field[-1][0], REACH, 14)[1:]])
     joint = np.array([(REACH, v) for v in np.r_[np.arange(1.0, 3.2, 0.2), np.arange(3.2, 4.5, 0.1), 4.55]])
     over = np.array([(u, 4.55) for u in np.linspace(REACH, 0, 14)[1:]])
-    rim = np.array([(0, v) for v in np.r_[np.arange(4.45, 3.2, -0.07), np.arange(3.2, 1.65, -0.06), 1.62]])
+    rim = np.array([(0, v) for v in np.r_[np.arange(4.50, 3.2, -0.04), np.arange(3.2, 1.65, -0.06), 1.62]])
     chin = at.front([(float(edge_z(y)), y) for y in (1.60, 1.575, 1.553, 1.535, 1.525)] + [(0.24, 1.518), (0, 1.518)])
     outline = np.vstack([arch, field, foot, joint, over, rim, chin])
 
     lamp = at.front(dense(np.vstack([CLUSTER, CLUSTER[:1]]), 0.06)[:-1])
-    lines = [[(u, v) for v in np.r_[np.arange(0.93, 1.38, 0.09), np.arange(1.385, 1.50, 0.012), np.arange(1.52, 1.98, 0.075), BROW_Y - 0.012, BROW_Y - 0.006, BROW_Y, BROW_Y + 0.02, BROW_Y + 0.05, np.arange(2.1, 3.2, 0.12), np.arange(3.2, 4.5, 0.09)]] for u in (np.r_[-0.45, -0.25, np.arange(0.04, 1.2, 0.075), np.arange(1.25, 1.9, 0.16)] if whole else np.r_[-0.3, np.arange(0.1, 1.9, 0.22)])]
-    levels = np.r_[0.95, 1.05, 1.17, 1.30, np.arange(1.385, 1.50, 0.014), 1.60, 1.75, 1.90, BROW_Y - 0.012, BROW_Y - 0.006, BROW_Y, BROW_Y + 0.02, BROW_Y + 0.05, np.arange(2.13, 3.2, 0.13), np.arange(3.24, 4.5, 0.08)]
-    lines += [[(u, v) for u in np.linspace(-0.6, REACH, 40 if whole else 16)] for v in (levels if whole else levels[::2])]
+    lines = [[(u, v) for v in np.r_[np.arange(0.93, 1.38, 0.11), np.arange(1.385, 1.50, 0.016), np.arange(1.52, 1.98, 0.09), BROW_Y - 0.012, BROW_Y - 0.006, BROW_Y, BROW_Y + 0.02, BROW_Y + 0.05, np.arange(2.1, 3.2, 0.17), np.arange(3.2, 4.5, 0.10)]] for u in (np.r_[-0.45, -0.25, np.arange(0.05, 1.15, 0.10), np.arange(1.2, 1.9, 0.23)] if whole else np.r_[-0.3, np.arange(0.1, 1.9, 0.22)])]
+    levels = np.r_[1.0, 1.17, 1.32, np.arange(1.385, 1.50, 0.016), 1.62, 1.80, BROW_Y - 0.012, BROW_Y - 0.006, BROW_Y, BROW_Y + 0.02, BROW_Y + 0.05, np.arange(2.15, 3.2, 0.18), np.arange(3.24, 4.5, 0.10)]
+    lines += [[(u, v) for u in np.linspace(-0.6, REACH, 28 if whole else 16)] for v in (levels if whole else levels[::2])]
     lines = [np.array(q)[inside(q, outline)] for q in lines]
     # The black panel round the cab's side window begins on it.
     edge = np.vstack([at.side(PANEL_EDGE[:-1]), [(REACH, 2.086)]])
@@ -114,14 +114,18 @@ def shell(kit, side):
 
     # Its edges: back round the mask, in under the arch and at the foot, and at the joint.
     inward = np.array([-1.0, 0, 0])
-    a = np.vstack([rim, chin])
+    a = np.vstack([[(0, 4.55)], rim, chin])
     p = skin.base(a[:, 0], a[:, 1])
     way = np.gradient(p, axis=0)
     into = np.cross(way, inward) * side
     into /= np.maximum(np.linalg.norm(into, axis=1, keepdims=True), 1e-9)
     into[-1] = into[-2] = (0, 1, 0)
     dull = YELLOW.but(grime=0.9)
-    grid(kit, "body", np.stack([p, p + into * 0.004 + inward * 0.005, p + into * 0.004 + inward * 0.05], 1), dull, flip=side > 0, crease=60, whole=True)
+    q = p + into * 0.004 + inward * 0.006
+    grid(kit, "body", np.stack([p, q], 1), dull, flip=side > 0, crease=60, whole=True)
+    # Beside the screen the mask lies deeper, and the wall down to it is dark.
+    deep = np.minimum(Mask().base(-q[:, 2], q[:, 1])[:, 0] - 0.012, q[:, 0] - 0.03)
+    grid(kit, "body", np.stack([q, np.c_[deep, q[:, 1:]]], 1), TRIM, flip=side > 0, crease=60, whole=True)
     a = np.vstack([field[-1:], foot])
     p = skin.base(a[:, 0], a[:, 1])
     grid(kit, "body", np.stack([p, p * [1, 1, 0.992] + [-0.004, -0.004, 0], p * [1, 1, 0.93] + [-0.05, -0.002, 0]]), dull, out=(0, -1, 0), crease=60, whole=True)
@@ -224,8 +228,8 @@ def mask(kit):
     zones = [(under(0.035), SLATE), (under(0.016), SLATE), (under(0.0), GLOSS), (under(-0.016), GLOSS), (under(-0.04), GLOSS)] if whole else [(under(0.0), GLOSS)]
     for s in (1, -1):
         holes.append(tail(kit, skin, s))
-    v, f = cut(outline, holes, [z for z, _ in zones], [[(u, 1.4), (u, 3.7)] for u in np.arange(-1.1, 1.11, 0.1 if whole else 0.22)] + [[(-1.3, y), (1.3, y)] for y in (np.r_[np.arange(1.6, 2.28, 0.055), 2.287, 2.6, 2.9, 3.215, 3.26, np.arange(3.44, 3.58, 0.022)] if whole else (1.7, 1.9, 2.1, 2.287, 3.215, 3.46, 3.52))]
-               + ([[(s * (float(edge_z(y)) - d), y) for y in np.arange(1.62, 2.27, 0.05)] for s in (1, -1) for d in (0.03, 0.06, 0.10, 0.15)] + [[(s * (float(edge_z(y)) - 0.021), y) for y in np.arange(2.24, 3.45, 0.1)] for s in (1, -1)] if whole else []))
+    v, f = cut(outline, holes, [z for z, _ in zones], [[(u, 1.4), (u, 3.7)] for u in np.arange(-1.1, 1.11, 0.1 if whole else 0.22)] + [[(-1.3, y), (1.3, y)] for y in (np.r_[np.arange(1.6, 1.98, 0.055), np.arange(1.98, 2.28, 0.03), 2.287, 2.6, 2.9, 3.215, 3.26, np.arange(3.44, 3.58, 0.022)] if whole else (1.7, 1.9, 2.1, 2.287, 3.215, 3.46, 3.52))]
+               + ([[(s * (float(edge_z(y)) - d), y) for y in np.arange(1.62, 2.27, 0.03)] for s in (1, -1) for d in (0.015, 0.035, 0.06, 0.10, 0.15)] if whole else []))
     mid = v[f].mean(1)
     points, normals = skin.at(v[:, 0], v[:, 1]), skin.normal(v[:, 0], v[:, 1])
     low = inside(mid, under(0.0))
@@ -246,7 +250,7 @@ def tail(kit, skin, s):
     hole = np.array([(u + r * np.cos(t), y + r * np.sin(t)) for t in np.linspace(0, 2 * np.pi, 28, endpoint=False)])
     o, a = skin.at(u, y), np.array([1.0, 0, 0]) * 0.8 + skin.normal(u, y) * 0.2
     skin.sweep(kit, "body", hole, [(-0.004, -0.006), (0, 0)], GAP_, crease=80)
-    skin.sweep(kit, "body", hole, [(-0.028, -0.030), (-0.027, 0.003), (-0.024, 0.0045), (-0.008, 0.0045), (-0.004, 0.002), (-0.004, -0.008)], GLOSS.but(rough=0.3), crease=60)
+    skin.sweep(kit, "body", hole, [(-0.028, -0.030), (-0.027, 0.001), (-0.025, 0.0022), (-0.007, 0.0022), (-0.005, 0.001), (-0.004, -0.008)], GLOSS.but(rough=0.22), crease=60)
     back = o - a * 0.030
     lathe(kit, "body", back, a, [(0.086, 0), (0.062, 0.002), (0.062, 0.012), (0.058, 0.014), (0.056, 0.010), (0, 0.010)], Paint("#1c0b0d", 0.35, 0, 0.1), 24)
     ring = np.array([(u + 0.081 * np.cos(t), y + 0.081 * np.sin(t)) for t in np.linspace(0, 2 * np.pi, 24, endpoint=False)])
@@ -262,7 +266,7 @@ def tail(kit, skin, s):
     if kit.fine > 0.5:
         for t in (0.8, 2.36, 3.93, 5.5):
             p = u + 0.094 * np.cos(t), y + 0.094 * np.sin(t)
-            lathe(kit, "body", skin.at(*p, 0.0045), skin.normal(*p), [(0.006, 0), (0, 0.002)], STEEL.but(rough=0.5), 6, crease=180)
+            lathe(kit, "body", skin.at(*p, 0.0022), skin.normal(*p), [(0.006, 0), (0, 0.002)], STEEL.but(rough=0.5), 6, crease=180)
     kit.least = least
     return hole
 
@@ -451,7 +455,7 @@ def mirror(kit, side):
         p, q = grown(shape, d0), grown(shape, d1)
         rows = np.stack([place(p[:, 0], p[:, 1], np.full(len(p), h0)), place(q[:, 0], q[:, 1], np.full(len(q), h1))])
         grid(kit, name, np.concatenate([rows, rows[:, :1]], 1), black, out=None, flip=side < 0, crease=50, whole=True)
-    plate(kit, name, grown(shape, -0.030), 0.004, lambda x, y, h: place(x, y, 0.0585 + h), Paint("#8d9498", 0.05, 1.0, 0.1), edge=0.002)
+    plate(kit, name, grown(shape, -0.030), 0.004, lambda x, y, h: place(x, y, 0.0585 + h), Paint("#565c60", 0.05, 1.0, 0.1), edge=0.002)
     v, f = cut(shape)
     kit.add(name, place(v[:, 0], v[:, 1], np.full(len(v), 0.012)), [tuple(t)[::1 if side < 0 else -1] for t in f], black)
     kit.hinges[name] = dict(x=HINGE[0], z=float(side * (abs(a[2]) + 0.03)), inDeg=0, outDeg=-side * MIRROR_OUT)
@@ -471,6 +475,7 @@ def inside_cab(kit):
         box(kit, "cab", back, 16.60, floor, 2.08, z - 0.01, z + 0.01, wall, 0)
         box(kit, "cab", back, 16.60, 3.10, 3.5, z - 0.01, z + 0.01, wall, 0)
         box(kit, "cab", 15.30, 15.95, 2.0, 3.2, z - 0.01, z + 0.01, wall, 0)
+        box(kit, "cab", 15.95, 16.48, 2.08, 3.10, z * 0.93 - 0.01, z * 0.93 + 0.01, dark, 0)
     box(kit, "cab", back, 16.62, 3.42, 3.44, -1.42, 1.42, wall, 0)
     box(kit, "cab", 16.55, 17.36, 2.02, 2.16, -1.08, 1.08, Paint("#3a3f46", 0.7, 0, 0.1), 0.03)
     box(kit, "cab", 16.95, 17.40, 2.14, 2.36, -0.55, 0.60, desk, 0.05)

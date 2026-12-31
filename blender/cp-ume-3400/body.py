@@ -23,11 +23,11 @@ def roof(kit, car):
         for a, b in zip(cuts, cuts[1:]):
             c, d = a + (0.007 if a != x0 else 0), b - (0.007 if b != x1 else 0)
             grid(kit, "body", [[(x, y, s * z) for x in np.linspace(c, d, 3)] for y, z in RAIL], ROOFING, flip=s < 0, crease=35, whole=True)
-        grid(kit, "body", [[(x, y - 0.010, s * (z - 0.012)) for x in (x0, x1)] for y, z in RAIL[1:12]], GAP_, flip=s < 0, whole=True)
+        grid(kit, "body", [[(x, y - 0.010, s * (z - 0.012)) for x in (x0, x1)] for y, z in RAIL], GAP_, flip=s < 0, whole=True)
         # The gap between it and the side.
         grid(kit, "body", [[(x, y, s * z) for x in (x0, x1)] for y, z in ((EDGE, float(half(EDGE))), (EDGE - 0.004, 1.34), (3.702, 1.312))], GAP_, flip=s < 0, crease=20, whole=True)
         for d in DOORS:                                     # a lamp let into it over each door
-            lathe(kit, "body", (d, 3.838, s * 1.325), (0, 0.55, s * 0.84), [(0.055, 0), (0.055, 0.016), (0.044, 0.020), (0.036, 0.016), (0, 0.014)], POD, 16)
+            lathe(kit, "body", (d, 3.838, s * 1.325), (0, 0.55, s * 0.84), [(0.055, -0.04), (0.055, 0.016), (0.044, 0.020), (0.036, 0.016), (0, 0.014)], POD, 16)
     # The deck between, of sheet pressed into ribs lengthways.
     n = 23
     zs = np.linspace(-0.945, 0.945, 4 * n + 1) if whole else np.array([-0.945, 0.945])
@@ -54,9 +54,9 @@ def air(kit):
     grey = POD
     n = len(base)
     rows = np.stack([np.c_[base[:, 0], np.full(n, foot), base[:, 1]], np.c_[lid[:, 0], np.full(n, top - 0.02), lid[:, 1]], np.c_[lid[:, 0] * 0.999 + 0.001 * lid[:, 0].mean(), np.full(n, top), lid[:, 1] * 0.985]])
-    grid(kit, "body", np.concatenate([rows, rows[:, :1]], 1), grey.but(colour="#5b6160"), flip=True, crease=30, whole=True)
+    grid(kit, "body", np.concatenate([rows, rows[:, :1]], 1), grey.but(colour="#4c5250"), flip=True, crease=30, whole=True)
     v, f = cut(rows[-1][:, [0, 2]])
-    kit.add("body", np.c_[v[:, 0], np.full(len(v), top), v[:, 1]], [tuple(t)[::-1] for t in f], grey.but(colour="#858b88"))
+    kit.add("body", np.c_[v[:, 0], np.full(len(v), top), v[:, 1]], [tuple(t)[::-1] for t in f], grey.but(colour="#646a67"))
     box(kit, "body", a - 0.02, b + 0.02, foot - 0.05, foot + 0.004, -0.93, 0.93, IRON.but(grime=1), 0.006)
     rod(kit, "body", (b + 0.05, foot + 0.02, -0.86), (b + 0.05, foot + 0.02, 0.86), 0.022, grey, 8)
     rod(kit, "body", (a - 0.05, foot + 0.02, -0.86), (a - 0.05, foot + 0.02, 0.86), 0.022, grey, 8)
@@ -140,7 +140,7 @@ def cab_roof(kit):
         box(kit, "body", x - 0.03, x + 0.03, DECK + 0.10, DECK + 0.115, s * 0.76 - 0.20, s * 0.76 + 0.20, POD, 0.003)
         rod(kit, "body", (x, DECK + 0.11, s * 0.76), (x, DECK + 0.44, s * 0.76), 0.016, POD.but(colour="#8d9391"), 8, 0.012)
     # The grey box behind it with a round cover, and a low one.
-    top = Paint("#8a908d", 0.5, 0.1, 0.6)
+    top = Paint("#7a807d", 0.5, 0.1, 0.6)
     plate(kit, "body", rounded([(13.60, DECK), (15.17, DECK), (15.12, 4.02), (13.68, 4.06)], 0.02, 2), 0.86, lambda u, v, h: np.stack([u, v, h - 0.43], -1), top, edge=0.02, back=True)
     lathe(kit, "body", (14.15, 4.045, 0.02), (0, 1, 0), [(0.15, 0), (0.15, 0.03), (0.13, 0.075), (0.10, 0.085), (0, 0.088)], top.but(colour="#5d6362"), 22)
     box(kit, "body", 12.15, 12.90, DECK + 0.01, DECK + 0.14, -0.30, 0.30, DECKING.but(colour="#5b6061"), 0.03)
@@ -248,6 +248,7 @@ def saloon(kit, car):
         for d in DOORS:
             for e in (-1, 1):
                 lit([[(d + e * DOOR_HALF, y, s * z) for z in (inner - 0.02, HALF_M - 0.09)] for y in (floor, DOOR_Y[1] - 0.03)], wall, (-e, 0, 0))
+                rod(kit, "lit", (d + e * (DOOR_HALF - 0.055), 1.55, s * 1.43), (d + e * (DOOR_HALF - 0.055), 2.75, s * 1.43), 0.020, post, 8)
                 x = d + e * (DOOR_HALF + 0.16)
                 rod(kit, "lit", (x, floor, s * 0.62), (x, top, s * 0.62), 0.018, post, 8)
                 rod(kit, "lit", (x, 1.95, s * 0.62), (x, 1.95, s * inner), 0.016, post, 6)
