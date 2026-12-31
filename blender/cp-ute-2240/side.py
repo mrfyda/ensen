@@ -1,7 +1,7 @@
 """The two sides of a car, from the hem of the skirt to the middle of the roof."""
 import numpy as np
 
-from lib.kit import box, grid, grown, lathe, rod, round_rect, rounded
+from lib.kit import box, grid, grown, lathe, rod, round_rect
 from lib.openings import hopper, panes
 from lib.ribs import bead, ribbed, strip
 from lib.skin import Skin

@@ -1,7 +1,8 @@
 """Where everything is on the UTE 2240, in car metres: x from the inner end towards the cab, y up from the rail head, z right.
 On the motor car x runs towards its pantograph.
 
-Sources as in trains/cp-ute-2240/profile.yaml. Lengths, bogies, doors, width, wheels and roof heights are off the dimensioned drawing [3].
+Sources as in trains/cp-ute-2240/profile.yaml. Lengths, bogies, doors, width, wheels and roof heights are off the dimensioned drawing [3],
+as src/unit-models/cp-ute-2240.ts has them.
 All else was measured on photographs from Wikimedia Commons: the cameras of four of them, 2250 and 2288 from the front right, 2286 from
 ahead and 2253 from the left, were solved together from the joints of the windows [3], and what is seen in two or more of them agrees to
 0.01 to 0.02 m. Bands and ribs along the side, and the bogie, are off a picture of 2286 square on, to 0.01 m. ASSUMED stands where it is.

@@ -1,10 +1,8 @@
 """The moulded yellow front that was set on the steel cars: a middle panel with the windscreen, a hood on either side that runs back over the
 shoulder of the roof, the dark cowl with the sign, and the steel apron under them."""
-import math
-
 import numpy as np
 
-from lib.kit import box, cut, grid, grown, lathe, rod, round_rect, rounded, tube
+from lib.kit import box, cut, grid, grown, lathe, rod, round_rect, rounded, smooth_path, tube
 from lib.skin import Surface
 
 from plan import *  # noqa: F403
@@ -66,11 +64,6 @@ def along(path, n):
     return np.c_[[np.interp(np.linspace(0, s[-1], n), s, p[:, k]) for k in range(p.shape[1])]].T
 
 
-def smoothed(path, per=5):
-    from lib.kit import smooth_path
-    return smooth_path(path, per)
-
-
 class Hood(Surface):
     """The yellow beside the middle, over (x, y): how far out it stands goes by how far in it is from the seam."""
     round = True
@@ -79,7 +72,7 @@ class Hood(Surface):
     def __init__(self, side):
         self.side = self.turn = side
         ys = np.linspace(FOOT_Y, 3.30, 30)                 # up to there the very line of the middle's edge
-        self.line = np.vstack([np.c_[seam_x(ys), ys], smoothed(SEAM_LINE[8:], 5)[1:]])
+        self.line = np.vstack([np.c_[seam_x(ys), ys], smooth_path(SEAM_LINE[8:], 5)[1:]])
 
     def inward(self, u, v):
         p, q = self.line[:-1], self.line[1:]
@@ -112,7 +105,7 @@ class Hood(Surface):
 
 # The hood's other edge: up the steel side, round the corner, and back under the ear to its tip.
 HOOD_EDGE = np.vstack([[(22.580, FOOT_Y), (22.572, 2.0), (22.565, 2.94)], rounded([(22.56, 3.05), (22.54, 3.208), (22.40, 3.208)], [0, 0.055, 0], 5)[1:-1], [(x, 3.208) for x in np.linspace(22.35, 21.90, 6)],
-                       smoothed([(21.857, 3.209), (21.750, 3.228), (21.670, 3.278), (21.605, 3.375), (21.566, 3.475), (21.553, 3.58), (21.532, 3.66), (21.49, 3.722)], 3)])
+                       smooth_path([(21.857, 3.209), (21.750, 3.228), (21.670, 3.278), (21.605, 3.375), (21.566, 3.475), (21.553, 3.58), (21.532, 3.66), (21.49, 3.722)], 3)])
 
 
 def hood(kit, side):
@@ -125,7 +118,7 @@ def hood(kit, side):
     for d in steps if kit.fine > 0.5 else steps[1::2]:
         ring = skin.ring(d)
         lines.append(ring[inside(ring, outline)])
-    chains = [q for q in lines if len(q) > 1] + [[(22.2, y), (22.57, y)] for y in ()]
+    chains = [q for q in lines if len(q) > 1]
     (x0, y0), (x1, y1) = outline.min(0), outline.max(0)
     grid_lines = [np.array([(x, y0), (x, y1)]) for x in (21.8, 22.1, 22.4, 22.7)] + [np.array([(x0, y), (x1, y)]) for y in (1.6, 1.9, 2.2, 2.5, 2.8, 3.1, 3.16, 3.22, 3.28, 3.4)]
     v, f = cut(outline, (), (), chains + grid_lines)
@@ -146,18 +139,15 @@ def hood(kit, side):
 
 def cap(kit, side):
     """The yellow over the brow, from the seam in to under the cowl, back to a slant edge on the roof."""
-    outer, inner = smoothed(SEAM_LINE[7:], 6), smoothed(UNDER_COWL, 6)
-    outer = np.vstack([[(float(seam_x(JOINT_Y)), JOINT_Y)], outer[outer[:, 1] > JOINT_Y + 0.004] if False else outer[(outer[:, 1] > JOINT_Y + 0.004) | (outer[:, 0] < 22.9)]])
+    outer, inner = smooth_path(SEAM_LINE[7:], 6), smooth_path(UNDER_COWL, 6)
+    outer = np.vstack([[(float(seam_x(JOINT_Y)), JOINT_Y)], outer[(outer[:, 1] > JOINT_Y + 0.004) | (outer[:, 0] < 22.9)]])
     ends = np.interp(np.linspace(0, 1, 9), [0, 0.28, 0.5, 0.72, 0.88, 1], [22.42, 22.30, 22.12, 21.86, 21.66, 21.49])
-    rows, m = [], 34 if kit.fine > 0.5 else 20
-    a, b = along(inner, 90), along(np.vstack([outer]), 90)
-    # Along both lines points answer to each other by how far round the bend they are.
-    turn = lambda p: np.r_[0, np.cumsum(np.hypot(*np.diff(p, axis=0).T))]
+    m = 34 if kit.fine > 0.5 else 20
+    a, b = along(inner, 90), along(outer, 90)
     cols = []
     for k, w in enumerate(np.linspace(0, 1, 9)):
         z = COWL_HALF - 0.03 + (SEAM - COWL_HALF + 0.03) * w
         t = np.clip((z - COWL_HALF) / (SEAM - COWL_HALF), 0, 1) ** 1.35
-        front = np.array([(np.interp(y, UNDER_COWL[:7, 1], UNDER_COWL[:7, 0]), y) for y in np.linspace(JOINT_Y, 3.70, 12)])
         # Each lengthwise line: up the front, round the bend, along the roof.
         p = np.array([a[i] * (1 - t) + b[j] * t for i, j in pair(a, b)])
         keep = p[p[:, 0] > ends[k]]
@@ -191,7 +181,7 @@ def roof_y(z):
 def cowl(kit):
     """The dark hood over the sign."""
     n, m = (30, 19) if kit.fine > 0.5 else (12, 9)
-    mid, edge = along(smoothed(COWL_MID, 6), n), along(smoothed(COWL_EDGE, 6), n)
+    mid, edge = along(smooth_path(COWL_MID, 6), n), along(smooth_path(COWL_EDGE, 6), n)
     ys = np.linspace(-1, 1, m)
     ys = np.sign(ys) * (1 - (1 - np.abs(ys)) ** 1.8)
     cols = []
@@ -203,9 +193,7 @@ def cowl(kit):
         cols.append(np.c_[p, np.full(n, k * COWL_HALF)])
     q = np.array(cols).transpose(1, 0, 2)
     # The sign's box is let into it: rows between are left out there, which its frame covers.
-    x_at = lambda y, z: np.interp(y, *(q[1:n // 2, np.abs(ys * COWL_HALF - z).argmin(), i] for i in (1, 0)))
     w, y0, y1 = SIGN
-    low = [i for i in range(n) if q[i, m // 2, 1] <= y0 or q[i, m // 2, 0] < 22.9 or q[i, m // 2, 1] >= y1]
     first_above = next(i for i in range(n) if q[i, m // 2, 1] >= y1)
     above, below = q[first_above:], q[:next(i for i in range(n) if q[i, m // 2, 1] > y0)]
     grid(kit, "body", above, COWL, flip=True, crease=45, whole=True)
@@ -214,10 +202,7 @@ def cowl(kit):
         column = q[:, -1 if s > 0 else 0]
         rows = [column + [0, 0, 0], column + [-0.006, -0.004, s * 0.007], column + [-0.020, -0.010, s * 0.010], column + [-0.06, -0.034, s * 0.010]]
         grid(kit, "body", np.array(rows).transpose(1, 0, 2), COWL.but(colour="#242322"), flip=s > 0, crease=50, whole=True)
-    sides = q[len(below) - 1:first_above + 1]
     for s in (-1, 1):
-        zs = [i for i in range(m) if s * ys[i] * COWL_HALF > w - 0.012]
-        block = sides[:, zs] if len(zs) > 1 else None
         inner = np.stack([row_at(q, i, ys, s * (w - 0.01)) for i in range(len(below) - 1, first_above + 1)])
         outer = np.stack([q[i, -1 if s > 0 else 0] for i in range(len(below) - 1, first_above + 1)])
         grid(kit, "body", np.stack([inner, outer], 1), COWL, flip=s > 0, crease=45, whole=True)
@@ -291,7 +276,6 @@ def front(kit):
 
     left = np.vstack([CHIN, CHIN[::-1] * [-1, 1]])            # the lower edge of the panel with the stripes, seen from ahead
     chin = np.c_[-left[:, 0], left[:, 1]]
-    joint = np.array([p for p in chin])
     panel = np.vstack([chin, [(SEAM, 2.0286), (-SEAM, 2.0286)]])
     zones = []
     for z0, z1 in STRIPES:
@@ -446,9 +430,6 @@ def apron(kit):
     for s in (-1, 1):
         half_ = [(0.47, 1.243), (0.47, 0.935), (0.455, 0.895), (0.40, 0.862), (0.335, 0.845), (0.302, 0.81), (0.297, 0.76), (0.32, 0.725), (0.40, 0.712), (0.70, 0.70), (1.2, low), (e, low), (e, 1.243)]
         outline = np.array([(s * u, y) for u, y in half_])
-        outline = outline if s < 0 else outline[::-1]
-        if s < 0:
-            outline = outline[::1]
         a = outline if area(outline) > 0 else outline[::-1]
         skin.panel(kit, "body", a, metal, step=(0.11, 0.10))
         inner = Apron()
@@ -464,10 +445,9 @@ def apron(kit):
             for u, y in ((0.86, 1.10), (1.22, 1.12), (0.93, 0.87), (1.18, 0.86)):
                 skin.panel(kit, "body", round_rect(s * u - 0.045, y - 0.045, s * u + 0.045, y + 0.045, 9, 4), metal.but(rough=0.5, grime=0.8), h=0.0012, step=(1, 1))
     # Behind it, and behind the gap over it, all is dark.
-    dark = GAP
     u = np.linspace(-e, e, 40)
     q = skin.base(u, np.full(40, 1.27))
-    grid(kit, "body", np.stack([q * [1, 0, 0.972] + [-0.045, 1.243, 0], q * [1, 0, 0.972] + [-0.045, 1.3045, 0]]), dark, flip=False, out=(1, 0, 0), whole=True)
+    grid(kit, "body", np.stack([q * [1, 0, 0.972] + [-0.045, 1.243, 0], q * [1, 0, 0.972] + [-0.045, 1.3045, 0]]), GAP, out=(1, 0, 0), whole=True)
     edge = q * [1, 0, 0.972] + [-0.044, 1.244, 0]
     for out in (-1, 1):
         grid(kit, "body", np.stack([edge * [0, 1, 1] + [STEEL_END - 0.2, 0, 0], edge]), UNDER, out=(0, out, 0), whole=True)

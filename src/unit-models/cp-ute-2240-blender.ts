@@ -30,7 +30,7 @@ const BOGIE_GAP_M = 16.82;
 type Car = "cab" | "motor";
 /** From the inner end to the middle of the car's bogies. */
 const MID: Record<Car, number> = { cab: 2.97 + BOGIE_GAP_M / 2, motor: BODY_M.motor / 2 };
-/** How far a door goes along the side (m). ASSUMED, as is which way. */
+/** How far a door goes along the side (m): ASSUMED. It goes towards the inner end, as 2279 shows. */
 const LEAF_M = 1.16;
 
 /** Where each piece of lettering is on its sheet; the three cars of a Unit have a number each. */
