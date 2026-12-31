@@ -155,7 +155,6 @@ export interface UnitCar {
 
 /** A Unit as the engine holds it: its profile data, with its skin built. */
 export type Train = Omit<TrainProfile, "hud" | "model"> & {
-  borrowed?: string;
   hud: HudSkin | null;
   /** Loads the exterior model on demand — it brings three.js with it. */
   model: (() => Promise<UnitModel>) | null;
@@ -198,16 +197,15 @@ const UNIT_MODELS: Record<string, () => Promise<{ default: (profile: TrainProfil
   "cp-utd-592": () => import("../unit-models/cp-utd-592.ts"),
   "cp-ute-2240": () => import("../unit-models/cp-ute-2240.ts"),
   "cp-ute-3150": () => import("../unit-models/cp-ute-3150.ts"),
-  "jrw-kiha120": () => import("../unit-models/jrw-kiha120.ts"),
 };
-export const UNIT_MODEL_IDS = new Set(Object.keys(UNIT_MODELS));
 
-/** Made in Blender, in place of those above, which stand in where the file does not come; `&model=code` shows them, dev only. */
+/** Made in Blender, in place of those above, which stand in where the file does not come; `&model=code` shows them, dev only. One that is not above has nothing to stand in for it. */
 const BLENDER_MODELS: Record<string, () => Promise<{ default: (profile: TrainProfile) => Promise<UnitModel> }>> = {
   "cp-uqe-3500": () => import("../unit-models/cp-uqe-3500-blender.ts"),
   "cp-ute-2240": () => import("../unit-models/cp-ute-2240-blender.ts"),
   "jrw-kiha120": () => import("../unit-models/jrw-kiha120-blender.ts"),
 };
+export const UNIT_MODEL_IDS = new Set([UNIT_MODELS, BLENDER_MODELS].flatMap(Object.keys));
 const BLENDER_CABS: Record<string, () => Promise<{ default: (profile: TrainProfile) => Promise<CabModel> }>> = {
   "cp-uqe-3500": () => import("../unit-models/cp-uqe-3500-cab-blender.ts"),
 };
@@ -216,10 +214,12 @@ export const LIT_CABS = new Set(["cp-0350", "cp-9630", "cp-cpa-4000", "cp-ld-140
 const inCode = () => import.meta.env?.DEV && typeof location !== "undefined" && new URLSearchParams(location.search).get("model") === "code";
 
 async function makeModel(id: string, profile: TrainProfile): Promise<UnitModel> {
-  if (!inCode() && BLENDER_MODELS[id]) {
-    try { return await (await BLENDER_MODELS[id]()).default(profile); } catch (err) { console.warn(`${id}: the model made in Blender did not come`, err); }
+  const made = BLENDER_MODELS[id], coded = UNIT_MODELS[id];
+  if (!coded) return (await made()).default(profile);
+  if (made && !inCode()) {
+    try { return await (await made()).default(profile); } catch (err) { console.warn(`${id}: the model made in Blender did not come`, err); }
   }
-  return (await UNIT_MODELS[id]()).default(profile);
+  return (await coded()).default(profile);
 }
 
 /** The skin with the cab made in Blender in place of its own, where there is one. */
@@ -251,14 +251,6 @@ export function loadTrain(id: string): Promise<Train> {
   let train = loaded.get(id);
   if (!train) loaded.set(id, train = fetchTrain(id));
   return train;
-}
-
-/** A Unit as a drive over a Network shows it: one with no body of its own in that of its stand-in, whose cab it has too where its own is not made or does not come. */
-export async function loadUnit(id: string): Promise<Train> {
-  const train = await loadTrain(id);
-  if (!train.standIn || train.model) return train;
-  const { hud, model, name } = await loadTrain(train.standIn), own = train.hud?.cab, lent = hud?.cab;
-  return { ...train, hud: !own ? hud : !lent ? train.hud : { ...train.hud, cab: (trip) => own(trip).catch((err: unknown) => { console.warn(`${id}: its cab did not come`, err); return lent(trip); }) }, model, borrowed: name };
 }
 
 async function fetchTrain(id: string): Promise<Train> {

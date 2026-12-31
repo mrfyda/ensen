@@ -20,7 +20,7 @@ export interface Country {
   /** What its trains go by, to go after "by"; and what of its railway is there, where it is not all of it. */
   times: string;
   part?: string;
-  /** What the game does not have of it yet, to go with "Not there yet:". */
+  /** What the game does not have of it yet. */
   lacks: string[];
   /** What its replacement buses are, to go with "instead of this train". Left out where the timetable has none. */
   bus?: string;
@@ -70,3 +70,6 @@ export function countryOf(id: string | null): Country {
 
 /** What comes before a place there in an address of the menu: nothing for Portugal. */
 export const placeIn = ({ id, folder }: Country): string[] => (folder ? [id] : []);
+
+/** What the game does not have of it yet, as every screen that leads there says it: nothing where all is there. */
+export const notThere = ({ lacks }: Country): string => (lacks.length ? `Not there yet: ${lacks.join(", ")}.` : "");

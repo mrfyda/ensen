@@ -10,7 +10,7 @@ import { loadRoutePackage } from "../content/route-package.ts";
 import { clocksOf, loadTimetable } from "../content/timetable.ts";
 import { timetabledService } from "../content/timetabled-service.ts";
 import { trainsAround } from "../content/traffic-services.ts";
-import { loadUnit } from "../content/trains.ts";
+import { loadTrain } from "../content/trains.ts";
 import { createEngineCoordinate } from "../engine/engine-coordinate.ts";
 import { feltBy } from "../engine/limits-ahead.ts";
 import { standFor } from "../engine/interlocking.ts";
@@ -109,7 +109,7 @@ function drive(service: TimetabledService<Train>, all: AllTrains, films: FilmAtH
   if (last < first || (first === last && from && to && names(runs[first]).indexOf(to) <= names(runs[first]).indexOf(from))) throw new Error(`Train ${service.number} calls at ${to} before ${from}.`);
   const taken = calls.find((c) => c.station.name === from) ?? calls[0], leaves = taken.dep!;
   const inKanji = calls.map((c) => c.station.local ?? "").join("");
-  if (inKanji) void document.fonts.load("700 100px Zen", inKanji);           // for the boards on the platforms
+  if (inKanji) void document.fonts?.load("700 100px Zen", inKanji);           // for the boards on the platforms
   const { source } = index, traffic = createDriveTraffic(all, runs.slice(first, last + 1).map((r, i) => ({ run: first + i, originM: r.originM })));
   const { country, clocks } = land, world: Surroundings = { index, all, traffic, track: new SectionTrack(index, piece), ...land };
   let scenery: Scenery["source"] | null = null;
@@ -239,7 +239,7 @@ function leg(service: TimetabledService<Train>, run: ServiceRun, { index, all, t
       const [{ createLiving }, signs] = await Promise.all([import("./living.ts"), signsAlong(country, run, unit.cars.length * coupledUnits, all.signals)]);
       return openBuiltWorld(surface, startM, {
         ...surroundings, world, canvas, moment: momentAt(clockS, startM), unit, coupledUnits, trip: tripOf(service), learnt,
-        living: (stage, light) => createLiving(stage, light, { signals: all.signals, signs: signs(track), traffic: traffic.now, track, unit: loadUnit, services: all.services, expected: met(run, all), stands }),
+        living: (stage, light) => createLiving(stage, light, { signals: all.signals, signs: signs(track), traffic: traffic.now, track, unit: loadTrain, services: all.services, expected: met(run, all), stands }),
       });
     },
   };

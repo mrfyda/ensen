@@ -1,6 +1,7 @@
 // BESIDE — along with a train of the timetable in the game's own world, by the views the game
 // has. Until that is made the map goes down to the train.
 
+import { notThere } from "../content/countries.ts";
 import { CALLED, NO_ROOM, viewAfter, VIEWS } from "../route/camera-views.ts";
 import { hashOf } from "./addresses.ts";
 import { now } from "./clock.ts";
@@ -8,7 +9,6 @@ import { $$, attr, need, press, said } from "./dom.ts";
 import { SAID_IN } from "./keys.ts";
 import { doing, nameOf, takenUpAt } from "./out.ts";
 import { keyOf, shownOf } from "./railway.ts";
-import { missing } from "./missing.ts";
 import { made } from "./screen.ts";
 import { worldWait } from "./world-wait.ts";
 
@@ -21,11 +21,11 @@ const UNDER_ROOF = "Under this roof it cannot be seen from above.";
 
 /** `ahead`: how far from now the hour is that is looked at (ms). `tellMap`: has the map know the trains of the day. */
 export function beside(menu: Menu, train: Train, first: string, { ahead, tellMap }: { ahead: number; tellMap(): void }): Screen {
-  const { rail } = train, { country } = rail, place = [country.id, String(train.number), train.date], clock = () => now() + ahead;
+  const { rail } = train, { country } = rail, place = [country.id, String(train.number), train.date], clock = () => now() + ahead, lacks = notThere(country);
   const root = made(`<section class="column beside" aria-label="Watch">
     <p class="from"><b>${nameOf(train)}</b> to <b>${attr(train.calls.at(-1)!.station.name)}</b></p><p class="facts"></p>
     <p class="views" role="group" aria-label="Views of the train">${VIEWS.map((v) => `<button>${CALLED[v]}</button>`).join("")}</p>
-    <div class="meanwhile"><p class="small" role="status"></p></div><p class="go"><button class="second"></button></p><p class="small lacks"></p>
+    <div class="meanwhile"><p class="small" role="status"></p></div><p class="go"><button class="second"></button></p>${lacks && `<p class="small lacks">${lacks}</p>`}
   </section>`), status = need("[role=status]", root), wait = worldWait("It cannot be shown from close by. You can follow it on the map."), views = $$<HTMLButtonElement>(".views button", root);
   let view: ViewName = VIEWS.find((v) => v === first) ?? "ahead", seen: ViewName | null = null, asked = false, there = false;
 
@@ -61,7 +61,6 @@ export function beside(menu: Menu, train: Train, first: string, { ahead, tellMap
   need(".meanwhile", root).append(wait.root);
   mark();
   tick();
-  void missing(country, train.train, (said) => { need(".lacks", root).textContent = said; });
 
   const screen: Screen = {
     root, mapped: true, rail, where: country.name, keys: SAID_IN.beside, up: ["watch", ...place], moment: clock, tick,

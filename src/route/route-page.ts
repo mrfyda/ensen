@@ -240,6 +240,7 @@ async function loadCab() {
     showView();
   } catch (err) {
     console.error("3D cab unavailable, keeping the flat HUD:", err);
+    if (!TRAIN.hud?.draw) tell("The cab of this train did not come. The box at the right says how fast it goes and what is ahead", READ_MS, true);
   } finally {
     told("cab");
   }
