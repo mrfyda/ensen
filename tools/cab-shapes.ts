@@ -27,6 +27,8 @@ if (!id || !out) throw new Error("node tools/cab-shapes.ts <train id> <out folde
 const WORN = 0.8;
 /** How far a paint is grained and worn: moulded plastic with both, and what is only worn. The game takes it for the wear that the 3500's paints have. */
 const GRAINED = 1, RUBBED = 0.4;
+/** The same for a paint that bears a tiled picture, such as stains, which the game lays over it (baked-cab.ts). */
+const STAINED = 0.8;
 /** How bright what is seen through is from which on it is a box or a cover to be seen, and no pane that only shines. */
 const TINTED = 0.1;
 /** The most light of its own that a paint can have (GLOW in gltf.ts). */
@@ -34,6 +36,19 @@ const MOST_GLOW = 2;
 const REST: CabState = { kmh: 0, notch: 0, atEnd: false, vigilance: false, doorsOpen: false };
 
 paintNothing();
+/** What each picture has cut out of it, as outlines in its own points: a lining is open where its windows are. */
+const cuts = new Map<unknown, [number, number][][]>(), blank = document.createElement as unknown as () => HTMLCanvasElement;
+document.createElement = (() => {
+  const canvas = blank(), c = canvas.getContext("2d")!, holes: [number, number][][] = [];
+  let line: [number, number][] = [];
+  Object.assign(c, { beginPath: () => { line = []; }, lineTo: (x: number, y: number) => { line.push([x, y]); }, fill: () => { if (c.globalCompositeOperation === "destination-out" && line.length > 2) holes.push(line); } });
+  cuts.set(canvas, holes);
+  return canvas;
+}) as unknown as typeof document.createElement;
+const holesOf = ({ map, alphaTest }: THREE.MeshStandardMaterial) => {
+  const image = map?.image as HTMLCanvasElement | undefined;
+  return alphaTest && image ? cuts.get(image)?.map((line) => line.map(([x, y]) => [x / image.width, 1 - y / image.height])) : undefined;
+};
 const cab: CabModel = await (await import(`../src/hud-skins/${id}.ts`)).default(loadProfile(id)).cab();
 const nodes: THREE.Object3D[] = [], told = new Set<string>();
 cab.group.traverse((it) => nodes.push(it));
@@ -62,6 +77,7 @@ cab.group.updateMatrixWorld(true);
 const partOf = (it: THREE.Object3D | null): THREE.Object3D | null => (!it ? null : moves.has(it) ? it : partOf(it.parent));
 const shown = (it: THREE.Object3D | null): boolean => !it || (it.visible && shown(it.parent));
 const parts = [...new Set(nodes.filter((it) => it instanceof THREE.Mesh).map(partOf))].filter((it) => it !== null);
+const stained = [...materials].find((m) => m.map?.wrapS === THREE.RepeatWrapping)?.map;
 const light = (c: THREE.Color) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
 
 function kindOf(m: THREE.MeshStandardMaterial): "paper" | "screen" | "print" | "glass" | "solid" {
@@ -69,13 +85,13 @@ function kindOf(m: THREE.MeshStandardMaterial): "paper" | "screen" | "print" | "
   if (rewritten.has(m)) return "screen";
   if (changes.has(m) || (m.map && m.map.wrapS !== THREE.RepeatWrapping)) return "print";
   if (m.transparent && light(m.color) > TINTED) return "print";
-  if (m.map) told.add("a tiled picture is left out, its paint alone stays");
+  if (m.map && m.map.image !== stained?.image) told.add("of several tiled pictures only the first is laid over its paints");
   return m.transparent ? "glass" : "solid";
 }
 function paintOf(m: THREE.MeshStandardMaterial): number[] {
   if (m instanceof THREE.MeshBasicMaterial) return [m.color.r / MOST_GLOW, m.color.g / MOST_GLOW, m.color.b / MOST_GLOW, 1, 0, MOST_GLOW, 0];
   const glow = (light(m.emissive) * m.emissiveIntensity) / Math.max(light(m.color), 1e-3);
-  return [m.color.r, m.color.g, m.color.b, (m.roughness ?? 0.9) * (m.roughnessMap ? WORN : 1), m.metalness ?? 0, Math.min(MOST_GLOW, glow), m.bumpMap ? GRAINED : m.roughnessMap ? RUBBED : 0];
+  return [m.color.r, m.color.g, m.color.b, (m.roughness ?? 0.9) * (m.roughnessMap ? WORN : 1), m.metalness ?? 0, Math.min(MOST_GLOW, glow), m.map && m.map.image === stained?.image ? STAINED : m.bumpMap ? GRAINED : m.roughnessMap ? RUBBED : 0];
 }
 
 const corners: number[] = [], meshes: object[] = [], place = new THREE.Vector3(), way = new THREE.Vector3(), own = new THREE.Matrix4(), one = new THREE.Matrix4(), turn = new THREE.Matrix3();
@@ -103,14 +119,14 @@ for (const [node, it] of nodes.entries()) {
         }
       }
     }
-    meshes.push({ node, kind: kindOf(paint), part: part ? parts.indexOf(part) : -1, paint: paintOf(paint).map((v) => +v.toFixed(4)), two: paint.side === THREE.DoubleSide, clear: paint.transparent, first, count: corners.length / 8 - first });
+    meshes.push({ node, kind: kindOf(paint), part: part ? parts.indexOf(part) : -1, paint: paintOf(paint).map((v) => +v.toFixed(4)), two: paint.side === THREE.DoubleSide, clear: paint.transparent, holes: holesOf(paint), first, count: corners.length / 8 - first });
   }
 }
 
 fs.mkdirSync(out, { recursive: true });
 fs.writeFileSync(path.join(out, `${id}.bin`), Float32Array.from(corners));
 fs.writeFileSync(path.join(out, `${id}.json`), JSON.stringify({
-  nodes: nodes.length, lights: WINDOW_LIGHTS, lean: cab.card?.lean ?? null,
+  nodes: nodes.length, stains: stained?.repeat.x, lights: WINDOW_LIGHTS, lean: cab.card?.lean ?? null,
   parts: parts.map((it) => ({ node: nodes.indexOf(it), frame: [0, 4, 8, 12].flatMap((k) => it.matrixWorld.elements.slice(k, k + 3)) })),
   meshes,
 }));

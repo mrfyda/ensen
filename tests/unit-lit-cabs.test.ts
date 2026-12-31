@@ -68,19 +68,21 @@ describe.each([...LIT_CABS])("the cab of the %s", (id) => {
     for (const { part } of more.rods) if (part) assert.ok(shapes.has(part), part);
   });
 
-  it("has its windows where light can come in: open right through, and facing the Driver", () => {
-    const ray = new THREE.Raycaster(), v = (p: Vec) => new THREE.Vector3(...p);
+  it("has its windows where light can come in: seen by the Driver, and open but for their edges", () => {
+    const ray = new THREE.Raycaster(), v = (p: Vec) => new THREE.Vector3(...p), over = [-0.75, -0.25, 0.25, 0.75];
     assert.ok(more.windows.length > 1);
     for (const { at, x, y } of more.windows) {
-      const inwards = v(x).cross(v(y)).normalize(), eye = v(at).negate();
+      const eye = v(at).negate(), inwards = v(x).cross(v(y)).normalize();
       assert.ok(inwards.dot(eye) > 0, `${at} faces away`);
-      for (const [a, b] of [[0, 0], [0.9, 0], [-0.9, 0], [0, 0.9], [0, -0.9]]) {
-        const from = v(at).addScaledVector(v(x), a).addScaledVector(v(y), b).addScaledVector(inwards, 0.12);
-        ray.set(from, inwards.clone().negate()); ray.far = 1;
-        // Wipers may be in the way, and further in the hood.
-        const met = ray.intersectObject(all).filter(({ distance }) => distance < 0.11);
-        assert.equal(met.length, 0, `${at} is shut at ${a}, ${b}`);
-      }
+      const met = over.flatMap((a) => over.map((b) => {
+        const way = v(at).addScaledVector(v(x), a).addScaledVector(v(y), b), far = way.length();
+        ray.set(new THREE.Vector3(), way.normalize()); ray.far = far + 1;
+        const [first] = ray.intersectObject(all);
+        return !first ? "open" : first.distance < far - 0.12 ? "hidden" : "shut";
+      }));
+      // Levers, the hood and what stands on it may be in the way; and a window's corners may be round or slanted.
+      const open = met.filter((it) => it === "open").length, shut = met.filter((it) => it === "shut").length;
+      assert.ok(open > 2 && open >= 2 * shut, `${at}: ${open} open, ${shut} shut`);
     }
   });
 });

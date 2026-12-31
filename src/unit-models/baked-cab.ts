@@ -36,6 +36,8 @@ interface Made extends CabShape {
   moves: number[]; frames: number[][];
   /** What bears a picture or changes its looks: the object, how many triangles of `prints` are its, the part it moves with or -1, and what it is. */
   bears: [node: number, triangles: number, part: number, kind: "print" | "screen" | "paper"][];
+  /** How many times a metre the picture is laid that some of its paints have, such as stains (`STAINED` in tools/cab-shapes.ts). */
+  stains?: number;
 }
 
 export interface BakedCab {
@@ -88,6 +90,8 @@ function wearTile(): THREE.Texture {
   }, false);
 }
 const spots = new Float32Array(512 * 512);
+/** How dirty a paint is said to be that bears the cab's tiled picture (tools/cab-shapes.ts). */
+const STAINED = 0.8;
 
 /** Where paint is off, as a picture of its own. */
 function chipTile(): THREE.Texture {
@@ -99,6 +103,9 @@ function chipTile(): THREE.Texture {
 const FRAGMENT = `
 varying vec4 vFinish; varying vec3 vSpot; varying vec3 vFace; varying vec3 vAt;
 uniform sampler2D wearMap, chipMap; uniform vec3 cabSky; uniform float cabRest;
+#ifdef STAINS
+uniform sampler2D stainMap;
+#endif
 #ifdef LIGHT_MAP
 varying vec2 vLit; uniform sampler2D lightPicture;
 #else
@@ -185,6 +192,9 @@ function cabMaterial(kind: "room" | "corners" | "moving" | "cloth" | "prints" | 
         vec4 worn = texture2D(wearMap, spot * 1.7);
         worn.b = mix(0.5, worn.b, 0.75 * min(1.0, 2.0 * vFinish.z) * (1.0 - 0.8 * bare));
         float chip = 0.0;
+        #ifdef STAINS
+        diffuseColor.rgb *= mix(vec3(1.0), texture2D(stainMap, spot * STAINS).rgb, step(abs(vFinish.z - ${STAINED}), 0.05));
+        #endif
         #else
         vec4 worn = texture2D(wearMap, spot * 3.1);
         float chip = smoothstep(1.06 - 0.62 * vFinish.z, 1.09 - 0.62 * vFinish.z, texture2D(chipMap, spot * 5.3).r) * step(0.05, vFinish.z);
@@ -274,7 +284,7 @@ const SHEET: THREE.MeshStandardMaterialParameters = { transparent: true, depthWr
 const standing = (twelve: number[]) => new THREE.Matrix4().fromArray(twelve.flatMap((v, i) => (i % 3 === 2 ? [v, i === 11 ? 1 : 0] : [v])));
 
 /** Loads the file and its light map, and builds all of the cab but what is drawn by the game. `asCode`: to look as those lit live, which shine all over; else only small things do. */
-async function shapesOf<M extends CabShape & Pick<More, "moving">>(file: string, lightMap: string, asCode: boolean, emittersOf: (more: M) => Emitter[] = () => []) {
+async function shapesOf<M extends CabShape & Pick<More, "moving"> & Pick<Made, "stains">>(file: string, lightMap: string, asCode: boolean, emittersOf: (more: M) => Emitter[] = () => []) {
   const [shapes, light] = await Promise.all([loadShapes(file), new THREE.TextureLoader().loadAsync(lightMap)]);
   const more = shapes.more as unknown as M, { eye, moving } = more, group = new THREE.Group(), root = new THREE.Group(), names = Object.keys(moving);
   root.position.fromArray(eye).negate();
@@ -286,9 +296,9 @@ async function shapesOf<M extends CabShape & Pick<More, "moving">>(file: string,
   for (const t of [wear, chips]) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.anisotropy = 8; t.needsUpdate = true; }
   // After the parts one more, which never moves.
   const rest = names.map((n) => standing(moving[n])), stand = [...rest.map((m) => m.clone()), new THREE.Matrix4()], sky = new THREE.Color(), cabRest = { value: 0 }, straight = new THREE.Matrix3();
-  const rays = new CabRays(more, emittersOf(more)), code = { ...SHINE, AS_CODE: "" };
+  const rays = new CabRays(more, emittersOf(more)), code = { ...SHINE, AS_CODE: "", ...(more.stains ? { STAINS: more.stains.toFixed(2) } : {}) }, stainMap = { value: null as THREE.Texture | null };
   const large = asCode ? { ...rays.defines, ...code } : rays.defines, small = asCode ? large : { ...rays.defines, ...SHINE };
-  const uniforms: Record<string, THREE.IUniform> = { ...rays.uniforms, wearMap: { value: wear }, chipMap: { value: chips }, lightPicture: { value: light }, cabSky: { value: sky }, cabRest, parts: { value: stand }, normalMatrix_: { value: straight } };
+  const uniforms: Record<string, THREE.IUniform> = { ...rays.uniforms, wearMap: { value: wear }, chipMap: { value: chips }, lightPicture: { value: light }, stainMap, cabSky: { value: sky }, cabRest, parts: { value: stand }, normalMatrix_: { value: straight } };
 
   const add = (name: string, geometry: THREE.BufferGeometry, material: THREE.Material, order = 0) => {
     const it = new THREE.Mesh(geometry, material);
@@ -313,7 +323,7 @@ async function shapesOf<M extends CabShape & Pick<More, "moving">>(file: string,
   all[0].onBeforeRender = (_r, _s, camera) => { straight.getNormalMatrix(root.matrixWorld.clone().premultiply(camera.matrixWorldInverse)); };
 
   return {
-    more, group, names, rest, stand, once, add, openings: rays.openings,
+    more, group, names, rest, stand, once, add, stainMap, openings: rays.openings,
     /** For what is drawn by the game. `parts`: whether some of it moves. */
     sheet: (map: THREE.Texture, o: THREE.MeshStandardMaterialParameters, parts = false) => cabMaterial("prints", large, uniforms, parts ? stand.length : 0, { map, ...o }),
     light(open: THREE.Color, little: number, into: CabLight | null) {
@@ -366,8 +376,12 @@ const SHARP = 4500;
 const PRINT_MATT = 0.62;
 /** How far a picture is drawn out over its edges, so that no other shows there. */
 const OVER = 3;
+/** What light does not change, only shines: hardly any of it is thrown back. */
+const SHINES_MATT = 0.02;
 type Finish = THREE.MeshStandardMaterial;
-const looksOf = (m: Finish) => `${m.emissiveIntensity} ${m.opacity} ${m.color.getHex()} ${m.emissive.getHex()}`;
+const looksOf = (m: Finish) => `${m.emissiveIntensity} ${m.opacity} ${m.color.getHex()} ${m.emissive?.getHex()}`;
+/** Whether a finish has a tiled picture as its paint, and no lettering. */
+const isStained = (m: Finish) => m.map?.wrapS === THREE.RepeatWrapping;
 
 /** Lays pictures out on one sheet: where each is, in shares of the sheet, from its lower left corner. Without a picture it is a white spot. */
 function onOneSheet(all: Map<THREE.Texture | null, number>): { sheet: THREE.Texture; at: Map<THREE.Texture | null, [x: number, y: number, w: number, h: number]> } {
@@ -439,10 +453,14 @@ export async function litCab(id: string, make: () => Promise<CabModel>): Promise
     let fresh = false;
     for (const it of pieces) {
       const m = it.material;
-      if (it.kind === "paper" || !m.emissive || it.looks === (it.looks = looksOf(m))) continue;
+      if (it.kind === "paper" || it.looks === (it.looks = looksOf(m))) continue;
       fresh = true;
-      const matt = m.map ? PRINT_MATT : 1, [r, g, b] = m.color.toArray().map((v) => v * matt), grey = (c: THREE.Color) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b, glow = (m.emissiveIntensity * grey(m.emissive)) / Math.max(1e-3, grey(m.color) * matt);
-      for (const i of it.corners) { color.setXYZW(i, r, g, b, m.opacity); finish.setXYZW(i, m.roughness, m.metalness, 0, glow); }
+      const shines = m instanceof THREE.MeshBasicMaterial, matt = shines ? SHINES_MATT : m.map ? PRINT_MATT : 1, paint = m.color.clone().multiplyScalar(matt), grey = (c: THREE.Color) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b, thrown = Math.max(1e-3, grey(paint));
+      const own = shines ? 1 : m.emissiveIntensity * grey(m.emissive), glow = shines ? 1 / matt : own / thrown;
+      // A lamp may shine in another colour than its glass has.
+      if (!shines && own > 0) paint.lerp(m.emissive.clone().multiplyScalar(thrown / grey(m.emissive)), own / (own + thrown));
+      const [r, g, b] = paint.toArray();
+      for (const i of it.corners) { color.setXYZW(i, r, g, b, m.opacity); finish.setXYZW(i, m.roughness ?? 1, m.metalness ?? 0, 0, glow); }
     }
     if (fresh) color.needsUpdate = finish.needsUpdate = true;
   };
@@ -470,7 +488,9 @@ export async function litCab(id: string, make: () => Promise<CabModel>): Promise
   }
 
   // From here on it only moves and writes: what it would have been drawn with is let go.
-  const none = new THREE.BufferGeometry(), kept = new Set(pieces.filter(({ kind }) => kind !== "print").map(({ material }) => material));
+  const paints = nodes.flatMap((it) => (it instanceof THREE.Mesh ? [it.material].flat() as Finish[] : []));
+  if (more.stains) cab.stainMap.value = paints.find(isStained)!.map;
+  const none = new THREE.BufferGeometry(), kept = new Set([...pieces.filter(({ kind }) => kind !== "print").map(({ material }) => material), ...paints.filter(isStained)]);
   for (const it of nodes) {
     if (!(it instanceof THREE.Mesh)) continue;
     it.geometry = none;

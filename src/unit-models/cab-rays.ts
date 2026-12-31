@@ -17,6 +17,8 @@ export interface CabShape {
   rods: { a: THREE.Vector3Tuple; b: THREE.Vector3Tuple; r: number; part?: string }[];
   /** Whose light it is where little of the window lights reaches a place: of the highest, which come in over a hood, or, left out, of all alike. */
   reach?: "highest";
+  /** How much of the sun's light counts, for an eye that so much light of the sky has made used to more; left out, all. */
+  sun?: number;
 }
 /** A face that lights what is round it: its middle, which way it looks, and how much it gives, by its size. */
 export interface Emitter { at: THREE.Vector3; out: THREE.Vector3; color: THREE.Color }
@@ -265,12 +267,12 @@ export class CabRays {
     }
     this.seen.image.data!.set(seen);
     this.seen.needsUpdate = true;
-    const shines = sun.color.r > 0 && seen.some((v) => v > 2);
+    const dimmed = this.shape.sun ?? 1, shines = sun.color.r > 0 && seen.some((v) => v > 2);
     let n = 0;
     const add = (at: THREE.Vector3, sizeM: number, color: THREE.Color, times: number) => {
       u.lightAt.value[n].set(at.x + this.eye.x, at.y + this.eye.y, at.z + this.eye.z, sizeM); u.lightColor.value[n++].copy(color).multiplyScalar(times);
     };
-    if (shines) add(sun.way.clone().multiplyScalar(SUN_M), sun.softness * SUN_M, sun.color, SUN_IN * SUN_M ** 2);
+    if (shines) add(sun.way.clone().multiplyScalar(SUN_M), sun.softness * SUN_M, sun.color, SUN_IN * dimmed * SUN_M ** 2);
     for (const { at, color, sizeM } of lamps) add(at, sizeM, color, LAMPS_IN);
     u.sunOn.value = shines ? 1 : 0; u.lightCount.value = n;
     if (!shines) return 0;
@@ -280,6 +282,6 @@ export class CabRays {
       for (let i = 0; i < ALONG * 4; i++) mean += seen[row * ALONG * 4 + i] / (255 * ALONG * 4);
       enters += mean * 4 * Math.max(0, -new THREE.Vector3().crossVectors(x, y).dot(sun.way));
     });
-    return enters * 0.0042 * SUN_IN * (0.3 * sun.color.r + 0.6 * sun.color.g + 0.1 * sun.color.b);
+    return enters * 0.0042 * SUN_IN * dimmed * (0.3 * sun.color.r + 0.6 * sun.color.g + 0.1 * sun.color.b);
   }
 }

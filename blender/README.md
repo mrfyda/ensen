@@ -45,15 +45,18 @@ The other cabs keep the shapes that `src/unit-models/<id>-cab.ts` gives them. Bl
 
 ```sh
 node tools/cab-shapes.ts cp-ute-3150 /tmp/cab               # takes the cab out of the game's code; no browser
-python -I blender/from_code.py /tmp/cab cp-ute-3150 512      # the light in it, 75 s; 32 in place of 512 for a quick look
+python -I blender/from_code.py /tmp/cab cp-ute-3150 512      # the light in it, 2 min; 32 in place of 512 for a quick look
 python -I blender/pack.py /tmp/cab/cp-ute-3150-cab.raw.glb assets/models/cp-ute-3150-cab.glbz /tmp/cab/cp-ute-3150-cab.json
 cp /tmp/cab/cp-ute-3150-cab.webp assets/models/
 ```
 
 and the train's id goes into `LIT_CABS` (`src/content/trains.ts`). No cab has to say anything about itself: `cab-shapes.ts` drives it through every notch, speed and
 warning to see what moves, lights up or is written anew, and `lib/sight.py` finds its windows (up to eight), the edges of its hood and desk, its levers, and what
-stands before the windows, by lines of sight. What it found is printed: compare that with the cab, and see that hardly any of the sky seen is in none of the windows.
-They are meant to look as they do when the game lights them live. So the picture has two lights beside each other: that of the sky, and how far the game's own lights in place
+stands before the windows, by lines of sight. It shifts, leans and sizes each window until the sky seen from all places round the Driver's eye is in them and the walls are not,
+and prints how much is amiss: one or two hundredths are usual. A lining whose windows are cut out of its picture counts as a wall with those holes; a tiled picture, such as
+stains, is laid over its paints by the game, one for each cab. Where the light on a face changes evenly it is not cut up.
+They are meant to look as they do when the game lights them live, and `from_code.py` takes so much of the sky's light that they are as bright; where that is little,
+for much of it comes in, the sun counts for less by as much. So the picture has two lights beside each other: that of the sky, and how far the game's own lights in place
 of the windows reach (`src/route/window-lights.ts`), from which `cab-rays.ts` works out their glint; and what is polished mirrors the same made-up room as in the cabs lit live.
 In the game (`litCab` in `src/unit-models/baked-cab.ts`) the cab is made as ever, but it is not drawn: it goes on moving its parts and writing on its displays, and the file's shapes follow.
 

@@ -2,6 +2,9 @@
 
 All in metres from the Driver's eye: x right, y up, z back.
 """
+import copy
+import functools
+
 import numpy as np
 from mathutils import Vector
 from mathutils.bvhtree import BVHTree
@@ -31,14 +34,20 @@ def heads(tree, eye=(0, 0, 0), n=24, seed=3):
     return out
 
 
-def windows(tree, places):
-    """The openings seen from these places, as (middle, half its width, half its height, how round) whose width by its height faces the cab, and the gaps."""
+def windows(tree, whole, places):
+    """The openings seen from these places, as (middle, half its width, half its height, how round) whose width by its height faces the cab, the gaps, and what is seen of the walls.
+
+    `tree` has the walls alone, `whole` also what is small or bears a picture and may close a hole in a desk.
+    """
     yaw, pitch = np.radians(np.arange(-180, 180, GRID)), np.radians(np.arange(-60, 76, GRID))
     a, b = np.meshgrid(yaw, pitch)
     ways = np.stack([-np.sin(a) * np.cos(b), np.sin(b), -np.cos(a) * np.cos(b)], -1)
     solid = np.cos(b) * np.radians(GRID) ** 2
     reach = [_reach(tree, at, ways.reshape(-1, 3)).reshape(a.shape) for at in places]
     sky = [np.isinf(far) for far in reach]
+    bare = [free.copy() for free in sky]
+    for at, free in zip(places, bare):
+        free[free] = np.isinf(_reach(whole, at, ways[free]))
     left, tried, rims = [free.copy() for free in sky], [np.zeros_like(free) for free in sky], []
     for at, far, free in zip(places, reach, sky):
         rim = _beside(free) & ~free
@@ -89,7 +98,8 @@ def windows(tree, places):
         seen = np.mean([much([m & c]) > SEEN / 4 for m, c in zip(mine, left)])
         # Past a window something else is met: what stands before that hid some of it.
         past = any((at - a) @ (m := np.cross(x_, y_) / np.linalg.norm(np.cross(x_, y_))) < -0.03 and all(abs((at + (places[0] - at) * ((a - at) @ m) / ((places[0] - at) @ m) - a) @ v) < v @ v + 0.25 * np.linalg.norm(v) for v in (x_, y_)) for a, x_, y_, _ in found)
-        if 4 * size.prod() < SMALLEST or size.min() < 0.04 or clear < 0.6 or new < 0.4 or seen < 0.4 or past:
+        shut = much([m & c for m, c in zip(mine, bare)]) < 0.3 * much([m & c for m, c in zip(mine, sky)])
+        if 4 * size.prod() < SMALLEST or size.min() < 0.04 or clear < 0.6 or new < 0.4 or seen < 0.4 or past or shut:
             gaps.append((int(patch.sum()), at))
             for old, m in zip(tried, mine):
                 old |= m
@@ -99,8 +109,172 @@ def windows(tree, places):
         for c, m in zip(left, through(0.04)):
             c &= ~m
         patches = [None] * len(places)
-    print(f"  {100 * much(left) / much(sky):.1f} % of the sky seen is in none of the windows")
-    return found, gaps
+    fit = _Fit(places, ways, solid, reach, sky, bare)
+    found = fit.better(found, rims)
+    print(f"  {100 * fit.missed:.1f} % of the sky seen is in none of the windows, and {100 * fit.wall:.1f} % as much wall is in them")
+    return found, gaps, _Fit(places, ways, solid, reach, sky, bare, [np.ones_like(free) for free in sky]).walls(found)
+
+
+class _Fit:
+    """Shifts, leans and sizes windows until as much of the sky as may be is seen through them, and no wall: from all places, and as the game's shader sees it (wayOut in cab-rays.ts)."""
+
+    def __init__(self, places, ways, solid, reach, sky, bare, cells=None):
+        """Only the cells of the view near the sky count, or these."""
+        cells = cells or [_beside(free, 6) for free in sky]
+        self.at = np.concatenate([np.tile(p, (c.sum(), 1)) for p, c in zip(places, cells)])
+        self.way = np.concatenate([ways[c] for c in cells])
+        self.much = np.concatenate([solid[c] for c in cells])
+        self.far = np.concatenate([far[c] for far, c in zip(reach, cells)])
+        self.sky, free = (np.concatenate([f[c] for f, c in zip(v, cells)]) for v in (sky, bare))
+        self.much = self.much / (self.much * free).sum() * np.where(self.sky & ~free, 0, 1)
+        self.missed = self.wall = 0.0
+
+    def _through(self, w):
+        """How far it is to a window's wall, how far past its edge, and whether it is met inside."""
+        at, x, y, r = w
+        a, b = np.linalg.norm(x), np.linalg.norm(y)
+        n = np.cross(x / a, y / b)
+        down = self.way @ n
+        with np.errstate(divide="ignore", invalid="ignore"):
+            t = np.where(down < -0.004, ((at @ n) - self.at @ n) / down, np.inf)
+        t[~(t > 0)] = np.inf
+        on = self.at + self.way * np.where(np.isfinite(t), t, 0)[:, None] - at
+        e = np.abs(np.stack([on @ x / a, on @ y / b], 1)) - (a, b)
+        return t, e.max(1), np.linalg.norm(np.maximum(e + r, 0), axis=1) + np.minimum((e + r).max(1), 0) < r
+
+    @staticmethod
+    def _first(one, two):
+        """What is met first of two walls, and of two windows in one wall the nearer."""
+        better = (two[0] < one[0] - 1e-3) | (two[0] <= one[0] + 1e-3) & (two[1] < one[1])
+        return tuple(np.where(better, b, a) for a, b in zip(one, two))
+
+    def _cost(self, met):
+        near, _, inside = met
+        open_ = inside & np.isfinite(near)
+        # What stands in the cab, before the wall, hides both.
+        wall = ~self.sky & (self.far > near - 0.06)
+        self.missed, self.wall = (self.much * (self.sky & ~open_)).sum(), (self.much * (wall & open_)).sum()
+        return self.missed + self.wall
+
+    def _all(self, some):
+        return functools.reduce(self._first, [self._through(w) for w in some])
+
+    def walls(self, some):
+        """Where the lines of sight end in the cab, and not beyond a window."""
+        near, _, inside = self._all(some)
+        here = ~self.sky & ~(inside & (self.far > near))
+        return self.at[here] + self.way[here] * self.far[here][:, None]
+
+    def settle(self, some, free=range(8), steps=range(5), only=None):
+        """One window after another, one of its measures after another, by ever smaller steps."""
+        some, whole = list(some), self
+        for k in steps:
+            # A few of the lines of sight will do for the large steps.
+            self, fine = whole._some(max(1, 8 >> k)), 0.5 ** k
+            cost = self._cost(self._all(some))
+            for _ in range(4):
+                before = cost
+                for j in range(len(some)) if only is None else [only]:
+                    rest = self._all(some[:j] + some[j + 1:]) if len(some) > 1 else None
+                    for what in free:
+                        for way in (1, -1):
+                            while (one := _moved(some[j], what, way * fine)) is not None:
+                                met = self._through(one)
+                                new = self._cost(self._first(rest, met) if rest else met)
+                                if new > cost - 2e-5:
+                                    break
+                                some[j], cost = one, new
+                if before - cost < 3e-4:
+                    break
+        return some, whole._cost(whole._all(some))
+
+    def _some(self, every):
+        """The same with but one in so many lines of sight."""
+        if every == 1:
+            return self
+        few = copy.copy(self)
+        for name in ("at", "way", "much", "far", "sky"):
+            setattr(few, name, getattr(self, name)[::every])
+        few.much = few.much * (self.much.sum() / few.much.sum())
+        return few
+
+    def better(self, found, rims):
+        some, cost = self.settle(found)
+        for _ in range(MOST):
+            own = [self._own(some, j) for j in range(len(some))]
+            j = int(np.argmax(own))
+            if own[j] < AMISS:
+                break
+            # Its wall may have been taken wrongly, or it is a bent screen: several panes side by side.
+            tries = [self.settle(some[:j] + [w] + some[j + 1:], steps=range(2), only=j) for w in _turned(some[j])]
+            tries = [self.settle(min(tries, key=lambda v: v[1])[0], steps=range(1, 5))]
+            if len(some) < MOST:
+                tries.append(self.settle(some[:j] + _halves(some[j]) + some[j + 1:]))
+            if min(c for _, c in tries) > cost - AMISS / 3:
+                break
+            some, cost = min(tries, key=lambda v: v[1])
+        for j in reversed(range(len(some))):
+            if len(some) > 1 and self._cost(self._all(some[:j] + some[j + 1:])) < cost + AMISS / 3:
+                del some[j]
+        # As far out as what is seen round them goes: all of that is to get its light.
+        out = []
+        for at, x, y, r in some:
+            n = np.cross(x, y) / np.linalg.norm(np.cross(x, y))
+            p = rims - at
+            off = (p @ n)[(np.abs(p @ x) < x @ x + 0.1 * np.linalg.norm(x)) & (np.abs(p @ y) < y @ y + 0.1 * np.linalg.norm(y)) & (np.abs(p @ n) < 0.1)]
+            by = 1 + max(0.0, 0.005 - float(np.percentile(off, 1)) if len(off) else 0.0) / max(0.2, -at @ n)
+            out.append((at * by, x * by, y * by, r))
+        return self.settle(out, range(2, 7), range(2, 5))[0]
+
+    def _own(self, some, j):
+        """How much of what is amiss lies about this window."""
+        t, past, _ = self._through(some[j])
+        near, _, inside = self._all(some)
+        open_ = inside & np.isfinite(near)
+        wrong = self.much * np.where(self.sky, ~open_, open_ & (self.far > near - 0.06))
+        return wrong[np.isfinite(t) & (past < 0.3 * min(np.linalg.norm(some[j][1]), np.linalg.norm(some[j][2])) + 0.05)].sum()
+
+
+MOST, AMISS = 8, 0.015                                     # windows; and from what share of the sky on one is looked at again
+
+
+def _halves(w):
+    """A window as two side by side, which lap over each other so that no line shows between them."""
+    at, x, y, r = w
+    lap = 0.02 * x / np.linalg.norm(x)
+    return [(at + s * (x / 2 - lap / 2), x / 2 + lap / 2, y, min(r, 0.02)) for s in (-1, 1)]
+
+
+def _turned(w):
+    """A window in other walls that it may be seen in as well, nearer or further off."""
+    at, x, y, r = w
+    out = []
+    for angle in (-0.9, -0.6, -0.3, 0.3, 0.6, 0.9):
+        c, s = np.cos(angle), np.sin(angle)
+        turn = lambda p: np.array((c * p[0] + s * p[2], p[1], c * p[2] - s * p[0]))
+        out += [(at * k, turn(x) * k, turn(y) * k, r * k) for k in (0.6, 0.8, 1.0)]
+    return out
+
+
+def _moved(w, what, by):
+    """A window with one of its measures changed: its turn, its lean, how far out, its place across and up, its width, its height, how round it is."""
+    at, x, y, r = w
+    a, b = np.linalg.norm(x), np.linalg.norm(y)
+    u, v = x / a, y / b
+    if what < 2:
+        axis, angle = (np.array((0.0, 1, 0)), 0.14 * by) if what == 0 else (u, 0.14 * by)
+        turn = lambda p: p * np.cos(angle) + np.cross(axis, p) * np.sin(angle) + axis * (axis @ p) * (1 - np.cos(angle))
+        x, y = turn(x), turn(y)
+        n = np.cross(x, y) / (a * b)
+        return (at, x, y, r) if abs(n[1]) < 0.75 else None
+    if what < 5:
+        return at + 0.04 * by * (np.cross(u, v), u, v)[what - 2], x, y, r
+    if what == 7:
+        r += 0.03 * by
+        return (at, x, y, r) if 0.005 <= r <= 0.9 * min(a, b) else None
+    size = [a, b]
+    size[what - 5] += 0.03 * by
+    return (at, u * size[0], v * size[1], min(r, 0.9 * min(size))) if min(size) > 0.05 else None
 
 
 SEEN = 0.012                                               # of a sphere's 12.6: what of the sky an opening shows at the least
@@ -234,14 +408,14 @@ def _straight(tree, places, n, x, y, foot, middle, size, more=0.35, deep=0.15):
 BEHIND = 0.03
 
 
-def shell(windows, box):
-    """Flat sheets that close a cab all round but for its windows: triangles. Walls overlap at their ends, and what of them is outside would throw daylight into the corners."""
+def shell(windows, box, walls):
+    """Flat sheets that close a cab all round but for its windows, behind all that is seen of its walls: triangles. Those overlap at their ends, and what of them is outside would throw daylight into the corners."""
     lo, hi = box[0] - 0.002, box[1] + 0.002
     facing = [np.cross(x, y) / np.linalg.norm(np.cross(x, y)) for _, x, y, _ in windows]
     # On a side with a window the sheet lies behind the window, and clear of the wall round it.
     planes = [(np.eye(3)[k] * s, s * (lo if s > 0 else hi)[k], []) for k in range(3) for s in (1, -1) if all(n[k] * s < 0.8 for n in facing)]
     for (at, x, y, _), n in zip(windows, facing):
-        off = at @ n - BEHIND
+        off = min(at @ n - BEHIND, float((walls @ n).min()) - 0.005)
         same = next((i for i, (m, d, _) in enumerate(planes) if m @ n > 0.99 and abs(d - off) < 0.1), None)
         if same is None:
             planes.append((n, off, []))
@@ -252,7 +426,7 @@ def shell(windows, box):
         for (at, x, y, _), n in zip(windows, facing):
             if m @ n > 0.7:
                 onto = lambda v, off: v - n * ((v @ m - off) / (n @ m))
-                holes.append((onto(at, d), *(onto(v * (1 + (0.01 + 1.5 * BEHIND) / np.linalg.norm(v)), 0) for v in (x, y))))
+                holes.append((onto(at, d), *(onto(v * (1 + (0.01 + 1.5 * (at @ m - d)) / np.linalg.norm(v)), 0) for v in (x, y))))
     out = []
     for i, (n, d, holes) in enumerate(planes):
         u = np.cross((0, 1, 0) if abs(n[1]) < 0.9 else (0, 0, 1), n); u /= np.linalg.norm(u)
