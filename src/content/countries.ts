@@ -8,8 +8,18 @@ export interface Country {
   name: string;
   /** Where its network/, scenery/ and timetable/ lie, from the game's own address: nothing, or a path with a slash at its end. */
   folder: string;
-  /** What its operator calls each category of train. */
-  categories: Record<string, string>;
+  /** Where its name stands on the globe. */
+  lat: number;
+  lon: number;
+  /** What its operator calls each category of train, the furthest going first, and the colour of those on the map. */
+  categories: Record<string, { name: string; colour: string }>;
+  /** What its clocks are called, to stand beside the time. Left out where that is Lisbon's. */
+  clock?: string;
+  /** What its trains go by, to go after "by"; and what of its railway is there, where it is not all of it. */
+  times: string;
+  part?: string;
+  /** What the game does not have of it yet, to go with "Not there yet:". */
+  lacks: string[];
   /** What its replacement buses are, to go with "instead of this train". Left out where the timetable has none. */
   bus?: string;
   /** Whose trains there are, and which are missing. */
@@ -23,9 +33,10 @@ export interface Country {
 }
 
 export const PORTUGAL: Country = {
-  id: "portugal", name: "Portugal", folder: "",
+  id: "portugal", name: "Portugal", folder: "", lat: 39.6, lon: -8.2,
   // CP's own names.
-  categories: { AP: "Alfa Pendular", IC: "Intercidades", IR: "InterRegional", R: "Regional", U: "Urbano" },
+  categories: { AP: { name: "Alfa Pendular", colour: "#ff6a58" }, IC: { name: "Intercidades", colour: "#ffd166" }, IR: { name: "InterRegional", colour: "#7ed3ff" }, R: { name: "Regional", colour: "#9be28f" }, U: { name: "Urbano", colour: "#f4f1ea" } },
+  times: "the timetable", lacks: [],
   bus: "CP runs a bus",
   others: "The other trains are CP's, by its timetable. Freight and Fertagus trains are left out: the timetable does not have them.",
   assumed: [],
@@ -37,15 +48,16 @@ export const PORTUGAL: Country = {
 };
 
 const JAPAN: Country = {
-  id: "japan", name: "Japan", folder: "countries/japan/",
-  categories: { Local: "Local" },
-  others: "The other trains are JR West's on this line, by its timetable. Those of JR East at Minami-Otari and of the other lines at Itoigawa are left out.",
-  assumed: ["that no curve and no points have a lower limit than the whole section, as none was found", "that trains arrive half a minute before they leave, as only that is published", "which signals and boards there are: none is drawn"],
+  id: "japan", name: "Japan", folder: "countries/japan/", lat: 36.9, lon: 137.9,
+  categories: { Local: { name: "Local", colour: "#9be28f" } },
+  clock: "JST", times: "times read off a train diagram, to a few minutes", part: "One line so far, JR West's Ōito Line from Minami-Otari to Itoigawa", lacks: ["scenery", "signals and signs"],
+  others: "The other trains are JR West's on this line, by the same diagram. Those of JR East at Minami-Otari and of the other lines at Itoigawa are left out.",
+  assumed: ["that no curve and no points have a lower limit than the whole section, as none was found", "the times, read off a train diagram at Minami-Otari, Hiraiwa and Itoigawa, to a few minutes, and worked out between them", "which signals and boards there are: none is drawn"],
   boards: null,
   credits: [],
 };
 
-const COUNTRIES = [PORTUGAL, JAPAN];
+export const COUNTRIES = [PORTUGAL, JAPAN];
 
 /** The country an address names; without a name it is Portugal. */
 export function countryOf(id: string | null): Country {
@@ -53,3 +65,6 @@ export function countryOf(id: string | null): Country {
   if (!country) throw new Error(`There is no country "${id}" in the game. It has ${COUNTRIES.map((c) => c.id).join(" and ")}.`);
   return country;
 }
+
+/** What comes before a place there in an address of the menu: nothing for Portugal. */
+export const placeIn = ({ id, folder }: Country): string[] => (folder ? [id] : []);

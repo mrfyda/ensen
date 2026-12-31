@@ -2,7 +2,7 @@
 // network. `country` names one other than Portugal, `from` and `to` choose a stretch of the
 // way, and `back` is the address in the menu to go back to.
 
-import { countryOf, PORTUGAL } from "../content/countries.ts";
+import { countryOf, placeIn } from "../content/countries.ts";
 import { MissingFile } from "../content/fetch-json.ts";
 import { filmedStretch } from "../content/film-way.ts";
 import { loadFilms, loadSignals, networkSources } from "../content/network-files.ts";
@@ -122,9 +122,8 @@ function drive(service: TimetabledService<Train>, all: AllTrains, films: FilmAtH
     title: `${label} — ${from ?? calls[0].station.name} → ${to ?? calls.at(-1)!.station.name}`,
     train: unit, units: service.coupledUnits, legs, trip: tripOf(service), film: null, prototype: null,
     traffic,
-    // The menu knows Portugal's trains alone.
-    back: { href: `index.html${back ? `#${back}` : country === PORTUGAL ? `#drive/${encodeURIComponent(taken.station.id)}/${service.number}/${clocks.date(leavesFirst(service))}` : ""}`, label: "Back to the menu" },
-    coming: { title: `${clocks.time(leaves).slice(0, 5)} ${to ?? calls.at(-1)!.station.name}`, under: `${country.categories[service.category]} ${service.number} from ${taken.station.name} with ${withUnits(service.coupledUnits, unit.name)}` },
+    back: { href: `index.html#${back || `drive/${[...placeIn(country), taken.station.id, service.number, clocks.date(leavesFirst(service))].map(encodeURIComponent).join("/")}`}`, label: "Back to the menu" },
+    coming: { title: `${clocks.time(leaves).slice(0, 5)} ${to ?? calls.at(-1)!.station.name}`, under: `${country.categories[service.category].name} ${service.number} from ${taken.station.name} with ${withUnits(service.coupledUnits, unit.name)}` },
     notes: told,
     about: named(service, land),
     assumed: () => [...short, ...told.filter((line) => line === BARE)],
@@ -150,7 +149,7 @@ function guesses(service: TimetabledService<Train>): string[] {
 
 const withUnits = (n: number, name: string) => `${n === 1 ? "a" : n} ${name}`;
 const leavesFirst = (service: TimetabledService<Train>) => service.runs[0].calls[0].dep!;
-const named = (service: TimetabledService<Train>, { country, clocks }: Land) => `${country.categories[service.category]} ${service.number}, ${dayName(clocks.date(leavesFirst(service)), true)}, with ${withUnits(service.coupledUnits, service.unit.name)}.`;
+const named = (service: TimetabledService<Train>, { country, clocks }: Land) => `${country.categories[service.category].name} ${service.number}, ${dayName(clocks.date(leavesFirst(service)), true)}, with ${withUnits(service.coupledUnits, service.unit.name)}.`;
 const instead = (service: TimetabledService<Train>, { country, clocks }: Land) => (service.bus ? [`${country.bus} instead of this train ${clocks.date(leavesFirst(service)) === clocks.date(new Date()) ? "today" : "that day"}.`] : []);
 
 function notes(service: TimetabledService<Train>, land: Land): string[] {

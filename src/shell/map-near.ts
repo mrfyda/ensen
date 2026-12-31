@@ -1,27 +1,26 @@
-// MAP NEAR — the land along the railway as it is from close by: finer pictures of squares of
-// the country (assets/map/near/), fetched when the map comes near, faded in over the coarse
+// MAP NEAR — the land along the railway as it is from close by: finer pictures of squares of a
+// piece of country (assets/map/near/), fetched when the map comes near, faded in over the coarse
 // one and given away again when it is far. Nothing waits for them.
 
 import * as THREE from "three";
 
 import LANDS from "../../assets/map/lands.json";
-import NEAR from "../../assets/map/near.json";
 import { RAD } from "../route/camera-views.ts";
 
 import type { Aim } from "./earth.ts";
 
-const { of, across, up, cells, px, margin } = NEAR, [WEST, SOUTH, EAST, NORTH] = LANDS[of as keyof typeof LANDS].box, KM = { lon: 85, lat: 111 };
+/** So many squares across and up, each of so many cells and pixels a side with a margin that they share, and which of its cells have something to show, row by row from the south-west. */
+interface Squares { of: string; across: number; up: number; cells: number; px: number; margin: number; squares: Record<string, string> }
+const ALL = Object.values(import.meta.glob<Squares>("../../assets/map/near*.json", { import: "default", eager: true })), HOME = "portugal", KM = { lon: 85, lat: 111 };
 /** From so near on they are wanted (km), so many at most, and so many are fetched at once. */
 const FROM_KM = 110, MOST = 12, AT_ONCE = 2, FADES_MS = 500, MOST_MS = 50;
 /** So far about what is looked at, and so far ahead of it, one sees, in shares of how far off it is. */
 const ABOUT = 0.75, AHEAD = 0.2;
 
-/** Which of its cells have something to show, row by row from the south-west. */
-const KEPT = new Map(Object.entries(NEAR.squares).map(([id, rows]) => [id, rows.match(/../g)!.map((row) => parseInt(row, 16))]));
 const placed = (id: string) => id.split("-").map(Number) as [east: number, north: number];
 
 /** `nearer`: the colour of the land at a share of the country from the west and the south. */
-export const NEARER = `
+const nearer = ({ across, up, cells, px, margin }: Squares) => `
   uniform highp sampler2DArray near; uniform sampler2D which, cover;
   vec3 nearer(vec3 coarse, vec2 at) {
     const vec2 SQUARES = vec2(${across}.0, ${up}.0);
@@ -48,16 +47,17 @@ function pictures(size: number, layers: number): THREE.DataArrayTexture {
 }
 
 export class Near {
-  static readonly of = of;
-  readonly uniforms = {
-    near: { value: pictures(1, 1) },
-    which: { value: sheet(across, up, THREE.NearestFilter) },
-    cover: { value: sheet(across * cells + 1, up * cells + 1, THREE.LinearFilter) },
-  };
+  /** Those of the pieces of country that have any. */
+  static readonly all = ALL.map(({ of }) => of);
+  readonly shader: string;
+  readonly uniforms: Record<"near" | "which" | "cover", { value: THREE.DataTexture | THREE.DataArrayTexture }>;
+  private readonly lie: Squares;
+  private readonly box: number[];
+  private readonly kept: Map<string, number[]>;
   private readonly renderer: THREE.WebGLRenderer;
   private readonly still: () => Promise<void>;
   private readonly changed: () => void;
-  private readonly none = this.uniforms.near.value;
+  private readonly none = pictures(1, 1);
   /** Those that are here, each on its layer and as far as it has come in; and those on their way. */
   private readonly here = new Map<string, { layer: number; there: number }>();
   private readonly coming = new Map<string, AbortController>();
@@ -67,7 +67,12 @@ export class Near {
   private last = 0;
 
   /** `still`: nothing moves on the map. `changed`: a picture has come. */
-  constructor(renderer: THREE.WebGLRenderer, still: () => Promise<void>, changed: () => void) {
+  constructor(of: string, renderer: THREE.WebGLRenderer, still: () => Promise<void>, changed: () => void) {
+    const lie = this.lie = ALL.find((it) => it.of === of)!, { across, up, cells } = lie;
+    this.box = LANDS[of as keyof typeof LANDS].box;
+    this.kept = new Map(Object.entries(lie.squares).map(([id, rows]) => [id, rows.match(/../g)!.map((row) => parseInt(row, 16))]));
+    this.shader = nearer(lie);
+    this.uniforms = { near: { value: this.none }, which: { value: sheet(across, up, THREE.NearestFilter) }, cover: { value: sheet(across * cells + 1, up * cells + 1, THREE.LinearFilter) } };
     this.renderer = renderer;
     this.still = still;
     this.changed = changed;
@@ -75,8 +80,8 @@ export class Near {
 
   /** The land that is looked at, or will be as soon as the camera is there. */
   want({ lat, lon, range, tilt, turn }: Aim): void {
-    const ahead = AHEAD * range * Math.sin(tilt * RAD), x = lon + (ahead * Math.sin(turn * RAD)) / KM.lon, y = lat + (ahead * Math.cos(turn * RAD)) / KM.lat, w = (EAST - WEST) / across, h = (NORTH - SOUTH) / up;
-    this.wanted = range > FROM_KM ? [] : [...KEPT.keys()].map((id) => {
+    const { lie: { across, up }, box: [WEST, SOUTH, EAST, NORTH] } = this, ahead = AHEAD * range * Math.sin(tilt * RAD), x = lon + (ahead * Math.sin(turn * RAD)) / KM.lon, y = lat + (ahead * Math.cos(turn * RAD)) / KM.lat, w = (EAST - WEST) / across, h = (NORTH - SOUTH) / up;
+    this.wanted = range > FROM_KM ? [] : [...this.kept.keys()].map((id) => {
       const [i, j] = placed(id), [dx, dy] = [Math.abs(WEST + w * (i + 0.5) - x) - w / 2, Math.abs(SOUTH + h * (j + 0.5) - y) - h / 2];
       return { id, km: Math.hypot(Math.max(0, dx) * KM.lon, Math.max(0, dy) * KM.lat) };
     }).filter(({ km }) => km < ABOUT * range).sort((a, b) => a.km - b.km).slice(0, MOST).map(({ id }) => id);
@@ -99,7 +104,7 @@ export class Near {
     const way = new AbortController();
     this.coming.set(id, way);
     try {
-      const { FILES } = await import("./near-files.ts"), file = await fetch(FILES[`../../assets/map/near/${id}.webp`], { signal: way.signal });
+      const { FILES } = await import("./near-files.ts"), file = await fetch(FILES[`../../assets/map/near/${this.lie.of === HOME ? "" : `${this.lie.of}/`}${id}.webp`], { signal: way.signal });
       if (!file.ok) throw new Error(`${file.status}`);
       const blob = await file.blob();
       await this.still();
@@ -114,7 +119,7 @@ export class Near {
     this.changed();
   }
   private put(id: string, picture: ImageBitmap) {
-    const { near, which } = this.uniforms, taken = new Set([...this.here.values()].map(({ layer }) => layer)), layer = Array.from({ length: MOST }, (_, i) => i).find((i) => !taken.has(i));
+    const { near, which } = this.uniforms, { px, across } = this.lie, taken = new Set([...this.here.values()].map(({ layer }) => layer)), layer = Array.from({ length: MOST }, (_, i) => i).find((i) => !taken.has(i));
     if (layer === undefined) return;
     if (near.value === this.none) near.value = pictures(px, MOST);
     this.renderer.copyTextureToTexture(new THREE.Texture(picture), near.value, null, new THREE.Vector3(0, 0, layer));
@@ -145,10 +150,10 @@ export class Near {
   }
   /** A corner of a cell is there as far as all the cells about it are, and so no edge of theirs is seen. */
   private lay() {
-    const [w, h] = [across * cells, up * cells], there = new Uint8Array(w * h), { cover } = this.uniforms, corners = (cover.value.image.data as Uint8Array).fill(0);
+    const { across, up, cells } = this.lie, [w, h] = [across * cells, up * cells], there = new Uint8Array(w * h), { cover } = this.uniforms, corners = (cover.value.image.data as Uint8Array).fill(0);
     for (const [id, it] of this.here) {
       const [i, j] = placed(id);
-      KEPT.get(id)!.forEach((row, y) => { for (let x = 0; x < cells; x++) if (row & (1 << x)) there[(j * cells + y) * w + i * cells + x] = Math.round(255 * it.there); });
+      this.kept.get(id)!.forEach((row, y) => { for (let x = 0; x < cells; x++) if (row & (1 << x)) there[(j * cells + y) * w + i * cells + x] = Math.round(255 * it.there); });
     }
     for (let y = 1; y < h; y++) for (let x = 1; x < w; x++) {
       const at = y * w + x;

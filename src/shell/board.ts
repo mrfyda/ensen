@@ -1,12 +1,9 @@
 // ─────────────────────────────────────────────────────────────────────────
 //  BOARD — the stations a name can mean and how much of a main station each is, and the
-//  words for times, days and distances. Every clock reading here is Lisbon's.
+//  words for times, days and distances.
 // ─────────────────────────────────────────────────────────────────────────
 
-import { PORTUGAL } from "../content/countries.ts";
-import { clocksOf } from "../content/timetable.ts";
-
-import type { Call, Station, TimetabledTrain } from "../content/timetable.ts";
+import type { Call, Clocks, Station, TimetabledTrain } from "../content/timetable.ts";
 import type { Timetable } from "../../schemas/types.js";
 
 export type TrainWithCalls = TimetabledTrain & { calls: Call[] };
@@ -19,17 +16,17 @@ export interface Board {
   weight(id: string): number;
 }
 
-export const CATEGORIES = PORTUGAL.categories;
-
-const MINUTE = 60_000, DAY = 86_400_000, FOUND = 10;
+const MINUTE = 60_000, DAY = 86_400_000;
+export const FOUND = 10;
 
 const words = (name: string) =>
-  name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  name.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
 /** Every word of `typed` starts a word of `name`: "sao ben" finds Porto São Bento. */
 const means = (typed: string[], name: string[]) => typed.every((t) => name.some((w) => w.startsWith(t)));
 
 export function openBoard(tt: Timetable): Board {
-  const names = tt.stations.map((s) => words(s.name));
+  // By either of its names.
+  const names = tt.stations.map((s) => [s.name, ...(s.local ? [s.local] : [])].map(words));
   const byId = new Map(tt.stations.map((s, i) => [s.id, i]));
 
   // How much of a main station each one is: the trains that start or end there, times the places they go.
@@ -43,11 +40,8 @@ export function openBoard(tt: Timetable): Board {
 
   function find(typed: string): Station[] {
     const asked = words(typed), whole = asked.join(" ");
-    const rank = (i: number) => {
-      const name = names[i].join(" ");
-      return name === whole ? 0 : name.startsWith(whole) ? 1 : 2;
-    };
-    return tt.stations.map((_, i) => i).filter((i) => means(asked, names[i]))
+    const rank = (i: number) => Math.min(...names[i].map((it) => it.join(" ")).map((name) => (name === whole ? 0 : name.startsWith(whole) ? 1 : 2)));
+    return tt.stations.map((_, i) => i).filter((i) => names[i].some((name) => means(asked, name)))
       .sort((a, b) => (asked.length ? rank(a) - rank(b) : 0) || weight[b] - weight[a])
       .slice(0, FOUND).map((i) => tt.stations[i]);
   }
@@ -60,11 +54,8 @@ export function openBoard(tt: Timetable): Board {
 }
 
 // ── Words for times, days and distances ───────────────────────────────────
-/** Lisbon's clock at a moment, in hours and minutes. */
-export const lisbonClock = (at: Date) => lisbonTimeOf(at).slice(0, 5);
-
-/** The same with seconds. */
-export const lisbonTimeOf = clocksOf({}).time;
+/** What clocks read at a moment, in hours and minutes. */
+export const clockAt = (clocks: Clocks, at: Date) => clocks.time(at).slice(0, 5);
 
 const DATE = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long" });
 const DATE_YEAR = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "long", day: "numeric", month: "long", year: "numeric" });

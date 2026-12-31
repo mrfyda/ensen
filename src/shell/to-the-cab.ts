@@ -3,12 +3,14 @@
 
 import * as WayIn from "../route/way-in.ts";
 import { serviceHref } from "../content/hrefs.ts";
+import { placeIn } from "../content/countries.ts";
 import { hashOf } from "./addresses.ts";
-import { CATEGORIES, lisbonClock } from "./board.ts";
+import { clockAt } from "./board.ts";
 import { need } from "./dom.ts";
+import { nameOf } from "./out.ts";
 
-import type { TrainWithCalls } from "./board.ts";
 import type { Coming } from "../route/way-in.ts";
+import type { Train } from "./railway.ts";
 
 export interface Way {
   href: string;
@@ -23,11 +25,11 @@ export interface Way {
 }
 
 /** Where a train is taken up, and what is said of it on the way. */
-export function wayTo(train: TrainWithCalls, at: number, back = hashOf("drive", train.calls[at].station.id, train.number, train.date)): Pick<Way, "href" | "coming" | "back"> {
-  const { station, dep } = train.calls[at];
+export function wayTo(train: Train, at: number, back = hashOf("drive", ...placeIn(train.rail.country), train.calls[at].station.id, train.number, train.date)): Pick<Way, "href" | "coming" | "back"> {
+  const { station, dep } = train.calls[at], { country, clocks } = train.rail;
   return {
-    href: serviceHref(train.number, train.date, { from: at ? station.name : null, back }), back: `index.html#${back}`,
-    coming: { title: `${lisbonClock(dep!)} ${train.calls.at(-1)!.station.name}`, under: `${CATEGORIES[train.category]} ${train.number} from ${station.name}` },
+    href: serviceHref(train.number, train.date, { country: placeIn(country)[0], from: at ? station.name : null, back }), back: `index.html#${back}`,
+    coming: { title: `${clockAt(clocks, dep!)} ${train.calls.at(-1)!.station.name}`, under: `${nameOf(train)} from ${station.name}` },
   };
 }
 

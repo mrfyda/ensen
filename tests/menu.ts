@@ -3,7 +3,8 @@
 //
 //  Walks through the menu by its keys, from the first moment on, while everything is still
 //  being loaded, and counts what a Player feels of it: how long each key waited for its
-//  picture, and how long the page was busy with something else. Then starts a drive.
+//  picture, and how long the page was busy with something else. Then starts a drive, and one
+//  in Japan. By a server of `pnpm dev` it is an hour when trains are out in both countries.
 //  Fails if a key waited longer than 50 ms, or if the page complained.
 // ─────────────────────────────────────────────────────────────────────────
 
@@ -12,7 +13,7 @@ import { parseArgs } from "node:util";
 import { browse } from "./game-page.ts";
 
 const { values: o, positionals: [url = "http://localhost:5173/"] } = parseArgs({ allowPositionals: true, options: { firefox: { type: "string" }, ratio: { type: "string", default: "1" } } });
-const MOST_MS = 50, GAP_MS = 230, DRIVE_MS = 60_000;
+const AT = "?at=2027-01-12T10:00:00Z", MOST_MS = 50, GAP_MS = 230, DRIVE_MS = 60_000;
 
 /** Put in the page before its own scripts. A key's time ends when the picture after it has been handed over; the page is busy as long as a message to itself does not come. */
 const COUNT = `{
@@ -29,6 +30,8 @@ const WALK: [where: string, keys: string, restMs: number][] = [
   ["drive, loading", "Enter ArrowDown ArrowDown ArrowRight ArrowDown ArrowUp", 0],
   ["drive", "ArrowDown ArrowDown ArrowRight ArrowRight ArrowLeft ArrowLeft ArrowUp", 2500],
   ["a station by typing", "e n t r e ArrowDown ArrowUp Enter ArrowDown ArrowDown ArrowRight", 1500],
+  ["a station in Japan by typing", "n e c h i Enter ArrowDown ArrowDown ArrowRight ArrowLeft", 3500],
+  ["back to Portugal by typing", "e n t r e Enter ArrowDown", 2500],
   ["home", "Escape ArrowDown ArrowUp", 4000],
   ["the depot", "ArrowDown ArrowDown ArrowDown Enter ArrowDown ArrowDown ArrowRight ArrowLeft ArrowDown ArrowDown", 0],
   ["a train in the depot, coming", "Enter ArrowRight ArrowRight", 5000],
@@ -41,6 +44,9 @@ const WALK: [where: string, keys: string, restMs: number][] = [
   ["watch, a train", "Enter ArrowDown ArrowDown + -", 1500],
   ["watch, going beside it", "Enter c c", 9000],
   ["watch, beside it", "c c c c c", 3000],
+  ["watch, Japan", "Escape Escape Escape ArrowDown Enter ArrowDown ArrowUp ArrowRight ArrowLeft", 3500],
+  ["watch, a train in Japan", "Enter ArrowDown + -", 1500],
+  ["watch, going beside it in Japan", "Enter c c", 8000],
   ["watch, and out", "Escape Escape Escape Escape", 1500],
   ["cab rides", "ArrowDown Enter ArrowDown ArrowDown Enter", 2500],
   ["a ride", "ArrowDown ArrowDown ArrowUp ArrowUp ArrowUp", 2500],
@@ -64,7 +70,7 @@ type Count = { keys: [string, string, number][]; busy: [string, number][] };
 let late = 0;
 try {
   await page.addInitScript(COUNT);
-  await page.goto(url);
+  await page.goto(url.includes("?") ? url : url + AT);
   await page.waitForSelector("#words nav button");
   for (const [where, keys, rest] of WALK) {
     await page.evaluate(`__count.where = ${JSON.stringify(where)}`);
@@ -82,6 +88,10 @@ try {
   await page.evaluate("location.hash = ''");
   await page.waitForFunction("document.querySelector('.next')?.textContent");
   await drives(" ", "a drive", "#words nav button");
+  await page.evaluate("location.hash = '#drive/japan/nechi'");
+  await page.waitForFunction("document.querySelector('.drive .trains li') && document.querySelector('#where').textContent.includes('Nechi')");
+  await drives("Enter", "a drive in Japan", ".drive .start");
+  if (!page.url().includes("#drive/japan/nechi/")) said.push(`it came back to ${page.url()}`);
 } finally { await browser.close(); }
 if (said.length) console.log([...new Set(said)].join("\n"));
 process.exitCode = late || said.length ? 1 : 0;
