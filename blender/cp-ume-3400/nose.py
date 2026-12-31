@@ -130,7 +130,7 @@ def _front(v):
     lamps[..., 1] = bumper[..., 1] = v[:, None]
     k = 1 - ease((v - 1.380) / 0.100)
     line = lamps * (1 - k)[:, None, None] + bumper * k[:, None, None]
-    line[:, 0, 2] += (line[:, 1, 2] - 0.6) * ease((v - 1.50) / 0.12)     # higher up it begins at the mask's edge
+    line[:, 0, 2] += (line[:, 1, 2] - 0.6) * ease((v - 1.53) / 0.10)     # higher up it begins at the mask's edge
     return line
 
 

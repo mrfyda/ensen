@@ -19,7 +19,7 @@ def roof(kit, car):
     x0, x1 = GAP, 15.17 if car == "end" else MIDDLE_M - GAP
     whole, e = kit.fine > 0.5, 0.0015
     for s in (1, -1):
-        grid(kit, "body", [[(x, y, s * z) for x in np.linspace(x0 - e, x1 + e, 7)] for y, z in RAIL], ROOFING, flip=s < 0, crease=35, whole=True)
+        grid(kit, "body", [[(x, y, s * z) for x in np.linspace(x0 - e, x1 + e, 5)] for y, z in RAIL], ROOFING, flip=s < 0, crease=35, whole=True)
         for q in RAIL_JOINTS:
             grid(kit, "body", [[(x, 3.83 + (y - 3.83) * 1.012, s * (1.16 + (z - 1.16) * 1.008)) for x in (q - 0.006, q + 0.006)] for y, z in RAIL[2:12]], GAP_, flip=s < 0, whole=True)
         # The gap between it and the side.
@@ -87,7 +87,7 @@ RISE = np.array([(16.410, 3.785), (16.402, 3.803), (16.365, 3.842), (16.28, 3.88
 
 def cab_roof(kit):
     """Behind the shell the yellow goes on as a narrow strip, and a grey fairing rises out of it into the mouldings of the roof."""
-    n = 49 if kit.fine > 0.5 else 25
+    n = 39 if kit.fine > 0.5 else 25
     # The joint over the roof, a hand of yellow behind it, and beside the fairing down to the roof's edge.
     j = curve(JOINT, np.linspace(3.76, 4.55, 24))
     line = np.vstack([j * [1, 1, -1], j[::-1][1:]])
@@ -102,7 +102,7 @@ def cab_roof(kit):
     grid(kit, "body", np.array(rows), YELLOW, out=(0, 1, 0), crease=40, whole=True)
     grid(kit, "body", [front + [0.004, 0.0008, 0], front + [-0.004, 0.0008, 0]], GAP_, out=(0, 1, 0), whole=True)
     # The fairing: at each place its section grows into that of the mouldings' edge and the crest between them.
-    m = 31 if kit.fine > 0.5 else 15
+    m = 23 if kit.fine > 0.5 else 15
     rail = np.array([(3.712, 1.376), (3.755, 1.387), (3.800, 1.368), (3.850, 1.320), (3.900, 1.248), (3.940, 1.160), (3.966, 1.075), (3.99, 0.98), (4.012, .84), (4.034, .55), (4.048, .27), (4.055, 0.0)])
     length = np.r_[0, np.cumsum(np.hypot(*np.diff(rail, axis=0).T))]
     q = np.linspace(0, 1, m)

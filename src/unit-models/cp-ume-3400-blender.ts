@@ -33,7 +33,7 @@ const LOW_M = 0.59, ROOF_M = 3.98, CONTACT_WIRE_M = 5.5;
 /** How far a leaf goes along the side (m): clear of its opening, as on one that stands open at São Bento. */
 const LEAF_M = 0.80;
 /** What its windows mirror, a little bronze: by eye, beside the yellow train that one at São Bento shows in its glass. */
-const COAT: Coat = [0.22, 0.198, 0.165];
+const COAT: Coat = [0.20, 0.188, 0.165];
 /** What the sign was photographed saying, on 3426 and others. */
 const AS_PHOTOGRAPHED = { "Porto São Bento": "P. S. Bento", "Porto Campanhã": "P. Campanha" };
 
@@ -48,7 +48,7 @@ const MARKS = {
   uic0: [0, 1045, 880, 115], uic1: [890, 1045, 880, 115], uic2: [0, 1165, 880, 115], uic3: [890, 1165, 880, 115],
   box0: [1200, 280, 72, 262], box1: [1280, 280, 72, 262],
 } satisfies Record<string, At>;
-const INK = "#24272b", WHITE = "#eceeec", SANS = "Helvetica, Arial, sans-serif", NARROW = '"Avenir Next Condensed", "Arial Narrow", Helvetica, sans-serif';
+const INK = "#0f1114", WHITE = "#eceeec", SANS = "Helvetica, Arial, sans-serif", NARROW = '"Avenir Next Condensed", "Arial Narrow", Helvetica, sans-serif';
 
 /** The numbers of a Unit's cars, front to back: 90 94 5 003477-4 on the leading car of 3427, 90 94 5 003473-3 on one of 3423. ASSUMED: those of the cars between. */
 export function uicNumbers(unit: string): string[][] {
@@ -201,7 +201,7 @@ export default async (): Promise<UnitModel> => {
     return of === car && (name === form || /^(door-\w+-(ahead|behind)|lens-(head|tail)-\w+|mirror-\w+)$/.test(name)) ? [[name, all] as const] : [];
   }))))])) as Record<Car, ReturnType<typeof formsOf>[]>;
 
-  const letters = perText((number) => new THREE.MeshStandardMaterial({ map: canvasTexture(SHEET.wide, SHEET.high, (c) => paintMarks(c, number), true), transparent: true, roughness: 0.8, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
+  const letters = perText((number) => new THREE.MeshPhysicalMaterial({ map: canvasTexture(SHEET.wide, SHEET.high, (c) => paintMarks(c, number), true), transparent: true, roughness: 0.9, specularIntensity: 0.25, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 }));
   const sign = perText((says) => new THREE.MeshBasicMaterial({
     map: canvasTexture(1514, 159, (c) => {
       c.fillStyle = "#000"; c.fillRect(0, 0, 1514, 159);

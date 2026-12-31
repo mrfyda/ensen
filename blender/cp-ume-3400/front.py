@@ -102,7 +102,7 @@ def shell(kit, side):
     chin = at.front([(float(edge_z(y)), y) for y in (1.60, 1.575, 1.553, 1.535, 1.525)] + [(0.24, 1.518), (0, 1.518)])
     outline = np.vstack([arch, field, foot, joint, over, rim, chin])
 
-    lamp = at.front(dense(np.vstack([CLUSTER, CLUSTER[:1]]), 0.06)[:-1])
+    lamp = at.front(dense(np.vstack([CLUSTER, CLUSTER[:1]]), 0.035)[:-1])
     lines = [[(u, v) for v in np.r_[np.arange(0.93, 1.38, 0.11), np.arange(1.385, 1.50, 0.016), np.arange(1.52, 1.98, 0.09), BROW_Y - 0.012, BROW_Y - 0.006, BROW_Y, BROW_Y + 0.02, BROW_Y + 0.05, np.arange(2.1, 3.2, 0.17), np.arange(3.2, 4.5, 0.10)]] for u in (np.r_[-0.45, -0.25, np.arange(0.05, 1.15, 0.10), np.arange(1.2, 1.9, 0.23)] if whole else np.r_[-0.3, np.arange(0.1, 1.9, 0.22)])]
     levels = np.r_[1.0, 1.17, 1.32, np.arange(1.385, 1.50, 0.016), 1.62, 1.80, BROW_Y - 0.012, BROW_Y - 0.006, BROW_Y, BROW_Y + 0.02, BROW_Y + 0.05, np.arange(2.15, 3.2, 0.18), np.arange(3.24, 4.5, 0.10)]
     lines += [[(u, v) for u in np.linspace(-0.6, REACH, 28 if whole else 16)] for v in (levels if whole else levels[::2])]
@@ -143,7 +143,7 @@ def shell(kit, side):
 def grille(kit, skin, at, field):
     """The grey field beside the coupler: five rolled louvres before a dark plate."""
     z0, z1, y0, y1 = GRILLE
-    grey = APRON.but(grime=0.75)
+    grey = APRON.but(grime=0.4)
     edge = np.vstack([at.front([(z0, y0), (0.95, y0), (z1 + 0.004, y0)]), at.front([(z1 + 0.004, 1.1), (z1 + 0.004, y1 - 0.04), (z1 - 0.01, y1 - 0.01), (z1 - 0.04, y1 + 0.004), (0.95, y1 + 0.004), (z0, y1 + 0.004)]), at.front(RIM[(RIM[:, 1] > y0) & (RIM[:, 1] < y1 + 1e-6)][::-1])])
     w0, w1, h0, h1 = 0.795, 1.205, 0.935, 1.222
     ring = lambda d: at.front(dense([(w0 - d, h0 - d), (w1 + d, h0 - d), (w1 + d, h1 + d), (w0 - d, h1 + d), (w0 - d, h0 - d)], 0.14)[:-1])
@@ -173,10 +173,10 @@ def cluster(kit, skin, at, lamp, side):
     pane = np.vstack([[(1.380, 1.938)], pane[pane[:, 0] < 1.36], [(1.378, 1.522)]])
     pane = at.front(dense(np.vstack([pane, pane[:1]]), 0.05)[:-1])
     lamp = np.asarray(lamp)
-    p, n = skin.base(lamp[:, 0], lamp[:, 1]), skin.normal(lamp[:, 0], lamp[:, 1]) * [1, 0, 1]
+    p, n = skin.base(lamp[:, 0], lamp[:, 1]), skin.normal(lamp[:, 0], lamp[:, 1]) * [1, 0, 0.4]
     rows = np.stack([p, p - n / np.linalg.norm(n, axis=1, keepdims=True) * 0.03])
     grid(kit, "body", np.concatenate([rows, rows[:, :1]], 1), YELLOW.but(grime=0.9), flip=(area(lamp) > 0) == (side > 0), crease=60, whole=True)
-    skin.panel(kit, "body", grown(lamp if area(lamp) > 0 else lamp[::-1], 0.002), frame, [pane], h=-0.007, step=(0.08, 0.08))
+    skin.panel(kit, "body", grown(lamp if area(lamp) > 0 else lamp[::-1], 0.006), frame, [pane], h=-0.007, step=(0.08, 0.08))
     skin.sweep(kit, "body", pane, [(-0.001, -0.10), (-0.001, -0.014), (0.004, -0.0065)], frame, crease=60)
     skin.panel(kit, "body", pane, Paint("#0d0e10", 0.45, 0.1, 0.2), h=-0.095, step=(0.12, 0.12))
     skin.panel(kit, "cover-glass", pane, None, h=-0.010, step=(0.07, 0.07))
@@ -189,7 +189,7 @@ def cluster(kit, skin, at, lamp, side):
     o = np.array(HEAD_AT) * [1, 1, side] + [-0.012, 0, 0]
     lathe(kit, "body", o, ahead, [(0.07, -0.062), (0.099, -0.062), (0.099, 0.004), (0.095, 0.009), (0.084, 0.009), (0.079, 0.002)], CHROME.but(rough=0.25), 32)
     lathe(kit, f"lens-head-{name}", o, ahead, [(0.0795, 0.001), (0.070, -0.022), (0.052, -0.042), (0.030, -0.054), (0.014, -0.058)], CHROME.but(rough=0.12), 28)
-    lathe(kit, "body", o, ahead, [(0.021, -0.057), (0.021, -0.028), (0.016, -0.020), (0, -0.018)], CHROME, 14)
+    lathe(kit, f"lens-head-{name}", o, ahead, [(0.021, -0.057), (0.021, -0.028), (0.016, -0.020), (0, -0.018)], CHROME, 14)
     for k in range(3 if kit.fine > 0.5 else 0):
         t = 0.5 + k * 2.094
         lathe(kit, "body", o + [0.009, 0.089 * np.sin(t), 0.089 * np.cos(t)], ahead, [(0.006, 0), (0.005, 0.003), (0, 0.003)], IRON, 6)
@@ -373,12 +373,12 @@ def pocket(kit):
             step = rows.copy()                               # the grey ends a little behind the yellow
             step[0, i, 0] -= 0.011 * (j is not deep)
             step[1, i, 0] -= 0.011 * (k is soft)
-            for rows, part, colour in ((step, slice(0, i + 1), APRON.but(grime=0.8)), (rows, slice(i, n), YELLOW.but(grime=0.9) if paint is None else APRON.but(colour="#202429", grime=0.8))):
+            for rows, part, colour in ((step, slice(0, i + 1), APRON.but(grime=0.25)), (rows, slice(i, n), YELLOW.but(grime=0.9) if paint is None else APRON.but(colour="#15181c", grime=0.2))):
                 grid(kit, "body", rows[:, part], colour, flip=s > 0, crease=45, whole=True)
     # The steel frame, and the dark behind it with a few pipes.
     ring = np.vstack([b, (b * [-1, 1])[::-1][1:-1]])
-    plate(kit, "body", ring, 0.012, lambda x, y, h: np.stack([ahead - 0.008 + h, y, -x], -1), Paint("#5d5f5e", 0.45, 0.6, 0.8), holes=[grown(ring if area(ring) > 0 else ring[::-1], -0.028)], edge=0.004)
-    dark = Paint("#121314", 0.9, 0.1, 0.4)
+    plate(kit, "body", ring, 0.012, lambda x, y, h: np.stack([ahead - 0.008 + h, y, -x], -1), Paint("#34332f", 0.5, 0.45, 0.6), holes=[grown(ring if area(ring) > 0 else ring[::-1], -0.020)], edge=0.004)
+    dark = Paint("#0c0d0e", 0.9, 0.1, 0.1)
     far = ahead - 0.62
     box(kit, "body", far - 0.02, far, 0.42, 1.46, -0.72, 0.72, dark, 0)
     for s in (-1, 1):
@@ -394,10 +394,10 @@ def pocket(kit):
 def coupler(kit):
     """A Scharfenberg head as photographed close by on a 3400: cone and funnel in one plate, a box of contacts on either side, a lid over all and the bar that lets go."""
     X, y, z0 = END_M, 1.062, -0.009
-    iron, plate_ = Paint("#33312f", 0.42, 0.65, 0.75), Paint("#6e6960", 0.5, 0.55, 0.85)
+    iron, plate_ = Paint("#1d1c1b", 0.5, 0.5, 0.5), Paint("#6b6357", 0.55, 0.45, 0.7)
     greased, black = Paint("#1b1a19", 0.25, 0.7, 0.3), Paint("#17181a", 0.4, 0.1, 0.4)
-    rod(kit, "body", (X - 1.30, y, z0), (X - 0.30, y, z0), 0.095, iron, 18)
-    rod(kit, "body", (X - 0.60, y, z0), (X - 0.36, y, z0), 0.14, iron, 20, edge=0.02)
+    rod(kit, "body", (X - 1.30, y, z0), (X - 0.30, y, z0), 0.080, iron, 14)
+    rod(kit, "body", (X - 0.60, y, z0), (X - 0.36, y, z0), 0.11, iron, 16, edge=0.02)
     cone, hole = z0 + 0.109, z0 - 0.108
     turn = np.linspace(0, 2 * np.pi, 30, endpoint=False)
     ring = np.c_[hole + 0.106 * np.cos(turn), y - 0.004 + 0.106 * np.sin(turn)]
@@ -412,7 +412,7 @@ def coupler(kit):
     for v in (y + 0.104, y - 0.118):
         lathe(kit, "body", (X - 0.015, v, z0), (1, 0, 0), [(0.027, 0), (0.027, 0.012), (0.021, 0.014), (0.012, 0.014), (0.011, 0.002), (0, 0.002)], greased.but(colour="#4a4843"), 16)
     # The lid, bent down at its front, on bolts.
-    lid = Paint("#2d3033", 0.5, 0.25, 0.9)
+    lid = Paint("#1f2123", 0.5, 0.2, 0.6)
     top = rounded([(X - 0.34, -0.33), (X - 0.10, -0.395), (X - 0.005, -0.375), (X - 0.005, 0.375), (X - 0.10, 0.395), (X - 0.34, 0.33)], 0.03, 3)
     plate(kit, "body", top, 0.010, lambda u, v, h: np.stack([u, y + 0.170 + h, v], -1), lid, edge=0.004, back=True)
     if kit.fine > 0.5:
