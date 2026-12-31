@@ -59,8 +59,8 @@ export type ToMap =
   | { over: [x: number, y: number] | null }
   | { pick: [x: number, y: number] }
   | { rest: boolean }
-  /** Down to where the drive begins, which usually takes so long to load (ms). */
-  | { enter: number };
+  /** Down to where the drive begins, which usually takes so long to load (ms); or to the train that one goes along with, and then the words stay. */
+  | { enter: number; beside: boolean };
 /** `picked`: a station, a train or a place, whichever the map shows. */
 export type FromMap = { ready: true } | { moves: boolean } | { over: string | null } | { picked: string } | { failed: string };
 
@@ -70,8 +70,8 @@ const PICTURE_MS = 15;
 const FLIGHT_MS = 1300, FAR_FLIGHT_MS = 2600, SUN_MS = 30_000, FADES_MS = 500, FINEST = 2, LAND_WAITS_MS = 3000;
 /** The land is looked at from no nearer and no further (km), and how near a pointer has to be to what it means (px). */
 const NEAREST_KM = 12, FURTHEST_KM = 40_000, TO_POINT_PX = 20;
-/** On the way into a cab it comes as near as the pictures of the land are sharp (km). */
-const ENTER_KM = 26;
+/** On the way into a cab it comes as near as the pictures of the land are sharp, and to a train beside it nearer, for it begins there from near by (km). */
+const ENTER_KM = 26, BESIDE_KM = 15;
 /** The whole country, and how a line is looked at: from the south, and from so near at most (km). */
 const COUNTRY = { lat: 39.5, lon: -8.25, tilt: 28, turn: 0, wideKm: 300, tallKm: 450 }, TILT = 36, NEAR_KM = 34;
 /** Beside a train: from how near and how far, and from how low; and so for the line of a film. */
@@ -92,7 +92,7 @@ let net: LineMaterial | null = null, way: LineSegments2 | null = null, spots: Sp
 let aim: Aim = { ...COUNTRY, range: 1500 }, level = 0, flight: { a: Aim; b: Aim; levelA: number; sunA: THREE.Vector3; began: number; ms: number } | null = null, looksAt = "";
 /** Whether the camera is on its way, and what waits until it is not. */
 let onTheMove = false, waiting: (() => void)[] = [];
-let entering: { usualMs: number; since: number; from: Aim; to: Aim; level: number } | null = null, gone = 0, fastest = 0, moved = false;
+let entering: { usualMs: number; since: number; from: Aim; to: Aim; level: number; beside: boolean } | null = null, gone = 0, fastest = 0, moved = false;
 
 const now = () => Date.now() + shift;
 const country = () => pieces.get("portugal") ?? null;
@@ -310,9 +310,11 @@ function draw(t = performance.now()) {
   const goes = along() ? placeOf(chosen()) : null;
   sunny(goal);
   if (entering) {
-    gone = goneAt(t - entering.since, entering.usualMs);
-    aim = flown(entering.from, entering.to, gone, grown(entering.from, entering.to, gone));
-    level = mix(entering.level, levelAt(entering.to), gone);
+    const f = goneAt(t - entering.since, entering.usualMs);
+    if (goes) Object.assign(entering.to, goes);
+    aim = flown(entering.from, entering.to, f, grown(entering.from, entering.to, f));
+    level = mix(entering.level, levelAt(entering.to), f);
+    if (!entering.beside) gone = f;
     sun.value.copy(goal);
   } else if (flight) {
     const f = THREE.MathUtils.clamp((t - flight.began) / flight.ms, 0, 1), e = eased(f);
@@ -458,12 +460,12 @@ function start(): Place {
   if ("drive" in shows) return byId.get(shows.drive?.calls[shows.drive.at] ?? shows.here) ?? COUNTRY;
   return "film" in shows ? shows.stops[0] : placeOf(chosen()) ?? aim;
 }
-function enter(usualMs: number) {
+function enter(usualMs: number, beside: boolean) {
   if (!ready || calm || entering) return;
   const { lat, lon } = start();
-  // From here on all that is fetched is for the drive.
+  // From here on all that is fetched is for the drive, or for the world beside the train.
   near.stop();
-  entering = { usualMs, since: performance.now(), from: { ...aim }, to: { lat, lon, range: ENTER_KM, tilt: 58, turn: aim.turn }, level };
+  entering = { usualMs, since: performance.now(), from: { ...aim }, to: { lat, lon, range: beside ? BESIDE_KM : ENTER_KM, tilt: 58, turn: aim.turn }, level, beside };
   moves(true);
   poke();
 }
@@ -476,11 +478,16 @@ self.onmessage = ({ data }: MessageEvent<ToMap>) => {
   else if ("stations" in data) { stations = data.stations; byId = new Map(stations.map((s) => [s.id, s])); arrived(); }
   else if ("trains" in data) { moving = data.trains; if (ways) trains = new Trains(moving, ways); light(); }
   else if ("shift" in data) { shift = data.shift; poke(); }
-  else if ("shows" in data) { shows = data.shows; if (over) post({ over: over = null }); arrived(); go(); void bring().catch(failed); }
+  else if ("shows" in data) {
+    shows = data.shows;
+    // Up again from a train that was gone along with.
+    if (entering?.beside) { entering = null; looksAt = ""; }
+    if (over) post({ over: over = null }); arrived(); go(); void bring().catch(failed);
+  }
   else if ("drag" in data) drag(data.drag, data.turning);
   else if ("zoom" in data) zoom(data.zoom);
   else if ("pick" in data) { const id = nearest(data.pick); if (id) post({ picked: id }); }
   else if ("over" in data) { const id = data.over && nearest(data.over); if (id !== over) { post({ over: over = id }); poke(); } }
-  else if ("enter" in data) enter(data.enter);
+  else if ("enter" in data) enter(data.enter, data.beside);
   else { resting = data.rest; poke(); }
 };

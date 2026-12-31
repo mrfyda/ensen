@@ -276,9 +276,10 @@ export class NearTrack {
 
   // ── Tunnels, each worked out whole, whichever stretch asks first ────────
   private async bores(a: number, b: number): Promise<Bore[]> {
-    let lo = a, hi = b, dark: Span[] = [], cut: ReturnType<NearTrack["cut"]>;
+    let lo = a, hi = b, dark: Span[] = [], pieces: Piece[], cut: ReturnType<NearTrack["cut"]>;
     for (;;) {
-      cut = this.cut(await this.load(lo, hi), lo, hi);
+      pieces = await this.load(lo, hi);
+      cut = this.cut(pieces, lo, hi);
       dark = merged(cut.tracks.flatMap((t) => (t.dark.includes(true) ? spans(t.dark, 0).map(([i, j]): Span => {
         const { s } = cut.line.trace(t.p.slice(2 * i, 2 * j + 2));
         return [Math.min(...s), Math.max(...s)];
@@ -293,7 +294,8 @@ export class NearTrack {
       if (known()) continue;
       await this.ground.near(this.line, from - 60, to + 60);
       if (known()) continue;                          // another stretch asked meanwhile
-      this.clusters.push({ from, to, bores: findBores(cut.line, cut.tracks, from - 60, to + 60) });
+      const platforms = pieces.flatMap((piece) => piece.platforms).flatMap((raw) => this.platform(raw, mappedAs(raw), cut.line, cut.tracks, []) ?? []);
+      this.clusters.push({ from, to, bores: findBores(cut.line, cut.tracks, from - 60, to + 60, platforms) });
     }
     return this.clusters.filter((c) => c.to > a && c.from < b).flatMap((c) => c.bores).sort((p, q) => p.from - q.from || p.left[0] - q.left[0]);
   }

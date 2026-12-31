@@ -6,7 +6,7 @@ import { asElement, page, surface as standIn } from "./page-stand-in.ts";
 import { parseClock } from "../engine/service-runner.ts";
 import { eased, mix, RAD, SETTLED_S } from "../route/camera-views.ts";
 import { goneAt } from "../route/glide.ts";
-import { hear, waitsFor } from "../route/start-steps.ts";
+import { hear, startsAs } from "../route/start-steps.ts";
 import { timetabledDrive } from "../route/timetabled-drive.ts";
 import { PLAIN_EYE } from "../route/view-3d.ts";
 import { saloonNight } from "../unit-models/saloon.ts";
@@ -215,9 +215,11 @@ async function open({ open: shown, look: first, canvas, cab: forCab, ...o }: Ext
   cabCanvas = forCab;
   named = first;
   fit(o.window);
-  waitsFor("service", "trains", "world", "card");
+  startsAs(first ? "platform" : "beside");
   hear(({ share, said }) => post({ share, said }));
   drive = await timetabledDrive(new URLSearchParams({ service: String(shown.number), date: shown.date }));
+  // To make it holds the graphics up, and a train that goes would stand still meanwhile.
+  const hasCab = along && makeCab().catch(() => {});
   // A train that changes ends is there on the half of its way that it is on.
   let done = 0;
   const halves = drive.legs.map(({ runner }) => {
@@ -249,6 +251,9 @@ async function open({ open: shown, look: first, canvas, cab: forCab, ...o }: Ext
     go(named, 0);
   }
   draw(0);
+  // A map that moves gives way to it: it has to go on evenly from the first picture that is seen.
+  await hasCab;
+  if (along) for (let i = 0; i < 2; i++) { await drawn(view.canvas); tick(); draw(0); }
   hear(null);
   begun = true;
   if (sitting) void seat().catch(failed);

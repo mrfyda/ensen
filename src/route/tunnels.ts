@@ -16,7 +16,7 @@ import type { RouteTrack } from "../../schemas/types.js";
 import type { Alignment } from "./alignment.ts";
 import type { Place } from "./ribbon.ts";
 
-export type Bore = NonNullable<RouteTrack["tunnels"]>[number];
+export type Bore = NonNullable<RouteTrack["tunnels"]>[number] & { /** From where to where along our path platforms lie in it. */ stop?: number[] };
 /** Across a bore: its walls, in metres right of our path, its rails' height above the sea and its roof's above them. */
 export interface Across { left: number; right: number; z: number; roof: number }
 /** An end of a bore that opens to the air. `out` is 1 where our path leaves it there, and `day` between which places across it daylight comes in: not where another bore goes on. A tunnel that goes on as a covered way has a mouth with none: there the hill over it ends. */
@@ -73,6 +73,11 @@ export class Tunnels {
     return off > a.left && off < a.right && Math.abs(z - a.z) < 1.5;
   }
   at(s: number, off: number, z: number): Bore | undefined { return this.bores.find((b) => this.holds(b, s, off, z)); }
+  /** Whether a platform is under the ground: its middle is in a bore that goes round it. */
+  hall({ outline: p, z }: { outline: number[]; z: number[] }): boolean {
+    const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length, { s, off } = this.line.locate(mean(p.filter((_, i) => i % 2 === 0)), mean(p.filter((_, i) => i % 2 === 1)));
+    return !!this.at(s, off, mean(z) - 1)?.stop;
+  }
 
   /** How much of the daylight is gone at a place in a bore: 0 at its mouths and outside, 1 deep inside. */
   dark(s: number, off: number, z: number): number {

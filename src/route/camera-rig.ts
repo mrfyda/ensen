@@ -29,6 +29,8 @@ const RAISED_M = 8, RAISED_LOW_M = 0.4, LOW_M = 5;
 const PULLED = 0.4, PULL = 0.025;
 /** Behind the last car in a tunnel, and before the nose; and from how far before a mouth it goes over to that (m). */
 const TAIL_M = 14, BEFORE_M = 8, MOUTH_M = 40;
+/** In the hall of a station, no further from the middle of our track than this: before the columns along its middle. */
+const BY_EDGE_M = 4;
 /** So far inside a mouth there is still daylight on the last car (m). */
 const LIT_M = 12;
 /** Without a train to be seen for longer than this, no view but the one ahead is kept (s). */
@@ -397,7 +399,8 @@ export class CameraRig {
     const share = smooth(tunnels.underCover(at, p.z, MOUTH_M));
     if (!share) return null;
     const bore = tunnels.at(at, 0, p.z), wall = bore && tunnels.across(bore, at);
-    const off = wall && wall.right - wall.left > 7 ? (wall.left + wall.right) / 2 : 0;       // between two tracks; on the only one
+    const middle = wall && wall.right - wall.left > 7 ? (wall.left + wall.right) / 2 : 0;       // between two tracks; on the only one
+    const off = bore?.stop ? Math.max(-BY_EDGE_M, Math.min(BY_EDGE_M, middle)) : middle;
     const end = line.at(view === "ahead" ? s - 3 : s - this.trainM + 3), eye = { x: p.x + Math.sin(p.heading) * off, y: p.y - Math.cos(p.heading) * off, z: p.z + 2.6 };
     return { pose: aimed(eye, { x: end.x, y: end.y, z: end.z + 2 }, LENS[view].fov), share };
   }

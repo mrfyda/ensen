@@ -8,8 +8,8 @@ import { made } from "./screen.ts";
 /** So many rows are seen all at once. */
 const SHORT = 6;
 
-/** `head` stands over a row with which something new begins: a day, a railway. `says` is read out instead of its words. */
-export interface Row { row: string; head?: string; says?: string }
+/** `head` stands over a row with which something new begins: a day, a railway. `says` is read out instead of its words. By its `key` a row is known again when the list is filled anew. */
+export interface Row { row: string; head?: string; says?: string; key?: string }
 
 export class List {
   readonly root: HTMLElement;
@@ -24,15 +24,16 @@ export class List {
     this.open = open;
   }
 
-  /** Puts up other rows, one of them chosen, and says nothing of it. */
+  /** Puts up other rows, one of them chosen, and says nothing of it. What is looked at stays where it is: the chosen row, or if that is out of sight the first that is not. */
   fill(rows: Row[], on: number): void {
-    const top = this.root.scrollTop;
-    this.root.innerHTML = rows.map(({ row, head, says }, i) => `${head ? `<li class="head" role="presentation">${head}</li>` : ""}<li role="option" id="row-${i}"${says ? ` aria-label="${attr(says)}"` : ""}>${row}</li>`).join("");
+    const { scrollTop: top, clientHeight: high } = this.root, was = this.rows[this.on], held = [was, ...this.rows].find((li) => li?.dataset.key && li.offsetTop + li.offsetHeight > top && li.offsetTop < top + high), from = held && held.offsetTop - top;
+    this.root.innerHTML = rows.map(({ row, head, says, key }, i) => `${head ? `<li class="head" role="presentation">${head}</li>` : ""}<li role="option" id="row-${i}"${key ? ` data-key="${attr(key)}"` : ""}${says ? ` aria-label="${attr(says)}"` : ""}>${row}</li>`).join("");
     this.root.classList.toggle("short", rows.length <= SHORT);
     this.rows = $$("[role=option]", this.root);
     this.rows.forEach((li, i) => { li.onclick = () => { if (i === this.on) this.open(); else this.choose(i); }; });
-    this.root.scrollTop = top;
-    this.mark(on);
+    const again = held && this.rows.find((li) => li.dataset.key === held.dataset.key);
+    this.root.scrollTop = again ? again.offsetTop - from! : top;
+    this.mark(on, !was?.dataset.key || (held === was && !again));
   }
   choose(i: number): void {
     if (!this.rows.length) return;
@@ -41,7 +42,7 @@ export class List {
   }
   step(by: number): void { this.choose(stepped(this.rows.length, this.on, by)); }
 
-  private mark(i: number) {
+  private mark(i: number, brings = true) {
     const was = this.rows[this.on], li = this.rows[this.on = i];
     was?.classList.remove("on");
     was?.setAttribute("aria-selected", "false");
@@ -49,6 +50,7 @@ export class List {
     li.classList.add("on");
     li.setAttribute("aria-selected", "true");
     this.root.setAttribute("aria-activedescendant", li.id);
+    if (!brings) return;
     // Before the list is on the page nothing has a place in it.
     if (this.root.isConnected) this.bring(li); else requestAnimationFrame(() => this.bring(li));
   }

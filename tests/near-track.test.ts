@@ -101,6 +101,29 @@ test("a tunnel is the same whole tunnel from whichever side it is come upon", as
   assert.ok(from.some((b) => b.left[0] < 0.1 && b.right[0] > -0.1), "one of them is ours");
 });
 
+test("a tunnel goes round the platforms in it, and minds none that only reaches into its mouth", async () => {
+  // Ours and a track 14 m to its left, each in a tunnel of its own where nothing else is.
+  const stretch = (...platforms: NonNullable<NetworkPiece["platforms"]>) => {
+    const pieces: Record<string, NetworkPiece> = { "0_0": { id: "0_0", lines: [], platforms, sections: [track(1, 0, 3000, NORTH), track(2, 0, 3000, NORTH + 14)] }, "1_0": { id: "1_0", lines: [], sections: [track(4, 3000, 6000, NORTH), track(5, 3000, 6000, NORTH + 14)] } };
+    return new NearTrack(RUN, INDEX, async (id) => pieces[id], (v) => v, { at: hill, near: async () => {} }).stretch(2000, 4000);
+  };
+  const alone = (await stretch()).tunnels;
+  assert.equal(alone.length, 2);
+
+  const island = await stretch(box("a", 2700, 2850, NORTH + 1.4, NORTH + 12.6, 1)), [hall] = island.tunnels, t = new Tunnels(island.line, island.tunnels);
+  assert.deepEqual([island.tunnels.length, hall.stop, hall.opens], [1, [2700, 2850], [true, true]]);
+  assert.ok(Math.max(...hall.left) < -13.9 && Math.min(...hall.right) > -0.1, "over both tracks from end to end");
+  assert.ok(t.hall(island.platforms[0]));
+
+  const beside = await stretch(box("a", 2700, 2850, NORTH - 6, NORTH - 1.4, 1)), ours = beside.tunnels.find((b) => b.stop)!, a = new Tunnels(beside.line, [ours]).across(ours, 2775);
+  assert.equal(beside.tunnels.length, 2, "the other track keeps its own");
+  assert.ok(a.right > 5.99 && a.right < 6.1 && Math.abs(a.left + 2.6) < 0.1, `its wall is behind the platform: ${a.left} to ${a.right}`);
+
+  const mouth = await stretch(box("a", 2380, 2520, NORTH + 1.4, NORTH + 12.6, 1));
+  assert.deepEqual(mouth.tunnels, alone);
+  assert.ok(!new Tunnels(mouth.line, mouth.tunnels).hall(mouth.platforms[0]));
+});
+
 test("wires go on over the seam between two stretches from the same masts", async () => {
   const net = railway(), rows = [];
   for (const [from, to] of [[0, 2000], [2000, 4000]]) {
