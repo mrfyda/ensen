@@ -229,6 +229,7 @@ export default (P: TrainProfile): CabModel => {
   });
   // What is behind the lip, over the panels' tops.
   bar([0.005, SHELF - 0.02, -0.158], [0.488, SHELF - 0.018, -0.153], 0.045, 0.004, M.dark, 0.001);
+  bar([0.484, SHELF - 0.018, -0.155], [WALL - 0.004, SHELF - 0.009, -0.013], 0.045, 0.004, M.dark, 0.001);
   panel([0.0005, BENCH, -0.182], [0.56, BENCH, -0.182], [0.0005, SHELF, -0.1495], [0.5, SHELF + 0.004, -0.1395], M.shell);
   mesh(block(0.66, BENCH - SHELF + 0.02, 0.16, 0.002), M.shell, [0.33, (BENCH + SHELF) / 2 - 0.01, -0.264]);
   const END = { foot: [-0.2435, -0.018, 0.152] as Vec, top: [-0.2235, 0.17, 0.004] as Vec, back: [-0.2425, 0.084, -0.176] as Vec, low: [-0.245, -0.018, -0.205] as Vec };
@@ -681,9 +682,11 @@ export default (P: TrainProfile): CabModel => {
   // ── The shell, the Driver's seat arm, and the far side ─────────────────
   const wide = WALL - FAR_WALL, mid = (WALL + FAR_WALL) / 2;
   mesh(new THREE.BoxGeometry(0.02, CEILING - FLOOR, 1.95), M.wall, [FAR_WALL, (CEILING + FLOOR) / 2, 0.525]);
+  // Overhead the windscreen's wall stands further ahead: the far wall and the ceiling follow it there.
+  mesh(new THREE.ShapeGeometry(new THREE.Shape([[0.44, 0.6], [0.585, CEILING + 0.02], [0.44, CEILING + 0.02]].map(([z, y]) => new THREE.Vector2(z, y)))).rotateY(Math.PI / 2), M.wall, [FAR_WALL + 0.0105, 0, 0]);
   mesh(plate(0.24, 0.5).rotateY(Math.PI / 2), standard(0x1b1f22, 0.15), [FAR_WALL + 0.0115, 0.53, 0.107]);
   mesh(new THREE.PlaneGeometry(wide, CEILING - FLOOR).rotateY(Math.PI), M.wall, [mid, (CEILING + FLOOR) / 2, 1.5]);
-  mesh(new THREE.PlaneGeometry(wide, 2).rotateX(Math.PI / 2), M.ceiling, [mid, CEILING, 0.55]);
+  mesh(new THREE.PlaneGeometry(wide, 2.15).rotateX(Math.PI / 2), M.ceiling, [mid, CEILING, 0.475]);
   mesh(new THREE.PlaneGeometry(wide, 2).rotateX(-Math.PI / 2), standard(0x2c2b29, 0.95), [mid, FLOOR, 0.55]);
   {
     const pad = mesh(new THREE.CapsuleGeometry(0.034, 0.24, 10, 24).rotateX(Math.PI / 2), M.seat, [0.52, -0.13, 0.55]);
