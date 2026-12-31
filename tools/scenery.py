@@ -58,7 +58,7 @@ def lay(cell):
     """Step 3 for one square: its heights and splits, kept until its neighbours are known."""
     near = W["wet"].query(box(cell, 60.0))
     water = sorted(((g, W["water"][k]["level"]) for k in near.tolist() for g in A.parts(shapely.intersection(W["water"][k]["shape"], box(cell, 50.0)))), key=lambda v: (-v[1], v[0].bounds))
-    z, close, vague = G.read(W["survey"], W["track"], cell, water, W["region"])
+    z, close, vague = G.read(W["survey"], W["track"], cell, water, W["region"], W.get("zooms", (G.LAND, G.CLOSE)))
     lo = np.array(cell) * float(CELL)
     slabs = [(o, h) for o, h in W["platforms"] if len(o) > 3 and (o.max(0) > lo - 5).all() and (o.min(0) < lo + CELL + 5).all()]
     z, keep = G.bed(z, cell, W["track"], slabs)

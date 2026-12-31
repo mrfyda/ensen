@@ -1,0 +1,42 @@
+# The trains between Minami-Otari and Itoigawa: our own reading of the train diagram in Nagano Prefecture's paper of
+# 28 April 2026, 大糸線の現状について, page 8 (https://www.pref.nagano.lg.jp/kotsu/oitosen/documents/03siryou1.pdf).
+#
+# The diagram has every train, its number and a line for it over Itoigawa, Hiraiwa and Minami-Otari. The lines are vectors:
+# where one crosses the line of a station was read between the two lines of the hours about it, to the nearest half minute.
+# The paper gives no times in figures, and at no other station. Held once against the times that JR West publishes, 43 of
+# the 51 are within three minutes of those, and the worst is six and a half off: 430 at Minami-Otari.
+source: https://www.pref.nagano.lg.jp/kotsu/oitosen/documents/03siryou1.pdf
+credits: "Timetable: read off a train diagram, at three stations and to a few minutes: Nagano Prefecture, 大糸線の現状について, 28 April 2026, page 8. Between those three it is worked out"
+read: 2026-12-31
+from: 2026-04-28
+to: 2027-12-31          # ASSUMED: that they go on like this, every day of the week. The paper names no days on which one does not run
+
+# What the times at the other stations are worked out from (s): the quickest that the KiHa 120 of trains/jrw-kiha120 can do it from
+# one station to the next, within every limit. ASSUMED: that a train is as much slower than that on all of its way, and stops for
+# half a minute; and where two of them are between Hiraiwa and Itoigawa at once, that they pass at Nechi, the only place for it.
+quickest:
+  down: [245, 222, 317, 326, 228, 297, 137, 210]
+  up: [212, 139, 304, 238, 359, 363, 247, 247]
+stopS: 30
+
+# At Hiraiwa when it comes and when it leaves, if it goes on.
+trains:
+  - { number: 420, itoigawa: "06:00", hiraiwa: "06:35:30" }
+  - { number: 421, hiraiwa: "07:05", itoigawa: "07:39" }
+  - { number: 422, hiraiwa: "06:51", minami-otari: "07:22" }
+  - { number: 423, minami-otari: "07:32", hiraiwa: "07:52:30 07:56", itoigawa: "08:32" }
+  - { number: 424, itoigawa: "06:19", hiraiwa: "06:56:30" }
+  - { number: 425, minami-otari: "10:04", hiraiwa: "10:30:30 10:31:30", itoigawa: "11:06" }
+  - { number: 426, itoigawa: "08:53", hiraiwa: "09:31 09:31", minami-otari: "09:55" }
+  - { number: 427, minami-otari: "12:09", hiraiwa: "12:30:30 12:33", itoigawa: "13:09:30" }
+  - { number: 428, itoigawa: "10:30:30", hiraiwa: "11:10 11:09:30", minami-otari: "11:37:30" }
+  - { number: 429, minami-otari: "14:40", hiraiwa: "15:05 15:06", itoigawa: "15:43:30" }
+  - { number: 430, itoigawa: "13:21:30", hiraiwa: "13:51 13:51", minami-otari: "14:28:30" }
+  - { number: 431, minami-otari: "16:23:30", hiraiwa: "16:48:30 16:48:30", itoigawa: "17:19" }
+  - { number: 432, itoigawa: "15:19", hiraiwa: "15:53:30 15:54", minami-otari: "16:15:30" }
+  - { number: 433, minami-otari: "18:32", hiraiwa: "18:54 18:55:30", itoigawa: "19:30:30" }
+  - { number: 434, itoigawa: "17:25:30", hiraiwa: "17:57:30 18:01:30", minami-otari: "18:25" }
+  - { number: 435, hiraiwa: "20:04", itoigawa: "20:39:30" }
+  - { number: 436, itoigawa: "18:54:30", hiraiwa: "19:34" }
+  - { number: 437, minami-otari: "21:19", hiraiwa: "21:40:30 21:40", itoigawa: "22:16:30" }
+  - { number: 438, itoigawa: "20:09:30", hiraiwa: "20:48:30 20:51:30", minami-otari: "21:10" }

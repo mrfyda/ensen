@@ -1,0 +1,65 @@
+# The Ōito Line of JR West, Minami-Otari to Itoigawa: what tools/japan.py has to be told because the map does not have it.
+# By hand; every figure with its source.
+
+# Names as on the map, which writes them as the station signs do. `km` is the operating distance, from the route table of
+# https://ja.wikipedia.org/wiki/大糸線; its whole, 35.3 km, is in Nagano Prefecture's paper of 28 April 2026 too
+# (https://www.pref.nagano.lg.jp/kotsu/oitosen/documents/03siryou1.pdf, page 2). `at` is a node of the map on the track, with its place, and `up`
+# one on the other track, for trains to Minami-Otari. Which tracks: as the cab ride of 2021 in routes/ runs. ASSUMED: that a train
+# to Minami-Otari takes the other one at Nechi, as trains keep left, and the same one at both ends.
+stations:
+  - { id: minami-otari, name: Minami-Otari, local: 南小谷, km: 0.0, at: 267454872, lat: 36.77471, lon: 137.90827 }
+  - { id: nakatsuchi, name: Nakatsuchi, local: 中土, km: 4.0, at: 267454013, lat: 36.80538, lon: 137.90815 }
+  - { id: kita-otari, name: Kita-Otari, local: 北小谷, km: 8.4, at: 267454457, lat: 36.84212, lon: 137.90634 }
+  - { id: hiraiwa, name: Hiraiwa, local: 平岩, km: 14.9, at: 267454015, lat: 36.88715, lon: 137.86541 }
+  - { id: kotaki, name: Kotaki, local: 小滝, km: 21.7, at: 267455179, lat: 36.93794, lon: 137.86004 }
+  - { id: nechi, name: Nechi, local: 根知, km: 25.3, at: 267454007, lat: 36.96677, lon: 137.86696, up: 5987985957 }
+  - { id: kubiki-ono, name: Kubiki-Ōno, local: 頸城大野, km: 30.2, at: 267454739, lat: 37.00605, lon: 137.87254 }
+  - { id: himekawa, name: Himekawa, local: 姫川, km: 32.1, at: 267454181, lat: 37.02037, lon: 137.86087 }
+  - { id: itoigawa, name: Itoigawa, local: 糸魚川, km: 35.3, at: 6110464619, lat: 37.04340, lon: 137.86131 }
+
+# Every train calls at every station between its two ends. Trains can turn back at Hiraiwa: the prefecture's paper, page 2.
+runs:
+  - [minami-otari, itoigawa]
+  - [itoigawa, minami-otari]
+  - [hiraiwa, itoigawa]
+  - [itoigawa, hiraiwa]
+  - [hiraiwa, minami-otari]
+
+# What runs them: the same paper, page 2, has three KiHa 120 here, two in use and one to spare. Single cars: the cab ride of 2021
+# and https://ja.wikipedia.org/wiki/大糸線.
+train: { train: jrw-kiha120, units: 1 }
+
+# JR West, データで見るJR西日本2025, 線区別最高速度, pages 46-47 (https://www.westjr.co.jp/company/info/issue/data/pdf/data2025_05.pdf);
+# the same in the prefecture's paper. The paper names stations, so a limit changes in the middle of one. No document was
+# found for single curves and points: tracks other than the line itself, and the points to them, have no limit here.
+limits:
+  source: "JR West, Data Book 2025 (データで見るJR西日本2025), highest speeds by section, pp. 46-47. Lower limits for single curves and points were not found"
+  kmh:
+    - { from: minami-otari, to: nakatsuchi, kmh: 65 }
+    - { from: nakatsuchi, to: kotaki, kmh: 85 }
+    - { from: kotaki, to: itoigawa, kmh: 65 }
+
+# Special automatic block (特殊自動閉そく方式), one train between two stations, which pass only at Nechi: the prefecture's paper, page 2.
+# `divided`: stations with one track that divide the block all the same. ASSUMED, as the timetable cannot be kept without:
+# of a morning a train leaves Hiraiwa for Minami-Otari while another comes from Nechi to turn back there.
+block:
+  divided: [hiraiwa]
+  source: "Nagano Prefecture, 大糸線の現状について, 28 April 2026, p. 2: special automatic block, trains pass at Nechi only"
+
+# Platforms that the map does not have, as [latitude, longitude] of their corners, read off the aerial photographs of the
+# Geospatial Information Authority of Japan (https://maps.gsi.go.jp/development/ichiran.html#seamlessphoto) to about a metre.
+# At Kubiki-Ōno and Himekawa only the part that was raised, where trains stand.
+platforms:
+  - station: hiraiwa
+    outline: [[36.887135, 137.865390], [36.886995, 137.865501], [36.886812, 137.865620], [36.886646, 137.865706], [36.886607, 137.865728], [36.886603, 137.865651], [36.886661, 137.865629], [36.886826, 137.865552], [36.886998, 137.865449], [36.887128, 137.865363]]
+  - station: nechi
+    outline: [[36.967139, 137.867097], [36.966912, 137.867006], [36.966683, 137.866912], [36.966431, 137.866811], [36.966431, 137.866778], [36.966683, 137.866880], [36.966912, 137.866973], [36.967139, 137.867065]]
+  - station: nechi
+    outline: [[36.967214, 137.867211], [36.966395, 137.866884], [36.966395, 137.866920], [36.967214, 137.867247]]
+  - station: kubiki-ono
+    outline: [[37.006110, 137.872500], [37.005827, 137.872635], [37.005818, 137.872610], [37.006103, 137.872476]]
+  - station: himekawa
+    outline: [[37.020367, 137.860853], [37.020180, 137.861100], [37.020166, 137.861077], [37.020352, 137.860826]]
+
+# Rail to platform where the map does not say. ASSUMED: the usual 760 mm of platforms built for carriages.
+platformM: 0.76

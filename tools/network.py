@@ -21,9 +21,12 @@ same input gives the same files.
      pass every check; what is guessed or coarse is listed.
 
 Map data (c) OpenStreetMap contributors, ODbL 1.0; heights see network_heights.py.
+
+What of this is Portugal's is in PORTUGAL. Another country has a tool of its own that says
+the same of it and calls `build`: tools/japan.py.
 """
 
-import argparse, collections, csv, datetime, functools, gzip, heapq, io, json, math, sys, time, urllib.parse, urllib.request, zipfile
+import argparse, collections, csv, dataclasses, datetime, functools, gzip, heapq, io, json, math, sys, time, urllib.parse, urllib.request, zipfile
 from pathlib import Path
 
 import numpy as np
@@ -32,7 +35,7 @@ import yaml
 from network_heights import COARSE, CREDITS, RAIL, Ground, beside, level, rough, under
 from network_pack import ABOVE, Network as Files, Pack
 from network_parts import Sections
-from network_shape import STEP, TIGHTEST, TURNOUT, Shape, near
+from network_shape import ASTRAY, STEP, TIGHTEST, TURNOUT, Shape, near
 
 QUERY = """[out:json][timeout:170];
 area["ISO3166-1"="PT"][admin_level=2]->.pt;
@@ -61,13 +64,31 @@ OPERATOR = "Comboios de Portugal"
 ROOT = Path(__file__).resolve().parent.parent
 # What a train can run on. Curves: see TIGHTEST. Ramps, over 100 m: IP's Network Statement 2028, Annex 2.3.6, has none on broad gauge
 # above 22 per thousand, rounded down and leaving out short ones; for the metre gauge INF TSI (EU 1299/2014) 4.2.3.3. Vertical curves: 4.2.3.5.
-RAMP = {"1668": 0.025, "1000": 0.035}
+# Gauge 1067: Japan's Ministry of Land (MLIT), interpretation of the technical standards for railways, III-7 (article 18), where no locomotive draws goods.
+RAMP = {"1668": 0.025, "1000": 0.035, "1067": 0.035}
+GAUGES = {"1668": "broad gauge", "1000": "metre gauge", "1067": "gauge 1067"}
 CREST, HOLLOW = 500.0, 900.0
 KINK = 1.0          # degrees of turn at one point that its neighbours do not share
 
 
-def project(lat, lon):
-    """ETRS89 / PT-TM06 (EPSG:3763), Portugal's national grid: true to 2 cm in 100 m everywhere on the mainland."""
+def grid(lat0, lon0, scale=1.0):
+    """A national grid as (project, unproject): transverse Mercator on the GRS80 ellipsoid about an origin, metres east and north of it."""
+    def project(lat, lon):
+        return ahead(lat, lon, lat0, lon0) * scale
+
+    def unproject(p):
+        """Latitude and longitude of points on the grid, to a millimetre: `project`, solved."""
+        p = np.asarray(p, float)
+        lat, lon = lat0 + p[..., 1] / 111030, lon0 + p[..., 0] / 85790
+        for _ in range(6):
+            off = p - project(lat, lon)
+            lat, lon = lat + off[..., 1] / 111030, lon + off[..., 0] / (111320 * np.cos(np.radians(lat)))
+        return lat, lon
+
+    return project, unproject
+
+
+def ahead(lat, lon, lat0, lon0):
     a, f = 6378137.0, 1 / 298.257222101
     n = f / (2 - f)
     A = a / (1 + n) * (1 + n ** 2 / 4 + n ** 4 / 64)
@@ -75,7 +96,7 @@ def project(lat, lon):
     e = 2 * math.sqrt(n) / (1 + n)
 
     def tm(lat, lon):
-        p, l = np.radians(lat), np.radians(np.asarray(lon) - -8.133108333333334)
+        p, l = np.radians(lat), np.radians(np.asarray(lon) - lon0)
         t = np.sinh(np.arctanh(np.sin(p)) - e * np.arctanh(e * np.sin(p)))
         xi, eta = np.arctan2(t, np.cos(l)), np.arctanh(np.sin(l) / np.sqrt(1 + t * t))
         x = A * (eta + sum(c * np.cos(2 * j * xi) * np.sinh(2 * j * eta) for j, c in enumerate(al, 1)))
@@ -83,21 +104,35 @@ def project(lat, lon):
         return x, y
 
     x, y = tm(np.asarray(lat, float), np.asarray(lon, float))
-    return np.stack([x, y - tm(39.66825833333333, -8.133108333333334)[1]], -1)
+    return np.stack([x, y - tm(lat0, lon0)[1]], -1)
 
 
-def unproject(p):
-    """Latitude and longitude of points on the grid, to a millimetre: `project`, solved."""
-    p = np.asarray(p, float)
-    lat, lon = 39.66825833333333 + p[..., 1] / 111030, -8.133108333333334 + p[..., 0] / 85790
-    for _ in range(6):
-        off = p - project(lat, lon)
-        lat, lon = lat + off[..., 1] / 111030, lon + off[..., 0] / (111320 * np.cos(np.radians(lat)))
-    return lat, lon
+@dataclasses.dataclass
+class Country:
+    """What a build has to be told of a country."""
+    who: str                                    # whose timetable it is, for the report
+    timetable: str                              # ... and in the credits
+    epsg: str
+    project: object
+    unproject: object
+    query: str                                  # what Overpass is asked for
+    operator: str                               # of the map's train routes that its trains take
+    tool: str
+    gauge: str = "1668"                         # of track that the map gives none
+    ground: type = Ground                       # where heights are read
+    heights: list = dataclasses.field(default_factory=lambda: CREDITS)
+    above: float = ABOVE                        # m from rail to platform where the map does not say
+    astray: float = ASTRAY                      # m that a track may leave the mapped line to be no sharper than a train can take
+    limits: str = ""                            # where the speed limits come from, if not from the map
 
 
-def download(path):
-    r = urllib.request.Request("https://overpass-api.de/api/interpreter", data=urllib.parse.urlencode({"data": QUERY}).encode(),
+# ETRS89 / PT-TM06: true to 2 cm in 100 m everywhere on the mainland.
+project, unproject = grid(39.66825833333333, -8.133108333333334)
+PORTUGAL = Country(who="CP", timetable="CP – Comboios de Portugal, published timetable feed", epsg="EPSG:3763", project=project, unproject=unproject, query=QUERY, operator=OPERATOR, tool="tools/network.py")
+
+
+def download(path, query=QUERY):
+    r = urllib.request.Request("https://overpass-api.de/api/interpreter", data=urllib.parse.urlencode({"data": query}).encode(),
                                headers={"User-Agent": "railway-geometry-script/1.0"})
     with urllib.request.urlopen(r, timeout=200) as f:
         path.write_bytes(f.read())
@@ -123,14 +158,15 @@ class Grid:
 class Network:
     """Track as sections between junctions. Section k is run forwards as 2k and backwards as 2k + 1."""
 
-    def __init__(self, elements):
+    def __init__(self, elements, country=PORTUGAL):
+        self.country = country
         self.ways = [e for e in elements if e["type"] == "way" and e["tags"].get("railway") in ("rail", "narrow_gauge") and len(e["nodes"]) > 1]
         ids, ll = {}, []
         for w in self.ways:
             for n, g in zip(w["nodes"], w["geometry"]):
                 if n not in ids:
                     ids[n] = len(ll); ll.append((g["lat"], g["lon"]))
-        self.ids, self.p = ids, project(*np.array(ll).T)
+        self.ids, self.p = ids, country.project(*np.array(ll).T)
         adj, of = collections.defaultdict(list), {}
         for i, w in enumerate(self.ways):
             for a, b in zip(w["nodes"], w["nodes"][1:]):
@@ -365,7 +401,7 @@ def unloop(net, place, out, trains):
                     o["m"] = sum(l["m"] for l in o["legs"])
 
 
-def platforms(elements):
+def platforms(elements, project=project):
     """Every platform's outline or centre line, sampled every 3 m."""
     out = []
     for e in elements:
@@ -391,7 +427,7 @@ def berths(net, elements, stations):
     grid = Grid(q[:, :2], 25.0)
     where = np.array([p for _, p in stations])
     out = [[] for _ in stations]
-    for p in platforms(elements):
+    for p in platforms(elements, net.country.project):
         d = np.hypot(*(where - p.mean(0)).T); i = int(d.argmin())
         if d[i] > STATION:
             continue
@@ -448,7 +484,7 @@ def routes(net, elements, ids, at):
     of = {w["id"]: i for i, w in enumerate(net.ways)}
     out = []
     for e in elements:
-        if e["type"] != "relation" or e["tags"].get("route") != "train" or OPERATOR not in e["tags"].get("operator", ""):
+        if e["type"] != "relation" or e["tags"].get("route") != "train" or net.country.operator not in e["tags"].get("operator", ""):
             continue
         calls = {}
         for m in e["members"]:
@@ -591,7 +627,7 @@ def posts(net, elements, out):
                 at.append((float((e["tags"].get("railway:position:exact") or e["tags"].get("railway:position", "")).replace(",", ".")), net.ids[e["id"]]))
             except ValueError:
                 pass
-    km, node = np.array([k for k, _ in at]), np.array([n for _, n in at])
+    km, node = np.array([k for k, _ in at]), np.array([n for _, n in at], int)
     line = {}
     for n in node.tolist():
         names = [net.ways[net.of[n, m][0]]["tags"].get("name") for m in net.adj[n]]
@@ -640,27 +676,27 @@ def flaws(net, o, known):
                 out.append("an impossible turn")
         for d in run:
             t = net.ways[net.of[tuple(net.nodes[d >> 1][:2])][0]]["tags"]
-            gauge.add(t.get("gauge") or ("1000" if t["railway"] == "narrow_gauge" else "1668"))
+            gauge.add(t.get("gauge") or ("1000" if t["railway"] == "narrow_gauge" else net.country.gauge))
             if net.closed[d >> 1] > 0.5 and not any(r["on"][d >> 1] for r in known):
                 out.append("track no passenger train uses")
     if len(gauge) > 1:
         out.append("a change of gauge")
     if abs(o["m"] / o["cp"] - 1) > 0.02:
-        out.append("more than 2% off CP's distance")
+        out.append(f"more than 2% off {net.country.who}'s distance")
     if not all([o["platform"], *(l["platform"] for l in o["legs"])]):
         out.append("a call with no platform")
     return sorted(set(out))
 
 
 def ride(net, path):
-    """Drive a path from the files alone: ({fault: (where, what)}, tightest curve, steepest 100 m, metre gauge or not)."""
-    out, tight, steep, narrow = {}, math.inf, 0.0, False
+    """Drive a path from the files alone: ({fault: (where, what)}, tightest curve, steepest 100 m, gauge)."""
+    out, tight, steep, lim = {}, math.inf, 0.0, "1668"
     for run in path["runs"]:
         p, h = [], []
         for i in run["sections"]:
             s = net.section(i)
             q, z = (s["p"], s["h"]) if i > 0 else (s["p"][::-1], s["h"][::-1])
-            narrow |= s.get("gaugeMm", 1668) < 1435
+            lim = min(lim, g) if (g := str(s.get("gaugeMm"))) in RAMP else lim
             if p and (np.abs(p[-1][-1] - q[0]).max() > 0.0015 or abs(h[-1][-1] - z[0]) > 0.0015):
                 out["a break"] = q[0], f"{np.hypot(*(p[-1][-1] - q[0])):.2f} m"
             p.append(q if not p else q[1:]); h.append(z if not h else z[1:])
@@ -676,14 +712,13 @@ def ride(net, path):
         kink = np.degrees(np.abs(turn[1:-1] - (turn[:-2] + turn[2:]) / 2)) * STEP
         radius, grade = 1 / max(np.abs(curve).max(), 1e-9), np.abs(ramp).max()
         tight, steep = min(tight, radius), max(steep, grade)
-        lim = "1000" if narrow else "1668"
         for bad, i, what in ((radius < TIGHTEST[lim] * 0.95, np.abs(curve).argmax() + 2, f"a {radius:.0f} m curve"), (grade > RAMP[lim], np.abs(ramp).argmax() + 10, f"{1000 * grade:.0f} per thousand"),
                              (sag.max() > 1 / HOLLOW or -sag.min() > 1 / CREST, np.abs(sag).argmax() + 2, f"a {1 / max(np.abs(sag).max(), 1e-9):.0f} m vertical curve"), (kink.max() > KINK, kink.argmax() + 1, f"a {kink.max():.1f} degree kink")):
             if bad:
                 out[what.split(" ", 1)[1] if what[0] == "a" else "too steep"] = p[i], what
         if any("platform" not in c for c in run["calls"]):
             out["a call with no platform"] = p[0], ""
-    return out, tight, steep, narrow
+    return out, tight, steep, lim
 
 
 def stretches(shape, samples, on, where, line):
@@ -719,6 +754,13 @@ def main():
     corrections = yaml.safe_load((ROOT / "network/limit-corrections.yaml").read_text())["corrections"]
     if not a.osm.exists():
         download(a.osm)
+    osm = json.loads(a.osm.read_text())
+    build(PORTUGAL, osm["elements"], osm["osm3s"]["timestamp_osm_base"], read(a.feed), a.tiles, a.out, corrections)
+
+
+def build(country, elements, as_of, feed, tiles, out_to, corrections=()):
+    """Steps 1 to 4. `feed` is what `read` gives."""
+    project, who = country.project, country.who
     began, said = time.time(), []
 
     def say(text):
@@ -727,17 +769,16 @@ def main():
     def step(text):
         print(f"{time.time() - began:4.0f} s  {text}", file=sys.stderr, flush=True)
 
-    osm = json.loads(a.osm.read_text()); elements = osm["elements"]
-    net = Network(elements)
+    net = Network(elements, country)
     step(f"{net.len.sum() / 1000:.0f} km of mapped track in {len(net.nodes)} sections")
-    stops, patterns, trains = read(a.feed)
+    stops, patterns, trains = feed
     ids = list(stops)
     at = project(*np.array([stops[i][1:] for i in ids]).T)
     place, bare = places(net, elements, stops, ids, at)
     say(f"stations with a platform beside the track: {len(ids) - len(bare)} of {len(ids)}" + (f"; without: {', '.join(stops[i][0] for i in bare)}" if bare else ""))
     known = routes(net, elements, ids, at)
     name = lambda o: f"{stops[o['calls'][0]][0]} to {stops[o['calls'][-1]][0]}"
-    say("agreement with the map's own CP train routes:")
+    say(f"agreement with the map's own {who} train routes:")
     for what, use in (("chosen by the rules alone", []), ("chosen with those routes as evidence", known)):
         out, failed = choose(net, place, patterns, use)
         if use:
@@ -747,7 +788,7 @@ def main():
     aside = {tuple(a): b for o in out for l in o["legs"] for a, b in l["loops"]}
     say(f"  taken past {len(aside)} loops those routes go through though the train does not call. {sum(left(net, a, b) for a, b in aside.items())} of them are on its left: that is how the routes were drawn, not a choice of track")
     say(f"  called at on the through track of a single line, not in a loop on the left, for the same reason: {', '.join(f'{k} ({v})' for k, v in sorted(moved.items()))}")
-    say("  CP's times cannot be kept over many of those loops. That makes the times evidence for these paths, and no longer an independent check of them")
+    say(f"  {who}'s times cannot be kept over many of those loops. That makes the times evidence for these paths, and no longer an independent check of them")
     say("  other stops on another track: " + (", ".join(f"{k} ({v})" for k, v in wrong.most_common()) or "none"))
     assumed = collections.Counter(f"{stops[o['calls'][n]][0]} > {stops[o['calls'][n + 1]][0]}" for o in out for n, l in enumerate(o["legs"]) if l["route"] is None)
     say(f"  ASSUMED, no mapped route there: {', '.join(assumed) or 'none'}")
@@ -757,28 +798,28 @@ def main():
     runs = near(net, used | {d >> 1 for o in out for n in range(len(o["legs"])) for a, _ in passed(o, n) for d in a}, Grid)     # a loop trains go past is built like the rest
     for r in runs:
         r.used = r.k in used
-    shape = Shape(net, runs)
+    shape = Shape(net, runs, country.astray)
     samples = [shape.sample(i) for i in range(len(runs))]
     p = np.concatenate([q for _, q in samples])
     step(f"{len(p)} points of track shaped")
     across = np.concatenate([shape.across(i, s) for i, (s, _) in enumerate(samples)])
-    seen, zoom = under(Ground(a.tiles, unproject), p, across, a.tiles)
+    seen, zoom = under(country.ground(tiles, country.unproject), p, across, tiles)
     z, masks = level(net, shape, samples, seen, zoom)
     vague = rough(shape, samples, zoom, masks)
     step("heights laid")
     sections = Sections(net, shape, samples, z, out)
-    source = {"data": "© OpenStreetMap contributors", "licence": "ODbL 1.0", "url": "https://www.openstreetmap.org/copyright", "asOf": osm["osm3s"]["timestamp_osm_base"], "tool": "tools/network.py",
-              "heights": CREDITS, "timetable": "CP – Comboios de Portugal, published timetable feed"}
-    paths = Pack(sections, vague, ids, stops, at, elements, project, corrections).write(a.out, out, source)
-    step(f"written to {a.out}")
+    source = {"data": "© OpenStreetMap contributors", "licence": "ODbL 1.0", "url": "https://www.openstreetmap.org/copyright", "asOf": as_of, "tool": country.tool,
+              "heights": country.heights, "timetable": country.timetable, **({"limits": country.limits} if country.limits else {})}
+    paths = Pack(sections, vague, ids, stops, at, elements, project, corrections, country.epsg, country.gauge, country.above).write(out_to, out, source)
+    step(f"written to {out_to}")
 
-    files = Files(a.out)
+    files = Files(out_to)
     where = lambda q: stops[ids[int(np.hypot(*(at - q).T).argmin())]][0]
-    faults, tight, steep = {}, {"1000": [], "1668": []}, {"1000": [], "1668": []}
+    faults, tight, steep = {}, collections.defaultdict(list), collections.defaultdict(list)
     for o, q in zip(out, paths):
-        got, radius, grade, narrow = ride(files, q)
+        got, radius, grade, gauge = ride(files, q)
         faults[q["id"]] = [*flaws(net, o, known), *(f"{what or fault} near {where(spot)}" for fault, (spot, what) in got.items())]
-        tight["1000" if narrow else "1668"].append((radius, q["id"])); steep["1000" if narrow else "1668"].append((grade, q["id"]))
+        tight[gauge].append((radius, q["id"])); steep[gauge].append((grade, q["id"]))
     good = sum(not f for f in faults.values())
     said.insert(0, f"{good} of {len(patterns)} stopping patterns pass every check")
     for k, f in faults.items():
@@ -788,7 +829,7 @@ def main():
         said.insert(1, f"  no path: {stops[calls[0]][0]} to {stops[calls[-1]][0]}, stuck at {stops[calls[n]][0]} > {stops[calls[n + 1]][0]}")
 
     far = max(out, key=lambda o: abs(o["m"] / o["cp"] - 1))
-    say(f"furthest from CP's distance: {name(far)}, {far['m'] / 1000:.1f} km against {far['cp'] / 1000:.1f} ({far['m'] / far['cp'] - 1:+.1%})")
+    say(f"furthest from {who}'s distance: {name(far)}, {far['m'] / 1000:.1f} km against {far['cp'] / 1000:.1f} ({far['m'] / far['cp'] - 1:+.1%})")
     say("distance between km posts, path against post:")
     for line, d in posts(net, elements, out).items():
         off = [(m - 1000 * abs(k - l), k, l) for k, l, m in d]
@@ -807,7 +848,7 @@ def main():
     bend = np.concatenate(shape.off)
     say(f"  off the mapped line: median {np.median(bend):.2f} m, 95% within {np.percentile(bend, 95):.2f} m, at most {bend.max():.2f} m")
     say(f"  ASSUMED: switches start before the point the map marks, by {np.median([abs(v) for v in shape.shift.values() if v]):.0f} m (median), {max(abs(v) for v in shape.shift.values()):.0f} m at most, as a {TURNOUT:.0f} m curve would")
-    for g, what in (("1668", "broad gauge"), ("1000", "metre gauge")):
+    for g, what in ((g, what) for g, what in GAUGES.items() if g in tight):
         say(f"  {what}: tightest curve {min(tight[g])[0]:.0f} m (limit {TIGHTEST[g]:.0f}, {min(tight[g])[1]}), steepest 100 m {1000 * max(steep[g])[0]:.0f} per thousand (limit {1000 * RAMP[g]:.0f}, {max(steep[g])[1]})")
     say(f"heights against the laser survey, in the open: median {np.median(off[sure]):.2f} m, 95% within {np.percentile(off[sure], 95):.2f} m, {(off[sure] > 1.5).sum() * STEP / 1000:.1f} km further than 1.5 m off")
     say("  longest of those, where the map has the track beside its bed, or misses a bridge or a tunnel:")
@@ -822,14 +863,15 @@ def main():
         say(f"{what}: {on.sum() * STEP / 1000:.0f} km of track, {on.sum() / mine.sum():.1%}")
         for l, x, y, km in stretches(shape, samples, on, where, line):
             say(f"  {l}: {x} - {y}, {km:.1f} km")
-    say("CORRECTED speed limits, from network/limit-corrections.yaml:")
+    if corrections:
+        say("CORRECTED speed limits, from network/limit-corrections.yaml:")
     for c in corrections:
         say(f"  {c['line']}: {c['where']}, {c['lengthM'] / 1000:.1f} km at {c['kmh']} km/h, where the map has {c['mapKmh']}" + (", ASSUMED for one of the two ways" if c.get("assumed") else ""))
     tops = [p.get("heightAssumed", False) for q in files.index["pieces"] for p in files.piece(q["id"]).get("platforms", ())]
-    say(f"platforms: {len(tops)}, {sum(tops)} of them at an ASSUMED {ABOVE:g} m above the rail")
-    size = [f for f in a.out.rglob("*.json") if f.name != "signals.json"]       # that one is from tools/signals.py
+    say(f"platforms: {len(tops)}, {sum(tops)} of them at an ASSUMED {country.above:g} m above the rail")
+    size = [f for f in out_to.rglob("*.json") if f.name != "signals.json"]       # that one is from tools/signals.py
     say(f"{len(size)} files, {sum(f.stat().st_size for f in size) / 1e6:.1f} MB, {sum(len(gzip.compress(f.read_bytes(), 9, mtime=0)) for f in size) / 1e6:.1f} MB compressed")
-    (a.out / "report.txt").write_text("\n".join(said) + "\n")
+    (out_to / "report.txt").write_text("\n".join(said) + "\n")
     print("\n".join(said))
     step("done")
 

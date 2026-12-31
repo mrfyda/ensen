@@ -23,7 +23,7 @@ spec:
   propulsion: Komatsu SA6D125H-1 diesel, 330 PS (243 kW) @ 2000 rpm; diesel-hydraulic (torque converter)
   powerKW: 243             # installed engine power per car (330 PS)
   massT: 27.7              # tare (-300 subseries)
-  cars: single car, 16.3 m over body; bogies WDT54/WTR238; one-man operation
+  cars: single car, 15.8 m over body, 16.3 m over couplers [3]; bogies WDT54/WTR238; one-man operation
   maxSpeedKmh: 95
   supply: none — diesel (non-electrified line)
   gaugeMm: 1067            # Cape gauge
@@ -45,15 +45,14 @@ physics:
     - { kmh: 95, kN: 7 }
 
 # ── Running gear — what is heard has its axles in `cars`. Cape-gauge jointed track on
-#  this rural line is characterful; axle/bogie gaps NOT sourced (standard-ish
-#  for a 16.3 m single railcar on two bogies).
-bogie: { axleGapM: 2.1, bogieGapM: 11 }
+#  this rural line is characterful. Axles 1.9 m apart [3]; bogie centres 10.8 m apart, MEASURED on a photograph square from the side to 0.1 m [4].
+bogie: { axleGapM: 1.9, bogieGapM: 10.8 }
 
 # ── Where the wheels are ──────────────────────────────────────────────────────
-#  ESTIMATE: 16.3 m over the body [1] on two bogies, their places as such a short car has them. The leading one has both axles driven [2].
-#  That it has blocks is ASSUMED.
+#  16.3 m over couplers on two bogies [3], [4], ESTIMATE that they stand as far from either end. The leading one has both axles driven [2].
+#  Blocks on the treads, from one side of the wheel [3].
 cars:
-  - { lengthM: 16.3, brakes: blocks, bogies: [{ atM: 2.65, axlesM: 2.1, driven: true }, { atM: 13.65, axlesM: 2.1 }] }
+  - { lengthM: 16.3, brakes: blocks, bogies: [{ atM: 2.75, axlesM: 1.9, driven: true }, { atM: 13.55, axlesM: 1.9 }] }
 
 # ── What it sounds like (ADR-0012) ────────────────────────────────────────────
 #  One six-cylinder Komatsu SA6D125 with a turbocharger, and a gearbox of one hydraulic stage and two direct [2]. MEASURED in the film this train is
@@ -116,11 +115,16 @@ safety:
 # 運転台.JPG (public domain) and JRW_Kiha120-330_Cab.jpg (CC BY-SA 4.0,
 # MaedaAkihiko). Tracked as ensen#16.
 hud: null
+# A drive over the Network borrows a body and a cab until its own are built. The game says so. This one is a single car with
+# a cab at both ends too; it is 7 m longer, and its wheels are 1668 mm apart, so they stand outside these rails.
+standIn: cp-0350
 
 # ── Sources ────────────────────────────────────────────────────────────────
 sources:
   - https://en.wikipedia.org/wiki/KiHa_120                            # spec: builder, engine, mass, length, speed, gauge
   - https://ja.wikipedia.org/wiki/JR西日本キハ120形気動車               # -300 subseries: 330 PS, 27.7 t, Komatsu, WDT54/WTR238, one-man
   - https://en.wikipedia.org/wiki/%C5%8Cito_Line                      # Ōito Line: single-track, non-electrified, KiHa 120 worked
+  - https://jrrollingstock.travel.coocan.jp/                          # [3] body 15.8 m, bogies' axles 1.9 m apart, blocks on the treads from one side
+  - https://commons.wikimedia.org/wiki/File:Itoigawa_Station_Oito_Line_JR_West_Kiha_120-354_side_view.jpg    # [4] 120-354 square from the side, to measure on; Qurren, CC BY-SA 3.0
   - https://www.youtube.com/watch?v=FVZ-tFc4MmQ                       # the recording (TrainView) this unit is paired with
   - https://www.youtube.com/watch?v=LD22ut0uZXA                       # [sound] one leaving Itoigawa, heard only to measure; msy485

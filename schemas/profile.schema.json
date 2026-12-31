@@ -737,6 +737,10 @@
       ],
       "description": "Which bundled exterior 3D model the outside view draws, by id. First-party code named from data, like `hud`. Null or absent → the Unit has no outside view."
     },
+    "standIn": {
+      "type": "string",
+      "description": "Another Unit, by its id, whose body and cab a drive over a Network shows for as long as this one has none of its own. The game says so. A filmed Route does not look at it."
+    },
     "sources": {
       "type": "array",
       "minItems": 1,
