@@ -19,7 +19,7 @@ def spread(path, n=61):
     return np.array([np.interp(np.linspace(0, far[-1], n), far, p[:, k]) for k in (0, 1)]).T
 
 
-RIM = spread(SCOOP[::-1] + [(.693, 0.905), (.693, 1.10)] + ARCH[::-1])      # round the coupler's opening, from the middle of its foot up to that of its head
+RIM = np.vstack([spread(SCOOP[::-1] + [(.693, 0.905), (.693, 1.262)], 36), spread(ARCH[::-1], 26)[1:]])      # round the coupler's opening, from the middle of its foot up to that of its head
 GRILLE = (.693, 1.247, .905, 1.262)                         # the grey field with the louvres
 POCKET = (17.454, .582, .600, 1.340)                        # the steel frame round the coupler: ahead, half-width, foot and head
 SIGN = (.835, 3.277, 3.512)
@@ -93,10 +93,10 @@ def shell(kit, side):
     at = Lines(skin)
     # The yellow's outline: the arch over the coupler, round the grille, the foot, the joint, and back over the brow down the mask's edge.
     z0, z1, y0, y1 = GRILLE
-    arch = at.front(np.vstack([RIM[RIM[:, 1] > GRILLE[3]][::-1], ARCH[-1:]]))
+    arch = at.front(RIM[RIM[:, 1] > GRILLE[3] - 1e-6][::-1])
     field = at.front([(z0 + 0.10, y1), (z0 + 0.25, y1), (z0 + 0.40, y1), (z1 - 0.045, y1), (z1 - 0.013, y1 - 0.013), (z1, y1 - 0.045), (z1, 1.15), (z1, 1.05), (z1, 0.925)])
     foot = np.array([(u, 0.925 - 0.008 * np.clip((u - 1.0) / 0.6, 0, 1)) for u in np.linspace(field[-1][0], REACH, 14)[1:]])
-    joint = np.array([(REACH, v) for v in np.r_[np.arange(1.0, 3.2, 0.2), np.arange(3.2, 4.5, 0.1), 4.55]])
+    joint = np.array([(REACH, v) for v in np.r_[0.94, np.arange(1.0, 3.0, 0.2), 3.05, 3.12, np.arange(3.2, 3.51, 0.05), 3.547, 3.594, 3.654, 3.7, 3.73, 3.76, np.arange(3.85, 4.5, 0.1), 4.55]])
     over = np.array([(u, 4.55) for u in np.linspace(REACH, 0, 14)[1:]])
     rim = np.array([(0, v) for v in np.r_[np.arange(4.50, 3.2, -0.04), np.arange(3.2, 1.65, -0.06), 1.62]])
     chin = at.front([(float(edge_z(y)), y) for y in (1.60, 1.575, 1.553, 1.535, 1.525)] + [(0.24, 1.518), (0, 1.518)])
@@ -129,9 +129,7 @@ def shell(kit, side):
     a = np.vstack([field[-1:], foot])
     p = skin.base(a[:, 0], a[:, 1])
     grid(kit, "body", np.stack([p, p * [1, 1, 0.992] + [-0.004, -0.004, 0], p * [1, 1, 0.93] + [-0.05, -0.002, 0]]), dull, out=(0, -1, 0), crease=60, whole=True)
-    y = np.r_[0.925, np.arange(1.0, 3.2, 0.3), np.arange(3.2, 4.56, 0.15)]
-    p = skin.base(np.full(len(y), REACH), y)
-    grid(kit, "body", np.stack([p + [0.0, 0, 0], p + [-0.004, 0, 0]], 1) * [1, 0.9998, 0.9998] + [0, 0, 0], GAP_, flip=side > 0, whole=True)
+    box(kit, "body", SHELL - 0.012, SHELL, 0.885, 0.925, side * 1.40, side * 1.545, GAP_, 0)        # behind the foot of the joint
     if whole:                                               # screws beside the joint, and the plugged hole behind the lamps
         for v in (1.02, 1.30, 1.72, 2.02):
             lathe(kit, "body", skin.at(REACH - 0.035, v), skin.normal(REACH - 0.035, v), [(0.007, 0), (0.005, 0.0015), (0, 0.001)], IRON, 6, crease=180)
@@ -146,12 +144,12 @@ def grille(kit, skin, at, field):
     """The grey field beside the coupler: five rolled louvres before a dark plate."""
     z0, z1, y0, y1 = GRILLE
     grey = APRON.but(grime=0.75)
-    edge = np.vstack([at.front([(z0, y0), (0.95, y0), (z1 + 0.004, y0)]), at.front([(z1 + 0.004, 1.1), (z1 + 0.004, y1 - 0.04), (z1 - 0.01, y1 - 0.01), (z1 - 0.04, y1 + 0.004), (0.95, y1 + 0.004), (z0, y1 + 0.004)])])
+    edge = np.vstack([at.front([(z0, y0), (0.95, y0), (z1 + 0.004, y0)]), at.front([(z1 + 0.004, 1.1), (z1 + 0.004, y1 - 0.04), (z1 - 0.01, y1 - 0.01), (z1 - 0.04, y1 + 0.004), (0.95, y1 + 0.004), (z0, y1 + 0.004)]), at.front(RIM[(RIM[:, 1] > y0) & (RIM[:, 1] < y1 + 1e-6)][::-1])])
     w0, w1, h0, h1 = 0.795, 1.205, 0.935, 1.222
     ring = lambda d: at.front(dense([(w0 - d, h0 - d), (w1 + d, h0 - d), (w1 + d, h1 + d), (w0 - d, h1 + d), (w0 - d, h0 - d)], 0.14)[:-1])
     window = ring(0)
     skin.panel(kit, "body", edge, grey, [window], h=-0.011, step=(0.12, 0.12))
-    skin.sweep(kit, "body", window, [(0, -0.050), (0, -0.016), (0.005, -0.011)], grey, crease=60)
+    skin.sweep(kit, "body", window, [(0, -0.050), (0, -0.016), (0.005, -0.010), (0.007, -0.014)], grey, crease=60)
     skin.panel(kit, "body", window, GAP_, h=-0.048, step=(0.12, 0.3))
     n = 9 if kit.fine > 0.5 else 4
     for k in range(5):
@@ -159,7 +157,7 @@ def grille(kit, skin, at, field):
         path = at.front([(z, y) for z in np.linspace(w0 + 0.004, w1 - 0.004, n)])
         skin.sweep(kit, "body", path, [(-0.020, -0.044), (-0.012, -0.022), (-0.004, -0.010), (0.004, -0.008), (0.010, -0.013), (0.012, -0.024), (0.004, -0.044)], grey, closed=False, crease=40, capped=True)
     # The yellow stands before it.
-    q = np.vstack([field[:-1], field[-1:]])
+    q = np.vstack([at.front([(z0, y1)]), field])
     p, r = skin.at(q[:, 0], q[:, 1]), skin.at(q[:, 0], q[:, 1], -0.02)
     grid(kit, "body", np.stack([p, r], 1), YELLOW.but(grime=0.9), flip=skin.side > 0, crease=60, whole=True)
 
@@ -175,7 +173,9 @@ def cluster(kit, skin, at, lamp, side):
     pane = np.vstack([[(1.380, 1.938)], pane[pane[:, 0] < 1.36], [(1.378, 1.522)]])
     pane = at.front(dense(np.vstack([pane, pane[:1]]), 0.05)[:-1])
     lamp = np.asarray(lamp)
-    skin.sweep(kit, "body", lamp, [(0.0, -0.030), (0.0, -0.001)], YELLOW.but(grime=0.9), crease=60)
+    p, n = skin.base(lamp[:, 0], lamp[:, 1]), skin.normal(lamp[:, 0], lamp[:, 1]) * [1, 0, 1]
+    rows = np.stack([p, p - n / np.linalg.norm(n, axis=1, keepdims=True) * 0.03])
+    grid(kit, "body", np.concatenate([rows, rows[:, :1]], 1), YELLOW.but(grime=0.9), flip=(area(lamp) > 0) == (side > 0), crease=60, whole=True)
     skin.panel(kit, "body", grown(lamp if area(lamp) > 0 else lamp[::-1], 0.002), frame, [pane], h=-0.007, step=(0.08, 0.08))
     skin.sweep(kit, "body", pane, [(-0.001, -0.10), (-0.001, -0.014), (0.004, -0.0065)], frame, crease=60)
     skin.panel(kit, "body", pane, Paint("#0d0e10", 0.45, 0.1, 0.2), h=-0.095, step=(0.12, 0.12))
@@ -187,14 +187,14 @@ def cluster(kit, skin, at, lamp, side):
     ahead = np.array([1.0, 0, side * 0.05])
     # The headlamp: a bright ring, the bowl behind it, and the cap before its bulb.
     o = np.array(HEAD_AT) * [1, 1, side] + [-0.012, 0, 0]
-    lathe(kit, "body", o, ahead, [(0.099, -0.05), (0.099, 0.004), (0.095, 0.009), (0.084, 0.009), (0.079, 0.002)], CHROME.but(rough=0.25), 32)
+    lathe(kit, "body", o, ahead, [(0.07, -0.062), (0.099, -0.062), (0.099, 0.004), (0.095, 0.009), (0.084, 0.009), (0.079, 0.002)], CHROME.but(rough=0.25), 32)
     lathe(kit, f"lens-head-{name}", o, ahead, [(0.0795, 0.001), (0.070, -0.022), (0.052, -0.042), (0.030, -0.054), (0.014, -0.058)], CHROME.but(rough=0.12), 28)
     lathe(kit, "body", o, ahead, [(0.021, -0.057), (0.021, -0.028), (0.016, -0.020), (0, -0.018)], CHROME, 14)
     for k in range(3 if kit.fine > 0.5 else 0):
         t = 0.5 + k * 2.094
         lathe(kit, "body", o + [0.009, 0.089 * np.sin(t), 0.089 * np.cos(t)], ahead, [(0.006, 0), (0.005, 0.003), (0, 0.003)], IRON, 6)
     o = np.array(AMBER_AT) * [1, 1, side] + [-0.012, 0, 0]
-    lathe(kit, "body", o, ahead, [(0.061, -0.05), (0.061, 0.0), (0.057, 0.004), (0.053, 0.002)], Paint("#2a2c2f", 0.4, 0.2, 0.2), 24)
+    lathe(kit, "body", o, ahead, [(0.02, -0.055), (0.061, -0.055), (0.061, 0.0), (0.057, 0.004), (0.053, 0.002)], Paint("#2a2c2f", 0.4, 0.2, 0.2), 24)
     lathe(kit, "body", o, ahead, [(0.0535, 0.0), (0.050, 0.010), (0.036, 0.018), (0.018, 0.022), (0, 0.023)], AMBER, 24)
     kit.least = least
 
@@ -216,7 +216,7 @@ def both(half):
 def mask(kit):
     skin, whole = Mask(), kit.fine > 0.5
     ys = np.r_[1.518, 1.525, 1.535, 1.553, 1.575, 1.60, np.arange(1.66, 3.5, 0.06), 3.5, 3.54, 3.566, 3.583, 3.591, 3.597]
-    rim = np.array([(float(edge_z(y)) + 0.002, y) for y in ys])
+    rim = np.array([(float(edge_z(y)) + 0.006, y - 0.007 * (y < 1.55)) for y in ys])      # it goes on under the yellow
     outline = both(rim)
     (h1, w1), (h0, w0) = FRAME
     frame = both([(w0, h0), (w1, h1)])
@@ -228,8 +228,8 @@ def mask(kit):
     zones = [(under(0.035), SLATE), (under(0.016), SLATE), (under(0.0), GLOSS), (under(-0.016), GLOSS), (under(-0.04), GLOSS)] if whole else [(under(0.0), GLOSS)]
     for s in (1, -1):
         holes.append(tail(kit, skin, s))
-    v, f = cut(outline, holes, [z for z, _ in zones], [[(u, 1.4), (u, 3.7)] for u in np.arange(-1.1, 1.11, 0.1 if whole else 0.22)] + [[(-1.3, y), (1.3, y)] for y in (np.r_[np.arange(1.6, 1.98, 0.055), np.arange(1.98, 2.28, 0.03), 2.287, 2.6, 2.9, 3.215, 3.26, np.arange(3.44, 3.58, 0.022)] if whole else (1.7, 1.9, 2.1, 2.287, 3.215, 3.46, 3.52))]
-               + ([[(s * (float(edge_z(y)) - d), y) for y in np.arange(1.62, 2.27, 0.03)] for s in (1, -1) for d in (0.015, 0.035, 0.06, 0.10, 0.15)] if whole else []))
+    v, f = cut(outline, holes, [z for z, _ in zones], [[(u, 1.4), (u, 3.7)] for u in np.arange(-1.1, 1.11, 0.1 if whole else 0.22)] + [[(-1.3, y), (1.3, y)] for y in (np.r_[np.arange(1.6, 1.98, 0.055), np.arange(1.98, 2.28, 0.03), 2.287, 2.6, 2.9, 3.215, 3.26, np.arange(3.44, 3.58, 0.022)] if whole else (1.7, 1.86, 1.95, 2.0, 2.05, 2.1, 2.15, 2.2, 2.287, 3.215, 3.46, 3.52))]
+               + [[(s * (float(edge_z(y)) - d), y) for y in np.arange(1.62, 2.27, 0.03)] for s in (1, -1) for d in ((0.015, 0.035, 0.06, 0.10, 0.15) if whole else (0.05, 0.12))])
     mid = v[f].mean(1)
     points, normals = skin.at(v[:, 0], v[:, 1]), skin.normal(v[:, 0], v[:, 1])
     low = inside(mid, under(0.0))
@@ -249,8 +249,7 @@ def tail(kit, skin, s):
     u, r = -s * z, 0.108
     hole = np.array([(u + r * np.cos(t), y + r * np.sin(t)) for t in np.linspace(0, 2 * np.pi, 28, endpoint=False)])
     o, a = skin.at(u, y), np.array([1.0, 0, 0]) * 0.8 + skin.normal(u, y) * 0.2
-    skin.sweep(kit, "body", hole, [(-0.004, -0.006), (0, 0)], GAP_, crease=80)
-    skin.sweep(kit, "body", hole, [(-0.028, -0.030), (-0.027, 0.001), (-0.025, 0.0022), (-0.007, 0.0022), (-0.005, 0.001), (-0.004, -0.008)], GLOSS.but(rough=0.22), crease=60)
+    skin.sweep(kit, "body", hole, [(-0.028, -0.040), (-0.027, 0.001), (-0.025, 0.0022), (-0.004, 0.0022), (0.0, 0.0010), (0.001, -0.006)], GLOSS.but(rough=0.22), crease=60)
     back = o - a * 0.030
     lathe(kit, "body", back, a, [(0.086, 0), (0.062, 0.002), (0.062, 0.012), (0.058, 0.014), (0.056, 0.010), (0, 0.010)], Paint("#1c0b0d", 0.35, 0, 0.1), 24)
     ring = np.array([(u + 0.081 * np.cos(t), y + 0.081 * np.sin(t)) for t in np.linspace(0, 2 * np.pi, 24, endpoint=False)])
@@ -262,7 +261,7 @@ def tail(kit, skin, s):
         for j in range(-2, 3):
             if abs(i) + abs(j) < 4:
                 c = back + n * 0.011 + right * i * 0.0205 + np.cross(n, right) * j * 0.0205
-                lathe(kit, name, c, n, [(0.0082, 0), (0.0060, 0.004), (0, 0.0055)], Paint("#7a1118", 0.2, 0, 0.1), 7, crease=180)
+                lathe(kit, name, c, n, [(0.0085, 0), (0.0060, 0.004), (0, 0.0055)], Paint("#7a1118", 0.2, 0, 0.1), 6, crease=180)
     if kit.fine > 0.5:
         for t in (0.8, 2.36, 3.93, 5.5):
             p = u + 0.094 * np.cos(t), y + 0.094 * np.sin(t)
@@ -347,7 +346,7 @@ def apron(kit, side):
     grid(kit, "body", np.stack([p, p + [-0.05, 0.004, 0]]), APRON.but(grime=1), out=(0, -1, 0), crease=60, whole=True)
     # The dark between it and the yellow.
     shell_ = Shell(side)
-    u = np.r_[at.front([(0.70, 0.88)])[0][0], np.linspace(0.15, 1.62, 16)]
+    u = np.r_[at.front([(0.691, 0.88)])[0][0], np.linspace(0.15, 1.62, 16)]
     a, b = skin.at(u, np.full(len(u), 0.86), -0.035), shell_.at(u, np.full(len(u), 0.945), -0.035)
     grid(kit, "body", np.stack([a, b]), GAP_, flip=side > 0, whole=True)
 
@@ -362,16 +361,19 @@ def pocket(kit):
         shell_, apron_ = Shell(s), Apron(s)
         lift = lambda q: np.array([(shell_ if y > 0.9 else apron_).base(*Lines(shell_ if y > 0.9 else apron_).front([(z, y)])[0]) for z, y in q])
         front_, back = lift(a), np.c_[np.full(n, ahead), b[:, 1], s * b[:, 0]]
-        front_[:, 0] -= 0.011 * ((a[:, 1] > 0.9) & (a[:, 1] < GRILLE[3]))
+        front_[:, 0] -= 0.011 * ((a[:, 1] > 0.9) & (a[:, 1] < GRILLE[3] - 1e-6))
         front_[:, 2] = s * a[:, 0]
         into = np.array([-1.0, 0, 0])
         soft = front_ + into * 0.012 + (back - front_) * [0, 0.02, 0.02]
         deep = front_ * [0, 1, 1] + [17.715, 0, 0] + (back - front_) * [0, 0.12, 0.12]
         for j, k, paint in ((front_, soft, None), (soft, deep, None), (deep, back, "grey")):
             rows = np.stack([j, k])
-            yellow = a[:, 1] > 1.255
+            yellow = a[:, 1] > GRILLE[3] - 1e-6
             i = int(np.argmax(yellow))
-            for part, colour in ((slice(0, i + 1), APRON.but(grime=0.8)), (slice(i, n), YELLOW.but(grime=0.9) if paint is None else APRON.but(colour="#202429", grime=0.8))):
+            step = rows.copy()                               # the grey ends a little behind the yellow
+            step[0, i, 0] -= 0.011 * (j is not deep)
+            step[1, i, 0] -= 0.011 * (k is soft)
+            for rows, part, colour in ((step, slice(0, i + 1), APRON.but(grime=0.8)), (rows, slice(i, n), YELLOW.but(grime=0.9) if paint is None else APRON.but(colour="#202429", grime=0.8))):
                 grid(kit, "body", rows[:, part], colour, flip=s > 0, crease=45, whole=True)
     # The steel frame, and the dark behind it with a few pipes.
     ring = np.vstack([b, (b * [-1, 1])[::-1][1:-1]])
@@ -379,10 +381,10 @@ def pocket(kit):
     dark = Paint("#121314", 0.9, 0.1, 0.4)
     far = ahead - 0.62
     box(kit, "body", far - 0.02, far, 0.42, 1.46, -0.72, 0.72, dark, 0)
-    for z in (-0.62, 0.62):
-        box(kit, "body", far, ahead - 0.004, 0.55, 1.40, z - 0.01, z + 0.01, dark, 0)
-    for y in (0.555, 1.385):
-        box(kit, "body", far, ahead - 0.004, y - 0.01, y + 0.01, -0.63, 0.63, dark, 0)
+    for s in (-1, 1):
+        box(kit, "body", far, ahead - 0.002, 0.58, 1.36, s * (w - 0.006), s * (w + 0.014), dark, 0)
+    for y in (y0 + 0.006, y1 - 0.006):
+        box(kit, "body", far, ahead - 0.002, y - 0.014 * (y < 1), y + 0.014 * (y > 1), -w, w, dark, 0)
     pipe = Paint("#4a4a47", 0.5, 0.4, 0.8)
     tube(kit, "body", [(far, 1.20, -0.36), (far + 0.34, 1.21, -0.36), (far + 0.36, 1.31, -0.37), (far + 0.36, 1.335, -0.42), (far + 0.36, 1.30, -0.47), (far + 0.30, 1.05, -0.48)], 0.020, pipe, 8, 4)
     rod(kit, "body", (far + 0.36, 1.17, -0.36), (far + 0.36, 1.235, -0.36), 0.030, pipe, 8)
@@ -451,7 +453,7 @@ def mirror(kit, side):
     n = n * np.sign(n[2] * side) / np.linalg.norm(n)
     along = (b - a) / (b - a)[0]
     place = lambda x, y, h: a + np.multiply.outer(x - 16.60, along) * [1, 0, 1] + np.stack([0 * y, y - a[1], 0 * y], -1) + np.multiply.outer(h, n)
-    for d0, d1, h0, h1 in ((0.0, 0.0, 0.012, 0.040), (0.0, -0.010, 0.040, 0.054), (-0.010, -0.030, 0.054, 0.062)):
+    for d0, d1, h0, h1 in ((0.0, 0.0, 0.012, 0.040), (0.0, -0.010, 0.040, 0.054), (-0.010, -0.030, 0.054, 0.062), (-0.030, -0.031, 0.062, 0.050)):
         p, q = grown(shape, d0), grown(shape, d1)
         rows = np.stack([place(p[:, 0], p[:, 1], np.full(len(p), h0)), place(q[:, 0], q[:, 1], np.full(len(q), h1))])
         grid(kit, name, np.concatenate([rows, rows[:, :1]], 1), black, out=None, flip=side < 0, crease=50, whole=True)

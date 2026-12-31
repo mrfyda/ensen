@@ -124,12 +124,11 @@ def door(kit, skin, d, side, first):
         hole = grown(light, 0.010)
         flat.panel(kit, mesh, grown(leaf, -0.003), YELLOW, [hole], [(disc, RED)], step=(1, 0.7))
         flat.sweep(kit, mesh, leaf, [(-0.003, 0.0), (0.0, -0.003), (0.0, -0.038)], YELLOW.but(grime=0.8), crease=60)
-        flat.sweep(kit, mesh, light, [(0.0, -0.020), (0.0, 0.0012), (0.002, 0.002), (0.010, 0.0005)], RUBBER, crease=60)
+        flat.sweep(kit, mesh, light, [(0.0, -0.038), (0.0, 0.0012), (0.002, 0.002), (0.010, 0.0005), (0.011, -0.002)], RUBBER, crease=60)
         flat.panel(kit, f"{mesh}-glass", light, None, h=-0.003, step=(3, 2))
         back = Skin(side, lambda y: np.full_like(np.asarray(y, float), HALF_M - DOOR_IN - 0.038))
         back.turn = -side
         back.panel(kit, mesh, leaf, SILVER.but(grime=0.3), [light], step=(3, 3))
-        back.sweep(kit, mesh, light, [(0, 0), (0, -0.020)], RUBBER, crease=60)
         # Its soft edge, which meets the other's.
         e0, e1 = sorted((d + s * 0.0015, d + s * 0.036))
         flat.plate(kit, mesh, rect(e0, y0 + 0.010, e1, y1 - 0.006), 0.034, RUBBER, -0.030, edge=0.006)
@@ -173,15 +172,16 @@ WINDOW = (15.985, 16.440, 2.110, 3.105)
 
 
 def cab_side(kit, skin, side):
-    x0, x1 = CAB_SEAM, SHELL - 0.0085
+    gap = 0.0084 if kit.fine > 0.5 else 0
+    x0, x1 = CAB_SEAM, SHELL - gap
     a, b, c, d = WINDOW
     ring = round_rect(a, c, b, d, 0.125, 6)
     pane = round_rect(a + 0.052, c + 0.055, b - 0.052, d - 0.055, 0.085, 6)
     panel = np.vstack([[(x1 + 0.01, 2.086), (x1 + 0.01, 3.189)], rounded([(15.90, 3.188), (15.525, 3.187), (15.533, 2.424), (15.985, 2.088), (16.2, 2.086)], [0, 0.05, 0.02, 0.03, 0], 4)])
-    for x in (x0 - 0.0002, x1):
-        skin.slot(kit, "body", x, FOOT, x + 0.0084, EDGE, GAP_, deep=0.010)
-    skin.panel(kit, "body", [(x0 + 0.0078, FOOT), (x1, FOOT), (x1, EDGE), (x0 + 0.0078, EDGE)], YELLOW, [grown(ring, -0.004)], [(panel, PANEL)], step=(0.6, 0.4), levels=BENDS)
-    lip(kit, skin, x0, x1, YELLOW)
+    for x in (x0, x1) if gap else ():
+        skin.slot(kit, "body", x, FOOT, x + gap, EDGE, GAP_, deep=0.010)
+    skin.panel(kit, "body", [(x0 + gap, FOOT), (x1, FOOT), (x1, EDGE), (x0 + gap, EDGE)], YELLOW, [grown(ring, -0.004)], [(panel, PANEL)], step=(0.6, 0.4), levels=BENDS)
+    lip(kit, skin, x0 - 0.001, SHELL + 0.001, YELLOW)
     black = Paint("#0f1113", 0.4, 0, 0.3)
     skin.sweep(kit, "body", ring, [(-0.052, -0.030), (-0.050, 0.004), (-0.044, 0.009), (-0.034, 0.009), (-0.026, 0.005), (-0.010, 0.005), (-0.004, 0.003), (0.001, -0.0005)], black, crease=50)
     skin.panel(kit, "glass", pane, None, h=-0.012, step=(3, 0.5), levels=BENDS)

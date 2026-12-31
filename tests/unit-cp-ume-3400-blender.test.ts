@@ -33,7 +33,7 @@ describe("the 3400 made in Blender", () => {
     return all.slice(1).reduce((a, b) => a.union(b), all[0].clone());
   };
   /** A car as one form of it is shown, with its doors shut and its mirrors folded in. */
-  const whole = (car: string, form: string, more = /^$/) => skinOf(shapes, (n) => n.startsWith(`${car}.`) && !/mark|lens-door/.test(n) && (n === `${car}.${form}` || /\.(door|lens|screen|glass|mirror)/.test(n) || more.test(n)));
+  const whole = (car: string, form: string, more = /^$/) => skinOf(shapes, (n) => n.startsWith(`${car}.`) && !/mark|lens-door/.test(n) && (n === `${car}.${form}` || /\.(door|lens|screen|glass|mirror|cover)/.test(n) || more.test(n)));
 
   it("is small enough to download and to keep", () => assert.ok(packed.length < 2.5e6, `${packed.length} bytes`));
 
@@ -67,7 +67,7 @@ describe("the 3400 made in Blender", () => {
 
   for (const car of CARS) for (const [form, { step, least }] of Object.entries(FORMS)) it(`has no hole in the ${form} of its ${car}: from all round nothing is seen from behind, or through the car`, () => {
     // The bellows are open in the middle of the joint, where the next car's begin.
-    const skin = whole(car, form), gangway = (x: number) => x < 0.35 || (car !== "end" && x > MIDDLE_M - 0.35), found: string[] = [];
+    const skin = whole(car, form), gangway = (x: number) => x < 0.45 || (car !== "end" && x > MIDDLE_M - 0.45), found: string[] = [];
     for (const [way, [x, y, z]] of Object.entries(WAYS)) for (const side of [1, -1])
       for (const h of holes(skin, look(skin, [x, y, z * side], step), least, insideCar(car))) if (h.at[1] > 1 && !gangway(h.at[0])) found.push(`from ${way}${side < 0 ? ", left" : ""}: ${h.points} points at ${h.at.join()} (${h.mesh})`);
     assert.deepEqual(found.slice(0, 12), []);

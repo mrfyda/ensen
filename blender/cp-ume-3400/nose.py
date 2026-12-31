@@ -3,7 +3,7 @@ import numpy as np
 
 from lib.skin import Surface
 
-from plan import HALF_M, SHELL, SECTION
+from plan import EDGE as EDGE_Y, HALF_M, SHELL, half
 
 
 def curve(table, v):
@@ -26,8 +26,8 @@ def ease(t):
 EDGE = np.array([(1.6, 17.800, 1.6, .760), (1.65, 17.784, 1.65, .794), (1.7, 17.771, 1.7, .823), (1.8, 17.751, 1.8, .876), (1.9, 17.727, 1.9, .931), (1.98, 17.706, 1.98, .972), (2.1, 17.680, 2.1, 1.027), (2.2, 17.634, 2.2, 1.054), (2.35, 17.573, 2.35, 1.084),
                  (2.5, 17.503, 2.5, 1.106), (2.7, 17.405, 2.7, 1.133), (2.9, 17.303, 2.9, 1.159), (3.1, 17.202, 3.1, 1.185), (3.2, 17.148, 3.2, 1.195), (3.3, 17.087, 3.3, 1.197), (3.4, 17.030, 3.4, 1.171), (3.5, 16.985, 3.5, 1.085), (3.6, 16.985, 3.54, 1.0),
                  (3.7, 16.995, 3.566, .88), (3.85, 17.018, 3.583, .73), (4.0, 17.04, 3.591, .55), (4.2, 17.055, 3.596, .35), (4.55, 17.06, 3.597, 0.0)])
-# The joint behind the shell, in the same way: over the shoulder and across the roof.
-JOINT = np.array([(3.2, SHELL, 3.2, 1.553), (3.3, SHELL, 3.30, 1.542), (3.4, SHELL, 3.40, 1.525), (3.5, SHELL, 3.50, 1.499), (3.6, SHELL, 3.585, 1.467), (3.7, SHELL, 3.65, 1.426), (3.76, 16.476, 3.690, 1.380), (3.85, 16.50, 3.714, 1.26), (4.0, 16.52, 3.735, .97), (4.2, 16.54, 3.758, .62), (4.55, 16.55, 3.768, 0.0)])
+# The joint behind the shell, in the same way: from the edge of the side across the roof. Under that it has the side's own section.
+JOINT = np.array([(3.76, SHELL, EDGE_Y, 1.380), (3.85, 16.50, 3.714, 1.26), (4.0, 16.52, 3.735, .97), (4.2, 16.54, 3.758, .62), (4.55, 16.55, 3.768, 0.0)])
 # How the surface leaves the mask's edge (radians back from straight out), and how long it keeps to the way it has at either end (m, from the joint and from the edge): fitted to the outlines.
 BEND = np.array([(2.0, .777, 1.462, .413), (2.25, .45, 1.05, .33), (2.7, .078, .572, .253), (3.2, .044, .25, .24), (3.55, .305, .339, .141), (3.9, .63, .15, .187), (4.55, .893, .207, .251)])
 # Beside the lamps, and the bumper under them: a height, the front's x and where across it the bend begins, the joint's half-width; and the same three.
@@ -57,7 +57,9 @@ def _plan(table, v):
 def _brow(v):
     """The strips from the mask's edge back to the joint."""
     a, turn_ = curve(EDGE, v), curve(BEND, v)
-    b = np.where((v < 3.2)[:, None], np.stack([np.full_like(v, SHELL), v, np.interp(v, SECTION[:, 0], SECTION[:, 1])], -1), curve(JOINT, v))
+    y = np.interp(v, [3.5, 3.6, 3.7, 3.76], [3.5, 3.585, 3.65, EDGE_Y]) if len(v) else v
+    y = np.where(v < 3.5, v, y)
+    b = np.where((v < 3.76)[:, None], np.stack([np.full_like(v, SHELL), y, half(y)], -1), curve(JOINT, v))
     turn, back, out = turn_.T
     e = 0.01
     way = curve(EDGE, v + e)[:, 1:] - curve(EDGE, v - e)[:, 1:]
@@ -150,7 +152,7 @@ class Apron(Surface):
 
 # ── The mask ──
 FLAT = np.array([(1.80, 17.850), (1.90, 17.775), (1.989, 17.707), (2.06, 17.653), (2.147, 17.590), (2.25, 17.525), (2.287, 17.505), (2.5, 17.410), (2.8, 17.274), (3.11, 17.131), (3.215, 17.082), (3.30, 17.045), (3.60, 16.915)])
-CHIN = np.array([(1.50, 17.817), (1.60, 17.824), (1.70, 17.824), (1.80, 17.810), (1.90, 17.790), (2.00, 17.763), (2.15, 17.712)])
+CHIN = np.array([(1.50, 17.795), (1.60, 17.812), (1.70, 17.820), (1.80, 17.810), (1.90, 17.790), (2.00, 17.763), (2.15, 17.712)])
 FRAME = ((3.225, 1.177), (2.287, 1.045))                     # the windscreen's trim: height and half-width at its head and foot
 
 

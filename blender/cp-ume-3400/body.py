@@ -1,7 +1,7 @@
 """The rest of a car: its roof and what stands on it, its ends, what hangs under it, and the saloon."""
 import numpy as np
 
-from lib.kit import box, cut, grid, lathe, plate, rod, round_rect, rounded, tube
+from lib.kit import box, cut, grid, grown, lathe, plate, rod, round_rect, rounded, tube
 from lib.roof import insulator, pantograph
 
 from nose import JOINT, curve, ease
@@ -17,32 +17,31 @@ ON_ROOF = dict(pan=PAN, insulator=INSULATOR, carbon=CARBON, steel=STEEL, rubber=
 
 def roof(kit, car):
     x0, x1 = GAP, 15.17 if car == "end" else MIDDLE_M - GAP
-    whole = kit.fine > 0.5
+    whole, e = kit.fine > 0.5, 0.0015
     for s in (1, -1):
-        cuts = [x0, *RAIL_JOINTS, x1]
-        for a, b in zip(cuts, cuts[1:]):
-            c, d = a + (0.007 if a != x0 else 0), b - (0.007 if b != x1 else 0)
-            grid(kit, "body", [[(x, y, s * z) for x in np.linspace(c, d, 3)] for y, z in RAIL], ROOFING, flip=s < 0, crease=35, whole=True)
-        grid(kit, "body", [[(x, y - 0.010, s * (z - 0.012)) for x in (x0, x1)] for y, z in RAIL], GAP_, flip=s < 0, whole=True)
+        grid(kit, "body", [[(x, y, s * z) for x in np.linspace(x0 - e, x1 + e, 7)] for y, z in RAIL], ROOFING, flip=s < 0, crease=35, whole=True)
+        for q in RAIL_JOINTS:
+            grid(kit, "body", [[(x, 3.83 + (y - 3.83) * 1.012, s * (1.16 + (z - 1.16) * 1.008)) for x in (q - 0.006, q + 0.006)] for y, z in RAIL[2:12]], GAP_, flip=s < 0, whole=True)
         # The gap between it and the side.
-        grid(kit, "body", [[(x, y, s * z) for x in (x0, x1)] for y, z in ((EDGE, float(half(EDGE))), (EDGE - 0.004, 1.34), (3.702, 1.312))], GAP_, flip=s < 0, crease=20, whole=True)
+        grid(kit, "body", [[(x, y, s * z) for x in (x0, x1)] for y, z in ((EDGE, float(half(EDGE))), (EDGE - 0.004, 1.34), (3.709, 1.303))], GAP_, flip=s < 0, crease=20, whole=True)
         for d in DOORS:                                     # a lamp let into it over each door
             lathe(kit, "body", (d, 3.838, s * 1.325), (0, 0.55, s * 0.84), [(0.055, -0.04), (0.055, 0.016), (0.044, 0.020), (0.036, 0.016), (0, 0.014)], POD, 16)
     # The deck between, of sheet pressed into ribs lengthways.
     n = 23
-    zs = np.linspace(-0.945, 0.945, 4 * n + 1) if whole else np.array([-0.945, 0.945])
+    zs = np.linspace(-0.952, 0.952, 4 * n + 1) if whole else np.array([-0.952, 0.952])
     ys = DECK + np.where(np.arange(len(zs)) % 4 < 2, 0.0, 0.014) * whole
-    grid(kit, "body", [[(x, y, z) for y, z in zip(ys, zs)] for x in (x0, x1)], DECKING, out=(0, 1, 0), crease=20, whole=True)
+    grid(kit, "body", [[(x, y, z) for y, z in zip(ys, zs)] for x in (x0 - e, x1 + e)], DECKING, out=(0, 1, 0), crease=20, whole=True)
     air(kit)
     for x in (1.35, 3.10):                                  # low vents
         if not (car == "pantograph" and x < 5):
-            plate(kit, "body", rounded([(x - 0.30, DECK), (x + 0.30, DECK), (x + 0.20, DECK + 0.15), (x - 0.20, DECK + 0.15)], 0.03, 2), 0.56, lambda u, v, h: np.stack([u, v, h - 0.28], -1), DECKING.but(colour="#55595a"), edge=0.03, back=True)
+            plate(kit, "body", rounded([(x - 0.30, DECK), (x + 0.30, DECK), (x + 0.20, DECK + 0.15), (x - 0.20, DECK + 0.15)], 0.03, 2), 0.56, lambda u, v, h: np.stack([u, v, h - 0.28], -1), DECKING.but(colour="#55595a"), edge=0.015, back=True)
     if car != "end":
         for x in (11.3, 13.2):
-            plate(kit, "body", rounded([(x - 0.30, DECK), (x + 0.30, DECK), (x + 0.20, DECK + 0.13), (x - 0.20, DECK + 0.13)], 0.03, 2), 0.56, lambda u, v, h: np.stack([u, v, h - 0.28], -1), DECKING.but(colour="#55595a"), edge=0.03, back=True)
+            plate(kit, "body", rounded([(x - 0.30, DECK), (x + 0.30, DECK), (x + 0.20, DECK + 0.13), (x - 0.20, DECK + 0.13)], 0.03, 2), 0.56, lambda u, v, h: np.stack([u, v, h - 0.28], -1), DECKING.but(colour="#55595a"), edge=0.015, back=True)
     if car == "pantograph":
         high_voltage(kit)
     if car == "end":
+        close(kit, x1 - 0.0005, 1, 0.0005)
         cab_roof(kit)
 
 
@@ -83,25 +82,20 @@ def air(kit):
 
 
 # The fairing over the cab: from its front edge up to its crest and down behind; ahead, height in the middle.
-RISE = np.array([(16.410, 3.785), (16.402, 3.803), (16.365, 3.842), (16.28, 3.888), (16.15, 3.935), (16.0, 3.973), (15.8, 4.010), (15.6, 4.034), (15.4, 4.046), (15.165, 4.048)])
+RISE = np.array([(16.410, 3.785), (16.402, 3.803), (16.365, 3.842), (16.28, 3.888), (16.15, 3.935), (16.0, 3.973), (15.8, 4.010), (15.6, 4.034), (15.4, 4.046), (15.145, 4.048)])
 
 
 def cab_roof(kit):
     """Behind the shell the yellow goes on as a narrow strip, and a grey fairing rises out of it into the mouldings of the roof."""
     n = 49 if kit.fine > 0.5 else 25
-    t = np.linspace(-1, 1, n)
     # The joint over the roof, a hand of yellow behind it, and beside the fairing down to the roof's edge.
-    vs = np.linspace(4.55, 3.2, 28)
-    j = curve(JOINT, vs)
-    j = j[j[:, 1] < 3.7685]
-    right = j[j[:, 1] >= EDGE - 0.002]
-    right = np.vstack([right, [(16.476, EDGE, 1.380)]])
-    line = np.vstack([right * [1, 1, -1], right[::-1][1:] if right[0, 2] else right[::-1][1:]])
-    line = line[np.argsort(line[:, 2])]
+    j = curve(JOINT, np.linspace(3.76, 4.55, 24))
+    line = np.vstack([j * [1, 1, -1], j[::-1][1:]])
     z = np.linspace(-1.380, 1.380, n)
     front = np.c_[np.interp(z, line[:, 2], line[:, 0]), np.interp(z, line[:, 2], line[:, 1]), z]
+    front[[0, -1], 1] = EDGE - 0.004
     k = np.abs(z) / 1.380
-    rows = [front]
+    rows = [front + [0.02, -0.012, 0], front]
     for x in (16.42, 16.30, 16.20, 16.05, 15.85, 15.6, 15.35, 15.16):
         y = front[:, 1] + 0.055 * ease((16.5 - x) / 0.35) * (1 - k ** 4)
         rows.append(np.c_[np.minimum(np.full(n, x), front[:, 0] - 0.01 * (16.5 - x)), np.where(k > 0.999, EDGE, y), z])
@@ -116,24 +110,24 @@ def cab_roof(kit):
     grid_rows = []
     for x, y in RISE:
         w = ease((16.41 - x) / 0.90)
-        wide = np.interp(x, [15.6, 15.9, 16.1, 16.28, 16.37, 16.41], [1.387, 1.366, 1.328, 1.25, 1.16, 1.08])
-        low = np.interp(x, [15.2, 15.66, 15.93, 16.2, 16.41], [3.690, 3.690, 3.712, 3.742, 3.762])
+        wide = np.interp(x, [15.6, 15.9, 16.1, 16.28, 16.37, 16.41], [1.390, 1.368, 1.328, 1.25, 1.16, 1.08])
+        low = np.interp(x, [15.2, 15.66, 15.93, 16.2, 16.41], [3.688, 3.688, 3.692, 3.705, 3.714])
         half_ = np.c_[np.full(m, x) - 0.08 * (rz / 1.387) ** 4 * (1 - w), low + (ry - ry[0]) / (ry[-1] - ry[0]) * (y - low), rz / 1.387 * wide]
         grid_rows.append(np.vstack([half_ * [1, 1, -1], half_[::-1][1:]]))
-    first = grid_rows[0] * [1, 0, 1] + [0.004, 3.755, 0]
+    first = grid_rows[0] * [1, 0, 1] + [0.004, 3.690, 0]
     grid(kit, "body", np.array([first, *grid_rows]), COWL, out=(0, 1, 0), crease=50, whole=True)
     last = grid_rows[-1]
     back = last * [1, 0, 1] + [0, DECK - 0.03, 0]
     grid(kit, "body", np.stack([last, last * [1, 1, 1] - [0.01, 0.006, 0], back - [0.01, 0, 0]]), COWL.but(grime=1), out=(-1, 0, 0), crease=50, whole=True)
     # Two dark strips over it to the foot of the aerials.
     for s in (-1, 1):
-        zs = np.array([s * 0.80 - 0.055, s * 0.80 + 0.055])
+        zs, down = s * 0.80 + np.array([-0.057, -0.055, 0.055, 0.057]), np.array([0.012, 0, 0, 0.012])
         lines = []
         for row in grid_rows:
             o = np.argsort(row[:, 2])
-            lines.append([(np.interp(v, row[o, 2], row[o, 0]), np.interp(v, row[o, 2], row[o, 1]) + 0.0035, v) for v in zs])
+            lines.append([(np.interp(v, row[o, 2], row[o, 0]), np.interp(v, row[o, 2], row[o, 1]) + 0.0035 - q, v) for v, q in zip(zs, down)])
         jx = float(np.interp(0.8, [0, 1], [16.55, 16.515]))
-        lines = [[(jx, 3.757, v) for v in zs], [(16.42, 3.786, v) for v in zs]] + lines
+        lines = [[(jx, 3.757 - q, v) for v, q in zip(zs, down)], [(16.42, 3.786 - q, v) for v, q in zip(zs, down)]] + lines
         grid(kit, "body", lines, COWL.but(colour="#2a2f34"), out=(0, 1, 0), crease=60, whole=True)
         x = 12.67
         box(kit, "body", x - 0.18, x + 0.18, DECK + 0.02, DECK + 0.10, s * 0.76 - 0.05, s * 0.76 + 0.05, DARK, 0.008)
@@ -162,6 +156,13 @@ def high_voltage(kit):
         rod(kit, "body", (x, DECK, 0.10), (x, DECK + 0.23, 0.10), 0.04, POD, 8)
 
 
+def close(kit, x, out, more=0.003):
+    """Shuts the roof off at one end, `out` the way one looks at it from: its two mouldings and what is under the deck."""
+    rail = RAIL[1:, ::-1]
+    v, f = cut(grown(np.vstack([[(-1.385, EDGE - 0.004), (1.385, EDGE - 0.004)], rail[:-1], [(.945, DECK + 0.016), (-.945, DECK + 0.016)], (rail[:-1] * [-1, 1])[::-1]]), more))
+    kit.add("body", np.c_[np.full(len(v), x), v[:, 1], v[:, 0]], [tuple(t)[::1 if out < 0 else -1] for t in f], DARK)
+
+
 # ── Ends ───────────────────────────────────────────────────────────────────
 
 def ends(kit, car):
@@ -170,10 +171,7 @@ def ends(kit, car):
     for x, plane, out in [(GAP, 0.0, -1)] + ([(p["to"], MIDDLE_M, 1)] if car != "end" else []):
         ys = [FOOT - 0.008, *BENDS, 3.69]
         grid(kit, "body", [[(x, y, s * out * (float(half(max(y, 0.9))) - 0.0005)) for s in (1, -1)] for y in ys], SILVER.but(colour="#4a4d4f", grime=1, rough=0.6), whole=True)
-        for y0, y1 in ((3.69, 3.96),):
-            shape = [(-1.36, y0), (1.36, y0), (1.38, 3.76), (1.30, 3.85), (1.14, 3.94), (1.0, y1), (.93, y1), (.93, DECK - 0.002), (-.93, DECK - 0.002), (-.93, y1), (-1.0, y1), (-1.14, 3.94), (-1.30, 3.85), (-1.38, 3.76)]
-            v, f = cut(np.array(shape))
-            kit.add("body", np.c_[np.full(len(v), x + out * 0.001), v[:, 1], v[:, 0] * (1 if out < 0 else 1)], [tuple(t)[::1 if out < 0 else -1] for t in f], DARK)
+        close(kit, x + out * 0.001, out)
         folds = 7 if kit.fine > 0.5 else 3
         last = None
         for i, d in enumerate(np.linspace(0, 1, folds)):
@@ -217,7 +215,7 @@ def under(kit, car):
         bogie(kit, 0.0, True)
         bogie(kit, BOGIE_END, False)
         box(kit, "body", BOGIE_END - 0.3, BOGIE_END + 0.3, 0.80, 0.87, -1.0, 1.0, UNDER, 0)
-        box(kit, "body", 16.60, 17.0, 0.852, 0.89, -1.38, 1.38, UNDER, 0)
+        box(kit, "body", 16.47, 17.0, 0.862, 0.905, -1.47, 1.47, UNDER, 0)
     elif car == "pantograph":
         bogie(kit, 0.0, True)
 

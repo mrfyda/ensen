@@ -44,8 +44,8 @@ def bogie(kit, at, shared):
             x = e * a
             # The axle box with its round cover, and the arm that carries the spring.
             lathe(kit, "body", P(x, WHEEL_R, ROCKER - 0.16), (0, 0, s), [(0.165, 0), (0.165, 0.19), (0.150, 0.205), (0.128, 0.205), (0.122, 0.235), (0.112, 0.245), (0, 0.247)], F.but(colour="#4a433b"), 20)
-            for k in range(6 if near else 0):
-                t = np.pi / 3 * k
+            for k in range(4 if near else 0):
+                t = np.pi / 2 * k + 0.4
                 lathe(kit, "body", P(x + 0.138 * np.cos(t), WHEEL_R + 0.138 * np.sin(t), ROCKER + 0.044), (0, 0, s), [(0.014, 0), (0.014, 0.010), (0, 0.012)], IRON, 6)
             arm = rounded([(x - e * 0.46, 0.185), (x + e * 0.34, 0.165), (x + e * 0.34, 0.330), (x + e * 0.17, 0.350), (x + e * 0.10, 0.55), (x - e * 0.12, 0.56), (x - e * 0.22, 0.36), (x - e * 0.46, 0.30)][::e], 0.03, 2)
             plate(kit, "body", arm, 0.13, put(ROCKER - 0.10), F, edge=0.010, back=True)
