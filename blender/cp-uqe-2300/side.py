@@ -85,7 +85,7 @@ def wall(kit, skin, car, holes):
     skin.sweep(kit, "body", [(0.0, CANT - 0.012), (ends[1][0], CANT - 0.012)], [(-0.012, 0.0), (-0.011, 0.003), (0.012, 0.003)], STAINLESS, closed=False)
     if kit.fine > 0.5:
         for x in np.arange(1.05, ends[1][0] - (0.05 if car == "motor" else 1.0), 0.42):
-            if min(abs(x - d) for d in DOORS) > RED_HALF:
+            if min(abs(x - d) for d in DOORS) > RED_HALF and abs(x - 8.21) > 0.45 and abs(x - 14.45) > 0.30:
                 stud(kit, skin, x, 3.505, 0.006)
 
 
