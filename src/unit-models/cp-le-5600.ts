@@ -28,8 +28,9 @@ import { COACH_BOGIE_GAP_M, COACH_M, coil, corailCoaches, drawgear, wheel } from
 import { weather } from "./weathering.ts";
 
 import type { TrainProfile } from "../../schemas/types.js";
-import type { UnitModel } from "../content/trains.ts";
+import type { Trip, UnitModel } from "../content/trains.ts";
 import type { Corail } from "./coach-corail.ts";
+import type { MakeCoach } from "./coach-corail-blender.ts";
 import type { Piece } from "./joining.ts";
 import type { Built, Pair, Parts, Put, Side, Vec } from "./shapes.ts";
 
@@ -41,6 +42,12 @@ export const COACHES: Corail[] = [
   { kind: "second", number: 22, uic: "61 94 219 7036-6" }, { kind: "second", number: 21, uic: "61 94 219 7001-0" },
   { kind: "bar", number: 81, uic: "61 94 859 7010-4" }, { kind: "first", number: 11, uic: "61 94 199 7006-3" },
 ];
+
+/** What the plates on the coaches say, which stay on them for the way back. */
+function routeOf({ origin, destination }: Trip): string {
+  const [from, to] = [origin, destination].map((it) => it.split(/ [-–] |,| \(/)[0]).map((it) => (it.startsWith("Lisboa") ? "Lisboa" : it.startsWith("Porto") ? "Porto" : it));
+  return to === "Lisboa" ? `${to} - ${from} - ${to}` : `${from} - ${to} - ${from}`;
+}
 
 // Heights: foot of the red front, top of the dark band, shoulder, roof deck, crown of the cab roof.
 const LIP = 1.38, BAND = 1.505, SHOULDER = 3.26, DECK = 3.86, CROWN = 4.08, SOLE = 1.05;
@@ -203,7 +210,8 @@ function rounded(points: Pair[], r: number): THREE.Shape {
   return shape;
 }
 
-export default (P: TrainProfile): UnitModel => {
+/** With coaches made by `makeCoach`, or by those in code. */
+export default (P: TrainProfile, makeCoach?: MakeCoach): UnitModel => {
   if (!P.bogie || !P.spec.gaugeMm) throw new Error(`${P.id}: this Unit model reads bogie and spec.gaugeMm, which the profile does not carry`);
   const { axleGapM, bogieGapM } = P.bogie, gaugeM = P.spec.gaugeMm / 1000;
 
@@ -494,16 +502,16 @@ export default (P: TrainProfile): UnitModel => {
     return new THREE.Group().add(loco);
   }
 
-  const coach = corailCoaches(gaugeM);
+  const coach = makeCoach ?? corailCoaches(gaugeM);
   return {
     lengthM: LOCO_M + COACHES.length * COACH_M,
     contactWireM: CONTACT_WIRE_M,
-    variant: (trip) => (trip.origin.startsWith("Lisboa") ? "" : "turned"),
+    variant: (trip) => (trip.origin.startsWith("Lisboa") ? "" : "turned") + (makeCoach ? routeOf(trip) : ""),
     build(index, count, trip) {
-      const turned = !!trip && !trip.origin.startsWith("Lisboa");
+      const turned = !!trip && !trip.origin.startsWith("Lisboa"), route = trip && routeOf(trip);
       return [
         { object: locomotive(index === 0), behind: LOCO_M / 2, pivot: bogieGapM / 2, lengthM: LOCO_M - 0.9 },
-        ...(turned ? COACHES.toReversed() : COACHES).map((it, i) => ({ object: coach(it, turned ? -1 : 1, index === count - 1 && i === COACHES.length - 1), behind: LOCO_M + COACH_M * (i + 0.5), pivot: COACH_BOGIE_GAP_M / 2, lengthM: COACH_M - 0.4 })),
+        ...(turned ? COACHES.toReversed() : COACHES).map((it, i) => ({ object: coach(it, turned ? -1 : 1, index === count - 1 && i === COACHES.length - 1, route), behind: LOCO_M + COACH_M * (i + 0.5), pivot: COACH_BOGIE_GAP_M / 2, lengthM: COACH_M - 0.4 })),
       ];
     },
   };

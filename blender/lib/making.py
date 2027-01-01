@@ -34,7 +34,8 @@ def making(name, cars, make):
             meshes = {name: bake.weld(*bake.flat(parts)) for name, parts in kit.meshes.items()}
             shape_only = lambda n: n.endswith(SHAPE_ONLY) or n.split("-")[0] == MARKS or f"-{MARKS}" in n
             clear = lambda n: shape_only(n) or n in UNSHADED or n.startswith("lens")
-            solid = bake.tree([p[f] for n, (p, _, _, f) in meshes.items() if not clear(n)], ground=0.0)
+            walls = [p[f] for n, (p, _, _, f) in meshes.items() if not clear(n)]
+            solid = bake.tree(walls, ground=0.0) if walls else None
             for mesh, (p, n, c, f) in sorted(meshes.items()):
                 # From further off only the painted shapes are lighter; the rest is the same.
                 if form and (clear(mesh) or mesh.startswith(("door", "mirror"))):
@@ -42,7 +43,7 @@ def making(name, cars, make):
                 shaded = not shape_only(mesh)
                 seen = (np.ones(len(p)) if mesh in UNSHADED or quick else bake.sky_seen(p, n, f, [solid], 40)) if shaded else None
                 if seen is not None:                       # the shade in the corner where ribs end would run along them for metres
-                    seen = np.where(c[:, 6] == RIBBED, np.maximum(seen, 0.6), seen)
+                    seen = np.where(c[:, 6] >= RIBBED / 2, np.maximum(seen, 0.6), seen)
                     seen = np.maximum(seen, kit.least_sky(mesh, p, c))
                 made = bake.to_object(f"{car}.{mesh}{form}", p, n, c, f, seen, collection)
                 if mesh in kit.hinges:

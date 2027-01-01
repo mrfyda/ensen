@@ -43,10 +43,13 @@ function formsOf(parts: Map<string, THREE.BufferGeometry[]>): (without: (name: s
   };
 }
 
-/** A car's painted shapes, near by and from further off, with what else is of its paint: `more` finds that by its name, and any of it can be left out. */
-export const bodyForms = (shapes: Shapes, car: string, more: RegExp) => ["body", "body-afar"].map((form) => formsOf(new Map([...shapes].flatMap(([full, all]) => {
+/**
+ * A car's painted shapes, near by and from further off, with what else is of its paint: `more` finds that by its name, and any of it can be left out.
+ * What has no lighter form is the same in both. `as` is for cars of the same shapes in other colours.
+ */
+export const bodyForms = (shapes: Shapes, car: string, more: RegExp, as = (g: THREE.BufferGeometry) => g) => ["", "-afar"].map((form) => formsOf(new Map([...shapes].flatMap(([full, all]) => {
   const [of, name] = full.split(".");
-  return of === car && (name === form || more.test(name)) ? [[name, all] as const] : [];
+  return of === car && (name === "body" || more.test(name)) ? [[name, (shapes.get(`${full}${form}`) ?? all).map(as)] as const] : [];
 }))));
 
 /** Such a body, whose lighter form will do from so many metres off. */
