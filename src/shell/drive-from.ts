@@ -82,7 +82,8 @@ export function driveFrom(menu: Menu, parts: string[]): Screen {
     // One that is still being made would hold up the map on its way.
     menu.behind.forget();
     // It stands where it starts from: elsewhere on its way one gets in without seeing it first.
-    menu.map?.afterwards(TRAIN_MS, k === 0 && !t.bus ? () => menu.behind.show(t, "drive", 0) : null);
+    // And it is seen only on the way to its cab: so it waits there, however long one takes to choose it.
+    menu.map?.afterwards(TRAIN_MS, k === 0 && !t.bus ? () => menu.behind.show(t, "drive", 0)?.stay(true) : null);
   }
   /** On the map, and in the address. */
   function light() {

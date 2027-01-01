@@ -1,7 +1,8 @@
 // ─────────────────────────────────────────────────────────────────────────
 //  pnpm stations:all — looks at every station where a train of CP's timetable stops, on
 //  every track that one stops at, for what cannot be so: a train with no platform at its
-//  doors, a platform in the way of a train or at the wrong height, a roof over it with no
+//  doors or one on another side than the doors and the walk to the cab look for it, a platform
+//  in the way of a train, at the wrong height or drawn beside its outline, a roof over it with no
 //  columns or with some that stand beside it, furniture off it, and track that hangs in the air.
 //
 //    pnpm stations:all [name …]      every station, or those whose name has this in it
@@ -18,6 +19,7 @@ import { availableParallelism } from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 
+import { Group, Mesh, Object3D } from "three";
 import YAML from "yaml";
 
 import type { Vector2 } from "three";
@@ -54,7 +56,7 @@ async function look(stop: Stop, kit: any): Promise<Fault[]> {
   const from = Math.max(5, end - ROUND_M), to = Math.min(line.length - 5, end + 60), parts = await Promise.all([...new Set([from, end, to].map((s) => Math.floor(s / 2000)))].map((k) => b.stretch(k)));
   await b.land.along(line, from, to);
   const here = line.at(end - 40), close = (x: number, y: number) => Math.hypot(x - here.x, y - here.y) < ROUND_M;
-  const platforms = [...new Map(parts.flatMap((p: any) => p.stretch.platforms).map((p: any) => [p.outline.slice(0, 2).join(), p])).values()].filter((p: any) => pairs(p.outline).some(([x, y]) => close(x, y))) as { outline: number[]; z: number[]; edges: { points: number[]; z: number[] }[] }[];
+  const platforms = [...new Map(parts.flatMap((p: any) => p.stretch.platforms).map((p: any) => [p.outline.join(), p])).values()].filter((p: any) => pairs(p.outline).some(([x, y]) => close(x, y))) as { outline: number[]; z: number[]; edges: { points: number[]; z: number[] }[] }[];
   const rings = platforms.map((p) => pairs(p.outline)), tracks: { p: P2[]; z: number[]; main: boolean; own: boolean }[] = parts.flatMap(({ stretch }: any) => {
     const own = { own: true, main: true, points: line.points.slice(2 * line.indexAt(from), 2 * line.indexAt(to) + 2), z: line.heights.slice(line.indexAt(from), line.indexAt(to) + 1) };
     return [own, ...stretch.tracks].map(({ points, z, main, own }: any) => ({ p: pairs(points), z, main, own: !!own })).filter((t) => t.p.length > 1 && t.p.some(([x, y]: P2) => close(x, y)));
@@ -84,7 +86,15 @@ async function look(stop: Stop, kit: any): Promise<Fault[]> {
   const tiles = new Set<string>();
   for (const r of rings) for (const [x, y] of r) if (close(x, y)) tiles.add(`${Math.floor(x / TILE_M)}_${Math.floor(y / TILE_M)}`);
   const roofs: { outline: P2[]; base: number; columns: { x: number; y: number; foot: number }[]; onPosts: boolean; kind: string }[] = [];
+  const ground = new Group(), put = (at: { x: number; y: number; z: number }, all: any[]) => { for (const g of all) if (g) { const it = Object.assign(new Mesh(g), { name: kit.PLATFORM }); it.position.set(at.x - here.x, at.z - here.z, here.y - at.y); ground.add(it); } };
   for (const id of tiles) { kit.seen.length = 0; const made = await b.make({ what: "tile", id }); for (const h of kit.seen) roofs.push({ ...h, outline: h.outline.map((v: Vector2): P2 => [v.x + made.centre.x, v.y + made.centre.y]), base: h.base + made.centre.z, columns: h.columns.map((c: any) => ({ x: c.x + made.centre.x, y: c.y + made.centre.y, foot: c.foot + made.centre.z })) }); }
+  // What the doors and the walk to the cab take for a platform, by what is drawn there.
+  const trainM = Math.min(end - 6, kit.lengthOf(stop.path)), cars = Array.from({ length: Math.ceil(trainM / 20) }, (_, i) => { const p = line.at(end - ((i + 0.5) * trainM) / Math.ceil(trainM / 20)), on = new Object3D(); on.position.set(p.x - here.x, p.z - here.z, here.y - p.y); on.rotation.y = p.heading; return { p, on, x: 0 }; });
+  // A platform is filed where its outline begins.
+  for (let id = Math.max(0, Math.floor((end - trainM) / kit.CHUNK_M) - 2); id <= Math.floor(Math.min(line.length - 1, end) / kit.CHUNK_M) + 2; id++) { const made = await b.make({ what: "length", id }); put(made.centre, made.parts.filter((p: any) => ["paving", "cement", "edge"].includes(p.surface)).map((p: any) => p.geometry)); }
+  const beside = (side: 1 | -1) => cars.filter(({ p }) => rings.some((r) => nearRing([p.x + side * 2.1 * Math.sin(p.heading), p.y - side * 2.1 * Math.cos(p.heading)], r) < 0.05)).length;
+  const drawn = { right: beside(1), left: beside(-1) }, taken: typeof drawn = kit.platformsBeside(cars, ground);
+  if ((taken.right && !drawn.right) || (taken.left && !drawn.left) || (!taken.right && !taken.left && drawn.right + drawn.left)) say("a platform that is not where it is looked for", `taken for ${taken.right ? "right" : ""} ${taken.left ? "left" : ""}, drawn by ${drawn.right} of ${cars.length} places on the right and ${drawn.left} on the left`);
   if (o.plans) {
     const say = (q: P2[]) => q.map(([x, y]) => { const at = line.locate(x, y); return `${(at.s - nose).toFixed(0)}/${at.off.toFixed(1)}`; }).join(" ").slice(0, 160);
     for (const r of roofs) if (r.onPosts) console.log("roof", r.base.toFixed(1), say(r.outline), "| columns", say(r.columns.map((c): P2 => [c.x, c.y])));
@@ -116,7 +126,7 @@ async function look(stop: Stop, kit: any): Promise<Fault[]> {
 }
 
 async function process_(): Promise<void> {
-  const [{ timetabledService }, { runTrack }, { WorldBuilder, ...world }, { Houses, onPosts }, { settledBy }, { platformParts }] = await Promise.all([load("content/timetabled-service.ts"), load("route/near-track.ts"), load("route/world-builder.ts"), load("route/houses.ts"), load("route/land-mesh.ts"), load("route/platform-forms.ts")]);
+  const [{ timetabledService }, { runTrack }, { WorldBuilder, ...world }, { Houses, onPosts }, { settledBy }, { platformParts }, { platformsBeside, PLATFORM }, { CHUNK_M }] = await Promise.all([load("content/timetabled-service.ts"), load("route/near-track.ts"), load("route/world-builder.ts"), load("route/houses.ts"), load("route/land-mesh.ts"), load("route/platform-forms.ts"), load("unit-models/doors.ts"), load("route/world-parts.ts")]);
   const files = new Map<string, unknown>(), square = async (file: string) => { let d = files.get(file); if (!d) { files.set(file, d = readJson(file)); for (const old of files.keys()) if (files.size > 12) files.delete(old); } return d; };
   const sources = { timetable: readJson("timetable/timetable.json"), index: readJson("network/index.json"), paths: readJson("network/paths.json"), piece: async (id: string) => readJson(`network/pieces/${id}.json`), unit: async (id: string) => YAML.parse(fs.readFileSync(path.join(o.root, "trains", id, "profile.yaml"), "utf8")) };
   const seen: any[] = [], { add, posts, post } = Houses.prototype;
@@ -136,7 +146,7 @@ async function process_(): Promise<void> {
     return it;
   };
   const ceiling = (laid: any[], x: number, y: number) => laid.reduce((m, t) => (t.open && Math.abs(t.x - x) < 24 && Math.abs(t.y - y) < 24 ? Math.min(m, t.z - 0.85 + Math.max(0, Math.sqrt(Math.max(0, (t.x - x) ** 2 + (t.y - y) ** 2 - 6)) - 5.5) * 1.5) : m), Infinity);
-  const kit = { along, seen, ceiling, railsIn: world.railsIn, settledBy, platformParts, lengthOf: (id: string) => lengths.get(id)! };
+  const kit = { along, seen, ceiling, railsIn: world.railsIn, settledBy, platformParts, platformsBeside, PLATFORM, CHUNK_M, lengthOf: (id: string) => lengths.get(id)! };
   process.on("message", async (stop: Stop) => { process.send!(await look(stop, kit).catch((e: Error) => [{ station: stop.name, kind: "cannot be looked at", where: e.message.slice(0, 120) }])); });
   process.send!(null);
 }

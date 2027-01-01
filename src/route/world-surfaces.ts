@@ -6,6 +6,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
+import { PLATFORM } from "../unit-models/doors.ts";
 import { fillText } from "../unit-models/lettering.ts";
 import { FLAT, surfacePicture } from "./surface-pictures.ts";
 import { coversSky, mirrored, throwsShadow } from "./layers.ts";
@@ -225,6 +226,9 @@ function bothForms(gaugeM: number, top: number, blurM: number): THREE.BufferGeom
 const CASTS = new Set<Surface>(["ground", "ballast", "stones", "rust", "concrete", "paving", "cement", "edge", "steel", "mast", "deck", "ashlar", "formwork", "dressed", ...LININGS.map((of): Inner => `${of} lining`), "painted"]);
 const COVERS = new Set<Surface>(["ground", "ballast", "concrete", "paving", "cement", "edge", "deck", "ashlar", "formwork", ...LININGS.map((of): Inner => `${of} lining`)]);
 
+/** What platforms are built of, and nothing else of the railway is. */
+const PLATFORMS = new Set<Surface>(["paving", "cement", "edge"]);
+
 /** What is large enough to be told in water. */
 const MIRRORED = new Set<Surface>(["ground", "concrete", "cement", "mast", "deck", "ashlar", "formwork"]);
 
@@ -313,6 +317,7 @@ export class Mesher {
       if (CASTS.has(surface)) throwsShadow(it);
       if (COVERS.has(surface)) coversSky(it);
       if (MIRRORED.has(surface)) mirrored(it);
+      if (PLATFORMS.has(surface)) it.name = PLATFORM;
       if (geometry.hasAttribute("uv1")) {
         const streaks = new THREE.Mesh(geometry, this.surfaces.smear);
         streaks.renderOrder = -1;                                   // under the sleepers

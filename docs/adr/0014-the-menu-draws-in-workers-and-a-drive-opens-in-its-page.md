@@ -33,6 +33,8 @@ behind the words goes on moving over the real loading: the camera goes along the
 of its platform, to the cab's window, or the map goes down to where the drive begins. The menu goes
 when the drive can be seen.
 
+- **The train waits for who walks to it**, as the drive begins with it at its platform. By the hour
+  alone it would leave while one chooses it or walks.
 - **The walk goes by what has been loaded**, and is at the window about when the drive is there. If
   the drive is not, one steps in and it gets dark, with the thin line of the wait over it. The worker
   draws the dark as well: the page is too busy then to do it in time.

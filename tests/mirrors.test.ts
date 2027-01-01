@@ -7,6 +7,7 @@ import * as THREE from "three";
 import { parse as parseYaml } from "yaml";
 
 import { joinCar } from "../src/unit-models/joining.ts";
+import { PLATFORM } from "../src/unit-models/doors.ts";
 import { foldMirrors, isMirror, TrainMirrors } from "../src/unit-models/mirrors.ts";
 import { paintNothing } from "./helpers.ts";
 
@@ -15,7 +16,7 @@ import type { UnitCar } from "../src/content/trains.ts";
 beforeAll(paintNothing);
 
 /** A platform beside the track, on the left of it. */
-const land = new THREE.Group().add(new THREE.Mesh(new THREE.PlaneGeometry(300, 3).rotateX(-Math.PI / 2).translate(0, 0.9, -3.2)));
+const land = new THREE.Group().add(Object.assign(new THREE.Mesh(new THREE.PlaneGeometry(300, 3).rotateX(-Math.PI / 2).translate(0, 0.9, -3.2)), { name: PLATFORM }));
 const UNDER_WAY = { velMs: 25, stopM: 4000, doorsOpen: false }, COMING = { velMs: 12, stopM: 150, doorsOpen: false }, STANDING = { velMs: 0, stopM: 0, doorsOpen: true }, LEAVING = { velMs: 2, stopM: 1500, doorsOpen: false };
 
 /** The cars of a train, joined as the game does it, and how far its front car reaches right and left of the track, about its mirrors. */

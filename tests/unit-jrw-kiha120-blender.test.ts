@@ -4,7 +4,7 @@ import { gunzipSync } from "node:zlib";
 import * as THREE from "three";
 import { beforeAll, describe, it } from "vitest";
 
-import { TrainDoors } from "../src/unit-models/doors.ts";
+import { PLATFORM, TrainDoors } from "../src/unit-models/doors.ts";
 import { readShapes } from "../src/unit-models/gltf.ts";
 import { BODY_M, signFor, UNIT_M } from "../src/unit-models/jrw-kiha120-blender.ts";
 import { holes, look, pokingOut, skinOf, under, WAYS } from "./shell.ts";
@@ -72,7 +72,7 @@ describe("the KiHa 120 made in Blender", () => {
   });
 
   it("folds its doors inwards against the end of the car, clear of the way in", () => {
-    const car = new THREE.Group(), ground = new THREE.Mesh(new THREE.PlaneGeometry(40, 40).rotateX(-Math.PI / 2).translate(0, 0.9, 0));
+    const car = new THREE.Group(), ground = Object.assign(new THREE.Mesh(new THREE.PlaneGeometry(40, 40).rotateX(-Math.PI / 2).translate(0, 0.9, 0)), { name: PLATFORM });
     Object.assign(car.userData, { leafM: 1, middleM: 0 });
     for (const [name, [g]] of shapes) if (/door-(right|left)-[a-z]+\d$/.test(name)) { g.computeBoundingBox(); car.add(Object.assign(new THREE.Mesh(g), { name: name.slice(4) })); }
     const doors = new TrainDoors([{ object: car }], ground);

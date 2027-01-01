@@ -370,16 +370,16 @@ function draw(dt: number) {
   } else {
     const { line } = view.stands.world, { about } = where();
     walkOn(dt);
+    const stood = () => ({ line, s: line.fromEngine(mix(about, m, Math.min(1, entering?.walk.at ?? 0))), trainM: view.trainM });
     if (entering?.way) {
       const at = performance.now();
       entering.walk = walked(entering.walk, (entering.endsAt - at) / 1000, Math.min(MOST_S, (at - entering.walkedAt) / 1000));
       entering.walkedAt = at;
-      look = before = onWayIn(entering.way.from, entering.way.by, entering.walk.at);
+      look = before = onWayIn(stood(), entering.way.from, entering.way.by, entering.walk.at);
     }
-    const far = entering?.walk.at ?? 0, s = line.fromEngine(mix(about, m, Math.min(1, far)));
-    view.renderPosed(m, vel, poseOf({ line, s, trainM: view.trainM }, looking(), frame), entering !== null, entering ? darkAt(far) : undefined);
+    view.renderPosed(m, vel, poseOf(stood(), looking(), frame), entering !== null, entering ? darkAt(entering.walk.at) : undefined);
     // In the dark there is nothing to draw until the drive is there.
-    if (far >= DARK_BY) resting = true;
+    if (entering && entering.walk.at >= DARK_BY) resting = true;
   }
 }
 
@@ -395,7 +395,10 @@ function enter(leftMs: number) {
   const endsAt = performance.now() + leftMs;
   if (entering) { entering.endsAt = endsAt; return; }
   light(null);
-  entering = { endsAt, walk: { at: 0, vel: 0 }, walkedAt: performance.now(), way: inside || along ? null : { from: looking(), by: way ?? vantage.wayIn(looking(), where(), frame, train().standing) } };
+  const { call, standing } = train();
+  // The drive begins with the train at its first platform: it does not leave before one is there.
+  if (standing && !call) stays = true;
+  entering = { endsAt, walk: { at: 0, vel: 0 }, walkedAt: performance.now(), way: inside || along ? null : { from: looking(), by: way ?? vantage.wayIn(looking(), where(), frame) } };
 }
 
 function loop(t: number) {
@@ -409,7 +412,7 @@ function loop(t: number) {
     tick();
     lastPicture = t;
     if (inside || along) return;
-    if (way) vantage.prepare(where(), frame); else way = vantage.wayIn(look, where(), frame, train().standing);
+    if (way) vantage.prepare(where(), frame); else way = vantage.wayIn(look, where(), frame);
     return;
   }
   if (!flying && !entering && !inside && !along && !wanted && t - lookedAgain > LOOK_AGAIN_MS && train().standing) { lookedAgain = t; lookAgain(); }

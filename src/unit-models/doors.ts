@@ -14,6 +14,8 @@ import type { Hinge } from "./gltf.ts";
 const OUT_M = 0.075, OUT_BY = 0.25, TAKES_S = 2.4;
 /** Where a platform is looked for: metres right and left of the middle of the track, and how high above the rail it can be. */
 const BESIDE_M = 2.1, HIGH_M = [0.3, 1.5];
+/** What platforms are built of has this name: ballast beside a higher track can be as high and as level. */
+export const PLATFORM = "platform";
 /** So much of a frame may go into looking (ms). */
 const LOOK_MS = 1.5;
 
@@ -92,7 +94,7 @@ export class PlatformSearch {
       platform[side] = false;
       return { at: on.localToWorld(new THREE.Vector3(x, 0, side === "right" ? BESIDE_M : -BESIDE_M)), found: () => { platform[side] = true; } };
     }));
-    ground.traverse((it) => { if (it instanceof THREE.Mesh && !(it instanceof THREE.InstancedMesh)) this.left.push(it); });
+    ground.traverse((it) => { if (it.name === PLATFORM) this.left.push(it as THREE.Mesh); });
   }
 
   /** Goes on with it, and says whether that was all. */

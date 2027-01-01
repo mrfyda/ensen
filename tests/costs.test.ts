@@ -17,7 +17,7 @@ import { runTrack } from "../src/route/near-track.ts";
 import { boreId, STONES_M, TILE_M } from "../src/route/world-builder.ts";
 import { CHUNK_M } from "../src/route/world-parts.ts";
 import { convelDisplays } from "../src/unit-models/convel-displays.ts";
-import { TrainDoors } from "../src/unit-models/doors.ts";
+import { PLATFORM, TrainDoors } from "../src/unit-models/doors.ts";
 import { TrainMirrors } from "../src/unit-models/mirrors.ts";
 import { readyCar } from "../src/unit-models/ready-car.ts";
 import { blankCanvas, paintNothing, readRepo, ROOT } from "./helpers.ts";
@@ -248,7 +248,7 @@ async function costOfTrain(id: string): Promise<number[]> {
     return drawn([train]);
   };
   const other = built(false).train, near = seen(other), far = seen(other, [0, 0, 1000]);
-  const { cars, train } = built(true), platform = new THREE.Mesh(new THREE.PlaneGeometry(1000, 4).rotateX(-Math.PI / 2).translate(0, 0.9, 3.6)), doors = new TrainDoors(cars, platform), mirrors = new TrainMirrors(platform);
+  const { cars, train } = built(true), platform = Object.assign(new THREE.Mesh(new THREE.PlaneGeometry(1000, 4).rotateX(-Math.PI / 2).translate(0, 0.9, 3.6)), { name: PLATFORM }), doors = new TrainDoors(cars, platform), mirrors = new TrainMirrors(platform);
   mirrors.on(cars[0].object);
   const shut = seen(train);
   doors.set(true);

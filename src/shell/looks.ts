@@ -80,29 +80,65 @@ export function placesOf(name: LookName, trainM: number): Place[] {
   }))))).sort((a, b) => a.cost - b.cost);
 }
 
-/** At the side window of the cab. */
-const WINDOW = { round: 64, away: 3.4 }, atWindow = (side: 1 | -1): Look => ({ behind: 2.6, up: 2.7, round: side * WINDOW.round, high: 1, away: WINDOW.away, wide: 5.2, tall: 3.2, beside: 0, whole: 0 });
+/** At the side window of the cab. That is on a line beside the track where a platform has nothing standing yet. */
+const WINDOW_M = 3, atWindow = (side: 1 | -1): Look => ({ behind: 2.6, up: 2.7, round: side * 60, high: 1, away: WINDOW_M, wide: 5.2, tall: 3.2, beside: 0, whole: 0 });
 export const sideOf = ({ round }: Look): 1 | -1 => (turn(0, round * RAD) < 0 ? -1 : 1);
-/** The ways to the line beside the train on which that window is, and then on it: `along` is where on the way one comes to that line. */
+/** The ways to that line and then along the train to the window: `along` is how much of the way ahead or behind is left where one comes to it. */
 export interface WayIn { side: 1 | -1; along: number }
-export const WAYS_IN = [0.45, 0.6, 0.3];
-/** Where on the way it is dark: from the window one steps in. */
+export const WAYS_IN = [0.55, 0.4, 0.75];
+/** Where on the way it is dark: from the window one steps in, so much nearer. */
 export const DARK_BY = 1.25;
-/** Where one is on such a way, 1 at the window. */
-export function onWayIn(from: Look, { side, along }: WayIn, f: number): Look {
-  const window = atWindow(side), away = from.away * (window.away / from.away) ** f, line = Math.asin(Math.min(1, (WINDOW.away * Math.sin(WINDOW.round * RAD)) / away)) / RAD;
-  return { ...between(from, { ...window, round: side * Math.min(WINDOW.round, line) }, Math.min(1, f), eased(f / along)), away };
+const STEPS_IN = 0.68;
+/** Who goes round before a train stays so far ahead of it; and so far before and after a corner one turns (m). */
+const BEFORE_M = 6, TURNS_M = 3;
+
+/** Metres ahead of the nose by the track, which can lie in a curve, to its right and over the rail. */
+interface Spot { x: number; y: number; z: number }
+function spotOf(train: Stood, look: Look): Spot {
+  const eye = eyeOf(train, look), { line, s } = train;
+  let x = Math.cos(look.round * RAD) * look.away - look.behind, y = 0, z = 0;
+  // Along the track to where it is straight beside one: so near to it a few steps find that.
+  for (let i = 0; i < 8; i++) {
+    const p = line.at(s + x), [dx, dy] = [eye.x - p.x, eye.y - p.y], [cos, sin] = [Math.cos(p.heading), Math.sin(p.heading)];
+    x += dx * cos + dy * sin; y = dx * sin - dy * cos; z = eye.z - p.z;
+  }
+  return { x, y, z };
+}
+
+/** The corners of a way: before the nose, or behind the tail, one goes over to the other side. */
+function cornersOf(from: Spot, end: Spot, { side, along }: WayIn, trainM: number): Spot[] {
+  const beside = (x: number, y = end.y) => ({ ...end, x, y }), x = end.x + (from.x - end.x) * along, isBehind = from.x < -trainM;
+  if (from.y * side >= 0 || isBehind) return [from, ...(from.x < 0 && from.y * side < end.y * side ? [beside(from.x)] : []), beside(x), end];
+  return [from, ...(from.x < BEFORE_M ? [beside(BEFORE_M, -end.y)] : []), beside(Math.max(BEFORE_M, x)), end];
+}
+/** The place `m` along a line of corners, which are rounded: the middle of the line about there. */
+function placeOn(corners: Spot[], m: number): Pick<Spot, "x" | "y"> {
+  const far = corners.map((c, i) => (i ? Math.hypot(c.x - corners[i - 1].x, c.y - corners[i - 1].y) : 0)), whole = far.reduce((a, b) => a + b), half = Math.max(1e-3, Math.min(TURNS_M, m, whole - m));
+  let x = 0, y = 0, sum = 0;
+  for (let i = 1, at = 0; i < corners.length; at += far[i++]) {
+    const [from, to] = [Math.max(m - half, at), Math.min(m + half, at + far[i])];
+    if (to <= from) continue;
+    const f = ((from + to) / 2 - at) / far[i];
+    x += mix(corners[i - 1].x, corners[i].x, f) * (to - from); y += mix(corners[i - 1].y, corners[i].y, f) * (to - from); sum += to - from;
+  }
+  return sum ? { x: x / sum, y: y / sum } : m > 0 ? corners.at(-1)! : corners[0];
+}
+
+/** Where one is on such a way, 1 at the window: the nearer to it the slower. */
+export function onWayIn(train: Stood, from: Look, way: WayIn, f: number): Look {
+  const { line, s } = train, window = atWindow(way.side), [start, end] = [from, window].map((look) => spotOf(train, look)), corners = cornersOf(start, end, way, train.trainM), whole = corners.reduce((sum, c, i) => sum + (i ? Math.hypot(c.x - corners[i - 1].x, c.y - corners[i - 1].y) : 0), 0), g = Math.min(1, f);
+  const left = (whole + WINDOW_M) * (WINDOW_M / (whole + WINDOW_M)) ** g - WINDOW_M, gone = whole ? 1 - left / whole : 1, down = eased(gone / (1 - way.along));
+  const at = placeOn(corners, whole - left), by = between(from, window, g), behind = mix(from.behind, window.behind, gone), on = line.at(s + at.x), p = line.at(s - behind, 8);
+  const [x, y, z] = [on.x + Math.sin(on.heading) * at.y - p.x, on.y - Math.cos(on.heading) * at.y - p.y, on.z + mix(start.z, end.z, down) - p.z - by.up], away = Math.hypot(x, y, z);
+  return { ...by, behind, round: -turn(p.heading, Math.atan2(y, x)) / RAD, high: Math.asin(z / away) / RAD, away: away * STEPS_IN ** ((Math.max(1, f) - 1) / (DARK_BY - 1)) };
 }
 /** How dark it is there, 0 to 1. */
 export const darkAt = (f: number): number => smooth((f - 1) / (DARK_BY - 1));
 
-/** What it costs to go round to the other side of the train, and to go where there is no platform though there is one on the other side: as much as a way that cannot be gone. */
-const ROUND = 0.12, NO_PLATFORM = 1.5;
-/** The one to go of some ways, by what each costs for what is seen from it. `own`: on which side one is. */
-export function wayBy(ways: WayIn[], costs: number[], own: 1 | -1, { right, left }: BySide): WayIn {
-  const all = ways.map(({ side }, i) => costs[i] + (right !== left ? ((side > 0 ? right : left) ? 0 : NO_PLATFORM) : side === own ? 0 : ROUND));
-  return ways[all.indexOf(Math.min(...all))];
-}
+/** What a way may cost more than one on the other side of the train before one goes there: little where neither is better, and where only the first has a platform as much as if half of it were hidden. */
+const ROUND = 0.12, NO_PLATFORM = 0.5;
+/** The side to go on by itself: that of the platform, or if there is none or one on either side the `own`, on which one is. */
+export const sideBy = (own: 1 | -1, { right, left }: BySide): { side: 1 | -1; most: number } => (right === left ? { side: own, most: ROUND } : { side: right ? 1 : -1, most: NO_PLATFORM });
 
 /** From one look to another, by the short way round, which can be gone sooner or later than the rest of it. */
 export function between(a: Look, b: Look, f: number, round = f): Look {
@@ -128,10 +164,16 @@ const pointsOf = ({ line, s, trainM }: Stood): Point[] => Array.from({ length: A
   .flatMap(({ x, y, z, heading }) => HEIGHTS.flatMap((up) => [-HALF_WIDE, HALF_WIDE].map((off) => ({ x: x + Math.sin(heading) * off, y: y - Math.cos(heading) * off, z: z + up }))));
 const lens = (half: number) => (2 * Math.atan(half)) / RAD;
 
+/** Where one looks from. */
+function eyeOf({ line, s }: Stood, { behind, up, round, high, away }: Look): Point {
+  const p = line.at(s - behind, 8), way = p.heading - round * RAD, flat = Math.cos(high * RAD) * away;
+  return { x: p.x + Math.cos(way) * flat, y: p.y + Math.sin(way) * flat, z: p.z + up + Math.sin(high * RAD) * away };
+}
+
 /** The camera of a look at a train. */
 export function poseOf(train: Stood, look: Look, frame: Frame): Pose {
-  const { line, s } = train, { behind, up, round, high, away, wide, tall, beside, whole } = look, { aspect, free: [left, top, right, bottom] } = frame, p = line.at(s - behind, 8), way = p.heading - round * RAD, flat = Math.cos(high * RAD) * away;
-  const eye = { x: p.x + Math.cos(way) * flat, y: p.y + Math.sin(way) * flat, z: p.z + up + Math.sin(high * RAD) * away }, near = Math.min(MOST_UP, MOST_ASIDE / aspect, Math.max(tall / mix(1, bottom - top, beside), wide / mix(1, right - left, beside) / aspect) / 2 / away);
+  const { line, s } = train, { behind, up, away, wide, tall, beside, whole } = look, { aspect, free: [left, top, right, bottom] } = frame, p = line.at(s - behind, 8);
+  const eye = eyeOf(train, look), near = Math.min(MOST_UP, MOST_ASIDE / aspect, Math.max(tall / mix(1, bottom - top, beside), wide / mix(1, right - left, beside) / aspect) / 2 / away);
   // Where in the picture it is to be, as tangents, and how the camera has to be turned to have it there.
   const x = (left + right - 1) * beside * near * aspect, y = (1 - top - bottom) * beside * near, one = aimed(eye, { x: p.x, y: p.y, z: p.z + up }, lens(near));
   one.pitch = Math.asin(Math.max(-1, Math.min(1, (Math.hypot(1, x, y) * Math.sin(one.pitch)) / Math.hypot(1, y)))) - Math.atan(y);

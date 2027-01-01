@@ -90,7 +90,7 @@ async function look(browser: Browser, it: Asked): Promise<Told[]> {
           vantage.forget(); const began = performance.now(), { look, seen } = vantage.find(name as LookName, at, frame), ms = performance.now() - began;
           told.push({ look: name as LookName, window, ...seen, long: lengthIn(train, poseOf(train, look, frame), frame), ms, place: `${look.round}° ${look.high}° ${look.away} m`, picture: pictures ? await taken(poseOf(train, look, frame)) : undefined });
           if (name !== "drive") continue;
-          const from = performance.now(), way = vantage.wayIn(look, at, frame, true), took = performance.now() - from, steps = [0.3, 0.55, 0.8, 1].map((f) => onWayIn(look, way, f)), all = vantage.seen(at, frame, steps), worst = all.reduce((a, b) => (b.hidden > a.hidden ? b : a));
+          const from = performance.now(), way = vantage.wayIn(look, at, frame), took = performance.now() - from, steps = [0.3, 0.55, 0.8, 1].map((f) => onWayIn(train, look, way, f)), all = vantage.seen(at, frame, steps), worst = all.reduce((a, b) => (b.hidden > a.hidden ? b : a));
           told.push({ look: "way in", window, ...worst, fills: 1, aside: 0, long: 1, ms: took, place: `on the ${way.side > 0 ? "right" : "left"} along ${way.along}`, picture: pictures ? await taken(poseOf(train, steps[all.indexOf(worst)], frame)) : undefined });
         }
       }
