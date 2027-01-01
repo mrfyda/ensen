@@ -148,7 +148,7 @@ async function blenderLocomotive(): Promise<(leads: boolean) => THREE.Group> {
     soiling: canvasTexture(4096, 1024, paintWear, false), lengthM: LOCO_M, low: LOW_M, high: ROOF_M, grime: 0.9, dust: 0.24, wave: 0.006, dirt: 0x5c4a37,
   }));
   // No lamp burns in its cabs, so no window mirrors one to who looks in by another.
-  const side = THREE.FrontSide, M = { glass: glass(0x050505, 0.90, { coat: COAT, side }), screen: glass(0x07090a, 0.80, { coat: COAT, specularIntensity: 0.9, side }), cover: glass(0x000000, 0.05, { coat: COAT, specularIntensity: 0.28 }), head: burning(0xffe3b6, 3) };
+  const side = THREE.FrontSide, M = { glass: glass(0x050505, 0.92, { coat: COAT, specularIntensity: 0.55, side }), screen: glass(0x07090a, 0.80, { coat: COAT, specularIntensity: 0.9, side }), cover: glass(0x000000, 0.05, { coat: COAT, specularIntensity: 0.28 }), head: burning(0xffe3b6, 3) };
   const panes = { glass: M.glass, screen: M.screen, "cover-glass": M.cover };
   const letters = new THREE.MeshStandardMaterial({ map: canvasTexture(SHEET.wide, SHEET.high, paintMarks, true), transparent: true, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
 
