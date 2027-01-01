@@ -574,7 +574,7 @@ function serviceTick(dt: number) {
       if (legAt < DRIVE.legs.length - 1) { void changeEnds(legAt + 1, SERVICE.view().clockS); return; }
       finished = true;
       void showDebrief(joinScorecards(home));
-    } else if (e.type === "departure" && legAt === DRIVE.legs.length - 1) debriefs().catch(() => {});
+    } else if (e.type === "departure" && legAt === DRIVE.legs.length - 1 && SERVICE.view().nextEvents.length === 1) debriefs().catch(() => {});
   }
 
   const v = SERVICE.view();
