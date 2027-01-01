@@ -109,6 +109,33 @@ def sky_seen(points, normals, faces, trees, rays=48, reach=0.8, seed=1):
     return np.clip(out, 0.03, 1)
 
 
+def seen_from_outside(points, faces, rays=240, far=40, eye=0.1, seed=1):
+    """Which triangles can be seen past the others from somewhere outside, by an eye no lower than `eye` over the rail."""
+    k = np.arange(rays) + 0.5
+    r, a = np.sqrt(k / rays), k * 2.399963
+    rng = np.random.default_rng(seed)
+    local = np.vstack([(0, 0, 1), rng.permutation(np.c_[r * np.cos(a), r * np.sin(a), np.sqrt(1 - k / rays)])])
+    t = np.radians(np.arange(0, 360, 5))
+    beside = np.c_[np.cos(t), np.full(len(t), 0.03), np.sin(t)]
+    corners = np.array([(1 / 3, 1 / 3, 1 / 3), (0.96, 0.02, 0.02), (0.02, 0.96, 0.02), (0.02, 0.02, 0.96)])
+    all_, p = tree([points[faces]]), points[faces]
+    n = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
+    n /= np.maximum(np.linalg.norm(n, axis=1, keepdims=True), 1e-12)
+    long = np.linalg.norm(p - np.roll(p, 1, 1), axis=2).max(1)
+
+    def seen(i):
+        u = np.cross(n[i], [0, 1, 0] if abs(n[i][1]) < 0.9 else [1, 0, 0])
+        u /= max(np.linalg.norm(u), 1e-12)
+        ways = [(Vector(d), far if d[1] >= 0 else d[1]) for d in np.vstack([local @ np.array([u, np.cross(n[i], u), n[i]]), beside[beside @ n[i] > 0]])]
+        # All over it, the closer the longer it is.
+        for share in np.vstack([corners, rng.dirichlet((1, 1, 1), int(min(24 + long[i] / 0.02, 400)))]):
+            o = Vector(share @ p[i] + n[i] * 1e-3)
+            if any(all_.ray_cast(o, d, reach if reach > 0 else min(far, max(o[1] - eye, 0) / -reach))[0] is None for d, reach in ways):
+                return True
+        return False
+    return np.array([seen(i) for i in range(len(faces))])
+
+
 def to_object(name, p, n, c, f, seen, collection):
     me = bpy.data.meshes.new(name)
     me.from_pydata((p @ TO_BLENDER.T).tolist(), [], f.tolist())
