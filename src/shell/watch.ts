@@ -1,5 +1,5 @@
 // WATCH — the railways of the earth, the trains of one of them where the clock has them, and
-// one of those from close by. What has a timetable can be watched; what has a film leads to it.
+// one of those from close by. Only what has a timetable can be watched.
 
 import { COUNTRIES, PORTUGAL } from "../content/countries.ts";
 import { hashOf } from "./addresses.ts";
@@ -55,36 +55,31 @@ export function watch(menu: Menu, parts: string[]): Screen {
 
 // ── The earth ────────────────────────────────────────────────────────────
 let on = PORTUGAL.id;
-/** `own`: the country whose trains can be watched; without one there is only a film. */
-interface EarthLand { id: string; name: string; lat: number; lon: number; own: Country | null; films: Ride[] }
 function earth(menu: Menu): Screen {
-  const root = made(`<section class="column" aria-label="Watch"><p class="facts"></p><p class="go"><button class="start"></button> <button class="second"></button></p></section>`);
-  let lands: EarthLand[] = [], rides: Ride[] = [];
-  const list = new List("Railways", choose, open), facts = need(".facts", root), go = need<HTMLButtonElement>(".start", root), film = need<HTMLButtonElement>(".second", root);
+  const root = made(`<section class="column" aria-label="Watch"><p class="facts"></p><p class="go"><button class="start">Watch its trains</button> <button class="second">To the cab ride</button></p></section>`);
+  let rides: Ride[] = [];
+  const list = new List("Railways", choose, open), facts = need(".facts", root), film = need<HTMLButtonElement>(".second", root);
   root.prepend(list.root);
   /** What stands beside its name: nothing until its timetable is read. */
-  const says = ({ own }: EarthLand) => { const rail = own && railwayOf(own); return !own ? "on film" : rail ? howMany(outAt(trainsAbout(rail, clock()), clock()).length) : ""; };
+  const says = (land: Country) => { const rail = railwayOf(land); return rail ? howMany(outAt(trainsAbout(rail, clock()), clock()).length) : ""; };
+  /** The cab ride there, where the timetable has only a part of its railway. */
+  const ride = ({ name, part }: Country) => (part ? rides.find((r) => r.country === name) : undefined);
 
   function fill() {
-    const by = new Map(COUNTRIES.map((own): [string, EarthLand] => [own.name, { ...own, own, films: [] }]));
-    for (const r of rides) by.set(r.country, { ...by.get(r.country) ?? { id: r.id, name: r.country, ...r.at, own: null }, films: [...by.get(r.country)?.films ?? [], r] });
-    lands = [...by.values()];
-    list.fill(lands.map((it) => ({ row: `${attr(it.name)}<small>${says(it)}</small>` })), Math.max(0, lands.findIndex(({ id }) => id === on)));
+    list.fill(COUNTRIES.map((it) => ({ row: `${attr(it.name)}<small>${says(it)}</small>` })), Math.max(0, COUNTRIES.findIndex(({ id }) => id === on)));
     choose();
   }
   function choose() {
-    const { id, own, films } = lands[list.on];
-    on = id;
-    facts.textContent = own ? `${own.part ? `${own.part}. ` : ""}Every train where it is now, by ${own.times}.` : `There is no timetable of it yet, but a filmed ride: ${films.map((f) => `${f.from} – ${f.to}`).join(", ")}.`;
-    go.textContent = own ? "Watch its trains" : "To the cab ride";
-    film.hidden = !own?.part || !films.length;
+    const land = COUNTRIES[list.on];
+    on = land.id;
+    facts.textContent = `${land.part ? `${land.part}. ` : ""}Every train where it is now, by ${land.times}.`;
+    film.hidden = !ride(land);
     show();
   }
-  function show() { menu.map?.show({ places: lands.map(({ id, name, lat, lon }) => ({ id, name, lat, lon })), on }); }
-  function open() { menu.go(lands[list.on].own ? "watch" : "cab-rides", on); }
-  go.onclick = open;
-  film.textContent = "To the cab ride";
-  film.onclick = () => menu.go("cab-rides", lands[list.on].films[0].id);
+  function show() { menu.map?.show({ places: COUNTRIES.map(({ id, name, lat, lon }) => ({ id, name, lat, lon })), on }); }
+  function open() { menu.go("watch", on); }
+  need(".start", root).onclick = open;
+  film.onclick = () => menu.go("cab-rides", ride(COUNTRIES[list.on])!.id);
   fill();
   const more = () => { if (root.isConnected) fill(); };
   void import("./rides.ts").then(({ loadRides }) => loadRides()).then((all) => { rides = all; more(); });
@@ -99,7 +94,7 @@ function earth(menu: Menu): Screen {
     },
     behindReady() {
       if (!menu.map) return;
-      menu.map.onPick = (id) => { const i = lands.findIndex((l) => l.id === id); if (i === list.on) open(); else list.choose(i); };
+      menu.map.onPick = (id) => { const i = COUNTRIES.findIndex((l) => l.id === id); if (i === list.on) open(); else list.choose(i); };
       show();
     },
   };
