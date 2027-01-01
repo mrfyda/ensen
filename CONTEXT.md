@@ -136,7 +136,7 @@ _Avoid_: stop zone, tolerance, target
 
 **Scorecard**:
 The verdict a Service produces once it is brought home: per-station table, four
-axes, penalties, letter grade. Presented as the **Service debrief**.
+axes (punctuality, stopping accuracy, safety and comfort), penalties, letter grade. Presented as the **Service debrief**.
 _Avoid_: results, report card; never "driver's debrief" — the Player is not the
 Driver
 

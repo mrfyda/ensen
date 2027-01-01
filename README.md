@@ -117,7 +117,7 @@ is driven as two runs and debriefed once.
 Driving a Route **is** running its real scheduled service, always scored: a task
 panel states the current duty, a wall clock runs 1:1 against the measured
 timetable, stops commit inside a ±3 m band scored in centimetres, and the run
-ends in a Service debrief: the grade, what is left of each of the four axes over the
+ends in a Service debrief: the grade, what is left of each of the four axes, punctuality, stopping accuracy, safety and comfort, over the
 stations where the rest went, why it went and what to do about it, and what can be
 driven from there next.
 Operational ritual is scored too, and the safety equipment is the real Unit's —

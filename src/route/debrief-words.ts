@@ -6,7 +6,7 @@ import { lostAt } from "../engine/losses.ts";
 import type { Axis, Loss, Reckoning } from "../engine/losses.ts";
 import type { Fault, Scorecard } from "../engine/service-runner.ts";
 
-export const AXIS_LABEL: Record<Axis, string> = { punctuality: "Punctuality", stopping: "Stopping accuracy", safety: "Safety", driving: "Driving quality" };
+export const AXIS_LABEL: Record<Axis, string> = { punctuality: "Punctuality", stopping: "Stopping accuracy", safety: "Safety", driving: "Comfort" };
 /** From so many points on a loss is told in the list, and from so many on in colour. */
 export const TOLD = 0.35, DEAR = 1;
 

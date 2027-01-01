@@ -152,7 +152,7 @@ describe("what the debrief says", () => {
     const lines = linesOf(one, reckon(one));
     assert.deepEqual(lines.map((l) => l.cells.map((c) => c.text)), [["", "", "", ""], ["+1:40", "+0.7 m", "", ""], ["+1:20", "−2.9 m", "no answer", "rough"]]);
     assert.equal(heard(lines[0]), "10:00 A. Nothing to tell.");
-    assert.match(heard(lines[2]), /^10:06 C\. Punctuality: 1 min 20 s late\. Stopping accuracy: 2\.9 metres short\. Safety: call not answered, 4 km\/h over the limit\. Driving quality: rough\. \d+\.\d points lost\.$/);
+    assert.match(heard(lines[2]), /^10:06 C\. Punctuality: 1 min 20 s late\. Stopping accuracy: 2\.9 metres short\. Safety: call not answered, 4 km\/h over the limit\. Comfort: rough\. \d+\.\d points lost\.$/);
   });
 
   test("says of a station where nothing was lost where its lateness came from", () => {

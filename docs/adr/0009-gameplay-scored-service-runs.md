@@ -65,7 +65,7 @@ per-station results — adopted; HP/EXP/line-unlock juice rejected).
   much was lost, and between which stations. For this the runner keeps what each way to a station
   was like and where each penalty was given. None of it changes the score.
 - **Ride-quality rate** (settled while building G1, 2026-07-30): the driving
-  axis's deductions — jerk, harsh Notch jumps, stop jolt — are divided by the
+  axis's (the Player reads it as **Comfort**) deductions — jerk, harsh Notch jumps, stop jolt — are divided by the
   Service's station-approach count, not accumulated absolutely. Absolute
   totals punished a 16-stop Route an order of magnitude harder than a 3-stop
   one for identical driving and floored every long Route at 0. Balancing, not
