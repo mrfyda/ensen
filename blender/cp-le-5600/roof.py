@@ -8,7 +8,7 @@ import numpy as np
 from lib.kit import box, grid, lathe, rod, tube
 from plan import *  # noqa: F403
 
-ENDS_AT = 7.07                                              # the deck goes on under both hoods
+ENDS_AT = 7.12                                              # the deck goes on under both hoods
 WELL_Y, WELLS_X = 3.812, (3.95, 3.60)                       # the pantographs stand lower: from here on, ahead and behind
 BAR_Y = 4.200
 
@@ -20,7 +20,7 @@ def deck(kit):
     rail = [(3.843, 1.075), (3.848, 1.070), (3.848, 1.030), (3.840, 1.024), (3.808, 1.022)]
     for s in (-1, 1):
         for path, paint in ((line, GREY_TOP), (rail, GAP.but(colour="#24272a", grime=0.9))):
-            grid(kit, "body", [[(x, y, s * z) for x in np.linspace(-ENDS_AT, ENDS_AT, 3)] for y, z in path], paint, out=(0, 1, s * 0.6), crease=40, whole=True)
+            grid(kit, "body", [[(x, y, s * (z - 0.03 * (abs(x) == ENDS_AT))) for x in (-ENDS_AT, -7.07, 0, 7.07, ENDS_AT)] for y, z in path], paint, out=(0, 1, s * 0.6), crease=40, whole=True)
     w = 1.023
     a, b = WELLS_X
     cross = np.linspace(-w, w, 7)
@@ -54,8 +54,9 @@ def insulator(kit, mesh, x, z, y0, y1, paint, cap, sheds, r):
     h, profile = (y1 - y0) / sheds, [(r * 0.55, 0)]
     for i in range(sheds):
         profile += [(r, (i + 0.42) * h), (r * 0.55, (i + 0.72) * h)]
-    lathe(kit, mesh, (x, y0, z), (0, 1, 0), profile + [(r * 0.5, y1 - y0)], paint, 7 if r < 0.12 else 12, crease=50)
-    lathe(kit, mesh, (x, y1 - 0.004, z), (0, 1, 0), [(r * 0.62, 0), (r * 0.62, 0.030), (0, 0.032)], cap, 6)
+    n = 6 if r < 0.09 else 8 if r < 0.12 else 12
+    lathe(kit, mesh, (x, y0, z), (0, 1, 0), profile + [(r * 0.5, y1 - y0)] + [(0, y1 - y0)] * (kit.least > 0), paint, n, crease=50)
+    lathe(kit, mesh, (x, y1 - 0.004, z), (0, 1, 0), [(r * 0.5, 0), (r * 0.62, 0.030), (0, 0.032)], cap, n)
 
 
 def post(kit, x, z, y0, y1, paint, r=0.066, sheds=5, foot=True):
@@ -76,7 +77,7 @@ def bar(kit):
     # A thick insulator beside it: the voltage transformer.
     box(kit, "body", -2.07, -1.52, 3.862, 3.880, -0.62, -0.20, IRON, 0.006)
     post(kit, -1.82, -0.40, 3.875, 4.170, INSULATOR, 0.170, 7, False)
-    lathe(kit, "body", (-1.82, 4.170, -0.40), (0, 1, 0), [(0.150, 0), (0.150, 0.014), (0.04, 0.024), (0.030, 0.060), (0, 0.062)], STEEL.but(rough=0.5), 18)
+    lathe(kit, "body", (-1.82, 4.170, -0.40), (0, 1, 0), [(0.10, 0), (0.150, 0.004), (0.150, 0.014), (0.04, 0.024), (0.030, 0.060), (0, 0.062)], STEEL.but(rough=0.5), 18)
     tube(kit, "body", [(-1.82, 4.215, -0.40), (-1.80, 4.235, -0.20), (-1.84, 4.205, 0.0)], 0.009, IRON, 5, 3)
 
 
@@ -104,6 +105,7 @@ def rear_gear(kit):
     sheds = [(0.075, 0.0)]
     for i in range(7):
         sheds += [(0.070, i * 0.048 + 0.008), (0.098, i * 0.048 + 0.022), (0.070, i * 0.048 + 0.038)]
+    sheds.append((0.078, 0.340))
     lathe(kit, "body", (-4.45, y, z), (1, 0, 0), sheds, INSULATOR, 16)
     lathe(kit, "body", (-4.11, y, z), (1, 0, 0), [(0.078, 0), (0.100, 0.03), (0.100, 0.20), (0.082, 0.24), (0.074, 0.31), (0.05, 0.345), (0, 0.35)], steel, 16)
     for x in (-4.66, -4.05):
@@ -136,7 +138,7 @@ def pantograph(kit, e, up):
         rod(kit, "body", P(5.55, base + 0.097, z), P(6.05, base + 0.087, z), 0.044, M, 12)
     bx(5.10, 5.34, base + 0.06, base + 0.235, 0.16, 0.36, M.but(colour="#55595b"), 0.02)
     bx(5.06, 5.26, base + 0.05, base + 0.20, -0.38, -0.20, M, 0.02)
-    lathe(kit, "body", P(5.50, base + 0.07, -0.33), (0, 1, 0), [(0.10, 0), (0.10, 0.05), (0.06, 0.09), (0, 0.095)], M, 14)
+    lathe(kit, "body", P(5.50, base + 0.07, -0.33), (0, 1, 0), [(0, 0), (0.10, 0), (0.10, 0.05), (0.06, 0.09), (0, 0.095)], M, 14)
     top = CONTACT_WIRE_M - 0.004 if up else 4.318
     head = P(5.56, top - (0.145 if up else 0.085), 0)
     knee = P(7.33, 4.875, 0) if up else P(7.44, 4.285, 0)

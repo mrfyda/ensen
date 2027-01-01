@@ -19,7 +19,7 @@ import shell
 import side
 from lib.kit import Kit, rounded
 from lib.making import making
-from plan import HATCH_FLOOR, HATCH_WALL, WINDOW
+from plan import HATCH_FLOOR, HATCH_WALL, RED, WINDOW, WINDOW_ROUND
 
 EDGES = shell.seams()
 
@@ -29,7 +29,7 @@ def cab(**detail):
     kit = Kit(**detail)
     front.front(kit, EDGES)
     front.hood(kit, EDGES)
-    front.inside_cab(kit, rounded(WINDOW, 0.02, 1))
+    front.inside_cab(kit, rounded(WINDOW, WINDOW_ROUND, side.ROUND if kit.fine > 0.5 else 2))
     for s in (1, -1):
         side.cab_side(kit, s, EDGES)
         running.side_step(kit, s)
@@ -39,14 +39,14 @@ def cab(**detail):
 
 
 def least_sky(mesh, points, paints):
-    """The shade is worked out with the mirrors in, and is seen with them out."""
+    """The shade is worked out with the mirrors in, and is seen with them out; and red faces light each other."""
     of = lambda paint: (np.abs(paints[:, :3] - paint.linear) < 1e-6).all(1)
-    return np.where(mesh.startswith("mirror"), 0.75, np.where(of(HATCH_FLOOR), 0.8, np.where(of(HATCH_WALL), 0.45, 0)))
+    return np.where(mesh.startswith("mirror"), 0.75, np.where(of(HATCH_FLOOR), 0.8, np.where(of(HATCH_WALL) | of(RED), 0.6, 0)))
 
 
 def make(car, **detail):
     kit = Kit(**detail)
-    kit.least_sky = least_sky
+    kit.least_sky, kit.outside_only = least_sky, ("body",)
     for s in (1, -1):
         side.middle(kit, s)
     roof.roof(kit)

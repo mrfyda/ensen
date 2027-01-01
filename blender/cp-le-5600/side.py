@@ -8,6 +8,7 @@ from front import HOLLOW, HOOD_INK, RED_DULL, panel
 from plan import *  # noqa: F403
 from shell import END, Cheek
 
+ROUND = 5                                                   # how many pieces make a corner of the window
 LEDGE_Y = 3.205                                             # the upper edge of the sheets between the cabs
 
 
@@ -17,7 +18,7 @@ def rect(x0, x1, y0, y1):
 
 def hollow(kit, skin, path, deep, wall, floor, lip=None, step_=3):
     """A pressed recess. Returns its hole."""
-    path = np.asarray(path, float)
+    path = skin.bent(path)
     if kit.fine < 0.5:
         skin.panel(kit, "body", path, floor, h=0.0012, step=(3, 3))
         return None
@@ -33,20 +34,20 @@ def cab_side(kit, s, edges):
     a, b = front[:, :2], shoulder[:, :2]
     corner, top = (7.080, 3.800), 3.800
     lip_x = np.linspace(9.312, a[0, 0], 4)
-    under = [(GREY_X, SOLE), (7.566, SOLE), (7.805, 0.983), (8.600, 0.840), (9.312, 0.840), *((x, LIP) for x in lip_x[:-1])]
-    outline = np.vstack([under, a, b[1:], falls(b[-1], corner)[1:], [(GREY_X, y) for y in (top, SHOULDER + 0.03, SHOULDER, SHOULDER - 0.03, 2.60, BAND_Y)]])
+    under = [(GREY_X, SOLE), (DRAWN_FROM, SOLE), (7.566, SOLE), (7.805, 0.983), (8.600, 0.840), (9.312, 0.840), *((x, LIP) for x in lip_x[:-1])]
+    outline = np.vstack([under, a, b[1:], falls(b[-1], corner)[1:], [(DRAWN_FROM, top), *((GREY_X, y) for y in (top, SHOULDER + 0.03, SHOULDER, SHOULDER - 0.03, 2.60, BAND_Y))]])
     holes = [*door(kit, skin), window(kit, skin), *slots(kit, skin), *mirror(kit, skin, s), step(kit, skin, s), port(kit, skin, PORTS[0])]
     band = np.array([(GREY_X - 1, SOLE - 1), (9.313, SOLE - 1), (9.313, LIP + 1e-4), (9.288, LIP + 1e-4), (9.288, BAND_Y), (GREY_X - 1, BAND_Y)])
     grey = np.array([(GREY_X - 1, BAND_Y), (GREY_X, BAND_Y), (GREY_X + 0.012, SHOULDER), corner, (corner[0], 5), (GREY_X - 1, 5)])
     lines = [a - [d, 0] for d in ((0.035, 0.08, 0.145, 0.22, 0.33) if whole else (0.07, 0.24))]
     lines += [b - [0, d] for d in ((0.025, 0.060, 0.105) if whole else (0.08,))]
-    xs = np.linspace(GREY_X, 9.9, 9)
+    xs = np.linspace(GREY_X, 9.9, 7)
     lines += [np.c_[xs, np.full(len(xs), y)] for y in (*((1.960, 2.000) if whole else ()), 2.60, SHOULDER - 0.03, SHOULDER, SHOULDER + 0.03)]
     ys = np.linspace(0.8, 4.1, 12)
     lines += [np.c_[np.full(len(ys), x), ys] for x in ((7.0, 7.81, 8.75, 9.1) if whole else (7.0, 8.0, 9.0))]
     panel(kit, skin, "body", outline, RED, [h for h in holes if h is not None], [(band, BAND), (grey, GREY)], lines)
     # The band's front edge, and a rail of light along its foot over the skirt.
-    p = skin.base(np.full(4, 9.312), np.array([0.840, 1.0, 1.2, LIP]))
+    p = skin.base(np.full(2, 9.312), np.array([0.840, LIP]))
     grid(kit, "body", np.stack([p, p - [0.004, 0, s * 0.012], p - [0.06, 0, s * 0.03]], 1), BAND, out=(1, 0, 0), crease=50, whole=True)
     skin.sweep(kit, "body", [(7.805, 0.981), (8.600, 0.838), (9.300, 0.838)], [(-0.004, -0.02), (-0.004, 0.006), (0.004, 0.006), (0.006, 0.0)], BAND.but(rough=0.28), closed=False, crease=40)
     lip = skin.base(lip_x, np.full(4, LIP))
@@ -105,11 +106,15 @@ def door(kit, skin):
 
 
 def window(kit, skin):
-    glass = rounded(WINDOW, [0.03] * len(WINDOW), 1)
+    glass = rounded(WINDOW, WINDOW_ROUND, ROUND if kit.fine > 0.5 else 2)
     skin.sweep(kit, "body", glass, [(0.0, -0.026), (0.003, -0.001), (0.020, 0.001), (0.024, 0.005), (0.036, 0.005), (0.040, 0.000)], RED, crease=40)
     skin.sweep(kit, "body", glass, [(0.039, -0.002), (0.041, 0.005), (0.046, 0.005), (0.049, -0.002)], RUBBER, crease=40)
     skin.panel(kit, "glass", grown(glass, 0.001), None, h=-0.018, step=(3, 3))
-    skin.sweep(kit, "body", glass, [(0.03, -0.105), (-0.001, -0.024)], RUBBER)       # on to the wall inside
+    skin.sweep(kit, "body", glass, [(0.03, -0.155), (0.03, -0.105), (-0.001, -0.024)], RUBBER)      # and through the wall inside
+    if kit.fine > 0.5:                                      # where the frame drains, either side of a tab
+        for a, b in ((8.130, 8.291), (8.353, 8.455)):
+            skin.line(kit, "body", [(a, 3.218), (b, 3.218)], RED_GAP, 0.007, 0.0012)
+        skin.plate(kit, "body", rect(8.293, 8.351, 3.204, 3.226), 0.005, RED, edge=0.001)
     return grown(glass, 0.046)
 
 
@@ -195,12 +200,12 @@ def step(kit, skin, s):
 def port(kit, skin, where):
     """A round socket for the depot's supply under a bar, and the small plate beside it."""
     x, y, r = where
-    t = np.radians(np.arange(16) * 22.5)
+    t = np.radians(np.arange(14) * 360 / 14)
     ring = np.c_[x + r * np.cos(t), y + r * np.sin(t)]
     hole = hollow(kit, skin, ring, 0.055, BAND, BAND.but(colour="#131517"))
     if kit.fine > 0.5:
         o, n = skin.at(x, y, -0.054), skin.normal(x, y)
-        lathe(kit, "body", o, n, [(r * 0.58, 0), (r * 0.55, 0.020), (0, 0.022)], BAND.but(colour="#2c3134"), 16)
+        lathe(kit, "body", o, n, [(r * 0.58, 0), (r * 0.55, 0.020), (0, 0.022)], BAND.but(colour="#2c3134"), 12)
         across = np.array([1.0, 0, 0])
         for dy, w in ((r * 0.74, r * 0.36), (-r * 0.74, r * 0.20)):
             q = skin.at(x, y + dy, -0.030)

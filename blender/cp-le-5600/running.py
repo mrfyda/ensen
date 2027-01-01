@@ -15,11 +15,11 @@ def coil(kit, x, z, y0, y1, r, wire, turns, paint=COIL):
     if kit.fine < 0.25:                                     # from further off it is a drum
         lathe(kit, "body", (x, y0, z), (0, 1, 0), [(r, 0), (r, y1 - y0)], paint, 7)
         return
-    n, pitch = 12 if r > 0.11 else 9, (y1 - y0) / (turns + 1)
-    turn = [(0.0, -wire * 1.1), (0.30, wire * 0.85), (0.58, wire * 0.85)] if r > 0.11 else [(0.0, -wire * 1.0), (0.45, wire)]
+    n, pitch = 12 if r > 0.11 else 10, (y1 - y0) / (turns + 1)
+    turn = [(0.0, -wire * 1.1), (0.30, wire * 0.85), (0.58, wire * 0.85)] if r > 0.11 else [(0.0, -wire), (0.45, wire)]
     along = [(k + t, r + d) for k in range(int(turns)) for t, d in turn] + [(int(turns), r - wire)]
-    t = np.linspace(0, 2 * np.pi, n + 1)
-    grid(kit, "body", [[(x + q * np.cos(a), y0 + pitch * (h + a / (2 * np.pi)), z + q * np.sin(a)) for a in t] for h, q in along], paint, flip=True, crease=75, whole=True)
+    t = np.radians([*np.linspace(-90, 90, n // 2 + 1), 150, 210, 270]) + np.pi / 2 * np.sign(z)     # round on the side one sees
+    grid(kit, "body", [[(x + q * np.cos(a), y0 + pitch * (h + (a - t[0]) / (2 * np.pi)), z + q * np.sin(a)) for a in t] for h, q in along], paint, flip=True, crease=75, whole=True)
 
 
 def bogie(kit, at):
@@ -113,7 +113,7 @@ def fittings(kit, P, slab, block, near, reservoir):
     slab([(0.930, 1.040), (1.310, 1.040), (1.290, 0.985), (1.170, 0.890), (1.110, 0.735), (1.055, 0.735), (1.045, 0.900)], 1.405, 0.030, BAND, 0.015, 0.004)
     block(1.060, 1.135, 0.745, 0.900, 1.330, 1.410, BAND)
     # On the other a hanger that catches the bogie when the body is lifted: a tab on the band, and the strap under it.
-    slab([(-0.965, 0.990), (-0.690, 0.990), (-0.690, 1.120), (-0.720, 1.150), (-0.965, 1.160)], 1.508, 0.008, BAND, 0.02, 0.002)
+    slab([(-0.965, 1.033), (-0.690, 1.033), (-0.690, 1.120), (-0.720, 1.150), (-0.965, 1.160)], 1.508, 0.008, BAND, 0.02, 0.002)
     slab([(-0.940, 1.040), (-0.700, 1.040), (-0.735, 0.990), (-0.745, 0.860), (-0.955, 0.860)], 1.425, 0.075, BAND.but(grime=0.9), 0.01, 0.006)
     slab([(-0.955, 0.880), (-0.745, 0.880), (-0.745, 0.625), (-0.800, 0.595), (-0.920, 0.600), (-0.955, 0.640)], 1.415, 0.060, BOGIE_LIGHT, 0.02, 0.006)
     block(-0.885, -0.815, 0.650, 0.730, 1.472, 1.482, GAP, 0)

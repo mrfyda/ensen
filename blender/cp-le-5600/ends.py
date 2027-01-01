@@ -5,12 +5,13 @@ end where those of blender/cp-corail/ends.py begin. What lies in the dark behind
 """
 import numpy as np
 
-from lib.kit import box, grid, lathe, plate, rod, rounded, tube
+from lib.kit import box, grid, grown, lathe, plate, rod, rounded, tube
 
 from plan import *  # noqa: F403
 from shell import lip_x
 
 X0, Y0, Y1 = BEAM
+HOOK_INK = IRON.but(colour="#2f2d2b", grime=0.35)
 LEG = BEAM_INK.but(colour="#3c3f42")
 
 
@@ -21,8 +22,8 @@ def behind(kit):
     grid(kit, "body", [[(x, y, z) for x, z in zip(back, zs)] for y in (0.84, LIP + 0.002)], DARK, out=(1, 0, 0), whole=True)
     box(kit, "body", 9.20, X0 - 0.02, Y0 + 0.02, Y1 - 0.01, -1.14, 1.14, UNDER, 0)
     # And from below, along the foot of the band.
-    foot = np.array([(7.560, SOLE - 0.002), (7.805, 0.981), (8.600, 0.842), (9.308, 0.842)])
-    grid(kit, "body", [[(x, y, z) for z in (-w, w)] for (x, y), w in zip(foot, half(1.0) - drawn(foot[:, 0]) - 0.003)], UNDER, out=(0, -1, 0), whole=True)
+    foot = np.array([(7.566, SOLE), (7.805, 0.983), (8.600, 0.840), (9.312, 0.840)])
+    grid(kit, "body", [[(x, y, z) for z in (-w, w)] for (x, y), w in zip(foot, half(foot[:, 1]) - drawn(foot[:, 0]))], UNDER, out=(0, -1, 0), whole=True)
     for s in (-1, 1):                                       # upright plates at the corners, and posts that carry the front
         box(kit, "body", 9.47, 9.50, 1.24, LIP + 0.01, s * 0.70, s * 1.22, BEAM_INK, 0)
         box(kit, "body", 9.690, 9.716, 1.24, 1.418, s * 1.021, s * 1.086, LEG, 0)
@@ -36,13 +37,15 @@ def beam(kit):
     box(kit, "body", X0, X0 + 0.012, Y1 - 0.030, Y1 + 0.004, -0.275, 0.275, BEAM_INK, 0)
     shape = rounded([(-0.262, 0.874), (0.262, 0.874), (0.262, 1.207), (-0.262, 1.207)], 0.035, 3)
     across = lambda at: (lambda u, v, h: np.stack([at + h, v, -u], -1))
-    plate(kit, "body", shape, 0.022, across(X0), BEAM_INK, edge=0.004)
-    plate(kit, "body", rounded([(-0.185, 0.935), (0.185, 0.935), (0.185, 1.150), (-0.185, 1.150)], 0.02, 2), 0.018, across(X0 + 0.022), IRON, edge=0.004)
-    box(kit, "body", X0 + 0.030, X0 + 0.0415, 1.000, 1.095, -0.150, 0.150, GAP, 0)
+    mouth = rounded([(-0.185, 0.935), (0.185, 0.935), (0.185, 1.095), (0.115, 1.155), (-0.115, 1.155), (-0.185, 1.095)], [0.02, 0.02, 0.05, 0.06, 0.06, 0.05], 2)
+    plate(kit, "body", shape, 0.040, across(X0), BEAM_INK, [mouth], edge=0.004)
+    plate(kit, "body", grown(mouth, 0.004), 0.001, across(X0 + 0.001), DARK, edge=0)
+    for s in (-1, 1):                                       # what the hook is led between
+        box(kit, "body", X0, X0 + 0.030, 0.945, 1.050, s * 0.045, s * 0.165, HOOK_INK, 0.006)
     if near:
         for s in (-1, 1):
             for y, z in ((1.187, 0.170), (1.160, 0.232), (1.110, 0.232), (1.040, 0.232), (0.968, 0.232), (0.915, 0.232), (0.892, 0.170)):
-                nut(kit, (X0 + 0.021, y, s * z), 0.015)
+                nut(kit, (X0 + 0.039, y, s * z), 0.015)
             for y in (1.152, 1.046, 0.942):
                 nut(kit, (X0 - 0.001, y, s * 0.630), 0.022)
     for s in (-1, 1):
@@ -58,12 +61,12 @@ def buffer(kit, s):
     """A wide plate, arched over its top, on its sleeve."""
     y, z = BUFFER_Y, s * BUFFER_Z
     half_ = [(0.278, -0.172), (0.280, 0.075), (0.232, 0.122), (0.130, 0.158), (0.0, 0.172)]
-    shape = rounded([*half_, *((-u, v) for u, v in half_[-2::-1])], [0.05, 0.08, 0.2, 0.3, 0.3, 0.3, 0.2, 0.08, 0.05], 1)
+    shape = rounded([*half_, *((-u, v) for u, v in half_[-2::-1])], [0.05, 0.08, 0.2, 0.3, 0.3, 0.3, 0.2, 0.08, 0.05], 2 if kit.fine > 0.5 else 1)
     near = kit.fine > 0.5
     put = lambda u, v, h: np.stack([HALF_LONG - 0.040 + h - 0.014 * (np.abs(u) / 0.28) ** 2 * (np.asarray(h) > 0.03), y + v, z + u], -1)
     plate(kit, "body", shape, 0.040, put, IRON.but(colour="#2f3133", metal=0.35), edge=0.008, back=True, chains=[np.c_[np.full(2, u), (-0.17, 0.13)] for u in (-0.14, 0.14)] if near else ())
     plate(kit, "body", rounded([(-0.205, -0.170), (0.205, -0.170), (0.205, 0.170), (-0.205, 0.170)], 0.03, 1), 0.030, lambda u, v, h: np.stack([X0 - 0.002 + h, y + v, z + u], -1), BEAM_INK, edge=0.004)
-    lathe(kit, "body", (X0 + 0.02, y, z), (1, 0, 0), [(0.140, 0), (0.140, 0.040), (0.118, 0.050), (0.114, 0.300), (0.100, 0.306), (0.096, 0.474)], BEAM_INK.but(colour="#45413c", metal=0.3), 20)
+    lathe(kit, "body", (X0 + 0.02, y, z), (1, 0, 0), [(0.140, 0), (0.140, 0.040), (0.118, 0.050), (0.114, 0.300), (0.100, 0.306), (0.096, 0.474)], BEAM_INK.but(colour="#45413c", metal=0.3), 16)
     if near:
         for u in (-0.170, 0.170):
             for v in (-0.135, 0.135):
@@ -72,27 +75,28 @@ def buffer(kit, s):
 
 def hook(kit):
     shape = rounded([(-0.02, -0.050), (0.13, -0.052), (0.215, -0.040), (0.262, 0.000), (0.268, 0.060), (0.235, 0.105), (0.190, 0.110), (0.172, 0.080), (0.196, 0.050), (0.180, 0.022), (0.120, 0.028), (-0.02, 0.050)], 0.012, 2)
-    plate(kit, "body", shape, 0.060, lambda u, v, h: np.stack([X0 + 0.02 + u, 1.045 + v, h - 0.030], -1), IRON.but(colour="#57524d"), edge=0.007, back=True)
+    plate(kit, "body", shape, 0.060, lambda u, v, h: np.stack([X0 + 0.02 + u, 1.045 + v, h - 0.030], -1), HOOK_INK, edge=0.007, back=True)
 
 
 def coupling(kit, mesh, hangs):
-    """The screw coupling: tight on the hook of the next coach, or hanging with its handle down."""
-    p = IRON.but(colour="#6b655f")
-    x = X0 + 0.20
+    """The screw coupling: a shackle on the hook, the screw with its handle, and the link for the next coach; tight on its hook, or hanging."""
+    x = X0 + 0.215
     if hangs:
-        pin, mid, last = (x, 1.040, 0), (x + 0.035, 0.800, 0), (x + 0.030, 0.680, 0)
+        pin, mid, last = (x, 1.072, 0), (x + 0.034, 0.765, 0), (x + 0.030, 0.620, 0)
     else:
         pin, mid, last = (x, 1.040, 0), (HALF_LONG - 0.02, 0.985, 0), (HALF_LONG + 0.105, 1.050, 0)
-    add = lambda a, z: np.add(a, (0, 0, z))
+    at = lambda a, b, k, z: np.add(a, np.subtract(b, a) * k) + (0, 0, z)
     for s in (-1, 1):
-        rod(kit, mesh, add(pin, s * 0.046), add(mid, s * 0.062), 0.017, p, 8)
-        rod(kit, mesh, add(mid, s * 0.040), add(last, s * 0.040), 0.016, p, 8)
-    rod(kit, mesh, add(pin, -0.075), add(pin, 0.075), 0.022, p, 10)
-    rod(kit, mesh, add(mid, -0.098), add(mid, 0.098), 0.030, p, 12)
-    rod(kit, mesh, add(last, -0.060), add(last, 0.060), 0.020, p, 8)
-    down = np.add(mid, (0.004, -0.34, 0.0))
-    rod(kit, mesh, add(mid, 0.0), down, 0.011, p, 6)
-    rod(kit, mesh, np.add(down, (0, 0.17, 0)), down, 0.014, COCK_RED, 6)
+        tube(kit, mesh, [at(pin, mid, 0, s * 0.020), at(pin, mid, 0.06, s * 0.058), at(pin, mid, 0.30, s * 0.076), at(pin, mid, 1, s * 0.066)], 0.020, HOOK_INK, 6, 2)
+        rod(kit, mesh, at(mid, last, -0.1, s * 0.034), at(mid, last, 1, s * 0.046), 0.017, HOOK_INK, 6)
+    rod(kit, mesh, np.add(pin, (0, 0, -0.03)), np.add(pin, (0, 0, 0.03)), 0.020, HOOK_INK, 6)
+    for (p, wide, r) in ((mid, 0.096, 0.029), (last, 0.070, 0.022)):
+        rod(kit, mesh, np.add(p, (0, 0, -wide)), np.add(p, (0, 0, wide)), r, HOOK_INK, 8)
+    rod(kit, mesh, at(pin, mid, 0.72, 0), at(mid, last, 0.25, 0), 0.036, HOOK_INK, 8)
+    top = at(mid, last, 0.25, 0)
+    foot = np.add(mid, (0.004, -0.37 if hangs else -0.34, 0.0))
+    rod(kit, mesh, top, foot, 0.012, HOOK_INK, 6)
+    rod(kit, mesh, (foot + top) / 2, foot, 0.014, COCK_RED, 6)
 
 
 def hoses(kit, mesh, hangs):
@@ -167,7 +171,7 @@ def cable(kit):
     # A warning on its front: yellow, with a black edge and stroke.
     spot = lambda u, v, h: (x + 0.0565 + h, 1.560 + v, z - u)
     for k, (size, ink) in enumerate(((0.040, GAP), (0.033, Paint("#d8b012", 0.5, 0, 0.3)))):
-        kit.add("body", [spot(-size, -size * 0.75, k * 0.0012), spot(size, -size * 0.75, k * 0.0012), spot(0, size, k * 0.0012)], [(0, 1, 2)], ink)
+        kit.add("body", [spot(-size, -size * 0.75, k * 0.0012), spot(size, -size * 0.75, k * 0.0012), spot(0, size, k * 0.0012)], [(0, 1, 2), (2, 1, 0)][:2 - k], ink)
     kit.add("body", [spot(*p, 0.0024) for p in ((0.004, 0.016), (-0.009, -0.002), (-0.001, -0.001), (-0.004, -0.018), (0.009, 0.002), (0.001, 0.001))], [(0, 1, 2), (3, 4, 5)], GAP)
     tube(kit, "body", [(x, 1.445, z), (x, 1.300, z - 0.005), (x - 0.005, 1.000, z - 0.006), (x - 0.01, 0.720, z), (x - 0.02, 0.560, z + 0.020), (x - 0.06, 0.500, z + 0.06), (x - 0.12, 0.560, z + 0.11), (x - 0.13, 0.700, z + 0.14)], 0.024, HOSE, 6, 2)
     for y in (1.395, 0.80):

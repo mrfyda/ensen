@@ -124,8 +124,8 @@ function paintWear(ctx: Ctx): void {
     ctx.fillStyle = g; ctx.fillRect(-1, -1, 2, 2);
     ctx.restore();
   };
-  run(0, LOCO_M, LOW_M, 1.15, 0.46);
-  run(0, LOCO_M, LOW_M, 1.9, 0.10);
+  run(0, LOCO_M, LOW_M, 1.30, 0.62);
+  run(0, LOCO_M, 0.95, 1.95, 0.20);
   run(0, LOCO_M, ROOF_M, 3.72, 0.36);
   for (let i = 0; i < 260; i++) run(rnd(-6.7, 6.7), rnd(0.008, 0.05), 3.27, rnd(1.9, 3.0), rnd(0.02, 0.10));
   for (let i = 0; i < 90; i++) spot(rnd(-6.7, 6.7), rnd(1.6, 3.1), rnd(0.1, 0.9), rnd(0.03, 0.2), rnd(0.02, 0.07));
@@ -147,7 +147,8 @@ async function blenderLocomotive(): Promise<(leads: boolean) => THREE.Group> {
   const own = painted(weather(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, metalness: 1 }), {
     soiling: canvasTexture(4096, 1024, paintWear, false), lengthM: LOCO_M, low: LOW_M, high: ROOF_M, grime: 0.9, dust: 0.24, wave: 0.006, dirt: 0x5c4a37,
   }));
-  const M = { glass: glass(0x07090a, 0.80, { coat: COAT, specularIntensity: 0.9 }), cover: glass(0x000000, 0.05, { coat: COAT, specularIntensity: 0.28 }), head: burning(0xfff0d2, 4) };
+  const M = { glass: glass(0x050505, 0.90, { coat: COAT }), screen: glass(0x07090a, 0.80, { coat: COAT, specularIntensity: 0.9 }), cover: glass(0x000000, 0.05, { coat: COAT, specularIntensity: 0.28 }), head: burning(0xfff0d2, 4) };
+  const panes = { glass: M.glass, screen: M.screen, "cover-glass": M.cover };
   const letters = new THREE.MeshStandardMaterial({ map: canvasTexture(SHEET.wide, SHEET.high, paintMarks, true), transparent: true, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
 
   /** The painted shapes in their two forms, with what may be left out of them: lenses, mirrors, coupling and hoses. */
@@ -166,8 +167,8 @@ async function blenderLocomotive(): Promise<(leads: boolean) => THREE.Group> {
     const apart = (name: string) => (leads ? lit.test(name) || name.startsWith("mirror") || name === "held-ahead" : name === "free");
     loco.add(bodyOf(solid, apart, own, AFAR_M));
     for (const [name, geometry] of all) {
-      const material = name === "glass" ? M.glass : name === "cover-glass" ? M.cover : leads && lit.test(name) ? M.head : leads && name.startsWith("mirror") ? own : null;
-      if (material) for (const g of material === M.glass || material === M.cover ? flat.get(`loco.${name}`)! : geometry) loco.add(meshOf(name, g, material));
+      const pane = name in panes ? panes[name as keyof typeof panes] : null, material = leads && lit.test(name) ? M.head : leads && name.startsWith("mirror") ? own : pane;
+      if (material) for (const g of pane ? flat.get(`loco.${name}`)! : geometry) loco.add(meshOf(name, g, material));
     }
     for (const { geometry, material } of marks) loco.add(meshOf("mark", geometry, material));
     return new THREE.Group().add(loco);

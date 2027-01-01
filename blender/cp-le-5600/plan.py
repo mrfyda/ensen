@@ -32,7 +32,7 @@ def drawn(x):
 
 
 # The sides' windows, doors and covers, as (x, y) on the cab.
-WINDOW = [(8.619, 2.644), (8.681, 2.714), (8.674, 2.774), (8.500, 3.169), (8.454, 3.200), (8.147, 3.203), (8.074, 3.138), (8.075, 2.721), (8.148, 2.643)]
+WINDOW, WINDOW_ROUND = [(8.074, 2.643), (8.732, 2.643), (8.485, 3.202), (8.074, 3.202)], (0.095, 0.125, 0.085, 0.105)
 DOOR = (7.160, 7.792, 1.571, 3.246, 0.072)                  # its gap: from, to, foot, top, and how round
 WELLS = ((1.807, 0.162), (2.357, 0.162))                    # the hollows of its handles at its edge to the front: height, radius
 SILL = (7.199, 7.737, 1.480, 1.567)
@@ -69,13 +69,13 @@ BEAM = (9.690, 0.857, 1.246)
 COCKS = ((0.510, "red"), (0.662, "yellow"))
 
 # ── Paint ─────────────────────────────────────────────────────────────────
-RED = Paint("#b3101d", 0.27, 0, 0.42)
+RED = Paint("#be0c20", 0.27, 0, 0.42)                       # as much lighter than the grey as 5605, 5606, 5610 and 5611 have it
 RED_DULL = RED.but(rough=0.45, grime=1.0)
 GREY = Paint("#8f918e", 0.30, 0.12, 0.55)
 GREY_TOP = Paint("#999b98", 0.34, 0.12, 0.60)
 BAND = Paint("#3d4348", 0.36, 0.05, 0.75)
 SKIRT = Paint("#363b40", 0.50, 0.05, 0.8)
-BEAM_INK = Paint("#34373a", 0.62, 0.15, 0.85)
+BEAM_INK = Paint("#26292c", 0.58, 0.15, 0.6)
 DECKING = Paint("#5c6062", 0.62, 0.10, 0.9)
 WELL_INK = Paint("#45494b", 0.72, 0.10, 1.0)
 RUBBER = Paint("#111214", 0.75, 0, 0.35)

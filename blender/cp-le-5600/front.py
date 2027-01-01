@@ -16,7 +16,7 @@ def mirrored(half_):
     return np.vstack([np.c_[p[:, 0], p[:, 1]][::-1] * [-1, 1], p * [1, 1]])[::-1] * [-1, 1]
 
 
-def dense(path, step=0.10):
+def every(path, step):
     """Closed, with corners at most so far apart."""
     p, out = np.asarray(path, float), []
     for a, b in zip(p, np.roll(p, -1, 0)):
@@ -60,6 +60,7 @@ def front(kit, edges):
     n = 15 if whole else 9
     foot = np.c_[np.linspace(-up[0, 0], up[0, 0], n)[1:-1], np.full(n - 2, LIP)]
     outline = np.vstack([foot, up, over[::-1][1:], (over * [-1, 1])[1:], (up * [-1, 1])[::-1][1:]])
+    dense = lambda path, step: FACE.bent(every(path, step))   # the same corners in the hole as in what goes round it
     screen = dense(rounded(mirrored(SCREEN), 0.012, 2), 0.20 if whole else 0.35)
     top = dense(rounded(mirrored(TOP_LAMPS), 0.006, 1), 0.26)
     z0, z1, y0, y1 = LAMPS
@@ -74,7 +75,7 @@ def front(kit, edges):
     lines.append(np.c_[np.zeros(len(ys)), ys])
     brow_ = np.vstack([(over * [-1, 1])[::-1], over[1:]])
     lines += [brow_ - [0, d] for d in ((0.03, 0.07, 0.125) if whole else (0.06,))]
-    zs = np.linspace(-1.35, 1.35, 15 if whole else 9)
+    zs = np.linspace(-1.35, 1.35, 11 if whole else 9)
     lines += [np.c_[zs, np.full(len(zs), y)] for y in ((1.950, 1.975, 1.992, 2.010, 2.032, 2.47) if whole else (1.96, 2.02, 2.47))]
     panel(kit, FACE, "body", outline, RED, [screen, top, *lamps, *gills], (), lines)
     # Its foot goes in under itself.
@@ -100,10 +101,10 @@ def windscreen(kit, hole):
     y0, y1, y2 = SCREEN[0][1] + 0.046, SCREEN[1][1] - 0.018, SCREEN[2][1] - 0.066
     panes = []
     for s in (-1, 1):
-        pane = dense(rounded([(s * POST, y0), (s * z0, y0), (s * z1, y1), (s * z2, y2), (s * POST, y2)][::s], 0.006, 1), 0.16)
+        pane = every(rounded([(s * POST, y0), (s * z0, y0), (s * z1, y1), (s * z2, y2), (s * POST, y2)][::s], 0.006, 1), 0.16)
         panes.append(pane)
-        FACE.panel(kit, "glass", pane, None, h=-0.006, step=(0.50, 0.45))
-    FACE.panel(kit, "body", rim, FRIT, panes, h=-0.0065, step=(0.5, 0.9))
+        FACE.panel(kit, "screen", pane, None, h=-0.006, step=(0.50, 0.45))
+    FACE.panel(kit, "body", rim, FRIT, [grown(p, -0.003) for p in panes], h=-0.0065, step=(0.5, 0.9))
     FACE.sweep(kit, "body", [(0, y0 - 0.030), (0, y2 + 0.052)], [(-0.009, -0.006), (-0.007, -0.002), (0.007, -0.002), (0.009, -0.006)], RUBBER, closed=False, crease=40)
     for s in (-1, 1):                                       # blinds let down a third of the way
         foot = y2 - 0.190
@@ -145,13 +146,15 @@ def screws(kit, at, size=0.0055):
 
 def lens(kit, mesh, at, r, paint, way=(1, 0, 0)):
     """A bowl behind a pane that is a little round, in a thin rim. The pane alone is the game's to light."""
-    lathe(kit, "body", at, way, [(r + 0.008, -0.012), (r - 0.001, -0.002)], paint.but(rough=0.4), 20, crease=40)
-    lathe(kit, mesh, at, way, [(r, -0.002), (r * 0.65, 0.006), (0, 0.0095)], paint, 20, crease=60)
+    least, kit.least = kit.least, 0                         # one sees in behind the pane without its rim
+    lathe(kit, "body", at, way, [(r + 0.008, -0.012), (r - 0.001, -0.002)], paint.but(rough=0.4), 18, crease=40)
+    kit.least = least
+    lathe(kit, mesh, at, way, [(r, -0.002), (r * 0.65, 0.006), (0, 0.0095)], paint, 18, crease=60)
 
 
 def housing(kit, hole, paint, deep):
     """What lamps stand in: a black frame flush with the front, and a box behind it under clear glass."""
-    FACE.sweep(kit, "body", hole, [(-0.036, -0.022), (-0.034, -0.008), (-0.030, -0.004), (-0.004, -0.003), (0.000, -0.008), (0.001, -0.020)], FRAME_INK, crease=50)
+    FACE.sweep(kit, "body", hole, [(-0.036, -0.022), (-0.034, -0.008), (-0.030, -0.004), (-0.004, -0.003), (-0.0005, -0.008), (0.0, 0.0)], FRAME_INK, crease=50)
     inner = grown(hole, -0.034)
     FACE.sweep(kit, "body", inner, [(-0.001, -deep), (0.0, -0.010)], paint, crease=60)
     FACE.panel(kit, "body", grown(inner, 0.002), paint, h=-deep, step=(0.3, 0.2))
@@ -221,7 +224,7 @@ def sockets(kit):
     """For the train's lighting cable and another, on the right of the front only."""
     c, out = FACE.at(-0.265, 2.370, 0), np.array([0.93, 0.22, 0])
     out = out / np.linalg.norm(out)
-    lathe(kit, "body", c - out * 0.02, out, [(0, 0), (0.056, 0), (0.056, 0.026), (0.044, 0.030), (0.042, 0.070), (0.050, 0.095)], RED, 12, crease=40)
+    lathe(kit, "body", c - out * 0.02, out, [(0, 0), (0.056, 0), (0.056, 0.026), (0.044, 0.030), (0.042, 0.070), (0.050, 0.095), (0, 0.095)], RED, 12, crease=40)
     ahead = np.array([0.86, -0.51, 0])
     d = c + out * 0.085 + [0.012, -0.012, 0]
     lathe(kit, "body", d - ahead * 0.03, ahead, [(0, 0), (0.046, 0), (0.060, 0.022), (0.060, 0.050), (0.052, 0.054), (0.050, 0.046), (0, 0.050)], RED, 14, crease=40)
@@ -257,7 +260,7 @@ def hood(kit, edges):
         lines += [np.c_[s_[:, 0], s * (s_[:, 1] - d)] for d in ((0.022, 0.055, 0.105) if whole else (0.07,))]
     # Soot, thickest in the middle: paler towards the edges, step by step.
     zones = []
-    for k, d in enumerate((0.035, 0.08, 0.15, 0.24)):
+    for k, d in enumerate((0.030, 0.065, 0.11, 0.17, 0.24)):
         edge = [(x - d, z) for x, z in nose if abs(z) < s_[0, 1] - d]
         zones.append((np.array([*edge, *((x, -z + d) for x, z in s_[1:]), (END - 1, -s_[-1, 1] + d), (END - 1, s_[-1, 1] - d), *((x, z - d) for x, z in s_[:0:-1])]), HOOD_INK.but(colour=SOOT[k])))
     panel(kit, top, "body", outline, RED.but(grime=0.7), (), zones, lines)
@@ -269,10 +272,10 @@ def hood(kit, edges):
         grid(kit, "body", np.stack([p, np.c_[p[:, 0], np.full(len(p), deck), p[:, 2]]]), HOLLOW, out=(0, 0, -s), whole=True)
     p = top.base(np.full(9, x1), np.linspace(-half_, half_, 9))
     grid(kit, "body", np.stack([p, np.c_[p[:, 0] - 0.05, np.full(9, deck), p[:, 2]]]), HOLLOW, out=(-1, 0, 0), whole=True)
-    grid(kit, "body", [[(x, y, z) for z in (-half_, half_)] for x, y in ((END - 0.2, 3.800), (END - 0.2, deck), (x1, deck))], HOLLOW, out=(-0.1, 1, 0), crease=20, whole=True)
+    grid(kit, "body", [[(x, y, z) for z in (-half_, half_)] for x, y in ((END - 0.2, 3.800), (END - 0.15, deck), (x1, deck))], HOLLOW, out=(-0.1, 1, 0), crease=20, whole=True)
     return top
 
 
-SOOT = ("#98151e", "#7d1a21", "#641f24", "#522327")
+SOOT = ("#ab1120", "#951721", "#7d1b22", "#672025", "#552428")
 HOOD_INK = RED.but(colour="#7d1a21", rough=0.45, grime=1.0)
 HOLLOW = Paint("#17181a", 0.85, 0, 0.6)
