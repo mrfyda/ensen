@@ -34,7 +34,7 @@ import { slopeAt } from "../engine/slopes.ts";
 import { EB_NOTCH, HOLD_NOTCH, step } from "../engine/train-physics.ts";
 import { onSet, setDisplay, settings, toggleSound } from "../shell/settings.ts";
 import { CALLED, NO_ROOM, viewAfter, VIEWS } from "./camera-views.ts";
-import { createScoreWatch, NO_LIMIT, together } from "./hud-words.ts";
+import { askFirst, createScoreWatch, NO_LIMIT, together } from "./hud-words.ts";
 import { createListener } from "./listener.ts";
 import { createHud } from "./service-hud.ts";
 import { told } from "./start-steps.ts";
@@ -47,7 +47,7 @@ import type { Scorecard, ServiceEvent, ServiceRunner, ServiceView } from "../eng
 import type { Hands, Sight } from "../engine/autopilot.ts";
 import type { Debrief } from "./debrief.ts";
 import type { Drive, Film, Leg } from "./drive.ts";
-import type { News, Question, Scored, Sheet } from "./hud-words.ts";
+import type { Asked, News, Scored, Sheet } from "./hud-words.ts";
 import type { CabView } from "./cab-view.ts";
 import type { ViewName } from "./camera-views.ts";
 import type { OutsideView } from "./outside-view.ts";
@@ -109,7 +109,7 @@ function stepFrame(d: number) {
 //    Service: `service-runner.ts` turns the stop table, the wall-clock anchor and
 //    the sourced limits map into the always-on scored run. ─────────────────────
 let SERVICE: ServiceRunner;
-let finished = false, asking: Question | null = null;
+let finished = false, asking: Asked | null = null;
 /** Runs already brought home, where the train has changed ends. */
 let home: Scorecard[] = [];
 let debrief: Debrief | null = null;
@@ -187,7 +187,12 @@ async function changeEnds(to: number, readyS?: number) {
   putOnBlocks(readyS);
   if (to) TRAFFIC?.goOn(SERVICE.view().clockS, standing()); else beginTraffic();
   placeAt(pos);
-  await openWorld();
+  try {
+    await openWorld();
+  } catch (err) {
+    console.error(err);
+    WayIn.refuse(status, "The drive cannot go on", err instanceof Error ? err.message : String(err), DRIVE.back.href);
+  }
 }
 
 // Put the world where `pos` already is. At BOOT there is no decoder to seek yet
@@ -406,16 +411,17 @@ const pressed = (e: KeyboardEvent) => {
   audio.start(); // first user gesture unlocks Web Audio (browser autoplay policy)
   if (finished || setting) return;           // the debrief owns the keyboard, or the settings do
   const key = e.key.toLowerCase(), once = !e.repeat && !e.metaKey && !e.ctrlKey;   // with those it is the browser's
-  if (key === "escape") {
+  const was = asking;
+  if (key === "escape" || key === "r") {
     if (!once) return;
-    const asked = asking;
     asking = null;
-    if (hud.sheet) hud.close();
-    else if (paused) paused = false;
-    else if (asked === "leave") location.href = DRIVE.back.href;   // records nothing
-    else asking = "leave";
+    if (key === "escape" && hud.sheet) { hud.close(); return; }
+    if (key === "escape" && paused) { paused = false; return; }
+    const now = askFirst(was, key === "r" ? "restart" : "leave");
+    if (now !== "yes") asking = now; else if (key === "r") startService(); else location.href = DRIVE.back.href;   // records nothing
     return;
   }
+  asking = null;
   if (waiting) return;
   if (e.key === "Enter" && e.target instanceof HTMLAnchorElement) return;   // a link of the sheet that is open
   const held = SERVICE.view().held !== null;
@@ -428,14 +434,6 @@ const pressed = (e: KeyboardEvent) => {
   // Enter, because Space is already coast — a Player reaching for the obvious
   // acknowledge key must not coast the train by accident.
   if (e.key === "Enter") { confirmEdge = true; e.preventDefault(); }
-  // Restart wipes the run in progress, so it asks first; anything else cancels.
-  if (key === "r") {
-    if (!once) return;
-    if (asking === "restart") startService();
-    else asking = "restart";
-    return;
-  }
-  asking = null;
   if (key === "h") { audio.horn(true); hornEdge = true; }
   if (key === "m") { toggleSound(); }
   if (key === "v" && once) setDisplay(!settings.display);
@@ -538,11 +536,12 @@ function display(frameIdx: number) {
   const brings = other();
   hud.show({
     view: clockShown(v), signal: TRAFFIC?.signal ?? null, slope: LEG.slopes && slopeAt(LEG.slopes, pos), wait: TRAFFIC?.wait(nowMs, v) ?? [], news, scored: scored && nowMs < scored.until ? scored : null,
-    kmh: vel * KMH, notch, nowMs, paused: paused && !setting, asks: asking, other: brings && { sight: brings, coming: ahead.coming !== null },
+    kmh: vel * KMH, notch, nowMs, paused: paused && !setting, asks: asking?.what ?? null, other: brings && { sight: brings, coming: ahead.coming !== null },
   }, {
     panel: instruments?.panel ?? null, paper: card && reads ? card.place : null, views: { names: VIEW_NAMES, now: VIEWS.indexOf(viewOn()) }, hidden: !settings.display, outside: outsideOn || (!BUILT && ahead.shows === "world"),
     sound: !audio.started ? "none yet" : settings.volume ? "on" : "off", dip: clockRoll ? 0.75 * Math.sin((Math.PI * (nowMs - clockRoll.t0)) / clockRoll.durMs) : 0, debug: () => debugLines(v, frameIdx),
   });
+  if (asking) asking.seen = true;
 }
 
 /** The authoring aids: which frame of the Recording is shown, and what the parts of the drive make of it. */

@@ -37,6 +37,10 @@ export interface Look {
 
 /** What a key asks before it does it. */
 export type Question = "restart" | "leave";
+export interface Asked { what: Question; seen: boolean }
+
+/** A press of its key asks, or answers the same question once that has been on the screen. */
+export const askFirst = (was: Asked | null, what: Question): Asked | "yes" => (was?.what === what && was.seen ? "yes" : { what, seen: false });
 
 export type Tone = "" | "act" | "stop";
 
@@ -127,13 +131,13 @@ const QUESTIONS = { restart: { text: "Restart the service? Any other key: no", k
 /** One thing at a time, and the one that matters most. */
 export function message({ view: v, signal, wait, news, nowMs, asks, other }: Look): Message | null {
   const { confirm: c, limit, protection: p } = v, told = news.filter((n) => nowMs < n.until), bad = told.findLast((n) => n.bad);
+  if (asks) return { ...QUESTIONS[asks], tone: "act" };
   if (v.ebLock.active) return { text: `Emergency brake: released in ${Math.ceil(v.ebLock.remainS)} s`, tone: "stop" };
   if (c) return { text: c.ebOnMiss ? `${c.label}: answer, or it brakes` : c.label, tone: c.ebOnMiss ? "stop" : "act", key: "Enter", left: Math.min(1, c.remainS / c.windowS) };
   if (p?.brake === "free") return { text: `${p.name}: take the brake back`, tone: "act", key: "Enter" };
   if (p?.brake) return { text: `${p.name} brakes: down to ${limit!.kmh} km/h`, tone: "stop" };
   if (p?.brakesAtKmh) return { text: `Over the limit: ${p.name} brakes at ${p.brakesAtKmh} km/h`, tone: "stop" };
   if (limit?.over) return { text: limit.brakesInS === null ? "Over the limit" : `Over the limit: brakes in ${Math.ceil(limit.brakesInS)} s`, tone: "stop" };
-  if (asks) return { ...QUESTIONS[asks], tone: "act" };
   if (bad) return { text: bad.text, tone: "bad" };
   if (wait.length) {
     const free = signal?.aspect === "red" && signal.standS !== null && signal.leftS === 0 && signal.distanceM >= 0;

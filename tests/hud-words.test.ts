@@ -3,7 +3,7 @@
 import { describe, test } from "vitest";
 import assert from "node:assert/strict";
 
-import { bar, createScoreWatch, first, limitNote, limitRow, message, notchName, signalRow, slopeRow, stopRow, timeLeft, together, whileHidden } from "../src/route/hud-words.ts";
+import { askFirst, bar, createScoreWatch, first, limitNote, limitRow, message, notchName, signalRow, slopeRow, stopRow, timeLeft, together, whileHidden } from "../src/route/hud-words.ts";
 import { cab, mkRunner } from "./helpers.ts";
 import { RUNNING, signal, STATES } from "./hud-states.ts";
 
@@ -117,6 +117,25 @@ describe("while the display is hidden", () => {
   test("a lower limit is told of when it is nearly too late for it", () => {
     assert.equal(still("limit ahead, braking too weak"), "stop: 30 km/h in 110 m: brake harder");
     assert.equal(still("limit ahead, braking too weak", red(640, "now")), "stop: 30 km/h in 110 m: brake harder", "the nearer comes first");
+  });
+});
+
+describe("what loses the drive", () => {
+  test("its question comes before all else, and what it hid is back after it", () => {
+    for (const name of ["emergency brake", "the vigilance device asks", "asked to confirm", "over the limit", "train protection brakes", "train protection lets the brake go", "all at once"]) {
+      for (const say of [message, whileHidden]) assert.equal(say({ ...look(name), asks: "leave" })!.key, "Esc", name);
+      assert.notEqual(message(look(name))!.key, "Esc", name);
+    }
+  });
+  test("is done at the second press, and only once the question has been seen", () => {
+    const first = askFirst(null, "leave");
+    assert.deepEqual(first, { what: "leave", seen: false });
+    assert.deepEqual(askFirst({ what: "leave", seen: false }, "leave"), first, "pressed again before the display is there");
+    assert.equal(askFirst({ what: "leave", seen: true }, "leave"), "yes");
+  });
+  test("of two questions the later stands, and has to be seen itself", () => {
+    assert.deepEqual(askFirst({ what: "restart", seen: true }, "leave"), { what: "leave", seen: false });
+    assert.deepEqual(askFirst({ what: "leave", seen: true }, "restart"), { what: "restart", seen: false });
   });
 });
 
