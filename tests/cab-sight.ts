@@ -95,13 +95,22 @@ function allRound({ at }: Skin, eye: Vec): { front: Float32Array; behind: Float3
       const [a, b, c]: Vec[] = [[v[0], v[1], v[2]], [v[3], v[4], v[5]], [v[6], v[7], v[8]]], A = cross(b, c), B = cross(c, a), C = cross(a, b), whole = dot(a, A), s = Math.sign(whole);
       if (!s) continue;
       const near = s > 0 ? front : behind;
-      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-        const x = ((i + 0.5) * 2) / FINE - 1, y = ((j + 0.5) * 2) / FINE - 1, p = (x * A[0] + y * A[1] + A[2]) * s, q = (x * B[0] + y * B[1] + B[2]) * s, w = (x * C[0] + y * C[1] + C[2]) * s, k = side * FINE ** 2 + j * FINE + i;
-        if (p < 0 || q < 0 || w < 0) continue;
-        const far = Math.abs(whole) / (p + q + w);
-        if (far < NEAREST || far >= near[k]) continue;
-        near[k] = far;
-        if (s < 0) tri[k] = t;
+      for (let j = j0; j <= j1; j++) {
+        const y = ((j + 0.5) * 2) / FINE - 1;
+        // About where the row enters the triangle and leaves it.
+        let lo = i0, hi = i1;
+        for (const [ex, ey, ez] of [A, B, C]) {
+          const per = ex * s, at = ((1 - (y * ey + ez) * s / per) * FINE) / 2 - 0.5;
+          if (per > 0) { if (at - 1 > lo) lo = Math.floor(at - 1); } else if (per < 0 && at + 1 < hi) hi = Math.ceil(at + 1);
+        }
+        for (let i = lo; i <= hi; i++) {
+          const x = ((i + 0.5) * 2) / FINE - 1, p = (x * A[0] + y * A[1] + A[2]) * s, q = (x * B[0] + y * B[1] + B[2]) * s, w = (x * C[0] + y * C[1] + C[2]) * s, k = side * FINE ** 2 + j * FINE + i;
+          if (p < 0 || q < 0 || w < 0) continue;
+          const far = Math.abs(whole) / (p + q + w);
+          if (far < NEAREST || far >= near[k]) continue;
+          near[k] = far;
+          if (s < 0) tri[k] = t;
+        }
       }
     }
   });
@@ -129,7 +138,8 @@ export function gaps(shapes: Shapes, eye: Vec, windows: Place[], { lean = [0, 0,
   const heads: [string, Vec, number][] = [["sitting", [0, 0, 0], DOWN.sitting], ["thrown ahead", [0, 0, -THROWN], DOWN.sitting], ["thrown back", [0, 0, THROWN], DOWN.sitting], ...(bent ? [["bending", along([0, 0, 0], lean, 0.5), DOWN.bent], ["bent over", lean, DOWN.bent]] as [string, Vec, number][] : [])];
   const glass = windows.map(({ at, x, y }) => ({ at, x, y, out: outOf(x, y) }));
   for (const [head, by, down] of heads) {
-    const from = along(eye, by, 1), { front, behind, tri } = allRound(skin, from), kind = Uint8Array.from(front, (far, i) => (far === Infinity ? 1 : behind[i] < far - 1e-4 ? 2 : 0));
+    const from = along(eye, by, 1), { front, behind, tri } = allRound(skin, from), kind = new Uint8Array(front.length);
+    for (let i = 0; i < kind.length; i++) kind[i] = front[i] === Infinity ? 1 : behind[i] < front[i] - 1e-4 ? 2 : 0;
     const byWindow = (way: Vec) => glass.some(({ at, x, y, out }) => { const t = dot(along(at, from, -1), out) / dot(way, out), on = along(along(from, way, t), at, -1); return t > 0 && Math.abs(dot(on, x)) / dot(x, x) < 1 + 0.02 / Math.hypot(...x) && Math.abs(dot(on, y)) / dot(y, y) < 1 + 0.02 / Math.hypot(...y); });
     const tell = (what: string, points: number[]) => {
       if (!points.some((p) => inView(wayTo(p), down))) return;
