@@ -1,7 +1,8 @@
 // VANTAGE — finds the place from which a look shows a train best where it stands: tries them
 // against what is really there, and against the trains that stand or pass beside it.
 
-import { costOf, lengthIn, LOOKS, onWayIn, placesOf, poseOf, seenIn, sideOf, strollLook, WAYS_IN, wayCost, yielding } from "./looks.ts";
+import { platformsBeside } from "../unit-models/doors.ts";
+import { costOf, lengthIn, LOOKS, onWayIn, placesOf, poseOf, seenIn, sideOf, strollLook, wayBy, WAYS_IN, wayCost, yielding } from "./looks.ts";
 
 import type { OutsideView } from "../route/outside-view.ts";
 import type { Frame, Look, LookName, Seen, Stroll, WayIn } from "./looks.ts";
@@ -14,8 +15,8 @@ const ON_OWN_M = 3.1, ON_OTHER_M = 2.3, ROOF_M = 5.5, RUN_OVER = 2, MAY_BE_RUN_O
 const LENGTH = 0.6;
 /** What may be in the way of who walks round a train. */
 const IN_THE_WAY = 0.14;
-/** On the way to the cab: where it is looked at, and what it costs to go round to the other side. */
-const ON_THE_WAY = [0.12, 0.25, 0.4, 0.55, 0.7, 0.85, 1], ROUND = 0.12;
+/** On the way to the cab: where it is looked at. */
+const ON_THE_WAY = [0.12, 0.25, 0.4, 0.55, 0.7, 0.85, 1];
 /** No way goes through the train itself, which is so wide to either side and so high over the rail (m). */
 const HALF_WIDE_M = 1.8, HIGH_M = 4.6, THROUGH_IT = 5;
 /** From one look to another: so many places on the way; nothing may be nearer than this there (m), but for a small part of what is seen; and so much of the train hidden is too much. */
@@ -87,16 +88,16 @@ export class Vantage {
     return best.to;
   }
 
-  /** The way from a look into the cab on which most is seen of the train. */
-  wayIn(from: Look, at: Where, frame: Frame): WayIn {
+  /** The way from a look into the cab: along the platform where the train stands at one, and of those the one on which most is seen of the train. */
+  wayIn(from: Look, at: Where, frame: Frame, standing: boolean): WayIn {
     const own = sideOf(from), ways = [own, -own as 1 | -1].flatMap((side) => WAYS_IN.map((along): WayIn => ({ side, along }))), n = ON_THE_WAY.length;
     const looks = ways.flatMap((way) => ON_THE_WAY.map((f) => onWayIn(from, way, f))), { poses, s, line } = this.poses(at, frame, looks);
     const each = this.seen(at, frame, looks).map(({ hidden, before }, i) => {
       const { s: along, off } = line.locate(poses[i].x, poses[i].y, line.indexAt(s - looks[i].behind), 120), within = Math.abs(off) < HALF_WIDE_M && poses[i].z < line.at(along).z + HIGH_M && along < s && along > s - this.view.trainM;
       return hidden + before + (within ? THROUGH_IT : 0);
     });
-    const costs = ways.map(({ side }, k) => { const along = each.slice(k * n, (k + 1) * n); return (side === own ? 0 : ROUND) + Math.max(...along) + along.reduce((a, b) => a + b, 0) / n; });
-    return ways[costs.indexOf(Math.min(...costs))];
+    const { cars, world } = this.view.stands, platform = standing ? platformsBeside(cars.map(({ object, centreM = 0 }) => ({ on: object, x: centreM })), world.root) : { right: false, left: false };
+    return wayBy(ways, ways.map((_, k) => { const along = each.slice(k * n, (k + 1) * n); return Math.max(...along) + along.reduce((a, b) => a + b, 0) / n; }), own, platform);
   }
 
   /** Whether a camera can go such a way from look to look and see the train all along, with nothing too near it. */

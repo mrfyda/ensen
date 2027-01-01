@@ -18,8 +18,8 @@ export interface Way {
   /** Where in the menu one comes back to. */
   back: string;
   film?: boolean;
-  /** Goes along with the loading, that usually takes so long (ms). */
-  goes(usualMs: number): void;
+  /** Goes along with the loading, of which so much is thought to be left (ms). */
+  goes(leftMs: number): void;
   /** The drive can be seen, and hides the menu soon. */
   arrived(): void;
 }

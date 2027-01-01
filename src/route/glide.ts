@@ -1,6 +1,6 @@
 // GLIDE — how what is shown of a wait moves: its bar evenly to nearly the end in the time that
-// is thought to be left, and from there on ever slower; and a camera by a curve of its own.
-// It never stands, never goes back and is never at the end before the end is there.
+// is thought to be left, and from there on ever slower; the map's camera by a curve of its own;
+// and a walk by what is left. None of them stands or goes back, and only the walk ends by itself.
 
 export interface Glide {
   /** Where it begins, 0 to 1. */
@@ -24,6 +24,16 @@ export function goneAt(ms: number, usualMs: number): number {
   return far / (far + SOFT);
 }
 const SOFT = 0.24;
+
+/** A walk that goes along with a wait: how far it has come, 1 at the door, and how fast it is (a second). */
+export interface Walk { at: number; vel: number }
+/** The slowest that is still walking, the fastest, and the steps in at the door (a second); how soon another pace is taken up, and how near to its end a wait is not trusted (s). */
+const SLOWEST = 0.1, FASTEST = 0.65, IN = 0.32, TAKES_UP_S = 0.5, END_S = 0.5;
+/** Where it is `dt` seconds on, with so much of the wait left: at the door as that ends, and on through it if the end is late. */
+export function walked({ at, vel }: Walk, leftS: number, dt: number): Walk {
+  const wanted = at < 1 ? Math.min(FASTEST, Math.max(SLOWEST, (1 - at) / Math.max(END_S, leftS))) : IN, now = vel + (wanted - vel) * (1 - Math.exp(-dt / TAKES_UP_S));
+  return { at: at + now * dt, vel: now };
+}
 
 /** What is left, by how far it is after `ms` and by what the whole took the last time: the more of it is done, or of that time gone, the less the last time counts. */
 export function leftOf(share: number, ms: number, lastMs: number): number {

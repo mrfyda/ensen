@@ -65,9 +65,9 @@ export class Backdrop {
   sit(sit: boolean): void { this.send({ sit }); }
   /** Shows it by the light of another moment (ms), or with null by that of now. */
   light(light: number | null): void { this.send({ light }); }
-  /** Has the way into the cab ready. */
+  /** Has the cab ready. */
   makeCab(): void { this.send({ cab: true }); }
-  enter(usualMs: number): void { this.send({ enter: usualMs }); }
+  enter(leftMs: number): void { this.send({ enter: leftMs }); }
 
   dispose(): void {
     removeEventListener("resize", this.fit);

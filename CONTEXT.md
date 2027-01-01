@@ -200,7 +200,7 @@ _Avoid_: options, preferences
 
 **Way in**:
 What is seen between the choice in the menu and the cab, while the drive loads: the camera
-goes along the train and in, or down the map to where it stands.
+goes along the platform to the cab's window and in, or down the map to where the train stands.
 _Avoid_: loading screen
 
 **Backdrop**:

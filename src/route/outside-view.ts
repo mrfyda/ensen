@@ -46,8 +46,8 @@ import type { World } from "./world.ts";
 export interface OutsideView extends View3D {
   /** The train from the view that was gone to. `eye` is where the Driver looks out from, as it may have come from there or be on its way there. */
   render(posM: number, velMs: number, eye: Eye, dt: number): void;
-  /** The train from wherever the caller holds a camera. `busy`: as below. */
-  renderPosed(posM: number, velMs: number, pose: Pose, busy?: boolean): void;
+  /** The train from wherever the caller holds a camera. `busy`: as below. `dark`: how much of the light is gone, 0 to 1. */
+  renderPosed(posM: number, velMs: number, pose: Pose, busy?: boolean, dark?: number): void;
   /** What a camera at each of some places would see of the train, without anything of it being shown. */
   sightings(posM: number, velMs: number, poses: readonly Pose[]): Sighting[];
   /** Goes to another view, by a flight or, with `cut`, at once. */
@@ -351,6 +351,12 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
   ask();
   told("card");
   let sight: TrainSight | null = null;
+  /** Lies over all of a picture. */
+  const night = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({
+    transparent: true, depthTest: false, depthWrite: false, uniforms: { dark: { value: 0 } },
+    vertexShader: "void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }", fragmentShader: "uniform float dark; void main() { gl_FragColor = vec4(vec3(0.0), dark); }",
+  }));
+  night.frustumCulled = false;
   const view: OutsideView = {
     trainM, living, onTrouble: null, stands: { camera, cars, world },
     daylightAt: (posM, into) => into.copy(light.daylight).multiplyScalar((1 - 0.95 * darkAt(line.fromEngine(posM))) * (1 - 0.75 * world.roofedAt(line.fromEngine(posM)))),
@@ -414,12 +420,17 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
       showTrain(!rig.aboard);
       take(posM, velMs, pose);
     },
-    renderPosed(posM, velMs, pose, busy) {
+    renderPosed(posM, velMs, pose, busy, dark) {
       fit();
       placeWorld(posM, velMs);
       hold(pose);
       showTrain(true);
       take(posM, velMs, pose, busy);
+      if (dark === undefined) return;
+      night.material.uniforms.dark.value = dark;
+      renderer.autoClear = false;
+      renderer.render(night, eyeCamera);
+      renderer.autoClear = true;
     },
     sightings(posM, velMs, poses) {
       fit();

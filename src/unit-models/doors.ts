@@ -102,6 +102,14 @@ export class PlatformSearch {
   }
 }
 
+/** On which side a train stands at a platform: the one where more of its cars do, or both. Each place is so many metres along a car. */
+export function platformsBeside(places: { on: THREE.Object3D; x: number }[], ground: THREE.Object3D): BySide {
+  const all = places.map((it) => ({ ...it, platform: { right: false, left: false } })), search = new PlatformSearch(all, ground);
+  while (!search.pass());
+  const [right, left] = SIDES.map((side) => all.filter(({ platform }) => platform[side]).length);
+  return { right: right > 0 && right >= left, left: left > 0 && left >= right };
+}
+
 export class TrainDoors {
   private readonly cars: Leaves[] = [];
   private readonly ground: THREE.Object3D;

@@ -29,9 +29,13 @@ as a drive. The page has only the words, the keys and two or three canvases that
 
 To start a drive, the menu changes the address to that of the drive, puts the elements and styles of
 `route.html` into its own page and loads `route-page.ts` there (`src/shell/to-the-cab.ts`). What was
-behind the words goes on moving over the real loading: the camera goes along the train and in at the
-cab's window, or the map goes down to where the drive begins. The menu goes when the drive can be
-seen.
+behind the words goes on moving over the real loading: the camera goes along the train, on the side
+of its platform, to the cab's window, or the map goes down to where the drive begins. The menu goes
+when the drive can be seen.
+
+- **The walk goes by what has been loaded**, and is at the window about when the drive is there. If
+  the drive is not, one steps in and it gets dark, with the thin line of the wait over it. The worker
+  draws the dark as well: the page is too busy then to do it in time.
 
 - `route.html` is still a page of its own, for an address that is opened, kept or sent. If a drive
   does not open in the menu's page, the browser loads that page.
@@ -65,7 +69,7 @@ seen.
 ## Consequences
 
 - While a drive loads two worlds are drawn on one graphics card. The menu's is drawn with fewer
-  pictures then, and hardly at all from inside the cab. From Home a drive can be seen as soon as
+  pictures then in Firefox, and not at all once it is dark. From Home a drive can be seen as soon as
   from its own address in Chrome (3.0 to 3.2 s), and up to 0.3 s later in Firefox (4.0 to 5.0 s).
 - What `src/route` uses of a page has to be in `page-stand-in.ts` too. No type tells of it: the
   browser check does.

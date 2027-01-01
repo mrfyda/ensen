@@ -5,19 +5,20 @@
 import { asElement, page, surface as standIn } from "./page-stand-in.ts";
 import { parseClock } from "../engine/service-runner.ts";
 import { eased, mix, RAD, SETTLED_S } from "../route/camera-views.ts";
-import { goneAt } from "../route/glide.ts";
+import { walked } from "../route/glide.ts";
 import { hear, startsAs } from "../route/start-steps.ts";
 import { timetabledDrive } from "../route/timetabled-drive.ts";
 import { PLAIN_EYE } from "../route/view-3d.ts";
 import { saloonNight } from "../unit-models/saloon.ts";
 import { runningAt } from "./by-the-clock.ts";
-import { between, costOf, onWayIn, poseOf, strolled, strollLook } from "./looks.ts";
+import { between, costOf, darkAt, DARK_BY, onWayIn, poseOf, strolled, strollLook } from "./looks.ts";
 import { Vantage } from "./vantage.ts";
 
 import type { PerspectiveCamera, Scene } from "three";
 import type { CabView } from "../route/cab-view.ts";
 import type { ViewName } from "../route/camera-views.ts";
 import type { Drive, Leg } from "../route/drive.ts";
+import type { Walk } from "../route/glide.ts";
 import type { OutsideView } from "../route/outside-view.ts";
 import type { Running, TimedCall } from "./by-the-clock.ts";
 import type { Frame, Look, LookName, Step, Stroll, WayIn } from "./looks.ts";
@@ -46,9 +47,9 @@ export type ToBackdrop =
   | { light: number | null }
   /** What was seen last is before it all, and the next may be drawn. */
   | { covered: true }
-  /** Has the cab made, so that the way into it is there when it is wanted. */
+  /** Has the cab made, for who wants to sit in it: a drive reads the same files. */
   | { cab: true }
-  /** Along the train and into its cab, for a drive that usually takes so long to load (ms). */
+  /** Along the train and into its cab, for a drive that is thought to take so much longer to load (ms). Said again whenever there is news of that. */
   | { enter: number };
 export type FromBackdrop =
   | { share: number; said: string } | { ready: true } | { failed: string }
@@ -66,14 +67,13 @@ export type FromBackdrop =
 const post = (message: FromBackdrop, give: Transferable[] = []) => (self as unknown as Worker).postMessage(message, give);
 /** The least from one picture to the next, and how long nothing is drawn before it is looked again whether something moves (ms). */
 const PICTURE_MS = 15, LOOK_MS = 500;
-/** On the way in every other picture is left out beside a train that goes, and in Firefox, which draws for a page and for its workers one after the other: the drive would come later for it. */
-const HALF_MS = 31, ENTERING_MS = navigator.userAgent.includes("Firefox") ? HALF_MS : PICTURE_MS;
-/** In its cab the head soon stops turning, and the drive to come needs the graphics card more: drawn at full pace a cab has held it up for a quarter of a minute. */
-const TURNS_MS = 900, IN_CAB_MS = [HALF_MS, 90];
+/** On the way in every other picture is left out beside a train that goes, and in Firefox, which draws for a page and for its workers one after the other: the drive would come later for it. However far apart they are, one walks on meanwhile, but no more than for so long (s). */
+const HALF_MS = 31, MOST_S = 0.25, ENTERING_MS = navigator.userAgent.includes("Firefox") ? HALF_MS : PICTURE_MS;
+/** In its cab little moves, and the drive to come needs the graphics card more: drawn at full pace a cab has held it up for a quarter of a minute. */
+const IN_CAB_MS = 90;
 /** How near another train is seen to move (m), and after what jump of the clock the others are placed afresh (s). */
 const NEAR_M = 420, JUMP_S = 8;
-/** How much of the way in is outside the train; and where the Driver looks who comes in at the side: at the desk. */
-const OUTSIDE = 0.62, COMING_IN = { yaw: 0.62, pitch: -0.38, wider: 5 }, FOV = 58;
+const FOV = 58;
 /** How often it is looked whether another train has come before this one (ms), and what a place may cost more for it. */
 const LOOK_AGAIN_MS = 2500, WORSE = 0.3, FLIGHT_MS = 2400, RESIZED_MS = 160;
 /** The camera stays where it is while the train leaves, for so long (m). */
@@ -85,7 +85,9 @@ const ROOF_AT = [0.05, 0.2, 0.35, 0.5, 0.65, 0.8, 0.95];
 
 const surface = standIn();
 let shift = 0, view: OutsideView, vantage: Vantage, cabCanvas: OffscreenCanvas, frame: Frame, size: Window["size"], drive: Drive, leg: Leg, legAt = 0, calls: TimedCall[] = [], leaves = 0;
-let cab: CabView | null = null, cabMade: Promise<void> | null = null, goingIn = false, inside = false, insideAt = 0, resting = false, entering: { usualMs: number; since: number; way: { from: Look; by: WayIn } | null } | null = null;
+let cab: CabView | null = null, cabMade: Promise<void> | null = null, inside = false, resting = false;
+/** On the way into the cab: when that is thought to end, how far one has come and when that was, and by which way, if by one. */
+let entering: { endsAt: number; walk: Walk; walkedAt: number; way: { from: Look; by: WayIn } | null } | null = null;
 let named: LookName | null, look: Look, before: Look, cost = 0, blocked = 0, goes = 0, way: WayIn | null = null, resized = 0, lookedAgain = 0, movedAt = 0, moveMs = 0, settle = SETTLES, lastTick = 0, lastPicture = 0, toldLight = 0;
 /** The view along the train that was asked for, if one was; the one that was told of since; and whether a roof is in the way of Above. */
 let along: ViewName | null = null, sees: ViewName | null = null, under = false, turns = Infinity;
@@ -333,7 +335,7 @@ async function seat() {
   seating = false;
 }
 function put(on: boolean) {
-  [inside, insideAt] = [on, performance.now()];
+  inside = on;
   fit({ size, free: frame.free });
   view.setActive(!on);
   view.inCab(on);
@@ -344,15 +346,15 @@ function put(on: boolean) {
 }
 
 function draw(dt: number) {
-  const { m, vel, call, standing } = train(), share = entering ? goneAt(performance.now() - entering.since, entering.usualMs) : 0;
+  const { m, vel, call, standing } = train();
   view.pass(dt);
   view.calls({ doorsOpen: standing, stopM: standing ? 0 : calls[call + 1].m - m, velMs: vel });
   settle--;
   if (inside && cab) {
-    const left = sitting ? 0 : (1 - Math.max(0, share - OUTSIDE) / (1 - OUTSIDE)) ** 2.4, f = 1 - Math.exp(-REACHES * dt);
+    const f = 1 - Math.exp(-REACHES * dt);
     for (const key of ["yaw", "pitch"] as const) turned[key] = mix(turned[key], entering ? 0 : gaze[key], f);
     if (Math.abs(turned.yaw - gaze.yaw) + Math.abs(turned.pitch - gaze.pitch) > 0.001) settle = Math.max(settle, 8);
-    cab.face(COMING_IN.yaw * left + turned.yaw, COMING_IN.pitch * left + turned.pitch, FOV + COMING_IN.wider * left);
+    cab.face(turned.yaw, turned.pitch, FOV);
     view.daylightAt(m, cab.outside);
     cab.into = view.intoCab;
     cab.render(null, { kmh: vel * 3.6, notch: -2, atEnd: false, vigilance: false, doorsOpen: standing }, dt);
@@ -368,17 +370,17 @@ function draw(dt: number) {
   } else {
     const { line } = view.stands.world, { about } = where();
     walkOn(dt);
-    if (entering?.way) look = before = onWayIn(entering.way.from, entering.way.by, share / OUTSIDE);
-    const s = line.fromEngine(entering ? mix(about, m, Math.min(1, share / OUTSIDE)) : about);
-    view.renderPosed(m, vel, poseOf({ line, s, trainM: view.trainM }, looking(), frame), entering !== null);
+    if (entering?.way) {
+      const at = performance.now();
+      entering.walk = walked(entering.walk, (entering.endsAt - at) / 1000, Math.min(MOST_S, (at - entering.walkedAt) / 1000));
+      entering.walkedAt = at;
+      look = before = onWayIn(entering.way.from, entering.way.by, entering.walk.at);
+    }
+    const far = entering?.walk.at ?? 0, s = line.fromEngine(mix(about, m, Math.min(1, far)));
+    view.renderPosed(m, vel, poseOf({ line, s, trainM: view.trainM }, looking(), frame), entering !== null, entering ? darkAt(far) : undefined);
+    // In the dark there is nothing to draw until the drive is there.
+    if (far >= DARK_BY) resting = true;
   }
-  if (share > OUTSIDE && cab && !goingIn) goIn();
-}
-
-/** From the window into the cab. */
-function goIn() {
-  goingIn = true;
-  void give(() => put(true)).catch(failed);
 }
 
 /** The game's nights have no moon. Who only looks on has to see the train, and is lent one: so much more light from the sky. */
@@ -388,25 +390,26 @@ const MOON = 45;
 function tellView(now: ViewName) { if (now !== sees) post({ sees: sees = now }); }
 
 /** On the way into the cab. Who sits in it, or goes along with the train, is there without a way of their own; and who wants less to move stays where they are until the drive is there. */
-function enter(usualMs: number) {
-  if (page.still || entering) return;
+function enter(leftMs: number) {
+  if (page.still) return;
+  const endsAt = performance.now() + leftMs;
+  if (entering) { entering.endsAt = endsAt; return; }
   light(null);
-  entering = { usualMs, since: performance.now(), way: inside || along ? null : { from: looking(), by: way ?? vantage.wayIn(looking(), where(), frame) } };
+  entering = { endsAt, walk: { at: 0, vel: 0 }, walkedAt: performance.now(), way: inside || along ? null : { from: looking(), by: way ?? vantage.wayIn(looking(), where(), frame, train().standing) } };
 }
 
 function loop(t: number) {
   if (resting) return;
   requestAnimationFrame(loop);
   const since = t - lastPicture;
-  if (since < (!entering ? PICTURE_MS : along ? HALF_MS : inside ? IN_CAB_MS[t - insideAt < TURNS_MS ? 0 : 1] : ENTERING_MS)) return;
+  if (since < (!entering ? PICTURE_MS : along ? HALF_MS : inside ? IN_CAB_MS : ENTERING_MS)) return;
   const flying = moveMs > 0 && performance.now() - movedAt < moveMs;
   if (!moves()) {
     if (since <= LOOK_MS) return;
     tick();
     lastPicture = t;
     if (inside || along) return;
-    if (cab) way ??= vantage.wayIn(look, where(), frame);
-    if (way) vantage.prepare(where(), frame);
+    if (way) vantage.prepare(where(), frame); else way = vantage.wayIn(look, where(), frame, train().standing);
     return;
   }
   if (!flying && !entering && !inside && !along && !wanted && t - lookedAgain > LOOK_AGAIN_MS && train().standing) { lookedAgain = t; lookAgain(); }

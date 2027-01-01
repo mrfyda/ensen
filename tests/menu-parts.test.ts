@@ -3,11 +3,11 @@
 
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { test } from "vitest";
+import { describe, test } from "vitest";
 
 import { COUNTRIES } from "../src/content/countries.ts";
 import { departures, trainOn } from "../src/content/timetable.ts";
-import { glideAt, goneAt, keyframes, leftOf, secondsOf } from "../src/route/glide.ts";
+import { glideAt, goneAt, keyframes, leftOf, secondsOf, walked } from "../src/route/glide.ts";
 import { addressOf, hashOf, SCREENS } from "../src/shell/addresses.ts";
 import { until } from "../src/shell/board.ts";
 import { runningAt } from "../src/shell/by-the-clock.ts";
@@ -15,7 +15,7 @@ import { sooner, stepped } from "../src/shell/choice.ts";
 import { inOrder, named, rowM } from "../src/shell/depot-line.ts";
 import { flown, framing, heightAt, laid, onGround, R, sunFrom, upAt } from "../src/shell/earth.ts";
 import { deedOf, SAID } from "../src/shell/keys.ts";
-import { between, costOf, lengthIn, LOOKS, onWayIn, placesOf, poseOf, seenIn, sideOf, strolled, strollLook, yielding } from "../src/shell/looks.ts";
+import { between, costOf, darkAt, DARK_BY, lengthIn, LOOKS, onWayIn, placesOf, poseOf, seenIn, sideOf, strolled, strollLook, wayBy, WAYS_IN, yielding } from "../src/shell/looks.ts";
 import { openRailway, trainOf } from "../src/shell/railway.ts";
 import { beat, leaving, strung } from "../src/shell/tune.ts";
 import { from, Ways } from "../src/shell/ways.ts";
@@ -111,6 +111,52 @@ test("a camera goes along with a wait softly, without a jump of its speed, and i
   near(goneAt(4000, 4000), 0.81, 0.01);
 });
 
+describe("the walk to the cab", () => {
+  /** Walks along with a wait that takes `endS`, by what is thought to be left of it at each moment: where one is then, and how fast one was all the way. */
+  function walk(endS: number, leftS: (s: number) => number) {
+    const speed: number[] = [], dt = 1 / 60;
+    let it = { at: 0, vel: 0 };
+    for (let s = 0; s < endS; s += dt) { it = walked(it, leftS(s), dt); speed.push(it.vel); }
+    return { at: it.at, speed };
+  }
+  const evenly = ({ speed }: { speed: number[] }) => speed.every((v, i) => Math.abs(v - (speed[i - 1] ?? 0)) < 0.03);
+
+  test("is at the door when the drive is there, whatever that takes", () => {
+    for (const endS of [2.5, 4, 8]) { const it = walk(endS, (s) => endS - s); near(it.at, 1, 0.08, `${endS} s`); assert.ok(evenly(it), `${endS} s`); }
+  });
+  test("goes by what is loaded: faster or slower as that comes sooner or later than the last time, without a jolt", () => {
+    const sooner = walk(3, (s) => (s < 1 ? 8 - s : 3 - s)), later = walk(7, (s) => (s < 2 ? 4 - s : 7 - s));
+    near(sooner.at, 1, 0.1); near(later.at, 1, 0.08);
+    assert.ok(evenly(sooner) && evenly(later));
+  });
+  test("never stands, and is in the dark before long where the drive does not come", () => {
+    for (const leftS of [() => 60, (s: number) => Math.max(0.35, 4 - s)]) {
+      const { at, speed } = walk(14, leftS);
+      assert.ok(at >= DARK_BY, String(at));
+      assert.ok(speed.slice(60).every((v) => v > 0.06));
+    }
+  });
+  test("moves until it is dark, and it is dark only past the door", () => {
+    const { look } = placesOf("drive", 106)[0], at = (f: number) => poseOf(train, onWayIn(look, { side: 1, along: 0.45 }, f), WHOLE);
+    for (let f = 0; f < DARK_BY - 0.02; f += 0.02) { const [a, b] = [at(f), at(f + 0.02)], m = Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z); assert.ok(m > 0.06 && m < 0.8, `${m} m at ${f}`); }
+    assert.deepEqual([darkAt(0), darkAt(1), darkAt(DARK_BY), darkAt(9)], [0, 0, 1, 1]);
+    assert.ok(at(DARK_BY).y < -1.5, "and not into the train");
+  });
+  test("goes round before the train well clear of it, and then straight along it", () => {
+    const { look } = placesOf("drive", 106)[0], at = (f: number) => poseOf(train, onWayIn(look, { side: -1, along: 0.45 }, f), WHOLE), all = Array.from({ length: 101 }, (_, i) => at(i / 100));
+    assert.ok(all[0].y < 0 && all.find(({ y }) => y > 0)!.x > 7, "it is on the other side of the track");
+    for (const { y } of all.slice(45)) near(y, 3.06, 0.05);
+    assert.ok(all.every(({ x }, i) => !i || x < all[i - 1].x + 1e-9));
+  });
+  test("goes along the platform, and on the other side only if nobody can go there or there is none", () => {
+    const ways = [1, -1].flatMap((side) => WAYS_IN.map((along) => ({ side: side as 1 | -1, along }))), by = (right: number, left: number, platform: { right: boolean; left: boolean }, own: 1 | -1 = 1) => wayBy(ways, ways.map(({ side }, i) => (side > 0 ? right : left) + i / 1000), own, platform).side;
+    const [RIGHT, LEFT, BOTH, NONE] = [[true, false], [false, true], [true, true], [false, false]].map(([right, left]) => ({ right, left }));
+    assert.deepEqual([by(0, 0.5, LEFT), by(0.5, 0, RIGHT), by(0.5, 0, RIGHT, -1)], [-1, 1, 1]);
+    assert.deepEqual([by(0, 5, LEFT), by(5, 0, RIGHT)], [1, -1]);
+    assert.deepEqual([by(0.05, 0, BOTH), by(0.5, 0, BOTH), by(0.05, 0, NONE), by(0.5, 0, NONE)], [1, -1, 1, -1]);
+  });
+});
+
 test("what is left of a wait goes by the last one at first, and by this one near its end", () => {
   assert.equal(leftOf(0, 0, 4000), 4000);
   // What is said never climbs, though the wait is longer than was thought.
@@ -133,8 +179,8 @@ test("a look goes the short way round, and the way into the cab ends at the wind
   assert.ok(pose.x > 0 && pose.y < 0, "ahead of the train and to its right");
   near(Math.hypot(pose.x + look.behind, pose.y, pose.z - 10 - look.up), look.away, 1e-9);
   near(between({ ...look, round: 170 }, { ...look, round: -170 }, 0.5).round, 180, 1e-9);
-  assert.deepEqual(onWayIn(look, { side: 1, along: 0.3 }, 0), look);
-  assert.equal(sideOf(onWayIn({ ...look, round: 300 }, { side: -1, along: 0.3 }, 1)), -1);
+  assert.deepEqual(onWayIn(look, { side: 1, along: 0.45 }, 0), look);
+  assert.equal(sideOf(onWayIn({ ...look, round: 300 }, { side: -1, along: 0.45 }, 1)), -1);
 });
 
 test("the whole train lies in the middle of what the words leave free, as large as it can be, in a window of any shape", () => {
@@ -147,7 +193,7 @@ test("the whole train lies in the middle of what the words leave free, as large 
     near((Math.min(...v) + Math.max(...v)) / 2, 1 - top - bottom, 0.02, said);
     assert.ok(pose.fov < 12.7 || Math.max((Math.max(...u) - Math.min(...u)) / 2 / room[0], (Math.max(...v) - Math.min(...v)) / 2 / room[1]) > 0.85, `${said}: large`);
   }
-  const { look } = placesOf("drive", 106)[0], window = onWayIn(look, { side: 1, along: 0.3 }, 1);
+  const { look } = placesOf("drive", 106)[0], window = onWayIn(look, { side: 1, along: 0.45 }, 1);
   assert.deepEqual(inPicture(poseOf(train, window, WHOLE), WHOLE.aspect, { x: -window.behind, y: 0, z: 10 + window.up }).map((v) => Math.round(v * 1e6) + 0), [0, 0]);
 });
 
