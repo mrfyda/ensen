@@ -6,6 +6,8 @@
 //   &look=plain            three.js's own materials without any shader of ours (both renderers); lit: with the light outside that all of
 //                          them read (light.ts), and the sky; full: as they are, which the new renderer can only of a cab
 //   &part=world|cab|both   which of the two pictures; &every=3: the cab only every third time, as the game has it on a screen of 120 a second
+//   &still                 the camera moves and the world does not, where the game has it the other way round
+//   &bundle                all of the world recorded once (BundleGroup), and played back
 //   &only=few|half         ten triangles of every mesh, or every second mesh: what draws cost, and what triangles do
 //   &told=URL              where the result goes
 
@@ -76,7 +78,11 @@ async function run(params: URLSearchParams): Promise<object> {
   for (const it of document.body.children) (it as HTMLElement).style.display = "none";
   const world = part === "cab" ? null : await layer("world", kind, look, ratio), cab = part === "world" ? null : await layer("cab", kind, "full", ratio), { left } = world ?? cab!, every = Number(params.get("every") ?? 1);
   /** All goes by, as when the train runs: every place has to be worked out again. */
-  const go = (i: number) => { for (const [it, { x }] of world?.moved ?? []) { it.position.x = x + 0.01 * Math.sin(i * 0.3); it.updateMatrix(); } };
+  const eye = world?.camera.position.clone(), still = params.has("still");
+  const go = (i: number) => {
+    if (still) { if (world) { world.camera.position.x = eye!.x + 0.01 * Math.sin(i * 0.3); world.camera.updateMatrixWorld(); } return; }
+    for (const [it, { x }] of world?.moved ?? []) { it.position.x = x + 0.01 * Math.sin(i * 0.3); it.updateMatrix(); }
+  };
   let pictures = 0;
   // As the game does it: the cab first, which it draws only every third time where the screen is a quick one, and then the world behind it.
   const d = {
@@ -135,8 +141,13 @@ async function layer(part: "world" | "cab", kind: string, look: string, ratio: n
   document.body.append(canvas);
   const left = dress(scene, look);
   if (kind !== "webgl") widen(scene);
-  const only = new URLSearchParams(location.search).get("only");
+  const params = new URLSearchParams(location.search), only = params.get("only");
   if (only && part === "world") { let n = 0; scene.traverse((o) => { const g = (o as THREE.Mesh).geometry; if (!g) return; if (only === "half") { if (n++ % 2) o.layers.mask = 0; } else { g.drawRange = { start: 0, count: 30 }; g.setDrawRange = () => {}; } }); }
+  if (params.has("bundle") && part === "world" && kind !== "webgl") {
+    const all = new THREE.BundleGroup(), some = scene.children.filter((o) => !(o as THREE.Light).isLight && !(o as THREE.Mesh).isMesh);
+    for (const o of some) { scene.remove(o); all.add(o); }
+    scene.add(all);
+  }
   const sun = scene.children.find((it) => (it as THREE.DirectionalLight).isDirectionalLight) as THREE.DirectionalLight, kept = look === "plain" || part === "cab" ? null : readBack(like, sun);
   const it = await drawer(kind, canvas, 1280, 720, ratio * like.getPixelRatio(), scene, like, part === "cab");
   if (kept) putBack(it.renderer, sun, kept);
