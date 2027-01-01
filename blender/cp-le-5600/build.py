@@ -1,0 +1,65 @@
+"""Makes the LE 5600 in Blender: python build.py <out folder> [--quick]
+
+Writes cp-le-5600.blend, and cp-le-5600.raw.glb by Blender's own exporter; blender/pack.py makes what the game loads of that.
+"""
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path[:0] = [str(HERE), str(HERE.parent)]
+
+import bpy  # noqa: F401  brings mathutils, which the shapes need
+import numpy as np
+
+import ends
+import front
+import roof
+import running
+import shell
+import side
+from lib.kit import Kit, rounded
+from lib.making import making
+from plan import WINDOW
+
+EDGES = shell.seams()
+
+
+def cab(**detail):
+    """The cab that leads, with its end and the steps of its bogie."""
+    kit = Kit(**detail)
+    front.front(kit, EDGES)
+    front.hood(kit, EDGES)
+    front.inside_cab(kit, rounded(WINDOW, 0.02, 1))
+    for s in (1, -1):
+        side.cab_side(kit, s, EDGES)
+        running.side_step(kit, s)
+    ends.end(kit)
+    roof.horn(kit)
+    return kit
+
+
+def make(car, **detail):
+    kit = Kit(**detail)
+    for s in (1, -1):
+        side.middle(kit, s)
+    roof.roof(kit)
+    running.running(kit)
+    one = cab(**detail)
+    kit.merge(one)
+    kit.hinges = one.hinges
+    # The other is the same turned about; its mirrors stay in.
+    about = np.array([-1.0, 1.0, -1.0])
+    ours = lambda mesh: "body" if mesh.startswith("mirror") else f"{mesh}-behind" if mesh.split("-")[0] in ("mark", "lens") else mesh
+    kit.merge(cab(**detail), lambda p: p * about, lambda n: n * about, rename=ours)
+    # Ahead the coupling and the hoses hang, or are held by the train before; behind they are tight on the first coach's.
+    ends.coupling(kit, "free", True)
+    ends.hoses(kit, "free", True)
+    ends.hoses(kit, "held-ahead", False)
+    behind = Kit(**detail)
+    ends.coupling(behind, "held-behind", False)
+    ends.hoses(behind, "held-behind", False)
+    kit.merge(behind, lambda p: p * about, lambda n: n * about)
+    return kit
+
+
+making("cp-le-5600", ("loco",), make)

@@ -36,7 +36,7 @@ import type { Built, Pair, Parts, Put, Side, Vec } from "./shapes.ts";
 
 export const LOCO_M = 20.44, LOCO_HALF_WIDTH = 1.5, OVER_PANTOGRAPHS_M = 4.3, LOCO_WHEEL_R = 0.625, LOCO_BOGIE_IN = 4.97;
 const BUFFER_Y = 1.04, CONTACT_WIRE_M = 5.5;
-const NUMBER = "5616-6";
+export const NUMBER = "5616-6";
 export const COACHES: Corail[] = [
   { kind: "second", number: 24, uic: "61 94 219 7013-5" }, { kind: "second", number: 23, uic: "61 94 219 7026-7" },
   { kind: "second", number: 22, uic: "61 94 219 7036-6" }, { kind: "second", number: 21, uic: "61 94 219 7001-0" },
@@ -210,8 +210,8 @@ function rounded(points: Pair[], r: number): THREE.Shape {
   return shape;
 }
 
-/** With coaches made by `makeCoach`, or by those in code. */
-export default (P: TrainProfile, makeCoach?: MakeCoach): UnitModel => {
+/** With coaches made by `makeCoach` and a locomotive by `makeLoco`, or with those in code. */
+export default (P: TrainProfile, makeCoach?: MakeCoach, makeLoco?: (leads: boolean) => THREE.Group): UnitModel => {
   if (!P.bogie || !P.spec.gaugeMm) throw new Error(`${P.id}: this Unit model reads bogie and spec.gaugeMm, which the profile does not carry`);
   const { axleGapM, bogieGapM } = P.bogie, gaugeM = P.spec.gaugeMm / 1000;
 
@@ -510,7 +510,7 @@ export default (P: TrainProfile, makeCoach?: MakeCoach): UnitModel => {
     build(index, count, trip) {
       const turned = !!trip && !trip.origin.startsWith("Lisboa"), route = trip && routeOf(trip);
       return [
-        { object: locomotive(index === 0), behind: LOCO_M / 2, pivot: bogieGapM / 2, lengthM: LOCO_M - 0.9 },
+        { object: (makeLoco ?? locomotive)(index === 0), behind: LOCO_M / 2, pivot: bogieGapM / 2, lengthM: LOCO_M - 0.9 },
         ...(turned ? COACHES.toReversed() : COACHES).map((it, i) => ({ object: coach(it, turned ? -1 : 1, index === count - 1 && i === COACHES.length - 1, route), behind: LOCO_M + COACH_M * (i + 0.5), pivot: COACH_BOGIE_GAP_M / 2, lengthM: COACH_M - 0.4 })),
       ];
     },
