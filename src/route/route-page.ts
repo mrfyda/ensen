@@ -47,7 +47,7 @@ import type { Scorecard, ServiceEvent, ServiceRunner, ServiceView } from "../eng
 import type { Hands, Sight } from "../engine/autopilot.ts";
 import type { Debrief } from "./debrief.ts";
 import type { Drive, Film, Leg } from "./drive.ts";
-import type { News, Scored, Sheet } from "./hud-words.ts";
+import type { News, Question, Scored, Sheet } from "./hud-words.ts";
 import type { CabView } from "./cab-view.ts";
 import type { ViewName } from "./camera-views.ts";
 import type { OutsideView } from "./outside-view.ts";
@@ -109,7 +109,7 @@ function stepFrame(d: number) {
 //    Service: `service-runner.ts` turns the stop table, the wall-clock anchor and
 //    the sourced limits map into the always-on scored run. ─────────────────────
 let SERVICE: ServiceRunner;
-let finished = false, confirmRestart = false;
+let finished = false, asking: Question | null = null;
 /** Runs already brought home, where the train has changed ends. */
 let home: Scorecard[] = [];
 let debrief: Debrief | null = null;
@@ -151,7 +151,7 @@ function startService({ rewind = true } = {}) {
 function putOnBlocks(readyS?: number) {
   finished = false;
   debrief = null;
-  confirmRestart = false;
+  asking = null;
   confirmEdge = false;
   hornEdge = false;
   news = [];
@@ -405,10 +405,20 @@ function goTo(next: ViewName, cut = false) {
 const pressed = (e: KeyboardEvent) => {
   audio.start(); // first user gesture unlocks Web Audio (browser autoplay policy)
   if (finished || setting) return;           // the debrief owns the keyboard, or the settings do
-  if (e.key === "Escape") { location.href = DRIVE.back.href; return; } // abandon — records nothing
+  const key = e.key.toLowerCase(), once = !e.repeat && !e.metaKey && !e.ctrlKey;   // with those it is the browser's
+  if (key === "escape") {
+    if (!once) return;
+    const asked = asking;
+    asking = null;
+    if (hud.sheet) hud.close();
+    else if (paused) paused = false;
+    else if (asked === "leave") location.href = DRIVE.back.href;   // records nothing
+    else asking = "leave";
+    return;
+  }
   if (waiting) return;
   if (e.key === "Enter" && e.target instanceof HTMLAnchorElement) return;   // a link of the sheet that is open
-  const held = SERVICE.view().held !== null, key = e.key.toLowerCase(), once = !e.repeat && !e.metaKey && !e.ctrlKey;   // with those it is the browser's
+  const held = SERVICE.view().held !== null;
   // A brake that the system put in, or the release lockout of EB, holds the handle — the
   // one input the Player does not get back on demand.
   if (e.key === "ArrowUp" && !held)   { notch = Math.min(4, notch + 1); e.preventDefault(); }
@@ -420,11 +430,12 @@ const pressed = (e: KeyboardEvent) => {
   if (e.key === "Enter") { confirmEdge = true; e.preventDefault(); }
   // Restart wipes the run in progress, so it asks first; anything else cancels.
   if (key === "r") {
-    if (confirmRestart) startService();
-    else confirmRestart = true;
+    if (!once) return;
+    if (asking === "restart") startService();
+    else asking = "restart";
     return;
   }
-  confirmRestart = false;
+  asking = null;
   if (key === "h") { audio.horn(true); hornEdge = true; }
   if (key === "m") { toggleSound(); }
   if (key === "v" && once) setDisplay(!settings.display);
@@ -527,7 +538,7 @@ function display(frameIdx: number) {
   const brings = other();
   hud.show({
     view: clockShown(v), signal: TRAFFIC?.signal ?? null, slope: LEG.slopes && slopeAt(LEG.slopes, pos), wait: TRAFFIC?.wait(nowMs, v) ?? [], news, scored: scored && nowMs < scored.until ? scored : null,
-    kmh: vel * KMH, notch, nowMs, paused: paused && !setting, restart: confirmRestart, other: brings && { sight: brings, coming: ahead.coming !== null },
+    kmh: vel * KMH, notch, nowMs, paused: paused && !setting, asks: asking, other: brings && { sight: brings, coming: ahead.coming !== null },
   }, {
     panel: instruments?.panel ?? null, paper: card && reads ? card.place : null, views: { names: VIEW_NAMES, now: VIEWS.indexOf(viewOn()) }, hidden: !settings.display, outside: outsideOn || (!BUILT && ahead.shows === "world"),
     sound: !audio.started ? "none yet" : settings.volume ? "on" : "off", dip: clockRoll ? 0.75 * Math.sin((Math.PI * (nowMs - clockRoll.t0)) / clockRoll.durMs) : 0, debug: () => debugLines(v, frameIdx),

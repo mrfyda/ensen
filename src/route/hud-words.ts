@@ -30,10 +30,13 @@ export interface Look {
   notch: number;
   nowMs: number;
   paused: boolean;
-  restart: boolean;
+  asks: Question | null;
   /** The other view ahead that there is, and whether it is on its way. */
   other: { sight: Sight; coming: boolean } | null;
 }
+
+/** What a key asks before it does it. */
+export type Question = "restart" | "leave";
 
 export type Tone = "" | "act" | "stop";
 
@@ -119,8 +122,10 @@ export const NO_LIMIT = (kmh: number) => `No source has a limit here. ${kmh} km/
 export const protectionNote = ({ name, warnsOverKmh, brakesOverKmh }: Omit<Protection, "at">) =>
   `This train has ${name}. Where the line has it too, it sounds above ${warnsOverKmh} km/h over the limit and brakes at ${brakesOverKmh} over. Once the speed is right, press Enter to take the brake back, unless the settings leave that to the game. Assumed: that it puts in the full service brake.`;
 
+const QUESTIONS = { restart: { text: "Restart the service? Any other key: no", key: "R" }, leave: { text: "End the drive? Any other key: no", key: "Esc" } };
+
 /** One thing at a time, and the one that matters most. */
-export function message({ view: v, signal, wait, news, nowMs, restart, other }: Look): Message | null {
+export function message({ view: v, signal, wait, news, nowMs, asks, other }: Look): Message | null {
   const { confirm: c, limit, protection: p } = v, told = news.filter((n) => nowMs < n.until), bad = told.findLast((n) => n.bad);
   if (v.ebLock.active) return { text: `Emergency brake: released in ${Math.ceil(v.ebLock.remainS)} s`, tone: "stop" };
   if (c) return { text: c.ebOnMiss ? `${c.label}: answer, or it brakes` : c.label, tone: c.ebOnMiss ? "stop" : "act", key: "Enter", left: Math.min(1, c.remainS / c.windowS) };
@@ -128,7 +133,7 @@ export function message({ view: v, signal, wait, news, nowMs, restart, other }: 
   if (p?.brake) return { text: `${p.name} brakes: down to ${limit!.kmh} km/h`, tone: "stop" };
   if (p?.brakesAtKmh) return { text: `Over the limit: ${p.name} brakes at ${p.brakesAtKmh} km/h`, tone: "stop" };
   if (limit?.over) return { text: limit.brakesInS === null ? "Over the limit" : `Over the limit: brakes in ${Math.ceil(limit.brakesInS)} s`, tone: "stop" };
-  if (restart) return { text: "Restart the service? Any other key: no", tone: "act", key: "R" };
+  if (asks) return { ...QUESTIONS[asks], tone: "act" };
   if (bad) return { text: bad.text, tone: "bad" };
   if (wait.length) {
     const free = signal?.aspect === "red" && signal.standS !== null && signal.leftS === 0 && signal.distanceM >= 0;

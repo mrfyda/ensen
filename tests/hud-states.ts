@@ -45,7 +45,7 @@ const HARDER: Partial<Look> = { kmh: 71, notch: -2 };
 
 const state = (name: string, view: Partial<ServiceView> = {}, look: Partial<Look> = {}, more: Partial<State> = {}): State => ({
   name, ...more,
-  look: { signal: signal("green", 820), ...slope([9000, 0]), wait: [], news: [], scored: null, kmh: 72, notch: 2, nowMs: 0, paused: false, restart: false, other: null, ...look, view: { ...RUNNING, ...view } },
+  look: { signal: signal("green", 820), ...slope([9000, 0]), wait: [], news: [], scored: null, kmh: 72, notch: 2, nowMs: 0, paused: false, asks: null, other: null, ...look, view: { ...RUNNING, ...view } },
 });
 const news = (text: string, bad = false) => ({ news: [{ text, bad, until: Infinity }] });
 const lost = { why: ["Emergency brake applied by the system", "Homem-morto: not answered"], from: 94, to: 44 }, worst = { why: ["Passed signal S1202 at danger: put back before it", "Departed before the ritual completed", "Over the limit"], from: 100, to: 50 };
@@ -89,7 +89,8 @@ export const STATES: State[] = [
   state("a film can be had", {}, { other: { sight: "film", coming: false }, ...news("From here there is a film of the line.") }),
   state("a film is coming", {}, { other: { sight: "film", coming: true } }),
   state("on a filmed route", limit(90), { signal: null, slope: null, ...news("This is the film. It is a view only. Its signals and trains do not count. Go by the signal, the times and the distances on this screen.") }),
-  state("restart?", {}, { restart: true }),
+  state("restart?", {}, { asks: "restart" }),
+  state("end the drive?", {}, { asks: "leave" }),
   state("timetable", {}, {}, { sheet: "timetable" }),
   state("about this drive", {}, {}, { sheet: "about" }),
   state("keys", {}, {}, { sheet: "keys" }),

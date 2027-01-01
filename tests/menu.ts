@@ -64,6 +64,8 @@ async function drives(key: string, what: string, back: string) {
   console.log(`${what} from the menu can be seen after ${((Date.now() - began) / 1000).toFixed(1)} s, at ${page.url().split("/").at(-1)}`);
   await page.waitForFunction("!document.getElementById('menu') && !document.getElementById('way-in')");
   await page.keyboard.press("Escape");
+  await page.waitForSelector("#hud .say kbd:text-is('Esc')");
+  await page.keyboard.press("Escape");
   await page.waitForSelector(back, { timeout: DRIVE_MS });
   console.log(`and Escape leads back to ${page.url().split("/").at(-1)}`);
 }

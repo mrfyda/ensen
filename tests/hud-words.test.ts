@@ -75,13 +75,14 @@ describe("the message", () => {
     ["emergency brake", "stop: Emergency brake: released in 9 s"],
     ["a film is coming", "info: Finding the place in the film…"],
     ["restart?", "act: Restart the service? Any other key: no"],
+    ["end the drive?", "act: End the drive? Any other key: no"],
   ])("%s", (name, expected) => assert.equal(said(name), expected));
 
   test("the key that answers is named, and how long there is left", () => {
     const m = message(look("asked to confirm"))!;
     assert.equal(m.key, "Enter");
     assert.ok(Math.abs(m.left! - 0.82) < 1e-9);
-    assert.equal(message(look("train protection lets the brake go"))!.key, "Enter");
+    assert.deepEqual(["train protection lets the brake go", "restart?", "end the drive?"].map((name) => message(look(name))!.key), ["Enter", "R", "Esc"]);
   });
   test("of all there is to say the brake comes first, then what asks, then what went wrong", () => {
     const all = { ...look("the vigilance device asks"), wait: ["Red signal"], news: [{ text: "went wrong", bad: true, until: Infinity }, { text: "by the way", bad: false, until: Infinity }] }, { view } = all;
@@ -104,7 +105,7 @@ describe("while the display is hidden", () => {
     for (const name of ["waiting to depart", "you may depart", "running", "red signal ahead", "free to pass a red signal", "going on at sight", "limit ahead, brake now", "a film can be had", "everything is assumed", "late"]) assert.equal(still(name), null, name);
   });
   test("what asks, what brakes the train and what went wrong is said in the same words", () => {
-    for (const name of ["asked to confirm", "the vigilance device asks", "over the limit", "train protection warns", "train protection brakes", "train protection lets the brake go", "emergency brake", "restart?"]) assert.deepEqual(whileHidden(look(name)), message(look(name)), name);
+    for (const name of ["asked to confirm", "the vigilance device asks", "over the limit", "train protection warns", "train protection brakes", "train protection lets the brake go", "emergency brake", "restart?", "end the drive?"]) assert.deepEqual(whileHidden(look(name)), message(look(name)), name);
     assert.equal(whileHidden({ ...look("running"), news: [{ text: "No 3D model of this train yet", bad: true, until: Infinity }] })!.tone, "bad");
   });
   test("a red signal is told of once braking has to begin", () => {

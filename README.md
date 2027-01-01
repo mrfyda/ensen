@@ -77,8 +77,8 @@ Unit's own safety device asks), and take back a brake that Convel put in, where 
 place for it, and up again · `H` horn · `M` mute · `V` hides the display, and brings it back: hidden, it says only what cannot wait · `S` settings · `P` pause (freezes clock and physics together) · `C` the next view of
 the train, with shift the one before, where the Unit has a 3D model · `F` the film or the built world, where there are both · `I` what is assumed on this drive and whose data it is ·
 `K` these keys · `R` restart the service (asks
-first) · `D` debug · `Esc` abandon, back to where in the menu one came from —
-records nothing. The views are **Behind**, **Ahead**, **Curb** (by the line, while the train
+first) · `D` debug · `Esc` closes what is open, the timetable, the keys or the pause; with nothing
+open it ends the drive (asks first), back to where in the menu one came from, and records nothing. The views are **Behind**, **Ahead**, **Curb** (by the line, while the train
 goes past), **Above** and **Driver**; the camera flies from one to the next, and by itself goes
 over to the side where nothing hides the train. In a long tunnel it goes along inside before the
 train, and only Ahead and Driver are to be had there. From outside, drag or

@@ -188,7 +188,7 @@ describe("another system", () => {
 
   test("goes by its own figures, and is called by its name wherever the Player reads of it", () => {
     const ride = onTheLine([[0, 20, 100]], { protection: OTHER, rules: { penEarlyDeparture: 0 } }), watch = createScoreWatch(), told: string[] = [];
-    const reads = () => told.push(message({ view: ride.view(), signal: null, slope: null, wait: [], news: [], scored: null, kmh: ride.kmh(), notch: ride.notch(), nowMs: 0, paused: false, restart: false, other: null })!.text);
+    const reads = () => told.push(message({ view: ride.view(), signal: null, slope: null, wait: [], news: [], scored: null, kmh: ride.kmh(), notch: ride.notch(), nowMs: 0, paused: false, asks: null, other: null })!.text);
     ride.hold(103, 1); reads();
     watch(ride.view(), []);
     ride.hold(106, 0.05); reads();

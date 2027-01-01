@@ -25,7 +25,11 @@ picture ahead.
   level.
 - **One message at a time**, top left: what brakes the train, then what asks for an answer, then what
   went wrong, then why a signal is red, then the rest (`message` in `src/route/hud-words.ts`).
-- **One sheet at a time**: timetable, about this drive, keys, pause, or the debug readout.
+- **One sheet at a time**: timetable, about this drive, keys, pause, or the debug readout. `Esc` closes
+  the one that is open, and ends a pause.
+- **What loses the drive asks first**: `R` to start again, and `Esc` with no sheet open to end it. The same
+  key once more is a yes, any other a no that does what it always does, and a key held down is pressed
+  once. Of two questions the later one stands. While a drive is loading `Esc` leads back at once.
 - **It can be hidden**, in every view, with `V` or in the settings. Then only what cannot wait is said, in
   the same place and the same words (`whileHidden`): what asks something of the Driver, what brakes the
   train, what went wrong, a signal at red once braking has to begin, and a lower limit when it is

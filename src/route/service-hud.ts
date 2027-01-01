@@ -43,7 +43,7 @@ export interface Hud {
 
 const KEYS: [string, string][] = [
   ["↑ ↓", "power and brake, one notch at a time"], ["Space", "coast"], ["Enter", "answer what is asked"], ["H", "horn"], ["C", "next view, with Shift the one before"], ["← →", "look around"], ["+ −", "zoom"],
-  ["F", "film or built world, where there are both"], ["T", "timetable, on the desk where it has a place"], ["I", "about this drive, and whose data it is"], ["V", "hide the display, and show it"], ["S", "settings"], ["K", "these keys"], ["P", "pause"], ["R", "restart"], ["M", "sound off and on"], ["Esc", "leave"],
+  ["F", "film or built world, where there are both"], ["T", "timetable, on the desk where it has a place"], ["I", "about this drive, and whose data it is"], ["V", "hide the display, and show it"], ["S", "settings"], ["K", "these keys"], ["P", "pause"], ["R", "restart"], ["M", "sound off and on"], ["Esc", "close what is open, or end the drive: it asks first"],
 ];
 /** How long the buttons stay after the pointer has moved, and all of them with the credit as the drive begins; and the views once one has changed (ms). */
 const POINTED_MS = 3500, START_MS = 12_000, CHANGED_MS = 2500;
