@@ -13,10 +13,10 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 
-import { isLeaf, TrainDoors } from "../unit-models/doors.ts";
-import { joinCar } from "../unit-models/joining.ts";
-import { foldMirrors, isMirror, TrainMirrors } from "../unit-models/mirrors.ts";
-import { addGlare, eyeInDark } from "../unit-models/lamps.ts";
+import { TrainDoors } from "../unit-models/doors.ts";
+import { TrainMirrors } from "../unit-models/mirrors.ts";
+import { eyeInDark } from "../unit-models/lamps.ts";
+import { readyCar } from "../unit-models/ready-car.ts";
 import { ofSaloon, saloonNight } from "../unit-models/saloon.ts";
 import { canvasTexture } from "../unit-models/shapes.ts";
 import { CabLightWatch } from "./cab-light.ts";
@@ -156,10 +156,9 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
     for (const car of model.build(i, o.coupledUnits, o.trip)) cars.push({ ...car, behind: car.behind + i * model.lengthM });
   }
   const shade = trackShade();
-  for (const { object, leans, lengthM = 0, centreM = 0 } of cars) {
-    addGlare(object, leans);
-    joinCar(object, (it) => it === leans || isLeaf(it) || (object === cars[0].object && isMirror(it)));
-    if (object === cars[0].object) foldMirrors(object);
+  for (const car of cars) {
+    const { object, lengthM = 0, centreM = 0 } = car;
+    readyCar(car, car === cars[0], true);
     scene.add(object);
     if (!lengthM) continue;
     object.add(shade(lengthM, centreM));

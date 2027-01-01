@@ -10,9 +10,8 @@
 
 import * as THREE from "three";
 
-import { joinCar } from "../unit-models/joining.ts";
-import { addGlare, lampsOf } from "../unit-models/lamps.ts";
-import { foldMirrors, isMirror } from "../unit-models/mirrors.ts";
+import { lampsOf } from "../unit-models/lamps.ts";
+import { readyCar } from "../unit-models/ready-car.ts";
 import { EYES, ofSaloon, saloonNight } from "../unit-models/saloon.ts";
 import { haze } from "./haze.ts";
 import { told } from "./start-steps.ts";
@@ -204,11 +203,10 @@ export class TrainForms {
       for (const car of model.build(i, kind.coupledUnits, kind.trip)) cars.push({ ...car, behind: car.behind + i * model.lengthM });
     }
     const parts = new Map<THREE.BufferGeometry, THREE.Mesh>(), uses = new Set<Made["uses"][number]>();
-    for (const { object, leans } of cars) {
+    for (const car of cars) {
+      const { object, leans } = car;
       if (leans) leans.name = LEANS;
-      addGlare(object, leans);
-      joinCar(object, (it) => it === leans || (object === cars[0].object && isMirror(it)));
-      if (object === cars[0].object) foldMirrors(object);
+      readyCar(car, car === cars[0], false);
       bench.add(object);
       object.traverse((it) => {
         if (!(it instanceof THREE.Mesh)) return;
