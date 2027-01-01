@@ -17,7 +17,7 @@ export function steady(day: number, worker = "", address = location.href): void 
     /** Pictures are made one after another by themselves. */
     going: true, coarse: false,
     /** Milliseconds since the page began, for all that runs in it. */
-    time: 0, now: real.now, draws: 0, triangles: 0, programs: 0, asked: 0, made: 0, reads: 0, quiet: 0, seen: false, /** Of a worker: that it has a canvas. */ paints: false, missing: [] as string[],
+    time: 0, now: real.now, draws: 0, triangles: 0, programs: 0, asked: 0, made: 0, reads: 0, quiet: 0, seen: 0, /** Of a worker: that it has a canvas. */ paints: false, missing: [] as string[],
     /** Workers that draw, and whether each has come to rest. */
     drawing: new Map<string, { still: boolean; draws: number; triangles: number }>(),
     frame(ms = STEP_MS) {
@@ -134,8 +134,8 @@ export function steady(day: number, worker = "", address = location.href): void 
     S.blind = false;
     if (!S.watches && S.quiet % 20 === 0) void S.watch();
     if (S.forms && S.forms.queue !== S.trainsReady) void reading(S.trains());
-    // The menu makes no picture of what stands until it is told that it is seen again: once all is there it is.
-    if (S.watches && S.quiet === 100 && !S.seen) { S.seen = S.blind = true; for (const rest of [true, false]) self.dispatchEvent(new MessageEvent("message", { data: { rest } })); }
+    // The menu makes no more than some forty pictures of what stands until it is told that it is seen again. How much sky each place sees takes up to 128, a piece in each.
+    if (S.watches && S.quiet === 60 && S.seen < 5) { S.blind = S.seen++ === 0; for (const rest of [true, false]) self.dispatchEvent(new MessageEvent("message", { data: { rest } })); }
     S.quiet = S.asked > S.made || S.reads ? 0 : S.quiet + 1;
     if (S.quiet < STILL) { if (S.quiet && S.quiet < STILL - 4) void S.rest(0).then(loop); else real.raf(loop); return; }
     S.quiet = -1;
@@ -144,7 +144,7 @@ export function steady(day: number, worker = "", address = location.href): void 
   function goOn(anew = false) {
     if (S.quiet >= 0) { if (anew) S.quiet = Math.min(S.quiet, 1); return; }
     S.quiet = 0;
-    S.seen = false;
+    S.seen = 0;
     line.postMessage({ id: worker, still: false, draws: 0, triangles: 0 });
     real.raf(loop);
   }
@@ -294,13 +294,14 @@ export async function settle(p: Place): Promise<Told> {
     await S.rest(0);
   }
   // How much sky each place sees is worked out a piece at a time, and as long as there are more the pictures take more to draw.
-  for (let was = -1, same = 0, n = 0; e && same < 6 && n < 400; n++) { S.frame(); same = S.draws === was ? same + 1 : 0; was = S.draws; await S.rest(0); }
+  const drawn = async (ms?: number) => { for (let was = -1, same = 0, n = 0; e && same < 6 && n < 400; n++) { S.frame(ms); same = S.draws === was ? same + 1 : 0; was = S.draws; await S.rest(0); } };
+  await drawn();
   S.coarse = false;
   redraw();
   for (let i = 0; i < 6; i++) { S.frame(); await S.rest(0); }
   // What blinks does it by the time. And what is looked at again now and then is looked at now, and drawn.
   if (jumps) S.frame(60_000 - (S.time % 60_000));
-  for (let i = 0; i < 8; i++) { S.frame(0); await S.rest(0); }
+  await drawn(0);
   // The display of a game that is paused says so: it goes on, by no time at all.
   if (e && p.display && !e.finished) { for (const type of ["keydown", "keyup"]) dispatchEvent(new KeyboardEvent(type, { key: "p" })); for (let i = 0; i < 4; i++) { S.frame(0); await S.rest(0); } S.unpaused = true; }
   const all = [S, ...S.drawing.values()], sum = (k: "draws" | "triangles") => Math.round(all.reduce((n, d) => n + d[k], 0));

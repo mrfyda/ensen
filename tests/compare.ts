@@ -33,13 +33,16 @@ import type { Picture } from "./png.ts";
 
 /**
  * Two visits to one version differ here and there in a single point, where two faces lie so near each other that either can be in front. So a point counts that is otherwise by more than
- * so many of 256 levels and has so many such points round it: in 166 pictures taken twice there was none. More than `POINTS` of them are a change, as a lamp of three by three is that goes out.
+ * so many of 256 levels and has so many such points round it. More than `POINTS` of them are a change, as a lamp of three by three is that goes out. In the whole list, taken twice, there
+ * was none; only among the stones behind the menu were there once thirty.
  */
-const LEVELS = 4, ROUND_IT = 3, POINTS = 8;
+const LEVELS = 4, ROUND_IT = 3, POINTS = 8, IN_MENU = 60;
+/** The pictures can be the same and yet take some more to draw, by chance up to a twentieth: this share more or less is told. */
+const COUNTS = 0.1;
 
 export interface Change { points: number; most: number; box: [x0: number, y0: number, x1: number, y1: number] }
 /** What differs between two pictures, or null if they are the same. */
-export function changed(a: Picture, b: Picture): Change | null {
+export function changed(a: Picture, b: Picture, least = POINTS): Change | null {
   const { width, height } = a, off = new Uint8Array(width * height), box: Change["box"] = [width, height, 0, 0];
   if (width !== b.width || height !== b.height) return { points: Infinity, most: 255, box: [0, 0, b.width, b.height] };
   for (let i = 0, at = 0; i < a.rgb.length; i += 3, at++) off[at] = Math.max(Math.abs(a.rgb[i] - b.rgb[i]), Math.abs(a.rgb[i + 1] - b.rgb[i + 1]), Math.abs(a.rgb[i + 2] - b.rgb[i + 2]));
@@ -53,7 +56,7 @@ export function changed(a: Picture, b: Picture): Change | null {
     points++; most = Math.max(most, off[y * width + x]);
     box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], y); box[2] = Math.max(box[2], x + 1); box[3] = Math.max(box[3], y + 1);
   }
-  return points > POINTS ? { points, most, box } : null;
+  return points > least ? { points, most, box } : null;
 }
 
 /** Of a sheet: how large each of the three pictures in a row is, how many rows it has, and how much is seen round what differs. */
@@ -121,8 +124,8 @@ async function main(): Promise<void> {
     if (!was || "failed" in was) { lines.push(`${now.name}: no picture of it before`); continue; }
     if (now.lacks && now.lacks !== was.lacks) lines.push(`${now.name}: lacks ${now.lacks}`);
     // What a worker draws for the menu is as much as it had time for.
-    if (places[i].page.startsWith("route.html") && (Math.abs(now.draws - was.draws) > 3 + 0.02 * was.draws || Math.abs(now.triangles - was.triangles) > 0.01 * was.triangles)) counts.push(`${now.name} ${was.draws} → ${now.draws} draws, ${(was.triangles / 1e6).toFixed(2)} → ${(now.triangles / 1e6).toFixed(2)} M triangles`);
-    const a = readPng(fs.readFileSync(`${file}.png`)), b = readPng(fs.readFileSync(now.files[0])), change = changed(a, b);
+    if (places[i].page.startsWith("route.html") && (["draws", "triangles"] as const).some((k) => Math.abs(now[k] - was[k]) > COUNTS * was[k])) counts.push(`${now.name} ${was.draws} → ${now.draws} draws, ${(was.triangles / 1e6).toFixed(2)} → ${(now.triangles / 1e6).toFixed(2)} M triangles`);
+    const a = readPng(fs.readFileSync(`${file}.png`)), b = readPng(fs.readFileSync(now.files[0])), change = changed(a, b, places[i].page.startsWith("route.html") ? POINTS : IN_MENU);
     if (!change) { same++; continue; }
     differ.push({ ...change, name: now.name, a, b });
     fs.copyFileSync(`${file}.png`, now.files[0].replace(/\.png$/, ".before.png"));
