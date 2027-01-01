@@ -14,10 +14,10 @@
 // ESTIMATED: the Driver's eye; how deep everything stands that faces the camera square on;
 // the brake valve's lever between its stops, taken as photographed at full service; that the
 // handwheel turns clockwise for power; which way the brake pillar's castings run at the back;
-// the walls, floor and ceiling; and that the lamp on the panel is the dead-man's. Also how
-// the second desk looks: that there is one is published, "one cab, controls left and right"
-// (datasheet), but no photograph found shows it. It is taken for the first turned half
-// round, as the drawing and photographs show the cab and its windows to be.
+// the walls, floor and ceiling. Also how the second desk looks: that there is one is
+// published, "one cab, controls left and right" (datasheet), but no photograph found shows
+// it. It is taken for the first turned half round, as the drawing and photographs show the
+// cab and its windows to be.
 //
 // Built in the panel's own metres: x right, y up, z towards the Driver, from the middle of
 // the instrument panel at the height of its foot less 34 mm.
@@ -519,6 +519,7 @@ const handle = new THREE.Group(); handle.position.set(-0.0115, 0.063, -0.012); h
       kmh(angleOf(SPEED, i.kmh)); amps(angleOf(AMPS, i.amps)); pipe(angleOf(SIX_BAR, i.pipe)); cylinder(angleOf(TEN_BAR, i.cylinder)); reservoir(angleOf(TEN_BAR, i.reservoir));
 
       blink += dt;
+      // ASSUMED: that it is the vigilance device's. It is the only lamp on the desk, and its two labels cannot be read.
       alert.emissiveIntensity = s.vigilance && blink % 0.5 < 0.25 ? 1.8 : 0;
 
       const notch = Math.max(-5, Math.min(4, Math.round(s.notch))), wheelTo = (-WHEEL_SWEEP * Math.max(0, notch)) / 4, leverTo = LEVER[Math.min(0, notch)], k = 1 - Math.exp(-dt * 9);

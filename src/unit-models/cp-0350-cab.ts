@@ -12,7 +12,7 @@
 // ESTIMATED: the seat, the side walls, windows, ceiling and everything right of the
 // desk past 0.8 m, which the photograph cuts off; the windscreen's far half, mirrored.
 // The simulator's own: that the black lever by the Driver's right hand pulls and the one
-// by the left hand brakes, how far each travels, and what the three red lamps mean.
+// by the left hand brakes, and how far each travels.
 //
 // Built in the desk's own metres: x right from the speedometer's left edge, y up from the
 // desktop, z towards the Driver from the foot of the instrument panel.
@@ -561,6 +561,7 @@ export default (P: TrainProfile): CabModel => {
       cylinder(i.cylinder); pipe(i.pipe); reservoir(i.reservoir);
 
       blink += dt;
+      // ASSUMED, each of them: doors, brake and the vigilance device. Their label cannot be read.
       red[0].emissiveIntensity = s.doorsOpen ? 1.5 : 0.05;
       red[1].emissiveIntensity = i.cylinder > 0.3 ? 1.5 : 0.05;
       red[2].emissiveIntensity = s.vigilance && blink % 0.5 < 0.25 ? 2 : 0.05;

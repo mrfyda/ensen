@@ -365,6 +365,24 @@ where the photographs behind each cab have it.
 - The green display of the 3400 reads `404` in the photograph of its desk, a code that P does not have.
 - On a filmed Route it is dark, because nothing tells the game of the signals there.
 
+### The other lamps in the cabs
+
+A lamp lights for the doors, the brake or the vigilance device where a photograph of the desk, or of a
+sister train's, tells what it is for. These rest on less. ASSUMED, each of them, and said so in its cab:
+
+| Cab | Lights for | Known | Assumed |
+|---|---|---|---|
+| 2240 | brake, vigilance | A red lamp with a round sign, lit at a stand; an amber button | What both are for |
+| KiHa 120 | doors shut, gear, ATS, EB | Their signs | When they burn |
+| 592 | emergency brake, doors, brake, vigilance | The colours, and that the amber one was lit at a platform, before the rebuild | What each is for |
+| 2600 | taps at zero, doors, vigilance | An amber sign and a red pair | What each is for |
+| 1400 | vigilance | The only lamp on the desk | What it is for |
+| 4000 | brake, doors shut | A red and a green lamp, lit at a stand | What both are for |
+| 0350 | doors, brake, vigilance | Three red lamps | What each is for |
+| 450 | parking brake | A ring and a dot on red | What it is for, and when it burns |
+
+The 2300 has none for the brake: its "e.p. em serviço" says something else, and stays dark.
+
 ## The signalman
 
 A signal is cleared for a train when:

@@ -13,8 +13,8 @@
 // ESTIMATED: the seat and the Driver's place, everything right of the radio, the panes'
 // tops, the walls, ceiling and floor, how far the lever travels and which way it pulls.
 //
-// The simulator's own: that the lever on the left drives and brakes, that the terminal
-// speaks for the doors and the safety device, and when the parking brake's lamp is lit.
+// The simulator's own: that the lever on the left drives and brakes, and that the terminal
+// speaks for the doors and the safety device.
 //
 // Built in the desk's own metres: x right along the middle panel, y up from the desktop,
 // z towards the Driver from the foot of that panel.
@@ -594,6 +594,7 @@ export default (P: TrainProfile): CabModel => {
       const i = read(s, dt);
       pointer.rotation.z = -angleOf(SPEED, i.kmh);
       cylinders(i.cylinderRed, i.cylinderWhite); pipes(i.reservoir, i.pipe);
+      // ASSUMED: that its ring and dot mean the parking brake, and that it burns at every stand.
       parking.emissiveIntensity = s.kmh < 0.1 && s.notch <= 0 ? 0.75 : 0.03;
       blink += dt;
       message(s.doorsOpen, s.vigilance && blink % 0.5 < 0.25);

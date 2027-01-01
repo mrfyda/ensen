@@ -23,9 +23,6 @@
 // windscreen reaches. Left out: the papers and bag lying on the desk that day, and the
 // switch cabinet on the bulkhead, which is behind the Driver.
 //
-// Which lamp stands for what is the simulator's own: amber for doors, as it was lit at a
-// platform, the reds for an emergency and the safety device, blue for the brake.
-//
 // Built in the desk's own axes: x right from the main panel's left foot, y up from the
 // desktop, z towards the Driver from the foot of that panel; in units of SCALE metres.
 
@@ -717,6 +714,7 @@ export default (P: TrainProfile): CabModel => {
 
       blink += dt;
       const on = (lampAt: number, lit: boolean, bright = 1.5) => { LAMPS[lampAt].emissiveIntensity = lit ? bright : 0.02; };
+      // ASSUMED, each of them: no sign can be read, and the photograph is from before the rebuild. The amber one was lit at a platform.
       on(0, s.notch <= -5); on(4, s.doorsOpen, 1.1); on(5, i.cylinderA > 0.3); on(6, s.vigilance && blink % 0.5 < 0.25);
       doorWindow.emissiveIntensity = s.doorsOpen ? 0.55 : 0;
 

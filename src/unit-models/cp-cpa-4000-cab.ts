@@ -599,6 +599,7 @@ export default (P: TrainProfile): CabModel => {
       showRight(String(Math.round(i.battery)), paintRight(i.battery));
 
       const light = (row: number, column: number, on: boolean, strength: number) => { lamps[row][column].emissiveIntensity = on ? strength : 0.06; };
+      // ASSUMED: red for the brake, green for doors shut. Both were lit at a stand in both photographs, and neither sign can be read.
       light(2, 1, i.cylinder > 0.2, 2.2);
       light(3, 2, !s.doorsOpen, 1.9);
 

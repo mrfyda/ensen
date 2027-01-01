@@ -52,6 +52,7 @@ export default async (P: TrainProfile): Promise<CabModel> => {
       bars("battery", 0, Math.round((i.battery - 42) / 3) + 1);
       hand("pipes", angleOf(AIR, i.pipe)); hand("pipes", angleOf(AIR, i.reservoir), 1); hand("cylinder", angleOf(AIR, i.cylinder));
       blink += dt;
+      // ASSUMED: that the red lamp with the round sign, lit at a stand in the older photograph, is the brake's, and the amber button the vigilance device's, whose label cannot be read.
       lamp("push-alert", s.vigilance && blink % 0.5 < 0.25);
       lamp("lamp-doors", s.doorsOpen); lamp("lamp-brake", i.cylinder > 0.3);
 

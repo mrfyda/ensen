@@ -703,7 +703,7 @@ export default (P: TrainProfile): CabModel => {
       [i.lineKv, i.battery, i.motorKa, i.motorKa * 0.985, i.motorKv].forEach((value, k) => pointers[k](value));
       showTap(Math.min(TAPS, Math.round(i.tap)));
 
-      // The simulator's own meanings: amber with the taps at zero, red for open doors and for the safety device.
+      // ASSUMED, each of them: an amber sign and a red pair were made out, not what they say. Amber is taken for the taps at zero, red for open doors and for the vigilance device.
       blink += dt;
       amber.opacity = i.tap < 0.5 ? 1 : 0.12;
       flags[0].opacity = s.doorsOpen ? 1 : 0.12;

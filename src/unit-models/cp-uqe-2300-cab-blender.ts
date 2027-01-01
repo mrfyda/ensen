@@ -43,7 +43,7 @@ export default async (P: TrainProfile): Promise<CabModel> => {
       hand("cylinder", angleOf(CYLINDER, i.cf * 0.97)); hand("cylinder", angleOf(CYLINDER, i.cf), 1);
       hand("pipe", angleOf(PIPE, 8.2)); hand("pipe", angleOf(PIPE, i.cg), 1);
       [...String(kmh).padStart(3, "0")].forEach((f, n) => [...FIGURES[Number(f)]].forEach((on, k) => cab.shine(`figure-${n}-${k}`, on === "1" ? FIGURE_LIT : 0)));
-      lamp(LAMP.vigilance, s.vigilance); lamp(LAMP.doors, s.doorsOpen); lamp(LAMP.brake, s.notch < 0);
+      lamp(LAMP.vigilance, s.vigilance); lamp(LAMP.doors, s.doorsOpen);
 
       due -= dt;
       if (due <= 0) {

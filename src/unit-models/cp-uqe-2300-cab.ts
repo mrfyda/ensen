@@ -104,8 +104,7 @@ const LAMPS: Lamp[] = [
     c.stroke();
     c.beginPath(); c.moveTo(0.14, -0.24); c.lineTo(0.3, -0.24); c.quadraticCurveTo(0.2, 0, 0.3, 0.24); c.lineTo(0.14, 0.24); c.fill();
   } },
-  { colour: "#6d2a7d", draw: (c) => { shoe(c); say(c, "e.p", 0.22, -0.24, 0.15, 700); say(c, "EM", 0.22, 0, 0.15, 700); say(c, "SERVIÇO", 0.22, 0.24, 0.15, 700); },
-    lit: (s) => s.notch < 0 },
+  { colour: "#6d2a7d", draw: (c) => { shoe(c); say(c, "e.p", 0.22, -0.24, 0.15, 700); say(c, "EM", 0.22, 0, 0.15, 700); say(c, "SERVIÇO", 0.22, 0.24, 0.15, 700); } },
   // The Service runs under train protection, so this one is simply on.
   { colour: "#4aa045", draw: words("CONVEL", "EM", "SERVIÇO"), lit: () => true },
 ];

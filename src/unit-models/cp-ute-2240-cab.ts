@@ -12,8 +12,7 @@
 //
 // ESTIMATED: the seat, the windscreen's centre and right-hand panes (off exterior
 // photographs), the right wing past its buttons, the monitor's top and back, the
-// walls, the controller's travel under power, and which lamp stands for what: doors,
-// brake, ready and the safety device.
+// walls and the controller's travel under power.
 //
 // Built in the desk's own metres: x right from the instrument plate's left screws, y up
 // from the desktop, z towards the Driver from the foot of the instrument panel.
@@ -759,6 +758,7 @@ export default (P: TrainProfile): CabModel => {
       pipes(i.pipe); pipes(i.reservoir, 1); cylinder(i.cylinder);
 
       blink += dt;
+      // ASSUMED: that the red lamp with the round sign, lit at a stand in the photograph, is the brake's, and the amber button the vigilance device's, whose label cannot be read.
       alert.emissiveIntensity = s.vigilance && blink % 0.5 < 0.25 ? 1.6 : 0.05;
       light("1,0", s.doorsOpen); light("3,2", i.cylinder > 0.3); light("2,3", true);
 

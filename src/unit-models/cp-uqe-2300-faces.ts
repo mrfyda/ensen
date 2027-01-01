@@ -88,8 +88,8 @@ const LAMPS: [colour: string, paint: Paint][] = [
   ["#9c4490", (c) => { shoe(c); write(c, "e.p", 0.0085, -0.0062, 0.0024, 700); write(c, "EM", 0.0085, 0, 0.0024, 700); write(c, "SERVIÇO", 0.0085, 0.0062, 0.0024, 700); }],
   ["#5aae52", words(0.0033, "CONVEL", "EM", "SERVIÇO")],
 ];
-/** Which lamp is which, by its place in that list. */
-export const LAMP = { vigilance: 7, doors: 11, brake: 13, convel: 14 } as const;
+/** Which lamp is which, by its place in that list. None tells that the brake is on: "e.p. em serviço" says that the electric control of it works. */
+export const LAMP = { vigilance: 7, doors: 11, convel: 14 } as const;
 const lamp = ([colour, paint]: [string, Paint], i: number): Print => drawn(0.0357, 0.0274, 7000, (c) => {
   c.fillStyle = colour; c.fillRect(-1, -1, 2, 2);
   const g = c.createRadialGradient(0, -0.002, 0.004, 0, 0, 0.026); g.addColorStop(0, "rgba(255,255,255,0.10)"); g.addColorStop(1, "rgba(0,0,0,0.22)");
