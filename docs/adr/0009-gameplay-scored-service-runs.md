@@ -44,6 +44,11 @@ per-station results — adopted; HP/EXP/line-unlock juice rejected).
   Convel put in costs 25, half of what the system's emergency brake costs: it is the service brake,
   and at full power there can be a second between its warning and the brake. Rules and sources:
   docs/signalling.md.
+- **By hand, or automatic** (2027-01-01). A Player can leave the safety device and train protection to
+  the game, each by itself and at any moment of a drive. At first both are done by hand. Automatic,
+  the device never asks, which costs and brings nothing; a brake that train protection put in comes off at
+  the limit and the handle goes to coasting, and it costs what it costs by hand. The departure check and
+  the approach call are always the Player's.
 - **A wait at a red signal costs no punctuality** (2026-12-28). A signal at danger keeps the
   train standing through no fault of the Player. The seconds that it stood there, at a
   platform from when it could have left, are taken off before a departure or an arrival is
@@ -207,7 +212,8 @@ per-station results — adopted; HP/EXP/line-unlock juice rejected).
 - The Service runner gains two inputs and no new commands: `confirm` and `horn`,
   both **edges** consumed by exactly one tick, so a held key cannot answer a
   prompt that has not been asked. The whole ritual is therefore still testable
-  as scripted traces, and the engine still executes two commands and no more.
+  as scripted traces, and the engine executes three commands and no more: the third, for the handle to
+  coast, came with automatic train protection.
 - Ingestion gains two sourcing steps per Route: line speeds and the wall-clock
   anchor (in-frame platform clocks/departure displays first — they pinned 2 of
   4 routes to the minute in the first pass).

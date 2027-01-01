@@ -327,6 +327,7 @@ A train says in its profile whether it has Convel, and where that is from
 - SE lets the Driver have the brake back already at less than 5 over. P is followed, as it is of the
   Portuguese one.
 - The handle goes to full service brake with it, and is still there when the brake is taken back.
+  Where the Player leaves that to the game, it goes to coasting at the limit.
 - ASSUMED: the UQE 2400 has it, as the 2300 has. Of the 0350 no source says whether it does, so it is
   braked by the game's own rule.
 - At sight its limit is the 30 km/h of the regulation, and it is enforced like any other.

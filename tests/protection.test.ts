@@ -14,7 +14,7 @@ import { heard, linesOf, tellLoss } from "../src/route/debrief-words.ts";
 import { createScoreWatch, message, protectionNote } from "../src/route/hud-words.ts";
 import { loadProfile, must } from "./helpers.ts";
 
-import type { Limit, ServiceEvent, ServiceRunnerOpts, ServiceView } from "../src/engine/service-runner.ts";
+import type { Limit, Procedure, ServiceEvent, ServiceRunnerOpts, ServiceView } from "../src/engine/service-runner.ts";
 import type { NetworkSignals } from "../schemas/types.js";
 
 const { physics } = loadProfile("cp-ute-2240"), EVERYWHERE = { ...CONVEL, at: () => true };
@@ -28,9 +28,11 @@ function onTheLine(limits: Dip[], more: Partial<ServiceRunnerOpts> = { protectio
     limits: limits.map(([fromKm, toKm, kmh, assumed]): Limit => ({ fromKm, toKm, kmh, source: "toy line", ...(assumed ? { assumed } : {}) })), ...more,
   });
   const events: ServiceEvent[] = [];
-  let at = { pos: 0, vel: 0 }, notch = 0;
+  let at = { pos: 0, vel: 0 }, notch = 0, automatic: ReadonlySet<Procedure> | undefined;
   function tick(confirm: boolean) {
-    events.push(...runner.tick({ dt: 0.05, ...at, notch, confirm }).events);
+    const out = runner.tick({ dt: 0.05, ...at, notch, confirm, automatic });
+    events.push(...out.events);
+    if (out.commands.some((c) => c.cmd === "coast")) notch = 0;
     const { held } = runner.view();
     if (held !== null) notch = Math.min(notch, held);
   }
@@ -53,6 +55,7 @@ function onTheLine(limits: Dip[], more: Partial<ServiceRunnerOpts> = { protectio
       return ride;
     },
     enter() { tick(true); return ride; },
+    automatic(...all: Procedure[]) { automatic = new Set(all); return ride; },
   };
   return ride;
 }
@@ -125,6 +128,35 @@ describe("on a line that has the train's own system", () => {
   test("the emergency brake stays the Player's, and while it is in nothing else brakes", () => {
     const ride = onTheLine([[0, 20, 100]]).hold(105, 1).run(-5, (v) => v.ebLock.active);
     assert.deepEqual([ride.view().held, ride.hold(112, 1).braked()], [-5, []]);
+  });
+});
+
+describe("where it is automatic", () => {
+  const cost = (ride: ReturnType<typeof onTheLine>) => ride.card().penalties.filter((p) => p.reason === "system-brake");
+
+  test("the brake comes off by itself at the limit, and the handle coasts", () => {
+    const ride = onTheLine([[0, 20, 100]]).automatic("protection").hold(112, 0.05);
+    assert.deepEqual([shown(ride), ride.notch()], [["Convel", 110, "held"], -4]);
+    ride.run(4, (v) => v.held === null);
+    assert.ok(ride.kmh() <= 100 && ride.kmh() > 99.5, `off at ${ride.kmh().toFixed(1)} km/h`);
+    assert.deepEqual([shown(ride), ride.notch()], [["Convel", null, null], 0]);
+  });
+
+  test("it costs what it costs by hand", () => {
+    const byHand = onTheLine([[0, 20, 100]]).hold(112, 0.05).run(4, (v) => v.protection?.brake === "free").enter(), byItself = onTheLine([[0, 20, 100]]).automatic("protection").hold(112, 0.05).run(4, (v) => v.held === null);
+    assert.deepEqual(cost(byItself), [{ reason: "system-brake", points: 25, count: 1 }]);
+    assert.deepEqual(cost(byItself), cost(byHand));
+    assert.deepEqual(byItself.view().overspeed.points, byHand.view().overspeed.points);
+  });
+
+  test("a brake that waits to be taken back comes off as soon as it is made automatic", () => {
+    const ride = onTheLine([[0, 20, 100]]).hold(112, 0.05).run(4, (v) => v.protection?.brake === "free").automatic("protection").hold(99, 0.05);
+    assert.deepEqual([ride.view().held, ride.notch()], [null, 0]);
+  });
+
+  test("automatic vigilance leaves that brake to the Driver", () => {
+    const ride = onTheLine([[0, 20, 100]]).automatic("vigilance").hold(112, 0.05).run(4, (v) => v.protection?.brake === "free").hold(99, 5);
+    assert.equal(ride.view().held, -4);
   });
 });
 

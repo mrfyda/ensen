@@ -8,7 +8,7 @@ import {
   mkRunner, mkNonStopRunner, cab, firstOf, allOf, cmdsOf, penalty, posAtSourceT, must,
 } from "./helpers.ts";
 
-import type { ServiceCommand, ServiceEvent, ServiceRunner, ServiceRunnerOpts, SpeedInput, StationRow } from "../src/engine/service-runner.ts";
+import type { Procedure, ServiceCommand, ServiceEvent, ServiceRunner, ServiceRunnerOpts, SpeedInput, StationRow } from "../src/engine/service-runner.ts";
 
 // ── The pre-departure hold ───────────────────────────────────────────────
 
@@ -829,6 +829,28 @@ test("a distance-triggered device alerts at the same PLACE whatever the speed", 
   assert.ok(slow != null && slow >= 400, `expected an alert past 400 m, got ${slow}`);
   assert.ok(Math.abs(slow! - fast!) <= 5,
     `the same metre mark at either speed: ${slow} vs ${fast}`);
+});
+
+test("where vigilance is automatic no device asks, and it costs and brings nothing", () => {
+  const go = (safety: ServiceRunnerOpts["safety"], automatic?: ReadonlySet<Procedure>) => {
+    const r = mkRunner({ safety }), c = driveOutPassively(r, { automatic });
+    return { asked: allOf(c.cruise({ seconds: 70 }), "confirm-due").map((e) => e.kind), card: r.scorecard() };
+  };
+  for (const device of [EB_DEVICE, PEDAL, BY_DISTANCE]) {
+    const { asked, card } = go(device, new Set(["vigilance"]));
+    assert.deepEqual({ asked, card }, go(undefined), device.device);
+    assert.ok(asked.includes("approach"), "what the Service asks is still asked");
+  }
+});
+
+test("a device that asks falls silent when vigilance is made automatic", () => {
+  const r = mkDeviceRunner(PEDAL), automatic = new Set<Procedure>(), c = driveOutPassively(r, { confirms: ignoreAll, automatic });
+  for (let n = 0; n < 400 && r.view().confirm?.kind !== "device"; n++) c.cruise({ seconds: 0.1 });
+  assert.equal(r.view().confirm?.kind, "device");
+  automatic.add("vigilance");
+  const tr = c.cruise({ seconds: 10 });
+  assert.equal(r.view().confirm, null);
+  assert.deepEqual([allOf(tr, "eb").length, allOf(tr, "confirm").length], [0, 0]);
 });
 
 test("a Unit with no safety block is never nagged", () => {

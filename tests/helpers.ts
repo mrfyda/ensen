@@ -20,7 +20,7 @@ import YAML from "yaml";
 import { createServiceRunner } from "../src/engine/service-runner.ts";
 
 import type {
-  MetaStation, ServiceCommand, ServiceEvent, ServiceRunner, ServiceRunnerOpts, ServiceView,
+  MetaStation, Procedure, ServiceCommand, ServiceEvent, ServiceRunner, ServiceRunnerOpts, ServiceView,
 } from "../src/engine/service-runner.ts";
 import type { LinesCatalogue, RouteMeta, RouteTelemetry, RouteConfig, TrainProfile } from "../schemas/types.js";
 import type { UnitModel } from "../src/content/trains.ts";
@@ -178,8 +178,8 @@ const KMH = 3.6;
 
 function cab(
   runner: ServiceRunner,
-  { from = 0, dt = DT, confirms = () => true }:
-    { from?: number; dt?: number; confirms?: ConfirmPolicy } = {},
+  { from = 0, dt = DT, confirms = () => true, automatic }:
+    { from?: number; dt?: number; confirms?: ConfirmPolicy; automatic?: ReadonlySet<Procedure> } = {},
 ): Cab {
   // One tick: feed the runner, collect its output, obey its commands. A seek
   // places the train at the stop position and cuts it to a stand — the engine
@@ -203,7 +203,7 @@ function cab(
     const confirm = runner.view().confirm != null && answering;
     const horn = hornOnce;
     hornOnce = false;
-    const out = runner.tick({ dt: c.dt, pos: c.pos, vel: c.vel, notch: c.notch, confirm, horn });
+    const out = runner.tick({ dt: c.dt, pos: c.pos, vel: c.vel, notch: c.notch, confirm, horn, automatic });
     // A prompt was raised on this tick — including one promoted out of the queue
     // as another resolved, which is why the decision is taken AFTER the tick,
     // against whatever is now standing.

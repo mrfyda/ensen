@@ -36,6 +36,9 @@ export type Limit = NonNullable<RouteMeta["limits"]>[number] & { assumed?: boole
 /** The Unit's real safety equipment, as its Train profile publishes it (G3). */
 export type SafetyDevice = NonNullable<TrainProfile["safety"]>;
 
+/** What a Driver does, and a Player can leave to the game. */
+export type Procedure = "vigilance" | "protection";
+
 /** What the Player's world looks like on one tick. */
 export interface TickInput {
   /** Seconds of WALL time since the last tick — the clock runs 1:1. */
@@ -57,6 +60,8 @@ export interface TickInput {
    * right: the JR EB device's sourced reset list is mascon, brake AND horn.
    */
   horn?: boolean;
+  /** What the game does in the Player's place. */
+  automatic?: ReadonlySet<Procedure>;
   /** The next signal ahead, where the line has working ones. Absent on a filmed Route: its signals are in the film. */
   signal?: SignalInput | null;
   /** The speeds that signals order, in metres from the nose. */
@@ -171,10 +176,12 @@ export type ConfirmKind = "departure-check" | "approach" | "device" | "ats";
 // The NAME is what must not drift, so that is the part the type pins.
 export type ServiceEvent = { type: ServiceEventType; clock: string; clockS: number } & Record<string, any>;
 
-/** The whole command vocabulary the engine must execute. Deliberately two. */
+/** The whole command vocabulary the engine must execute. Deliberately three. */
 export type ServiceCommand =
   | { cmd: "seek"; posM: number }
-  | { cmd: "compress"; jumpS: number; fadeS: number; toClock: string };
+  | { cmd: "compress"; jumpS: number; fadeS: number; toClock: string }
+  /** The handle goes to coasting. */
+  | { cmd: "coast" };
 
 export interface TickResult {
   events: ServiceEvent[];
@@ -1230,7 +1237,7 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
   function tickDevice(input: TickInput, notchMoved: boolean, movedM: number) {
     if (!device) return;
     if (input.confirm || notchMoved || input.horn) settleDevice();
-    if (input.vel * KMH <= device.armAboveKmh + EPS) {
+    if (input.automatic?.has("vigilance") || input.vel * KMH <= device.armAboveKmh + EPS) {
       settleDevice();
       if (confirmActive?.kind === "device") confirmActive = null;
       if (confirmQueued?.kind === "device") confirmQueued = null;
@@ -1274,6 +1281,7 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
   function tickLimits(input: TickInput) {
     const seg = limitAt(input.pos);
     if (braked) braked = seg && watching(input.pos) && input.vel * KMH > seg.kmh + EPS ? "held" : "free";
+    if (braked === "free" && input.automatic?.has("protection")) { braked = null; command({ cmd: "coast" }); }
     if (!seg) {
       overspeedSustainedS = 0;
       if (overspeedOn) { overspeedOn = false; emit("overspeed", { over: false }); }

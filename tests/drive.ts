@@ -75,7 +75,7 @@ export function drive(run: ServiceRun, phys: TrainPhysics, readyS?: number, line
     }
     for (const c of out.commands) {
       if (c.cmd === "seek") at = { pos: c.posM, vel: 0 };
-      else if (line) others(c.jumpS);
+      else if (c.cmd === "compress" && line) others(c.jumpS);
     }
     still = at.vel > 0 ? 0 : still + DT;
   }
