@@ -5,7 +5,8 @@
 //   &at=M &keys=v          where the train is put, and what is pressed there
 //   &look=plain            three.js's own materials without any shader of ours (both renderers); lit: with the light outside that all of
 //                          them read (light.ts), and the sky; full: as they are, which the new renderer can only of a cab
-//   &part=world|cab        which of the two pictures
+//   &part=world|cab|both   which of the two pictures; &every=3: the cab only every third time, as the game has it on a screen of 120 a second
+//   &only=few|half         ten triangles of every mesh, or every second mesh: what draws cost, and what triangles do
 //   &told=URL              where the result goes
 
 import * as THREE from "three/webgpu";
@@ -71,31 +72,27 @@ async function run(params: URLSearchParams): Promise<object> {
   const ask = window.requestAnimationFrame.bind(window);
   window.requestAnimationFrame = () => 0;
   await sleep(200);
-  const { scene, camera } = timing.seen[part] as { scene: THREE.Scene; camera: THREE.PerspectiveCamera };
-  const like = timing.renderers[part] as WebGLRenderer, ratio = params.has("ratio") ? Number(params.get("ratio")) * like.getPixelRatio() / devicePixelRatio : like.getPixelRatio(), width = 1280, height = 720, canvas = document.createElement("canvas");
+  const like = timing.renderers.world as WebGLRenderer | undefined, ratio = Number(params.get("ratio") ?? 2) / devicePixelRatio;
   for (const it of document.body.children) (it as HTMLElement).style.display = "none";
-  Object.assign(canvas.style, { position: "fixed", left: "0", top: "0", width: "1280px", height: "720px", display: "block" });
-  document.body.append(canvas);
-  const left = dress(scene, look);
-  if (kind !== "webgl") widen(scene);
-  const sun = scene.children.find((it) => (it as THREE.DirectionalLight).isDirectionalLight) as THREE.DirectionalLight, kept = look === "plain" || part === "cab" ? null : readBack(like, sun);
-  const d = await drawer(kind, canvas, width, height, ratio, scene, like, part === "cab");
-  if (kept) putBack(d.renderer, sun, kept);
-  // What the game's own renderer made to be mirrored is on its card, and no other can read it.
-  const sky = new Float32Array(4 * 64 * 32);
-  for (let i = 0; i < 64 * 32; i++) sky.set(i < 64 * 16 ? [0.25, 0.22, 0.18, 1] : [0.4, 0.5, 0.7, 1], 4 * i);
-  if (scene.environment) { const t = new THREE.DataTexture(sky, 64, 32, THREE.RGBAFormat, THREE.FloatType, THREE.EquirectangularReflectionMapping); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; scene.environment = t; }
-  const moved = scene.children.map((it) => [it, it.position.clone()] as const);
+  const world = part === "cab" ? null : await layer("world", kind, look, ratio), cab = part === "world" ? null : await layer("cab", kind, "full", ratio), { left } = world ?? cab!, every = Number(params.get("every") ?? 1);
   /** All goes by, as when the train runs: every place has to be worked out again. */
-  const go = (i: number) => { for (const [it, { x }] of moved) { it.position.x = x + 0.01 * Math.sin(i * 0.3); it.updateMatrix(); } };
+  const go = (i: number) => { for (const [it, { x }] of world?.moved ?? []) { it.position.x = x + 0.01 * Math.sin(i * 0.3); it.updateMatrix(); } };
+  let pictures = 0;
+  // As the game does it: the cab first, which it draws only every third time where the screen is a quick one, and then the world behind it.
+  const d = {
+    backend: (world ?? cab!).drawer.backend,
+    draw() { if (cab && pictures++ % every === 0) cab.drawer.draw(cab.scene, cab.camera); if (world) world.drawer.draw(world.scene, world.camera); },
+    async done() { await Promise.all([world?.drawer.done(), cab?.drawer.done()]); },
+    info() { const all = [world, cab].flatMap((l) => (l ? [l.drawer.info()] : [])); return { draws: all.reduce((n, v) => n + v.draws, 0), triangles: all.reduce((n, v) => n + v.triangles, 0) }; },
+  };
   const calls = params.has("calls") ? counted() : null;
   const firstAt = performance.now();
-  d.draw(scene, camera); await d.done();
+  d.draw(); await d.done();
   const firstMs = performance.now() - firstAt;
-  for (let i = 0; i < 40; i++) { go(i); d.draw(scene, camera); await d.done(); }
-  const before = d.info(); d.draw(scene, camera); await d.done();
-  const after = d.info(), info = d.backend === "WebGL" ? after : { draws: after.draws - before.draws, triangles: after.triangles - before.triangles }, out: Record<string, unknown> = { kind, backend: d.backend, look, part, left, ratio, pos: e.pos, firstMs, ...info };
-  if (calls) { calls.clear(); for (let i = 0; i < 100; i++) { go(i); d.draw(scene, camera); await turn(); } out.calls = calls.told(100); calls.off(); await d.done(); }
+  for (let i = 0; i < 40; i++) { go(i); d.draw(); await d.done(); }
+  const before = d.info(); d.draw(); await d.done();
+  const after = d.info(), info = d.backend === "WebGL" ? after : { draws: after.draws - before.draws, triangles: after.triangles - before.triangles }, out: Record<string, unknown> = { kind, backend: d.backend, look, part, every, left, ratio, like: like?.getPixelRatio(), pos: e.pos, firstMs, ...info };
+  if (calls) { calls.clear(); for (let i = 0; i < 100; i++) { go(i); d.draw(); await turn(); } out.calls = calls.told(100); calls.off(); await d.done(); }
   // As fast as it goes, with the card never left without work: what is slower, the page or the card, decides how long a picture takes.
   // Firefox tells only every 100 ms that the card is done with something, so a good many may be on their way. Each ends before the next
   // task, and nothing waits for the screen or for the page to be put together.
@@ -104,7 +101,7 @@ async function run(params: URLSearchParams): Promise<object> {
     const ahead: Promise<void>[] = [], cpu: number[] = [], from = performance.now(); let n = 0;
     while (performance.now() - from < ms) {
       go(n);
-      const a = performance.now(); d.draw(scene, camera); cpu.push(performance.now() - a);
+      const a = performance.now(); d.draw(); cpu.push(performance.now() - a);
       if (++n % EACH === 0) { ahead.push(d.done()); if (ahead.length > MOST) await ahead.shift(); }
       await turn();
     }
@@ -117,12 +114,37 @@ async function run(params: URLSearchParams): Promise<object> {
   const gaps: number[] = [], cpuShown: number[] = [];
   await new Promise<void>((over) => {
     const until = performance.now() + ms; let last = 0, n = 0;
-    const next = (): void => { const now = performance.now(); if (last) gaps.push(now - last); last = now; go(n++); const a = performance.now(); d.draw(scene, camera); cpuShown.push(performance.now() - a); if (now < until) ask(next); else over(); };
+    const next = (): void => { const now = performance.now(); if (last) gaps.push(now - last); last = now; go(n++); const a = performance.now(); d.draw(); cpuShown.push(performance.now() - a); if (now < until) ask(next); else over(); };
     ask(next);
   });
   Object.assign(out, { shown: gaps.reduce((a, b) => a + b, 0) / gaps.length, shown50: at(gaps, 0.5), shown99: at(gaps, 0.99), cpuShown: at(cpuShown, 0.5) });
-  if (params.has("shoot")) { d.draw(scene, camera); const small = document.createElement("canvas"); [small.width, small.height] = [1280, 720]; small.getContext("2d")!.drawImage(canvas, 0, 0, 1280, 720); out.picture = small.toDataURL("image/png"); }
+  if (params.has("shoot")) {
+    pictures = 0; d.draw();
+    const small = document.createElement("canvas"), c = small.getContext("2d")!; [small.width, small.height] = [1280, 720];
+    for (const l of [world, cab]) if (l) c.drawImage(l.canvas, 0, 0, 1280, 720);
+    out.picture = small.toDataURL("image/png");
+  }
   return { ...out, said: [...new Set(timing.said)].slice(0, 12) };
+}
+
+interface Layer { scene: THREE.Scene; camera: THREE.Camera; canvas: HTMLCanvasElement; drawer: Drawer; left: Record<string, number>; moved: (readonly [THREE.Object3D, THREE.Vector3])[] }
+/** The world or the cab as the game drew it last, on a canvas and with a renderer of its own; `ratio` times as sharp as the game has it. */
+async function layer(part: "world" | "cab", kind: string, look: string, ratio: number): Promise<Layer> {
+  const { scene, camera } = timing.seen[part] as { scene: THREE.Scene; camera: THREE.PerspectiveCamera }, like = timing.renderers[part] as WebGLRenderer, canvas = document.createElement("canvas");
+  Object.assign(canvas.style, { position: "fixed", left: "0", top: "0", width: "1280px", height: "720px", display: "block" });
+  document.body.append(canvas);
+  const left = dress(scene, look);
+  if (kind !== "webgl") widen(scene);
+  const only = new URLSearchParams(location.search).get("only");
+  if (only && part === "world") { let n = 0; scene.traverse((o) => { const g = (o as THREE.Mesh).geometry; if (!g) return; if (only === "half") { if (n++ % 2) o.layers.mask = 0; } else { g.drawRange = { start: 0, count: 30 }; g.setDrawRange = () => {}; } }); }
+  const sun = scene.children.find((it) => (it as THREE.DirectionalLight).isDirectionalLight) as THREE.DirectionalLight, kept = look === "plain" || part === "cab" ? null : readBack(like, sun);
+  const it = await drawer(kind, canvas, 1280, 720, ratio * like.getPixelRatio(), scene, like, part === "cab");
+  if (kept) putBack(it.renderer, sun, kept);
+  // What the game's own renderer made to be mirrored is on its card, and no other can read it.
+  const sky = new Float32Array(4 * 64 * 32);
+  for (let i = 0; i < 64 * 32; i++) sky.set(i < 64 * 16 ? [0.25, 0.22, 0.18, 1] : [0.4, 0.5, 0.7, 1], 4 * i);
+  if (scene.environment) { const t = new THREE.DataTexture(sky, 64, 32, THREE.RGBAFormat, THREE.FloatType, THREE.EquirectangularReflectionMapping); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; scene.environment = t; }
+  return { scene, camera, canvas, drawer: it, left, moved: scene.children.map((c) => [c, c.position.clone()] as const) };
 }
 
 /** Counts the calls to WebGPU and what they take, in a picture. */
