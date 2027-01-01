@@ -19,6 +19,7 @@ import * as THREE from "three";
 
 import { createInstruments } from "../hud-skins/cp-uqe-2300.ts";
 import { arcText, cabKit, grainMap, hourglass, painted, printed, SANS, say, tile, wearMap } from "./cab-kit.ts";
+import { displaysOn } from "./convel-displays.ts";
 import { fillText } from "./lettering.ts";
 
 import type { TrainProfile } from "../../schemas/types.js";
@@ -573,6 +574,7 @@ export default (P: TrainProfile): CabModel => {
   return {
     group: cab,
     seat: { behind: 1.1, up: 2.83, right: -0.3 },       // where the Recording's own camera sat
+    convel: displaysOn(strip, { main: [-0.115, -0.079, -0.0105, 0.0085], next: [-0.249, -0.219, -0.0105, 0.0085], over: [-0.133, -0.001], glass: 0.006, lamp: 0.0065 }),
     update(s, dt) {
       const i = read(s);
       speedo.set(i.kmh);

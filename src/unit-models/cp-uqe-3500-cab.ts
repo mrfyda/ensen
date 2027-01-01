@@ -23,6 +23,7 @@ import * as THREE from "three";
 
 import { createInstruments } from "../hud-skins/cp-uqe-3500.ts";
 import { angleOf, cabKit, grainMap, painted, printed, SANS, say, tile, wearMap } from "./cab-kit.ts";
+import { displaysOn } from "./convel-displays.ts";
 import { AIR, arrow, effortAngle, paintAir, paintBlind, paintEffort, paintMaker, paintMenu, paintNotice, paintRadio, paintSpeed, paintVolts, SPEED, triangle, VOLTS } from "./cp-uqe-3500-faces.ts";
 import { cpMark } from "./shapes.ts";
 
@@ -46,6 +47,29 @@ const FACETS = {
   convel: { turn: 42.4, lean: 29.2, foot: [0.23, 0.004, -0.3281] as Vec },
 };
 const TOP = 0.265;                                       // up a facet's slope, into the hood
+/** A facet as it stands: x along its foot, y up its slope, z out of it. */
+function standing({ turn, lean, foot }: (typeof FACETS)["main"]): THREE.Group {
+  const [a, l] = [deg(turn), deg(lean)], x = new THREE.Vector3(Math.cos(a), 0, Math.sin(a)), y = new THREE.Vector3(Math.sin(a) * Math.sin(l), Math.cos(l), -Math.cos(a) * Math.sin(l)), frame = new THREE.Group();
+  frame.applyMatrix4(new THREE.Matrix4().makeBasis(x, y, x.clone().cross(y)));
+  frame.position.set(...foot);
+  return frame;
+}
+/** What stands `h` proud of the main facet was seen from the right, so its measured place lies too far left. */
+function proud(parent: THREE.Object3D, h: number): THREE.Group {
+  const g = new THREE.Group();
+  g.position.set(0.82 * h, -0.18 * h, 0);
+  parent.add(g);
+  return g;
+}
+/** The displays in the tray under the hood, whose glass and lamps stand out so far. */
+const inTray = (tray: THREE.Object3D, glass: number, lamp: number) => displaysOn(tray, { main: [-0.178, -0.144, 0.19, 0.21], next: [-0.278, -0.25, 0.19, 0.21], over: [-0.197, 0.2], glass, lamp });
+/** The same in the cab made in Blender, which has that tray at the same place. */
+export function inBlenderTray(): ReturnType<typeof displaysOn> {
+  const root = new THREE.Group(), main = standing(FACETS.main);
+  root.position.set(-EYE[0], -EYE[1], -EYE[2]);
+  root.add(main);
+  return inTray(proud(main, 0.013), 0.0125, 0.0152);
+}
 
 /** How far each lever leans, as it follows the notch: the brake back from released to full service and on to emergency, the other one away to full power. */
 export function leversAt(): (notch: number, dt: number) => { moving: boolean; brake: number; traction: number } {
@@ -117,12 +141,9 @@ export default (P: TrainProfile): CabModel => {
   const { v, mesh, block, plate, disc, bar, rod, panel, slab, flat, screw, card } = cabKit(root, M, { deskY: 0 });
   const flatShape = (pts: Pair[]) => new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
 
-  // ── The facets, each with its own frame: x along its foot, y up its slope, z out of it ──
-  function facet({ turn, lean, foot }: (typeof FACETS)["main"], outline: Pair[], m: THREE.Material = M.panel) {
-    const [a, l] = [deg(turn), deg(lean)], x = new THREE.Vector3(Math.cos(a), 0, Math.sin(a));
-    const y = new THREE.Vector3(Math.sin(a) * Math.sin(l), Math.cos(l), -Math.cos(a) * Math.sin(l)), frame = new THREE.Group();
-    frame.applyMatrix4(new THREE.Matrix4().makeBasis(x, y, x.clone().cross(y)));
-    frame.position.set(...foot);
+  // ── The facets ─────────────────────────────────────────────────────────
+  function facet(how: (typeof FACETS)["main"], outline: Pair[], m: THREE.Material = M.panel) {
+    const frame = standing(how);
     root.add(frame);
     mesh(new THREE.ShapeGeometry(flatShape(outline)), m, [0, 0, 0], frame);
     return frame;
@@ -135,13 +156,6 @@ export default (P: TrainProfile): CabModel => {
   const main = facet(FACETS.main, between(edge(-0.3702, -0.1155, -0.0096), edge(0.2992, 0.103, -0.0096)));
   const convel = facet(FACETS.convel, between(edge(-0.0976, -0.3155, -0.0046), edge(0.285, 0, -0.0046)));
 
-  /** What stands `h` proud of the main facet was seen from the right, so its measured place lies too far left. */
-  const proud = (parent: THREE.Object3D, h: number) => {
-    const g = new THREE.Group();
-    g.position.set(0.82 * h, -0.18 * h, 0);
-    parent.add(g);
-    return g;
-  };
   /** A round instrument let into a facet, its hands turning about the middle. */
   function round(parent: THREE.Object3D, x: number, y: number, r: number, face: number, paint: Paint, hands: { m: THREE.Material; from: number; to: number; w: number; tail?: number }[], hub: THREE.Material = M.black) {
     const g = new THREE.Group();
@@ -533,7 +547,7 @@ export default (P: TrainProfile): CabModel => {
   const show = ({ brake: b, traction: t }: { brake: number; traction: number }) => { brake.arm.rotation.x = b; traction.arm.rotation.x = t; };
   show(levers(0, 0));
   return {
-    group: cab, card: paper,
+    group: cab, card: paper, convel: inTray(tray, 0.0133, 0.0148),
     seat: { behind: DESK.behind + EYE[2], up: DESK.up + EYE[1], right: DESK.right + EYE[0] },
     update(s, dt) {
       const i = read(s, dt);

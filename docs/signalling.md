@@ -133,7 +133,7 @@ scored in the same way.
 | The Vouga's home board | 22.1.4, 22.2.6 | as the regulation |
 | Yellow, double yellow | 23.2 | as the regulation |
 | The speed after them, without Convel | 23.3.2, 23.4, 6.2 | as the regulation for the Player; the others brake for the signal itself |
-| The same, with Convel | 23.3.1 | [the panel](#the-panel-in-the-cab) shows it, in the cabs that have it so far; [only limits are enforced](#when-it-brakes) |
+| The same, with Convel | 23.3.1 | [the panel](#the-panel-in-the-cab) shows it, in the cabs that have one; [only limits are enforced](#when-it-brakes) |
 | Flashing yellow; green with flashing yellow; flashing green | 25, 26, 27 | left out. All three may stand on main, distant and block signals, but nothing tells where. Double yellow does the work of the first |
 | Green | 28 | as the regulation |
 | Shunting signals | 29, 30 | left out; the lamp for it is drawn unlit |
@@ -334,8 +334,9 @@ A train says in its profile whether it has Convel, and where that is from
 
 ### The panel in the cab
 
-`src/engine/convel.ts` says what it shows, `src/unit-models/convel-displays.ts` draws it. So far it
-is lit in the cabs of the UTE 2240 and the LE 5600, and dark in the others that have one.
+`src/engine/convel.ts` says what it shows, `src/unit-models/convel-displays.ts` draws it, in the nine
+cabs that have one: 592, 1400, 2240, 2300, 2600, 3400, 3500, 4000 and 5600. It is the same unit in all,
+where the photographs behind each cab have it.
 
 | Shows | Means | Source |
 |---|---|---|
@@ -360,7 +361,8 @@ is lit in the cabs of the UTE 2240 and the LE 5600, and dark in the others that 
 - Left out: `000` and `00d`, for a last approach at 14 km/h in place of 24, as no source tells which
   signals have it; `3d`, `4d`, `6d` and `10d` for the speed over switches, which the map does not tell
   from other limits and the panel shows as figures; the two lamps for faults; every key,
-  the one for the brake included, whose lamp is not drawn yet.
+  the one for the brake included, whose lamp is not lit.
+- The green display of the 3400 reads `404` in the photograph of its desk, a code that P does not have.
 - On a filmed Route it is dark, because nothing tells the game of the signals there.
 
 ## The signalman

@@ -29,6 +29,7 @@ import * as THREE from "three";
 
 import { createInstruments, TAPS } from "../hud-skins/cp-le-2600.ts";
 import { angleOf, cabKit, grainMap, painted, printed, SANS, say, tile, wearMap } from "./cab-kit.ts";
+import { displaysOn } from "./convel-displays.ts";
 import { fillText } from "./lettering.ts";
 
 import type { TrainProfile } from "../../schemas/types.js";
@@ -367,11 +368,11 @@ export default (P: TrainProfile): CabModel => {
   mesh(new THREE.ExtrudeGeometry(outline([[-0.066, 0.279], [-0.045, 0.263], [-0.018, 0.2535], [0.012, 0.249], [0.044, 0.2505], [0.079, 0.262], [0.11, 0.279]]), { depth: 0.022, bevelEnabled: true, bevelSize: 0.004, bevelThickness: 0.005, bevelSegments: 4 }), standard(0x7b7a84, 0.4, 0.15), [0, 0.003, 0.006], middle);
 
   // ── Convel: panel, lamp box and round display, on a shelf over the hood ───
+  const unit = new THREE.Group();
   {
     const SHELF = 0.2835, Z = -0.0865;
     mesh(block(0.62, 0.02, 0.1, 0.002), M.black, [-0.078, SHELF - 0.0105, Z - 0.05]); mesh(block(0.29, 0.024, 0.1, 0.002), M.black, [0.35, SHELF - 0.0085, Z - 0.049]);
     mesh(block(0.006, 0.075, 0.09, 0.002), M.black, [-0.392, SHELF - 0.012, Z - 0.045]);
-    const unit = new THREE.Group();
     unit.position.set(-0.3815, SHELF, Z); unit.rotation.x = -deg(9);
     root.add(unit);
     mesh(block(0.606, 0.047, 0.03, 0.0015), M.black, [0.2945, 0.0235, -0.0155], unit); mesh(block(0.603, 0.0365, 0.004, 0.0008), M.cream, [0.2935, 0.0185, -0.0005], unit);
@@ -400,7 +401,7 @@ export default (P: TrainProfile): CabModel => {
     mesh(block(0.1455, 0.162, 0.12, 0.004), M.cream, [0.0728, 0.081, -0.06], display);
     lathe([[0.049, 0.004], [0.052, 0.008], [0.058, 0.0095], [0.062, 0.007], [0.063, 0]], M.gloss, display, [0.0725, 0.0855, 0], 80);
     mesh(new THREE.CircleGeometry(0.0495, 56), standard(0x26272a, 0.3), [0.0725, 0.0855, 0.0022], display);
-    // Three red strokes glow on it, as in the photograph; Convel itself is not simulated.
+    // Three red strokes glow on it, as in the photograph.
     mesh(plate(0.022, 0.017), new THREE.MeshBasicMaterial({ map: painted(220, 170, (c) => {
       c.fillStyle = "#160507"; c.fillRect(0, 0, 220, 170);
       c.strokeStyle = "#ff3344"; c.lineWidth = 14;
@@ -693,6 +694,7 @@ export default (P: TrainProfile): CabModel => {
   let wheelAt = 0, brakeAt = 0, shuntAt = 0, urgentAt = 0, blink = 0;
   return {
     group: cab, card: paper,
+    convel: displaysOn(unit, { main: [0.1525, 0.1885, 0.008, 0.0285], next: [0.046, 0.0768, 0.008, 0.0285], over: [0.133, 0.0185], glass: 0.003, lamp: 0.0032 }),
     seat: { behind: DESK.behind + EYE[2], up: DESK.up + EYE[1], right: DESK.right + EYE[0] },
     update(s, dt) {
       const i = read(s, dt);

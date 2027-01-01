@@ -25,6 +25,7 @@ import * as THREE from "three";
 
 import { createInstruments } from "../hud-skins/cp-ume-3400.ts";
 import { angleOf, cabKit, grainMap, painted, printed, SANS, say, tile, wearMap } from "./cab-kit.ts";
+import { displaysOn } from "./convel-displays.ts";
 import { fillText } from "./lettering.ts";
 import { cpMark, surface } from "./shapes.ts";
 
@@ -503,8 +504,6 @@ export default (_: TrainProfile): CabModel => {
     for (const x of [-0.0955, -0.0699, 0.0625, -0.2808]) mesh(block(0.013, 0.013, 0.005, 0.002), M.black, [x, 0.031, face + 0.0022], tray).rotation.x = 0.2;
     for (const [x, m] of [[-0.0955, M.yellow], [-0.0699, M.keyplate], [0.0625, M.red]] as const) mesh(disc(0.0026, 0.0014), m, [x, 0.0468, face + 0.0012], tray);
     for (const [x, m] of [[-0.2061, M.red], [-0.1878, M.dull], [-0.1705, M.dull]] as const) { mesh(disc(0.0046, 0.0022), M.steel, [x, 0.0356, face + 0.0008], tray); mesh(new THREE.SphereGeometry(0.0032, 16, 12), m, [x, 0.0356, face + 0.0018], tray); }
-    // Three green figures as photographed; what they stand for is not known.
-    print(tray, -0.131, 0.0356, 0.0345, 0.019, face + 0.0011, (c) => { c.fillStyle = "#8df03c"; fillText(c, `italic 700 19px ui-monospace, Menlo, monospace`, "404", 0.6, 0.8, 34); }, 0.9);
     mesh(block(0.0118, 0.012, 0.004, 0.001), M.flat, [-0.0431, 0.035, face + 0.0016], tray);
     mesh(block(0.0168, 0.0175, 0.0065, 0.0015), own(0xb71c22, 0.18), [-0.0154, 0.0347, face + 0.003], tray);
     for (const x of [0.0098, 0.0358]) { mesh(disc(0.0128, 0.005, 0.012), M.satin, [x, 0.038, face + 0.0025], tray); mesh(disc(0.0066, 0.012, 0.0056), M.flat, [x, 0.038, face + 0.0105], tray); }
@@ -713,6 +712,7 @@ export default (_: TrainProfile): CabModel => {
   return {
     group: cab,
     seat: { behind: DESK.behind + EYE[2], up: DESK.up + EYE[1], right: DESK.right + EYE[0] },
+    convel: displaysOn(tray, { main: [-0.1502, -0.1118, 0.0238, 0.0474], next: [-0.2584, -0.2224, 0.0233, 0.0467], over: [-0.1705, 0.0356], glass: 0.0128, lamp: 0.017 }),
     update(s, dt) {
       const i = read(s, dt);
       speedo(angleOf(SPEED, i.kmh));

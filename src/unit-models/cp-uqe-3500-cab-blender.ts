@@ -4,7 +4,7 @@
 import { createInstruments } from "../hud-skins/cp-uqe-3500.ts";
 import { bakedCab } from "./baked-cab.ts";
 import { angleOf, SANS, say } from "./cab-kit.ts";
-import { DESK, leversAt, PAPER } from "./cp-uqe-3500-cab.ts";
+import { DESK, inBlenderTray, leversAt, PAPER } from "./cp-uqe-3500-cab.ts";
 import { AIR, arrow, effortAngle, paintAir, paintBlind, paintEffort, paintMaker, paintMenu, paintNotice, paintRadio, paintSpeed, paintVolts, SPEED, triangle, VOLTS } from "./cp-uqe-3500-faces.ts";
 import { cpMark } from "./shapes.ts";
 
@@ -68,6 +68,7 @@ export default async (P: TrainProfile): Promise<CabModel> => {
     light: cab.light,
     openings: cab.openings,
     card: cab.card,
+    convel: inBlenderTray(),
     update(s, dt) {
       const i = read(s, dt);
       hand("speed", angleOf(SPEED, i.kmh));

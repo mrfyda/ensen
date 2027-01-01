@@ -1,6 +1,7 @@
 // CONVEL DISPLAYS: the two displays and the lamp of the train protection panel, lit, over the dark glass that a cab has for them.
 //
-// By a photograph of a CPA 4000's desk ("4003", MisterMistr, Wikimedia Commons): strokes as of LEDs that lean a little,
+// By photographs of two desks where they are lit, a CPA 4000's ("4003", MisterMistr) and a UME 3400's ("CP3400Cab", Frizkedblizz), on
+// Wikimedia Commons: strokes as of LEDs that lean a little,
 // three to a display, from the right, and a glass that glows round them. ASSUMED: the green of the lamp, and how bright all is.
 
 import * as THREE from "three";
@@ -14,19 +15,32 @@ import type { Vec } from "./cab-kit.ts";
 interface Pane { at: Vec; x: Vec; y: Vec }
 export interface ConvelPlace { main: Pane; next: Pane; over: Pane }
 
-/** Where they are on the panel that blender/lib/cab.py makes, in its metres: the middle, half the size, and how far before it. */
-const ON_PANEL = { main: [0.17315, 0.23915, 0.01795, 0.00985, 0.0071], next: [0.0644, 0.23915, 0.0150, 0.00985, 0.0071], over: [0.1353, 0.2393, 0.0080, 0.0080, 0.0098] } as const;
-/** The print over that panel tells where it is. */
-const STRIP = { at: [0.2985, 0.2578, 0.0093], x: 0.2975 } as const;
+/** From the left, to the right, from the foot and to the top. */
+type Sides = readonly [left: number, right: number, foot: number, top: number];
+/** On a board, in its own metres: the two glasses and the middle of the lamp, and how far out they are. */
+export interface OnBoard { main: Sides; next: Sides; over: readonly [x: number, y: number]; glass: number; lamp: number }
 
-/** On that panel, by where its print `strip` is. */
-export function onPanel(strip: Pane): ConvelPlace {
-  const at = new THREE.Vector3(...strip.at), x = new THREE.Vector3(...strip.x).divideScalar(STRIP.x), y = new THREE.Vector3(...strip.y).normalize(), out = x.clone().cross(y);
-  const pane = ([a, b, w, h, lift]: readonly number[]): Pane => ({
-    at: at.clone().addScaledVector(x, a - STRIP.at[0]).addScaledVector(y, b - STRIP.at[1]).addScaledVector(out, lift - STRIP.at[2]).toArray(),
-    x: x.clone().multiplyScalar(w).toArray(), y: y.clone().multiplyScalar(h).toArray(),
+/** How far before the glass and the lamp their light is drawn, how much of a glass is under its frame, and how far the lamp shines round it (m). */
+const LIFT = 0.0003, UNDER = 0.0003, SHINES = 0.008;
+
+/** Where a cab has them that has such a board, once all of it is in place. */
+export function displaysOn(board: THREE.Object3D, { main, next, over: [x, y], glass, lamp }: OnBoard): ConvelPlace {
+  board.updateWorldMatrix(true, false);
+  const way = (a: number, b: number) => new THREE.Vector3(a, b, 0).applyMatrix4(board.matrixWorld).sub(new THREE.Vector3().setFromMatrixPosition(board.matrixWorld)).toArray();
+  const pane = (left: number, right: number, foot: number, top: number, out: number): Pane => ({
+    at: new THREE.Vector3((left + right) / 2, (foot + top) / 2, out + LIFT).applyMatrix4(board.matrixWorld).toArray(), x: way((right - left) / 2, 0), y: way(0, (top - foot) / 2),
   });
-  return { main: pane(ON_PANEL.main), next: pane(ON_PANEL.next), over: pane(ON_PANEL.over) };
+  const behind = ([l, r, f, t]: Sides) => pane(l + UNDER, r - UNDER, f + UNDER, t - UNDER, glass);
+  return { main: behind(main), next: behind(next), over: pane(x - SHINES, x + SHINES, y - SHINES, y + SHINES, lamp) };
+}
+
+/** The panel that blender/lib/cab.py makes, in its metres; the print over it, `strip`, tells where that is. */
+const PANEL: OnBoard = { main: [0.1552, 0.1911, 0.2293, 0.2490], next: [0.0494, 0.0794, 0.2293, 0.2490], over: [0.1353, 0.2393], glass: 0.0068, lamp: 0.0095 }, STRIP = new THREE.Vector3(0.2985, 0.2578, 0.0093);
+export function displaysUnder(strip: Pane): ConvelPlace {
+  const x = new THREE.Vector3(...strip.x).normalize(), y = new THREE.Vector3(...strip.y).normalize(), board = new THREE.Group();
+  const own = new THREE.Matrix4().makeBasis(x, y, x.clone().cross(y)), foot = STRIP.clone().applyMatrix4(own).negate().add(new THREE.Vector3(...strip.at));
+  board.applyMatrix4(own.setPosition(foot));
+  return displaysOn(board, PANEL);
 }
 
 /** All that they can show is painted once, a row for each display, its figures side by side; then only what each place shows of it changes. In points. */

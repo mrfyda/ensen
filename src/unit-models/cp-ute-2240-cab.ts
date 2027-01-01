@@ -22,6 +22,7 @@ import * as THREE from "three";
 
 import { createInstruments } from "../hud-skins/cp-ute-2240.ts";
 import { angleOf, cabKit, grainMap, painted, printed, SANS, tile, wearMap } from "./cab-kit.ts";
+import { displaysOn } from "./convel-displays.ts";
 import { fillText } from "./lettering.ts";
 import { cpMark } from "./shapes.ts";
 
@@ -311,8 +312,8 @@ export default (P: TrainProfile): CabModel => {
   const light = (key: string, lit: boolean) => { const m = lamps.get(key)!; m.emissiveIntensity = lit ? 0.75 : 0; m.color.setScalar(lit ? 0.35 : 0.05); };
 
   // ── The train-protection unit over it ──────────────────────────────────
+  const unit = new THREE.Group();
   {
-    const unit = new THREE.Group();
     unit.position.set(-0.0037, 0, 0); unit.rotation.z = -0.0155;       // hung slightly askew, as photographed
     main.add(unit);
     mesh(block(0.606, 0.048, 0.006, 0.0008), M.black, [0.2945, 0.2435, 0.0015], unit);
@@ -744,6 +745,7 @@ export default (P: TrainProfile): CabModel => {
   return {
     group: cab,
     seat: { behind: 1.8, up: 2.55, right: -0.86 },
+    convel: displaysOn(unit, { main: [0.1525, 0.1885, 0.2305, 0.251], next: [0.046, 0.0768, 0.2305, 0.251], over: [0.133, 0.241], glass: 0.007, lamp: 0.0072 }),
     update(s, dt) {
       const i = read(s);
       pointer.rotation.z = -angleOf(SPEED, i.kmh);
