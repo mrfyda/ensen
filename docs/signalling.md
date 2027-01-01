@@ -17,6 +17,8 @@ signals stand and when each is cleared: that comes from the other sources, or is
 | **EU** | Commission Decision 2006/679/EC, Annex B: Ebicab 700 ([page](https://www.legislation.gov.uk/eudn/2006/679)) | 2026-12-26 |
 | **C** | G. Ribeiro, thesis on Convel and signals passed at danger, IST Lisbon ([PDF](https://fenix.tecnico.ulisboa.pt/downloadFile/1126295043841143/Tese_GuilhermeRibeiro_90263.pdf)) | 2026-12-26 |
 | **L** | H. Leandro, *Modern Signalling Systems*. A hobby source, used where nothing better was found ([page](https://auran.com/trainz/database/sig_aspects.html)) | 2026-12-26 |
+| **P** | H. Leandro, *CONVEL*, 2007: each part of the panel in the cab, with a drawing. A hobby source ([page](http://trainsim.pt/hugoleandro/files/convel.htm)) | 2027-01-01 |
+| **SE** | Transportstyrelsen, *STM FRS, BVS 544.65001* 5.2, chapter 4, p. 101 to 105: the Swedish system of the same family ([PDF](https://www.transportstyrelsen.se/globalassets/global/jarnvag/nationella-krav/stm-frs-bvs-544.65001-version-5.2-kapitel-4.pdf)) | 2027-01-01 |
 
 ## What a signal tells the Driver
 
@@ -131,7 +133,7 @@ scored in the same way.
 | The Vouga's home board | 22.1.4, 22.2.6 | as the regulation |
 | Yellow, double yellow | 23.2 | as the regulation |
 | The speed after them, without Convel | 23.3.2, 23.4, 6.2 | as the regulation for the Player; the others brake for the signal itself |
-| The same, with Convel | 23.3.1 | left out: no source gives the panel's figures |
+| The same, with Convel | 23.3.1 | [the panel](#the-panel-in-the-cab) shows it, in the cabs that have it so far; nothing enforces it |
 | Flashing yellow; green with flashing yellow; flashing green | 25, 26, 27 | left out. All three may stand on main, distant and block signals, but nothing tells where. Double yellow does the work of the first |
 | Green | 28 | as the regulation |
 | Shunting signals | 29, 30 | left out; the lamp for it is drawn unlit |
@@ -292,6 +294,36 @@ it there too. A block signal that the train may pass at sight is none of this.
 
 Left out: the braking curve towards a signal at danger, whose terms no source gives;
 the speed supervision at 5 and 10 km/h, because ADR-0009 already has a rule for speed.
+
+### The panel in the cab
+
+`src/engine/convel.ts` says what it shows, `src/unit-models/convel-displays.ts` draws it. So far it
+is lit in the cabs of the UTE 2240 and the LE 5600, and dark in the others that have one.
+
+| Shows | Means | Source |
+|---|---|---|
+| Green, steady | The speed allowed now. | P |
+| Green, flashing | Braking has to begin for this lower speed. It goes on until that speed holds. Of several the lowest is shown. | P; the lowest: SE F4199F |
+| Amber | The next lower speed, or a signal at danger, while there is nothing to do yet. | P |
+| `00` | The next signal is at danger. | P |
+| `0d` | The one after the next is at danger. | P |
+| `00`, green and steady | At sight. | P |
+| The green lamp | More than 5 km/h over the limit. | P; EU, C |
+| Dark | No Convel there, or a limit that is only assumed. | |
+
+- It takes the limits, and when braking has to begin, from what the screen tells. A signal at danger
+  is reckoned as a limit of nought, with the same brake.
+- ASSUMED: it knows of everything as soon as the screen would tell of it, and lets go of a signal as
+  soon as that clears. The real one learns only from beacons in the track: it can know of a limit
+  earlier, and holds a train to a signal at danger until it is past it (P).
+- ASSUMED: `00` stays in amber while the green one flashes. SE has it so (F4199C), and both show
+  `00` in the photograph of 4003's desk, standing at a platform.
+- ASSUMED: it flashes as SE does, 0.3 s on and off while the train is above that speed, 0.5 s after.
+- ASSUMED: a signal at danger beyond the second is not shown yet, as P has no code for it.
+- Left out: `000` and `00d`, for a last approach at 14 km/h in place of 24, as no source tells which
+  signals have it; `3d`, `4d`, `6d` and `10d` for the speed over switches, which the map does not tell
+  from other limits and the panel shows as figures; the two lamps for faults; every key.
+- On a filmed Route it is dark, because nothing tells the game of the signals there.
 
 ## The signalman
 

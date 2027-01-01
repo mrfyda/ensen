@@ -86,6 +86,12 @@ describe("a signal at danger", () => {
     assert.equal(run(120, 4900).at(-1), "00** 00");
   });
 
+  test("once told it stays, also where a lower limit begins before it", () => {
+    const { run } = onTheLine([[0, 5, 120], [5, 20, 60]], NEXT(6200));
+    run(58, 4900);
+    assert.deepEqual(run(58, 5500), ["120 60", "60 00"]);
+  });
+
   test("when it clears, the limit is back", () => {
     let clear = false;
     const { run } = onTheLine([[0, 20, 120]], (pos) => (clear ? { aspect: "green", stopM: null } : NEXT(5000)(pos)));

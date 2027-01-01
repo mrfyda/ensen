@@ -1313,7 +1313,8 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
     if (!opts.physics || stopM == null) stopping = null;
     else {
       if (!stopping || Math.abs(stopping.limits[0].fromM - atM) >= 1) stopping = lookout([{ fromM: atM, toM: Infinity, kmh: 0 }]);
-      stopping.told = stopping.next({ posM: input.pos, vel: input.vel, gaining, kmh: limitAt(input.pos, felt)?.kmh ?? opts.physics.maxSpeed, stopM: Infinity }, stopping.told);
+      // Once told it stays, though a lower limit has begun from which there is more time to brake.
+      stopping.told = stopping.next({ posM: input.pos, vel: input.vel, gaining, kmh: limitAt(input.pos, felt)?.kmh ?? opts.physics.maxSpeed, stopM: Infinity }, stopping.told) ?? (stopping.told && { ...stopping.told, distanceM: stopM, brake: null });
     }
     limitAhead = lookouts.find((l) => l.told?.brake)?.told ?? lookouts.slice(1).flatMap((l) => l.told ?? []).sort((a, b) => a.distanceM - b.distanceM)[0] ?? null;
     const told = before?.kmh === limitAhead?.kmh ? before?.brake : null;
