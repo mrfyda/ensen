@@ -82,6 +82,7 @@ sound:
 
 # No safety block: the dead-man is a Sécheron/Knorr-Bremse [1], but nothing found
 # gives its timing, and UIC 641 covers international trains, not a metre-gauge branch.
+# No protection block: the Vouga line has no such system, and no source gives this Unit one.
 
 hud: cp-9630
 model: cp-9630             # outside, off [4] and [6]; the skin above brings the cab, measured off [7] and [8]

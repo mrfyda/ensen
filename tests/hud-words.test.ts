@@ -64,6 +64,10 @@ describe("the message", () => {
     ["waiting for a person's order", "info: Wait for the order to go"],
     ["running", null],
     ["over the limit", "stop: Over the limit: brakes in 5 s"],
+    ["train protection has nothing to say", "stop: Over the limit"],
+    ["train protection warns", "stop: Over the limit: Convel brakes at 100 km/h"],
+    ["train protection brakes", "stop: Convel brakes: down to 90 km/h"],
+    ["train protection lets the brake go", "act: Convel: take the brake back"],
     ["red signal ahead", "info: Red signal: U 16416 is on the track ahead. Stand 30 s before it, then go on at sight"],
     ["free to pass a red signal", "go: Go on at sight: 30 km/h at most"],
     ["asked to confirm", "act: Stop position — Sete Rios"],
@@ -77,12 +81,14 @@ describe("the message", () => {
     const m = message(look("asked to confirm"))!;
     assert.equal(m.key, "Enter");
     assert.ok(Math.abs(m.left! - 0.82) < 1e-9);
+    assert.equal(message(look("train protection lets the brake go"))!.key, "Enter");
   });
   test("of all there is to say the brake comes first, then what asks, then what went wrong", () => {
     const all = { ...look("the vigilance device asks"), wait: ["Red signal"], news: [{ text: "went wrong", bad: true, until: Infinity }, { text: "by the way", bad: false, until: Infinity }] }, { view } = all;
     const eb = message({ ...all, view: { ...view, ebLock: { active: true, remainS: 3 } } })!, plain = { ...view, confirm: null };
     assert.match(eb.text, /^Emergency brake/);
     assert.match(message(all)!.text, /^Homem-morto/);
+    assert.match(message({ ...all, view: { ...view, ...look("train protection lets the brake go").view, confirm: view.confirm } })!.text, /^Homem-morto/, "which is what Enter answers then");
     assert.equal(message({ ...all, view: plain })!.text, "went wrong");
     assert.equal(message({ ...all, view: plain, news: all.news.slice(1) })!.text, "Red signal");
     assert.equal(message({ ...all, view: plain, news: all.news.slice(1), wait: [] })!.text, "by the way");
@@ -100,6 +106,7 @@ describe("the score", () => {
     assert.equal(watch(view(75.2), [event({ type: "departure", station: "B", deltaS: 3 })]), null, "not when nobody could see it");
     assert.deepEqual(watch(view(73.9, { overspeed: { active: true, points: 4, sustainedS: 1 } }), [])!.why, ["Over the limit"]);
     assert.deepEqual(watch(view(72), [])!.why, ["Rough handling"]);
+    assert.deepEqual(watch(view(71.4), [event({ type: "penalty", reason: "system-brake", points: 50 }), event({ type: "system-brake", cause: "Convel" })])!.why, ["Convel braked"]);
     assert.deepEqual(watch(view(70), [event({ type: "departure", station: "B", deltaS: 40, keptS: 12 })])!.why, ["Departed 40 s late, 12 s of it kept by a signal"]);
   });
   test("how well it stopped is told even where the score stays", () => {

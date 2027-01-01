@@ -24,6 +24,7 @@ import { feltBy, lookAhead } from "./limits-ahead.ts";
 
 import type { RouteMeta, TrainProfile } from "../../schemas/types.js";
 import type { LimitAhead, LimitStretch } from "./limits-ahead.ts";
+import type { Protection } from "./protection.ts";
 import type { TrainPhysics } from "./train-physics.ts";
 
 const KMH = 3.6; // m/s → km/h
@@ -106,6 +107,8 @@ export interface ServiceRunnerOpts {
   gradient?(posM: number): number;
   /** The Unit's real safety equipment (Train profile). Absent → none modelled. */
   safety?: SafetyDevice;
+  /** What watches its speed where the line has the same. Absent: the rule for every other train holds everywhere. */
+  protection?: Protection;
   /**
    * Take up the Service at this station instead of its origin, so a long Route
    * fits a shorter session (story 31). The station's NAME — not its row number:
@@ -152,7 +155,7 @@ interface Station {
 
 export type ServiceEventType =
   | "penalty" | "compress" | "doors" | "chime" | "depart-window" | "departure"
-  | "stop" | "overrun" | "arrival" | "finished" | "eb" | "overspeed" | "limit-brake" | "signal-passed"
+  | "stop" | "overrun" | "arrival" | "finished" | "eb" | "system-brake" | "overspeed" | "limit-brake" | "signal-passed"
   | "confirm" | "confirm-due";
 
 /**
@@ -208,6 +211,8 @@ export interface Way {
   slow: { s: number; kmh: number; limitKmh: number } | null;
   /** The emergency brake was put in, by whomever. */
   eb: boolean;
+  /** The train protection that braked it, by its name. */
+  braked: string | null;
 }
 
 /** One penalty, or one time over a limit: what it took off safety, and where. */
@@ -265,7 +270,7 @@ export interface LimitView {
   warn: boolean;
   /** Metres until the tail is past it too, where the nose already is; else null. */
   tailM: number | null;
-  /** Seconds until the system brakes, if the train stays over it; null while it is slowing down. */
+  /** Seconds until the system brakes, if the train stays over it; null while it is slowing down, and where train protection watches. */
   brakesInS: number | null;
   /** What signal it is from, where it is not from a board: one that lets the train go on at sight, or a yellow one. */
   why: SpeedInput["why"] | null;
@@ -294,6 +299,15 @@ export interface ConfirmView {
   ebOnMiss: boolean;
 }
 
+/** What the train protection does, where the train and the line have it. */
+export interface ProtectionView {
+  name: string;
+  /** It warns: it brakes from this speed on. Null while it has nothing to say. */
+  brakesAtKmh: number | null;
+  /** Its brake is in: `held` until the speed is right, then `free` for the Driver to take back. */
+  brake: "held" | "free" | null;
+}
+
 export interface ServiceView {
   phase: "hold" | "running" | "finished";
   objective: string;
@@ -311,6 +325,9 @@ export interface ServiceView {
   /** The confirm being asked for, if any. Nothing asking → nothing drawn. */
   confirm: ConfirmView | null;
   ebLock: { active: boolean; remainS: number };
+  protection: ProtectionView | null;
+  /** The notch at which a brake that the Driver did not put in holds the handle, at least; null while it is theirs to move. */
+  held: number | null;
   limit: LimitView | null;
   /** The next lower limit, once it is near enough to matter to this train. */
   limitAhead: LimitAhead | null;
@@ -368,6 +385,7 @@ const RULES = {
 
   // Emergency brake — a handle position below full service brake.
   ebNotch: -5,
+  serviceNotch: -4,        // full service brake, which train protection puts in
   ebLockoutS: 10,
   departMoveM: 0.5,        // rolling this far clear of the platform is "departed"
 
@@ -525,6 +543,7 @@ function makeKmToM(stations: Station[]): (km: number) => number {
 const PENALTY_LABELS: Record<string, string> = {
   "overspeed": "Overspeed",
   "system-eb": "Emergency brake applied by the system",
+  "system-brake": "Brake applied by the train protection",
   "overrun": "Station overrun",
   "early-departure": "Departed before the ritual completed",
   "missed-confirm": "Missed confirmation",
@@ -771,7 +790,7 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
     /** Each time over a limit, with its seconds for points. */
     spells: Fault[];
   } = { timing: [], stops: [], penalties: [], overspeedS: 0, spells: [] };
-  const ways = stations.map(() => ({ overKmh: 0, rough: 0, roughM: 0, roughest: 0, jolt: 0, inKmh: null as number | null, lastS: 0, slow: new Map<number, { s: number; forS: number; m: number }>(), eb: false }));
+  const ways = stations.map(() => ({ overKmh: 0, rough: 0, roughM: 0, roughest: 0, jolt: 0, inKmh: null as number | null, lastS: 0, slow: new Map<number, { s: number; forS: number; m: number }>(), eb: false, braked: null as string | null }));
   let limitWas = Infinity;
 
   // Sourced limits, re-based onto the engine coordinate once, up front. The
@@ -809,6 +828,7 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
   let limitAhead: LimitAhead | null = null;
   let stopping: ReturnType<typeof lookout> | null = null;
   let overspeedOn = false, overspeedSustainedS = 0, slowing = false;
+  let braked: ProtectionView["brake"] = null;
 
   let signal: SignalInput | null = null;
   let passedId: number | null = null;          // the signal run past at danger, until the train is back before it
@@ -1053,9 +1073,9 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
   }
 
   function wayOf(i: number): Way {
-    const { overKmh, rough, roughM, jolt, inKmh, lastS, slow, eb } = ways[i], [most] = [...slow].sort(([, a], [, b]) => b.s - a.s);
+    const { overKmh, rough, roughM, jolt, inKmh, lastS, slow, eb, braked } = ways[i], [most] = [...slow].sort(([, a], [, b]) => b.s - a.s);
     return {
-      overKmh: round1(overKmh), rough: round1(rough), roughM: Math.round(roughM), jolt: round1(jolt), inKmh: inKmh && round1(inKmh), lastS: round1(lastS), eb,
+      overKmh: round1(overKmh), rough: round1(rough), roughM: Math.round(roughM), jolt: round1(jolt), inKmh: inKmh && round1(inKmh), lastS: round1(lastS), eb, braked,
       slow: most ? { s: round1(most[1].s), kmh: round1((most[1].m / most[1].forS) * KMH), limitKmh: most[0] } : null,
     };
   }
@@ -1244,11 +1264,15 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
     };
   }
 
+  const watching = (posM: number) => (opts.protection?.at(posM) ? opts.protection : null);
+
   // Speed limits (G2). Over a sourced limit the penalty ticks per second;
-  // gross or sustained overspeed hands the brake to the system. Where no
-  // limit is sourced, nothing is claimed and nothing is scored.
+  // gross or sustained overspeed hands the brake to the system, or train
+  // protection puts it in by its own rule. Where no limit is sourced, nothing
+  // is claimed and nothing is scored.
   function tickLimits(input: TickInput) {
     const seg = limitAt(input.pos);
+    if (braked) braked = seg && watching(input.pos) && input.vel * KMH > seg.kmh + EPS ? "held" : "free";
     if (!seg) {
       overspeedSustainedS = 0;
       if (overspeedOn) { overspeedOn = false; emit("overspeed", { over: false }); }
@@ -1269,9 +1293,28 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
     spell.over!.mostKmh = Math.max(spell.over!.mostKmh, overKmh);
     if (!overspeedOn) { overspeedOn = true; emit("overspeed", { over: true, limitKmh: seg.kmh, kmh }); }
     if (ebLockView().active) return;
+    const guard = watching(input.pos);
+    if (guard) {
+      if (!braked && overKmh >= guard.brakesOverKmh - EPS) protect(guard.name, { ...spell.over! });
+      return;
+    }
     if (!slowing) overspeedSustainedS += input.dt;
     if (kmh > seg.kmh + rules.limitEbOverKmh) engageEb("system", "gross");
     else if (overspeedSustainedS >= rules.limitEbSustainS - EPS) engageEb("system", "sustained");
+  }
+
+  /** Train protection brakes, until the Driver takes the brake back. */
+  function protect(name: string, over: Fault["over"]) {
+    braked = "held";
+    ways[rideTo()].braked = name;
+    penalise("system-brake", rules.penSystemEb, { cause: name, over });
+    emit("system-brake", { cause: name, posM: lastPos });
+  }
+
+  function protectionView(): ProtectionView | null {
+    const guard = watching(lastPos), seg = guard && limitAt(lastPos);
+    if (!guard && !braked) return null;
+    return { name: opts.protection!.name, brake: braked, brakesAtKmh: guard && seg && lastVel * KMH > seg.kmh + guard.warnsOverKmh + EPS ? seg.kmh + guard.brakesOverKmh : null };
   }
 
   // The one that is scored is shown first while the train is over it, even where a
@@ -1290,7 +1333,7 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
       warn: !over && !seg.assumed && kmh >= seg.kmh - rules.limitWarnKmh,
       why: seg.why,
       tailM: posM >= seg.leftM && seg.toM > posM ? seg.toM - posM : null,
-      brakesInS: over && !slowing && !ebLockView().active ? Math.max(0, rules.limitEbSustainS - overspeedSustainedS) : null,
+      brakesInS: over && !slowing && !ebLockView().active && !watching(posM) ? Math.max(0, rules.limitEbSustainS - overspeedSustainedS) : null,
     };
   }
 
@@ -1476,6 +1519,8 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
       nextStop: nextStopView(),
       confirm: confirmView(),
       ebLock: ebLockView(),
+      protection: protectionView(),
+      held: ebLockView().active ? rules.ebNotch : braked ? rules.serviceNotch : null,
       limit: limitView(lastPos, lastVel),
       limitAhead,
       stopAhead: stopping?.told ?? null,
@@ -1507,6 +1552,8 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
     slowing = input.vel < lastVel - EPS;
     lastPos = input.pos;
     lastVel = input.vel;
+    // What is asked on the screen is answered first.
+    if (input.confirm && !confirmActive && braked === "free") braked = null;
     tickConfirms(input);
     tickEb(input);
     tickOrdered(input);

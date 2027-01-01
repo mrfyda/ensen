@@ -3,13 +3,12 @@
 import { describe, test } from "vitest";
 import assert from "node:assert/strict";
 
-import { convelAlong, convelPanel, DARK } from "../src/engine/convel.ts";
+import { convelPanel, DARK } from "../src/engine/convel.ts";
 import { createServiceRunner } from "../src/engine/service-runner.ts";
 import { loadProfile } from "./helpers.ts";
 
 import type { ConvelPanel } from "../src/engine/convel.ts";
 import type { SignalInput } from "../src/engine/service-runner.ts";
-import type { NetworkSignals } from "../schemas/types.js";
 
 type Dip = [fromKm: number, toKm: number, kmh: number, assumed?: boolean];
 type Red = Pick<SignalInput, "aspect" | "stopM" | "between">;
@@ -115,14 +114,4 @@ describe("a signal at danger", () => {
     assert.deepEqual(run(20, 2200, [{ fromM: 1000, toM: 2000, kmh: 30 }]), ["00 -", "120 -"]);
     assert.deepEqual(onTheLine([[0, 20, 120]]).run(36, 500, [{ fromM: 0, toM: 2000, kmh: 30 }]), ["00 - over"]);
   });
-});
-
-test("a place has Convel where the next signal is on a line that has", () => {
-  const signal = (section: number, at: number, system: number) => ({ section, at, facing: 1 as const, kind: "block" as const, system });
-  const plan: NetworkSignals = {
-    source: { map: "made up", asOf: "today", tool: "none", systems: "made up" }, systems: [{ block: "automatic", protection: "convel" }, { block: "telephone" }, { block: "automatic", protection: "brake" }],
-    sections: [], switches: [], loops: [], signals: [signal(7, 900, 0), signal(8, 400, 1), signal(9, 100, 2), signal(5, 10, 0)],
-  };
-  const has = convelAlong({ sections: [{ id: 7, fromM: 0, toM: 1000 }, { id: -8, fromM: 1000, toM: 2000 }, { id: 9, fromM: 2000, toM: 3000 }] }, plan);
-  assert.deepEqual([100, 950, 1700, 2900].map(has), [true, false, false, false]);
 });

@@ -793,6 +793,19 @@ export interface TrainProfile {
     source: string;
   };
   /**
+   * The train protection system the REAL unit carries, beside its vigilance device. It works only where the line has the same one (`protection` in network/signals.json); when it warns and brakes is in src/engine/protection.ts. Optional: a Unit with no block has none, or no source says that it has.
+   */
+  protection?: {
+    /**
+     * By its name in network/signals.json. convel: Convel (Ebicab 700).
+     */
+    system: "convel";
+    /**
+     * Where it is said, or seen, that this Unit has it.
+     */
+    source: string;
+  };
+  /**
    * Which bundled cab HUD skin to wear, by id (D4: skins are first-party code, not data — 238 lines of ctx.* drawing cannot be data, and runtime-importing authored JS would be arbitrary code execution). Null or absent → the engine's minimal text HUD. A contributed train picks from the shipped skins; a novel HUD is an engine PR.
    */
   hud?: string | null;

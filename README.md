@@ -68,7 +68,7 @@ dev path.
 **Driving controls:** `↑`/`↓` notch (Power 4 … Coast … Brake 4 … **EB**, one
 position below full service brake, 10 s release lockout) · `Space` coast ·
 `Enter` confirm (the departure check, the 600 m approach, and whatever your
-Unit's own safety device asks) · `T` the timetable, on the desk where the cab has a
+Unit's own safety device asks), and take back a brake that Convel put in · `T` the timetable, on the desk where the cab has a
 place for it, and up again · `H` horn · `M` mute · `P` pause (freezes clock and physics together) · `C` the next view of
 the train, with shift the one before, where the Unit has a 3D model · `F` the film or the built world, where there are both · `I` what is assumed on this drive and whose data it is ·
 `K` these keys · `R` restart the service (asks
@@ -104,7 +104,9 @@ track. The train feels the gradients where the film lies on the national network
 
 On a train of the timetable gradients are felt, and shown with a line of the next 2 km;
 posted limits are scored, and where the map has no limit an assumed one is shown and not scored. The next lower limit is shown ahead, with
-the metres to it and when to brake, and its boards stand beside the track. A train that changes ends on the way
+the metres to it and when to brake, and its boards stand beside the track. Where the train and the line both have Convel, it
+sounds from 5 km/h over the limit and brakes at 10 over; once the speed is right, `Enter` takes the brake back. Everywhere else
+the game puts the emergency brake in, at 20 over or after 5 s. A train that changes ends on the way
 is driven as two runs and debriefed once.
 
 Driving a Route **is** running its real scheduled service, always scored: a task

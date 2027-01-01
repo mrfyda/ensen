@@ -94,6 +94,12 @@ sound:
 # No safety block: the dead-man is a Davies & Metcalf-Oerlikon [1], but nothing found gives
 # its timing, and at 1967 it is too old to assume the UIC 641 figures (ADR-0009).
 
+protection:
+  system: convel
+  source: >-
+    SEEN over the desk in the photograph of it, [12]: the panel of Convel. The
+    infobox of [6] lists "Homem Morto" and "CONVEL" as its safety equipment.
+
 # The skin brings the 3D cab, measured off [12]: the desk used with the short hood leading,
 # towards Pocinho [18]. Towards Porto the same locomotive runs with its long hood leading
 # [3] [11], driven from the other desk. That it has one is published, "one cab, controls left

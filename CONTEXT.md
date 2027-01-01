@@ -156,6 +156,11 @@ its own sourced cadence. Every control input satisfies it; an unanswered alert
 brakes the train.
 _Avoid_: nag, watchdog, alarm
 
+**Train protection**:
+The equipment that knows the speed limit and brakes a train that is too fast: Convel, on most of
+the Network. It works only where the Unit and the line both have it.
+_Avoid_: safety device (that one watches the Driver), ATP, speed control
+
 ### The menu
 
 **Home**:

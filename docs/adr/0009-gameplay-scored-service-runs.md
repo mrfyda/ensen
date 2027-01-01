@@ -34,6 +34,14 @@ per-station results — adopted; HP/EXP/line-unlock juice rejected).
   limit holds until the train's tail is past it, and the system does not brake a train
   for a sustained overspeed while it is slowing down. Rules and sources:
   docs/signalling.md.
+- **Convel brakes by its own rule** (2027-01-01). Train protection belongs to the train and the line
+  together. Where both have Convel, it warns from 5 km/h over the limit and puts the full service
+  brake in at 10 over, and the Driver takes the brake back with Enter once the speed is right. There
+  this takes the place of the system's emergency brake at 20 over or after 5 s, which was one rule for
+  all. That one stays wherever the Unit or the line has no Convel, on filmed Routes, and abroad, and
+  an assumed limit is enforced by neither. Which Unit has it is in its Train profile, with a source
+  (`protection`). The score is unchanged: each second over the limit costs one point of safety, and a
+  brake that the train or the system had to put in costs 50. Rules and sources: docs/signalling.md.
 - **A wait at a red signal costs no punctuality** (2026-12-28). A signal at danger keeps the
   train standing through no fault of the Player. The seconds that it stood there, at a
   platform from when it could have left, are taken off before a departure or an arrival is

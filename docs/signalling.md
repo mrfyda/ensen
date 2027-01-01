@@ -133,7 +133,7 @@ scored in the same way.
 | The Vouga's home board | 22.1.4, 22.2.6 | as the regulation |
 | Yellow, double yellow | 23.2 | as the regulation |
 | The speed after them, without Convel | 23.3.2, 23.4, 6.2 | as the regulation for the Player; the others brake for the signal itself |
-| The same, with Convel | 23.3.1 | [the panel](#the-panel-in-the-cab) shows it, in the cabs that have it so far; nothing enforces it |
+| The same, with Convel | 23.3.1 | [the panel](#the-panel-in-the-cab) shows it, in the cabs that have it so far; [only limits are enforced](#when-it-brakes) |
 | Flashing yellow; green with flashing yellow; flashing green | 25, 26, 27 | left out. All three may stand on main, distant and block signals, but nothing tells where. Double yellow does the work of the first |
 | Green | 28 | as the regulation |
 | Shunting signals | 29, 30 | left out; the lamp for it is drawn unlit |
@@ -232,12 +232,17 @@ HARDER if the braking will not do.
 - An assumed limit is told too, with a broken edge and in words. A posted one behind it is
   told in time all the same, for a Player who does not mind the assumed one.
 
-**The system brakes** at once at 20 km/h over, and after 5 s over a limit in which the
-train does not slow down. The screen counts those seconds. Convel warns at 5 over and
-brakes at 10 over (EU, C). ADR-0009's rules are kept, as on every line and Unit alike;
-only the exception for a train that is slowing down is new.
+**What brakes a train that is too fast** depends on the train and the line together:
+
+- Where both have Convel, Convel does, by [its own rule](#when-it-brakes).
+- Everywhere else the game does, with the emergency brake: at once at 20 km/h over, and
+  after 5 s over a limit in which the train does not slow down. The screen counts those
+  seconds. This is a rule of the game's own (ADR-0009). It holds for a Unit or a line
+  without Convel, on the Cascais and the Vouga line, abroad, and on every filmed Route.
+- A limit that is only assumed is enforced by neither.
+
 `pnpm drive:all --screen` drives every path with a Player who has the limits off the
-screen alone, and fails if the system ever brakes.
+screen alone, and fails if either ever brakes.
 
 ## What keeps trains apart
 
@@ -280,11 +285,11 @@ Convel (Ebicab 700) covers the main lines, not Marco–Pocinho, Caldas–Louriç
 Abrantes–Elvas, Casa Branca–Beja or the Vouga line. The Cascais line has its own
 automatic braking (DR 2.3.13).
 
-- It warns at 5 km/h over the allowed speed and brakes at 10 over (EU, C).
+- It warns at 5 km/h over the allowed speed and brakes at 10 over (EU, C, P).
 - It brakes a train that passes a signal at danger until it stands (C).
 - It knows of up to five blocks ahead (EU).
 
-The game takes the last two. **Passing a signal at danger** puts the emergency brake in
+The game takes all three. **Passing a signal at danger** puts the emergency brake in
 until the train stands and costs 100 points on the safety axis. The train is then put
 back before the signal, as after an overrun: the track beyond belongs to another train.
 Until then nobody is let onto the track that it will stand on again. If it comes within
@@ -292,8 +297,34 @@ Until then nobody is let onto the track that it will stand on again. If it comes
 On lines without Convel nothing would brake the train but the Driver; the game brakes
 it there too. A block signal that the train may pass at sight is none of this.
 
-Left out: the braking curve towards a signal at danger, whose terms no source gives;
-the speed supervision at 5 and 10 km/h, because ADR-0009 already has a rule for speed.
+Left out: the braking curve towards a signal at danger or a lower limit, whose terms no
+source gives. The game tells the Player when to brake, and Convel acts once they are too fast.
+
+### When it brakes
+
+A train says in its profile whether it has Convel, and where that is from
+(`trains/<id>/profile.yaml`, `protection`). The line says it in `network/signals.json`.
+`src/engine/protection.ts` joins the two, and has the rule of each such system.
+
+| Over the limit | What happens | Source |
+|---|---|---|
+| Up to 5 km/h | Nothing. The time over the limit costs points all the same, as on every line. | P; EU, C |
+| More than 5 | Short tones, as long as it lasts, and the green lamp on the panel | P; the tones: SE F4124D |
+| 10 or more | The service brake, until the train is at the limit | P; EU, C |
+| Then | The brake stays in until the Driver takes it back. Convel has a key for that, whose lamp flashes once it may be pressed. Here it is Enter, as for all that is asked. | P |
+
+- ASSUMED: it is the full service brake. P says only "service brake"; SE has the full one (F4124E).
+- ASSUMED: it does not use the emergency brake for speed. SE does at 15 over (F4124F), a figure of
+  Sweden's. EU keeps that brake for when the other is not enough.
+- ASSUMED: a lower limit that the train runs into too fast is like any other. The real one would have
+  braked on the way there.
+- ASSUMED: where the line's Convel ends, its brake can be taken back at any speed.
+- SE lets the Driver have the brake back already at less than 5 over. P is followed, as it is of the
+  Portuguese one.
+- The handle goes to full service brake with it, and is still there when the brake is taken back.
+- ASSUMED: the UQE 2400 has it, as the 2300 has. Of the 0350 no source says whether it does, so it is
+  braked by the game's own rule.
+- At sight its limit is the 30 km/h of the regulation, and it is enforced like any other.
 
 ### The panel in the cab
 
@@ -322,7 +353,8 @@ is lit in the cabs of the UTE 2240 and the LE 5600, and dark in the others that 
 - ASSUMED: a signal at danger beyond the second is not shown yet, as P has no code for it.
 - Left out: `000` and `00d`, for a last approach at 14 km/h in place of 24, as no source tells which
   signals have it; `3d`, `4d`, `6d` and `10d` for the speed over switches, which the map does not tell
-  from other limits and the panel shows as figures; the two lamps for faults; every key.
+  from other limits and the panel shows as figures; the two lamps for faults; every key,
+  the one for the brake included, whose lamp is not drawn yet.
 - On a filmed Route it is dark, because nothing tells the game of the signals there.
 
 ## The signalman

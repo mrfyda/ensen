@@ -91,7 +91,13 @@ safety:
     Homem-Morto: Alstom", and the official report on the Santarém level-crossing
     accident lists it. Cadence from UIC 641 (4th ed. 2001, contemporary with this
     2003 rebuild) as quoted in trains/cp-uqe-2300. No CP figure was found; one would
-    supersede it. This Unit's Convel is unmodelled.
+    supersede it.
+
+protection:
+  system: convel
+  source: >-
+    SEEN on the desk in both photographs of it, [4] and [5]: the panel of Convel
+    (Ebicab 700) stands over the instruments.
 
 hud: cp-ute-2240
 model: cp-ute-2240          # outside, off [3]; the skin above brings the cab, measured off [4] and [5]

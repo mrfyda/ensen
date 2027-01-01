@@ -78,6 +78,12 @@ sound:
 
 # No safety block: nothing found names this series' dead-man device (ADR-0009).
 
+protection:
+  system: convel
+  source: >-
+    ASSUMED from the UQE 2300, whose datasheet [5] says "Registador de Velocidade:
+    CONVEL + SIBAS 16". Both series work the same lines [4], and those have Convel.
+
 hud: null                  # no cab yet: the text HUD stands in
 
 sources:

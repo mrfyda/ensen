@@ -89,6 +89,12 @@ sound:
 
 # No safety block: nothing found names this Unit's dead-man device (ADR-0009).
 
+protection:
+  system: convel
+  source: >-
+    SOURCED: GPIAAF report RI2020/02 [2], section 3.4.1.1: the Unit records speed
+    and brake "no seu sistema CONVEL". Its panel is on the shelf of the desk in [6].
+
 # The skin brings the 3D cab, measured off [6]; the model is the exterior, measured off
 # photos, chiefly [7] and [8], as no dimensioned drawing was found. The photo in [6] is
 # of an unrebuilt 592.0: no photo of a 592.2's desk was found.

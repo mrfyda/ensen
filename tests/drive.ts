@@ -62,7 +62,7 @@ export function drive(run: ServiceRun, phys: TrainPhysics, readyS?: number, line
     if (tick % LOOKS === 0) {
       const view = runner.view();
       ({ notch, confirm } = hands({ posM: at.pos, vel: at.vel, notch, gradient, view }));
-      if (view.ebLock.active) notch = -5;
+      if (view.held !== null) notch = Math.min(notch, view.held);
       if (view.clockS < goesS) notch = HOLD_NOTCH;
     }
     at = step(phys, at, { dt: DT, notch, gradient, totalM });

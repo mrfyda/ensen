@@ -17,7 +17,7 @@ export interface Line { clock: string; name: string; cells: Cell[]; lost: number
 /** A penalty in a word or two, and in full, the gravest first. */
 const MARKS: [reason: string, text: string, says: string][] = [
   ["overrun", "ran past", "ran past the stop"], ["signal-at-danger", "red signal", "red signal passed"], ["too-near", "too near", "too near the train ahead"],
-  ["early-departure", "too early", "left before its time"], ["system-eb", "emergency", "emergency brake"], ["missed-confirm", "no answer", "call not answered"],
+  ["early-departure", "too early", "left before its time"], ["system-eb", "emergency", "emergency brake"], ["system-brake", "braked", "braked by the train protection"], ["missed-confirm", "no answer", "call not answered"],
 ];
 const BRAKED: Record<string, string> = {
   gross: `You were more than ${RULES.limitEbOverKmh} km/h over the limit.`, sustained: `You were over the limit for ${RULES.limitEbSustainS} s without slowing down.`,
@@ -68,6 +68,7 @@ export function tellLoss(loss: Loss, { stations }: Scorecard, brakes: number): S
     case "way": {
       const what = `${span(s)} lost on the way from ${before}`, crawlS = way.lastS - USUAL_LAST_S, { slow } = way;
       if (way.eb) return said(what, `The emergency brake was put in on the way.${felt}`);
+      if (way.braked) return said(what, `${way.braked} braked on the way.${felt}`);
       if (crawlS > s / 2) return said(what, `The last 100 m took ${span(way.lastS)}.${felt}`, "brake later and firmly, so that the platform goes by faster.");
       if (slow && slow.s > s / 2 && slow.kmh < 0.9 * slow.limitKmh) return said(what, `For most of it you ran at about ${Math.round(slow.kmh)} km/h, where ${slow.limitKmh} is allowed.${felt}`, `go nearer to the ${slow.limitKmh}: the time booked here needs it.`);
       return said(what, felt.trim());
@@ -84,6 +85,7 @@ export function tellLoss(loss: Loss, { stations }: Scorecard, brakes: number): S
 }
 /** How long a train takes over the last 100 m that is braked as it should be (s). */
 const USUAL_LAST_S = 25;
+const BRAKE_AS_TOLD = "brake as the screen says it: it counts with half the brake.";
 const placeOf = (m: number, name: string) => (m < 10 ? `at ${name}` : `${far(m)} before ${name}`);
 
 function tellFault({ reason, kmh, beforeM, cause, name: signal, label, over, points }: Fault, name: string, inKmh: number | null, brakes: number): Said {
@@ -98,9 +100,10 @@ function tellFault({ reason, kmh, beforeM, cause, name: signal, label, over, poi
     case "early-departure": return said("Left before its time", "The doors were open, or the clock had not come to it.", "wait until the screen says to depart.");
     case "missed-confirm": return said(`Call not answered, ${place}`, `“${label}” stood on the screen for ${RULES.confirmWindowS} s.`, "press Enter as soon as it shows.");
     case "system-eb": return said(`Emergency brake, ${place}`, BRAKED[cause ?? ""] ?? "", ["confirm", "device", "ats"].includes(cause ?? "") ? "press Enter as soon as it asks." : "over the limit, brake at once: slowing down keeps the system off.");
+    case "system-brake": return said(`${cause} braked, ${place}`, `At ${Math.round(kmh)} km/h, where ${over!.limitKmh} is allowed.`, over!.lower ? BRAKE_AS_TOLD : "slow down as soon as it sounds.");
     case "overspeed": {
       const { limitKmh, mostKmh, lower, power } = over!, most = Math.round(limitKmh + mostKmh);
-      return said(`${span(Math.max(1, points))} over the ${limitKmh}, ${place}`, lower ? `The limit comes down to ${limitKmh} there, and you did ${most} km/h.` : `You reached ${most} km/h${power ? " with power still on" : ""}.`, lower ? "brake as the screen says it: it counts with half the brake." : power ? "shut off power before the limit, not at it: the train still gains." : "");
+      return said(`${span(Math.max(1, points))} over the ${limitKmh}, ${place}`, lower ? `The limit comes down to ${limitKmh} there, and you did ${most} km/h.` : `You reached ${most} km/h${power ? " with power still on" : ""}.`, lower ? BRAKE_AS_TOLD : power ? "shut off power before the limit, not at it: the train still gains." : "");
     }
     default: return said(reason);
   }

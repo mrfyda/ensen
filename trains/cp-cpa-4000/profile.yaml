@@ -92,8 +92,13 @@ safety:
     Device fitment SOURCED: trainlogistic.com série 4000 datasheet, "Sistema de
     Homem-Morto: SIEMENS". Cadence from UIC 641 as quoted in trains/cp-uqe-2300: the
     official Soure report describes this train's brake as UIC, and CP is a UIC
-    member. No CP figure was found; one would supersede it. This Unit's Convel is
-    unmodelled.
+    member. No CP figure was found; one would supersede it.
+
+protection:
+  system: convel
+  source: >-
+    SEEN on the desk in both photographs of it, [5] and [6]: the panel of Convel,
+    which has its displays lit in [6].
 
 # The skin brings the 3D cab, measured off [5] and checked against [6]; the model is the
 # exterior, with its dimensions from [3], its nose from [7] to [10] and its livery from [8] to [12].

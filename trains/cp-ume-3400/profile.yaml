@@ -92,7 +92,13 @@ safety:
     Device fitment SOURCED: trainlogistic.com série 3400 datasheet, "Sistema de
     Homem-Morto: Siemens". Cadence from UIC 641 (4th ed. 2001, contemporary with
     this 2002 unit) as quoted in trains/cp-uqe-2300. No CP figure was found; one
-    would supersede it. This Unit's Convel is unmodelled.
+    would supersede it.
+
+protection:
+  system: convel
+  source: >-
+    SOURCED: trainlogistic.com série 3400 datasheet [1], "Registador de Velocidade:
+    Convel + Messma". Its panel is on the desk in [16].
 
 # The skin brings the 3D cab, measured off [16] with the plan in [2]; the model is the
 # exterior, with its dimensions from [2], its front from [7] to [10] and its livery and

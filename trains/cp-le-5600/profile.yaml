@@ -97,7 +97,12 @@ safety:
     Homem-Morto: Deuta", the same maker as the UQE 2300 of a year before. Cadence from
     UIC 641 as quoted in trains/cp-uqe-2300; this locomotive also worked
     international trains, which that leaflet covers. No CP figure was found; one would
-    supersede it. Its Convel is unmodelled.
+    supersede it.
+
+protection:
+  system: convel
+  source: >-
+    SEEN on the desk in both photographs of it, [9] and [25]: the panel of Convel.
 
 # The skin brings the 3D cab, measured off [9], with names from [25]; the model is the exterior: the locomotive
 # with its dimensions from [7] and [10] and its shape and livery from [11] to [18], ahead of

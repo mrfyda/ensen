@@ -96,6 +96,8 @@ safety:
     this series for international trains, the traffic that leaflet covers. No CP
     figure was found; one would supersede it.
 
+# No protection block: no source says whether this Unit has Convel.
+
 hud: cp-0350
 model: cp-0350             # outside, off [3]; the skin above brings the cab, measured off [4]
 

@@ -97,6 +97,14 @@ safety:
     series worked trains to Spain, the traffic that leaflet covers. No CP figure was
     found; one would supersede it.
 
+protection:
+  system: convel
+  source: >-
+    SOURCED: GPIAAF report RI2023/01 on train 5708 [2], whose summary gives the
+    train "EBICAB 700", and section 3.1.5: the series has "sistema de controlo
+    automático de velocidade". The cab
+    here has no panel.
+
 # The skin brings the 3D cab, measured off [6]; the model is the exterior, with its
 # dimensions from [5], its front, livery and details from [7] to [15].
 hud: cp-udd-450

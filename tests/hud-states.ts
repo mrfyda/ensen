@@ -23,12 +23,13 @@ const before = (leftS: number, station = NEXT, booked = AT): Partial<ServiceView
 });
 const stop = (distanceM: number, name = NEXT): Partial<ServiceView> => ({ nextStop: { name, distanceM, fine: distanceM <= 100, metres: distanceM <= 10, bandM: 3, inBand: Math.abs(distanceM) <= 3, errorM: -distanceM } });
 const limit = (kmh: number, more: Partial<NonNullable<ServiceView["limit"]>> = {}): Partial<ServiceView> => ({ limit: { kmh, sourcedKmh: kmh, clampedByUnit: false, source: "", assumed: false, over: false, warn: false, tailM: null, brakesInS: null, why: null, ...more } });
+const convel = (brakesAtKmh: number | null, brake: "held" | "free" | null): Partial<ServiceView> => ({ protection: { name: "Convel", brakesAtKmh, brake } });
 const ahead = (kmh: number, distanceM: number, brake: "now" | "harder" | null = null, assumed = false): Partial<ServiceView> => ({ limitAhead: { kmh, distanceM, brake, assumed } });
 export const signal = (aspect: SignalAhead["aspect"], distanceM: number, more: Partial<SignalAhead> = {}): SignalAhead => ({ id: 0, name: null, kind: "block", assumed: false, order: false, aspect, distanceM, stopM: null, standS: null, leftS: 0, ringsM: null, block: "automatic", cascais: false, ...more });
 
 export const RUNNING: ServiceView = {
   phase: "running", objective: "", station: "Campolide", clock: "", clockS: 0, scheduledClock: null, countdownS: null, departWindowOpen: false, serviceLabel: "U 16420", syntheticAnchor: false, bandM: 3, doorsOpen: false, nextStop: null,
-  confirm: null, ebLock: { active: false, remainS: 0 }, limit: null, limitAhead: null, stopAhead: null, signal: null, ordered: [], overspeed: { active: false, points: 0, sustainedS: 0 }, score: 100, driving: { jerk: 0, notch: 0, jolt: 0, score: 100 }, nextEvents: [],
+  confirm: null, ebLock: { active: false, remainS: 0 }, protection: null, held: null, limit: null, limitAhead: null, stopAhead: null, signal: null, ordered: [], overspeed: { active: false, points: 0, sustainedS: 0 }, score: 100, driving: { jerk: 0, notch: 0, jolt: 0, score: 100 }, nextEvents: [],
   ...before(134), ...stop(1240), ...limit(90),
 };
 const HOLD: Partial<ServiceView> = {
@@ -59,6 +60,10 @@ export const STATES: State[] = [
   state("limit ahead, brake now", { ...ahead(30, 420, "now"), ...stop(1040) }, { notch: 0 }),
   state("limit ahead, braking too weak", { ...ahead(30, 114, "harder"), ...stop(640) }, HARDER),
   state("over the limit", limit(90, { over: true, brakesInS: 4.2 }), { kmh: 96, notch: 1 }),
+  state("train protection has nothing to say", { ...limit(90, { over: true }), ...convel(null, null) }, { kmh: 94, notch: 1 }),
+  state("train protection warns", { ...limit(90, { over: true }), ...convel(100, null) }, { kmh: 97, notch: 1 }),
+  state("train protection brakes", { ...limit(90, { over: true }), ...convel(100, "held"), held: -4 }, { kmh: 98, notch: -4, scored: { why: ["Convel braked", "Over the limit"], from: 97, to: 84 } }),
+  state("train protection lets the brake go", { ...convel(null, "free"), held: -4 }, { kmh: 89, notch: -4 }),
   state("the tail is still in the limit", limit(40, { warn: true, tailM: 122 }), { kmh: 38, notch: 0 }),
   state("climbing", {}, slope([9000, 7])),
   state("falling steeply", {}, slope([9000, -25])),

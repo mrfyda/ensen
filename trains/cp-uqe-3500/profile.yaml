@@ -89,9 +89,6 @@ sound:
 #  and the same figures as the 2300, which is now a shared STANDARD rather than
 #  the shared guess it was: two units of one UIC-member operator, a decade apart,
 #  built to the same leaflet.
-#  This unit also carries Convel (Ebicab 700) — real ATP, and out of scope:
-#  ADR-0009 leaves dynamic signalling out, so it is recorded here and unmodelled
-#  rather than half-built.
 safety:
   device: Homem-morto (MORS)
   cadenceS: 30           # UIC 641: t = 30 s
@@ -99,8 +96,7 @@ safety:
   armAboveKmh: 20        # UIC 641: on at latest by 20 km/h
   source: >-
     Device fitment SOURCED: trainlogistic.com CP série 3500 datasheet,
-    "Sistema de Homem-Morto: MORS R3142794" (the same sheet also lists
-    "Controlo Automático de Velocidade: ADTRANZ-EBICAB 700" — Convel, unmodelled).
+    "Sistema de Homem-Morto: MORS R3142794".
     Cadence SOURCED to UIC 641 (automatic vigilance devices, 4th ed. 2001 —
     contemporary with this 1999-2002 unit): t = 30 s with no control operated,
     audible signal within 2,5 s, tractive power cut and automatic emergency
@@ -108,6 +104,13 @@ safety:
     caveat as trains/cp-uqe-2300: the leaflet is scoped to international traffic
     and this is a suburban working, so it is the standard the hardware was built
     to rather than a rule binding this service.
+
+protection:
+  system: convel
+  source: >-
+    SOURCED: trainlogistic.com CP série 3500 datasheet, "Controlo Automático de
+    Velocidade: ADTRANZ-EBICAB 700", which is Convel. Its panel is on the desk in
+    [2].
 
 # The skin brings the 3D cab, measured off [2]; the model is the exterior, with its
 # dimensions from [1] and its livery and front from [3] to [7].

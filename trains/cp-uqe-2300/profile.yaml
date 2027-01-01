@@ -128,6 +128,13 @@ safety:
     regulatory corpus (RGS I/II, ICS 102, Instrução 1/2015) publishes nothing on
     onboard vigilance equipment.
 
+protection:
+  system: convel
+  source: >-
+    SOURCED: trainlogistic.com CP série 2300 datasheet, "Registador de Velocidade:
+    CONVEL + SIBAS 16". Its panel is on the desk in the photographs of 2311, and so
+    is the lamp "CONVEL EM SERVIÇO".
+
 # ── HUD skin (ADR-0007) ───────────────────────────────────────────────────
 #  By ID, not by path: skins are first-party CODE (ensen#9 D4), bundled and
 #  attached by src/content/trains.ts. Null or absent → the engine's text HUD.

@@ -12,9 +12,9 @@ import { timetabledService } from "../content/timetabled-service.ts";
 import { trainsAround } from "../content/traffic-services.ts";
 import { loadTrain } from "../content/trains.ts";
 import { createEngineCoordinate } from "../engine/engine-coordinate.ts";
-import { convelAlong } from "../engine/convel.ts";
 import { feltBy } from "../engine/limits-ahead.ts";
 import { standFor } from "../engine/interlocking.ts";
+import { protectedAlong, protectionOn } from "../engine/protection.ts";
 import { createServiceRunner, parseClock } from "../engine/service-runner.ts";
 import { evenSlopes } from "../engine/slopes.ts";
 import { networkWorld } from "../media/sound/world.ts";
@@ -203,6 +203,7 @@ function ofTheLine(service: TimetabledService<Train>, trains: AllTrains, country
     ...(on("simplified") ? ["On the Vouga line the order to go comes to the train, and the box at the end of the station shows it. The white board with a red chevron before a station means: go in at sight."] : []),
     ...(on("special-automatic") ? ["One train at a time from one station that divides the line to the next. Past a yellow home signal it is 45 km/h to where you stand; green and yellow at once is a distant signal that tells of one. 500 m before a red signal ATS rings: brake, then press Enter within 5 s, or it brakes for you. A home signal has a distant one only where you would see it too late. Assumed: just where the signals stand, that no tree or house hides one, and those 500 m."] : []),
     ...(on("unsigned") ? [UNSIGNED] : []),
+    ...(service.unit.protection?.system === "convel" && all.some((g) => plan.systems[g.system].protection === "convel") ? ["This train has Convel. Where the line has it too, it sounds above 5 km/h over the limit and brakes at 10 over. Once the speed is right, press Enter to take the brake back. Assumed: that it puts in the full service brake."] : []),
     country.others,
   ];
 }
@@ -224,7 +225,7 @@ function met(run: ServiceRun, { signals: { sections }, services, player }: AllTr
 function leg(service: TimetabledService<Train>, run: ServiceRun, { index, all, traffic, track, country, clocks }: Surroundings, stretch: Pick<Leg["runner"], "startAt" | "endAt">, films: FilmAtHand[], learnt: (scenery: Scenery["source"] | null) => void, makers?: Maker[]): Leg {
   const { unit, coupledUnits } = service;
   // Every run's clock counts from the train's first departure of all.
-  const clock0 = parseClock(run.runner.anchor.wallClock), since = service.runs[0].calls[0].dep!.getTime(), runner = { ...run.runner, ...stretch };
+  const clock0 = parseClock(run.runner.anchor.wallClock), since = service.runs[0].calls[0].dep!.getTime(), runner = { ...run.runner, ...stretch, protection: protectionOn(unit, run, all.signals) };
   const surroundings = {
     run, index, sleeperSpacingM: SLEEPERS_M, day: clocks.date(leavesFirst(service)), working: all.signals.signals.filter((g) => !g.assumed),
     names: Object.fromEntries(service.runs.flatMap((r) => r.calls.map(({ station: { id, name, local } }) => [id, local ? `${local}\n${name}` : name]))),
@@ -242,7 +243,7 @@ function leg(service: TimetabledService<Train>, run: ServiceRun, { index, all, t
     slopes: evenSlopes(run.gradient, run.calls.at(-1)!.posM),
     sounds: networkWorld(run.heard),
     boards: feltBy(run.limits, run.runner.lengthM!),
-    convel: convelAlong(run, all.signals),
+    convel: protectedAlong(run, all.signals, "convel"),
     tellTime: (view, clockS, posM) => view.at(...momentAt(clockS, posM)),
     filmed: films.flatMap((film) => filmedPart(film, run, stretch))[0],
     async outside(surface, startM, clockS, canvas, stands = false) {

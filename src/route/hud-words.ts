@@ -116,9 +116,12 @@ export const NO_LIMIT = (kmh: number) => `No source has a limit here. ${kmh} km/
 
 /** One thing at a time, and the one that matters most. */
 export function message({ view: v, signal, wait, news, nowMs, restart, other }: Look): Message | null {
-  const { confirm: c, limit } = v, told = news.filter((n) => nowMs < n.until), bad = told.findLast((n) => n.bad);
+  const { confirm: c, limit, protection: p } = v, told = news.filter((n) => nowMs < n.until), bad = told.findLast((n) => n.bad);
   if (v.ebLock.active) return { text: `Emergency brake: released in ${Math.ceil(v.ebLock.remainS)} s`, tone: "stop" };
   if (c) return { text: c.ebOnMiss ? `${c.label}: answer, or it brakes` : c.label, tone: c.ebOnMiss ? "stop" : "act", key: "Enter", left: Math.min(1, c.remainS / c.windowS) };
+  if (p?.brake === "free") return { text: `${p.name}: take the brake back`, tone: "act", key: "Enter" };
+  if (p?.brake) return { text: `${p.name} brakes: down to ${limit!.kmh} km/h`, tone: "stop" };
+  if (p?.brakesAtKmh) return { text: `Over the limit: ${p.name} brakes at ${p.brakesAtKmh} km/h`, tone: "stop" };
   if (limit?.over) return { text: limit.brakesInS === null ? "Over the limit" : `Over the limit: brakes in ${Math.ceil(limit.brakesInS)} s`, tone: "stop" };
   if (restart) return { text: "Restart the service? Any other key: no", tone: "act", key: "R" };
   if (bad) return { text: bad.text, tone: "bad" };
@@ -146,7 +149,8 @@ function reason(e: ServiceEvent): string | null {
   if (e.type === "overrun") return `Ran past the stop at ${e.station}`;
   if (e.type === "confirm") return e.ok ? null : `${e.label}: not answered`;
   if (e.type === "signal-passed") return `Passed ${e.name ? `signal ${e.name}` : "a signal"} at danger: put back before it`;
-  if (e.type === "penalty") return ["overrun", "missed-confirm", "signal-at-danger"].includes(e.reason) ? null : PENALTY_LABELS[e.reason] ?? e.reason;
+  if (e.type === "system-brake") return `${e.cause} braked`;
+  if (e.type === "penalty") return ["overrun", "missed-confirm", "signal-at-danger", "system-brake"].includes(e.reason) ? null : PENALTY_LABELS[e.reason] ?? e.reason;
   return null;
 }
 

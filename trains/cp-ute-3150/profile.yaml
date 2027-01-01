@@ -80,6 +80,8 @@ sound:
 
 # No safety block: the dead-man is a Sécheron-Hasler [3], but nothing found gives
 # its timing, and the engine models only what is sourced (ADR-0009).
+# No protection block: the Cascais line's automatic braking is another system than Convel, and no source
+# found gives its rule.
 
 hud: cp-ute-3150
 model: cp-ute-3150          # outside; the skin above brings the cab, measured off [4] with labels from [5]

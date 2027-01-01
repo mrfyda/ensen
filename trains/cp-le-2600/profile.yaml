@@ -83,6 +83,12 @@ sound:
 # No safety block: the dead-man is a Davies & Metcalf [1], but nothing found gives its
 # timing, and at 1974 it is too old to assume the UIC 641 figures (ADR-0009).
 
+protection:
+  system: convel
+  source: >-
+    SEEN on the shelf over the desk in the photographs of it, [9] and [10]: the
+    panel of Convel.
+
 # The skin brings the 3D cab, measured off [9] with the controls named by [10]; the model is
 # the locomotive from [6] and [8], painted as 2602 runs now [11], and the set of coaches
 # reported when they entered service, one of each kind [12], from [7] and [13] to [16].

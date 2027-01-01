@@ -400,12 +400,12 @@ const pressed = (e: KeyboardEvent) => {
   if (e.key === "Escape") { location.href = DRIVE.back.href; return; } // abandon — records nothing
   if (waiting) return;
   if (e.key === "Enter" && e.target instanceof HTMLAnchorElement) return;   // a link of the sheet that is open
-  const ebLocked = SERVICE.view().ebLock.active, key = e.key.toLowerCase(), once = !e.repeat && !e.metaKey && !e.ctrlKey;   // with those it is the browser's
-  // The release lockout holds the handle in EB for its full period — the one
-  // input the Player does not get back on demand.
-  if (e.key === "ArrowUp" && !ebLocked)   { notch = Math.min(4, notch + 1); e.preventDefault(); }
+  const held = SERVICE.view().held !== null, key = e.key.toLowerCase(), once = !e.repeat && !e.metaKey && !e.ctrlKey;   // with those it is the browser's
+  // A brake that the system put in, or the release lockout of EB, holds the handle — the
+  // one input the Player does not get back on demand.
+  if (e.key === "ArrowUp" && !held)   { notch = Math.min(4, notch + 1); e.preventDefault(); }
   if (e.key === "ArrowDown") { notch = Math.max(EB_NOTCH, notch - 1); e.preventDefault(); }
-  if (e.key === " " && !ebLocked) { notch = 0; e.preventDefault(); }
+  if (e.key === " " && !held) { notch = 0; e.preventDefault(); }
   // The one key that answers everything the Service or the Unit asks (G3).
   // Enter, because Space is already coast — a Player reaching for the obvious
   // acknowledge key must not coast the train by accident.
@@ -581,12 +581,11 @@ function serviceTick(dt: number) {
 
   const v = SERVICE.view();
   toldOf(v, events);
-  // The system holds the handle in EB for the release lockout.
-  if (v.ebLock.active) notch = EB_NOTCH;
+  if (v.held !== null) notch = Math.min(notch, v.held);
   convel = LEG.convel?.(pos) ? convelPanel(v, vel * KMH, convel) : DARK;
-  // One tone close under a sourced limit, and another over it, for as long as it is.
-  if (v.limit?.over) audio.serviceSound("limit_over");
-  else if (v.limit?.warn) audio.serviceSound("limit_warn");
+  // One tone close under a sourced limit, and another over it, for as long as it is. Train protection has the second alone, and by its own rule.
+  if (v.protection ? v.protection.brakesAtKmh !== null : v.limit?.over) audio.serviceSound("limit_over");
+  else if (v.limit?.warn && !v.protection) audio.serviceSound("limit_warn");
 }
 
 async function showDebrief(card: Scorecard) {
@@ -701,7 +700,7 @@ function drivenByHands(dt: number) {
   for (let n = Math.max(1, warp); n > 0 && !finished && !waiting && leg === LEG; n--) {
     if (looks++ % (warp ? LOOKS : 1) === 0) {
       const did = hands!({ posM: pos, vel, notch, gradient: LEG.gradient(pos), view: SERVICE.view() });
-      if (!SERVICE.view().ebLock.active) notch = did.notch;
+      if (SERVICE.view().held === null) notch = did.notch;
       confirmEdge ||= did.confirm;
     }
     tick(warp ? HAND_DT : dt);

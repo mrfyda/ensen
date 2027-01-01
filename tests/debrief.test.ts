@@ -23,7 +23,7 @@ const clock = (s: number) => [s / 3600, (s / 60) % 60, s % 60].map((n) => String
 /** What is late by 15 s costs nothing, and by 180 s everything. */
 const scored = (own: number) => Math.max(0, Math.min(100, 100 - ((Math.abs(own) - 15) / 165) * 100));
 const at = (booked: number, deltaS: number, keptS = 0): TimingCell => ({ scheduledClock: clock(booked), actualClock: clock(booked + deltaS), deltaS, score: scored(deltaS - keptS), keptS });
-const WAY: StationRow["way"] = { overKmh: 0, rough: 0, roughM: 0, jolt: 0, inKmh: 50, lastS: 21, slow: null, eb: false };
+const WAY: StationRow["way"] = { overKmh: 0, rough: 0, roughM: 0, jolt: 0, inKmh: 50, lastS: 21, slow: null, eb: false, braked: null };
 /** Stations three minutes apart, where the train stands for half a minute: how late it came to each and left. */
 function card(late: [came: number | null, left: number | null, kept?: [number, number]][], more: Partial<Scorecard> = {}, rows: Partial<StationRow>[] = []): Scorecard {
   const stations = late.map(([came, left, [ka, kd] = [0, 0]], i): StationRow => ({
@@ -125,6 +125,7 @@ describe("what the debrief says", () => {
     assert.match(way(60, { slow: { s: 50, kmh: 43.4, limitKmh: 90 } }).why, /about 43 km\/h, where 90 is allowed/);
     assert.match(way(60, { lastS: 70 }).why, /last 100 m took 1 min 10 s/);
     assert.match(way(60, { eb: true }).why, /emergency brake/);
+    assert.equal(way(60, { braked: "Convel" }).why, "Convel braked on the way.");
   });
 
   test("names every fault, where it was, and what to do about it", () => {
@@ -132,6 +133,8 @@ describe("what the debrief says", () => {
       [fault("signal-at-danger", 1, 100, { name: "S5", beforeM: 1420, kmh: 63.2 }), "Signal S5 passed at danger, 1.4 km before B", "At 63 km/h"],
       [fault("missed-confirm", 1, 10, { label: "Departure check", beforeM: 0 }), "Call not answered, at B", "Departure check"],
       [fault("system-eb", 1, 50, { cause: "gross" }), "Emergency brake, 500 m before B", "more than 20 km/h over"],
+      [fault("system-brake", 1, 50, { cause: "Convel", kmh: 130.2, over: { limitKmh: 120, mostKmh: 10.2, lower: false, power: true } }), "Convel braked, 500 m before B", "At 130 km/h, where 120 is allowed."],
+      [fault("system-brake", 1, 50, { cause: "Convel", kmh: 74, over: { limitKmh: 60, mostKmh: 14, lower: true, power: false } }), "Convel braked, 500 m before B", "At 74 km/h, where 60 is allowed."],
       [fault("overrun", 1, 100), "Ran past the stop", "250 m before the mark it was still doing 50 km/h. With the full brake it needs 110 m"],
       [fault("overspeed", 1, 8, { over: { limitKmh: 65, mostKmh: 6.2, lower: false, power: true } }), "8 s over the 65, 500 m before B", "71 km/h with power still on"],
       [fault("overspeed", 1, 8, { over: { limitKmh: 65, mostKmh: 6.2, lower: true, power: false } }), "8 s over the 65, 500 m before B", "The limit comes down to 65 there"],

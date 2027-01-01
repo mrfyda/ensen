@@ -23,6 +23,7 @@ import { parseArgs } from "node:util";
 
 import { timetabledService } from "../src/content/timetabled-service.ts";
 import { feltBy } from "../src/engine/limits-ahead.ts";
+import { protectionOn } from "../src/engine/protection.ts";
 import { teFactor } from "../src/engine/train-physics.ts";
 import { drive } from "./drive.ts";
 import { createScreenDriver } from "./screen-driver.ts";
@@ -31,7 +32,7 @@ import { filesOf, openSignals, openSources, readJson, trafficFor } from "./sourc
 
 import type { ServiceRun, ServiceSources, TimetabledService } from "../src/content/timetabled-service.ts";
 import type { TrainPhysics } from "../src/engine/train-physics.ts";
-import type { TrainProfile } from "../schemas/types.js";
+import type { NetworkSignals, TrainProfile } from "../schemas/types.js";
 
 const PROCESSES = 4;
 const BAND_M = 3;
@@ -76,7 +77,7 @@ interface Result {
 const WEDNESDAY = "2027-01-13", FULL_FROM = "2026-12-14";
 
 // ── One pattern ───────────────────────────────────────────────────────────
-async function drivePattern(sources: ServiceSources<TrainProfile>, id: string): Promise<Result> {
+async function drivePattern(sources: ServiceSources<TrainProfile>, signals: NetworkSignals, id: string): Promise<Result> {
   const tt = sources.timetable;
   const runs = sources.paths.paths.find((p) => p.id === id)!.runs;
   const stops = runs.flatMap((r, i) => r.calls.slice(i && 1)).map((c) => c.stop).join();
@@ -101,7 +102,7 @@ async function drivePattern(sources: ServiceSources<TrainProfile>, id: string): 
       : runsOn(trip, dayOf(WEDNESDAY)) ? dayOf(WEDNESDAY) : tt.calendars[trip.calendar].indexOf("1", dayOf(FULL_FROM));
     try {
       const service = (await timetabledService(sources, trip.number, new Date(Date.parse(tt.feed.from) + day * 86_400_000).toISOString().slice(0, 10)))!;
-      driveService(service, result, fail, opts.traffic ? await trafficFor(sources, openSignals(opts), service) : undefined);
+      driveService(service, signals, result, fail, opts.traffic ? await trafficFor(sources, signals, service) : undefined);
     } catch (err) {
       fail("before the start", err instanceof Error ? err.message : String(err));
     }
@@ -110,7 +111,7 @@ async function drivePattern(sources: ServiceSources<TrainProfile>, id: string): 
 }
 
 function driveService(
-  service: TimetabledService<TrainProfile>, result: Result, fail: (where: string, cause: string) => void, others?: Awaited<ReturnType<typeof trafficFor>>,
+  service: TimetabledService<TrainProfile>, signals: NetworkSignals, result: Result, fail: (where: string, cause: string) => void, others?: Awaited<ReturnType<typeof trafficFor>>,
 ): void {
   const { unit } = service, train = `${service.category} ${service.number}`;
   let readyS: number | undefined;
@@ -120,7 +121,7 @@ function driveService(
     for (const c of calls) if (c.platform && !c.fits) result.shortPlatforms.push(`${c.station.name}: ${Math.round(c.platform.toM - c.platform.fromM)} m for ${unit.name}, ${service.lengthM} m`);
     result.km += calls.at(-1)!.posM / 1000;
 
-    const driven = drive(run, unit.physics, readyS, others && {
+    const driven = drive({ ...run, runner: { ...run.runner, protection: protectionOn(unit, run, signals) } }, unit.physics, readyS, others && {
       traffic: others.traffic, run: service.runs.indexOf(run),
       offsetS: others.player.runs[0].calls[0].depS! - parseClock(run.runner.anchor.wallClock),
     }, opts.screen ? createScreenDriver(unit.physics) : undefined);
@@ -146,7 +147,7 @@ function driveService(
         if (Math.abs(e.errorM) > BAND_M) fail(e.station, `accepted ${e.errorM} m off`);
       } else if (e.type === "arrival") result.arrivals.push({ train, station: e.station, lateS: e.deltaS });
       else if (e.type === "departure") result.departures.push(e.deltaS);
-      else if (e.type === "eb" && e.reason === "system") {
+      else if (e.type === "system-brake" || (e.type === "eb" && e.reason === "system")) {
         result.systemEbs++;
         if (opts.screen) fail(whereabouts(run, e.posM), `the system braked: ${e.cause}`);
       }
@@ -251,7 +252,7 @@ function report(results: Result[], of: number, tookS: number): void {
       + `latest ${signed(late[0])} (${arrivals[0].train} at ${arrivals[0].station}), earliest ${signed(late.at(-1)!)}`);
     say(`departures: ${share(departures, (v) => v <= 15)} within 15 s of time, latest ${signed(quantile(departures, 1))}`);
   }
-  say(`overspeed: ${results.reduce((n, r) => n + r.overspeedS, 0)} s; emergency brakes put in by the system: ${results.reduce((n, r) => n + r.systemEbs, 0)}; `
+  say(`overspeed: ${results.reduce((n, r) => n + r.overspeedS, 0)} s; brakes put in by the system: ${results.reduce((n, r) => n + r.systemEbs, 0)}; `
     + `ride quality: median ${quantile(results.flatMap((r) => r.rides), 0.5).toFixed(0)} of 100, worst ${quantile(results.flatMap((r) => r.rides), 0).toFixed(0)}`);
   if (opts.traffic) {
     const sum = (of: (s: Result["signals"]) => number) => results.reduce((n, r) => n + of(r.signals), 0), by = sum((s) => s.by), held = results.filter((r) => r.signals.heldS > 0);
@@ -284,8 +285,8 @@ function report(results: Result[], of: number, tookS: number): void {
 
 // ── The processes ─────────────────────────────────────────────────────────
 if (process.send) {
-  const sources = openSources(opts);
-  process.on("message", async (id: string) => process.send!(await drivePattern(sources, id)));
+  const sources = openSources(opts), signals = openSignals(opts);
+  process.on("message", async (id: string) => process.send!(await drivePattern(sources, signals, id)));
   process.send(null);
 } else {
   const began = performance.now(), { paths } = readJson(path.join(opts.network, "paths.json")) as ServiceSources<TrainProfile>["paths"];

@@ -723,6 +723,28 @@
         }
       }
     },
+    "protection": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "system",
+        "source"
+      ],
+      "description": "The train protection system the REAL unit carries, beside its vigilance device. It works only where the line has the same one (`protection` in network/signals.json); when it warns and brakes is in src/engine/protection.ts. Optional: a Unit with no block has none, or no source says that it has.",
+      "properties": {
+        "system": {
+          "enum": [
+            "convel"
+          ],
+          "description": "By its name in network/signals.json. convel: Convel (Ebicab 700)."
+        },
+        "source": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Where it is said, or seen, that this Unit has it."
+        }
+      }
+    },
     "hud": {
       "type": [
         "string",
