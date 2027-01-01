@@ -13,8 +13,8 @@ interface WayInOpts {
   film?: boolean;
   /** Where Escape leads to as long as it lasts. */
   back?: string;
-  /** Told at the beginning what the wait usually takes (ms). */
-  goes?(usualMs: number): void;
+  /** Told at the beginning, and at each step of the loading, how much of the wait is thought to be left (ms). */
+  goes?(leftMs: number): void;
   /** The drive is there to be seen. */
   arrived?(): void;
 }
@@ -35,8 +35,7 @@ export function begin(opts: WayInOpts = {}): void {
   if (o.coming) tell(o.coming);
   addEventListener("keydown", leave);
   if (o.film) startsAs("film");
-  hear(({ share, said }) => waiting.tell(share, said));
-  o.goes?.(waiting.usualMs);
+  hear(({ share, said }) => { waiting.tell(share, said); o.goes?.(waiting.leftMs); });
 }
 
 export function tell({ title, under }: Coming, back = o.back): void {

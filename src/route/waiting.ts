@@ -31,6 +31,9 @@ export class Waiting {
   /** What it took the last time, or takes on the whole (ms). */
   get usualMs(): number { return Number(localStorage.getItem(this.kind.kept)) || this.kind.usualMs; }
 
+  /** What is thought to be left of it (ms). */
+  get leftMs(): number { return this.glide.left - (performance.now() - this.aimed); }
+
   /** So far it has come, 0 to 1, and this is being done. `began`: when it began, if that was before it was looked at. */
   tell(share: number, said: string, began = this.began): void {
     this.began = began;
@@ -51,7 +54,7 @@ export class Waiting {
   end(): void { clearInterval(this.ticking); }
 
   private countDown() {
-    this.seconds = secondsOf(this.glide.left - (performance.now() - this.aimed), this.seconds);
+    this.seconds = secondsOf(this.leftMs, this.seconds);
     this.count.textContent = this.seconds > 1 ? `about ${this.seconds} s` : "a moment";
   }
 }

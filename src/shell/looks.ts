@@ -2,10 +2,11 @@
 // a thing, and not by compass or map; and which of the places one could stand at shows it
 // best, by what is in the way there. Pure arithmetic, like src/route/camera-views.ts.
 
-import { aimed, eased, mix, NOTHING, RAD, turn } from "../route/camera-views.ts";
+import { aimed, eased, mix, NOTHING, RAD, smooth, turn } from "../route/camera-views.ts";
 
 import type { Alignment } from "../route/alignment.ts";
 import type { Point, Pose, Sighting } from "../route/camera-views.ts";
+import type { BySide } from "../unit-models/doors.ts";
 
 export interface Look {
   /** What is looked at: metres behind the train's nose, and over the rail. */
@@ -80,13 +81,28 @@ export function placesOf(name: LookName, trainM: number): Place[] {
 }
 
 /** At the side window of the cab. */
-const atWindow = (side: 1 | -1): Look => ({ behind: 2.6, up: 2.7, round: side * 64, high: 1, away: 3.4, wide: 5.2, tall: 3.2, beside: 0, whole: 0 });
+const WINDOW = { round: 64, away: 3.4 }, atWindow = (side: 1 | -1): Look => ({ behind: 2.6, up: 2.7, round: side * WINDOW.round, high: 1, away: WINDOW.away, wide: 5.2, tall: 3.2, beside: 0, whole: 0 });
 export const sideOf = ({ round }: Look): 1 | -1 => (turn(0, round * RAD) < 0 ? -1 : 1);
-/** The ways up to the train and then along it to that window: `along` is when it begins to go along it. */
+/** The ways to the line beside the train on which that window is, and then on it: `along` is where on the way one comes to that line. */
 export interface WayIn { side: 1 | -1; along: number }
-export const WAYS_IN = [0.3, 0.1, 0.5];
-/** Where one is on such a way, 0 to 1. */
-export const onWayIn = (from: Look, { side, along }: WayIn, f: number): Look => between(from, atWindow(side), eased(f * 1.3), eased((f - along) / (1 - along)));
+export const WAYS_IN = [0.45, 0.6, 0.3];
+/** Where on the way it is dark: from the window one steps in. */
+export const DARK_BY = 1.25;
+/** Where one is on such a way, 1 at the window. */
+export function onWayIn(from: Look, { side, along }: WayIn, f: number): Look {
+  const window = atWindow(side), away = from.away * (window.away / from.away) ** f, line = Math.asin(Math.min(1, (WINDOW.away * Math.sin(WINDOW.round * RAD)) / away)) / RAD;
+  return { ...between(from, { ...window, round: side * Math.min(WINDOW.round, line) }, Math.min(1, f), eased(f / along)), away };
+}
+/** How dark it is there, 0 to 1. */
+export const darkAt = (f: number): number => smooth((f - 1) / (DARK_BY - 1));
+
+/** What it costs to go round to the other side of the train, and to go where there is no platform though there is one on the other side: as much as a way that cannot be gone. */
+const ROUND = 0.12, NO_PLATFORM = 1.5;
+/** The one to go of some ways, by what each costs for what is seen from it. `own`: on which side one is. */
+export function wayBy(ways: WayIn[], costs: number[], own: 1 | -1, { right, left }: BySide): WayIn {
+  const all = ways.map(({ side }, i) => costs[i] + (right !== left ? ((side > 0 ? right : left) ? 0 : NO_PLATFORM) : side === own ? 0 : ROUND));
+  return ways[all.indexOf(Math.min(...all))];
+}
 
 /** From one look to another, by the short way round, which can be gone sooner or later than the rest of it. */
 export function between(a: Look, b: Look, f: number, round = f): Look {

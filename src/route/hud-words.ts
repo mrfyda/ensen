@@ -164,12 +164,13 @@ export function whileHidden(look: Look): Message | null {
 export const filmKey = ({ sight, coming }: NonNullable<Look["other"]>) => (coming ? `Keep the ${CALLED[sight === "film" ? "world" : "film"]}` : `Show the ${CALLED[sight]}`);
 
 // ── The score ──────────────────────────────────────────────────────────────
-const off = (what: string, deltaS: number) => (deltaS ? `${what} ${Math.abs(deltaS)} s ${deltaS > 0 ? "late" : "early"}` : `${what} on time`);
+const inTime = (deltaS: number) => Math.abs(deltaS) <= RULES.punctualFullS;
+const off = (what: string, deltaS: number) => (inTime(deltaS) ? `${what} on time` : `${what} ${Math.abs(deltaS)} s ${deltaS > 0 ? "late" : "early"}`);
 
 function reason(e: ServiceEvent): string | null {
   if (e.type === "stop") return `Stopped ${e.errorM ? `${Math.round(Math.abs(e.errorM) * 100)} cm ${e.errorM > 0 ? "past" : "short"}` : "on the mark"}${e.score === null ? "" : `: ${Math.round(e.score)} points`}`;
-  if (e.type === "arrival") return Math.abs(e.deltaS) > RULES.punctualFullS ? off("Arrived", e.deltaS) : null;
-  if (e.type === "departure") return e.deltaS === null || e.early ? null : `${off("Departed", e.deltaS)}${e.keptS ? `, ${e.keptS} s of it kept by a signal` : ""}`;
+  if (e.type === "arrival") return inTime(e.deltaS) ? null : off("Arrived", e.deltaS);
+  if (e.type === "departure") return e.deltaS === null || e.early ? null : `${off("Departed", e.deltaS)}${e.keptS && !inTime(e.deltaS) ? `, ${e.keptS} s of it kept by a signal` : ""}`;
   if (e.type === "overrun") return `Ran past the stop at ${e.station}`;
   if (e.type === "confirm") return e.ok ? null : `${e.label}: not answered`;
   if (e.type === "signal-passed") return `Passed ${e.name ? `signal ${e.name}` : "a signal"} at danger: put back before it`;

@@ -3,6 +3,8 @@
 
 /** What a start waits for, and about how many parts of the time each takes. */
 const WEIGHS = { service: 1, trains: 4, cab: 2, card: 2, world: 5, film: 12 };
+/** In a drive the world is made behind all the others, and little of it is left after them. */
+const IN_DRIVE: typeof WEIGHS = { ...WEIGHS, trains: 6, cab: 5, card: 5, world: 2 };
 export type StepName = keyof typeof WEIGHS;
 /** The steps of each kind of start as they come to their ends, and what is said during each: into the cab of a train, or of a filmed one; and in the menu to go along beside a train, or to see it at its platform. */
 const STARTS = {
@@ -26,8 +28,8 @@ const steps = Object.fromEntries(Object.keys(WEIGHS).map((name) => [name, { done
 let words: Partial<Record<StepName, string>> = STARTS.drive, share = 0, heard: ((far: HowFar) => void) | null = null;
 
 export function howFar(): HowFar {
-  const names = Object.keys(words) as StepName[], parts = names.reduce((sum, name) => sum + WEIGHS[name], 0), left = names.find((name) => steps[name].done < steps[name].of);
-  share = Math.max(share, names.reduce((sum, name) => sum + (WEIGHS[name] * steps[name].done) / steps[name].of, 0) / parts);
+  const weighs = words === STARTS.drive ? IN_DRIVE : WEIGHS, names = Object.keys(words) as StepName[], parts = names.reduce((sum, name) => sum + weighs[name], 0), left = names.find((name) => steps[name].done < steps[name].of);
+  share = Math.max(share, names.reduce((sum, name) => sum + (weighs[name] * steps[name].done) / steps[name].of, 0) / parts);
   return { share, said: words[left ?? names[names.length - 1]]!, steps };
 }
 

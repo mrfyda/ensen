@@ -158,7 +158,7 @@ function leave(way: Omit<Way, "goes" | "arrived">, along: boolean) {
   if (along) { behind.rest(false); root.classList.remove("mapped"); } else if (screen!.mapped) behind.dispose();
   toTheCab({
     ...way,
-    goes(usualMs) { if (along) behind.backdrop?.enter(usualMs); else map?.enter(usualMs); },
+    goes(leftMs) { if (along) behind.backdrop?.enter(leftMs); else map?.enter(leftMs); },
     arrived() { setTimeout(() => { behind.dispose(); map?.dispose(); root.remove(); }, FADES_MS); },
   });
 }
