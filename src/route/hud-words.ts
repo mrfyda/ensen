@@ -117,7 +117,7 @@ export const NO_LIMIT = (kmh: number) => `No source has a limit here. ${kmh} km/
 
 /** What the train's own protection does, where the line has it too. */
 export const protectionNote = ({ name, warnsOverKmh, brakesOverKmh }: Omit<Protection, "at">) =>
-  `This train has ${name}. Where the line has it too, it sounds above ${warnsOverKmh} km/h over the limit and brakes at ${brakesOverKmh} over. Once the speed is right, press Enter to take the brake back. Assumed: that it puts in the full service brake.`;
+  `This train has ${name}. Where the line has it too, it sounds above ${warnsOverKmh} km/h over the limit and brakes at ${brakesOverKmh} over. Once the speed is right, press Enter to take the brake back, unless the settings leave that to the game. Assumed: that it puts in the full service brake.`;
 
 /** One thing at a time, and the one that matters most. */
 export function message({ view: v, signal, wait, news, nowMs, restart, other }: Look): Message | null {
@@ -139,6 +139,16 @@ export function message({ view: v, signal, wait, news, nowMs, restart, other }: 
   if (v.phase !== "hold") return null;
   if (!v.departWindowOpen) return { text: `Doors ${v.doorsOpen ? "open" : "closed"}, departure at ${v.scheduledClock}`, tone: "info" };
   return v.objective === "Depart" ? { text: "Doors closed: depart", tone: "go" } : { text: v.objective, tone: "info" };
+}
+
+/** The same while the display is hidden: what asks something of the Driver or went wrong, and a brake that has to come. */
+export function whileHidden(look: Look): Message | null {
+  const m = message(look), { stopAhead, limitAhead } = look.view;
+  if (m && ["act", "stop", "bad"].includes(m.tone)) return m;
+  const [next] = [stopAhead?.brake ? stopAhead : null, limitAhead?.brake === "harder" ? limitAhead : null].filter((a) => a !== null).sort((a, b) => a.distanceM - b.distanceM);
+  if (!next) return null;
+  const harder = next.brake === "harder", far = distance(Math.round(next.distanceM / 10) * 10);
+  return { text: `${next.kmh ? `${next.kmh} km/h` : "Red signal"} in ${far}: brake${harder ? " harder" : ""}`, tone: harder ? "stop" : "act" };
 }
 
 /** What F does now. */

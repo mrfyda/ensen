@@ -18,6 +18,8 @@ import { home, WORDS } from "./home.ts";
 import { deedOf, SAID } from "./keys.ts";
 import * as Music from "./music.ts";
 import { loadRailway, railways, whyNone } from "./railway.ts";
+import { settingsSheet } from "./settings-sheet.ts";
+import { onSet, settings } from "./settings.ts";
 import { toTheCab, wayTo } from "./to-the-cab.ts";
 import { watch } from "./watch.ts";
 
@@ -25,11 +27,12 @@ import type { ScreenName } from "./addresses.ts";
 import type { Frame } from "./looks.ts";
 import type { MapSize } from "./map-worker.ts";
 import type { Menu, Screen } from "./screen.ts";
+import type { SettingsSheet } from "./settings-sheet.ts";
 import type { Way } from "./to-the-cab.ts";
 
 const TICK_MS = 500;
-const root = need("#menu"), words = need("#words"), where = need("#where"), keys = need("#keys"), back = need("#back"), sound = need("#sound"), about = need("#about"), mapHost = need("#map");
-let screen: Screen | null = null, name: ScreenName = "home", leaving = false, mapOpened = false;
+const root = need("#menu"), words = need("#words"), where = need("#where"), keys = need("#keys"), back = need("#back"), sound = need("#sound"), about = need("#about"), set = need("#settings"), mapHost = need("#map");
+let screen: Screen | null = null, name: ScreenName = "home", over: SettingsSheet | null = null, leaving = false, mapOpened = false;
 
 const menu: Menu = {
   rail: null, none: null, behind: new Behind(free), map: null,
@@ -58,16 +61,24 @@ function show() {
   name = to;
   root.dataset.screen = to;
   screen = SCREENS[to](parts);
-  words.replaceChildren(screen.root);
-  back.hidden = to === "home";
-  about.hidden = to !== "home";
-  keys.textContent = screen.keys ?? SAID[to];
-  (screen.root.matches("[tabindex]") ? screen.root : screen.root.querySelector<HTMLElement>("[role=listbox]:not([hidden]), .views .on") ?? (to === "home" ? null : screen.root.querySelector("button")))?.focus({ preventScroll: true });
+  words.replaceChildren(screen.root, ...(over ? [over.root] : []));
+  tellFoot();
+  takeKeys();
   document.title = to === "home" ? "沿線 ENSEN" : `${WORDS.find((w) => w.screen === to)!.word} · 沿線 ENSEN`;
   tick();
   present();
   if (screen.mapped) void openMap();
   afterwards(() => screen!.behindReady?.());
+}
+function tellFoot() {
+  back.hidden = !over && name === "home";
+  about.hidden = !!over || name !== "home";
+  set.hidden = !!over;
+  keys.textContent = over ? SAID.settings : screen!.keys ?? SAID[name];
+}
+function takeKeys() {
+  const { root } = over ?? screen!;
+  (root.matches("[tabindex]") ? root : root.querySelector<HTMLElement>("[role=listbox]:not([hidden]), .views .on") ?? (name === "home" ? null : root.querySelector("button")))?.focus({ preventScroll: true });
 }
 /** Shows what the screen has behind it, the map or a train. That has to be looked at by the browser too: after the picture that answers the key. */
 function present(handsOver = false) {
@@ -98,24 +109,41 @@ function pressed(e: KeyboardEvent) {
   if (leaving || e.metaKey || e.ctrlKey || e.altKey || at.closest("input, dialog")) return;
   // A button or link that was gone to with the tab key is pressed by itself.
   if ((e.key === "Enter" || e.key === " ") && at.matches("a, button") && !at.closest("nav")) return;
-  const deed = deedOf(name, e.key);
+  const deed = deedOf(over ? "settings" : name, e.key);
   if (!deed) return;
   e.preventDefault();
   if (deed === "leave") goUp();
   else if (deed === "music") mute();
   else if (deed === "about") void tellAbout();
+  else if (deed === "settings") openSettings();
+  else if (over) over.does(deed);
   else screen!.does(deed, e.key);
 }
-function goUp() { menu.go(...screen!.up ?? ["home"] as const); }
+function goUp() { if (over) closeSettings(); else menu.go(...screen!.up ?? ["home"] as const); }
+function openSettings() {
+  words.append((over = settingsSheet()).root);
+  tellFoot();
+  takeKeys();
+}
+function closeSettings() {
+  over?.leave();
+  over?.root.remove();
+  over = null;
+  tellFoot();
+  takeKeys();
+}
 async function tellAbout() { (await import("./about.ts")).about(); }
-function mute() { sound.textContent = Music.toggle() ? "Music on" : "Music off"; }
+function mute() { Music.toggle(); tellMusic(); }
+function tellMusic() { sound.textContent = `Music ${Music.isOn() ? "on" : "off"}${settings.volume ? "" : ", volume off"}`; }
 addEventListener("keydown", pressed);
 addEventListener("pointerup", Music.touch);
 back.onclick = goUp;
 about.onclick = () => void tellAbout();
 sound.onclick = mute;
-sound.textContent = Music.isOn() ? "Music on" : "Music off";
-addEventListener("popstate", () => { if (leaving) location.reload(); else show(); });
+set.onclick = openSettings;
+tellMusic();
+onSet(tellMusic);
+addEventListener("popstate", () => { if (leaving) { location.reload(); return; } if (over) closeSettings(); show(); });
 
 // ── Into the cab ─────────────────────────────────────────────────────────
 /** `along`: past the train that is behind the words, and not down to it on the map. */

@@ -55,6 +55,8 @@ test("keys: Escape leaves every screen but the first, and letters type a station
   assert.deepEqual(["+", "-", "C", "n", "Enter", "ArrowLeft"].map((key) => deedOf("depot", key)), ["nearer", "further", "inside", "light", "open", "earlier"]);
   for (const key of ["Tab", "Shift", "F5", "7"]) for (const screen of SCREENS) assert.equal(deedOf(screen, key), null);
   for (const screen of SCREENS) if (screen !== "home") assert.match(SAID[screen], /esc back/);
+  for (const screen of SCREENS) assert.equal(deedOf(screen, "s"), screen === "drive" ? "type" : "settings");
+  assert.deepEqual(["s", "Escape", "ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Enter", "m", "v", "d"].map((key) => deedOf("settings", key)), ["leave", "leave", "earlier", "later", "before", "next", "open", "music", "display", null]);
 });
 
 test("a choice stays in its list, and goes an hour on or back", () => {

@@ -3,7 +3,7 @@
 import { describe, test } from "vitest";
 import assert from "node:assert/strict";
 
-import { bar, createScoreWatch, first, limitNote, limitRow, message, notchName, signalRow, slopeRow, stopRow, timeLeft, together } from "../src/route/hud-words.ts";
+import { bar, createScoreWatch, first, limitNote, limitRow, message, notchName, signalRow, slopeRow, stopRow, timeLeft, together, whileHidden } from "../src/route/hud-words.ts";
 import { cab, mkRunner } from "./helpers.ts";
 import { RUNNING, signal, STATES } from "./hud-states.ts";
 
@@ -93,6 +93,29 @@ describe("the message", () => {
     assert.equal(message({ ...all, view: plain, news: all.news.slice(1) })!.text, "Red signal");
     assert.equal(message({ ...all, view: plain, news: all.news.slice(1), wait: [] })!.text, "by the way");
     assert.equal(message({ ...all, view: plain, wait: [], news: [{ text: "over", bad: true, until: -1 }] }), null);
+  });
+});
+
+describe("while the display is hidden", () => {
+  const still = (name: string, view: Partial<ServiceView> = {}) => { const l = look(name), m = whileHidden({ ...l, view: { ...l.view, ...view } }); return m && `${m.tone}: ${m.text}`; };
+  const red = (distanceM: number, brake: "now" | "harder" | null): Partial<ServiceView> => ({ stopAhead: { kmh: 0, distanceM, brake, assumed: false } });
+
+  test("nothing is said that can wait", () => {
+    for (const name of ["waiting to depart", "you may depart", "running", "red signal ahead", "free to pass a red signal", "going on at sight", "limit ahead, brake now", "a film can be had", "everything is assumed", "late"]) assert.equal(still(name), null, name);
+  });
+  test("what asks, what brakes the train and what went wrong is said in the same words", () => {
+    for (const name of ["asked to confirm", "the vigilance device asks", "over the limit", "train protection warns", "train protection brakes", "train protection lets the brake go", "emergency brake", "restart?"]) assert.deepEqual(whileHidden(look(name)), message(look(name)), name);
+    assert.equal(whileHidden({ ...look("running"), news: [{ text: "No 3D model of this train yet", bad: true, until: Infinity }] })!.tone, "bad");
+  });
+  test("a red signal is told of once braking has to begin", () => {
+    assert.equal(still("running", red(884, null)), null);
+    assert.equal(still("running", red(884, "now")), "act: Red signal in 880 m: brake");
+    assert.equal(still("running", red(412, "harder")), "stop: Red signal in 410 m: brake harder");
+    assert.equal(still("red signal ahead", red(180, "now")), "act: Red signal in 180 m: brake", "and before why it is red");
+  });
+  test("a lower limit is told of when it is nearly too late for it", () => {
+    assert.equal(still("limit ahead, braking too weak"), "stop: 30 km/h in 110 m: brake harder");
+    assert.equal(still("limit ahead, braking too weak", red(640, "now")), "stop: 30 km/h in 110 m: brake harder", "the nearer comes first");
   });
 });
 

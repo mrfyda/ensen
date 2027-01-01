@@ -16,7 +16,7 @@ import type { Scenery } from "../../schemas/types.js";
 
 const KEYS: [key: string, does: string][] = [
   ["↑ ↓", "power and brake"], ["space", "coast"], ["enter", "answers what the service or the train asks"], ["H", "horn"], ["C", "the next view of the train"], ["T", "timetable"],
-  ["P", "pause"], ["M", "sound off and on"], ["R", "from the start again"], ["I", "about the drive: what is assumed, and whose data it is"], ["K", "all keys"], ["esc", "back to the menu"],
+  ["V", "the display off and on"], ["S", "settings"], ["P", "pause"], ["M", "sound off and on"], ["R", "from the start again"], ["I", "about the drive: what is assumed, and whose data it is"], ["K", "all keys"], ["esc", "back to the menu"],
 ];
 /** Whose the world is that stands behind the words: what the network and the land themselves say, or the least there is to say where they do not come. */
 async function worldCredits(): Promise<string[]> {

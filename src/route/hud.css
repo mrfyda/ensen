@@ -19,6 +19,7 @@
 #hud [hidden] { display: none !important; }
 #hud [data-part] { position: absolute; box-sizing: border-box; overflow: clip; contain: strict; }
 #hud .unseen { position: absolute; width: 1px !important; height: 1px !important; overflow: hidden; clip-path: inset(50%); }
+.setting #hud [data-part]:not(.column) { visibility: hidden; }
 #hud .veil { position: absolute; inset: 0; background: #040608; opacity: 0; }
 #hud .plate { background: var(--plate); }
 #hud p { margin: 0; }

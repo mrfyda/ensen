@@ -2,6 +2,7 @@
 // room. It begins with the first key or click, as browsers want it, and M turns it off.
 
 import { now } from "./clock.ts";
+import { onSet, settings } from "./settings.ts";
 import { beat, BEAT_S, leaving } from "./tune.ts";
 
 import type { Timetable } from "../../schemas/types.js";
@@ -35,6 +36,8 @@ export function touch(): void {
 /** A drive has sounds of its own. */
 export function end(): void { wanted = false; fadeOut(); }
 
+onSet(() => { playing?.out.gain.setTargetAtTime(settings.gain, playing.ctx.currentTime, 0.05); });
+
 function fadeOut(seconds = 1.2): void {
   if (!playing) return;
   const { ctx, out, timer } = playing;
@@ -51,7 +54,7 @@ async function play() {
   if (!wanted || playing) return;
   const ctx = new AudioContext({ sampleRate: RATE }), out = ctx.createGain(), from = ctx.currentTime + 0.3, wall = now() - ctx.currentTime * 1000;
   out.gain.value = 0;
-  out.gain.setTargetAtTime(1, from, 1.1);
+  out.gain.setTargetAtTime(settings.gain, from, 1.1);
   out.connect(ctx.destination);
   playing = { ctx, out, timer: window.setInterval(ahead, EVERY_S * 1000) };
   const into = room(ctx, out, echo);

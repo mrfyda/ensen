@@ -11,8 +11,11 @@ const SHORT = 6;
 /** `head` stands over a row with which something new begins: a day, a railway. `says` is read out instead of its words. By its `key` a row is known again when the list is filled anew. */
 export interface Row { row: string; head?: string; says?: string; key?: string }
 
+let lists = 0;
+
 export class List {
   readonly root: HTMLElement;
+  private readonly id = ++lists;
   on = 0;
   private rows: HTMLElement[] = [];
   private readonly chosen: () => void;
@@ -27,7 +30,7 @@ export class List {
   /** Puts up other rows, one of them chosen, and says nothing of it. What is looked at stays where it is: the chosen row, or if that is out of sight the first that is not. */
   fill(rows: Row[], on: number): void {
     const { scrollTop: top, clientHeight: high } = this.root, was = this.rows[this.on], held = [was, ...this.rows].find((li) => li?.dataset.key && li.offsetTop + li.offsetHeight > top && li.offsetTop < top + high), from = held && held.offsetTop - top;
-    this.root.innerHTML = rows.map(({ row, head, says, key }, i) => `${head ? `<li class="head" role="presentation">${head}</li>` : ""}<li role="option" id="row-${i}"${key ? ` data-key="${attr(key)}"` : ""}${says ? ` aria-label="${attr(says)}"` : ""}>${row}</li>`).join("");
+    this.root.innerHTML = rows.map(({ row, head, says, key }, i) => `${head ? `<li class="head" role="presentation">${head}</li>` : ""}<li role="option" id="row-${this.id}-${i}"${key ? ` data-key="${attr(key)}"` : ""}${says ? ` aria-label="${attr(says)}"` : ""}>${row}</li>`).join("");
     this.root.classList.toggle("short", rows.length <= SHORT);
     this.rows = $$("[role=option]", this.root);
     this.rows.forEach((li, i) => { li.onclick = () => { if (i === this.on) this.open(); else this.choose(i); }; });

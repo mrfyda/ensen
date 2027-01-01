@@ -4,7 +4,7 @@
 import { AHEAD_M } from "../engine/slopes.ts";
 import { inShort, linked } from "./credit-links.ts";
 import { layOut } from "./hud-layout.ts";
-import { bar, filmKey, first, limitNote, limitRow, message, notchName, signalRow, slopeRow, stopRow, timeLeft } from "./hud-words.ts";
+import { bar, filmKey, first, limitNote, limitRow, message, notchName, signalRow, slopeRow, stopRow, timeLeft, whileHidden } from "./hud-words.ts";
 import { headOf, litOf } from "./signal-forms.ts";
 import { render } from "./timetable-card.ts";
 
@@ -22,6 +22,8 @@ export interface Around extends Held {
   views: { names: readonly string[]; now: number };
   /** Whether the built world is seen from outside, whose credits then stay. */
   outside: boolean;
+  /** Whether it says only what cannot wait. */
+  hidden: boolean;
   sound: "none yet" | "off" | "on";
   /** How far the picture has gone dark while a wait is cut short, 0 to 1. */
   dip: number;
@@ -41,7 +43,7 @@ export interface Hud {
 
 const KEYS: [string, string][] = [
   ["↑ ↓", "power and brake, one notch at a time"], ["Space", "coast"], ["Enter", "answer what is asked"], ["H", "horn"], ["C", "next view, with Shift the one before"], ["← →", "look around"], ["+ −", "zoom"],
-  ["F", "film or built world, where there are both"], ["T", "timetable, on the desk where it has a place"], ["I", "about this drive, and whose data it is"], ["K", "these keys"], ["P", "pause"], ["R", "restart"], ["M", "sound off and on"], ["Esc", "leave"],
+  ["F", "film or built world, where there are both"], ["T", "timetable, on the desk where it has a place"], ["I", "about this drive, and whose data it is"], ["V", "hide the display, and show it"], ["S", "settings"], ["K", "these keys"], ["P", "pause"], ["R", "restart"], ["M", "sound off and on"], ["Esc", "leave"],
 ];
 /** How long the buttons stay after the pointer has moved, and all of them with the credit as the drive begins; and the views once one has changed (ms). */
 const POINTED_MS = 3500, START_MS = 12_000, CHANGED_MS = 2500;
@@ -166,20 +168,20 @@ export function createHud(host: HTMLElement, about: About, press: (key: string) 
   places.guide.append(stopAt.it);
   const [says, asks, tone, asked, sayThere] = [text(saying), text(key), named(plate), there(key), there(places.say)], left = changes<number>((v) => { drains.style.transform = `scaleX(${v})`; }), drained = there(drains);
   const heard = changes<string>((v) => { live.textContent = v; }), urgent = changes<string>((v) => { live.setAttribute("aria-live", v); });
-  const why = make("p"), counts = make("p"), whys = text(why), count = drawn(counts), counted = there(counts), scoreThere = there(places.score), guideThere = there(places.guide);
+  const why = make("p"), counts = make("p"), whys = text(why), count = drawn(counts), counted = there(counts), scoreThere = there(places.score), guideThere = there(places.guide), columnThere = there(places.column);
   places.score.append(make("div", "plate", why, counts));
 
-  const credit = button("i", () => press("i")), sound = button("m", () => press("m")), silent = make("p", "plate", "Press any key for sound"), film = button("f", () => press("f")), card = button("t", () => press("t")), keys = button("k", () => press("k"));
+  const credit = button("i", () => press("i")), sound = button("m", () => press("m")), silent = make("p", "plate", "Press any key for sound"), film = button("f", () => press("f")), card = button("t", () => press("t")), keys = button("k", () => press("k")), settings = button("s", () => press("s")), display = button("v", () => press("v"));
   const views = make("div", "views plate"), viewsThere = there(views), silentThere = there(silent);
   views.setAttribute("role", "group");
   views.setAttribute("aria-label", "View");
-  card.says("Timetable"); keys.says("Keys"); sound.says("Sound is off");
-  places.corner.append(credit.el, silent, sound.el, film.el, card.el, keys.el, views);
+  card.says("Timetable"); keys.says("Keys"); sound.says("Sound is off"); settings.says("Settings"); display.says("Show the display");
+  places.corner.append(credit.el, silent, sound.el, film.el, card.el, keys.el, settings.el, display.el, views);
   const offer = changes<readonly string[]>((names) => views.replaceChildren(...names.map((name, i) => { const b = Object.assign(make("button", "", name), { type: "button", tabIndex: -1 }); b.addEventListener("click", () => { look(i); b.blur(); }); return b; }), make("kbd", "", "C")));
   const choose = changes<number>((now) => views.querySelectorAll("button").forEach((b, i) => b.setAttribute("aria-pressed", String(i === now))));
 
   let sheet: Sheet | null = null, shown: Sheet | null = null, stops: Card | null = null, fitted: Held | null = null;
-  let pointedMs = 0, changedMs = 0, beganMs: number | null = null, nowMs = 0, lastView: number | null = null, over = false;
+  let pointedMs = 0, changedMs = 0, beganMs: number | null = null, nowMs = 0, lastView: number | null = null, over = false, wasHidden = false;
   addEventListener("resize", () => { fitted = null; });
   addEventListener("pointermove", () => { pointedMs = nowMs + POINTED_MS; });
   places.corner.addEventListener("pointerenter", () => { over = true; });
@@ -236,9 +238,13 @@ export function createHud(host: HTMLElement, about: About, press: (key: string) 
       beganMs ??= nowMs;
       rootThere(true);
       fit(around);
-      showColumn(now);
+      const { hidden } = around;
+      columnThere(!hidden);
+      if (!hidden) showColumn(now);
+      if (hidden && !wasHidden) pointedMs = nowMs + POINTED_MS;
+      wasHidden = hidden;
 
-      const m = message(now);
+      const m = hidden ? whileHidden(now) : message(now);
       sayThere(m !== null);
       if (m) {
         says(m.text); tone(`plate ${m.tone}`); asks(m.key ?? ""); asked(m.key !== undefined);
@@ -248,24 +254,24 @@ export function createHud(host: HTMLElement, about: About, press: (key: string) 
       heard(m ? `${m.text}${m.key ? `, ${m.key}` : ""}`.replace(/\d+ s\b/, "some seconds") : "");
 
       const { scored, view: { nextStop: s, bandM } } = now;
-      scoreThere(scored !== null);
+      scoreThere(scored !== null && !hidden);
       if (scored) {
         const [from, to] = [scored.from, scored.to].map(Math.round);
         whys(scored.why.join("\n")); count(`Score ${from} → <b>${to}</b>`); counted(from !== to);
       }
-      guideThere(!!s?.fine);
+      guideThere(!!s?.fine && !hidden);
       if (s?.fine) stopAt.show(s.distanceM, bandM, s.inBand);
 
       const open = showSheet(now, around);
       if (lastView !== null && lastView !== around.views.now) changedMs = nowMs + CHANGED_MS;
       lastView = around.views.now;
-      const starts = nowMs - beganMs < START_MS, buttons = starts || nowMs < pointedMs || over;
+      const starts = nowMs - beganMs < START_MS, pointed = starts || nowMs < pointedMs || over, buttons = pointed && !hidden;
       owed(around.outside ? "outside" : starts ? "start" : "");
-      silentThere(around.sound === "none yet"); sound.there(around.sound === "off");
-      film.there(now.other !== null);
+      silentThere(around.sound === "none yet" && !hidden); sound.there(around.sound === "off" && !hidden);
+      film.there(now.other !== null && !hidden);
       if (now.other) film.says(filmKey(now.other));
-      card.there(buttons); keys.there(buttons);
-      viewsThere(around.views.names.length > 1 && (buttons || nowMs < changedMs));
+      card.there(buttons); keys.there(buttons); settings.there(buttons); display.there(pointed && hidden);
+      viewsThere(around.views.names.length > 1 && (buttons || (nowMs < changedMs && !hidden)));
       offer(around.views.names); choose(around.views.now);
       dark(Math.max(open === "paused" ? PAUSED : 0, Math.round(around.dip * 50) / 50));
     },

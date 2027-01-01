@@ -34,11 +34,11 @@ const names = await page.evaluate(async (outside) => {
   let now = 0;
   (window as any).__state = (i: number) => {
     document.querySelectorAll<HTMLElement>("#hud").forEach((el, n) => { if (n) el.remove(); });
-    const hud = createHud(document.body, { title: DRIVE.about, assumed: DRIVE.assumed, credits: DRIVE.credits }, () => {}, () => {}), { look, sheet, buttons } = STATES[i], reads = sheet === "timetable" && paper;
+    const hud = createHud(document.body, { title: DRIVE.about, assumed: DRIVE.assumed, credits: DRIVE.credits }, () => {}, () => {}), { look, sheet, buttons, hidden = false } = STATES[i], reads = sheet === "timetable" && paper;
     hud.card(card);
     if (sheet) hud.toggle(sheet);
     paper?.write(onPaper(card, paper.form));
-    const around = { panel: flat, paper: reads ? paper.place : null, views: { names: ["Behind", "Ahead", "Curb", "Above", "Driver"], now: outside ? 0 : 4 }, outside, sound: buttons ? "off" : "on", dip: 0, debug: () => ["train  CP UQE 3500", "pos    0.0 / 40600.0 m"] };
+    const around = { panel: flat, paper: reads ? paper.place : null, views: { names: ["Behind", "Ahead", "Curb", "Above", "Driver"], now: outside ? 0 : 4 }, outside, hidden, sound: buttons ? "off" : "on", dip: 0, debug: () => ["train  CP UQE 3500", "pos    0.0 / 40600.0 m"] };
     // The page's own display has the card up again otherwise.
     clearInterval(now);
     now = window.setInterval(() => paper?.read(!!reads), 4);

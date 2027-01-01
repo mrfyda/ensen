@@ -44,6 +44,10 @@ seen.
   and list, before the train where it stands. It is loaded once the train is on its way to the last
   station, so a drive does not wait for it, and the menu's styles may be there while one drives.
 
+- **The settings lie over the screen that is on**, which stays as it is under them, with its train or
+  its map. They have no address: one comes back from them to the same place. Over a drive they
+  are loaded when they are asked for, in the menu's frame like the debrief.
+
 ## Alternatives considered
 
 - **The world on the page's own thread**, in a frame of its own. Tried, and rejected for the keys:

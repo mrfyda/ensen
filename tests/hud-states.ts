@@ -13,6 +13,7 @@ export interface State {
   sheet?: Sheet;
   /** The pointer has moved, or the drive has just begun. */
   buttons?: boolean;
+  hidden?: boolean;
 }
 
 const AT = 11 * 3600 + 210, NEXT = "Sete Rios";
@@ -94,6 +95,8 @@ export const STATES: State[] = [
   state("keys", {}, {}, { sheet: "keys" }),
   state("paused", {}, { paused: true }),
   state("debug", {}, {}, { sheet: "debug" }),
+  state("hidden, a red signal", { ...stop(930), stopAhead: { kmh: 0, distanceM: 412, brake: "harder", assumed: false } }, { signal: signal("red", 412) }, { hidden: true, buttons: true }),
+  state("hidden, the timetable", {}, {}, { hidden: true, sheet: "timetable" }),
   state("all at once", { ...before(-1272, LONG), ...stop(64, LONG), ...limit(120, { assumed: true, tailM: 122 }), ...ahead(30, 114, "harder", true) }, {
     ...HARDER, signal: signal("double-yellow", 1140, { standS: 30 }), ...slope([600, -25], [500, 0], [900, 25]), scored: worst, other: { sight: "world", coming: true }, wait: ["Red signal: AP 121 comes first over the single line to Santa Comba Dão", "Stand 30 s before it, then go on at sight"],
   }, { sheet: "timetable", buttons: true }),

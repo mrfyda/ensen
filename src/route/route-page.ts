@@ -32,6 +32,7 @@ import { convelPanel, DARK } from "../engine/convel.ts";
 import { createServiceRunner, joinScorecards, formatClock } from "../engine/service-runner.ts";
 import { slopeAt } from "../engine/slopes.ts";
 import { EB_NOTCH, HOLD_NOTCH, step } from "../engine/train-physics.ts";
+import { onSet, setDisplay, settings, toggleSound } from "../shell/settings.ts";
 import { CALLED, NO_ROOM, viewAfter, VIEWS } from "./camera-views.ts";
 import { createScoreWatch, NO_LIMIT, together } from "./hud-words.ts";
 import { createListener } from "./listener.ts";
@@ -82,7 +83,8 @@ let legAt = 0, LEG = DRIVE.legs[0];     // a train that changes ends on the way 
 let pos = 0;      // m along route
 let vel = 0;      // m/s
 let notch = HOLD_NOTCH;    // master controller: +1..+4 power, 0 coast, -1..-4 brake, -5 EB
-let paused = false;
+let paused = false, setting = false;
+const halted = () => paused || setting;
 let convel = DARK;
 let last: number | null = null;
 /**
@@ -123,7 +125,12 @@ let clockRoll: { fromS: number; toS: number; t0: number; durMs: number } | null 
 const REDUCED_MOTION = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // Worked out, and heard from where the picture is taken (ADR-0012). Unlocked on 1st keydown.
-const soundOf = ({ sounds }: Leg) => createTrainSound(TRAIN, DRIVE.units, sounds, loadTrain);
+function soundOf({ sounds }: Leg) {
+  const made = createTrainSound(TRAIN, DRIVE.units, sounds, loadTrain);
+  made.level(settings.gain);
+  return made;
+}
+onSet(() => audio.level(settings.gain));
 let audio = soundOf(LEG), listener = createListener(LEG.sounds.rooms);
 
 // Put a fresh Service on the blocks. `rewind` is false at boot — the frame
@@ -165,11 +172,10 @@ async function changeEnds(to: number, readyS?: number) {
   say(to ? `Changing ends at ${SERVICE.view().station}…` : "Back to the first cab…");
   legAt = to;
   LEG = DRIVE.legs[to];
-  const heard = audio.started, muted = audio.muted;
+  const heard = audio.started;
   audio.stop();
   audio = soundOf(LEG);
   listener = createListener(LEG.sounds.rooms);
-  if (muted) audio.toggleMute();
   if (heard) audio.start();
   outside?.dispose();
   outside = null;
@@ -388,7 +394,7 @@ async function pickView(v: ViewName) {
 function goTo(next: ViewName, cut = false) {
   if (!outside) return;
   view = seen = next;
-  outside.go(next, pos, paused ? 0 : vel, seated(), cut);
+  outside.go(next, pos, halted() ? 0 : vel, seated(), cut);
   outsideOn = next !== "driver" || outside.shown.flying;
   showView();
 }
@@ -396,7 +402,7 @@ function goTo(next: ViewName, cut = false) {
 // ── Input: single combined power/brake handle (P0–4 / coast / B0–4 / EB) ──
 const pressed = (e: KeyboardEvent) => {
   audio.start(); // first user gesture unlocks Web Audio (browser autoplay policy)
-  if (finished) return;                      // the debrief owns the keyboard
+  if (finished || setting) return;           // the debrief owns the keyboard, or the settings do
   if (e.key === "Escape") { location.href = DRIVE.back.href; return; } // abandon — records nothing
   if (waiting) return;
   if (e.key === "Enter" && e.target instanceof HTMLAnchorElement) return;   // a link of the sheet that is open
@@ -418,7 +424,9 @@ const pressed = (e: KeyboardEvent) => {
   }
   confirmRestart = false;
   if (key === "h") { audio.horn(true); hornEdge = true; }
-  if (key === "m") { audio.toggleMute(); }
+  if (key === "m") { toggleSound(); }
+  if (key === "v" && once) setDisplay(!settings.display);
+  if (key === "s" && once) { void openSettings(); }
   if (once && SHEETS[key]) hud.toggle(SHEETS[key]);
   if (key === "p" && once) {                 // freezes clock AND physics
     paused = !paused;
@@ -439,6 +447,17 @@ const pressed = (e: KeyboardEvent) => {
   if (paused && e.key === "]") { stepFrame(+10); e.preventDefault(); }
   if (paused && e.key === "[") { stepFrame(-10); e.preventDefault(); }
 };
+async function openSettings() {
+  setting = true;
+  hud.close();
+  try {
+    (await import("./settings-over.ts")).openSettings(LEG.runner.protection?.name, () => { setting = false; });
+  } catch (err) {
+    console.error(err);
+    setting = false;
+    refuse("The settings cannot be shown");
+  }
+}
 const SHEETS: Record<string, Sheet> = { t: "timetable", i: "about", k: "keys", d: "debug" };
 addEventListener("keydown", pressed);
 addEventListener("keyup", (e) => {
@@ -505,10 +524,10 @@ function display(frameIdx: number) {
   const brings = other();
   hud.show({
     view: clockShown(v), signal: TRAFFIC?.signal ?? null, slope: LEG.slopes && slopeAt(LEG.slopes, pos), wait: TRAFFIC?.wait(nowMs, v) ?? [], news, scored: scored && nowMs < scored.until ? scored : null,
-    kmh: vel * KMH, notch, nowMs, paused, restart: confirmRestart, other: brings && { sight: brings, coming: ahead.coming !== null },
+    kmh: vel * KMH, notch, nowMs, paused: paused && !setting, restart: confirmRestart, other: brings && { sight: brings, coming: ahead.coming !== null },
   }, {
-    panel: instruments?.panel ?? null, paper: card && reads ? card.place : null, views: { names: VIEW_NAMES, now: VIEWS.indexOf(viewOn()) }, outside: outsideOn || (!BUILT && ahead.shows === "world"),
-    sound: !audio.started ? "none yet" : audio.muted ? "off" : "on", dip: clockRoll ? 0.75 * Math.sin((Math.PI * (nowMs - clockRoll.t0)) / clockRoll.durMs) : 0, debug: () => debugLines(v, frameIdx),
+    panel: instruments?.panel ?? null, paper: card && reads ? card.place : null, views: { names: VIEW_NAMES, now: VIEWS.indexOf(viewOn()) }, hidden: !settings.display, outside: outsideOn || (!BUILT && ahead.shows === "world"),
+    sound: !audio.started ? "none yet" : settings.volume ? "on" : "off", dip: clockRoll ? 0.75 * Math.sin((Math.PI * (nowMs - clockRoll.t0)) / clockRoll.durMs) : 0, debug: () => debugLines(v, frameIdx),
   });
 }
 
@@ -542,6 +561,7 @@ function serviceTick(dt: number) {
     dt, pos, vel, notch,
     confirm: confirmEdge,
     horn: hornEdge,
+    automatic: settings.automatic,
     signal: TRAFFIC?.tick(dt, standing()),
     speeds: TRAFFIC?.speeds,
     crossingS: TRAFFIC?.crossingS,
@@ -559,7 +579,7 @@ function serviceTick(dt: number) {
       TRAFFIC?.tick(c.jumpS, standing());
       // The clock has already rolled inside the runner; show it rolling.
       if (!REDUCED_MOTION) clockRoll = { fromS: SERVICE.view().clockS - c.jumpS, toS: SERVICE.view().clockS, t0: nowMs, durMs: c.fadeS * 1000 };
-    }
+    } else notch = 0;
   }
 
   for (const e of events) {
@@ -626,7 +646,7 @@ function frame(now: number) {
   // The built world is made ahead of the train. Should it ever fall behind, clock and train wait for it.
   const there = ahead.shows === "film" || (outside?.readyAt(pos) ?? false);
   if (waiting && there && outside) { waiting = false; WayIn.arrive(); say(null); }
-  const live = !paused && !finished && !waiting && there;
+  const live = !halted() && !finished && !waiting && there;
   if (live) {
     if (hands) drivenByHands(dt); else tick(dt);
   }
@@ -649,7 +669,7 @@ function frame(now: number) {
   }
   if (outsideOn && outside) {
     wipe();
-    outside.render(pos, paused ? 0 : vel, seated(), dt);
+    outside.render(pos, halted() ? 0 : vel, seated(), dt);
     const { shown } = outside;
     if (cab) {
       if (shown.cab) drawCab(cab, film?.source.get(idx) ?? null, world, dt, false);
@@ -669,9 +689,9 @@ function frame(now: number) {
       drawnOver = true;
     }
     // Behind the film the built world goes along, and is drawn now and then, so that what is new in it is on the graphics card.
-    if (world || (built && due)) outside?.renderFrom(pos, paused ? 0 : vel, seated(), quick && cabAgo === 1);
+    if (world || (built && due)) outside?.renderFrom(pos, halted() ? 0 : vel, seated(), quick && cabAgo === 1);
     else if (built) outside?.follow(pos, vel);
-    proto?.render(pos, paused ? 0 : vel);
+    proto?.render(pos, halted() ? 0 : vel);
   }
   display(idx);
   requestAnimationFrame(frame);

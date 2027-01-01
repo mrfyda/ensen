@@ -7,7 +7,7 @@ import makeAbe812 from "../src/hud-skins/rhb-abe812.ts";
 import makeUqe2300 from "../src/hud-skins/cp-uqe-2300.ts";
 import { reading } from "../src/route/cab-view.ts";
 import { CANVAS, layOut } from "../src/route/hud-layout.ts";
-import { message } from "../src/route/hud-words.ts";
+import { message, whileHidden } from "../src/route/hud-words.ts";
 import make2600 from "../src/unit-models/cp-le-2600-cab.ts";
 import make3500 from "../src/unit-models/cp-uqe-3500-cab.ts";
 import make3150 from "../src/unit-models/cp-ute-3150-cab.ts";
@@ -23,11 +23,11 @@ const CARDS = Object.fromEntries(([["3500", "cp-uqe-3500", make3500], ["3150", "
 const PANELS = { "2300": makeUqe2300(loadProfile("cp-uqe-2300")).panel!, "ABe 8/12": makeAbe812(loadProfile("rhb-abe812")).panel! };
 
 /** What a state has on the screen, and what is in the picture besides. */
-function on({ look, sheet, buttons }: State, [width, height]: number[], held: { panel?: Rect; paper?: Rect }): Map<string, Rect> {
+function on({ look, sheet, buttons, hidden }: State, [width, height]: number[], held: { panel?: Rect; paper?: Rect }): Map<string, Rect> {
   const paper = sheet === "timetable" ? held.paper ?? null : null, { picture, parts, rows } = layOut(width, height, { panel: held.panel ?? null, paper }), point = picture.w / CANVAS.w;
   const all = new Map<string, Rect>(rows.map((r, i) => [`row ${i + 1}`, { ...r, x: parts.column.x + r.x, y: parts.column.y + r.y }]));
   const put = (name: string, r: Rect | null | undefined) => { if (r) all.set(name, r); }, inCanvas = (r?: Rect | null) => r && { x: r.x * point, y: r.y * point, w: r.w * point, h: r.h * point };
-  if (message(look)) put("message", parts.say);
+  if (hidden ? whileHidden(look) : message(look)) put("message", parts.say);
   if (sheet || look.paused) put("sheet", parts.sheet);
   if (look.scored) put("score", parts.score);
   if (look.view.nextStop?.fine) put("guide", parts.guide);

@@ -161,6 +161,12 @@ The equipment that knows the speed limit and brakes a train that is too fast: Co
 the Network. It works only where the Unit and the line both have it.
 _Avoid_: safety device (that one watches the Driver), ATP, speed control
 
+**By hand, automatic**:
+Who does what a Driver does: the Player, as at first, or the game. The Player chooses it for each
+procedure, so far for train protection and for the safety device. Automatic brings no points, and a
+brake that the train put in costs the same.
+_Avoid_: assist, realism level, difficulty
+
 ### The menu
 
 **Home**:
@@ -186,6 +192,11 @@ _Avoid_: film, video
 Every Unit side by side, to one scale; and one of them where its next Service begins, to
 walk round and to sit in.
 _Avoid_: garage, collection; it is no train picker (Authentic pairing)
+
+**Settings**:
+One sheet of the few things worth choosing, over any screen of the menu and over a drive, which
+waits meanwhile.
+_Avoid_: options, preferences
 
 **Way in**:
 What is seen between the choice in the menu and the cab, while the drive loads: the camera

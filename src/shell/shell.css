@@ -202,11 +202,30 @@ label.from small { grid-column: 2; font-size: 0.86em; color: var(--dim); }
 .day-line .over { position: relative; height: 2.6em; }
 .day-line svg { position: absolute; inset: 0; width: 100%; height: 100%; fill: #ecf2f73d; }
 .day-line i { position: absolute; bottom: 0; width: 1px; height: 100%; background: var(--rule); }
-.day-line input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; appearance: none; background: none; border-bottom: 1.5px solid var(--rule); cursor: pointer; }
-.day-line input::-webkit-slider-thumb { appearance: none; width: 0.55em; height: 2.9em; border-radius: 2px; background: var(--ink); }
-.day-line input::-moz-range-thumb { width: 0.55em; height: 2.9em; border: 0; border-radius: 2px; background: var(--ink); }
+#menu [type="range"] { --high: 2.9em; margin: 0; appearance: none; cursor: pointer; }
+[type="range"]::-webkit-slider-thumb { appearance: none; width: 0.55em; height: var(--high); border-radius: 2px; background: var(--ink); }
+[type="range"]::-moz-range-thumb { width: 0.55em; height: var(--high); border: 0; border-radius: 2px; background: var(--ink); }
+.day-line input { position: absolute; inset: 0; width: 100%; height: 100%; background: none; border-bottom: 1.5px solid var(--rule); }
 .day-line .hours { position: relative; height: 1.5em; color: var(--dim); }
 .day-line .hours span { position: absolute; transform: translateX(-50%); }
+
+/* ── Settings, over a screen or over a drive ──────────────────────────── */
+#words:has(> .settings) > :not(.settings) { visibility: hidden; }
+.settings { z-index: 0; }
+.settings::before { content: ""; position: absolute; z-index: -1; inset: -9em -12em calc(-1 * var(--foot)) calc(-1 * var(--edge)); background: radial-gradient(100% 100% at 0 100%, #05080cf2 0, #05080cf0 60%, #05080cd9 79%, #05080c00 100%); }
+.settings .list li[role="option"] { display: grid; grid-template-columns: 9.6em 1fr; align-items: baseline; }
+.settings :is(.now, .views) { font-size: 0.8em; }
+.settings .set { font-weight: 500; }
+.settings .views, .settings .on .now { display: none; }
+.settings .on .views { display: flex; align-items: center; }
+.settings .views button { padding: 0; line-height: 1.35; }
+.settings .views button:not(.on) { font-weight: 400; }
+#menu .settings input { --high: 1.1em; width: 9em; height: 1.2em; background: linear-gradient(var(--ink) 0 0) 0 50% / var(--at) 2px no-repeat, linear-gradient(var(--rule) 0 0) 0 50% / 100% 1.5px no-repeat; }
+#menu .settings kbd { font-size: max(12px, 0.86em); }
+#menu:has(.settings) footer { z-index: 0; }
+#menu:has(.settings) footer::before { content: ""; position: absolute; z-index: -1; inset: -3em calc(-1 * var(--edge)) -3em; background: linear-gradient(0deg, #05080ceb 62%, #05080c00); }
+#menu.driving { z-index: 40; background: none; }
+#menu.driving #shade { background: radial-gradient(40% 26% at 0 0, #05080cb0, #05080c00); }
 
 /* ── A window higher than it is wide: the words below, what is behind above ─ */
 @media (max-aspect-ratio: 1/1) {
@@ -220,6 +239,7 @@ label.from small { grid-column: 2; font-size: 0.86em; color: var(--dim); }
   .watching .column { bottom: calc(var(--foot) + 5.6em); }
   .watching .list { max-height: 4.26em; }
   .day-line { left: var(--edge); width: auto; }
+  .settings::before { inset: -5em calc(-1 * var(--edge)) calc(-1 * var(--foot)); background: linear-gradient(0deg, #05080cf2 0%, #05080ce0 74%, #05080c00 100%); }
 }
 @media (max-height: 560px) { .list { max-height: 5.68em; } }
 @media (prefers-reduced-motion: reduce) { #menu, #menu * { transition-duration: 0.01s !important; } }

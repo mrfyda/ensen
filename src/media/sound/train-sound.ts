@@ -52,17 +52,17 @@ export interface TrainSound {
   rooms(rooms: Room[]): void;
   /** Another kind of train is near: its motors or engine are made ready. */
   expect(unit: string): void;
-  toggleMute(): boolean;
+  /** What all of it is multiplied by. */
+  level(gain: number): void;
   stats(): Record<string, unknown>;
   /** Falls silent for good. */
   stop(): void;
   readonly started: boolean;
-  readonly muted: boolean;
 }
 
 /** `unit` finds the profile of another train that comes by. */
 export function createTrainSound(train: Sounding, units: number, world: SoundWorld, unit: (id: string) => Promise<Sounding>): TrainSound {
-  let ctx: AudioContext | null = null, node: AudioWorkletNode | null = null, master: GainNode | null = null, muted = false, stopped = false, blowing = false;
+  let ctx: AudioContext | null = null, node: AudioWorkletNode | null = null, master: GainNode | null = null, loud = 1, stopped = false, blowing = false;
   let ear = DRIVER, posM = 0, rooms: Room[] | null = null, stats: Record<string, unknown> = {};
   const expected = new Set<string>(), kits: Kit[] = [], asked = createAlerts(), tell = (m: ToCore) => node?.port.postMessage(m), failed = (err: unknown) => console.error("[sound]", err);
   work(train, units, true).catch(failed);                  // begun before the first key: it takes a second or so
@@ -82,7 +82,7 @@ export function createTrainSound(train: Sounding, units: number, world: SoundWor
       if (ctx || stopped) return;
       ctx = new AudioContext({ sampleRate: RATE, latencyHint: "interactive" });
       master = ctx.createGain();
-      master.gain.value = muted ? 0 : 1;
+      master.gain.value = loud;
       master.connect(ctx.destination);
       void ctx.resume();
       // A page that is not served safely (https, or this computer) gets no audio thread.
@@ -103,10 +103,9 @@ export function createTrainSound(train: Sounding, units: number, world: SoundWor
       expected.add(id);
       unit(id).then((u) => work<Kit>(u, 1, false)).then((kit) => { kits.push(kit); tell({ know: kit }); }, failed);
     },
-    toggleMute() { muted = !muted; if (ctx) master!.gain.setTargetAtTime(muted ? 0 : 1, ctx.currentTime, 0.05); return muted; },
+    level(gain) { loud = gain; if (ctx) master!.gain.setTargetAtTime(gain, ctx.currentTime, 0.05); },
     stats: () => ({ state: ctx?.state ?? "not started", ...stats }),
     stop() { stopped = true; void ctx?.close(); },
     get started() { return ctx !== null; },
-    get muted() { return muted; },
   };
 }

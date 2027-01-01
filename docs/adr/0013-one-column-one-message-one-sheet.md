@@ -26,6 +26,14 @@ picture ahead.
 - **One message at a time**, top left: what brakes the train, then what asks for an answer, then what
   went wrong, then why a signal is red, then the rest (`message` in `src/route/hud-words.ts`).
 - **One sheet at a time**: timetable, about this drive, keys, pause, or the debug readout.
+- **It can be hidden**, in every view, with `V` or in the settings. Then only what cannot wait is said, in
+  the same place and the same words (`whileHidden`): what asks something of the Driver, what brakes the
+  train, what went wrong, a signal at red once braking has to begin, and a lower limit when it is
+  nearly too late for it. The sheets still come when they are asked for, and a button that brings the
+  display back comes with the pointer. The credit is seen as it is otherwise, for the sources of the
+  land ask for it.
+- **The settings are a sheet of the menu** over the drive (ADR-0014). Clock and train wait, as in a pause,
+  for its keys are the handle's. The column stays beside it, so that one sees it go and come back.
 - **The score only when it changes**, for six seconds, with the reason.
 - **Every part has a place that nothing else reaches into**, and is cut off at its edge rather than
   lie over another. `src/route/hud-layout.ts` is the one module that knows the places;

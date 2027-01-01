@@ -32,6 +32,11 @@ a pointer does all of it as well. `Space` on the first screen drives the train i
 music is made in code: each departure of the day is a note, the further north the higher, and `M`
 turns it off. **About** names the keys of the cab and everybody whose data and pictures are seen.
 
+**Settings**, in the foot of every screen, or `S` (in Drive, where letters type a station, by pointer or `Tab`):
+the volume of everything that sounds, whether the display is shown while driving, and whether train protection and
+vigilance are answered by hand, as they are at first, or by the game. `↑` `↓` choose, `←` `→` change. The same sheet comes over
+a drive, which waits meanwhile. All of it is kept for the next visit.
+
 On the dev server `?at=2026-12-30T18:35:00Z` sets the menu's clock.
 
 ## Run
@@ -68,8 +73,8 @@ dev path.
 **Driving controls:** `↑`/`↓` notch (Power 4 … Coast … Brake 4 … **EB**, one
 position below full service brake, 10 s release lockout) · `Space` coast ·
 `Enter` confirm (the departure check, the 600 m approach, and whatever your
-Unit's own safety device asks), and take back a brake that Convel put in · `T` the timetable, on the desk where the cab has a
-place for it, and up again · `H` horn · `M` mute · `P` pause (freezes clock and physics together) · `C` the next view of
+Unit's own safety device asks), and take back a brake that Convel put in, where the settings do not leave these two to the game · `T` the timetable, on the desk where the cab has a
+place for it, and up again · `H` horn · `M` mute · `V` hides the display, and brings it back: hidden, it says only what cannot wait · `S` settings · `P` pause (freezes clock and physics together) · `C` the next view of
 the train, with shift the one before, where the Unit has a 3D model · `F` the film or the built world, where there are both · `I` what is assumed on this drive and whose data it is ·
 `K` these keys · `R` restart the service (asks
 first) · `D` debug · `Esc` abandon, back to where in the menu one came from —
@@ -105,7 +110,7 @@ track. The train feels the gradients where the film lies on the national network
 On a train of the timetable gradients are felt, and shown with a line of the next 2 km;
 posted limits are scored, and where the map has no limit an assumed one is shown and not scored. The next lower limit is shown ahead, with
 the metres to it and when to brake, and its boards stand beside the track. Where the train and the line both have Convel, it
-sounds from 5 km/h over the limit and brakes at 10 over; once the speed is right, `Enter` takes the brake back. Everywhere else
+sounds from 5 km/h over the limit and brakes at 10 over; once the speed is right, `Enter` takes the brake back, or it comes off by itself if that is set to automatic. Everywhere else
 the game puts the emergency brake in, at 20 over or after 5 s. A train that changes ends on the way
 is driven as two runs and debriefed once.
 
@@ -296,6 +301,7 @@ cab or beside the track, and is on the dev server only.
 | The train behind the menu's words, in a worker, and where its camera stands | `behind.ts` → `backdrop.ts` → `backdrop-worker.ts`; `looks.ts`, `vantage.ts`, all in `src/shell/` |
 | The menu's map, in a worker: the globe, the land, the tracks and the trains on them | `src/shell/map.ts` → `map-worker.ts`; `tools/menu_map.py` (needs numpy and Pillow) → `assets/map/`, its sources named in `credits.json` |
 | The trains of the Depot from their side, and what is said of them | `tools/depot-pictures.ts` (needs `pnpm dev` running) → `assets/menu/depot/` |
+| The settings: what is kept of them; the sheet, which is the same in the menu and over a drive | `src/shell/settings.ts`; `settings-sheet.ts`, put over a drive by `src/route/settings-over.ts` |
 | The menu's music | `src/shell/tune.ts` (which notes), `music.ts` (their sound) |
 | Cab HUD skins (code, named by id from data) | `src/hud-skins/<id>.ts` (ADR-0010 D4) |
 | Content shape (the source of truth) | `schemas/*.schema.json` → generated `schemas/types.d.ts` |
