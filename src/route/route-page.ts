@@ -35,7 +35,6 @@ import { CALLED, NO_ROOM, viewAfter, VIEWS } from "./camera-views.ts";
 import { createScoreWatch, NO_LIMIT, together } from "./hud-words.ts";
 import { createListener } from "./listener.ts";
 import { createHud } from "./service-hud.ts";
-import * as ServiceResults from "./service-results.ts";
 import { told } from "./start-steps.ts";
 import { cardOf, onPaper } from "./timetable-card.ts";
 import { PLAIN_EYE } from "./view-3d.ts";
@@ -44,6 +43,7 @@ import * as Windscreen from "./windscreen.ts";
 
 import type { Scorecard, ServiceEvent, ServiceRunner, ServiceView } from "../engine/service-runner.ts";
 import type { Hands, Sight } from "../engine/autopilot.ts";
+import type { Debrief } from "./debrief.ts";
 import type { Drive, Film, Leg } from "./drive.ts";
 import type { News, Scored, Sheet } from "./hud-words.ts";
 import type { CabView } from "./cab-view.ts";
@@ -106,6 +106,9 @@ let SERVICE: ServiceRunner;
 let finished = false, confirmRestart = false;
 /** Runs already brought home, where the train has changed ends. */
 let home: Scorecard[] = [];
+let debrief: Debrief | null = null;
+/** It is loaded on the way to the last station. */
+const debriefs = () => import("./debrief.ts");
 
 // The confirm key is an EDGE, not a state: it is consumed by exactly one tick,
 // so holding Enter cannot answer a prompt that has not been asked yet. Same for
@@ -136,6 +139,7 @@ function startService({ rewind = true } = {}) {
 
 function putOnBlocks(readyS?: number) {
   finished = false;
+  debrief = null;
   confirmRestart = false;
   confirmEdge = false;
   hornEdge = false;
@@ -569,8 +573,8 @@ function serviceTick(dt: number) {
       home.push(e.scorecard);
       if (legAt < DRIVE.legs.length - 1) { void changeEnds(legAt + 1, SERVICE.view().clockS); return; }
       finished = true;
-      ServiceResults.show(joinScorecards(home), { onAgain: startService, back: DRIVE.back, notes: DRIVE.notes, credits: DRIVE.credits() });
-    }
+      void showDebrief(joinScorecards(home));
+    } else if (e.type === "departure" && legAt === DRIVE.legs.length - 1 && SERVICE.view().nextEvents.length === 1) debriefs().catch(() => {});
   }
 
   const v = SERVICE.view();
@@ -580,6 +584,16 @@ function serviceTick(dt: number) {
   // One tone close under a sourced limit, and another over it, for as long as it is.
   if (v.limit?.over) audio.serviceSound("limit_over");
   else if (v.limit?.warn) audio.serviceSound("limit_warn");
+}
+
+async function showDebrief(card: Scorecard) {
+  try {
+    const { openDebrief } = await debriefs();
+    debrief = await openDebrief({ card, drive: DRIVE, params, outside: built ? outside : null, posM: pos, again() { if (outside) goTo(view, true); startService(); } });
+  } catch (err) {
+    console.error(err);
+    WayIn.refuse(status, "The debrief cannot be shown", err instanceof Error ? err.message : String(err), DRIVE.back.href);
+  }
 }
 
 /** What the display has to say of a tick. */
@@ -623,6 +637,14 @@ function frame(now: number) {
   const { doorsOpen, nextStop } = SERVICE.view();
   outside?.calls({ doorsOpen, stopM: nextStop?.distanceM ?? 0, velMs: vel });
   if (outside && due) { toldMs = now; LEG.tellTime?.(outside, SERVICE.view().clockS, pos); }
+  if (debrief) {
+    if (debrief.draw()) {
+      wipe();
+      if (!outsideOn) { outsideOn = true; showView(); }
+    }
+    requestAnimationFrame(frame);
+    return;
+  }
   if (outsideOn && outside) {
     wipe();
     outside.render(pos, paused ? 0 : vel, seated(), dt);

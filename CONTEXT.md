@@ -140,6 +140,11 @@ axes, penalties, letter grade. Presented as the **Service debrief**.
 _Avoid_: results, report card; never "driver's debrief" — the Player is not the
 Driver
 
+**Loss**:
+What one thing on a drive cost, in points of the total, put down to the station where it
+arose or to the way there. All of them together are what is missing from 100.
+_Avoid_: deduction, mistake; penalty (that is a loss of safety alone)
+
 **Service runner**:
 The pure state machine that is the whole gameplay layer: the Player's world per
 tick in, the current objective, scoring events and engine commands out.

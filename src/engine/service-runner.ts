@@ -187,6 +187,42 @@ export interface TimingCell {
   actualClock: string | null;
   deltaS: number | null;
   score: number | null;
+  /** How many of those seconds signals at danger kept it, which are not scored. */
+  keptS: number | null;
+}
+
+/** What the run to a station was like, for the debrief to say why. */
+export interface Way {
+  /** The most it was over a limit that is scored (km/h). */
+  overKmh: number;
+  /** Points off the ride for the handle and the pull, and how far before the station the worst of it was; and for the jolt at the end. */
+  rough: number;
+  roughM: number;
+  jolt: number;
+  /** How fast it came by INBOUND_M before the mark (km/h), and how long the last LAST_M took (s). */
+  inKmh: number | null;
+  lastS: number;
+  /** Seconds given away below the limit with the handle neither braking nor pulling away: at about what speed, and under which limit, most of them. */
+  slow: { s: number; kmh: number; limitKmh: number } | null;
+  /** The emergency brake was put in, by whomever. */
+  eb: boolean;
+}
+
+/** One penalty, or one time over a limit: what it took off safety, and where. */
+export interface Fault {
+  reason: string;
+  points: number;
+  clockS: number;
+  /** The row of the station it was at, or on the way to; how far before that, and how fast. */
+  station: number;
+  beforeM: number;
+  kmh: number;
+  /** What the system braked for; the signal's name; what was asked and not answered. */
+  cause?: string;
+  name?: string;
+  label?: string;
+  /** Over which limit and by how much at the most (km/h); whether that had just come down, or power was on. */
+  over?: { limitKmh: number; mostKmh: number; lower: boolean; power: boolean };
 }
 
 export interface StationRow {
@@ -197,6 +233,7 @@ export interface StationRow {
   stopErrorM: number | null;
   stopScore: number | null;
   overrun: boolean;
+  way: Way;
 }
 
 export interface Scorecard {
@@ -207,6 +244,8 @@ export interface Scorecard {
   axes: Record<"driving" | "stopping" | "punctuality" | "safety", AxisScore>;
   penalties: { reason: string; points: number; count: number }[];
   penaltyTotal: number;
+  /** Each of them by itself, in the order they came. */
+  faults: Fault[];
   driving: { jerk: number; notch: number; jolt: number };
   /** Signals passed at danger, and seconds kept waiting at others. Null where the line has no working signals. */
   signals: { passed: number; heldS: number } | null;
@@ -377,6 +416,8 @@ export type Rules = typeof RULES;
 
 // ── Clock helpers ──────────────────────────────────────────────────────
 const DAY = 86400;
+/** How far before its mark a train's speed tells whether it can stop there, and what is the last of the way in (m). */
+const INBOUND_M = 250, LAST_M = 100;
 // Wall time accumulates as a sum of frame deltas, so every threshold gets a
 // microsecond of slack rather than tripping a frame late on float drift.
 const EPS = 1e-6;
@@ -475,10 +516,8 @@ function makeKmToM(stations: Station[]): (km: number) => number {
   };
 }
 
-// Human labels for the penalty reasons this module emits. Kept here, next to
-// the vocabulary itself, so the in-cab toast and the debrief cannot drift
-// apart — they did, once: "system eb" against "Emergency brake applied by
-// the system".
+// Human labels for the penalty reasons this module emits, next to the
+// vocabulary itself: what the display says as one is given.
 const PENALTY_LABELS: Record<string, string> = {
   "overspeed": "Overspeed",
   "system-eb": "Emergency brake applied by the system",
@@ -548,9 +587,10 @@ function resolveEndIdx(stations: Station[], want: string | undefined | null, sta
 // the last row of one and the first of the next.
 function joinScorecards(cards: Scorecard[]): Scorecard {
   if (cards.length === 1) return cards[0];
-  const stations: StationRow[] = [];
+  const stations: StationRow[] = [], faults: Fault[] = [];
   for (const card of cards) {
     const last = stations.pop(), [first, ...rest] = card.stations, km = last?.km ?? 0;
+    for (const f of card.faults) faults.push({ ...f, station: f.station + stations.length });
     stations.push(last ? { ...last, dep: first.dep } : first, ...rest.map((s) => ({ ...s, km: km + s.km })));
   }
   const penalties = new Map<string, { reason: string; points: number; count: number }>();
@@ -572,7 +612,7 @@ function joinScorecards(cards: Scorecard[]): Scorecard {
   const live = Object.values(axes).filter((a) => a.score != null), total = round1(live.reduce((sum, a) => sum + a.score! * a.weight, 0) / live.reduce((sum, a) => sum + a.weight, 0));
   return {
     service: { ...cards[0].service, to: cards[cards.length - 1].service.to }, syntheticAnchor: cards.some((c) => c.syntheticAnchor),
-    grade: gradeFor(total, RULES), total, axes, penalties: [...penalties.values()], penaltyTotal,
+    grade: gradeFor(total, RULES), total, axes, penalties: [...penalties.values()], penaltyTotal, faults,
     driving: { jerk: 0, notch: 0, jolt: 0, ...Object.fromEntries((["jerk", "notch", "jolt"] as const).map((k) => [k, round1(cards.reduce((sum, c) => sum + c.driving[k], 0))])) },
     signals: signals.length ? { passed: signals.reduce((sum, g) => sum + g.passed, 0), heldS: signals.reduce((sum, g) => sum + g.heldS, 0) } : null,
     stations,
@@ -708,6 +748,7 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
     actualS: number;
     deltaS: number;
     score: number;
+    keptS: number;
   }
   interface StopEntry {
     station: string;
@@ -721,9 +762,13 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
   const ledger: {
     timing: TimingEntry[];
     stops: StopEntry[];
-    penalties: { reason: string; points: number }[];
+    penalties: Fault[];
     overspeedS: number;
-  } = { timing: [], stops: [], penalties: [], overspeedS: 0 };
+    /** Each time over a limit, with its seconds for points. */
+    spells: Fault[];
+  } = { timing: [], stops: [], penalties: [], overspeedS: 0, spells: [] };
+  const ways = stations.map(() => ({ overKmh: 0, rough: 0, roughM: 0, roughest: 0, jolt: 0, inKmh: null as number | null, lastS: 0, slow: new Map<number, { s: number; forS: number; m: number }>(), eb: false }));
+  let limitWas = Infinity;
 
   // Sourced limits, re-based onto the engine coordinate once, up front. The
   // Unit's own service ceiling is a hard clamp on whatever the line allows.
@@ -782,9 +827,13 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
     return out;
   }
 
-  function penalise(reason: string, points: number) {
-    ledger.penalties.push({ reason, points });
+  function penalise(reason: string, points: number, more: Partial<Fault> = {}) {
+    ledger.penalties.push(faultHere(reason, points, more));
     emit("penalty", { reason, points });
+  }
+  function faultHere(reason: string, points: number, more: Partial<Fault>): Fault {
+    const station = phase === "hold" ? stationIdx : nextStopIdx();
+    return { reason, points, clockS, station, beforeM: Math.max(0, stations[station].posM - lastPos), kmh: lastVel * KMH, ...more };
   }
 
   // Record one timetable event (an arrival or a departure) against schedule.
@@ -792,8 +841,8 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
   function scoreTiming(station: Station, kind: "arr" | "dep", scheduledS: number): TimingEntry {
     const lateS = clockS - scheduledS, deltaS = Math.round(lateS);
     signalLateS = Math.max(0, Math.min(signalLateS, lateS));
-    const score = punctualityScore(Math.round(lateS - signalLateS), rules);
-    const entry = { station: station.name, kind, scheduledS, actualS: clockS, deltaS, score };
+    const ownS = Math.round(lateS - signalLateS), score = punctualityScore(ownS, rules);
+    const entry = { station: station.name, kind, scheduledS, actualS: clockS, deltaS, score, keptS: deltaS - ownS };
     ledger.timing.push(entry);
     while (timetableCursor < timetable.length
       && !(timetable[timetableCursor].station === station.name && timetable[timetableCursor].kind === kind)) {
@@ -912,7 +961,7 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
   function commit(idx: number, station: Station, rawErrorM: number) {
     const errorM = Math.round(rawErrorM * 100) / 100;   // scored in centimetres
     const score = station.scored ? stopScore(errorM, rules) : null;
-    if (station.scored) drivePen.jolt += rules.joltWeight * Math.max(0, restDecel - rules.joltFreeMs2);
+    if (station.scored) drivePen.jolt += ways[idx].jolt = rules.joltWeight * Math.max(0, restDecel - rules.joltFreeMs2);
     ledger.stops.push({ station: station.name, errorM, score, overrun: false });
     emit("stop", { station: station.name, errorM, score });
     arriveAt(idx, station);
@@ -974,8 +1023,8 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
     const timingFor = (name: string, kind: "arr" | "dep") =>
       ledger.timing.find((t) => t.station === name && t.kind === kind);
     const stopFor = (name: string) => ledger.stops.find((s) => s.station === name);
-    return stations.map((s) => {
-      const row: StationRow = { name: s.name, km: s.km, arr: null, dep: null, stopErrorM: null, stopScore: null, overrun: false };
+    return stations.map((s, i) => {
+      const row: StationRow = { name: s.name, km: s.km, arr: null, dep: null, stopErrorM: null, stopScore: null, overrun: false, way: wayOf(i) };
       for (const kind of ["arr", "dep"] as const) {
         const offset = s[kind];
         if (offset == null) continue;
@@ -985,6 +1034,7 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
           actualClock: t ? formatClock(t.actualS) : null,
           deltaS: t ? t.deltaS : null,
           score: t ? round1(t.score) : null,
+          keptS: t ? t.keptS : null,
         };
       }
       const st = stopFor(s.name);
@@ -996,6 +1046,16 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
       return row;
     });
   }
+
+  function wayOf(i: number): Way {
+    const { overKmh, rough, roughM, jolt, inKmh, lastS, slow, eb } = ways[i], [most] = [...slow].sort(([, a], [, b]) => b.s - a.s);
+    return {
+      overKmh: round1(overKmh), rough: round1(rough), roughM: Math.round(roughM), jolt: round1(jolt), inKmh: inKmh && round1(inKmh), lastS: round1(lastS), eb,
+      slow: most ? { s: round1(most[1].s), kmh: round1((most[1].m / most[1].forS) * KMH), limitKmh: most[0] } : null,
+    };
+  }
+
+  const faults = () => [...ledger.penalties, ...ledger.spells].sort((a, b) => a.clockS - b.clockS).map((f) => ({ ...f, points: round1(f.points), clockS: round1(f.clockS), beforeM: Math.round(f.beforeM), kmh: round1(f.kmh), ...(f.over && { over: { ...f.over, mostKmh: round1(f.over.mostKmh) } }) }));
 
   function scorecard(): Scorecard {
     const axes = axisScores();
@@ -1027,6 +1087,7 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
       axes,
       penalties: [...byReason.values()],
       penaltyTotal: round1(ledger.penalties.reduce((a, p) => a + p.points, 0) + overspeedPoints()),
+      faults: faults(),
       driving: { jerk: round1(drivePen.jerk), notch: round1(drivePen.notch), jolt: round1(drivePen.jolt) },
       signals: signalled.seen ? { passed: signalled.passed, heldS: Math.round(signalled.heldS) } : null,
       stations: stationRows(),
@@ -1039,8 +1100,8 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
     emit("finished", { scorecard: scorecard() });
   }
 
-  function nextStopIdx() {
-    for (let i = stationIdx; i < stations.length; i++) if (stations[i].stops) return i;
+  function nextStopIdx(from = stationIdx) {
+    for (let i = from; i < stations.length; i++) if (stations[i].stops) return i;
     return stations.length - 1;
   }
 
@@ -1051,7 +1112,8 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
   function engageEb(reason: "player" | "system", cause?: string) {
     ebUntil = clockS + rules.ebLockoutS;
     overspeedSustainedS = 0;
-    if (reason === "system" && cause !== "signal") penalise("system-eb", rules.penSystemEb);   // a signal has its own price
+    if (phase === "running") ways[nextStopIdx()].eb = true;
+    if (reason === "system" && cause !== "signal") penalise("system-eb", rules.penSystemEb, { cause });   // a signal has its own price
     emit("eb", { reason, cause: cause || null, posM: lastPos });
   }
 
@@ -1115,7 +1177,7 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
       missStreak += 1;
       if (p.kind === "device") settleDevice();
       emit("confirm", { kind: p.kind, label: p.label, ok: false });
-      penalise("missed-confirm", rules.penMissedConfirm);
+      penalise("missed-confirm", rules.penMissedConfirm, { label: p.label });
       if (p.ebOnMiss || missStreak >= rules.confirmMissEb) {
         engageEb("system", p.kind === "device" || p.kind === "ats" ? p.kind : "confirm");
       }
@@ -1194,6 +1256,12 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
       return;
     }
     ledger.overspeedS += input.dt;
+    const way = ways[rideTo()], overKmh = kmh - seg.kmh;
+    way.overKmh = Math.max(way.overKmh, overKmh);
+    if (!overspeedOn) ledger.spells.push(faultHere("overspeed", 0, { over: { limitKmh: seg.kmh, mostKmh: overKmh, lower: seg.kmh < limitWas, power: input.notch > 0 } }));
+    const spell = ledger.spells.at(-1)!;
+    spell.points += input.dt * rules.penOverspeedPerS;
+    spell.over!.mostKmh = Math.max(spell.over!.mostKmh, overKmh);
     if (!overspeedOn) { overspeedOn = true; emit("overspeed", { over: true, limitKmh: seg.kmh, kmh }); }
     if (ebLockView().active) return;
     if (!slowing) overspeedSustainedS += input.dt;
@@ -1272,7 +1340,7 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
     if (passedId !== signal.id) {
       passedId = signal.id;
       signalled.passed += 1;
-      penalise("signal-at-danger", rules.penSignal);
+      penalise("signal-at-danger", rules.penSignal, { name: signal.name ?? undefined });
       emit("signal-passed", { name: signal.name, kmh: input.vel * KMH });
       engageEb("system", "signal");
     }
@@ -1288,8 +1356,30 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
     if (isEb && !wasEb) engageEb("player");
     // A single-step handle move is free, and any while the train stands; slamming across the scale on the move is not.
     const steps = Math.abs(input.notch - prevNotch);
-    if (steps > 1 && input.vel > rules.restSpeedMps) drivePen.notch += rules.notchJumpWeight * (steps - 1);
+    if (steps > 1 && input.vel > rules.restSpeedMps) { const off = rules.notchJumpWeight * (steps - 1); drivePen.notch += off; rough(off); }
     prevNotch = input.notch;
+  }
+
+  /** The station the train is going to, or will as soon as it moves. */
+  const rideTo = () => nextStopIdx(phase === "hold" ? stationIdx + 1 : stationIdx);
+  function rough(points: number) {
+    const to = rideTo(), way = ways[to];
+    way.rough += points;
+    if (points > way.roughest) { way.roughest = points; way.roughM = Math.max(0, stations[to].posM - lastPos); }
+  }
+
+  /** How it gets on between stations. What is given away below the limit is not looked at where the train has to brake, or still gains. */
+  function tickWay({ pos, vel, notch, dt }: TickInput, gaining: boolean) {
+    const limitKmh = limitAt(pos)?.kmh ?? Infinity;
+    limitWas = limitKmh;
+    if (phase !== "running" || vel <= rules.restSpeedMps) return;
+    const to = nextStopIdx(), way = ways[to], leftM = stations[to].posM - pos, kmh = vel * KMH;
+    if (leftM <= INBOUND_M) way.inKmh ??= kmh;
+    if (leftM <= LAST_M) way.lastS += dt;
+    else if (kmh < limitKmh && limitKmh < Infinity && notch >= 0 && !(notch > 1 && gaining)) {
+      const had = way.slow.get(limitKmh) ?? { s: 0, forS: 0, m: 0 };
+      way.slow.set(limitKmh, { s: had.s + dt * (1 - kmh / limitKmh), forS: had.forS + dt, m: had.m + vel * dt });
+    }
   }
 
   // Ride quality: the cushion-stop art matters, so watch the acceleration
@@ -1299,7 +1389,9 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
     const moving = input.vel > rules.restSpeedMps;
     const accel = input.dt > 0 ? (input.vel - prevVel) / input.dt : 0;
     if (moving && wasMoving) {
-      drivePen.jerk += rules.jerkWeight * Math.max(0, Math.abs(accel - prevAccel) - rules.jerkFreeMs2);
+      const off = rules.jerkWeight * Math.max(0, Math.abs(accel - prevAccel) - rules.jerkFreeMs2);
+      drivePen.jerk += off;
+      rough(off);
       prevAccel = accel;
     } else if (moving) {
       prevAccel = accel;                      // first moving tick: no step to measure yet
@@ -1398,6 +1490,7 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
     // seek, which is not running — hence the clamp at zero.
     const notchMoved = input.notch !== prevNotch;
     const movedM = Math.max(0, input.pos - lastPos);
+    const gaining = input.vel > lastVel + EPS;
     slowing = input.vel < lastVel - EPS;
     lastPos = input.pos;
     lastVel = input.vel;
@@ -1407,6 +1500,7 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
     tickLimitAhead(input);
     tickRide(input);
     tickLimits(input);
+    tickWay(input, gaining);
     tickSignal(input);
     tickDevice(input, notchMoved, movedM);
     if (phase === "hold") tickHold(input);
@@ -1419,4 +1513,4 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
   return { view, tick, scorecard, rules, startPosM: stations[0].posM };
 }
 
-export { createServiceRunner, joinScorecards, RULES, PENALTY_LABELS, formatClock, parseClock };
+export { createServiceRunner, joinScorecards, RULES, PENALTY_LABELS, INBOUND_M, formatClock, parseClock };

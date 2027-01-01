@@ -43,6 +43,12 @@ per-station results — adopted; HP/EXP/line-unlock juice rejected).
 - **What signals order of the speed is scored as a limit** (same date): at sight, and after a
   yellow signal where there is no Convel. Rules and sources: docs/signalling.md. Running up to
   within 30 m of a train at sight costs as much as a signal passed at danger, 100 points.
+- **The debrief says where points went** (2027-01-01). Every point missing from 100 is put down
+  to one thing at one station, or on the way there. Lateness is carried along the line, so what
+  it costs at later stations is put down to where it arose, until the train is in time again.
+  A reason is given only where the record of the drive bears it; otherwise the debrief says how
+  much was lost, and between which stations. For this the runner keeps what each way to a station
+  was like and where each penalty was given. None of it changes the score.
 - **Ride-quality rate** (settled while building G1, 2026-07-30): the driving
   axis's deductions — jerk, harsh Notch jumps, stop jolt — are divided by the
   Service's station-approach count, not accumulated absolutely. Absolute
