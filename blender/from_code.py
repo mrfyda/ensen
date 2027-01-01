@@ -151,20 +151,20 @@ class Frame:
 
 
 def seen(P, two, eyes, tree, first):
-    """Which triangles an eye can see from before, and which only from behind, being sheets with two sides. `first` is the number of the first of them in `tree`."""
+    """Which triangles an eye can see from before, and which from behind, being sheets with two sides: some are both, for a Driver who bends over sees more than one who sits. `first` is the number of the first of them in `tree`."""
     out = np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0])
-    before = np.any([np.einsum("ij,ij->i", e - P[:, 0], out) > 0 for e in eyes], 0)
-    behind = np.zeros(len(P), bool)
+    fronts = np.array([np.einsum("ij,ij->i", e - P[:, 0], out) > 0 for e in eyes])
+    before, behind = fronts.any(0), np.zeros(len(P), bool)
     if two:
-        for i in np.flatnonzero(~before):
-            # On a large one more places, for all but a corner of it may be hidden.
-            rows = int(np.clip(np.sqrt(np.linalg.norm(out[i])) / 0.06, 1, 12))
+        for i in np.flatnonzero(~fronts.all(0)):
+            # On a long one more places, for all but a corner of it may be hidden.
+            rows = int(np.clip(np.linalg.norm(P[i] - np.roll(P[i], -1, 0), axis=1).max() / 0.02, 1, 30))
             spots = [P[i].T @ np.array((a + 0.1, b + 0.1, rows - a - b + 0.1)) / (rows + 0.3) for a in range(rows + 1) for b in range(rows + 1 - a)] + [P[i].mean(0)]
-            for e in eyes:
+            for e in (e for e, front in zip(eyes, fronts[:, i]) if not front):
                 for spot in spots:
                     way = Vector(spot - e)
                     hit = tree.ray_cast(Vector(e), way.normalized(), way.length + 1e-3)
-                    if hit[2] == first + i or (hit[3] is not None and hit[3] > way.length - 1e-4):
+                    if hit[2] == first + i or (not before[i] and hit[3] is not None and hit[3] > way.length - 1e-4):
                         behind[i] = True
                         break
                 if behind[i]:

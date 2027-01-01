@@ -96,7 +96,7 @@ export default (P: TrainProfile): CabModel => {
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     }),
   };
-  const { v, mesh, block, plate, disc, bar, rod, panel, turned, slab, flat } = cabKit(root, M, { deskY: 0 });
+  const { v, mesh, block, plate, disc, bar, rod, panel, turned, slab, flat, card } = cabKit(root, M, { deskY: 0 });
 
   // ── Faces: each measured (along, up) from the left end of its foot ───────
   interface Face { foot: THREE.Vector3; along: THREE.Vector3; up: THREE.Vector3; out: THREE.Vector3 }
@@ -131,7 +131,7 @@ export default (P: TrainProfile): CabModel => {
   bar(corner.bl, corner.br, 0.012, 0.012, M.blue, 0.0055);
 
   // ── Hood, running back to the glass ──────────────────────────────────────
-  slab([[-0.692, -0.071], [-0.668, -0.004], [-0.61, 0.005], [-0.45, -0.07], [-0.345, -0.118], [0.255, -0.121], [0.342, -0.252], [0.655, -0.158], [0.665, -0.341], [-0.61, -0.312], [-0.708, -0.306], [-0.708, -0.184]],
+  slab([[-0.692, -0.071], [-0.668, -0.004], [-0.61, 0.005], [-0.45, -0.07], [-0.345, -0.118], [0.26, -0.121], [0.347, -0.252], [0.655, -0.158], [0.665, -0.341], [-0.61, -0.312], [-0.708, -0.306], [-0.708, -0.184]],
     HOOD_Y, 0.0115, 0.0045, M.hood, undefined, 0.022);
 
   // ── Desk: a flat top, then a front that rolls over to an upright face ────
@@ -446,6 +446,7 @@ export default (P: TrainProfile): CabModel => {
     jaw.rotation.x = 0.85;
     mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.05, 16).rotateZ(Math.PI / 2), M.steel, [0.006, 0, 0.009], g);
   }
+  const paper = card([0.21, 0.148], { wide: 1920, high: 1353, clear: 85 }, [0, 0, 0.001], [-0.011, -0.05, -0.4], flat(-0.041, 0.13, 0, -0.03));
   // The clear box screwed to the desk's right-hand end.
   {
     const g = new THREE.Group();
@@ -553,7 +554,7 @@ export default (P: TrainProfile): CabModel => {
   mesh(new THREE.BoxGeometry(WALL[1] - DESK_RIGHT, 0.03, 0.004), M.rubber, [(DESK_RIGHT + WALL[1]) / 2, 0.172, -0.177]);
 
   return {
-    group: cab,
+    group: cab, card: paper,
     seat: { behind: 2.08, up: 2.37, right: EYE[0] - MIDDLE_X },
     update(s, dt) {
       const i = read(s, dt);

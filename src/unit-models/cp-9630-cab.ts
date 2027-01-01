@@ -126,7 +126,7 @@ export default (P: TrainProfile): CabModel => {
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     }),
   };
-  const { v, mesh, block, plate, disc, bar, rod, panel, slab, flat, screw } = cabKit(root, M, { deskY: 0 });
+  const { v, mesh, block, plate, disc, bar, rod, panel, slab, flat, screw, card } = cabKit(root, M, { deskY: 0 });
   const flatShape = (pts: Pair[]) => new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
   const lathe = (parent: THREE.Object3D, pts: Pair[], m: THREE.Material, at: Vec = [0, 0, 0], sides = 48) =>
     mesh(new THREE.LatheGeometry(pts.map(([a, b]) => new THREE.Vector2(a, b)), sides).rotateX(Math.PI / 2), m, at, parent);
@@ -277,6 +277,7 @@ export default (P: TrainProfile): CabModel => {
       mesh(new THREE.SphereGeometry(0.0038, 16, 12), M.chrome, b);
     }
   }
+  const paper = card([0.148, 0.21], { wide: 1280, high: 1816, clear: 50 }, [0, 0, 0.001], [0.0035, -0.16, -0.28], flat(-0.7365, 0.2033));
   /** A small stick in a chrome nut, leaning about a point just under the desk. */
   function stick(x: number, z: number, tall: number) {
     const g = flat(x, z, 0);
@@ -371,7 +372,7 @@ export default (P: TrainProfile): CabModel => {
   {
     // Its top, the sloping side with a small dark window, and the ledge behind.
     const A: Vec = [-0.305, 0.194, 0.093], B: Vec = [0.126, 0.189, 0.095], C: Vec = [0.181, 0.173, -0.074], D: Vec = [0.228, 0.085, -0.146], E: Vec = [0.241, 0, -0.111], F: Vec = [0.156, 0, 0.169];
-    quad(M.hood, A, B, C, [-0.305, 0.178, -0.074]); quad(M.hood, [-0.305, 0.178, -0.074], C, D, [-0.42, 0.105, -0.2]);
+    quad(M.hood, [-0.306, 0.194, 0.093], B, C, [-0.306, 0.178, -0.074]); quad(M.hood, [-0.305, 0.178, -0.074], C, D, [-0.42, 0.105, -0.2]);
     quad(M.panel, B, F, E, D, C);
     quad(M.panel, [-0.2937, 0.1868, 0.0877], [-0.4232, 0.1155, -0.0883], [-0.42, 0.105, -0.2], [-0.305, 0.178, -0.074]);
     quad(M.hood, A, [-0.305, 0.178, -0.074], [-0.305, 0.174, -0.074], [-0.305, 0.187, 0.093]);
@@ -542,7 +543,7 @@ export default (P: TrainProfile): CabModel => {
   mesh(new THREE.BoxGeometry(0.06, 0.05, 0.004), M.under, [1.16, 0.097, -0.262]);
 
   return {
-    group: cab,
+    group: cab, card: paper,
     seat: { behind: DESK.behind + EYE[2], up: DESK.up + EYE[1], right: EYE[0] },
     update(s, dt) {
       const i = read(s, dt);

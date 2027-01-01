@@ -6,14 +6,14 @@ What a cab sends again is the pictures and arrays that go to the card anew in a 
 Of a line and of land only what is there alone counts in memory, and not the pictures of surfaces that all of the world shares.
 
 cabs                draws dark  draws lit  triangles  file kB  memory kB  kB sent again
-cp-0350                      5          5      89842      973      57769            133
-cp-9630                      5          5      93616     1074      58167              0
-cp-cpa-4000                  7          8     243483     2222     129658           1232
+cp-0350                      6          6      91084      960      71576            141
+cp-9630                      6          6      97848     1083      70641              0
+cp-cpa-4000                  8          9     255061     2275     143831           1237
 cp-ld-1400                   5          6     109340     1147      43364             84
 cp-le-2600                   7          8     148857     1641     118898          14131
 cp-le-5600                   6          7      98079      998      59474           8440
 cp-udd-450                   6          6      77682      851      58927           1130
-cp-ume-3400                  6          7     131321     1357     106465           7991
+cp-ume-3400                  7          8     139424     1426     119160           7991
 cp-uqe-2300                  7          8      85418      905      84355          26731
 cp-uqe-3500                  7          8      89176      970     126597             10
 cp-utd-592                   6          7     147860     1660     112094           6043
