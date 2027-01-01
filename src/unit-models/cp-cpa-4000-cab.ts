@@ -579,7 +579,7 @@ export default (P: TrainProfile): CabModel => {
   // Where the levers stand: metres from the panel's foot for the brake, angles for the others.
   const RELEASED = 0.222, SERVICE: Pair = [0.279, 0.333], EMERGENCY = 0.395, IDLE = 0.75, FULL_POWER = -0.62;
   const brakeStands = (notch: number) => (notch <= -5 ? EMERGENCY : notch < 0 ? SERVICE[0] + ((SERVICE[1] - SERVICE[0]) * (-notch - 1)) / 3 : RELEASED);
-  let brakeAt = RELEASED, powerAt = IDLE, blink = 0;
+  let brakeAt = RELEASED, powerAt = IDLE;
   const place = () => { brake.position.set(-0.1665 - (brakeAt - 0.2) * 0.035, 0, brakeAt); stick.rotation.x = (brakeAt - 0.3) * 0.9; traction(powerAt); };
   setSpeed(IDLE);
   place();
@@ -598,10 +598,8 @@ export default (P: TrainProfile): CabModel => {
       showMiddle(shown.join(), paintMiddle(...shown));
       showRight(String(Math.round(i.battery)), paintRight(i.battery));
 
-      blink = (blink + dt) % 0.6;
       const light = (row: number, column: number, on: boolean, strength: number) => { lamps[row][column].emissiveIntensity = on ? strength : 0.06; };
       light(2, 1, i.cylinder > 0.2, 2.2);
-      light(2, 2, s.vigilance && blink < 0.3, 2.4);
       light(3, 2, !s.doorsOpen, 1.9);
 
       const k = 1 - Math.exp(-dt * 12), brakeTo = brakeStands(s.notch), powerTo = IDLE + (Math.max(0, s.notch) / 4) * (FULL_POWER - IDLE);

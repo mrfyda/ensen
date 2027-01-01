@@ -16,7 +16,7 @@
 // ESTIMATED: the seat, everything right of the radio, the walls, the ceiling and what is
 // under the desk but its outline; how far each lever moves; that the traction lever brakes
 // behind its red mark, that the gaitered one is the train's brake and the mushroom the
-// emergency's; and which lamp stands for the brakes.
+// emergency's.
 //
 // Built in the desk's own metres: x right from the middle of the lamp column, y up from the
 // desktop, z towards the Driver from the foot of the instrument panel.
@@ -550,7 +550,7 @@ export default (P: TrainProfile): CabModel => {
       cylinders[0](i.cylinderB); cylinders[1](i.cylinderA); supply[0](i.reservoir); supply[1](i.pipe); regulated(i.regulated);
 
       blink += dt;
-      light(2, 0, s.vigilance && blink % 0.5 < 0.25); light(4, 1, i.pipe < 4.7);
+      light(2, 0, s.vigilance && blink % 0.5 < 0.25);
 
       const notch = Math.max(-5, Math.min(4, s.notch)), k = 1 - Math.exp(-dt * 12);
       const to = notch <= -5 ? 0 : LEVER(notch), tilt = BRAKE_TILT(notch), press = notch <= -5 ? 1 : 0;
