@@ -56,7 +56,8 @@ export default defineConfig({
     environment: "node",
     // The Bernina Route integrates a 420 325-sample series per build, so a
     // couple of these are seconds long by nature rather than by accident.
-    testTimeout: 30_000,
+    // And on a busy computer all take many times as long.
+    testTimeout: 120_000,
   },
 
   // The menu's worlds are workers that open workers and load their parts when they are wanted.

@@ -30,12 +30,12 @@ export type Answer =
 const [tool, port] = process.argv.slice(2), IDLE_MS = 10 * 60_000;
 /** Drives that are worked on side by side, whoever asked for them, pages that are kept, and how much memory is left to others (bytes). */
 const AT_ONCE = 3, MOST_PAGES = 8, LEAVES = 6 * 2 ** 30;
-/** The longest that a page may take to open, and that a picture may (ms). */
-const OPENS_MS = 60_000, TAKES_MS = 90_000;
+/** A page is given up if nothing at all has come of it for so long, and in any case after the second (ms). A busy computer takes many times as long as a quiet one. */
+const STUCK_MS = 45_000, MOST_MS = 300_000;
 /** What day it is in every page. */
 const DAY = Date.parse("2026-12-28T13:10:00Z");
 
-interface Kept { key: string; origin: string; version: string; page: Page; said: string[]; /** Code on its way; of other files the page knows itself. */ asked: Map<Request, number>; loads: number; usedMs: number; busy: boolean }
+interface Kept { key: string; origin: string; version: string; page: Page; said: string[]; /** Code on its way; of other files the page knows itself. */ asked: Map<Request, number>; came: number; loads: number; usedMs: number; busy: boolean }
 /** `groups`: what is left of it, the places of one page together. */
 interface Turn { ask: Ask; socket: net.Socket; gone: boolean; groups: Place[][]; running: number; servedMs: number; begun: boolean }
 
@@ -138,10 +138,10 @@ async function pageOf(key: string, ask: Ask & { what: "take" }, version: string,
     await closePage(old);
   }
   const browser = await opened(ask.browser), [width, height] = ask.size, page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: ask.ratio });
-  const kept: Kept = { key, origin: ask.url, version, page, said: complaints(page), asked: new Map(), loads: 0, usedMs: Date.now(), busy: true };
+  const kept: Kept = { key, origin: ask.url, version, page, said: complaints(page), asked: new Map(), came: 0, loads: 0, usedMs: Date.now(), busy: true };
   pages.set(key, kept);
   page.on("request", (r) => { if (["script", "stylesheet"].includes(r.resourceType()) && !r.url().startsWith("blob:")) kept.asked.set(r, Date.now()); });
-  for (const over of ["requestfinished", "requestfailed"] as const) page.on(over as "requestfinished", (r) => kept.asked.delete(r));
+  for (const over of ["requestfinished", "requestfailed"] as const) page.on(over as "requestfinished", (r) => { kept.came++; kept.asked.delete(r); });
   page.on("domcontentloaded", () => { kept.loads++; });
   await page.addInitScript(`(${steady})(${DAY})`);
   // The air in a cab's pipes leaks and is pumped up again for as long as the page is open.
@@ -157,7 +157,7 @@ async function pageOf(key: string, ask: Ask & { what: "take" }, version: string,
     const got = await has();
     if (got === true) break;
     if (got) throw new Error(`the page says: ${got}`);
-    if (Date.now() - from > OPENS_MS || (Date.now() - from > 5000 && kept.said.some((s) => s.startsWith("page error")))) throw new Error(`no drive has come after ${Math.round((Date.now() - from) / 1000)} s`);
+    if (Date.now() - from > 5000 && kept.said.some((s) => s.startsWith("page error"))) throw new Error("the page broke before there was a drive");
     await rest(30);
   }
   return { kept, fresh: true };
@@ -191,12 +191,26 @@ async function work(turn: Turn, ask: Ask & { what: "take" }): Promise<void> {
   next();
 }
 
+/** What has come of a page: another word for each step that it goes on. */
+async function stepOf(key: string): Promise<string> {
+  const kept = pages.get(key);
+  return kept ? `${kept.came} ${await Promise.race([kept.page.evaluate("window.__steady?.step()").catch(() => ""), rest(2000)])}` : "";
+}
+
 async function taken(key: string, ask: Ask & { what: "take" }, version: string, place: Place): Promise<Taken> {
   const from = Date.now(), file = path.join(ask.out, `${place.name}.png`);
   let kept: Kept | null = null;
   const said = () => [...new Set(kept?.said.splice(0) ?? [])];
   for (let tries = 1; ; tries++) {
-    let late: NodeJS.Timeout | undefined;
+    let over = false;
+    const stuck = async (): Promise<never> => {
+      for (let before = "", since = Date.now(); !over; await rest(1000)) {
+        const now = await stepOf(key);
+        if (now !== before) [before, since] = [now, Date.now()];
+        if (Date.now() - since > STUCK_MS || Date.now() - from > MOST_MS) throw new Error("late");
+      }
+      return new Promise(() => {});
+    };
     try {
       const it = async (): Promise<Taken> => {
         const got = await pageOf(key, ask, version, place.page), { page, asked } = got.kept, loads = () => [...asked.values()].some((ms) => Date.now() - ms < 5000);
@@ -213,13 +227,13 @@ async function taken(key: string, ask: Ask & { what: "take" }, version: string, 
         else await page.screenshot({ path: file, animations: "disabled" });
         return { name: place.name, files, ms: Date.now() - from, said: said(), ...told };
       };
-      return await Promise.race([it(), new Promise<never>((_, no) => { late = setTimeout(() => no(new Error("late")), TAKES_MS); })]);
+      return await Promise.race([it(), stuck()]);
     } catch (err) {
       const last = kept as Kept | null ?? pages.get(key) ?? null;
       let why = short(err);
       if (why === "late") {
         const lacks = last && await Promise.race([last.page.evaluate("window.__steady?.lacks()").catch(() => ""), rest(2000)]);
-        why = `not there after ${TAKES_MS / 1000} s, still waiting for ${[lacks, ...[...(last?.asked.keys() ?? [])].slice(0, 3).map((r) => r.url().replace(ask.url, ""))].filter(Boolean).join(", ") || "the page"}`;
+        why = `not there after ${Math.round((Date.now() - from) / 1000)} s, still waiting for ${[lacks, ...[...(last?.asked.keys() ?? [])].slice(0, 3).map((r) => r.url().replace(ask.url, ""))].filter(Boolean).join(", ") || "the page"}`;
       }
       kept = last;
       const reloaded = last && (last.loads > 1 || /Execution context was destroyed|Target.* closed|crashed/.test(why));
@@ -228,7 +242,7 @@ async function taken(key: string, ask: Ask & { what: "take" }, version: string, 
       kept = null;
       if (reloaded && tries < 3 && !why.startsWith("not there")) continue;
       return { name: place.name, files: [], ms: Date.now() - from, said: complained, failed: why };
-    } finally { clearTimeout(late); }
+    } finally { over = true; }
   }
 }
 

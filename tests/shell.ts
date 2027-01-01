@@ -104,7 +104,16 @@ export function holes(skin: Skin, view: View, least: number, solid: (x: number, 
     if (p >= wide) stack.push(p - wide);
     if (p < wide * (high - 1)) stack.push(p + wide);
   }
-  const through = (p: number) => { const w = view.place(p), { from: d } = view; for (let t = -32; t < 32; t += 0.04) if (solid(w[0] + t * d[0], w[1] + t * d[1], w[2] + t * d[2])) return true; return false; };
+  // What is well inside is within the corners of it all, and past those nothing has to be tried.
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], FROM = -32, STEP = 0.04;
+  for (let i = 0; i < skin.at.length; i++) { lo[i % 3] = Math.min(lo[i % 3], skin.at[i]); hi[i % 3] = Math.max(hi[i % 3], skin.at[i]); }
+  const through = (p: number) => {
+    const w = view.place(p), { from: d } = view;
+    let [a, b] = [FROM, -FROM];
+    for (let j = 0; j < 3; j++) { const [s, t] = [(lo[j] - w[j]) / d[j], (hi[j] - w[j]) / d[j]]; a = Math.max(a, Math.min(s, t)); b = Math.min(b, Math.max(s, t)); }
+    for (let n = Math.max(0, Math.ceil((a - FROM) / STEP)), t = FROM + n * STEP; t <= b; t = FROM + ++n * STEP) if (solid(w[0] + t * d[0], w[1] + t * d[1], w[2] + t * d[2])) return true;
+    return false;
+  };
   for (let p = 0; p < bad.length; p++) bad[p] = tri[p] >= 0 ? back[p] : beside[p] || !through(p) ? 0 : 1;
   for (let p = 0; p < bad.length; p++) {
     if (!bad[p]) continue;

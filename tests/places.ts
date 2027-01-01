@@ -180,7 +180,7 @@ const LISTS: Record<string, string[]> = {
   all: [
     ...Object.keys(TYPES).flatMap((t) => [`seat-${t},day`, `seat-${t},night`, `type-${t},day`, `tail-${t},dusk`]),
     "river-ahead,day", "river-side,day", "river-bridge,late", "sea-side,late", "norte-ahead,day", "country-seat,dusk", "vouga-ahead,day", "houses-near,night", "meet-beside,day", "cascais-platform,day", "lisbon-platform,night", "campanha-canopy,day", "ferrao-canopy,day",
-    "tunnel-ahead,day", "mouth-out,day", "japan-ahead,day", "japan-station,night", "home", "menu-drive", "menu-watch", "menu-depot", "menu-rides", "depot-3500", "display", "display-timetable", "debrief", "film-town",
+    "tunnel-ahead,day", "mouth-out,day", "japan-ahead,day", "japan-station,night", "home", "menu-drive", "menu-watch", "menu-depot", "menu-rides", "depot-9630", "display", "display-timetable", "debrief", "film-town",
   ],
   ...Object.fromEntries(Object.keys(TYPES).map((t) => [`train-${t}`, [
     `seat-${t},day`, `seat-${t},dusk`, `seat-${t},night`, ...["desk", "headleft", "headright", "up"].map((h) => `seat-${t},day,${h}`), `seat-${t},night,desk`, `type-${t},day`, `type-${t},night`, `tail-${t},day`, `tail-${t},night`, `flank-${t},day`, `depot-${t}`,

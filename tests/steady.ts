@@ -17,7 +17,7 @@ export function steady(day: number, worker = "", address = location.href): void 
     /** Pictures are made one after another by themselves. */
     going: true, coarse: false,
     /** Milliseconds since the page began, for all that runs in it. */
-    time: 0, now: real.now, draws: 0, triangles: 0, programs: 0, asked: 0, made: 0, reads: 0, quiet: 0, /** Of a worker: that it has a canvas. */ paints: false, missing: [] as string[],
+    time: 0, now: real.now, draws: 0, triangles: 0, programs: 0, asked: 0, made: 0, reads: 0, quiet: 0, seen: false, /** Of a worker: that it has a canvas. */ paints: false, missing: [] as string[],
     /** Workers that draw, and whether each has come to rest. */
     drawing: new Map<string, { still: boolean; draws: number; triangles: number }>(),
     frame(ms = STEP_MS) {
@@ -28,13 +28,16 @@ export function steady(day: number, worker = "", address = location.href): void 
     },
     rest: (ms: number) => new Promise<void>((done) => { if (ms) { setTimeout(done, ms); return; } const c = new MessageChannel(); c.port1.onmessage = () => done(); c.port2.postMessage(0); }),
     /** What makes other trains ready, a little in each picture (train-forms.ts): it is known only from within. */
-    forms: null as Page, watches: false, trainsReady: null as Promise<void> | null,
+    forms: null as Page, watches: false,
+    /** For a picture there are no models of them. One near by is shown as its model until it is a little further off than where that began: so each begins anew, wherever the camera was before. */
+    blind: false, trainsReady: null as Promise<void> | null,
     async watch() {
       const from = performance.getEntriesByType("resource").find(({ name }) => /\/train-forms\.ts/.test(name));
       if (!from || S.watches) return;
       S.watches = true;
-      const { prototype } = (await import(from.name)).TrainForms, { work } = prototype;
+      const { prototype } = (await reading(import(from.name))).TrainForms, { look, work } = prototype;
       prototype.work = function () { S.forms = this; work.call(this); };
+      prototype.look = function (kind: unknown) { const it = look.call(this, kind); return S.blind ? null : it; };
     },
     /** Until all that were asked for are ready. */
     async trains(between = () => {}) {
@@ -45,12 +48,15 @@ export function steady(day: number, worker = "", address = location.href): void 
         for (await S.rest(0); !over; between()) for (let i = 0; i < 40 && !over; i++) { S.forms.work(); await S.rest(0); }
       }
     },
-    lacks: () => [S.asked > S.made ? `${S.asked - S.made} parts of the world` : "", S.reads ? `${S.reads} files` : "", ...[...S.drawing].filter(([, d]) => !d.still).map(([id]) => `the ${id.split(" ")[0]} to come to rest`)].filter(Boolean).join(", "),
+    /** Another word for each thing that came, and while the picture settles for each picture. */
+    settling: false, runs: false,
+    step: () => [S.asked, S.made, S.reads, S.programs, S.settling ? S.time : 0].join(),
+    lacks: () => [S.runs ? "the end of the script that was given" : "", S.asked > S.made ? `${S.asked - S.made} parts of the world` : "", S.reads ? `${S.reads} files` : "", ...[...S.drawing].filter(([, d]) => !d.still).map(([id]) => `the ${id.split(" ")[0]} to come to rest`)].filter(Boolean).join(", "),
   };
-  let due: [number, FrameRequestCallback][] = [], ids = 0, a = 7, drawn = false, calls = 0;
+  let due: [number, FrameRequestCallback][] = [], ids = 0, a = 7, drawn = false, calls = 0; const grids = new Map<number, number>();
   // Each stretch of work begins with the same numbers, in whatever order they come. What is added at the end of each is for the names three.js makes of them, no two of which may be the same.
   Math.random = () => {
-    if (!drawn) queueMicrotask(() => { a = 7; drawn = false; });
+    if (!drawn) queueMicrotask(() => { a = 7; drawn = false; grids.clear(); });
     drawn = true;
     a = (a + 0x6d2b79f5) | 0;
     let t = Math.imul(a ^ (a >>> 15), 1 | a), own = Math.imul(++calls, 0x9e3779b1);
@@ -61,6 +67,14 @@ export function steady(day: number, worker = "", address = location.href): void 
   for (const canvas of [self.HTMLCanvasElement, self.OffscreenCanvas].filter(Boolean)) {
     const { getContext } = canvas.prototype;
     canvas.prototype.getContext = function (kind: string, ...more: unknown[]) { if (kind === "2d") a = 7; return getContext.call(this, kind, ...more); };
+  }
+  // Nor a texture of noise, which whoever needs it first has made: it is made of lists of chance.
+  for (const list of [Array, Float32Array] as Page[]) {
+    const { from } = list;
+    list.from = function (of: ArrayLike<unknown>, each?: unknown, ...more: unknown[]) {
+      if (each === Math.random) { const n = of.length, times = grids.get(n) ?? 0; grids.set(n, times + 1); a = 7 + 31 * n + times; }
+      return from.call(this, of, each, ...more);
+    };
   }
   performance.now = () => S.time;
   // A drive is made ready with coarse pictures, and only the last are as sharp as they were asked for.
@@ -116,9 +130,11 @@ export function steady(day: number, worker = "", address = location.href): void 
   function loop() {
     if (!worker) { if (S.going) { S.frame(1000 / 60); real.raf(loop); } return; }
     S.frame();
+    S.blind = false;
     if (!S.watches && S.quiet % 20 === 0) void S.watch();
-    // The menu makes no picture of a train that stands until it is told that it is seen again.
-    if (S.forms && S.forms.queue !== S.trainsReady) void reading(S.trains()).then(() => { for (const rest of [true, false]) self.dispatchEvent(new MessageEvent("message", { data: { rest } })); });
+    if (S.forms && S.forms.queue !== S.trainsReady) void reading(S.trains());
+    // The menu makes no picture of what stands until it is told that it is seen again: once all is there it is.
+    if (S.watches && S.quiet === 100 && !S.seen) { S.seen = S.blind = true; for (const rest of [true, false]) self.dispatchEvent(new MessageEvent("message", { data: { rest } })); }
     S.quiet = S.asked > S.made || S.reads ? 0 : S.quiet + 1;
     if (S.quiet < STILL) { if (S.quiet && S.quiet < STILL - 4) void S.rest(0).then(loop); else real.raf(loop); return; }
     S.quiet = -1;
@@ -127,6 +143,7 @@ export function steady(day: number, worker = "", address = location.href): void 
   function goOn(anew = false) {
     if (S.quiet >= 0) { if (anew) S.quiet = Math.min(S.quiet, 1); return; }
     S.quiet = 0;
+    S.seen = false;
     line.postMessage({ id: worker, still: false, draws: 0, triangles: 0 });
     real.raf(loop);
   }
@@ -141,7 +158,7 @@ export async function arrive(p: Place, fresh: boolean): Promise<void> {
   const w = window as Page, S = w.__steady, e = w.__ensen, until = async (there: () => boolean, apartMs = 8) => { while (!there()) { S.frame(filmed() ? apartMs : undefined); await S.rest(apartMs); } };
   // A film comes in the time that it takes.
   const filmed = () => e?.shows === "film";
-  S.going = false;
+  S.going = S.settling = false;
   S.coarse = !!e;
   if (S.unpaused) { S.unpaused = false; dispatchEvent(new KeyboardEvent("keydown", { key: "p" })); }
   S.cover ??= document.head.appendChild(document.createElement("style"));
@@ -205,9 +222,9 @@ export async function arrive(p: Place, fresh: boolean): Promise<void> {
   if (fresh && (p.keys || p.run)) {
     for (const k of p.keys ?? []) { key(k); S.frame(); await S.rest(0); }
     if (p.run) {
-      let runs = true;
-      const done = new Function("__ensen", `return (async () => { ${p.run} })()`)(e).finally(() => { runs = false; });
-      await until(() => !runs);
+      S.runs = true;
+      const done = new Function("__ensen", `return (async () => { ${p.run} })()`)(e).finally(() => { S.runs = false; });
+      await until(() => !S.runs);
       await done;
     }
   }
@@ -241,10 +258,12 @@ export async function arrive(p: Place, fresh: boolean): Promise<void> {
 /** Draws anew what is kept from one picture to the next, and goes on until the picture stands still. */
 export async function settle(p: Place): Promise<Told> {
   const w = window as Page, S = w.__steady, e = w.__ensen, v = e?.outside, wide = 320, high = 180;
+  S.settling = true;
   if (v && S.sun) {
     const [day, lat, lon] = S.sun, moment = S.moment ? new Date(S.moment) : day;
     v.__at(new Date(+moment + 43_200_000), lat, lon); v.__at(moment, lat, lon);
   }
+  S.blind = true; S.frame(); S.blind = false;
   // Each shadow map is as of the moment when it was drawn last.
   const redraw = () => { if (v && e.shows === "world" && !e.finished) v.inCab(e.view === "driver"); };
   redraw();

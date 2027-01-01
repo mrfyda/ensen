@@ -26,10 +26,11 @@ export function folderAt(url: string): string | null {
 
 /** Another word for every change to what a page of the game is made of. */
 export function versionOf(folder: string | null): string {
-  if (!folder) return crypto.randomUUID();
+  // Of what git does not know nobody can say whether it is still the same.
+  try { git(folder!, "rev-parse", "HEAD"); } catch { return crypto.randomUUID(); }
   const own = (line: string) => !/\t(tests|docs|tools|blender|\.\w+|\w+\.md)$/.test(line), paths = [".", ":!tests", ":!docs", ":!tools", ":!blender", ":!*.md"];
-  const changed = git(folder, "status", "--porcelain", "-z", "--no-renames", "--", ...paths).split("\0").filter(Boolean).map((l) => { const s = fs.statSync(path.join(folder, l.slice(3)), { throwIfNoEntry: false }); return `${l} ${s?.mtimeMs} ${s?.size}`; });
-  return crypto.createHash("sha1").update([...git(folder, "ls-tree", "HEAD").split("\n").filter(own), ...changed].join("\n")).digest("hex").slice(0, 12);
+  const changed = git(folder!, "status", "--porcelain", "-z", "--no-renames", "--", ...paths).split("\0").filter(Boolean).map((l) => { const s = fs.statSync(path.join(folder!, l.slice(3)), { throwIfNoEntry: false }); return `${l} ${s?.mtimeMs} ${s?.size}`; });
+  return crypto.createHash("sha1").update([...git(folder!, "ls-tree", "HEAD").split("\n").filter(own), ...changed].join("\n")).digest("hex").slice(0, 12);
 }
 
 /** What a folder has of the data, and where each really is. */
