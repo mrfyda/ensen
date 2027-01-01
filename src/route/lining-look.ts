@@ -5,15 +5,14 @@
 
 import * as THREE from "three";
 
-import { masonryPictures } from "./masonry-look.ts";
-import { surfacePicture } from "./surface-pictures.ts";
 import { TUNNEL_LAMPS } from "./tunnel-lining.ts";
 import { shutOut } from "./tunnels.ts";
 
+import type { Masonry, MasonryLooks } from "./masonry-look.ts";
 import type { Lining } from "./tunnel-lining.ts";
 
 interface Look {
-  picture: Parameters<typeof masonryPictures>[0];
+  picture: Masonry;
   /** Its colour on the whole, and how much of the picture's own colours and contrast is left. */
   tint: [number, number, number]; own: number;
   soot: number; lime: number;
@@ -49,17 +48,11 @@ const LAMPS = `
     return light * sum * 2.4;
   }`;
 
-const seep = { value: null as THREE.Texture | null };
-const made = new Map<Lining, THREE.MeshStandardMaterial>();
-
-/** One material for all that is lined with the same. */
-export function liningLook(name: Lining): THREE.MeshStandardMaterial {
-  let m = made.get(name);
-  if (m) return m;
-  const { picture, tint, own, soot, lime, seamM, relief } = LOOKS[name], { map, normalMap } = masonryPictures(picture);
-  seep.value ??= surfacePicture("seep", 0x800080, true);
-  m = new THREE.MeshStandardMaterial({ map, normalMap, normalScale: new THREE.Vector2(relief, relief), vertexColors: true, roughness: 0.93 });
-  const uniforms = { seepMap: seep, liningTint: { value: new THREE.Vector4(...tint, own) }, liningWear: { value: new THREE.Vector3(soot, lime, seamM) } };
+/** The material of a kind of lining, `seep` being where it is damp. */
+export function liningLook(name: Lining, masonry: MasonryLooks, seep: THREE.Texture): THREE.MeshStandardMaterial {
+  const { picture, tint, own, soot, lime, seamM, relief } = LOOKS[name], { map, normalMap } = masonry.picturesOf(picture);
+  const m = new THREE.MeshStandardMaterial({ map, normalMap, normalScale: new THREE.Vector2(relief, relief), vertexColors: true, roughness: 0.93 });
+  const uniforms = { seepMap: { value: seep }, liningTint: { value: new THREE.Vector4(...tint, own) }, liningWear: { value: new THREE.Vector3(soot, lime, seamM) } };
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.vertexShader = shader.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 cross;\nvarying vec4 vCross;\nvarying vec2 vWall;").replace("#include <uv_vertex>", "#include <uv_vertex>\nvCross = cross;\nvWall = uv;");
@@ -84,6 +77,5 @@ export function liningLook(name: Lining): THREE.MeshStandardMaterial {
       .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * RECIPROCAL_PI * fromTunnelLamps(vCross, vWall.x);");
   };
   m.customProgramCacheKey = () => "lining";
-  made.set(name, shutOut(m));
-  return m;
+  return shutOut(m);
 }

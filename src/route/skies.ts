@@ -52,10 +52,10 @@ export async function cloudPicture({ clouds }: SkyKind): Promise<THREE.Texture |
   return t;
 }
 
-const none = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
-none.needsUpdate = true;
+export const noClouds = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
+noClouds.needsUpdate = true;
 /** What every shader that shows or mirrors the sky reads, with haze.ts: the colour overhead, the clouds, how much of them has come, and their light by day. */
-export const skyLook = { skyTop: { value: new THREE.Color() }, cloudMap: { value: none as THREE.Texture }, cloudy: { value: 0 }, cloudSun: { value: new THREE.Color() }, sunBare: { value: 1 } };
+export const skyLook = { skyTop: { value: new THREE.Color() }, cloudMap: { value: noClouds as THREE.Texture }, cloudy: { value: 0 }, cloudSun: { value: new THREE.Color() }, sunBare: { value: 1 } };
 
 /** The brightest a cloud is written as in its picture. */
 const MOST = 1.8;

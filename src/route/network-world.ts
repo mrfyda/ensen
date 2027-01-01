@@ -69,7 +69,7 @@ type Length = Extract<Made, { what: "length" }>;
 export function createNetworkWorld(run: WorldRun, cellM: number, makers = openMakers()): Promise<NetworkWorld> {
   for (const { worker } of makers) worker.postMessage({ start: run } satisfies Request);
   const line = new Alignment({ ...run.track, ground: { rowM: ROW_M, across: [], z: [] } });
-  const root = new THREE.Group(), mesher = new Mesher(), S = createLandSurfaces(cellM), items = new Map<string, Item>();
+  const root = new THREE.Group(), mesher = new Mesher(), S = createLandSurfaces(cellM, mesher.masonry), items = new Map<string, Item>();
   let tunnels = new Tunnels(line, []), source: Scenery["source"] | null = null, queue: Wanted[] = [], settling = true;
   let uploads: { item: Item; bytes: number; run: () => void }[] = [], planned = NaN, stood = NaN, seen = 1, clock = 0;
   const at = { s: 0, x: 0, y: 0, nose: { x: 0, y: 0, z: 0 } };

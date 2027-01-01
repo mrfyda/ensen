@@ -32,7 +32,7 @@ export class CabOutliner {
     if (this.taking || !steady || now - this.takenAt < APART_S || (this.outline && holds(pose, this.outline.pose))) return;
     this.taking = true;
     this.takenAt = now;
-    createImageBitmap(canvas, { resizeWidth: WIDE, resizeHeight: HIGH, resizeQuality: "low" }).then((picture) => { this.outline = { picture, pose }; }, () => {}).finally(() => { this.taking = false; });
+    createImageBitmap(canvas, { resizeWidth: WIDE, resizeHeight: HIGH, resizeQuality: "low" }).then((picture) => { this.outline?.picture.close(); this.outline = { picture, pose }; }, () => {}).finally(() => { this.taking = false; });
   }
 }
 
@@ -66,7 +66,6 @@ export class CabMask {
     const { solid } = this.mesh.material.uniforms, t = new THREE.Texture(outline.picture);
     solid.value?.dispose();
     Object.assign(t, { generateMipmaps: false, minFilter: THREE.LinearFilter, premultiplyAlpha: false, needsUpdate: true });
-    t.onUpdate = () => outline.picture.close();
     solid.value = t;
   }
 

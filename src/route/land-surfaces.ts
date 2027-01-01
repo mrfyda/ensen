@@ -6,7 +6,7 @@ import * as THREE from "three";
 import { EARTH, EARTH_M, earthLooks } from "./earth-look.ts";
 import { facingsTexture } from "./facings.ts";
 import { shutOut } from "./tunnels.ts";
-import { masonry, matte } from "./masonry-look.ts";
+import { matte } from "./masonry-look.ts";
 import { roadLook } from "./road-look.ts";
 import { BANK, SHORE, shoreLook } from "./shore-look.ts";
 import { EDGE_M, LEVEL, mulberry, RISES, STEEPEST, VINES_APART_M, WIDEST_M } from "./land-things.ts";
@@ -14,6 +14,7 @@ import { fromUnder, waterSurface } from "./water.ts";
 import { groundTexture } from "./world-surfaces.ts";
 
 import type { Rock } from "./earth-look.ts";
+import type { MasonryLooks } from "./masonry-look.ts";
 
 /** Metres the grass's texture repeats over: a whole number of them in a tile. */
 const GRAIN_M = 625 / 39;
@@ -54,7 +55,7 @@ export function thinOut<M extends THREE.Material>(m: M): M {
   return m;
 }
 
-export function createLandSurfaces(cellM: number): LandSurfaces {
+export function createLandSurfaces(cellM: number, masonry: MasonryLooks): LandSurfaces {
   const grain = groundTexture(), earth = earthLooks(), facings = facingsTexture(), windows = { value: 0 };
 
   /** Leaves out what lies in tiles that are there in full. */
@@ -113,7 +114,7 @@ export function createLandSurfaces(cellM: number): LandSurfaces {
       return leaveOut(matte(m), gone);
     },
     roads: roadLook(),
-    walls: { rubble: masonry("rubble"), ashlar: masonry("ashlar"), plaster: masonry("formwork") },
+    walls: { rubble: masonry.of("rubble"), ashlar: masonry.of("ashlar"), plaster: masonry.of("formwork") },
     water: waterSurface(),
     sea: Object.assign(waterSurface(), { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 4 }),
     windows,

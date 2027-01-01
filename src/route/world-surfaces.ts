@@ -9,13 +9,14 @@ import { fillText } from "../unit-models/lettering.ts";
 import { FLAT, surfacePicture } from "./surface-pictures.ts";
 import { coversSky, mirrored, throwsShadow } from "./layers.ts";
 import { liningLook } from "./lining-look.ts";
-import { masonry } from "./masonry-look.ts";
+import { MasonryLooks } from "./masonry-look.ts";
 import { sleeperShape } from "./track-bed.ts";
 import { STONE_SHAPES, stoneShape } from "./track-stones.ts";
 import { LININGS, TUNNEL_LAMPS } from "./tunnel-lining.ts";
 import { shutOut } from "./tunnels.ts";
 import { tuftShape } from "./world-parts.ts";
 
+import type { Lining } from "./tunnel-lining.ts";
 import type { Board, Inner, Part, Surface } from "./world-parts.ts";
 
 /** What passes is as sharp as in a picture taken in so long (s), and never blurred by more than the second (m), or sleepers would run into one. */
@@ -139,7 +140,10 @@ function steelwork(m: THREE.MeshStandardMaterial): THREE.MeshStandardMaterial {
 
 export type Surfaces = Record<Exclude<Surface, "wire">, THREE.MeshStandardMaterial> & { wire: THREE.MeshBasicMaterial };
 
-function createSurfaces(): Surfaces {
+function createSurfaces(masonry: MasonryLooks): Surfaces {
+  const seep = surfacePicture("seep", 0x800080, true), linings = new Map<Lining, THREE.MeshStandardMaterial>();
+  /** One material for all that is lined with the same. */
+  const lining = (of: Lining) => linings.get(of) ?? linings.set(of, liningLook(of, masonry, seep)).get(of)!;
   const concrete = concreteTexture(), rail = surfacePicture("rail", 0x6b5142), ofRail = surfacePicture("rail-metal", 0xff8080, true);
   /** What has a picture of its colour and one of its relief. */
   const pictured = (name: string, plain: number, more: THREE.MeshStandardMaterialParameters = {}) => new THREE.MeshStandardMaterial({ map: surfacePicture(name, plain), normalMap: surfacePicture(`${name}-normal`, FLAT, true), roughness: 0.95, ...more });
@@ -165,13 +169,13 @@ function createSurfaces(): Surfaces {
     wire: new THREE.MeshBasicMaterial({ color: 0x1d1a18, side: THREE.DoubleSide }),
     deck: shutOut(new THREE.MeshStandardMaterial({ map: concrete, color: 0xb5b0a6, roughness: 0.9, side: THREE.DoubleSide })),
     ground: shutOut(new THREE.MeshStandardMaterial({ map: groundTexture(), roughness: 1, side: THREE.DoubleSide, vertexColors: true }), "ground"),
-    ashlar: masonry("ashlar"), formwork: masonry("formwork"), dressed: masonry("dressed"),
+    ashlar: masonry.of("ashlar"), formwork: masonry.of("formwork"), dressed: masonry.of("dressed"),
     grass: shutOut(new THREE.MeshStandardMaterial({ map: tuftTexture(), color: 0xe6dec2, alphaTest: 0.35, alphaToCoverage: true, roughness: 1 })),
     painted: shutOut(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.6, metalness: 0.1 })),
-    lampglass: alwaysLit(shutOut(new THREE.MeshStandardMaterial({ color: 0xd8dad8, roughness: 0.4, emissive: 0xffe2b0, emissiveIntensity: 0 }))), "concrete lining": liningLook("concrete"),
+    lampglass: alwaysLit(shutOut(new THREE.MeshStandardMaterial({ color: 0xd8dad8, roughness: 0.4, emissive: 0xffe2b0, emissiveIntensity: 0 }))), "concrete lining": lining("concrete"),
   };
   // Of one kind they are all one program: the others and their pictures are made when a tunnel is.
-  for (const of of LININGS) if (of !== "concrete") Object.defineProperty(all, `${of} lining`, { enumerable: false, get: () => liningLook(of) });
+  for (const of of LININGS) if (of !== "concrete") Object.defineProperty(all, `${of} lining`, { enumerable: false, get: () => lining(of) });
   return all as typeof all & Record<Inner, THREE.MeshStandardMaterial>;
 }
 
@@ -211,7 +215,8 @@ const MIRRORED = new Set<Surface>(["ground", "concrete", "cement", "mast", "deck
 
 /** Makes meshes of parts, and unmakes them. */
 export class Mesher {
-  readonly surfaces = createSurfaces();
+  readonly masonry = new MasonryLooks();
+  readonly surfaces = createSurfaces(this.masonry);
   private readonly tuft = tuftShape();
   private readonly stones = Array.from({ length: STONE_SHAPES }, (_, k) => stoneShape(k));
   private readonly sleepers = new Map<string, THREE.BufferGeometry>();

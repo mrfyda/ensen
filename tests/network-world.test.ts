@@ -16,7 +16,7 @@ import type { Answer, PackedGeometry, Request } from "../src/route/world-worker.
 paintNothing();
 vi.stubGlobal("ImageBitmap", class {});
 vi.stubGlobal("fetch", () => new Promise(() => {}));              // no leaves
-const { createNetworkWorld } = await import("../src/route/network-world.ts");
+const { createNetworkWorld } = await import("../src/route/network-world.ts"), { Mesher } = await import("../src/route/world-surfaces.ts"), { LININGS } = await import("../src/route/tunnel-lining.ts");
 
 type Sheet = [west: number, south: number, east: number, north: number];
 /** Something flat, as a worker sends it. */
@@ -55,4 +55,20 @@ test("whoever is told that something was built is told of all the ground it cove
   assert.ok(pieces > 20 && told.length === pieces, `told of ${told.length} pieces of ${pieces}`);
   for (const [west, south, east, north] of covered) assert.ok(told.some((t) => t[0] <= west && t[1] <= south && t[2] >= east && t[3] >= north), `nobody is told of ${[west, south, east, north].map(Math.round)}`);
   world.dispose();
+});
+
+/** The pictures that a world's surfaces come with, but for those that are numbers made here: these stay when the card has had them. */
+function pictures({ surfaces }: InstanceType<typeof Mesher>): Set<THREE.Texture> {
+  const all = [...Object.values(surfaces), ...LININGS.map((of) => surfaces[`${of} lining`])].flatMap((m) => {
+    const shader = { uniforms: {} as Record<string, THREE.IUniform>, vertexShader: "", fragmentShader: "" };
+    m.onBeforeCompile(shader as THREE.WebGLProgramParametersWithUniforms, null!);
+    return [...Object.values(m), ...Object.values(shader.uniforms).map(({ value }) => value)];
+  });
+  return new Set(all.filter((it): it is THREE.Texture => it instanceof THREE.Texture && !(it instanceof THREE.DataTexture)));
+}
+
+test("no world has a picture of one before it, which was let go of once it was on that one's card", () => {
+  const first = pictures(new Mesher()), next = pictures(new Mesher());
+  assert.ok(first.size > 30 && next.size === first.size, `${first.size} and ${next.size} pictures`);
+  assert.deepEqual([...next].filter((t) => first.has(t)), []);
 });
