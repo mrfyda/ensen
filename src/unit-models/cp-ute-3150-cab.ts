@@ -104,7 +104,8 @@ const LAMPS: (Lamp | null)[] = [
   { colour: YELLOW, draw: (c) => { pantograph(c, -0.06); line(c, [-0.28, 0.2], [-0.28, 0.42], [-0.1, 0.31], [-0.28, 0.2]); line(c, [0.0, 0.42], [0.1, 0.2], [0.2, 0.42], [0.3, 0.2]); } },
   { colour: RED, draw: (c) => { line(c, [-0.4, 0.05], [-0.14, 0.05], [0.18, -0.24]); line(c, [0.2, 0.05], [0.42, 0.05]); } },
   { colour: RED, draw: words("AVARIA", "CONVERSOR", "TRACÇÃO") },
-  { colour: YELLOW, draw: (c) => { wheel(c); line(c, [-0.5, -0.16], [-0.3, -0.06]); line(c, [-0.32, -0.24], [-0.24, 0.2]); } },
+  // A block that an arrow presses on the wheel: the brake is on.
+  { colour: YELLOW, lit: (s) => s.notch < 0, draw: (c) => { ring(c, 0.1, -0.02, 0.24); ring(c, 0.1, -0.02, 0.04); line(c, [-0.4, 0.23], [0.34, 0.23]); line(c, [-0.42, -0.01], [-0.28, -0.01]); c.beginPath(); for (const [x, y] of [[-0.3, -0.08], [-0.2, -0.01], [-0.3, 0.06]]) c.lineTo(x, y); c.fill(); c.fillRect(-0.18, -0.17, 0.06, 0.32); } },
   { colour: YELLOW, draw: (c) => { wheel(c); for (const s of [-1, 1]) for (const r of [0.36, 0.45]) { c.beginPath(); c.arc(0, -0.02, r, s > 0 ? -0.6 : Math.PI - 0.6, s > 0 ? 0.6 : Math.PI + 0.6); c.stroke(); } } },
   { colour: BLUE, draw: (c) => { line(c, [0, -0.44], [0, -0.1]); line(c, [-0.2, -0.1], [0.2, -0.1]); line(c, [-0.1, 0.02], [0.1, 0.02]); line(c, [0, 0.02], [0, 0.4]); say(c, "+", -0.26, 0.24, 0.26, 600); } },
   { colour: RED, draw: blank },
@@ -113,6 +114,8 @@ const LAMPS: (Lamp | null)[] = [
   { colour: YELLOW, draw: (c) => { for (let i = 0; i < 8; i++) { c.save(); c.rotate((i * Math.PI) / 4); line(c, [0, 0], [0, -0.42]); line(c, [-0.1, -0.38], [0, -0.26], [0.1, -0.38]); c.restore(); } } },
   { colour: RED, draw: blank }, { colour: RED, draw: blank }, null, null,
 ];
+/** The first of the green ones, out in the photograph and in the film while the train stands and the others burn: two leaves that meet. */
+const SHUT: Lamp = { colour: "#0d8f35", lit: (s) => !s.doorsOpen, draw: (c) => { for (const x of [-0.32, 0]) { c.strokeRect(x, -0.36, 0.32, 0.72); c.strokeRect(x + 0.08, -0.26, 0.16, 0.24); } } };
 
 export default (P: TrainProfile): CabModel => {
   const read = createInstruments(P);
@@ -233,8 +236,10 @@ export default (P: TrainProfile): CabModel => {
   main.frame.add(greens);
   mesh(block(0.132, 0.054, 0.016, 0.003), M.black, [0, 0, 0.004], greens);
   for (let i = 0; i < 4; i++) {
-    // Their pictograms are too small to read in either source.
-    mesh(plate(0.022, 0.024), standard(0x0d8f35, 0.5, 0, { emissive: 0x12c247, emissiveIntensity: 0.5 }), [-0.0375 + i * 0.025, 0, 0.0126], greens);
+    // The pictograms of the other three are too small to read in either source.
+    const material = i ? standard(0x0d8f35, 0.5, 0, { emissive: 0x12c247, emissiveIntensity: 0.5 }) : tileFace(SHUT);
+    mesh(plate(0.022, 0.024), material, [-0.0375 + i * 0.025, 0, 0.0126], greens);
+    if (!i) lamps.push({ material, lit: SHUT.lit });
   }
   for (const [x, h] of [[-0.165, 0.238], [0.06, 0.238], [0.25, 0.238], [0.47, 0.238], [-0.165, 0.012], [0.02, 0.012], [0.25, 0.012], [0.44, 0.012]]) screw(main.frame, ...onMain(x, h));
 
