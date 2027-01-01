@@ -282,7 +282,8 @@ function light() {
     const called = new Set(stops), ends = [stops[0] ?? ("drive" in shows ? shows.here : ""), "drive" in shows && to !== undefined ? shows.drive!.calls[to] : stops.at(-1)], plain = "drive" in shows ? 4 : 2.6;
     const marked = (it: Own) => it.stations.map((s) => {
       const end = ends.includes(s.id), call = called.has(s.id);
-      return { s, mark: { id: s.id, name: s.name, local: s.local, rank: end ? Infinity : call ? s.weight + it.stations.length * 1e9 : s.weight, sure: end, bold: end, ring: end ? 11 : call ? 8 : plain, type: end ? 17 : call || !stops.length || it !== here ? 13.5 : along() ? 12.5 : 0 }, call };
+      // Of the two ends of a stretch the one that is being chosen is named first.
+      return { s, mark: { id: s.id, name: s.name, local: s.local, rank: end ? (to !== undefined && s.id === stops[0] ? Number.MAX_VALUE : Infinity) : call ? s.weight + it.stations.length * 1e9 : s.weight, sure: end, bold: end, ring: end ? 11 : call ? 8 : plain, type: end ? 17 : call || !stops.length || it !== here ? 13.5 : along() ? 12.5 : 0 }, call };
     }).sort((a, b) => b.mark.rank - a.mark.rank).map(({ s, mark, call }, nth) => spot(mark, s, call || mark.sure ? Infinity : NAMED.find(([most]) => nth < most)![1], Math.min(6, s.weight / 2000)));
     // To drive from there one may point at a station of any country.
     spots = [here, ...("drive" in shows ? [...countries.values()].filter((it) => it !== here) : [])].flatMap(marked);
