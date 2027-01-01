@@ -350,6 +350,9 @@ export default (P: TrainProfile): CabModel => {
   tag(slant, 0.0385, 0.182, 0.0385, 0.0175).rotation.z = 0.32; tag(slant, 0.1, 0.194, 0.0385, 0.0175).rotation.z = 0.18; tag(slant, 0.105, 0.0165, 0.0385, 0.0175).rotation.z = 0.1;
   mesh(plate(0.034, 0.018), M.cream, [0.0, 0.094, 0.0008], slant).rotation.z = 0.36;
   bar([-0.4555, 0.003, 0.001], [-0.379, 0.032, 0.139], 0.0016, 0.0016, M.hood, 0.0004);
+  // Its upper edge, as photographed: over both labels, and from the box's corner to the end of the hood.
+  mesh(new THREE.ShapeGeometry(flatShape([[-0.048, 0.141], [0.1496, 0.2168], [0.1496, 0.2202], [-0.0165, 0.1809], [-0.019, 0.1643]])), M.panel, [0, 0, 0], slant);
+  mesh(block(0.172, 0.004, 0.005, 0.0015), M.hood, [0.0666, 0.2016, 0], slant).rotation.z = 0.2325;
 
   // ── The box beside it ──────────────────────────────────────────────────
   const SPLIT = 0.105, box = leaning(PANELS.box, [[-0.1404, 0], [0.3927, 0], [0.3625, 0.2035], [-0.0682, 0.2085]]);
@@ -370,7 +373,8 @@ export default (P: TrainProfile): CabModel => {
     const A: Vec = [-0.305, 0.194, 0.093], B: Vec = [0.126, 0.189, 0.095], C: Vec = [0.181, 0.173, -0.074], D: Vec = [0.228, 0.085, -0.146], E: Vec = [0.241, 0, -0.111], F: Vec = [0.156, 0, 0.169];
     quad(M.hood, A, B, C, [-0.305, 0.178, -0.074]); quad(M.hood, [-0.305, 0.178, -0.074], C, D, [-0.42, 0.105, -0.2]);
     quad(M.panel, B, F, E, D, C);
-    quad(M.panel, A, [-0.426, 0.118, -0.081], [-0.42, 0.105, -0.2], [-0.305, 0.178, -0.074]);
+    quad(M.panel, [-0.2937, 0.1868, 0.0877], [-0.4232, 0.1155, -0.0883], [-0.42, 0.105, -0.2], [-0.305, 0.178, -0.074]);
+    quad(M.hood, A, [-0.305, 0.178, -0.074], [-0.305, 0.174, -0.074], [-0.305, 0.187, 0.093]);
     bar(A, B, 0.005, 0.005, M.hood, 0.002); bar([-0.3769, 0, 0.1694], A, 0.004, 0.004, M.hood, 0.0015); bar(B, F, 0.005, 0.005, M.hood, 0.002);
     const n = new THREE.Vector3(0.925, 0.257, 0.279), pushed = (p: Vec, k: number): Vec => v(p).addScaledVector(n, k).toArray();
     const w: Vec[] = [[0.15, 0.138, 0.062], [0.193, 0.122, -0.067], [0.221, 0.045, -0.086], [0.175, 0.057, 0.056]];
@@ -529,8 +533,7 @@ export default (P: TrainProfile): CabModel => {
   // Pushed away to pull harder, drawn back to brake harder.
   const LEAN_PER_NOTCH = deg(5);
   let brakeAt = 0, powerAt = 0;
-  // What closes the last chinks to the outside: in the box's upper edge, beside and over each blind, and in the corner of the sill at the right.
-  bar([-0.294, 0.185, 0.082], [-0.394, 0.132, -0.043], 0.013, 0.013, M.hood);
+  // What closes the last chinks to the outside: beside and over each blind, and in the corner of the sill at the right.
   for (const [x0, x1] of [[-1.13, -0.1], [0.1, 1.13]]) {
     const strip = (a: number, b: number, low: number, high: number, off: number, m: THREE.Material) => quad(m, pane(a, low, off), pane(b, low, off), pane(b, high, off), pane(a, high, off));
     strip(x0 - 0.022, x0 + 0.036, 0.82, GLASS_TOP + 0.01, -0.036, M.black); strip(x1 - 0.036, x1 + 0.022, 0.82, GLASS_TOP + 0.01, -0.036, M.black);
