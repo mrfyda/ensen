@@ -33,7 +33,8 @@ picture ahead.
   display back comes with the pointer. The credit is seen as it is otherwise, for the sources of the
   land ask for it.
 - **The settings are a sheet of the menu** over the drive (ADR-0014). Clock and train wait, as in a pause,
-  for its keys are the handle's. The column stays beside it, so that one sees it go and come back.
+  for its keys are the handle's. The column stays beside it, so that one sees it go and come back, and
+  the train goes on sounding while the volume is chosen, so that one hears it.
 - **The score only when it changes**, for six seconds, with the reason.
 - **Every part has a place that nothing else reaches into**, and is cut off at its edge rather than
   lie over another. `src/route/hud-layout.ts` is the one module that knows the places;

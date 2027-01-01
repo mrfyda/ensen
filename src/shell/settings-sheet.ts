@@ -20,21 +20,27 @@ interface Row {
 }
 
 const byHand = (procedure: Procedure, row: Pick<Row, "name" | "head" | "says" | "counts">): Row => ({ ...row, values: ["by hand", "automatic"], at: () => Number(settings.automatic.has(procedure)), put: (to) => setAutomatic(procedure, to === 1) });
-/** `system`: what the train protection is called, where one is in a train that has it. */
-const rows = (system: string): Row[] => [
-  { name: "Volume", says: "One for everything that sounds.", counts: "[M] turns it off and on while driving.", at: () => settings.volume, put: setVolume },
+const rows = (drive?: Drive): Row[] => [
+  { name: "Volume", says: "One for everything that sounds.", counts: `[M] turns ${drive ? "all sound" : "the music"} off and on.`, at: () => settings.volume, put: setVolume },
   { name: "Display", says: "Hidden, it still says what cannot wait.", counts: "[V] hides it and brings it back while driving. The score is the same.", values: ["shown", "hidden"], at: () => Number(!settings.display), put: (to) => setDisplay(to === 0) },
-  byHand("protection", { name: "Train protection", head: "By hand, or automatic", says: `${system || "Where the train and the line have it, it"} brakes a train that is far over the limit. By hand, you take the brake back with [enter].`, counts: "Each time it brakes costs safety, by hand or not." }),
+  byHand("protection", { name: "Train protection", head: "By hand, or automatic", says: `${drive?.system ?? "Where the train and the line have it, it"} brakes a train that is far over the limit. By hand, you take the brake back with [enter].`, counts: "Each time it brakes costs safety, by hand or not." }),
   byHand("vigilance", { name: "Vigilance", says: "It sounds when you have touched nothing for a while. By hand, you answer with [enter].", counts: "With no answer the train brakes, and that costs safety." }),
 ];
 const keyed = (s: string) => attr(s).replace(/\[(\w+)\]/g, "<kbd>$1</kbd>");
 const reads = ({ values, at }: Row) => values?.[at()] ?? (at() ? `${at()}0 %` : "off");
 
+/** The drive that it is over. */
+export interface Drive {
+  /** What its train protection is called, if it has one. */
+  system?: string;
+  /** Whether the volume is being chosen, and has to be heard. */
+  hears(on: boolean): void;
+}
 export interface SettingsSheet { root: HTMLElement; does(deed: Deed): void; leave(): void }
 
-export function settingsSheet(system = ""): SettingsSheet {
-  const all = rows(system), root = made(`<section class="column settings"><div class="meanwhile">${all.map(({ says, counts }, i) => `<div id="setting-${i}"><p class="facts">${keyed(says)}</p><p class="small">${keyed(counts)}</p></div>`).join("")}</div></section>`), told = $$(".meanwhile > *", root);
-  const list = new List("Settings", () => told.forEach((it, i) => it.classList.toggle("over", i !== list.on)), () => turn());
+export function settingsSheet(drive?: Drive): SettingsSheet {
+  const all = rows(drive), root = made(`<section class="column settings"><div class="meanwhile">${all.map(({ says, counts }, i) => `<div id="setting-${i}"><p class="facts">${keyed(says)}</p><p class="small">${keyed(counts)}</p></div>`).join("")}</div></section>`), told = $$(".meanwhile > *", root);
+  const list = new List("Settings", () => { told.forEach((it, i) => it.classList.toggle("over", i !== list.on)); drive?.hears(list.on === 0); }, () => turn());
   const put = (row: Row, to: number) => row.put(Math.max(0, Math.min(row.values ? 1 : LOUDEST, to))), turn = () => { const row = all[list.on]; if (row.values) put(row, 1 - row.at()); };
   root.prepend(list.root);
   list.fill(all.map(({ name, head, values }) => ({ head, row: `<span>${name}</span><span class="now"></span><span class="views">${values ? values.map((v) => `<button tabindex="-1">${v}</button>`).join("") : `<input type="range" max="${LOUDEST}" tabindex="-1" aria-label="${name}"><b></b>`}</span>` })), 0);

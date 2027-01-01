@@ -85,6 +85,8 @@ let vel = 0;      // m/s
 let notch = HOLD_NOTCH;    // master controller: +1..+4 power, 0 coast, -1..-4 brake, -5 EB
 let paused = false, setting = false;
 const halted = () => paused || setting;
+/** While the settings are open: whether the train sounds as if it went on, and where it would be. */
+let hearing = false, soundM = 0;
 let convel = DARK;
 let last: number | null = null;
 /**
@@ -449,9 +451,10 @@ const pressed = (e: KeyboardEvent) => {
 };
 async function openSettings() {
   setting = true;
+  soundM = pos;
   hud.close();
   try {
-    (await import("./settings-over.ts")).openSettings(LEG.runner.protection?.name, () => { setting = false; });
+    (await import("./settings-over.ts")).openSettings({ system: LEG.runner.protection?.name, hears(on) { hearing = on; } }, () => { setting = false; if (soundM !== pos) audio.putAt(pos); });
   } catch (err) {
     console.error(err);
     setting = false;
@@ -650,8 +653,9 @@ function frame(now: number) {
   if (live) {
     if (hands) drivenByHands(dt); else tick(dt);
   }
+  if (hearing) soundM += vel * dt;
   const idx = film ? film.frameAt(pos) : 0;
-  listener.tell(audio, { posM: pos, velMs: vel, notch, live }, { outside, outsideOn: outsideOn && !outside?.shown.aboard, eye: seated() });
+  listener.tell(audio, { posM: setting ? soundM : pos, velMs: vel, notch, live: live || hearing }, { outside, outsideOn: outsideOn && !outside?.shown.aboard, eye: seated() });
   if (sourceReady) film?.source.ensure(idx);  // keeps decoding, so the cab is there to cut back to
   lookAhead();
   const world = ahead.shows === "world", due = now - toldMs > 500;
