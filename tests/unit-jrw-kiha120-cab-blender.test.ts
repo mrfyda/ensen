@@ -4,18 +4,16 @@ import { beforeAll, describe, it } from "vitest";
 
 import { PAPER } from "../src/unit-models/jrw-kiha120-cab-blender.ts";
 import { PRINTS } from "../src/unit-models/jrw-kiha120-faces.ts";
-import { amiss, byWindows, gaps, readCab, sizeOf, windowsOpen } from "./cab-sight.ts";
+import { amiss, byWindows, gaps, readCab, windowsOpen } from "./cab-sight.ts";
 
 import type { Shapes } from "../src/unit-models/gltf.ts";
 import type { More } from "./cab-sight.ts";
 
-const FILE = "assets/models/jrw-kiha120-cab.glbz", LIGHT = "assets/models/jrw-kiha120-cab.webp";
+const FILE = "assets/models/jrw-kiha120-cab.glbz";
 
 describe("the KiHa 120's cab made in Blender", () => {
   let shapes: Shapes, more: More;
   beforeAll(async () => { ({ shapes, more } = await readCab(fs.readFileSync(FILE))); });
-
-  it("is small, with its light map", () => assert.ok(sizeOf(FILE, LIGHT) < 1.6e6));
 
   it("has every mesh and hand the game looks for, and draws every print the file has a place for", () => {
     for (const name of ["room", "parts", "beyond", "glass"]) assert.ok(shapes.has(name), name);

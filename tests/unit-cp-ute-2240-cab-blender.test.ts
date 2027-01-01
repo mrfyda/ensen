@@ -5,19 +5,17 @@ import { beforeAll, describe, it } from "vitest";
 import { reading } from "../src/route/cab-view.ts";
 import { PAPER } from "../src/unit-models/cp-ute-2240-cab-blender.ts";
 import { BARS, PRINTS } from "../src/unit-models/cp-ute-2240-faces.ts";
-import { along, amiss, byWindows, cross, dot, gaps, meets, readCab, sizeOf, windowsOpen } from "./cab-sight.ts";
+import { along, amiss, byWindows, cross, dot, gaps, meets, readCab, windowsOpen } from "./cab-sight.ts";
 import { skinOf } from "./shell.ts";
 
 import type { Shapes } from "../src/unit-models/gltf.ts";
 import type { More, Vec } from "./cab-sight.ts";
 
-const FILE = "assets/models/cp-ute-2240-cab.glbz", LIGHT = "assets/models/cp-ute-2240-cab.webp";
+const FILE = "assets/models/cp-ute-2240-cab.glbz";
 
 describe("the 2240's cab made in Blender", () => {
   let shapes: Shapes, more: More;
   beforeAll(async () => { ({ shapes, more } = await readCab(fs.readFileSync(FILE))); });
-
-  it("is small, with its light map", () => assert.ok(sizeOf(FILE, LIGHT) < 1.5e6));
 
   it("has every mesh and hand the game looks for", () => {
     for (const name of ["room", "parts", "beyond", "cloth", "glass"]) assert.ok(shapes.has(name), name);

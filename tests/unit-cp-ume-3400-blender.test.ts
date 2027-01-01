@@ -35,8 +35,6 @@ describe("the 3400 made in Blender", () => {
   /** A car as one form of it is shown, with its doors shut and its mirrors folded in. */
   const whole = (car: string, form: string, more = /^$/) => skinOf(shapes, (n) => n.startsWith(`${car}.`) && !/mark|lens-door/.test(n) && (n === `${car}.${form}` || /\.(door|lens|screen|glass|mirror|cover)/.test(n) || more.test(n)));
 
-  it("is small enough to download and to keep", () => assert.ok(packed.length < 2.5e6, `${packed.length} bytes`));
-
   it("has every mesh the game looks for, and few enough corners for a body to be drawn at one go with all that stands on it", () => {
     for (const car of CARS) {
       for (const part of ["body", "body-afar", "glass", "lit", "lamp", ...["right", "left"].flatMap((s) => [`lens-door-${s}0`, `lens-door-${s}1`, ...["ahead", "behind"].flatMap((w) => [`door-${s}-${w}`, `door-${s}-${w}-glass`])])]) assert.ok(shapes.has(`${car}.${part}`), `${car}.${part}`);

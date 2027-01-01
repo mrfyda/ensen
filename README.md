@@ -214,6 +214,7 @@ times, and nothing of them is used.
 
 ```bash
 pnpm test            # Vitest: everything that can be told without a browser
+pnpm costs           # writes what cabs, trains, line and land take to draw today into tests/costs.txt, which pnpm test holds them to
 pnpm typecheck       # tsc --noEmit at strict — Vite does NOT type-check
 pnpm schema:check    # every content file against schemas/ + its invariants
 pnpm drive:all       # an autopilot drives every train path in CP's timetable; half a minute

@@ -27,10 +27,10 @@ paintNothing();
 const TURNED: Record<string, string> = { "cp-ld-1400": "Pocinho" };
 describe.each([...LIT_CABS].flatMap((id): [string, string][] => (TURNED[id] ? [[id, ""], [id, TURNED[id]]] : [[id, ""]])))("the cab of the %s %s", (id, origin) => {
   const trip = origin ? { origin, destination: "", everyStation: true } : undefined;
-  let file: string, light: string, shapes: Shapes, more: Made, cab: CabModel, nodes: THREE.Object3D[], all: THREE.Mesh;
+  let file: string, shapes: Shapes, more: Made, cab: CabModel, nodes: THREE.Object3D[], all: THREE.Mesh;
   beforeAll(async () => {
     const skin: HudSkin = (await import(`../src/hud-skins/${id}.ts`)).default(loadProfile(id)), name = id + (await skin.cabKind?.(trip) ?? "");
-    file = `assets/models/${name}-cab.glbz`; light = `assets/models/${name}-cab.webp`;
+    file = `assets/models/${name}-cab.glbz`;
     const raw = gunzipSync(fs.readFileSync(file));
     shapes = await readShapes(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length) as ArrayBuffer);
     more = shapes.more as unknown as Made;
@@ -43,8 +43,6 @@ describe.each([...LIT_CABS].flatMap((id): [string, string][] => (TURNED[id] ? [[
     const at = [...shapes].flatMap(([name, some]) => (name === "room" || name === "parts" ? some : [])).flatMap((g) => Array.from(g.index!.array, (k) => [0, 1, 2].map((j) => g.getAttribute("position").getComponent(k, j))).flat());
     all = new THREE.Mesh(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(at, 3)), new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
   });
-
-  it("is small, with its light map", () => assert.ok(fs.statSync(file).size + fs.statSync(light).size < 2.5e6));
 
   it("is the cab that the code makes", () => {
     const corners = nodes.reduce((sum, n) => sum + (n instanceof THREE.Mesh ? (n.geometry.index?.count ?? n.geometry.getAttribute("position").count) * (n instanceof THREE.InstancedMesh ? n.count : 1) : 0), 0);

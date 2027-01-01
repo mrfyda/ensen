@@ -14,6 +14,7 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
+    "costs": "COSTS=write vitest run tests/costs.test.ts",
     "drive:all": "node tests/drive-all.ts",
     "drive:late": "node tests/drive-late.ts",
     "traffic:day": "node tests/traffic-day.ts",

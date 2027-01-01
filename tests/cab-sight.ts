@@ -2,7 +2,6 @@
 // printed in it lies on something and is not covered.
 
 import assert from "node:assert/strict";
-import fs from "node:fs";
 import { gunzipSync } from "node:zlib";
 
 import { readShapes } from "../src/unit-models/gltf.ts";
@@ -26,7 +25,6 @@ export async function readCab(packed: Buffer): Promise<{ shapes: Shapes; more: M
   const file = gunzipSync(packed), shapes = await readShapes(file.buffer.slice(file.byteOffset, file.byteOffset + file.length) as ArrayBuffer);
   return { shapes, more: shapes.more as unknown as More };
 }
-export const sizeOf = (...files: string[]) => files.reduce((sum, f) => sum + fs.statSync(f).size, 0);
 
 /** The first face a line of sight meets, how far off it is, and whether it is seen from behind. */
 export function meets({ at }: Skin, from: Vec, way: Vec, within = Infinity): { t: number; tri: number; back: boolean } | null {

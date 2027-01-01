@@ -1,0 +1,52 @@
+What things take to draw, to fetch and to keep in memory, as agreed: tests/costs.test.ts holds the game to it, and docs/agents/checking.md
+says what to do when it fails. `pnpm costs` writes the numbers. What stands at the end of a line is said by hand: why that is over the
+limit of 10 draws for a cab, 20 for a train as it goes by, and 40 for one with a locomotive.
+Near and far are another train's two forms. Shut and at a platform are the Player's own, in the second with its doors open and its mirrors out.
+Of a line and of land only what is there alone counts in memory, and not the pictures of surfaces that all of the world shares.
+
+cabs                draws dark  draws lit  triangles  file kB  memory kB
+cp-0350                      5          5      89842      973      57769
+cp-9630                      5          5      93616     1074      58167
+cp-cpa-4000                  7          8     243483     2222     129658
+cp-ld-1400                   5          6     109340     1147      43364
+cp-le-2600                   7          8     148857     1641     118898
+cp-le-5600                   6          7      98079      998      59474
+cp-udd-450                   6          6      77682      851      58927
+cp-ume-3400                  6          7     131321     1357     106465
+cp-uqe-2300                  7          8      85418      905      84355
+cp-uqe-3500                  7          8      89176      970     126597
+cp-utd-592                   6          7     147860     1660     112094
+cp-ute-2240                  7          8      79612      929      81624
+cp-ute-3150                  7          7      89631      956      72548
+jrw-kiha120                  6          6      96170     1054     125456
+cp-ld-1400, turned           5          6     116502     1161      43591
+
+trains       draws near  draws far  draws shut  draws at platform  triangles near  triangles far  triangles at platform  file kB  memory kB
+cp-0350              13         13          13                 13          221478         221478                 221478        0      69946
+cp-9630              24         24          24                 24          160544         160544                 160544        0      28515  still made in code
+cp-cpa-4000          51         51          51                 52          461418         461418                 461418        0      80871  still made in code
+cp-ld-1400           42         42          42                 42          336866         336866                 336866        0      73370  still made in code
+cp-le-2600           32         32          32                 32          300588         300588                 300588        0      78042
+cp-le-5600           33         33          57                108          405522         214284                 291894     2256      76235
+cp-udd-450           21         21          21                 21          134394         134394                 134394        0     133323  still made in code
+cp-ume-3400          20         20          36                 61          242784         119338                 242816     1728      49144
+cp-uqe-2300          20         20          38                 62          270052         175094                 270196     1597      70489
+cp-uqe-3500          28         26          34                 59          397972         205000                 397972     2186      54568  doors apart from the body, and the body of each motor car in two pieces
+cp-utd-592           20         20          20                 20          399960         399960                 399960        0     210347
+cp-ute-2240          21         21          29                 49          247788         120312                 247898     1723      46557  doors apart from the body
+cp-ute-3150          20         20          25                 50          219760         106890                 219868     2426      58851
+jrw-kiha120          11         10          14                 33           87994          40036                  88194      949      27411
+
+line, 200 m of it       draws  triangles  memory kB
+open line                  46     865320      10207
+station (Cascais)          82    1113276      15249
+tunnel                     24      66096       4066
+bridge (Durrães)           48     860054      10258
+double track in a town     68     720296      10714
+
+land, mapped 2026-12-25T23:27:27Z  draws  triangles  memory kB
+town                                   9     219533      20275
+station with canopy                   11     125791      13248
+wood                                   6     188736       7704
+coast                                  7     114072      13532
+fields                                 8      57586       7844

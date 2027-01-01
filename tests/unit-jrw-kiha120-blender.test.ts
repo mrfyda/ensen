@@ -32,8 +32,6 @@ describe("the KiHa 120 made in Blender", () => {
   /** The car as one form of it is shown, with its doors shut. */
   const whole = (form: string, more = /^$/) => skinOf(shapes, (n) => !/mark|lens-door/.test(n) && (n === `car.${form}` || /\.(door|lens|screen|glass)/.test(n) || more.test(n)));
 
-  it("is small enough to download and to keep", () => assert.ok(packed.length < 2e6, `${packed.length} bytes`));
-
   it("has every mesh the game looks for", () => {
     const both = <T>(all: readonly T[], name: (it: T) => string[]) => all.flatMap(name);
     for (const part of ["body", "body-afar", "glass", "screen", "lit", "lamp", "mark-worn", "mark-valves",

@@ -28,8 +28,6 @@ describe("the Corail coaches made in Blender", () => {
   /** A coach as one form of it is shown in the middle of a train, with its doors shut. */
   const whole = (shell: string, form: string, more = /^$/) => skinOf(shapes, (n) => n.startsWith(`${shell}.`) && !/mark|\.(free|coupled)/.test(n) && (n === `${shell}.${form}` || /\.(door|lens|glass)/.test(n) || more.test(n)));
 
-  it("is small enough to download and to keep", () => assert.ok(packed.length < 2.5e6, `${packed.length} bytes`));
-
   it("has every mesh the game looks for", () => {
     for (const shell of SHELLS) {
       const parts = ["body", "body-afar", "glass", "lit", "lamp", ...ENDS.flatMap((e) => [`free-${e}`, `held-${e}`, `coupled-${e}`, `mark-brakes-${e}`]),

@@ -3,13 +3,13 @@ import fs from "node:fs";
 import { beforeAll, describe, it } from "vitest";
 
 import { PAPER } from "../src/unit-models/cp-uqe-3500-cab.ts";
-import { amiss, gaps, meets, readCab, sizeOf, windowsOpen } from "./cab-sight.ts";
+import { amiss, gaps, meets, readCab, windowsOpen } from "./cab-sight.ts";
 import { skinOf } from "./shell.ts";
 
 import type { Shapes } from "../src/unit-models/gltf.ts";
 import type { More, Vec } from "./cab-sight.ts";
 
-const FILE = "assets/models/cp-uqe-3500-cab.glbz", LIGHT = "assets/models/cp-uqe-3500-cab.webp";
+const FILE = "assets/models/cp-uqe-3500-cab.glbz";
 
 /** Whether a line of sight leaves by one of the windows: the windscreen, one in each cheek, one in each door. */
 function byWindow([x, y, z]: Vec, [a, b, c]: Vec): boolean {
@@ -26,8 +26,6 @@ function byWindow([x, y, z]: Vec, [a, b, c]: Vec): boolean {
 describe("the 3500's cab made in Blender", () => {
   let shapes: Shapes, more: More;
   beforeAll(async () => { ({ shapes, more } = await readCab(fs.readFileSync(FILE))); });
-
-  it("is small, with its light map", () => assert.ok(sizeOf(FILE, LIGHT) < 2.5e6));
 
   it("has every mesh, hand and lamp the game looks for", () => {
     for (const name of ["room", "parts", "beyond", "cloth", "glass"]) assert.ok(shapes.has(name), name);

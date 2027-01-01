@@ -390,7 +390,7 @@ export {
 
 /** Node has no canvas for the Unit models to paint their textures on, so one that paints nothing stands in. */
 export function paintNothing(): void {
-  (globalThis as { document?: unknown }).document = { createElement: blankCanvas };
+  (globalThis as { document?: unknown }).document = { createElement: () => blankCanvas() };
 }
 /** The model of a Unit as it is made in code; or as made in Blender, where there is no other. Wants `paintNothing` first. */
 export async function modelOf(id: string): Promise<UnitModel> {
@@ -399,13 +399,14 @@ export async function modelOf(id: string): Promise<UnitModel> {
   globalThis.fetch = async (url) => new Response(fs.readFileSync(path.join(ROOT, String(url))));
   return (await import(`../src/unit-models/${id}-blender.ts`)).default(profile);
 }
-function blankCanvas() {
+/** One that paints nothing but what `own` does. */
+export function blankCanvas(own: Record<string, unknown> = {}) {
   const canvas = { width: 1, height: 1, getContext: () => ctx };
-  const state: Record<string | symbol, unknown> = { canvas };
+  const state: Record<string | symbol, unknown> = { canvas, ...own };
   const ctx: unknown = new Proxy(state, {
     get: (target, key) => (key in target ? target[key]
-      : key === "createImageData" ? (w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) })
-        : () => ({ addColorStop() {} })),
+      : key === "createImageData" || key === "getImageData" ? (...of: number[]) => ({ data: new Uint8ClampedArray(of.at(-2)! * of.at(-1)! * 4) })
+        : () => ({ addColorStop() {}, setTransform() {} })),
     set: (target, key, value) => { target[key] = value; return true; },
   });
   return canvas;

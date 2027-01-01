@@ -29,8 +29,6 @@ describe("the LE 5600 made in Blender", () => {
   /** One form of it as it leads a train, with its mirrors in. */
   const whole = (form: string) => skinOf(shapes, (n) => !/mark|cover|\.(free|held-ahead)/.test(n) && (n === `loco.${form}` || /\.(lens|screen|glass|mirror)/.test(n)));
 
-  it("is small enough to download and to keep", () => assert.ok(packed.length < 2.5e6, `${packed.length} bytes`));
-
   it("can be drawn in one go: all that is painted has corners that short indices reach", () => {
     const corners = [...shapes].filter(([name]) => /^loco\.(body|lens-.+|mirror-.+|free|held-(ahead|behind))$/.test(name)).flatMap(([, all]) => all).reduce((n, g) => n + g.getAttribute("position").count, 0);
     assert.ok(corners < 65_536, `${corners}`);

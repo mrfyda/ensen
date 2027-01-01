@@ -1,5 +1,5 @@
 // The parts of a car that are drawn as one. That they LOOK the same needs a browser; pinned here
-// is what each corner is told, what is not joined, and how few draws a car takes.
+// is what each corner is told, and what is not joined.
 
 import { beforeAll, test } from "vitest";
 import assert from "node:assert/strict";
@@ -72,12 +72,12 @@ test("what moves is left alone, and what has been moved keeps its dirt", () => {
   assert.ok(Math.abs(own.getX(47)) <= 0.5);
 });
 
-test("a car of any train takes few draws, and nothing of it is lost", () => {
+test("nothing of a car of any train is lost", () => {
   const count = (car: UnitCar) => {
-    let draws = 0, corners = 0;
-    car.object.traverse((it) => { if (it instanceof THREE.Mesh && !it.userData.lamps) { draws++; corners += (it.geometry.index ?? it.geometry.getAttribute("position")).count; } });
+    let corners = 0;
+    car.object.traverse((it) => { if (it instanceof THREE.Mesh && !it.userData.lamps) corners += (it.geometry.index ?? it.geometry.getAttribute("position")).count; });
     car.object.updateMatrixWorld(true);
-    return { draws, corners, box: new THREE.Box3().setFromObject(car.object) };
+    return { corners, box: new THREE.Box3().setFromObject(car.object) };
   };
   const all: Promise<void>[] = [...UNIT_MODEL_IDS].map(async (id) => {
     const model = await modelOf(id);
@@ -88,7 +88,6 @@ test("a car of any train takes few draws, and nothing of it is lost", () => {
       const after = count(car);
       assert.equal(after.corners, before.corners, `${id}, car ${k}`);
       assert.ok(after.box.min.distanceTo(before.box.min) + after.box.max.distanceTo(before.box.max) < 1e-3, `${id}, car ${k}`);
-      assert.ok(after.draws <= 13, `${id}, car ${k}: ${after.draws} draws`);
     }
   });
   return Promise.all(all);

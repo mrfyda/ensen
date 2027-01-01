@@ -11,6 +11,17 @@ What takes time is opening the game and waiting for it, not the tests. So open a
 
 2 and 3 need a server with your version, on a port of your own: `pnpm dev --port N`.
 
+## What things may cost
+
+`pnpm test` counts what each cab, each train, 200 m of some kinds of line and some tiles of land take: draws, triangles, kB to fetch and kB in memory. What was agreed is in `tests/costs.txt`. The test fails when
+
+- **a number has grown by more than 5 %.** Draws are few, so nearly always one more is too many: give a new part a paint that is there already. If the model is worth its price, `pnpm costs` writes the numbers of today. Commit `tests/costs.txt` with the change, and say in the commit what the price is for.
+- **a cab takes more than 10 draws or needs maps of shadows, or a train that goes by takes more than 20 draws, or 40 with a locomotive.** Bring it under that. If it cannot be, say why at the end of its line in the file.
+
+What has become cheaper passes, and the test says so. Run `pnpm costs` then too, or the next change can grow back to the old number unseen.
+
+The tiles are left out where there is no `scenery/`, or one of another day than the file names. Not counted are maps of shadows, the shade under a train, the boxes that stand for trains far away, and how long a shader takes: for a whole picture look at `pictures.json`.
+
 ## Pictures
 
 ```bash

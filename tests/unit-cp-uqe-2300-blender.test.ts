@@ -34,8 +34,6 @@ describe("the 2300 made in Blender", () => {
   /** A car as one form of it is shown, with its doors shut. */
   const whole = (car: string, form: string, more = /^$/) => skinOf(shapes, (n) => n.startsWith(`${car}.`) && !/mark|lens-/.test(n) && (n === `${car}.${form}` || /\.(door|screen|glass|mirror)/.test(n) || more.test(n)));
 
-  it("is small enough to download and to keep", () => assert.ok(packed.length < 2.5e6, `${packed.length} bytes`));
-
   it("has every mesh the game looks for, each car's body in one piece", () => {
     const sides = ["right", "left"], doors = [0, 1, 2];
     for (const car of CARS) {
