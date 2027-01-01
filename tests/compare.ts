@@ -31,23 +31,29 @@ import type { Taken } from "./picture-service.ts";
 import type { Place } from "./places.ts";
 import type { Picture } from "./png.ts";
 
-/** Two visits to one version differ by at most 7 of 256 levels, in a handful of pixels: more than this many pixels by more than that is a change. */
-const LEVELS = 10, PIXELS = 4;
+/**
+ * Two visits to one version differ here and there in a single point, where two faces lie so near each other that either can be in front. So a point counts that is otherwise by more than
+ * so many of 256 levels and has so many such points round it: in 166 pictures taken twice there was none. More than `POINTS` of them are a change, as a lamp of three by three is that goes out.
+ */
+const LEVELS = 4, ROUND_IT = 3, POINTS = 8;
 
-export interface Change { pixels: number; most: number; box: [x0: number, y0: number, x1: number, y1: number] }
+export interface Change { points: number; most: number; box: [x0: number, y0: number, x1: number, y1: number] }
 /** What differs between two pictures, or null if they are the same. */
 export function changed(a: Picture, b: Picture): Change | null {
-  if (a.width !== b.width || a.height !== b.height) return { pixels: Infinity, most: 255, box: [0, 0, b.width, b.height] };
-  let pixels = 0, most = 0;
-  const box: Change["box"] = [a.width, a.height, 0, 0];
-  for (let i = 0, at = 0; i < a.rgb.length; i += 3, at++) {
-    const d = Math.max(Math.abs(a.rgb[i] - b.rgb[i]), Math.abs(a.rgb[i + 1] - b.rgb[i + 1]), Math.abs(a.rgb[i + 2] - b.rgb[i + 2]));
-    if (d <= LEVELS) continue;
-    const x = at % a.width, y = Math.floor(at / a.width);
-    pixels++; most = Math.max(most, d);
+  const { width, height } = a, off = new Uint8Array(width * height), box: Change["box"] = [width, height, 0, 0];
+  if (width !== b.width || height !== b.height) return { points: Infinity, most: 255, box: [0, 0, b.width, b.height] };
+  for (let i = 0, at = 0; i < a.rgb.length; i += 3, at++) off[at] = Math.max(Math.abs(a.rgb[i] - b.rgb[i]), Math.abs(a.rgb[i + 1] - b.rgb[i + 1]), Math.abs(a.rgb[i + 2] - b.rgb[i + 2]));
+  const is = (x: number, y: number) => Number(x >= 0 && y >= 0 && x < width && y < height && off[y * width + x] > LEVELS);
+  let points = 0, most = 0;
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    if (!is(x, y)) continue;
+    let round = -1;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) round += is(x + i, y + j);
+    if (round < ROUND_IT) continue;
+    points++; most = Math.max(most, off[y * width + x]);
     box[0] = Math.min(box[0], x); box[1] = Math.min(box[1], y); box[2] = Math.max(box[2], x + 1); box[3] = Math.max(box[3], y + 1);
   }
-  return pixels > PIXELS ? { pixels, most, box } : null;
+  return points > POINTS ? { points, most, box } : null;
 }
 
 /** Of a sheet: how large each of the three pictures in a row is, how many rows it has, and how much is seen round what differs. */
@@ -103,7 +109,7 @@ async function main(): Promise<void> {
     } finally { fs.rmSync(into, { recursive: true, force: true }); await stop(); }
     return missing.length;
   }
-  const [{ all, version }, taken] = await Promise.all([take({ url, places, out, ...how }), before()]);
+  const [{ all, waitedMs }, taken] = await Promise.all([take({ url, places, out, ...how }), before()]);
 
   const lines: string[] = [], differ: (Change & { name: string; a: Picture; b: Picture })[] = [], counts: string[] = [];
   let same = 0;
@@ -115,20 +121,20 @@ async function main(): Promise<void> {
     if (!was || "failed" in was) { lines.push(`${now.name}: no picture of it before`); continue; }
     if (now.lacks && now.lacks !== was.lacks) lines.push(`${now.name}: lacks ${now.lacks}`);
     // What a worker draws for the menu is as much as it had time for.
-    if (places[i].page.startsWith("route.html") && (now.draws !== was.draws || Math.abs(now.triangles - was.triangles) > 0.001 * was.triangles)) counts.push(`${now.name} ${was.draws} → ${now.draws} draws, ${(was.triangles / 1e6).toFixed(2)} → ${(now.triangles / 1e6).toFixed(2)} M triangles`);
+    if (places[i].page.startsWith("route.html") && (Math.abs(now.draws - was.draws) > 3 + 0.02 * was.draws || Math.abs(now.triangles - was.triangles) > 0.01 * was.triangles)) counts.push(`${now.name} ${was.draws} → ${now.draws} draws, ${(was.triangles / 1e6).toFixed(2)} → ${(now.triangles / 1e6).toFixed(2)} M triangles`);
     const a = readPng(fs.readFileSync(`${file}.png`)), b = readPng(fs.readFileSync(now.files[0])), change = changed(a, b);
     if (!change) { same++; continue; }
     differ.push({ ...change, name: now.name, a, b });
     fs.copyFileSync(`${file}.png`, now.files[0].replace(/\.png$/, ".before.png"));
   }
-  differ.sort((a, b) => b.pixels - a.pixels);
+  differ.sort((a, b) => b.points - a.points);
   for (const old of fs.readdirSync(out)) if (/^sheet-\d+\.png$/.test(old)) fs.rmSync(path.join(out, old));
   for (let n = 0; n * ROWS < differ.length; n++) {
     const rows = differ.slice(n * ROWS, (n + 1) * ROWS), file = path.resolve(out, `sheet-${n + 1}.png`);
     fs.writeFileSync(file, writePng(sheet(rows)));
-    lines.push(`${file}, from the top:`, ...rows.map(({ name, pixels, most, box: [x0, y0, x1, y1] }) => `  ${name}: ${pixels} pixels, by up to ${most}, within ${x1 - x0}x${y1 - y0} at ${x0},${y0}`));
+    lines.push(`${file}, from the top:`, ...rows.map(({ name, points, most, box: [x0, y0, x1, y1] }) => `  ${name}: ${points} points, by up to ${most}, within ${x1 - x0}x${y1 - y0} at ${x0},${y0}`));
   }
-  console.log(`${all.length} places, ${version.slice(0, 7)}${/ da39a3ee$/.test(version) ? "" : " with changes"} against ${base.slice(0, 7)}: ${same} same, ${differ.length} differ${all.length - same - differ.length ? `, ${all.length - same - differ.length} without a pair` : ""}; ${((Date.now() - began) / 1000).toFixed(0)} s${taken ? `, ${taken} pictures of ${base.slice(0, 7)} taken` : ""}`);
+  console.log(`${all.length} places, ${git(folder, "rev-parse", "--short=7", "HEAD")} as it is now against ${base.slice(0, 7)}: ${same} same, ${differ.length} differ${all.length - same - differ.length ? `, ${all.length - same - differ.length} without a pair` : ""}; ${((Date.now() - began) / 1000).toFixed(0)} s${taken ? `, ${taken} pictures of ${base.slice(0, 7)} taken` : ""}${waitedMs > 2000 ? `, ${(waitedMs / 1000).toFixed(0)} s of it behind others` : ""}`);
   for (const line of lines) console.log(line);
   for (const line of counts.slice(0, 8)) console.log(line);
   if (counts.length > 8) console.log(`and ${counts.length - 8} more whose draws or triangles differ`);

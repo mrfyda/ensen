@@ -49,10 +49,10 @@ const VIEWS: Record<string, Camera> = {
   toright: { from: [2, 0, 2.6], to: [16, 12, 1], fov: 60 }, toleft: { from: [2, 0, 2.6], to: [16, -12, 1], fov: 60 },
 };
 
-/** One train of every type out in the open, by the number of its Service. */
+/** One train of every type out in the open, by the number of its Service. Where it can be it is one that other places are on too: what is open need not be opened. */
 const TYPES: Record<string, string> = {
-  "0350": "481/2026-12-28", 450: "583/2026-12-28", 592: "877/2027-03-25", 1400: "993/2026-12-28", 2240: "893/2026-12-28", 2300: "17213/2026-12-28", 2600: "853/2026-12-28", 3150: "19031/2026-12-28",
-  3400: "15161/2026-12-28", 3500: "16013/2026-12-28", 4000: "124/2026-12-28", 5600: "513/2026-12-28", 9630: "5107/2026-12-28", kiha: "country=japan&service=427&date=2027-01-12",
+  "0350": "481/2026-12-28", 450: "583/2026-12-28", 592: "877/2027-03-25", 1400: "993/2026-12-30", 2240: "893/2026-12-28", 2300: "18839/2026-12-30", 2600: "853/2026-12-28", 3150: "19221/2026-12-30",
+  3400: "15161/2026-12-28", 3500: "16420/2026-12-28", 4000: "124/2026-12-28", 5600: "513/2026-12-28", 9630: "5107/2026-12-28", kiha: "country=japan&service=427&date=2027-01-12",
 };
 
 /** Where each stands for it. At 6 km the line in Japan is in a tunnel. */
@@ -179,7 +179,7 @@ const ALL = [...Object.keys(LOOKS), ...Object.keys(OTHERS)];
 const LISTS: Record<string, string[]> = {
   all: [
     ...Object.keys(TYPES).flatMap((t) => [`seat-${t},day`, `seat-${t},night`, `type-${t},day`, `tail-${t},dusk`]),
-    "douro-ahead,day", "river-side,day", "sea-side,late", "norte-ahead,day", "country-seat,dusk", "vouga-ahead,day", "houses-near,night", "bridge-side,day", "meet-beside,day", "cascais-platform,day", "lisbon-platform,night", "campanha-canopy,day", "halt-platform,day",
+    "river-ahead,day", "river-side,day", "river-bridge,late", "sea-side,late", "norte-ahead,day", "country-seat,dusk", "vouga-ahead,day", "houses-near,night", "meet-beside,day", "cascais-platform,day", "lisbon-platform,night", "campanha-canopy,day", "ferrao-canopy,day",
     "tunnel-ahead,day", "mouth-out,day", "japan-ahead,day", "japan-station,night", "home", "menu-drive", "menu-watch", "menu-depot", "menu-rides", "depot-3500", "display", "display-timetable", "debrief", "film-town",
   ],
   ...Object.fromEntries(Object.keys(TYPES).map((t) => [`train-${t}`, [

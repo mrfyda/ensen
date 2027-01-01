@@ -146,8 +146,10 @@ async function pageOf(key: string, ask: Ask & { what: "take" }, version: string,
   await page.addInitScript(`(${steady})(${DAY})`);
   // The air in a cab's pipes leaks and is pumped up again for as long as the page is open.
   await page.route(/\/src\/hud-skins\/[\w-]+\.ts/, async (route) => {
-    const answer = await route.fetch();
-    await route.fulfill({ response: answer, body: (await answer.text()).replace(/(reservoir -= .*) \+ [\d.]+ \* dt;/g, "$1;").replace(/if \(pumping\) [^;]+;/g, "") });
+    try {
+      const answer = await route.fetch();
+      await route.fulfill({ response: answer, body: (await answer.text()).replace(/(reservoir -= .*) \+ [\d.]+ \* dt;/g, "$1;").replace(/if \(pumping\) [^;]+;/g, "") });
+    } catch { /* The page was closed meanwhile. */ }
   });
   await page.goto(ask.url + address, { waitUntil: "domcontentloaded", timeout: 20_000 });
   const has = () => page.evaluate(() => (document.querySelector("vite-error-overlay")?.shadowRoot?.textContent ?? document.querySelector<HTMLElement>(".not-yet")?.innerText ?? "").trim().replace(/\s+/g, " ").slice(0, 300) || "__ensen" in window);
@@ -231,6 +233,8 @@ async function taken(key: string, ask: Ask & { what: "take" }, version: string, 
 }
 
 process.on("SIGTERM", () => void end());
+// What goes wrong in one page is no reason to leave everybody else without their pictures.
+process.on("unhandledRejection", (err) => console.error(new Date().toISOString(), err));
 // Two that start at once: the one that comes second leaves the work to the first.
 server.on("error", () => process.exit(0));
 server.listen(Number(port), "127.0.0.1");

@@ -21,13 +21,14 @@ test("a picture comes back from a file as it was", () => {
   assert.ok(Buffer.from(back.rgb).equals(Buffer.from(it.rgb)));
 });
 
-test("a label that moved by two pixels is a change, and what two visits to one version differ by is none", () => {
-  const was = picture(300, 200), noise = picture(300, 200);
-  for (let i = 0; i < 300; i++) noise.rgb[i * 5003] += 7;
+test("a label that moved by two pixels is a change, and so is a small lamp that went out; single points are none", () => {
+  const was = picture(300, 200), noise = picture(300, 200), dark = picture(300, 200);
+  for (let i = 0; i < 300; i++) noise.rgb[i * 5003] += 60;
+  for (let y = 400; y < 403; y++) dark.rgb.fill(70, (y * 1280 + 600) * 3, (y * 1280 + 603) * 3);
   assert.equal(changed(was, was), null);
   assert.equal(changed(was, noise), null);
-  const moved = changed(was, picture(302, 200))!;
-  assert.deepEqual([moved.pixels, moved.box], [48, [300, 200, 342, 212]]);
+  assert.deepEqual(changed(was, picture(302, 200)), { points: 48, most: 165, box: [300, 200, 342, 212] });
+  assert.deepEqual(changed(was, dark), { points: 9, most: 20, box: [600, 400, 603, 403] });
 });
 
 test("the sheet shows what differs enlarged, beside what was there before", () => {

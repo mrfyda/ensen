@@ -24,11 +24,12 @@ export function folderAt(url: string): string | null {
   } catch { return null; }
 }
 
-/** The commit of a folder, and with it another word for every change to its files since. */
+/** Another word for every change to what a page of the game is made of. */
 export function versionOf(folder: string | null): string {
   if (!folder) return crypto.randomUUID();
-  const changed = git(folder, "status", "--porcelain", "-z", "--no-renames").split("\0").filter(Boolean).map((l) => { const s = fs.statSync(path.join(folder, l.slice(3)), { throwIfNoEntry: false }); return `${l} ${s?.mtimeMs} ${s?.size}`; });
-  return `${git(folder, "rev-parse", "HEAD")} ${crypto.createHash("sha1").update(changed.join("\n")).digest("hex").slice(0, 8)}`;
+  const own = (line: string) => !/\t(tests|docs|tools|blender|\.\w+|\w+\.md)$/.test(line), paths = [".", ":!tests", ":!docs", ":!tools", ":!blender", ":!*.md"];
+  const changed = git(folder, "status", "--porcelain", "-z", "--no-renames", "--", ...paths).split("\0").filter(Boolean).map((l) => { const s = fs.statSync(path.join(folder, l.slice(3)), { throwIfNoEntry: false }); return `${l} ${s?.mtimeMs} ${s?.size}`; });
+  return crypto.createHash("sha1").update([...git(folder, "ls-tree", "HEAD").split("\n").filter(own), ...changed].join("\n")).digest("hex").slice(0, 12);
 }
 
 /** What a folder has of the data, and where each really is. */
@@ -46,8 +47,11 @@ export function used(folder: string): void {
 
 /** Serves the game as it was at a commit, with the data of a folder, from this process. */
 export async function serve(folder: string, commit: string): Promise<{ url: string; stop: () => Promise<void> }> {
-  const home = path.join(KEPT, "games", `${commit.slice(0, 12)}-${process.pid}`);
-  used(home);
+  const games = path.join(KEPT, "games"), home = path.join(games, `${commit.slice(0, 12)}-${process.pid}`), runs = (pid: number) => { try { return process.kill(pid, 0); } catch { return false; } };
+  fs.mkdirSync(games, { recursive: true });
+  // What was broken off could not tidy up.
+  for (const name of fs.readdirSync(games)) if (!runs(Number(name.split("-")[1]))) fs.rmSync(path.join(games, name), { recursive: true, force: true });
+  fs.mkdirSync(home);
   execFileSync("tar", ["-x", "-C", home], { input: execFileSync("git", ["-C", folder, "archive", commit], { maxBuffer: 2 ** 30 }) });
   run("pnpm", ["install", "--frozen-lockfile", "--prefer-offline"], home);
   for (const [name, at] of dataOf(folder)) { const to = path.join(home, name); fs.mkdirSync(path.dirname(to), { recursive: true }); fs.symlinkSync(at, to); }
