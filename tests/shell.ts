@@ -37,7 +37,6 @@ export function insideCar(car: "motor" | "trailer") {
   };
 }
 
-const dot = (a: Vec, b: Vec) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const cross = (a: Vec, b: Vec): Vec => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const unit = (a: Vec): Vec => { const l = Math.hypot(...a); return [a[0] / l, a[1] / l, a[2] / l]; };
 
@@ -65,11 +64,20 @@ export function look({ at }: Skin, from: Vec, step: number): View {
     if (Math.abs(area) < 1e-8 || i0 > i1 || j0 > j1) continue;
     // Of a sheet with two sides the outer one counts, where both are as near.
     const front = area > 0, more = front ? -2e-4 : 2e-4, bz = on[k + 5] - az, cz = on[k + 8] - az, s1 = (cy - ay) / area, s2 = (cx - ax) / area, w1 = (bx - ax) / area, w2 = (by - ay) / area;
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-      const s = (i - ax) * s1 - (j - ay) * s2, w = (j - ay) * w1 - (i - ax) * w2;
-      if (s < -1e-6 || w < -1e-6 || s + w > 1 + 1e-6) continue;
-      const z = az + s * bz + w * cz, px = j * wide + i;
-      if (z > depth[px] + more) { depth[px] = z; tri[px] = t; back[px] = front ? 0 : 1; }
+    for (let j = j0; j <= j1; j++) {
+      const dj = j - ay;
+      // About where the row enters the triangle and leaves it: most are long and thin, and lie across.
+      let lo = i0, hi = i1;
+      for (let e = 0; e < 3; e++) {
+        const per = e === 0 ? s1 : e === 1 ? -w2 : w2 - s1, rest = e === 0 ? -dj * s2 : e === 1 ? dj * w1 : 1 - dj * (w1 - s2), at = ax - (rest + 1e-6) / per;
+        if (per > 0) { if (at - 1 > lo) lo = Math.floor(at); } else if (per < 0 && at + 1 < hi) hi = Math.ceil(at);
+      }
+      for (let i = lo; i <= hi; i++) {
+        const s = (i - ax) * s1 - dj * s2, w = dj * w1 - (i - ax) * w2;
+        if (s < -1e-6 || w < -1e-6 || s + w > 1 + 1e-6) continue;
+        const z = az + s * bz + w * cz, px = j * wide + i;
+        if (z > depth[px] + more) { depth[px] = z; tri[px] = t; back[px] = front ? 0 : 1; }
+      }
     }
   }
   const place = (px: number): Vec => { const a = u0 + (px % wide) * step, b = v0 + Math.floor(px / wide) * step, c = Number.isFinite(depth[px]) ? depth[px] : 0; return [0, 1, 2].map((j) => a * u[j] + b * v[j] + c * d[j]) as Vec; };
@@ -96,7 +104,16 @@ export function holes(skin: Skin, view: View, least: number, solid: (x: number, 
     if (p >= wide) stack.push(p - wide);
     if (p < wide * (high - 1)) stack.push(p + wide);
   }
-  const through = (p: number) => { const w = view.place(p), { from: d } = view; for (let t = -32; t < 32; t += 0.04) if (solid(w[0] + t * d[0], w[1] + t * d[1], w[2] + t * d[2])) return true; return false; };
+  // What is well inside is within the corners of it all, and past those nothing has to be tried.
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity], FROM = -32, STEP = 0.04;
+  for (let i = 0; i < skin.at.length; i++) { lo[i % 3] = Math.min(lo[i % 3], skin.at[i]); hi[i % 3] = Math.max(hi[i % 3], skin.at[i]); }
+  const through = (p: number) => {
+    const w = view.place(p), { from: d } = view;
+    let [a, b] = [FROM, -FROM];
+    for (let j = 0; j < 3; j++) { const [s, t] = [(lo[j] - w[j]) / d[j], (hi[j] - w[j]) / d[j]]; a = Math.max(a, Math.min(s, t)); b = Math.min(b, Math.max(s, t)); }
+    for (let n = Math.max(0, Math.ceil((a - FROM) / STEP)), t = FROM + n * STEP; t <= b; t = FROM + ++n * STEP) if (solid(w[0] + t * d[0], w[1] + t * d[1], w[2] + t * d[2])) return true;
+    return false;
+  };
   for (let p = 0; p < bad.length; p++) bad[p] = tri[p] >= 0 ? back[p] : beside[p] || !through(p) ? 0 : 1;
   for (let p = 0; p < bad.length; p++) {
     if (!bad[p]) continue;
@@ -117,8 +134,9 @@ export function holes(skin: Skin, view: View, least: number, solid: (x: number, 
 
 /** What is seen first at three points of a view or more that should only be seen through a window: by its mesh, or by its paint. */
 export function pokingOut(skin: Skin, { tri, place }: View, inner: (mesh: string, paint: string) => boolean): string[] {
-  const found = new Map<string, number>();
-  tri.forEach((t, px) => { if (t < 0 || !inner(skin.names[skin.of[t]], skin.paint[t])) return; const at = `${skin.names[skin.of[t]]} near ${place(px).map((v) => v.toFixed(1)).join()}`; found.set(at, (found.get(at) ?? 0) + 1); });
+  const found = new Map<string, number>(), known = new Map<number, boolean>();
+  const isInner = (t: number) => { let is = known.get(t); if (is === undefined) known.set(t, is = inner(skin.names[skin.of[t]], skin.paint[t])); return is; };
+  tri.forEach((t, px) => { if (t < 0 || !isInner(t)) return; const at = `${skin.names[skin.of[t]]} near ${place(px).map((v) => v.toFixed(1)).join()}`; found.set(at, (found.get(at) ?? 0) + 1); });
   return [...found].filter(([, n]) => n > 2).sort((a, b) => b[1] - a[1]).map(([at, n]) => `${n} points of ${at}`);
 }
 
@@ -135,13 +153,17 @@ export function under(skin: Skin, geometry: THREE.BufferGeometry, step = 0.01): 
     for (let s = 0; s <= n; s++) for (let t = 0; t <= n - s; t++) {
       const mix = (k: "p" | "n") => [0, 1, 2].map((j) => a[k][j] + ((b[k][j] - a[k][j]) * s + (c[k][j] - a[k][j]) * t) / n) as Vec, q = mix("p"), out = unit(mix("n")), from = q.map((v, j) => v + out[j] * REACH) as Vec;
       let first = Infinity;
+      // Written out, and not with cross(): it is done some hundred million times.
+      const [dx, dy, dz] = [-out[0], -out[1], -out[2]];
       for (const k of near) {
-        const A: Vec = [at[k], at[k + 1], at[k + 2]], e: Vec = [at[k + 3] - A[0], at[k + 4] - A[1], at[k + 5] - A[2]], f: Vec = [at[k + 6] - A[0], at[k + 7] - A[1], at[k + 8] - A[2]];
-        const down: Vec = [-out[0], -out[1], -out[2]], h = cross(down, f), det = dot(e, h);
+        const Ax = at[k], Ay = at[k + 1], Az = at[k + 2], ex = at[k + 3] - Ax, ey = at[k + 4] - Ay, ez = at[k + 5] - Az, fx = at[k + 6] - Ax, fy = at[k + 7] - Ay, fz = at[k + 8] - Az;
+        const hx = dy * fz - dz * fy, hy = dz * fx - dx * fz, hz = dx * fy - dy * fx, det = ex * hx + ey * hy + ez * hz;
         if (Math.abs(det) < 1e-12) continue;
-        const w: Vec = [from[0] - A[0], from[1] - A[1], from[2] - A[2]], g = cross(w, e), u = dot(w, h) / det, v = dot(down, g) / det, d = dot(f, g) / det;
-        if (u < -1e-7 || v < -1e-7 || u + v > 1 + 1e-7 || d < 0) continue;
-        first = Math.min(first, d);
+        const wx = from[0] - Ax, wy = from[1] - Ay, wz = from[2] - Az, u = (wx * hx + wy * hy + wz * hz) / det;
+        if (u < -1e-7 || u > 1 + 1e-7) continue;
+        const gx = wy * ez - wz * ey, gy = wz * ex - wx * ez, gz = wx * ey - wy * ex, v = (dx * gx + dy * gy + dz * gz) / det, d = (fx * gx + fy * gy + fz * gz) / det;
+        if (v < -1e-7 || u + v > 1 + 1e-7 || d < 0) continue;
+        if (d < first) first = d;
       }
       const gap = first - REACH;
       if (gap < least) { least = gap; worst = q; }

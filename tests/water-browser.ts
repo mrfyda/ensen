@@ -11,8 +11,10 @@
 import { parseArgs } from "node:util";
 
 import { browse, open } from "./game-page.ts";
+import { alone } from "./pictures.ts";
 
 const { values: o, positionals } = parseArgs({ allowPositionals: true, options: { url: { type: "string", default: "http://localhost:5173/" } } });
+await alone();
 const browser = await browse();
 let bad = 0;
 for (const at of positionals.length ? positionals : ["19221/2026-12-30/9000", "993/2026-12-30/30000"]) {

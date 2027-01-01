@@ -259,12 +259,14 @@ minutes on all but three of the computer's cores, and says how far it is.
 
 `pnpm menu:browser` and `pnpm menu:views` need `pnpm dev` running and Chrome, and like the menu
 `timetable/` and `scenery/`. The first fails where a key waits longer than 50 ms for its picture, so
-let nothing else run beside it; `--firefox FILE` does the same in Firefox. The second takes some minutes.
+let nothing else run beside it; `--firefox` does the same in Firefox. The second takes some minutes.
 `node tests/menu-map.ts` looks whether the map holds together while it moves.
 
-To compare two versions of the game, serve both: `node tests/looks.ts <dir> --url …` takes
-pictures of the same places at the same moments, and `node tests/frame-times.ts
-19221/2026-12-30 --url A,B` times the same drive in each by turns. `node
+To see whether a change shows, `node tests/compare.ts <dir> --port 5173` takes pictures of
+the same places in your version and in the one on `main`, compares them by number, and puts
+what differs on a sheet; `node tests/pictures.ts` takes them of any place. Both are in
+`docs/agents/checking.md`. `node tests/frame-times.ts 19221/2026-12-30 --url A,B` times the same
+drive in two versions by turns. `node
 tests/water-browser.ts` checks that water flows with every picture, and stands while the
 game is paused.
 

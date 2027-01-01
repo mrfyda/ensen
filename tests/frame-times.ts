@@ -12,7 +12,7 @@
 //    --from M       metres from the start to begin at  (0)
 //    --ratio N      pixels of the screen to one of the page       (1)
 //    --free         do not wait for the screen: what a frame really takes
-//    --firefox FILE in this browser instead
+//    --firefox      in this browser instead
 //
 //  Over 10 ms is one picture missed on a screen of 120 a second, and over 17 is two. `--from` is of no use on a Service: a few
 //  seconds after such a jump it puts the train back at its first stop. Give `service=19221&date=2026-12-30&from=Algés` instead.
@@ -22,10 +22,11 @@ import { execFileSync } from "node:child_process";
 import { parseArgs } from "node:util";
 
 import { browse, open } from "./game-page.ts";
+import { alone } from "./pictures.ts";
 
 const { values: o, positionals } = parseArgs({ allowPositionals: true, options: {
   url: { type: "string", default: "http://localhost:5173/" }, runs: { type: "string", default: "3" }, seconds: { type: "string", default: "15" }, speed: { type: "string", default: "0" },
-  from: { type: "string", default: "0" }, ratio: { type: "string", default: "1" }, free: { type: "boolean", default: false }, firefox: { type: "string" },
+  from: { type: "string", default: "0" }, ratio: { type: "string", default: "1" }, free: { type: "boolean", default: false }, firefox: { type: "boolean", default: false },
 } });
 
 /** Put in the page before its own scripts: times every frame, on the page and on each canvas's card. */
@@ -51,6 +52,7 @@ const TIMER = `{
 
 const at = (v: number[], f: number) => (v.length ? [...v].sort((a, b) => a - b)[Math.min(v.length - 1, Math.floor(f * v.length))] : NaN), r = (v: number) => Math.round(v * 100) / 100;
 
+await alone(120);
 for (const drive of positionals) {
   const rows = new Map<string, Record<string, number>[]>();
   for (let run = 0; run < Number(o.runs); run++) for (const url of o.url.split(",")) {

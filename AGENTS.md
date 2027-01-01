@@ -17,3 +17,8 @@ Default five-role vocabulary, label string = role name (`needs-triage`,
 
 Single-context: `CONTEXT.md` at the repo root + `docs/adr/`. See
 `docs/agents/domain.md`.
+
+### Checking
+
+Pictures and comparisons of the game come from one shared service; Chrome while
+building, Firefox once at the end. See `docs/agents/checking.md`.

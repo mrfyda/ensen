@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────
-//  node tests/menu.ts [http://localhost:5173/] [--firefox FILE] [--ratio 2]
+//  node tests/menu.ts [http://localhost:5173/] [--firefox] [--ratio 2]
 //
 //  Walks through the menu by its keys, from the first moment on, while everything is still
 //  being loaded, and counts what a Player feels of it: how long each key waited for its
@@ -11,8 +11,9 @@
 import { parseArgs } from "node:util";
 
 import { browse } from "./game-page.ts";
+import { alone } from "./pictures.ts";
 
-const { values: o, positionals: [url = "http://localhost:5173/"] } = parseArgs({ allowPositionals: true, options: { firefox: { type: "string" }, ratio: { type: "string", default: "1" } } });
+const { values: o, positionals: [url = "http://localhost:5173/"] } = parseArgs({ allowPositionals: true, options: { firefox: { type: "boolean", default: false }, ratio: { type: "string", default: "1" } } });
 const AT = "?at=2027-01-12T10:00:00Z", MOST_MS = 50, GAP_MS = 230, DRIVE_MS = 60_000;
 
 /** Put in the page before its own scripts. A key's time ends when the picture after it has been handed over; the page is busy as long as a message to itself does not come. */
@@ -53,6 +54,7 @@ const WALK: [where: string, keys: string, restMs: number][] = [
   ["a ride", "ArrowDown ArrowDown ArrowUp ArrowUp ArrowUp", 2500],
 ];
 
+await alone();
 const browser = await browse({ firefox: o.firefox }), page = await browser.newPage({ viewport: { width: 1440, height: 860 }, deviceScaleFactor: Number(o.ratio) }), said: string[] = [];
 page.on("pageerror", (e) => said.push(`page error: ${e.message.slice(0, 300)}`));
 page.on("console", (m) => { if (m.type() === "error" && !/status of 404/.test(m.text())) said.push(m.text().slice(0, 300)); });

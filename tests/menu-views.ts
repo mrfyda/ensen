@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────
-//  node tests/menu-views.ts [http://localhost:5173/] [--trains 36] [--only number/date@HH:MM,…] [--pictures DIR] [--firefox FILE]
+//  node tests/menu-views.ts [http://localhost:5173/] [--trains 36] [--only number/date@HH:MM,…] [--pictures DIR] [--firefox]
 //
 //  How well the menu shows trains: takes trains of all Units from stations all over the country,
 //  any of which Home can show (--trains 200 is all there are), stands each where it leaves from, a
@@ -13,11 +13,12 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 
 import { browse } from "./game-page.ts";
+import { alone } from "./pictures.ts";
 
 import type { Browser } from "playwright-core";
 import type { LookName } from "../src/shell/looks.ts";
 
-const { values: o, positionals: [url = "http://localhost:5173/"] } = parseArgs({ allowPositionals: true, options: { trains: { type: "string", default: "36" }, only: { type: "string" }, pictures: { type: "string" }, looks: { type: "string" }, windows: { type: "string" }, firefox: { type: "string" } } });
+const { values: o, positionals: [url = "http://localhost:5173/"] } = parseArgs({ allowPositionals: true, options: { trains: { type: "string", default: "36" }, only: { type: "string" }, pictures: { type: "string" }, looks: { type: "string" }, windows: { type: "string" }, firefox: { type: "boolean", default: false } } });
 /** The day whose trains are taken, how long before it leaves each is looked at, and how many pages work side by side. */
 const DAY = "2026-12-30", BEFORE_MS = 240_000, PAGES = 4;
 /** Windows, and the part of each that is free of the menu's words: those are as wide as shell.css has them. */
@@ -98,6 +99,7 @@ async function look(browser: Browser, it: Asked): Promise<Told[]> {
   } finally { await page.close(); }
 }
 
+await alone();
 const browser = await browse({ firefox: o.firefox });
 let poor = 0;
 try {
