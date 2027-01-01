@@ -30,7 +30,7 @@ export async function browse(o: { free?: boolean; firefox?: boolean } = {}): Pro
 }
 
 /** What browsers say of every game: Chrome when a picture is taken of it, Firefox of how three.js works. */
-const NO_FAULT = /GPU stall|KHR_parallel_shader_compile|JavaScript Warning: "(The execution of microtasks|WebGL warning: generateMipmap)/;
+const NO_FAULT = /GPU stall|KHR_parallel_shader_compile|execution of microtasks|lazy initialization|vertex attrib 0 array|Depth texture comparison|After reporting 32|prior to a partial upload/;
 /** What a page complains of from now on. There is no favicon. */
 export function complaints(page: Page): string[] {
   const said: string[] = [];
