@@ -256,14 +256,12 @@ export class WorldBuilder {
   }
 
   private async tunnel(id: string): Promise<Made> {
-    for (const made of this.stretches.values()) {
-      const { stretch, parts } = await made, bore = stretch.tunnels.find((b) => boreId(b) === id);
-      if (!bore) continue;
-      const { line } = this.track, whole = new Tunnels(line, stretch.tunnels), { x, y, z } = line.at((bore.from + bore.to) / 2), centre = { x, y, z };
-      for (const s of [bore.from, bore.to]) await this.land.along(line, s - 20, s + 20);
-      return { what: "tunnel", id, centre, parts: (bore.from > stretch.line.start && bore.to < stretch.line.length ? parts : builderFor(line, stretch, whole, this.linings)).hollow(bore, centre).map(settled) };
-    }
-    throw new Error(`no tunnel ${id} near the train`);
+    // Another worker may have come upon it: whoever is asked plans the track that its name says it begins in.
+    const { stretch, parts } = await this.stretch(Math.max(0, Math.floor(parseInt(id) / STRETCH_M))), bore = stretch.tunnels.find((b) => boreId(b) === id);
+    if (!bore) throw new Error(`no tunnel ${id} near the train`);
+    const { line } = this.track, whole = new Tunnels(line, stretch.tunnels), { x, y, z } = line.at((bore.from + bore.to) / 2), centre = { x, y, z };
+    for (const s of [bore.from, bore.to]) await this.land.along(line, s - 20, s + 20);
+    return { what: "tunnel", id, centre, parts: (bore.from > stretch.line.start && bore.to < stretch.line.length ? parts : builderFor(line, stretch, whole, this.linings)).hollow(bore, centre).map(settled) };
   }
 
   // ── The land near the train ──────────────────────────────────────────────

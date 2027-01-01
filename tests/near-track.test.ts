@@ -15,7 +15,7 @@ import { NearTrack } from "../src/route/near-track.ts";
 import { roomFor, sideOf } from "../src/route/platform-forms.ts";
 import { settledBy } from "../src/route/land-mesh.ts";
 import { SquareThings } from "../src/route/land-things.ts";
-import { railsIn, WorldBuilder } from "../src/route/world-builder.ts";
+import { boreId, railsIn, WorldBuilder } from "../src/route/world-builder.ts";
 
 import type { NetworkPiece, RailwayNetwork } from "../schemas/types.js";
 
@@ -99,6 +99,16 @@ test("a tunnel is the same whole tunnel from whichever side it is come upon", as
   assert.deepEqual(from, back);
   assert.ok(from.every((b) => Math.abs(b.from - HILL[0]) <= 5 && Math.abs(b.to - HILL[1]) <= 5 && b.opens.every(Boolean)));
   assert.ok(from.some((b) => b.left[0] < 0.1 && b.right[0] > -0.1), "one of them is ours");
+});
+
+test("a tunnel that one worker comes upon is made by any other that is asked for it", async () => {
+  const worker = () => new WorldBuilder({ index: INDEX, scenery: null, piece: async (id) => PIECES[id], ground: async () => null!, things: async () => null! }, { track: RUN, names: {}, sleeperSpacingM: 0.6, wireM: 5.5 }, null);
+  const near = await worker().make({ what: "length", id: 11 });
+  assert.ok(near.what === "length" && near.tunnels.length);
+  for (const bore of near.tunnels) {
+    const made = await worker().make({ what: "tunnel", id: boreId(bore) });
+    assert.ok(made.what === "tunnel" && made.parts.some((p) => p.surface.endsWith("lining")));
+  }
 });
 
 test("a tunnel goes round the platforms in it, and minds none that only reaches into its mouth", async () => {
