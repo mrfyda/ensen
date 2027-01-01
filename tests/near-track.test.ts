@@ -12,7 +12,8 @@ import assert from "node:assert/strict";
 import { Tunnels } from "../src/route/tunnels.ts";
 import { createOverheadLine } from "../src/route/overhead-line.ts";
 import { NearTrack } from "../src/route/near-track.ts";
-import { roomFor, sideOf } from "../src/route/platform-forms.ts";
+import { Alignment } from "../src/route/alignment.ts";
+import { inside, platformParts, roomFor, sideOf } from "../src/route/platform-forms.ts";
 import { settledBy } from "../src/route/land-mesh.ts";
 import { SquareThings } from "../src/route/land-things.ts";
 import { boreId, railsIn, WorldBuilder } from "../src/route/world-builder.ts";
@@ -232,4 +233,20 @@ test("track above ours has ground under it, held by a wall where that was dug aw
 test("under track on a bridge there is no bank", () => {
   const rails = railsIn(Array.from({ length: 41 }, (_, i) => ({ x: 400 + 5 * i, y: NORTH, z: RAIL, open: true, deck: true })));
   assert.equal(settledBy(rails, 500, NORTH, RAIL - 5), RAIL - 5);
+});
+
+test("a platform that goes round the end of a track on a curve is drawn where it is, and nowhere over the track", () => {
+  // A curve of 250 m radius, and a place so far along it and to its right.
+  const RADIUS_M = 250, on = (s: number, off: number) => [(RADIUS_M - off) * Math.sin(s / RADIUS_M), RADIUS_M - (RADIUS_M - off) * Math.cos(s / RADIUS_M)], along = (from: number, to: number, off: number) => Array.from({ length: Math.abs(to - from) / 4 + 1 }, (_, i) => on(from + 4 * i * Math.sign(to - from), off)).flat();
+  const line = new Alignment({ path: along(0, 400, 0), pathZ: Array.from({ length: 101 }, () => 10), fit: [[0, 0], [1, 1]], ground: { rowM: 10, across: [], z: [] } });
+  // And one side of it goes on as a fin: out and back on one line.
+  const outline = [...along(100, 200, 6), ...along(200, 240, 1.82), ...along(240, 108, 1.8), ...along(108, 200, -1.8), ...along(200, 100, -6)], p = { station: "", ref: "", outline, z: Array.from({ length: outline.length / 2 }, () => 11), edges: [] }, centre = { x: outline[0], y: outline[1], z: 11 };
+  const top = platformParts(p, [p], line, false, centre).filter(({ surface }) => surface === "cement").flatMap(({ geometry }) => Array.from(geometry!.getAttribute("position").array)), twice = (q: number[]) => Math.abs(q.reduce((sum, x, i) => (i % 2 ? sum : sum + x * q[(i + 3) % q.length] - q[(i + 2) % q.length] * q[i + 1]), 0));
+  let drawn = 0;
+  for (let i = 0; i < top.length; i += 9) {
+    const c = [0, 3, 6].flatMap((k) => [centre.x + top[i + k], centre.y - top[i + k + 2]]), [x, y] = [0, 1].map((k) => (c[k] + c[k + 2] + c[k + 4]) / 3);
+    drawn += twice(c);
+    assert.ok(twice(c) < 1e-3 || inside(x, y, outline), `a piece of ${(twice(c) / 2).toFixed(2)} m² at ${line.locate(x, y).s.toFixed(0)} m, ${line.locate(x, y).off.toFixed(1)} m to the right`);
+  }
+  assert.ok(Math.abs(drawn / twice(outline) - 1) < 0.005, `${drawn / twice(outline)} of it`);
 });

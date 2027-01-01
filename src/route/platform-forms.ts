@@ -116,6 +116,17 @@ export function platformParts(p: Platform, all: Platform[], line: Alignment, reb
   ];
 }
 
+/** An outline without the fins where it goes out and back on one line, no wider than this (m): they have no inside. */
+const FIN_M = 0.15;
+function unfinned(ring: Corner[]): Corner[] {
+  const isFin = (b: Corner, i: number, all: Corner[]) => {
+    const a = all.at(i - 1)!, c = all[(i + 1) % all.length], [ux, uy, vx, vy] = [a.x - b.x, a.y - b.y, c.x - b.x, c.y - b.y], far = Math.max(Math.hypot(ux, uy), Math.hypot(vx, vy));
+    return ux * vx + uy * vy >= 0 && Math.abs(ux * vy - uy * vx) < FIN_M * far;
+  };
+  for (let tip = ring.findIndex(isFin); tip >= 0 && ring.length > 2; tip = ring.findIndex(isFin)) ring = ring.filter((_, i) => i !== tip);
+  return ring;
+}
+
 /** Its top and its walls, in slices along the track, each corner at its own height, so that they keep to the grade. */
 function slab(p: Platform, line: Alignment, rebuilt: boolean, centre: Place): [Patchwork, Patchwork] {
   const top = new Patchwork(), wall = new Patchwork(), [tileS, tileO] = rebuilt ? PAVING_M : CEMENT_M, up = new THREE.Vector3(0, 1, 0), [high, low] = row(!rebuilt, ...WALL);
@@ -125,17 +136,29 @@ function slab(p: Platform, line: Alignment, rebuilt: boolean, centre: Place): [P
     index = at.index;
     return { x: p.outline[2 * i] - centre.x, y: p.outline[2 * i + 1] - centre.y, z: z - centre.z, s: at.s, off: at.off };
   });
-  /** The part of a polygon on one side of a distance along the line. */
-  const cut = (poly: Corner[], at: number, side: number) => poly.flatMap((b, i) => {
-    const a = poly.at(i - 1)!, inA = (a.s - at) * side >= 0, inB = (b.s - at) * side >= 0, t = (at - a.s) / (b.s - a.s), mix = (k: keyof Corner) => a[k] + t * (b[k] - a[k]);
-    const edge: Corner = { x: mix("x"), y: mix("y"), z: mix("z"), s: at, off: mix("off") };
-    return inA === inB ? (inB ? [b] : []) : inB ? [edge, b] : [edge];
-  });
+  /** The parts of a polygon on one side of a distance along the line: of one that goes round the ends of tracks there can be several. */
+  const cut = (poly: Corner[], at: number, side: number): Corner[][] => {
+    const inside = (c: Corner) => (c.s - at) * side >= 0, ins: Corner[][] = [];
+    const over = (a: Corner, b: Corner): Corner => { const t = (at - a.s) / (b.s - a.s), mix = (k: keyof Corner) => a[k] + t * (b[k] - a[k]); return { x: mix("x"), y: mix("y"), z: mix("z"), s: at, off: mix("off") }; };
+    const first = poly.findIndex((c, i) => inside(c) && !inside(poly.at(i - 1)!));
+    if (first < 0) return inside(poly[0]) ? [poly] : [];
+    for (let k = 0; k < poly.length; k++) {
+      const i = (first + k) % poly.length, a = poly.at(i - 1)!, b = poly[i];
+      if (inside(b)) { if (inside(a)) ins.at(-1)!.push(b); else ins.push([over(a, b), b]); } else if (inside(a)) ins.at(-1)!.push(over(a, b));
+    }
+    // Along the cut it is platform from the first of its ends to the second, and from the third to the fourth.
+    const ends = ins.flatMap((c, i) => [{ i, off: c[0].off, goesIn: true }, { i, off: c.at(-1)!.off, goesIn: false }]).sort((p, q) => p.off - q.off), whole: Corner[][] = [], used = new Set<number>();
+    for (let i = 0; i < ins.length; i++) {
+      const ring: Corner[] = [];
+      for (let on = i; !used.has(on);) { used.add(on); ring.push(...ins[on]); const k = ends.findIndex((e) => e.i === on && !e.goesIn); on = ends[k ^ 1].i; }
+      if (ring.length) whole.push(ring);
+    }
+    return whole;
+  };
   const at = (c: Corner, down = 0) => new THREE.Vector3(c.x, c.z - down, -c.y), all = corners.map((c) => c.s), end = Math.max(...all) + 0.01;
   // Which way round the outline goes says which side of a wall is out.
   const round = Math.sign(corners.reduce((sum, b, i) => { const a = corners.at(i - 1)!; return sum + a.x * b.y - b.x * a.y; }, 0)) || 1;
-  for (let s = Math.min(...all); s < end; s += SLICE_M) {
-    const part = cut(cut(corners, s, 1), s + SLICE_M, -1);
+  for (let s = Math.min(...all); s < end; s += SLICE_M) for (const part of cut(corners, s, 1).flatMap((p) => cut(p, s + SLICE_M, -1)).map(unfinned)) {
     if (part.length < 3) continue;
     for (const face of THREE.ShapeUtils.triangulateShape(part.map((c) => new THREE.Vector2(c.x, c.y)), [])) {
       const three = face.map((k) => part[k]), [a, b, c] = three;

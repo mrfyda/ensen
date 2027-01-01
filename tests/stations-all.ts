@@ -66,6 +66,11 @@ async function look(stop: Stop, kit: any): Promise<Fault[]> {
   if (without > 0.7 * doors) say("no platform at the doors of a train", `${without} of ${doors} places, nearest ${Math.min(...rings.map((r) => nearRing([line.at(end - 30).x, line.at(end - 30).y], r))).toFixed(1)} m`);
 
   for (const [k, { outline, z, edges }] of platforms.entries()) {
+    // As it is drawn: every triangle of what one walks on has to lie in its outline.
+    const centre = { x: outline[0], y: outline[1], z: z[0] }, drawn = kit.platformParts(platforms[k], platforms, line, false, centre).filter((p: any) => p.surface === "cement").flatMap((p: any) => Array.from(p.geometry.getAttribute("position").array as Float32Array));
+    let astray = 0;
+    for (let i = 0; i < drawn.length; i += 9) { const [x, y] = [0, 2].map((a) => (drawn[i + a] + drawn[i + 3 + a] + drawn[i + 6 + a]) / 3), wide = Math.max(...[0, 3, 6].map((a) => Math.hypot(drawn[i + a] - drawn[i + ((a + 3) % 9)], drawn[i + a + 2] - drawn[i + ((a + 3) % 9) + 2]))); if (wide > 1 && nearRing([centre.x + x, centre.y - y], rings[k]) > 0.5) astray++; }
+    if (astray) say("a piece of platform drawn beside its outline", `${astray} triangles`);
     const at = pairs(outline).map(([x, y]) => line.locate(x, y)).reduce((m, a, _, all) => m + a.s / all.length, 0) - nose;
     // Past its buffers a track may end under the platform that goes round them.
     const [through, on] = tracks.map((t): [number, string] => [t.p.reduce((m, q, i) => m + (i && close(...q) && holds(rings[k], q) && z.some((v) => Math.abs(v - t.z[i]) < 2) ? Math.hypot(q[0] - t.p[i - 1][0], q[1] - t.p[i - 1][1]) : 0), 0), t.own ? "of ours" : t.main ? "of a main track" : "of a siding"]).reduce((a, b) => (b[0] > a[0] ? b : a), [0, ""]);
@@ -111,7 +116,7 @@ async function look(stop: Stop, kit: any): Promise<Fault[]> {
 }
 
 async function process_(): Promise<void> {
-  const [{ timetabledService }, { runTrack }, { WorldBuilder, ...world }, { Houses, onPosts }, { settledBy }] = await Promise.all([load("content/timetabled-service.ts"), load("route/near-track.ts"), load("route/world-builder.ts"), load("route/houses.ts"), load("route/land-mesh.ts")]);
+  const [{ timetabledService }, { runTrack }, { WorldBuilder, ...world }, { Houses, onPosts }, { settledBy }, { platformParts }] = await Promise.all([load("content/timetabled-service.ts"), load("route/near-track.ts"), load("route/world-builder.ts"), load("route/houses.ts"), load("route/land-mesh.ts"), load("route/platform-forms.ts")]);
   const files = new Map<string, unknown>(), square = async (file: string) => { let d = files.get(file); if (!d) { files.set(file, d = readJson(file)); for (const old of files.keys()) if (files.size > 12) files.delete(old); } return d; };
   const sources = { timetable: readJson("timetable/timetable.json"), index: readJson("network/index.json"), paths: readJson("network/paths.json"), piece: async (id: string) => readJson(`network/pieces/${id}.json`), unit: async (id: string) => YAML.parse(fs.readFileSync(path.join(o.root, "trains", id, "profile.yaml"), "utf8")) };
   const seen: any[] = [], { add, posts, post } = Houses.prototype;
@@ -131,7 +136,7 @@ async function process_(): Promise<void> {
     return it;
   };
   const ceiling = (laid: any[], x: number, y: number) => laid.reduce((m, t) => (t.open && Math.abs(t.x - x) < 24 && Math.abs(t.y - y) < 24 ? Math.min(m, t.z - 0.85 + Math.max(0, Math.sqrt(Math.max(0, (t.x - x) ** 2 + (t.y - y) ** 2 - 6)) - 5.5) * 1.5) : m), Infinity);
-  const kit = { along, seen, ceiling, railsIn: world.railsIn, settledBy, lengthOf: (id: string) => lengths.get(id)! };
+  const kit = { along, seen, ceiling, railsIn: world.railsIn, settledBy, platformParts, lengthOf: (id: string) => lengths.get(id)! };
   process.on("message", async (stop: Stop) => { process.send!(await look(stop, kit).catch((e: Error) => [{ station: stop.name, kind: "cannot be looked at", where: e.message.slice(0, 120) }])); });
   process.send!(null);
 }
