@@ -149,6 +149,11 @@ export function createNetworkWorld(run: WorldRun, cellM: number, makers = openMa
       hang(item, it);
     } });
   };
+  /** Round all that hangs in a group. The platforms of a length go on past its ends, and houses over the edge of their tile. */
+  const reachOf = (group: THREE.Group): THREE.Sphere => group.children.reduce((all, it) => {
+    const own = it instanceof THREE.InstancedMesh ? it.boundingSphere : it instanceof THREE.Mesh ? it.geometry.boundingSphere : null;
+    return own ? all.union(own) : all;
+  }, new THREE.Sphere());
   const nameBoards = (item: Item, boards: Board[]) => { for (const b of boards) uploads.push({ item, bytes: 0, run: () => { item.group.add(mesher.board(b, item)); } }); };
   /** A picture of the land, on the card and off the page's hands. */
   const picture = (item: Item, bitmap: ImageBitmap | null, colours = true): THREE.Texture | null => {
@@ -181,7 +186,9 @@ export function createNetworkWorld(run: WorldRun, cellM: number, makers = openMa
     const finish = () => uploads.push({ item, bytes: 0, run: () => {
       item.done = true;
       if (made.what === "tile") leaveOut(made.id, true);
-      if (made.what !== "stones" && made.what !== "square") world.onBuilt?.(made.centre.x, made.centre.y, made.what === "tile" ? TILE_M / 2 : CHUNK_M / 2);
+      if (made.what === "stones" || made.what === "square") return;
+      const { center, radius } = reachOf(item.group);
+      world.onBuilt?.(made.centre.x + center.x, made.centre.y - center.z, radius);
     } });
     if (made.what === "length" || made.what === "tunnel" || made.what === "stones") {
       for (const p of made.parts) uploads.push({ item, bytes: bytesOf(p), run: () => hang(item, mesher.mesh({ ...p, geometry: p.geometry && fresh(p.geometry) } as Part)) });
