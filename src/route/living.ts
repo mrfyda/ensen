@@ -29,6 +29,8 @@ export interface Living {
   show(nose: Place, camera: THREE.PerspectiveCamera, busy?: boolean): void;
   /** What is near, and how each car is drawn: for the sound, and for whoever checks it. */
   readonly seen: Seen[];
+  /** Every car of another train that is drawn. */
+  readonly trains: THREE.Object3D;
   /** The cars that are near, whose windows light what is beside them. */
   readonly lit: LitCar[];
   dispose(): void;
@@ -76,6 +78,7 @@ export function createLiving({ renderer, scene, surfaces, ground }: Stage, light
       glow.see(camera, renderer.getDrawingBufferSize(size).y, light.night);
     },
     get seen() { return others.seen(); },
+    trains: others.root,
     lit: others.lit,
     dispose() { posts.dispose(); boards?.dispose(); forms.dispose(); glow.dispose(); },
   };

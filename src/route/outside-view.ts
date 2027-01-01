@@ -22,7 +22,7 @@ import { canvasTexture } from "../unit-models/shapes.ts";
 import { CabLightWatch } from "./cab-light.ts";
 import { CameraRig } from "./camera-rig.ts";
 import { CabMask } from "./cab-mask.ts";
-import { mirrored, seesTrains } from "./layers.ts";
+import { mirrored, ofOwnTrain, sees } from "./layers.ts";
 import { leanAt, leanOver } from "./tilting.ts";
 import { SkyShade } from "./sky-shade.ts";
 import { told } from "./start-steps.ts";
@@ -145,7 +145,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
   const stage: Stage = { renderer, scene, sun, surfaces: world.mesher.surfaces, ground: world.root }, light = o.light(stage, world);
   if (o.moment) light.at(...o.moment);
   const living = o.living?.(stage, light) ?? null;
-  const shadows = new SunShadows(renderer, scene, sun, (map) => world.casts?.(map)), skyShade = new SkyShade(renderer, scene), mirror = new WaterMirror(renderer, scene), windowLight = new WindowLight(renderer), cabMask = new CabMask();
+  const shadows = new SunShadows(renderer, scene, sun, (map) => world.casts?.(map), (others) => [...(trainShown ? cars.map(({ object }) => object) : []), ...(others ? living?.trains.children ?? [] : [])]), skyShade = new SkyShade(renderer, scene), mirror = new WaterMirror(renderer, scene), windowLight = new WindowLight(renderer), cabMask = new CabMask();
   world.onBuilt = (x, y, radiusM) => { shadows.touch(x, y, radiusM); skyShade.touch(x, y, radiusM); };
   scene.add(world.root, cabMask.mesh);
   if (living) scene.add(living.root);
@@ -175,11 +175,12 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
   const beam = new THREE.SpotLight(LAMPLIGHT[0], BEAM.power, BEAM.reach, BEAM.angle, 0.9, 1.4);
   beam.position.set(cars[0].behind + 0.3, 1.7, 0);
   beam.target.position.set(cars[0].behind + 24, -0.6, 0);
-  cars[0].object.add(mirrored(beam), beam.target);
   const doors = new TrainDoors(cars, world.root), mirrors = new TrainMirrors(world.root);
   mirrors.on(cars[0].object);
   let calling: Calling | null = null;
-  for (const { object } of cars) object.traverse(mirrored);
+  for (const { object } of cars) object.traverse(ofOwnTrain);
+  // Every camera sees it: with another number of lights three.js looks up the shader of each material again.
+  cars[0].object.add(mirrored(beam), beam.target);
 
   // ── Camera ─────────────────────────────────────────────────────────────
   const camera = new THREE.PerspectiveCamera(36, 16 / 9, 0.2, world.horizon ? 14_000 : 1700);
@@ -283,7 +284,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
     const trains = !cab && velMs ? OFTEN + 1 : living?.seen.some((t) => t.kmh > 0 && t.awayM < 260) ? OFTEN : 0;
     // One kind of map a picture, or some would take longer than the rest; but all of them before the world is looked at first.
     const there = world.readyAt(lastS), first = there && !begun;
-    const drawn = shadows.follow(nose, focus, metres, focus.distanceTo(from.position), light.sun, sun.intensity > 0, first ? Infinity : trains, busy);
+    const drawn = shadows.follow(nose, focus, metres, focus.distanceTo(from.position), light.sun, sun.intensity > 0, trains, first, busy);
     begun ||= first;
     skyShade.follow(nose, from.position, ahead, first ? Infinity : !there ? 8 : drawn || busy ? 0 : 1);
     windowLight.show([...litCars.map(({ behind, ...it }) => ({ ...it, eyes: Math.max(light.night, darkAt(lastS - behind)) })), ...(living?.lit ?? [])], from.position, ahead);
@@ -302,7 +303,7 @@ export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView
 
   const eyeCamera = new THREE.PerspectiveCamera(58, 16 / 9, world.horizon ? 1 : 0.4, world.horizon ? 16_000 : 9000);
   eyeCamera.rotation.order = "YXZ";
-  for (const c of [camera, eyeCamera]) seesTrains(c);
+  for (const c of [camera, eyeCamera]) sees(c, true, true, true);
   /** Puts the eye where the Driver's is. */
   function sit(eye: Eye): void {
     const { object: car, leans, behind } = cars[0];
