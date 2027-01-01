@@ -109,7 +109,9 @@
 #hud .inside a:hover { color: var(--ink); }
 #hud .inside a:focus-visible { outline: 2px solid var(--go); outline-offset: 2px; }
 #hud .inside dl { display: grid; gap: calc(8 * var(--u)); margin: 0; }
-#hud .paused p + dl { margin-top: calc(12 * var(--u)); }
+#hud .paused :is(p, button) + dl { margin-top: calc(12 * var(--u)); }
+#hud .paused button { display: flex; align-items: center; gap: calc(8 * var(--u)); margin-top: calc(10 * var(--u)); background: none; }
+#hud .paused button:hover { text-decoration: underline; text-underline-offset: 3px; }
 #hud .inside dl div { display: grid; grid-template-columns: calc(104 * var(--u)) 1fr; }
 #hud .inside dd { margin: 0; }
 

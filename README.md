@@ -20,10 +20,10 @@ Four words, over a train that leaves its platform soon somewhere in the country,
 each visit, in the light of the hour:
 
 - **Drive**: type a station or point at one on the map, and choose from what leaves it next. The
-  way of the chosen train lights up.
+  way of the chosen train lights up. `−` chooses where to get off, if not at the last stop.
 - **Watch**: the trains of Portugal, or of the first line in Japan, where the timetable has them now or
   at another hour of the day. Follow one on the map, go along beside it, or get in. There are no live positions.
-- **Cab rides**: the filmed Routes.
+- **Cab rides**: the filmed Routes, whole or from one stop to another.
 - **Depot**: all trains side by side, to one scale. Walk round one at its platform, by day and by
   night, and sit in its cab.
 
@@ -74,7 +74,7 @@ dev path.
 position below full service brake, 10 s release lockout) · `Space` coast ·
 `Enter` confirm (the departure check, the 600 m approach, and whatever your
 Unit's own safety device asks), and take back a brake that Convel put in, where the settings do not leave these two to the game · `T` the timetable, on the desk where the cab has a
-place for it, and up again · `H` horn · `M` mute · `V` hides the display, and brings it back: hidden, it says only what cannot wait · `S` settings · `P` pause (freezes clock and physics together) · `C` the next view of
+place for it, and up again · `H` horn · `M` mute · `V` hides the display, and brings it back: hidden, it says only what cannot wait · `S` settings · `P` pause (freezes clock and physics together), and then `G` to go on from another stop of the train · `C` the next view of
 the train, with shift the one before, where the Unit has a 3D model · `F` the film or the built world, where there are both · `I` what is assumed on this drive and whose data it is ·
 `K` these keys · `R` restart the service (asks
 first) · `D` debug · `Esc` closes what is open, the timetable, the keys or the pause; with nothing
@@ -124,7 +124,7 @@ Operational ritual is scored too, and the safety equipment is the real Unit's �
 the KiHa 120's EB装置, the UQEs' homem-morto, the Allegra's Sicherheitssteuerung,
 each at its own sourced cadence. They all watch for an absent Driver, so keeping
 the handle moving keeps them quiet; leave the cab to itself and the brake goes in.
-A long Route can be taken up part-way, by `&from=` in its address.
+Any train can be driven for a stretch of its way, chosen in the menu, and out of a pause gone on with from another of its stops: that is a new drive, with a score of its own.
 Rules and rationale: `docs/adr/0009-gameplay-scored-service-runs.md`.
 
 Heavy media (`*.mp4`) is gitignored — reconstitute per

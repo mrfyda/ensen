@@ -12,6 +12,7 @@ import type { VideoSource } from "../media/webcodec-source.ts";
 import type { DriveTraffic } from "./drive-traffic.ts";
 import type { OutsideView } from "./outside-view.ts";
 import type { RouteWorld } from "./route-world.ts";
+import type { Booked } from "../shell/stretch.ts";
 import type { Coming } from "./way-in.ts";
 
 /** One run of a Service, driven forwards from end to end. A train that changes ends on the way has two. */
@@ -66,6 +67,10 @@ export interface Drive {
   coming: Coming;
   /** Where a Player goes who has had enough, and what that is called. */
   back: { href: string; label: string };
+  /** Every call of the train, in the stretch that is driven and beyond it, for who wants to go on from another; the one that it is driven to; and the address of the drive from one of them. */
+  calls: Booked[];
+  end: number;
+  onFrom(call: number): string;
   /** What the Player should know of this drive: a bus instead of the train, what is assumed. In full, for the debrief. */
   notes: string[];
   /** The same while driving: which train it is, and what is assumed in a few short lines. */

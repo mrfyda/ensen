@@ -36,7 +36,7 @@ const names = await page.evaluate(async (outside) => {
   let now = 0;
   (window as any).__state = (i: number) => {
     document.querySelectorAll<HTMLElement>("#hud").forEach((el, n) => { if (n) el.remove(); });
-    const hud = createHud(document.body, { title: DRIVE.about, assumed: DRIVE.assumed, credits: DRIVE.credits }, () => {}, () => {}), { look, sheet, buttons, hidden = false } = STATES[i], reads = sheet === "timetable" && paper;
+    const hud = createHud(document.body, { title: DRIVE.about, assumed: DRIVE.assumed, credits: DRIVE.credits, goesOn: true }, () => {}, () => {}), { look, sheet, buttons, hidden = false } = STATES[i], reads = sheet === "timetable" && paper;
     hud.card(card);
     if (sheet) hud.toggle(sheet);
     paper?.write(onPaper(card, paper.form));
