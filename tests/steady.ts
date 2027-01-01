@@ -156,7 +156,7 @@ export function steady(day: number, worker = "", address = location.href): void 
 
 /** Until the world is there and all that was asked for has come. Called again while files are on their way. */
 export async function arrive(p: Place, fresh: boolean): Promise<void> {
-  const w = window as Page, S = w.__steady, e = w.__ensen, until = async (there: () => boolean, apartMs = 8) => { while (!there()) { S.frame(filmed() ? apartMs : undefined); await S.rest(apartMs); } };
+  const w = window as Page, S = w.__steady, e = w.__ensen, until = async (there: () => boolean, apartMs = 25) => { while (!there()) { S.frame(filmed() ? apartMs : undefined); await S.rest(apartMs); } };
   // A film comes in the time that it takes.
   const filmed = () => e?.shows === "film";
   S.going = S.settling = false;
@@ -193,6 +193,8 @@ export async function arrive(p: Place, fresh: boolean): Promise<void> {
       if (typeof p.at === "string" && !stop) throw new Error(`no station ${p.at}, but ${stops.map((s: { name: string }) => s.name).join(", ")}`);
       e.seekTo(stop ? stop.km * 1000 : p.at ?? e.pos);
       S.place = p.at;
+      // The other trains make way for one that stands here, and not where it stood before.
+      e.traffic?.begin(e.service.view().clockS, { leg: e.leg, posM: e.pos, vel: 0 });
     }
     for (let n = 1; filmed() && !here(); n++) { if (n % 300 === 0) e.seekTo(e.pos); S.frame(10); await S.rest(10); }
     await until(here);
@@ -279,7 +281,7 @@ export async function settle(p: Place): Promise<Told> {
   // Some things go by the time and come at once, others by the picture.
   const jumps = e?.shows !== "film";
   if (jumps) S.frame(20_000);
-  for (let i = 0; i < 100; i++) { S.frame(); await S.rest(0); if (i % 10 === 9) look(); }
+  for (let i = 0; i < 60; i++) { S.frame(); await S.rest(0); if (i % 15 === 14) look(); }
   const head = () => (e?.view === "driver" && e.cab ? e.cab.eye.position.toArray().join() : ""), stood = head();
   S.frame();
   let moves = e?.vel > 0 ? "the train, which drives" : head() !== stood ? "the head, which sways by a speed that was set" : "";
@@ -294,7 +296,16 @@ export async function settle(p: Place): Promise<Told> {
     await S.rest(0);
   }
   // How much sky each place sees is worked out a piece at a time, and as long as there are more the pictures take more to draw.
-  const drawn = async (ms?: number) => { for (let was = -1, same = 0, n = 0; e && same < 6 && n < 400; n++) { S.frame(ms); same = S.draws === was ? same + 1 : 0; was = S.draws; await S.rest(0); } };
+  // Close in time only every third has the cab in it.
+  let counts = { draws: 0, triangles: 0 };
+  const drawn = async (ms?: number) => {
+    for (let was = -1, same = 0, n = 0; e && same < 2 && n < 130; n++) {
+      const three = [0, 1, 2].map(() => { S.frame(ms); return { draws: S.draws as number, triangles: S.triangles as number }; });
+      counts = three.reduce((a, b) => (b.draws > a.draws ? b : a));
+      same = counts.draws === was ? same + 1 : 0; was = counts.draws;
+      await S.rest(0);
+    }
+  };
   await drawn();
   S.coarse = false;
   redraw();
@@ -304,7 +315,7 @@ export async function settle(p: Place): Promise<Told> {
   await drawn(0);
   // The display of a game that is paused says so: it goes on, by no time at all.
   if (e && p.display && !e.finished) { for (const type of ["keydown", "keyup"]) dispatchEvent(new KeyboardEvent(type, { key: "p" })); for (let i = 0; i < 4; i++) { S.frame(0); await S.rest(0); } S.unpaused = true; }
-  const all = [S, ...S.drawing.values()], sum = (k: "draws" | "triangles") => Math.round(all.reduce((n, d) => n + d[k], 0));
+  const all = [e ? counts : S, ...S.drawing.values()], sum = (k: "draws" | "triangles") => Math.round(all.reduce((n, d) => n + d[k], 0));
   return { pos: e?.pos ?? 0, moves, draws: sum("draws"), triangles: sum("triangles"), programs: S.programs, lacks: [...new Set(S.missing)].join(", ") };
 }
 

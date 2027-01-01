@@ -128,7 +128,7 @@ async function opened(name: BrowserName): Promise<Browser> {
 }
 
 /** A page with this address open in it. What nobody has used for longest goes if there is no room. */
-async function pageOf(key: string, ask: Ask & { what: "take" }, version: string, address: string): Promise<{ kept: Kept; fresh: boolean }> {
+async function pageOf(key: string, ask: Ask & { what: "take" }, version: string, { page: address, at }: Place): Promise<{ kept: Kept; fresh: boolean }> {
   const had = pages.get(key);
   // A server of `pnpm dev` loads its pages again by itself when a file changes.
   if (had && had.loads === 1 && !had.page.isClosed()) { had.busy = true; return { kept: had, fresh: false }; }
@@ -150,6 +150,13 @@ async function pageOf(key: string, ask: Ask & { what: "take" }, version: string,
     try {
       const answer = await route.fetch();
       await route.fulfill({ response: answer, body: (await answer.text()).replace(/(reservoir -= .*) \+ [\d.]+ \* dt;/g, "$1;").replace(/if \(pumping\) [^;]+;/g, "") });
+    } catch { /* The page was closed meanwhile. */ }
+  });
+  // So that the world is made where the picture is taken and not first where the train starts from.
+  if (typeof at === "number" && address.includes("service=")) await page.route(/\/src\/route\/route-page\.ts/, async (route) => {
+    try {
+      const answer = await route.fetch();
+      await route.fulfill({ response: answer, body: (await answer.text()).replace("pos = SERVICE.startPosM;", `pos = legAt ? SERVICE.startPosM : ${at};`) });
     } catch { /* The page was closed meanwhile. */ }
   });
   await page.goto(ask.url + address, { waitUntil: "domcontentloaded", timeout: 20_000 });
@@ -214,7 +221,7 @@ async function taken(key: string, ask: Ask & { what: "take" }, version: string, 
     };
     try {
       const it = async (): Promise<Taken> => {
-        const got = await pageOf(key, ask, version, place.page), { page, asked } = got.kept, loads = () => [...asked.values()].some((ms) => Date.now() - ms < 5000);
+        const got = await pageOf(key, ask, version, place), { page, asked } = got.kept, loads = () => [...asked.values()].some((ms) => Date.now() - ms < 5000);
         kept = got.kept;
         let told: Told, { fresh } = got;
         do {
