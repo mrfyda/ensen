@@ -128,7 +128,8 @@ export function steady(day: number, worker = "", address = location.href): void 
 
   /** The page's goes on until somebody else makes its pictures; a worker's until nothing has come for a while. */
   function loop() {
-    if (!worker) { if (S.going) { S.frame(1000 / 60); real.raf(loop); } return; }
+    // No drive may begin by itself: how far it came would depend on who was quicker.
+    if (!worker) { const e = self.__ensen; if (S.going && !e?.outside && e?.shows !== "film") { S.frame(1000 / 60); real.raf(loop); } return; }
     S.frame();
     S.blind = false;
     if (!S.watches && S.quiet % 20 === 0) void S.watch();
@@ -252,6 +253,8 @@ export async function arrive(p: Place, fresh: boolean): Promise<void> {
       if (says !== said || S.lacks() || document.querySelector("#behind .backdrop:not(.there)") || [...document.images].some((it) => !it.complete)) { news = S.now(); said = says; }
       return S.now() - news > 900;
     }, 30);
+    // One that may be unpacked later would be seen later than its frame.
+    await Promise.all([...document.images].map((it) => { it.decoding = "sync"; return it.decode().catch(() => {}); }));
   }
 }
 

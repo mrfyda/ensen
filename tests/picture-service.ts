@@ -3,6 +3,7 @@
 
 import fs from "node:fs";
 import net from "node:net";
+import os from "node:os";
 import path from "node:path";
 
 import { browse, complaints } from "./game-page.ts";
@@ -29,7 +30,7 @@ export type Answer =
 
 const [tool, port] = process.argv.slice(2), IDLE_MS = 10 * 60_000;
 /** Drives that are worked on side by side, whoever asked for them, pages that are kept, and how much memory is left to others (bytes). */
-const AT_ONCE = 3, MOST_PAGES = 8, LEAVES = 6 * 2 ** 30;
+const AT_ONCE = Math.max(1, Math.min(3, Math.floor(os.availableParallelism() / 4))), MOST_PAGES = 8, LEAVES = 6 * 2 ** 30;
 /** A page is given up if nothing at all has come of it for so long, and in any case after the second (ms). A busy computer takes many times as long as a quiet one. */
 const STUCK_MS = 45_000, MOST_MS = 300_000;
 /** What day it is in every page. */
