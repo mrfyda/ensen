@@ -40,6 +40,9 @@ seen.
   browser loads the page anew as well.
 - The menu and a drive have one document between them for a while. What the menu styles is under
   `#menu`.
+- **The Service debrief is a screen of the menu in the page of the drive**: the menu's frame, styles
+  and list, before the train where it stands. It is loaded once the train is on its way to the last
+  station, so a drive does not wait for it, and the menu's styles may be there while one drives.
 
 ## Alternatives considered
 

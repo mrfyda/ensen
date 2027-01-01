@@ -1,4 +1,5 @@
-/* The menu: dark, few words, and what they are about behind them. Its ink is the display's (src/route/hud.css). */
+/* The menu: dark, few words, and what they are about behind them. Its ink is the display's (src/route/hud.css). It is loaded beside the display
+   in a drive that is come to from here, or that has come to its debrief, so what both have a name for is only the menu's under #menu. */
 @import "../type.css";
 @import "../route/waiting.css";
 
@@ -85,25 +86,25 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0e11; }
 [data-screen="home"] #behind .backdrop.there { transition: opacity 2.2s cubic-bezier(0.35, 0, 0.35, 1); }
 
 /* ── About ────────────────────────────────────────────────────────────── */
-.about { box-sizing: border-box; width: min(46em, 100vw - 2 * var(--edge)); max-height: 86vh; padding: 1.8em 2.2em; border: 0; background: #0b0e11f5; color: var(--ink); overflow-y: auto; }
-.about::backdrop { background: #05080c99; }
-.about > * + * { margin-top: 0.9em !important; }
-.about h2 { font-size: 1.7em; font-weight: 500; }
-.about h3 { margin: 0; font-size: 1em; font-weight: 700; }
-.about dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(17em, 1fr)); gap: 0.2em 2em; margin: 0; }
-.about dl div { display: flex; gap: 0.8em; }
-.about dt { min-width: 4em; }
-.about dd { margin: 0; }
-.about ul { font-size: 0.86em; color: var(--dim); }
-.about li + li { margin-top: 0.35em; }
-.about a { color: inherit; }
+:where(#menu) .about { box-sizing: border-box; width: min(46em, 100vw - 2 * var(--edge)); max-height: 86vh; padding: 1.8em 2.2em; border: 0; background: #0b0e11f5; color: var(--ink); overflow-y: auto; }
+:where(#menu) .about::backdrop { background: #05080c99; }
+:where(#menu) .about > * + * { margin-top: 0.9em !important; }
+:where(#menu) .about h2 { font-size: 1.7em; font-weight: 500; }
+:where(#menu) .about h3 { margin: 0; font-size: 1em; font-weight: 700; }
+:where(#menu) .about dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(17em, 1fr)); gap: 0.2em 2em; margin: 0; }
+:where(#menu) .about dl div { display: flex; gap: 0.8em; }
+:where(#menu) .about dt { min-width: 4em; }
+:where(#menu) .about dd { margin: 0; }
+:where(#menu) .about ul { font-size: 0.86em; color: var(--dim); }
+:where(#menu) .about li + li { margin-top: 0.35em; }
+:where(#menu) .about a { color: inherit; }
 
 /* ── A column of words beside the map ─────────────────────────────────── */
-.column { display: grid; gap: 0.55em; width: min(33em, 44vw); }
-.column h2 { font-size: clamp(36px, 4vw, 78px); line-height: 1.06; font-weight: 500; letter-spacing: -0.012em; }
-.column .small { font-size: 0.86em; color: var(--dim); }
-.column .small:empty { display: none; }
-.column .go { display: flex; align-items: center; gap: 1.3em; margin-top: 0.4em; }
+:where(#menu) .column { display: grid; gap: 0.55em; width: min(33em, 44vw); }
+:where(#menu) .column h2 { font-size: clamp(36px, 4vw, 78px); line-height: 1.06; font-weight: 500; letter-spacing: -0.012em; }
+:where(#menu) .column .small { font-size: 0.86em; color: var(--dim); }
+:where(#menu) .column .small:empty { display: none; }
+:where(#menu) .column .go { display: flex; align-items: center; gap: 1.3em; margin-top: 0.4em; }
 .start { padding: 0.62em 1.5em; background: var(--ink); color: var(--dark); font-weight: 700; }
 .start:hover { background: #fff; }
 .from { font-size: 1.1em; }
@@ -133,9 +134,9 @@ label.from small { grid-column: 2; font-size: 0.86em; color: var(--dim); }
 .list .head { cursor: default; font-size: 0.62em; line-height: 2.29; opacity: 0.76; }
 
 /* What a train is seen from, in Watch and in the Depot. */
-.views { display: flex; flex-wrap: wrap; gap: 0 1.5em; }
-.views button { padding: 0.35em 0; border-bottom: 2px solid #ecf2f73d; }
-.views button.on { font-weight: 700; border-color: var(--ink); }
+:where(#menu) .views { display: flex; flex-wrap: wrap; gap: 0 1.5em; }
+:where(#menu) .views button { padding: 0.35em 0; border-bottom: 2px solid #ecf2f73d; }
+:where(#menu) .views button.on { font-weight: 700; border-color: var(--ink); }
 #menu .views button.on:focus-visible { outline: none; }
 
 /* ── Depot ────────────────────────────────────────────────────────────── */
@@ -183,8 +184,8 @@ label.from small { grid-column: 2; font-size: 0.86em; color: var(--dim); }
 :is(.live, .lacks) { max-width: 25em; }
 .kinds { display: flex; flex-wrap: wrap; gap: 0 1.2em; }
 .second { padding: 0.62em 0; font-weight: 700; border-bottom: 1.5px solid var(--rule); }
-.second:hover, .views button:hover, .day-line button:hover { border-color: var(--ink); }
-.column a { color: inherit; pointer-events: auto; }
+:where(#menu) :is(.second, .views button, .day-line button):hover { border-color: var(--ink); }
+:where(#menu) .column a { color: inherit; pointer-events: auto; }
 [data-screen="watch"] #shade { background: radial-gradient(90% 90% at 0% 100%, #05080cd9 0%, #05080c8c 34%, #05080c00 68%), linear-gradient(0deg, #05080cc0, #05080c00 14%), linear-gradient(#05080cb0, #05080c00 20%); }
 .beside .from b { font-size: 1.15em; }
 /* The wait for it, and after that why it is seen from elsewhere: the words above stay where they are. */
@@ -210,7 +211,7 @@ label.from small { grid-column: 2; font-size: 0.86em; color: var(--dim); }
 /* ── A window higher than it is wide: the words below, what is behind above ─ */
 @media (max-aspect-ratio: 1/1) {
   #menu { --foot: clamp(60px, 9vh, 90px); }
-  :is(.home, .column, .depot .column) { width: calc(100vw - 2 * var(--edge)); }
+  :where(#menu) :is(.home, .column, .depot .column) { width: calc(100vw - 2 * var(--edge)); }
   #map::after { background: linear-gradient(0deg, #05080cf2 0%, #05080cd0 46%, #05080c00 66%), linear-gradient(#05080ca0, #05080c00 14%); }
   #keys, #where .wide { display: none; }
   #shade { background: linear-gradient(0deg, #05080cd9 0%, #05080c99 38%, #05080c00 62%), linear-gradient(#05080cb0, #05080c00 16%); }
