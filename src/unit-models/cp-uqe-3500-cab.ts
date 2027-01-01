@@ -13,8 +13,8 @@
 // what the telephone hides, and everything behind the photographer; the walls, which
 // follow the exterior's own windows. The dial past the ground-to-train radio is mostly hidden,
 // so it stands without a scale. Legends the photo does not show clearly are blank,
-// and so the lamp panel's lamps never light. A cap, a jacket, papers and a mobile
-// telephone in the photo are left out.
+// and so all but three of the lamp panel's lamps never light. A cap, a jacket, papers
+// and a mobile telephone in the photo are left out.
 //
 // Built in the desk's own metres: x right and z towards the Driver from the near left
 // corner of the traction lever's plate, y up from the desktop.
@@ -24,7 +24,7 @@ import * as THREE from "three";
 import { createInstruments } from "../hud-skins/cp-uqe-3500.ts";
 import { angleOf, cabKit, grainMap, painted, printed, SANS, say, tile, wearMap } from "./cab-kit.ts";
 import { displaysOn } from "./convel-displays.ts";
-import { AIR, arrow, effortAngle, paintAir, paintBlind, paintEffort, paintMaker, paintMenu, paintNotice, paintRadio, paintSpeed, paintVolts, SPEED, triangle, VOLTS } from "./cp-uqe-3500-faces.ts";
+import { AIR, arrow, effortAngle, FILTERS, glowOf, LAMPS, paintAir, paintBlind, paintEffort, paintMaker, paintMenu, paintNotice, paintRadio, paintSpeed, paintVolts, SPEED, triangle, VOLTS } from "./cp-uqe-3500-faces.ts";
 import { cpMark } from "./shapes.ts";
 
 import type { TrainProfile } from "../../schemas/types.js";
@@ -86,12 +86,6 @@ export function leversAt(): (notch: number, dt: number) => { moving: boolean; br
     return { moving, brake: lean(brakeAt, BRAKE), traction: lean(powerAt, TRACTION) };
   };
 }
-
-/** The lamp panel's sixteen filters, by row, in the colours the photo's flash brought out. */
-const FILTERS = [
-  "#76605a", "#785c58", "#c08a70", "#a9bdb9", "#5b8659", "#a3a43f", "#c9b983", "#cbb9a6",
-  "#5a80a2", "#bfa23c", "#c8b290", "#b1c493", "#95473f", "#c9a565", "#b2c6a4", "#aebf90",
-];
 
 export default (P: TrainProfile): CabModel => {
   const read = createInstruments(P);
@@ -261,9 +255,14 @@ export default (P: TrainProfile): CabModel => {
     return s;
   })(), { depth: 0.0055, bevelEnabled: true, bevelSize: 0.001, bevelThickness: 0.001, bevelSegments: 2 }), standard(0x131416, 0.35, 0.2, { roughnessMap: tile(wear, 6) }), [0, 0, 0.0005], proud(main, 0.007));
   mesh(plate(0.17, 0.085), standard(0x8f9c86, 0.6), [-0.029, 0.0895, 0.0006], main);
-  FILTERS.forEach((colour, i) => {
-    mesh(block(0.0384, 0.0191, 0.002, 0.0006), own(new THREE.Color(colour).getHex(), 0.1, 0.3), [-0.0948 + (i % 4) * 0.04, 0.1207 - Math.floor(i / 4) * 0.0204, 0.0008], main);
-  });
+  const filterAt = (i: number, h: number): Vec => [-0.0948 + (i % 4) * 0.04, 0.1207 - Math.floor(i / 4) * 0.0204, h];
+  FILTERS.forEach((colour, i) => mesh(block(0.0384, 0.0191, 0.002, 0.0006), own(new THREE.Color(colour).getHex(), 0.1, 0.3), filterAt(i, 0.0008), main));
+  const lampOf = ({ place, print: { wide, high, paint, glow } }: (typeof LAMPS)["open"]) => {
+    const material = printed(painted(wide, high, paint), glow);
+    mesh(plate(0.0376, 0.0182), material, filterAt(place, 0.0021), main);
+    return (lit: boolean) => { material.emissiveIntensity = glowOf(lit); };
+  };
+  const vigilance = lampOf(LAMPS.vigilance), open = lampOf(LAMPS.open), shut = lampOf(LAMPS.shut);
   for (const [x, y] of [[-0.1295, 0.089], [0.0645, 0.089]]) screw(main, x + 0.0057, y, 0.007);
   mesh(disc(0.0195, 0.02, 0.0175), M.black, [0.2435, 0.0605, 0.01], main);
   mesh(block(0.0015, 0.007, 0.001, 0.0004), M.white, [0.231, 0.068, 0.0204], main);
@@ -556,6 +555,7 @@ export default (P: TrainProfile): CabModel => {
       volts(angleOf(VOLTS, i.kilovolts));
       cylinders(angleOf(AIR, i.cylinderA)); cylinders(angleOf(AIR, i.cylinderB), 1);
       supply(angleOf(AIR, i.reservoir)); supply(angleOf(AIR, i.pipe), 1);
+      vigilance(s.vigilance); open(s.doorsOpen); shut(!s.doorsOpen);
 
       const at = levers(s.notch, dt);
       show(at);

@@ -4,6 +4,7 @@
 import * as THREE from "three";
 
 import { angleOf, SANS, say } from "./cab-kit.ts";
+import { drawn, LIT, write } from "./cp-ute-2240-faces.ts";
 import { fillText } from "./lettering.ts";
 
 import type { DialFace, Paint } from "./cab-kit.ts";
@@ -101,6 +102,28 @@ export const paintNotice: Paint = (c) => {
   c.fillStyle = "#a9b3b1"; c.fillRect(0, 0, 472, 368);
   c.fillStyle = "#7d8786"; for (let i = 0; i < 13; i++) for (const x of [28, 170, 312]) c.fillRect(x, 46 + i * 24, 118 - ((i * 37 + x) % 50), 7);
 };
+
+// ── Lamps ────────────────────────────────────────────────────────────────
+/** The lamp panel's sixteen filters, by row, in the colours the photo's flash brought out. */
+export const FILTERS = [
+  "#76605a", "#785c58", "#c08a70", "#a9bdb9", "#5b8659", "#a3a43f", "#c9b983", "#cbb9a6",
+  "#5a80a2", "#bfa23c", "#c8b290", "#b1c493", "#95473f", "#c9a565", "#b2c6a4", "#aebf90",
+];
+/** What a lamp gives while it is out. */
+const UNLIT = 0.1;
+export const glowOf = (lit: boolean) => (lit ? LIT : UNLIT);
+/** One of them by its place there, in its own colour: what the flash and the window laid over it would make its light white. By eye, between the photo's and that of the same lamp on the 2300. */
+const lamp = (place: number, colour: string, paint: Paint) => ({ place, print: drawn(0.0376, 0.0182, 7000, (c) => {
+  c.fillStyle = colour; c.fillRect(-1, -1, 2, 2);
+  c.fillStyle = c.strokeStyle = "rgba(34,28,16,0.8)"; c.lineWidth = 0.0006;
+  paint(c);
+}, { glow: UNLIT, rough: 0.34 }) });
+/** A door's two leaves, each with its window over its panel, so far from the middle. */
+const leaves = (off: number): Paint => (c) => {
+  for (const x of [-off - 0.0088, off]) { c.strokeRect(x, -0.0070, 0.0088, 0.0140); for (const y of [-0.0052, 0.0008]) c.strokeRect(x + 0.0020, y, 0.0048, 0.0044); }
+};
+/** Those of the sixteen that can be told: one short word on yellow, which on the 2300 and the 5600 is H.M, a door's leaves apart on orange, as on the 2300, and meeting on green. */
+export const LAMPS = { vigilance: lamp(5, "#a3a43f", (c) => write(c, "H.M", 0, -0.0004, 0.0029, 700)), open: lamp(13, "#cb8c42", leaves(0.0016)), shut: lamp(14, "#86b573", leaves(0)) };
 
 // Legends of keys, in a circle of 1 about their middle.
 export const arrow = (turn: number): Paint => (c) => {

@@ -1,11 +1,11 @@
 // CAB MODEL — CP UQE 3500, the driving position as modelled in Blender: blender/cp-uqe-3500/cab.py makes the
-// shapes, with their sources; here its dials and labels are drawn and its hands and levers moved.
+// shapes, with their sources; here its dials and labels are drawn, its lamps lit and its hands and levers moved.
 
 import { createInstruments } from "../hud-skins/cp-uqe-3500.ts";
 import { bakedCab } from "./baked-cab.ts";
 import { angleOf, SANS, say } from "./cab-kit.ts";
 import { DESK, inBlenderTray, leversAt, PAPER } from "./cp-uqe-3500-cab.ts";
-import { AIR, arrow, effortAngle, paintAir, paintBlind, paintEffort, paintMaker, paintMenu, paintNotice, paintRadio, paintSpeed, paintVolts, SPEED, triangle, VOLTS } from "./cp-uqe-3500-faces.ts";
+import { AIR, arrow, effortAngle, glowOf, LAMPS, paintAir, paintBlind, paintEffort, paintMaker, paintMenu, paintNotice, paintRadio, paintSpeed, paintVolts, SPEED, triangle, VOLTS } from "./cp-uqe-3500-faces.ts";
 import { cpMark } from "./shapes.ts";
 
 import type { TrainProfile } from "../../schemas/types.js";
@@ -46,6 +46,7 @@ const PRINTS: Record<string, Print> = {
   menu: { wide: 1056, high: 792, paint: paintMenu, glow: 0.52, matt: 0.4, rough: 0.2, lights: [0.62, 0.72, 0.42] },
   maker: { wide: 416, high: 104, paint: (c) => { c.scale(0.5, 0.5); paintMaker(c); }, glow: 0.2 },
   notice: { wide: 472, high: 368, paint: paintNotice, glow: 0.04, rough: 0.7 },
+  "lamp-vigilance": LAMPS.vigilance.print, "lamp-open": LAMPS.open.print, "lamp-shut": LAMPS.shut.print,
   "keys-display": { wide: Math.round(0.0335 * FINE), high: Math.round(0.188 * FINE), paint: DISPLAY_KEYS, glow: 0.05 },
   "keys-radio": { wide: Math.round(0.198 * FINE), high: Math.round(0.193 * FINE), paint: RADIO_KEYS, glow: 0.05 },
   radio: {
@@ -76,6 +77,7 @@ export default async (P: TrainProfile): Promise<CabModel> => {
       hand("volts", angleOf(VOLTS, i.kilovolts));
       hand("cylinders", angleOf(AIR, i.cylinderA)); hand("cylinders", angleOf(AIR, i.cylinderB), 1);
       hand("supply", angleOf(AIR, i.reservoir)); hand("supply", angleOf(AIR, i.pipe), 1);
+      cab.shine("lamp-vigilance", glowOf(s.vigilance)); cab.shine("lamp-open", glowOf(s.doorsOpen)); cab.shine("lamp-shut", glowOf(!s.doorsOpen));
       const { moving, brake, traction } = levers(s.notch, dt);
       cab.turn("lever-brake", "x", brake);
       cab.turn("lever-traction", "x", traction);

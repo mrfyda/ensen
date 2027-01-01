@@ -29,13 +29,14 @@ describe("the 3500's cab made in Blender", () => {
 
   it("is small, with its light map", () => assert.ok(sizeOf(FILE, LIGHT) < 2.5e6));
 
-  it("has every mesh and hand the game looks for", () => {
+  it("has every mesh, hand and lamp the game looks for", () => {
     for (const name of ["room", "parts", "beyond", "cloth", "glass"]) assert.ok(shapes.has(name), name);
     for (const part of ["hand-speed-0", "hand-effort-0", "hand-volts-0", "hand-blind-0", "hand-cylinders-0", "hand-cylinders-1", "hand-supply-0", "hand-supply-1", "lever-brake", "lever-traction"]) {
       assert.ok(shapes.has(part), part);
       assert.equal(more.moving[part].length, 12, part);
     }
     for (const g of shapes.get("room")!) assert.ok(g.hasAttribute("uv"));
+    for (const lamp of ["lamp-vigilance", "lamp-open", "lamp-shut"]) assert.ok(more.prints[lamp], lamp);
   });
 
   it("shows no hole, wherever the Driver looks", () => assert.deepEqual(gaps(shapes, more.eye, more.windows, { lean: PAPER.lean, open: byWindow }).slice(0, 8), []), 120_000);
