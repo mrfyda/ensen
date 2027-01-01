@@ -55,8 +55,8 @@ def insulator(kit, mesh, x, z, y0, y1, paint, cap, sheds, r):
     for i in range(sheds):
         profile += [(r, (i + 0.42) * h), (r * 0.55, (i + 0.72) * h)]
     n = 6 if r < 0.09 else 8 if r < 0.12 else 12
-    lathe(kit, mesh, (x, y0, z), (0, 1, 0), profile + [(r * 0.5, y1 - y0)] + [(0, y1 - y0)] * (kit.least > 0), paint, n, crease=50)
-    lathe(kit, mesh, (x, y1 - 0.004, z), (0, 1, 0), [(r * 0.5, 0), (r * 0.62, 0.030), (0, 0.032)], cap, n)
+    lathe(kit, mesh, (x, y0, z), (0, 1, 0), profile + [(r * 0.5, y1 - y0)] + [(0, y1 - y0)] * (kit.least > 0), paint, n, crease=61)
+    lathe(kit, mesh, (x, y1 - 0.004, z), (0, 1, 0), [(r * 0.5, 0), (r * 0.62, 0.030), (0, 0.032)], cap, n, crease=61)
 
 
 def post(kit, x, z, y0, y1, paint, r=0.066, sheds=5, foot=True):

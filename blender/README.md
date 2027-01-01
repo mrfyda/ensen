@@ -20,6 +20,9 @@ python -I blender/pack.py /tmp/3150/cp-ute-3150.raw.glb assets/models/cp-ute-315
 python -I blender/cp-corail/build.py /tmp/corail          # the Corail coaches of the Intercidades, 25 s; --only=second, --only=first or --only=bar makes one of them
 python -I blender/pack.py /tmp/corail/cp-corail.raw.glb assets/models/cp-corail.glbz
 
+python -I blender/cp-le-5600/build.py /tmp/5600           # the locomotive of the Intercidades, 2 min
+python -I blender/pack.py /tmp/5600/cp-le-5600.raw.glb assets/models/cp-le-5600.glbz
+
 python -I blender/jrw-kiha120/build.py /tmp/kiha          # the KiHa 120, a single car, 13 s
 python -I blender/pack.py /tmp/kiha/jrw-kiha120.raw.glb assets/models/jrw-kiha120.glbz
 
@@ -55,6 +58,7 @@ cp /tmp/2300/cp-uqe-2300-blender-cab.webp assets/models/
 | `cp-ute-2240/`, `cp-ute-3150/`, `cp-uqe-2300/` | the same for those, and `running.py`, their bogies |
 | `cp-ume-3400/` | the same for that one; `nose.py` is the surfaces its moulded front lies on, `writing.py` the lettering that is made as shapes |
 | `cp-corail/` | the same for those coaches; `ends.py` makes their two ends. `first` has only a saloon: its shapes are those of `second`, and the game turns green into purple |
+| `cp-le-5600/` | the same for that locomotive; `shell.py` is the surface of its cab, as rounded planes, and `build.py` makes one cab and puts it on twice |
 | `jrw-kiha120/` | the same for that one; `front.py` makes one end, and `build.py` puts it on twice |
 | `lib/cab.py` | what cabs are fitted with, for any train: gauges, buttons, keys, toggles, levers, screens, a telephone, the train protection panel |
 | `lib/furniture.py` | what stands and hangs about a cab, away from its desk: a heater, a cupboard, a seat that tips up, a rail, hooks, a fire extinguisher |
@@ -67,12 +71,14 @@ cp /tmp/2300/cp-uqe-2300-blender-cab.webp assets/models/
 Shapes are in car metres: x ahead, y up from the rail head, z right. Changes made by hand in the `.blend` are lost with the next build.
 
 The game puts on materials, dirt, lettering, lamps and the light of the saloons itself (`src/unit-models/cp-uqe-3500-blender.ts`), by the names of the meshes:
-`motor.` or `trailer.` (`cab.` or `motor.` on the 2240, and `truss.` for the other end of the 3150; `end.`, `pantograph.` or `plain.` on the 3400; `second.` or `bar.` on the Corail coaches, from their middle), then `body`, `body-afar` (further off), `glass`, `screen`, `lit`, `lamp`, `door-<side>-<way>`, `mirror-<side>`, `lens-…`, `mark-…`. `lens-door-<side>…` are lamps that burn while the doors there are open.
+`motor.` or `trailer.` (`cab.` or `motor.` on the 2240, and `truss.` for the other end of the 3150; `end.`, `pantograph.` or `plain.` on the 3400; `second.` or `bar.` on the Corail coaches and `loco.` on the 5600, from their middle), then `body`, `body-afar` (further off), `glass`, `screen`, `lit`, `lamp`, `door-<side>-<way>`, `mirror-<side>`, `lens-…`, `mark-…`. `lens-door-<side>…` are lamps that burn while the doors there are open.
 At the ends of a coach `coupled-…`, `held-…` and `free-…` are its coupling and hoses, tight or hanging; the game shows those that fit its place in the train.
 What two trains have in common in that is in `src/unit-models/blender-unit.ts`.
 What turns about an upright pin says where that is, and how far it turns (`Kit.hinges`): the game has the mirrors out at stations (`src/unit-models/mirrors.ts`),
 those with `withDoors` only while the doors are open, and only where the platform is. A leaf of a door that has such a pin folds (`src/unit-models/doors.ts`):
-the second of two hangs on the first, whose pin is its `onX` and `onZ`.
+the second of two hangs on the first, whose pin is its `onX` and `onZ`. It turns as far the other way; where not, as with the mirrors of the 5600 on their arms, `onDeg` says how far the first one turns.
+
+Every form of a mesh that `Kit.outside_only` names is made without the triangles that nobody can see from outside, which on the 5600 is one in twelve (`seen_from_outside` in `lib/bake.py`).
 
 The shut doors, the lenses that are out and the mirrors at rest of the 3400 are drawn in one go with the body: all have the same corners on the graphics card, and each
 form of a car only draws some of them (`formsOf` in `src/unit-models/blender-unit.ts`). So a body has to stay under 65,000 corners with all of that. `cover-glass` is clear glass before lamps,

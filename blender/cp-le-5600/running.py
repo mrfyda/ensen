@@ -93,14 +93,14 @@ def axle_box(kit, P, slab, block, e, at, s, near):
             lathe(kit, "body", P(c + 0.072 * np.cos(t), y + 0.072 * np.sin(t), 1.263), (0, 0, s), [(0.012, 0), (0, 0.011)], STEEL.but(colour="#8d8376", rough=0.6, metal=0.3), 4, crease=180)
     for u, low in ((0.345, 0.270), (-0.285, 0.330)):
         coil(kit, at + s * (c + e * u), s * 1.090, low - 0.01, 0.830, 0.096, 0.024, 5)
-        lathe(kit, "body", P(c + e * u, 0.785, 1.090), (0, 1, 0), [(0, 0), (0.128, 0), (0.128, 0.030), (0.060, 0.045), (0.060, 0.100)], BOGIE, 12)
-        lathe(kit, "body", P(c + e * u, low - 0.030, 1.090), (0, 1, 0), [(0.118, 0), (0.122, 0.030), (0, 0.030)], BOGIE, 12)
+        lathe(kit, "body", P(c + e * u, 0.785, 1.090), (0, 1, 0), [(0, 0), (0.128, 0), (0.128, 0.030), (0.060, 0.045), (0.060, 0.100)], BOGIE, 12, crease=61)
+        lathe(kit, "body", P(c + e * u, low - 0.030, 1.090), (0, 1, 0), [(0.118, 0), (0.122, 0.030), (0, 0.030)], BOGIE, 12, crease=61)
     # The wire that earths the axle, in a bow to the beam.
     if near:
         tube(kit, "body", [P(c - e * 0.075, y - 0.095, 1.265), P(c - e * 0.170, y - 0.200, 1.300), P(c - e * 0.310, y - 0.265, 1.300), P(c - e * 0.420, y - 0.200, 1.280), P(c - e * 0.455, y - 0.060, 1.250)], 0.013, BOGIE_LIGHT.but(colour="#7c6c59"), 7, 5)
     # Brake gear behind: a cylinder that leans, outside the axle.
-    rod(kit, "body", P(c + e * 0.62, 0.830, 1.000), P(c + e * 0.47, 0.330, 1.060), 0.060, BOGIE, 14)
-    rod(kit, "body", P(c + e * 0.66, 0.950, 0.990), P(c + e * 0.62, 0.820, 1.000), 0.030, BOGIE, 10)
+    rod(kit, "body", P(c + e * 0.62, 0.830, 1.000), P(c + e * 0.47, 0.330, 1.060), 0.060, BOGIE, 16)
+    rod(kit, "body", P(c + e * 0.66, 0.950, 0.990), P(c + e * 0.62, 0.820, 1.000), 0.030, BOGIE, 16)
 
 
 def fittings(kit, P, slab, block, near, reservoir):
@@ -118,7 +118,7 @@ def fittings(kit, P, slab, block, near, reservoir):
     slab([(-0.955, 0.880), (-0.745, 0.880), (-0.745, 0.625), (-0.800, 0.595), (-0.920, 0.600), (-0.955, 0.640)], 1.415, 0.060, BOGIE_LIGHT, 0.02, 0.006)
     block(-0.885, -0.815, 0.650, 0.730, 1.472, 1.482, GAP, 0)
     # A slanted damper beside the springs, a reservoir beside the inner axle on one side alone, and boxes under the sole.
-    rod(kit, "body", P(-0.545, 0.950, 1.250), P(-0.500, 0.560, 1.250), 0.052, BOGIE, 14)
+    rod(kit, "body", P(-0.545, 0.950, 1.250), P(-0.500, 0.560, 1.250), 0.052, BOGIE, 16)
     if reservoir:
         lathe(kit, "body", P(-2.070, 0.330, 1.140), (0, 1, 0), [(0, 0), (0.150, 0), (0.160, 0.016), (0.160, 0.330), (0.150, 0.346), (0, 0.350)], BOGIE, 30, crease=40)
         for y in (0.385, 0.625):

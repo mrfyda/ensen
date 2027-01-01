@@ -55,7 +55,8 @@ export const bodyForms = (shapes: Shapes, car: string, more: RegExp, as = (g: TH
 /** Such a body, whose lighter form will do from so many metres off. */
 export function bodyOf(forms: ReturnType<typeof bodyForms>, without: (name: string) => boolean, material: THREE.Material, afarM: number): THREE.LOD {
   const body = new THREE.LOD();
-  forms.forEach((form, i) => body.addLevel(meshOf("body", form(without), material), i * afarM, 0.06));
+  // three.js shows whatever is a level itself again, also where all meshes of a train are hidden from who sits in it.
+  forms.forEach((form, i) => body.addLevel(new THREE.Group().add(meshOf("body", form(without), material)), i * afarM, 0.06));
   return body;
 }
 

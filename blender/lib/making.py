@@ -45,7 +45,7 @@ def making(name, cars, make):
                 if seen is not None:                       # the shade in the corner where ribs end would run along them for metres
                     seen = np.where(c[:, 6] >= RIBBED / 2, np.maximum(seen, 0.6), seen)
                     seen = np.maximum(seen, kit.least_sky(mesh, p, c))
-                if mesh in kit.outside_only:
+                if mesh in kit.outside_only and not quick:
                     f = f[bake.seen_from_outside(p, f)]
                     used, at = np.unique(f, return_inverse=True)
                     p, n, c, f, seen = p[used], n[used], c[used], at.reshape(-1, 3), seen[used]

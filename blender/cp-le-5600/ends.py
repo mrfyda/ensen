@@ -54,7 +54,7 @@ def beam(kit):
 
 
 def nut(kit, at, r):
-    lathe(kit, "body", at, (1, 0, 0), [(r, 0), (r, r * 0.9), (0, r * 1.05)], STEEL.but(colour="#7f807e", rough=0.5), 6, crease=40)
+    lathe(kit, "body", at, (1, 0, 0), [(r, 0), (r, r * 0.9), (0, r * 1.05)], STEEL.but(colour="#7f807e", rough=0.5), 6, crease=61)
 
 
 def buffer(kit, s):
@@ -122,7 +122,7 @@ def cocks(kit):
             paint = COCK_RED if colour == "red" else COCK_YELLOW
             z, x = s * z, X0 + 0.065
             rod(kit, "body", (X0 - 0.10, 0.815, z), (x, 0.805, z), 0.024, IRON, 8)
-            lathe(kit, "body", (x, 0.845, z), (0, -1, 0), [(0.016, -0.01), (0.038, 0.020), (0.036, 0.062), (0.027, 0.068), (0.030, 0.086), (0.026, 0.115)], paint, 8)
+            lathe(kit, "body", (x, 0.845, z), (0, -1, 0), [(0.016, -0.01), (0.038, 0.020), (0.036, 0.062), (0.027, 0.068), (0.030, 0.086), (0.026, 0.115)], paint, 8, crease=61)
             if kit.fine > 0.5:                              # a lever bent up over the beam's foot
                 h = z - s * 0.050
                 tube(kit, "body", [(x, 0.800, z - s * 0.030), (x + 0.004, 0.806, h), (x + 0.016, 0.850, h - s * 0.008), (x + 0.022, 0.930, h - s * 0.012)], 0.0075, paint, 5, 2)

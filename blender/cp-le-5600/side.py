@@ -147,7 +147,7 @@ def mirror(kit, skin, s):
 def cover(kit, skin, s):
     name = f"mirror-{'right' if s > 0 else 'left'}"
     lid = grown(np.array(HATCH), -0.005)
-    skin.plate(kit, name, lid, 0.010, RED, -0.009, edge=0.002, back=True)
+    plate(kit, name, lid, 0.010, lambda x, y, h: skin.at(x, y, h - 0.009), RED, edge=0.002, back=True)
     for x, ys in ((8.928, (3.124, 3.025, 2.925, 2.826)), (8.776, (3.117, 3.018, 2.920, 2.819))):
         for y in ys:
             lathe(kit, name, skin.at(x, y, 0.0011), skin.normal(x, y), [(0.0035, 0), (0, 0.0004)], HATCH_WALL, 5)

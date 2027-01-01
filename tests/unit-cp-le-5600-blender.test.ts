@@ -3,6 +3,7 @@ import fs from "node:fs";
 import { gunzipSync } from "node:zlib";
 import { beforeAll, describe, it } from "vitest";
 
+import { bodyForms, bodyOf } from "../src/unit-models/blender-unit.ts";
 import { LOCO_M } from "../src/unit-models/cp-le-5600.ts";
 import { fold } from "../src/unit-models/doors.ts";
 import { readShapes } from "../src/unit-models/gltf.ts";
@@ -29,6 +30,11 @@ describe("the LE 5600 made in Blender", () => {
   const whole = (form: string) => skinOf(shapes, (n) => !/mark|cover|\.(free|held-ahead)/.test(n) && (n === `loco.${form}` || /\.(lens|screen|glass|mirror)/.test(n)));
 
   it("is small enough to download and to keep", () => assert.ok(packed.length < 2.5e6, `${packed.length} bytes`));
+
+  it("can be drawn in one go: all that is painted has corners that short indices reach", () => {
+    const corners = [...shapes].filter(([name]) => /^loco\.(body|lens-.+|mirror-.+|free|held-(ahead|behind))$/.test(name)).flatMap(([, all]) => all).reduce((n, g) => n + g.getAttribute("position").count, 0);
+    assert.ok(corners < 65_536, `${corners}`);
+  });
 
   it("has every mesh the game looks for", () => {
     const parts = ["body", "body-afar", "glass", "screen", "cover-glass", "free", "held-ahead", "held-behind", "mark-number", "mark-number-behind", "mark-cp", "mark-makers", "mark-weights", "mark-rates",
@@ -64,6 +70,15 @@ describe("the LE 5600 made in Blender", () => {
         const { least, most, at } = under(skin, geometry, 0.02);
         assert.ok(least > 0.001 && most < 0.008, `${name} on ${form}: ${(least * 1000).toFixed(1)} to ${(most * 1000).toFixed(1)} mm, at ${at.map((v) => v.toFixed(2))}`);
       }
+    }
+  });
+
+  it("stays hidden from who sits in it, near by and further off", () => {
+    const body = bodyOf(bodyForms(shapes, "loco", /^$/), () => false, new THREE.MeshStandardMaterial(), 34), meshes: THREE.Object3D[] = [], camera = new THREE.PerspectiveCamera();
+    body.traverse((it) => { if (it instanceof THREE.Mesh) { it.visible = false; meshes.push(it); } });
+    for (const x of [1, 100]) {
+      camera.position.x = x; camera.updateMatrixWorld(); body.update(camera);
+      assert.deepEqual(meshes.map((it) => it.visible), [false, false]);
     }
   });
 
