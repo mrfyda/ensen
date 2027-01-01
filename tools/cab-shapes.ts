@@ -84,9 +84,11 @@ const parts = [...new Set(nodes.filter((it) => it instanceof THREE.Mesh).map(par
 const stained = [...materials].find((m) => m.map?.wrapS === THREE.RepeatWrapping)?.map;
 const light = (c: THREE.Color) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b;
 
+/** Whether a shader of its own moves what a display shows, so that its picture is never painted anew. */
+const drawsItself = (m: THREE.Material) => m instanceof THREE.MeshBasicMaterial && Object.hasOwn(m, "onBeforeCompile");
 function kindOf(m: THREE.MeshStandardMaterial): "paper" | "screen" | "print" | "glass" | "solid" {
   if (m.map && m.map === cab.card?.sheet) return "paper";
-  if (rewritten.has(m)) return "screen";
+  if (rewritten.has(m) || drawsItself(m)) return "screen";
   if (changes.has(m) || (m.map && m.map.wrapS !== THREE.RepeatWrapping)) return "print";
   if (m.transparent && light(m.color) > TINTED) return "print";
   if (m.map && m.map.image !== stained?.image) told.add("of several tiled pictures only the first is laid over its paints");

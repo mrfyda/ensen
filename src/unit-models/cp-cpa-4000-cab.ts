@@ -17,7 +17,7 @@
 // ESTIMATED: where the desk stands in the nose, fitted to the windscreen's edges in the
 // photo (±0.05 m); the seat; the desk past the radio and at its far left; the walls
 // and the bulkhead; and the levers' travel. The walls ahead line the exterior's own nose.
-// Papers, keys' tags and the seats are left out.
+// Keys' tags and the seats are left out.
 //
 // Built in the desk's own metres: x right from the first key under the middle display, y up
 // from the desktop, z towards the Driver.
@@ -130,7 +130,7 @@ export default (P: TrainProfile): CabModel => {
     trim: moulded(0xc3c5c0, 0.7), bulkhead: moulded(0x9ea2a2, 0.75),
     glass: new THREE.MeshPhysicalMaterial({ color: 0x000000, roughness: 0.04, transparent: true, opacity: 0.05, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }),
   };
-  const { v, mesh, block, plate, disc, bar, turned, slab, flat, screw } = cabKit(root, M, { deskY: 0 });
+  const { v, mesh, block, plate, disc, bar, turned, slab, flat, screw, card } = cabKit(root, M, { deskY: 0 });
   const outline = (pts: Pair[]) => new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, y)));
   const lathe = (pts: Pair[], n = 48) => new THREE.LatheGeometry(pts.map(([a, b]) => new THREE.Vector2(a, b)), n);
 
@@ -458,6 +458,7 @@ export default (P: TrainProfile): CabModel => {
     mesh(new THREE.CylinderGeometry(0.0055, 0.0055, 0.141, 20).rotateZ(Math.PI / 2), M.steel, [0, -0.0175, 0.0068], clip);
     mesh(disc(0.0062, 0.0004), M.under, [0, 0.0535, 0.0152], clip);
   }
+  const paper = card([0.297, 0.21], { wide: 1920, high: 1358, clear: 165 }, [0, 0, 0.0014], [-0.037, -0.05, -0.39], flat(0.093, 0.274));
   sheet(top, [-0.275, -0.345, -0.195, -0.265], (c) => { path(c, [-0.2065, 0.2735], [-0.2035, 0.2735], [-0.2005, 0.3375], [-0.2135, 0.3375]); c.fill(); }, 0.0004, 0.14);
   sheet(top, [0.32, -0.47, 0.76, -0.19], (c) => {
     write(c, "TRACÇÃO", 0.3445, 0.2045, 0.0052, "center", 600);
@@ -603,7 +604,7 @@ export default (P: TrainProfile): CabModel => {
   place();
   showMiddle("lit", paintMiddle); showRight("", paintRight(126));
   return {
-    group: cab,
+    group: cab, card: paper,
     seat,
     convel: displaysOn(tray, { main: [-0.0213, 0.0142, -0.0565, -0.0365], next: [-0.1235, -0.0948, -0.056, -0.0365], over: [-0.0396, -0.0463], glass: 0.0014, lamp: 0.0023 }),
     update(s, dt) {

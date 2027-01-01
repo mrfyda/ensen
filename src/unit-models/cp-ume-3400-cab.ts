@@ -146,7 +146,7 @@ export default (_: TrainProfile): CabModel => {
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
     }),
   };
-  const { v, mesh, block, plate, disc, bar, rod, turned, slab, screw, display } = cabKit(root, M, { deskY: 0 });
+  const { v, mesh, block, plate, disc, bar, rod, turned, slab, screw, display, card } = cabKit(root, M, { deskY: 0 });
   const pts2 = (pts: Pair[]) => pts.map(([a, b]) => new THREE.Vector2(a, b));
   /** An outline with its corners turned on a radius. */
   const outline = (pts: Pair[], r: number) => turned(pts.map(([x, y]): Pair => [x, -y]), r);
@@ -585,6 +585,11 @@ export default (_: TrainProfile): CabModel => {
     mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(([[-0.024, -0.064, 0.0045], [-0.012, -0.0605, 0.0065], [0.0025, -0.058, 0.0075], [0.017, -0.0605, 0.0065], [0.029, -0.064, 0.0045]] as Vec[]).map(v)), 30, 0.0013, 8), M.steel, [0, 0, 0], top);
     for (const x of [-0.034, 0.038]) mesh(disc(0.0036, 0.003), M.steel, [x, -0.0525, 0.0035], top);
   }
+  // The sheet slopes from the plate down to the desk.
+  const leaf = new THREE.Group();
+  leaf.position.set(0.0025, -0.1622, 0.0019); leaf.rotation.x = 0.0095;
+  top.add(leaf);
+  const paper = card([0.148, 0.21], { wide: 1280, high: 1816, clear: 75 }, [0, 0, 0], [0.0025, -0.03, -0.32], leaf);
   {
     // "Freio de recurso": the stand-by air brake's handle, lying over its slot.
     sheet(top, [[-0.361, -0.212], [-0.3435, -0.212], [-0.3435, -0.283], [-0.361, -0.283]], M.rubber, 0.0085, 0.0006);
@@ -710,7 +715,7 @@ export default (_: TrainProfile): CabModel => {
   bar(pane(-1.02, 1.03, 0.004), pane(1.02, 1.03, 0.004), 0.03, 0.006, M.rubber, 0.002);
 
   return {
-    group: cab,
+    group: cab, card: paper,
     seat: { behind: DESK.behind + EYE[2], up: DESK.up + EYE[1], right: DESK.right + EYE[0] },
     convel: displaysOn(tray, { main: [-0.1502, -0.1118, 0.0238, 0.0474], next: [-0.2584, -0.2224, 0.0233, 0.0467], over: [-0.1705, 0.0356], glass: 0.0128, lamp: 0.017 }),
     update(s, dt) {

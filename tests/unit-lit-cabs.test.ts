@@ -69,6 +69,7 @@ describe.each([...LIT_CABS].flatMap((id): [string, string][] => (TURNED[id] ? [[
     for (const notch of [-5, -3, 4]) for (let i = 0; i < 60; i++) cab.update({ ...REST, kmh: 70, notch, vigilance: true }, 0.05);
     nodes.forEach((n, i) => { n.updateMatrix(); if (!n.matrix.equals(stood[i])) assert.ok(known.has(n), `object ${i}`); });
     for (const { part } of more.rods) if (part) assert.ok(shapes.has(part), part);
+    for (const [node, , , kind] of more.bears) { const m = (nodes[node] as THREE.Mesh).material; assert.ok(kind === "screen" || !(m instanceof THREE.MeshBasicMaterial && Object.hasOwn(m, "onBeforeCompile")), `object ${node} moves by its own shader and is a mere print: ${AGAIN}`); }
   });
 
   it("shows the outside through its windows only, wherever the Driver looks", () => assert.deepEqual(gaps(shapes, [0, 0, 0], more.windows, { lean: cab.card?.lean, of: ["room", "parts", "prints"] }), []), 120_000);

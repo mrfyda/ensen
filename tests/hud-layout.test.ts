@@ -8,7 +8,11 @@ import makeUqe2300 from "../src/hud-skins/cp-uqe-2300.ts";
 import { reading } from "../src/route/cab-view.ts";
 import { CANVAS, layOut } from "../src/route/hud-layout.ts";
 import { message, whileHidden } from "../src/route/hud-words.ts";
+import make0350 from "../src/unit-models/cp-0350-cab.ts";
+import make9630 from "../src/unit-models/cp-9630-cab.ts";
+import make4000 from "../src/unit-models/cp-cpa-4000-cab.ts";
 import make2600 from "../src/unit-models/cp-le-2600-cab.ts";
+import make3400 from "../src/unit-models/cp-ume-3400-cab.ts";
 import make3500 from "../src/unit-models/cp-uqe-3500-cab.ts";
 import make3150 from "../src/unit-models/cp-ute-3150-cab.ts";
 import { loadProfile, paintNothing } from "./helpers.ts";
@@ -19,7 +23,7 @@ import type { State } from "./hud-states.ts";
 
 const SIZES = [[1280, 720], [1440, 900], [1920, 1080], [2560, 1440], [1024, 576], [1000, 1200], [2400, 800]];
 paintNothing();
-const CARDS = Object.fromEntries(([["3500", "cp-uqe-3500", make3500], ["3150", "cp-ute-3150", make3150], ["2600", "cp-le-2600", make2600]] as const).map(([name, id, make]) => [name, reading(make(loadProfile(id)).card!).place]));
+const CARDS = Object.fromEntries(([["3500", "cp-uqe-3500", make3500], ["3150", "cp-ute-3150", make3150], ["2600", "cp-le-2600", make2600], ["4000", "cp-cpa-4000", make4000], ["3400", "cp-ume-3400", make3400], ["9630", "cp-9630", make9630], ["0350", "cp-0350", make0350]] as const).map(([name, id, make]) => [name, reading(make(loadProfile(id)).card!).place]));
 const PANELS = { "2300": makeUqe2300(loadProfile("cp-uqe-2300")).panel!, "ABe 8/12": makeAbe812(loadProfile("rhb-abe812")).panel! };
 
 /** What a state has on the screen, and what is in the picture besides. */
