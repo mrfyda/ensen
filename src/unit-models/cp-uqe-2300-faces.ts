@@ -4,13 +4,13 @@
 import * as THREE from "three";
 
 import { angleOf, DIN } from "./cab-kit.ts";
-import { drawn, FIGURES, LIT, round, SIGNS, strip, stroke, wheels, write } from "./cp-ute-2240-faces.ts";
+import { drawn, LIT, round, SIGNS, strip, stroke, wheels, write } from "./cp-ute-2240-faces.ts";
 import { fillText } from "./lettering.ts";
 
 import type { Print } from "./baked-cab.ts";
 import type { DialFace, Paint } from "./cab-kit.ts";
 
-export { FIGURES, LIT };
+export { LIT };
 /** The red figures are brighter than the lamps. By eye. */
 export const FIGURE_LIT = 1.8;
 

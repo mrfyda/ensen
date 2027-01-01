@@ -5,8 +5,9 @@ import * as THREE from "three";
 
 import { createInstruments } from "../hud-skins/cp-ute-2240.ts";
 import { bakedCab } from "./baked-cab.ts";
-import { angleOf } from "./cab-kit.ts";
-import { AIR, BARS, FIGURES, LIT, PRINTS, SPEED } from "./cp-ute-2240-faces.ts";
+import { angleOf, FIGURES } from "./cab-kit.ts";
+import { onPanel } from "./convel-displays.ts";
+import { AIR, BARS, LIT, PRINTS, SPEED } from "./cp-ute-2240-faces.ts";
 
 import type { TrainProfile } from "../../schemas/types.js";
 import type { CabModel } from "../content/trains.ts";
@@ -38,6 +39,7 @@ export default async (P: TrainProfile): Promise<CabModel> => {
     light: cab.light,
     openings: cab.openings,
     card: cab.card,
+    convel: onPanel(cab.place("strip")),
     update(s, dt) {
       const i = read(s), kmh = Math.round(i.kmh);
       hand("speed", angleOf(SPEED, i.kmh));

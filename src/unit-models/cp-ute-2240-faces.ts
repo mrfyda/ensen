@@ -56,8 +56,6 @@ const bar = (colour: string): Print => drawn(0.0030, 0.0078, 5000, (c) => {
 }, UNLIT);
 const lamp = (colour: string, paint: Paint = () => {}): Print => drawn(0.0252, 0.0152, 7000, (c) => { c.fillStyle = colour; c.fillRect(-1, -1, 2, 2); c.fillStyle = "rgba(40,0,0,0.75)"; paint(c); }, UNLIT);
 const figure = drawn(0.0044, 0.00125, 9000, (c) => { c.fillStyle = "#ff1c12"; c.beginPath(); c.roundRect(-0.0021, -0.0006, 0.0042, 0.0012, 0.0005); c.fill(); }, UNLIT);
-/** The strokes of each figure: top, two at the right, foot, two at the left, middle. */
-export const FIGURES = ["1111110", "0110000", "1101101", "1111001", "0110011", "1011011", "1011111", "1110000", "1111111", "1111011"];
 export const BARS = { effort: 30, line: 21, battery: 21 } as const;
 const colourOf = { effort: (i: number) => (i < 15 ? RED : GREEN), line: (i: number) => (i < 4 ? RED : AMBER), battery: (i: number) => (i < 3 ? RED : AMBER) };
 

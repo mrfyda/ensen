@@ -537,10 +537,13 @@ export default (P: TrainProfile): CabModel => {
 
   /** Lever tilt for each notch: evenly spread, as an estimate. Positive is towards the Driver. */
   const LEVER = (notch: number) => deg(notch >= 0 ? -6.5 * notch : -6 * Math.max(-4, notch)), BRAKE_TILT = (notch: number) => deg(notch >= 0 ? 0 : notch <= -5 ? 24 : -4.2 * notch);
+  /** Before the middle panel, from the Driver's eye: the middle, and half the size. */
+  const display = (a: number, h: number, wide: number, high: number, out: number) => ({ at: v(on(MAIN, [a, h], out)).sub(v(EYE)).toArray(), x: MAIN.along.clone().multiplyScalar(wide).toArray(), y: MAIN.up.clone().multiplyScalar(high).toArray() });
   let leverAt = 0, brakeAt = 0, pushed = 0, blink = 0;
   return {
     group: cab,
     seat: { behind: DESK.behind + EYE[2], up: DESK.up + EYE[1], right: DESK.right + EYE[0] },
+    convel: { main: display(-0.0225, 0.043, 0.0181, 0.0097, 0.0066), next: display(-0.12975, 0.043, 0.0149, 0.0097, 0.0066), over: display(-0.0595, 0.0425, 0.0078, 0.0078, 0.0094) },
     update(s, dt) {
       const i = read(s, dt);
       speedHand(angleOf(SPEED, i.kmh)); showKmh(Math.round(i.kmh));

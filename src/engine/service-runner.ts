@@ -76,6 +76,8 @@ export interface SignalInput {
   distanceM: number;
   /** Metres to the signal at danger that this one, or Convel, tells of; null while there is none. */
   stopM: number | null;
+  /** How many main signals stand before that one. */
+  between?: number;
   /** It stands for a person's order to go. */
   order?: boolean;
   /** Metres before a signal at danger where the train itself rings, and the Driver has to brake and answer. */
@@ -312,6 +314,8 @@ export interface ServiceView {
   limit: LimitView | null;
   /** The next lower limit, once it is near enough to matter to this train. */
   limitAhead: LimitAhead | null;
+  /** The signal at danger that the Driver is told of, as a limit of nought. */
+  stopAhead: LimitAhead | null;
   /** The next signal, as it came in. */
   signal: SignalInput | null;
   /** The speeds that signals order, along the engine coordinate. */
@@ -798,11 +802,12 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
   }
   const felt = feltBy(limitSegments, opts.lengthM ?? 0), scored = feltBy(limitSegments.filter((l) => !l.assumed), opts.lengthM ?? 0);
   // The posted ones are watched by themselves too: a Player need not mind one that is only assumed before them.
-  const lookout = (limits: typeof felt) => ({ limits, next: lookAhead(limits, opts.physics!, opts.gradient ?? (() => 0)), told: null as LimitAhead | null });
+  const lookout = <L extends LimitStretch>(limits: L[]) => ({ limits, next: lookAhead(limits, opts.physics!, opts.gradient ?? (() => 0)), told: null as LimitAhead | null });
   const lookouts = opts.physics ? [scored, felt, []].map(lookout) : [];
   /** What signals order, which comes and goes on the way: the last of the lookouts is for that. */
   let ordered: typeof felt = [];
   let limitAhead: LimitAhead | null = null;
+  let stopping: ReturnType<typeof lookout> | null = null;
   let overspeedOn = false, overspeedSustainedS = 0, slowing = false;
 
   let signal: SignalInput | null = null;
@@ -1297,12 +1302,18 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
   }
 
   function tickLimitAhead(input: TickInput) {
-    const before = limitAhead, call = phase === "finished" ? undefined : stations.slice(phase === "hold" ? stationIdx + 1 : stationIdx).find((s) => s.stops);
+    const before = limitAhead, call = phase === "finished" ? undefined : stations.slice(phase === "hold" ? stationIdx + 1 : stationIdx).find((s) => s.stops), gaining = input.dt > 0 ? (input.vel - prevVel) / input.dt : 0;
     for (const l of lookouts) {
       l.told = l.next({
-        posM: input.pos, vel: input.vel, gaining: input.dt > 0 ? (input.vel - prevVel) / input.dt : 0,
+        posM: input.pos, vel: input.vel, gaining,
         kmh: limitAt(input.pos, l.limits === ordered ? felt : l.limits)?.kmh ?? opts.physics!.maxSpeed, stopM: call?.posM ?? -Infinity,
       }, l.told);
+    }
+    const stopM = input.signal?.stopM, atM = input.pos + (stopM ?? NaN);
+    if (!opts.physics || stopM == null) stopping = null;
+    else {
+      if (!stopping || Math.abs(stopping.limits[0].fromM - atM) >= 1) stopping = lookout([{ fromM: atM, toM: Infinity, kmh: 0 }]);
+      stopping.told = stopping.next({ posM: input.pos, vel: input.vel, gaining, kmh: limitAt(input.pos, felt)?.kmh ?? opts.physics.maxSpeed, stopM: Infinity }, stopping.told);
     }
     limitAhead = lookouts.find((l) => l.told?.brake)?.told ?? lookouts.slice(1).flatMap((l) => l.told ?? []).sort((a, b) => a.distanceM - b.distanceM)[0] ?? null;
     const told = before?.kmh === limitAhead?.kmh ? before?.brake : null;
@@ -1466,6 +1477,7 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
       ebLock: ebLockView(),
       limit: limitView(lastPos, lastVel),
       limitAhead,
+      stopAhead: stopping?.told ?? null,
       signal,
       ordered,
       overspeed: { active: overspeedOn, points: round1(overspeedPoints()), sustainedS: round1(overspeedSustainedS) },

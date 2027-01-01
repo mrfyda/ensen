@@ -12,6 +12,7 @@ import { timetabledService } from "../content/timetabled-service.ts";
 import { trainsAround } from "../content/traffic-services.ts";
 import { loadTrain } from "../content/trains.ts";
 import { createEngineCoordinate } from "../engine/engine-coordinate.ts";
+import { convelAlong } from "../engine/convel.ts";
 import { feltBy } from "../engine/limits-ahead.ts";
 import { standFor } from "../engine/interlocking.ts";
 import { createServiceRunner, parseClock } from "../engine/service-runner.ts";
@@ -241,6 +242,7 @@ function leg(service: TimetabledService<Train>, run: ServiceRun, { index, all, t
     slopes: evenSlopes(run.gradient, run.calls.at(-1)!.posM),
     sounds: networkWorld(run.heard),
     boards: feltBy(run.limits, run.runner.lengthM!),
+    convel: convelAlong(run, all.signals),
     tellTime: (view, clockS, posM) => view.at(...momentAt(clockS, posM)),
     filmed: films.flatMap((film) => filmedPart(film, run, stretch))[0],
     async outside(surface, startM, clockS, canvas, stands = false) {

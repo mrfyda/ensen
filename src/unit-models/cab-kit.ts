@@ -15,6 +15,8 @@ export type Paint = (ctx: CanvasRenderingContext2D) => void;
 
 export const DIN = '"DIN Condensed", "Bahnschrift Condensed", "Arial Narrow", Helvetica, sans-serif';
 export const SANS = "Helvetica, Arial, sans-serif";
+/** The strokes of each figure: top, two at the right, foot, two at the left, middle. */
+export const FIGURES = ["1111110", "0110000", "1101101", "1111001", "0110011", "1011011", "1011111", "1110000", "1111111", "1111011"];
 const deg = THREE.MathUtils.degToRad;
 
 export function painted(w: number, h: number, paint: Paint, srgb = true): THREE.CanvasTexture {

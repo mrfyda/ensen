@@ -48,6 +48,8 @@ import makeCpUte3150Hud from "../hud-skins/cp-ute-3150.ts";
 import makeJrwKiha120Hud from "../hud-skins/jrw-kiha120.ts";
 import makeRhbAbe812Hud from "../hud-skins/rhb-abe812.ts";
 
+import type { ConvelPanel } from "../engine/convel.ts";
+import type { ConvelPlace } from "../unit-models/convel-displays.ts";
 import type { Color, Group, Object3D, Texture } from "three";
 import type { CabLight, Opening } from "../route/cab-light.ts";
 import type { Rect } from "../route/hud-layout.ts";
@@ -77,6 +79,8 @@ export interface CabState extends HudState {
   doorsOpen: boolean;
   /** The time of day (s), for a cab with a watch in it. */
   clockS?: number;
+  /** What the train protection panel shows. Left out, it is dark. */
+  convel?: ConvelPanel;
 }
 
 /** A sheet of paper in points: across, down, and at its top what a clip hides. */
@@ -109,6 +113,8 @@ export interface CabModel {
   openings?: Opening[];
   /** Left out where the cab has no place for one. */
   card?: CabCard;
+  /** Where the displays of the train protection panel are, if it has one. */
+  convel?: ConvelPlace;
 }
 
 /** What the outside view asks of a Unit's exterior model. */

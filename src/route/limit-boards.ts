@@ -10,6 +10,7 @@
 
 import * as THREE from "three";
 
+import { convelAlong, signalsAlong } from "../engine/convel.ts";
 import { fillText } from "../unit-models/lettering.ts";
 import { footOf } from "./signal-posts.ts";
 import { painted } from "./world-surfaces.ts";
@@ -47,9 +48,7 @@ const NEAR_M = 70, APART_M = 3;
 
 /** The boards of one run, in order. A limit that no source has gets none. */
 export function boardsOn({ limits, sections }: Pick<ServiceRun, "limits" | "sections">, plan: NetworkSignals): LimitBoard[] {
-  const on = new Map(sections.map((s) => [Math.abs(s.id), s])), ends = new Map(plan.sections.map((s) => [s.id, s]));
-  const signals = plan.signals.flatMap((g) => { const s = on.get(g.section); return s ? [{ ...g, posM: s.id > 0 ? s.fromM + g.at : s.toM - g.at }] : []; }).sort((a, b) => a.posM - b.posM);
-  const convel = (posM: number) => { const g = signals.find((v) => v.posM >= posM) ?? signals.at(-1); return !!g && plan.systems[g.system].protection === "convel"; };
+  const ends = new Map(plan.sections.map((s) => [s.id, s])), signals = signalsAlong({ sections }, plan), convel = convelAlong({ sections }, plan);
 
   const out: LimitBoard[] = [];
   function put(kind: LimitBoard["kind"], says: string, posM: number, distance: string | null = null): void {

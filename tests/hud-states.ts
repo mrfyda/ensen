@@ -28,7 +28,7 @@ export const signal = (aspect: SignalAhead["aspect"], distanceM: number, more: P
 
 export const RUNNING: ServiceView = {
   phase: "running", objective: "", station: "Campolide", clock: "", clockS: 0, scheduledClock: null, countdownS: null, departWindowOpen: false, serviceLabel: "U 16420", syntheticAnchor: false, bandM: 3, doorsOpen: false, nextStop: null,
-  confirm: null, ebLock: { active: false, remainS: 0 }, limit: null, limitAhead: null, signal: null, ordered: [], overspeed: { active: false, points: 0, sustainedS: 0 }, score: 100, driving: { jerk: 0, notch: 0, jolt: 0, score: 100 }, nextEvents: [],
+  confirm: null, ebLock: { active: false, remainS: 0 }, limit: null, limitAhead: null, stopAhead: null, signal: null, ordered: [], overspeed: { active: false, points: 0, sustainedS: 0 }, score: 100, driving: { jerk: 0, notch: 0, jolt: 0, score: 100 }, nextEvents: [],
   ...before(134), ...stop(1240), ...limit(90),
 };
 const HOLD: Partial<ServiceView> = {

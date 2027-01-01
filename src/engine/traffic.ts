@@ -69,6 +69,8 @@ export interface SignalAhead {
   distanceM: number;
   /** Metres to the signal at danger that the Driver knows of, from this one or from Convel; at sight, to where the train has to stand behind another. Null while there is none. */
   stopM: number | null;
+  /** How many main signals stand before that one. */
+  between?: number;
   /** Past one at danger, or at sight: metres to the next train on the way, if any. */
   roomM?: number | null;
   /** When it is at danger a train may go past at sight, once it has stood before it so long (s). Null where it may not. */
@@ -942,7 +944,7 @@ export function createTraffic({ signals: plan, services, startS, player, at: beg
     if (!g) return null;
     const aspect = lock.aspect(g.id), between = main.filter((v) => v.atM > t.noseM && v.atM < (end?.atM ?? 0)).length;
     const known = !mayGo(t) && (aspect !== "green" || (plan.systems[plan.signals[g.id].system].protection === "convel" && between < CONVEL_AHEAD)), stopM = end && known ? end.atM - t.noseM : null;
-    if (!sight && !mayGo(t)) return told(g.id, aspect, g.atM - t.noseM, stopM);
+    if (!sight && !mayGo(t)) return { ...told(g.id, aspect, g.atM - t.noseM, stopM), between };
     const roomM = roomAhead(t);
     return { ...told(g.id, aspect, g.atM - t.noseM, roomM === null ? stopM : Math.min(stopM ?? Infinity, Math.max(0, roomM - BEHIND_M))), roomM };
   }

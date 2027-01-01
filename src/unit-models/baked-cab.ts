@@ -49,6 +49,8 @@ export interface BakedCab {
   shine(print: string, glow: number): void;
   /** Paints a live print again. */
   redraw(print: string): void;
+  /** Where a print is, from the Driver's eye. */
+  place(print: string): Pick<Placed, "at" | "x" | "y">;
   /** What the sky sends in at the windows, what little light there is besides, and what else there is outside. */
   light(sky: THREE.Color, rest: number, into: CabLight | null): void;
   openings: Opening[];
@@ -388,6 +390,10 @@ export async function bakedCab(file: string, lightMap: string, prints: Record<st
       c.save(); prints[name].paint(c); c.restore();
       sheet.needsUpdate = true;
     },
+    place(name) {
+      const { at, x, y } = places[name];
+      return { at: [at[0] - eye[0], at[1] - eye[1], at[2] - eye[2]], x, y };
+    },
   };
 }
 
@@ -521,7 +527,7 @@ export async function litCab(id: string, make: () => Promise<CabModel>): Promise
   }
   const movers = more.moves.map((node) => nodes[node]);
   return {
-    group, seat: made.seat, openings: cab.openings, light: cab.light, card,
+    group, seat: made.seat, openings: cab.openings, light: cab.light, card, convel: made.convel,
     update(s: CabState, dt: number) {
       const moving = made.update(s, dt);
       movers.forEach((it, i) => { it.updateWorldMatrix(true, false); stand[i].copy(it.matrixWorld); });

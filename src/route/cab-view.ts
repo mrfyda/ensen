@@ -7,6 +7,7 @@
 
 import * as THREE from "three";
 
+import { convelDisplays } from "../unit-models/convel-displays.ts";
 import { CabOutliner } from "./cab-mask.ts";
 import { CANVAS } from "./hud-layout.ts";
 import { WINDOW_LIGHTS } from "./window-lights.ts";
@@ -92,6 +93,8 @@ export function createCabView(surface: HTMLCanvasElement, cab: CabModel, canvas?
 
   const scene = new THREE.Scene();
   scene.add(cab.group);
+  const convel = cab.convel && convelDisplays(cab.convel);
+  if (convel) cab.group.add(convel.mesh);
   // All of them, or there would be twice as many shaders to make.
   const dials = { value: 1 }, finishes = new Set<THREE.MeshStandardMaterial>();
   cab.group.traverse((it) => { if (it instanceof THREE.Mesh) for (const m of [it.material].flat()) if (m instanceof THREE.MeshStandardMaterial) finishes.add(m); });
@@ -292,6 +295,7 @@ export function createCabView(surface: HTMLCanvasElement, cab: CabModel, canvas?
       if (open) seen.copy(outside);
       if (frame || open) readLight(open ? null : frame, dt);
       if (cab.update(state, dt)) renderer.shadowMap.needsUpdate = true;
+      convel?.show(state.convel, dt);
 
       yaw -= turning * 1.1 * dt;
       clampLook();

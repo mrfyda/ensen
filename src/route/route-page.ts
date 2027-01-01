@@ -28,6 +28,7 @@
 
 import { createTrainSound } from "../media/sound/train-sound.ts";
 import { loadTrain } from "../content/trains.ts";
+import { convelPanel, DARK } from "../engine/convel.ts";
 import { createServiceRunner, joinScorecards, formatClock } from "../engine/service-runner.ts";
 import { slopeAt } from "../engine/slopes.ts";
 import { EB_NOTCH, HOLD_NOTCH, step } from "../engine/train-physics.ts";
@@ -82,6 +83,7 @@ let pos = 0;      // m along route
 let vel = 0;      // m/s
 let notch = HOLD_NOTCH;    // master controller: +1..+4 power, 0 coast, -1..-4 brake, -5 EB
 let paused = false;
+let convel = DARK;
 let last: number | null = null;
 /**
  * On a screen of 120 pictures a second, where two are never further apart than this (ms) if all is well, the cab is drawn in
@@ -581,6 +583,7 @@ function serviceTick(dt: number) {
   toldOf(v, events);
   // The system holds the handle in EB for the release lockout.
   if (v.ebLock.active) notch = EB_NOTCH;
+  convel = LEG.convel?.(pos) ? convelPanel(v, vel * KMH, convel) : DARK;
   // One tone close under a sourced limit, and another over it, for as long as it is.
   if (v.limit?.over) audio.serviceSound("limit_over");
   else if (v.limit?.warn) audio.serviceSound("limit_warn");
@@ -684,6 +687,7 @@ function drawCab(cab: CabView, fr: VideoFrame | null, world: boolean, dt: number
     vigilance: SERVICE.view().confirm?.kind === "device",
     doorsOpen: SERVICE.view().doorsOpen,
     clockS: SERVICE.view().clockS,
+    convel,
   }, dt, rests);
 }
 

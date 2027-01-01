@@ -5,8 +5,8 @@ import * as THREE from "three";
 
 import { createInstruments } from "../hud-skins/cp-uqe-2300.ts";
 import { bakedCab } from "./baked-cab.ts";
-import { angleOf } from "./cab-kit.ts";
-import { CYLINDER, EFFORT, FIGURE_LIT, FIGURES, LAMP, LIT, PIPE, PRINTS, saying, SPEED, UNLIT, VOLTS } from "./cp-uqe-2300-faces.ts";
+import { angleOf, FIGURES } from "./cab-kit.ts";
+import { CYLINDER, EFFORT, FIGURE_LIT, LAMP, LIT, PIPE, PRINTS, saying, SPEED, UNLIT, VOLTS } from "./cp-uqe-2300-faces.ts";
 
 import type { TrainProfile } from "../../schemas/types.js";
 import type { CabModel } from "../content/trains.ts";
