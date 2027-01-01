@@ -1,14 +1,13 @@
-// PICTURE SERVICE — keeps browsers open with the game in them, and takes the pictures that anybody on this computer asks for, one job
-// after the other. pictures.ts starts it and talks to it, a line of JSON each way; it ends by itself when nothing has been asked for a while.
+// PICTURE SERVICE — keeps browsers open with the game in them, and takes the pictures that anybody on this computer asks for, a few
+// drives at a time. pictures.ts starts it and talks to it, a line of JSON each way; it ends by itself when nothing has been asked for a while.
 
-import { execFileSync } from "node:child_process";
-import crypto from "node:crypto";
 import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 
 import { browse, complaints } from "./game-page.ts";
 import { arrive, passing, settle, steady } from "./steady.ts";
+import { folderAt, versionOf } from "./versions.ts";
 
 import type { Browser, Page, Request } from "playwright-core";
 import type { Place } from "./places.ts";
@@ -16,7 +15,7 @@ import type { Told } from "./steady.ts";
 
 export type BrowserName = "chrome" | "firefox";
 export type Ask = { tool: string; who: string } & (
-  | { what: "take"; url: string; browser: BrowserName; size: [width: number, height: number]; ratio: number; places: Place[]; out: string }
+  | { what: "take"; url: string; /** Of a server that never changes: its commit. */ version?: string; browser: BrowserName; size: [width: number, height: number]; ratio: number; places: Place[]; out: string }
   | { what: "alone"; minutes: number });
 export type Taken = { name: string; files: string[]; ms: number; said: string[] } & (Told | { failed: string });
 export type Answer =
@@ -29,7 +28,7 @@ export type Answer =
   | { again: true };
 
 const [tool, port] = process.argv.slice(2), IDLE_MS = 10 * 60_000;
-/** Drives that are made ready side by side, pages that are kept, and how much memory is left to others (bytes). */
+/** Drives that are worked on side by side, whoever asked for them, pages that are kept, and how much memory is left to others (bytes). */
 const AT_ONCE = 3, MOST_PAGES = 8, LEAVES = 6 * 2 ** 30;
 /** The longest that a page may take to open, and that a picture may (ms). */
 const OPENS_MS = 60_000, TAKES_MS = 90_000;
@@ -37,10 +36,11 @@ const OPENS_MS = 60_000, TAKES_MS = 90_000;
 const DAY = Date.parse("2026-12-28T13:10:00Z");
 
 interface Kept { key: string; origin: string; version: string; page: Page; said: string[]; /** Code on its way; of other files the page knows itself. */ asked: Map<Request, number>; loads: number; usedMs: number; busy: boolean }
-interface Turn { ask: Ask; socket: net.Socket; gone: boolean }
+/** `groups`: what is left of it, the places of one page together. */
+interface Turn { ask: Ask; socket: net.Socket; gone: boolean; groups: Place[][]; running: number; servedMs: number; begun: boolean }
 
-const browsers = new Map<BrowserName, Promise<Browser>>(), pages = new Map<string, Kept>(), queue: Turn[] = [];
-let now: Turn | null = null, idle = setTimeout(end, IDLE_MS);
+const browsers = new Map<BrowserName, Promise<Browser>>(), pages = new Map<string, Kept>(), worked = new Set<string>(), queue: Turn[] = [];
+let idle = setTimeout(end, IDLE_MS);
 
 // ── The queue ───────────────────────────────────────────────────────────────
 const tell = (turn: Turn, answer: Answer) => { if (!turn.gone) turn.socket.write(`${JSON.stringify(answer)}\n`); };
@@ -51,29 +51,37 @@ const server = net.createServer((socket) => {
   socket.on("error", leave).on("close", leave).on("data", (data) => {
     text += data;
     if (turn || !text.includes("\n")) return;
-    try { turn = { ask: JSON.parse(text.split("\n")[0]), socket, gone: false }; } catch { socket.destroy(); return; }
-    const before = [...(now ? [now] : []), ...queue.filter((t) => !t.gone)];
-    if (before.length) tell(turn, { waits: before.length, for: before[0].ask.who });
+    try { turn = turnOf(JSON.parse(text.split("\n")[0]), socket); } catch { socket.destroy(); return; }
+    if (queue.length) tell(turn, { waits: queue.length, for: queue[0].ask.who });
     queue.push(turn);
-    void next();
+    next();
   });
 });
 
-async function next(): Promise<void> {
-  if (now) return;
+/** What is done to a drive that it does not get over: such a page shows one thing only, and is not kept. */
+const doneTo = ({ at, doors, drive, keys, run }: Place) => (doors || drive || keys || run ? JSON.stringify([at, doors, drive, keys, run]) : "");
+const turnOf = (ask: Ask, socket: net.Socket): Turn => ({ ask, socket, gone: false, groups: ask.what === "take" ? [...Map.groupBy(ask.places, (p) => p.page + doneTo(p)).values()] : [], running: 0, servedMs: 0, begun: false });
+
+/** Gives work to do: a drive of each job by turns, so that a short one does not wait for the end of a long one. Who wants to be alone, or brings other tools, waits for all before them and is waited for by all behind. */
+function next(): void {
   clearTimeout(idle);
-  do now = queue.shift() ?? null; while (now?.gone);
-  if (!now) { idle = setTimeout(end, IDLE_MS); return; }
-  const turn = now, { ask } = turn;
-  if (ask.tool !== tool) { for (const t of [turn, ...queue]) tell(t, { again: true }); await end(); return; }
-  try {
-    if (ask.what === "take") await take(turn, ask); else await alone(turn, ask.minutes);
-    tell(turn, { done: true });
-  } catch (err) { tell(turn, { refused: short(err) }); }
-  turn.socket.end();
-  now = null;
-  void next();
+  for (const turn of queue.filter((t) => t.gone && !t.running && t.ask.what === "take")) queue.splice(queue.indexOf(turn), 1);
+  if (!queue.length) { idle = setTimeout(end, IDLE_MS); return; }
+  const bar = queue.findIndex(({ ask }) => ask.what === "alone" || ask.tool !== tool), open = bar < 0 ? queue : queue.slice(0, bar), running = queue.reduce((n, t) => n + t.running, 0);
+  const turn = open.filter((t) => t.groups.length && !t.gone).sort((a, b) => a.running - b.running || a.servedMs - b.servedMs)[0];
+  if (turn && running < AT_ONCE) { void work(turn, turn.ask as Ask & { what: "take" }); next(); return; }
+  if (bar !== 0 || queue[0].running) return;
+  if (queue[0].ask.tool !== tool) { for (const t of queue) tell(t, { again: true }); void end(); return; }
+  void alone(queue[0]);
 }
+
+function over(turn: Turn, answer: Answer): void {
+  tell(turn, answer);
+  turn.socket.end();
+  if (queue.includes(turn)) queue.splice(queue.indexOf(turn), 1);
+}
+
+const short = (err: unknown) => (err instanceof Error ? err.message : String(err)).split("\n")[0].replace(/^page\.\w+: /, "").slice(0, 400);
 
 async function end(): Promise<void> {
   server.close();
@@ -82,31 +90,16 @@ async function end(): Promise<void> {
 }
 
 /** Nobody else's pages work meanwhile. It is over when the one who asked says so, dies, or has had it long enough. */
-async function alone(turn: Turn, minutes: number): Promise<void> {
+async function alone(turn: Turn): Promise<void> {
+  turn.running = 1;
   await closeAll();
-  tell(turn, { begins: true, folder: null, version: "" });
-  await new Promise<void>((done) => { const most = setTimeout(done, minutes * 60_000); turn.socket.once("close", () => { clearTimeout(most); done(); }); });
-}
-
-// ── Versions of the game ────────────────────────────────────────────────────
-const run = (command: string, ...args: string[]) => execFileSync(command, args, { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
-const short = (err: unknown) => (err instanceof Error ? err.message : String(err)).split("\n")[0].replace(/^page\.\w+: /, "").slice(0, 400);
-
-/** The folder whose game is served at an address. */
-function folderAt(url: string): string | null {
-  try {
-    const [pid] = run("lsof", "-nP", `-iTCP:${new URL(url).port}`, "-sTCP:LISTEN", "-t").split("\n");
-    return /^n(.*)$/m.exec(run("lsof", "-a", "-p", pid, "-d", "cwd", "-Fn"))?.[1] ?? null;
-  } catch { return null; }
-}
-/** Another one for every change to its files. Of a folder that git does not know nothing changes (compare.ts). */
-function versionOf(folder: string | null): string {
-  if (!folder) return crypto.randomUUID();
-  const git = (...args: string[]) => run("git", "--no-optional-locks", "-C", folder, ...args);
-  let commit: string;
-  try { commit = git("rev-parse", "HEAD").trim(); } catch { return folder; }
-  const changed = git("status", "--porcelain", "-z", "--no-renames").split("\0").filter(Boolean).map((l) => { const s = fs.statSync(path.join(folder, l.slice(3)), { throwIfNoEntry: false }); return `${l} ${s?.mtimeMs} ${s?.size}`; });
-  return `${commit} ${crypto.createHash("sha1").update(changed.join("\n")).digest("hex").slice(0, 8)}`;
+  if (!turn.gone) await new Promise<void>((done) => {
+    const most = setTimeout(done, (turn.ask as Ask & { what: "alone" }).minutes * 60_000);
+    turn.socket.once("close", () => { clearTimeout(most); done(); });
+    tell(turn, { begins: true, folder: null, version: "" });
+  });
+  over(turn, { done: true });
+  next();
 }
 
 // ── Pages ───────────────────────────────────────────────────────────────────
@@ -169,26 +162,31 @@ async function pageOf(key: string, ask: Ask & { what: "take" }, version: string,
 }
 
 // ── Pictures ────────────────────────────────────────────────────────────────
-/** What is done to a drive that it does not get over: such a page shows one thing only, and is not kept. */
-const doneTo = ({ at, doors, drive, keys, run }: Place) => (doors || drive || keys || run ? JSON.stringify([at, doors, drive, keys, run]) : "");
-
-async function take(turn: Turn, ask: Ask & { what: "take" }): Promise<void> {
-  const there = await fetch(`${ask.url}route.html`, { signal: AbortSignal.timeout(5000) }).catch(() => null);
-  if (!there) throw new Error(`no server answers at ${ask.url}`);
-  if (!there.ok || !(await there.text()).includes("/src/route/")) throw new Error(`what answers at ${ask.url} is not this game`);
-  const folder = folderAt(ask.url), version = versionOf(folder);
-  tell(turn, { begins: true, folder, version });
-  await Promise.all([...pages.values()].filter((p) => p.origin === ask.url && p.version !== version).map(closePage));
-  const keyOf = (p: Place) => [ask.url, version, ask.browser, ask.size, ask.ratio, p.page, doneTo(p)].join(" ");
-  const groups = [...Map.groupBy(ask.places, keyOf)].sort(([a], [b]) => Number(pages.has(b)) - Number(pages.has(a)));
-  await Promise.all(Array.from({ length: AT_ONCE }, async () => {
-    for (let group = groups.shift(); group && !turn.gone; group = groups.shift()) {
-      const [key, places] = group;
-      for (const place of places) if (!turn.gone) tell(turn, { taken: await taken(key, ask, version, place) });
-      const kept = pages.get(key);
-      if (kept) { kept.busy = false; kept.usedMs = Date.now(); if (doneTo(places[0])) await closePage(kept); }
-    }
-  }));
+async function work(turn: Turn, ask: Ask & { what: "take" }): Promise<void> {
+  // What is open already goes first, before something else takes its place.
+  const open = turn.groups.findIndex(([p]) => [...pages.values()].some((k) => k.origin === ask.url && k.key.endsWith(` ${p.page} `)));
+  const [places] = turn.groups.splice(Math.max(0, open), 1);
+  let key = "";
+  turn.running++;
+  turn.servedMs = Date.now();
+  try {
+    const there = await fetch(`${ask.url}route.html`, { signal: AbortSignal.timeout(5000) }).catch(() => null);
+    if (!there) throw new Error(`no server answers at ${ask.url}`);
+    if (!there.ok || !(await there.text()).includes("/src/route/")) throw new Error(`what answers at ${ask.url} is not this game`);
+    const folder = ask.version ? null : folderAt(ask.url), version = ask.version ?? versionOf(folder), page = [ask.url, version, ask.browser, ask.size, ask.ratio, places[0].page, doneTo(places[0])].join(" ");
+    if (!turn.begun) { turn.begun = true; tell(turn, { begins: true, folder, version }); }
+    await Promise.all([...pages.values()].filter((p) => p.origin === ask.url && p.version !== version && !p.busy).map(closePage));
+    // Two jobs can want the same page.
+    while (worked.has(page)) await rest(50);
+    worked.add(key = page);
+    for (const place of places) if (!turn.gone) tell(turn, { taken: await taken(key, ask, version, place) });
+    const kept = pages.get(key);
+    if (kept) { kept.busy = false; kept.usedMs = Date.now(); if (doneTo(places[0])) await closePage(kept); }
+  } catch (err) { turn.groups = []; over(turn, { refused: short(err) }); }
+  worked.delete(key);
+  turn.running--;
+  if (!turn.running && !turn.groups.length && !turn.gone && queue.includes(turn)) over(turn, { done: true });
+  next();
 }
 
 async function taken(key: string, ask: Ask & { what: "take" }, version: string, place: Place): Promise<Taken> {

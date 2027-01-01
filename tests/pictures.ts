@@ -33,7 +33,7 @@ import type { Answer, Ask, Taken } from "./picture-service.ts";
 
 const PORT = Number(process.env.ENSEN_PICTURES_PORT ?? 47_829), STARTS_MS = 10_000;
 /** What takes the pictures: with another of these they can differ. */
-export const TOOL = crypto.createHash("sha1").update(["picture-service.ts", "steady.ts", "game-page.ts"].map((f) => fs.readFileSync(path.join(import.meta.dirname, f), "utf8")).join("")).digest("hex").slice(0, 12);
+export const TOOL = crypto.createHash("sha1").update(["picture-service.ts", "steady.ts", "game-page.ts", "versions.ts"].map((f) => fs.readFileSync(path.join(import.meta.dirname, f), "utf8")).join("")).digest("hex").slice(0, 12);
 
 type Asked = Ask extends infer A ? A extends Ask ? Omit<A, "tool" | "who"> : never : never;
 
@@ -70,16 +70,16 @@ async function talk(ask: Asked, heard: (answer: Answer, socket: net.Socket) => v
   }
 }
 
-export interface Job { url: string; places: ReturnType<typeof placesOf>; out: string; browser?: "chrome" | "firefox"; size?: [number, number]; ratio?: number }
+export interface Job { url: string; version?: string; places: ReturnType<typeof placesOf>; out: string; browser?: "chrome" | "firefox"; size?: [number, number]; ratio?: number }
 
 /** Takes pictures, and ends when they are there. */
-export async function take({ url, places, out, browser = "chrome", size = [1280, 720], ratio = 1 }: Job): Promise<{ all: Taken[]; folder: string | null; version: string; waitedMs: number }> {
+export async function take({ url, version: known, places, out, browser = "chrome", size = [1280, 720], ratio = 1 }: Job): Promise<{ all: Taken[]; folder: string | null; version: string; waitedMs: number }> {
   out = path.resolve(out);
   fs.mkdirSync(out, { recursive: true });
   const all: Taken[] = [], from = Date.now();
   let folder: string | null = null, version = "", waitedMs = 0;
   let refused = "";
-  await talk({ what: "take", url, browser, size, ratio, places, out }, (answer) => {
+  await talk({ what: "take", url, version: known, browser, size, ratio, places, out }, (answer) => {
     if ("begins" in answer) { ({ folder, version } = answer); waitedMs = Date.now() - from; }
     if ("taken" in answer) all.push(answer.taken);
     if ("refused" in answer) ({ refused } = answer);
@@ -96,8 +96,14 @@ export function alone(minutes = 30): Promise<() => void> {
   return new Promise((go, no) => { talk({ what: "alone", minutes }, (answer, socket) => { if ("begins" in answer) { socket.unref(); go(() => socket.destroy()); } }).catch(no); });
 }
 
-/** One line for each picture that there is something to say of. */
-export const faults = (all: Taken[]) => all.flatMap((t) => [..."failed" in t ? [`${t.name}: NO PICTURE, ${t.failed}`] : t.lacks ? [`${t.name}: lacks ${t.lacks}`] : [], ...t.said.slice(0, 3).map((s) => `${t.name}: ${s}`)]);
+/** One line for each picture that there is something to say of, and one for all in which the same still moved. */
+export function faults(all: Taken[]): string[] {
+  const moved = Map.groupBy(all.filter((t) => !("failed" in t) && t.moves), (t) => (t as { moves: string }).moves);
+  return [
+    ...all.flatMap((t) => [..."failed" in t ? [`${t.name}: NO PICTURE, ${t.failed}`] : t.lacks ? [`${t.name}: lacks ${t.lacks}`] : [], ...t.said.slice(0, 3).map((s) => `${t.name}: ${s}`)]),
+    ...[...moved].map(([what, of]) => `taken while it moved: ${what}, in ${of[0].name}${of.length > 1 ? ` and ${of.length - 1} more` : ""}`),
+  ];
+}
 
 async function main(): Promise<void> {
   const { values: o, positionals: [out, ...words] } = parseArgs({ allowPositionals: true, options: {

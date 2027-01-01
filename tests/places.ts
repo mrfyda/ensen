@@ -159,7 +159,7 @@ const momentOf = (page: string, time: string) => (page.includes("country=japan")
 
 const MENU = "index.html?at=2027-01-12T10:00:00Z";
 /** The Units as the Depot has them, by what they are called here. */
-const UNITS: Record<string, string> = {
+export const UNITS: Record<string, string> = {
   "0350": "cp-0350", 450: "cp-udd-450", 592: "cp-utd-592", 1400: "cp-ld-1400", 2240: "cp-ute-2240", 2300: "cp-uqe-2300", 2600: "cp-le-2600", 3150: "cp-ute-3150", 3400: "cp-ume-3400", 3500: "cp-uqe-3500",
   4000: "cp-cpa-4000", 5600: "cp-le-5600", 9630: "cp-9630", kiha: "jrw-kiha120",
 };
@@ -193,7 +193,7 @@ const LISTS: Record<string, string[]> = {
  * 2027-01-12T03:10:00Z), a view (VIEWS, or `see:` and one of the game's), how the head is turned (HEADS, or `head:0.2:-0.3:40`), `display`, `doors:open`, `drive:900`, `key:t`, `passing:12:0.4:25`.
  */
 export function placesOf(words: string[], times = ["day"]): Place[] {
-  return words.flatMap((word): Place[] => {
+  const all = words.flatMap((word): Place[] => {
     if (LISTS[word]) return placesOf(LISTS[word], times);
     const [what, ...more] = word.split(","), [drive, at] = what.split("@");
     if (at) return told({ name: "", page: addressOf(drive), at: Number.isNaN(Number(at)) ? at : Number(at) }, what, more, times);
@@ -205,6 +205,7 @@ export function placesOf(words: string[], times = ["day"]): Place[] {
       return told({ name, page: addressOf(drive), at, ...(from && to ? { view: { from, to, fov, tail } } : {}) }, name, more, times);
     });
   });
+  return [...new Map(all.map((p) => [p.name, p])).values()];
 }
 
 function told(place: Place, name: string, more: string[], times: string[]): Place[] {

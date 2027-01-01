@@ -7,14 +7,15 @@ import type { Place } from "./places.ts";
 /** What the page and the game's test handle hold is not typed. */
 type Page = any;
 
-export interface Told { pos: number; draws: number; triangles: number; programs: number; lacks: string }
+/** `moves`: what still did when the picture was taken. `lacks`: what of the world did not come. */
+export interface Told { pos: number; moves: string; draws: number; triangles: number; programs: number; lacks: string }
 
 /** Before the page's own scripts, and by itself in each of its workers. `day` is the date it is, for ever. */
 export function steady(day: number, worker = "", address = location.href): void {
   const self = globalThis as Page, real = { raf: self.requestAnimationFrame?.bind(self), now: performance.now.bind(performance), Worker: self.Worker as typeof Worker, Date }, /** The most that the game lets go by from one picture to the next. */ STEP_MS = 50, STILL = 200;
   const S = self.__steady = {
     /** Pictures are made one after another by themselves. */
-    going: true,
+    going: true, coarse: false,
     /** Milliseconds since the page began, for all that runs in it. */
     time: 0, now: real.now, draws: 0, triangles: 0, programs: 0, asked: 0, made: 0, reads: 0, quiet: 0, missing: [] as string[],
     /** Workers that draw, and whether each has come to rest. */
@@ -39,6 +40,10 @@ export function steady(day: number, worker = "", address = location.href): void 
     return (((t ^ (t >>> 14)) + (own >>> 20)) >>> 0) / 4294967296;
   };
   performance.now = () => S.time;
+  // A drive is made ready with coarse pictures, and only the last are as sharp as they were asked for.
+  const sharp = self.devicePixelRatio;
+  S.coarse = !worker && location.pathname.endsWith("/route.html");
+  if (!worker) Object.defineProperty(self, "devicePixelRatio", { get: () => (S.coarse ? 0.5 : sharp) });
   performance.setResourceTimingBufferSize(5000);
   self.Date = class extends real.Date { constructor(...of: [number]) { super(...(of.length ? of : [day]) as [number]); } static override now() { return day; } };
   self.requestAnimationFrame = (run: FrameRequestCallback) => { due.push([++ids, run]); if (worker && S.quiet < 0) goOn(); return ids; };
@@ -109,6 +114,7 @@ export async function arrive(p: Place, fresh: boolean): Promise<void> {
   // A film comes in the time that it takes.
   const filmed = () => e?.shows === "film";
   S.going = false;
+  S.coarse = !!e;
   if (S.unpaused) { S.unpaused = false; dispatchEvent(new KeyboardEvent("keydown", { key: "p" })); }
   S.cover ??= document.head.appendChild(document.createElement("style"));
   S.cover.textContent = p.display || !e ? "" : "body *:not(:has(canvas)):not(canvas), #view.over-3d { visibility: hidden !important }";
@@ -172,7 +178,12 @@ export async function arrive(p: Place, fresh: boolean): Promise<void> {
   }
   if (fresh && (p.keys || p.run)) {
     for (const k of p.keys ?? []) { key(k); S.frame(); await S.rest(0); }
-    if (p.run) await new Function("__ensen", `return (async () => { ${p.run} })()`)(e);
+    if (p.run) {
+      let runs = true;
+      const done = new Function("__ensen", `return (async () => { ${p.run} })()`)(e).finally(() => { runs = false; });
+      await until(() => !runs);
+      await done;
+    }
   }
   // What came is put in the world a little in each picture.
   const things = () => { let n = 0; e?.outside?.stands.world.root.traverse(() => n++); return n; };
@@ -231,22 +242,28 @@ export async function settle(p: Place): Promise<Told> {
   const jumps = e?.shows !== "film";
   if (jumps) S.frame(20_000);
   for (let i = 0; i < 100; i++) { S.frame(); await S.rest(0); if (i % 10 === 9) look(); }
-  let before = look(), still = false;
-  for (let i = 0; i < 30 && !still; i++) {
+  const head = () => (e?.view === "driver" && e.cab ? e.cab.eye.position.toArray().join() : ""), stood = head();
+  S.frame();
+  let moves = e?.vel > 0 ? "the train, which drives" : head() !== stood ? "the head, which sways by a speed that was set" : "";
+  for (let i = 0, before = look(), still = !!moves; !still && i < 15; i++) {
     // Signals flash, and after a second they are as they were.
     for (let k = 0; k < 20; k++) S.frame();
-    const now = look(); let n = 0, most = 0;
-    for (let k = 0; k < now.length; k++) { const d = Math.abs(now[k] - before[k]); if (d) { n++; most = Math.max(most, d); } }
-    still = (n <= 12 && most <= 3) || e?.vel > 0; before = now;
+    const now = look(), at: number[] = []; let most = 0;
+    for (let k = 0; k < now.length; k++) { const d = Math.abs(now[k] - before[k]); if (d) { at.push(k >> 2); most = Math.max(most, d); } }
+    still = at.length <= 12 && most <= 3; before = now;
+    const x = at.map((k) => (k % wide) / wide), y = at.map((k) => Math.floor(k / wide) / high), share = (v: number[]) => `${Math.round(100 * Math.min(...v))} to ${Math.round(100 * Math.max(...v))} %`;
+    moves = still ? "" : `something ${share(x)} from the left and ${share(y)} from the top`;
     await S.rest(0);
   }
+  S.coarse = false;
+  for (let i = 0; i < 8; i++) { S.frame(); await S.rest(0); }
   // What blinks does it by the time.
   if (jumps) S.frame(60_000 - (S.time % 60_000));
   S.frame(0);
   // The display of a game that is paused says so: it goes on, by no time at all.
   if (e && p.display && !e.finished) { for (const type of ["keydown", "keyup"]) dispatchEvent(new KeyboardEvent(type, { key: "p" })); for (let i = 0; i < 4; i++) { S.frame(0); await S.rest(0); } S.unpaused = true; }
   const all = [S, ...S.drawing.values()], sum = (k: "draws" | "triangles") => Math.round(all.reduce((n, d) => n + d[k], 0));
-  return { pos: e?.pos ?? 0, draws: sum("draws"), triangles: sum("triangles"), programs: S.programs, lacks: [still ? "" : "the picture to stand still", ...new Set(S.missing)].filter(Boolean).join(", ") };
+  return { pos: e?.pos ?? 0, moves, draws: sum("draws"), triangles: sum("triangles"), programs: S.programs, lacks: [...new Set(S.missing)].join(", ") };
 }
 
 /** So many pictures from the seat, each a step further on, as on a screen of 120 a second: to look for flicker. */
