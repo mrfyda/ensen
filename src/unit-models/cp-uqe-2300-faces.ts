@@ -8,7 +8,7 @@ import { drawn, LIT, round, SIGNS, strip, stroke, wheels, write } from "./cp-ute
 import { fillText } from "./lettering.ts";
 
 import type { Print } from "./baked-cab.ts";
-import type { DialFace, Paint } from "./cab-kit.ts";
+import type { DialFace, Paint, PieceOf } from "./cab-kit.ts";
 
 export { LIT };
 /** The red figures are brighter than the lamps. By eye. */
@@ -104,16 +104,21 @@ export const UNLIT = 0.05;
 const SCREEN = { w: 0.1330, h: 0.0705, fine: 7200 };
 /** What it says now: a line of what is asked for, and two of figures. */
 export const saying = { asked: "", effort: "", speed: "" };
+const LINES = { asked: [-0.0410, -0.0260], effort: [-0.0350, -0.0060], speed: [-0.0350, 0.0060] } as const, lineIn = ([left, middle]: readonly [number, number]): PieceOf => {
+  const { fine, w, h } = SCREEN;
+  return { x: Math.floor((left + w / 2) * fine) - 4, y: Math.floor((middle - 0.0045 + h / 2) * fine), w: Math.ceil(0.0720 * fine), h: Math.ceil(0.0090 * fine) };
+};
+/** Where on the screen each is, in points. */
+export const LINE_AT = { asked: lineIn(LINES.asked), effort: lineIn(LINES.effort), speed: lineIn(LINES.speed) };
 const screen: Paint = (c) => {
-  const { fine, w, h } = SCREEN, left = -0.0410;
+  const { fine, w, h } = SCREEN;
   c.setTransform(fine, 0, 0, fine, (w * fine) / 2, (h * fine) / 2);
   c.fillStyle = "#a9b8a9"; c.fillRect(-w / 2, -h / 2, w, h);
   c.fillStyle = c.strokeStyle = "#141b18";
   c.lineWidth = 0.0004; c.strokeRect(-0.0655, -0.0338, 0.0200, 0.0300);
   c.textAlign = "left"; c.textBaseline = "middle";
   const text = (t: string, x: number, y: number, size = 0.0066) => fillText(c, `500 ${size}px ui-monospace, Menlo, monospace`, t, x, y);
-  text(saying.asked, left, -0.0260); 
-  text(saying.effort, left + 0.0060, -0.0060); text(saying.speed, left + 0.0060, 0.0060);
+  for (const line of ["asked", "effort", "speed"] as const) text(saying[line], LINES[line][0], LINES[line][1]);
   c.fillRect(-w / 2, 0.0275, 0.0330, 0.0080); stroke(c, [-w / 2, 0.0275], [w / 2, 0.0275]);
   c.fillStyle = "#a9b8a9"; text("Motora:", -0.0650, 0.0314, 0.0046);
   c.fillStyle = "#141b18"; text("01", -0.0300, 0.0314, 0.0046);

@@ -7,7 +7,7 @@ import { createInstruments } from "../hud-skins/cp-uqe-2300.ts";
 import { bakedCab } from "./baked-cab.ts";
 import { angleOf, FIGURES } from "./cab-kit.ts";
 import { displaysUnder } from "./convel-displays.ts";
-import { CYLINDER, EFFORT, FIGURE_LIT, LAMP, LIT, PIPE, PRINTS, saying, SPEED, UNLIT, VOLTS } from "./cp-uqe-2300-faces.ts";
+import { CYLINDER, EFFORT, FIGURE_LIT, LAMP, LINE_AT, LIT, PIPE, PRINTS, saying, SPEED, UNLIT, VOLTS } from "./cp-uqe-2300-faces.ts";
 
 import type { TrainProfile } from "../../schemas/types.js";
 import type { CabModel } from "../content/trains.ts";
@@ -49,7 +49,7 @@ export default async (P: TrainProfile): Promise<CabModel> => {
       if (due <= 0) {
         due = 0.25;
         const now = { asked: s.notch > 0 ? `Tracção ${s.notch}/4` : s.notch <= -5 ? "Freio emergência" : s.notch < 0 ? `Freio ${-s.notch}/4` : "Marcha", effort: `Esforço ${String(kn).padStart(4)} kN`, speed: `Veloc.  ${String(kmh).padStart(4)} km/h` };
-        if (now.asked !== saying.asked || now.effort !== saying.effort || now.speed !== saying.speed) { Object.assign(saying, now); cab.redraw("screen"); }
+        for (const line of ["asked", "effort", "speed"] as const) if (now[line] !== saying[line]) { saying[line] = now[line]; cab.redraw("screen", LINE_AT[line]); }
       }
 
       const k = 1 - Math.exp(-dt * 12), notch = Math.max(-5, Math.min(4, Math.round(s.notch))), brakeTo = BRAKE[Math.min(0, notch)], tractionTo = TRACTION[Math.max(0, notch)];

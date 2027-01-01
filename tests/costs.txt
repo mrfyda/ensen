@@ -2,24 +2,25 @@ What things take to draw, to fetch and to keep in memory, as agreed: tests/costs
 says what to do when it fails. `pnpm costs` writes the numbers. What stands at the end of a line is said by hand: why that is over the
 limit of 10 draws for a cab, 20 for a train as it goes by, and 40 for one with a locomotive.
 Near and far are another train's two forms. Shut and at a platform are the Player's own, in the second with its doors open and its mirrors out.
+What a cab sends again is the pictures and arrays that go to the card anew in a ride of a minute from one stand to the next.
 Of a line and of land only what is there alone counts in memory, and not the pictures of surfaces that all of the world shares.
 
-cabs                draws dark  draws lit  triangles  file kB  memory kB
-cp-0350                      5          5      89842      973      57769
-cp-9630                      5          5      93616     1074      58167
-cp-cpa-4000                  7          8     243483     2222     129658
-cp-ld-1400                   5          6     109340     1147      43364
-cp-le-2600                   7          8     148857     1641     118898
-cp-le-5600                   6          7      98079      998      59474
-cp-udd-450                   6          6      77682      851      58927
-cp-ume-3400                  6          7     131321     1357     106465
-cp-uqe-2300                  7          8      85418      905      84355
-cp-uqe-3500                  7          8      89176      970     126597
-cp-utd-592                   6          7     147860     1660     112094
-cp-ute-2240                  7          8      79612      929      81624
-cp-ute-3150                  7          7      89631      956      72548
-jrw-kiha120                  6          6      96170     1054     125456
-cp-ld-1400, turned           5          6     116502     1161      43591
+cabs                draws dark  draws lit  triangles  file kB  memory kB  kB sent again
+cp-0350                      5          5      89842      973      57769            133
+cp-9630                      5          5      93616     1074      58167              0
+cp-cpa-4000                  7          8     243483     2222     129658           1232
+cp-ld-1400                   5          6     109340     1147      43364             84
+cp-le-2600                   7          8     148857     1641     118898          14131
+cp-le-5600                   6          7      98079      998      59474           8440
+cp-udd-450                   6          6      77682      851      58927           1130
+cp-ume-3400                  6          7     131321     1357     106465           7991
+cp-uqe-2300                  7          8      85418      905      84355          26731
+cp-uqe-3500                  7          8      89176      970     126597             10
+cp-utd-592                   6          7     147860     1660     112094           6043
+cp-ute-2240                  7          8      79612      929      81624           1560
+cp-ute-3150                  7          7      89631      956      72548         113928
+jrw-kiha120                  6          6      96170     1054     125456             41
+cp-ld-1400, turned           5          6     116502     1161      43591             84
 
 trains       draws near  draws far  draws shut  draws at platform  triangles near  triangles far  triangles at platform  file kB  memory kB
 cp-0350              13         13          13                 13          221478         221478                 221478        0      69946

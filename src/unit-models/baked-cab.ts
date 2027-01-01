@@ -12,13 +12,13 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
-import { LAMPLIT_GLOW, painted, PAPER_GLOW, undrawn } from "./cab-kit.ts";
+import { LAMPLIT_GLOW, painted, PAPER_GLOW, pieceSender, undrawn } from "./cab-kit.ts";
 import { CAB_LIT, CAB_RAYS, CabRays, SHINE } from "./cab-rays.ts";
 import { GLOW, loadShapes } from "./gltf.ts";
 
 import type { CabCard, CabModel, CabState, CardForm } from "../content/trains.ts";
 import type { CabLight, Opening } from "../route/cab-light.ts";
-import type { Paint } from "./cab-kit.ts";
+import type { Paint, PieceOf } from "./cab-kit.ts";
 import type { CabShape, Emitter } from "./cab-rays.ts";
 
 /** A printed face: how it is drawn, how many points wide and high, how much of its light it gives itself, and how much of what falls on it. */
@@ -47,8 +47,8 @@ export interface BakedCab {
   turn(part: string, axis: "x" | "z", angle: number): void;
   /** How much of its light a print gives itself from now on: a lamp behind it. */
   shine(print: string, glow: number): void;
-  /** Paints a live print again. */
-  redraw(print: string): void;
+  /** Paints a piece of a live print again. */
+  redraw(print: string, piece: PieceOf): void;
   /** Where a print is, from the Driver's eye. */
   place(print: string): Pick<Placed, "at" | "x" | "y">;
   /** What the sky sends in at the windows, what little light there is besides, and what else there is outside. */
@@ -365,7 +365,11 @@ export async function bakedCab(file: string, lightMap: string, prints: Record<st
   const print = (name: string, { sheet, geometry }: Pick<ReturnType<typeof printed>, "sheet" | "geometry">) => cab.add(name, geometry, cab.sheet(sheet, SHEET), 1);
   const some = (live: boolean) => Object.fromEntries(Object.entries(prints).filter(([, p]) => Boolean(p.live) === live)), all = printed(some(false), places);
   print("prints", all);
-  const live = new Map(Object.entries(some(true)).map(([name, p]) => { const own = printed({ [name]: p }, places, p.wide); print(name, own); return [name, own.sheet]; }));
+  const sendPiece = pieceSender(), live = new Map(Object.entries(some(true)).map(([name, p]) => {
+    const own = printed({ [name]: p }, places, p.wide), due = new Set<PieceOf>();
+    print(name, own).onBeforeRender = (renderer) => { for (const piece of due) sendPiece(renderer, own.sheet, piece); due.clear(); };
+    return [name, { sheet: own.sheet, due }];
+  }));
   let card: CabCard | undefined;
   if (paper) {
     const { form, lean, at, x, y } = paper, { sheet, geometry } = printed({ card: { ...form, paint: () => {}, glow: PAPER_GLOW, matt: PAPER_MATT, rough: 0.95 } }, { card: paper }, form.wide);
@@ -385,10 +389,10 @@ export async function bakedCab(file: string, lightMap: string, prints: Record<st
       for (let i = from; i < to; i++) finish.setW(i, own);
       finish.needsUpdate = true;
     },
-    redraw(name) {
-      const sheet = live.get(name)!, c = (sheet.image as HTMLCanvasElement).getContext("2d")!;
-      c.save(); prints[name].paint(c); c.restore();
-      sheet.needsUpdate = true;
+    redraw(name, piece) {
+      const { sheet, due } = live.get(name)!, c = (sheet.image as HTMLCanvasElement).getContext("2d")!, { x, y, w, h } = piece;
+      c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); prints[name].paint(c); c.restore();
+      due.add(piece);
     },
     place(name) {
       const { at, x, y } = places[name];

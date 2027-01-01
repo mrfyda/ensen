@@ -7,6 +7,7 @@
 
 import * as THREE from "three";
 
+import { pieceSender } from "../unit-models/cab-kit.ts";
 import { convelDisplays } from "../unit-models/convel-displays.ts";
 import { CabOutliner } from "./cab-mask.ts";
 import { CANVAS } from "./hud-layout.ts";
@@ -220,9 +221,9 @@ export function createCabView(surface: HTMLCanvasElement, cab: CabModel, canvas?
   }, { passive: false });
 
   let written: string[] = [];
-  const piece = document.createElement("canvas"), sent = new THREE.CanvasTexture(piece);
+  const sendPiece = pieceSender();
   function write(strips: Strip[]) {
-    const { sheet } = cab.card!, image = sheet.image as HTMLCanvasElement, c = image.getContext("2d")!, fresh = strips.filter((s, i) => s.key !== written[i]), whole = strips.length !== written.length || fresh.length > FEW;
+    const { sheet } = cab.card!, c = (sheet.image as HTMLCanvasElement).getContext("2d")!, fresh = strips.filter((s, i) => s.key !== written[i]), whole = strips.length !== written.length || fresh.length > FEW;
     if (!fresh.length && !whole) return;
     written = strips.map((s) => s.key);
     for (const { at: { x, y, w, h }, paint } of whole ? strips : fresh) {
@@ -230,10 +231,7 @@ export function createCabView(surface: HTMLCanvasElement, cab: CabModel, canvas?
       c.beginPath(); c.rect(x, y, w, h); c.clip(); c.translate(x, y);
       paint(c);
       c.restore();
-      if (whole) continue;
-      piece.width = w; piece.height = h;
-      piece.getContext("2d")!.drawImage(image, x, y, w, h, 0, 0, w, h);
-      renderer.copyTextureToTexture(sent, sheet, null, new THREE.Vector2(x, image.height - y - h));
+      if (!whole) sendPiece(renderer, sheet, { x, y, w, h });
     }
     if (whole) { sheet.needsUpdate = true; renderer.initTexture(sheet); }
     stale = true;

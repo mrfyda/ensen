@@ -211,7 +211,8 @@ export default (P: TrainProfile): CabModel => {
 
   // ── The displays: the same unit twice, twenty millimetres from key to key ──
   const KEY = 0.02, TOP_KEYS = [0, 1, 2, 3, 4, 7, 8, 9];
-  function display(parent: THREE.Object3D) {
+  /** Firefox takes 11 ms to send a picture of this size, so what rises and falls is not painted: the shader fills `bars`, from corner to corner in shares of the picture. */
+  function display(parent: THREE.Object3D, bars: THREE.Vector4[] = []) {
     const [x0, y0, x1, y1] = OPENING, frame = turned([[-0.0595, 0.013], [0.253, 0.013], [0.253, -0.205], [-0.0595, -0.205]], 0.002);
     frame.holes.push(new THREE.Path([[x0, y0], [x0, y1], [x1, y1], [x1, y0]].map(([x, y]) => new THREE.Vector2(x, y))));
     mesh(new THREE.ExtrudeGeometry(frame, { depth: 0.009, bevelEnabled: true, bevelSize: 0.0006, bevelThickness: 0.0006, bevelSegments: 2 }), M.device, [0, 0, -0.0096], parent);
@@ -235,7 +236,17 @@ export default (P: TrainProfile): CabModel => {
       c.strokeRect(0.1068, -0.1928, 0.0058, 0.0046); c.fillRect(0.1068, -0.1928, 0.0029, 0.0046);
     }, 0.0029, 0.3);
     const perMetre = 7200, map = painted(Math.round((x1 - x0) * perMetre), Math.round((y1 - y0) * perMetre), () => {}), ctx = (map.image as HTMLCanvasElement).getContext("2d")!;
-    mesh(plate(x1 - x0, y1 - y0), new THREE.MeshBasicMaterial({ map, color: new THREE.Color().setScalar(0.85) }), [(x0 + x1) / 2, (y0 + y1) / 2, -0.007], parent);
+    const lit = new THREE.MeshBasicMaterial({ map, color: new THREE.Color().setScalar(0.85) });
+    if (bars.length) lit.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, { bars: { value: bars }, glow: { value: new THREE.Color(GLOW) } });
+      shader.fragmentShader = shader.fragmentShader.replace("#include <common>", `#include <common>\nuniform vec4 bars[${bars.length}]; uniform vec3 glow;`).replace("#include <map_fragment>", `#include <map_fragment>
+        vec2 soft = fwidth(vMapUv);
+        for (int i = 0; i < ${bars.length}; i++) {
+          vec2 within = clamp((vMapUv - bars[i].xy) / soft + 0.5, 0.0, 1.0) * clamp((bars[i].zw - vMapUv) / soft + 0.5, 0.0, 1.0);
+          diffuseColor.rgb = mix(diffuseColor.rgb, diffuse * glow, within.x * within.y);
+        }`);
+    };
+    mesh(plate(x1 - x0, y1 - y0), lit, [(x0 + x1) / 2, (y0 + y1) / 2, -0.007], parent);
     mesh(plate(x1 - x0, y1 - y0), M.glass, [(x0 + x1) / 2, (y0 + y1) / 2, -0.0062], parent);
     let shown = "";
     /** Repaints when what it shows has changed. */
@@ -250,12 +261,13 @@ export default (P: TrainProfile): CabModel => {
       map.needsUpdate = true;
     };
   }
+  const BAR_W = 0.0078, heightOf = (k: number, low: number, high: number) => Math.max(0.0008, (high - low) * k);
   /** Bars on one scale, as both displays draw them. `at` is each bar's left edge; heights in metres up the panel. */
-  function columns(c: Ctx, o: { at: number[]; to: number; low: number; high: number; steps: number; top: number; labels: [value: string, height: number][]; right: number; values: number[]; names?: string[] }) {
+  function columns(c: Ctx, o: { at: number[]; to: number; low: number; high: number; steps: number; top: number; labels: [value: string, height: number][]; right: number; values?: number[]; names?: string[] }) {
     for (const x of o.at) { path(c, [x, -o.low], [x, -o.top]); c.stroke(); }
     for (let i = 0; i <= o.steps; i++) { const y = o.low + ((o.high - o.low) * i) / o.steps; path(c, [o.at[0], -y], [o.to, -y]); c.stroke(); }
     c.fillStyle = GLOW;
-    o.values.forEach((k, i) => { const h = Math.max(0.0008, (o.high - o.low) * k); c.fillRect(o.at[i] - 0.0008, -(o.low + h), 0.0078, h); });
+    o.values?.forEach((k, i) => { const h = heightOf(k, o.low, o.high); c.fillRect(o.at[i] - 0.0008, -(o.low + h), BAR_W, h); });
     c.fillStyle = AMBER;
     for (const [text, y] of o.labels) write(c, text, o.right, -y, 0.0033, "right");
     o.names?.forEach((t, i) => write(c, t, o.at[i] + 0.0014, -(o.top - 0.002), 0.0031, "left"));
@@ -267,17 +279,23 @@ export default (P: TrainProfile): CabModel => {
     c.strokeRect(from, -0.0382, to - from, 0.0078); path(c, [from, -0.0282], [to, -0.0282], [to, -0.0136]); c.stroke();
     for (const x of cells) { path(c, [x, -0.0382], [x, -0.0304]); c.stroke(); }
   };
-  const showMiddle = display(main), showRight = display(right);
-  const paintMiddle = (traction: number, braking: number, kv: number, amps: number): Paint => (c) => {
+  /** Of each bar of the middle display its left edge, and the foot and the top of its scale: traction, braking, two voltages and two currents. */
+  const EFFORTS = [0.0482, 0.1152] as const, LINE = [0.0477, 0.1285] as const, BARS = [[-0.008, ...EFFORTS], [0.0182, ...EFFORTS], [0.0516, ...LINE], [0.0648, ...LINE], [0.1243, ...LINE], [0.1375, ...LINE]] as const;
+  const bars = BARS.map(() => new THREE.Vector4()), showMiddle = display(main, bars), showRight = display(right);
+  const rise = (...to: number[]) => BARS.forEach(([at, low, high], i) => {
+    const [x0, y0, x1, y1] = OPENING, left = (at - 0.0008 - x0) / (x1 - x0);
+    bars[i].set(left, (low - y0) / (y1 - y0), left + BAR_W / (x1 - x0), (low + heightOf(to[i], low, high) - y0) / (y1 - y0));
+  });
+  const paintMiddle: Paint = (c) => {
     write(c, "Ecrã Principal do Display do Centro", 0.035, -0.1722, 0.0033, "left");
     path(c, [-0.0125, -0.1692], [0.191, -0.1692]); c.stroke();
     for (const x of [0.0315, 0.1505, 0.171]) { path(c, [x, -0.1692], [x, -0.1755]); c.stroke(); }
     for (const [x, word] of [[-0.0078, "Tracção"], [0.0192, "Frenagem"]] as const) { write(c, "Esforço", x, -0.1492, 0.0032, "left"); write(c, word, x, -0.1442, 0.0032, "left"); }
     const percent = [100, 80, 60, 40, 20, 0].map((p): [string, number] => [`${p}%`, 0.0482 + (0.067 * p) / 100]);
-    for (const [x, right_, value] of [[-0.008, 0.0165, traction], [0.0182, 0.043, braking]]) columns(c, { at: [x], to: x + 0.0133, low: 0.0482, high: 0.1152, steps: 10, top: 0.1152, labels: percent, right: right_, values: [value / 100] });
-    for (const [x, title, names, unit, step, k] of [[0.0516, "Tensão da Catenária", ["U1", "U2"], "kV", 5, kv / 30], [0.1243, "Corrente da Catenária", ["I1", "I2"], "A", 25, amps / 150]] as const) {
+    for (const [x, right_] of [[-0.008, 0.0165], [0.0182, 0.043]]) columns(c, { at: [x], to: x + 0.0133, low: EFFORTS[0], high: EFFORTS[1], steps: 10, top: 0.1152, labels: percent, right: right_ });
+    for (const [x, title, names, unit, step] of [[0.0516, "Tensão da Catenária", ["U1", "U2"], "kV", 5], [0.1243, "Corrente da Catenária", ["I1", "I2"], "A", 25]] as const) {
       write(c, title, x + 0.002, -0.1492, 0.0033, "left"); write(c, "Comboio 1", x + 0.001, -0.1402, 0.0033, "left");
-      columns(c, { at: [x, x + 0.0132], to: x + 0.0262, low: 0.0477, high: 0.1285, steps: 6, top: 0.137, labels: [0, 1, 2, 3, 4, 5, 6].map((i): [string, number] => [`${i * step} ${unit}`, 0.0477 + (0.0808 * i) / 6]), right: x + 0.041, values: [k, k], names: [...names] });
+      columns(c, { at: [x, x + 0.0132], to: x + 0.0262, low: LINE[0], high: LINE[1], steps: 6, top: 0.137, labels: [0, 1, 2, 3, 4, 5, 6].map((i): [string, number] => [`${i * step} ${unit}`, 0.0477 + (0.0808 * i) / 6]), right: x + 0.041, names: [...names] });
     }
     menu(c, [[-0.0085, 0.0122], [0.0698, 0.0909]], [0.0313, 0.0509, 0.0698, 0.11, 0.1297], [-0.0085, 0.1105], -0.0085, 0.1895);
     for (const x of [0.1297, 0.1493, 0.1693]) { path(c, [x, -0.0282], [x, -0.0136]); c.stroke(); }
@@ -583,7 +601,7 @@ export default (P: TrainProfile): CabModel => {
   const place = () => { brake.position.set(-0.1665 - (brakeAt - 0.2) * 0.035, 0, brakeAt); stick.rotation.x = (brakeAt - 0.3) * 0.9; traction(powerAt); };
   setSpeed(IDLE);
   place();
-  showRight("", paintRight(126));
+  showMiddle("lit", paintMiddle); showRight("", paintRight(126));
   return {
     group: cab,
     seat,
@@ -593,9 +611,9 @@ export default (P: TrainProfile): CabModel => {
       speedo.set(angleOf(SPEED, i.kmh));
       supply.set(angleOf(SUPPLY, i.pipe)); supply.set(angleOf(SUPPLY, i.reservoir), 1);
       cylinder.set(angleOf(CYLINDER, i.cylinder));
-      // The display's bars move by the dot, so it is repainted only as often as they do.
-      const shown = [Math.round(i.traction), Math.round(i.braking), Math.round(i.kilovolts * 4) / 4, Math.round(i.amps)] as const;
-      showMiddle(shown.join(), paintMiddle(...shown));
+      // The display's bars move by the dot.
+      const kv = Math.round(i.kilovolts * 4) / 120, amps = Math.round(i.amps) / 150;
+      rise(Math.round(i.traction) / 100, Math.round(i.braking) / 100, kv, kv, amps, amps);
       showRight(String(Math.round(i.battery)), paintRight(i.battery));
 
       const light = (row: number, column: number, on: boolean, strength: number) => { lamps[row][column].emissiveIntensity = on ? strength : 0.06; };

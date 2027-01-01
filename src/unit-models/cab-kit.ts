@@ -31,6 +31,19 @@ export function painted(w: number, h: number, paint: Paint, srgb = true): THREE.
   return t;
 }
 
+/** A piece of a picture, in points from its upper left corner. */
+export interface PieceOf { x: number; y: number; w: number; h: number }
+/** What sends a piece of a painted picture to the graphics card: Firefox takes long over a whole one. */
+export function pieceSender(): (renderer: Pick<THREE.WebGLRenderer, "copyTextureToTexture">, sheet: THREE.Texture, piece: PieceOf) => void {
+  const own = document.createElement("canvas"), sent = new THREE.CanvasTexture(own);
+  return (renderer, sheet, { x, y, w, h }) => {
+    const image = sheet.image as HTMLCanvasElement;
+    own.width = w; own.height = h;
+    own.getContext("2d")!.drawImage(image, x, y, w, h, 0, 0, w, h);
+    renderer.copyTextureToTexture(sent, sheet, null, new THREE.Vector2(x, image.height - y - h));
+  };
+}
+
 let drawn = true;
 /** Nothing, in place of a shape that takes long to make. */
 const UNSEEN = new THREE.BufferGeometry();

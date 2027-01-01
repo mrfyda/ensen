@@ -7,8 +7,10 @@ import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import * as THREE from "three";
+import YAML from "yaml";
 
 import { filmedTrack } from "../src/content/timetabled-service.ts";
+import { step } from "../src/engine/train-physics.ts";
 import { loadTrain, UNIT_MODEL_IDS } from "../src/content/trains.ts";
 import { RASTER } from "../src/route/land-things.ts";
 import { runTrack } from "../src/route/near-track.ts";
@@ -20,10 +22,10 @@ import { TrainMirrors } from "../src/unit-models/mirrors.ts";
 import { readyCar } from "../src/unit-models/ready-car.ts";
 import { blankCanvas, paintNothing, readRepo, ROOT } from "./helpers.ts";
 
-import type { Trip } from "../src/content/trains.ts";
+import type { CabModel, Trip } from "../src/content/trains.ts";
 import type { Wanted } from "../src/route/world-builder.ts";
 import type { Answer, Request } from "../src/route/world-worker.ts";
-import type { NetworkPaths, RailwayNetwork, Scenery } from "../schemas/types.js";
+import type { NetworkPaths, RailwayNetwork, Scenery, TrainProfile } from "../schemas/types.js";
 
 // ── What was agreed ─────────────────────────────────────────────────────────
 /** Growth by more than this fails. */
@@ -147,6 +149,14 @@ function drawn(...all: THREE.Object3D[]): [draws: number, triangles: number] {
   return [draws, triangles];
 }
 
+const pixelsOf = ({ image }: THREE.Texture) => { const { width = 0, height = 0 } = (image ?? {}) as Partial<Picture>; return width * height; };
+/** The pictures of a material, and those that only its shader has. */
+function picturesOf(m: THREE.Material): THREE.Texture[] {
+  const shader = { ...THREE.ShaderLib.physical, uniforms: {} as Record<string, THREE.IUniform> };
+  m.onBeforeCompile(shader as never, null as never);
+  return [...Object.values(m), ...Object.values(shader.uniforms).map(({ value }) => value)].filter((t) => t instanceof THREE.Texture);
+}
+
 /** The arrays and pictures of things, shown or not, in kB. `own`: which pictures are theirs alone. */
 function kept(all: THREE.Object3D[], own = (_: THREE.Texture) => true): number {
   const bytes = new Map<unknown, number>();
@@ -154,13 +164,8 @@ function kept(all: THREE.Object3D[], own = (_: THREE.Texture) => true): number {
     if (!(it instanceof THREE.Mesh)) return;
     const { geometry: { attributes, index }, material } = it as THREE.Mesh, { instanceMatrix, instanceColor } = it as THREE.InstancedMesh;
     for (const a of [...Object.values(attributes), index, instanceMatrix, instanceColor]) if (a) bytes.set(a.array.buffer, a.array.byteLength);
-    for (const m of [material].flat()) {
-      const shader = { ...THREE.ShaderLib.physical, uniforms: {} as Record<string, THREE.IUniform> };
-      m.onBeforeCompile(shader as never, null as never);
-      for (const t of [...Object.values(m), ...Object.values(shader.uniforms).map(({ value }) => value)]) if (t instanceof THREE.Texture && own(t)) {
-        const { width = 0, height = 0 } = (t.image ?? {}) as Partial<Picture>;
-        bytes.set(t.source, width * height * (t.format === THREE.RedFormat ? 1 : 4) * (t.type === THREE.FloatType ? 4 : 1) * (t.generateMipmaps ? 4 / 3 : 1));
-      }
+    for (const t of [material].flat().flatMap(picturesOf)) if (own(t)) {
+      bytes.set(t.source, pixelsOf(t) * (t.format === THREE.RedFormat ? 1 : 4) * (t.type === THREE.FloatType ? 4 : 1) * (t.generateMipmaps ? 4 / 3 : 1));
     }
   });
   return kB([...bytes.values()].reduce((sum, n) => sum + n, 0));
@@ -180,7 +185,31 @@ async function costOfCab(id: string, trip?: Trip): Promise<number[]> {
   const [dark, triangles] = drawn(cab.group);
   cab.update({ ...STANDS, vigilance: true }, 0.05);
   displays?.show({ main: "100", next: "80", over: true, fast: false, brakesTo: null }, 0.05);
-  return [dark, drawn(cab.group)[0], triangles, file, kept([cab.group])];
+  return [dark, drawn(cab.group)[0], triangles, file, kept([cab.group]), await sentBy(id, cab, displays)];
+}
+
+/** Seconds from a stand to the next at so many pictures of the cab a second: pulling away, rolling and braking. */
+const RIDE = [[4, 30], [0, 10], [-2, 20]] as const, PICTURES = 40;
+/** kB that a cab sends to the card anew on such a ride: its pictures and its arrays that have changed since the picture before. */
+async function sentBy(id: string, cab: CabModel, displays: ReturnType<typeof convelDisplays> | undefined): Promise<number> {
+  const { physics } = YAML.parse(readRepo(`trains/${id}/profile.yaml`)) as TrainProfile, things = new Map<{ version: number }, [bytes: number, version: number]>();
+  cab.group.traverse((it) => {
+    if (!(it instanceof THREE.Mesh)) return;
+    for (const a of [...Object.values(it.geometry.attributes), it.geometry.index] as (THREE.BufferAttribute | null)[]) if (a) things.set(a, [a.array.byteLength, a.version]);
+    for (const t of [it.material].flat().flatMap(picturesOf)) things.set(t, [4 * pixelsOf(t), t.version]);
+  });
+  let bytes = 0, motion = { pos: 0, vel: 0 };
+  // Some send a piece of a picture as it is drawn.
+  const eye = new THREE.PerspectiveCamera(), card = { copyTextureToTexture: (piece: THREE.Texture) => { bytes += 4 * pixelsOf(piece); } };
+  for (const [notch, seconds] of RIDE) for (let i = 0; i < seconds * PICTURES; i++) {
+    motion = step(physics, motion, { dt: 1 / PICTURES, notch, gradient: 0, totalM: 1e5 });
+    const kmh = motion.vel * 3.6;
+    cab.update({ ...STANDS, kmh, notch }, 1 / PICTURES);
+    displays?.show({ main: String(Math.round(kmh / 10) * 10), next: "80", over: false, fast: false, brakesTo: null }, 1 / PICTURES);
+    cab.group.traverse((it) => it.onBeforeRender(card as never, null as never, eye, null as never, null as never, null as never));
+    for (const [it, was] of things) if (it.version !== was[1]) { bytes += was[0]; was[1] = it.version; }
+  }
+  return kB(bytes);
 }
 
 test("no cab takes more than was agreed, nor more than 10 draws or a map of shadows", async () => {
