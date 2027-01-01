@@ -23,7 +23,7 @@ export function meshOf(name: string, geometry: THREE.BufferGeometry, material: T
  * Meshes of one paint as one, any of which can be left out: every form has all their corners, sent to the graphics card once,
  * and differs from the others only in which it draws.
  */
-export function formsOf(parts: Map<string, THREE.BufferGeometry[]>): (without: (name: string) => boolean) => THREE.BufferGeometry {
+function formsOf(parts: Map<string, THREE.BufferGeometry[]>): (without: (name: string) => boolean) => THREE.BufferGeometry {
   const all = [...parts].flatMap(([name, some]) => some.map((g) => ({ name, g }))), whole = mergeGeometries(all.map(({ g }) => g)), index = whole.index!.array, forms = new Map<string, THREE.BufferGeometry>();
   return (without) => {
     const kept: number[][] = [];
@@ -41,6 +41,22 @@ export function formsOf(parts: Map<string, THREE.BufferGeometry[]>): (without: (
     }
     return forms.get(key)!;
   };
+}
+
+/**
+ * A car's painted shapes, near by and from further off, with what else is of its paint: `more` finds that by its name, and any of it can be left out.
+ * What has no lighter form is the same in both. `as` is for cars of the same shapes in other colours.
+ */
+export const bodyForms = (shapes: Shapes, car: string, more: RegExp, as = (g: THREE.BufferGeometry) => g) => ["", "-afar"].map((form) => formsOf(new Map([...shapes].flatMap(([full, all]) => {
+  const [of, name] = full.split(".");
+  return of === car && (name === "body" || more.test(name)) ? [[name, (shapes.get(`${full}${form}`) ?? all).map(as)] as const] : [];
+}))));
+
+/** Such a body, whose lighter form will do from so many metres off. */
+export function bodyOf(forms: ReturnType<typeof bodyForms>, without: (name: string) => boolean, material: THREE.Material, afarM: number): THREE.LOD {
+  const body = new THREE.LOD();
+  forms.forEach((form, i) => body.addLevel(meshOf("body", form(without), material), i * afarM, 0.06));
+  return body;
 }
 
 /** Whoever works out what the windows light goes through their corners three by three. */

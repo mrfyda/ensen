@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "description": "沿線 ENSEN — time-warped real-cab-video train simulator",
-  "packageManager": "pnpm@11.12.0",
+  "packageManager": "pnpm@12.31.0",
   "engines": {
     "node": ">=24"
   },
@@ -31,18 +31,18 @@
     "route:gate": "uv run python tools/route_gate.py"
   },
   "dependencies": {
-    "mp4box": "2.4.1",
-    "three": "0.185.1",
-    "yaml": "2.9.0"
+    "mp4box": "2.6.0",
+    "three": "0.188.0",
+    "yaml": "2.9.1"
   },
   "devDependencies": {
-    "@types/node": "^26.1.2",
-    "@types/three": "^0.185.3",
-    "ajv": "^8.20.0",
-    "json-schema-to-typescript": "^15.0.4",
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "ajv": "^8.21.0",
+    "json-schema-to-typescript": "^18.3.0",
     "playwright-core": "1.66.1",
-    "typescript": "7.0.2",
-    "vite": "8.2.0",
-    "vitest": "4.1.10"
+    "typescript": "7.1.2",
+    "vite": "8.4.6",
+    "vitest": "5.1.2"
   }
 }

@@ -37,6 +37,7 @@ class Kit:
 
     def __init__(self, fine=1.0, least=0.0):
         self.meshes, self.fine, self.least = {}, fine, least
+        self.least_sky = lambda mesh, points, paints: 0    # how much of the sky the shade leaves a corner at least, by its mesh, place and paint: bright faces light each other
         self.hinges = {}                                   # of meshes that turn about an upright pin: its x and z, and their angles about y folded in and out (degrees); `withDoors` for one that is out only while the doors are open
 
     def sides(self, n, fewest=6):

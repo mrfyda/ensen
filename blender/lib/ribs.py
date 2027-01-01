@@ -18,10 +18,10 @@ def rows(y0, y1, pitch, high, form=FORM):
     return np.array([(y0 + (k + t) * step, h * high) for k in range(n) for t, h in form] + [(y1, 0.0)])
 
 
-def ribbed(kit, mesh, skin, x0, x1, y0, y1, paint, pitch=0.0378, high=0.009, long=3.8, h=0.0, form=FORM, wide=False, dirt=None):
-    """Ribs along u from x0 to x1, side by side between y0 and y1 on a surface. Their ends stay open: something has to stand before them.
-    `x0` and `x1` can be functions of the height across them. `wide` is for some that are twice as far apart as the others of a car. `dirt` is the paint
-    of the edge that faces down, where it is `form`'s third corner, and of what lies under that from its second."""
+def ribbed(kit, mesh, skin, x0, x1, y0, y1, paint, pitch=0.0378, high=0.009, long=3.8, h=0.0, form=FORM, taper=0.0, wide=False, dirt=None):
+    """Ribs along u from x0 to x1, side by side between y0 and y1 on a surface. Their ends stay open, so that something has to stand before them,
+    or run out over `taper` metres. `x0` and `x1` can be functions of the height across them. `wide` is for some that are twice as far apart as the
+    others of a car. `dirt` is the paint of the edge that faces down, where it is `form`'s third corner, and of what lies under that from its second."""
     paint = paint.but(glow=RIBBED / 2 if wide else RIBBED)
     if kit.fine < 0.5:
         v = np.linspace(y0, y1, max(2, round((y1 - y0) / 0.16) + 1))
@@ -32,8 +32,11 @@ def ribbed(kit, mesh, skin, x0, x1, y0, y1, paint, pitch=0.0378, high=0.009, lon
     start, end = (np.broadcast_to(x(across[:, 0]) if callable(x) else x, len(across)).astype(float) for x in (x0, x1))
     t = np.linspace(0, 1, max(1, round((end.max() - start.min()) / long)) + 1)
     uu, vv = np.meshgrid(t, across[:, 0])
-    uu = start[:, None] + (end - start)[:, None] * uu
-    points, normals = skin.at(uu, vv, across[:, 1][:, None] + h), skin.normal(uu, vv)
+    uu, up = start[:, None] + (end - start)[:, None] * uu, np.repeat(across[:, 1][:, None], len(t), 1)
+    if taper:
+        uu, up = np.c_[uu[:, 0], uu[:, 0] + taper, uu[:, 1:-1], uu[:, -1] - taper, uu[:, -1]], np.c_[up[:, 0] * 0, up, up[:, 0] * 0]
+        vv = np.repeat(across[:, 0][:, None], uu.shape[1], 1)
+    points, normals = skin.at(uu, vv, up + h), skin.normal(uu, vv)
     r, c = uu.shape
     faces = [(i * c + j, i * c + j + 1, (i + 1) * c + j + 1, (i + 1) * c + j) for i in range(r - 1) for j in range(c - 1)]
     lined = {i for i in range(r - 1) if i % len(form) in (1, 2)} if dirt and kit.fine >= 0.5 else set()

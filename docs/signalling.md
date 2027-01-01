@@ -185,7 +185,8 @@ were looked at; none is in the repository. Drawn by `src/route/signal-posts.ts`.
   on at sight".
 - While the train runs at sight, the limit says so, and the task tells how far the next
   train is.
-- The debrief says how many were passed at danger, and how long the train was kept.
+- The debrief names each signal passed at danger, with its place and the speed, and says at which
+  station how long signals had kept the train.
 - Where a train has to stand before a signal, the Service's clock runs on. What a starting
   signal at danger adds to a departure costs no points there (ADR-0009).
 

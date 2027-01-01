@@ -61,6 +61,11 @@
 #hud .now:not(.stop) .brake { color: var(--stop); }
 #hud .now:not(.stop) .coast { color: var(--act); }
 
+#hud .slope .icon { width: calc(40 * var(--u)); height: calc(34 * var(--u)); margin-left: 0; }
+#hud .slope .ahead { flex: none; width: calc(160 * var(--u)); height: 100%; margin-left: auto; }
+#hud .slope .ahead path { fill: none; stroke: currentColor; stroke-width: 2.2; }
+#hud .slope .ahead circle { fill: var(--act); }
+
 /* ── What the score did, and the guide for stopping ───────────────────── */
 #hud .score .plate { padding: calc(7 * var(--u)) calc(11 * var(--u)); font-size: calc(18 * var(--u)); }
 #hud .score p:first-child { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; white-space: pre-line; }

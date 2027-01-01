@@ -7,8 +7,9 @@
 
 import * as THREE from "three";
 
-import { formsOf, looseOf, meshOf, onSheet, within } from "./blender-unit.ts";
+import { bodyForms, bodyOf, looseOf, meshOf, onSheet, within } from "./blender-unit.ts";
 import { COACH_M } from "./coach-corail.ts";
+import { opensAs } from "./doors.ts";
 import { loadShapes, painted } from "./gltf.ts";
 import { join } from "./joining.ts";
 import { burning } from "./lamps.ts";
@@ -20,7 +21,6 @@ import { weather } from "./weathering.ts";
 
 import type { At } from "./blender-unit.ts";
 import type { Corail, CorailKind } from "./coach-corail.ts";
-import type { OwnDoors } from "./doors.ts";
 import type { Coat } from "./saloon.ts";
 import type { Side } from "./shapes.ts";
 
@@ -123,6 +123,7 @@ function paintMarks(ctx: CanvasRenderingContext2D, coaches: readonly Corail[]): 
     trace(ctx, [0.086, 0.058], [0.082, 0.088], [0.050, 0.088]); ctx.lineWidth = 0.006; ctx.stroke();
     fitted(ctx, `italic 700 0.097px ${FONT}`, text, 0.108, 0.104, text.length > 7 ? 0.49 : 0.43);
   }));
+  // On the fairing. ASSUMED: every word and figure there that is too small to read on the photographs.
   within(ctx, MARKS.speed, 0.84, () => {
     ctx.fillStyle = YELLOW; fitted(ctx, `700 0.165px ${FONT}`, "200", 0.02, 0.134, 0.30);
     ctx.fillStyle = "#b5311f"; ctx.fillRect(0.35, 0.02, 0.10, 0.112);
@@ -231,12 +232,7 @@ export async function blenderCoaches(coaches: readonly Corail[]): Promise<MakeCo
     ...flat.get(`${kind}.lit`)!.map((geometry) => ({ geometry, material: M.inside })), ...flat.get(`${kind}.lamp`)!.map((geometry) => ({ geometry, material: M.lamps })),
   ]));
   /** A coach's painted shapes in its two forms, of which leaves, lenses, couplings and hoses may be left out. */
-  const solid = perKind((kind) => ["", "-afar"].map((form) => formsOf(new Map([...shapes].flatMap(([full, all]) => {
-    const [of, name] = full.split(".");
-    if (of !== SHELL[kind] || name.endsWith("-afar") || !/^(body|door-.*(thin|wide)|lens-.*|(free|held|coupled)-\w+)$/.test(name)) return [];
-    const some = shapes.get(`${full}${form}`) ?? all;
-    return [[name, kind === "second" ? some : some.map(inPurple)] as const];
-  })))));
+  const solid = perKind((kind) => bodyForms(shapes, SHELL[kind], /^(door-.*(thin|wide)|lens-.*|(free|held|coupled)-\w+)$/, kind === "second" ? undefined : inPurple));
   const over = { transparent: true, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 };
   const letters = new THREE.MeshStandardMaterial({ map: canvasTexture(SHEET.wide, SHEET.high, (c) => paintMarks(c, coaches), true), ...over });
   const routes = perText((route) => new THREE.MeshStandardMaterial({ map: canvasTexture(768, 296, (c) => paintRoute(c, route), true), ...over }));
@@ -280,13 +276,8 @@ export async function blenderCoaches(coaches: readonly Corail[]): Promise<MakeCo
       if (what === "free") return !(last && end === back);
       return false;
     };
-    const bodyOf = (more: (name: string) => boolean) => {
-      const body = new THREE.LOD();
-      solid[kind].forEach((form, i) => body.addLevel(meshOf("body", form((name) => without(name) || more(name)), own), i * AFAR_M, 0.06));
-      return body;
-    };
-    shut.add(bodyOf(() => false));
-    ajar.add(bodyOf((name) => name.startsWith("door")));
+    shut.add(bodyOf(solid[kind], without, own, AFAR_M));
+    ajar.add(bodyOf(solid[kind], (name) => without(name) || name.startsWith("door"), own, AFAR_M));
     for (const [full, geometry] of shapes) {
       const [whose, name] = full.split(".");
       if (whose !== of) continue;
@@ -296,9 +287,8 @@ export async function blenderCoaches(coaches: readonly Corail[]): Promise<MakeCo
     }
     for (const { geometry, material } of [...saloons[kind], ...written(kind, index), ...written(kind, index, route)]) group.add(meshOf(material.userData.saloon ? "lit" : "mark", geometry, material));
     // Any length will do for leaves that fold.
-    const doors: OwnDoors = { shut, ajar };
-    Object.assign(group.userData, { leafM: 1, middleM: 0, doors });
-    group.add(shut);
+    Object.assign(group.userData, { leafM: 1, middleM: 0 });
+    group.add(opensAs(shut, ajar));
     group.rotation.y = leads > 0 ? 0 : Math.PI;
     return new THREE.Group().add(group);
   };

@@ -1,7 +1,7 @@
 // DOORS — the leaves of a car's doors, as meshes named `door-<side>-<way>…` in a group that
 // says in `leafM` how far one goes: each moves out of its opening, by `outM` where that is not as usual, and then along the side.
 // One that folds instead has a pin in its geometry's `userData.hinge`, as mirrors do, and turns about that.
-// While all of a car's are shut they are drawn as one. A group `door-<side>-lamps` is shown while those there are open.
+// While all of a car's are shut they are drawn as one, or with its body (`opensAs`). A group `door-<side>-lamps` is shown while those there are open.
 
 import * as THREE from "three";
 
@@ -39,11 +39,12 @@ interface Leaves { group: THREE.Object3D; /** All of them shut, and each by itse
 interface Spot { at: THREE.Vector3; found(): void }
 
 const LEAF = /^door-(right|left)-(ahead|behind)/;
-/** What a car whose shut doors are drawn with its body brings, in `userData.doors` of the group with `leafM`: `shut` stands in that group, `ajar`, its leaves among it, only here takes its place. */
-export interface OwnDoors { shut: THREE.Object3D; ajar: THREE.Object3D }
-const ownDoors = (it: THREE.Object3D): OwnDoors | undefined => it.userData.doors;
+/** What takes the place of a car's body with its doors shut. Not in `userData`: three.js writes that out as text for every copy of a car. */
+const ajarOf = new WeakMap<THREE.Object3D, THREE.Object3D>();
+/** Of a car whose shut doors are drawn with its body: `shut` goes in the group with `leafM`, and while a door is open `ajar`, its leaves among it, is there instead. */
+export function opensAs(shut: THREE.Object3D, ajar: THREE.Object3D): THREE.Object3D { ajarOf.set(shut, ajar); return shut; }
 /** Whether something is part of a door that opens. */
-export const isLeaf = (it: THREE.Object3D): boolean => LEAF.test(it.name) || (!!it.parent && ownDoors(it.parent)?.shut === it);
+export const isLeaf = (it: THREE.Object3D): boolean => LEAF.test(it.name) || ajarOf.has(it);
 
 /** The lamps beside a car's doors on one side, which burn while those are open. */
 export function doorLamps(side: Side, lenses: THREE.Mesh[]): THREE.Group {
@@ -110,12 +111,12 @@ export class TrainDoors {
     this.ground = ground;
     for (const { object } of cars) object.traverse((group) => {
       if (!group.userData.leafM) return;
-      const own = ownDoors(group), leaves = (own?.ajar ?? group).children.flatMap((mesh) => {
+      const own = group.children.find((it) => ajarOf.has(it)), open = own && ajarOf.get(own), leaves = (open ?? group).children.flatMap((mesh) => {
         const [, side, way] = LEAF.exec(mesh.name) ?? [];
         return side ? [{ mesh, side: side as Side, way: way === "ahead" ? 1 : -1 }] : [];
       });
-      const shut = own?.shut ?? new THREE.Group().add(...leaves.map(({ mesh }) => mesh.clone())), ajar = own?.ajar ?? new THREE.Group().add(...leaves.map(({ mesh }) => mesh));
-      if (own) joinCar(ajar, isLeaf); else joinCar(shut, () => false);
+      const shut = own ?? new THREE.Group().add(...leaves.map(({ mesh }) => mesh.clone())), ajar = open ?? new THREE.Group().add(...leaves.map(({ mesh }) => mesh));
+      if (open) joinCar(open, isLeaf); else joinCar(shut, () => false);
       group.add(shut, ajar);
       ajar.visible = false;
       const lamps = SIDES.map((side) => group.children.find(({ name }) => name === `door-${side}-lamps`));

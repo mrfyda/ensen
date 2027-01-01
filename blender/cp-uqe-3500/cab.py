@@ -113,6 +113,8 @@ def instruments(kit, fit):
     with f.on(kit) as k:
         (a, b), (c, d) = edge(-0.3702, -0.1155, -0.0096), edge(0.2992, 0.103, -0.0096)
         sheet(k, [a, c, d, b], PANEL)
+        for p, q in ((a, b), (c, d)):                      # behind its joints with its neighbours
+            rod(k, FIXED, (*p, -0.0020), (*q, -0.0020), 0.0014, PANEL, 6)
         # What stands proud of the facet was seen from the right, so its measured place lies too far left.
         proud = Frame((0.82 * 0.013, -0.18 * 0.013, 0))
         with proud.on(k) as t:
@@ -150,7 +152,8 @@ def instruments(kit, fit):
         sheet(k, [(-0.114, 0.046), (0.056, 0.046), (0.056, 0.132), (-0.114, 0.132)], Paint("#5b6558", 0.6), SMALL, 0.0003)
         for i, colour in enumerate(FILTERS):
             block(k, SMALL, (-0.0948 + (i % 4) * 0.04, 0.1207 - (i // 4) * 0.0204, 0.0010), (0.0386, 0.0192, 0.0026), Paint(colour, 0.34, 0, 0, 0.10), 0.0005)
-        lathe(k, SMALL, (0.2435, 0.0605, 0), (0, 0, 1), [(0.0205, 0), (0.0205, 0.0025), (0.0190, 0.0032), (0.0178, 0.0185), (0.0166, 0.0200), (0, 0.0200)], KNOB, 40)
+        lathe(k, SMALL, (0.2435, 0.0605, 0), (0, 0, 1), [(0.0205, 0), (0.0205, 0.0025), (0.0190, 0.0032), (0.0178, 0.0185), (0.0166, 0.0200)], KNOB, 40)
+        lathe(k, SMALL, (0.2435, 0.0605, 0), (0, 0, 1), [(0.0166, 0.0200), (0, 0.0200)], BLACK, 40)      # flat, it would mirror the pale wall behind the Driver as one grey disc
         block(k, SMALL, (0.231, 0.068, 0.0202), (0.0015, 0.0065, 0.0006), WHITE, 0.0002)
         with Frame((0.2745, 0.184, 0.004)).on(k) as t:         # a black knob with waisted sides, at the tray's end
             sweep(t, SMALL, [(0, -0.021, 0.002), (0, -0.010, 0.008), (0, 0.010, 0.008), (0, 0.021, 0.002)], [(0.016, 0.010), (0.024, 0.017), (0.024, 0.017), (0.016, 0.010)], (1, 0, 0), KNOB, 0.45)
@@ -441,7 +444,7 @@ def window(s0, s1, y0, y1, r, grow=0.0):
     return round_rect(s0 - grow, y0 - grow, s1 + grow, y1 + grow, r + max(grow, 0), 6)
 
 
-def wall(kit, fit, a, b, holes, y0=-0.84, y1=1.28, door=None, covers=True):
+def wall(kit, fit, a, b, holes, y0=-0.8445, y1=1.28, door=None, covers=True):
     """A wall from one plan point to another, with rounded windows in it; `s` runs along it. A door is a leaf let into it: (s0, s1, top, handle)."""
     (x0, z0), (x1, z1) = a, b
     long = math.hypot(x1 - x0, z1 - z0)
@@ -514,7 +517,7 @@ def room(kit, fit):
     sheet4(kit, (LEFT, ROOF, -0.1), (RIGHT, ROOF, -0.1), (LEFT, 1.0, -0.64), (RIGHT, 1.0, -0.64), CEILING, FAR)
     bar(kit, FAR, (LEFT, ROOF - 0.002, -0.1), (RIGHT, ROOF - 0.002, -0.1), 0.03, 0.008, TRIM, 0.003)
     # Floor, with a skirting round it, and what the desk stands on: a footwell between two pedestals, a ribbed rest for the feet.
-    sheet4(kit, (LEFT - 0.05, GROUND, -0.96), (RIGHT + 0.05, GROUND, -0.96), (LEFT - 0.05, GROUND, REAR), (RIGHT + 0.05, GROUND, REAR), FLOOR, FAR)
+    sheet4(kit, (LEFT - 0.05, GROUND, -0.96), (RIGHT + 0.05, GROUND, -0.96), (LEFT - 0.05, GROUND, REAR + 0.002), (RIGHT + 0.05, GROUND, REAR + 0.002), FLOOR, FAR)
     box(kit, "mid", -1.1, 1.6, GROUND, -0.03, -0.235, -0.205, UNDER, 0.004)
     box(kit, "mid", -1.12, -0.78, GROUND, -0.045, -0.21, 0.31, UNDER, 0.012)
     box(kit, "mid", 0.34, 0.60, GROUND, -0.045, -0.21, 0.225, UNDER, 0.012)

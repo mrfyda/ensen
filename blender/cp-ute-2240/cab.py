@@ -8,7 +8,8 @@ one Unit: the radio with a screen, its row of buttons, the red button beside the
 The scale is that of the older cab model, from a sheet of A5: indicators of 22 mm and a screen of 10.4 inches come out right, the left-hand
 pane of the windscreen 2 to 3 per cent narrower than it is outside.
 From outside (plan.py, front.py): the heads and the right-hand pane of the windscreen, where the side windows part, the car's middle.
-ASSUMED: seat, side windows' heads, blinds, ceiling, back wall, floor, right-hand wall, the dash right of the monitor, how far the lever travels.
+ASSUMED: seat, side windows' heads, blinds, ceiling, back wall, floor, right-hand wall and all that stands and hangs about it, the dash right of the monitor,
+how far the lever travels.
 Labels that neither photograph shows clearly are blank.
 """
 import math
@@ -17,6 +18,7 @@ import numpy as np
 
 from lib.cab import *  # noqa: F403
 from lib.cab import FIXED, SMALL
+from lib.furniture import bracket, cupboard, extinguisher, heater, hooks, rail, tipped_seat
 from lib.kit import Kit, Paint, box, cut, grid, grown, lathe, plate, rod, round_rect, rounded, smooth_path, tube
 
 FAR, MID, CLOTH = "far", "mid", "cloth"
@@ -26,8 +28,8 @@ UNDER = Paint("#3f789c", 0.42, 0, 0)
 WALL, POST, TRIM = Paint("#7d9fba", 0.32, 0, 0), Paint("#386486", 0.32, 0, 0), Paint("#2b506e", 0.40, 0, 0)
 CEILING, FLOOR = Paint("#b4b8b8", 0.8, 0, 0), Paint("#3c4245", 0.62, 0, 0.12)
 PLATE, FRAME = Paint("#9b9997", 0.34, 0.02, 0.03), Paint("#a8a5a1", 0.36, 0.02, 0)
-CREAM, CASE = Paint("#d3cfc1", 0.5, 0, 0.02), Paint("#79736b", 0.38, 0.04, 0.02)
-KNOB, CHROME = BLACK.but(metal=0.1), Paint("#d4d6d6", 0.18, 0.95, 0)
+CASE = Paint("#79736b", 0.38, 0.04, 0.02)
+CHROME = Paint("#d4d6d6", 0.18, 0.95, 0)
 GREY = Paint("#a7a9a6", 0.42, 0, 0.05)
 YELLOW, HAND, RED = Paint("#e0b21c", 0.45, 0, 0, 0.3), Paint("#eeece2", 0.6, 0, 0, 0.25), Paint("#c32a20", 0.38, 0, 0, 0.06)
 SEAT = Paint("#41616b", 0.95, 0, 0)
@@ -56,14 +58,6 @@ def facet(name):
     return Frame(DESK.move(foot), DESK.turn((math.cos(a), 0, -math.sin(a))), DESK.turn((-math.sin(a) * math.sin(l), math.cos(l), -math.cos(a) * math.sin(l))))
 
 
-def sheet_of(k, outline, holes, paint, mesh, z):
-    v, f = cut(np.asarray(outline, float), holes)
-    p = np.c_[v, np.full(len(v), z)]
-    n = np.cross(p[f[:, 1]] - p[f[:, 0]], p[f[:, 2]] - p[f[:, 0]])[:, 2]
-    k.add(mesh, p, [tuple(t) if s > 0 else tuple(t[::-1]) for t, s in zip(f, n)], paint)
-
-
-up = lambda z0: lambda u, v, h: np.c_[u, v, h + z0]
 away = lambda points: [(x, -z) for x, z in points]
 
 
@@ -113,19 +107,6 @@ def plate_with_inlays(k, outline, inlays, screws, paint=PLATE, thick=0.003, z=0.
         screw(k, x, y, z, 0.0042)
 
 
-def instrument(k, fit, frame, name, x, y, r, face, hands, deep=0.0135, start=0.0):
-    """A dial set back in a black bezel, with no hub: what it says in its middle can be read."""
-    rim = [(r, 0), (r, deep * 0.45), (r * 0.978, deep * 0.8), (r * 0.93, deep), (r * 0.875, deep * 0.94), (r * 0.83, deep * 0.68), (face, deep * 0.6), (face, 0.0008)]
-    lathe(k, SMALL, (x, y, start), (0, 0, 1), rim, SATIN.but(rough=0.24), 84, crease=30)
-    fit.print(frame, f"dial-{name}", (x, y, start + 0.0014), 2.01 * face, 2.01 * face, True)
-    sheet_of(k, round_rect(x - face * 1.02, y - face * 1.02, x + face * 1.02, y + face * 1.02, face, 10), (), BLACK, SMALL, start + 0.0006)
-    lathe(k, "glass", (x, y, start + deep * 0.62), (0, 0, 1), [(face * 1.02, 0), (0, 0.0002)], SATIN, 48, crease=180)
-    for i, (paint, shape, z) in enumerate(hands):
-        own = Kit()
-        plate(own, "hand", shape, 0.0005, up(0), paint, edge=0.0001)
-        fit.moving[f"hand-{name}-{i}"] = (own, frame.within((x, y, start + z)))
-
-
 def push(k, x, y, paint, high=0.0045, r=0.0165, collar=SATIN):
     """A lit push-button: a flat lens in a round collar."""
     lathe(k, SMALL, (x, y, 0), (0, 0, 1), [(r, 0), (r, high * 0.35), (r * 0.93, high * 0.85), (r * 0.82, high), (r * 0.76, high * 0.7)], collar, 40, crease=40)
@@ -163,45 +144,7 @@ def main(kit, fit):
             for i, a in enumerate(at):
                 t = math.radians(a)
                 fit.print(f, f"bar-{name}-{i}", (x + r * math.sin(t), y + r * math.cos(t), 0.0010), 0.0030, 0.0078, turn=-t)
-        convel(kit, fit, f)
-
-
-def convel(kit, fit, f):
-    own = f.within((-0.0037, 0, -0.003), turn=-0.0100)
-    with own.on(kit) as k:
-        block(k, FIXED, (0.2985, 0.2578, 0.0045), (0.6015, 0.0105, 0.009), BLACK, 0.0008)
-        holes = [(0.0171, 0.0333, 0.2263, 0.2515), (0.0494, 0.0794, 0.2293, 0.2490), (0.1552, 0.1911, 0.2293, 0.2490), (0.2022, 0.2185, 0.2255, 0.2520), (0.2274, 0.2441, 0.2255, 0.2520), (0.3589, 0.3744, 0.2255, 0.2515)]
-        cream = round_rect(-0.002, 0.2185, 0.5990, 0.2530, 0.001)
-        plate(k, FIXED, cream, 0.0075, up(0), CREAM, [round_rect(a, c, b, d, 0.0008, 2) for a, b, c, d in holes], edge=0.0006)
-        sheet_of(k, cream, (), RUBBER, FIXED, 0.003)
-        for i, (a, b, c, d) in enumerate(holes):
-            x, y = (a + b) / 2, (c + d) / 2
-            if i in (1, 2):
-                block(k, SMALL, (x, y, 0.0056), (b - a - 0.001, d - c - 0.001, 0.0024), GLOSS if i == 1 else Paint("#0c2620", 0.16, 0, 0), 0.0004)
-            else:
-                with Frame((x, y - 0.0045, 0.0055)).within(tilt=0.16).on(k) as s:
-                    block(s, SMALL, (0, 0, 0), (b - a - 0.0022, 0.0125, 0.006), BLACK, 0.0012)
-        for x in (0.0997, 0.1175, 0.1353):
-            lathe(k, SMALL, (x, 0.2393, 0.0074), (0, 0, 1), [(0.0052, 0), (0.0052, 0.0012), (0.0043, 0.0020), (0.0022, 0.0018), (0.0018, 0.0006), (0, 0.0006)], DULL, 22)
-        block(k, SMALL, (0.2621, 0.2370, 0.0095), (0.0165, 0.0178, 0.0056), BLACK, 0.0008)
-        block(k, SMALL, (0.2882, 0.2370, 0.0095), (0.0168, 0.0180, 0.0056), Paint("#8c2a26", 0.36, 0, 0), 0.0008)
-        for x, turn in ((0.3126, 0.6), (0.3393, -0.5)):
-            lathe(k, SMALL, (x, 0.2367, 0.0074), (0, 0, 1), [(0.0116, 0), (0.0116, 0.0050), (0.0109, 0.0078), (0.0098, 0.0086), (0, 0.0086)], KNOB, 36)
-            with Frame((x, 0.2367, 0.0160)).within(turn=turn).on(k) as s:
-                block(s, SMALL, (0, 0, 0.0022), (0.0046, 0.0205, 0.0052), KNOB, 0.0014)
-                block(s, SMALL, (0, 0.0066, 0.0050), (0.0010, 0.0060, 0.0004), WHITE, 0.0001)
-        # Wheels to set the train's figures by, behind windows in a black strip.
-        windows = [(0.3925, 0.4175), (0.4295, 0.4445), (0.4535, 0.4815), (0.4915, 0.5305), (0.5415, 0.5545)]
-        plate(k, FIXED, round_rect(0.3845, 0.2238, 0.5590, 0.2485, 0.0008), 0.0028, up(0.0072), BLACK, [round_rect(a, 0.2292, b, 0.2432, 0.0005, 2) for a, b in windows], edge=0.0004)
-        for a, b in windows:
-            n = max(1, round((b - a) / 0.0125))
-            for i in range(n):
-                x0, x1 = a + (b - a) * i / n, a + (b - a) * (i + 1) / n
-                lathe(k, SMALL, (x0 + 0.0004, 0.2362, 0.0005), (1, 0, 0), [(0, 0), (0.0080, 0), (0.0084, 0.0006), (0.0084, x1 - x0 - 0.0014), (0.0080, x1 - x0 - 0.0008), (0, x1 - x0 - 0.0008)], BLACK, 20, crease=20)
-        fit.print(own, "wheels", (0.4735, 0.2362, 0.0094), 0.166, 0.0110)
-        fit.print(own, "strip", (0.2985, 0.2578, 0.0093), 0.595, 0.0090)
-        for x, y in ((0.5763, 0.2363), (0.3795, 0.2455), (0.3795, 0.2265)):
-            screw(k, x, y, 0.0074, 0.0030)
+        protection_panel(kit, fit, f.within((-0.0037, 0, -0.003), turn=-0.0100))
 
 
 def display(kit, fit):
@@ -601,7 +544,26 @@ def room(kit, fit):
     back(kit, fit)
     ceiling(kit)
     below(kit)
+    beside(kit, fit)
     seat(kit)
+
+
+def beside(kit, fit):
+    """What the cab's other half is fitted with. All ASSUMED: no photograph shows it."""
+    right, rear = Frame((RIGHT, 0, 0), (0, 0, 1), (0, 1, 0)), Frame((RIGHT, 0, REAR), (-1, 0, 0), (0, 1, 0))      # their x: back from the desk, and left from the corner
+    with right.on(kit) as k:
+        heater(k, 0.100, 1.020, -0.640, -0.360, 0.085, Paint("#a9b0b2", 0.42, 0, 0.05))
+        bracket(k, 1.330, -0.560)
+        extinguisher(k, 1.330, -0.560, 0.100, face=0.2, way=(-0.100, 0.055), hose=(0.075, 0.045))
+        block(k, FAR, (REAR / 2, GROUND + 0.035, 0.004), (REAR, 0.070, 0.008), TRIM, 0.002)
+    with rear.on(kit) as k:
+        cupboard(k, 0.110, 0.670, -0.600, 1.020, WALL.but(colour="#8ba3b5"))
+        tipped_seat(k, 0.880, -0.300, 0.320)
+        hooks(k, 0.880, 0.720)
+        rail(k, 1.090, -0.080, 0.640)
+        block(k, FAR, (0.58, GROUND + 0.035, 0.004), (1.16, 0.070, 0.008), TRIM, 0.002)
+    fit.print(right, "sign-extinguisher", (1.330, 0.130, 0.0012), 0.120, 0.120)
+    fit.print(rear, "sign-danger", (0.390, 0.330, 0.0152), 0.110, 0.0960)
 
 
 def blind(k, s0, s1, y, out):

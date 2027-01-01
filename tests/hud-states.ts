@@ -1,6 +1,7 @@
 // Every state of the display while driving, with figures of its own: for the tests of what it says and where, and for looking at it (hud-browser.ts).
 
 import { formatClock } from "../src/engine/service-runner.ts";
+import { slopeAt } from "../src/engine/slopes.ts";
 
 import type { ServiceView } from "../src/engine/service-runner.ts";
 import type { SignalAhead } from "../src/engine/traffic.ts";
@@ -35,12 +36,14 @@ const HOLD: Partial<ServiceView> = {
   nextEvents: [{ station: "Campolide", kind: "dep", clock: "11:01:30", scheduledS: AT - 120 }, { station: NEXT, kind: "arr", clock: "11:03:30", scheduledS: AT }],
 };
 const GO: Partial<ServiceView> = { ...HOLD, objective: "Depart", doorsOpen: false, departWindowOpen: true, clockS: AT - 118, clock: "11:01:32" };
+/** On a way of stretches so long (m) and so steep, one after the other. */
+const slope = (...way: [number, number][]): Pick<Look, "slope"> => { let toM = 0; return { slope: slopeAt(way.map(([m, perMille]) => ({ fromM: toM, toM: toM += m, perMille })), 0) }; };
 const RED = "Red signal: U 16416 is on the track ahead", PLATE = { standS: 30, leftS: 30 }, LONG = "Vila Real de Santo António";
 const HARDER: Partial<Look> = { kmh: 71, notch: -2 };
 
 const state = (name: string, view: Partial<ServiceView> = {}, look: Partial<Look> = {}, more: Partial<State> = {}): State => ({
   name, ...more,
-  look: { signal: signal("green", 820), wait: [], news: [], scored: null, kmh: 72, notch: 2, nowMs: 0, paused: false, restart: false, other: null, ...look, view: { ...RUNNING, ...view } },
+  look: { signal: signal("green", 820), ...slope([9000, 0]), wait: [], news: [], scored: null, kmh: 72, notch: 2, nowMs: 0, paused: false, restart: false, other: null, ...look, view: { ...RUNNING, ...view } },
 });
 const news = (text: string, bad = false) => ({ news: [{ text, bad, until: Infinity }] });
 const lost = { why: ["Emergency brake applied by the system", "Homem-morto: not answered"], from: 94, to: 44 }, worst = { why: ["Passed signal S1202 at danger: put back before it", "Departed before the ritual completed", "Over the limit"], from: 100, to: 50 };
@@ -57,6 +60,10 @@ export const STATES: State[] = [
   state("limit ahead, braking too weak", { ...ahead(30, 114, "harder"), ...stop(640) }, HARDER),
   state("over the limit", limit(90, { over: true, brakesInS: 4.2 }), { kmh: 96, notch: 1 }),
   state("the tail is still in the limit", limit(40, { warn: true, tailM: 122 }), { kmh: 38, notch: 0 }),
+  state("climbing", {}, slope([9000, 7])),
+  state("falling steeply", {}, slope([9000, -25])),
+  state("shortly before a steeper climb", {}, slope([400, 7], [9000, 18])),
+  state("the last metres of the run", stop(260), slope([260, -3])),
   state("yellow signal ahead", {}, { kmh: 64, notch: -1, signal: signal("yellow", 410, { kind: "distant", block: "telephone" }) }),
   state("red signal ahead", { ...stop(930), ...ahead(30, 520) }, { kmh: 31, notch: -3, signal: signal("red", 180, PLATE), wait: [RED, "Stand 30 s before it, then go on at sight"] }),
   state("free to pass a red signal", { ...stop(770), ...ahead(30, 360) }, { kmh: 0, notch: -3, signal: signal("red", 22, { standS: 30, leftS: 0 }), wait: [RED, "Go on at sight: 30 km/h at most"] }),
@@ -75,7 +82,7 @@ export const STATES: State[] = [
   state("everything is assumed", { ...limit(60, { assumed: true }), ...ahead(40, 760, "now", true) }, { kmh: 47, signal: signal("double-yellow", 1530, { assumed: true }), ...news("No source has a limit here. 60 km/h is assumed, and is not scored.") }),
   state("a film can be had", {}, { other: { sight: "film", coming: false }, ...news("From here there is a film of the line.") }),
   state("a film is coming", {}, { other: { sight: "film", coming: true } }),
-  state("on a filmed route", limit(90), { signal: null, ...news("This is the film. It is a view only. Its signals and trains do not count. Go by the signal, the times and the distances on this screen.") }),
+  state("on a filmed route", limit(90), { signal: null, slope: null, ...news("This is the film. It is a view only. Its signals and trains do not count. Go by the signal, the times and the distances on this screen.") }),
   state("restart?", {}, { restart: true }),
   state("timetable", {}, {}, { sheet: "timetable" }),
   state("about this drive", {}, {}, { sheet: "about" }),
@@ -83,6 +90,6 @@ export const STATES: State[] = [
   state("paused", {}, { paused: true }),
   state("debug", {}, {}, { sheet: "debug" }),
   state("all at once", { ...before(-1272, LONG), ...stop(64, LONG), ...limit(120, { assumed: true, tailM: 122 }), ...ahead(30, 114, "harder", true) }, {
-    ...HARDER, signal: signal("double-yellow", 1140, { standS: 30 }), scored: worst, other: { sight: "world", coming: true }, wait: ["Red signal: AP 121 comes first over the single line to Santa Comba Dão", "Stand 30 s before it, then go on at sight"],
+    ...HARDER, signal: signal("double-yellow", 1140, { standS: 30 }), ...slope([600, -25], [500, 0], [900, 25]), scored: worst, other: { sight: "world", coming: true }, wait: ["Red signal: AP 121 comes first over the single line to Santa Comba Dão", "Stand 30 s before it, then go on at sight"],
   }, { sheet: "timetable", buttons: true }),
 ];

@@ -8,6 +8,7 @@ import { beforeAll, describe, it } from "vitest";
 
 import { LIT_CABS } from "../src/content/trains.ts";
 import { readShapes } from "../src/unit-models/gltf.ts";
+import { gaps } from "./cab-sight.ts";
 import { loadProfile, paintNothing } from "./helpers.ts";
 
 import type { CabModel, HudSkin } from "../src/content/trains.ts";
@@ -71,6 +72,8 @@ describe.each([...LIT_CABS].flatMap((id): [string, string][] => (TURNED[id] ? [[
     nodes.forEach((n, i) => { n.updateMatrix(); if (!n.matrix.equals(stood[i])) assert.ok(known.has(n), `object ${i}`); });
     for (const { part } of more.rods) if (part) assert.ok(shapes.has(part), part);
   });
+
+  it("shows the outside through its windows only, wherever the Driver looks", () => assert.deepEqual(gaps(shapes, [0, 0, 0], more.windows, { lean: cab.card?.lean, of: ["room", "parts", "prints"] }), []), 120_000);
 
   it("has its windows where light can come in: seen by the Driver, and open but for their edges", () => {
     const ray = new THREE.Raycaster(), v = (p: Vec) => new THREE.Vector3(...p), over = [-0.75, -0.25, 0.25, 0.75];

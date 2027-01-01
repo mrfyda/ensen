@@ -17,9 +17,8 @@ UNSHADED = ("lit", "lamp")
 FORMS = {"": dict(fine=1.0), "-afar": dict(fine=0.4, least=0.18)}
 
 
-def making(name, cars, make, light=lambda mesh: 0.0):
-    """`make(car, **detail)` gives a kit, and `light(mesh)` how much of the sky every corner of a mesh sees at the least.
-    Reads the folder to write to, `--quick` and `--only=<car>` from the command line."""
+def making(name, cars, make):
+    """`make(car, **detail)` gives a kit. Reads the folder to write to, `--quick` and `--only=<car>` from the command line."""
     out, quick, only = Path(sys.argv[1]), "--quick" in sys.argv, next((a[7:] for a in sys.argv if a.startswith("--only=")), None)
     out.mkdir(parents=True, exist_ok=True)
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -44,7 +43,8 @@ def making(name, cars, make, light=lambda mesh: 0.0):
                 shaded = not shape_only(mesh)
                 seen = (np.ones(len(p)) if mesh in UNSHADED or quick else bake.sky_seen(p, n, f, [solid], 40)) if shaded else None
                 if seen is not None:                       # the shade in the corner where ribs end would run along them for metres
-                    seen = np.where(c[:, 6] >= RIBBED / 2, np.maximum(seen, 0.6), np.maximum(seen, light(mesh)))
+                    seen = np.where(c[:, 6] >= RIBBED / 2, np.maximum(seen, 0.6), seen)
+                    seen = np.maximum(seen, kit.least_sky(mesh, p, c))
                 made = bake.to_object(f"{car}.{mesh}{form}", p, n, c, f, seen, collection)
                 if mesh in kit.hinges:
                     made["hinge"] = kit.hinges[mesh]

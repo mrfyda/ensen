@@ -722,9 +722,11 @@ def right_side(kit, fit):
             rod(k, SMALL, (0.0062 * c, 0.0062 * s, 0.0110), (0.0345 * c, 0.0345 * s, 0.0110), 0.0010, wire, 6)
         for x, y in ((0.0200, 0.0600), (-0.0200, -0.0600)):
             screw(k, x, y, 0.0010, 0.0042, BRONZE)
+    fit.screen(f, -0.043, -0.075, 0.043, 0.075, -0.052)
     # An open box of green steel on a shelf.
     x0, x1, y0, y1, z0, z1 = -0.409, -0.347, 2.178, 2.335, 0.420, 0.592
     folded(kit, FIXED, [(x0, y0, z1), (x0, y0, z0), (x0, y1, z0), (x0, y1, z1)], GREENBOX.but(rough=0.2))
+    fit.screen(Frame(((x0 + x1) / 2, 0, 0), (0, 0, 1), (0, 1, 0)), z0, y0, z1, y1)
     notch = [(x0, y0), (x1, y0), (x1, y1), (x0 + 0.044, y1), (x0 + 0.036, y1 - 0.034), (x0 + 0.027, y1 - 0.034), (x0 + 0.019, y1), (x0, y1)]
     folded(kit, FIXED, [(x, y, z1) for x, y in notch], GREENBOX)
     folded(kit, FIXED, [(x1, y0, z0), (x0, y0, z0), (x0, y1, z0), (x1, y1, z0)], GREENBOX)

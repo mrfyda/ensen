@@ -16,7 +16,26 @@ export interface RouteTelemetry {
    *
    * Two shapes, and the honest one is the second. `regenerable: true` names a committed CSV and the transform over it, so the committed keyframes can be reproduced byte-for-byte and drift is a test failure. `regenerable: false` says outright that the input is NOT in the repo — a CV pipeline needing the gitignored media, or a series that was hand-anchored after the emitter ran — and `note` has to say which. A Route in that state cannot be regenerated, and the writer refuses rather than producing a plausible different series.
    */
-  source: {
+  source: (
+    | {
+        regenerable: true;
+        /**
+         * Which CSV column carries the speed in km/h — the CLEANED one, not the raw OCR reading.
+         */
+        column: string;
+        /**
+         * The measurement input, relative to this Route's own directory (e.g. "speed-ocr.csv").
+         */
+        csv: string;
+        /**
+         * What to do with rows whose speed column is empty. "none" = there are none, and an empty cell is an error rather than a zero (a missing sample read as 0 km/h would quietly shorten the line). "interpolate" = linear across the gap, which is how the Alcântara tunnel's GPS dropout is bridged.
+         */
+        fill: "none" | "interpolate";
+      }
+    | {
+        regenerable: false;
+      }
+  ) & {
     /**
      * True only if everything needed to reproduce `keyframes` is committed.
      */
@@ -71,20 +90,14 @@ export interface RouteTelemetry {
   }[];
 }
 
+export type Slug = string;
 /**
- * The live speed numerals (km/h).
+ * [x, y, w, h] in re-encoded Recording pixels.
  *
  * @minItems 4
  * @maxItems 4
  */
 export type CropBox = number[];
-/**
- * The cumulative-distance numerals, where the source carries them (the telemetry target on distance-overlay sources).
- *
- * @minItems 4
- * @maxItems 4
- */
-export type CropBox1 = number[];
 
 /**
  * AUTHORED — The authored half of a Route package: what the Recording IS (frame metadata, its authentic unit) and how the world around it sounds. Hand-written and comment-annotated, which is why it is YAML — 50-60% of the file it replaced was load-bearing annotation. The MEASURED half lives in telemetry.json and is generated; keep the two apart or the emitter clobbers the prose (the live footgun ensen#9 D3 was written to kill).
@@ -95,11 +108,11 @@ export interface RouteConfig {
   /**
    * Route package id. MUST equal the containing directory name — that is what makes the by-convention paths resolvable.
    */
-  id: string;
+  id: Slug;
   /**
    * The trains/<id> profile of the unit this Recording was actually filmed on. Authentic pairing is mandatory (ADR-0008): this is the unit you drive, and ?train= is a dev override only.
    */
-  unit: string;
+  unit: Slug;
   /**
    * How many Units ran coupled in the Recording (default 1). Read by the outside view only: physics and scoring do not depend on it.
    */
@@ -124,8 +137,14 @@ export interface RouteConfig {
    * Where the Recording's burnt-in readouts sit — crop boxes in RE-ENCODED Recording pixels, the file the tools actually read. Only meaningful for sources with a baked-in overlay (sourcing method #1). Recorded at ingest so the acceptance gate's A2 confirm stage (tools/route_gate.py, docs/ingestion-acceptance.md) can re-read the source's own numerals against a suspect telemetry interval; before this existed the boxes lived in shell history, and re-deriving one meant pulling a frame and measuring by eye.
    */
   ocr?: {
+    /**
+     * The live speed numerals (km/h).
+     */
     speedCrop?: CropBox;
-    distCrop?: CropBox1;
+    /**
+     * The cumulative-distance numerals, where the source carries them (the telemetry target on distance-overlay sources).
+     */
+    distCrop?: CropBox;
   };
   /**
    * What the author of a filmed Route knows of the sound of its track: the WORLD's, not the train's (ADR-0012).
@@ -224,15 +243,21 @@ export interface RouteMeta {
   /**
    * The re-encoded Recording: how it was produced and how to reconstitute it (media is gitignored — docs/media-reconstitution.md).
    */
-  recording?: {};
+  recording?: {
+    [k: string]: unknown;
+  };
   /**
    * How the speed series was measured, its coverage and its known gaps. Open on purpose: every ingestion method reports different things.
    */
-  telemetry?: {};
+  telemetry?: {
+    [k: string]: unknown;
+  };
   /**
    * POC-era: the short segment a Route was first cut down to.
    */
-  segment?: {};
+  segment?: {
+    [k: string]: unknown;
+  };
   stationsMethod?: string;
   /**
    * Where the stations' lat/lon came from, and how exact they are. Required alongside any station coordinates (checked by the validator, not the schema): the map they draw is stylized rather than survey-grade, and a coordinate that does not say how it was placed reads as surveyed.
@@ -251,8 +276,8 @@ export interface RouteMeta {
     stops: number;
     note?: string;
     /**
-     * @deprecated
      * DEPRECATED — the per-Route HTML page. The five route pages collapsed to route.html?route=<id> (ensen#9 D2), so the page is derived from the id and this field is dead.
+     * @deprecated
      */
     page?: string;
   };
@@ -261,39 +286,57 @@ export interface RouteMeta {
    *
    * @minItems 2
    */
-  stations: {
-    name: string;
-    /**
-     * Chainage along the line (km), for display.
-     */
-    km: number;
-    /**
-     * Source time (s) of arrival. Null at the origin.
-     */
-    arr?: number | null;
-    /**
-     * Source time (s) of departure. Null at the terminus.
-     */
-    dep?: number | null;
-    /**
-     * Source time (s) for a station that is PASSED rather than stopped at. Null where the pass time was never measured.
-     */
-    t?: number | null;
-    /**
-     * True where the Service calls. Absent on a non-stop run.
-     */
-    stop?: boolean;
-    /**
-     * Used by non-stop Services, which carry `t`/`kind` instead of arr/dep/stop.
-     */
-    kind?: "dep" | "arr" | "pass";
-    note?: string;
-    /**
-     * Station latitude: the menu's map shows the station there.
-     */
-    lat?: number;
-    lon?: number;
-  }[];
+  stations: ((
+    | {
+        lat?: never;
+      }
+    | {
+        lon: number;
+      }
+  ) &
+    (
+      | {
+          lon?: never;
+        }
+      | {
+          /**
+           * Station latitude: the menu's map shows the station there.
+           */
+          lat: number;
+        }
+    ) & {
+      name: string;
+      /**
+       * Chainage along the line (km), for display.
+       */
+      km: number;
+      /**
+       * Source time (s) of arrival. Null at the origin.
+       */
+      arr?: number | null;
+      /**
+       * Source time (s) of departure. Null at the terminus.
+       */
+      dep?: number | null;
+      /**
+       * Source time (s) for a station that is PASSED rather than stopped at. Null where the pass time was never measured.
+       */
+      t?: number | null;
+      /**
+       * True where the Service calls. Absent on a non-stop run.
+       */
+      stop?: boolean;
+      /**
+       * Used by non-stop Services, which carry `t`/`kind` instead of arr/dep/stop.
+       */
+      kind?: "dep" | "arr" | "pass";
+      note?: string;
+      /**
+       * Station latitude: the menu's map shows the station there.
+       */
+      lat?: number;
+      lon?: number;
+    })[];
   service: {
     name: string;
     from: string;
@@ -344,6 +387,8 @@ export interface RouteMeta {
   limitsCoverage: string;
 }
 
+export type Slug = string;
+
 /**
  * AUTHORED — The UNIT you drive, decoupled from the Recording (ADR-0007): inertial feel, where its axles are, what it sounds like, and which HUD skin to wear. Pure data — a new unit is a new profile, never an engine change.
  *
@@ -354,7 +399,7 @@ export interface TrainProfile {
   /**
    * MUST equal the containing directory name under trains/.
    */
-  id: string;
+  id: Slug;
   /**
    * Display name, e.g. "CP UQE 2300".
    */
@@ -2395,6 +2440,8 @@ export interface TrainAssignments {
   $schema?: string;
   /**
    * @minItems 1
+   *
+   * Items: Needs at least one of category, numbers and calls.
    */
   rules: {
     id: string;
@@ -2435,6 +2482,8 @@ export interface TrainAssignments {
     note?: string;
     /**
      * @minItems 1
+     *
+     * Items: Needs `date` or `read`, not both.
      */
     sources: {
       says: string;

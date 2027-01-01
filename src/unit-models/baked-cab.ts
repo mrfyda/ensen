@@ -22,7 +22,7 @@ import type { Paint } from "./cab-kit.ts";
 import type { CabShape, Emitter } from "./cab-rays.ts";
 
 /** A printed face: how it is drawn, how many points wide and high, how much of its light it gives itself, and how much of what falls on it. */
-export interface Print { wide: number; high: number; paint: Paint; glow: number; matt?: number; rough?: number; /** What it gives in the dark, on average, where that lights what is round it. */ lights?: THREE.Vector3Tuple }
+export interface Print { wide: number; high: number; paint: Paint; glow: number; matt?: number; rough?: number; /** What it gives in the dark, on average, where that lights what is round it. */ lights?: THREE.Vector3Tuple; /** Has a sheet of its own, on which `redraw` paints it anew. */ live?: true }
 /** Where a print is: its middle, and from there to its right-hand and its upper edge; and the light at its corners. */
 interface Placed { at: THREE.Vector3Tuple; x: THREE.Vector3Tuple; y: THREE.Vector3Tuple; round?: true; light: [number, number, number, number] }
 /** Paper for the timetable, and how far the Driver bends over it. */
@@ -47,6 +47,8 @@ export interface BakedCab {
   turn(part: string, axis: "x" | "z", angle: number): void;
   /** How much of its light a print gives itself from now on: a lamp behind it. */
   shine(print: string, glow: number): void;
+  /** Paints a live print again. */
+  redraw(print: string): void;
   /** What the sky sends in at the windows, what little light there is besides, and what else there is outside. */
   light(sky: THREE.Color, rest: number, into: CabLight | null): void;
   openings: Opening[];
@@ -92,8 +94,8 @@ function wearTile(): THREE.Texture {
   }, false);
 }
 const spots = new Float32Array(512 * 512);
-/** How dirty a paint is said to be that bears the cab's tiled picture (tools/cab-shapes.ts). */
-const STAINED = 0.8;
+/** How dirty a paint is said to be that bears the cab's tiled picture, and how much more for one that bears it twice as close (tools/cab-shapes.ts). */
+const STAINED = 0.8, CLOSER = 0.02;
 
 /** Where paint is off, as a picture of its own. */
 function chipTile(): THREE.Texture {
@@ -148,6 +150,7 @@ function cabMaterial(kind: "room" | "corners" | "moving" | "cloth" | "prints" | 
   if (parts) m.defines = { ...m.defines, PARTS: parts };
   const wears = kind !== "prints" && kind !== "glass";
   if (!wears) delete m.defines!.VARNISH;
+  if (kind === "prints" && !("AS_CODE" in rays)) m.defines.PRINTED = "";
   m.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     const moving = parts > 0;
@@ -196,7 +199,7 @@ function cabMaterial(kind: "room" | "corners" | "moving" | "cloth" | "prints" | 
         worn.b = mix(0.5, worn.b, 0.75 * min(1.0, 2.0 * vFinish.z) * (1.0 - 0.8 * bare));
         float chip = 0.0;
         #ifdef STAINS
-        diffuseColor.rgb *= mix(vec3(1.0), texture2D(stainMap, spot * STAINS).rgb, step(abs(vFinish.z - ${STAINED}), 0.05));
+        diffuseColor.rgb *= mix(vec3(1.0), texture2D(stainMap, spot * STAINS * exp2((vFinish.z - ${STAINED}) * ${(1 / CLOSER).toFixed(1)})).rgb, step(abs(vFinish.z - ${STAINED}), 0.05));
         #endif
         #else
         vec4 worn = texture2D(wearMap, spot * 3.1);
@@ -358,8 +361,9 @@ export async function bakedCab(file: string, lightMap: string, prints: Record<st
   }));
   const { more: { eye, prints: places }, group, names, rest, stand } = cab;
   const print = (name: string, { sheet, geometry }: Pick<ReturnType<typeof printed>, "sheet" | "geometry">) => cab.add(name, geometry, cab.sheet(sheet, SHEET), 1);
-  const all = printed(prints, places);
+  const some = (live: boolean) => Object.fromEntries(Object.entries(prints).filter(([, p]) => Boolean(p.live) === live)), all = printed(some(false), places);
   print("prints", all);
+  const live = new Map(Object.entries(some(true)).map(([name, p]) => { const own = printed({ [name]: p }, places, p.wide); print(name, own); return [name, own.sheet]; }));
   let card: CabCard | undefined;
   if (paper) {
     const { form, lean, at, x, y } = paper, { sheet, geometry } = printed({ card: { ...form, paint: () => {}, glow: PAPER_GLOW, matt: PAPER_MATT, rough: 0.95 } }, { card: paper }, form.wide);
@@ -379,6 +383,11 @@ export async function bakedCab(file: string, lightMap: string, prints: Record<st
       for (let i = from; i < to; i++) finish.setW(i, own);
       finish.needsUpdate = true;
     },
+    redraw(name) {
+      const sheet = live.get(name)!, c = (sheet.image as HTMLCanvasElement).getContext("2d")!;
+      c.save(); prints[name].paint(c); c.restore();
+      sheet.needsUpdate = true;
+    },
   };
 }
 
@@ -386,7 +395,7 @@ export async function bakedCab(file: string, lightMap: string, prints: Record<st
 
 /** Points of a print to a metre of it, a metre from the eye: as many as the largest zoom shows on a screen of 2160 lines. */
 const SHARP = 4500;
-/** How white what is printed is: as white as in the code the scales of the meters drown by day. By eye. */
+/** How white what is printed is: as white as in the code the scales of the meters drown by day. By eye. A picture whose finish says `paint` in its `userData` is none, but paint. */
 const PRINT_MATT = 0.62;
 /** How far a picture is drawn out over its edges, so that no other shows there. */
 const OVER = 3;
@@ -469,7 +478,7 @@ export async function litCab(id: string, make: () => Promise<CabModel>): Promise
       const m = it.material;
       if (it.kind === "paper" || it.looks === (it.looks = looksOf(m))) continue;
       fresh = true;
-      const shines = m instanceof THREE.MeshBasicMaterial, matt = shines ? SHINES_MATT : m.map ? PRINT_MATT : 1, paint = m.color.clone().multiplyScalar(matt), grey = (c: THREE.Color) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b, thrown = Math.max(1e-3, grey(paint));
+      const shines = m instanceof THREE.MeshBasicMaterial, matt = shines ? SHINES_MATT : m.map && !m.userData.paint ? PRINT_MATT : 1, paint = m.color.clone().multiplyScalar(matt), grey = (c: THREE.Color) => 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b, thrown = Math.max(1e-3, grey(paint));
       const own = shines ? 1 : m.emissiveIntensity * grey(m.emissive), glow = shines ? 1 / matt : own / thrown;
       // A lamp may shine in another colour than its glass has.
       if (!shines && own > 0) paint.lerp(m.emissive.clone().multiplyScalar(thrown / grey(m.emissive)), own / (own + thrown));

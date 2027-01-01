@@ -5,6 +5,7 @@ import { shows } from "./drive-traffic.ts";
 import { CALLED, COMING } from "./windscreen.ts";
 
 import type { LimitView, ServiceEvent, ServiceView } from "../engine/service-runner.ts";
+import type { SlopeTold } from "../engine/slopes.ts";
 import type { SignalAhead } from "../engine/traffic.ts";
 import type { Sight } from "./windscreen.ts";
 
@@ -18,6 +19,8 @@ export interface Look {
   view: ServiceView;
   /** Null where the signals are in the film. */
   signal: SignalAhead | null;
+  /** Null where no height is known. */
+  slope: SlopeTold | null;
   /** drive-traffic.ts's: why the train has to wait, and what it may do at sight. */
   wait: string[];
   news: News[];
@@ -43,7 +46,7 @@ function span(seconds: number): string {
   return `${h ? `${h}:${two(m)}` : m}:${two(seconds % 60)}`;
 }
 
-// ── The five rows ──────────────────────────────────────────────────────────
+// ── The six rows ───────────────────────────────────────────────────────────
 /** What is left until the next booked time, or how late it has become. */
 export function timeLeft({ nextEvents: [next], clockS }: ServiceView): { text: string; late: boolean } | null {
   if (!next) return null;
@@ -93,6 +96,9 @@ export function limitNote(l: LimitView | null): string {
   if (!l) return "";
   return l.over ? "over" : l.tailM !== null ? `${distance(l.tailM)} more` : l.assumed ? "assumed" : l.why === "sight" ? "at sight" : l.warn ? "at limit" : "";
 }
+
+/** Level track has no figure. */
+export const slopeRow = (s: SlopeTold | null) => (s?.perMille ? `${Math.abs(s.perMille)} ‰` : "");
 
 export const notchName = (n: number) => (n > 0 ? `P${n}` : n <= -5 ? "EB" : n < 0 ? `B${-n}` : "N");
 

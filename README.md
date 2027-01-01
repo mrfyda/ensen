@@ -99,17 +99,20 @@ on the real tracks, switches and platforms, at their real heights, over the real
 the land. Rail heights across bridges and through tunnels are carried over from either
 side. Grass, masts, station furniture and the look of the bridges are generic; buildings,
 signals and roads are not there. Without one, the train runs on plain, straight, level
-track. Gradients are for the eye only: the train drives as if on the level.
+track. The train feels the gradients where the film lies on the national network
+(Campolide → Alverca so far). On every other Route it drives as if on the level.
 
-On a train of the timetable gradients are felt, posted limits are scored, and where the map
-has no limit an assumed one is shown and not scored. The next lower limit is shown ahead, with
+On a train of the timetable gradients are felt, and shown with a line of the next 2 km;
+posted limits are scored, and where the map has no limit an assumed one is shown and not scored. The next lower limit is shown ahead, with
 the metres to it and when to brake, and its boards stand beside the track. A train that changes ends on the way
 is driven as two runs and debriefed once.
 
 Driving a Route **is** running its real scheduled service, always scored: a task
 panel states the current duty, a wall clock runs 1:1 against the measured
 timetable, stops commit inside a ±3 m band scored in centimetres, and the run
-ends in a Service debrief (per-station table, four axes, penalties, grade).
+ends in a Service debrief: the grade, what is left of each of the four axes over the
+stations where the rest went, why it went and what to do about it, and what can be
+driven from there next.
 Operational ritual is scored too, and the safety equipment is the real Unit's —
 the KiHa 120's EB装置, the UQEs' homem-morto, the Allegra's Sicherheitssteuerung,
 each at its own sourced cadence. They all watch for an absent Driver, so keeping
@@ -275,11 +278,12 @@ cab or beside the track, and is on the dev server only.
 | Domain glossary | `CONTEXT.md` |
 | Work (issues, specs) | GitHub Issues on `mrfyda/ensen` — config in `AGENTS.md` |
 | Reference reports (sourcing, line speeds, media, telemetry accuracy) | `docs/` |
-| Simulation — no browser API, what the suite drives | `src/engine/` (`engine-coordinate.ts`, `service-runner.ts`, `train-physics.ts`, `autopilot.ts`) |
+| Simulation — no browser API, what the suite drives | `src/engine/` (`engine-coordinate.ts`, `service-runner.ts`, `losses.ts`, `train-physics.ts`, `autopilot.ts`) |
 | Content loaders + validation | `src/content/` (`route-package.ts`, `trains.ts`, `lines-catalogue.ts`, `timetable.ts`, `content-invariants.ts`); `timetabled-service.ts` turns one train on one date into a Service to drive |
 | Media decode | `src/media/webcodec-source.ts` |
 | The sound: worked out, no recordings, heard from where the picture is taken | `src/media/sound/` (ADR-0012); what the page sees of it is `train-sound.ts`, and where the listener is, `src/route/listener.ts` |
-| The drive page (boot, rAF loop, input, canvas, debrief) | `src/route/` — entry `route.html`; what it drives is `drive.ts`, made by `filmed-drive.ts` or `timetabled-drive.ts` |
+| The drive page (boot, rAF loop, input, canvas) | `src/route/` — entry `route.html`; what it drives is `drive.ts`, made by `filmed-drive.ts` or `timetabled-drive.ts` |
+| The Service debrief: what each thing cost and where; what is said of it; the screen, which is one of the menu's; what to drive next | `src/engine/losses.ts`; `src/route/debrief-words.ts`, `debrief.ts`, `what-now.ts` (ADR-0009, ADR-0014) |
 | The display while driving: where its parts are, what they say, and both on the page; the timetable on paper and on the screen | `src/route/hud-layout.ts`, `hud-words.ts`, `service-hud.ts`; `timetable-card.ts` (ADR-0013) |
 | The way into the cab: how far a drive is from its start, and what is seen of the wait | `src/route/start-steps.ts`, `way-in.ts`, `waiting.ts`, `glide.ts` |
 | The world outside: the train and cameras; the world of one line, or of the Network as it is driven; light | `src/route/outside-view.ts`; `route-world.ts`, `network-world.ts` (opened by `built-world.ts`); `route-light.ts`, `daylight.ts` |

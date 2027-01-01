@@ -20,6 +20,8 @@ from lib.making import making
 
 def make(car, **detail):
     kit = Kit(**detail)
+    # The leaves stand back between their pillars, and yet are as bright as the sides on all photographs.
+    kit.least_sky = lambda mesh, p, c: 0.68 if mesh.startswith("door") else 0
     body.saloon(kit, car)
     if car == "first":
         return kit
@@ -31,5 +33,4 @@ def make(car, **detail):
     return kit
 
 
-# The leaves stand back between their pillars, and yet are as bright as the sides on all photographs.
-making("cp-corail", ("second", "first", "bar"), make, lambda mesh: 0.68 if mesh.startswith("door") else 0.0)
+making("cp-corail", ("second", "first", "bar"), make)
