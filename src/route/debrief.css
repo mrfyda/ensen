@@ -1,0 +1,40 @@
+/* The Service debrief (debrief.ts). It is a screen of the menu (src/shell/shell.css): here is only what the menu has not. */
+.debriefed #view { width: 100vw; height: 100vh; }
+#menu.debrief { --cost: #ff9d8f; z-index: 40; animation: debrief 0.5s; }
+#menu.debrief.seen { background: none; }
+.seen #behind { display: none; }
+.debrief:not(.seen) #shade { display: none; }
+@keyframes debrief { from { opacity: 0; } }
+
+/* The columns stand by themselves, those of the list under what is left of each axis. */
+.debrief .column { --list: clamp(20px, 1.62vw, 32px); --cols: 3.5em var(--name) repeat(4, 3.9em); width: max-content; }
+.debrief .top { display: grid; grid-template-columns: var(--cols); align-items: end; margin-bottom: 0.3em; font-size: var(--list); }
+.debrief .result { grid-column: 1 / 3; display: grid; gap: 0.3em; font-size: clamp(15px, 1.06vw, 20px); }
+.debrief .result .facts { padding-right: 2em; line-height: 1.4; text-wrap: balance; }
+.debrief .result b { margin-right: 0.12em; }
+.debrief dl { display: contents; }
+.debrief dl div { margin-right: 0.6em; padding-bottom: 0.25em; background: linear-gradient(var(--ink) 0 0) 0 100% / var(--won) 2px no-repeat, linear-gradient(#ecf2f73d 0 0) 0 100% / 100% 2px no-repeat; }
+.debrief dt { font-size: max(12px, 0.6em); line-height: 1.25; color: var(--dim); }
+.debrief dd { margin: 0; line-height: 1.3; font-weight: 500; white-space: nowrap; }
+.debrief dd small { font-size: max(12px, 0.66em); font-weight: 400; color: var(--dim); }
+
+.debrief .list { font-size: var(--list); }
+.debrief .list li { display: grid; grid-template-columns: var(--cols); align-items: baseline; opacity: 1; color: #ecf2f7c2; }
+.debrief .list li:is(.on, :hover) { color: var(--ink); }
+.debrief .list li > span:not(.name) { font-size: max(12px, 0.7em); }
+.debrief .list .told { color: var(--ink); font-weight: 700; }
+.debrief .list .dear { color: var(--cost); font-weight: 700; }
+/* As wide as the list, and no less than a column of the menu. */
+.debrief .said { display: grid; gap: 0.35em; align-content: start; width: 0; min-width: max(100%, min(33em, 44vw)); }
+.debrief .go { gap: 1.6em; }
+
+@media (min-aspect-ratio: 1/1) {
+  .debrief #shade { background: linear-gradient(90deg, #05080ce0 0, #05080cc4 calc(0.75 * var(--across)), #05080c8c var(--across), #05080c00 calc(var(--across) + 15vw)), linear-gradient(0deg, #05080cc0, #05080c00 14%), radial-gradient(90% 70% at 0% 100%, #05080c99 0%, #05080c00 70%), linear-gradient(#05080cb0, #05080c00 20%); }
+}
+/* A window higher than it is wide: the train over the words, which take its whole width. */
+@media (max-aspect-ratio: 1/1) {
+  .debrief .column { --list: clamp(14px, (100vw - 2 * var(--edge)) / 30, 26px); }
+  .debrief .said { min-width: 100%; }
+  .debrief #shade { background: linear-gradient(0deg, #05080cf2 0, #05080cd9 calc(0.8 * var(--up)), #05080c00 calc(var(--up) + 12vh)), linear-gradient(#05080cb0, #05080c00 16%); }
+}
+@media (prefers-reduced-motion: reduce) { #menu.debrief { animation: none; } }

@@ -1,10 +1,9 @@
-// What the Player reads besides the display while driving (hud-words.test.ts): the timetable card, the debrief, and what is
-// said of signals. All of it is markup or text, so it can be asserted without a browser.
+// What the Player reads besides the display while driving (hud-words.test.ts) and the debrief (debrief.test.ts): the timetable card,
+// and what is said of signals. All of it is markup or text, so it can be asserted without a browser.
 
 import { test } from "vitest";
 import assert from "node:assert/strict";
 
-import * as ServiceResults from "../src/route/service-results.ts";
 import { cardOf, render } from "../src/route/timetable-card.ts";
 import { atSight, reason } from "../src/route/drive-traffic.ts";
 import { formsOf, litOf } from "../src/route/signal-forms.ts";
@@ -15,13 +14,6 @@ import type { Aspect } from "../src/engine/interlocking.ts";
 import type { ServiceRunner } from "../src/engine/service-runner.ts";
 
 const onScreen = (runner: ServiceRunner) => render(cardOf(runner.scorecard(), runner.view()));
-
-test("what is assumed is in the debrief, which leads back to where one came from", () => {
-  const card = mkRunner().scorecard(), notes = ["Assumed: the type of train."];
-  const html = ServiceResults.render(card, { back: { href: "index.html#drive/94_2006", label: "Back to Drive" }, notes, credits: ["© those who drew the map"] });
-  for (const text of [notes[0], "Back to Drive", "© those who drew the map"]) assert.ok(html.includes(text), text);
-  assert.ok(ServiceResults.render(card).includes("Back to the menu"), "or to the menu");
-});
 
 // ── The paper timetable card (G3, story 30) ──────────────────────────────
 
@@ -71,18 +63,6 @@ test("station names are escaped where they land in the card's markup", () => {
 
   assert.ok(!html.includes("<script>"), "content must not be able to open a tag");
   assert.ok(html.includes("B &amp; C"), "…and an ampersand survives as an ampersand");
-});
-
-// ── The debrief still renders what G3 added to it ────────────────────────
-
-test("a missed confirm reaches the debrief as a named penalty", () => {
-  const runner = mkRunner();
-  const c = cab(runner, { confirms: () => false });
-  c.standUntil((v) => v.departWindowOpen);          // the departure check lapses
-  const html = ServiceResults.render(runner.scorecard());
-
-  assert.ok(html.includes("Missed confirmation"), "the debrief names it in words");
-  assert.ok(html.includes("−10"), "…with what it cost");
 });
 
 // ── Signals ──────────────────────────────────────────────────────────────
@@ -135,12 +115,4 @@ test("the reason at a signal names the train and what it does there", () => {
   assert.equal(reason({ train, first: false, how: "ahead", standsAt: "Tua", to: "Pinhão" }, red), "Red signal: IR 995 stands at Tua");
   assert.equal(reason({ train, first: false, how: "across", standsAt: null, to: "Pinhão" }, { order: true }), "No order to go: IR 995 is crossing ahead");
   assert.equal(reason({ train: null, first: false, how: "across", standsAt: null, to: "Pinhão" }, red), "Red signal: the way ahead is not set yet");
-});
-
-test("the debrief tells of signals where the line has them", () => {
-  const card = mkRunner().scorecard();
-  assert.ok(!ServiceResults.render(card).includes("Passed at danger"));
-  const html = ServiceResults.render({ ...card, signals: { passed: 1, heldS: 294 } });
-  assert.match(html, /Passed at danger<\/span><b>1</);
-  assert.match(html, /4 min 54 s/);
 });
