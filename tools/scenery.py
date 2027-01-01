@@ -369,6 +369,8 @@ def survey_error(track, land, survey, water):
             lat, lon = unproject(p); x, y = (lon + 180) / 360 * 65536, (1 - np.arcsinh(np.tan(np.radians(lat))) / np.pi) / 2 * 65536
             p = p[[(survey.cache / f"16_{int(a)}_{int(b)}.webp").exists() for a, b in zip(x, y)]]
         off = np.abs(land.at(p) - survey.at(p, zoom)[0]); off = off[np.isfinite(off)]
+        if not len(off):
+            continue
         out.append((lo, hi, float(np.median(off)), float(np.percentile(off, 95))))
     return out
 
