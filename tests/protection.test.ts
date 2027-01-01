@@ -6,9 +6,12 @@ import { describe, test } from "vitest";
 import assert from "node:assert/strict";
 
 import { CONVEL } from "../src/engine/convel.ts";
+import { reckon } from "../src/engine/losses.ts";
 import { protectedAlong, protectionOn } from "../src/engine/protection.ts";
 import { createServiceRunner } from "../src/engine/service-runner.ts";
 import { step } from "../src/engine/train-physics.ts";
+import { heard, linesOf, tellLoss } from "../src/route/debrief-words.ts";
+import { createScoreWatch, message, protectionNote } from "../src/route/hud-words.ts";
 import { loadProfile, must } from "./helpers.ts";
 
 import type { Limit, ServiceEvent, ServiceRunnerOpts, ServiceView } from "../src/engine/service-runner.ts";
@@ -76,7 +79,7 @@ describe("on a line that has the train's own system", () => {
     ride.hold(110, 0.05);
     assert.deepEqual([ride.braked(), shown(ride), ride.notch()], [["Convel"], ["Convel", 110, "held"], -4]);
     assert.equal(ride.view().ebLock.active, false);
-    assert.deepEqual(ride.card().penalties.filter((p) => p.reason !== "overspeed" && p.reason !== "early-departure"), [{ reason: "system-brake", points: 50, count: 1 }]);
+    assert.deepEqual(ride.card().penalties.filter((p) => p.reason !== "overspeed" && p.reason !== "early-departure"), [{ reason: "system-brake", points: 25, count: 1 }], "half of what the emergency brake costs");
   });
 
   test("it brakes down to the limit, and then the Driver takes the brake back", () => {
@@ -145,6 +148,33 @@ describe("everywhere else the game's own rule stays", () => {
     ride.hold(112, 33);
     assert.deepEqual(shown(ride), ["Convel", null, "free"]);
     assert.equal(ride.enter().view().protection, null);
+  });
+});
+
+describe("another system", () => {
+  const OTHER = { name: "Made-up", warnsOverKmh: 2, brakesOverKmh: 6, at: () => true };
+
+  test("goes by its own figures, and is called by its name wherever the Player reads of it", () => {
+    const ride = onTheLine([[0, 20, 100]], { protection: OTHER, rules: { penEarlyDeparture: 0 } }), watch = createScoreWatch(), told: string[] = [];
+    const reads = () => told.push(message({ view: ride.view(), signal: null, slope: null, wait: [], news: [], scored: null, kmh: ride.kmh(), notch: ride.notch(), nowMs: 0, paused: false, restart: false, other: null })!.text);
+    ride.hold(103, 1); reads();
+    watch(ride.view(), []);
+    ride.hold(106, 0.05); reads();
+    told.push(watch(ride.view(), ride.events.slice(-2))!.why[0]);
+    ride.run(4, (v) => v.protection?.brake === "free"); reads();
+    const card = ride.card(), it = reckon(card), loss = must(it.losses.find((l) => l.fault?.reason === "system-brake"), "what it cost");
+    told.push(tellLoss(loss, card, 1).what, heard(linesOf(card, it)[1]), protectionNote(OTHER));
+    told.push(tellLoss({ cause: "way", station: 1, points: 1, of: {}, s: 60 }, card, 1).why);
+    assert.deepEqual(told.slice(0, 5), ["Over the limit: Made-up brakes at 106 km/h", "Made-up brakes: down to 100 km/h", "Made-up braked", "Made-up: take the brake back", "Made-up braked, 20.0 km before B"]);
+    assert.match(told[5], /braked by Made-up/);
+    assert.match(told[6], /^This train has Made-up\. .* above 2 km\/h over the limit and brakes at 6 over/);
+    assert.equal(told[7], "Made-up braked on the way.");
+  });
+
+  test("the name of the one there is stands in one place", () => {
+    const src = new URL("../src/", import.meta.url), bare = (file: string) => fs.readFileSync(new URL(file, src), "utf8").replace(/\/\*[^]*?\*\/|(^|\s)\/\/.*$/gm, "");
+    const files = (fs.readdirSync(src, { recursive: true }) as string[]).filter((f) => f.endsWith(".ts") && !f.startsWith("unit-models"));
+    assert.deepEqual(files.filter((f) => /\bConvel\b/.test(bare(f))), ["engine/convel.ts"]);
   });
 });
 

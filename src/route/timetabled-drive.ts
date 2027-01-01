@@ -23,6 +23,7 @@ import { dayName, isDate, km } from "../shell/board.ts";
 import { BARE, builtCredits, openBuiltWorld, openNetworkWorld } from "./built-world.ts";
 import { filmCredit } from "./credit-links.ts";
 import { createDriveTraffic } from "./drive-traffic.ts";
+import { protectionNote } from "./hud-words.ts";
 import { SectionTrack } from "./section-track.ts";
 import { told } from "./start-steps.ts";
 import { refuse } from "./way-in.ts";
@@ -195,7 +196,7 @@ function inShort(service: TimetabledService<Train>, all: AllTrains, land: Land):
 
 /** What is known of the signals and of the other trains, and what is assumed. */
 function ofTheLine(service: TimetabledService<Train>, trains: AllTrains, country: Country): string[] {
-  const { signals: plan } = trains, { all, met, placed } = signalsMet(service, trains), on = (block: string) => over(all, trains, block), stands = new Set(met.map((g) => standFor(plan, g)));
+  const { signals: plan } = trains, { all, met, placed } = signalsMet(service, trains), on = (block: string) => over(all, trains, block), stands = new Set(met.map((g) => standFor(plan, g))), guard = protectionOn(service.unit, service.runs[0], plan);
   return [
     ...(met.length ? [`Of the ${met.length} signals on the way, ${placed === met.length ? "every one is" : `${placed} are`} placed by rule: no source has ${placed === met.length ? "them" : "those"}.`] : []),
     ...[30, 5].filter((s) => stands.has(s)).map((s) => `A signal with a blue plate can be passed at red${s === 5 ? " on the Cascais line" : ""}: stand ${s} s before it, then go on at sight. All others are a stop until they clear.`),
@@ -203,7 +204,7 @@ function ofTheLine(service: TimetabledService<Train>, trains: AllTrains, country
     ...(on("simplified") ? ["On the Vouga line the order to go comes to the train, and the box at the end of the station shows it. The white board with a red chevron before a station means: go in at sight."] : []),
     ...(on("special-automatic") ? ["One train at a time from one station that divides the line to the next. Past a yellow home signal it is 45 km/h to where you stand; green and yellow at once is a distant signal that tells of one. 500 m before a red signal ATS rings: brake, then press Enter within 5 s, or it brakes for you. A home signal has a distant one only where you would see it too late. Assumed: just where the signals stand, that no tree or house hides one, and those 500 m."] : []),
     ...(on("unsigned") ? [UNSIGNED] : []),
-    ...(service.unit.protection?.system === "convel" && all.some((g) => plan.systems[g.system].protection === "convel") ? ["This train has Convel. Where the line has it too, it sounds above 5 km/h over the limit and brakes at 10 over. Once the speed is right, press Enter to take the brake back. Assumed: that it puts in the full service brake."] : []),
+    ...(guard && all.some((g) => plan.systems[g.system].protection === service.unit.protection!.system) ? [protectionNote(guard)] : []),
     country.others,
   ];
 }

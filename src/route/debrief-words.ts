@@ -14,10 +14,10 @@ export const TOLD = 0.35, DEAR = 1;
 export interface Cell { axis: Axis; text: string; says: string; points: number }
 export interface Line { clock: string; name: string; cells: Cell[]; lost: number }
 
-/** A penalty in a word or two, and in full, the gravest first. */
+/** A penalty in a word or two, and in full, the gravest first. `$`: by what it was. */
 const MARKS: [reason: string, text: string, says: string][] = [
   ["overrun", "ran past", "ran past the stop"], ["signal-at-danger", "red signal", "red signal passed"], ["too-near", "too near", "too near the train ahead"],
-  ["early-departure", "too early", "left before its time"], ["system-eb", "emergency", "emergency brake"], ["system-brake", "braked", "braked by the train protection"], ["missed-confirm", "no answer", "call not answered"],
+  ["early-departure", "too early", "left before its time"], ["system-eb", "emergency", "emergency brake"], ["system-brake", "braked", "braked by $"], ["missed-confirm", "no answer", "call not answered"],
 ];
 const BRAKED: Record<string, string> = {
   gross: `You were more than ${RULES.limitEbOverKmh} km/h over the limit.`, sustained: `You were over the limit for ${RULES.limitEbSustainS} s without slowing down.`,
@@ -40,14 +40,14 @@ export function linesOf(card: Scorecard, it: Reckoning): (Line & { station: numb
     if (!booked) return [];
     const own = it.losses.filter((l) => l.station === station), points = (axis: Axis) => own.reduce((sum, l) => sum + (l.of[axis] ?? 0), 0);
     const s = { arr, dep }[it.late[station].cell]?.deltaS ?? 0, off = stopErrorM ?? 0, over = Math.round(way.overKmh);
-    const marks = MARKS.filter(([reason]) => own.some((l) => l.fault?.reason === reason)), mark = marks[0];
+    const marks = MARKS.flatMap(([reason, text, says]) => { const fault = own.find((l) => l.fault?.reason === reason)?.fault; return fault ? [{ text, says: says.replace("$", () => fault.cause!) }] : []; });
     const cell = (axis: Axis, text: string, says = text): Cell => ({ axis, text, says: text && says, points: points(axis) });
     return [{
       station, clock: booked.slice(0, 5), name, lost: lost[station],
       cells: [
         cell("punctuality", Math.abs(s) > RULES.punctualFullS ? late(s) : "", `${span(s)} ${s > 0 ? "late" : "early"}`),
         cell("stopping", points("stopping") < TOLD ? "" : overrun ? "past" : `${off < 0 ? "−" : "+"}${Math.abs(off).toFixed(1)} m`, overrun ? "ran past" : `${Math.abs(off).toFixed(1)} metres ${off < 0 ? "short" : "too far"}`),
-        cell("safety", mark?.[1] ?? (over ? `+${over} km/h` : ""), [...marks.map(([, , says]) => says), ...(over ? [`${over} km/h over the limit`] : [])].join(", ")),
+        cell("safety", marks[0]?.text ?? (over ? `+${over} km/h` : ""), [...marks.map((m) => m.says), ...(over ? [`${over} km/h over the limit`] : [])].join(", ")),
         cell("driving", points("driving") < TOLD ? "" : way.rough > way.jolt ? "rough" : "jolt"),
       ],
     }];

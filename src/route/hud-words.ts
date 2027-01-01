@@ -4,6 +4,7 @@ import { PENALTY_LABELS, RULES } from "../engine/service-runner.ts";
 import { shows } from "./drive-traffic.ts";
 import { CALLED, COMING } from "./windscreen.ts";
 
+import type { Protection } from "../engine/protection.ts";
 import type { LimitView, ServiceEvent, ServiceView } from "../engine/service-runner.ts";
 import type { SlopeTold } from "../engine/slopes.ts";
 import type { SignalAhead } from "../engine/traffic.ts";
@@ -113,6 +114,10 @@ export interface Message {
 }
 
 export const NO_LIMIT = (kmh: number) => `No source has a limit here. ${kmh} km/h is assumed, and is not scored.`;
+
+/** What the train's own protection does, where the line has it too. */
+export const protectionNote = ({ name, warnsOverKmh, brakesOverKmh }: Omit<Protection, "at">) =>
+  `This train has ${name}. Where the line has it too, it sounds above ${warnsOverKmh} km/h over the limit and brakes at ${brakesOverKmh} over. Once the speed is right, press Enter to take the brake back. Assumed: that it puts in the full service brake.`;
 
 /** One thing at a time, and the one that matters most. */
 export function message({ view: v, signal, wait, news, nowMs, restart, other }: Look): Message | null {

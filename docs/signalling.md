@@ -300,6 +300,11 @@ it there too. A block signal that the train may pass at sight is none of this.
 Left out: the braking curve towards a signal at danger or a lower limit, whose terms no
 source gives. The game tells the Player when to brake, and Convel acts once they are too fast.
 
+Left out too: that a signal at danger, once told, holds the train to 24 km/h until it is past it,
+also where it has cleared in the meantime (P). The real one learns of signals only from the beacons
+that it runs over. The screen here tells of a signal as it is now, so the Player would be braked for
+one that they see green, and would lose some 18 s each time through no fault of theirs.
+
 ### When it brakes
 
 A train says in its profile whether it has Convel, and where that is from
@@ -325,6 +330,7 @@ A train says in its profile whether it has Convel, and where that is from
 - ASSUMED: the UQE 2400 has it, as the 2300 has. Of the 0350 no source says whether it does, so it is
   braked by the game's own rule.
 - At sight its limit is the 30 km/h of the regulation, and it is enforced like any other.
+- Its brake costs 25 points of the safety axis, half of what an emergency brake costs (ADR-0009).
 
 ### The panel in the cab
 
@@ -346,7 +352,7 @@ is lit in the cabs of the UTE 2240 and the LE 5600, and dark in the others that 
   is reckoned as a limit of nought, with the same brake.
 - ASSUMED: it knows of everything as soon as the screen would tell of it, and lets go of a signal as
   soon as that clears. The real one learns only from beacons in the track: it can know of a limit
-  earlier, and holds a train to a signal at danger until it is past it (P).
+  earlier, and [holds a train to a signal at danger](#convel) until it is past it (P).
 - ASSUMED: `00` stays in amber while the green one flashes. SE has it so (F4199C), and both show
   `00` in the photograph of 4003's desk, standing at a platform.
 - ASSUMED: it flashes as SE does, 0.3 s on and off while the train is above that speed, 0.5 s after.

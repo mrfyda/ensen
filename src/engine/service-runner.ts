@@ -408,6 +408,7 @@ const RULES = {
   // Penalties, all against the safety axis (which floors at 0).
   penOverspeedPerS: 1,
   penSystemEb: 50,
+  penSystemBrake: 25,      // train protection: the service brake, and not the emergency one
   penOverrun: 100,
   penEarlyDeparture: 100,
   penMissedConfirm: 10,
@@ -1307,7 +1308,7 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
   function protect(name: string, over: Fault["over"]) {
     braked = "held";
     ways[rideTo()].braked = name;
-    penalise("system-brake", rules.penSystemEb, { cause: name, over });
+    penalise("system-brake", rules.penSystemBrake, { cause: name, over });
     emit("system-brake", { cause: name, posM: lastPos });
   }
 
