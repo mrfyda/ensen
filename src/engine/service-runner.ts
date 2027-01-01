@@ -1582,4 +1582,4 @@ function createServiceRunner(opts: ServiceRunnerOpts): ServiceRunner {
   return { view, tick, scorecard, rules, startPosM: stations[0].posM };
 }
 
-export { createServiceRunner, joinScorecards, RULES, PENALTY_LABELS, INBOUND_M, formatClock, parseClock };
+export { createServiceRunner, joinScorecards, RULES, PENALTY_LABELS, INBOUND_M, formatClock, normaliseStations, parseClock };

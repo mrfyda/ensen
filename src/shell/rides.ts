@@ -2,12 +2,13 @@
 // reads them is larger than all else that the first screen takes.
 
 import { loadLines } from "../content/lines-catalogue.ts";
-import { comingOf, loadRouteCard, routeDir } from "../content/route-package.ts";
+import { bookedOn, comingOf, loadRouteCard, routeDir } from "../content/route-package.ts";
 import { loadTrain } from "../content/trains.ts";
 
 import type { RouteCard } from "../content/route-package.ts";
 import type { Coming } from "../route/way-in.ts";
 import type { Place } from "./earth.ts";
+import type { Booked } from "./stretch.ts";
 
 export interface Ride {
   id: string;
@@ -27,6 +28,8 @@ export interface Ride {
   by: string;
   url: string;
   stations: (Place & { name: string; end: boolean })[];
+  /** Those it stops at, with the times of the drive: a stretch of it goes from one of them to another. */
+  calls: Booked[];
   /** The middle of its way. */
   at: Place;
   recording: string;
@@ -42,7 +45,7 @@ export function rideOf({ id, route, meta }: RouteCard, unit: string): Ride {
     id, from: service.from, to: service.to, country: railway.country.replace(" → ", " – "), line: (railway.lines ?? []).join(", "),
     km: play.distanceKm, minutes: Math.round(play.durationS / 60), stops: Math.max(0, called - 2),
     light: [conditions?.timeOfDay, conditions?.weather?.toLowerCase()].filter(Boolean).join(", "), unit, by: source.channel, url: source.url,
-    stations: placed.map((s, i) => ({ ...s, end: i === 0 || i === placed.length - 1 })), at: { lat, lon }, recording: route.video ?? `${routeDir(id)}/recording.mp4`, coming: comingOf(meta, unit),
+    calls: bookedOn(meta), stations: placed.map((s, i) => ({ ...s, end: i === 0 || i === placed.length - 1 })), at: { lat, lon }, recording: route.video ?? `${routeDir(id)}/recording.mp4`, coming: comingOf(meta, unit),
   };
 }
 

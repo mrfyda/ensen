@@ -18,8 +18,8 @@ export interface Menu {
   go(screen: ScreenName, ...parts: (string | number)[]): void;
   /** The same screen by another address, which is where a drive comes back to. */
   stay(screen: ScreenName, ...parts: (string | number)[]): void;
-  /** Into the cab of a train, at one of its calls. `back`: the address in the menu to come back to, if it is not the one in Drive. */
-  drive(train: Train, at: number, back?: string): void;
+  /** Into the cab of a train, at one of its calls. `back`: the address in the menu to come back to, if it is not the one in Drive. `to`: the call one gets off at, if not the last. */
+  drive(train: Train, at: number, back?: string, to?: number): void;
   /** Into the cab of a filmed ride. */
   ride(way: Omit<Way, "goes" | "arrived">): void;
   /** The screen that is on has something else behind it now; or the address is another, and is to be shown. */

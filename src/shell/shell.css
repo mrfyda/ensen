@@ -107,6 +107,9 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0e11; }
 :where(#menu) .column .go { display: flex; align-items: center; gap: 1.3em; margin-top: 0.4em; }
 .start { padding: 0.62em 1.5em; background: var(--ink); color: var(--dark); font-weight: 700; }
 .start:hover { background: #fff; }
+/* For who wants less of the way: it does not ask to be looked at. */
+.less { font-size: 0.86em; color: var(--dim); border-bottom: 1px solid #ecf2f73d; }
+.less:hover { color: var(--ink); border-color: var(--ink); }
 .from { font-size: 1.1em; }
 label.from { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0.3em 0.9em; padding-bottom: 0.35em; }
 label.from small { grid-column: 2; font-size: 0.86em; color: var(--dim); }
@@ -213,7 +216,7 @@ label.from small { grid-column: 2; font-size: 0.86em; color: var(--dim); }
 #words:has(> .settings) > :not(.settings) { visibility: hidden; }
 .settings { z-index: 0; }
 .settings::before { content: ""; position: absolute; z-index: -1; inset: -9em -12em calc(-1 * var(--foot)) calc(-1 * var(--edge)); background: radial-gradient(100% 100% at 0 100%, #05080cf2 0, #05080cf0 60%, #05080cd9 79%, #05080c00 100%); }
-.settings .list li[role="option"] { display: grid; grid-template-columns: 9.6em 1fr; align-items: baseline; }
+.settings:not(.elsewhere) .list li[role="option"] { display: grid; grid-template-columns: 9.6em 1fr; align-items: baseline; }
 .settings :is(.now, .views) { font-size: 0.8em; }
 .settings .set { font-weight: 500; }
 .settings .views, .settings .on .now { display: none; }

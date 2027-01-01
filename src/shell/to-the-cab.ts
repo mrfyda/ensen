@@ -24,12 +24,13 @@ export interface Way {
   arrived(): void;
 }
 
-/** Where a train is taken up, and what is said of it on the way. */
-export function wayTo(train: Train, at: number, back = hashOf("drive", ...placeIn(train.rail.country), train.calls[at].station.id, train.number, train.date)): Pick<Way, "href" | "coming" | "back"> {
-  const { station, dep } = train.calls[at], { country, clocks } = train.rail;
+/** Where a train is taken up and where one gets off, and what is said of it on the way. */
+export function wayTo(train: Train, at: number, back?: string, to = train.calls.length - 1): Pick<Way, "href" | "coming" | "back"> {
+  const { station, dep } = train.calls[at], { country, clocks } = train.rail, end = train.calls[to].station, part = to < train.calls.length - 1;
+  back ??= hashOf("drive", ...placeIn(country), station.id, train.number, train.date, ...(part ? [end.id] : []));
   return {
-    href: serviceHref(train.number, train.date, { country: placeIn(country)[0], from: at ? station.name : null, back }), back: `index.html#${back}`,
-    coming: { title: `${clockAt(clocks, dep!)} ${train.calls.at(-1)!.station.name}`, under: `${nameOf(train)} from ${station.name}` },
+    href: serviceHref(train.number, train.date, { country: placeIn(country)[0], from: at ? station.name : null, to: part ? end.name : null, back }), back: `index.html#${back}`,
+    coming: { title: `${clockAt(clocks, dep!)} ${end.name}`, under: `${nameOf(train)} from ${station.name}` },
   };
 }
 

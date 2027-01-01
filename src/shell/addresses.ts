@@ -5,7 +5,7 @@ export const SCREENS = ["home", "drive", "watch", "depot", "cab-rides"] as const
 export type ScreenName = (typeof SCREENS)[number];
 export interface Address {
   screen: ScreenName;
-  /** drive: a station, and with it a train as number and date or a moment as 2026-12-30T10:20. watch, depot, cab-rides: what is looked at there. */
+  /** drive: a station, and with it a train as number and date, and where one gets off it, or a moment as 2026-12-30T10:20. watch, depot, cab-rides: what is looked at there; of a ride also the names of the stations that a stretch of it goes from and to. */
   parts: string[];
 }
 

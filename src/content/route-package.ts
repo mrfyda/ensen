@@ -21,9 +21,11 @@
 
 import { parse as parseYaml } from "yaml";
 
+import { formatClock, normaliseStations, parseClock } from "../engine/service-runner.ts";
 import { assertContent, metaProblems, routeProblems, telemetryProblems, trackProblems } from "./content-invariants.ts";
 
 import type { CoordinateInput } from "../engine/engine-coordinate.ts";
+import type { Booked } from "../shell/stretch.ts";
 import type { RouteConfig, RouteMeta, RouteTelemetry, RouteTrack } from "../../schemas/types.js";
 
 /** The authored config with the measured series merged in — what the engine drives. */
@@ -40,8 +42,14 @@ export interface RoutePackage extends RouteCard {
   telemetry: RouteTelemetry;
 }
 
-/** What is said of a ride on the way to it. */
-export const comingOf = ({ service }: Pick<RouteMeta, "service">, unit: string) => ({ title: `${service.from} – ${service.to}`, under: `${service.name}, on film, with a ${unit}` });
+/** What is said of a ride on the way to it, or of a stretch of it. */
+export const comingOf = ({ service }: Pick<RouteMeta, "service">, unit: string, { from, to }: { from?: string; to?: string } = {}) => ({ title: `${from ?? service.from} – ${to ?? service.to}`, under: `${service.name}, on film, with a ${unit}` });
+
+/** Where the train of a film calls, and when, as the drive has it. */
+export function bookedOn({ stations, anchor }: Pick<RouteMeta, "stations" | "anchor">): Booked[] {
+  const calls = normaliseStations(stations, () => 0).filter((s) => s.stops), began = parseClock(anchor.wallClock) - (anchor.sourceT ?? calls[0].dep ?? 0), clock = (s: number | null) => (s === null ? null : formatClock(s).slice(0, 5));
+  return calls.map(({ name, km, ...at }) => { const [arrS, depS] = [at.arr, at.dep].map((s) => (s === null ? null : began + s)); return { name, m: km * 1000, arrS, depS, arr: clock(arrS), dep: clock(depS) }; });
+}
 
 const KNOWN_ROUTES = ["campolide-alverca", "alcantara-castanheira", "st-moritz-tirano", "minami-otari-itoigawa"];
 

@@ -72,6 +72,9 @@ export function until(at: Date, now: Date): string {
   return min < 0 ? `left ${duration(-min * 60)} ago` : min === 0 ? "now" : `in ${duration(min * 60)}`;
 }
 
+/** The same for a train that leaves on another day: which day that is. */
+export const whenLeaves = (clocks: Clocks, at: Date, now: Date) => (clocks.date(at) === clocks.date(now) ? until(at, now) : dayName(clocks.date(at)));
+
 export function duration(seconds: number): string {
   const min = Math.round(seconds / 60), h = Math.floor(min / 60);
   return h ? `${h} h ${String(min % 60).padStart(2, "0")} min` : `${min} min`;

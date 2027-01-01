@@ -38,9 +38,9 @@ const menu: Menu = {
   rail: null, none: null, behind: new Behind(free), map: null,
   go(to, ...parts) { history.pushState(null, "", `#${hashOf(to, ...parts)}`); show(); },
   stay(to, ...parts) { history.replaceState(null, "", `#${hashOf(to, ...parts)}`); },
-  drive(train, at, to) {
+  drive(train, at, back, to) {
     const { behind } = menu, along = behind.has(train) && (at === 0 || !screen!.mapped);
-    leave(wayTo(train, at, to ?? (name === "home" ? "home" : undefined)), along);
+    leave(wayTo(train, at, back ?? (name === "home" ? "home" : undefined), to), along);
   },
   ride(way) { leave(way, false); },
   changed: () => present(true), again: show, tick,
@@ -78,7 +78,7 @@ function tellFoot() {
 }
 function takeKeys() {
   const { root } = over ?? screen!;
-  (root.matches("[tabindex]") ? root : root.querySelector<HTMLElement>("[role=listbox]:not([hidden]), .views .on") ?? (name === "home" ? null : root.querySelector("button")))?.focus({ preventScroll: true });
+  (root.matches("[tabindex]") ? root : root.querySelector<HTMLElement>("[role=listbox]:not([hidden])") ?? root.querySelector<HTMLElement>(".views .on") ?? (name === "home" ? null : root.querySelector("button")))?.focus({ preventScroll: true });
 }
 /** Shows what the screen has behind it, the map or a train. That has to be looked at by the browser too: after the picture that answers the key. */
 function present(handsOver = false) {

@@ -9,6 +9,7 @@ import { attr, need } from "./dom.ts";
 import { SAID_IN } from "./keys.ts";
 import { List } from "./list.ts";
 import { made } from "./screen.ts";
+import { MAP_MS, Stretch, stretchNamed, wayBetween } from "./stretch.ts";
 
 import type { Ride } from "./rides.ts";
 import type { Menu, Screen } from "./screen.ts";
@@ -18,10 +19,12 @@ const NO_FILM = import.meta.env.DEV
   ? "Its film is not on this computer: films are not kept with the code. docs/media-reconstitution.md says how to make it."
   : "This copy of the game came without its film.";
 
-export function cabRides(menu: Menu, [id]: string[]): Screen {
+export function cabRides(menu: Menu, [id, from, to]: string[]): Screen {
   if (!rides.length) return coming(menu);
   const one = rides.find((r) => r.id === id);
-  return one ? ride(menu, one) : all(menu);
+  if (!one) return all(menu);
+  const part = from && to && one.film !== false ? stretchNamed(one.calls.map((c) => c.name), from, to) : null;
+  return part ? stretchOf(menu, one, part) : ride(menu, one);
 }
 
 /** While the rides are being read. */
@@ -52,8 +55,8 @@ function all(menu: Menu): Screen {
   return {
     root, mapped: true, where: "",
     does(deed) {
-      if (deed === "next") list.step(1);
-      if (deed === "before") list.step(-1);
+      if (deed === "next" || deed === "later") list.step(1);
+      if (deed === "before" || deed === "earlier") list.step(-1);
       if (deed === "open") open();
     },
     behindReady() {
@@ -69,20 +72,70 @@ function ride(menu: Menu, r: Ride): Screen {
   const root = made(`<section class="column" aria-label="Cab rides">
     <p class="from">${attr(r.country)}</p><h2>${attr(titleOf(r))}</h2><p class="facts">${facts(r)} ${attr(r.unit)}. ${attr(r.light)}.</p>
     <p class="small">Filmed by <a href="${attr(r.url)}" rel="external noopener" target="_blank">${attr(r.by)}</a>. The film goes as fast as you drive.</p>
-    <p class="go">${r.film === false ? NO_FILM : '<button class="start">Start driving</button>'}</p>
-  </section>`), start = root.querySelector("button"), back = hashOf("cab-rides", r.id);
+    <p class="go">${r.film === false ? NO_FILM : '<button class="start">Start driving</button>'}${r.film !== false && parted(r) ? ' <button class="less">Part of it</button>' : ""}</p>
+  </section>`), start = root.querySelector<HTMLElement>(".start"), less = root.querySelector<HTMLElement>(".less"), back = hashOf("cab-rides", r.id);
   const begin = () => { if (start) menu.ride({ href: routeHref(r.id, { back }), back: `index.html#${back}`, coming: r.coming, film: true }); };
+  const part = () => menu.go("cab-rides", r.id, r.calls[0].name, r.calls.at(-1)!.name);
   if (start) start.onclick = begin;
+  if (less) less.onclick = part;
   if (r.film === undefined) void lookForFilm(r).then(() => { if (r.film === false && root.isConnected) menu.again(); });
   const step = (by: 1 | -1) => { const i = rides.indexOf(r), to = stepped(rides.length, i, by); if (to !== i) { menu.stay("cab-rides", rides[to].id); menu.again(); } };
   return {
-    root, mapped: true, where: "", keys: start ? SAID_IN.ride : SAID_IN.noFilm, up: ["cab-rides"],
+    root, mapped: true, where: "", keys: !start ? SAID_IN.noFilm : less ? SAID_IN.ride : SAID_IN.wholeRide, up: ["cab-rides"],
     does(deed) {
-      if (deed === "next") step(1);
-      if (deed === "before") step(-1);
+      if (deed === "next" || deed === "later") step(1);
+      if (deed === "before" || deed === "earlier") step(-1);
       if (deed === "open") begin();
+      if (deed === "part" && less) part();
     },
     behindReady() { menu.map?.show({ film: r.id, stops: r.stations }); },
+  };
+}
+
+/** Whether it stops anywhere between its ends. */
+const parted = (r: Ride) => r.calls.length > 2;
+
+/** A stretch of a ride: where to get on, and where to get off. */
+function stretchOf(menu: Menu, r: Ride, { at, to }: { at: number; to: number }): Screen {
+  on = r.id;
+  const root = made(`<section class="column" aria-label="Part of a cab ride">
+    <p class="from">${attr(r.country)}</p><h2></h2>
+    <p class="facts" aria-live="polite"></p><p class="go"><button class="start">Start driving</button></p>
+  </section>`), facts = need(".facts", root), last = r.calls.length - 1;
+  const stretch = new Stretch({ calls: r.calls, at, to, ends: ["on", "off"], changed, open: begin }), ends = () => [r.calls[stretch.at].name, r.calls[stretch.to].name] as const, address = () => ["cab-rides", r.id, ...ends()] as const;
+  let mapDue = 0;
+  facts.before(...stretch.parts);
+  function say() {
+    need("h2", root).textContent = ends().join(" – ");
+    facts.textContent = `${stretch.at || stretch.to < last ? wayBetween(r.calls, stretch.at, stretch.to) : wayOf(r.minutes * 60, r.km * 1000, r.stops)}.`;
+  }
+  function changed() {
+    say();
+    clearTimeout(mapDue);
+    mapDue = window.setTimeout(light, MAP_MS);
+  }
+  function light() {
+    const [from, to] = ends(), at = (name: string) => r.stations.findIndex((s) => s.name === name);
+    menu.map?.show({ film: r.id, stops: r.stations.map((s) => ({ ...s, end: s.name === from || s.name === to })), part: [at(from), at(to)] });
+    menu.stay(...address());
+  }
+  function begin() {
+    light();
+    const back = hashOf(...address()), [from, to] = ends();
+    menu.ride({ href: routeHref(r.id, { from: stretch.at ? from : null, to: stretch.to < last ? to : null, back }), back: `index.html#${back}`, coming: { ...r.coming, title: `${from} – ${to}` }, film: true });
+  }
+  need(".start", root).onclick = begin;
+  say();
+  if (r.film === undefined) void lookForFilm(r).then(() => { if (r.film === false && root.isConnected) menu.again(); });
+  return {
+    root, mapped: true, where: "", keys: SAID_IN.part, up: ["cab-rides", r.id],
+    does: (deed) => stretch.does(deed),
+    behindReady() {
+      if (!menu.map) return;
+      menu.map.onPick = (i) => { const { name } = r.stations[Number(i)] ?? {}; if (name) stretch.pick(name); };
+      light();
+    },
+    leave() { clearTimeout(mapDue); },
   };
 }
 

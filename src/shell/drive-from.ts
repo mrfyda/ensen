@@ -3,15 +3,17 @@
 
 import { COUNTRIES, notThere, placeIn, PORTUGAL } from "../content/countries.ts";
 import { departures, nextDeparture } from "../content/timetable.ts";
-import { clockAt, dayName, isDate, until, wayFrom } from "./board.ts";
+import { clockAt, dayName, isDate, wayFrom, whenLeaves } from "./board.ts";
 import { sooner, stepped } from "./choice.ts";
 import { now } from "./clock.ts";
 import { $$, attr, need } from "./dom.ts";
+import { bringTrain, getOff } from "./get-off.ts";
 import { homeStation } from "./home.ts";
 import { List } from "./list.ts";
 import { nameOf } from "./out.ts";
 import { countryNamed, found as foundIn, keyOf, loadRailway, railwayOf, railways, trainIn } from "./railway.ts";
 import { made } from "./screen.ts";
+import { MAP_MS } from "./stretch.ts";
 
 import type { Country } from "../content/countries.ts";
 import type { Departure, Station } from "../content/timetable.ts";
@@ -21,8 +23,6 @@ import type { Menu, Screen } from "./screen.ts";
 const DAY = 86_400_000, HOUR = 3_600_000, KEPT = "ensen-station";
 /** A train that leaves sooner than this is not for somebody who has still to choose; it may be on the way while the choice stands (ms). */
 const TOO_SOON = 20_000;
-/** The choice has to stand for so long before the map goes there, and the map for so long before the train itself is made (ms). */
-const MAP_MS = 90, TRAIN_MS = 1100;
 
 const HOW = "Type a station, or point at one on the map";
 
@@ -33,11 +33,17 @@ const split = (parts: string[]): [Country, string[]] => { const country = countr
 
 export function driveFrom(menu: Menu, parts: string[]): Screen {
   if (!menu.rail) return without(menu);
-  const before = split((last ?? localStorage.getItem(KEPT) ?? "").split("/")), [country, [stationId, number, date]] = parts.length ? split(parts) : before, rail = railwayOf(country), lacks = notThere(country);
+  const before = split((last ?? localStorage.getItem(KEPT) ?? "").split("/")), [country, [stationId, number, date, end]] = parts.length ? split(parts) : before, rail = railwayOf(country), lacks = notThere(country);
   if (!rail) return without(menu, country);
   const { timetable, board, clocks } = rail, place = placeIn(country);
   const here = board.station(stationId) ?? originOf(Number(number), date) ?? (country === before[0] ? board.station(before[1][0]) : null) ?? (country === PORTUGAL ? homeStation() : null) ?? board.find("")[0], callHere = ({ calls }: Train) => calls.findIndex((c) => c.station.id === here.id);
   localStorage.setItem(KEPT, last = [...place, here.id].join("/"));
+  // What the address says: a train, a moment, or neither.
+  const wanted = number && date && isDate(date) ? trainIn(rail, Number(number), date) : null;
+  if (wanted && end) {
+    const at = callHere(wanted), to = wanted.calls.findIndex((c, i) => i > at && c.station.id === end);
+    if (at >= 0 && to > 0) return getOff(menu, wanted, at, to);
+  }
 
   const root = made(`<section class="column drive" aria-label="Drive">
     <label class="from"><span>From</span>
@@ -46,8 +52,8 @@ export function driveFrom(menu: Menu, parts: string[]): Screen {
     <ul class="list found" id="found" role="listbox" aria-label="Stations" hidden></ul>
     <p class="facts" aria-live="polite"></p>
     <p class="small"></p>${lacks && `<p class="small lacks">${lacks}</p>`}
-    <p class="go"><button class="start">Start driving</button> <span></span></p>
-  </section>`), list = new List(`What leaves ${here.name} next`, tell, begin, "list trains"), facts = need(".facts", root), small = need(".small", root);
+    <p class="go"><button class="start">Start driving</button> <span></span> <button class="less" hidden>Get off sooner</button></p>
+  </section>`), list = new List(`What leaves ${here.name} next`, tell, begin, "list trains"), facts = need(".facts", root), small = need(".small", root), less = need(".less", root);
   need(".found", root).after(list.root);
   let rows: Departure[] = [], mapDue = 0;
 
@@ -75,15 +81,14 @@ export function driveFrom(menu: Menu, parts: string[]): Screen {
     facts.innerHTML = `<b>${nameOf(t)}</b><span class="unit"></span>. ${wayFrom(t, k)}.`;
     const assumed = [...(t.assumed ? ["the type of train"] : []), ...(t.units === null ? ["that one unit runs it"] : [])];
     small.textContent = `${country === PORTUGAL ? "" : `${country.times[0].toUpperCase()}${country.times.slice(1)}. `}${t.bus ? "A bus runs instead of it that day. " : ""}${assumed.length ? `Assumed: ${assumed.join(" and ")}.` : ""}`;
+    less.hidden = !stopsFirst();
     void nameUnit(t.train, t.units ?? 1);
     tick();
     clearTimeout(mapDue);
     mapDue = window.setTimeout(light, MAP_MS);
     // One that is still being made would hold up the map on its way.
     menu.behind.forget();
-    // It stands where it starts from: elsewhere on its way one gets in without seeing it first.
-    // And it is seen only on the way to its cab: so it waits there, however long one takes to choose it.
-    menu.map?.afterwards(TRAIN_MS, k === 0 && !t.bus ? () => menu.behind.show(t, "drive", 0)?.stay(true) : null);
+    bringTrain(menu, t, k);
   }
   /** On the map, and in the address. */
   function light() {
@@ -96,6 +101,9 @@ export function driveFrom(menu: Menu, parts: string[]): Screen {
     if (chosen().train === id) need(".unit", facts).textContent = ` with ${units === 1 ? "a" : units} ${name}`;
   }
 
+  /** Whether it stops anywhere before its last station. */
+  const stopsFirst = () => rows.length > 0 && train().calls.length - callHere(train()) > 2;
+  function part() { if (!stopsFirst()) return; light(); const t = train(); menu.go("drive", ...place, here.id, t.number, t.date, t.calls.at(-1)!.station.id); }
   function begin() { light(); menu.drive(train(), callHere(train())); }
   const leaves = () => rows.map((r) => r.at.getTime());
   function byHours(by: 1 | -1) {
@@ -110,10 +118,9 @@ export function driveFrom(menu: Menu, parts: string[]): Screen {
     list.step(by);
   }
 
-  function tick(moment = new Date(now())) { if (rows.length) need(".go span", root).textContent = clocks.date(chosen().at) === clocks.date(moment) ? until(chosen().at, moment) : dayName(clocks.date(chosen().at)); }
+  function tick(moment = new Date(now())) { if (rows.length) need(".go span", root).textContent = whenLeaves(clocks, chosen().at, moment); }
 
-  // What the address says: a train, a moment, or neither.
-  const wanted = number && date && isDate(date) ? trainIn(rail, Number(number), date) : null, called = wanted?.calls[callHere(wanted)]?.dep;
+  const called = wanted?.calls[callHere(wanted)]?.dep;
   const [, day, hour] = /^(\d{4}-\d\d-\d\d)T(\d\d:\d\d)$/.exec(number ?? "") ?? [], moment = day && isDate(day) ? clocks.moment(day, hour).getTime() : null;
   const soon = now() + TOO_SOON;
   if (fill(called && (called.getTime() < soon || called.getTime() > soon + DAY) ? called.getTime() : moment ?? soon)) list.choose(Math.max(0, called ? rows.findIndex((r) => keyOf(r) === keyOf(wanted!)) : 0));
@@ -123,6 +130,7 @@ export function driveFrom(menu: Menu, parts: string[]): Screen {
   }
 
   need(".start", root).onclick = begin;
+  less.onclick = part;
 
   // ── Another station, by typing it: what is found takes the place of the trains ──
   const field = need<HTMLInputElement>("input", root), found = need(".found", root), how = need("#how", root);
@@ -172,6 +180,7 @@ export function driveFrom(menu: Menu, parts: string[]): Screen {
       if (deed === "later") byHours(1);
       if (deed === "earlier") byHours(-1);
       if (deed === "drive") begin();
+      if (deed === "part") part();
       if (deed === "type") ask(key);
     },
     behindReady() {

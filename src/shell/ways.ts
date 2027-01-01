@@ -53,10 +53,29 @@ export class Ways {
   }
 }
 
-/** The part of a way from one metre of it on. */
-export function from(way: Way, at: number): Line {
+/** The part of a way from one metre of it on, and as far as another. */
+export function from(way: Way, at: number, to = Infinity): Line {
   const { lon, lat, m } = way, begins = placeOn(way, at), after = m.filter((v) => v <= at).length;
-  return { lon: [begins.lon, ...lon.slice(after)], lat: [begins.lat, ...lat.slice(after)] };
+  if (to === Infinity) return { lon: [begins.lon, ...lon.slice(after)], lat: [begins.lat, ...lat.slice(after)] };
+  const ends = placeOn(way, to), before = Math.max(after, m.filter((v) => v < to).length);
+  return { lon: [begins.lon, ...lon.slice(after, before), ends.lon], lat: [begins.lat, ...lat.slice(after, before), ends.lat] };
+}
+
+/** The line of a film cut where it is nearest to two places, the second of them further on: what is before them, between and after. */
+export function cut(line: Line, a: Place, b: Place): [Line, Line, Line] {
+  const lon = Array.from(line.lon), lat = Array.from(line.lat);
+  const wide = Math.cos((a.lat * Math.PI) / 180);
+  /** How many points are before it, and where it is. */
+  const nearest = (p: Place, since: number) => {
+    let best = { i: since, lon: lon[since], lat: lat[since] }, least = Infinity;
+    for (let i = Math.max(1, since); i < lon.length; i++) {
+      const [x, y] = [(lon[i] - lon[i - 1]) * wide, lat[i] - lat[i - 1]], [u, v] = [(p.lon - lon[i - 1]) * wide, p.lat - lat[i - 1]], f = Math.max(0, Math.min(1, (u * x + v * y) / (x * x + y * y || 1))), off = Math.hypot(u - f * x, v - f * y);
+      if (off < least) [least, best] = [off, { i, lon: lon[i - 1] + f * (lon[i] - lon[i - 1]), lat: lat[i - 1] + f * (lat[i] - lat[i - 1]) }];
+    }
+    return best;
+  };
+  const begins = nearest(a, 0), ends = nearest(b, begins.i), piece = (from: number, to: number, before: Place[], after: Place[]): Line => ({ lon: [...before.map((p) => p.lon), ...lon.slice(from, to), ...after.map((p) => p.lon)], lat: [...before.map((p) => p.lat), ...lat.slice(from, to), ...after.map((p) => p.lat)] });
+  return [piece(0, begins.i, [], [begins]), piece(begins.i, ends.i, [begins], [ends]), piece(ends.i, lon.length, [ends], [])];
 }
 
 /** Where one is on a way so many metres along it. */
