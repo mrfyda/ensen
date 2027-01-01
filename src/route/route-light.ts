@@ -3,6 +3,8 @@
 
 import * as THREE from "three";
 
+import { make } from "./renderers.ts";
+
 import { haze } from "./haze.ts";
 import { painted, rnd } from "./world-surfaces.ts";
 
@@ -74,7 +76,7 @@ export function createRouteLight({ renderer, scene, sun, surfaces: M }: Stage, h
   });
   const sky = new THREE.Mesh(new THREE.SphereGeometry(1300, 48, 32), skyMaterial);
   // The brushed steel is mostly reflection, so it needs a sky to reflect.
-  const pmrem = new THREE.PMREMGenerator(renderer);
+  const pmrem = make.reflections(renderer);
   const skyOnly = new THREE.Scene().add(sky);
   scene.environment = pmrem.fromScene(skyOnly, 0, 1, 2000).texture;
   scene.environmentIntensity = 0.85;

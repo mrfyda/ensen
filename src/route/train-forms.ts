@@ -10,6 +10,8 @@
 
 import * as THREE from "three";
 
+import { make } from "./renderers.ts";
+
 import { lampsOf } from "../unit-models/lamps.ts";
 import { readyCar } from "../unit-models/ready-car.ts";
 import { EYES, ofSaloon, saloonNight } from "../unit-models/saloon.ts";
@@ -93,7 +95,7 @@ export class TrainForms {
     this.renderer = renderer; this.scene = scene; this.unit = unit;
     this.warm.position.y = -4000;
     scene.add(this.warm);
-    const white = new THREE.Scene(), pmrem = new THREE.PMREMGenerator(renderer);
+    const white = new THREE.Scene(), pmrem = make.reflections(renderer);
     white.background = new THREE.Color(1, 1, 1);
     this.daylight = pmrem.fromScene(white);
     this.studio.environment = this.daylight.texture;

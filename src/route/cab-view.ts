@@ -7,6 +7,8 @@
 
 import * as THREE from "three";
 
+import { make } from "./renderers.ts";
+
 import { pieceSender } from "../unit-models/cab-kit.ts";
 import { convelDisplays } from "../unit-models/convel-displays.ts";
 import { CabOutliner } from "./cab-mask.ts";
@@ -84,7 +86,7 @@ export function reading({ at, right, up, lean }: Pick<CabCard, "at" | "right" | 
 
 /** `canvas`: what to draw it on, if not on one of its own. */
 export function createCabView(surface: HTMLCanvasElement, cab: CabModel, canvas?: OffscreenCanvas): CabView {
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
+  const renderer = make.renderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.25;
   renderer.shadowMap.enabled = !cab.light;     // one that knows how light falls in it needs none
@@ -123,7 +125,7 @@ export function createCabView(surface: HTMLCanvasElement, cab: CabModel, canvas?
   pane(1.0, 0.8, 6, [1.25, -0.05, -1.2]);
   pane(0.9, 0.8, 4, [-1.1, -0.1, 0]);
   pane(2.4, 1.4, 0.7, [0.4, 0.1, 1.2]);     // the pale bulkhead behind the Driver
-  const pmrem = new THREE.PMREMGenerator(renderer);
+  const pmrem = make.reflections(renderer);
   scene.environment = pmrem.fromScene(room, 0.015).texture;
   pmrem.dispose();
 

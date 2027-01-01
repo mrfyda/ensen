@@ -6,6 +6,8 @@
 
 import * as THREE from "three";
 
+import { make } from "./renderers.ts";
+
 import { HAZE, haze } from "./haze.ts";
 import { cloudPicture, noClouds, SKY, SKY_KINDS, skyLook, skyOf } from "./skies.ts";
 import { sunAt } from "./sun.ts";
@@ -82,7 +84,7 @@ export function createDaylight({ renderer, scene, sun, surfaces: M }: Stage, wor
   dome.renderOrder = 1000;
   dome.frustumCulled = false;
   scene.add(dome);
-  const alone = new THREE.Scene(), pmrem = new THREE.PMREMGenerator(renderer);
+  const alone = new THREE.Scene(), pmrem = make.reflections(renderer);
   let mirrored: THREE.WebGLRenderTarget | null = null, made = { height: NaN, bearing: NaN, bright: 1, cloudy: 0 }, shown = { height: NaN, bearing: NaN }, inCab = true, name = "", kind = SKY_KINDS.clear, came = 0;
   skyLook.cloudy.value = 0;
   skyLook.cloudMap.value = noClouds;        // and not those of a world before, which are on its card alone

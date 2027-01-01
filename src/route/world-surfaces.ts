@@ -4,6 +4,8 @@
 // All of it generic: photographed and painted beforehand (surface-pictures.ts), or painted here.
 
 import * as THREE from "three";
+
+import { make } from "./renderers.ts";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 import { PLATFORM } from "../unit-models/doors.ts";
@@ -338,7 +340,7 @@ export class Mesher {
     }
     const tinted = (mesh: THREE.InstancedMesh) => {
       if (CASTS.has(surface)) throwsShadow(mesh);
-      if (tint) mesh.instanceColor = new THREE.InstancedBufferAttribute(tint, 3, true);
+      if (tint) mesh.instanceColor = make.tints(tint);
       const { near } = shape.userData;
       if (near) mesh.onBeforeRender = (renderer, _scene, camera) => { if (finest(renderer, camera, mesh, mesh.boundingSphere!) > FINE_PX.sleepers) shape.setDrawRange(0, near); else shape.setDrawRange(near, Infinity); };
       return mesh;

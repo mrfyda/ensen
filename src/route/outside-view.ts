@@ -11,6 +11,8 @@
 // Reached by dynamic import only, to keep three.js out of drives with no 3D.
 
 import * as THREE from "three";
+
+import { make } from "./renderers.ts";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 
 import { TrainDoors } from "../unit-models/doors.ts";
@@ -134,7 +136,7 @@ function shadersOf(renderer: THREE.WebGLRenderer, scene: THREE.Scene, camera: TH
 export async function createOutsideView(o: OutsideViewOpts): Promise<OutsideView> {
   const model = o.model ?? unseen(o.lengthM ?? 100);
   const trainM = model.lengthM * o.coupledUnits, world = await o.world(trainM, model.contactWireM), { line } = world;
-  const renderer = new THREE.WebGLRenderer({ canvas: o.canvas, antialias: true, powerPreference: "high-performance" });
+  const renderer = make.renderer({ canvas: o.canvas, antialias: true, powerPreference: "high-performance" });
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 0.92;
   renderer.shadowMap.enabled = true;
