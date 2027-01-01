@@ -27,6 +27,7 @@ import { toCreasedNormals } from "three/examples/jsm/utils/BufferGeometryUtils.j
 
 import { createInstruments } from "../hud-skins/cp-ld-1400.ts";
 import { angleOf, cabKit, grainMap, painted, printed, SANS, tile, wearMap } from "./cab-kit.ts";
+import { displaysOn } from "./convel-displays.ts";
 import { CAB_MID, CAB_WIDTH_M, HOOD_FACE_M, LOCO_M, longHood, longHoodLeads, longHoodTop, shortHood, WINDSCREEN, windscreenAt } from "./cp-ld-1400.ts";
 import { fillText } from "./lettering.ts";
 
@@ -511,6 +512,7 @@ const handle = new THREE.Group(); handle.position.set(-0.0115, 0.063, -0.012); h
   wheel.rotation.y = 0; lever.rotation.y = deg(leverAt);
   return {
     group: cab,
+    convel: displaysOn(unit, { main: [0.1525, 0.1885, -0.01, 0.0105], next: [0.046, 0.0768, -0.01, 0.0105], over: [0.133, 0], glass: 0.0035, lamp: 0.0058 }),
     seat: { behind: long ? LOCO_M - 2 * CAB_MID + PLACE.behind + EYE[2] : PLACE.behind + EYE[2], up: PLACE.up + EYE[1], right: PLACE.right + EYE[0] },
     update(s, dt) {
       const i = read(s, dt);

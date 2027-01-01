@@ -33,6 +33,7 @@ import * as THREE from "three";
 
 import { createInstruments } from "../hud-skins/cp-utd-592.ts";
 import { angleOf, cabKit, grainMap, painted, printed, SANS, tile, wearMap } from "./cab-kit.ts";
+import { displaysOn } from "./convel-displays.ts";
 import { fillText } from "./lettering.ts";
 import { cpMark } from "./shapes.ts";
 
@@ -499,8 +500,9 @@ export default (P: TrainProfile): CabModel => {
       c.fillStyle = "#1b1a19"; c.save(); c.translate(0.083, -0.0185); c.rotate(deg(-1.5)); c.scale(1.22, 1); write(c, "DIMETRONIC S.A.", 0, 0, 0.0078, 700, '"Rockwell", "Courier New", serif'); c.restore();
     }, 0.0005, 0.02);
   }
+  const shelf = face([0.0195, BENCH, -0.181], -1.4, 20, METRE).group;
   {
-    const g = face([0.0195, BENCH, -0.181], -1.4, 20, METRE).group;
+    const g = shelf;
     mesh(block(0.606, 0.056, 0.05, 0.0012), M.black, [0.303, 0.027, -0.0245], g);
     mesh(block(0.602, 0.04, 0.003, 0.0008), M.cream, [0.302, 0.0215, 0.0012], g);
     const part = (x0: number, x1: number, h0: number, h1: number, m: THREE.Material, d = 0.0015) => mesh(block(x1 - x0, h1 - h0, d, 0.0006), m, [(x0 + x1) / 2, (h0 + h1) / 2, 0.0026 + d / 2], g);
@@ -703,6 +705,7 @@ export default (P: TrainProfile): CabModel => {
   return {
     group: cab,
     seat: { behind: 1.39, up: 2.63, right: 0.75 },
+    convel: displaysOn(shelf, { main: [0.153, 0.1895, 0.0105, 0.032], next: [0.0455, 0.0775, 0.0105, 0.032], over: [0.133, 0.021], glass: 0.0041, lamp: 0.0051 }),
     update(s, dt) {
       const i = read(s, dt);
       speedHand(angleOf(HASLER, i.kmh));

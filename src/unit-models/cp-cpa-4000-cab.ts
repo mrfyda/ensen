@@ -26,6 +26,7 @@ import * as THREE from "three";
 
 import { createInstruments } from "../hud-skins/cp-cpa-4000.ts";
 import { angleOf, cabKit, grainMap, painted, printed, SANS, say, tile, wearMap } from "./cab-kit.ts";
+import { displaysOn } from "./convel-displays.ts";
 import { bent, CAB_PANES, END_M, fromFront, fromSide, NOSE_BACK, onNose, SCREEN } from "./cp-cpa-4000.ts";
 import { fillText } from "./lettering.ts";
 import { cpMark, surface } from "./shapes.ts";
@@ -330,8 +331,6 @@ export default (P: TrainProfile): CabModel => {
     const inset = (a: number, b: number, low: number, high: number, m: THREE.Material = M.black, z = 0.0004) => mesh(block(b - a, high - low, 0.002, 0.0006), m, [(a + b) / 2, (low + high) / 2, z], tray);
     for (const [a, b] of [[-0.168, -0.1505], [0.0135, 0.0295], [0.039, 0.0555], [0.168, 0.184]]) { inset(x(a), x(b), -0.0585, -0.0325); mesh(block(0.0125, 0.011, 0.007, 0.002), M.satin, [(x(a) + x(b)) / 2, -0.0405, 0.002], tray).rotation.x = -0.3; }
     inset(x(-0.1345), x(-0.1055), -0.056, -0.0365); inset(x(-0.0312), x(0.0048), -0.0565, -0.0365);
-    // Two small readouts, standing at 00 in the photograph that has them lit.
-    for (const [a, colour] of [[-0.113, "#f0b765"], [-0.0065, "#6cf08a"]] as const) sheet(tray, [x(a) - 0.0085, -0.0555, x(a) + 0.0085, -0.0375], (c) => { c.fillStyle = colour; write(c, "00", x(a), 0.0465, 0.0092, "center", 600); }, 0.0017, 1.1);
     for (const a of [-0.0855, -0.067, -0.0497]) { mesh(disc(0.0038, 0.002), M.chrome, [x(a), -0.0463, 0.001], tray); mesh(disc(0.0021, 0.0022), M.rubber, [x(a), -0.0463, 0.0012], tray); }
     inset(x(0.066), x(0.0812), -0.0585, -0.0397); mesh(block(0.01, 0.003, 0.011, 0.001), M.black, [x(0.066), -0.054, 0.005], tray);
     inset(x(0.0915), x(0.1075), -0.0585, -0.0403); mesh(block(0.0125, 0.0135, 0.007, 0.0015), own(0xb52a26, 0.15), [x(0.0995), -0.0493, 0.003], tray);
@@ -588,6 +587,7 @@ export default (P: TrainProfile): CabModel => {
   return {
     group: cab,
     seat,
+    convel: displaysOn(tray, { main: [-0.0213, 0.0142, -0.0565, -0.0365], next: [-0.1235, -0.0948, -0.056, -0.0365], over: [-0.0396, -0.0463], glass: 0.0014, lamp: 0.0023 }),
     update(s, dt) {
       const i = read(s, dt);
       speedo.set(angleOf(SPEED, i.kmh));

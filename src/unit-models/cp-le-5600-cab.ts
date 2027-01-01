@@ -25,6 +25,7 @@ import * as THREE from "three";
 
 import { createInstruments } from "../hud-skins/cp-le-5600.ts";
 import { angleOf, cabKit, DIN, grainMap, hourglass, painted, printed, SANS, tile, wearMap } from "./cab-kit.ts";
+import { displaysOn } from "./convel-displays.ts";
 import { fillText } from "./lettering.ts";
 import { cpMark, surface } from "./shapes.ts";
 
@@ -260,7 +261,7 @@ export default (P: TrainProfile): CabModel => {
     const fit = (x0: number, x1: number, y0: number, y1: number, m: THREE.Material, d = 0.002) => mesh(block(x1 - x0, y1 - y0, d, 0.0008), m, [(x0 + x1) / 2, (y0 + y1) / 2, FACE + d / 2 - 0.0005], main);
     const rocker = (x0: number, x1: number, y0: number, y1: number) => { fit(x0, x1, y0, y1, M.gloss, 0.002); mesh(block(x1 - x0 - 0.003, y1 - y0 - 0.004, 0.006, 0.0015), M.black, [(x0 + x1) / 2, (y0 + y1) / 2, FACE + 0.003], main).rotation.x = 0.16; };
     rocker(-0.176, -0.16, 0.0315, 0.0585); fit(-0.145, -0.1145, 0.033, 0.053, standard(0x1f1512, 0.2)); fit(-0.041, -0.004, 0.033, 0.053, standard(0x0a3a2c, 0.2));
-    [[-0.096, 0xb08078], [-0.0775, 0xb39a8e], [-0.0595, 0x7d8f94]].forEach(([x, colour]) => { mesh(disc(0.0052, 0.0015), M.black, [x, 0.0425, FACE], main); mesh(new THREE.SphereGeometry(0.0042, 16, 8), lamp(colour, 0.05), [x, 0.0425, FACE], main); });
+    [[-0.096, 0x5c2f2c], [-0.0775, 0x6b5636], [-0.0595, 0x3c5450]].forEach(([x, colour]) => { mesh(disc(0.0052, 0.0015), M.black, [x, 0.0425, FACE], main); mesh(new THREE.SphereGeometry(0.0042, 16, 8), lamp(colour, 0.05), [x, 0.0425, FACE], main); });
     rocker(0.007, 0.0225, 0.0315, 0.0575); rocker(0.0325, 0.048, 0.0315, 0.0575); fit(0.058, 0.074, 0.031, 0.05, M.black, 0.004);
     fit(0.084, 0.1, 0.031, 0.05, M.gloss, 0.003); fit(0.0865, 0.0975, 0.034, 0.047, lamp(0xd8343c, 0.35), 0.005);
     for (const x of [0.116, 0.1425]) {
@@ -537,13 +538,11 @@ export default (P: TrainProfile): CabModel => {
 
   /** Lever tilt for each notch: evenly spread, as an estimate. Positive is towards the Driver. */
   const LEVER = (notch: number) => deg(notch >= 0 ? -6.5 * notch : -6 * Math.max(-4, notch)), BRAKE_TILT = (notch: number) => deg(notch >= 0 ? 0 : notch <= -5 ? 24 : -4.2 * notch);
-  /** Before the middle panel, from the Driver's eye: the middle, and half the size. */
-  const display = (a: number, h: number, wide: number, high: number, out: number) => ({ at: v(on(MAIN, [a, h], out)).sub(v(EYE)).toArray(), x: MAIN.along.clone().multiplyScalar(wide).toArray(), y: MAIN.up.clone().multiplyScalar(high).toArray() });
   let leverAt = 0, brakeAt = 0, pushed = 0, blink = 0;
   return {
     group: cab,
     seat: { behind: DESK.behind + EYE[2], up: DESK.up + EYE[1], right: DESK.right + EYE[0] },
-    convel: { main: display(-0.0225, 0.043, 0.0181, 0.0097, 0.0066), next: display(-0.12975, 0.043, 0.0149, 0.0097, 0.0066), over: display(-0.0595, 0.0425, 0.0078, 0.0078, 0.0094) },
+    convel: displaysOn(main, { main: [-0.041, -0.004, 0.033, 0.053], next: [-0.145, -0.1145, 0.033, 0.053], over: [-0.0595, 0.0425], glass: 0.0063, lamp: 0.009 }),
     update(s, dt) {
       const i = read(s, dt);
       speedHand(angleOf(SPEED, i.kmh)); showKmh(Math.round(i.kmh));

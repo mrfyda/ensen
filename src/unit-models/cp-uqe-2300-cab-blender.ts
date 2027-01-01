@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { createInstruments } from "../hud-skins/cp-uqe-2300.ts";
 import { bakedCab } from "./baked-cab.ts";
 import { angleOf, FIGURES } from "./cab-kit.ts";
+import { displaysUnder } from "./convel-displays.ts";
 import { CYLINDER, EFFORT, FIGURE_LIT, LAMP, LIT, PIPE, PRINTS, saying, SPEED, UNLIT, VOLTS } from "./cp-uqe-2300-faces.ts";
 
 import type { TrainProfile } from "../../schemas/types.js";
@@ -35,6 +36,7 @@ export default async (P: TrainProfile): Promise<CabModel> => {
     light: cab.light,
     openings: cab.openings,
     card: cab.card,
+    convel: displaysUnder(cab.place("strip")),
     update(s, dt) {
       const i = read(s), kmh = Math.round(i.kmh), kn = Math.round(Math.abs(i.kn));
       hand("speed", angleOf(SPEED, i.kmh)); hand("effort", angleOf(EFFORT, i.kn)); hand("volts", angleOf(VOLTS, 25 - Math.max(0, i.kn) * 0.006));
