@@ -3,13 +3,15 @@
 //
 //   &bench=webgl|webgpu    which renderer
 //   &at=M &keys=v          where the train is put, and what is pressed there
-//   &look=plain            three.js's own materials without any shader of ours (both renderers)
+//   &look=plain            three.js's own materials without any shader of ours (both renderers); lit: with the light outside that all of
+//                          them read (light.ts), and the sky; full: as they are, which the new renderer can only of a cab
 //   &part=world|cab        which of the two pictures
 //   &told=URL              where the result goes
 
 import * as THREE from "three/webgpu";
 import { WebGLRenderer } from "three";
 
+import { putBack, readBack } from "./copies.ts";
 import { dress } from "./plain.ts";
 import { teach, widen } from "./teach.ts";
 import { timing } from "./timing.ts";
@@ -76,7 +78,9 @@ async function run(params: URLSearchParams): Promise<object> {
   document.body.append(canvas);
   const left = dress(scene, look);
   if (kind !== "webgl") widen(scene);
+  const sun = scene.children.find((it) => (it as THREE.DirectionalLight).isDirectionalLight) as THREE.DirectionalLight, kept = look === "plain" || part === "cab" ? null : readBack(like, sun);
   const d = await drawer(kind, canvas, width, height, ratio, scene, like, part === "cab");
+  if (kept) putBack(d.renderer, sun, kept);
   // What the game's own renderer made to be mirrored is on its card, and no other can read it.
   const sky = new Float32Array(4 * 64 * 32);
   for (let i = 0; i < 64 * 32; i++) sky.set(i < 64 * 16 ? [0.25, 0.22, 0.18, 1] : [0.4, 0.5, 0.7, 1], 4 * i);

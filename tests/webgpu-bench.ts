@@ -50,7 +50,7 @@ async function visit(address: string): Promise<Record<string, any>> {
 
 for (const place of places) for (let run = 0; run < Number(o.runs); run++) for (const kind of run % 2 ? o.kinds.split(",").reverse() : o.kinds.split(",")) {
   const [where, ...words] = place.split(","), [drive, at] = where.split("@"), began = performance.now();
-  const told = await visit(`http://localhost:${port}/${addressOf(drive)}&bench=${kind}&seconds=${o.seconds}&ratio=${o.ratio}${at ? `&at=${at}` : ""}${words.map((w) => `&${w}`).join("")}${o.more}${o.shoot ? "&shoot" : ""}`);
+  const told = await visit(`http://localhost:${port}/${place.startsWith("triangles") ? "webgpu-triangles.html?" : addressOf(drive)}&bench=${kind}&seconds=${o.seconds}&ratio=${o.ratio}${at ? `&at=${at}` : ""}${words.map((w) => `&${w}`).join("")}${o.more}${o.shoot ? "&shoot" : ""}`);
   if (o.shoot && told.picture) { fs.mkdirSync(o.shoot, { recursive: true }); fs.writeFileSync(path.join(o.shoot, `${place.replace(/[/@,=]/g, "-")}-${kind}.png`), Buffer.from(told.picture.split(",")[1], "base64")); }
   delete told.picture;
   const row = { place, run, browser: o.chrome ? "chrome" : o.webkit ? "webkit" : "firefox", ...told, tookS: (performance.now() - began) / 1000 };

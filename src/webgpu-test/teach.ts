@@ -3,6 +3,7 @@
 import * as THREE from "three/webgpu";
 
 import { cab } from "./cab.ts";
+import { dome, worldLight } from "./light.ts";
 import { uniformsOf } from "./translate.ts";
 
 import type { N } from "./tsl.ts";
@@ -10,10 +11,12 @@ import type { N } from "./tsl.ts";
 export function teach(renderer: THREE.WebGPURenderer, scene: () => THREE.Scene): void {
   const library = renderer.library as unknown as { fromMaterial(m: THREE.Material): N }, plain = library.fromMaterial.bind(library);
   library.fromMaterial = (m) => {
+    if ((m as THREE.ShaderMaterial).isShaderMaterial) return "disc" in (m as THREE.ShaderMaterial).uniforms ? dome(m) : null;
     const node = plain(m);
     if (!node || (m as THREE.NodeMaterial).isNodeMaterial) return node;
     const key = m.customProgramCacheKey();
     if (key.startsWith("cab ")) cab(node, m as THREE.MeshStandardMaterial, uniformsOf(m).dials as { value: number } | undefined, scene);
+    else if (key.includes("shutOut")) worldLight(node, m, key);
     return node;
   };
 }
