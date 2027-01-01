@@ -7,6 +7,7 @@
 
 import * as THREE from "three";
 
+import { exactOf } from "./exact-pictures.ts";
 import { mirrored, onlyCoversSky } from "./layers.ts";
 import { matte } from "./masonry-look.ts";
 import { SKYLIGHT } from "./sky-shade.ts";
@@ -119,8 +120,8 @@ export class PlantLook {
     this.sprays.anisotropy = 4;
     this.come = fetch(FILES[`../../assets/plants/sprays-${season}.webp`]).then(async (answer) => {
       if (!answer.ok) throw new Error(`status of ${answer.status}`);
-      const bitmap = await createImageBitmap(await answer.blob(), { imageOrientation: "flipY", premultiplyAlpha: "none", colorSpaceConversion: "none" });
-      Object.assign(this.sprays, { image: bitmap, flipY: false, needsUpdate: true, onUpdate: () => bitmap.close() });
+      const picture = await exactOf(await answer.blob(), "flipY");
+      Object.assign(this.sprays, { image: picture, flipY: false, needsUpdate: true, onUpdate: () => { if ("close" in picture) picture.close(); } });
     });
     const near = this.cards();
     this.drawn = [...DRAWN, SWARD].map(({ first, cards, most }) => {

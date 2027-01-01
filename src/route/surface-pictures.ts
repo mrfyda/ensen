@@ -27,9 +27,14 @@ export function surfacePicture(name: string, plain: number, data = false): THREE
 
 /** One of the files as it is, or turned over: a bitmap cannot be on its way to the card. */
 export async function pictureOf(name: string, turned = false): Promise<ImageBitmap> {
+  return createImageBitmap(await fileOf(name), { imageOrientation: turned ? "flipY" : "from-image", premultiplyAlpha: "none", colorSpaceConversion: "none" });
+}
+
+/** The file itself, for a picture that needs more care. */
+export async function fileOf(name: string): Promise<Blob> {
   const answer = await fetch(FILES[`../../assets/surfaces/${name}.webp`]);
   if (!answer.ok) throw new Error(`status of ${answer.status}`);
-  return createImageBitmap(await answer.blob(), { imageOrientation: turned ? "flipY" : "from-image", premultiplyAlpha: "none", colorSpaceConversion: "none" });
+  return answer.blob();
 }
 
 async function load(name: string, t: THREE.Texture): Promise<void> {

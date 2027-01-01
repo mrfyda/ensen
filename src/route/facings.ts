@@ -7,8 +7,9 @@
 
 import * as THREE from "three";
 
+import { exactOf } from "./exact-pictures.ts";
 import { FACINGS } from "./houses.ts";
-import { pictureOf } from "./surface-pictures.ts";
+import { fileOf } from "./surface-pictures.ts";
 
 import type { Facing } from "./houses.ts";
 
@@ -26,12 +27,12 @@ export function facingsTexture(): THREE.DataArrayTexture {
   t.generateMipmaps = true;
   t.anisotropy = 8;
   t.needsUpdate = true;
-  void pictureOf("facings").then((bitmap) => {
-    if (bitmap.height !== PX * FACINGS.length) throw new Error(`${bitmap.height / PX} layers instead of ${FACINGS.length}`);
+  void fileOf("facings").then((file) => exactOf(file)).then((picture) => {
+    if (picture.height !== PX * FACINGS.length) throw new Error(`${picture.height / PX} layers instead of ${FACINGS.length}`);
     t.dispose();
     // The layers lie in one picture on top of each other, each from its lowest row up, as the card takes a stack of them.
-    t.image = { data: bitmap as unknown as Uint8Array<ArrayBuffer>, width: PX, height: PX, depth: FACINGS.length };
-    t.onUpdate = () => bitmap.close();
+    t.image = { data: ("data" in picture ? new Uint8Array(picture.data.buffer) : picture) as Uint8Array<ArrayBuffer>, width: PX, height: PX, depth: FACINGS.length };
+    t.onUpdate = () => { if ("close" in picture) picture.close(); };
     t.needsUpdate = true;
   }).catch((err: unknown) => console.warn(`no picture of facings: ${err instanceof Error ? err.message : String(err)}`));
   return t;

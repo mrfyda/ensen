@@ -28,6 +28,7 @@ import { seaSheet } from "./water.ts";
 import { GRASS_M, isGrass } from "./world.ts";
 import { Mesher } from "./world-surfaces.ts";
 
+import type { Pixels } from "./exact-pictures.ts";
 import type { Grown } from "./growth.ts";
 import type { Bore } from "./tunnels.ts";
 import type { Made, Wanted, WorldRun } from "./world-builder.ts";
@@ -157,14 +158,15 @@ export function createNetworkWorld(run: WorldRun, cellM: number, makers = openMa
   }, new THREE.Sphere());
   const nameBoards = (item: Item, boards: Board[]) => { for (const b of boards) uploads.push({ item, bytes: 0, run: () => { item.group.add(mesher.board(b, item)); } }); };
   /** A picture of the land, on the card and off the page's hands. */
-  const picture = (item: Item, bitmap: ImageBitmap | null, colours = true): THREE.Texture | null => {
-    if (!bitmap) return null;
-    const t = new THREE.Texture(bitmap);
+  const picture = (item: Item, made: ImageBitmap | Packed<Pixels> | null, colours = true): THREE.Texture | null => {
+    if (!made) return null;
+    const t = "pixels" in made ? new THREE.DataTexture(made.pixels, made.width, made.height) : new THREE.Texture(made);
+    Object.assign(t, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter });
     if (colours) t.colorSpace = THREE.SRGBColorSpace;
     t.flipY = false;
     t.anisotropy = 8;
     t.needsUpdate = true;
-    t.onUpdate = () => bitmap.close();
+    t.onUpdate = () => { if ("pixels" in made) t.image = { data: null, width: made.width, height: made.height }; else made.close(); };
     item.own.push(() => t.dispose());
     return t;
   };
@@ -181,7 +183,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number, makers = openMa
 
   function received(made: Packed<Made>): void {
     const item = items.get(name(made as Wanted));
-    if (!item) { if ("picture" in made) made.picture?.close(); if ("marks" in made) made.marks?.close(); return; }                     // left behind meanwhile
+    if (!item) { for (const p of ["picture" in made && made.picture, "marks" in made && made.marks]) if (p && "close" in p) p.close(); return; }                     // left behind meanwhile
     Object.assign(item, made.centre);
     if ("heaps" in made) for (const heap of made.heaps) { standing.add(heap); item.own.push(() => standing.drop(heap)); }
     const finish = () => uploads.push({ item, bytes: 0, run: () => {

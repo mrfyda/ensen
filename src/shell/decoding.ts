@@ -5,6 +5,8 @@
 // something else there than how clear they are: of those the colours are read once more,
 // without it.
 
+import { coloursOf } from "../route/exact-pictures.ts";
+
 const own = self.createImageBitmap.bind(self) as (source: ImageBitmapSource, ...how: unknown[]) => Promise<ImageBitmap>;
 
 async function decoded(source: ImageBitmapSource, ...how: unknown[]): Promise<ImageBitmap> {
@@ -28,23 +30,6 @@ async function pixels(image: VideoFrame) {
   const all = new Uint8ClampedArray(image.allocationSize());
   await image.copyTo(all);
   return all;
-}
-
-/** A webp with nothing but its colours, or null if it does not keep them apart: developers.google.com/speed/webp/docs/riff_container. */
-function coloursOf(data: ArrayBuffer): ArrayBuffer | null {
-  const view = new DataView(data), HEAD = 12, LENGTH = 8;
-  for (let at = HEAD; at + LENGTH < data.byteLength;) {
-    const size = LENGTH + view.getUint32(at + 4, true) + (view.getUint32(at + 4, true) % 2);
-    if (view.getUint32(at) === 0x56503820) {          // "VP8 "
-      const it = new Uint8Array(HEAD + size);
-      it.set(new Uint8Array(data, 0, HEAD));
-      it.set(new Uint8Array(data, at, Math.min(size, data.byteLength - at)), HEAD);
-      new DataView(it.buffer).setUint32(4, it.length - LENGTH, true);
-      return it.buffer;
-    }
-    at += size;
-  }
-  return null;
 }
 
 if (navigator.userAgent.includes("Firefox") && "ImageDecoder" in self) self.createImageBitmap = decoded as typeof self.createImageBitmap;

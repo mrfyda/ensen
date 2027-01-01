@@ -12,6 +12,7 @@ import * as THREE from "three";
 import { MissingFile } from "../content/fetch-json.ts";
 import { BED_M } from "./alignment.ts";
 import { BridgeBook } from "./bridge-book.ts";
+import { exact } from "./exact-pictures.ts";
 import { hungBridge } from "./hung-bridge.ts";
 import { LandSquare } from "./land.ts";
 import { settledBy, squareMesh, tileMesh, TILES } from "./land-mesh.ts";
@@ -31,6 +32,7 @@ import { CHUNK_M, createPartsBuilder, lampLight } from "./world-parts.ts";
 
 import type { Alignment, TrackPlan } from "./alignment.ts";
 import type { Rock } from "./earth-look.ts";
+import type { Pixels } from "./exact-pictures.ts";
 import type { Digging, Heights } from "./land-mesh.ts";
 import type { Grown } from "./growth.ts";
 import type { Gates } from "./level-crossings.ts";
@@ -81,7 +83,7 @@ export const STONES_M = 20;
 export type Wanted = { what: "length"; id: number } | { what: "stones"; id: number } | { what: "tunnel" | "tile" | "square"; id: string };
 
 /** A picture of the land, or in a browser without the means to paint one, none. */
-type Picture = ImageBitmap | null;
+type Picture = ImageBitmap | Pixels | null;
 
 export type Made = { centre: Place } & (
   | {
@@ -396,7 +398,7 @@ export class WorldBuilder {
       const { kind, field } = square.things.groundOf(raster, 4 * (Math.floor(r * k) * RASTER + Math.floor(c * k)));
       data[4 * (r * px + c) + 3] = Math.round(255 * (field ? IN_FIELD[field] : SURFACES[kind] ?? 0.1));
     }
-    return createImageBitmap(image, { premultiplyAlpha: "none", colorSpaceConversion: "none" });
+    return exact(image);
   }
 
   /** Where the roads and rows of vines of a tile are, and how near the track is. */
@@ -409,7 +411,7 @@ export class WorldBuilder {
     square.things.marks(ctx, x, y, TILE_M, (u, v) => square.land.at(u, v));
     const image = ctx.getImageData(0, 0, px, px);
     byTrack(image.data, px, x, y, rails.all);
-    return createImageBitmap(image, { premultiplyAlpha: "none", colorSpaceConversion: "none" });
+    return exact(image);
   }
 
   private rockAt(x: number, y: number): Rock | null {
