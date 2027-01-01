@@ -47,4 +47,4 @@ It compares with the commit where the branch left `main`, or with `--base REF`. 
 - **Chrome while building, Firefox once at the end** (`--firefox`), on the version with everything joined. Lettering is the exception: look at it in Firefox whenever it changes.
 - **What a comparison or a test has settled is not checked again** after a merge, unless the merge touched it.
 - **Wait for a command to end.** Do not poll and do not `sleep`: these commands end when the pictures are there.
-- **Measure speed alone.** `tests/frame-times.ts` waits for its turn and keeps pictures out meanwhile. For a script of your own, use `node tests/pictures.ts --alone "<command>"`.
+- **Measure speed alone.** `tests/frame-times.ts` waits for its turn and keeps pictures out meanwhile. For a script of your own, use `node tests/pictures.ts --alone "<command>"`. Whoever needs the whole computer for a moment, a full test run included, takes a turn in that queue in the same way, and does not wait until nobody measures.
