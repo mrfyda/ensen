@@ -4,6 +4,7 @@
 // All of it generic: photographed and painted beforehand (surface-pictures.ts), or painted here.
 
 import * as THREE from "three";
+import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 
 import { fillText } from "../unit-models/lettering.ts";
 import { FLAT, surfacePicture } from "./surface-pictures.ts";
@@ -206,6 +207,20 @@ function within(all: ArrayLike<number>, least: number): number {
 
 /** From its middle, how far the largest of the shapes goes that there are many of: half a sleeper (m). */
 const LARGEST_M = 1.6;
+/** With fewer points of the picture to a metre than this a sleeper is drawn in its far form, and streaks are not. By eye: with twice as many of both a line shows where the forms meet. */
+const FINE_PX = { sleepers: 8, streaks: 3 };
+/** How many points of the picture there are to a metre where a thing is nearest to a camera. */
+function finest(renderer: THREE.WebGLRenderer, camera: THREE.Camera, { matrixWorld }: THREE.Mesh, { center, radius }: THREE.Sphere): number {
+  const awayM = MIDDLE.copy(center).applyMatrix4(matrixWorld).distanceTo(EYE.setFromMatrixPosition(camera.matrixWorld)) - radius;
+  return awayM > 0 ? (camera.projectionMatrix.elements[5] * renderer.getDrawingBufferSize(SIZE).y) / 2 / awayM : Infinity;
+}
+const MIDDLE = new THREE.Vector3(), EYE = new THREE.Vector3(), SIZE = new THREE.Vector2();
+/** A sleeper, and after it the form that it has far off. */
+function bothForms(gaugeM: number, top: number, blurM: number): THREE.BufferGeometry {
+  const near = sleeperShape(gaugeM, top, blurM), both = mergeGeometries([near, sleeperShape(gaugeM, top, blurM, true)]);
+  both.setDrawRange(0, both.userData.near = near.getAttribute("position").count);
+  return both;
+}
 /** What throws a shadow that can be told from its own colours, and what is large enough to shut out the sky. */
 const CASTS = new Set<Surface>(["ground", "ballast", "stones", "rust", "concrete", "paving", "cement", "edge", "steel", "mast", "deck", "ashlar", "formwork", "dressed", ...LININGS.map((of): Inner => `${of} lining`), "painted"]);
 const COVERS = new Set<Surface>(["ground", "ballast", "concrete", "paving", "cement", "edge", "deck", "ashlar", "formwork", ...LININGS.map((of): Inner => `${of} lining`)]);
@@ -236,7 +251,7 @@ export class Mesher {
   private sleeper(gaugeM: number, top: number): THREE.BufferGeometry {
     const key = `${gaugeM} ${top}`;
     let shape = this.sleepers.get(key);
-    if (!shape) { this.sleepers.set(key, shape = sleeperShape(gaugeM, top, this.blurM)); this.shared.add(shape); this.softened.set(shape, [gaugeM, top]); }
+    if (!shape) { this.sleepers.set(key, shape = bothForms(gaugeM, top, this.blurM)); this.shared.add(shape); this.softened.set(shape, [gaugeM, top]); }
     return shape;
   }
 
@@ -251,12 +266,13 @@ export class Mesher {
     this.frameS += 0.03 * (THREE.MathUtils.clamp((now - this.seenAt) / 1000, 0.004, 0.034) - this.frameS);
     this.seenAt = now;
     const { smear } = this.surfaces, blurM = Math.round(blurAt(velMs, this.frameS, spacingM) * 200) / 200;
+    smear.visible = smear.opacity > 0;
     if (blurM === this.blurM) return blurM;
     this.blurM = blurM;
     smear.opacity = 0.6 * THREE.MathUtils.smoothstep(blurM, 0.06, 0.4);
     const made = new Map<string, THREE.BufferGeometry>();
     for (const [shape, [gaugeM, top]] of this.softened) {
-      const key = `${gaugeM} ${top}`, now = made.get(key) ?? sleeperShape(gaugeM, top, blurM);
+      const key = `${gaugeM} ${top}`, now = made.get(key) ?? bothForms(gaugeM, top, blurM);
       made.set(key, now);
       for (const name of ["position", "normal", "color", "uv"]) { shape.getAttribute(name).array.set(now.getAttribute(name).array); shape.getAttribute(name).needsUpdate = true; }
     }
@@ -300,6 +316,8 @@ export class Mesher {
       if (geometry.hasAttribute("uv1")) {
         const streaks = new THREE.Mesh(geometry, this.surfaces.smear);
         streaks.renderOrder = -1;                                   // under the sleepers
+        streaks.onBeforeRender = (renderer, _scene, camera) => geometry.setDrawRange(0, finest(renderer, camera, streaks, geometry.boundingSphere!) > FINE_PX.streaks ? Infinity : 0);
+        streaks.onAfterRender = () => geometry.setDrawRange(0, Infinity);
         it.add(streaks);
       }
       return it;
@@ -313,7 +331,13 @@ export class Mesher {
       if (reach) shape.setAttribute("reach", new THREE.InstancedBufferAttribute(reach, 1));
       if (surface === "sleeper") this.softened.set(shape, [gaugeM!, top]);
     }
-    const tinted = (mesh: THREE.InstancedMesh) => { if (CASTS.has(surface)) throwsShadow(mesh); if (tint) mesh.instanceColor = new THREE.InstancedBufferAttribute(tint, 3, true); return mesh; };
+    const tinted = (mesh: THREE.InstancedMesh) => {
+      if (CASTS.has(surface)) throwsShadow(mesh);
+      if (tint) mesh.instanceColor = new THREE.InstancedBufferAttribute(tint, 3, true);
+      const { near } = shape.userData;
+      if (near) mesh.onBeforeRender = (renderer, _scene, camera) => { if (finest(renderer, camera, mesh, mesh.boundingSphere!) > FINE_PX.sleepers) shape.setDrawRange(0, near); else shape.setDrawRange(near, Infinity); };
+      return mesh;
+    };
     if (placed) return Object.assign(tinted(this.placed(shape, material, places)), { userData: { order, from } });
     const mesh = new THREE.InstancedMesh(shape, material, places.length / 5), wide = surface === "grass" ? 1.7 : 1;
     for (let i = 0; i < mesh.count; i++) {

@@ -211,8 +211,9 @@ const CLIP: readonly number[] = [0.42, 0.31, 0.25];
 /**
  * A sleeper lying across x, wearing one of the tops in their picture, with the clips that hold both rails. `blurM` is how far it
  * is carried along while one picture is taken: it is as much wider then, and softer at its edges, as a camera would show it.
+ * `far`: as it is seen from far off, as high all along and with no clips.
  */
-export function sleeperShape(gaugeM: number, top: number, blurM = 0): THREE.BufferGeometry {
+export function sleeperShape(gaugeM: number, top: number, blurM = 0, far = false): THREE.BufferGeometry {
   const { END_Y, DIP_Y, HALF_M, FOOT_M } = FORMS[top < TOPS / 2 ? "concrete" : "timber"], { smoothstep, lerp } = THREE.MathUtils;
   const pos: number[] = [], uv: number[] = [], tint: number[] = [], rail = railAt(gaugeM), end = SLEEPER_M / 2 - Math.max(0, BROAD_M - gaugeM) / 2;
   // Something `wide` moved on by `blurM` is there all the time only in its middle, and nowhere if it is moved on further than that.
@@ -225,7 +226,7 @@ export function sleeperShape(gaugeM: number, top: number, blurM = 0): THREE.Buff
   // Stains in the picture are where rails of the broad gauge lie.
   const broad = railAt(BROAD_M), across = (z: number) => Math.sign(z) * (Math.abs(z) < rail ? (Math.abs(z) / rail) * broad : broad + ((Math.abs(z) - rail) / (end - rail)) * (SLEEPER_M / 2 - broad));
   const on = ([x, , z]: Corner): [number, number] => [across(z) / SLEEPER_M + 0.5, 1 - (top + 0.5 - (Math.abs(x) > half + 1e-6 ? Math.sign(x) * FOOT_M : (x / (half || 1)) * HALF_M) / 0.142 * 0.47) / TOPS];
-  const stops: [number, number][] = [[-end, END_Y], [-rail - 0.17, SEAT_Y], [-rail + 0.17, SEAT_Y], [0, DIP_Y], [rail - 0.17, SEAT_Y], [rail + 0.17, SEAT_Y], [end, END_Y]], white = [1, 1, 1], gone = there * (1 - soft);
+  const stops: [number, number][] = far ? [[-end, END_Y], [end, END_Y]] : [[-end, END_Y], [-rail - 0.17, SEAT_Y], [-rail + 0.17, SEAT_Y], [0, DIP_Y], [rail - 0.17, SEAT_Y], [rail + 0.17, SEAT_Y], [end, END_Y]], white = [1, 1, 1], gone = there * (1 - soft);
   for (let i = 0; i + 1 < stops.length; i++) {
     const [[a, h], [b, j]] = [stops[i], stops[i + 1]], low = (y: number) => footY + soft * (y - END_Y);
     quad([[-half, h, a, there], [-half, j, b, there], [half, j, b, there], [half, h, a, there]], on, white);
@@ -239,7 +240,7 @@ export function sleeperShape(gaugeM: number, top: number, blurM = 0): THREE.Buff
     quad(s > 0 ? face.reverse() : face, on, white);
   }
   const bare = (): [number, number] => [0.5, 1 - (top + 0.5) / TOPS], w = 0.045 + blurM / 2, held = 0.045 / w;
-  for (const s of [-1, 1]) for (const out of [-1, 1]) {
+  if (!far) for (const s of [-1, 1]) for (const out of [-1, 1]) {
     // A wedge beside the foot of the rail, high at the rail.
     const z0 = s * rail + out * 0.055, z1 = s * rail + out * 0.135, [hi, lo] = [SEAT_Y + 0.04, SEAT_Y + 0.012];
     const face: Corner[] = [[-w, hi, z0, held], [w, hi, z0, held], [w, lo, z1, held], [-w, lo, z1, held]], [a, b, c, d] = face, down = (v: Corner): Corner => [v[0], SEAT_Y - 0.01, v[2], held];

@@ -52,11 +52,12 @@ test("sleepers stand at their spacing from one length of a track to the next", (
   for (let i = 1; i < places.length; i++) assert.ok(Math.abs(places[i] - places[i - 1] - 0.6) < 0.03, `${places[i - 1]} and ${places[i]}`);
 });
 
-test("a sleeper fits its gauge, and faces up", () => {
-  for (const gauge of [1.668, 1]) for (const top of [0, 7]) {
-    const shape = sleeperShape(gauge, top), at = shape.getAttribute("position"), up = shape.getAttribute("normal"), v = shape.getAttribute("uv");
+test("a sleeper fits its gauge, and faces up, near and far off", () => {
+  for (const far of [false, true]) for (const gauge of [1.668, 1]) for (const top of [0, 7]) {
+    const shape = sleeperShape(gauge, top, 0, far), at = shape.getAttribute("position"), up = shape.getAttribute("normal"), v = shape.getAttribute("uv");
     shape.computeBoundingBox();
     assert.ok(Math.abs(shape.boundingBox!.max.z - (1.3 - (1.668 - gauge) / 2)) < 1e-6);
+    assert.equal(at.count / 3, far ? 10 : 72);
     for (let i = 0; i < at.count; i++) {
       assert.ok(up.getY(i) > -1e-6, "nothing of it faces down");
       assert.ok(v.getY(i) > 1 - (top + 1) / 8 && v.getY(i) < 1 - top / 8, "and it wears one top only");

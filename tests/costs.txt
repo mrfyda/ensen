@@ -38,12 +38,12 @@ cp-ute-2240          21         21          29                 49          24778
 cp-ute-3150          20         20          25                 50          219760         106890                 219868     2426      58851
 jrw-kiha120          11         10          14                 33           87994          40036                  88194      949      27411
 
-line, 200 m of it       draws  triangles  memory kB
-open line                  46     865320      10207
-station (Cascais)          82    1113276      15249
-tunnel                     24      66096       4066
-bridge (Durrães)           48     860054      10258
-double track in a town     68     720296      10714
+line, 200 m of it       draws  triangles  triangles from 500 m  memory kB
+open line                  44     856520                835874      10210
+station (Cascais)          80    1075876                988518      15252
+tunnel                     22      57296                 36650       4069
+bridge (Durrães)           46     851254                830546      10261
+double track in a town     66     702696                661404      10717
 
 land, mapped 2026-12-25T23:27:27Z  draws  triangles  memory kB
 town                                   9     219533      20275

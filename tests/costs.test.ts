@@ -131,11 +131,14 @@ vi.spyOn(THREE.TextureLoader.prototype, "loadAsync").mockImplementation(async (f
 // ── Counting ────────────────────────────────────────────────────────────────
 /** What an eye sees: the world, and other trains (layers.ts). */
 const EYES = 1 | (1 << 3);
-/** What three.js draws of things as they are shown, whichever way the camera looks: so many times, and so many triangles. */
-function drawn(...all: THREE.Object3D[]): [draws: number, triangles: number] {
+/** A page of 1280 by 720 as the world is drawn on a screen of two points to one of it. */
+const SCREEN = { getDrawingBufferSize: (size: THREE.Vector2) => size.set(1920, 1080) };
+/** What three.js draws of things as they are shown, whichever way the camera looks: so many times, and so many triangles. `eye`: for a camera there, of what has other forms far off. */
+function drawn(all: THREE.Object3D[], eye?: THREE.Camera): [draws: number, triangles: number] {
   let draws = 0, triangles = 0;
   for (const root of all) root.traverseVisible((it) => {
     if (!(it instanceof THREE.Mesh) || !(it.layers.mask & EYES)) return;
+    if (eye) it.onBeforeRender(SCREEN as never, null as never, eye, null as never, null as never, null as never);
     const { geometry, material } = it as THREE.Mesh, { start, count } = geometry.drawRange, corners = (geometry.index ?? geometry.getAttribute("position"))?.count ?? 0;
     const times = it instanceof THREE.InstancedMesh ? it.count : geometry instanceof THREE.InstancedBufferGeometry ? geometry.instanceCount : 1;
     for (const { start: from, count: n, materialIndex = 0 } of Array.isArray(material) ? geometry.groups : [{ start: 0, count: Infinity }]) {
@@ -145,6 +148,7 @@ function drawn(...all: THREE.Object3D[]): [draws: number, triangles: number] {
       const passes = m.transparent && m.side === THREE.DoubleSide && !m.forceSinglePass ? 2 : 1;
       draws += passes; triangles += (passes * times * these) / 3;
     }
+    if (eye) it.onAfterRender(SCREEN as never, null as never, eye, null as never, null as never, null as never);
   });
   return [draws, triangles];
 }
@@ -182,10 +186,10 @@ async function costOfCab(id: string, trip?: Trip): Promise<number[]> {
   assert.ok(cab.light, `the cab of the ${id} needs maps of shadows`);
   if (displays) cab.group.add(displays.mesh);
   cab.update(STANDS, 0.05);
-  const [dark, triangles] = drawn(cab.group);
+  const [dark, triangles] = drawn([cab.group]);
   cab.update({ ...STANDS, vigilance: true }, 0.05);
   displays?.show({ main: "100", next: "80", over: true, fast: false, brakesTo: null }, 0.05);
-  return [dark, drawn(cab.group)[0], triangles, file, kept([cab.group]), await sentBy(id, cab, displays)];
+  return [dark, drawn([cab.group])[0], triangles, file, kept([cab.group]), await sentBy(id, cab, displays)];
 }
 
 /** Seconds from a stand to the next at so many pictures of the cab a second: pulling away, rolling and braking. */
@@ -241,7 +245,7 @@ async function costOfTrain(id: string): Promise<number[]> {
       eye.updateMatrixWorld();
       it.update(eye);
     });
-    return drawn(train);
+    return drawn([train]);
   };
   const other = built(false).train, near = seen(other), far = seen(other, [0, 0, 1000]);
   const { cars, train } = built(true), platform = new THREE.Mesh(new THREE.PlaneGeometry(1000, 4).rotateX(-Math.PI / 2).translate(0, 0.9, 3.6)), doors = new TrainDoors(cars, platform), mirrors = new TrainMirrors(platform);
@@ -312,7 +316,9 @@ async function costOfPlace([id, atM]: [path: string, atM: number], tile: boolean
   world.stand!(s, new THREE.Vector3(0, 2.5, 0));
   const [plants, ...made] = world.root.children.filter((it) => it instanceof THREE.Group);
   plants.visible = tile;
-  const cost = [...drawn(plants, ...made), kept(made, (t) => t.image instanceof Picture)];
+  const eye = new THREE.PerspectiveCamera(58, 16 / 9), seen = (upM: number) => { eye.position.y = upM; eye.updateMatrixWorld(); return drawn([plants, ...made], eye); };
+  world.root.updateMatrixWorld(true);
+  const cost = [...seen(2.5), ...(tile ? [] : [seen(500)[1]]), kept(made, (t) => t.image instanceof Picture)];
   world.dispose();
   return cost;
 }
