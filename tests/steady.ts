@@ -1,0 +1,258 @@
+// What the picture service (picture-service.ts) puts in a page of the game, so that two visits to one place give the same picture to
+// the last pixel: time goes by pictures and not by the clock, chance is the same each time, and the page tells when nothing more is
+// on its way. These functions run in the page, and can use nothing of this file but themselves and the types.
+
+import type { Place } from "./places.ts";
+
+/** What the page and the game's test handle hold is not typed. */
+type Page = any;
+
+export interface Told { pos: number; draws: number; triangles: number; programs: number; lacks: string }
+
+/** Before the page's own scripts, and by itself in each of its workers. `day` is the date it is, for ever. */
+export function steady(day: number, worker = "", address = location.href): void {
+  const self = globalThis as Page, real = { raf: self.requestAnimationFrame?.bind(self), now: performance.now.bind(performance), Worker: self.Worker as typeof Worker, Date }, /** The most that the game lets go by from one picture to the next. */ STEP_MS = 50, STILL = 200;
+  const S = self.__steady = {
+    /** Pictures are made one after another by themselves. */
+    going: true,
+    /** Milliseconds since the page began, for all that runs in it. */
+    time: 0, now: real.now, draws: 0, triangles: 0, programs: 0, asked: 0, made: 0, reads: 0, quiet: 0, missing: [] as string[],
+    /** Workers that draw, and whether each has come to rest. */
+    drawing: new Map<string, { still: boolean; draws: number; triangles: number }>(),
+    frame(ms = STEP_MS) {
+      const all = due, { draws, triangles } = S; due = [];
+      S.time += ms; S.draws = S.triangles = 0;
+      for (const [, run] of all) run(S.time);
+      if (!S.draws) Object.assign(S, { draws, triangles });
+    },
+    rest: (ms: number) => new Promise<void>((done) => { if (ms) { setTimeout(done, ms); return; } const c = new MessageChannel(); c.port1.onmessage = () => done(); c.port2.postMessage(0); }),
+    lacks: () => [S.asked > S.made ? `${S.asked - S.made} parts of the world` : "", S.reads ? `${S.reads} files` : "", ...[...S.drawing].filter(([, d]) => !d.still).map(([id]) => `the ${id.split(" ")[0]} to come to rest`)].filter(Boolean).join(", "),
+  };
+  let due: [number, FrameRequestCallback][] = [], ids = 0, a = 7, drawn = false, calls = 0;
+  // Each stretch of work begins with the same numbers, in whatever order they come. What is added at the end of each is for the names three.js makes of them, no two of which may be the same.
+  Math.random = () => {
+    if (!drawn) queueMicrotask(() => { a = 7; drawn = false; });
+    drawn = true;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a), own = Math.imul(++calls, 0x9e3779b1);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; own = Math.imul(own ^ (own >>> 15), 0x85ebca6b);
+    return (((t ^ (t >>> 14)) + (own >>> 20)) >>> 0) / 4294967296;
+  };
+  performance.now = () => S.time;
+  performance.setResourceTimingBufferSize(5000);
+  self.Date = class extends real.Date { constructor(...of: [number]) { super(...(of.length ? of : [day]) as [number]); } static override now() { return day; } };
+  self.requestAnimationFrame = (run: FrameRequestCallback) => { due.push([++ids, run]); if (worker && S.quiet < 0) goOn(); return ids; };
+  self.cancelAnimationFrame = (id: number) => { due = due.filter(([i]) => i !== id); };
+
+  const reading = <T>(it: Promise<T>): Promise<T> => { S.reads++; const over = () => { S.reads--; }; it.then(over, over); return it; };
+  // A worker that is started from a text of ours knows no address of its own to go on from.
+  const full = (to: RequestInfo | URL) => (typeof to === "string" ? new URL(to, address).href : to), { fetch, Request } = self;
+  self.fetch = (to: RequestInfo | URL, o?: RequestInit) => reading(fetch.call(self, full(to), o));
+  self.Request = class extends Request { constructor(to: RequestInfo | URL, o?: RequestInit) { super(full(to), o); } };
+  if (worker) { const { FontFace } = self; self.FontFace = class extends FontFace { constructor(name: string, src: string, o?: FontFaceDescriptors) { super(name, typeof src === "string" ? src.replace(/url\((["']?)([^)"']+)/g, (_, q, to) => `url(${q}${full(to)}`) : src, o); } }; }
+  for (const how of ["arrayBuffer", "blob", "json", "text"] as const) { const own = Response.prototype[how]; Response.prototype[how] = function () { return reading(own.call(this)) as Promise<never>; }; }
+  if (!worker) {
+    const { set, get } = Object.getOwnPropertyDescriptor(HTMLImageElement.prototype, "src")!;
+    Object.defineProperty(HTMLImageElement.prototype, "src", { get, set(to) { void reading(new Promise<void>((done) => { for (const over of ["load", "error"]) this.addEventListener(over, () => done(), { once: true }); })); set!.call(this, to); } });
+  }
+
+  for (const gl of [self.WebGL2RenderingContext?.prototype].filter(Boolean)) {
+    const count = (name: string, of: (a: number[]) => number) => { const own = gl[name]; gl[name] = function (...args: number[]) { S.draws++; if (args[0] === 4) S.triangles += of(args) / 3; return own.apply(this, args); }; };
+    count("drawElements", (v) => v[1]); count("drawArrays", (v) => v[2]); count("drawRangeElements", (v) => v[3]);
+    count("drawElementsInstanced", (v) => v[1] * v[4]); count("drawArraysInstanced", (v) => v[2] * v[3]);
+    const link = gl.linkProgram; gl.linkProgram = function (p: WebGLProgram) { S.programs++; link.call(this, p); };
+  }
+
+  const line = new BroadcastChannel("steady"), module = (code: string) => URL.createObjectURL(new Blob([code], { type: "text/javascript" }));
+  if (!worker) line.onmessage = ({ data: { id, ...rest } }) => { if (S.drawing.has(id)) S.drawing.set(id, rest); };
+  self.Worker = class extends real.Worker {
+    private readonly id: string;
+    constructor(url: string | URL, o?: WorkerOptions) {
+      const id = `${o?.name || "worker"} ${++ids}-${Math.round(real.now() * 1000)}`, from = new URL(url, address).href;
+      // What is imported first is run first, and a message that comes meanwhile waits for both.
+      super(module(`import ${JSON.stringify(module(`(${steady})(${day}, ${JSON.stringify(id)}, ${JSON.stringify(from)})`))}; import ${JSON.stringify(from)};`), { ...o, type: "module" });
+      this.id = id;
+      this.addEventListener("message", ({ data }) => { if (data?.made || (data?.failed && data.wanted)) S.made++; S.missing.push(...(data?.missing ?? []), ...(data?.failed ? [String(data.failed)] : [])); });
+    }
+    override postMessage(m: Page, more?: Page) {
+      if (m?.make) S.asked++;
+      if (S.drawing.has(this.id) || (Array.isArray(more) && more.some((v) => v instanceof OffscreenCanvas))) S.drawing.set(this.id, { still: false, draws: 0, triangles: 0 });
+      super.postMessage(m, more);
+    }
+    override terminate() { S.drawing.delete(this.id); super.terminate(); }
+  };
+
+  /** The page's goes on until somebody else makes its pictures; a worker's until nothing has come for a while. */
+  function loop() {
+    if (!worker) { if (S.going) { S.frame(1000 / 60); real.raf(loop); } return; }
+    S.frame();
+    S.quiet = S.asked > S.made || S.reads ? 0 : S.quiet + 1;
+    if (S.quiet < STILL) { if (S.quiet && S.quiet < STILL - 4) void S.rest(0).then(loop); else real.raf(loop); return; }
+    S.quiet = -1;
+    line.postMessage({ id: worker, still: true, draws: S.draws, triangles: S.triangles });
+  }
+  function goOn() {
+    if (S.quiet >= 0) { S.quiet = Math.min(S.quiet, 1); return; }
+    S.quiet = 0;
+    line.postMessage({ id: worker, still: false, draws: 0, triangles: 0 });
+    real.raf(loop);
+  }
+  if (!worker) { real.raf(loop); return; }
+  S.quiet = -1;
+  // Only what has a canvas makes pictures, and a worker of a worker could not.
+  self.addEventListener("message", ({ data }: MessageEvent) => { if (S.draws || Object.values(data ?? {}).some((v) => v instanceof OffscreenCanvas)) goOn(); });
+}
+
+/** Until the world is there and all that was asked for has come. Called again while files are on their way. */
+export async function arrive(p: Place, fresh: boolean): Promise<void> {
+  const w = window as Page, S = w.__steady, e = w.__ensen, until = async (there: () => boolean, apartMs = 8) => { while (!there()) { S.frame(filmed() ? apartMs : undefined); await S.rest(apartMs); } };
+  // A film comes in the time that it takes.
+  const filmed = () => e?.shows === "film";
+  S.going = false;
+  if (S.unpaused) { S.unpaused = false; dispatchEvent(new KeyboardEvent("keydown", { key: "p" })); }
+  S.cover ??= document.head.appendChild(document.createElement("style"));
+  S.cover.textContent = p.display || !e ? "" : "body *:not(:has(canvas)):not(canvas), #view.over-3d { visibility: hidden !important }";
+  const world = () => {
+    const v = e.outside;
+    if (v && !v.__held) {
+      const { at, go } = v, { camera, world } = v.stands, own = camera.updateMatrixWorld;
+      v.__held = true;
+      v.at = (day: Date, lat: number, lon: number) => { S.sun = [day, lat, lon]; at.call(v, S.moment ? new Date(S.moment) : day, lat, lon); };
+      v.__at = at.bind(v);
+      v.go = (to: string, m: number, velMs: number, eye: unknown) => go.call(v, to, m, velMs, eye, true);
+      // The view moves its camera before each picture: this has the last word.
+      camera.updateMatrixWorld = function (force: boolean) {
+        if (S.camera) {
+          const { from, to, fov, tail } = S.camera, { line } = world, s = line.fromEngine(e.pos), nose = line.at(s);
+          const place = ([ahead, right, up]: number[]) => { const q = line.at(s + ahead - (tail ? v.trainM : 0)); return [q.x + Math.sin(q.heading) * right - nose.x, q.z - nose.z + up, -(q.y - Math.cos(q.heading) * right - nose.y)]; };
+          this.position.set(...place(from)); this.near = 0.1; this.fov = fov; this.updateProjectionMatrix();
+          this.up.set(0, 1, 0); this.lookAt(...place(to));
+        }
+        own.call(this, force);
+      };
+    }
+    return v;
+  };
+  const key = (key: string) => { for (const type of ["keydown", "keyup"]) dispatchEvent(new KeyboardEvent(type, { key, bubbles: true })); };
+  const here = () => (filmed() ? e.source.decoded.has(e.frameIdx) : !e.waiting && !!world()?.readyAt(e.pos));
+  if (e) {
+    S.moment = p.moment ?? null;
+    if (!filmed()) await until(() => !!world());
+    if (fresh || S.place !== p.at) {
+      const stops = e.DRIVE.legs[e.leg].runner.stations, stop = stops.find((s: { name: string }) => s.name === p.at);
+      if (typeof p.at === "string" && !stop) throw new Error(`no station ${p.at}, but ${stops.map((s: { name: string }) => s.name).join(", ")}`);
+      e.seekTo(stop ? stop.km * 1000 : p.at ?? e.pos);
+      S.place = p.at;
+    }
+    for (let n = 1; filmed() && !here(); n++) { if (n % 300 === 0) e.seekTo(e.pos); S.frame(10); await S.rest(10); }
+    await until(here);
+    if (fresh && p.doors) {
+      const s = e.service, view = s.view;
+      s.view = () => ({ ...view.call(s), doorsOpen: p.doors === "open" });
+      S.frame();
+      for (let i = 0; i < 100; i++) world().pass(0.05);
+    }
+    if (fresh && p.drive) {
+      const from = e.pos;
+      key("p"); e.autopilot(20);
+      // The last of it in single steps, or the train would stand where the world happened to be ready.
+      const metres = p.drive === "home" ? Infinity : p.drive;
+      await until(() => e.finished || e.pos - from >= metres - 60, 2);
+      e.autopilot(1);
+      await until(() => e.finished || e.pos - from >= metres, 2);
+      e.autopilot(null);
+      if (!e.finished) key("p"); else await until(() => !!document.querySelector("#debrief, .debrief"));
+    }
+    const view = typeof p.view === "string" ? p.view : p.view ? "behind" : "driver";
+    S.camera = typeof p.view === "object" ? p.view : null;
+    if (!e.finished) for (let i = 0; i < 6 && (S.camera ? e.view === "driver" : e.view !== view); i++) { const was = e.view; key("c"); for (let n = 0; n < 400 && e.view === was; n++) { S.frame(); await S.rest(4); } }
+    if (S.camera && e.view === "driver") S.missing.push("a place for a camera outside, as in a tunnel");
+    e.cab?.face(...(p.head ?? [0, 0, 58]));
+    await until(here);
+  }
+  if (fresh && (p.keys || p.run)) {
+    for (const k of p.keys ?? []) { key(k); S.frame(); await S.rest(0); }
+    if (p.run) await new Function("__ensen", `return (async () => { ${p.run} })()`)(e);
+  }
+  // What came is put in the world a little in each picture.
+  const things = () => { let n = 0; e?.outside?.stands.world.root.traverse(() => n++); return n; };
+  for (let had = -1, same = 0; same < 3 || S.lacks();) {
+    for (let i = 0; i < 4; i++) S.frame();
+    await S.rest(S.lacks() ? 12 : 0);
+    const now = things(); same = now === had ? same + 1 : 0; had = now;
+  }
+  // Other trains are made ready a little in each picture too, by one that is known only from within.
+  if (e && !S.watches) {
+    const from = performance.getEntriesByType("resource").find(({ name }) => /\/train-forms\.ts/.test(name));
+    if (from) {
+      const { prototype: forms } = (await import(from.name)).TrainForms, { work } = forms;
+      forms.work = function () { S.forms = this; work.call(this); };
+      S.watches = true;
+      S.frame();
+      if (!S.forms?.queue) S.missing.push("word of whether other trains are ready: steady.ts does not know train-forms.ts any more");
+    }
+  }
+  for (let ready = !e; !ready;) {
+    S.frame();
+    const { queue } = S.forms ?? {};
+    let over = !queue;
+    void queue?.then(() => { over = true; });
+    await S.rest(0);
+    while (!over) { S.frame(); for (let i = 0; i < 40 && !over; i++) { S.forms.work(); await S.rest(0); } }
+    ready = S.forms?.queue === queue;
+  }
+  await document.fonts.ready;
+  // The menu says what it is waiting for, and brings some things only when one has stayed for a moment.
+  if (!e) {
+    let news = S.now(), said = "";
+    await until(() => {
+      const says = document.body.innerText;
+      if (says !== said || S.lacks() || document.querySelector("#behind .backdrop:not(.there)")) { news = S.now(); said = says; }
+      return S.now() - news > 900;
+    }, 30);
+  }
+}
+
+/** Draws anew what is kept from one picture to the next, and goes on until the picture stands still. */
+export async function settle(p: Place): Promise<Told> {
+  const w = window as Page, S = w.__steady, e = w.__ensen, v = e?.outside, wide = 320, high = 180;
+  if (v && S.sun) {
+    const [day, lat, lon] = S.sun, moment = S.moment ? new Date(S.moment) : day;
+    v.__at(new Date(+moment + 43_200_000), lat, lon); v.__at(moment, lat, lon);
+    if (e.shows === "world" && !e.finished) v.inCab(e.view === "driver");
+  }
+  const ctx = (S.small ??= new OffscreenCanvas(wide, high).getContext("2d", { willReadFrequently: true })) as OffscreenCanvasRenderingContext2D;
+  const look = () => {
+    ctx.clearRect(0, 0, wide, high);
+    for (const c of document.querySelectorAll("canvas")) if (c.width && c.height && getComputedStyle(c).display !== "none") ctx.drawImage(c, 0, 0, wide, high);
+    return ctx.getImageData(0, 0, wide, high).data;
+  };
+  // Some things go by the time and come at once, others by the picture.
+  const jumps = e?.shows !== "film";
+  if (jumps) S.frame(20_000);
+  for (let i = 0; i < 100; i++) { S.frame(); await S.rest(0); if (i % 10 === 9) look(); }
+  let before = look(), still = false;
+  for (let i = 0; i < 30 && !still; i++) {
+    // Signals flash, and after a second they are as they were.
+    for (let k = 0; k < 20; k++) S.frame();
+    const now = look(); let n = 0, most = 0;
+    for (let k = 0; k < now.length; k++) { const d = Math.abs(now[k] - before[k]); if (d) { n++; most = Math.max(most, d); } }
+    still = (n <= 12 && most <= 3) || e?.vel > 0; before = now;
+    await S.rest(0);
+  }
+  // What blinks does it by the time.
+  if (jumps) S.frame(60_000 - (S.time % 60_000));
+  S.frame(0);
+  // The display of a game that is paused says so: it goes on, by no time at all.
+  if (e && p.display && !e.finished) { for (const type of ["keydown", "keyup"]) dispatchEvent(new KeyboardEvent(type, { key: "p" })); for (let i = 0; i < 4; i++) { S.frame(0); await S.rest(0); } S.unpaused = true; }
+  const all = [S, ...S.drawing.values()], sum = (k: "draws" | "triangles") => Math.round(all.reduce((n, d) => n + d[k], 0));
+  return { pos: e?.pos ?? 0, draws: sum("draws"), triangles: sum("triangles"), programs: S.programs, lacks: [still ? "" : "the picture to stand still", ...new Set(S.missing)].filter(Boolean).join(", ") };
+}
+
+/** So many pictures from the seat, each a step further on, as on a screen of 120 a second: to look for flicker. */
+export function passing([n, stepM, velMs]: NonNullable<Place["passing"]>): string[] {
+  const { __ensen: e, __steady: S } = window as Page, view = e.outside, eye = { seat: { behind: 1.6, up: 2.6, right: 0 }, position: { x: 0, y: 0, z: 0 }, yaw: 0, pitch: -0.2, fov: 58 };
+  view.inCab(true);
+  S.frame();
+  return Array.from({ length: n }, (_, i) => { view.follow(e.pos + i * stepM, velMs); view.renderFrom(e.pos + i * stepM, velMs, eye); return view.canvas.toDataURL("image/png").split(",")[1]; });
+}

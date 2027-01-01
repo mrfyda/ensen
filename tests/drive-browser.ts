@@ -8,7 +8,7 @@
 //  that does not get home.
 //
 //    --url URL        where the game is served   (http://localhost:5173/)
-//    --chrome FILE    the browser to use         ($CHROME, or the Chrome that is installed)
+//    --firefox        instead of Chrome
 //    --country japan  another country's trains
 //    --speed N        steps of 50 ms a frame, 0 for real time        (20)
 //    --change S       drive each twice, the second time with F pressed every so many seconds: the film,
@@ -28,6 +28,8 @@ import { timetabledService } from "../src/content/timetabled-service.ts";
 import { trafficAt, trainsAround } from "../src/content/traffic-services.ts";
 import { createServiceRunner } from "../src/engine/service-runner.ts";
 import { drive } from "./drive.ts";
+import { browse, complaints } from "./game-page.ts";
+import { alone } from "./pictures.ts";
 import { filesOf, openSignals, openSources } from "./sources.ts";
 
 import type { Scorecard } from "../src/engine/service-runner.ts";
@@ -47,7 +49,7 @@ const DEFAULT = [
 const { values: o, positionals } = parseArgs({
   allowPositionals: true,
   options: {
-    url: { type: "string", default: "http://localhost:5173/" }, chrome: { type: "string", default: process.env.CHROME }, speed: { type: "string", default: "20" },
+    url: { type: "string", default: "http://localhost:5173/" }, firefox: { type: "boolean", default: false }, speed: { type: "string", default: "20" },
     metres: { type: "string" }, shots: { type: "string" }, every: { type: "string", default: "0" }, outside: { type: "boolean", default: false }, change: { type: "string" }, country: { type: "string" },
   },
 });
@@ -71,14 +73,12 @@ async function withoutScreen(number: number, date: string, from?: string, to?: s
   return cards;
 }
 
-const { chromium } = await import("playwright-core");
-const browser = await chromium.launch({ ...(o.chrome ? { executablePath: o.chrome } : { channel: "chrome" }), args: ["--enable-gpu", ...(process.platform === "darwin" ? ["--use-angle=metal"] : [])] });
+await alone(120);
+const browser = await browse({ firefox: o.firefox });
 let bad = 0, leftAlone = "";
 for (const train of positionals.length ? positionals : DEFAULT) for (const changing of o.change ? [false, true] : [false]) {
   const [number, date, from, to] = train.split("/"), filmed = !date, problems: string[] = [], began = performance.now();
-  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
-  page.on("pageerror", (e) => problems.push(`page error: ${e.message}`));
-  page.on("console", (m) => { if (["error", "warning"].includes(m.type()) && !/GPU stall|status of 404/.test(m.text())) problems.push(`${m.type()}: ${m.text().slice(0, 300)}`); });
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 } }), said = complaints(page);
   const shot = async (what: string) => { if (o.shots) await page.screenshot({ path: path.join(o.shots, `${number}-${what}.jpg`), type: "jpeg", quality: 85 }); };
   try {
     const query = new URLSearchParams({ ...(o.country ? { country: o.country } : {}), ...(filmed ? { route: number } : { service: number, date }), ...(from ? { from } : {}), ...(to ? { to } : {}) });
@@ -128,6 +128,7 @@ for (const train of positionals.length ? positionals : DEFAULT) for (const chang
     problems.push(err instanceof Error ? err.message.split("\n")[0] : String(err));
     console.log(`FAILED ${train}`);
   }
+  problems.push(...said);
   for (const p of [...new Set(problems)].slice(0, 8)) console.log(`         ${p}`);
   if (problems.length) bad++;
   await page.close();

@@ -1,5 +1,5 @@
 // ─────────────────────────────────────────────────────────────────────────
-//  node tests/menu-map.ts [http://localhost:5173/] [--firefox FILE] [--busy N] [--pictures DIR]
+//  node tests/menu-map.ts [http://localhost:5173/] [--firefox] [--busy N] [--pictures DIR]
 //
 //  Does the menu's map hold together while it moves? Chooses one train after the other in
 //  Drive, takes pictures of the way there, and measures in them how far the ring of each
@@ -12,8 +12,9 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 
 import { browse } from "./game-page.ts";
+import { alone } from "./pictures.ts";
 
-const { values: o, positionals: [url = "http://localhost:5173/"] } = parseArgs({ allowPositionals: true, options: { firefox: { type: "string" }, busy: { type: "string", default: "0" }, pictures: { type: "string" } } });
+const { values: o, positionals: [url = "http://localhost:5173/"] } = parseArgs({ allowPositionals: true, options: { firefox: { type: "boolean", default: false }, busy: { type: "string", default: "0" }, pictures: { type: "string" } } });
 /** By night, for the land is dark then and the line is not. A bend of the line at a ring is measured as up to 3 px. */
 const AT = "2026-12-30T21:16:00Z", TRAINS = 5, FLIGHT_MS = 1500, MOST_PX = 4;
 
@@ -56,6 +57,7 @@ async function apart(picture: string): Promise<number[]> {
   });
 }
 
+await alone();
 const browser = await browse({ firefox: o.firefox }), page = await browser.newPage({ viewport: { width: 1280, height: 800 } }), pictures: string[] = [];
 let worst = 0;
 try {

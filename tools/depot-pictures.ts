@@ -11,6 +11,7 @@ import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "
 import { parseArgs } from "node:util";
 
 import { browse } from "../tests/game-page.ts";
+import { alone } from "../tests/pictures.ts";
 import { inDepot } from "./depot-units.ts";
 
 const SCALE = 32, QUALITY = 0.72;
@@ -20,6 +21,7 @@ const root = new URL("../", import.meta.url), dir = new URL("assets/menu/depot/"
 const units = inDepot((path) => readFileSync(new URL(path, root), "utf8"), (path) => readdirSync(new URL(path, root)).filter((name) => existsSync(new URL(`${path}/${name}`, root))));
 writeFileSync(new URL("depot.json", dir), `[\n${units.map((u) => JSON.stringify(u)).join(",\n")}\n]\n`);
 
+await alone();
 const browser = await browse();
 let bytes = 0;
 try {
