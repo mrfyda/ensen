@@ -9,11 +9,10 @@
 
 import * as THREE from "three";
 
-import { PlatformSearch, turnAbout } from "./doors.ts";
+import { fold, PlatformSearch } from "./doors.ts";
 import { join, joinCar } from "./joining.ts";
 
-import type { BySide } from "./doors.ts";
-import type { Hinge } from "./gltf.ts";
+import type { BySide, FoldHinge } from "./doors.ts";
 import type { Piece } from "./joining.ts";
 
 /** How near a stop they come out (m), above what speed they go in again (m/s), and how long that takes (s). ASSUMED, by those films. */
@@ -25,7 +24,7 @@ const BACK_M = 6;
 export interface Calling { velMs: number; stopM: number; doorsOpen: boolean }
 
 /** `withDoors`: it is out only while the doors are open, and only where the platform is. */
-type MirrorHinge = Hinge & { withDoors?: boolean };
+type MirrorHinge = FoldHinge & { withDoors?: boolean };
 /** Where something turns, if it is a mirror that folds. */
 const hingeOf = (it: THREE.Object3D): MirrorHinge | undefined => (it instanceof THREE.Mesh && it.name.startsWith("mirror-") ? it.geometry.userData.hinge : undefined);
 export const isMirror = (it: THREE.Object3D): boolean => !!hingeOf(it);
@@ -85,8 +84,7 @@ export class TrainMirrors {
       const to = Number(it.hinge.withDoors ? doorsOpen && this.platform[it.side] : this.calls);
       if (it.out === to) continue;
       it.out = Number.isNaN(it.out) ? to : THREE.MathUtils.clamp(it.out + (Math.sign(to - it.out) * seconds) / TAKES_S, 0, 1);
-      const { inDeg, outDeg } = it.hinge;
-      turnAbout(it.mesh, it.hinge, THREE.MathUtils.degToRad(THREE.MathUtils.lerp(inDeg, outDeg, THREE.MathUtils.smoothstep(it.out, 0, 1))));
+      fold(it.mesh, it.hinge, THREE.MathUtils.smoothstep(it.out, 0, 1));
     }
     if (this.folded && this.out) this.folded.visible = !(this.out.visible = this.all.some(({ out }) => out > 0));
   }

@@ -8,7 +8,6 @@ from front import HOLLOW, HOOD_INK, RED_DULL, panel
 from plan import *  # noqa: F403
 from shell import END, Cheek
 
-MIRROR_PIN, MIRROR_OUT = (9.120, 1.290), 47                 # the pin and the degrees: off 5618 at Entroncamento, where it stands 0.16 m past the front
 LEDGE_Y = 3.205                                             # the upper edge of the sheets between the cabs
 
 
@@ -125,23 +124,64 @@ def slots(kit, skin):
 
 
 def mirror(kit, skin, s):
-    """The cover that swings out with a mirror on its back, over a hollow; and the hole its arms come out of."""
-    hatch = np.array(HATCH)
-    holes = [hollow(kit, skin, grown(hatch, 0.001), 0.050, RED_GAP, RED_GAP), hollow(kit, skin, np.array(HATCH_HOLE), 0.050, RED, RED.but(colour="#6d0a0e"))]
-    name = f"mirror-{'right' if s > 0 else 'left'}"
+    """The cover that swings out with a mirror on its back, the arm that carries it, and the hollow it closes. ASSUMED: the outline of the glass, which no photograph shows."""
     whole, kit.fine = kit.fine, 1.0                         # one form for near by and far
-    lid = grown(hatch, -0.005)
-    skin.plate(kit, name, lid, 0.014, RED, -0.010, edge=0.002, back=True)
-    skin.sweep(kit, name, grown(lid, -0.020), [(0.0, -0.0125), (0.006, -0.0145), (0.012, -0.0102)], RUBBER)
-    v, f = cut(grown(lid, -0.018))
-    kit.add(name, skin.at(v[:, 0], v[:, 1], -0.0125), [t[::-1] for t in skin._way(f)], CHROME.but(rough=0.04), -skin.normal(v[:, 0], v[:, 1]))
-    for y in (3.075, 3.140):
-        rod(kit, name, (MIRROR_PIN[0], y, s * MIRROR_PIN[1]), skin.at(8.90, y, -0.022), 0.010, RED, 4)
+    hole = hollow(kit, skin, HATCH_HOLE, HATCH_DEEP, HATCH_WALL, HATCH_FLOOR, step_=3)
+    skin.plate(kit, "body", [(8.627, 3.099), (8.688, 3.099), (8.688, 3.168), (8.627, 3.168)], 0.004, RED, -0.044, edge=0.001)
+    for y in (3.114, 3.153):
+        lathe(kit, "body", skin.at(8.668, y, -0.040), skin.normal(8.668, y), [(0.006, 0), (0, 0.003)], STEEL, 5)
+    rod(kit, "body", skin.at(8.778, 2.772, 0.004 - HATCH_DEEP), skin.at(8.716, 3.048, -0.046), 0.004, RED, 4)
+    cover(kit, skin, s)
+    arm(kit, s)
     kit.fine = whole
-    kit.hinges[name] = dict(x=MIRROR_PIN[0], z=s * MIRROR_PIN[1], inDeg=0, outDeg=s * MIRROR_OUT)
     if kit.fine > 0.5:
         skin.line(kit, "body", [(8.627, 3.090), (8.760, 2.808)], RED_GAP, 0.003, 0.0006)
-    return holes
+    return [hole]
+
+
+def cover(kit, skin, s):
+    name = f"mirror-{'right' if s > 0 else 'left'}"
+    lid = grown(np.array(HATCH), -0.005)
+    skin.plate(kit, name, lid, 0.010, RED, -0.009, edge=0.002, back=True)
+    for x, ys in ((8.928, (3.124, 3.025, 2.925, 2.826)), (8.776, (3.117, 3.018, 2.920, 2.819))):
+        for y in ys:
+            lathe(kit, name, skin.at(x, y, 0.0011), skin.normal(x, y), [(0.0035, 0), (0, 0.0004)], HATCH_WALL, 5)
+    pane = np.array([(8.966, 2.760), (8.963, 3.036), (8.768, 3.036), (8.770, 2.820), (8.797, 2.760)])
+    skin.sweep(kit, name, pane, [(-0.008, -0.0165), (-0.006, -0.0185), (0.0, -0.0175), (0.001, -0.009)][::-1], RUBBER)
+    v, f = cut(grown(pane, -0.007))
+    kit.add(name, skin.at(v[:, 0], v[:, 1], -0.0168), [t[::-1] for t in skin._way(f)], CHROME.but(rough=0.04), -skin.normal(v[:, 0], v[:, 1]))
+    (x, z), (px, pz) = ELBOW, POST
+    rod(kit, name, (x, 3.050, s * z), (x, 3.142, s * z), 0.009, RED, 6)
+    for y in (3.056, 3.136):                                # what it is held by
+        rod(kit, name, (x, y, s * z), skin.at(x - 0.02, y, -0.009), 0.007, RED, 4)
+    kit.hinges[name] = dict(x=x, z=s * z, inDeg=0, outDeg=s * COVER_OUT, onX=px, onZ=s * pz, onDeg=-s * ARM_OUT)
+
+
+def arm(kit, s):
+    """A sheet with two holes between a level flange and one that slopes, on a tube round the post, with a bar and a cable under it."""
+    name = f"mirror-arm-{'right' if s > 0 else 'left'}"
+    post, end = np.array(POST), np.array(ELBOW)
+    long = np.hypot(*(end - post))
+    u = (end - post) / long
+    back = np.array([u[1], -u[0]])                          # away from the cover, which is ahead when it is out
+    at = lambda a, y, h: np.stack(np.broadcast_arrays(post[0] + u[0] * a + back[0] * h, y, s * (post[1] + u[1] * a + back[1] * h)), -1)
+    foot, top = 3.095, lambda a: 3.165 - 0.033 * np.asarray(a) / long
+    web = [(0, foot), (long, foot), (long, top(long)), (0, top(0))]
+    holes = [[(0.030, foot + 0.014), (0.082, foot + 0.010), (0.070, foot + 0.046), (0.034, foot + 0.050)], [(0.108, foot + 0.009), (0.172, foot + 0.009), (0.172, foot + 0.024), (0.108, foot + 0.036)]]
+    plate(kit, name, web, 0.003, lambda a, y, h: at(a, y, h), RED, [np.array(h) for h in holes], edge=0, back=True)
+    shelf = [(0, 0), (long, 0), (long - 0.006, 0.026), (0, 0.030)]
+    plate(kit, name, shelf, 0.004, lambda a, h, k: at(a, foot + k, h), RED, edge=0, back=True)
+    plate(kit, name, shelf, 0.004, lambda a, h, k: at(a, top(a) - k, h), RED, edge=0, back=True)
+    rod(kit, name, at(0, 3.045, 0), at(0, 3.168, 0), 0.011, RED, 8)
+    plate(kit, name, [(0.085, 3.052), (long, 3.052), (long, 3.092), (0.085, 3.092)], 0.005, lambda a, y, h: at(a, y, h - 0.018), HATCH_WALL, edge=0, back=True)
+    tube(kit, name, [at(0.004, 3.060, 0.012), at(0.045, 3.034, 0.016), at(0.110, 3.024, 0.014), at(long - 0.01, 3.060, 0.006)], 0.0035, RUBBER, 4, 3)
+    # The strip that fills the corner beside the cover while that is in.
+    strip = lambda x, y, h: np.stack(np.broadcast_arrays(x, y, s * (post[1] + h)), -1)
+    bent = np.array([(8.739, 0.0445), (8.706, 0.0445), (8.698, 0.036), (8.696, 0.012)])
+    for (x0, h0), (x1, h1) in zip(bent, bent[1:]):
+        for way in (1, -1):
+            kit.add(name, [strip(x0, 3.057, h0), strip(x1, 3.057, h1), strip(x1, 3.167, h1), strip(x0, 3.167, h0)], [(0, 1, 2, 3)[::way]], RED)
+    kit.hinges[name] = dict(x=POST[0], z=s * POST[1], inDeg=0, outDeg=-s * ARM_OUT)
 
 
 def step(kit, skin, s):

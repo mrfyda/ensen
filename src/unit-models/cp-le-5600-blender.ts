@@ -9,7 +9,7 @@
 
 import * as THREE from "three";
 
-import { formsOf, looseOf, meshOf, onSheet, within } from "./blender-unit.ts";
+import { bodyForms, bodyOf, looseOf, meshOf, onSheet, within } from "./blender-unit.ts";
 import { blenderCoaches } from "./coach-corail-blender.ts";
 import { cpRibbon } from "./cp-logo.ts";
 import intercidades, { COACHES, LOCO_M, NUMBER } from "./cp-le-5600.ts";
@@ -151,8 +151,7 @@ async function blenderLocomotive(): Promise<(leads: boolean) => THREE.Group> {
   const letters = new THREE.MeshStandardMaterial({ map: canvasTexture(SHEET.wide, SHEET.high, paintMarks, true), transparent: true, roughness: 0.5, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
 
   /** The painted shapes in their two forms, with what may be left out of them: lenses, mirrors, coupling and hoses. */
-  const solid = ["", "-afar"].map((form) => formsOf(new Map(all.flatMap(([name, geometry]) =>
-    !name.endsWith("-afar") && /^(body|lens|mirror|free|held)/.test(name) ? [[name, shapes.get(`loco.${name}${form}`) ?? geometry] as const] : []))));
+  const solid = bodyForms(shapes, "loco", /^(lens-.+|mirror-.+|free|held-(ahead|behind))$/);
   const marks = join(all.flatMap(([name, [geometry]]) => {
     const [, what, side, behind] = /^mark-([a-z]+)(?:-(right|left))?(-behind)?$/.exec(name) ?? [];
     if (!what) return [];
@@ -163,10 +162,9 @@ async function blenderLocomotive(): Promise<(leads: boolean) => THREE.Group> {
   }));
 
   return (leads) => {
-    const loco = new THREE.Group(), body = new THREE.LOD(), lit = /^lens-head-(left|right|top-left|top-right)$/;
+    const loco = new THREE.Group(), lit = /^lens-head-(left|right|top-left|top-right)$/;
     const apart = (name: string) => (leads ? lit.test(name) || name.startsWith("mirror") || name === "held-ahead" : name === "free");
-    solid.forEach((form, i) => body.addLevel(meshOf("body", form(apart), own), i * AFAR_M, 0.06));
-    loco.add(body);
+    loco.add(bodyOf(solid, apart, own, AFAR_M));
     for (const [name, geometry] of all) {
       const material = name === "glass" ? M.glass : name === "cover-glass" ? M.cover : leads && lit.test(name) ? M.head : leads && name.startsWith("mirror") ? own : null;
       if (material) for (const g of material === M.glass || material === M.cover ? flat.get(`loco.${name}`)! : geometry) loco.add(meshOf(name, g, material));

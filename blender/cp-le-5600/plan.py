@@ -40,7 +40,12 @@ STEP = (7.249, 7.697, 1.164, 1.348)
 SLOTS = ((7.833, 7.971), (6.973, 7.110))                    # two hollows with a rail between them: from, to
 SLOT_Y = (1.231, 1.478, 1.510, 2.742)
 HATCH = [(8.978, 2.747), (8.974, 3.089), (8.929, 3.173), (8.758, 3.172), (8.762, 2.813), (8.792, 2.747)]      # the cover with the mirror on its back
-HATCH_HOLE = [(8.742, 3.172), (8.622, 3.172), (8.625, 3.094), (8.691, 3.094), (8.692, 3.050), (8.742, 3.055)]
+# What it lies over, a good way deep, with the corner behind it that its arm comes out of.
+HATCH_HOLE = [(8.978, 2.746), (8.974, 3.090), (8.929, 3.174), (8.622, 3.173), (8.625, 3.094), (8.691, 3.094), (8.692, 3.050), (8.760, 3.050), (8.763, 2.813), (8.792, 2.746)]
+HATCH_DEEP = 0.088
+# Out, as 5611 (2022), 5605 (2014) and 5603 (2019) have it: its lower corner ahead is then at x 8.70, z 1.505, and it has turned by 44 degrees.
+# No one pin does that. An arm turns on a post in the hollow, and the cover on the end of the arm, whose place is that of the cover folded in.
+POST, ELBOW, ARM_OUT, COVER_OUT = (8.726, 1.342), (8.921, 1.349), 116, 44
 PORTS = ((8.416, 1.137, 0.129), (2.370, 1.344, 0.100), (-2.340, 1.344, 0.100))       # round sockets for the depot's supply
 SIDE_STEP_Y = 1.214
 
@@ -78,6 +83,7 @@ FRIT = Paint("#14171b", 0.07, 0, 0.15)
 GAP = Paint("#0b0b0c", 0.9, 0, 0.2)
 DARK = Paint("#0e0f10", 0.92, 0, 0.3)
 RED_GAP = Paint("#3a0507", 0.8, 0, 0.5)
+HATCH_FLOOR, HATCH_WALL = Paint("#960e17", 0.7, 0, 0.5), Paint("#720b12", 0.8, 0, 0.5)
 STEEL = Paint("#b4b5b2", 0.30, 0.85, 0.45)
 TREADPLATE = Paint("#6c6f71", 0.55, 0.55, 0.9)
 GRILLE = Paint("#41474c", 0.60, 0.1, 0.5)
