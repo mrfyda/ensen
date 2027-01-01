@@ -56,7 +56,7 @@ fn skyBarred(here: vec3f, way: vec3f, m: texture_2d<f32>, s: sampler) -> f32 {
   return barred;
 }`, [names]);
 const PX = (0.83 / 4096).toFixed(8);
-const sunlight = T.wgslFn(`fn sunlight(here: vec3f, faces: vec3f, eye: vec3f, m: texture_depth_2d, s: sampler_comparison) -> f32 {
+export const sunlight = T.wgslFn(`fn sunlight(here: vec3f, faces: vec3f, eye: vec3f, m: texture_depth_2d, s: sampler_comparison) -> f32 {
   var lit = 0.0; var left = 1.0; let far = distance(here, eye);
   for (var i = select(select(2, 1, far < air.value[air_sunFar + 1].x), 0, far < air.value[air_sunFar].x); i < 3; i++) {
     let at = sunPlace(i, here + faces * air.value[air_sunOff + i].x); let w = left * sunIn(at);
@@ -172,4 +172,31 @@ export function dome(m: THREE.Material): N {
   // Not `fragmentNode`: DirectRenderPipeline does no tone mapping of that.
   it.colorNode = T.vec4(skyThatWay(T.varying(T.positionGeometry), at("disc"), at("calm"), map, T.sampler(map)), 1);
   return it;
+}
+
+/** How much of the sky a place sees that faces no way. */
+export function skyOnly(here: N): N { const map = T.texture(pictures.sky!); return skyAsked(here, T.vec3(0), map, T.sampler(map)); }
+const skyAsked = T.wgslFn("fn skyAsked(here: vec3f, faces: vec3f, m: texture_2d<f32>, s: sampler) -> f32 { return skylight(here, faces, m, s); }", [SKY]);
+
+/** Leaves, which the sun comes round and through (plant-look.ts's LEAVES_LIT). `lit`: what was asked at their corners already. */
+class LeavesLighting extends THREE.PhysicalLightingModel {
+  out: N; shade: N; lit: { sun: N; sky: N } | null = null;
+  override isRequired(): boolean { return true; }
+  override direct(light: N, builder: N): void {
+    if (!light.lightNode?.light?.isDirectionalLight) { super.direct(light, builder); light.reflectedLight.directSpecular.mulAssign(1); return; }
+    const sunward = toWorld(light.lightDirection).toVar(), map = pictures.sun && T.texture(pictures.sun);
+    const seen = this.lit?.sun ?? (builder.object.receiveShadow && map ? sunlight(T.positionWorld.add(sunward.mul(this.out).div(T.max(T.length(sunward.xz), 0.35))), T.vec3(0), T.cameraPosition, map, T.samplerComparison(map)) : T.float(1));
+    const faced = T.normalView.dot(light.lightDirection).toVar(), behind = T.positionViewDirection.dot(light.lightDirection).negate().max(0).toVar();
+    light.reflectedLight.directDiffuse.addAssign(light.lightColor.mul(T.diffuseColor.rgb.div(Math.PI)).mul(T.mix(this.shade.x, 1, seen)).mul(T.max(faced.mul(0.12).add(0.26), faced.mul(0.62).add(0.38)).add(T.vec3(1, 1.05, 0.6).mul(behind.mul(behind).mul(0.35)))));
+  }
+  override indirect(builder: N): void {
+    const { irradiance, radiance, reflectedLight } = builder.context, open = T.mix(this.shade.y, 1, this.lit?.sky ?? skyOnly(T.positionWorld)), dim = open.add(open.oneMinus().mul(T.vec3(0.36, 0.31, 0.25)));
+    irradiance.mulAssign(dim); radiance.mulAssign(dim);
+    super.indirect(builder);
+    reflectedLight.indirectSpecular.assign(T.vec3(0)); reflectedLight.directSpecular.mulAssign(0.2);
+  }
+}
+export function leavesLight(node: N, m: THREE.Material, out: N, shade: N, lit: { sun: N; sky: N } | null): void {
+  node.setupLightingModel = () => Object.assign(new LeavesLighting(), { out, shade, lit });
+  node.setupOutput = (_: N, colour: N): N => ((m as THREE.MeshStandardMaterial).fog ? T.vec4(throughAir(colour.rgb, T.positionWorld.sub(T.cameraPosition), depthOfFog(), T.float(0)), colour.a) : colour);
 }

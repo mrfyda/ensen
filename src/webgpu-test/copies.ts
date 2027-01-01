@@ -32,10 +32,16 @@ function read(renderer: WEBGL.WebGLRenderer, picture: THREE.Texture, wide: numbe
 
 export interface Copies { shadow: THREE.DataTexture | null; compare: THREE.TextureComparisonFunction | null }
 /** Reads them off the game's renderer, and has the materials of both renderers use the copies. */
-export function readBack(like: WEBGL.WebGLRenderer, sun: THREE.DirectionalLight): Copies {
+export function readBack(like: WEBGL.WebGLRenderer, sun: THREE.DirectionalLight, plants: THREE.Texture[]): Copies {
   const size = (t: THREE.Texture) => { const { width, height } = t.image as { width: number; height: number }; return [width, height] as [number, number]; }, sky = skyMaps.skyMap.value, lit = windowMaps.windowMap.value;
   pictures.sky = skyMaps.skyMap.value = read(like, sky, ...size(sky));
   pictures.windows = windowMaps.windowMap.value = read(like, lit, ...size(lit));
+  for (const t of plants) {
+    const [w, h] = size(t), copy = read(like, t, w, h), bytes = Uint8Array.from(copy.image.data as Uint16Array, (v) => Math.round(255 * Math.max(0, Math.min(1, THREE.DataUtils.fromHalfFloat(v)))));
+    // The materials hold this very texture, so it becomes a plain one itself.
+    Object.assign(t, { isRenderTargetTexture: false, isDataTexture: true, renderTarget: null, image: { data: bytes, width: w, height: h }, generateMipmaps: true, unpackAlignment: 1, needsUpdate: true });
+    copy.dispose();
+  }
   const map = sun.shadow.map?.depthTexture;
   if (!map) return { shadow: null, compare: null };
   const [w, h] = size(map), plain = new WEBGL.WebGLRenderTarget(w, h, { format: THREE.RedFormat, depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) });

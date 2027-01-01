@@ -4,6 +4,7 @@ import * as THREE from "three/webgpu";
 
 import { cab } from "./cab.ts";
 import { dome, worldLight } from "./light.ts";
+import { plants } from "./plants.ts";
 import { uniformsOf } from "./translate.ts";
 
 import type { N } from "./tsl.ts";
@@ -16,6 +17,7 @@ export function teach(renderer: THREE.WebGPURenderer, scene: () => THREE.Scene):
     if (!node || (m as THREE.NodeMaterial).isNodeMaterial) return node;
     const key = m.customProgramCacheKey();
     if (key.startsWith("cab ")) cab(node, m as THREE.MeshStandardMaterial, uniformsOf(m).dials as { value: number } | undefined, scene);
+    else if (/plant (cards|pictures)/.test(key)) plants(node, m, key.includes("plant cards"));
     else if (key.includes("shutOut")) worldLight(node, m, key);
     return node;
   };

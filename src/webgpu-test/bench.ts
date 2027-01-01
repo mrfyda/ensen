@@ -17,6 +17,7 @@ import { WebGLRenderer } from "three";
 import { putBack, readBack } from "./copies.ts";
 import { dress } from "./plain.ts";
 import { teach, widen } from "./teach.ts";
+import { uniformsOf } from "./translate.ts";
 import { timing } from "./timing.ts";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -148,7 +149,7 @@ async function layer(part: "world" | "cab", kind: string, look: string, ratio: n
     for (const o of some) { scene.remove(o); all.add(o); }
     scene.add(all);
   }
-  const sun = scene.children.find((it) => (it as THREE.DirectionalLight).isDirectionalLight) as THREE.DirectionalLight, kept = look === "plain" || part === "cab" ? null : readBack(like, sun);
+  const sun = scene.children.find((it) => (it as THREE.DirectionalLight).isDirectionalLight) as THREE.DirectionalLight, kept = look === "plain" || part === "cab" ? null : readBack(like, sun, pictured(scene));
   const it = await drawer(kind, canvas, 1280, 720, ratio * like.getPixelRatio(), scene, like, part === "cab");
   if (kept) putBack(it.renderer, sun, kept);
   // What the game's own renderer made to be mirrored is on its card, and no other can read it.
@@ -156,6 +157,13 @@ async function layer(part: "world" | "cab", kind: string, look: string, ratio: n
   for (let i = 0; i < 64 * 32; i++) sky.set(i < 64 * 16 ? [0.25, 0.22, 0.18, 1] : [0.4, 0.5, 0.7, 1], 4 * i);
   if (scene.environment) { const t = new THREE.DataTexture(sky, 64, 32, THREE.RGBAFormat, THREE.FloatType, THREE.EquirectangularReflectionMapping); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; scene.environment = t; }
   return { scene, camera, canvas, drawer: it, left, moved: scene.children.map((c) => [c, c.position.clone()] as const) };
+}
+
+/** The pictures of plants, which the game's renderer took. */
+function pictured(scene: THREE.Scene): THREE.Texture[] {
+  const all = new Set<THREE.Texture>();
+  scene.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.Material | undefined; if (m?.customProgramCacheKey?.().includes("plant pictures")) for (const k of ["pictures", "faces_"]) all.add(uniformsOf(m)[k].value as THREE.Texture); });
+  return [...all];
 }
 
 /** Counts the calls to WebGPU and what they take, in a picture. */

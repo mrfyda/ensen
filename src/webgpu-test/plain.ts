@@ -28,6 +28,7 @@ export function dress(scene: THREE.Scene, look: string): Record<string, number> 
     if (it instanceof THREE.Light && !lit) it.castShadow = false;
     if (!("material" in it)) return;
     const { material, geometry } = it as THREE.Mesh, sky = (material as THREE.ShaderMaterial).uniforms?.disc;
+    if (lit && geometry?.attributes.place) return;          // plants, as they are
     if (!geometry?.attributes.position) { gone(it, "plants"); return; }
     if (sky && lit) return;
     if ([material].flat().some((m) => (m as THREE.ShaderMaterial).isShaderMaterial)) { gone(it, sky ? "sky" : "lamps, glare and shade"); return; }
