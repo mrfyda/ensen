@@ -23,6 +23,7 @@ import { boreId, ROW_M, STONES_M, TILE_M, TILES, tilesNear } from "./world-build
 import { openMakers } from "./world-makers.ts";
 import { CHUNK_M } from "./world-parts.ts";
 import { ShoreLook } from "./shore-look.ts";
+import { WaterSight } from "./water-sight.ts";
 import { seaSheet } from "./water.ts";
 import { GRASS_M, isGrass } from "./world.ts";
 import { Mesher } from "./world-surfaces.ts";
@@ -83,7 +84,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number, makers = openMa
 
   const sheet = new THREE.Mesh(seaSheet(), S.sea);
   sheet.renderOrder = WATER_LAST + 1;
-  const shores = new ShoreLook();
+  const shores = new ShoreLook(), sight = new WaterSight(TILE_M, cellM);
 
   // ── What is wanted ───────────────────────────────────────────────────────
   const name = (w: Wanted) => `${w.what} ${w.id}`;
@@ -186,6 +187,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number, makers = openMa
     const finish = () => uploads.push({ item, bytes: 0, run: () => {
       item.done = true;
       if (made.what === "tile") leaveOut(made.id, true);
+      if (made.what === "tile" || made.what === "square") sight.set(made.what, made.centre.x, made.centre.y, made.lie);
       if (made.what === "stones" || made.what === "square") return;
       const { center, radius } = reachOf(item.group);
       world.onBuilt?.(made.centre.x + center.x, made.centre.y - center.z, radius);
@@ -239,6 +241,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number, makers = openMa
     mesher.drop(item.group);
     for (const free of item.own) free();
     if (item.wanted.what === "tile" && item.done) leaveOut(item.wanted.id, false);
+    if (item.wanted.what === "tile" || item.wanted.what === "square") sight.set(item.wanted.what, item.x, item.y, null);
     if (item.wanted.what === "square") { gone.get(item.wanted.id)?.dispose(); gone.delete(item.wanted.id); }
     if (item.grown || item.sward) planted++;
     items.delete(key);
@@ -395,7 +398,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number, makers = openMa
         const level = wet[wet.length >> 1], [all, none] = level ? WATER_M : SEA_NEAR_M, clear = 1 - THREE.MathUtils.smoothstep(away, all, none);
         if (clear) { least = away; seen = { high: level - z + group.position.y, clear }; }
       }
-      return seen;
+      return seen && sight.seen(seen.high, camera.position, inView, at.nose) ? seen : null;
     },
     setNight(v) { S.windows.value = 0.9 * v; mesher.glow = 0.55 * v; },
     dispose() { for (const { worker } of makers) worker.terminate(); plants.dispose(); for (const [key, item] of [...items]) drop(key, item); },

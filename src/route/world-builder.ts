@@ -26,6 +26,7 @@ import { fieldAt, landColour, seasonOf, sownIn } from "./season.ts";
 import { besidePath, Heaper, heapsOf, TRACKS_ROW_M, tracksBeside } from "./standing.ts";
 import { TunnelBook } from "./tunnel-book.ts";
 import { Tunnels } from "./tunnels.ts";
+import { LIE_CELLS, lieOf } from "./water-sight.ts";
 import { CHUNK_M, createPartsBuilder, lampLight } from "./world-parts.ts";
 
 import type { Alignment, TrackPlan } from "./alignment.ts";
@@ -38,6 +39,7 @@ import type { Ground, RunTrack, Stretch } from "./near-track.ts";
 import type { Place } from "./ribbon.ts";
 import type { Box, Heap } from "./standing.ts";
 import type { Bore } from "./tunnels.ts";
+import type { Lie } from "./water-sight.ts";
 import type { Board, Part, PartsBuilder } from "./world-parts.ts";
 import type { NetworkBridges, NetworkCanopies, NetworkPiece, NetworkPlants, NetworkPlantsSquare, NetworkRoads, NetworkRoadsSquare, NetworkRock, NetworkTunnels, RailwayNetwork, Scenery, SceneryGround, SceneryThings } from "../../schemas/types.js";
 
@@ -97,8 +99,8 @@ export type Made = { centre: Place } & (
     beside: number[][];
   }
   | { what: "tunnel"; id: string; parts: Part[] }
-  | { what: "tile"; id: string; ground: THREE.BufferGeometry; picture: Picture; marks: Picture; rock: Rock | null; houses: THREE.BufferGeometry | null; boards: Board[]; roads: THREE.BufferGeometry | null; gates: (Gates & { s: number | null })[]; walls: { stone: THREE.BufferGeometry | null; plaster: THREE.BufferGeometry | null; steel: THREE.BufferGeometry | null }; wet: number[]; shore: Uint8Array<ArrayBuffer> | null; plants: Grown | null; heaps: Heap[] }
-  | { what: "square"; id: string; ground: THREE.BufferGeometry[]; picture: Picture; houses: THREE.BufferGeometry[]; water: THREE.BufferGeometry | null; hung: THREE.BufferGeometry | null }
+  | { what: "tile"; id: string; ground: THREE.BufferGeometry; picture: Picture; marks: Picture; rock: Rock | null; houses: THREE.BufferGeometry | null; boards: Board[]; roads: THREE.BufferGeometry | null; gates: (Gates & { s: number | null })[]; walls: { stone: THREE.BufferGeometry | null; plaster: THREE.BufferGeometry | null; steel: THREE.BufferGeometry | null }; wet: number[]; lie: Lie; shore: Uint8Array<ArrayBuffer> | null; plants: Grown | null; heaps: Heap[] }
+  | { what: "square"; id: string; ground: THREE.BufferGeometry[]; picture: Picture; houses: THREE.BufferGeometry[]; water: THREE.BufferGeometry | null; lie: Lie | null; hung: THREE.BufferGeometry | null }
 );
 
 /** What old houses are built of on some rocks. */
@@ -297,7 +299,7 @@ export class WorldBuilder {
     const [stone, plaster, steel] = [spans?.stone, spans?.plaster, spans?.steel].map((g) => clear(g ?? null));
     const heaps = ours.length ? this.heaps(id, centre, ours, houses, [spans?.upright.solid, stone, plaster, steel], spans?.upright.thin ?? null, spans?.gates ?? [], plants, things) : [];
     return {
-      what: "tile", id, centre, heaps, wet: things?.levels(x, y, TILE_M) ?? [], shore: shore?.picture() ?? null, ground: bounded(ground), picture: await this.picture(TILE_PX, x, y, TILE_M, square, false, raster), marks: await this.marks(ours.length ? NEAR_PX : TILE_PX, x, y, square, rails), rock: this.rockAt(x + TILE_M / 2, y + TILE_M / 2),
+      what: "tile", id, centre, heaps, wet: things?.levels(x, y, TILE_M) ?? [], lie: lieOf(x, y, TILE_M, LIE_CELLS.tile, things?.waterIn(x, y, TILE_M, LIE_CELLS.tile) ?? [], lies), shore: shore?.picture() ?? null, ground: bounded(ground), picture: await this.picture(TILE_PX, x, y, TILE_M, square, false, raster), marks: await this.marks(ours.length ? NEAR_PX : TILE_PX, x, y, square, rails), rock: this.rockAt(x + TILE_M / 2, y + TILE_M / 2),
       houses: nullable(houses), boards: things?.names(id, centre, lies, rails, (name) => this.nameOf(name)) ?? [], roads: nullable(clear(spans?.roads ?? null)), gates: (spans?.gates ?? []).map((g) => ({ ...g, s: this.alongPath(g.x, g.y, ours) })), walls: { stone: nullable(stone), plaster: nullable(plaster), steel: nullable(steel) }, plants,
     };
   }
@@ -325,12 +327,12 @@ export class WorldBuilder {
 
   private async square(id: string): Promise<Made> {
     const { cellM } = this.sources.index, [x, y] = id.split("_").map((v) => Number(v) * cellM), square = await this.land.glance(id), centre = { x, y, z: 0 };
-    if (!square) return { what: "square", id, centre, ground: [], picture: null, houses: [], water: null, hung: null };
+    if (!square) return { what: "square", id, centre, ground: [], picture: null, houses: [], water: null, lie: null, hung: null };
     await this.use?.near(x, y, x + cellM, y + cellM);
-    const { land, things } = square, water = new SquareThings(this.sources.scenery!, id, square.ground, null, TILE_M).waters(centre);
+    const { land, things } = square, waters = new SquareThings(this.sources.scenery!, id, square.ground, null, TILE_M);
     return {
       what: "square", id, centre, ground: squareMesh(land).map(bounded), picture: await this.picture(SQUARE_PX, x, y, cellM, square, true),
-      houses: (things?.town(centre, (u, v) => land.at(u, v)) ?? []).map(bounded), water: nullable(water), hung: nullable(this.hung(x, y, cellM, centre)),
+      houses: (things?.town(centre, (u, v) => land.at(u, v)) ?? []).map(bounded), water: nullable(waters.waters(centre)), lie: lieOf(x, y, cellM, LIE_CELLS.square, waters.waterIn(x, y, cellM, LIE_CELLS.square), (u, v) => land.at(u, v)), hung: nullable(this.hung(x, y, cellM, centre)),
     };
   }
 

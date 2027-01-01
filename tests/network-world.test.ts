@@ -47,7 +47,7 @@ test("whoever is told that something was built is told of all the ground it cove
       answer({ missing: [], made: { what: "length", id: next.id, centre: { x, y, z }, parts: [{ surface: "paving", geometry: built(x, y, platform) }], boards: [], tunnels: [], lamps: [], roofed: [], heaps: [], beside: [], ground: { across: [], z: new Float32Array() } } });
     } else if (next.what === "tile") {
       const [x, y] = next.id.split("_").map((v) => Number(v) * TILE_M);
-      answer({ missing: [], made: { what: "tile", id: next.id, centre: { x, y, z: 0 }, ground: built(x, y, [0, 0, TILE_M, TILE_M]), houses: built(x, y, house), picture: null, marks: null, rock: null, boards: [], roads: null, gates: [], walls: { stone: null, plaster: null, steel: null }, wet: [], shore: null, plants: null, heaps: [] } });
+      answer({ missing: [], made: { what: "tile", id: next.id, centre: { x, y, z: 0 }, ground: built(x, y, [0, 0, TILE_M, TILE_M]), houses: built(x, y, house), picture: null, marks: null, rock: null, boards: [], roads: null, gates: [], walls: { stone: null, plaster: null, steel: null }, wet: [], lie: { low: new Float32Array(256), water: new Float32Array() }, shore: null, plants: null, heaps: [] } });
     } else answer({ failed: "", wanted: next });
   }
   for (let i = 0; i < 1000 && told.length < pieces; i++) world.keep(600, 700, false);         // a little of it is put in the scene each time

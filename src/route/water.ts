@@ -15,6 +15,7 @@ import { WATER_LAYER } from "./layers.ts";
 import { SHORE, shoreLook } from "./shore-look.ts";
 import { SKY, skyLook } from "./skies.ts";
 import { shutOut } from "./tunnels.ts";
+import { MIRRORS_M } from "./water-sight.ts";
 
 import type { Place } from "./ribbon.ts";
 
@@ -123,7 +124,7 @@ export function waterSurface(): THREE.MeshStandardMaterial {
         back = normalize(vec3(back.x, abs(back.y) + 0.9 * dulled, back.z));
         vec3 seenIn = skyLight(back);
         // A river is laid in steps, and one height serves for those near it.
-        float near = mirrorClear * (1.0 - smoothstep(1.6, 2.6, abs(vHere.y - mirrorHigh)));
+        float near = mirrorClear * (1.0 - smoothstep(1.6, ${MIRRORS_M.toFixed(1)}, abs(vHere.y - mirrorHigh)));
         if (near > 0.0) {
           vec4 at = mirrorAt * vec4(vHere.x, mirrorHigh, vHere.z, 1.0);
           vec2 to = at.xy / at.w, along = normalize(down.xz), turned = 2.0 * vec2(-slope.x * along.y + slope.y * along.x, -dot(slope, along));

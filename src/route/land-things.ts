@@ -896,6 +896,22 @@ export class SquareThings {
     }
     return [...out].sort((a, b) => a - b);
   }
+  /** Of `n` by `n` cells of such a part, row by row from the south-west, those that have water in them, each with how high it stands. */
+  waterIn(x: number, y: number, sizeM: number, n: number): [cell: number, level: number][] {
+    const w = this.water, out = new Map<string, [number, number]>(), cell = sizeM / n;
+    if (w) for (let i = 0; i < count(w); i++) {
+      if (!meets(w, i, x, y, x + sizeM, y + sizeM)) continue;
+      const level = w.sea.has(i) ? 0 : w.level[i] / 10, rows: number[][] = Array.from({ length: n }, () => []);
+      const put = (c: number, r: number) => { if (c >= 0 && r >= 0 && c < n && r < n) out.set(`${r * n + c} ${level}`, [r * n + c, level]); };
+      for (let r = w.ring[i]; r < w.ring[i + 1]; r++) for (let k = w.start[r], j = w.start[r + 1] - 1; k < w.start[r + 1]; j = k++) {
+        const [ax, ay, bx, by] = [(w.x[j] - x) / cell, (w.y[j] - y) / cell, (w.x[k] - x) / cell, (w.y[k] - y) / cell], steps = Math.ceil(2 * Math.hypot(bx - ax, by - ay)) + 1;
+        for (let s = 0; s <= steps; s++) put(Math.floor(ax + ((bx - ax) * s) / steps), Math.floor(ay + ((by - ay) * s) / steps));
+        for (let row = Math.max(0, Math.ceil(Math.min(ay, by) - 0.5)); row < Math.min(n, Math.max(ay, by) - 0.5); row++) rows[row].push(ax + ((bx - ax) * (row + 0.5 - ay)) / (by - ay));
+      }
+      rows.forEach((at, r) => { at.sort((a, b) => a - b); for (let k = 0; k + 1 < at.length; k += 2) for (let c = Math.max(0, Math.ceil(at[k] - 0.5)); c < Math.min(n, at[k + 1] - 0.5); c++) put(c, r); });
+    }
+    return [...out.values()];
+  }
   /** Whether there is water at a place, or it is out of the square. */
   private isWater(x: number, y: number): boolean {
     const w = this.water!, { x0, y0, kinds: { cellM } } = this;
