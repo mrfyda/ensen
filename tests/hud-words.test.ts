@@ -152,6 +152,12 @@ describe("the score", () => {
     assert.deepEqual(watch(view(71.4), [event({ type: "penalty", reason: "system-brake", points: 50 }), event({ type: "system-brake", cause: "Convel" })])!.why, ["Convel braked"]);
     assert.deepEqual(watch(view(70), [event({ type: "departure", station: "B", deltaS: 40, keptS: 12 })])!.why, ["Departed 40 s late, 12 s of it kept by a signal"]);
   });
+  test("what costs nothing is on time, and a second more is late", () => {
+    const left = (deltaS: number, keptS = 0) => createScoreWatch()(view(98), [event({ type: "departure", station: "B", deltaS, keptS })])!.why;
+    for (const s of [0, 1, 15]) assert.deepEqual(left(s), ["Departed on time"]);
+    assert.deepEqual(left(12, 9), ["Departed on time"]);
+    assert.deepEqual(left(16), ["Departed 16 s late"]);
+  });
   test("how well it stopped is told even where the score stays", () => {
     const stopped = (errorM: number, score: number | null, more: object[] = []) => createScoreWatch()(view(100), [event({ type: "stop", station: "B", errorM, score }), ...more.map(event)])!.why;
     assert.deepEqual(stopped(-0.34, 100), ["Stopped 34 cm short: 100 points"]);
