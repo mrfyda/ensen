@@ -511,8 +511,7 @@ def verify(folder, track, rail, cells):
             for i in t["bridges"].get("over", ()):
                 q, h = p[start[i]:start[i + 1]], z[start[i]:start[i + 1]]
                 line = shapely.linestrings(q); along = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(q, axis=0).T))])
-                for k in way.query(line, "intersects").tolist():
-                    m = float(shapely.line_locate_point(line, shapely.point_on_surface(shapely.intersection(line, rail.lines[k]))))
+                for k, m in ((k, m) for k in way.query(line, "intersects").tolist() for m in T.met(line, rail.lines[k])):
                     if 0 < float(np.interp(m, along, h)) - rail.z[k] < 5.8:
                         bad["bridges too low over the rails"].append(q[0])
         w = (s.load("ground", cell) or {}).get("water")
