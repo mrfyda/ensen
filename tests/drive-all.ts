@@ -28,7 +28,7 @@ import { teFactor } from "../src/engine/train-physics.ts";
 import { drive } from "./drive.ts";
 import { createScreenDriver } from "./screen-driver.ts";
 import { parseClock } from "../src/engine/service-runner.ts";
-import { filesOf, openSignals, openSources, readJson, trafficFor } from "./sources.ts";
+import { filesOf, openSignals, openSources, pathsInUse, readJson, trafficFor } from "./sources.ts";
 
 import type { ServiceRun, ServiceSources, TimetabledService } from "../src/content/timetabled-service.ts";
 import type { TrainPhysics } from "../src/engine/train-physics.ts";
@@ -289,7 +289,7 @@ if (process.send) {
   process.on("message", async (id: string) => process.send!(await drivePattern(sources, signals, id)));
   process.send(null);
 } else {
-  const began = performance.now(), { paths } = readJson(path.join(opts.network, "paths.json")) as ServiceSources<TrainProfile>["paths"];
+  const began = performance.now(), paths = pathsInUse(readJson(path.join(opts.network, "paths.json")), readJson(opts.timetable));
   const unknown = only.filter((id) => !paths.some((p) => p.id === id));
   if (unknown.length) throw new Error(`no such path: ${unknown.join(", ")}`);
   const length = new Map(paths.map((p) => [p.id, p.runs.reduce((n, r) => n + r.lengthM, 0)]));
