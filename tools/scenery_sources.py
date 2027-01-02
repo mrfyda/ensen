@@ -109,7 +109,7 @@ def sort_of(t, area):
 def read_map(path, track, keep):
     """Everything in the extract that could be seen from the track: {sort: (shapes on the grid, tags, map ids)}, and the date of the map."""
     import osmium
-    kept = Path(keep) / f"map-{digest(path, __file__)}.pickle"
+    kept = Path(keep) / f"map-{digest(path, __file__, more=track.id)}.pickle"
     if kept.exists():
         return pickle.loads(kept.read_bytes())
     wkb = osmium.geom.WKBFactory()
@@ -212,7 +212,7 @@ def read_buildings(folder, track, keep):
         if not f.exists():
             fetch(EUBUCCO % (r, r), f)
         files.append(f)
-    kept = Path(keep) / f"eubucco-{digest(*files, __file__)}.pickle"
+    kept = Path(keep) / f"eubucco-{digest(*files, __file__, more=track.id)}.pickle"
     if kept.exists():
         return pickle.loads(kept.read_bytes())
     parts = []
