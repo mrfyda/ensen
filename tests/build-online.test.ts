@@ -68,12 +68,12 @@ test("a checkout without its land and timetable is told what makes them", () => 
 });
 
 test("a folder is not for publishing with a file too large, a source map, a folder of this computer or a built file without a hash", () => {
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "ensen-")), files = { "large.json": Buffer.alloc(25 * 2 ** 20 + 1), "built/a-12345678.js.map": "{}", "built/plain.js": "", "told.yaml": `# ${os.homedir()}/Downloads`, "built/good-aB_45-78.js": "" };
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), "ensen-")), files = { "built/part-12345678.js": 'import{a}from"./some-worker-abcdefgh.js";', "large.json": Buffer.alloc(25 * 2 ** 20 + 1), "built/a-12345678.js.map": "{}", "built/plain.js": "", "told.yaml": `# ${os.homedir()}/Downloads`, "built/good-aB_45-78.js": "" };
   try {
     fs.mkdirSync(path.join(folder, "built"));
     for (const [name, data] of Object.entries(files)) fs.writeFileSync(path.join(folder, name), data);
     const faults = faultsOf(folder, Object.keys(files));
-    for (const said of ["large.json has 25.0 MiB", "is a source map", "built/plain.js has no hash", "told.yaml names a folder"]) assert.ok(faults.some((f) => f.includes(said)), said);
+    for (const said of ["built/part-12345678.js imports a worker's own file, some-worker-abcdefgh.js", "large.json has 25.0 MiB", "is a source map", "built/plain.js has no hash", "told.yaml names a folder"]) assert.ok(faults.some((f) => f.includes(said)), said);
     assert.ok(!faults.some((f) => f.includes("good-aB_45-78")));
   } finally { fs.rmSync(folder, { recursive: true }); }
 });

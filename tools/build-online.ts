@@ -89,6 +89,8 @@ export function faultsOf(folder: string, files: string[]): string[] {
     if (file.endsWith(".map")) faults.push(`${file} is a source map`);
     if (file.startsWith(`${BUILT}/`) && !/-[\w-]{8}\.\w+$/.test(file)) faults.push(`${file} has no hash in its name, and _headers has it kept without asking`);
     const text = fs.readFileSync(at);
+    // Safari would run it twice: vite.config.ts.
+    for (const [, worker] of file.startsWith(`${BUILT}/`) && file.endsWith(".js") ? text.toString().matchAll(/(?:from|import)\s*\(?\s*["'`]\.\/([\w.-]*-worker-[\w-]{8}\.js)["'`]/g) : []) faults.push(`${file} imports a worker's own file, ${worker}`);
     for (const word of here) if (text.includes(word)) faults.push(`${file} names a folder of this computer: ${word}`);
   }
   return faults;

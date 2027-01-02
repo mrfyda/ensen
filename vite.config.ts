@@ -66,7 +66,13 @@ export default defineConfig(({ command }) => ({
   },
 
   // The menu's worlds are workers that open workers and load their parts when they are wanted.
-  worker: { format: "es" },
+  // What they share with those parts must lie in a file beside theirs, never in theirs: to Safari a
+  // worker's own file, imported by one of its parts, is another module, and it runs it a second time.
+  // Vite asks for the opposite and leaves no setting for it, so it is set where the bundler begins.
+  worker: {
+    format: "es",
+    plugins: () => [{ name: "workers-stand-alone", options: (o) => ({ ...o, preserveEntrySignatures: "strict" as const }) }],
+  },
 
   build: {
     // Top-level await: route-page.ts cannot be configured before its Route arrives, and
