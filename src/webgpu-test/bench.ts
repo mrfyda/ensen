@@ -138,6 +138,8 @@ async function run(params: URLSearchParams): Promise<object> {
     for (const l of [world, cab]) if (l) c.drawImage(l.canvas, 0, 0, 1280, 720);
     out.picture = small.toDataURL("image/png");
   }
+  const broken = timing.said.find((v) => /creation failed|ValidationError/.test(v));
+  if (broken) throw new Error(`something was not drawn: ${broken}`);
   return { ...out, said: [...new Set(timing.said)].slice(0, 12) };
 }
 

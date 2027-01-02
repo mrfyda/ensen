@@ -165,6 +165,8 @@ const skyThatWay = T.wgslFn(`fn skyThatWay(to: vec3f, disc: vec3f, calm: f32, c:
 
 /** daylight.ts's dome. */
 export function dome(m: THREE.Material): N {
+  // three.js binds no sampler for a picture that is read without a filter, which the one that stands for no clouds is.
+  const none = skyLook.cloudMap.value; none.minFilter = none.magFilter = THREE.LinearFilter;
   const it = new THREE.MeshBasicNodeMaterial() as N, u = uniformsOf(m), at = (k: string) => T.uniform(u[k].value).setGroup(T.renderGroup).onRenderUpdate(() => u[k].value), map = T.texture(skyLook.cloudMap.value);
   map.onRenderUpdate?.(() => { map.value = skyLook.cloudMap.value; });
   Object.assign(it, { side: m.side, depthWrite: false, fog: false });
