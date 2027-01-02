@@ -11,6 +11,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "build:online": "node tools/build-online.ts",
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -21,6 +22,7 @@
     "drive:browser": "node tests/drive-browser.ts",
     "menu:browser": "node tests/menu.ts",
     "menu:views": "node tests/menu-views.ts",
+    "online:browser": "node tests/online-browser.ts",
     "world:all": "node tests/world-all.ts",
     "stations:all": "node tests/stations-all.ts",
     "typecheck": "tsc --noEmit",

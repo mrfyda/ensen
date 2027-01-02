@@ -74,12 +74,10 @@ export default defineConfig({
       },
     },
     // NOTE: ALL content is fetched at run time by design (D2/D8) — the Route
-    // packages (routes/<id>/{route.yaml,telemetry.json,meta.json}),
-    // the Unit profiles (trains/<id>/profile.yaml) and the lines catalogue
-    // (lines.yaml). None of it is bundled, so a `vite build` does not copy it
-    // into dist/. `pnpm dev` is the supported way to run this personal build; a
-    // distributed one would ship the content as a served directory alongside
-    // dist/. What IS bundled is first-party code the content only references by
-    // id: the two HUD skins (D4).
+    // packages, the Unit profiles, the lines catalogue, the network, the land, the
+    // timetable and the models. None of it is bundled, so a `vite build` alone is not
+    // a game. tools/build-online.ts (`pnpm build:online`) runs this build and puts
+    // beside it what the page asks for. What IS bundled is first-party code the
+    // content only references by id: the HUD skins (D4).
   },
 });

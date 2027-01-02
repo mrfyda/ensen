@@ -24,6 +24,7 @@ __pycache__/
 node_modules/
 .vite/
 dist/
+.wrangler/
 
 # Agent tooling (machine-local; impeccable reinstalls via `npx impeccable install`)
 .claude/
