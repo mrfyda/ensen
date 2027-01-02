@@ -40,14 +40,14 @@ jrw-kiha120          11         10          14                 33           8799
 
 line, 200 m of it       draws  triangles  triangles from 500 m  memory kB
 open line                  44     856520                835874      10210
-station (Cascais)          80    1075876                988518      15252
+station (Cascais)          80    1073570                987824      15117
 tunnel                     22      57296                 36650       4069
 bridge (Durrães)           46     851254                830546      10261
-double track in a town     66     702696                661404      10717
+double track in a town     66     702686                661394      10716
 
-land, mapped 2026-12-25T23:27:27Z  draws  triangles  memory kB
-town                                   9     219533      20275
-station with canopy                   11     125791      13248
-wood                                   6     188736       7704
-coast                                  7     114072      13532
+land, mapped 2027-01-01T19:23:49Z  draws  triangles  memory kB
+town                                   9     218323      20277
+station with canopy                   11     125802      13236
+wood                                   6     194468       7707
+coast                                  7     114298      13527
 fields                                 8      57586       7844
