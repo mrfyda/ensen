@@ -1,0 +1,47 @@
+/* PROTOTYPE (variant.ts): to be thrown away with it. */
+.proto-field > span:first-child { min-width: 2.5em; }
+.proto-two label.from { padding-bottom: 0; }
+.proto-two label.from > span:first-child { min-width: 2.5em; }
+.proto-two label.from small { grid-column: 2; }
+.proto-field .field { min-height: 1.68em; }
+.proto-field .field::before { content: "→"; width: 1.1em; text-align: center; color: var(--dim); }
+.proto-field.quiet .field { border-color: #ecf2f733; background: none; }
+.proto-field.quiet .field input { font-weight: 400; }
+.proto-two .there { display: inline-block; min-width: 3.3em; }
+#menu .proto-keys:focus { outline: none; }
+
+.proto-strip { position: relative; width: 100%; padding: 0.1em 0; user-select: none; }
+.proto-strip > :is(.on, .off) { position: relative; width: max-content; max-width: 100%; line-height: 1.5; white-space: nowrap; }
+.proto-strip > .on { color: var(--dim); font-size: 0.9em; }
+.proto-strip > .would { opacity: 0.62; }
+.proto-strip .rail { position: relative; height: 26px; margin: 0 9px; cursor: pointer; pointer-events: auto; touch-action: none; }
+.proto-strip .rail::before { content: ""; position: absolute; inset: -12px -14px; }
+.proto-strip .rail > * { position: absolute; top: 50%; translate: 0 -50%; pointer-events: none; }
+.proto-strip .all { width: 100%; height: 2px; background: #ecf2f74d; }
+.proto-strip .lit { height: 4px; background: var(--ink); }
+.proto-strip u { box-sizing: border-box; width: 9px; height: 9px; margin-left: -4.5px; border-radius: 50%; background: var(--dark); border: 2px solid #ecf2f780; }
+.proto-strip.many u { width: 7px; height: 7px; margin-left: -3.5px; }
+.proto-strip u.in { border-color: var(--ink); }
+.proto-strip u.end { width: 15px; height: 15px; margin-left: -7.5px; border-width: 3px; z-index: 1; }
+.proto-strip u.grip { width: 19px; height: 19px; margin-left: -9.5px; background: var(--ink); box-shadow: 0 0 0 5px #ecf2f730; cursor: grab; }
+.proto-strip u.over:not(.grip) { border-color: #fff; scale: 1.5; }
+.proto-strip em { z-index: 2; width: 24px; height: 10px; margin-left: -12px; top: calc(50% - 15px) !important; border-radius: 3px; background: #ffd479; }
+.proto-strip .facts { margin-top: 0.35em; }
+
+/* Over a pause. */
+/* The list stays where it is while the sentence under it grows and shrinks. */
+.proto-steady .facts { min-height: 3.1em; }
+#words > .proto-map { visibility: visible !important; }
+.proto-map { position: absolute; inset: 0 !important; width: 100%; height: 100%; }
+#menu.driving:has(.proto-map) #shade { background: #05080cb8; }
+#menu.driving:has(.proto-strip) #shade { background: linear-gradient(0deg, #05080ce6 34%, #05080c00 62%); }
+.proto-map .way { fill: none; stroke: #fff; stroke-width: 3; opacity: 0.35; stroke-linejoin: round; }
+.proto-map .lit { opacity: 1; stroke-width: 3.5; }
+.proto-map .stop { cursor: pointer; pointer-events: all; }
+.proto-map .stop circle { fill: var(--dark); stroke: var(--ink); stroke-width: 2; }
+.proto-map .stop .reach { fill: transparent; stroke: none; }
+.proto-map text { fill: var(--ink); font-size: 14px; font-weight: 500; paint-order: stroke; stroke: #05080c; stroke-width: 4px; }
+.proto-map .on circle:not(.reach) { fill: var(--ink); stroke-width: 7; stroke: #ecf2f766; }
+.proto-map .on text { font-size: 19px; font-weight: 700; }
+.proto-map .stop:hover text, .proto-map .on text { display: block !important; }
+.proto-map .train { fill: #ffd479; stroke: var(--dark); stroke-width: 2; }

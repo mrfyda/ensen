@@ -10,6 +10,7 @@
   },
   "scripts": {
     "dev": "vite",
+    "prototype:stops": "vite --port 5240 --strictPort",
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",

@@ -17,6 +17,8 @@ export interface Mark {
   bold?: boolean;
   /** Named whatever is in its way. */
   sure?: boolean;
+  /** PROTOTYPE: an end of the way that can be dragged, and whether it is pointed at. */
+  grip?: "still" | "over";
 }
 /** `eases`: how much nearer than it is a pointer has it (px). */
 export interface Placed { mark: Mark; x: number; y: number; eases: number }
@@ -99,8 +101,9 @@ export class Names {
     const { ratio, there } = this, taken: Four[] = [], step = Math.min(50, now - this.last) / FADES_MS;
     this.last = now;
     this.there = new Map();
-    this.begin(3 * placed.length + dots.reduce((n, { trail }) => n + trail.length + 4, 0));
+    this.begin(8 + 3 * placed.length + dots.reduce((n, { trail }) => n + trail.length + 4, 0));
     for (const { mark, x, y } of [...placed].reverse()) if (mark.ring) this.ring(x, y, mark.ring);
+    for (const { mark, x, y } of placed) if (mark.grip) for (const [size, style, dense] of [[mark.grip === "over" ? 42 : 34, INK, 0.26], [22, DARK, 1], [18, INK, 1]] as const) this.stroke([x, y, x, y], size, style, dense);
     for (const dot of dots) this.trail(dot);
     for (const dot of dots) this.dot(dot);
     let fades = false;

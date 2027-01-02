@@ -480,13 +480,18 @@ async function openElsewhere() {
   hud.close();
   const { nextStop, station } = SERVICE.view();
   try {
-    (await import("./go-on-from.ts")).openGoOnFrom(DRIVE, nextStop?.name ?? station, () => { setting = false; });
+    (await import("./go-on-from.ts")).openGoOnFrom(DRIVE, nextStop?.name ?? station, () => { setting = false; }, nextStop?.distanceM ?? 0);
   } catch (err) {
     console.error(err);
     setting = false;
     refuse("The stops cannot be shown");
   }
 }
+// PROTOTYPE
+if (import.meta.env.DEV) void import("../shell/prototype-stops/variant.ts").then(({ switcher }) => switcher(() => {
+  const back = document.querySelector<HTMLElement>("#menu.driving #back");
+  if (back && document.querySelector(".elsewhere")) { back.click(); void openElsewhere(); }
+}));
 const SHEETS: Record<string, Sheet> = { t: "timetable", i: "about", k: "keys", d: "debug" };
 addEventListener("keydown", pressed);
 addEventListener("keyup", (e) => {

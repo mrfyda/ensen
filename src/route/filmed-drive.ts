@@ -88,7 +88,7 @@ async function filmedDrive(params: URLSearchParams): Promise<Drive> {
     about: `${meta.service.name}, ${meta.service.from} → ${meta.service.to}, with ${(cfg.coupledUnits ?? 1) === 1 ? "a" : cfg.coupledUnits} ${train.name}.`,
     assumed: () => short,
     credits: () => [filmCredit(meta), ...credits],
-    prototype: import.meta.env.DEV && params.has("variant") ? { dir: routeDir(id), world: () => world! } : null,
+    prototype: import.meta.env.DEV && params.has("windscreen") ? { dir: routeDir(id), world: () => world! } : null,
     legs: [{
       runner: {
         // Where the Player books on and is brought to a stand (story 31): station NAMES, so the

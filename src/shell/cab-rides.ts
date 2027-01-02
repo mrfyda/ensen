@@ -8,6 +8,8 @@ import { stepped } from "./choice.ts";
 import { attr, need } from "./dom.ts";
 import { SAID_IN } from "./keys.ts";
 import { List } from "./list.ts";
+import { rideBy } from "./prototype-stops/ride.ts";
+import { variant } from "./prototype-stops/variant.ts";
 import { made } from "./screen.ts";
 import { MAP_MS, Stretch, stretchNamed, wayBetween } from "./stretch.ts";
 
@@ -24,6 +26,7 @@ export function cabRides(menu: Menu, [id, from, to]: string[]): Screen {
   const one = rides.find((r) => r.id === id);
   if (!one) return all(menu);
   const part = from && to && one.film !== false ? stretchNamed(one.calls.map((c) => c.name), from, to) : null;
+  if (variant() !== "0") { one.film ??= true; return rideBy(menu, one, part ?? { at: 0, to: one.calls.length - 1 }, (by) => { const i = rides.indexOf(one), to = stepped(rides.length, i, by); if (to !== i) { on = rides[to].id; menu.stay("cab-rides", on); menu.again(); } }); }
   return part ? stretchOf(menu, one, part) : ride(menu, one);
 }
 
@@ -141,6 +144,7 @@ function stretchOf(menu: Menu, r: Ride, { at, to }: { at: number; to: number }):
 
 /** Asks whether its film is there. */
 async function lookForFilm(ride: Ride): Promise<void> {
+  if (import.meta.env.DEV) { ride.film = true; return; }   // PROTOTYPE: pretends that every film is here
   try {
     const answer = await fetch(ride.recording, { method: "HEAD" });
     // Vite answers for a missing file with index.html and a 200.

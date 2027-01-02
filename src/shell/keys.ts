@@ -15,6 +15,8 @@ export type Deed =
   | "type"
   /** Less of the way: chooses where to get off, or on. */
   | "part"
+  /** PROTOTYPE: a stop more of it; and to the field of the destination. */
+  | "more" | "to"
   /** The next view of it. */
   | "view"
   | "music" | "about" | "settings"
@@ -26,7 +28,7 @@ type Place = ScreenName | "settings";
 
 const KEYS: Record<Place, Record<string, Deed>> = {
   home: { ArrowDown: "next", ArrowRight: "next", ArrowUp: "before", ArrowLeft: "before", Enter: "open", " ": "drive", m: "music", s: "settings", i: "about" },
-  drive: { ArrowDown: "next", ArrowUp: "before", ArrowRight: "later", ArrowLeft: "earlier", Enter: "drive", Escape: "leave", "-": "part" },
+  drive: { ArrowDown: "next", ArrowUp: "before", ArrowRight: "later", ArrowLeft: "earlier", Enter: "drive", Escape: "leave", "-": "part", "+": "more", "=": "more", " ": "to" },
   watch: {
     ArrowDown: "next", ArrowUp: "before", ArrowRight: "later", ArrowLeft: "earlier", Enter: "open", Escape: "leave", m: "music", s: "settings",
     "+": "nearer", "=": "nearer", "-": "further", c: "view", d: "drive",
@@ -35,7 +37,7 @@ const KEYS: Record<Place, Record<string, Deed>> = {
     ArrowDown: "next", ArrowUp: "before", ArrowRight: "later", ArrowLeft: "earlier", Enter: "open", Escape: "leave", m: "music", s: "settings",
     "+": "nearer", "=": "nearer", "-": "further", c: "inside", n: "light", d: "drive",
   },
-  "cab-rides": { ArrowDown: "next", ArrowUp: "before", ArrowRight: "later", ArrowLeft: "earlier", Enter: "open", Escape: "leave", m: "music", s: "settings", "-": "part" },
+  "cab-rides": { ArrowDown: "next", ArrowUp: "before", ArrowRight: "later", ArrowLeft: "earlier", Enter: "open", Escape: "leave", m: "music", s: "settings", "-": "part", "+": "more", "=": "more", " ": "to" },
   settings: { ArrowDown: "next", ArrowUp: "before", ArrowRight: "later", ArrowLeft: "earlier", Enter: "open", " ": "open", Escape: "leave", s: "leave", m: "music", v: "display" },
 };
 const TYPED: Place[] = ["drive"];

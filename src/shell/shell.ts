@@ -20,8 +20,11 @@ import * as Music from "./music.ts";
 import { loadRailway, railways, whyNone } from "./railway.ts";
 import { settingsSheet } from "./settings-sheet.ts";
 import { onSet, settings } from "./settings.ts";
+import { switcher } from "./prototype-stops/variant.ts";
 import { toTheCab, wayTo } from "./to-the-cab.ts";
 import { watch } from "./watch.ts";
+
+import "./prototype-stops/prototype.css";
 
 import type { ScreenName } from "./addresses.ts";
 import type { Frame } from "./looks.ts";
@@ -163,6 +166,9 @@ function leave(way: Omit<Way, "goes" | "arrived">, along: boolean) {
   });
 }
 const FADES_MS = 750;
+
+// PROTOTYPE
+if (import.meta.env.DEV) switcher(() => { if (!leaving) show(); });
 
 // ── What comes in behind ─────────────────────────────────────────────────
 show();

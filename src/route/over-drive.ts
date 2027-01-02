@@ -23,6 +23,7 @@ export function openOver({ label, keys, sheet, does, closed }: Over): void {
     <div id="shade"></div><header><h1><b lang="ja">沿線</b> <span>ENSEN</span></h1></header><main id="words"></main>
     <footer><button id="back">Back</button><p id="keys" aria-hidden="true">${keys}</p></footer></div>`);
   function pressed(e: KeyboardEvent) {
+    if ((e.target as HTMLElement).closest("input") && e.key !== "Escape") return;   // PROTOTYPE
     if (e.metaKey || e.ctrlKey || e.altKey || (["Enter", " "].includes(e.key) && (e.target as HTMLElement).matches("#back, .go button"))) return;
     const deed = deedOf("settings", e.key);
     if (!deed) return;
@@ -40,5 +41,5 @@ export function openOver({ label, keys, sheet, does, closed }: Over): void {
   addEventListener("keydown", pressed);
   document.documentElement.classList.add("setting");
   document.body.append(root);
-  need("[role=listbox]", root).focus({ preventScroll: true });
+  (root.querySelector<HTMLElement>("[data-first]") ?? need("[role=listbox]", root)).focus({ preventScroll: true });
 }

@@ -34,7 +34,7 @@ export interface MapStation extends Place { id: string; name: string; /** As it 
 /** The window (px), what of it is free of words, and where those stand (px). */
 export interface MapSize { width: number; height: number; ratio: number; free: Frame["free"]; words: [left: number, top: number, right: number, bottom: number][] }
 /** The calls of a train, by their stations' ids, the one it is taken up at, and the one where one gets off, if not the last. */
-export interface Chosen { calls: string[]; at: number; to?: number }
+export interface Chosen { calls: string[]; at: number; to?: number; /** PROTOTYPE: its end can be dragged, and the map stands still for that. */ grips?: boolean }
 /** What the map is there for. */
 export type Shows =
   /** The stations, the one that is asked from, and the way of a train from there. */
@@ -44,7 +44,7 @@ export type Shows =
   /** The whole earth with these places on it, turned to one of them. */
   | { places: (Place & { id: string; name: string })[]; on: string }
   /** The line of a filmed Route and the stations of it; and the first and the last of a stretch that is being chosen. */
-  | { film: string; stops: (Place & { name: string; end: boolean })[]; part?: [at: number, to: number] };
+  | { film: string; stops: (Place & { name: string; end: boolean })[]; part?: [at: number, to: number]; /** PROTOTYPE: both ends can be dragged. */ grips?: number[] };
 export type ToMap =
   /** Comes first, with where the ways over Portugal's network are. Nothing is fetched of the land before it is told what to show. */
   | { open: OffscreenCanvas; paths: string; size: MapSize; /** Goes nowhere by a flight. */ calm: boolean; shift: number }
@@ -58,6 +58,8 @@ export type ToMap =
   | { shift: number }
   | { drag: [dx: number, dy: number]; turning: boolean }
   | { zoom: number }
+  /** PROTOTYPE: an end of the way is dragged, or let go of. */
+  | { grip: "at" | "to" | null; x: number; y: number }
   /** Where the pointer is, or null where it is not on the map. */
   | { over: [x: number, y: number] | null }
   | { pick: [x: number, y: number] }
@@ -65,7 +67,7 @@ export type ToMap =
   /** Down to where the drive begins, which usually takes so long to load (ms); or to the train that one goes along with, and then the words stay. */
   | { enter: number; beside: boolean };
 /** `picked`: a station, a train or a place, whichever the map shows. */
-export type FromMap = { ready: true } | { moves: boolean } | { over: string | null } | { picked: string } | { failed: string };
+export type FromMap = { ready: true } | { moves: boolean } | { over: string | null } | { picked: string } | { grip: "at" | "to"; call: number } | { failed: string };
 
 const post = (message: FromMap) => (self as unknown as Worker).postMessage(message);
 /** Not every picture of a fast screen: a large window takes longer than 8 ms, and the eye sees an uneven pace more than a slower one (ms). */
@@ -291,6 +293,63 @@ function light() {
   poke();
 }
 
+// ── PROTOTYPE: the ends of the way as handles ──
+interface Rail { key: string; points: THREE.Vector3[]; /** How far along it each point is, and each call. */ m: number[]; calls: number[] }
+let rail: Rail | null = null, free: { end: "at" | "to"; point: THREE.Vector3 } | null = null;
+/** The ends that can be dragged now, by the calls they are at. */
+function gripsNow(): { at?: number; to: number } | null {
+  if ("drive" in shows) return shows.drive?.grips ? { to: shows.drive.to ?? shows.drive.calls.length - 1 } : null;
+  return "film" in shows && shows.grips && shows.part ? { at: shows.part[0], to: shows.part[1] } : null;
+}
+/** `part` of a film counts all its stations; only at `grips` it stops. */
+function railNow(): Rail | null {
+  const key = "drive" in shows ? shows.drive?.calls.join() : "film" in shows ? shows.film : undefined;
+  if (!key) return null;
+  if (rail?.key === key) return rail;
+  let line: Line, m: number[] = [0], calls: number[];
+  if ("drive" in shows) {
+    const way = own().ways?.of(shows.drive!.calls);
+    if (!way) return null;
+    [line, m, calls] = [way, way.m, way.at];
+  } else if ("film" in shows) {
+    const rough = lineOf(shows.film);
+    if (!rough) return null;
+    const lon: number[] = [], lat: number[] = [], STEPS = 12;
+    for (let i = 1; i < rough.lon.length; i++) for (let k = 0; k < STEPS; k++) { lon.push(mix(rough.lon[i - 1], rough.lon[i], k / STEPS)); lat.push(mix(rough.lat[i - 1], rough.lat[i], k / STEPS)); }
+    line = { lon, lat };
+    m = lon.map((_, i) => i);
+    calls = shows.stops.map((p) => m.reduce((best, i) => (Math.hypot(lon[i] - p.lon, lat[i] - p.lat) < Math.hypot(lon[best] - p.lon, lat[best] - p.lat) ? i : best), 0));
+  } else return null;
+  const points = placesOf(line).map((p) => new THREE.Vector3(...onGround(groundOf(p)?.heights ?? null, p.lat, p.lon, 0.07)));
+  return rail = { key, points, m: Array.from(m), calls };
+}
+function grip(end: "at" | "to" | null, x: number, y: number) {
+  const ends = gripsNow(), it = railNow();
+  if (!end || !ends || !it) { free = null; poke(); return; }
+  const allowed = it.calls.map((_, i) => i).filter((i) => ("drive" in shows ? i > shows.drive!.at : "film" in shows && shows.grips!.includes(i) && (end === "at" ? i < ends.to : i > ends.at!)));
+  const [low, high] = [it.calls[allowed[0]], it.calls[allowed.at(-1)!]];
+  let best = -1, least = Infinity;
+  it.points.forEach((p, i) => {
+    if (it.m[i] < low || it.m[i] > high) return;
+    const at = shown(p), away = at ? Math.hypot(at[0] - x, at[1] - y) : Infinity;
+    if (away < least) [least, best] = [away, i];
+  });
+  if (best < 0) return;
+  free = { end, point: it.points[best] };
+  const call = allowed.reduce((a, b) => (Math.abs(it.calls[b] - it.m[best]) < Math.abs(it.calls[a] - it.m[best]) ? b : a));
+  if (call !== ends[end]) post({ grip: end, call });
+  poke();
+}
+/** The handles in the picture. */
+function handles(): Placed[] {
+  const ends = gripsNow();
+  if (!ends) return [];
+  return (["at", "to"] as const).flatMap((end) => {
+    const call = ends[end], p = call === undefined ? null : "drive" in shows ? byId.get(shows.drive!.calls[call]) : "film" in shows ? shows.stops[call] : null, at = free?.end === end ? shown(free.point) : p && shown(new THREE.Vector3(...onGround(groundOf(p)?.heights ?? null, p.lat, p.lon, 0.07)));
+    return at ? [{ x: at[0], y: at[1], eases: 8, mark: { id: `grip:${end}`, name: "", rank: Infinity, ring: 0, type: 0, grip: over === `grip:${end}` || free?.end === end ? "over" as const : "still" as const } }] : [];
+  });
+}
+
 /** What the words leave of the window, across and up; and what of that is to be filled. */
 const left = (): [number, number] => { const [from, top, to, foot] = size.free; return [to - from, foot - top]; }, FILLS = 0.8;
 const room = () => left().map((share) => FILLS * share) as [number, number];
@@ -301,12 +360,12 @@ function best(): Aim {
   const aspect = size.width / size.height;
   if ("places" in shows) { const { places, on } = shows; return whole(places.find((p) => p.id === on) ?? COUNTRY, aspect, left()); }
   if ("film" in shows) {
-    const it = lineOf(shows.film), { range, ...at } = framing(!it ? shows.stops : placesOf(shows.part ? cut(it, ...endsOf(shows.stops, shows.part))[1] : it), aspect, room(), FILM.nearest);
+    const it = lineOf(shows.film), { range, ...at } = framing(!it ? shows.stops : placesOf(shows.part && !shows.grips ? cut(it, ...endsOf(shows.stops, shows.part))[1] : it), aspect, room(), FILM.nearest);
     return { ...at, range: range * FILM.further, tilt: FILM.tilt, turn: 0 };
   }
   const at = along() && placeOf(chosen());
   if (at) return { ...at, range: Math.min(ALONG.range[1], Math.max(ALONG.range[0], (trains!.way(chosen()!)!.at.at(-1)! / 4000))) / Math.min(1, aspect), tilt: ALONG.tilt, turn: 0 };
-  const calls = "drive" in shows && shows.drive ? shows.drive.calls.slice(shows.drive.at, (shows.drive.to ?? Infinity) + 1) : [];
+  const calls = "drive" in shows && shows.drive ? shows.drive.calls.slice(shows.drive.at, (shows.drive.grips ? Infinity : shows.drive.to ?? Infinity) + 1) : [];
   if (calls.length) return { ...framing(calls.map((id) => byId.get(id)!), aspect, room(), NEAR_KM), tilt: TILT, turn: 0 };
   if (own().id !== HOME) return { ...framing(own().stations, aspect, room(), NEAR_KM), tilt: COUNTRY.tilt, turn: 0 };
   const [wide, high] = room(), one = 2 * Math.tan((FOV / 2) * RAD);
@@ -317,7 +376,7 @@ function best(): Aim {
 const ABROAD_DEG = 30;
 /** Brings what is shown into the picture, unless the camera is there for the same already and has perhaps been moved. */
 function go(atOnce = false) {
-  const looks = "drive" in shows ? JSON.stringify(shows) : "places" in shows ? `earth ${shows.on}` : "film" in shows ? [shows.film, ...shows.part ?? []].join(" ") : along() ? shows.train! : `country ${shows.country}`;
+  const looks = "drive" in shows ? JSON.stringify(shows.drive?.grips ? { ...shows, drive: { ...shows.drive, to: 0 } } : shows) : "places" in shows ? `earth ${shows.on}` : "film" in shows ? [shows.film, ...(shows.grips ? ["grips"] : shows.part ?? [])].join(" ") : along() ? shows.train! : `country ${shows.country}`;
   if ((looks === looksAt && !atOnce) || !ready) return;
   looksAt = looks;
   moved = false;
@@ -431,6 +490,7 @@ function look(dots: Dot[]): Placed[] {
     const it = { x, y, eases, mark: { ...mark, name: mark.local && (fixed || pointed || aim.range < BOTH_KM) ? `${mark.name} ${mark.local}` : mark.name, sure: pointed, ring: pointed ? Math.max(11, mark.ring) : mark.ring * (fixed ? 1 : near), type: pointed ? Math.max(17, mark.type) : aim.range < within && !underWords(x, y) ? mark.type : 0 } };
     if (pointed) out.unshift(it); else out.push(it);
   }
+  out.unshift(...handles());
   for (const { key, says, x, y, on } of dots) if (key === over || (on && !along() && !underWords(x, y))) out.unshift({ x, y, eases: 0, mark: { id: key, name: says, rank: Infinity, ring: 0, type: 16, bold: true, sure: true } });
   return out;
 }
@@ -536,6 +596,7 @@ self.onmessage = ({ data }: MessageEvent<ToMap>) => {
   }
   else if ("drag" in data) drag(data.drag, data.turning);
   else if ("zoom" in data) zoom(data.zoom);
+  else if ("grip" in data) grip(data.grip, data.x, data.y);
   else if ("pick" in data) { const id = nearest(data.pick); if (id) post({ picked: id }); }
   else if ("over" in data) { const id = data.over && nearest(data.over); if (id !== over) { post({ over: over = id }); poke(); } }
   else if ("enter" in data) enter(data.enter, data.beside);

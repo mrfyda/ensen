@@ -13,6 +13,10 @@ export class EarthMap {
   readonly ready: Promise<void>;
   /** A station, a train or a place that was clicked. */
   onPick: (id: string) => void = () => {};
+  /** PROTOTYPE: an end of the way was dragged to one of the calls. */
+  onGrip: (end: "at" | "to", call: number) => void = () => {};
+  private pointed: string | null = null;
+  private held: "at" | "to" | null = null;
   private readonly room: () => Pick<MapSize, "free" | "words">;
   private readonly worker = new Worker(new URL("./map-worker.ts", import.meta.url), { type: "module", name: "map" });
   private readonly known = new Set<Railway>();
@@ -32,8 +36,9 @@ export class EarthMap {
       this.worker.onmessage = ({ data }: MessageEvent<FromMap>) => {
         if ("ready" in data) resolve();
         else if ("picked" in data) this.onPick(data.picked);
+        else if ("grip" in data) this.onGrip(data.grip, data.call);
         else if ("moves" in data) { this.moves = data.moves; this.wait(); }
-        else if ("over" in data) this.root.style.cursor = data.over ? "pointer" : "";
+        else if ("over" in data) { this.pointed = data.over; this.root.style.cursor = data.over?.startsWith("grip:") ? "grab" : data.over ? "pointer" : ""; }
         else { console.error("the map:", data.failed); reject(new Error(data.failed)); }
       };
     });
@@ -86,8 +91,10 @@ export class EarthMap {
     root.addEventListener("contextmenu", (e) => e.preventDefault());
     root.addEventListener("pointermove", (e) => { if (!root.hasPointerCapture(e.pointerId)) this.send({ over: [e.clientX, e.clientY] }); });
     root.addEventListener("pointerleave", () => this.send({ over: null }));
+    root.addEventListener("pointerdown", () => { this.held = this.pointed?.startsWith("grip:") ? this.pointed.slice(5) as "at" | "to" : null; });
+    root.addEventListener("pointerup", () => { if (this.held) this.send({ grip: null, x: 0, y: 0 }); this.held = null; });
     byHand(root, {
-      moves: (x, y, e) => this.send({ drag: [x, y], turning: e.shiftKey || (e.buttons & 2) > 0 }),
+      moves: (x, y, e) => (this.held ? this.send({ grip: this.held, x: e.clientX, y: e.clientY }) : this.send({ drag: [x, y], turning: e.shiftKey || (e.buttons & 2) > 0 })),
       nearer: (by) => this.zoom(by),
       clicks: (e) => this.send({ pick: [e.clientX, e.clientY] }),
     });
