@@ -9,6 +9,7 @@
 //   &still                 the camera moves and the world does not, where the game has it the other way round
 //   &bundle                all of the world recorded once (BundleGroup), and played back
 //   &only=few|half         ten triangles of every mesh, or every second mesh: what draws cost, and what triangles do
+//   &aside                 into a picture of its own in place of a canvas, without tone mapping
 //   &told=URL              where the result goes
 
 import * as THREE from "three/webgpu";
@@ -30,12 +31,14 @@ const at = (v: number[], f: number) => (v.length ? [...v].sort((a, b) => a - b)[
 interface Drawer { renderer: WebGLRenderer; draw(scene: THREE.Scene, camera: THREE.Camera): void; /** Ends when the card has done all that it was given. */ done(): Promise<void>; info(): { draws: number; triangles: number }; backend: string }
 
 async function drawer(kind: string, canvas: HTMLCanvasElement, width: number, height: number, ratio: number, scene: THREE.Scene, like: WebGLRenderer, alpha: boolean): Promise<Drawer> {
+  // Smoothed in a picture of its own, by either renderer in the same way, and never shown: what the browser does for a canvas is left out.
+  const aside = new URLSearchParams(location.search).has("aside") ? new THREE.RenderTarget(width * ratio, height * ratio, { samples: 4, generateMipmaps: false }) : null;
   if (kind === "webgl") {
     const renderer = new WebGLRenderer({ canvas, antialias: true, alpha, powerPreference: "high-performance" }), gl = renderer.getContext() as WebGL2RenderingContext;
     renderer.setPixelRatio(ratio); renderer.setSize(width, height, false);
     renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = like.toneMappingExposure;
     return {
-      renderer, backend: "WebGL", draw: (s, c) => renderer.render(s, c), info: () => ({ draws: renderer.info.render.calls, triangles: renderer.info.render.triangles }),
+      renderer, backend: "WebGL", draw: (s, c) => { if (aside) renderer.setRenderTarget(aside as never); renderer.render(s, c); }, info: () => ({ draws: renderer.info.render.calls, triangles: renderer.info.render.triangles }),
       async done() {
         const fence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0)!;
         gl.flush();
@@ -53,7 +56,7 @@ async function drawer(kind: string, canvas: HTMLCanvasElement, width: number, he
   // three.js 0.188 has this for what December's prototype did by hand: each material does its own tone mapping, and no buffer is needed between.
   const through = new THREE.DirectRenderPipeline(renderer), { device } = renderer.backend as unknown as { device: { queue: { onSubmittedWorkDone(): Promise<void> } } | undefined };
   return {
-    renderer: renderer as unknown as WebGLRenderer, backend: device ? "WebGPU" : "WebGL 2 by the new renderer", draw: (s, c) => through.render(s, c), info: () => ({ draws: renderer.info.render.drawCalls, triangles: renderer.info.render.triangles }),
+    renderer: renderer as unknown as WebGLRenderer, backend: device ? "WebGPU" : "WebGL 2 by the new renderer", draw: (s, c) => { if (aside) renderer.setRenderTarget(aside); through.render(s, c); }, info: () => ({ draws: renderer.info.render.drawCalls, triangles: renderer.info.render.triangles }),
     done: async () => { await device?.queue.onSubmittedWorkDone(); },
   };
 }
