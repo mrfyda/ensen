@@ -320,9 +320,17 @@ that it has not loaded yet are gone. A drive started from the menu then opens in
 code; other screens say that they could not be read, or stay as they are, until the page is loaded again. A drive that is under way goes on, but
 its debrief is only loaded on the way to the last station, and may not come. If the network was built anew its sections have other numbers, and the land ahead may fail to come or not fit; loading the page again mends that.
 
-**Planned, not built:** `scenery/` and the timetable are not in git, so a build on GitHub's computers has to get them
-elsewhere. Both would go as one archive, with a version in its name, on a GitHub Release. A file in the
-repo would name that version and its checksum, and the workflow would fetch, check and unpack it before `pnpm build:online`.
+**Every push to `main` goes online** at <https://ensen.mrfyda.workers.dev>, if the tests pass: `.github/workflows/online.yml`.
+
+`scenery/` and the timetable are not in git. They lie as one archive on a [release](https://github.com/mrfyda/ensen/releases), and
+`data.json` names the one that goes with a commit:
+
+```bash
+pnpm data:fetch --replace              # puts both here as this commit needs them, in place of those that are here
+pnpm data:pack 2027-01-02              # packs those that are here, names them in data.json, and says how to publish them
+```
+
+After a new network, land or timetable: pack, publish the release, and push `data.json` in the same commit as `network/`.
 
 ## Where things live
 

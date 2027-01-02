@@ -11,6 +11,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "data:fetch": "node tools/data.ts fetch",
+    "data:pack": "node tools/data.ts pack",
     "build:online": "node tools/build-online.ts",
     "preview": "vite preview",
     "test": "vitest run",

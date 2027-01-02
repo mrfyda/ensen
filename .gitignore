@@ -37,3 +37,6 @@ dist/
 
 # Lines exported from network/ to drive today (tools/network_line.py); any of them is rebuilt in a minute
 prototype-lines/line-net-*/
+
+# The land and the timetable while they are fetched (tools/data.ts)
+/.data-*/

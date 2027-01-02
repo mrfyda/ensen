@@ -1,0 +1,48 @@
+# The game online: every push to main is checked, built and published at Cloudflare.
+# Needs two secrets of the repo, CLOUDFLARE_API_TOKEN (may edit the Worker "ensen" and nothing
+# else) and CLOUDFLARE_ACCOUNT_ID. Without them all is checked and built, and nothing published.
+name: online
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One at a time, and of those that wait only the newest. One that publishes is left to finish.
+concurrency:
+  group: online
+  cancel-in-progress: false
+
+jobs:
+  online:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: The land and the timetable that data.json names
+        run: pnpm data:fetch
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build:online
+      - name: Publish
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          WRANGLER_SEND_METRICS: "false"
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "::warning::not published: there is no CLOUDFLARE_API_TOKEN"; exit 0; fi
+          npx --yes wrangler@4.177.0 deploy --message "$GITHUB_SHA"
+          for i in $(seq 12); do
+            if curl -fsS https://ensen.mrfyda.workers.dev/version.json | grep -q "$GITHUB_SHA"; then echo "online: $GITHUB_SHA"; exit 0; fi
+            sleep 5
+          done
+          echo "::error::published, but the site does not say that it is this version"; exit 1
