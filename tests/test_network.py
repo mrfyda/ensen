@@ -199,6 +199,9 @@ class Shapes(unittest.TestCase):
         turn = np.diff(np.unwrap(np.arctan2(*np.diff(p, axis=0).T[::-1])))[20:-20] / 5
         self.assertLess((1 / turn).max(), 700); self.assertGreater((1 / turn).min(), 520)
 
+    def test_track_leaves_the_map_no_further_than_the_shapes_allow(self):
+        self.assertEqual(N.PORTUGAL.astray, G.ASTRAY)
+
     def test_a_kink_in_the_map_is_not_a_bend_in_the_track(self):
         m = Map()
         m.way([(x, 1.2 if x == 500 else 0) for x in range(0, 1001, 20)], maxspeed="160")
