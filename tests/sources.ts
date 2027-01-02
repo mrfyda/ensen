@@ -39,6 +39,14 @@ export function openSources({ network, trains, timetable: file }: Files = FILES)
   };
 }
 
+/** The paths that a train of the timetable runs over. The network has one for every stopping pattern of the feed, the timetable only trains that trains/assignments.yaml has a Unit for. */
+export function pathsInUse({ paths }: ServiceSources<TrainProfile>["paths"], tt: ServiceSources<TrainProfile>["timetable"]): ServiceSources<TrainProfile>["paths"]["paths"] {
+  const run = new Set(tt.trips.map((t) => tt.timings[t.timing].pattern)), stops = new Set([...run].map((i) => tt.patterns[i].stations.map((s) => tt.stations[s].id).join()));
+  const used = paths.filter((p) => stops.has(p.runs.flatMap((r, i) => r.calls.slice(i && 1)).map((c) => c.stop).join()));
+  if (used.length < paths.length) console.log(`left out, for want of a train in the timetable: ${paths.filter((p) => !used.includes(p)).map((p) => p.id).join(", ")}`);
+  return used;
+}
+
 export const openSignals = ({ network }: Pick<Files, "network"> = FILES): NetworkSignals => readJson(path.join(network, "signals.json"));
 
 /** The other trains around one that the Player drives. `midnight` is the moment both clocks count from. */

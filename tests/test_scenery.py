@@ -237,6 +237,9 @@ class Things(unittest.TestCase):
         self.assertTrue(over); self.assertGreaterEqual(float(np.interp(0, p[:, 1], z)), 50 + T.DECK - 0.5)
         self.assertLess(np.abs(np.diff(z) / np.hypot(*np.diff(p, axis=0).T)).max(), T.RAMP + 1e-6)
 
+        p, z, _ = T.deck(np.array([(505.0, -80.0), (505.0, 80.0), (515.0, 80.0), (515.0, -80.0)]), False, self.rail, land)     # there and back
+        self.assertGreaterEqual(z[np.abs(p[:, 1]) < 6].min(), 50 + T.DECK - 0.5)
+
         self.assertIsNone(T.deck(np.array([(100.0, 1.0), (300.0, 1.0)]), False, self.rail, land))     # a road on the railway's own bridge
 
     def test_bridges_mapped_in_pieces_are_one(self):

@@ -409,6 +409,11 @@ def width(t):
     return (lanes if lanes and 0 < lanes < 12 else 1 if t.get("oneway") == "yes" and "link" in t["highway"] else 2) * 3.2 + 1, False
 
 
+def met(line, track):
+    """How far along a line a track crosses it: more than once where the two roads of a motorway are one line there and back."""
+    return [float(shapely.line_locate_point(line, shapely.point_on_surface(g))) for g in shapely.get_parts(shapely.intersection(line, track))]
+
+
 def deck(p, foot, rail, land):
     """The height of a bridge along its line: straight from bank to bank, and high enough over any track it crosses. None if it is the railway's own bridge."""
     line = shapely.linestrings(p)
@@ -422,8 +427,7 @@ def deck(p, foot, rail, land):
         return None
     z = ends[0] + (ends[1] - ends[0]) * s / s[-1]
     line, over = shapely.linestrings(p), False
-    for k in np.unique(rail.tree.query(line, "intersects")):
-        m = float(shapely.line_locate_point(line, shapely.point_on_surface(shapely.intersection(line, rail.lines[k]))))
+    for k, m in ((k, m) for k in np.unique(rail.tree.query(line, "intersects")) for m in met(line, rail.lines[k])):
         here = float(np.interp(m, s, z))
         if rail.on_bridge[k] and here < rail.z[k] - 1.5:
             continue                                            # the railway is the one on top

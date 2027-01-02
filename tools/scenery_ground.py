@@ -10,7 +10,7 @@ bridge it is kept below the deck; above a tunnel it stays as surveyed. Under wat
 sunk, so that the water's own surface is what is seen.
 """
 
-import math
+import hashlib, math
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
@@ -64,6 +64,7 @@ class Track:
         self.p, self.z, self.kind, self.used, self.vague = (np.concatenate(v) for v in (p, z, kind, used, vague))
         mine = [q[u][::20] if u[0] else q[:0] for q, u in zip(p, used)]
         self.line = shapely.STRtree([shapely.linestrings(np.concatenate([q, r[-1:]])) for q, r in zip(mine, p) if len(q)])
+        self.id = hashlib.sha256(self.p[self.used].tobytes()).hexdigest()[:16]      # what is kept for one network is not for the next
 
     def within(self, lo, hi, reach):
         i = np.flatnonzero(((self.p > np.asarray(lo) - reach) & (self.p < np.asarray(hi) + reach)).all(1))

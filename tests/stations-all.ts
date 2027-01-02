@@ -22,6 +22,8 @@ import { parseArgs } from "node:util";
 import { Group, Mesh, Object3D } from "three";
 import YAML from "yaml";
 
+import { pathsInUse } from "./sources.ts";
+
 import type { Vector2 } from "three";
 
 const { values: o, positionals: only } = parseArgs({ allowPositionals: true, options: { list: { type: "boolean", default: false }, plans: { type: "boolean", default: false }, root: { type: "string", default: path.join(import.meta.dirname, "..") } } });
@@ -153,7 +155,7 @@ async function process_(): Promise<void> {
 
 if (process.send) await process_();
 else {
-  const { paths } = readJson("network/paths.json"), names = new Map(readJson("network/index.json").stops.map((s: any) => [s.id, s.name])), seen = new Set<string>(), stops: Stop[] = [], length = (p: any) => p.runs[0].lengthM;
+  const paths = pathsInUse(readJson("network/paths.json"), readJson("timetable/timetable.json")), names = new Map(readJson("network/index.json").stops.map((s: any) => [s.id, s.name])), seen = new Set<string>(), stops: Stop[] = [], length = (p: any) => p.runs[0].lengthM;
   for (const p of [...paths].sort((a, b) => length(b) - length(a))) p.runs[0].calls.forEach((c: any, call: number) => {
     const name = String(names.get(c.stop)), key = `${c.stop} ${c.ref ?? ""}`;
     if (seen.has(key) || (only.length && !only.some((v) => name.toLowerCase().includes(v.toLowerCase())))) return;

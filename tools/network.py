@@ -52,7 +52,7 @@ LOOK = 14.0         # m along the track over which a heading is taken: single ma
 BESIDE = 5.0        # a platform edge this close to a track's centre serves it
 LOOSE = 9.0         # ... or this close, for platforms mapped as a line down their middle
 WRONG, SIDING, DIVERGE = 2.0, 0.6, 60.0     # what running on the right, on a siding, and over a diverging switch cost, in track
-ASTRAY = 3.0        # ... and leaving the tracks the map says this train takes
+ELSEWAY = 3.0       # ... and leaving the tracks the map says this train takes
 CLOSED = 20.0       # ... and track no passenger train may use
 REVERSE = 4000.0    # cost of changing ends, in m
 MEETING = 0.75      # share of a pattern's trains that must meet another in a loop for all of them to be sent through it
@@ -526,7 +526,7 @@ def choose(net, place, patterns, known):
     """The run each pattern takes: ([{calls, trips, kind, cp, legs}], [(calls, the call it cannot reach)])."""
     memo = {}
     # The tracks of a mapped route are what its trains use, whatever the map calls them and whichever side they are on.
-    costs = [np.where(np.repeat(r["on"], 2), 1, net.cost + ASTRAY).tolist() for r in known] + [net.cost.tolist()]
+    costs = [np.where(np.repeat(r["on"], 2), 1, net.cost + ELSEWAY).tolist() for r in known] + [net.cost.tolist()]
     of = collections.defaultdict(set)
     for k, run in enumerate(net.nodes):
         for n in run:

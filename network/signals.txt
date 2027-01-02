@@ -1,11 +1,11 @@
-3769 signals for the trains of CP's timetable: 512 where the map has them, 3257 ASSUMED by rule
+3772 signals for the trains of CP's timetable: 512 where the map has them, 3260 ASSUMED by rule
 
 line                                  km  mapped  assumed         home  starting     block   distant
 Linha do Norte                       727     147      856           62       293       648         0
 Linha do Sul                         293      93      237           43       142       120        25
 Linha da Beira Baixa                 245       4      226           46       131         4        49
 Linha do Oeste                       221      13      413           50       160       196        20
-Linha da Beira Alta                  209       8      256           38       136        34        56
+Linha da Beira Alta                  210       8      253           38       133        34        56
 Linha do Douro                       207       0      236           31        99        81        25
 Linha do Alentejo                    186      42      150           25        81        60        26
 Linha do Minho                       182      26      234           33       141        62        24
@@ -13,7 +13,7 @@ Linha do Algarve                     142       0      145           32        81
 Linha do Leste                       131       0       41            8        25         0         8
 Linha de Sintra                       77     114       29           20        32        91         0
 Linha do Vouga                        68       3       48           17        34         0         0
-Linha de Cascais                      51       0      100            4        26        70         0
+Linha de Cascais                      52       0      100            4        26        70         0
 Linha de Guimarães                    33       0       59           12        27         4        16
 Ramal de Braga                        31       0       41            2         9        30         0
 Variante de Alcácer                   30       0       14            2         6         2         4
@@ -28,6 +28,7 @@ Concordância de Verride                3       0        6            2         
 Concordância de Xabregas               2       4        0            2         0         2         0
 Linha de Sines                         1       0        7            0         7         0         0
 Linha Mãe de Ramais                    1       0        6            0         6         0         0
+Ramal de Fornos de Algodres            1       0        6            0         6         0         0
 Linha Internacional Elvas              1       0        1            0         1         0         0
 Ramal Internacional de Valença         1       0        1            0         1         0         0
 Ramal de Cacia                         0       0        2            0         2         0         0
@@ -43,11 +44,11 @@ the map's signals that are not used:
 
 km of track by block system (IP, Network Statement 2027):
   automatic             1413
-  interposed             710
+  interposed             711
   telephone              399
-  automatic-distants     369
+  automatic-distants     370
   simplified              68
 
-ways round in stations: 1438; other platforms to start from: 579; to end at: 546
+ways round in stations: 1440; other platforms to start from: 602; to end at: 573
   ASSUMED: that a loop beside a platform has one too, where the map shows none (IP's Annex 2.3.3 has one on both tracks of a crossing station): at 27 stops
 stops with one track each way, and no other to send a train over: 255

@@ -30,6 +30,7 @@ import { CHUNK_M } from "../src/route/world-parts.ts";
 
 import { arms, feet, named, railBridges, tooNear, Tracks, unheld } from "./around-track.ts";
 import { planOf } from "../src/route/road-bridges.ts";
+import { pathsInUse } from "./sources.ts";
 
 import type { BufferGeometry } from "three";
 import type { Alignment } from "../src/route/alignment.ts";
@@ -298,7 +299,7 @@ if (process.send) {
   });
 } else {
   for (const needed of ["scenery/index.json", "timetable/timetable.json"]) if (!fs.existsSync(path.join(HOME, needed))) throw new Error(`no ${needed}: see README.md`);
-  const all = (readJson("network/paths.json") as ServiceSources<TrainProfile>["paths"]).paths, length = (id: string) => all.find((p) => p.id === id)!.runs.reduce((n, r) => n + r.lengthM, 0);
+  const all = pathsInUse(readJson("network/paths.json"), readJson("timetable/timetable.json")), length = (id: string) => all.find((p) => p.id === id)!.runs.reduce((n, r) => n + r.lengthM, 0);
   const ids = (only.length ? only : all.map((p) => p.id)).sort((a, b) => length(b) - length(a)), began = performance.now();
   const children = Array.from({ length: PROCESSES }, () => fork(import.meta.filename, process.argv.slice(2)));
   /** Hands the jobs out, the first ones first, to whichever process is free. */
