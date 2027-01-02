@@ -95,9 +95,9 @@ try {
   const menuAt = async (hash: string) => { await page.goto(`${url}index.html#${hash}`); await page.waitForSelector("#words button"); };
 
   await does("home", async () => { await page.goto(url); await shows(".next", /\d/); await page.waitForTimeout(10_000); return (await text(".next")).replaceAll("\n", " "); });
-  await does("settings", async () => { await keys("s"); await shows(".settings li", /Volume/); return `${await page.locator(".settings li").count()} settings`; });
+  await does("settings", async () => { await keys("s"); await shows(".settings li", /Volume/); const n = await page.locator(".settings li").count(); await keys("s"); return `${n} settings`; });
   await does("about", async () => {
-    await keys("s", "i");
+    await keys("i");
     await shows(".about li", /EUBUCCO/);
     const lines = await page.locator(".about li").allInnerTexts();
     for (const whose of ["CP - Comboios", "Nagano", "OpenStreetMap", "Direção-Geral", "Zen Kaku", "Noto Sans"]) if (!lines.some((line) => line.includes(whose))) faults.push(`about: no credit for ${whose}`);
