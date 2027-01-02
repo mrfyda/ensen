@@ -35,7 +35,7 @@ function on({ look, sheet, buttons, hidden }: State, [width, height]: number[], 
   if (sheet || look.paused) put("sheet", parts.sheet);
   if (look.scored) put("score", parts.score);
   if (look.view.nextStop?.fine) put("guide", parts.guide);
-  if (buttons || look.other) put("buttons", parts.corner);
+  if (buttons || look.other || look.paused) put("buttons", parts.corner);
   put("instruments", inCanvas(held.panel)); put("card", inCanvas(paper));
   for (const [name, r] of all) assert.ok(r.w > 0 && r.h > 0 && r.x >= -0.01 && r.y >= -0.01 && r.x + r.w <= picture.w + 0.01 && r.y + r.h <= picture.h + 0.01, `${name} leaves the picture: ${JSON.stringify(r)}`);
   return all;

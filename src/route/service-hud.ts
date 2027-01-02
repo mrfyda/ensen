@@ -171,20 +171,23 @@ export function createHud(host: HTMLElement, about: About, press: (key: string) 
   const why = make("p"), counts = make("p"), whys = text(why), count = drawn(counts), counted = there(counts), scoreThere = there(places.score), guideThere = there(places.guide), columnThere = there(places.column);
   places.score.append(make("div", "plate", why, counts));
 
-  const credit = button("i", () => press("i")), sound = button("m", () => press("m")), silent = make("p", "plate", "Press any key for sound"), film = button("f", () => press("f")), card = button("t", () => press("t")), keys = button("k", () => press("k")), settings = button("s", () => press("s")), display = button("v", () => press("v"));
+  const pause = button("p", () => press("p")), credit = button("i", () => press("i")), sound = button("m", () => press("m")), silent = make("p", "plate", "Press any key for sound"), film = button("f", () => press("f")), card = button("t", () => press("t")), keys = button("k", () => press("k")), settings = button("s", () => press("s")), display = button("v", () => press("v"));
   const views = make("div", "views plate"), viewsThere = there(views), silentThere = there(silent);
   views.setAttribute("role", "group");
   views.setAttribute("aria-label", "View");
   card.says("Timetable"); keys.says("Keys"); sound.says("Sound is off"); settings.says("Settings"); display.says("Show the display");
-  places.corner.append(credit.el, silent, sound.el, film.el, card.el, keys.el, settings.el, display.el, views);
+  places.corner.append(pause.el, credit.el, silent, sound.el, film.el, card.el, keys.el, settings.el, display.el, views);
   const offer = changes<readonly string[]>((names) => views.replaceChildren(...names.map((name, i) => { const b = Object.assign(make("button", "", name), { type: "button", tabIndex: -1 }); b.addEventListener("click", () => { look(i); b.blur(); }); return b; }), make("kbd", "", "C")));
   const choose = changes<number>((now) => views.querySelectorAll("button").forEach((b, i) => b.setAttribute("aria-pressed", String(i === now))));
 
   let sheet: Sheet | null = null, shown: Sheet | null = null, stops: Card | null = null, fitted: Held | null = null;
   let pointedMs = 0, changedMs = 0, beganMs: number | null = null, nowMs = 0, lastView: number | null = null, over = false, wasHidden = false;
   addEventListener("resize", () => { fitted = null; });
-  addEventListener("pointermove", () => { pointedMs = nowMs + POINTED_MS; });
-  places.corner.addEventListener("pointerenter", () => { over = true; });
+  // A tap moves nothing. On one of the buttons it brings up no others: they would push it away from under the finger.
+  const pointsAt = (e: PointerEvent) => { if (e.pointerType === "mouse" || !places.corner.contains(e.target as Node)) pointedMs = nowMs + POINTED_MS; };
+  addEventListener("pointermove", pointsAt);
+  addEventListener("pointerdown", pointsAt);
+  places.corner.addEventListener("pointerenter", (e) => { over = e.pointerType === "mouse"; });
   places.corner.addEventListener("pointerleave", () => { over = false; });
 
   function fit({ panel, paper }: Held) {
@@ -265,11 +268,12 @@ export function createHud(host: HTMLElement, about: About, press: (key: string) 
       const open = showSheet(now, around);
       if (lastView !== null && lastView !== around.views.now) changedMs = nowMs + CHANGED_MS;
       lastView = around.views.now;
-      const starts = nowMs - beganMs < START_MS, pointed = starts || nowMs < pointedMs || over, buttons = pointed && !hidden;
+      const starts = nowMs - beganMs < START_MS, pointed = starts || nowMs < pointedMs || over || now.paused, buttons = pointed && !hidden;
       owed(around.outside ? "outside" : starts ? "start" : "");
       silentThere(around.sound === "none yet" && !hidden); sound.there(around.sound === "off" && !hidden);
       film.there(now.other !== null && !hidden);
       if (now.other) film.says(filmKey(now.other));
+      pause.there(pointed); pause.says(now.paused ? "Go on" : "Pause");
       card.there(buttons); keys.there(buttons); settings.there(buttons); display.there(pointed && hidden);
       viewsThere(around.views.names.length > 1 && (buttons || (nowMs < changedMs && !hidden)));
       offer(around.views.names); choose(around.views.now);
