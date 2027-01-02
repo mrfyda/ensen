@@ -1,0 +1,8 @@
+# How Cloudflare serves dist/online/ (tools/build-online.ts copies this there).
+#
+# All that is not named here goes out with Cloudflare's own "public, max-age=0, must-revalidate"
+# and an ETag: a browser may keep it, and asks each time whether it is still the same.
+#
+# What is in built/ has a hash of its content in its name, and is never another.
+/built/*
+  Cache-Control: public, max-age=31536000, immutable

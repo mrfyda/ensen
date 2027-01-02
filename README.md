@@ -63,9 +63,8 @@ Without it they say so, and the cab rides work.
 A drive has an address of its own: `route.html?service=<number>&date=<date>` (with `country=japan` before it for a train there), or
 `route.html?route=<id>` for a cab ride, with `&from=` and `&to=`, names of stations, for a stretch of it. The track comes from `network/`. The land,
 houses and woods come from `scenery/`, which is not committed (see The national network for
-how to make it): without it the train still drives, over bare ground level with the track. A built copy of the game can do all this if
-`network/`, `scenery/`, `timetable/` and `trains/` are served beside it, like the other
-content.
+how to make it): without it the train still drives, over bare ground level with the track. `pnpm build:online` makes a
+copy that can do all this from any server: see The game online.
 
 `tools/serve.py 8137` remains as a standalone Range-capable fallback, out of the
 dev path.
@@ -279,6 +278,29 @@ not do, and `pnpm sound:check` runs every train over the same course and says ho
 is, whether it clips or clicks, and what it costs (`--set` brings them all to one
 loudness). `http://localhost:5173/sound.html` plays that course with any train, from the
 cab or beside the track, and is on the dev server only.
+
+## The game online
+
+```bash
+pnpm build:online                      # the whole game in dist/online/, in some ten seconds
+npx wrangler dev                       # serves that folder on this computer as Cloudflare would: no account needed
+pnpm online:browser                    # walks through it in Chrome, and counts what it fetches; --firefox
+```
+
+`dist/online/` is the game as plain files, for Cloudflare Workers static assets: no Worker script, so nothing to
+pay for. `tools/build-online.ts` puts there what Vite makes and exactly the content that the page asks for. It stops
+where `scenery/` or the timetable is missing, and where a file is too large. Films are left out: **Cab rides** says so.
+`pnpm test` checks its list against the addresses in the code. `wrangler.jsonc`, `_headers` and `_redirects` say how
+the files are served: at their own names, a missing one as a 404, and only `built/`, whose names have a hash, kept for good.
+
+**A page that is open while a new version goes live** keeps its old code and gets new data from then on. Parts of the code
+that it has not loaded yet are gone. A drive started from the menu then opens in a page of its own, with the new
+code; other screens say that they could not be read, or stay as they are, until the page is loaded again. A drive that is under way goes on, but
+its debrief is only loaded on the way to the last station, and may not come. If the network was built anew its sections have other numbers, and the land ahead may fail to come or not fit; loading the page again mends that.
+
+**Planned, not built:** `scenery/` and the timetable are not in git, so a build on GitHub's computers has to get them
+elsewhere. Both would go as one archive, with a version in its name, on a GitHub Release. A file in the
+repo would name that version and its checksum, and the workflow would fetch, check and unpack it before `pnpm build:online`.
 
 ## Where things live
 

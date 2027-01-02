@@ -1,0 +1,13 @@
+// The game as plain files at Cloudflare: `pnpm build:online` makes the folder. There is no Worker
+// script, and there must be none: requests for files are free only as long as none runs.
+{
+  "name": "ensen",
+  "compatibility_date": "2026-12-17",
+  "assets": {
+    "directory": "./dist/online",
+    // route.html?service=… stays as it is. By default it would be sent on to /route.
+    "html_handling": "none",
+    // A file that is not there is a 404, and never index.html: the game tells by it what it has to do without.
+    "not_found_handling": "none"
+  }
+}
