@@ -32,8 +32,12 @@ const KNOWN: [RegExp, string][] = [
   [/^\/countries\/[^/]+\/(network\/(films|rock|bridges|tunnels|canopies|plants|roads)|scenery\/index)\.json$/, "a country without that book"],
   [/^\/favicon\.ico$/, "there is no favicon"],
 ];
-/** What the page complains of on the dev server too: the map is asked for Japan's trains a moment before it is told of Japan (`country` in src/shell/watch.ts), and then shows them. */
-const KNOWN_FAULT = /^page error: Cannot read properties of undefined \(reading '(asked|id)'\)|^page error: can't access property "(asked|id)"/;
+/** What is said on the dev server too, and why. */
+const KNOWN_FAULTS: [RegExp, string][] = [
+  [/can't access property "(asked|id)"|undefined \(reading '(asked|id)'\)/, "the map is asked for a country's trains a moment before it is told of the country (src/shell/watch.ts), and then shows them"],
+  [/BiquadFilterNode channel count/, "what Firefox says of the menu's music"],
+  [/AbortError: Shutdown/, "Firefox: a worker of the menu ended while it was decoding"],
+];
 const known = (at: string) => KNOWN.find(([of]) => of.test(at))?.[1];
 
 interface Asked { step: string; at: string; status: number; bytes: number; type: string }
@@ -80,7 +84,10 @@ try {
     try { told = await what(); await page.waitForTimeout(1500); } catch (err) { faults.push(`${name}: ${(err instanceof Error ? err.message : String(err)).split("\n")[0]}`); }
     if (o.shots) await page.screenshot({ path: path.join(o.shots, `${name.replace(/\W+/g, "-")}.jpg`), type: "jpeg", quality: 85 });
     // That a file is not there is counted where it is served.
-    for (const s of new Set(said.slice(from).filter((s) => !/status of 404/.test(s)))) if (KNOWN_FAULT.test(s)) console.log(`known  ${name}: ${s}`); else faults.push(`${name}: ${s}`);
+    for (const s of new Set(said.slice(from).filter((s) => !/status of 404/.test(s)))) {
+      const why = KNOWN_FAULTS.find(([of]) => of.test(s))?.[1];
+      if (why) console.log(`known  ${name}: ${s.split("\n")[0].slice(0, 90)}: ${why}`); else faults.push(`${name}: ${s}`);
+    }
     const mine = asked.filter((a) => a.step === name);
     console.log(`${name.padEnd(28)}${String(mine.length).padStart(5)} files ${(mine.reduce((sum, a) => sum + a.bytes, 0) / 1e6).toFixed(2).padStart(7)} MB  ${((Date.now() - began) / 1000).toFixed(0).padStart(4)} s${typeof told === "string" ? `  ${told}` : ""}`);
   };
