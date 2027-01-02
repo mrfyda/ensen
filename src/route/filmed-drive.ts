@@ -5,6 +5,7 @@ import { evenSlopes } from "../engine/slopes.ts";
 import { filmedWorld } from "../media/sound/world.ts";
 import { VideoSource } from "../media/webcodec-source.ts";
 import { filmMarks } from "../content/film-way.ts";
+import { routeHref } from "../content/hrefs.ts";
 import { loadFilms, networkTrack } from "../content/network-files.ts";
 import { comingOf, loadRoutePackage, loadRouteTrack, routeDir } from "../content/route-package.ts";
 import { filmedTrack } from "../content/timetabled-service.ts";
@@ -12,6 +13,7 @@ import { lisbonDate, lisbonTime } from "../content/timetable.ts";
 import { loadTrain } from "../content/trains.ts";
 import { dayName } from "../shell/board.ts";
 import { Alignment } from "./alignment.ts";
+import { bookedOn, goneOnFrom } from "./booked.ts";
 import { BARE, builtCredits, openBuiltWorld } from "./built-world.ts";
 import { filmCredit } from "./credit-links.ts";
 import { told } from "./start-steps.ts";
@@ -70,6 +72,7 @@ async function filmedDrive(params: URLSearchParams): Promise<Drive> {
   const onNetwork = way && await laidOnNetwork(way, coord), lengthM = (train.spec.lengthM ?? 0) * (cfg.coupledUnits ?? 1);
   const gradient = onNetwork ? slopeOn(onNetwork.run.track, lengthM || 1) : () => 0;   // off the network the train drives as on the level
   const notes: string[] = onNetwork ? [SLOPES] : [], short = [...(meta.anchor.synthetic ? ["The times are reconstructed: no public path is published."] : []), ...notes];
+  const from = params.get("from") ?? undefined, to = params.get("to") ?? undefined, calls = bookedOn(meta), end = to ? calls.findIndex((c) => c.name === to) : calls.length - 1;
   let world: RouteWorld | null = null, credits: string[] = [], built: OutsideView | null = null;
 
   return {
@@ -79,6 +82,8 @@ async function filmedDrive(params: URLSearchParams): Promise<Drive> {
     traffic: null,
     back: { href: backOf(params), label: "Back to the menu" },
     coming: comingOf(meta, train.name),
+    calls, end,
+    onFrom: (call) => routeHref(id, { ...goneOnFrom(calls, call, end), back: params.get("back") }),
     notes,
     about: `${meta.service.name}, ${meta.service.from} → ${meta.service.to}, with ${(cfg.coupledUnits ?? 1) === 1 ? "a" : cfg.coupledUnits} ${train.name}.`,
     assumed: () => short,
@@ -88,7 +93,7 @@ async function filmedDrive(params: URLSearchParams): Promise<Drive> {
       runner: {
         // Where the Player books on and is brought to a stand (story 31): station NAMES, so the
         // URL says what it means. The runner refuses one it does not know, listing those it does.
-        startAt: params.get("from") ?? undefined, endAt: params.get("to") ?? undefined,
+        startAt: from, endAt: to,
         stations: meta.stations, anchor: meta.anchor, limits: meta.limits, service: meta.service,
         totalM: coord.totalM, unitMaxKmh: train.physics.maxSpeed, safety: train.safety, posAtSourceT: coord.posAtSourceT,
         lengthM, physics: train.physics, gradient,

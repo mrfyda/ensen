@@ -26,7 +26,8 @@ _Avoid_: level, map; "filmed Route" is fine where the difference matters
 **Segment**:
 A chosen stretch of a Service — from the station the Player books on at to the
 one they finish at — driven instead of the whole line. In Drive it begins at the
-Player's station; the address of a drive can also say where it ends. It is not authored.
+Player's station, and out of a pause at any other stop of the train; the address of a
+drive can also say where it ends. It is not authored.
 _Avoid_: clip, section, leg
 
 **Telemetry**:

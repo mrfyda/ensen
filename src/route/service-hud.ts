@@ -15,7 +15,7 @@ import type { Coming, Look, Sheet } from "./hud-words.ts";
 import type { Card } from "./timetable-card.ts";
 
 /** What is known of the drive as a whole. */
-export interface About { title: string; assumed(): string[]; credits(): string[] }
+export interface About { title: string; assumed(): string[]; credits(): string[]; /** Whether there is another stop to go on from. */ goesOn: boolean }
 
 export interface Around extends Held {
   /** The views there are of the train, and which of them is on. */
@@ -201,6 +201,8 @@ export function createHud(host: HTMLElement, about: About, press: (key: string) 
     ([...list.children] as HTMLElement[]).forEach((row, i) => put(row, rows[i]));
   }
 
+  const elsewhere = button("g", () => press("g"));
+  elsewhere.says("Go on from another stop");
   const written = make("div", "inside"), title = (words: string) => make("h2", "", words);
   places.sheet.append(written);
   function fill(what: Sheet, { view }: Look) {
@@ -208,7 +210,7 @@ export function createHud(host: HTMLElement, about: About, press: (key: string) 
     if (what === "timetable") written.innerHTML = stops ? render(stops) : "";
     else if (what === "about") written.replaceChildren(title(about.title), ...about.assumed().map((line) => make("p", "", line)), make("footer", "", ...about.credits().map((line) => make("p", "", ...linked(line)))));
     else if (what === "keys") written.replaceChildren(title("Keys"), keyList());
-    else if (what === "paused") written.replaceChildren(title("Paused"), make("p", "", about.title), make("p", "", `Score so far ${Math.round(view.score)}`), keyList());
+    else if (what === "paused") written.replaceChildren(title("Paused"), ...(about.goesOn ? [elsewhere.el] : []), make("p", "", about.title), make("p", "", `Score so far ${Math.round(view.score)}`), keyList());
     written.className = `inside ${what}`;
     const here = written.querySelector<HTMLElement>(".here");
     places.sheet.scrollTop = here ? here.offsetTop - places.sheet.clientHeight / 2 : 0;

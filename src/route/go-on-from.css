@@ -1,0 +1,21 @@
+/* The line of stops over a pause (stop-line.ts, go-on-from.ts), in the menu's frame (src/shell/shell.css). */
+#menu.driving:has(.elsewhere) #shade { background: linear-gradient(0deg, #05080cf2 36%, #05080c00 64%), radial-gradient(40% 26% at 0 0, #05080cb0, #05080c00); }
+
+.elsewhere .small span { display: inline-block; }
+.stop-line { user-select: none; -webkit-user-select: none; }
+#menu .stop-line:focus-visible { outline: none; }   /* the chosen dot tells it */
+.stop-line p { position: relative; left: var(--x); width: max-content; max-width: 100%; translate: calc(-1 * var(--x)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stop-line .rail { position: relative; height: 26px; margin: 0 9px; background: linear-gradient(#ecf2f74d 0 0) 50% / 100% 2px no-repeat; cursor: pointer; pointer-events: auto; touch-action: none; }
+/* Wide enough for a finger. */
+.stop-line .rail::before { content: ""; position: absolute; inset: -12px -14px; }
+.stop-line .rail > * { --size: 9px; position: absolute; top: 50%; translate: 0 -50%; pointer-events: none; }
+.stop-line .lit { height: 4px; background: var(--ink); }
+.stop-line u { box-sizing: border-box; width: var(--size); height: var(--size); margin-left: calc(var(--size) / -2); border: 2px solid #ecf2f780; border-radius: 50%; background: var(--dark); }
+.stop-line.many .lit { height: 2px; }
+.stop-line.many u:not(.on, .end) { --size: 5px; border: 0; background: #7b8085; }
+.stop-line.many u.in:not(.on, .end) { background: var(--ink); }
+.stop-line u.in { border-color: var(--ink); }
+.stop-line u.end { --size: 15px; border: 3px solid var(--ink); }
+.stop-line u.on { --size: 19px; z-index: 1; border: 0; background: var(--ink); box-shadow: 0 0 0 5px #ecf2f730; }
+.stop-line:focus-visible u.on { box-shadow: 0 0 0 5px #ecf2f766; }
+.stop-line .train { z-index: 2; top: calc(50% - 15px); width: 24px; height: 10px; margin-left: -12px; border-radius: 3px; background: #ffd479; }

@@ -9,6 +9,7 @@ import type { Slope } from "../engine/slopes.ts";
 import type { Train, Trip } from "../content/trains.ts";
 import type { SoundWorld } from "../media/sound/scene.ts";
 import type { VideoSource } from "../media/webcodec-source.ts";
+import type { Booked } from "./booked.ts";
 import type { DriveTraffic } from "./drive-traffic.ts";
 import type { OutsideView } from "./outside-view.ts";
 import type { RouteWorld } from "./route-world.ts";
@@ -66,6 +67,10 @@ export interface Drive {
   coming: Coming;
   /** Where a Player goes who has had enough, and what that is called. */
   back: { href: string; label: string };
+  /** Every call of the train, in the stretch that is driven and beyond it; the one that it is driven to; and the address of the drive that goes on from one of them. */
+  calls: Booked[];
+  end: number;
+  onFrom(call: number): string;
   /** What the Player should know of this drive: a bus instead of the train, what is assumed. In full, for the debrief. */
   notes: string[];
   /** The same while driving: which train it is, and what is assumed in a few short lines. */

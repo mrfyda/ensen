@@ -439,6 +439,7 @@ const pressed = (e: KeyboardEvent) => {
   if (key === "v" && once) setDisplay(!settings.display);
   if (key === "s" && once) { void openSettings(); }
   if (once && SHEETS[key]) hud.toggle(SHEETS[key]);
+  if (key === "g" && once && paused && canGoOn) { void openElsewhere(); return; }
   if (key === "p" && once) {                 // freezes clock AND physics
     paused = !paused;
     if (hud.sheet !== "debug") hud.close();
@@ -468,6 +469,22 @@ async function openSettings() {
     console.error(err);
     setting = false;
     refuse("The settings cannot be shown");
+  }
+}
+/** Whether there is another stop to go on from. */
+const canGoOn = DRIVE.calls.length > 2;
+/** Over a pause, which is as it was if none is chosen. */
+async function openElsewhere() {
+  setting = true;
+  soundM = pos;
+  hud.close();
+  const { nextStop, station } = SERVICE.view();
+  try {
+    (await import("./go-on-from.ts")).openGoOnFrom(DRIVE, nextStop ?? { name: station, distanceM: 0 }, () => { setting = false; });
+  } catch (err) {
+    console.error(err);
+    setting = false;
+    refuse("The stops cannot be shown");
   }
 }
 const SHEETS: Record<string, Sheet> = { t: "timetable", i: "about", k: "keys", d: "debug" };
@@ -508,7 +525,7 @@ function drawCover(src: VideoFrame) {
 }
 
 // ── The display ───────────────────────────────────────────────────────────
-const hud = createHud(document.body, { title: DRIVE.about, assumed: DRIVE.assumed, credits: DRIVE.credits }, (key) => pressed(new KeyboardEvent("keydown", { key })), (i) => void pickView(VIEWS[i]));
+const hud = createHud(document.body, { title: DRIVE.about, assumed: DRIVE.assumed, credits: DRIVE.credits, goesOn: canGoOn }, (key) => pressed(new KeyboardEvent("keydown", { key })), (i) => void pickView(VIEWS[i]));
 const VIEW_NAMES = TRAIN.model ? VIEWS.map((v) => CALLED[v]) : [];
 
 /** Writes the card, on the screen and in the cab. */

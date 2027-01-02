@@ -4,6 +4,7 @@
 
 import { countryOf, placeIn } from "../content/countries.ts";
 import { MissingFile } from "../content/fetch-json.ts";
+import { serviceHref } from "../content/hrefs.ts";
 import { filmedStretch } from "../content/film-way.ts";
 import { loadFilms, loadSignals, networkSources } from "../content/network-files.ts";
 import { loadRoutePackage } from "../content/route-package.ts";
@@ -20,6 +21,7 @@ import { evenSlopes } from "../engine/slopes.ts";
 import { networkWorld } from "../media/sound/world.ts";
 import { VideoSource } from "../media/webcodec-source.ts";
 import { dayName, isDate, km } from "../shell/board.ts";
+import { bookedOf, goneOnFrom } from "./booked.ts";
 import { BARE, builtCredits, openBuiltWorld, openNetworkWorld } from "./built-world.ts";
 import { filmCredit } from "./credit-links.ts";
 import { createDriveTraffic } from "./drive-traffic.ts";
@@ -124,12 +126,15 @@ function drive(service: TimetabledService<Train>, all: AllTrains, films: FilmAtH
   const filmed = legs.some((l) => l.filmed);
   const told = [...notes(service, land), ...ofTheLine(service, all, country), ...(filmed ? [`On part of the way the windscreen can show a film that was shot on the same track. The game says when, and F shows it. ${CAUTION.film}`] : [])];
   const label = `${service.category} ${service.number}`, short = inShort(service, all, land);
+  const booked = bookedOf(calls, clocks), end = to ? booked.findIndex((c) => c.name === to) : booked.length - 1;
   return {
     title: `${label} — ${from ?? calls[0].station.name} → ${to ?? calls.at(-1)!.station.name}`,
     train: unit, units: service.coupledUnits, legs, trip: tripOf(service), film: null, prototype: null,
     traffic,
     back: { href: `index.html#${back || `drive/${[...placeIn(country), taken.station.id, service.number, clocks.date(leavesFirst(service))].map(encodeURIComponent).join("/")}`}`, label: "Back to the menu" },
     coming: { title: `${clocks.time(leaves).slice(0, 5)} ${to ?? calls.at(-1)!.station.name}`, under: `${country.categories[service.category].name} ${service.number} from ${taken.station.name} with ${withUnits(service.coupledUnits, unit.name)}` },
+    calls: booked, end,
+    onFrom: (call) => serviceHref(service.number, service.date, { country: placeIn(country)[0], ...goneOnFrom(booked, call, end), back }),
     notes: told,
     about: named(service, land),
     assumed: () => [...short, ...told.filter((line) => line === BARE)],

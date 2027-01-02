@@ -19,8 +19,8 @@ export type Deed =
   /** Hides the display while driving, and brings it back. */
   | "display";
 
-/** Where keys do something: a screen, or the settings over it. */
-type Place = ScreenName | "settings";
+/** Where keys do something: a screen, the settings over it, or the line of stops over a drive that is paused. */
+export type Place = ScreenName | "settings" | "go-on";
 
 const KEYS: Record<Place, Record<string, Deed>> = {
   home: { ArrowDown: "next", ArrowRight: "next", ArrowUp: "before", ArrowLeft: "before", Enter: "open", " ": "drive", m: "music", s: "settings", i: "about" },
@@ -35,13 +35,14 @@ const KEYS: Record<Place, Record<string, Deed>> = {
   },
   "cab-rides": { ArrowDown: "next", ArrowRight: "next", ArrowUp: "before", ArrowLeft: "before", Enter: "open", Escape: "leave", m: "music", s: "settings" },
   settings: { ArrowDown: "next", ArrowUp: "before", ArrowRight: "later", ArrowLeft: "earlier", Enter: "open", " ": "open", Escape: "leave", s: "leave", m: "music", v: "display" },
+  "go-on": { ArrowRight: "next", ArrowLeft: "before", Enter: "open", " ": "open", Escape: "leave", m: "music" },
 };
 const TYPED: Place[] = ["drive"];
 
 export const SAID: Record<Place, string> = {
   home: "", drive: "↑ ↓ train   ← → an hour   type a station   enter drive   esc back", watch: "↑ ↓ country   enter go there   esc back",
   depot: "↑ ↓ train   ← → railway   enter walk round it   esc back", "cab-rides": "↑ ↓ ride   enter go there   esc back",
-  settings: "↑ ↓ setting   ← → change   esc back",
+  settings: "↑ ↓ setting   ← → change   esc back", "go-on": "← → stop   enter go on from there   esc back",
 };
 /** The same further in: among the trains of a country, with one of them on the map or beside it, at the line of a film, and at a train of the Depot. */
 export const SAID_IN = {
