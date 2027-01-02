@@ -35,6 +35,11 @@ test("where the beds of two tracks lie over each other they are as dirty as each
   assert.ok(met > 50, `${met} places compared`);
 });
 
+test("track that is let into concrete has rails and no stones", () => {
+  const laid = [track(() => 0, { slab: true })], parts = beds(laid, laid, () => false, CENTRE);
+  assert.deepEqual(parts.map((p) => p.surface), ["rust", "polished"]);
+});
+
 test("no stones stick out through the walls of a bridge", () => {
   const reach = (onBridge: boolean) => {
     const [foot] = of(beds([track(() => 0)], [track(() => 0)], () => onBridge, CENTRE), "scatter"), at = foot.getAttribute("position"), tint = foot.getAttribute("color");

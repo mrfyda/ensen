@@ -135,6 +135,7 @@ class Sheet {
     if (this.columns > 0) for (let k = first; k < first + n - 1; k++) this.index.push(k - n, k - n + 1, k, k - n + 1, k + 1, k);
     this.columns = n;
   }
+  get empty(): boolean { return !this.at.position.length; }
   geometry(): THREE.BufferGeometry {
     const g = new THREE.BufferGeometry(), { dark, lamp, ...always } = this.at;
     for (const [name, v] of Object.entries(always)) g.setAttribute(name, new THREE.Float32BufferAttribute(v, name === "position" ? 3 : 2));
@@ -147,13 +148,13 @@ class Sheet {
   }
 }
 
-/** Ballast, rails and their heads, for some lengths of track among `all` that are near. No stones lie beside the ballast where a bridge has its walls, nor `within` a tunnel beside it, lower or higher than a rail at `z`. */
+/** Ballast, but none under track that is let into concrete, rails and their heads, for some lengths of track among `all` that are near. No stones lie beside the ballast where a bridge has its walls, nor `within` a tunnel beside it, lower or higher than a rail at `z`. */
 export function beds(laid: Piece[], all: Piece[], onBridge: (x: number, y: number) => boolean, centre: Place, within?: (x: number, y: number, z: number) => boolean): Part[] {
   const bed = new Sheet(centre), feet = new Sheet(centre), rust = new Ribbon(centre), head = new Ribbon(centre);
   for (const it of laid) {
     const { points: p, z, dark, lamp, bare, along, gaugeM, bed: { brown } } = it, others = all.filter((q) => q !== it);
     const section = narrowed(BED, gaugeM), sides = [mirrored(FOOT), FOOT].map((half) => narrowed(half, gaugeM));
-    const rows = rowsOf(it), made = rows.map(({ x, y, z: h, rx, ry, run, i, f }) => {
+    const rows = it.slab ? [] : rowsOf(it), made = rows.map(({ x, y, z: h, rx, ry, run, i, f }) => {
       const near = stretchesNear(others, x, y, REACH_M), mix = (v?: number[]) => (v ? v[i] + f * ((v[i + 1] ?? v[i]) - v[i]) : 0), shine = mix(lamp), bridge = onBridge(p[2 * i], p[2 * i + 1]);
       /** A point of the section moved to where the stones really lie there, and what they look like. */
       const place = (right: number, up: number): [[number, number, number, number, number], number[]] => {
@@ -182,7 +183,7 @@ export function beds(laid: Piece[], all: Piece[], onBridge: (x: number, y: numbe
       head.lay(p, z, shifted(HEAD, at), { dark, lamp, along: on(headV(-side)) });
     }
   }
-  return [{ surface: "ballast", geometry: bed.geometry() }, { surface: "scatter", geometry: feet.geometry() }, { surface: "rust", geometry: rust.geometry() }, { surface: "polished", geometry: head.geometry() }];
+  return [...(bed.empty ? [] : [{ surface: "ballast" as const, geometry: bed.geometry() }, { surface: "scatter" as const, geometry: feet.geometry() }]), { surface: "rust", geometry: rust.geometry() }, { surface: "polished", geometry: head.geometry() }];
 }
 
 /** Places along a length of track closer than its own points, the way to the right there, and between which points they are. */
