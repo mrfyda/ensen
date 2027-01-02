@@ -23,4 +23,4 @@ const keep: Plugin = {
   },
 };
 
-export default mergeConfig(game, { plugins: [keep], optimizeDeps: { entries: ["index.html", "route.html", "webgpu-check.html", "webgpu-plants.html"] } });
+export default mergeConfig(game, { plugins: [keep], optimizeDeps: { entries: ["index.html", "route.html", "webgpu-check.html", "webgpu-faults.html"] } });

@@ -11,11 +11,11 @@ import { lampLight, openAirM } from "../route/tunnels.ts";
 import { windowMaps } from "../route/window-light.ts";
 import { held } from "./held.ts";
 import { darkness } from "./shut-out.ts";
-import { depthOfFog, uniformsOf } from "./translate.ts";
+import { depthOfFog, uniformsOf } from "./values.ts";
 import { T } from "./tsl.ts";
 
 import type { N } from "./tsl.ts";
-import type { Kind } from "./translate.ts";
+import type { Kind } from "./values.ts";
 
 const { skyMap: _skyMap, ...sky } = skyMaps, { windowMap: _windowMap, ...windows } = windowMaps, { cloudMap: _cloudMap, ...clouds } = skyLook;
 const air = held("air", { ...haze, ...sky, ...sunMaps, ...windows, ...clouds, openAirM, lampOutside: lampLight.outside, lampInside: lampLight.inside });

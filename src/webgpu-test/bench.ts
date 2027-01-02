@@ -17,7 +17,7 @@ import { WebGLRenderer } from "three";
 import { putBack, readBack } from "./copies.ts";
 import { dress } from "./plain.ts";
 import { teach, widen } from "./teach.ts";
-import { uniformsOf } from "./translate.ts";
+import { uniformsOf } from "./values.ts";
 import { timing } from "./timing.ts";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -118,13 +118,17 @@ async function run(params: URLSearchParams): Promise<object> {
   await flood();
   Object.assign(out, await flood());
   // The same as the browser shows it, a picture each time that it asks for one; it does not wait for the screen where it is told not to (layout.frame_rate).
-  const gaps: number[] = [], cpuShown: number[] = [];
+  // What is still on its way at the end is waited for, or pictures that pile up before the card would pass for quick ones.
+  const gaps: number[] = [], cpuShown: number[] = [], began = performance.now();
   await new Promise<void>((over) => {
     const until = performance.now() + ms; let last = 0, n = 0;
     const next = (): void => { const now = performance.now(); if (last) gaps.push(now - last); last = now; go(n++); const a = performance.now(); d.draw(); cpuShown.push(performance.now() - a); if (now < until) ask(next); else over(); };
     ask(next);
   });
-  Object.assign(out, { shown: gaps.reduce((a, b) => a + b, 0) / gaps.length, shown50: at(gaps, 0.5), shown99: at(gaps, 0.99), cpuShown: at(cpuShown, 0.5) });
+  const loopMs = performance.now() - began;
+  await d.done();
+  const wholeMs = performance.now() - began;
+  Object.assign(out, { shownAll: wholeMs / gaps.length, drainMs: wholeMs - loopMs, shown: gaps.reduce((a, b) => a + b, 0) / gaps.length, shown50: at(gaps, 0.5), shown99: at(gaps, 0.99), cpuShown: at(cpuShown, 0.5) });
   if (params.has("shoot")) {
     pictures = 0; d.draw();
     const small = document.createElement("canvas"), c = small.getContext("2d")!; [small.width, small.height] = [1280, 720];

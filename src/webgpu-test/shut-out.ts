@@ -1,13 +1,11 @@
-// PROTOTYPE — tunnels.ts's `shutOut` and land-surfaces.ts's `matte` in TSL.
+// PROTOTYPE — how dark it is in tunnels, and how near to platform lamps: the corners' part of tunnels.ts's `shutOut`, in TSL.
 
-import * as THREE from "three/webgpu";
-
-import { lampLight, lampsHere, trainInDark } from "../route/tunnels.ts";
+import { lampsHere, trainInDark } from "../route/tunnels.ts";
 import { T } from "./tsl.ts";
-import { depthOfFog, everywhere } from "./translate.ts";
+import { depthOfFog, everywhere } from "./values.ts";
 
 import type { N } from "./tsl.ts";
-import type { Kind } from "./translate.ts";
+import type { Kind } from "./values.ts";
 
 /** As in tunnels.ts, where it is not exported. */
 const CARRIED = 0.001;
@@ -38,33 +36,4 @@ function work(kind: Kind): Gone {
   }
   dark = T.varying(dark); lamp = T.varying(lamp);
   return { dark, lamp, fragment: kind === "ground" ? T.select(T.frontFacing, dark, T.smoothstep(200, 300, depthOfFog()).oneMinus()) : dark };
-}
-
-class Shaded extends THREE.PhysicalLightingModel {
-  gone: Gone | null = null;
-  matte = false;
-
-  override direct(light: N, builder: N): void {
-    const sun = this.gone && light.lightNode.light?.isDirectionalLight;
-    (super.direct)(sun ? { ...light, lightColor: light.lightColor.mul(this.gone!.fragment.oneMinus()) } : light, builder);
-  }
-
-  override indirect(builder: N): void {
-    const { irradiance, iblIrradiance, radiance, reflectedLight } = builder.context;
-    if (this.gone) {
-      const { dark, lamp, fragment } = this.gone, left = fragment.oneMinus();
-      for (const light of [irradiance, iblIrradiance, radiance, (this).clearcoatRadiance]) light?.mulAssign(left);
-      irradiance.addAssign(lamp.mul(T.mix(everywhere(lampLight.outside), everywhere(lampLight.inside), dark)));
-    }
-    super.indirect(builder);
-    if (this.matte) {
-      reflectedLight.indirectSpecular.assign(T.vec3(0));
-      reflectedLight.directSpecular.mulAssign(0.2);
-    }
-  }
-}
-
-export function lightingOf(node: THREE.MeshPhysicalNodeMaterial, gone: Gone | null, matte: boolean): Shaded {
-  const { useClearcoat = false, useSheen = false, useIridescence = false, useAnisotropy = false, useTransmission = false, useDispersion = false } = node;
-  return Object.assign(new Shaded(useClearcoat, useSheen, useIridescence, useAnisotropy, useTransmission, useDispersion), { gone, matte });
 }

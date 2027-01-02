@@ -28,7 +28,7 @@ async function run(): Promise<object> {
   // A picture of the film, red: what of it is seen.
   if ("VideoFrame" in window) {
     const from = new OffscreenCanvas(64, 64), c = from.getContext("2d")!; c.fillStyle = "#f00"; c.fillRect(0, 0, 64, 64);
-    const film = new THREE.VideoFrameTexture(); film.generateMipmaps = false; film.minFilter = THREE.LinearFilter;
+    const film = new THREE.VideoFrameTexture(); film.colorSpace = THREE.SRGBColorSpace; film.generateMipmaps = false; film.minFilter = THREE.LinearFilter;
     film.setFrame(new VideoFrame(from, { timestamp: 0 }) as never);
     const alone = new THREE.Scene(), look = new THREE.MeshBasicMaterial({ map: film }), target = new THREE.RenderTarget(8, 8);
     alone.add(new THREE.Mesh(new THREE.PlaneGeometry(100, 100), look));

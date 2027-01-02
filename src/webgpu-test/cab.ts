@@ -7,7 +7,7 @@ import { ALONG, LAMPS, OPENINGS } from "../route/cab-light.ts";
 import { WINDOW_LIGHTS } from "../route/window-lights.ts";
 import { GLOW } from "../unit-models/gltf.ts";
 import { held } from "./held.ts";
-import { uniformsOf } from "./translate.ts";
+import { uniformsOf } from "./values.ts";
 import { T } from "./tsl.ts";
 
 import type { Held } from "./held.ts";

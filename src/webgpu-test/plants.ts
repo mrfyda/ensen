@@ -7,7 +7,7 @@ import { FIRST, ROW, ROW_OF, ROWS_FROM_M } from "../route/plant-kinds.ts";
 import { PER_CORNER } from "../route/plant-shapes.ts";
 import { held } from "./held.ts";
 import { leavesLight, pictures, skyOnly, sunlight } from "./light.ts";
-import { uniformsOf } from "./translate.ts";
+import { uniformsOf } from "./values.ts";
 import { T } from "./tsl.ts";
 
 import type { N } from "./tsl.ts";

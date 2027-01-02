@@ -125,7 +125,7 @@ export function createCabView(surface: HTMLCanvasElement, cab: CabModel, canvas?
   pane(1.0, 0.8, 6, [1.25, -0.05, -1.2]);
   pane(0.9, 0.8, 4, [-1.1, -0.1, 0]);
   pane(2.4, 1.4, 0.7, [0.4, 0.1, 1.2]);     // the pale bulkhead behind the Driver
-  const pmrem = make.reflections(renderer);
+  const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(room, 0.015).texture;
   pmrem.dispose();
 

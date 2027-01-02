@@ -4,8 +4,6 @@
 
 import * as THREE from "three";
 
-import { make } from "./renderers.ts";
-
 /** A lamp, in metres about the place its group is hung at. It shines the way (dx, dz), and is not seen from behind. */
 export interface Lamp { x: number; y: number; z: number; dx: number; dz: number; color: THREE.ColorRepresentation; sizeM: number; shape?: "round" | "level" | "upright" }
 
@@ -49,7 +47,7 @@ export class Glow {
   private room = 0;
 
   constructor() {
-    this.points = make.lamps(new THREE.ShaderMaterial({
+    this.points = new THREE.Points(new THREE.BufferGeometry(), new THREE.ShaderMaterial({
       ...SHADER, uniforms: { pixels: { value: 600 }, least: { value: LEAST_PX }, fades: { value: FADES_M }, night: { value: 0 } }, transparent: true, depthWrite: false,
     }));
     this.points.frustumCulled = false;

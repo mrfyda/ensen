@@ -5,7 +5,7 @@ import * as THREE from "three/webgpu";
 import { cab } from "./cab.ts";
 import { dome, worldLight } from "./light.ts";
 import { plants } from "./plants.ts";
-import { uniformsOf } from "./translate.ts";
+import { uniformsOf } from "./values.ts";
 
 import type { N } from "./tsl.ts";
 

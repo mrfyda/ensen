@@ -59,8 +59,8 @@ const KMH = 3.6; // m/s → km/h
 const READ_MS = 8000, SHORT_MS = 4200, SCORED_MS = 6000;
 
 const params = new URLSearchParams(location.search);
-// PROTOTYPE (docs/webgpu-test.md): &renderer=webgpu draws with three.js's WebGPURenderer, &bench=... times one place with either.
-if (import.meta.env.DEV && (params.has("renderer") || params.has("bench"))) await (await import("../webgpu-test/start.ts")).start(params);
+// PROTOTYPE (docs/webgpu-test.md): &bench=webgl|webgpu times one place of a drive with either renderer.
+if (import.meta.env.DEV && params.has("bench")) (await import("../webgpu-test/start.ts")).start(params);
 // route.html is first-party markup shipped with this engine, so a missing
 // element is a broken build rather than a state to handle.
 function need<T extends HTMLElement>(id: string): T {
