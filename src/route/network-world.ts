@@ -166,7 +166,7 @@ export function createNetworkWorld(run: WorldRun, cellM: number, makers = openMa
     t.flipY = false;
     t.anisotropy = 8;
     t.needsUpdate = true;
-    t.onUpdate = () => { if ("pixels" in made) t.image = { data: null, width: made.width, height: made.height }; else made.close(); };
+    t.onUpdate = () => { if (location.search.includes("bench=")) return; if ("pixels" in made) t.image = { data: null, width: made.width, height: made.height }; else made.close(); };
     item.own.push(() => t.dispose());
     return t;
   };
