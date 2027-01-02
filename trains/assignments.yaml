@@ -198,7 +198,7 @@ rules:
 
   - id: porto
     category: [U]
-    calls: [Porto Campanhã, Famalicão]
+    calls: [Porto Campanhã, Famalicão, Ovar]
     train: cp-ume-3400
     assumed: true
     note: CP's fleet table puts some 2240s on Porto's urban trains too, on the Aveiro line by Wikipedia, and no source says which trains.
