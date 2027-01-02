@@ -101,6 +101,8 @@ try {
   await does("settings", async () => { await keys("s"); await shows(".settings li", /Volume/); const n = await page.locator(".settings li").count(); await keys("s"); return `${n} settings`; });
   await does("about", async () => {
     await keys("i");
+    // Enter closes it, and does not follow a link.
+    if (!await page.evaluate("document.activeElement.matches('.about button') && document.querySelector('.about').scrollTop === 0")) faults.push("about: it does not open at its top with the keys on Close");
     await shows(".about li", /EUBUCCO/);
     const lines = await page.locator(".about li").allInnerTexts();
     for (const whose of ["CP - Comboios", "Nagano", "OpenStreetMap", "Direção-Geral", "Zen Kaku", "Noto Sans"]) if (!lines.some((line) => line.includes(whose))) faults.push(`about: no credit for ${whose}`);

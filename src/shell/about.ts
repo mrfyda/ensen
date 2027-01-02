@@ -40,7 +40,7 @@ export function about(): void {
     <ul></ul>
     <p>Every drive names the sources of its own land and film.</p>
     <p class="version">${versionLine(BUILT)}</p>
-    <button class="start">Close</button>
+    <button class="start" autofocus>Close</button>
   </dialog>`) as HTMLDialogElement;
   void Promise.all([timetables(), worldCredits()]).then(([times, world]) => { need("ul", box).innerHTML = [...times, ...world, ...said(MAP), ...said(FONTS)].map((line) => `<li>${line.charAt(0).toUpperCase()}${line.slice(1)}</li>`).join(""); });
   need("#menu").append(box);
@@ -48,4 +48,5 @@ export function about(): void {
   box.onclick = (e) => { if (e.target === box) box.close(); };
   box.onclose = () => box.remove();
   box.showModal();
+  box.scrollTop = 0;      // Close has the keys, and is at the foot
 }
