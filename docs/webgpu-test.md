@@ -1,213 +1,159 @@
-# Is three.js's WebGPURenderer worth moving to? (ensen#27)
+# Is three.js's WebGPURenderer worth moving to? (ensen#27, asked again in ensen#29)
 
-**Answer: stay with `WebGLRenderer` for now, and do ensen#26 on it.** In Chrome and Firefox a whole
-drive runs on the new renderer and looks the same, so the move is possible and small. But it would make
-the game slower where it is slowest today, in the cab; in Safari the drive did not start; and it gives
-ensen#26 nothing that the present renderer cannot do at the same speed. Waiting costs little: all but one of the shaders have been ported once, in about
-230 lines. *What would change the answer* is at the end.
+**Answer, January 2027: not now. Stay with `WebGLRenderer`.** December's main reason is gone: with 5 to 7 draws
+the cab is now *faster* on WebGPU. The world is slower there, though, and the world is what makes pictures
+late. Together they come out about even on a screen of 120 a second, and the page works two to three times as long
+for each picture. That does not pay for a port of some 1,150 statements of shader.
 
-Tested with three.js 0.185.1 on an Apple M3 Pro (36 GB, macOS 27) in December 2026. The code is on the
-branch `webgpu-test` and is a prototype; the game does not use it.
+How sure: **fairly sure** that a move now makes the slow places no faster in Firefox. It was the
+same in every round and at every place. **Not a full drive**: one place at a time, held still, without some of the
+paints. What that leaves open is under *What was not compared*. *What would change the answer* is at the end.
 
-## What was tried
-
-`&renderer=webgpu` on any drive (dev server only) draws it with the new renderer, `webgpu-gl` with its
-WebGL 2 fallback, and `webgl` with the present one, timed the same way. The new renderer takes the
-same three.js materials. What it does not take are the shaders of our own: `ShaderMaterial` and
-`onBeforeCompile`. Those were rewritten in TSL in `src/webgpu-test/`. The game's own files changed by
-35 lines, nearly all to make renderers in one place (`src/route/renderers.ts`).
-
-Everything on a drive runs: cabs, scenery, tunnels, signals, other trains near and far, dusk and night,
-the outside view, the film, and key F. Not tried: the menu, which is newer (ADR-0014).
-
-## The pictures
-
-Fifteen places, each with both renderers at the same moment: at a platform, in the Rossio tunnel and at
-its mouth, on open line, beside another train and far from one, signals at dusk, at night, outside. They
-look the same. The mean difference is 1.5 to 8 of 255; the present renderer against itself gives 0.2 to
-0.4. What is left:
-
-| Difference | Comes from |
-| --- | --- |
-| Ballast grain, grass tufts and dirt on trains fall elsewhere | Neither. They are random, and the new renderer uses up random numbers for its own names |
-| Edges are smoothed a little differently | The renderer (not on the fallback, which smooths as today) |
-| The cab's soft shadows differ by a few levels | The renderer |
-| The film is about 3 of 255 lighter | The browser: how Chrome copies a `VideoFrame` to WebGPU |
-| With the renderer's own order of work (`&pass=own`), lamp halos are larger and more orange, and haze is mixed before tone mapping instead of after | The renderer. The port has each material do its own tone mapping, which avoids it |
-
-No fault of the port is known that shows in a picture.
+Tested with three.js 0.188 on an Apple M2 with a 60 Hz screen, on 1 and 2 January 2027. December's test was on an M3 Pro
+at 120 Hz with three.js 0.185.1: its numbers cannot be set beside these. The code is on the branch `webgpu-test-2`, a
+prototype; the game does not use it.
 
 ## The measurements
 
-1280x720, Chrome 147 without a window, on the real graphics card (`apple, metal-3`). The page ran at 120
-pictures a second. Every run had a browser of its own, with nothing else heavy running. Medians of 2 or 3
-runs. Between runs, medians differed by up to 5%. The 99th percentiles differed by up to 6% in real time, and
-by up to a third at six times the speed.
+Firefox 162 without a window, pixel ratio 2, in a page of 1280x720. As in the game the cab is drawn at 2 and the world at 1.5. Every run had a browser of its own, old and
+new by turns, with nothing else measured beside it. The game builds a place and is then held still; a new renderer of either kind draws that
+same scene, with everything shifted a little each time as if the train ran. Medians, in ms.
 
-| Drive | | Present | WebGPU | Fallback |
-| --- | --- | --- | --- | --- |
-| Cascais line, cab (19221) | work of the render calls, median / 99th percentile, ms | 2.0 / 3.7 | 3.5 / 7.2 | 6.1 / 10.3 |
-| | frames over 17 ms | 0% | 0% | 0.07% |
-| Rossio to Sintra, cab (18839) | render calls, ms | 2.3 / 4.6 | 4.5 / 10.8 | 8.1 / 15.7 |
-| | frames over 17 ms | 0% | 0.7% | 1.8% |
-| Same at dusk (18703) | render calls, ms | 2.7 / 5.2 | 5.7 / 11.7 | 9.2 / 16.9 |
-| | frames over 17 ms | 0% | 1.1% | 3.4% |
-| Outside view | render calls, ms | 1.4 / 2.1 | 2.2 / 3.0 | 3.2 / 4.2 |
-| | frames over 17 ms | 0% | 0.2% | 0.1% |
-| Film behind the windscreen | render calls, ms | 1.9 / 3.9 | 3.1 / 8.2 | |
+**A whole picture**, page and graphics card, as the browser shows it, without waiting for the screen:
 
-The median time between frames is 8.3 ms everywhere, which is the screen's 120 a second. The frame budget
-(at most 1% of frames over 17 ms on the Cascais drive) is kept by all three. At six times the speed, when
-new land comes in quickly, Rossio goes to 0% / 0.9% / 2.6%, and the longest frame to 9 / 58 / 67 ms.
+| Place | World alone, as from outside | | Cab and world, each time | | Cab every third time | |
+| --- | --- | --- | --- | --- | --- | --- |
+| | **WebGL** | **WebGPU** | **WebGL** | **WebGPU** | **WebGL** | **WebGPU** |
+| Coast at Oeiras, 19221 | 6.5 | 7.7 | 12.0 | 9.9 | 8.7 | 8.4 |
+| Lisbon Entrecampos, 16420 | 6.4 | 8.6 | 9.3 | 9.4 | 7.7 | 9.0 |
+| The 4000, 124 | 6.6 | 7.6 | 10.7 | 9.2 | 8.0 | 8.1 |
+| The 3400, 15161 | 6.4 | 7.6 | 11.0 | 9.9 | 8.3 | 8.3 |
+| The Douro, 995 | 5.1 | 5.4 | 8.6 | 6.4 | 6.5 | 5.8 |
+| Porto Campanhã, outside, 15703 | 8.5 | 10.0 | | | | |
+| Runs of each | 3 | 3 | 2 | 2 | 3 | 3 |
 
-Without waiting for the screen, a whole frame takes:
+The game draws the cab each time on a screen of 60 a second, where there is time enough with either, and every third time on a
+quicker one. So the last pair counts where pictures are late today. Between runs these medians differed by up to 5 %.
 
-| | Present | WebGPU | Fallback |
+**The cab alone**, with its whole shader, 3 runs: 3500 3.7 / **2.6**, 3150 6.6 / **4.6** (WebGL / WebGPU).
+
+**Work of the render calls**, on the page:
+
+| | WebGL | WebGPU |
+| --- | --- | --- |
+| World, six places | 0.6 to 1.4 | 1.3 to 3.9 |
+| Cab | 0.1 | 0.2 |
+| 99th percentile, world | 1.1 to 2.4 | 3.6 to 9.8 |
+
+Worst is 16420 with its 430 draws: 1.4 / 3.9.
+
+### Can these be trusted?
+
+- **Nothing piled up.** After the loop the card was waited for: at most 0.1 s, which is also how seldom Firefox tells that it is done. That makes the first WebGPU figure above 10.3 at most.
+- **Without showing anything**, into a smoothed picture of its own (2 runs): coast, cab and world each time 12.2 / 10.0, world alone 5.6 / 7.7; 16420 9.9 / 7.8 and 5.3 / 7.4. It says the same.
+- **One loop says otherwise.** Drawing to the page's canvas again and again within one frame of the page, WebGL takes 5.3 to 6.9 with the cab every third time, and WebGPU 5.9 to 8.7. But WebGL then leaves out the smoothing at the end of each picture, which WebGPU does every time. It is no measure of a picture that is seen, and if anything speaks against moving.
+- **A failed shader looked like speed.** At 124 and 15161 WebGPU first drew no sky, and only the pictures told. Those runs were thrown away and done again. The test now stops when a shader fails.
+
+### Where it comes from
+
+| Tried | WebGL | WebGPU | |
 | --- | --- | --- | --- |
-| Cascais, cab: frame / graphics card, ms | 3.5 / 6.3 | 4.2 / 3.0 | 6.6 / 6.0 |
-| Rossio, cab | 3.1 / 5.1 | 5.2 / 3.5 | 8.9 / 6.2 |
-| Outside view | 3.5 / 3.8 | 2.5 / 2.5 | 4.5 / 3.5 |
-| Film | 1.7 / 2.0 | 3.1 / 1.6 | |
+| 2.2 million triangles in 11 draws, without three.js | 3.0 | **2.3** | The browser's WebGPU is not slow |
+| World at a quarter of the size each way, three.js's own materials | 3.1 | 4.2 | The world is slower even with few pixels |
+| The same with ten triangles to each of 270 draws | 0.9 | 3.5 | It is the **draws**, not the triangles |
+| 16420 when the world stands still and the camera moves: picture | 6.0 | 6.8 | instead of 8.2 |
+| the same: render calls | 1.4 | **1.4** | instead of 3.7 |
 
-(In the cab two canvases are drawn. Their times on the card overlap, so their sum is only a guide.)
+(One or three short runs each.) So WebGPU is quicker per pixel and per triangle, and three.js's renderer for it dearer for
+each thing drawn. Most of that is sending the place of every object again: the game keeps the train at the origin and moves the world, so
+all of it is new for each picture. Recording all draws once (`BundleGroup`) cut the render calls to 0.4 ms, but the picture took 9.5 ms; why was not looked into.
 
-So the new renderer asks **less of the graphics card, by a third to a half, and more of the processor, by
-half to twice as much**. In the cab the processor is what limits the game here, so it gets slower;
-outside, it gets faster. Most of the extra is the cab itself: at Rossio 2.1 ms becomes 4.9 on average for the
-cab, and 0.8 becomes 1.3 for the world. A cab is many small parts, and they are drawn again for five soft
-shadows whenever a lever moves.
+## What was not compared
 
-| | Present | WebGPU | Fallback |
-| --- | --- | --- | --- |
-| First picture, Cascais (s) | 3.8 | 4.7 | 5.1 |
-| Ready to drive (s) | 4.0 | 5.2 | 5.9 |
-| JavaScript memory (MB) | 409 | 511 | 493 |
-| Memory of the browser's graphics process (GB) | 3.45 | 3.77 | 3.68 |
-| Scripts of a drive, all, gzip (kB) | 785 | 896 | 896 |
+- **Paints:** ground, water, roads, houses' fronts, tunnel linings, trains' dirt, saloons and the joining of their parts had three.js's own material on both sides, with the same light. Lamps, glare and the shade under trains were left out on both. What was compared is 58 % of the real picture's time on WebGL at the Douro and 78 to 93 % elsewhere (one run each). If WebGPU drew all the rest in 30 % less time, as it does the cab, the world alone would still be slower at five of the six places. Only the Douro would turn out faster.
+- **Maps drawn while driving:** the shadows of moving trains, the open sky's heights, the mirror of the water. They were drawn once by the game's renderer and copied. Shadows are many draws with few pixels, which is where WebGPU was weakest.
+- **Driving:** land that comes in, hitches, memory. In the first round shaders took up to 10 s to make, once; when kept from an earlier start, 0.3 to 1.3 s, against 0.3 to 0.9 with WebGL.
+- **Speed in Chrome and Safari**, on purpose.
+- **Weaker or other graphics cards,** and Windows.
 
-Longest frame when something new has to be made, one run each (ms):
+## The pictures
 
-| | Present | WebGPU | WebGPU as it comes | Fallback |
-| --- | --- | --- | --- | --- |
-| The sun moves on, every few minutes | 9 | 9 | **458** | 9 |
-| A cut to a place 11 km on | 41 | 75 | 125 | 117 |
-| First look from outside | 242 | 450 | 467 | 750 |
-
-"As it comes" is without two mends that the prototype needed, for things that three.js 0.185.1 does:
-
-- **A new sky to mirror makes every shader anew.** The game makes one each time the sun has moved. The
-  mend is to draw it into the same texture.
-- **Up to 1024 copies of a mesh make a shader for that exact number.** Our squares of plants, sleepers
-  and grass all have different numbers. With 200 000 plants in squares a frame took 537 ms, and 0.6 ms
-  after the mend, which puts their places in vertex data.
-
-## The film
-
-It plays, on filmed Routes and with key F. The film itself costs next to nothing: a frame that brings a new
-picture of it takes at most 0.3 ms longer to draw than one that does not, with either renderer. **In Firefox
-it is black, with no error:** Firefox does not copy a `VideoFrame` to a WebGPU texture. Painting the picture
-on a canvas first works. That takes 2.1 ms for each new picture in Firefox and 0.1 ms in Chrome.
-(`importExternalTexture` does take a `VideoFrame` in Firefox 162 on a Mac, but three.js does not use it here.)
-
-## What only the new one can do
-
-**Plants chosen by the graphics card.** A strip of 60 m on each side of 1.6 km of track; a compute shader
-picks what is in view, thins it out with distance, and draws it in one indirect call. Against it, the best
-that instancing does: squares of copies, those out of view skipped, far ones drawn in part. Time for a
-frame, ms:
-
-| Plants | Present, in squares | New, in squares | New, chosen by the card |
-| --- | --- | --- | --- |
-| 200 000 | 1.5 | 0.6 | 0.4 |
-| 1 000 000 | 1.5 | 1.0 | 1.1 |
-| 3 000 000 | 2.7 | 2.4 | 2.8 |
-| 8 000 000 | 5.1 | 5.7 | 4.7 |
-
-At a million the ground is already hidden. The present renderer can draw more plants than the land has
-room for, so this is no reason to move. On the fallback the card cannot choose at all.
-
-**Ambient occlusion** works and looks good under trains and along platforms and rails. Outside it costs
-4.6 ms more on the graphics card and 3.3 ms more of render calls, because three.js's version cannot read
-the depth of a smoothed picture and the world has to be drawn twice. The present renderer has the same
-effect (`GTAOPass`); it was not timed.
+Seven places in Chrome, by day, at dusk and at night, in the cab and with the camera outside: the mean difference is 0.5 to 2.3 of 255. What is
+left is mostly single leaves and edges. Nothing else was seen to differ.
 
 ## Browsers
 
-| | WebGPU by default | What was seen |
-| --- | --- | --- |
-| Chrome | Mac and Windows since 113; Linux on some cards | All of it works |
-| Firefox | Windows since 141, Macs with Apple's chips since 145 or 147; not Linux, Android or Intel Macs | Tried in Zen 1.28, which is Firefox 162. WebGPU is on without a setting, with the same picture and 120 a second. Render calls take 5 ms against 2, and the 99th percentile between frames is 17 ms against 9. The film needs the canvas. The fallback works, with 8 ms. The first start took 22 s against 6 |
-| Safari | macOS, iOS and iPadOS 26 and later | Tried in Safari 27.0.1. **The drive was not ready after 40 s on WebGPU**, with no error, and was given up; the present renderer was ready in 7 s and kept 60 a second. The film and the plants do run on WebGPU. Why the drive does not was not looked into |
+| | What was seen |
+| --- | --- |
+| Chrome 161 | All that is ported runs and looks right |
+| Firefox 162 | The same. Without a window it has WebGPU only with `layers.gpu-process.allow-headless`, and not when Playwright starts it. A `VideoFrame` still comes out black |
+| WebKit 27.2, Playwright's build | New in this round: it has WebGPU. Cab and world start, run and look right by day and night. Safari itself was not opened |
 
-One run each of the page below, on the same Mac. The long first start in Zen is at least partly shaders
-that are made once and then kept: in a test build of the same Firefox, WebGPU took 21 s the first time and
-6 s the second, and the present renderer 19 s and 6 s. A test build of Safari's engine without WebGPU ran
-the fallback, but was ready only after 30 s.
+To try Safari itself, on the branch `webgpu-test-2`, in a folder with `scenery/` and `timetable/`:
 
-Sources: the [implementation status](https://github.com/gpuweb/gpuweb/wiki/Implementation-Status) kept by
-the WebGPU group, [MDN](https://developer.mozilla.org/en-US/docs/Web/API/WebGPU_API) and its data, [caniuse](https://caniuse.com/webgpu),
-[WebKit on Safari 26](https://webkit.org/blog/16993/news-from-wwdc25-web-technology-coming-this-fall-in-safari-26-beta/),
-[Firefox 147](https://www.firefox.com/en-US/firefox/147.0/releasenotes/) and
-[Mozilla's bug 1827116](https://bugzilla.mozilla.org/show_bug.cgi?id=1827116).
+1. `WEBGPU_CHECK=check.jsonl pnpm exec vite --config vite.webgpu.config.ts --port 5227 --strictPort`
+2. Open <http://localhost:5227/webgpu-check.html> in Safari and press Start.
+3. Leave the tab in front for about three minutes. It shows a table and pictures of both renderers, and writes `check.jsonl`.
 
-`webgpu-check.html` runs a short form of this in any browser, in about a minute and a half:
+## What was wrong in December
 
-```
-WEBGPU_CHECK=<file for the results> pnpm exec vite --config vite.webgpu.config.ts --port 5227 --strictPort
-```
-
-Then open <http://localhost:5227/webgpu-check.html> and press Start.
+| In 0.185.1 | In 0.188 |
+| --- | --- |
+| A new sky to mirror made every shader anew | **Mended.** Three new skies, no new shader |
+| A shader for every number of copies up to 1024 | **Mended.** 10, 20, 35 and 2000 copies share one. By its source, not where a mesh has more than about six attributes of its own |
+| Tone mapping needed a buffer, or a patch | **Mended:** `DirectRenderPipeline`. It leaves out materials with a `fragmentNode` |
+| A `VideoFrame` is black in Firefox | Still so. By way of a canvas, as in December |
+| The drive did not start in Safari | Not known: the whole drive is not ported. The parts that are start in its engine |
+| No vertex data of three bytes | **Mended:** it is widened |
+| | New: a single number of one or two bytes at a corner stops the renderer. The baked cabs have those |
+| | New: a picture that is read without a filter gets no sampler, and WGSL that asks for one fails |
+| Called experimental by its [manual](https://threejs.org/manual/en/webgpurenderer.html) | Still so, with "a better performance with `WebGLRenderer`" in some scenes |
 
 ## The work to move
 
-What each shader took:
+About 1,150 statements of GLSL in 34 files, against some 230 lines in December.
 
-| Shader | Lines of TSL | |
+| | Statements | State and difficulty |
 | --- | --- | --- |
-| Sky | 18 | Easy: line by line |
-| Film | 14, and 15 for the canvas | Easy |
-| Houses, and what is left out of tiles | 8 | Easy |
-| Dirt on trains | 28 | Medium: one helper made a small vector one long, and the paint went white |
-| Ground with roads and vines | 45 | Hard: a value first used in one arm of a choice is empty in the other, with no error |
-| Tunnel light, and leaves without glare | 60 | Medium to read, easy to write: a lighting model has a place for each of these, where today three.js's own shader text is cut up |
-| Lamps | 22 and 19 | Medium: WebGPU has no points larger than a pixel, so each is a quad |
+| Cab (`cab-rays.ts`, `baked-cab.ts`) | 183 | Done, 240 lines. Long, but line by line |
+| Light of the world (`tunnels.ts`, `sun-shadows.ts`, `sky-shade.ts`, `haze.ts`, `window-light.ts`), sky (`daylight.ts`, `skies.ts`) | 230 | Reading it is done, 200 lines; the mirroring of polished train paint is not. Drawing its maps is not done |
+| Plants (`plant-look.ts`) | 116 | Done but for their shadows and taking their pictures, 100 lines |
+| Ground, shore, earth, roads | 229 | Not done. Medium: long, and WGSL wants slopes worked out before any branch |
+| Water, tunnel linings, gates, steel | 108 | Not done. Medium |
+| Trains (`saloon.ts`, `weathering.ts`, `gltf.ts`, `joining.ts`, `lamps.ts`, a display) | 106 | Not done; dirt and lamps were in December. Medium |
+| `glow.ts`, `cab-mask.ts`, `cab-light.ts`, `train-sight.ts`, film | 84 | Not done; the first and last were in December. The middle ones read back from the card, which WebGPU only does later |
+| Menu (`map-*.ts`) | 91 | Not done |
 
-What is left for a real move, all of it small:
+Two places use WebGL in ways that have to be thought out anew. This was read, not tried:
 
-1. Put these where the GLSL is now, instead of finding each material by its key.
-2. The menu's map: its shaders of the globe, the air and the land, and its lines (`LineMaterial`).
-3. `init()` is asynchronous, so the cab, the outside view and the map have to wait for it.
-4. The two mends above, and the canvas for the film.
-5. A picture of the land may not be closed once it is on the card: the new renderer asks for the first one
-   again, and warns. Nothing is seen of it.
-6. Win back the time in the cab, by joining its parts into fewer meshes. This is the only open-ended item.
+- **`sun-shadows.ts`** keeps what stands in a second depth picture and lays it back under moving cars. It copies a quarter of a depth picture, which WebGPU only does with whole ones, and wipes a quarter, which it does not do at all. It also changes the target while three.js draws. Each map would need a picture or a layer of its own.
+- **`train-forms.ts`** makes textures in strips with calls to WebGL itself (`properties`, `state`, `createFramebuffer`).
 
-About 400 lines in a dozen files, without the map and the last. No test looks at a shader.
+Small uniform arrays go into one buffer: WebGPU has room for twelve in a shader, and a cab alone would need more.
 
-## What ensen#26 gains or loses by staying
+## The two extras of ensen#29
 
-- **Materials, and trains from Blender:** nothing either way. Both renderers take the same materials and glTF.
-- **Light:** contact shadows can be had now. three.js offers a few effects only for the new renderer, such
-  as light thrown back by surfaces (`SSGINode`).
-- **Plants:** nothing. The land is full before instancing is slow.
-- **Loses:** the lighter load on the graphics card, which may matter on weaker cards or a 4K screen. That
-  was not tested.
-
-To keep a later move small, ensen#26 should use textures and three.js's own material settings where it can,
-and keep patches to shaders in the files that have them now.
-
-Its light needed more than that. To port as well: what every surface reads through `shutOut` in `tunnels.ts` (the
-sun's shadows from `sun-shadows.ts`, the open sky from `sky-shade.ts`, the haze from `haze.ts`, the light of trains
-from `window-light.ts`), the sky in `daylight.ts` and `skies.ts`, all of `water.ts`, `cab-mask.ts`, and of the trains
-their saloons (`saloon.ts`), the glare of their lamps (`lamps.ts`) and the table that joined parts look their looks up in (`joining.ts`).
+Mirroring near things, and light from one surface to the next, would come with a move, and do not pay for it. They cost time on top, where there is none to spare. Neither was tried.
 
 ## What would change the answer
 
-Look again when one of these is true:
+Look again when one of these is true. `node tests/webgpu-bench.ts` on the branch does it in a few minutes a place.
 
-- three.js no longer calls the renderer experimental. Its [manual](https://threejs.org/manual/en/webgpurenderer.html)
-  says so for this version, and that one may see "missing features or a better performance with `WebGLRenderer`".
-- The drive starts in Safari, and the same drives take no more render time than now: run `tests/webgpu-measure.ts` with a newer three.js.
-- ensen#26 wants something only the new one has, and the maintainer prefers the look enough to pay for it.
-- The game turns out to be limited by the graphics card on the computers it is played on.
+- **The world takes far fewer draws**, as cabs now do: at 7 draws WebGPU won by 30 %. ensen#29 wants that anyway, and it helps today's renderer too.
+- **The world stands still and the camera moves**, with the origin set anew now and then. That brought the render calls level at the one place tried.
+- three.js sends less for each object, or no longer calls the renderer experimental.
+- The maintainer wants something only the new renderer has enough to pay for the port.
 - three.js stops looking after `WebGLRenderer`.
+
+## December 2026, where it still holds
+
+With three.js 0.185.1, on an M3 Pro, mostly in Chrome:
+
+- **A whole drive ran on WebGPU** in Chrome and Firefox and looked the same, film and key F included. Since then the game's light has become its own.
+- **The pattern was the same:** less work for the card (by a third to a half), more for the processor (half to twice as much). The cab, then of 250 to 450 draws, was what made it slower.
+- **The WebGL 2 fallback was slower than both** everywhere. Not tried again.
+- **Plants chosen by the card** gave nothing: today's renderer draws more plants than the land has room for.
+- **Ambient occlusion** (`GTAONode`) cost 4.6 ms on the card and 3.3 ms of render calls outside.
+- **WebGPU by default:** Chrome on Mac and Windows; Firefox on Windows and on Macs with Apple's chips, not on Linux, Android or Intel Macs; Safari from 26. See the [implementation status](https://github.com/gpuweb/gpuweb/wiki/Implementation-Status).
+
+All of December's text and numbers are in this file's history, and its code is on the branch `webgpu-test`.
