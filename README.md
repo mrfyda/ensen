@@ -137,8 +137,26 @@ python3 tools/network.py --osm /tmp/portugal.json --feed /tmp/gtfs.zip --tiles /
 python3 tools/network_line.py cais-do-sodre-cascais --unit cp-ute-3150 --coupled 2 --tiles /tmp/tiles
 ```
 
-A new build numbers the sections anew. Then run `python3 tools/film_way.py campolide-alverca`
-(and `tools/signals.py`): it finds the film's track again, without the film.
+A new build numbers the sections anew, and all that is derived from them has to be made again. It is needed when the
+timetable has a stopping pattern without a path: its trains cannot be driven. In this order, with a Python that has what the land
+needs (below):
+
+```bash
+python3 tools/network.py --osm /tmp/portugal.json --feed timetable/gtfs.zip --tiles /tmp/tiles
+python3 tools/network_depth.py          # sinks long tunnels; reads the land over them from scenery/, which may be of the build before
+python3 tools/network_clearance.py      # parts tracks that cross
+python3 tools/scenery.py …              # as below: the ground follows the rails
+python3 tools/film_way.py campolide-alverca     # finds the film's track again, without the film
+python3 tools/signals.py
+node tools/tunnels.ts /tmp/portugal.json        # the map that network.py read does for these two
+node tools/bridges.ts /tmp/portugal.json
+node tools/roads.ts /tmp/roads
+python3 tools/menu_map.py /tmp/menu-map track
+pnpm costs                              # the land's are for one scenery/ alone
+```
+
+`tools/rock.py` and `tools/plants.py` have to run again only when track comes into squares that had none. `scenery/` belongs to
+one build of `network/`: change both together.
 
 The first line of the build's report is how many of CP's stopping patterns pass every
 check. `network/` is a database derived from OpenStreetMap and is available under the
@@ -240,7 +258,7 @@ schedule anchor or stop table fails here rather than in the browser.
 `tests/spot-checks.test.ts` pins every Route's integrated distance to the
 pre-migration baseline, exactly.
 
-`pnpm drive:all` needs `timetable/` (see above). Its first line is how many of CP's 246
+`pnpm drive:all` needs `timetable/` (see above). Its first line is how many of CP's 262
 stopping patterns were driven from end to end, each in its own train, through the real
 physics and the real Service runner; then come the failures, and the legs that no driving
 can keep to CP's time, which point at a wrong limit, path or train. It exits with 1 if any
