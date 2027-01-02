@@ -19,9 +19,12 @@ import http from "node:http";
 import path from "node:path";
 import { parseArgs } from "node:util";
 
+import { versionLine } from "../src/shell/version.ts";
 import { browse, complaints } from "./game-page.ts";
 import { alone } from "./pictures.ts";
 import { ROOT } from "./sources.ts";
+
+import type { Version } from "../src/shell/version.ts";
 
 const { values: o } = parseArgs({ options: { firefox: { type: "boolean", default: false }, shots: { type: "string" }, port: { type: "string", default: "5330" }, json: { type: "string" }, only: { type: "string" }, drive: { type: "string", default: "150" } } });
 const PORT = Number(o.port), READY_MS = 90_000, DRIVE = "route.html?service=19033&date=2027-01-12";
@@ -101,7 +104,10 @@ try {
     await shows(".about li", /EUBUCCO/);
     const lines = await page.locator(".about li").allInnerTexts();
     for (const whose of ["CP - Comboios", "Nagano", "OpenStreetMap", "Direção-Geral", "Zen Kaku", "Noto Sans"]) if (!lines.some((line) => line.includes(whose))) faults.push(`about: no credit for ${whose}`);
-    return `${lines.length} credits`;
+    const file = await fetch(`${url}version.json`).then((r) => (r.ok ? r.json() as Promise<Version> : null)), version = versionLine(file).replace(/<[^>]+>/g, "");
+    if (await text(".about .version").catch(() => "") !== version) faults.push(`about: it does not say "${version}", as version.json does`);
+    await page.locator(".about .version").scrollIntoViewIfNeeded();
+    return `${lines.length} credits; ${version}`;
   });
   await does("depot", async () => { await menuAt("depot"); await page.waitForTimeout(3000); await keys("ArrowDown", "Enter"); await page.waitForSelector(".depot.walk.there", { timeout: READY_MS }); });
   await does("depot, its cab", async () => { await keys("c"); await page.waitForSelector(".depot.sitting", { timeout: READY_MS }); await page.waitForTimeout(3000); });

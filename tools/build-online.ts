@@ -19,8 +19,10 @@ import zlib from "node:zlib";
 import YAML from "yaml";
 
 import { COUNTRIES, PORTUGAL } from "../src/content/countries.ts";
+import { versionOf } from "./version.ts";
 
 import type { Country } from "../src/content/countries.ts";
+import type { Version } from "../src/shell/version.ts";
 
 const ROOT = path.join(import.meta.dirname, ".."), OUT = path.join(ROOT, "dist/online"), BUILT = "built";
 /** What Cloudflare takes of a version on the free plan. */
@@ -75,6 +77,9 @@ export function contentFiles(root = ROOT): string[] {
   return [...files].sort();
 }
 
+/** What is written for the folder alone: version.json, to ask a site what it runs. Nothing where git could not say. */
+export const madeFiles = (version: Version | null): Record<string, string> => (version ? { "version.json": `${JSON.stringify(version)}\n` } : {});
+
 /** What is wrong with a folder that is to be published, file by file. */
 export function faultsOf(folder: string, files: string[]): string[] {
   const faults = files.length > MOST_FILES ? [`${files.length} files: Cloudflare takes ${MOST_FILES}`] : [], here = [os.homedir(), ROOT];
@@ -99,6 +104,7 @@ async function main() {
     fs.mkdirSync(path.dirname(to), { recursive: true });
     fs.copyFileSync(path.join(ROOT, file), to, fs.constants.COPYFILE_FICLONE);
   }
+  for (const [file, text] of Object.entries(madeFiles(versionOf(ROOT)))) fs.writeFileSync(path.join(OUT, file), text);
 
   const files = fs.globSync("**/*", { cwd: OUT, withFileTypes: true }).filter((f) => f.isFile()).map((f) => path.relative(OUT, path.join(f.parentPath, f.name)).split(path.sep).join("/"));
   const faults = faultsOf(OUT, files);

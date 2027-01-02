@@ -294,6 +294,9 @@ where `scenery/` or the timetable is missing, and where a file is too large. Fil
 the files are served: at their own names, a missing one as a 404, and only `built/`, whose names have a hash, is kept without asking, for a day:
 a wrong 404 that a browser was given while a new version went out is kept as long.
 
+**About** says which version it is, by the commit it was built from: its day and the beginning of its hash, "with changes"
+where files were changed and not committed. `version.json` says the same of a site. There is no number to keep.
+
 **A page that is open while a new version goes live** keeps its old code and gets new data from then on. Parts of the code
 that it has not loaded yet are gone. A drive started from the menu then opens in a page of its own, with the new
 code; other screens say that they could not be read, or stay as they are, until the page is loaded again. A drive that is under way goes on, but

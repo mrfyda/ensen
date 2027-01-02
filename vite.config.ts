@@ -2,6 +2,8 @@
 // (one resolution setup for the app and the tests), and `test` is its field.
 import { defineConfig } from "vitest/config";
 
+import { versionOf } from "./tools/version.ts";
+
 // ─────────────────────────────────────────────────────────────────────────
 //  沿線 ENSEN — dev server + build.  (ensen#9)
 //
@@ -9,7 +11,10 @@ import { defineConfig } from "vitest/config";
 //  No framework — Canvas, WebCodecs and Web Audio are vanilla APIs and a
 //  framework adds nothing to a render loop that draws one frame per rAF.
 // ─────────────────────────────────────────────────────────────────────────
-export default defineConfig({
+export default defineConfig(({ command }) => ({
+  // Of a build alone: the dev server has no version, and does not ask git.
+  define: command === "build" ? { __VERSION__: JSON.stringify(versionOf(import.meta.dirname)) } : {},
+
   // ── Media. webcodec-source.ts seeks by HTTP Range, and without 206 every
   //    seek degrades to re-reading the Recording from byte 0.
   //
@@ -80,4 +85,4 @@ export default defineConfig({
     // beside it what the page asks for. What IS bundled is first-party code the
     // content only references by id: the HUD skins (D4).
   },
-});
+}));

@@ -11,6 +11,7 @@ import { SURFACE_CREDIT } from "../route/surface-credits.ts";
 import { need } from "./dom.ts";
 import { loadRailway } from "./railway.ts";
 import { made } from "./screen.ts";
+import { BUILT, versionLine } from "./version.ts";
 
 import type { Scenery } from "../../schemas/types.js";
 
@@ -38,6 +39,7 @@ export function about(): void {
     <h3>Whose work it is</h3>
     <ul></ul>
     <p>Every drive names the sources of its own land and film.</p>
+    <p class="version">${versionLine(BUILT)}</p>
     <button class="start">Close</button>
   </dialog>`) as HTMLDialogElement;
   void Promise.all([timetables(), worldCredits()]).then(([times, world]) => { need("ul", box).innerHTML = [...times, ...world, ...said(MAP), ...said(FONTS)].map((line) => `<li>${line.charAt(0).toUpperCase()}${line.slice(1)}</li>`).join(""); });

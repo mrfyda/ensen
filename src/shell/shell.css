@@ -97,6 +97,8 @@ html, body { margin: 0; height: 100%; overflow: hidden; background: #0b0e11; }
 :where(#menu) .about dd { margin: 0; }
 :where(#menu) .about ul { font-size: 0.86em; color: var(--dim); }
 :where(#menu) .about li + li { margin-top: 0.35em; }
+:where(#menu) .about .version { font-size: 0.86em; color: var(--dim); }
+:where(#menu) .about .version:empty { display: none; }
 :where(#menu) .about a { color: inherit; }
 
 /* ── A column of words beside the map ─────────────────────────────────── */

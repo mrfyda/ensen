@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { parseAst } from "vite";
 
-import { contentFiles, faultsOf, LICENCE } from "../tools/build-online.ts";
+import { contentFiles, faultsOf, LICENCE, madeFiles } from "../tools/build-online.ts";
 import { ROOT } from "./helpers.ts";
 
 /** Where content lies that Vite does not bundle. */
@@ -54,6 +54,12 @@ test.skipIf(!there)("what goes online is what the code can ask for, no less and 
 test("the licence of the letters names whose each of them is", () => {
   const text = fs.readFileSync(path.join(ROOT, LICENCE), "utf8");
   for (const said of ["Copyright 2022 The Zen Kaku Gothic Project Authors", "Copyright 2014-2021 Adobe", "SIL OPEN FONT LICENSE Version 1.1"]) assert.ok(text.includes(said), said);
+});
+
+test("the folder says which version it is, where that is known", () => {
+  const version = { day: "2027-01-02", commit: "40f0b10aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", changed: false }, { "version.json": file, ...others } = madeFiles(version);
+  assert.deepEqual(JSON.parse(file), version);
+  assert.deepEqual([others, madeFiles(null)], [{}, {}]);
 });
 
 test("a checkout without its land and timetable is told what makes them", () => {
