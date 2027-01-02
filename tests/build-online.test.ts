@@ -1,5 +1,5 @@
 // The list of what goes online beside the build (tools/build-online.ts): every file that an address
-// in the game's code can mean has to be on it, and nothing on it that no address means.
+// in the game's code can mean has to be on it, and nothing on it that no address means, but for the licence of the letters.
 //
 // The addresses are read out of the code: every text in it that ends like a file of content, each
 // ${…} in it standing for anything. What a browser asks for is counted by tests/online-browser.ts.
@@ -12,7 +12,7 @@ import path from "node:path";
 
 import { parseAst } from "vite";
 
-import { contentFiles, faultsOf } from "../tools/build-online.ts";
+import { contentFiles, faultsOf, LICENCE } from "../tools/build-online.ts";
 import { ROOT } from "./helpers.ts";
 
 /** Where content lies that Vite does not bundle. */
@@ -47,8 +47,13 @@ test.skipIf(!there)("what goes online is what the code can ask for, no less and 
   const files = PLACES.flatMap((place) => fs.globSync(place, { cwd: ROOT })).filter((file) => !LEFT_OUT.test(file)), listed = new Set(contentFiles()), meant = addresses.filter((a) => !LEFT_OUT.test(a)).map(meaning);
   const asked = files.filter((file) => meant.some((m) => m.test(file)));
   assert.deepEqual(asked.filter((file) => !listed.has(file)), [], "the code can ask for these, and tools/build-online.ts leaves them out");
-  assert.deepEqual([...listed].filter((file) => !asked.includes(file)), [], "no code asks for these, and tools/build-online.ts puts them online");
+  assert.deepEqual([...listed].filter((file) => !asked.includes(file)), [LICENCE], "no code asks for these, and tools/build-online.ts puts them online");
   assert.deepEqual(addresses.filter((a) => !LEFT_OUT.test(a) && !files.some((file) => meaning(a).test(file))), [], "nothing is there for these addresses");
+});
+
+test("the licence of the letters names whose each of them is", () => {
+  const text = fs.readFileSync(path.join(ROOT, LICENCE), "utf8");
+  for (const said of ["Copyright 2022 The Zen Kaku Gothic Project Authors", "Copyright 2014-2021 Adobe", "SIL OPEN FONT LICENSE Version 1.1"]) assert.ok(text.includes(said), said);
 });
 
 test("a checkout without its land and timetable is told what makes them", () => {

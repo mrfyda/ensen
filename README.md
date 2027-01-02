@@ -291,7 +291,8 @@ pnpm online:browser                    # walks through it in Chrome, and counts 
 pay for. `tools/build-online.ts` puts there what Vite makes and exactly the content that the page asks for. It stops
 where `scenery/` or the timetable is missing, and where a file is too large. Films are left out: **Cab rides** says so.
 `pnpm test` checks its list against the addresses in the code. `wrangler.jsonc`, `_headers` and `_redirects` say how
-the files are served: at their own names, a missing one as a 404, and only `built/`, whose names have a hash, kept for good.
+the files are served: at their own names, a missing one as a 404, and only `built/`, whose names have a hash, is kept without asking, for a day:
+a wrong 404 that a browser was given while a new version went out is kept as long.
 
 **A page that is open while a new version goes live** keeps its old code and gets new data from then on. Parts of the code
 that it has not loaded yet are gone. A drive started from the menu then opens in a page of its own, with the new

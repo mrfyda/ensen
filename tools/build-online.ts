@@ -30,6 +30,9 @@ const RULES = ["_headers", "_redirects"];
 /** What Cloudflare packs for the journey. Pictures, models and .woff2 are packed already, and YAML is sent as it is. */
 const PACKED = /\.(html|js|css|json|ttf|woff)$/;
 
+/** What the letters may be passed on under, with whose they are. */
+export const LICENCE = "assets/fonts/OFL.txt";
+
 const MADE_BY: [RegExp, string][] = [
   [/(^|\/)timetable\//, "pnpm timetable ~/Downloads/gtfs.zip makes it: README.md, Run"],
   [/(^|\/)scenery\//, "tools/scenery.py makes it: README.md, The land beside it"],
@@ -52,6 +55,8 @@ export function contentFiles(root = ROOT): string[] {
   for (const dir of fs.globSync("trains/*/", { cwd: root })) needs(path.posix.join(dir, "profile.yaml"));
   // The pictures and letters that Vite does not know of: src/unit-models names them by their address.
   needs(...fs.globSync("assets/models/*.{glbz,webp}", { cwd: root }), "assets/fonts/zen-kiha-700.ttf", "assets/fonts/noto-cab.woff");
+  // Nothing asks for it: the licence of the letters has to go with every copy of them, those in built/ too.
+  needs(LICENCE);
   for (const country of COUNTRIES) railway(country);
 
   function railway({ folder, id }: Country) {
@@ -77,7 +82,7 @@ export function faultsOf(folder: string, files: string[]): string[] {
     const at = path.join(folder, file), { size } = fs.statSync(at);
     if (size > MOST_BYTES) faults.push(`${file} has ${(size / 2 ** 20).toFixed(1)} MiB: Cloudflare takes ${MOST_BYTES / 2 ** 20}`);
     if (file.endsWith(".map")) faults.push(`${file} is a source map`);
-    if (file.startsWith(`${BUILT}/`) && !/-[\w-]{8}\.\w+$/.test(file)) faults.push(`${file} has no hash in its name, and _headers has it kept for good`);
+    if (file.startsWith(`${BUILT}/`) && !/-[\w-]{8}\.\w+$/.test(file)) faults.push(`${file} has no hash in its name, and _headers has it kept without asking`);
     const text = fs.readFileSync(at);
     for (const word of here) if (text.includes(word)) faults.push(`${file} names a folder of this computer: ${word}`);
   }

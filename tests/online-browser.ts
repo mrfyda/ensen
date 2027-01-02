@@ -116,6 +116,15 @@ try {
   await does("train 19033", async () => { await page.goto(url + DRIVE); await ready(); await page.waitForTimeout(3000); });
   await does("train 19033, driven", () => byHand(Number(o.drive)));
   await does("train 19033, from outside", async () => { await keys("c"); await page.waitForTimeout(3000); });
+  await does("on from another stop", async () => {
+    await page.goto(url + DRIVE); await ready(); await page.waitForTimeout(2500);
+    await keys("p", "g", "ArrowRight", "ArrowRight");
+    const to = await text(".elsewhere .from-here b");
+    await Promise.all([page.waitForEvent("load"), page.keyboard.press("Enter")]);
+    await ready();
+    if (new URL(page.url()).searchParams.get("from") !== to) throw new Error(`it went on at ${page.url()}, not from ${to}`);
+    return `from ${to}`;
+  });
   await does("to a debrief", async () => { await page.goto(`${url}${DRIVE}&to=Santos`); await ready(); const how = await byHand(240); await page.waitForSelector("#menu.debrief", { timeout: 20_000 }); return `${how}; ${(await text("#menu.debrief")).replaceAll("\n", " ").slice(0, 120)}`; });
 
   /** Drives by what the display says and the keys alone, for there is no autopilot in the finished game. Ends with the drive, or after so long. */
